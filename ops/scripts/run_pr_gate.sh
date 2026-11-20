@@ -996,9 +996,15 @@ _gate_run_security() {
 # unchanged by construction (CI_PARITY_HOSTED_CLAUDE_V1). An absent tool or a
 # gate that cannot be staged is reported as skipped, never as a pass.
 _gate_run_ci_parity() {
-  echo "--- ci-parity (Analyze (central Core): biome, semgrep-l9) ---"
+  # The check name comes from Core's contract (ops/scripts/core_contract.py),
+  # never a literal here, so a Core rename needs no edit in this file.
+  local core_check core_py="${GOV_TOOLCHAIN_ROOT:-$GOV_ROOT}/.venv/bin/python"
+  [[ -x "$core_py" ]] || core_py=python3
+  core_check="$("$core_py" "$SCRIPT_DIR/core_contract.py" required-check-name 2>/dev/null)" \
+    || core_check="the org-required Core check"
+  echo "--- ci-parity ($core_check: biome, semgrep-l9) ---"
   if is_cursor_host_surface; then
-    echo "OK: skip ci-parity (Cursor surface; Analyze (central Core) runs in CI)"
+    echo "OK: skip ci-parity (Cursor surface; $core_check runs in CI)"
     return 0
   fi
   if [[ "${L9_CI_PARITY:-1}" == "0" ]]; then
@@ -1024,7 +1030,7 @@ _gate_run_ci_parity() {
   # verdict (base unresolved, base scan failed, a lane did not finish): unknown
   # never passes.
   if [[ "$rc" -eq 2 ]]; then
-    echo "FAIL: ci-parity — Analyze (central Core) would block these NEW findings (see BLOCK above)"
+    echo "FAIL: ci-parity — $core_check would block these NEW findings (see BLOCK above)"
     return 1
   fi
   if [[ "$rc" -eq 3 ]]; then
