@@ -89,13 +89,16 @@ Semgrep's own `--baseline-commit`.
   its source or sink is in the diff. `findings.py` keeps every flow location for
   that reason; checking only the reported sink line misses real alerts.
   Blocks on error level or security-severity ≥ 7.0, like code scanning.
-- **Semgrep (`semgrep-l9`) is Analyze (central Core)'s SDK gate.** It runs the
-  pinned `l9-ci` SDK the way `org-ci.yml` does: `semgrep run` then
+- **Semgrep (`semgrep-l9`) is Core's central Semgrep SDK gate.** Since
+  l9-ci-core `docs/semgrep-runs-nightly.md` (2026-11-21) Core runs it in
+  `central-semgrep.yml` (nightly sink, promotion canary), no longer inside
+  Analyze (central Core). It runs the pinned `l9-ci` SDK the way
+  `central-semgrep.yml` does: `semgrep run` then
   `gate evaluate`. The SDK source sits at `.l9/runtime/sdk/source` in the
   snapshot, because Semgrep names each rule by its config path and Core's policy
   keys read `l9.runtime.sdk.source.l9_ci...`. The governance is resolved by
   Core's own actions, fetched from l9-ci-core at `core_ref` and run exactly as
-  org-ci runs them: `resolve-consumer-metadata` reads the scanned repository's
+  `central-semgrep.yml` runs them: `resolve-consumer-metadata` reads the scanned repository's
   `.l9/ci.json`, then `resolve-governance` takes its `product-kind` and stages
   the `pr_fast` strictness, requiredness, `semgrep-policy.yaml` and identity
   maps under `.l9/runtime/org-governance`; Core never uses this repository's
@@ -206,8 +209,9 @@ version it now runs, update `version`, `url`, `sha256` and `ci_ref` in
 `tools.yaml` together, then `install.py` and re-run the parity replay.
 
 `l9-ci` is not re-pinned by hand. It declares `track: ci_ref`: `install.py`
-reads the SDK revision `org-ci.yml` provisions (the one full SHA
-`ci_ref.extract` finds there), installs exactly that commit and records
+reads the SDK revision Core provisions, `default.revision` of l9-ci-core
+`.l9/sdk-compatibility.yaml` (the allowlist `provision-sdk` enforces; the one
+full SHA `ci_ref.extract` finds there), installs exactly that commit and records
 `source: ci_ref` in `state.json`, so a Core bump reaches `make pr` on the next
 install with no change here. `validate_manifest.py --remote` prints an `INFO`
 line when Core has moved past the hand pin and fails only when `extract` no
