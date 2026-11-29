@@ -437,6 +437,28 @@ def test_repository_l9_ci_tracks_core_and_its_extract_agrees_with_its_fallback()
     assert manifest.tracked_version(sdk, text) == pin == sdk.fallback_version
 
 
+#: Verbatim excerpt of Quantum-L9/l9-ci-core main b210ed8 (2026-11-28)
+#: .github/workflows/org-ci.yml. Since docs/semgrep-runs-nightly.md
+#: (2026-11-21) its sdk-revision input defaults to '' and is unused there.
+CORE_B210ED8_ORG_CI = (
+    "      sdk-revision:\n"
+    "        description: Optional allowlisted full SDK SHA for canary testing\n"
+    "        required: false\n"
+    "        type: string\n"
+    '        default: ""\n'
+    "          INPUT_SDK_REVISION: ${{ inputs.sdk-revision || '' }}\n"
+    '          sdk_revision = os.environ.get("INPUT_SDK_REVISION", "").strip()\n'
+    '              "sdk-revision": sdk_revision,\n'
+)
+
+
+def test_org_ci_without_a_default_sdk_revision_names_no_revision() -> None:
+    # Fail closed: org-ci.yml's empty sdk-revision default (indented `default:`,
+    # no top-level block) is never read as the SDK pin.
+    sdk = manifest.load().tools["l9-ci"]
+    assert manifest.tracked_version(sdk, CORE_B210ED8_ORG_CI) is None
+
+
 # --- uv tool installs: one environment per <tool>/<version> -----------------
 
 # A stand-in for `uv tool install [--force] <pkg>==<ver>` with uv's layout: the

@@ -11,7 +11,7 @@ any previous install untouched. PyPI tools go through `uv tool install
 older one in use. Prints literal per-tool status only.
 
 A tool with `track: ci_ref` installs the revision its CI file names right now
-(l9-ci: the SDK revision l9-ci-core org-ci.yml provisions), read through
+(l9-ci: `default.revision` of l9-ci-core .l9/sdk-compatibility.yaml), read through
 validate_manifest's Core reader, and records `source: ci_ref` in state.json.
 When the CI file is unreadable or no longer names exactly one revision, the
 reviewed hand pin in tools.yaml installs instead and a WARN line says so.
