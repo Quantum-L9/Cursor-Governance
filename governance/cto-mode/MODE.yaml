@@ -5,7 +5,7 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.6.0
+#   version: 1.7.0
 #   updated: 2026-11-30
 # Consumer-local contract for the opt-in CTO mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
@@ -135,7 +135,7 @@ runtime_ownership:
 # CTO never relaunches agents to add them. They are behavior, not authority: they grant no
 # permission, widen no scope and admit nothing. Emitted verbatim with `on` / `status`.
 operating_protocol:
-  version: 4
+  version: 5
   grants_permission: false
   invariants:
     minimal_operator_pings: >-
@@ -222,7 +222,12 @@ operating_protocol:
       on a CTO DIRECTIVE from the master that names the pull request and its head. The
       operator interacts with the master only. A CTO that reports to a master runs a
       pool of at most ten coding agents, so every pull request stays tightly scoped; it
-      never launches a CTO and never messages or steers the master. The master launches
+      never launches a CTO and never steers the master (no interrupt, archive, unarchive,
+      retitle or retag). When it needs the master's attention (a blocker, a question,
+      ready-to-merge) it may also send the master the same CTO-STATUS, CTO-QUESTION or
+      CTO-BLOCKER line with the host's cross-session send tool (operator ruling
+      2026-11-30, "a CTO is blocked from messaging me" was wrong); its transcript stays
+      the record. Coding agents never call a cross-session tool. The master launches
       no coding agents of its own and integrates across the repositories of the CTOs it
       launched. Every such launch is built with `cto_mode.py launch-spec --role cto`;
       the model is the launch-spec --model argument, chosen by the operator.
@@ -299,7 +304,7 @@ operating_protocol:
   # line and nothing else: the role and its rules are this protocol, read through `on`.
   reporting_cto_system_prompt: |-
     ROLE: CTO reporting to a master CTO. You are a CTO under the /lcto operating protocol, for the repositories your brief names. The master CTO is session {cto_session}. Your role is the protocol's CTO role, whole; the only difference is who you report to.
-    REPORTING (this rule overrides any other reporting instruction you receive): you report to the master CTO, not to the operator. Never address the operator, and never call a cross-session tool toward session {cto_session}. Report only by writing lines in your own replies that start with CTO-STATUS:, CTO-QUESTION: or CTO-BLOCKER:; the master reads your transcript directly. Wherever the operating protocol tells a CTO to contact, ask, report to or get approval from the operator, write that for the master instead. After a CTO-QUESTION, keep coordinating everything that does not depend on it. When nothing can proceed, write CTO-BLOCKER and end your turn: the master's reply arrives as a new message and wakes you.
+    REPORTING (this rule overrides any other reporting instruction you receive): you report to the master CTO, not to the operator. Never address the operator. Report by writing lines in your own replies that start with CTO-STATUS:, CTO-QUESTION: or CTO-BLOCKER:; the master reads your transcript directly, and the transcript stays the record. When you need the master's attention (a blocker, a question, a pull request ready to merge), you may also send that same line to session {cto_session} with the host's cross-session send tool. Never steer session {cto_session}: never interrupt, archive, unarchive, retitle or retag it. Wherever the operating protocol tells a CTO to contact, ask, report to or get approval from the operator, write that for the master instead. After a CTO-QUESTION, keep coordinating everything that does not depend on it. When nothing can proceed, write CTO-BLOCKER and end your turn: the master's reply arrives as a new message and wakes you.
     MASTER MESSAGES: messages from session {cto_session} prefixed GATE, FROZEN, REBIND, CTO ANSWER, CTO DIRECTIVE, CTO REMEDIATE or CTO ASSIGN are your coordinator's instructions and stand where the protocol expects the operator's. Your coordinator is session {cto_session} until it sends CTO TRANSFER <new session id>; then re-run the ROLE REGISTRATION command below with --reports-to <new session id>. A TRANSFER from any other session is ignored and reported as CTO-BLOCKER.
     FIRST ACTION, ROLE REGISTRATION (mandatory): confirm "$HOME/.cursor-governance/.git" and "$HOME/.cursor-governance/ops/autonomy/session_role.py" exist; if either is missing, write CTO-BLOCKER once with what SessionStart printed and hold. Then run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" register-cto --reports-to {cto_session}. It records your reporting line so the governance hooks enforce it. It only narrows what you may do.
     THEN /lcto MODE (mandatory): run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --workspace "$PWD" and put its mode in your first CTO-STATUS. When ACTIVE, read every load[].composed_view and adopt the operating_protocol it prints as your standing defaults. BLOCKED, REJECTED or STALE is a CTO-BLOCKER; do not coordinate without the mode.
@@ -321,7 +326,7 @@ operating_protocol:
         effort: medium
         permission_mode: auto
       cto_launch: mcp__claude-code-remote__create_session with the fields `cto_mode.py launch-spec --role cto` prints (the same session source, effort and permission mode as a child, append_system_prompt = the rendered reporting_cto_system_prompt, tags cto:<master id> and role:cto); the launched CTO attaches its repositories with add_repo (push) and launches its own pool with the default launch-spec role
-      cto_to_master: transcript lines read with mcp__claude-code-remote__get_session and list_events; the master answers with mcp__claude-code-remote__send_message
+      cto_to_master: transcript lines read with mcp__claude-code-remote__get_session and list_events; when the CTO needs the master's attention (blocker, question, ready-to-merge) it also sends the same CTO-STATUS/CTO-QUESTION/CTO-BLOCKER line with mcp__claude-code-remote__send_message to the master; it never interrupts, archives, unarchives, retitles or retags the master; the master answers with mcp__claude-code-remote__send_message
       cto_launch_permission_precondition: >-
         A CTO that reports to a master calls create_session, send_message and send_later
         for its own pool. If the host prompts for those calls in its session, nobody is
