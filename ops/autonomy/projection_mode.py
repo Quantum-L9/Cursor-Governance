@@ -188,6 +188,8 @@ def check_operating_protocol(protocol: Any) -> None:
     check_protocol_sections(protocol)
     if "child_system_prompt" in protocol:
         check_child_system_prompt(protocol["child_system_prompt"])
+    if "sub_cto_system_prompt" in protocol:
+        check_sub_cto_system_prompt(protocol["sub_cto_system_prompt"])
 
 
 # Every section /lcto tells the CTO to adopt. A protocol is consumed whole, so a missing
@@ -283,6 +285,47 @@ def check_child_system_prompt(template: Any) -> None:
         raise ContractError(f"CHILD_SYSTEM_PROMPT_SECOND_BOOTSTRAP: {', '.join(second_path)}")
 
 
+# A sub-CTO launch prompt (two-tier hierarchy, operator ruling 2026-11-30) reports upward
+# by transcript like a child, registers its narrowing role, activates CTO mode and builds
+# its pool with launch-spec. It never names a send tool: the protocol it adopts does.
+SUB_CTO_PROMPT_REQUIRED = (
+    "ROLE: SUB-CTO",
+    "REPORTING (this rule overrides any other reporting instruction you receive)",
+    "CTO-STATUS:",
+    "CTO-QUESTION:",
+    "CTO-BLOCKER:",
+    CTO_SESSION_PLACEHOLDER,
+    'session_role.py" register-sub-cto --cto-session {cto_session}',
+    'cto_mode.py" on',
+    "never address the operator",
+    "never above ten",
+    "Never launch a sub-CTO",
+    "Never merge",
+    "CTO TRANSFER <new session id>",
+)
+
+
+def check_sub_cto_system_prompt(template: Any) -> None:
+    if not isinstance(template, str) or not template.strip():
+        raise ContractError("SUB_CTO_SYSTEM_PROMPT_MALFORMED")
+    missing = [token for token in SUB_CTO_PROMPT_REQUIRED if token not in template]
+    if missing:
+        raise ContractError(f"SUB_CTO_SYSTEM_PROMPT_INCOMPLETE: {', '.join(missing)}")
+    named = [token for token in CHILD_PROMPT_FORBIDDEN if token in template]
+    if named:
+        raise ContractError(f"SUB_CTO_SYSTEM_PROMPT_NAMES_SEND_TOOL: {', '.join(named)}")
+
+
+def render_sub_cto_prompt(contract: dict[str, Any], cto_session: str) -> str:
+    """The canonical sub-CTO launch system prompt, with the master CTO session filled in."""
+    template = (contract.get("operating_protocol") or {}).get("sub_cto_system_prompt")
+    if template is None:
+        raise ContractError("SUB_CTO_SYSTEM_PROMPT_UNDECLARED")
+    if not cto_session.strip():
+        raise ContractError("CTO_SESSION_UNRESOLVED")
+    return str(template).replace(CTO_SESSION_PLACEHOLDER, cto_session.strip())
+
+
 def render_child_prompt(contract: dict[str, Any], cto_session: str) -> str:
     """The canonical child launch system prompt, with the CTO session filled in."""
     template = (contract.get("operating_protocol") or {}).get("child_system_prompt")
@@ -295,6 +338,9 @@ def render_child_prompt(contract: dict[str, Any], cto_session: str) -> str:
 
 LAUNCH_SPEC_SCHEMA = "l9.cto-child-launch-spec/v1"
 LAUNCH_HOST = "claude-code"
+ROLE_CODING_AGENT = "coding-agent"
+ROLE_SUB_CTO = "sub-cto"
+LAUNCH_ROLES = (ROLE_CODING_AGENT, ROLE_SUB_CTO)
 _CHILD_SESSION_KEYS = ("source", "source_repository", "permission_mode", "effort")
 #: The one declared child source (operator ruling 2026-11-20, verified on the EIE and CEG
 #: canaries): every child starts with Cursor-Governance as its session source, whatever
@@ -403,8 +449,13 @@ def build_launch_spec(
     model: str,
     title: str | None = None,
     tags: list[str] | None = None,
+    role: str = ROLE_CODING_AGENT,
 ) -> dict[str, Any]:
     """The create_session arguments and the add_repo list for one swarm child.
+
+    ``role`` selects the launch prompt: a coding agent (the default) or a sub-CTO of the
+    two-tier hierarchy, whose ``cto_session`` is the master and whose ``lane_repos`` are
+    the repositories it coordinates.
 
     Every value comes from the mode contract or the arguments; nothing is inferred. The
     model is an argument because the contract pins no model identifier. It grants
@@ -413,12 +464,19 @@ def build_launch_spec(
     child = _declared_child_session(contract)
     if not _nonempty_str(model):
         raise ContractError("CHILD_MODEL_REQUIRED")
-    prompt = render_child_prompt(contract, cto_session)
+    if role not in LAUNCH_ROLES:
+        raise ContractError(f"LAUNCH_ROLE_UNSUPPORTED: {role}")
+    if role == ROLE_SUB_CTO:
+        prompt = render_sub_cto_prompt(contract, cto_session)
+        tags = [f"role:{ROLE_SUB_CTO}", *(tags or [])]
+    else:
+        prompt = render_child_prompt(contract, cto_session)
     lanes = _lane_coordinates(lane_repos)
     return {
         "schema": LAUNCH_SPEC_SCHEMA,
         "grants_permission": False,
         "host": LAUNCH_HOST,
+        "role": role,
         "create_session": _create_session_args(
             child, prompt, cto_session, model=model, title=title, tags=tags
         ),
@@ -819,6 +877,15 @@ class ProjectionMode:
             )
             parser.add_argument("--title", help="launch-spec: the child session title")
             parser.add_argument(
+                "--role",
+                choices=LAUNCH_ROLES,
+                default=ROLE_CODING_AGENT,
+                help=(
+                    "launch-spec: coding-agent (default) or sub-cto, a repository-scoped "
+                    "CTO under this master (two-tier hierarchy)"
+                ),
+            )
+            parser.add_argument(
                 "--tag", action="append", default=[], help="launch-spec: an extra session tag"
             )
         parser.add_argument(
@@ -906,6 +973,7 @@ class ProjectionMode:
                 model=args.model,
                 title=args.title,
                 tags=args.tag,
+                role=args.role,
             )
             spec["preflight"] = preflight
         except ContractError as exc:

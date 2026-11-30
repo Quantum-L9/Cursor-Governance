@@ -112,6 +112,21 @@ Bound projections (all required):
    stderr and appended to `.l9/cto-mode/launch-preflight-overrides.jsonl`. It
    grants no permission. `launch-spec` exists only in CTO mode.
 4. `/lcto off` runs the same command with `off` in place of `on`, from the same workspace.
+5. **Master CTO with sub-CTOs (two-tier hierarchy, operator ruling 2026-11-30).** When
+   the operator asks for repository-scoped sub-CTOs, this session is the master CTO. It
+   launches each sub-CTO with
+   `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" launch-spec --role sub-cto --cto-session <this session id> --lane-repo <owner/name> [--lane-repo …] --model <model>`
+   and passes `create_session` unchanged; repository scope and the pool's model go in the
+   task prompt. A sub-CTO registers with `session_role.py register-sub-cto`, turns `/lcto`
+   on in its own session, and launches and runs its own pool of at most ten coding agents
+   with the default `launch-spec` role. It reports to the master by transcript, never
+   addresses the operator, never merges and never launches a sub-CTO;
+   `ops/autonomy/swarm_role_gate.py` and `ops/autonomy/merge_gate.py` enforce the last
+   three. The master launches no coding agents of its own, integrates across
+   repositories, and is the only session the operator talks to. Prove one sub-CTO
+   launching one coding agent before launching the rest
+   (`transport.claude-code.sub_cto_permission_precondition`). Contract:
+   `governance/cto-mode/MODE.yaml` `invariants.two_tier_hierarchy`.
 
 The mode changes what the session reads, never what it may do. Publication,
 merge, push and deploy authority are unchanged. The role coordinates the

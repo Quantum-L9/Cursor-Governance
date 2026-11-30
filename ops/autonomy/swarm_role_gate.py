@@ -20,6 +20,11 @@ agent therefore carries "never message any session; report only in your own
 transcript" from its first turn. Human breakglass:
 ``L9_UNBRIEFED_LAUNCH_AUTHORIZED=<reason>`` (a reason, not a bare flag).
 
+A session registered as a sub-CTO (two-tier hierarchy, operator ruling 2026-11-30)
+keeps these tools, because it runs its own repository-scoped swarm, with two denials:
+it never addresses its master CTO (it reports upward by transcript, like a child), and
+it never launches another sub-CTO. Its own launches still need the child prompt.
+
 Contract: stdin is the Claude PreToolUse payload; a deny prints the standard
 ``permissionDecision: deny`` document and exits 0; no decision exits 0 silently.
 """
@@ -74,6 +79,30 @@ LAUNCH_REASON = (
     "child-prompt and pass append_system_prompt unchanged "
     "(commands/lcto.md, governance/cto-mode/MODE.yaml child_launch_rules)."
 )
+#: First words of the ROLE line in MODE.yaml sub_cto_system_prompt. The sub-CTO prompt
+#: carries the same REPORTING sentinel, so the launch rule above admits it unchanged.
+SUB_CTO_ROLE_SENTINEL = "ROLE: SUB-CTO"
+#: Tools that address one other session by ``session_id``.
+TARGETED_TOOLS = frozenset(
+    {
+        "send_message",
+        "interrupt_session",
+        "archive_session",
+        "unarchive_session",
+        "set_session_title",
+    }
+)
+SUB_CTO_UPWARD_REASON = (
+    "denied: this session is a registered sub-CTO (ops/autonomy/session_role.py) and "
+    "the target is its master CTO. A sub-CTO never messages or steers the master; it "
+    "reports with CTO-STATUS:, CTO-QUESTION: or CTO-BLOCKER: lines in its own reply "
+    "(governance/cto-mode/MODE.yaml invariants.two_tier_hierarchy)."
+)
+SUB_CTO_TIER_REASON = (
+    "denied: a sub-CTO launches coding agents only. The hierarchy has two CTO tiers: "
+    "the master CTO launches sub-CTOs, a sub-CTO never launches another "
+    "(governance/cto-mode/MODE.yaml invariants.two_tier_hierarchy)."
+)
 _BREAKGLASS_ENV = "L9_UNBRIEFED_LAUNCH_AUTHORIZED"
 _NOT_A_REASON = frozenset({"", "1", "0", "true", "false", "yes", "no", "on", "off"})
 
@@ -93,6 +122,30 @@ def _launch_reason(tool_name: str, event: dict[str, Any] | None) -> str | None:
     return None if _launch_authorized() else LAUNCH_REASON
 
 
+def _targets(tool_input: Any) -> set[str]:
+    """Session ids a call addresses (``session_id`` and ``session_ids``)."""
+    if not isinstance(tool_input, dict):
+        return set()
+    ids = tool_input.get("session_ids")
+    values = [tool_input.get("session_id"), *(ids if isinstance(ids, list) else [])]
+    return {value.strip() for value in values if isinstance(value, str) and value.strip()}
+
+
+def _sub_cto_reason(tool_name: str, event: dict[str, Any] | None, master: str) -> str | None:
+    """What a registered sub-CTO may not do: reach its master, or add a CTO tier."""
+    short = tool_name[len(REMOTE_PREFIX) :]
+    tool_input = (event or {}).get("tool_input")
+    if short == "create_session":
+        prompt = tool_input.get("append_system_prompt") if isinstance(tool_input, dict) else None
+        if isinstance(prompt, str) and SUB_CTO_ROLE_SENTINEL in prompt:
+            return SUB_CTO_TIER_REASON
+        return None
+    if short in TARGETED_TOOLS or short == "set_session_tags":
+        if master and master in _targets(tool_input):
+            return SUB_CTO_UPWARD_REASON
+    return None
+
+
 def is_cross_session_tool(tool_name: str) -> bool:
     return tool_name.startswith(REMOTE_PREFIX) and (
         tool_name[len(REMOTE_PREFIX) :] in CROSS_SESSION_TOOLS
@@ -105,6 +158,11 @@ def evaluate(tool_name: str, event: dict[str, Any] | None = None) -> str | None:
     session_id = str((event or {}).get("session_id") or "") or None
     if session_role.is_child(session_id):
         return REASON
+    sub_cto = session_role.sub_cto_record(session_id)
+    if sub_cto:
+        denied = _sub_cto_reason(tool_name, event, str(sub_cto.get("cto_session") or ""))
+        if denied:
+            return denied
     return _launch_reason(tool_name, event)
 
 
