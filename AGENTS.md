@@ -2695,9 +2695,11 @@ the tree.
   both jobs, and `CURSOR_CANARY_PASS` is recorded (#1112).
 - Biome now runs only in Core's required "Analyze (central Core)" check:
   `biome ci`, blocking, digest-locked 2.5.8, on this repository's `biome.json`
-  (pin and parity: `ops/ci_parity/tools.yaml`, `biome`). `make pr` runs the
-  same gate locally (§ `make pr` runs Analyze (central Core)'s Biome and SDK
-  Semgrep gate).
+  (pin and parity: `ops/ci_parity/tools.yaml`, `biome`). On non-Cursor
+  surfaces `make pr` runs the same gate locally (§ `make pr` runs Analyze
+  (central Core)'s Biome and SDK Semgrep gate). On a Cursor host it does not:
+  `_gate_run_ci_parity` in `ops/scripts/run_pr_gate.sh` skips it, as it does
+  under `L9_CI_PARITY=0`, so Biome runs only later, in CI.
 - `.github/workflows/l9-lint-test.yml` is the one consumer lint/test workflow
   left for that role: "Lint and Type Check" (ruff, mypy) and "Test Suite". It
   does not run Biome.
