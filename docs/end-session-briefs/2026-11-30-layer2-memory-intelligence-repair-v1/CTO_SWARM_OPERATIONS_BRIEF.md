@@ -17,13 +17,13 @@ Nothing here grants authority.
 | Merge             | Not by this CTO: the Layer 1 CTO ran the merge train for layers 1–3 on the operator's instruction (#152, #155, #156 on 2026-11-24; #183 the same day)                                                                                            |
 | Wake-ups          | `send_later` check-ins every 20–40 minutes; three-idle stop observed once (parked 2026-11-22 23:39)                                                                                                                                              |
 
-## 2. Pool record (at writing, 2026-11-30)
+## 2. Pool record (at close, 2026-11-30)
 
-| Agent | Session                            | Lanes                       | Work                                                                                       | State                                                                                          |
-| ----- | ---------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| L2-x  | `session_013kCcgMNQgMJpA8TketBRRK` | X; then P                   | #155 merged; Lane P on `l2-p/projection-erasure` published as #193 (`f8ff768`), not merged | Running; **do not archive** until Lane P merges                                                |
-| L2-m  | `session_013kCcgP2vxKgfS22YpurkTU` | M; then L2-CI-MV2 (retired) | #152 merged; local `b885546` redundant with #157                                           | **Holding, not assignable** (unpublished commit); archive after the operator rules on the drop |
-| L2-r  | `session_013kCcgNhc7C3nubtXzxRQrX` | R; then R-04                | #156, #183 merged; nothing unpushed                                                        | **Archived** 2026-11-30                                                                        |
+| Agent | Session                            | Lanes                       | Work                                                                        | State                                                                                          |
+| ----- | ---------------------------------- | --------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| L2-x  | `session_013kCcgMNQgMJpA8TketBRRK` | X; then P                   | #155 merged; Lane P on `l2-p/projection-erasure` merged as #193 (`1c18d4f`) | Stood down after Lane P merged; archived once it confirms nothing unpushed                     |
+| L2-m  | `session_013kCcgP2vxKgfS22YpurkTU` | M; then L2-CI-MV2 (retired) | #152 merged; local `b885546` redundant with #157                            | **Holding, not assignable** (unpublished commit); archive after the operator rules on the drop |
+| L2-r  | `session_013kCcgNhc7C3nubtXzxRQrX` | R; then R-04                | #156, #183 merged; nothing unpushed                                         | **Archived** 2026-11-30                                                                        |
 
 ## 3. Operator approval cost
 
