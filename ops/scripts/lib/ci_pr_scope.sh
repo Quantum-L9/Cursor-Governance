@@ -2,19 +2,24 @@
 # Changed-file scope for `make test` inside a GitHub Actions pull_request run.
 # shellcheck shell=bash
 #
-# Core's required Analyze job runs `make test` on a depth-1, token-free checkout
-# of github.sha. For pull_request, github.sha is the merge commit
-# refs/pull/N/merge: parent 1 is the base tip and parent 2 the PR head, so
-# `git diff HEAD^1 HEAD` is exactly what the PR changes on top of its base. The
-# repository is public, so the two parents are fetched by SHA without a token.
+# Its only caller is `make test` (Repo.mk repo-test -> pytest-suites ->
+# ops/scripts/run_pytest_suites.sh). No required check runs it: the required
+# "Analyze (central Core)" (org ruleset "L9 canonical CI required", org-ci.yml)
+# and Test Suite (.github/workflows/l9-lint-test.yml) both run the bounded
+# `make test-fast` (Repo.mk repo-test-fast, a literal path list) on
+# pull_request, merge_group and push.
 #
-# The selection policy is not re-implemented here. The caller passes the list to
-# run_python_test_suites.py --profile local --changed-file, the same path the
-# required Test Suite (.github/workflows/l9-lint-test.yml) takes for pull
-# requests. Deleted paths stay in the list, as they do there: a deleted file
-# selects the tests that still name or import it, and the selector drops any
-# target that no longer exists. A deletion-only pull request is not an empty
-# scope.
+# When `make test` runs in a pull_request job on a depth-1, token-free checkout
+# of github.sha, github.sha is the merge commit refs/pull/N/merge: parent 1 is
+# the base tip and parent 2 the PR head, so `git diff HEAD^1 HEAD` is exactly
+# what the PR changes on top of its base. The repository is public, so the two
+# parents are fetched by SHA without a token.
+#
+# The selection policy is not re-implemented here. run_pytest_suites.sh passes
+# the list to run_python_test_suites.py --profile local --changed-file. Deleted
+# paths stay in the list: a deleted file selects the tests that still name or
+# import it, and the selector drops any target that no longer exists. A
+# deletion-only pull request is not an empty scope.
 #
 # Usage:
 #   source ops/scripts/lib/ci_pr_scope.sh
