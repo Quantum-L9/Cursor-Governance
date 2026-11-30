@@ -1,6 +1,8 @@
 """A required status check must always report, so its workflow cannot be path-filtered.
 
-The main-protection ruleset on `main` requires five contexts. GitHub never reports a
+The main-protection ruleset on `main` requires five contexts (a sixth, "Analyze (central
+Core)", is required by the separate organization ruleset "L9 canonical CI required" via
+org-ci.yml, and is not mirrored here). GitHub never reports a
 context whose workflow was filtered out of the event, and a required-but-absent context
 leaves the pull request BLOCKED with no failing check to fix and no way to reach a
 mergeable state. PR #136 (a WIP-only diff) sat in exactly that state.
@@ -8,7 +10,8 @@ mergeable state. PR #136 (a WIP-only diff) sat in exactly that state.
 The counter-intuitive consequence, and the reason this test exists: adding a
 `paths-ignore` to save CI minutes on a workflow that owns a required context does not
 make those PRs cheaper, it makes them unmergeable. Skip the *work* inside the job (see
-the `scope` job in l9-lint-test.yml) instead of skipping the *event*.
+the event-conditioned steps of the `test` job in l9-lint-test.yml) instead of skipping
+the *event*.
 """
 
 from __future__ import annotations

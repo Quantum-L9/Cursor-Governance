@@ -302,6 +302,9 @@ REPORTING_CTO_PROMPT_REQUIRED = (
     "never a CTO",
     "only on a CTO DIRECTIVE from the master",
     "CTO TRANSFER <new session id>",
+    # It may send the master its report line (operator ruling 2026-11-30), never steer it.
+    "the host's cross-session send tool",
+    "Never steer session {cto_session}",
 )
 
 
