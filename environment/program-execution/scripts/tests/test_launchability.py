@@ -651,12 +651,151 @@ class RenderedPlanCampaignTest(unittest.TestCase):
             self.assertEqual(report.mode, "rendered-plan")
             self.assertEqual(report.stages_completed[:2], ["validate_blueprint", "accept"])
 
+    def _arm(self, run, root: Path) -> None:
+        """Stand in for bootstrap: leave the live runtime a first launch leaves."""
+        runtime = run.pec_workspace / "runtime"
+        runtime.mkdir(parents=True)
+        (runtime / "program-lock.json").write_text("{}\n", encoding="utf-8")
+        (runtime / "LAUNCH.json").write_text(
+            json.dumps(
+                {
+                    "runtime_status": "active",
+                    "host_lifecycle": "in_progress",
+                    "campaign_id": run.campaign_id,
+                    "host_worktree": str(root),
+                    "blueprint": str(run.blueprint),
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def _launch(self, plan: Path, root: Path, *, runtime=None, execute=None):
+        runner = self.run_campaign
+        env = {"L9_PE_OPERATOR_INVOCATION": f"make campaign {plan}"}
+        hooks = runner.Hooks(
+            validate_blueprint=lambda _blueprint: [],
+            execute=execute,
+            bind_projection=lambda _authority: {"status": "BOUND"},
+        )
+        with unittest.mock.patch.dict("os.environ", env, clear=False):
+            with unittest.mock.patch.object(
+                runner, "_stage_runtime", side_effect=runtime or self._no_bootstrap
+            ):
+                with unittest.mock.patch.object(
+                    runner, "_admit_resume", return_value={"decision": "EXACT_MATCH"}
+                ):
+                    with unittest.mock.patch.object(
+                        runner, "admit_operator_invocation", return_value=({}, {"by": "test"})
+                    ):
+                        return runner._run_campaign_stages(
+                            plan,
+                            until="execute",
+                            repo_root=root,
+                            l9_root=root / "l9",
+                            hooks=hooks,
+                        )
+
+    @staticmethod
+    def _no_bootstrap(_run):
+        raise AssertionError("bootstrap runtime started on a resume")
+
     def test_rendered_plan_resumes_a_live_runtime_instead_of_bootstrap(self) -> None:
+        """F-1152-1: the second launch reaches execute through the real resume.
+
+        The first launch records the rendered source shape; the second finds
+        the armed runtime and runs reconcile_resumed_source, the Controller
+        admission and the execute hook, without RESUME_SOURCE_UNVERIFIED.
+        """
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            plan = self._plan(root)
+
+            def first(run):
+                self._arm(run, root)
+                return run.report
+
+            self._launch(plan, root, runtime=first)
+            executed: list[str] = []
+            report = self._launch(
+                plan, root, execute=lambda _ws, campaign_id: executed.append(campaign_id)
+            )
+            self.assertEqual(executed, ["rendered-proof"])
+            self.assertIn("resume", report.stages_completed)
+
+    def test_rendered_resume_refuses_an_edited_program_body(self) -> None:
+        """The recorded shape is the rendered one, so drift is still caught."""
+        runner = self.run_campaign
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            plan = self._plan(root)
+
+            def first(run):
+                self._arm(run, root)
+                return run.report
+
+            self._launch(plan, root, runtime=first)
+            source = root / "CAMPAIGN_SOURCE.yaml"
+            before = hashlib.sha256(source.read_bytes()).hexdigest()
+            source.write_text(
+                source.read_text(encoding="utf-8").replace(
+                    "  id: rendered-proof\ntargets", "  id: rendered-proof\n  edited: 1\ntargets"
+                ),
+                encoding="utf-8",
+            )
+            # A re-render: the plan and the blueprint name the edited source.
+            after = hashlib.sha256(source.read_bytes()).hexdigest()
+            for pinned in (plan, root / "blueprint" / "MANIFEST.yaml"):
+                pinned.write_text(
+                    pinned.read_text(encoding="utf-8").replace(before, after), encoding="utf-8"
+                )
+            with self.assertRaises(runner.CampaignError) as ctx:
+                self._launch(plan, root, execute=lambda *_: None)
+            self.assertEqual(ctx.exception.error_code, "SOURCE_DRIFT_ON_RESUME")
+
+    def test_rendered_resume_keeps_the_live_lock_seed_guard(self) -> None:
+        """F-1152-3: the rendered branch uses the blueprint branch's guard set."""
+        runner = self.run_campaign
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            plan = self._plan(root)
+            started: list[str] = []
+
+            def first(run):
+                self._arm(run, root)
+                return run.report
+
+            self._launch(plan, root, runtime=first)
+
+            def rebuilt(run):
+                started.append(run.campaign_id)
+                return run.report
+
+            with unittest.mock.patch.object(
+                runner, "live_lock_missing_seed_paths", return_value=True
+            ):
+                self._launch(plan, root, runtime=rebuilt)
+            self.assertEqual(started, ["rendered-proof"])
+
+    def test_launch_pointer_that_is_not_an_object_is_not_resumable(self) -> None:
+        """F-1152-3: valid JSON that is not a mapping is not a live runtime."""
+        runner = self.run_campaign
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw)
+            runtime = workspace / "runtime"
+            runtime.mkdir()
+            (runtime / "program-lock.json").write_text("{}\n", encoding="utf-8")
+            for body in ("[]", '"active"', "3", "null"):
+                (runtime / "LAUNCH.json").write_text(body, encoding="utf-8")
+                self.assertFalse(runner.resumable_workspace(workspace), body)
+
+    def test_attest_accepts_the_rendered_source_path(self) -> None:
+        """F-1152-1: a rendered runtime prepared before the record can be attested."""
         runner = self.run_campaign
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             plan = self._plan(root)
             l9 = root / "l9"
+            source = root / "CAMPAIGN_SOURCE.yaml"
             runtime = l9 / "programs" / "rendered-proof" / "runtime"
             runtime.mkdir(parents=True)
             (runtime / "program-lock.json").write_text("{}\n", encoding="utf-8")
@@ -666,49 +805,35 @@ class RenderedPlanCampaignTest(unittest.TestCase):
                         "runtime_status": "active",
                         "host_lifecycle": "in_progress",
                         "campaign_id": "rendered-proof",
+                        "host_worktree": str(root),
                     }
                 ),
                 encoding="utf-8",
             )
-            resumed: dict = {}
-
-            def resume(**kwargs):
-                resumed.update(kwargs)
-                return runner.CampaignReport(
-                    campaign_id="rendered-proof",
-                    until="execute",
-                    worktree=str(root),
-                    primary=str(root),
-                    mode="rendered-plan",
-                    stages_completed=["resume"],
+            with unittest.mock.patch.object(
+                runner, "_admit_resume", return_value={"decision": "EXACT_MATCH"}
+            ):
+                with self.assertRaises(runner.CampaignError) as ctx:
+                    runner.reconcile_resumed_source(
+                        campaign_id="rendered-proof",
+                        source=source,
+                        pec_workspace=l9 / "programs" / "rendered-proof",
+                        l9_home=l9,
+                    )
+                self.assertEqual(ctx.exception.error_code, "RESUME_SOURCE_UNVERIFIED")
+                self.assertIn(f"--source {source}", str(ctx.exception))
+                result = runner.attest_resume_source(
+                    campaign_id="rendered-proof", l9_home=l9, repo_root=root, source=source
                 )
-
-            def runtime_started(_run):
-                raise AssertionError("bootstrap runtime started")
-
-            env = {"L9_PE_OPERATOR_INVOCATION": f"make campaign {plan}"}
-            with unittest.mock.patch.dict("os.environ", env, clear=False):
-                with unittest.mock.patch.object(runner, "resume_live_campaign", side_effect=resume):
-                    with unittest.mock.patch.object(
-                        runner, "_stage_runtime", side_effect=runtime_started
-                    ):
-                        report = runner._run_campaign_stages(
-                            plan,
-                            until="execute",
-                            repo_root=root,
-                            l9_root=l9,
-                            hooks=runner.Hooks(
-                                validate_blueprint=lambda _blueprint: [
-                                    "must not validate on resume"
-                                ]
-                            ),
-                        )
-            self.assertEqual(resumed["campaign_id"], "rendered-proof")
-            self.assertEqual(resumed["submitted_source"], root / "CAMPAIGN_SOURCE.yaml")
-            self.assertEqual(report.stages_completed, ["resume"])
-            program = (root / "blueprint" / "PROGRAM.yaml").read_text(encoding="utf-8")
-            self.assertIn("draft", program)
-            self.assertNotIn("accepted", program)
+                self.assertEqual(result["status"], "ATTESTED")
+                verdict = runner.reconcile_resumed_source(
+                    campaign_id="rendered-proof",
+                    source=source,
+                    pec_workspace=l9 / "programs" / "rendered-proof",
+                    l9_home=l9,
+                )
+            self.assertEqual(verdict, {"status": "CURRENT"})
+            self.assertTrue(plan.is_file())
 
     def test_a_plan_without_recorded_paths_names_l9_plan(self) -> None:
         runner = self.run_campaign

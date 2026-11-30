@@ -3163,20 +3163,12 @@ class RunCampaignTests(unittest.TestCase):
             self.assertEqual(block["integration_branch"], "campaign/demo-activate-v1")
             self.assertEqual(profile_doc["authority_order"], ["CANONICAL_LAW"])
 
-    def test_new_status_row_matches_column_zero_ledger(self) -> None:
-        """A two-space insert into the committed column-0 ledger is not YAML."""
+    def _activate_into(self, ledger: str) -> tuple[str, list[str]]:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             status = root / "environment/program-execution/campaigns/CAMPAIGN_STATUS.yaml"
             status.parent.mkdir(parents=True)
-            status.write_text(
-                "schema: l9.program-execution.campaign-status-ledger.v1\n"
-                "updated: '2026-08-28T19:26:19Z'\n"
-                "campaigns:\n"
-                "- id: bounded-replanning-v1\n"
-                "  lifecycle: complete\n",
-                encoding="utf-8",
-            )
+            status.write_text(ledger, encoding="utf-8")
             self.mod.mark_host_campaign_active(
                 root,
                 "rendered-proof",
@@ -3185,11 +3177,49 @@ class RunCampaignTests(unittest.TestCase):
                 target_worktree="/l9/program-worktrees/rendered-proof",
             )
             body = status.read_text(encoding="utf-8")
-            document = yaml.safe_load(body)
-            ids = [row["id"] for row in document["campaigns"]]
-            self.assertEqual(ids, ["rendered-proof", "bounded-replanning-v1"])
-            self.assertIn("\n- id: rendered-proof\n", body)
-            self.assertNotIn("\n  - id: rendered-proof\n", body)
+        document = yaml.safe_load(body)
+        return body, [row["id"] for row in document["campaigns"]]
+
+    def test_new_status_row_matches_column_zero_ledger(self) -> None:
+        """A two-space insert into the committed column-0 ledger is not YAML."""
+        body, ids = self._activate_into(
+            "schema: l9.program-execution.campaign-status-ledger.v1\n"
+            "updated: '2026-08-28T19:26:19Z'\n"
+            "campaigns:\n"
+            "- id: bounded-replanning-v1\n"
+            "  lifecycle: complete\n"
+            "- id: second-v1\n"
+            "  lifecycle: complete\n"
+            "notes: kept\n"
+        )
+        self.assertEqual(ids, ["bounded-replanning-v1", "second-v1", "rendered-proof"])
+        self.assertIn("\n- id: rendered-proof\n", body)
+        self.assertNotIn("\n  - id: rendered-proof\n", body)
+        self.assertTrue(body.endswith("notes: kept\n"))
+
+    def test_new_status_row_lands_last_in_an_indented_ledger(self) -> None:
+        """F-1152-2: the row lands after the last item whatever the list indent."""
+        body, ids = self._activate_into(
+            "schema: l9.program-execution.campaign-status-ledger.v1\n"
+            "campaigns:\n"
+            "  - id: bounded-replanning-v1\n"
+            "    lifecycle: complete\n"
+            "notes: kept\n"
+        )
+        self.assertEqual(ids, ["bounded-replanning-v1", "rendered-proof"])
+        self.assertIn("\n  - id: rendered-proof\n", body)
+
+    def test_new_status_row_fills_an_empty_block_before_a_sibling_key(self) -> None:
+        """F-1152-2: an empty ``campaigns:`` followed by a sibling key stays YAML."""
+        for opener in ("campaigns:\n", "campaigns: []\n"):
+            with self.subTest(opener=opener):
+                body, ids = self._activate_into(
+                    "schema: l9.program-execution.campaign-status-ledger.v1\n"
+                    + opener
+                    + "notes: kept\n"
+                )
+                self.assertEqual(ids, ["rendered-proof"])
+                self.assertEqual(yaml.safe_load(body)["notes"], "kept")
 
     def test_already_satisfied_task_keeps_head_instead_of_failing(self) -> None:
         """A task whose declared files already hold the work has nothing to commit."""
