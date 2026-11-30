@@ -29,3 +29,4 @@ One folder per closed campaign, named `YYYY-MM-DD-<campaign-slug>/`, holding:
 | Date       | Campaign                                                                       | Repository            |
 | ---------- | ------------------------------------------------------------------------------ | --------------------- |
 | 2026-11-16 | [Odoo ERP Catalog → Profiles → EIE](2026-11-16-odoo-erp-catalog-profiles-eie/) | cryptoxdog/IB-Odoo_19 |
+| 2026-11-24 | [ERP worksheet material profiles](2026-11-24-erp-worksheet-material-profiles/) | cryptoxdog/IB-Odoo_19 |
