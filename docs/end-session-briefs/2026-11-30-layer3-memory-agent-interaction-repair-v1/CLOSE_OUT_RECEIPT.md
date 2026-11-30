@@ -15,7 +15,6 @@ conflicts: none
 human actions: none
 next actions:
   - Operator decision: delete l3/adp-3 and l3/ses (L9_GIT_DESTRUCTIVE_AUTHORIZED).
-  - Layer 1 STO lane: fix flaky test_l1_sto_f04_postgres_connection_close.
   - Operator decision: schedule XL-06 follow-on (group policy option A).
   - Verify redis-py 5.x reconnect under the Lua CAS lease path.
 open questions: none

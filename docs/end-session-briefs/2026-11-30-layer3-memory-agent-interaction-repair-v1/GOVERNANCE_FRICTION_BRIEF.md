@@ -49,8 +49,8 @@ labelled. Ordered by cost to the operator.
 - **Observed.** #160 `validate` failed on
   `tests/regression/test_l1_sto_f04_postgres_connection_close.py` (race on
   `pg_stat_activity`). Re-running that job alone passed.
-- **Proposed fix.** Layer 1 STO lane owns the fix; until then, record it as a known
-  flake in the repo's test notes.
+- **Closed.** Fixed by Layer 1 STO in #174 (`a5cf163`, 2026-11-24; bounded poll, strict
+  assert). See `SESSION_BRIEF.md` §4 item 2.
 
 ## F6. Stale scheduled check-ins kept firing after merges
 
