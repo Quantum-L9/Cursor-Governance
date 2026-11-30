@@ -134,6 +134,21 @@ Bound projections (all required):
    - **Other CTOs:** `cto_claims.py notice` for a base, interface or gate change; send the
      printed CTO NOTICE yourself.
    - **Hand-off:** `campaign.json` and `decisions.json` are the record the next CTO adopts.
+6. **A CTO may report to a master CTO (operator ruling 2026-11-30).** When the operator
+   asks for repository-scoped CTOs under this session, this session is the master. It
+   launches each one with
+   `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" launch-spec --role cto --cto-session <this session id> --lane-repo <owner/name> [--lane-repo …] --model <model>`
+   and passes `create_session` unchanged; repository scope and the pool's model go in the
+   task prompt. The launched session is a CTO, not a second role: it records its
+   reporting line with `session_role.py register-cto --reports-to <master>`, turns `/lcto`
+   on, and runs this protocol with a pool of at most ten coding agents. The one
+   difference is who it reports to: the master, by transcript, wherever the protocol
+   names the operator, including merge approval. `ops/autonomy/swarm_role_gate.py`
+   denies it any call toward the master and any launch of another CTO. The master
+   launches no coding agents of its own, integrates across repositories, and is the only
+   session the operator talks to. Prove one launched CTO launching one coding agent
+   before launching the rest (`transport.claude-code.cto_launch_permission_precondition`).
+   Contract: `governance/cto-mode/MODE.yaml` `invariants.cto_reports_to_master`.
 
 The mode changes what the session reads, never what it may do. Publication,
 merge, push and deploy authority are unchanged. The role coordinates the
