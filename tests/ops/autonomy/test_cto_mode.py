@@ -554,7 +554,7 @@ def test_swarm_uses_the_coding_agent_mode_and_projection_never_the_skill() -> No
 
 def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
-    assert protocol["version"] == 4
+    assert protocol["version"] == 5
     invariants = protocol["invariants"]
     owner = invariants["publisher_owns_its_pr"]
     assert "ready to merge" in owner

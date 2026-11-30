@@ -54,6 +54,58 @@ put = _FIXTURES.put
 snapshot = _FIXTURES.snapshot
 
 REPO = Path(__file__).resolve().parents[3]
+
+#: Directories a fixture resolves real tools from. Never the ambient PATH: a
+#: hosted session puts its own stand-ins first (e.g. an rm guard whose only
+#: program is "the next rm on PATH"). Wrapped by a fixture whose bin is first on
+#: the child PATH, that next rm is the fixture's wrapper again, which runs the
+#: stand-in again: unbounded mutual recursion (2,000+ processes, 2026-11-30).
+SYSTEM_TOOL_DIRS = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
+
+#: Set by every generated wrapper for its own chain. A wrapper that starts with
+#: it already set has re-entered itself, which only happens when the wrapped
+#: tool resolved back into the fixture: refuse instead of recursing.
+WRAPPER_DEPTH_ENV = "L9_TEST_WRAPPER_DEPTH"
+WRAPPER_REENTRY_EXIT = 97
+
+
+def system_tool(name: str, *, forbidden_roots: tuple[Path, ...]) -> str:
+    """Resolve ``name`` from SYSTEM_TOOL_DIRS only, never from a forbidden root.
+
+    ``forbidden_roots`` names the fixture tree (whose bin wraps the tool) and
+    any host guard directory. Both the lexical path and its symlink target are
+    checked, so a system-dir link back into either is refused too.
+    """
+    tool = shutil.which(name, path=os.pathsep.join(SYSTEM_TOOL_DIRS))
+    if tool is None:
+        raise AssertionError(f"{name}: not found in {SYSTEM_TOOL_DIRS}")
+    for candidate in (Path(tool), Path(tool).resolve()):
+        for root in forbidden_roots:
+            if candidate.is_relative_to(root) or candidate.is_relative_to(root.resolve()):
+                raise AssertionError(f"{name}: {candidate} lies under forbidden root {root}")
+    return tool
+
+
+def host_guard_roots() -> tuple[Path, ...]:
+    """Host directories known to hold tool stand-ins that re-run PATH lookups."""
+    return (Path.home() / ".claude",)
+
+
+def guarded_wrapper_script(name: str, python: str, guard: Path, tool: str) -> str:
+    """A bash wrapper that runs ``guard tool "$@"`` at most once per chain."""
+    return (
+        "#!/bin/bash\n"
+        f'case "${{{WRAPPER_DEPTH_ENV}:-0}}" in\n'
+        "  0) ;;\n"
+        f'  *) echo "FORBIDDEN wrapper re-entry: {name} '
+        f'({WRAPPER_DEPTH_ENV}=${{{WRAPPER_DEPTH_ENV}}})" >&2; exit {WRAPPER_REENTRY_EXIT};;\n'
+        "esac\n"
+        f"export {WRAPPER_DEPTH_ENV}=1\n"
+        f"exec {shlex.quote(python)} -B -I {shlex.quote(str(guard))} "
+        f'{shlex.quote(tool)} "$@"\n'
+    )
+
+
 SESSION_START = REPO / "ops" / "hooks" / "session_start_bootstrap.sh"
 
 #: A gate that behaves like the real one: the path rule denies a raw push and
@@ -237,18 +289,16 @@ class BootstrapFixture(unittest.TestCase):
             "        raise SystemExit('FORBIDDEN external mutation: ' + arg)\n"
             "raise SystemExit(subprocess.run([tool, *args], check=False).returncode)\n",
         )
+        forbidden = (self.tree.root, *host_guard_roots())
         for name in ("mkdir", "rm", "mv", "cp", "ln", "chmod", "mktemp"):
-            tool = shutil.which(name)
-            self.assertIsNotNone(tool)
+            tool = system_tool(name, forbidden_roots=forbidden)
             put(
                 self.tree.bin / name,
-                "#!/bin/bash\n"
-                f"exec {shlex.quote(REAL_PYTHON)} -B -I {shlex.quote(str(guard))} "
-                f'{shlex.quote(str(tool))} "$@"\n',
+                guarded_wrapper_script(name, REAL_PYTHON, guard, tool),
                 executable=True,
             )
         for name in ("wc",):
-            (self.tree.bin / name).symlink_to(shutil.which(name))
+            (self.tree.bin / name).symlink_to(system_tool(name, forbidden_roots=forbidden))
         shell_env = self.tree.root / "fixture_shell_env.sh"
         put(
             shell_env,
