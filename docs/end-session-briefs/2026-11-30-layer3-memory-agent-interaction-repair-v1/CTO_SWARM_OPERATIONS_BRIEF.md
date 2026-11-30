@@ -5,20 +5,20 @@ none grants authority by appearing here.
 
 ## 1. What the CTO did
 
-| Duty            | How it ran                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------------- |
-| Intake          | Three audits read one at a time; 84 audit IDs verified against the code, merged into 58 work items           |
-| Pack hardening  | Campaign pack audited and revised once before launch; operator rule "surgical, no follow-on fixes" applied  |
-| Anti-collision  | Every launch and every publish checked with the Layer 1 CTO, who owns cross-layer collision; never Layer 2  |
-| Lane design     | Five lanes, disjoint paths; stacking used where an item depended on an open PR (operator: stack, do not wait) |
-| Dispatch        | `create_session`; child prompt carried the CTO preamble plus the lane brief                                 |
-| Reading children| `list_events` / `get_session` on `CTO-STATUS`, `CTO-QUESTION`, `CTO-BLOCKER` lines                         |
-| Merge           | Under operator instruction, via the Layer 1 CTO's merge train                                               |
+| Duty             | How it ran                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| Intake           | Three audits read one at a time; 84 audit IDs verified against the code, merged into 58 work items            |
+| Pack hardening   | Campaign pack audited and revised once before launch; operator rule "surgical, no follow-on fixes" applied    |
+| Anti-collision   | Every launch and every publish checked with the Layer 1 CTO, who owns cross-layer collision; never Layer 2    |
+| Lane design      | Five lanes, disjoint paths; stacking used where an item depended on an open PR (operator: stack, do not wait) |
+| Dispatch         | `create_session`; child prompt carried the CTO preamble plus the lane brief                                   |
+| Reading children | `list_events` / `get_session` on `CTO-STATUS`, `CTO-QUESTION`, `CTO-BLOCKER` lines                            |
+| Merge            | Under operator instruction, via the Layer 1 CTO's merge train                                                 |
 
 ## 2. Pool record
 
-| Lane | Session                            | Scope                                   | Final state | PRs                                  |
-| ---- | ---------------------------------- | --------------------------------------- | ----------- | ------------------------------------ |
+| Lane | Session                            | Scope                                    | Final state                | PRs                                  |
+| ---- | ---------------------------------- | ---------------------------------------- | -------------------------- | ------------------------------------ |
 | ADP  | `session_013kCcgKpyHoRZaFzNiry6wQ` | Adapter, leases, presence, Redis Lua CAS | archived, nothing unpushed | #160, #161, #180 (#162 closed), #184 |
 | SES  | `session_013kCcgNwayqkAvQzc7WcPXR` | Session / awareness                      | archived, nothing unpushed | #181 (#163 closed)                   |
 | GATE | `session_013kCcgNHq8PZmtHxLx6hHVQ` | Gate fail-closed receipts                | archived, nothing unpushed | #158                                 |
@@ -27,14 +27,14 @@ none grants authority by appearing here.
 
 ## 3. Operator approval cost
 
-| Approval                                    | What it paid for                                   |
-| ------------------------------------------- | -------------------------------------------------- |
-| D1–D5 (one message)                         | Design decisions the audits left open              |
-| Pack hardening with D6/D7 and surgical rule | Locked scope before launch                         |
-| "launch and own the swarm"                  | Launch                                             |
-| "stack, don't wait"                         | Unblocked dependent lanes                          |
-| "drop it (XL-04), stack, finish"            | Final scope                                        |
-| Still owed: branch deletion                 | `l3/adp-3`, `l3/ses`                               |
+| Approval                                    | What it paid for                      |
+| ------------------------------------------- | ------------------------------------- |
+| D1–D5 (one message)                         | Design decisions the audits left open |
+| Pack hardening with D6/D7 and surgical rule | Locked scope before launch            |
+| "launch and own the swarm"                  | Launch                                |
+| "stack, don't wait"                         | Unblocked dependent lanes             |
+| "drop it (XL-04), stack, finish"            | Final scope                           |
+| Still owed: branch deletion                 | `l3/adp-3`, `l3/ses`                  |
 
 ## 4. Protocol amendments proposed
 
