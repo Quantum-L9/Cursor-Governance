@@ -150,3 +150,38 @@ def test_guard_detects_a_literal(tmp_path: Path) -> None:
     bad_sh = tmp_path / "bad.sh"
     bad_sh.write_text(f"# comment {NAME}\necho '{NAME}'\n")
     assert _non_comment_lines(bad_sh) == [2]
+
+
+def _required_check_names(node: object) -> list[str]:
+    """Every ``required_check_name`` value anywhere in a parsed YAML document."""
+    found: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "required_check_name":
+                found.append(value)
+            else:
+                found += _required_check_names(value)
+    elif isinstance(node, list):
+        for item in node:
+            found += _required_check_names(item)
+    return found
+
+
+def test_org_invariants_name_the_check_core_publishes() -> None:
+    """ORG_INVARIANTS.yaml may state the name; it must equal Core's contract.
+
+    The file is canonical and append-only (ops/config/root-file-protection.json),
+    and its schema requires ``required_check_name``, so the guard above cannot
+    ban the value there. Instead a Core rename, once re-vendored, fails here
+    until the invariant is amended under its own governance; it never stays
+    silently stale.
+    """
+    import yaml
+
+    document = yaml.safe_load((REPO / "ORG_INVARIANTS.yaml").read_text(encoding="utf-8"))
+    names = _required_check_names(document)
+    assert names, "ORG_INVARIANTS.yaml no longer names a required check"
+    assert set(names) == {NAME}, (
+        f"ORG_INVARIANTS.yaml required_check_name {sorted(set(names))} differs from "
+        f"Core's contract {NAME!r}; amend the invariant (append-only) to match"
+    )
