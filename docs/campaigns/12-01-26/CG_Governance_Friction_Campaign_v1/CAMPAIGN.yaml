@@ -1,0 +1,48 @@
+schema: l9.campaign-handoff/local-v1
+schema_note: informational campaign index; not canonical L9 authority
+campaign_id: CG-GOV-FRICTION-2026-12-01-v1
+status: design_not_executed
+owner: operator
+created_at: '2026-12-01'
+design_base: {repo: Quantum-L9/Cursor-Governance, ref: main, sha: 35161cfbf0bf71f3330801aa66515c294d4cb033}
+evidence_observed_at: '2026-11-30'
+execution_surface: Cursor-Governance /lcto CTO mode
+swarm_protocol: Cursor-Governance/governance/cto-mode/MODE.yaml
+max_pool_slots: 5
+nondelegable_integrator: CTO
+merge_policy: per operator decision D1; no agent merges on its own initiative
+publication_policy: PR_REMEDIATE=0 make pr, one PR per lane, base main, not stacked
+repository_set:
+  Quantum-L9/Cursor-Governance: {branch: main, writer: lanes G01-G15}
+read_only: [Quantum-L9/.github, Quantum-L9/l9-ci-core]
+in_flight_elsewhere: ["gov-cto-01 Lane H (T17)", "gov-cto-01 Lane I (#1193)", "gov-cto-01 Lane J (X1)"]
+lanes:
+  - {id: G01, priority: P1-HIGH, wave: 1, items: "T7", decision: "none (tightens)", depends_on: "none", write_paths: ["ops/autonomy/first_publication_gate.py", "tests/ops/autonomy/test_publish_path_gate.py"]}
+  - {id: G02, priority: P1-HIGH, wave: 1, items: "T18", decision: "none (strengthen-only; touches merge tooling, not merge authority)", depends_on: "none", write_paths: ["ops/autonomy/stack_safe_merge.py", "tests/ops/autonomy/test_stack_safe_merge.py"]}
+  - {id: G03, priority: P1-HIGH, wave: 2, items: "T1 (D1), T8, F5, T2 (status vocabulary), T3 (doc option), T15 (open PRs before answering), S13, S32, S46, S54, S56, S57", decision: "D1 (merge model) blocks part (a) only; parts (b)-(h) need none", depends_on: "after in-flight lane H (T17, edits MODE.yaml) and after G04, G05 merge (documents their commands)", write_paths: ["governance/cto-mode/MODE.yaml", "commands/lcto.md", "governance/cto-mode/ownership.yaml", "ops/autonomy/merge_gate.py", "tests/ops/autonomy/test_cto_mode.py", "tests/ops/autonomy/test_swarm_role_gate_launch.py"]}
+  - {id: G04, priority: P2-MEDIUM, wave: 1, items: "F6, S41, F7, T15 (open PRs, close-out), S39, T3 (digest), S43, S38 (D3)", decision: "D3 for the `design_first` field only", depends_on: "none", write_paths: ["ops/autonomy/cto_campaign.py", "ops/autonomy/cto_claims.py", "governance/cto-mode/schemas/campaign.schema.json", "tests/ops/autonomy/test_cto_campaign.py", "tests/ops/autonomy/test_cto_claims.py"]}
+  - {id: G05, priority: P2-MEDIUM, wave: 1, items: "S40, T15 (integration), S33", decision: "none", depends_on: "none", write_paths: ["ops/autonomy/cto_integrate.py", "ops/autonomy/cto_train.py", "tests/ops/autonomy/test_cto_integrate.py", "tests/ops/autonomy/test_cto_train.py"]}
+  - {id: G06, priority: P2-MEDIUM, wave: 1, items: "T4, S4", decision: "none (report-only)", depends_on: "none", write_paths: ["ops/scripts/pr_overlap_check.py", "ops/scripts/tests/test_pr_overlap_check.py", "tests/ops/scripts/test_pr_gate_overlap_routing.py"]}
+  - {id: G07, priority: P2-MEDIUM, wave: 1, items: "B1, B6 (venv), T10, B3 (warning)", decision: "none", depends_on: "none", write_paths: ["environment/agents/adapters/claude-code/hooks/session_deps_cloud.sh", "tests/environment/adapters/test_session_deps_cloud.py"]}
+  - {id: G08, priority: P2-MEDIUM, wave: 1, items: "C9", decision: "none (widens a report, not a permission)", depends_on: "none", write_paths: ["ops/autonomy/session_debt.py", "tests/ops/autonomy/test_session_debt.py"]}
+  - {id: G09, priority: P2-MEDIUM, wave: 1, items: "F1 (guard), F3", decision: "none", depends_on: "none", write_paths: ["tests/ops/scripts/test_makefile_capability_graph.py", "Repo.mk"]}
+  - {id: G10, priority: P3-LOW, wave: 2, items: "B1, B2, B6, C5, T2, T10, T12, S16, S25, S34, S36, S59", decision: "none for the rows", depends_on: "after G07 (names its command)", write_paths: ["docs/DEGRADED_MODE_CONTRACT.md"]}
+  - {id: G11, priority: P3-LOW, wave: 2, items: "T5/C3, T11, C9 (doc), S6", decision: "none", depends_on: "after G08", write_paths: ["rules/88-l4-local-autonomy.mdc", "rules/48-make-pr-remediation.mdc", "rules/42-no-abandoned-work.mdc", "environment/generated/llm-rules/**", "RULES-MANIFEST.*"]}
+  - {id: G12, priority: P3-LOW, wave: 1, items: "T14 (CG side), S11", decision: "none", depends_on: "none", write_paths: ["ops/autonomy/ci_triage.py", "tests/ops/autonomy/test_ci_triage.py"]}
+  - {id: G13, priority: P3-LOW, wave: 3, items: "T9 (D6); landing lane for D2 and D9 if approved", decision: "D6 (new restriction; operator sign-off)", depends_on: "D6", write_paths: ["ops/autonomy/swarm_role_gate.py", "ops/autonomy/session_role.py", "environment/agents/adapters/claude-code/hooks/", "environment/agents/adapters/claude-code/settings.template.json", "tests/ops/autonomy/test_swarm_role_gate_pool.py", "tests/ops/autonomy/test_session_role.py"]}
+  - {id: G14, priority: P3-LOW, wave: 1, items: "C1, S5 (D4 for scheduled deletion), S67", decision: "D4 for scheduled deletion only; the detection change and self-check addition need none", depends_on: "none", write_paths: [".github/workflows/branch-hygiene.yml", ".github/workflows/governance-self-check.yml", "tests/github_workflows/"]}
+  - {id: G15, priority: P3-LOW, wave: 3, items: "B5 (D8)", decision: "D8 (option b loosens what `make pr` blocks)", depends_on: "D8", write_paths: ["ops/scripts/run_pr_gate.sh", "ops/ci_parity/tools.yaml", "AGENTS.md", "tests/ops/ci_parity/"]}
+operator_decisions:
+  - {id: D1, question: "Merge model for CTO sessions (T1)", lane: "G03 part (a)", loosens: "no (a, c); (b) touches merge authority"}
+  - {id: D2, question: "Pre-approve `stack_safe_merge.py` for CTO sessions (F2)", lane: "G13 if approved", loosens: "YES, loosens"}
+  - {id: D3, question: "Design-first as a campaign setting at activation (T15, S38)", lane: "G04 field", loosens: "no"}
+  - {id: D4, question: "Scheduled deletion of merged branches by CI (C1)", lane: "G14", loosens: "no (CI action, not a session power)"}
+  - {id: D5, question: "Allow `codeload.github.com` in the cloud environment (T12)", lane: "none (environment setting)", loosens: "YES, widens network reach"}
+  - {id: D6, question: "Pool-membership restriction in `swarm_role_gate` (T9)", lane: "G13", loosens: "no, narrows"}
+  - {id: D7, question: "Push preserved refs when a session stops on an API error (S45)", lane: "none until approved", loosens: "YES, new publication path"}
+  - {id: D8, question: "`semgrep-l9` in `make pr` (B5)", lane: "G15", loosens: "(b) loosens"}
+  - {id: D9, question: "Pre-approve CTO-side swarm tools in the claude-code settings template (S29)", lane: "G13 if approved", loosens: "YES, loosens"}
+merge_order:
+  wave_1: [G01, G02, G06, G08, G12, G07, G09, G04, G05, G14]
+  wave_2: ["G10 after G07", "G11 after G08", "G03 after H, G04, G05"]
+  wave_3: ["G13 after D6", "G15 after D8", "G14 deletion after D4"]
