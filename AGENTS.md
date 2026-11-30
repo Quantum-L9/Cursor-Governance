@@ -2683,3 +2683,23 @@ judge cannot prove bounded, so the check failed on every pull request.
   changed-file gate (`run_pr_gate.sh`) unchanged.
 - Every target and verb is still reachable: before and after the move, make's
   database lists the same targets plus `test-fast` and `repo-test-fast`.
+
+## `l9-lint-test-node.yml` retired (2026-11-30) — supersedes the `l9-lint-test-node.yml` "is **kept** for now" bullet in § Two dead CI workflows retired (2026-11-20)
+
+Append-only correction. That bullet (AGENTS.md line 2639) no longer describes
+the tree.
+
+- Commit `e68458b` deleted `.github/workflows/l9-lint-test-node.yml`. Its only
+  job called SDK `l9-biome-scan.yml@f546f122`, which the SDK had deleted. The
+  bullet's own retirement conditions held: a known-bad Biome witness failed
+  both jobs, and `CURSOR_CANARY_PASS` is recorded (#1112).
+- Biome now runs only in Core's required "Analyze (central Core)" check:
+  `biome ci`, blocking, digest-locked 2.5.8, on this repository's `biome.json`
+  (pin and parity: `ops/ci_parity/tools.yaml`, `biome`). On non-Cursor
+  surfaces `make pr` runs the same gate locally (§ `make pr` runs Analyze
+  (central Core)'s Biome and SDK Semgrep gate). On a Cursor host it does not:
+  `_gate_run_ci_parity` in `ops/scripts/run_pr_gate.sh` skips it, as it does
+  under `L9_CI_PARITY=0`, so Biome runs only later, in CI.
+- `.github/workflows/l9-lint-test.yml` is the one consumer lint/test workflow
+  left for that role: "Lint and Type Check" (ruff, mypy) and "Test Suite". It
+  does not run Biome.
