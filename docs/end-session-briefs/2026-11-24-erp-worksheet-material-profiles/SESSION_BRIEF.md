@@ -12,7 +12,8 @@
 | Staging at close      | `9d8aa30cb528dd6acef41ba85ab6588d6da7ad7f` (2026-11-30; later work is not this campaign's) |
 | State                 | Converged. No open pull request, no unpushed work (`session_debt.py status`: PASS)         |
 
-This file is the campaign close-out record. The two briefs beside it are
+The machine-generated close-out receipt is [CLOSE_OUT_RECEIPT.md](CLOSE_OUT_RECEIPT.md)
+(`session_debt.py handoff`). The two briefs beside this file are
 [GOVERNANCE_FRICTION_BRIEF.md](GOVERNANCE_FRICTION_BRIEF.md) and
 [CTO_SWARM_OPERATIONS_BRIEF.md](CTO_SWARM_OPERATIONS_BRIEF.md).
 
