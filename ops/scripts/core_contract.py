@@ -71,7 +71,10 @@ def _vendored_bytes(root: Path = REPO_ROOT) -> bytes:
 
 def load(root: Path = REPO_ROOT) -> dict[str, Any]:
     """Return the verified vendored Core contract."""
-    data = yaml.safe_load(_vendored_bytes(root))
+    try:
+        data = yaml.safe_load(_vendored_bytes(root))
+    except yaml.YAMLError as exc:
+        raise CoreContractError(f"vendored Core contract is not valid YAML ({exc})") from exc
     if not isinstance(data, dict):
         raise CoreContractError("vendored Core contract is not a mapping")
     return data

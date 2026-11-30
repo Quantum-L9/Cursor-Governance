@@ -185,3 +185,28 @@ def test_org_invariants_name_the_check_core_publishes() -> None:
         f"ORG_INVARIANTS.yaml required_check_name {sorted(set(names))} differs from "
         f"Core's contract {NAME!r}; amend the invariant (append-only) to match"
     )
+
+
+def test_invalid_yaml_with_a_matching_digest_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import hashlib
+
+    body = b"entrypoint: [unclosed\n"
+    (tmp_path / "ops" / "config").mkdir(parents=True)
+    (tmp_path / "v.yaml").write_bytes(body)
+    record = {
+        "schema": core_contract.SCHEMA,
+        "repository": "Quantum-L9/l9-ci-core",
+        "path": ".l9/org-runtime-contract.yaml",
+        "commit": "0" * 40,
+        "sha256": hashlib.sha256(body).hexdigest(),
+        "vendored_at": "v.yaml",
+    }
+    (tmp_path / "ops" / "config" / core_contract.SOURCE_RECORD.name).write_text(json.dumps(record))
+    with pytest.raises(core_contract.CoreContractError, match="not valid YAML"):
+        core_contract.required_check_name(tmp_path)
+    # The CLI reports it as ERROR with exit 2, never a traceback.
+    monkeypatch.setattr(core_contract, "_vendored_bytes", lambda root=None: body)
+    assert core_contract.main(["required-check-name"]) == 2
+    assert capsys.readouterr().err.startswith("ERROR: vendored Core contract is not valid YAML")

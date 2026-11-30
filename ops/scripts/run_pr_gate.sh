@@ -1000,8 +1000,15 @@ _gate_run_ci_parity() {
   # never a literal here, so a Core rename needs no edit in this file.
   local core_check core_py="${GOV_TOOLCHAIN_ROOT:-$GOV_ROOT}/.venv/bin/python"
   [[ -x "$core_py" ]] || core_py=python3
-  core_check="$("$core_py" "$SCRIPT_DIR/core_contract.py" required-check-name 2>/dev/null)" \
-    || core_check="the org-required Core check"
+  # A reader failure (altered vendored bytes, missing key, bad YAML) does not
+  # change this lane's verdict, but it is printed, never discarded.
+  local core_err
+  core_err="$(mktemp)"
+  if ! core_check="$("$core_py" "$SCRIPT_DIR/core_contract.py" required-check-name 2>"$core_err")"; then
+    echo "WARN: core_contract.py could not read Core's required check name: $(tr '\n' ' ' <"$core_err")"
+    core_check="the org-required Core check"
+  fi
+  rm -f -- "$core_err"
   echo "--- ci-parity ($core_check: biome, semgrep-l9) ---"
   if is_cursor_host_surface; then
     echo "OK: skip ci-parity (Cursor surface; $core_check runs in CI)"
