@@ -2209,6 +2209,46 @@ def set_top_scalar(lines: list[str], key: str, value: str) -> None:
     lines.insert(0, rendered)
 
 
+def campaign_list_indent(lines: list[str], opener: int) -> int:
+    """Indent of the first list item under ``lines[opener]``, else 0.
+
+    The committed status ledger uses column-0 items (``- id:``). Inserting a
+    two-space item into that file makes the next launch unable to parse it.
+    """
+    for line in lines[opener + 1 :]:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        stripped = line.lstrip()
+        if stripped.startswith("- "):
+            return len(line) - len(stripped)
+        break
+    return 0
+
+
+def campaign_list_end(lines: list[str], opener: int, indent: int) -> int:
+    """Index just after the last item of the list opened by ``lines[opener]``.
+
+    ``block_bounds`` ends a column-0 sequence at its first item, because the
+    item sits at the opener's own indent; appending there put a new row first,
+    while an indented ledger got it last. Walk the items themselves instead:
+    a line belongs to the list while it is an item at ``indent`` or deeper
+    than ``indent``. An empty block (``campaigns:`` then a sibling key) ends
+    right after the opener, and a bare ``campaigns:`` / ``campaigns: []`` is
+    rewritten to a block so the row parses.
+    """
+    end = opener + 1
+    for index in range(opener + 1, len(lines)):
+        line = lines[index]
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        current = len(line) - len(line.lstrip())
+        if current > indent or (current == indent and line.lstrip().startswith("- ")):
+            end = index + 1
+            continue
+        break
+    return end
+
+
 def mark_host_campaign_active(
     worktree: Path,
     campaign_id: str,
@@ -2238,9 +2278,13 @@ def mark_host_campaign_active(
             if index is None:
                 for position, line in enumerate(lines):
                     if line.startswith("campaigns:"):
-                        _, end = block_bounds(lines, position)
-                        entry = [f"  - id: {campaign_id}"] + [
-                            f"    {key}: {yaml_scalar(value)}" for key, value in fields.items()
+                        if line.split(":", 1)[1].strip() in {"", "[]", "null", "~"}:
+                            lines[position] = "campaigns:"
+                        indent = campaign_list_indent(lines, position)
+                        end = campaign_list_end(lines, position, indent)
+                        pad = " " * indent
+                        entry = [f"{pad}- id: {campaign_id}"] + [
+                            f"{pad}  {key}: {yaml_scalar(value)}" for key, value in fields.items()
                         ]
                         lines[end:end] = entry
                         break
@@ -2699,7 +2743,9 @@ def resumable_workspace(workspace: Path) -> bool:
         return False
     try:
         launch = json.loads(launch_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(launch, dict):
         return False
     return (
         str(launch.get("runtime_status") or "") == "active"
@@ -5678,6 +5724,25 @@ def target_head_sha(target_path: Path) -> str:
     return value
 
 
+def record_compiled_source(
+    primed: Path, state: Any, *, key: str, value: dict[str, Any], reason: str
+) -> None:
+    """Persist the ``compile`` record a resume reads back (``recorded_value``).
+
+    ``recorded_value`` needs both halves: the state names the stage's key and
+    the cache holds the value under that key. The cache is written enabled
+    whatever ``--fast`` says, because ``reconcile_resumed_source`` always reads
+    it enabled. An existing state entry keeps its key and decision; only a
+    missing one is recorded, through ``state`` itself so a caller holding that
+    state in memory does not save over it later.
+    """
+    timing = _load_script("pe_timing", PE_ROOT / "scripts/pe_timing.py")
+    prepare = _load_script("pe_prepare_state", PE_ROOT / "scripts/pe_prepare_state.py")
+    timing.StageCache(primed, enabled=True).put("compile", key, value)
+    if str((state.stages.get("compile") or {}).get("key") or "") != key:
+        state.record("compile", key=key, decision=prepare.Decision(False, reason))
+
+
 def reconcile_resumed_source(
     *,
     campaign_id: str,
@@ -5729,8 +5794,8 @@ def reconcile_resumed_source(
             f"{source}, so this resume cannot tell an edited source from the one the "
             "Blueprint was compiled from. Once you have verified that this source is the "
             "one that produced the runtime's Blueprint, record it with "
-            f"`run_campaign.py attest-resume-source --campaign-id {campaign_id}` and "
-            "re-run make campaign; otherwise rebuild the runtime",
+            f"`run_campaign.py attest-resume-source --campaign-id {campaign_id} "
+            f"--source {source}` and re-run make campaign; otherwise rebuild the runtime",
             error_code="RESUME_SOURCE_UNVERIFIED",
         )
     edited = edited_task_ids(shape, recorded)
@@ -5812,6 +5877,7 @@ def attest_resume_source(
     campaign_id: str,
     l9_home: Path,
     repo_root: Path | None,
+    source: Path | None = None,
 ) -> dict[str, Any]:
     """Record the compiled-source shape for a runtime prepared before it existed.
 
@@ -5819,6 +5885,11 @@ def attest_resume_source(
     nothing unless the Controller admits the Blueprint on disk against the
     active lock as EXACT_MATCH, so the shape written is the shape of the
     Program the runtime actually froze.
+
+    ``source`` names the authored source when it is not the emitted
+    ``campaigns/<id>/CAMPAIGN_SOURCE.yaml``: a rendered plan's source lives
+    where /l9-plan rendered it (the plan's ``campaign_source``), and the
+    resume reconciles against that path.
     """
     pec_workspace = l9_home / "programs" / campaign_id
     if not resumable_workspace(pec_workspace):
@@ -5826,7 +5897,10 @@ def attest_resume_source(
     launch = json.loads((pec_workspace / "runtime" / "LAUNCH.json").read_text(encoding="utf-8"))
     host = str(launch.get("host_worktree") or launch.get("host_tree") or "")
     write_root = repo_root.resolve() if repo_root is not None else Path(host).resolve()
-    source = campaign_source_path(write_root, campaign_id)
+    if source is None:
+        source = campaign_source_path(write_root, campaign_id)
+    else:
+        source = source.resolve()
     shape = campaign_source_shape(source) if source.is_file() else None
     if shape is None:
         raise CampaignError(f"{campaign_id}: campaign source unavailable at {source}")
@@ -5846,7 +5920,13 @@ def attest_resume_source(
     )
     cached = reuse.recorded_value("compile")
     key = str((reuse.state.stages.get("compile") or {}).get("key") or "") or "attested"
-    reuse.store("compile", key, {**(cached if isinstance(cached, dict) else {}), "source": shape})
+    record_compiled_source(
+        primed,
+        reuse.state,
+        key=key,
+        value={**(cached if isinstance(cached, dict) else {}), "source": shape},
+        reason="operator_attested",
+    )
     return {
         "status": "ATTESTED",
         "campaign_id": campaign_id,
@@ -7212,6 +7292,33 @@ def _run_rendered_plan(
     if not campaign_id:
         raise CampaignError(f"rendered campaign has no campaign_id: {source_path}")
     refuse_hash_campaign_id(campaign_id)
+    # A second `make campaign` on a plan whose runtime is already armed must
+    # execute that runtime. Bootstrap requires an empty workspace, so falling
+    # through here is the "workspace is not empty" failure that sends the
+    # operator into diagnosis instead of the task.
+    if trace is not None:
+        trace.bind(l9_home / "programs" / campaign_id, campaign_id=campaign_id)
+    pec_workspace = l9_home / "programs" / campaign_id
+    if (
+        should_run(until, "execute")
+        and resumable_workspace(pec_workspace)
+        and not live_lock_missing_seed_paths(seed, pec_workspace)
+    ):
+        log(f"rendered plan {intent_path}")
+        log(f"campaign id: {campaign_id}")
+        return resume_live_campaign(
+            campaign_id=campaign_id,
+            seed=seed,
+            submitted_source=source_path,
+            requested_until=requested_until,
+            until=until,
+            primary=primary,
+            repo_root=host_root,
+            l9_home=l9_home,
+            host_repo=host_repo,
+            hooks=hooks,
+            trace=trace,
+        )
     target = seed.get("target") or {}
     repository_id = str(target.get("repository_id") or "").strip()
     source_of_truth = str(target.get("source_of_truth") or "")
@@ -7296,6 +7403,22 @@ def _run_rendered_plan(
     _bind_rendered_admission_evidence(run)
     run.accepted_blueprint_inventory = blueprint_byte_inventory(run.blueprint)
     run.compile_generation = blueprint_fingerprint(run.blueprint)
+    # The rendered path never runs the compile stage, which is what records the
+    # source shape a resume reconciles against; without it every second
+    # `make campaign` on this plan stopped at RESUME_SOURCE_UNVERIFIED.
+    shape = campaign_source_shape(source_path)
+    if shape is not None:
+        record_compiled_source(
+            primed_root / campaign_id,
+            reuse.state,
+            key=pe_trace.fingerprint_inputs(source_path),
+            value={
+                "blueprint": str(blueprint),
+                "generation": run.compile_generation,
+                "source": shape,
+            },
+            reason="rendered_plan",
+        )
     return _stage_runtime(run)
 
 
@@ -7551,6 +7674,13 @@ def build_attest_parser() -> argparse.ArgumentParser:
     parser.add_argument("--campaign-id", required=True)
     parser.add_argument("--l9-root", type=Path, default=None)
     parser.add_argument("--repo-root", type=Path, default=None)
+    parser.add_argument(
+        "--source",
+        type=Path,
+        default=None,
+        help="authored campaign source, when not campaigns/<id>/CAMPAIGN_SOURCE.yaml "
+        "(a rendered plan's campaign_source)",
+    )
     return parser
 
 
@@ -7559,7 +7689,10 @@ def attest_command(argv: list[str]) -> int:
     l9_home = (args.l9_root or Path(os.environ.get("L9_ROOT", Path.home() / ".l9"))).resolve()
     try:
         result = attest_resume_source(
-            campaign_id=args.campaign_id, l9_home=l9_home, repo_root=args.repo_root
+            campaign_id=args.campaign_id,
+            l9_home=l9_home,
+            repo_root=args.repo_root,
+            source=args.source,
         )
     except CampaignError as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
