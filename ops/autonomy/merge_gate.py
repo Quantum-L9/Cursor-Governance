@@ -207,12 +207,6 @@ SWARM_CHILD_MERGE_REASON = (
     "(governance/cto-mode/MODE.yaml roles.swarm); publish the lane and write "
     "CTO-STATUS — the CTO integrates and the operator approves merges."
 )
-SUB_CTO_MERGE_REASON = (
-    "merge denied: this session is a registered sub-CTO "
-    "(ops/autonomy/session_role.py). A sub-CTO holds no merge authority "
-    "(governance/cto-mode/MODE.yaml roles.sub_cto); report the ready set with "
-    "CTO-STATUS — the master CTO integrates and the operator approves merges."
-)
 NEVER_WAIVE_REASON = (
     "Autonomy Surface Profile never waives force-push, hard-reset, "
     "destructive clean, or admin-merge."
@@ -1620,8 +1614,6 @@ def evaluate(
     session_id = str((event or {}).get("session_id") or "") or None
     if _is_merge_attempt(tool_name, tool_input) and session_role.is_child(session_id):
         return SWARM_CHILD_MERGE_REASON
-    if _is_merge_attempt(tool_name, tool_input) and session_role.is_sub_cto(session_id):
-        return SUB_CTO_MERGE_REASON
 
     if merge_authority_switch.disabled():
         command = str(tool_input.get("command") or tool_input.get("cmd") or "")

@@ -18,14 +18,15 @@ itself a child loses merge, cross-session messaging and handoff duties; it gains
 So self-registration needs no authority, and an unregistered session is unaffected.
 Hooks read it through :func:`is_child`; it never raises.
 
-A sub-CTO (two-tier hierarchy, operator ruling 2026-11-30) registers with
-``register-sub-cto --cto-session <master id>``. It runs its own repository-scoped swarm,
-so it keeps the cross-session tools a child loses, but the record still only narrows: no
-merge, no message to the master CTO or any session above it, and no further sub-CTO tier.
+A CTO that a master CTO launched (operator ruling 2026-11-30) is the same role as any
+CTO; it only reports to the master instead of the operator. It records that reporting line
+with ``register-cto --reports-to <master id>``. It runs its own swarm, so it keeps the
+cross-session tools a child loses; the record still only narrows: no call toward the
+master (it reports by transcript) and no launch of another CTO.
 
 CLI: ``register-child --cto-session ID [--session-id ID]`` |
-``register-sub-cto --cto-session ID [--session-id ID]`` | ``status [--session-id ID]`` |
-``clear [--session-id ID]``. ``status`` exits 0 for a child or a sub-CTO, 1 otherwise.
+``register-cto --reports-to ID [--session-id ID]`` | ``status [--session-id ID]`` |
+``clear [--session-id ID]``. ``status`` exits 0 for a child or a reporting CTO, 1 otherwise.
 """
 
 from __future__ import annotations
@@ -41,12 +42,12 @@ from typing import Any
 
 SCHEMA = "l9.session-role/v1"
 ROLE_CHILD = "swarm_child"
-ROLE_SUB_CTO = "sub_cto"
+ROLE_CTO = "cto"
 _EFFECTS = {
     ROLE_CHILD: "narrowing only: no merge, no cross-session messaging, no handoff duty",
-    ROLE_SUB_CTO: (
-        "narrowing only: no merge, no message to the master CTO, no sub-CTO launch; "
-        "coordinates its own repository-scoped swarm"
+    ROLE_CTO: (
+        "narrowing only: a CTO that reports to a master CTO; no call toward the master, "
+        "no launch of another CTO"
     ),
 }
 #: Same order as ops/autonomy/projection_mode.py SESSION_ENVS. The Claude hook
@@ -125,17 +126,13 @@ def child_record(session_id: str | None = None, home: Path | None = None) -> dic
     return record if record and record.get("role") == ROLE_CHILD else {}
 
 
-def is_sub_cto(session_id: str | None = None, home: Path | None = None) -> bool:
-    """True only for a session that registered as a sub-CTO. Never raises."""
-    return bool(sub_cto_record(session_id, home))
-
-
-def sub_cto_record(session_id: str | None = None, home: Path | None = None) -> dict[str, Any]:
+def reporting_cto_record(session_id: str | None = None, home: Path | None = None) -> dict[str, Any]:
+    """The record of a CTO that reports to a master CTO, or {}. Never raises."""
     try:
         record = read_role(current_session_id(session_id), home)
     except Exception:  # noqa: BLE001 - a role probe never breaks a hook
         return {}
-    return record if record and record.get("role") == ROLE_SUB_CTO else {}
+    return record if record and record.get("role") == ROLE_CTO else {}
 
 
 def register_child(
@@ -144,11 +141,9 @@ def register_child(
     return _register(ROLE_CHILD, cto_session, session_id, home)
 
 
-def register_sub_cto(
-    cto_session: str, session_id: str | None = None, home: Path | None = None
-) -> Path:
-    """Record this session as a sub-CTO whose coordinator is the master ``cto_session``."""
-    return _register(ROLE_SUB_CTO, cto_session, session_id, home)
+def register_cto(reports_to: str, session_id: str | None = None, home: Path | None = None) -> Path:
+    """Record this session as a CTO that reports to the master CTO ``reports_to``."""
+    return _register(ROLE_CTO, reports_to, session_id, home)
 
 
 def _register(
@@ -178,14 +173,12 @@ def _register(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "command", choices=("register-child", "register-sub-cto", "status", "clear")
-    )
-    parser.add_argument("--cto-session", default="")
+    parser.add_argument("command", choices=("register-child", "register-cto", "status", "clear"))
+    parser.add_argument("--cto-session", "--reports-to", dest="cto_session", default="")
     parser.add_argument("--session-id", default=None)
     args = parser.parse_args(argv)
-    if args.command in ("register-child", "register-sub-cto"):
-        role = ROLE_CHILD if args.command == "register-child" else ROLE_SUB_CTO
+    if args.command in ("register-child", "register-cto"):
+        role = ROLE_CHILD if args.command == "register-child" else ROLE_CTO
         try:
             path = _register(role, args.cto_session, args.session_id)
         except ValueError as exc:
@@ -202,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
             removed = False
         print(json.dumps({"session_id": sid, "removed": removed}))
         return 0
-    record = child_record(sid) or sub_cto_record(sid)
+    record = child_record(sid) or reporting_cto_record(sid)
     print(
         json.dumps(
             {"session_id": sid, "role": record.get("role") or "solo", **record}, sort_keys=True

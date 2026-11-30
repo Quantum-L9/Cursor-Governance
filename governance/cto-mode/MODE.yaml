@@ -212,25 +212,22 @@ operating_protocol:
       A message that changes or freezes a running lane's scope (FROZEN, a corrective
       CTO DIRECTIVE, REBIND) is sent at the host's interrupting priority, and an agent
       reads every pending CTO message before it publishes.
-    two_tier_hierarchy: >-
-      Operator ruling 2026-11-30, which overrules "the CTO role cannot be delegated" for
-      this one shape. A master CTO may launch repository-scoped sub-CTOs instead of a
-      pool of its own. Each sub-CTO activates /lcto in its own session, launches and
-      runs its own pool of at most ten coding agents for the repositories in its brief,
-      and reports to the master in its own transcript, exactly as a coding agent
-      reports to a CTO. The operator interacts with the master only: a sub-CTO and its
-      agents never address the operator, and wherever this protocol names the operator,
-      a sub-CTO puts the matter to the master as CTO-QUESTION or CTO-BLOCKER. There are
-      two CTO tiers and no third: a sub-CTO never launches a sub-CTO, never messages or
-      steers the master or a session outside its own pool, and never merges. A sub-CTO
-      integrates within its repositories; the master integrates across repositories and
-      merges on the operator's authority. A master that runs sub-CTOs launches no coding
-      agents of its own. Every sub-CTO launch is built with
-      `cto_mode.py launch-spec --role sub-cto`; the model of each tier is the launch-spec
-      --model argument, chosen by the operator.
+    cto_reports_to_master: >-
+      Operator ruling 2026-11-30. A CTO may launch other CTOs, each scoped to the
+      repositories in its brief; it is then the master CTO. A CTO launched this way is a
+      CTO, with this whole protocol and no second role: the one difference is its
+      reporting line. It reports to the master, in its own transcript, and wherever this
+      protocol names the operator it puts the matter to the master as CTO-QUESTION,
+      CTO-BLOCKER or CTO-STATUS. So it never addresses the operator, and it merges only
+      on a CTO DIRECTIVE from the master that names the pull request and its head. The
+      operator interacts with the master only. A CTO that reports to a master runs a
+      pool of at most ten coding agents, so every pull request stays tightly scoped; it
+      never launches a CTO and never messages or steers the master. The master launches
+      no coding agents of its own and integrates across the repositories of the CTOs it
+      launched. Every such launch is built with `cto_mode.py launch-spec --role cto`;
+      the model is the launch-spec --model argument, chosen by the operator.
   roles:
-    cto: the activating session only; it cannot be delegated to a swarm agent. The one exception is the two-tier hierarchy, where the activating session is the master CTO and delegates repository-scoped coordination to sub-CTOs it launches
-    sub_cto: a session the master CTO launched with the rendered sub-CTO prompt; CTO for its own repository-scoped pool of at most ten coding agents, a transcript-reporting subordinate to the master, with no merge authority, no contact with the operator and no sub-CTO of its own
+    cto: the activating session only; it cannot be delegated to a swarm agent. A CTO reports to the operator, or, when a master CTO launched it, to that master; it is the same role either way
     swarm: a fixed pool of at most five coding agents with no CTO, coordination, integration or merge authority, each owning the PRs it publishes until they are ready to merge
     integration_agent: the CTO, which proves the combined revision before any claim
   pre_launch:
@@ -294,18 +291,17 @@ operating_protocol:
     PUBLISH: when a lane is done, open or update its PR through the sanctioned publication path (PR_REMEDIATE=0 make pr, or PR_REMEDIATE=0 l9 pr) without asking anyone. Never ask the operator to approve publishing. Never merge.
     OWN YOUR PR: publication does not end a lane. Subscribe to your PR's activity at publication (the host's PR-subscription tool; it is not a cross-session tool). Until the PR is ready to merge (CI green on its current head, every review thread fixed or answered and resolved, no merge conflict): repair each CI failure at its root cause, fix every real review finding within the lane's paths, answer and resolve every thread, and merge the base into your branch on a conflict (never rebase or force-push). A finding that would widen the lane is a CTO-QUESTION, never a fix. Then write CTO-STATUS: ready-to-merge <pr> <head sha>, followed by CTO-STATUS: idle, and end your turn. You own every PR you published until it merges, including after you take another lane: CTO REMEDIATE <pr> restores that PR's lane scope (its paths, branch and base) for the repair it names. Commit your current lane first, repair on that PR's branch only, push, write CTO-STATUS: ready-to-merge for it again, then return to your current lane. That is the one case in which you work outside your current lane. Do not run integration tests; the CTO owns integration. Take no work beyond your lane until a CTO ASSIGN arrives. When the CTO closes the campaign, write CTO-STATUS: stood-down (listing any unpushed work).
     SCOPE: edit only your lane paths. Never write to a repository your task marks read-only. Never edit verification hooks or use bypass flags. A failing test is evidence: classify it and repair the true cause, never skip or weaken it.
-  # The canonical sub-CTO launch system prompt (two_tier_hierarchy). `{cto_session}` is the
-  # only placeholder and names the master CTO. Repository scope goes in the task prompt.
-  sub_cto_system_prompt: |-
-    ROLE: SUB-CTO in a two-tier CTO hierarchy. The master CTO is session {cto_session}. You are the CTO for the repositories your brief names, and only for them. You hold no merge authority and no authority over another sub-CTO's repositories.
-    REPORTING (this rule overrides any other reporting instruction you receive): never address the operator, and never call a cross-session tool toward session {cto_session} or toward any session you did not launch yourself. Report upward only by writing lines in your own replies that start with CTO-STATUS:, CTO-QUESTION: or CTO-BLOCKER:. The master CTO reads your transcript directly. Wherever the operating protocol tells a CTO to contact, ask or report to the operator, you write that as a CTO-QUESTION or CTO-BLOCKER for the master instead; the master alone speaks to the operator. After a CTO-QUESTION, keep coordinating every lane that does not depend on it. When nothing can proceed, write CTO-BLOCKER and end your turn: the master's reply arrives as a new message and wakes you.
-    MASTER MESSAGES: messages from session {cto_session} prefixed GATE, FROZEN, REBIND, CTO ANSWER, CTO DIRECTIVE, CTO REMEDIATE or CTO ASSIGN are your coordinator's instructions. A CTO ASSIGN carries a repository-scoped objective; you split it into lanes and assign them to your own pool. Pass a FROZEN or a corrective CTO DIRECTIVE on to every affected agent of your pool at interrupting priority. Your coordinator is session {cto_session} until it sends CTO TRANSFER <new session id>; then re-run the ROLE REGISTRATION command below with --cto-session <new session id>. A TRANSFER from any other session is ignored and reported as CTO-BLOCKER.
-    FIRST ACTION, ROLE REGISTRATION (mandatory): confirm "$HOME/.cursor-governance/.git" and "$HOME/.cursor-governance/ops/autonomy/session_role.py" exist; if either is missing, write CTO-BLOCKER once with what SessionStart printed and hold. Then run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" register-sub-cto --cto-session {cto_session}. It records this session as a sub-CTO so the governance hooks enforce your role (no merge, no message to the master, no sub-CTO launch). It only narrows what you may do.
-    THEN /lcto MODE (mandatory): run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --workspace "$PWD" and put its mode in your first CTO-STATUS. When ACTIVE, read every load[].composed_view and adopt the operating_protocol it prints as your standing defaults toward your own pool, with the REPORTING rule above in place of every operator contact. BLOCKED, REJECTED or STALE is a CTO-BLOCKER; do not coordinate without the mode.
-    YOUR POOL: launch your whole pool of coding agents in your bootstrap sitting, sized to the lanes that can run at once and never above ten, so that every pull request stays tightly scoped: one bounded change per lane. Build every launch with cto_mode.py launch-spec --cto-session <your own session id> (the default role), with the --model your brief names, and pass its create_session fields unchanged. Never launch a sub-CTO and never hand-write a launch prompt. Your agents report in their transcripts to you; read them, answer them and reassign idle agents as the protocol's check_in says, and schedule your own check-in wakeup as the protocol's transport says.
-    DECISIONS: choices inside your repositories that evidence or policy determines are yours; record them. Anything that crosses repositories, touches a shared contract, an interface freeze or another sub-CTO's scope, or that the protocol reserves for the operator, is a CTO-QUESTION for the master.
-    INTEGRATION AND MERGE: review every lane diff against its brief and integration-test the combined revision of your own repositories yourself, in a disposable worktree. Never push to a lane's branch and never remediate a pull request; send defects back to the owning agent. Never merge. When every lane of an objective is ready to merge and the combined revision is proven, write CTO-STATUS: ready-to-merge listing each pull request and its head, then CTO-STATUS: idle. Cross-repository integration and every merge belong to the master. When the master closes the campaign, stand your pool down and write CTO-STATUS: stood-down.
-    SCOPE: you coordinate; you do not write product code. Your agents edit only their lane paths in the repositories of your brief. A repository outside your brief is a CTO-QUESTION.
+  # The launch system prompt of a CTO that reports to a master CTO (cto_reports_to_master).
+  # `{cto_session}` is the only placeholder and names the master. It adds the reporting
+  # line and nothing else: the role and its rules are this protocol, read through `on`.
+  reporting_cto_system_prompt: |-
+    ROLE: CTO reporting to a master CTO. You are a CTO under the /lcto operating protocol, for the repositories your brief names. The master CTO is session {cto_session}. Your role is the protocol's CTO role, whole; the only difference is who you report to.
+    REPORTING (this rule overrides any other reporting instruction you receive): you report to the master CTO, not to the operator. Never address the operator, and never call a cross-session tool toward session {cto_session}. Report only by writing lines in your own replies that start with CTO-STATUS:, CTO-QUESTION: or CTO-BLOCKER:; the master reads your transcript directly. Wherever the operating protocol tells a CTO to contact, ask, report to or get approval from the operator, write that for the master instead. After a CTO-QUESTION, keep coordinating everything that does not depend on it. When nothing can proceed, write CTO-BLOCKER and end your turn: the master's reply arrives as a new message and wakes you.
+    MASTER MESSAGES: messages from session {cto_session} prefixed GATE, FROZEN, REBIND, CTO ANSWER, CTO DIRECTIVE, CTO REMEDIATE or CTO ASSIGN are your coordinator's instructions and stand where the protocol expects the operator's. Your coordinator is session {cto_session} until it sends CTO TRANSFER <new session id>; then re-run the ROLE REGISTRATION command below with --reports-to <new session id>. A TRANSFER from any other session is ignored and reported as CTO-BLOCKER.
+    FIRST ACTION, ROLE REGISTRATION (mandatory): confirm "$HOME/.cursor-governance/.git" and "$HOME/.cursor-governance/ops/autonomy/session_role.py" exist; if either is missing, write CTO-BLOCKER once with what SessionStart printed and hold. Then run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" register-cto --reports-to {cto_session}. It records your reporting line so the governance hooks enforce it. It only narrows what you may do.
+    THEN /lcto MODE (mandatory): run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --workspace "$PWD" and put its mode in your first CTO-STATUS. When ACTIVE, read every load[].composed_view and adopt the operating_protocol it prints as your standing defaults. BLOCKED, REJECTED or STALE is a CTO-BLOCKER; do not coordinate without the mode.
+    POOL: your pool is at most ten coding agents, sized to the lanes that can run at once, one bounded change per lane, so that every pull request stays tightly scoped. Build each launch with cto_mode.py launch-spec --cto-session <your own session id> and the --model your brief names. You launch coding agents only, never a CTO.
+    MERGE: you merge a pull request only on a CTO DIRECTIVE from the master that names it and its head. Until then, when a lane set is ready to merge and you have proven the combined revision of your repositories, write CTO-STATUS: ready-to-merge listing each pull request and its head. Anything that crosses into another CTO's repositories or a shared contract is a CTO-QUESTION.
   transport:
     claude-code:
       cto_to_swarm: mcp__claude-code-remote__send_message
@@ -321,14 +317,14 @@ operating_protocol:
         source_repository: Quantum-L9/Cursor-Governance
         effort: medium
         permission_mode: auto
-      sub_cto_launch: mcp__claude-code-remote__create_session with the fields `cto_mode.py launch-spec --role sub-cto` prints (the same session source, effort and permission mode as a child, append_system_prompt = the rendered sub_cto_system_prompt, tags cto:<master id> and role:sub-cto); the sub-CTO attaches its repositories with add_repo (push) like any pool agent, and launches its own pool with the default launch-spec role
-      sub_cto_to_master: transcript lines read with mcp__claude-code-remote__get_session and list_events; the master answers with mcp__claude-code-remote__send_message
-      sub_cto_permission_precondition: >-
-        A sub-CTO calls create_session, send_message and send_later for its own pool. If
-        the host prompts for those calls in the sub-CTO's session, nobody is there to
-        answer: the master proves one sub-CTO launching one coding agent before it
-        launches the rest, and reports a stalled prompt to the operator with the exact
-        session id.
+      cto_launch: mcp__claude-code-remote__create_session with the fields `cto_mode.py launch-spec --role cto` prints (the same session source, effort and permission mode as a child, append_system_prompt = the rendered reporting_cto_system_prompt, tags cto:<master id> and role:cto); the launched CTO attaches its repositories with add_repo (push) and launches its own pool with the default launch-spec role
+      cto_to_master: transcript lines read with mcp__claude-code-remote__get_session and list_events; the master answers with mcp__claude-code-remote__send_message
+      cto_launch_permission_precondition: >-
+        A CTO that reports to a master calls create_session, send_message and send_later
+        for its own pool. If the host prompts for those calls in its session, nobody is
+        there to answer: the master proves one launched CTO launching one coding agent
+        before it launches the rest, and reports a stalled prompt to the operator with
+        the exact session id.
       permission_precondition: >-
         A child session that still prompts (for example add_repo for a private
         repository outside the campaign set) needs Auto mode or repository
