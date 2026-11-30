@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 import sys
 import textwrap
 from pathlib import Path
@@ -379,9 +380,60 @@ def test_checkin_text_is_fixed_and_offline(ws: Path, capsys: pytest.CaptureFixtu
     assert _cli(ws, "tick", "--checkin-text") == 0
     text = capsys.readouterr().out.strip()
     assert text.startswith("CTO check-in: run ")
-    assert 'cto_campaign.py" tick --workspace' in text
+    assert f'cto_campaign.py" --workspace {ws.resolve()} tick and act' in text
     assert text.endswith("and act on its delta.")
     assert text == cto_campaign.checkin_text(ws.resolve())
+
+
+def _checkin_argv(text: str) -> list[str]:
+    """The argv the check-in line tells the CTO to run, after the interpreter and script."""
+    command = text.removeprefix("CTO check-in: run ").removesuffix(" and act on its delta.")
+    tokens = shlex.split(command)
+    assert tokens[0].endswith("/.venv/bin/python"), tokens
+    assert tokens[1].endswith("/ops/autonomy/cto_campaign.py"), tokens
+    return tokens[2:]
+
+
+def test_emitted_checkin_line_runs_through_the_real_parser(
+    tmp_path: Path, gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ws = tmp_path / "work space"  # a space proves the path is quoted, not split
+    ws.mkdir()
+    _init(ws)
+    _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--lane", "E", "--pr", "7")
+    gh.open(7)
+    argv = _checkin_argv(cto_campaign.checkin_text(ws.resolve()))
+    assert argv == ["--workspace", str(ws.resolve()), "tick"]
+    capsys.readouterr()
+    assert cto_campaign.main(argv) == 0
+    assert f"NEW {GH}#7 open head aaaaaaa" in capsys.readouterr().out
+    assert cto_campaign.load_campaign(ws)["checkin"]["last_tick_at"]
+
+
+def test_tick_accepts_workspace_after_the_subcommand_and_both_forms_agree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws = tmp_path / "ws"
+    other = tmp_path / "cwd"
+    other.mkdir()
+    monkeypatch.chdir(other)  # the top-level default is cwd; neither form may fall back to it
+    parser = cto_campaign.build_parser()
+    before = parser.parse_args(["--workspace", str(ws), "tick"])
+    after = parser.parse_args(["tick", "--workspace", str(ws)])
+    assert before.workspace == after.workspace == ws
+    assert before.command == after.command == "tick"
+    # Given in both places, the subcommand's spelling is the one a scheduled line meant.
+    both = parser.parse_args(["--workspace", str(other), "tick", "--workspace", str(ws)])
+    assert both.workspace == ws
+
+
+def test_legacy_checkin_order_still_ticks(
+    ws: Path, gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init(ws)
+    capsys.readouterr()
+    assert cto_campaign.main(["tick", "--workspace", str(ws)]) == 0
+    assert cto_campaign.load_campaign(ws)["checkin"]["last_tick_at"]
 
 
 def test_delta_of_identical_snapshots_is_empty() -> None:
