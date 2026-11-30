@@ -23,7 +23,11 @@ transcript" from its first turn. Human breakglass:
 A CTO that reports to a master CTO (operator ruling 2026-11-30) is a CTO and keeps
 these tools, because it runs its own swarm. Its reporting line adds two denials: it never
 addresses its master (it reports upward by transcript), and it never launches another
-CTO. Its own launches still need the child prompt.
+CTO. Its launches are an allowlist, never a denylist: the ``append_system_prompt`` must be
+exactly the canonical coding-agent prompt (``cto_mode.py child-prompt`` / ``launch-spec``,
+rendered from the mode contract), and a launch carrying ``register-cto`` or the
+``role:cto`` tag is denied whatever its prompt says. The unbriefed-launch breakglass does
+not lift this rule.
 
 Contract: stdin is the Claude PreToolUse payload; a deny prints the standard
 ``permissionDecision: deny`` document and exits 0; no decision exits 0 silently.
@@ -33,6 +37,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -82,6 +87,11 @@ LAUNCH_REASON = (
 #: First words of the ROLE line in MODE.yaml reporting_cto_system_prompt. That prompt
 #: carries the same REPORTING sentinel, so the launch rule above admits it unchanged.
 REPORTING_CTO_ROLE_SENTINEL = "ROLE: CTO reporting to a master CTO"
+#: Signals of a CTO launch, denied to a reporting CTO independently of the prompt text.
+CTO_REGISTRATION_MARKER = "register-cto"
+CTO_ROLE_TAG = "role:cto"
+#: Where the canonical child prompt names its CTO; the prompt is re-rendered from it.
+_CHILD_CTO_SESSION = re.compile(r"register-child --cto-session ([A-Za-z0-9_-]+)")
 #: Tools that address one other session by ``session_id``.
 TARGETED_TOOLS = frozenset(
     {
@@ -131,15 +141,52 @@ def _targets(tool_input: Any) -> set[str]:
     return {value.strip() for value in values if isinstance(value, str) and value.strip()}
 
 
+def _is_canonical_child_prompt(prompt: str) -> bool:
+    """True only when ``prompt`` is the rendered coding-agent prompt, byte for byte.
+
+    The CTO session is read from the prompt's own registration line and the prompt is
+    re-rendered from the mode contract with it; any edit fails the comparison. A contract
+    that cannot be loaded admits nothing (fail closed).
+    """
+    match = _CHILD_CTO_SESSION.search(prompt)
+    if match is None:
+        return False
+    try:
+        import cto_mode  # noqa: PLC0415 - loaded only for a reporting CTO's launch
+        import projection_mode  # noqa: PLC0415
+
+        expected = projection_mode.render_child_prompt(cto_mode.load_contract(), match.group(1))
+    except Exception:  # noqa: BLE001 - an unreadable contract admits no launch
+        return False
+    return prompt == expected
+
+
+def _reporting_cto_launch_reason(tool_input: Any) -> str | None:
+    """A reporting CTO launches coding agents only: admit the canonical child prompt."""
+    if not isinstance(tool_input, dict):
+        return CTO_TIER_REASON
+    tags = tool_input.get("tags")
+    tag_values = tags if isinstance(tags, list) else [tags]
+    if any(isinstance(tag, str) and tag.strip().lower() == CTO_ROLE_TAG for tag in tag_values):
+        return CTO_TIER_REASON
+    prompt = tool_input.get("append_system_prompt")
+    if not isinstance(prompt, str):
+        return LAUNCH_REASON
+    if CTO_REGISTRATION_MARKER in prompt:
+        return CTO_TIER_REASON
+    if _is_canonical_child_prompt(prompt):
+        return None
+    # Without the REPORTING rule this is an unbriefed launch; with it, a non-canonical
+    # prompt is not a coding agent's. Either way it is denied, and no breakglass lifts it.
+    return LAUNCH_REASON if CHILD_REPORTING_SENTINEL not in prompt else CTO_TIER_REASON
+
+
 def _reporting_cto_reason(tool_name: str, event: dict[str, Any] | None, master: str) -> str | None:
     """What a CTO that reports to a master may not do: reach it, or launch a CTO."""
     short = tool_name[len(REMOTE_PREFIX) :]
     tool_input = (event or {}).get("tool_input")
     if short == "create_session":
-        prompt = tool_input.get("append_system_prompt") if isinstance(tool_input, dict) else None
-        if isinstance(prompt, str) and REPORTING_CTO_ROLE_SENTINEL in prompt:
-            return CTO_TIER_REASON
-        return None
+        return _reporting_cto_launch_reason(tool_input)
     if short in TARGETED_TOOLS or short == "set_session_tags":
         if master and master in _targets(tool_input):
             return CTO_UPWARD_REASON
