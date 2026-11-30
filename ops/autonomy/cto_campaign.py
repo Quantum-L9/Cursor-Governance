@@ -39,6 +39,7 @@ import argparse
 import hashlib
 import json
 import os
+import shlex
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -543,7 +544,10 @@ def load_snapshot(workspace: Path, expected_digest: str | None) -> dict[str, dic
 def checkin_text(workspace: Path) -> str:
     py = "$HOME/.cursor-governance/.venv/bin/python"
     script = "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py"
-    return f'CTO check-in: run "{py}" "{script}" tick --workspace {workspace} and act on its delta.'
+    # --workspace is a top-level option, so it precedes the subcommand. The tick
+    # parser also accepts it after `tick`, for check-ins scheduled before this order.
+    ws = shlex.quote(str(workspace))
+    return f'CTO check-in: run "{py}" "{script}" --workspace {ws} tick and act on its delta.'
 
 
 def tick(
@@ -767,6 +771,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_lset.add_argument("--json", action="store_true")
 
     p_tick = sub.add_parser("tick", help="observe campaign PRs and print only the delta")
+    # Same destination as the top-level --workspace; SUPPRESS leaves the top-level
+    # value in place unless this spelling is given (lines emitted before the fix).
+    p_tick.add_argument("--workspace", type=Path, default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     p_tick.add_argument("--json", action="store_true")
     p_tick.add_argument(
         "--checkin-text", action="store_true", help="print the fixed check-in prompt and exit"
