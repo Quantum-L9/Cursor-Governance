@@ -143,8 +143,12 @@ Bound projections (all required):
    reporting line with `session_role.py register-cto --reports-to <master>`, turns `/lcto`
    on, and runs this protocol with a pool of at most ten coding agents. The one
    difference is who it reports to: the master, by transcript, wherever the protocol
-   names the operator, including merge approval. `ops/autonomy/swarm_role_gate.py`
-   denies it any call toward the master and any launch of another CTO. The master
+   names the operator, including merge approval. When it needs the master's attention
+   (a blocker, a question, ready-to-merge) it may also send the master the same
+   CTO-STATUS / CTO-QUESTION / CTO-BLOCKER line with the host's cross-session send tool.
+   `ops/autonomy/swarm_role_gate.py` denies it every steering call toward the master
+   (interrupt, archive, unarchive, retitle, retag) and any launch other than the
+   canonical coding-agent prompt. Coding agents never call a cross-session tool. The master
    launches no coding agents of its own, integrates across repositories, and is the only
    session the operator talks to. Prove one launched CTO launching one coding agent
    before launching the rest (`transport.claude-code.cto_launch_permission_precondition`).

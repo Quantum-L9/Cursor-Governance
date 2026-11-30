@@ -22,12 +22,13 @@ transcript" from its first turn. Human breakglass:
 
 A CTO that reports to a master CTO (operator ruling 2026-11-30) is a CTO and keeps
 these tools, because it runs its own swarm. Its reporting line adds two denials: it never
-addresses its master (it reports upward by transcript), and it never launches another
-CTO. Its launches are an allowlist, never a denylist: the ``append_system_prompt`` must be
-exactly the canonical coding-agent prompt (``cto_mode.py child-prompt`` / ``launch-spec``,
-rendered from the mode contract), and a launch carrying ``register-cto`` or the
-``role:cto`` tag is denied whatever its prompt says. The unbriefed-launch breakglass does
-not lift this rule.
+steers its master (interrupt, archive, unarchive, retitle, retag), and it never launches
+another CTO. It may send its master a report line (operator ruling 2026-11-30); its
+transcript stays the record. Its launches are an allowlist, never a denylist: the
+``append_system_prompt`` must be exactly the canonical coding-agent prompt
+(``cto_mode.py child-prompt`` / ``launch-spec``, rendered from the mode contract), and
+a launch carrying ``register-cto`` or the ``role:cto`` tag is denied whatever its prompt
+says. The unbriefed-launch breakglass does not lift this rule.
 
 Contract: stdin is the Claude PreToolUse payload; a deny prints the standard
 ``permissionDecision: deny`` document and exits 0; no decision exits 0 silently.
@@ -92,20 +93,22 @@ CTO_REGISTRATION_MARKER = "register-cto"
 CTO_ROLE_TAG = "role:cto"
 #: Where the canonical child prompt names its CTO; the prompt is re-rendered from it.
 _CHILD_CTO_SESSION = re.compile(r"register-child --cto-session ([A-Za-z0-9_-]+)")
-#: Tools that address one other session by ``session_id``.
-TARGETED_TOOLS = frozenset(
+#: Tools that steer one other session by ``session_id``. A reporting CTO may send its
+#: master a message (operator ruling 2026-11-30), so ``send_message`` is not one of them.
+STEERING_TOOLS = frozenset(
     {
-        "send_message",
         "interrupt_session",
         "archive_session",
         "unarchive_session",
         "set_session_title",
+        "set_session_tags",
     }
 )
 CTO_UPWARD_REASON = (
     "denied: this CTO reports to a master CTO (ops/autonomy/session_role.py) and the "
-    "target is that master. It never messages or steers the master; it reports with "
-    "CTO-STATUS:, CTO-QUESTION: or CTO-BLOCKER: lines in its own reply "
+    "target is that master. It never steers the master (interrupt, archive, unarchive, "
+    "retitle, retag); it reports with CTO-STATUS:, CTO-QUESTION: or CTO-BLOCKER: lines "
+    "in its own reply and may send the master the same line "
     "(governance/cto-mode/MODE.yaml invariants.cto_reports_to_master)."
 )
 CTO_TIER_REASON = (
@@ -182,12 +185,12 @@ def _reporting_cto_launch_reason(tool_input: Any) -> str | None:
 
 
 def _reporting_cto_reason(tool_name: str, event: dict[str, Any] | None, master: str) -> str | None:
-    """What a CTO that reports to a master may not do: reach it, or launch a CTO."""
+    """What a CTO that reports to a master may not do: steer it, or launch a CTO."""
     short = tool_name[len(REMOTE_PREFIX) :]
     tool_input = (event or {}).get("tool_input")
     if short == "create_session":
         return _reporting_cto_launch_reason(tool_input)
-    if short in TARGETED_TOOLS or short == "set_session_tags":
+    if short in STEERING_TOOLS:
         if master and master in _targets(tool_input):
             return CTO_UPWARD_REASON
     return None

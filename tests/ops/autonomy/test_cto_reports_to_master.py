@@ -94,13 +94,39 @@ def test_a_reporting_cto_still_needs_the_child_prompt_to_launch(reporting_cto: s
 
 
 @pytest.mark.parametrize(
-    "tool", ["send_message", "interrupt_session", "archive_session", "set_session_title"]
+    "tool", ["interrupt_session", "archive_session", "unarchive_session", "set_session_title"]
 )
-def test_a_reporting_cto_never_reaches_its_master(reporting_cto: str, tool: str) -> None:
+def test_a_reporting_cto_never_steers_its_master(reporting_cto: str, tool: str) -> None:
     assert (
         swarm_role_gate.evaluate(REMOTE + tool, _event({"session_id": MASTER}))
         == swarm_role_gate.CTO_UPWARD_REASON
     )
+
+
+def test_a_reporting_cto_may_message_its_master(reporting_cto: str) -> None:
+    # Operator ruling 2026-11-30: "a CTO is blocked from messaging me" was wrong.
+    event = _event({"session_id": MASTER, "message": "CTO-BLOCKER: lane A needs a ruling"})
+    assert swarm_role_gate.evaluate(REMOTE + "send_message", event) is None
+
+
+def test_a_coding_agent_still_never_messages_anyone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "child-local")
+    monkeypatch.delenv("CURSOR_SESSION_ID", raising=False)
+    session_role.register_child(MASTER)
+    event = {"session_id": "child-local", "tool_input": {"session_id": MASTER}}
+    assert swarm_role_gate.evaluate(REMOTE + "send_message", event) == swarm_role_gate.REASON
+
+
+def test_the_reporting_prompt_permits_messages_and_forbids_steering() -> None:
+    text = _reporting_prompt()
+    assert "the host's cross-session send tool" in text
+    assert f"Never steer session {MASTER}" in text
+    assert "never call a cross-session tool toward" not in text
+    child = _child_prompt()
+    assert "never call a cross-session messaging tool" in child
 
 
 def test_a_reporting_cto_never_retags_its_master(reporting_cto: str) -> None:
