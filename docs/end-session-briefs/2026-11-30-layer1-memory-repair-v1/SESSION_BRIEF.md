@@ -7,7 +7,7 @@
 | CTO session       | `session_013kCcgMyuNJYE2u7kPp8pXt` (Claude Code cloud, `/lcto` CTO mode)                                                                                              |
 | Period            | 2026-11-22 to 2026-11-30 (UTC)                                                                                                                                        |
 | Base              | `main@16491ab` (package `l9-graphite-memory` 3.1.0)                                                                                                                   |
-| `main` at close   | `67a2ca6` (#188)                                                                                                                                                      |
+| `main` at close   | `1c18d4f` (#193)                                                                                                                                                      |
 | Swarm             | 6 coding agents (Opus 5.5, medium effort), all archived after their work merged                                                                                       |
 | Extra role        | Operator-appointed collision authority, and from 2026-11-24 merge-train owner, for Layers 1, 2 and 3                                                                  |
 | Sibling campaigns | `layer2-memory-intelligence-repair-v1` (CTO `session_013kCcgKxhNRUhG92WYHzfFa`), `layer3-memory-agent-interaction-repair-v1` (CTO `session_013kCcgPdPdsxF1gU2ULgwmG`) |
@@ -42,7 +42,7 @@ reproduces.
 
 The operator appointed this CTO to run the merge train for Layers 1, 2 and 3 on
 2026-11-24. Merged in that capacity, besides the Layer 1 PRs above: Layer 2
-#152, #155, #156, #183; Layer 3 #158, #159, #160, #161, #167, #168, #169, #170,
+#152, #155, #156, #183, #193; Layer 3 #158, #159, #160, #161, #167, #168, #169, #170,
 #180, #181, #184. #162 and #163 were closed and republished as #180 and #181
 after the incident in the operations brief. #166 (an unregistered Cursor PR on
 Layer 3 files) was closed as superseded by #184. #176 and #177 were closed as
@@ -50,19 +50,19 @@ superseded by #182.
 
 ## 3. Live state at close
 
-| Item                                | State                                                                                                                              |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `main`                              | `67a2ca6`, all required checks green                                                                                               |
-| Layer 1 lanes                       | All merged; six child sessions archived, each reported nothing unpushed                                                            |
-| Layer 3 lanes                       | All merged; five child sessions archived, each reported nothing unpushed                                                           |
-| Layer 2 lane P (projection erasure) | **Not published.** Local commit `5ecc897` in child L2-x; resuming after a usage-limit stop. Its PR joins the train when published. |
-| Layer 2 child L2-m                  | Holds unpushed `b885546`, believed to duplicate #157; being checked before archive                                                 |
-| SonarCloud                          | Cancelled on `main` and PRs; not a required check                                                                                  |
+| Item                                | State                                                                                                           |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `main`                              | `1c18d4f` (#193), all required checks green                                                                     |
+| Layer 1 lanes                       | All merged; six child sessions archived, each reported nothing unpushed                                         |
+| Layer 3 lanes                       | All merged; five child sessions archived, each reported nothing unpushed                                        |
+| Layer 2 lane P (projection erasure) | Merged as #193 (`1c18d4f`) after integration of `main` + #193: 3246 passed, 0 failed, 0 PostgreSQL skips        |
+| Layer 2 child L2-m                  | Holds unpushed `b885546`; confirmed to contain nothing beyond #157. Kept until the operator decides on the drop |
+| SonarCloud                          | Cancelled on `main` and PRs; not a required check                                                               |
 
 ## 4. Open items and decisions owed
 
-1. Layer 2 lane P: publish, integrate, merge. Owner: Layer 2 CTO, then this train.
-2. One phase-6 test (`tools/phase6/tests/test_hardening.py`) fails when the repository is checked out under `/tmp` and passes from `/root`. Classified as an environment-dependent test defect; not fixed. Operator decision owed: reopen lane P or assign fresh.
+1. Layer 2 child L2-m: operator decision owed on dropping `b885546` (nothing unique; duplicates #157).
+2. One phase-6 test (`tests/regression/test_phase6_operator.py::test_pack_adversarial_hardening_suite_passes`) fails when the repository is checked out under `/tmp` and passes from `/root`. Classified as an environment-dependent test defect; not fixed. Operator decision owed: reopen lane P or assign fresh.
 3. Remote branches `l3/adp-3` and `l3/ses` remain; deletion needs operator authorization.
 4. A temporary clone `/root/cto-integ-phase6` was left in the CTO container; the guardrail refused its removal. It disappears with the container.
 5. Open PRs outside the campaign: #189, #190 (Dependabot), #191, #192 (operator's).

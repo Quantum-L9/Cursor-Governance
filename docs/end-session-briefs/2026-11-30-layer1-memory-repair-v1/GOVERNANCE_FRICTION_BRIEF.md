@@ -63,7 +63,7 @@ Fix: every check-in greps each child's latest events for `CTO-QUESTION` and
 
 ## F7. Environment-dependent test
 
-`tools/phase6/tests/test_hardening.py` fails from a `/tmp` checkout and passes
+`tests/regression/test_phase6_operator.py` fails from a `/tmp` checkout and passes
 from `/root`. The CTO deselected it in integration runs. Still open.
 
 Fix: make the test independent of the checkout path, then remove the deselect.
