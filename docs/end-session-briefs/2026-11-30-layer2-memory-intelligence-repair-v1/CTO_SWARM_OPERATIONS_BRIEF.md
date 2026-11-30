@@ -19,11 +19,11 @@ Nothing here grants authority.
 
 ## 2. Pool record (at writing, 2026-11-30)
 
-| Agent | Session                            | Lanes                       | Work                                                                             | State                                           |
-| ----- | ---------------------------------- | --------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------- |
-| L2-x  | `session_013kCcgMNQgMJpA8TketBRRK` | X; then P                   | #155 merged; Lane P on `l2-p/projection-erasure` (`5ecc897`+), not yet published | Running; **do not archive** until Lane P merges |
-| L2-m  | `session_013kCcgP2vxKgfS22YpurkTU` | M; then L2-CI-MV2 (retired) | #152 merged; local `b885546` redundant with #157                                 | Idle; archive after operator rules on the drop  |
-| L2-r  | `session_013kCcgNhc7C3nubtXzxRQrX` | R; then R-04                | #156, #183 merged; nothing unpushed                                              | **Archived** 2026-11-30                         |
+| Agent | Session                            | Lanes                       | Work                                                                                       | State                                                                                          |
+| ----- | ---------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| L2-x  | `session_013kCcgMNQgMJpA8TketBRRK` | X; then P                   | #155 merged; Lane P on `l2-p/projection-erasure` published as #193 (`f8ff768`), not merged | Running; **do not archive** until Lane P merges                                                |
+| L2-m  | `session_013kCcgP2vxKgfS22YpurkTU` | M; then L2-CI-MV2 (retired) | #152 merged; local `b885546` redundant with #157                                           | **Holding, not assignable** (unpublished commit); archive after the operator rules on the drop |
+| L2-r  | `session_013kCcgNhc7C3nubtXzxRQrX` | R; then R-04                | #156, #183 merged; nothing unpushed                                                        | **Archived** 2026-11-30                                                                        |
 
 ## 3. Operator approval cost
 
