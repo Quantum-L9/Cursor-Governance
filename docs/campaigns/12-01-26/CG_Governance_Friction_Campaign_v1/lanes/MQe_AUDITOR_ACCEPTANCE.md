@@ -21,7 +21,7 @@
 | File | sha256 |
 |---|---|
 | `tests/ops/scripts/test_open_pr_after_gate_queue.py` | `b17f045400b125b9492452698c7d504d9c05e9f13dac5c069290ff7998afed0d` |
-| `tests/github_workflows/test_branch_hygiene_queue_refs.py` | `4bfbb5eb43ffdc17ba650b727ee6f28c088a26fa96c0f2132103d9f9c9e28f2a` |
+| `tests/ops/scripts/test_branch_hygiene_queue_refs.py` | `5ba2a95db61b9becfd2e211f584f1d1b049e8d5735cfc022572b1319f1a6211b` |
 | `tests/ops/autonomy/test_pr_board_queue.py` | `f8e4f0515ceee9204d427a89505b6fabb7e6fd9a43cb853eb22a59227cabcaeb` |
 | `tests/ops/autonomy/test_pr_board_queue_precedence.py` (revision 3) | `01ab16863c17e9a44dc0c4bba3f7cad8a228e4d12d4e9ff7abb1ca5a15df91e7` |
 
@@ -101,11 +101,11 @@ FAILED tests/ops/scripts/test_open_pr_after_gate_queue.py::test_push_to_a_queued
 FAILED tests/ops/scripts/test_open_pr_after_gate_queue.py::test_membership_on_a_later_timeline_page_is_seen
 FAILED tests/ops/scripts/test_open_pr_after_gate_queue.py::test_an_unreadable_timeline_on_a_queue_base_refuses_the_publish
 FAILED tests/ops/scripts/test_open_pr_after_gate_queue.py::test_github_queued_refusal_fails_fast_with_that_reason
-FAILED tests/github_workflows/test_branch_hygiene_queue_refs.py::test_queue_refs_are_in_no_list
-FAILED tests/github_workflows/test_branch_hygiene_queue_refs.py::test_queue_refs_are_not_in_the_report
-FAILED tests/github_workflows/test_branch_hygiene_queue_refs.py::test_no_pr_lookup_for_a_queue_ref
-FAILED tests/github_workflows/test_branch_hygiene_queue_refs.py::test_a_landed_queue_ref_can_never_be_deleted
-FAILED tests/github_workflows/test_branch_hygiene_queue_refs.py::test_ordinary_branches_are_classified_as_before
+FAILED tests/ops/scripts/test_branch_hygiene_queue_refs.py::test_queue_refs_are_in_no_list
+FAILED tests/ops/scripts/test_branch_hygiene_queue_refs.py::test_queue_refs_are_not_in_the_report
+FAILED tests/ops/scripts/test_branch_hygiene_queue_refs.py::test_no_pr_lookup_for_a_queue_ref
+FAILED tests/ops/scripts/test_branch_hygiene_queue_refs.py::test_a_landed_queue_ref_can_never_be_deleted
+FAILED tests/ops/scripts/test_branch_hygiene_queue_refs.py::test_ordinary_branches_are_classified_as_before
 FAILED tests/ops/autonomy/test_pr_board_queue.py::test_behind_under_a_merge_queue_is_wait[cursor-governance-strict-several]
 FAILED tests/ops/autonomy/test_pr_board_queue.py::test_behind_under_a_merge_queue_is_wait[eie]
 FAILED tests/ops/autonomy/test_pr_board_queue.py::test_behind_under_a_merge_queue_is_wait[l9-ci-core]
@@ -393,7 +393,7 @@ def test_an_ordinary_rejection_still_takes_the_recovery_path(tmp_path: Path) -> 
     assert result["gh_calls"] == []
 ````
 
-## TEST (verbatim: create `tests/github_workflows/test_branch_hygiene_queue_refs.py`)
+## TEST (verbatim: create `tests/ops/scripts/test_branch_hygiene_queue_refs.py`)
 
 ````python
 """MQ-e acceptance, item 2: branch-hygiene skips GitHub's merge-queue refs.
@@ -419,7 +419,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "branch-hygiene.yml"
 REPO = "Quantum-L9/example"
 FIXTURE_DATE = "2026-11-01T00:00:00Z"
@@ -1240,3 +1240,15 @@ def test_a_clean_behind_pr_under_a_queue_still_waits(monkeypatch: pytest.MonkeyP
     assert verdict["board"] == WAIT, verdict
     assert "merge queue" in verdict["reason"].lower()
 ````
+
+## Revision 4: hygiene test relocated (CTO ruling, 2026-12-01)
+
+Audit finding F2 on #1322: `tests/github_workflows/` is in no PR CI job (`Repo.mk`
+`REPO_TEST_FAST_PATHS` does not list it, and `Repo.mk` is a protected root file). By CTO ruling the
+item-2 test moves to `tests/ops/scripts/test_branch_hygiene_queue_refs.py`, which is listed. The one
+content change is the path-relative root: `REPO_ROOT = Path(__file__).resolve().parents[3]` (was
+`parents[2]`). The old digest `4bfbb5eb...` is superseded by `5ba2a95d...` in the table above, and the
+red output above names the new path.
+
+- Red at the new path on this branch (main `828f056e`): 5 failed, the same five tests as before.
+- Green at the new path on #1322 `dc9b22403bc8fa3f19360281884c6fe6267086af`: 5 passed.
