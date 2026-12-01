@@ -392,7 +392,7 @@ lane, so the brief is judged after argparse's usage errors and before the stub p
   at offset +192 lines, and `git merge-tree` of this branch with #1315 reports no conflict. `make pr`'s
   merge-tree probe decides at publish.
 
-Patch sha256: `3ef8f74e8f0176d09b8b1cf99eb7852aff11583eae46a04bdc356545d171d3c3`. Apply it with `git apply` from the
+Patch sha256 (as published; the repository's whitespace fixer turns the two single-space blank context lines into empty lines, which `git apply` accepts): `c418cb724e3c7ad7324a04734a02dbf9372357a6e1183f4a8c6b8f488596f6ba`. Apply it with `git apply` from the
 repository root.
 
 ## PATCH (verbatim: apply to `tests/ops/autonomy/test_cto_mode.py`)
@@ -404,8 +404,8 @@ index 3f06abb3..a4cc00e6 100644
 +++ b/tests/ops/autonomy/test_cto_mode.py
 @@ -844,6 +844,24 @@ def test_launch_spec_without_declared_child_session_fails_closed() -> None:
          projection_mode.build_launch_spec(contract, "s", ["acme/lane"], model=MODEL)
- 
- 
+
+
 +_BUILDER_BRIEF = """# Lane X
 +Brief-Kind: builder
 +
