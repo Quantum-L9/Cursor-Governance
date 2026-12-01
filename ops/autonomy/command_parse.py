@@ -111,7 +111,7 @@ def strip_heredoc_bodies(command: str) -> str:
 
 
 def split_segments(command: str) -> list[str]:
-    """Split on ``&&`` ``||`` ``;`` ``|`` newline, honoring single/double quotes."""
+    """Split on ``&&`` ``||`` ``;`` ``|`` background ``&`` newline, honoring quotes."""
     segments: list[str] = []
     buf: list[str] = []
     quote: str | None = None
@@ -136,7 +136,11 @@ def split_segments(command: str) -> list[str]:
                 buf = []
             index += 2
             continue
-        if ch in _SEPARATOR_SINGLES or ch == "\n":
+        if ch == "&" and index > 0 and command[index - 1] == "|":
+            # The `&` of `|&` belongs to the pipe that already split here.
+            index += 1
+            continue
+        if ch in _SEPARATOR_SINGLES or ch == "\n" or _is_background_ampersand(command, index):
             if buf:
                 segments.append("".join(buf))
                 buf = []
@@ -147,6 +151,21 @@ def split_segments(command: str) -> list[str]:
     if buf:
         segments.append("".join(buf))
     return [segment.strip() for segment in segments if segment.strip()]
+
+
+def _is_background_ampersand(command: str, index: int) -> bool:
+    """True when the unquoted ``&`` at ``index`` ends a command (``a & b``).
+
+    A lone ``&`` backgrounds the command before it and starts the next one, so
+    it separates segments exactly like ``;``. Not a terminator: ``&&`` (taken
+    as a pair before this is asked), a redirection (``2>&1``, ``>&2``, ``<&3``,
+    ``&>``, ``&>>``) and an escaped ``\\&``.
+    """
+    if command[index] != "&":
+        return False
+    previous = command[index - 1] if index > 0 else ""
+    following = command[index + 1] if index + 1 < len(command) else ""
+    return previous not in ("<", ">", "\\") and following != ">"
 
 
 def _dequote(token: str) -> str:
