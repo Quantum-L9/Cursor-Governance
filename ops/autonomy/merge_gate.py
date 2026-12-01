@@ -94,7 +94,6 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -273,12 +272,22 @@ ENQUEUE_ROUTE_DENY_REASON = (
     "queue-protected base), which binds the head it enqueues (MQ-c; denied whatever "
     "ops/config/merge-authority.json says)."
 )
-ENQUEUE_DETECTION_DENY_REASON = (
-    "MERGE_QUEUE_UNKNOWN: could not read whether {target} merges into a merge queue ({detail}); "
-    "this one merge fails closed. Pass --repo <owner/name> and a PR number, or use "
+MERGE_QUEUE_FILE = _HERE.parents[1] / "ops" / "config" / "merge-queue.json"
+MERGE_QUEUE_FILE_ENV = "L9_MERGE_QUEUE_FILE"
+MERGE_QUEUE_SCHEMA = "l9.merge-queue.v1"
+QUEUE_FILE_DENY_REASON = (
+    "MERGE_QUEUE_UNKNOWN: {file} is unreadable or malformed ({detail}), so whether this merge "
+    "enqueues cannot be told; it fails closed until the file is fixed (MQ-c). The merge tool "
     + MERGE_COMMAND
-    + " --run, which reads the base itself (MQ-c)."
+    + " --run reads the base itself."
 )
+QUEUE_REPO_DENY_REASON = (
+    "MERGE_QUEUE_UNKNOWN: this merge names no repository (no --repo/-R) and the workspace "
+    "origin remote did not resolve one, while {file} lists merge queues; it fails closed (MQ-c). "
+    "Pass --repo <owner/name>, or use " + MERGE_COMMAND + " --queue / --run."
+)
+_QUEUE_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_QUEUE_BASE = re.compile(r"^[^*?\[\]\s]+$")
 GRAPHQL_ENQUEUE = re.compile(r"\benqueuePullRequest\b", re.I)
 _REST_METHOD_FLAGS = ("-X", "--method", "--request")
 
@@ -1656,110 +1665,141 @@ def _segment_enqueues_over_graphql(words: list[str]) -> bool:
 
 _PR_URL = re.compile(r"^https?://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)", re.I)
 _REMOTE_REPO = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", re.I)
+_AUTO_MERGE_TARGET = re.compile(r"repos/([^/\s]+)/([^/\s]+)/pulls/\d+/ccr/auto_merge", re.I)
 
 
-def _cli_merge_target(rest: list[str], event: dict[str, Any] | None) -> tuple[str, str]:
-    """(repo, pr) a CLI merge acts on: --repo or the PR URL, else the workspace origin."""
-    repo, pr, _ = _segment_merge_target(" ".join(rest))
-    if not pr:
-        args, index = rest[3:], 0
-        while index < len(args):
-            word = args[index]
-            if word in _CLI_VALUE_FLAGS:
-                index += 2
-                continue
-            if not word.startswith("-"):
-                match = _PR_URL.match(word.strip("'\""))
-                if match:
-                    repo = repo or f"{match.group(1)}/{match.group(2)}"
-                    pr = match.group(3)
-                break
-            index += 1
-    if pr and not repo:
-        try:
-            workspace = workspace_from_event(event or {})
-            proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
-                ["git", "-C", str(workspace), "remote", "get-url", "origin"],
-                capture_output=True,
-                text=True,
-                timeout=GH_TIMEOUT_SECONDS,
-                check=False,
-            )
-            match = _REMOTE_REPO.search(proc.stdout.strip()) if proc.returncode == 0 else None
-            if match:
-                repo = f"{match.group(1)}/{match.group(2)}"
-        except (OSError, subprocess.SubprocessError, ValueError):
-            repo = ""
-    return repo, pr
-
-
-def merge_queue_base(repo: str, pr: str) -> bool:
-    """True when *pr*'s base branch carries a ``merge_queue`` rule, read live per repository
-    and base. ``L9_STACK_PROBE_FILE`` entries may carry ``merge_queue`` to stay offline, as in
-    ``stack_safe_merge.queue_rule``. Raises ProbeError when it cannot be read."""
+def _origin_repo(event: dict[str, Any] | None) -> str:
+    """owner/name of the workspace ``origin`` remote on github.com, or '' when it cannot be read."""
     try:
-        entry = _probe_file_entry(repo, pr)
-    except RuntimeError as exc:
-        raise ProbeError(str(exc), "probe_failed") from exc
-    if entry is not None:
-        return bool(entry.get("merge_queue"))
-    if not repo or not pr:
-        raise ProbeError("the repository or PR number is unknown", "no_repo")
-    view = _gh_rest_json(f"repos/{repo}/pulls/{pr}")
-    base = str(((view or {}).get("base") or {}).get("ref") or "")
-    if not base:
-        raise ProbeError("REST did not report a base branch", "probe_failed")
-    rules = _gh_rest_json(f"repos/{repo}/rules/branches/{urllib.parse.quote(base, safe='')}")
-    if not isinstance(rules, list):
-        raise ProbeError("REST did not return the base branch's rules", "probe_failed")
-    return any(isinstance(rule, dict) and rule.get("type") == "merge_queue" for rule in rules)
+        workspace = workspace_from_event(event or {})
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(workspace), "remote", "get-url", "origin"],
+            capture_output=True,
+            text=True,
+            timeout=GH_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ""
+    match = _REMOTE_REPO.search(proc.stdout.strip()) if proc.returncode == 0 else None
+    return f"{match.group(1)}/{match.group(2)}" if match else ""
 
 
-def _gh_cannot_run(detail: str) -> bool:
-    """True when gh is absent or holds no credential at all (it asks for ``gh auth login``)."""
-    low = detail.lower()
-    return "gh not on path" in low or "gh auth login" in low or "gh_token environment" in low
+def _cli_merge_repo(rest: list[str]) -> str:
+    """The repository a CLI merge names (--repo/-R, else a PR URL); '' when it names none."""
+    repo, _, _ = _segment_merge_target(" ".join(rest))
+    if repo:
+        return repo
+    args, index = rest[3:], 0
+    while index < len(args):
+        word = args[index]
+        if word in _CLI_VALUE_FLAGS:
+            index += 2
+            continue
+        if not word.startswith("-"):
+            match = _PR_URL.match(word.strip("'\""))
+            return f"{match.group(1)}/{match.group(2)}" if match else ""
+        index += 1
+    return ""
 
 
-def _enqueue_route_reasons(
+def _auto_merge_put_repo(words: list[str]) -> str:
+    """The literal owner/name a REST auto-merge PUT names; '' for a {owner}/{repo} placeholder."""
+    for word in words:
+        match = _AUTO_MERGE_TARGET.search(word.strip("'\""))
+        if match and "{" not in match.group(0):
+            return f"{match.group(1)}/{match.group(2)}"
+    return ""
+
+
+class QueueConfigError(RuntimeError):
+    """ops/config/merge-queue.json cannot be read or does not match l9.merge-queue.v1."""
+
+
+def merge_queue_file() -> Path:
+    override = os.environ.get(MERGE_QUEUE_FILE_ENV, "").strip()
+    return Path(override).expanduser() if override else MERGE_QUEUE_FILE
+
+
+def load_merge_queues(path: Path | None = None) -> frozenset[tuple[str, str]]:
+    """The (repo, base) pairs where a merge queue exists: the gate's only source of queue state.
+
+    The file never enables a queue; it tells the gate where one exists. Repository names
+    compare case-insensitively (GitHub's rule); a base is an exact branch name.
+    Raises QueueConfigError when the file is unreadable or malformed.
+    """
+    path = path or merge_queue_file()
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise QueueConfigError(f"unreadable: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise QueueConfigError("not a JSON object")
+    extra = sorted(set(payload) - {"$schema", "schema", "queues"})
+    if extra:
+        raise QueueConfigError(f"unknown keys {extra}")
+    if "$schema" in payload and not isinstance(payload["$schema"], str):
+        raise QueueConfigError("$schema is not a string")
+    if payload.get("schema") != MERGE_QUEUE_SCHEMA:
+        raise QueueConfigError(f"schema is not {MERGE_QUEUE_SCHEMA}")
+    queues = payload.get("queues")
+    if not isinstance(queues, list):
+        raise QueueConfigError("queues is not a list")
+    found: set[tuple[str, str]] = set()
+    for index, entry in enumerate(queues):
+        if not isinstance(entry, dict) or set(entry) != {"repo", "base"}:
+            raise QueueConfigError(f"queues[{index}] must name exactly one repo and one base")
+        repo, base = entry["repo"], entry["base"]
+        if not isinstance(repo, str) or not _QUEUE_REPO.match(repo):
+            raise QueueConfigError(f"queues[{index}].repo is not owner/name")
+        if not isinstance(base, str) or not _QUEUE_BASE.match(base):
+            raise QueueConfigError(f"queues[{index}].base is not one branch name")
+        key = (repo.lower(), base)
+        if key in found:
+            raise QueueConfigError(f"queues[{index}] repeats {repo}@{base}")
+        found.add(key)
+    return frozenset(found)
+
+
+def _enqueue_route_reason(
     tool_name: str, tool_input: dict[str, Any], event: dict[str, Any] | None
-) -> tuple[str | None, str | None]:
-    """(enqueue, unknown): why the command enqueues outside ``stack_safe_merge.py`` (MQ-c).
+) -> str | None:
+    """Why the command enqueues into a merge queue outside ``stack_safe_merge.py`` (MQ-c).
 
-    *enqueue* names a definite route: GraphQL ``enqueuePullRequest``, a raw PUT to REST
-    ``ccr/auto_merge``, or the CLI merge on a base whose rules carry ``merge_queue`` (the
-    command enqueues there). *unknown* is set when a CLI merge's base could not be read; that
-    one merge fails closed. A CLI merge on a base without a merge queue yields neither.
+    GraphQL ``enqueuePullRequest`` is always an enqueue. A raw REST auto-merge PUT and the CLI
+    merge are enqueues on a repository ``ops/config/merge-queue.json`` lists; the gate reads no
+    GitHub state, and the command names no base, so a listed repository counts as a queue base
+    (the merge tool reads the real base). On an unlisted repository neither changes. The file
+    is read only when one of those two appears: unreadable or malformed, that merge is denied;
+    a merge whose repository cannot be resolved is denied only when the list is non-empty.
     """
     if tool_name not in SHELL_TOOL_NAMES:
-        return None, None
+        return None
     command = str(tool_input.get("command") or tool_input.get("cmd") or "")
-    unknown: str | None = None
+    queues: frozenset[tuple[str, str]] | None = None
     for words in _executed_segments(command):
         if _segment_enqueues_over_graphql(words):
-            return ENQUEUE_ROUTE_DENY_REASON.format(route="GraphQL enqueuePullRequest"), None
-        if _segment_puts_auto_merge(words):
-            route = "REST auto-merge (PUT ccr/auto_merge)"
-            return ENQUEUE_ROUTE_DENY_REASON.format(route=route), None
+            return ENQUEUE_ROUTE_DENY_REASON.format(route="GraphQL enqueuePullRequest")
         rest = _argv_skip_env(words)
-        if not _argv_is_cli_merge(rest):
+        if _segment_puts_auto_merge(words):
+            route, repo = "REST auto-merge (PUT ccr/auto_merge)", _auto_merge_put_repo(words)
+        elif _argv_is_cli_merge(rest):
+            route, repo = "the CLI merge on a merge-queue base", _cli_merge_repo(rest)
+        else:
             continue
-        repo, pr = _cli_merge_target(rest, event)
-        try:
-            queued = merge_queue_base(repo, pr)
-        except ProbeError as exc:
-            if _gh_cannot_run(str(exc)):
-                # The CLI merge runs on this same gh: with no gh, or no credential at all, it
-                # fails before reaching GitHub and cannot enqueue. Every other failed read
-                # (a refused or ambiguous answer) still fails closed for this merge.
-                continue
-            target = f"{repo or '<repo?>'}#{pr or '<pr?>'}"
-            unknown = unknown or ENQUEUE_DETECTION_DENY_REASON.format(target=target, detail=exc)
+        if queues is None:
+            try:
+                queues = load_merge_queues()
+            except QueueConfigError as exc:
+                return QUEUE_FILE_DENY_REASON.format(file=merge_queue_file(), detail=exc)
+        repo = repo or _origin_repo(event)
+        if not repo:
+            if queues:
+                return QUEUE_REPO_DENY_REASON.format(file=merge_queue_file())
             continue
-        if queued:
-            route = "the CLI merge on a merge-queue base"
-            return ENQUEUE_ROUTE_DENY_REASON.format(route=route), None
-    return None, unknown
+        if any(listed == repo.lower() for listed, _ in queues):
+            return ENQUEUE_ROUTE_DENY_REASON.format(route=route)
+    return None
 
 
 def evaluate(
@@ -1771,19 +1811,18 @@ def evaluate(
 ) -> str | None:
     """Return deny reason or None if allowed to proceed (no decision).
 
-    Order, in both switch modes: a registered swarm child is denied as before; a definite
-    enqueue route outside the merge tool is denied next (MQ-c), naming the sanctioned route;
-    merge authority (``_evaluate_authority``) then decides with its denials unchanged; and a
-    CLI merge it allows whose base could not be read fails closed.
+    Order, in both switch modes: a registered swarm child is denied as before; an enqueue
+    route outside the merge tool is denied next (MQ-c), naming the sanctioned route, whatever
+    the breakglass says; merge authority (``_evaluate_authority``) then decides with its
+    denials unchanged.
     """
     session_id = str((event or {}).get("session_id") or "") or None
     if _is_merge_attempt(tool_name, tool_input) and session_role.is_child(session_id):
         return SWARM_CHILD_MERGE_REASON
-    enqueue, unknown = _enqueue_route_reasons(tool_name, tool_input, event)
+    enqueue = _enqueue_route_reason(tool_name, tool_input, event)
     if enqueue:
         return enqueue
-    reason = _evaluate_authority(tool_name, tool_input, root=root, event=event)
-    return reason or unknown
+    return _evaluate_authority(tool_name, tool_input, root=root, event=event)
 
 
 def _evaluate_authority(
