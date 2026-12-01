@@ -94,3 +94,12 @@ auditor lane-g session_013kCcgLvWBraFEGJDASPQg2 (operator cap: four coding agent
 | 2026-12-01T18:40Z | MQ-a, MQ-b, MQ-c, MQ-e, MQ-f | `lanes/MQ*.md` (this PR) | — | — | — | auditor tests first | released for build (master GATE, operator M10); order G34 → MQ-a → MQ-f on one file, MQ-b after MQ-a, MQ-e parallel, MQ-c narrow |
 | 2026-12-01T18:40Z | MQ-d | law text for MQ3 | — | — | — | — | NOT released for publication; text drafted for the master as a CTO-QUESTION |
 | 2026-12-01T18:40Z | Notes | — | — | — | — | — | Dependabot #1200/#1201/#1202: no GATE (#1201 moves the governed self-pin `codeql-reusable.yml@24f0c4db`→`@4e5c78a2`; #1202 waits for CG-PIN). `verify (architecture_intelligence)` stale: no lane. |
+| 2026-12-01T21:20Z | G30 | `lanes/G30_CI_TEST_COVERAGE.md` | #1300 | `51ac9cb205982ef84f026944def351b9ce499cea` | six contexts + Core green at `439aae95` | lane-g PASS@`439aae95` | merged (builder lane-a) |
+| 2026-12-01T21:20Z | G34 | `lanes/G34_MERGE_TOOL_STRICT_BYPASS.md` (+ amendment) | #1302 | — | catching up onto `51ac9cb2` | lane-g at the new head | builder lane-d |
+| 2026-12-01T21:20Z | MQ-a | `lanes/MQa_QUEUE_TOOL_FIXES.md` (+ amendments) | — | — | — | fixture table approved (master 20:57Z) | build after #1302 merges (lane-d) |
+| 2026-12-01T21:20Z | MQ-e | `lanes/MQe_QUEUE_AWARE_PUBLISH_AND_BOARD.md` (+ item 1, item 5 amendments) | — | — | — | auditor tests first | after G34 |
+| 2026-12-01T21:20Z | G35 | `lanes/G35_GATE_WRAPPER_UNWRAP.md` (this PR) | — | — | — | auditor tests first | spec published; builder after MQ lanes |
+| 2026-12-01T21:20Z | G28 | `lanes/G28_CONTRACTS_CONFORMANCE_V2_REBIND.md` (+ amendment) | — | — | — | — | prep (lane-a); ready line HOLD-FOR-ADMISSION |
+| 2026-12-01T21:20Z | G26 | `lanes/G26_AUDITOR_MODE_CONSUMER.md` (+ amendment) | — | — | — | — | after G28 and its admission |
+| 2026-12-01T21:20Z | G-SEMGREP | — | — | — | — | lane-h | builder lane-c; site 4 routed to l9-ci-core SDK rule case 1 |
+| 2026-12-01T21:20Z | Queue activation | `facts/merge-queue-activation-runbook.md` (this PR) | — | — | — | — | for the operator via the master, with the minimum-set status |
