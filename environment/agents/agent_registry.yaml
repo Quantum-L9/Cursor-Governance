@@ -158,7 +158,13 @@ agents:
     principal_id: codex-memory-client
     token_env: L9_MEMORY_TOKEN__CODEX
     role: implementer
+    # Operator decision D4C (2026-12-01, campaign memory-last-mile-v1): codex
+    # writes to these three namespaces. The hosted memory door serves codex-cli
+    # only; codex-cloud has no door (docs/DEGRADED_MODE_CONTRACT.md, memory
+    # rows 2026-12-01).
     assigned_groups:
+      - cursor-governance
+      - l9-graphiti-memory
       - l9-node-template
     adapter: codex
     binding_status: active
