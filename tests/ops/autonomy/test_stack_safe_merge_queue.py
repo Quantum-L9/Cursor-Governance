@@ -43,7 +43,11 @@ class FakeGitHub:
         monkeypatch.setattr(
             ssm,
             "queue_rule",
-            lambda repo, base, pr="": {"type": "merge_queue"} if self.queue_base else None,
+            lambda repo, base, pr="": (
+                {"type": "merge_queue", "parameters": {"merge_method": "MERGE"}}
+                if self.queue_base
+                else None
+            ),
         )
         monkeypatch.setattr(ssm, "authorization_status", self._auth)
         monkeypatch.setattr(ssm, "board_verdict", lambda repo, pr: {"board": self.prs[pr]["board"]})
