@@ -96,3 +96,54 @@ none (an admitted successor binding; nothing loosens).
 ## NON-GOALS
 
 - No hand edit of any generated file. No change to `@1` (immutable). No semantics authored here.
+
+## Amendment 2026-12-01 (master directive, .github D12 = A)
+
+Recorded from the master CTO's directive and the governance CTO's verification on `main` @ `00f2d3f`. Earlier
+sections stand; where this amendment adds a step or test, it applies in addition to them.
+
+### Decision recorded
+
+- `.github` decision D12 = A: after v3.46.0, `l9.projection/contracts-conformance@1` can no longer be produced. It
+  stays admitted at the catalog revision where it was admitted. Every consumer re-binds to `@2` at admission.
+- Risk: a bad cutover puts /lcto mode into BLOCKED or STALE for every CTO session.
+- Verified on `00f2d3f`: `governance/cto-mode/MODE.yaml:68-71` binds `@1` as a required projection.
+  `git grep -l "contracts-conformance@1"` finds 27 files outside this pack, all listed in the EVIDENCE table
+  above: 14 hand-edited or test files and 13 generated files under
+  `generated/governance/domain_contracts_conformance/`. The EVIDENCE table's count of 19 generated files
+  differs from this count of 13.
+
+### New step: pre-admission proof against the `.github` CANDIDATE
+
+Runs before any admission request:
+
+1. Use the candidate coordinates the master relays: repository, candidate commit and release candidate id.
+2. In a disposable wired worktree, regenerate `generated/governance/domain_contracts_conformance/` with
+   `tools/authority/produce_projection_bundle.py` against the candidate, then apply the hand-edited changes from
+   the EVIDENCE table.
+3. Run the pinning tests, `l9-projection-bundle-verify` and trusted replay. Confirm that `cto_mode.py on`,
+   `architect_mode.py on` and the Cursor host binding each return ACTIVE.
+4. Record a proof receipt in this pack's LANE_STATUS: candidate commit, tree digest and test results. Nothing
+   from the disposable worktree is merged.
+
+The master takes v3.46.0 to the operator only after this proof.
+
+### Sessions whose clone still pins the `@1` bundle
+
+Expected behaviour, to be confirmed by the test below:
+
+- A session that does not run `/ff` keeps loading the `@1` bundle in its own clone.
+- `MODE_CONTRACT_CHANGED_SINCE_REQUEST` (`ops/autonomy/projection_mode.py:748-750`) fires only when that clone's
+  `MODE.yaml` changes, so the session stays ACTIVE on `@1`. That is drift, not a block.
+- Artifacts that exist only under `@2`, such as the auditor contract, do not resolve in that session.
+
+Requirement: before G26 is dispatched, every CTO runs `/ff` and then `cto_mode.py on`.
+
+The test pins one deterministic state: a clone pinned to `@1`, evaluated against a `main` that binds `@2`, reports
+ACTIVE on `@1` with no `MODE_CONTRACT_CHANGED_SINCE_REQUEST`. If the test shows any other state, record that state
+here as a dated amendment before G26 is dispatched. Do not change the test to match the expectation.
+
+### TESTS (added)
+
+- `cto_mode.py on` returns ACTIVE on the re-bound tree (already listed above; kept).
+- An `@1`-pinned clone evaluated against an `@2` `main` reports the deterministic state stated above.
