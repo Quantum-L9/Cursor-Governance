@@ -36,8 +36,17 @@
 #   * Bounded: a synchronous run stays within L9_SESSION_DEPS_BUDGET seconds
 #     (default 20) ACROSS ALL REPOSITORIES; if the budget expires the helper
 #     re-launches itself detached to finish in the background.
+#   * Foreground repair: `--budget 0` is the mid-session repair a container
+#     restart needs. A restart can delete a repository's .venv while the
+#     fingerprint stamp under ~/.l9/claude/ survives, and the next SessionStart
+#     is the only other repair. With `--budget 0` the helper repairs every
+#     unproven repository NOW, in the foreground, waits for any background
+#     worker still holding that repository, and exits non-zero when a
+#     repository remains unproven. It is the one mode that is not fail-open:
+#     its caller asked for a repair and must learn that it did not happen.
 #
 # Usage: bash session_deps_cloud.sh [--workspace <dir>] [--budget <seconds>]
+#        bash session_deps_cloud.sh --workspace <repo> --budget 0   # repair now
 # ---------------------------------------------------------------------------
 set -uo pipefail
 
@@ -55,16 +64,23 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# `--budget 0` selects the foreground repair (see the header). Every refusal
+# below then exits 2: nothing was repaired, and the caller asked for a repair.
+FOREGROUND=0
+[ "$BUDGET" = "0" ] && FOREGROUND=1
+
 # Cloud-only by construction: the local CLI/Desktop path never needs an
 # account-environment dependency install, and this helper must never mutate
 # a developer checkout's toolchain as a session side effect.
 if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
   echo "session-deps: not a cloud session (CLAUDE_CODE_REMOTE != true) — skipping"
+  [ "$FOREGROUND" -eq 1 ] && exit 2
   exit 0
 fi
 
 if [ ! -d "$WORKSPACE" ]; then
   echo "session-deps: workspace '$WORKSPACE' does not exist — skipping"
+  [ "$FOREGROUND" -eq 1 ] && exit 2
   exit 0
 fi
 
@@ -112,7 +128,7 @@ file_hash() {
 
 fingerprint() {
   local repo="$1" stamp_input="" f
-  for f in uv.lock pyproject.toml requirements.txt requirements.lock constraints.txt package.json pnpm-lock.yaml package-lock.json .pre-commit-config.yaml; do
+  for f in uv.lock pyproject.toml .python-version requirements.txt requirements.lock constraints.txt package.json pnpm-lock.yaml package-lock.json .pre-commit-config.yaml; do
     if [ -f "$repo/$f" ]; then
       stamp_input="$stamp_input|$f:$(file_hash "$repo/$f")"
     fi
@@ -131,6 +147,17 @@ fingerprint() {
   printf '%s' "$stamp_input" | shasum -a 256 | awk '{print $1}'
 }
 
+# --- Interpreter liveness ---------------------------------------------------
+# `-x .venv/bin/python` proves a file, not an environment. A container restart
+# can leave a venv whose interpreter no longer starts (its base interpreter
+# moved or the tree was half removed); the old test still passed it, so a
+# cached stamp kept reporting a broken venv ready. Proof now runs it.
+venv_runs() {
+  local py="$1/.venv/bin/python"
+  [ -x "$py" ] || return 1
+  "$py" -c '' >/dev/null 2>&1
+}
+
 # --- Applied-state proof (T4) ----------------------------------------------
 # The old stamp recorded that an install was ATTEMPTED. That is why a pass which
 # installed nothing at all could still report `toolchain ready`. This proves the
@@ -147,11 +174,11 @@ toolchain_proven() {
     # pyproject, interpreter and uv fingerprint match and no install is in
     # progress; every other code (1 outdated or interrupted, 2 uv/lock missing)
     # is unproven — none may fall through to another resolution.
-    [ -x "$repo/.venv/bin/python" ] || return 1
+    venv_runs "$repo" || return 1
     bash "$repo/ops/scripts/ensure_uv_environment.sh" "$repo" check >/dev/null 2>&1 \
       || return 1
   elif [ -f "$repo/uv.lock" ]; then
-    [ -x "$repo/.venv/bin/python" ] || return 1
+    venv_runs "$repo" || return 1
     have uv || return 1
     # `--check` exit codes carry different meanings and must not be collapsed:
     #   0  environment matches the lock under this resolution — proven
@@ -180,10 +207,13 @@ toolchain_proven() {
   # fingerprint of ours to match: it is the owner's, and only its consistency
   # is reported.
   if is_pip_repo "$repo"; then
-    [ -x "$repo/.venv/bin/python" ] || return 1
+    venv_runs "$repo" || return 1
     if ! pip_venv_owner_managed "$repo"; then
       [ "$(cat "$repo/.venv/$PIP_APPLIED_MARKER" 2>/dev/null)" = "$(fingerprint "$repo")" ] \
         || return 1
+      # A helper-owned venv on the wrong minor (built before the pin guard, or
+      # before the pin changed) is not proven, whatever its marker says.
+      host_python_satisfies_pin "$repo" "$repo/.venv/bin/python" >/dev/null 2>&1 || return 1
     fi
     if have uv; then
       uv pip check --python "$repo/.venv/bin/python" >/dev/null 2>&1 || return 1
@@ -244,6 +274,151 @@ PY
   [ "$answer" != "no" ]
 }
 
+# The `python3 -m venv` fallback builds on whatever python3 the host has. uv
+# honours .python-version and requires-python; this fallback did not, so a
+# repository pinned to 3.12 got a 3.13 venv. Refuse unless the host satisfies
+# every pin the repository declares. An unreadable pin is a refusal too: an
+# unknown pin is not a satisfied one. Prints the reason on refusal. The second
+# argument names the interpreter judged (default: the host python3), so the
+# same rule also rejects an existing helper-owned venv built on the wrong minor.
+host_python_satisfies_pin() {
+  "${2:-python3}" - "$1" <<'PY'
+import platform
+import re
+import sys
+from pathlib import Path
+
+repo = Path(sys.argv[1])
+host = tuple(int(part) for part in platform.python_version_tuple()[:3] if part.isdigit())
+host_text = ".".join(str(part) for part in host)
+
+
+def refuse(reason: str) -> None:
+    print(reason)
+    raise SystemExit(1)
+
+
+pin_file = repo / ".python-version"
+if pin_file.is_file():
+    lines = [
+        line.strip()
+        for line in pin_file.read_text(encoding="utf-8", errors="replace").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    match = re.fullmatch(r"(?:cpython-|python)?(\d+)\.(\d+)(?:[.\-+]\S*)?", lines[0] if lines else "")
+    if match is None:
+        refuse(f".python-version {lines[0] if lines else '(empty)'!r} is unreadable")
+    pinned = (int(match.group(1)), int(match.group(2)))
+    if pinned != host[:2]:
+        refuse(f"host python {host_text} != .python-version {pinned[0]}.{pinned[1]}")
+
+pyproject = repo / "pyproject.toml"
+if pyproject.is_file():
+    text = pyproject.read_text(encoding="utf-8", errors="replace")
+    spec = None
+    try:
+        import tomllib
+
+        spec = tomllib.loads(text).get("project", {}).get("requires-python")
+    except Exception:
+        found = re.search(r"^\s*requires-python\s*=\s*[\"']([^\"']*)[\"']", text, re.MULTILINE)
+        spec = found.group(1) if found else None
+    if spec is not None:
+        if not isinstance(spec, str):
+            refuse(f"requires-python {spec!r} is unreadable")
+        clause_re = re.compile(r"(~=|===|==|!=|<=|>=|<|>)\s*(\d+(?:\.\d+)*)(\.\*)?")
+
+        def pad(version: tuple[int, ...]) -> tuple[int, ...]:
+            return (version + (0, 0, 0))[:3]
+
+        def holds(op: str, version: tuple[int, ...], star: bool) -> bool:
+            if star:
+                prefix = host[: len(version)]
+                return (prefix == version) if op == "==" else (prefix != version)
+            left, right = pad(host), pad(version)
+            if op in ("==", "==="):
+                return left == right
+            if op == "!=":
+                return left != right
+            if op == ">=":
+                return left >= right
+            if op == "<=":
+                return left <= right
+            if op == ">":
+                return left > right
+            if op == "<":
+                return left < right
+            # ~=X.Y means >=X.Y and ==X.*; ~=X.Y.Z means >=X.Y.Z and ==X.Y.*
+            if len(version) < 2:
+                raise ValueError("~= needs at least two components")
+            return left >= right and host[: len(version) - 1] == version[:-1]
+
+        for clause in [part.strip() for part in spec.split(",") if part.strip()]:
+            matched = clause_re.fullmatch(clause)
+            if matched is None:
+                refuse(f"requires-python {spec!r} is unreadable")
+            version = tuple(int(part) for part in matched.group(2).split("."))
+            try:
+                ok = holds(matched.group(1), version, bool(matched.group(3)))
+            except ValueError:
+                refuse(f"requires-python {spec!r} is unreadable")
+            if not ok:
+                refuse(f"host python {host_text} does not satisfy requires-python {spec!r}")
+PY
+}
+
+# A consumer `language: system` hook runs whatever `python` is first on PATH,
+# not the repository's .venv, so its result depends on the container. Warn,
+# naming each such hook; the fix (`entry: .venv/bin/python …` or
+# `language: python`) is the consumer's. A governance checkout is exempt: its
+# system hooks are stdlib validators run on purpose by the host python3.
+warn_bare_system_hooks() {
+  local repo="$1"
+  [ -f "$repo/.pre-commit-config.yaml" ] || return 0
+  [ -f "$repo/ops/scripts/ensure_uv_environment.sh" ] && return 0
+  python3 - "$repo/.pre-commit-config.yaml" <<'PY' >&2 || true
+import re
+import sys
+
+BARE = {"python", "python3", "pytest", "mypy"}
+path = sys.argv[1]
+text = open(path, encoding="utf-8", errors="replace").read()
+hooks = []
+try:
+    import yaml
+
+    document = yaml.safe_load(text) or {}
+    for repo in document.get("repos") or []:
+        for hook in (repo or {}).get("hooks") or []:
+            if isinstance(hook, dict):
+                hooks.append(hook)
+except Exception:
+    # No PyYAML on this host, or a document it cannot read: scan hook blocks.
+    hooks = []
+    current = None
+    for line in text.splitlines():
+        started = re.match(r"^\s*-\s+id:\s*(\S+)", line)
+        if started:
+            current = {"id": started.group(1).strip("'\"")}
+            hooks.append(current)
+            continue
+        field = re.match(r"^\s*(entry|language):\s*(.+?)\s*$", line)
+        if field and current is not None:
+            current[field.group(1)] = field.group(2).strip("'\"")
+for hook in hooks:
+    if str(hook.get("language", "")).strip() != "system":
+        continue
+    entry = str(hook.get("entry", "")).strip().strip("'\"")
+    first = entry.split()[0] if entry.split() else ""
+    if first in BARE:
+        print(
+            f"WARN: {path} hook {hook.get('id', '?')!r} is language: system with bare "
+            f"{first!r} — it runs the PATH interpreter, not .venv; use "
+            f"'entry: .venv/bin/{first} …' or 'language: python'"
+        )
+PY
+}
+
 # Provision <repo>/.venv for a pip-managed repository.
 # The repository's own bootstrap wins: a Makefile `venv:` target is how that
 # repository says its environment is built. Otherwise build an isolated venv
@@ -271,10 +446,29 @@ provision_pip_venv() {
     (
       cd "$repo" || exit 1
       installed=0
-      if [ ! -x .venv/bin/python ]; then
+      # A venv this helper owns is rebuilt when its interpreter no longer
+      # starts, or does not satisfy the repository's pin; the owner marker is
+      # the proof it is ours to remove. A venv without our markers never
+      # reaches here (pip_venv_owner_managed).
+      if [ -d .venv ] && { [ -f ".venv/$PIP_OWNER_MARKER" ] || [ -f ".venv/$PIP_APPLIED_MARKER" ]; }; then
+        if ! venv_runs "$PWD"; then
+          echo "session-deps: $repo/.venv interpreter does not start — rebuilding the helper-owned venv" >&2
+          rm -rf -- "$PWD/.venv" || exit 1
+        elif ! pin_reason="$(host_python_satisfies_pin "$PWD" "$PWD/.venv/bin/python")"; then
+          echo "session-deps: $repo/.venv does not satisfy the pin ($pin_reason) — rebuilding the helper-owned venv" >&2
+          rm -rf -- "$PWD/.venv" || exit 1
+        fi
+      fi
+      if ! venv_runs "$PWD"; then
         if have uv; then
           uv venv .venv >/dev/null || exit 1
         else
+          if ! pin_reason="$(host_python_satisfies_pin "$PWD")"; then
+            echo "session-deps: REFUSED python3 -m venv for $repo — $pin_reason; install uv (it honours the pin) or provide the pinned python" >&2
+            printf '%s REFUSED %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" "$repo" "$pin_reason" \
+              >>"$STAMP_DIR/deps-refusals.log" 2>/dev/null || true
+            exit 1
+          fi
           python3 -m venv .venv || exit 1
         fi
         : >".venv/$PIP_OWNER_MARKER"
@@ -534,6 +728,7 @@ install_repo() {
   # pre-commit — REQUIRED by CANONICAL_LAW §12 (mandatory `make pr` gate).
   # Warm the hook environments so the first `make pr` does not pay cold-start.
   if [ -f "$repo/.pre-commit-config.yaml" ]; then
+    warn_bare_system_hooks "$repo"
     if ! have pre-commit; then
       pip install --only-binary :all: pre-commit 2>/dev/null \
         || python3 -m pip install pre-commit 2>/dev/null \
@@ -555,6 +750,49 @@ install_repo() {
   return "$failed"
 }
 
+# --- One repository: install under its lock, then prove ----------------------
+# A per-repository lock serialises the detached worker and a foreground repair,
+# which can otherwise install into the same .venv at once. The lock is waited
+# for (L9_SESSION_DEPS_LOCK_WAIT seconds, default 900): after the holder
+# finishes, a repository it already proved is not installed again.
+repo_lock_file() {
+  printf '%s/deps-lock-%s.lock' "$STAMP_DIR" "$(printf '%s' "$1" | shasum -a 256 | awk '{print $1}')"
+}
+
+install_and_prove() {
+  local repo="$1" skip_if_proven="${2:-0}" lock_fd="" rc=0
+  if have flock; then
+    exec {lock_fd}>"$(repo_lock_file "$repo")" || lock_fd=""
+    if [ -n "$lock_fd" ] && ! flock -w "${L9_SESSION_DEPS_LOCK_WAIT:-900}" "$lock_fd"; then
+      echo "WARN: $repo another provisioning pass still holds its lock — not installed" >&2
+      exec {lock_fd}>&-
+      return 1
+    fi
+  fi
+  if [ "$skip_if_proven" = "1" ] && [ -f "$STAMP_DIR/deps-$(fingerprint "$repo").stamp" ] \
+    && toolchain_proven "$repo"; then
+    echo "session-deps: $repo already proven (a concurrent pass finished it)" >&2
+  else
+    install_repo "$repo" || rc=1
+    # Stamp ONLY on proven applied state. Stamping an attempted install is what
+    # cached a no-op as success for a whole fingerprint generation.
+    if toolchain_proven "$repo"; then
+      if import_smoke "$repo"; then
+        write_deps_stamp "$STAMP_DIR/deps-$(fingerprint "$repo").stamp" "$repo" 0
+        echo "session-deps: $repo proven applied" >&2
+      else
+        rc=1
+        echo "WARN: $repo import smoke failed — no stamp written" >&2
+      fi
+    else
+      rc=1
+      echo "WARN: $repo toolchain not proven applied — no stamp written" >&2
+    fi
+  fi
+  [ -n "$lock_fd" ] && exec {lock_fd}>&-
+  return "$rc"
+}
+
 # --- Detached run: install every repository that is not already proven ------
 if [ "${SESSION_DEPS_DETACHED:-}" = "1" ]; then
   # The synchronous side watches for this file rather than for a pid: the worker
@@ -569,24 +807,42 @@ if [ "${SESSION_DEPS_DETACHED:-}" = "1" ]; then
   DEPS_FAILED=0
   while IFS= read -r repo; do
     [ -n "$repo" ] || continue
-    install_repo "$repo" || DEPS_FAILED=1
-    # Stamp ONLY on proven applied state. Stamping an attempted install is what
-    # cached a no-op as success for a whole fingerprint generation.
-    if toolchain_proven "$repo"; then
-      if import_smoke "$repo"; then
-        write_deps_stamp "$STAMP_DIR/deps-$(fingerprint "$repo").stamp" "$repo" 0
-        echo "session-deps: $repo proven applied" >&2
-      else
-        DEPS_FAILED=1
-        echo "WARN: $repo import smoke failed — no stamp written" >&2
-      fi
-    else
-      DEPS_FAILED=1
-      echo "WARN: $repo toolchain not proven applied — no stamp written" >&2
-    fi
+    # Recheck proof under the lock: a worker queued behind another must accept
+    # what that worker proved, not install the repository a second time.
+    install_and_prove "$repo" 1 || DEPS_FAILED=1
   done < <(resolve_roots)
   echo "session-deps: install pass complete" >&2
   exit "$DEPS_FAILED"
+fi
+
+# --- Foreground repair (--budget 0) -----------------------------------------
+# Repair every repository that is not cached-and-proven, in this process, and
+# report from proof. No background worker, no CI-parity or sandbox warm-up:
+# those are SessionStart concerns, and a repair must finish before it reports.
+if [ "$FOREGROUND" -eq 1 ]; then
+  FG_FAILED=0
+  FG_READY=""
+  FG_UNPROVEN=""
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    warn_bare_system_hooks "$repo"
+    if [ -f "$STAMP_DIR/deps-$(fingerprint "$repo").stamp" ] && toolchain_proven "$repo"; then
+      FG_READY="$FG_READY $(basename "$repo")"
+      continue
+    fi
+    if install_and_prove "$repo" 1 && toolchain_proven "$repo"; then
+      FG_READY="$FG_READY $(basename "$repo")"
+    else
+      FG_FAILED=1
+      FG_UNPROVEN="$FG_UNPROVEN $(basename "$repo")"
+    fi
+  done < <(resolve_roots)
+  if [ "$FG_FAILED" -ne 0 ]; then
+    echo "session-deps: foreground repair FAILED — proven[$FG_READY ] UNPROVEN[$FG_UNPROVEN ]"
+    exit 1
+  fi
+  echo "session-deps: foreground repair complete — proven[$FG_READY ]"
+  exit 0
 fi
 
 # --- CI-parity tools (ops/ci_parity/tools.yaml) -----------------------------
