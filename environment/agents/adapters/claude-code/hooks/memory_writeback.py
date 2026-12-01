@@ -396,6 +396,51 @@ def _drain_hosted(root: Path, transport: object) -> str | None:
     return report["stopped"]
 
 
+def _flush_claimed(root: Path) -> bool:
+    """True when this Stop may flush ``root`` outside a close (bounded batching).
+
+    Batched hook records wait for the session close; an ordinary Stop flushes
+    only when the queue is due (20 records, or the oldest 15 min old) and no
+    flush was attempted this window, so a record the service keeps failing
+    cannot spend a token on every turn. Fail-closed to not flushing.
+    """
+    try:
+        from ops.memory.hosted_hook_transport import claim_flush
+    except Exception:  # noqa: BLE001 - Stop-hook contract is fail-open
+        return False
+    return claim_flush(root) is not None
+
+
+def _flush_at_close(workspace: Path) -> None:
+    """Flush every owed relay root through the hosted transport, at a close.
+
+    Batched hook records wait for the session close (ADR-0055 amendment
+    2026-12-01). The close above already holds this process's token, so this
+    asks the issuer for nothing new; the governance clone's outbox, which no
+    close of this session drains, is carried here too. Fail-open; a failure
+    leaves every record owed, and :func:`_relay_gate` then announces it.
+    """
+    try:
+        mb.ensure_importable()
+        from ops.memory import relay
+    except Exception:  # noqa: BLE001 - Stop-hook contract is fail-open
+        return
+    transport: object | None = None
+    for root in _relay_roots(workspace):
+        try:
+            if not relay.pending(root):
+                continue
+        except (OSError, relay.RelayError):
+            continue
+        if transport is None:
+            if not _hosted_carrier_active():
+                return
+            transport = _hosted_transport()
+            if transport is None:
+                return
+        _drain_hosted(root, transport)
+
+
 def _relay_gate(workspace: Path, notice_marker: Path | None = None) -> None:
     """Carry or announce owed relay entries; NEVER blocks a Stop (ADR-0055).
 
@@ -404,7 +449,9 @@ def _relay_gate(workspace: Path, notice_marker: Path | None = None) -> None:
     call could raise an operator approval prompt no local rule suppresses.
 
     - ``hosted`` carrier: owed entries are drained through the hosted transport
-      (acknowledged with the hosted receipt, or settled with the refusal).
+      (acknowledged with the hosted receipt, or settled with the refusal) only
+      when the bounded batch is due (:func:`_flush_claimed`); a close flushes
+      through :func:`_flush_at_close` instead.
     - otherwise (``relay``): nothing is asked of the agent. Whatever is still
       owed stays in the outbox and is announced in one non-blocking stderr line,
       at most once per session (``notice_marker``); ``python -m ops.memory.relay
@@ -426,7 +473,7 @@ def _relay_gate(workspace: Path, notice_marker: Path | None = None) -> None:
     stopped: str | None = None
     for root in _relay_roots(workspace):
         try:
-            if relay.pending(root):
+            if relay.pending(root) and _flush_claimed(root):
                 if not hosted:
                     hosted.append(_hosted_transport() if _hosted_carrier_active() else None)
                 if hosted[0] is not None:
@@ -717,8 +764,11 @@ def main() -> int:
         )
 
     announcement = "\n\n".join(announcements)
-    # The close above may itself have queued relay records (continuation + close):
-    # drain them now on a hosted surface; elsewhere they stay owed, unasked.
+    # The close above may itself have queued relay records (continuation + close),
+    # and batched hook records wait for this close: flush every relay root now on
+    # a hosted surface, with the token the close already holds; elsewhere they
+    # stay owed, unasked.
+    _flush_at_close(st.workspace_root())
     _relay_gate(st.workspace_root(), notice_marker)
     _emit(announcement)
     _record(
