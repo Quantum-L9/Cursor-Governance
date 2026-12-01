@@ -63,6 +63,11 @@ def _default_root() -> Path:
     return Path(__file__).resolve().parents[4]
 
 
+def _secret_forbidden(client: dict[str, Any]) -> bool:
+    """True only when the onboarding record forbids a client secret."""
+    return client.get("client_secret") == "forbidden"
+
+
 def onboarding_facts(repo_root: Path) -> dict[str, Any]:
     """Read the Manus client facts from the onboarding contract (data only)."""
     path = repo_root / ONBOARDING_RELATIVE
@@ -87,13 +92,14 @@ def onboarding_facts(repo_root: Path) -> dict[str, Any]:
         "token_endpoint_auth_method": client.get("token_endpoint_auth_method"),
         "grant_types": client.get("grant_types"),
         "pkce": client.get("pkce"),
-        "client_secret": client.get("client_secret"),
         "redirect_uris": client.get("redirect_uris"),
     }
     missing = sorted(key for key, value in facts.items() if not value)
     if missing:
         raise ConnectorError(f"{ONBOARDING_RELATIVE} {REGISTRATION} lacks: {', '.join(missing)}")
-    if facts["client_type"] != "public" or facts["client_secret"] != "forbidden":
+    # The secret policy is checked in place and never carried into rendered data:
+    # a public client has no secret, and nothing secret-named leaves this check.
+    if facts["client_type"] != "public" or not _secret_forbidden(client):
         raise ConnectorError(f"{REGISTRATION} must be a public client with client_secret forbidden")
     if facts["pkce"] != "S256" or facts["token_endpoint_auth_method"] != "none":
         raise ConnectorError(f"{REGISTRATION} must use PKCE S256 and no token endpoint auth")
