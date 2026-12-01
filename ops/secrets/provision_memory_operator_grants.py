@@ -280,8 +280,10 @@ class Provisioner:
 # Cursor-Governance management client (``AUTH0_CLIENT_*``). Then the operator
 # subject's ``L9_MEMORY_OAUTH_ACTORS_JSON`` bindings for ``manus-native``,
 # ``codex-native`` and ``gemini-native``: every existing binding kept unchanged,
-# a conflicting one stops instead of being overwritten. A dry run issues GET
-# requests only (plus the management token request).
+# a conflicting one stops instead of being overwritten. A named step removes
+# the manus-native ``client``-lane (machine-to-machine) grant on the Memory API,
+# only while its ``user`` lane stays. A dry run issues GET requests only (plus
+# the management token request).
 
 IDENTITY_PATH = REPO / "generated" / "governance" / "canonical_identity.yaml"
 ACTOR_PREFIX = "l9.actor-registry/global@1#"
@@ -496,6 +498,47 @@ class NativeClientProvisioner:
         if status not in (200, 201):
             raise Stop(f"Auth0 refused the {name} grant (HTTP {status})", EXIT_FAILED)
 
+    def remove_client_lane_grants(self, token: str, name: str, client_id: str) -> None:
+        """Delete the machine-to-machine grants of a public login client on the Memory API.
+
+        A public PKCE client authorizes a person through its ``user`` lane; a
+        ``client`` lane (client credentials) on the same API serves no login and
+        lets the app mint userless tokens. Removed only while a user lane stays.
+        """
+
+        step = f"remove {name} client-lane grant"
+        query = urllib.parse.urlencode({"client_id": client_id, "audience": self.audience})
+        status, body = self._api(token, "GET", f"/api/v2/client-grants?{query}")
+        if status != 200 or not isinstance(body, list):
+            raise Stop(f"Auth0 client-grant listing failed (HTTP {status})", EXIT_FAILED)
+        on_api = [
+            g
+            for g in body
+            if isinstance(g, dict)
+            and g.get("audience") == self.audience
+            and g.get("client_id") == client_id
+        ]
+        client_lane = [g for g in on_api if str(g.get("subject_type") or "client") == "client"]
+        if not client_lane:
+            self.log(f"{step}: none present")
+            return
+        if not any(g.get("subject_type") == "user" for g in on_api):
+            raise Stop(f"{step}: {name} has no user-lane grant; removal would end its login")
+        for grant in client_lane:
+            grant_id = str(grant.get("id") or "")
+            if not grant_id:
+                raise Stop(f"{step}: a client-lane grant carries no id", EXIT_FAILED)
+            shape = f"grant {last4(grant_id)} (subject_type client, scope {grant.get('scope')})"
+            self.changes.append(step)
+            if not self.apply:
+                self.log(f"{step}: would delete {shape}")
+                continue
+            quoted = urllib.parse.quote(grant_id, safe="")
+            status, _ = self._api(token, "DELETE", f"/api/v2/client-grants/{quoted}")
+            self.log(f"{step}: delete {shape}: HTTP {status}")
+            if status not in (200, 204):
+                raise Stop(f"Auth0 refused to delete the {name} client-lane grant", EXIT_FAILED)
+
     # -- Infisical -----------------------------------------------------------
     def read_actors(self) -> tuple[str, dict[str, Any]]:
         query = urllib.parse.urlencode(
@@ -610,6 +653,7 @@ class NativeClientProvisioner:
             client_ids[name] = self.ensure_app(token, name, apps)
             self.ensure_user_grant(token, name, client_ids[name])
         self.ensure_user_grant(token, "manus-native", client_ids["manus-native"])
+        self.remove_client_lane_grants(token, "manus-native", str(client_ids["manus-native"]))
         raw, actors = self.read_actors()
         canonical = json.dumps(actors, separators=(",", ":"), sort_keys=True) == raw
         self.log(

@@ -238,7 +238,20 @@ class FakeAuth0:
     def __init__(self, apps: list[dict[str, Any]] | None = None) -> None:
         self.apps = apps if apps is not None else []
         self.grants: list[dict[str, Any]] = [
-            {"client_id": MANUS, "audience": AUDIENCE, "subject_type": "user"}
+            {
+                "id": "cgr_synthetic-manus-user",
+                "client_id": MANUS,
+                "audience": AUDIENCE,
+                "subject_type": "user",
+                "scope": ["memory.read", "memory.write"],
+            },
+            {
+                "id": "cgr_synthetic-manus-m2m",
+                "client_id": MANUS,
+                "audience": AUDIENCE,
+                "subject_type": "client",
+                "scope": ["memory.read", "memory.write"],
+            },
         ]
         self.calls: list[tuple[str, str, Any]] = []
         self.created = 0
@@ -261,8 +274,14 @@ class FakeAuth0:
         if parsed.path == "/api/v2/client-grants" and method == "GET":
             return 200, [g for g in self.grants if g["client_id"] == query.get("client_id")]
         if parsed.path == "/api/v2/client-grants" and method == "POST":
-            self.grants.append(payload)
-            return 201, payload
+            grant = {**payload, "id": f"cgr_synthetic-new-{len(self.grants):02d}"}
+            self.grants.append(grant)
+            return 201, grant
+        if parsed.path.startswith("/api/v2/client-grants/") and method == "DELETE":
+            grant_id = urllib.parse.unquote(parsed.path.rsplit("/", 1)[1])
+            before = len(self.grants)
+            self.grants = [g for g in self.grants if g.get("id") != grant_id]
+            return (204, {}) if len(self.grants) < before else (404, {})
         return 404, {}
 
 
@@ -421,3 +440,37 @@ def test_shipped_canonical_identity_names_every_bound_actor_and_surface() -> Non
     for actor, surface in prov.ACTOR_BINDINGS.values():
         assert actor in actors
         assert surface in surfaces
+
+
+def test_dry_run_names_the_manus_client_lane_grant_removal() -> None:
+    auth0, log = FakeAuth0(), []
+    _native(auth0, FakeActorsInfisical(EXISTING), apply=False, log=log).run()
+    text = "\n".join(log)
+    assert (
+        "remove manus-native client-lane grant: would delete grant …-m2m "
+        "(subject_type client, scope ['memory.read', 'memory.write'])"
+    ) in text
+    assert "remove manus-native client-lane grant" in log[-1]
+    assert not [call for call in auth0.calls if call[0] == "DELETE"]
+    assert len(auth0.grants) == 2
+
+
+def test_apply_deletes_only_the_manus_client_lane_grant() -> None:
+    auth0 = FakeAuth0()
+    _native(auth0, FakeActorsInfisical(EXISTING), apply=True, log=[]).run()
+    deletes = [path for method, path, _ in auth0.calls if method == "DELETE"]
+    assert deletes == ["/api/v2/client-grants/cgr_synthetic-manus-m2m"]
+    manus = [g for g in auth0.grants if g["client_id"] == MANUS]
+    assert [g["subject_type"] for g in manus] == ["user"]
+    log: list[str] = []
+    _native(auth0, FakeActorsInfisical(EXISTING), apply=True, log=log).run()
+    assert "remove manus-native client-lane grant: none present" in log
+
+
+def test_client_lane_removal_refuses_without_a_user_lane() -> None:
+    auth0 = FakeAuth0()
+    auth0.grants = [g for g in auth0.grants if g["subject_type"] == "client"]
+    provisioner = _native(auth0, FakeActorsInfisical(EXISTING), apply=True, log=[])
+    with pytest.raises(prov.Stop, match="no user-lane grant; removal would end its login"):
+        provisioner.remove_client_lane_grants("token", "manus-native", MANUS)
+    assert not [call for call in auth0.calls if call[0] == "DELETE"]
