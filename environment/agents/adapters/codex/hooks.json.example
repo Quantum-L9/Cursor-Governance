@@ -1,0 +1,18 @@
+{
+  "description": "L9_META path=environment/agents/adapters/codex/hooks.json.example layer=adapter-config updated=2026-12-01. Merge into $CODEX_HOME/hooks.json (default ~/.codex/hooks.json). Context-only SessionStart hook: prints fixed developer context and performs no memory, network or credential I/O. Codex memory lifecycle is agent-driven (CANONICAL_LAW 8.6); no hook-lane envelope exists for Codex. Shape: learn.chatgpt.com/docs/hooks (2026-12-01). Codex asks you to review and trust this hook once. Not run by Codex cloud: command hooks are unsupported there.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"L9 memory lifecycle (agent-driven; this hook does no memory I/O). Start: on the hosted l9-graphite-memory MCP server (its URL is resource.identifier in ops/config/memory-auth0-onboarding.yaml), resolve your namespace and hydrate it with the memory tools before acting. Close: before your final reply, write each durable decision or lesson as one atomic memory.write_agent call under your own identity. A refused write is reported, never rerouted.\"}}'",
+            "statusMessage": "Loading L9 memory lifecycle",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

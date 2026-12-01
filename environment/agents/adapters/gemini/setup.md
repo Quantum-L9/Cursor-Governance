@@ -5,7 +5,7 @@ path: environment/agents/adapters/gemini/setup.md
 layer: adapter
 owner: governance-control-plane
 status: active
-version: 2.0.0
+version: 2.1.0
 updated: 2026-12-01
 /L9_META -->
 
@@ -39,12 +39,18 @@ updated: 2026-12-01
    Auth0.
 4. Append [`gemini-block.md`](gemini-block.md) to each governed repo's
    `GEMINI.md`.
+5. Merge `hooks` from [`settings.template.json`](settings.template.json) into
+   the same `~/.gemini/settings.json`. The `SessionStart` hook only prints the
+   lifecycle reminder; the lifecycle itself is the agent's
+   ([README](README.md#memory-lifecycle-agent-driven)).
 
 ## Verify
 
 - Unauthenticated `POST /mcp` → 401 with a `WWW-Authenticate` resource
   metadata pointer.
 - `/mcp` lists `l9-graphite-memory` as connected after auth.
+- A new session starts with the "L9 memory lifecycle" context from the
+  `SessionStart` hook.
 - A write succeeds only after the actor binding and only in a granted
   namespace; refused writes are reported.
 

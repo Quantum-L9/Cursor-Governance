@@ -109,20 +109,12 @@
     },
     "manus-session-end": {
       "callers": [
-        "environment/agents/adapters/manus/memory_lifecycle.py -> ops/graphiti/hydration/close_session.py via protected L9 Governance MCP"
+        "environment/agents/adapters/manus/memory_lifecycle.py (close_session_from_manus: explicit refusal while the native Manus client is UPSTREAM_BLOCKED; no close, distill, ingest or Memory I/O — CANONICAL_LAW §8.10 item 7, ADR-0055)"
       ],
-      "allowed_operations": [
-        "resolve",
-        "health",
-        "capabilities",
-        "hydrate",
-        "ingest_candidate",
-        "close",
-        "distill"
-      ],
-      "record_classes": ["session_continuation"],
-      "max_records": 8,
-      "max_bytes": 65536,
+      "allowed_operations": ["resolve", "health", "capabilities"],
+      "record_classes": [],
+      "max_records": 0,
+      "max_bytes": 0,
       "provenance_required": true
     },
     "plan-prefetch": {

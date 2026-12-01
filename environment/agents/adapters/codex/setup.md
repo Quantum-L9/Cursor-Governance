@@ -5,7 +5,7 @@ path: environment/agents/adapters/codex/setup.md
 layer: adapter
 owner: governance-control-plane
 status: active
-version: 2.0.0
+version: 2.1.0
 updated: 2026-12-01
 /L9_META -->
 
@@ -38,19 +38,27 @@ updated: 2026-12-01
    host and paste the redirect URL back). Sign in through Auth0.
 4. Append [`agents-block.md`](agents-block.md) to each governed repo's
    `AGENTS.md`.
+5. Merge [`hooks.json.example`](hooks.json.example) into
+   `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`), then review and
+   trust the hook when Codex asks. It only prints the lifecycle reminder; the
+   lifecycle itself is the agent's ([README](README.md#memory-lifecycle-agent-driven)).
 
 ## Cloud tasks
 
 OpenAI documents MCP for the desktop app, CLI and IDE extension; it does not
-document MCP servers in Codex cloud tasks. No cloud entry is rendered. Use the
-same `AGENTS.md` block; memory from a cloud task is UNKNOWN until OpenAI
-documents it.
+document MCP servers in Codex cloud tasks. No cloud entry is rendered. Command
+hooks do not run under cloud orchestration either, so the `SessionStart`
+reminder is absent there. Use the same `AGENTS.md` block. Memory from a cloud
+task stays UNKNOWN until OpenAI documents it; codex-cloud is a recorded
+limitation, not a target.
 
 ## Verify
 
 - Unauthenticated `POST /mcp` → 401 with a `WWW-Authenticate` resource
   metadata pointer.
 - `codex mcp login l9-graphite-memory` completes and the memory tools load.
+- A new session shows the "L9 memory lifecycle" developer context from the
+  `SessionStart` hook.
 - A write succeeds only after the actor binding; refused writes are reported.
 
 ## Never
