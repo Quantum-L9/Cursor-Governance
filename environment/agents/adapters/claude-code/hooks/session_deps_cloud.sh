@@ -128,7 +128,7 @@ file_hash() {
 
 fingerprint() {
   local repo="$1" stamp_input="" f
-  for f in uv.lock pyproject.toml requirements.txt requirements.lock constraints.txt package.json pnpm-lock.yaml package-lock.json .pre-commit-config.yaml; do
+  for f in uv.lock pyproject.toml .python-version requirements.txt requirements.lock constraints.txt package.json pnpm-lock.yaml package-lock.json .pre-commit-config.yaml; do
     if [ -f "$repo/$f" ]; then
       stamp_input="$stamp_input|$f:$(file_hash "$repo/$f")"
     fi
@@ -211,6 +211,9 @@ toolchain_proven() {
     if ! pip_venv_owner_managed "$repo"; then
       [ "$(cat "$repo/.venv/$PIP_APPLIED_MARKER" 2>/dev/null)" = "$(fingerprint "$repo")" ] \
         || return 1
+      # A helper-owned venv on the wrong minor (built before the pin guard, or
+      # before the pin changed) is not proven, whatever its marker says.
+      host_python_satisfies_pin "$repo" "$repo/.venv/bin/python" >/dev/null 2>&1 || return 1
     fi
     if have uv; then
       uv pip check --python "$repo/.venv/bin/python" >/dev/null 2>&1 || return 1
@@ -275,9 +278,11 @@ PY
 # honours .python-version and requires-python; this fallback did not, so a
 # repository pinned to 3.12 got a 3.13 venv. Refuse unless the host satisfies
 # every pin the repository declares. An unreadable pin is a refusal too: an
-# unknown pin is not a satisfied one. Prints the reason on refusal.
+# unknown pin is not a satisfied one. Prints the reason on refusal. The second
+# argument names the interpreter judged (default: the host python3), so the
+# same rule also rejects an existing helper-owned venv built on the wrong minor.
 host_python_satisfies_pin() {
-  python3 - "$1" <<'PY'
+  "${2:-python3}" - "$1" <<'PY'
 import platform
 import re
 import sys
@@ -441,14 +446,20 @@ provision_pip_venv() {
     (
       cd "$repo" || exit 1
       installed=0
-      if ! venv_runs "$PWD"; then
-        # A venv this helper owns whose interpreter no longer starts is
-        # rebuilt; the owner marker is the proof it is ours to remove. A venv
-        # without our markers never reaches here (pip_venv_owner_managed).
-        if [ -d .venv ] && { [ -f ".venv/$PIP_OWNER_MARKER" ] || [ -f ".venv/$PIP_APPLIED_MARKER" ]; }; then
+      # A venv this helper owns is rebuilt when its interpreter no longer
+      # starts, or does not satisfy the repository's pin; the owner marker is
+      # the proof it is ours to remove. A venv without our markers never
+      # reaches here (pip_venv_owner_managed).
+      if [ -d .venv ] && { [ -f ".venv/$PIP_OWNER_MARKER" ] || [ -f ".venv/$PIP_APPLIED_MARKER" ]; }; then
+        if ! venv_runs "$PWD"; then
           echo "session-deps: $repo/.venv interpreter does not start — rebuilding the helper-owned venv" >&2
           rm -rf -- "$PWD/.venv" || exit 1
+        elif ! pin_reason="$(host_python_satisfies_pin "$PWD" "$PWD/.venv/bin/python")"; then
+          echo "session-deps: $repo/.venv does not satisfy the pin ($pin_reason) — rebuilding the helper-owned venv" >&2
+          rm -rf -- "$PWD/.venv" || exit 1
         fi
+      fi
+      if ! venv_runs "$PWD"; then
         if have uv; then
           uv venv .venv >/dev/null || exit 1
         else
@@ -796,7 +807,9 @@ if [ "${SESSION_DEPS_DETACHED:-}" = "1" ]; then
   DEPS_FAILED=0
   while IFS= read -r repo; do
     [ -n "$repo" ] || continue
-    install_and_prove "$repo" || DEPS_FAILED=1
+    # Recheck proof under the lock: a worker queued behind another must accept
+    # what that worker proved, not install the repository a second time.
+    install_and_prove "$repo" 1 || DEPS_FAILED=1
   done < <(resolve_roots)
   echo "session-deps: install pass complete" >&2
   exit "$DEPS_FAILED"

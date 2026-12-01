@@ -1093,3 +1093,49 @@ def test_a_governance_checkout_system_hooks_are_not_warned(tmp_path: Path) -> No
     ensure.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
     result = run(repo, tmp_path / "home", args=FOREGROUND, path_prefix=_precommit_noop(tmp_path))
     assert "language: system with bare" not in result.stdout + result.stderr
+
+
+def test_a_helper_venv_on_the_wrong_minor_is_not_accepted(tmp_path: Path) -> None:
+    """A live helper-owned venv built before a pin existed (or before the guard)
+    must be judged against the pin, not only new `python3 -m venv` creation."""
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = _pip_repo(workspace, "# no third-party pins\n")
+    calls = tmp_path / "calls.log"
+    _uv_provision_shim(tmp_path / "bin", calls, fail_dev_extra=False)
+    home = tmp_path / "home"
+    first = run(workspace, home, args=FOREGROUND, path_prefix=tmp_path / "bin")
+    assert first.returncode == 0, first.stdout + first.stderr
+    major, minor = _host_minor(f"{tmp_path / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}")
+    (repo / ".python-version").write_text(f"{major}.{minor + 1}\n", encoding="utf-8")
+    again = run(workspace, home, args=FOREGROUND, path_prefix=tmp_path / "bin")
+    combined = again.stdout + again.stderr
+    # The shim rebuilds on the host minor again, so the repository stays unproven:
+    # the wrong-minor venv is rebuilt, never reported repaired.
+    assert "does not satisfy the pin" in combined, combined
+    assert again.returncode == 1, combined
+    assert "foreground repair FAILED" in again.stdout
+
+
+def test_a_detached_worker_accepts_proof_another_worker_finished(tmp_path: Path) -> None:
+    """A worker queued behind another rechecks proof under the lock instead of
+    installing the repository a second time."""
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    _pip_repo(workspace, "# no third-party pins\n")
+    calls = tmp_path / "calls.log"
+    _uv_provision_shim(tmp_path / "bin", calls, fail_dev_extra=False)
+    home = tmp_path / "home"
+    first = run(workspace, home, args=FOREGROUND, path_prefix=tmp_path / "bin")
+    assert first.returncode == 0, first.stdout + first.stderr
+    installs_before = len(_installs(calls))
+    worker = run(
+        workspace,
+        home,
+        path_prefix=tmp_path / "bin",
+        extra_env={"SESSION_DEPS_DETACHED": "1"},
+    )
+    combined = worker.stdout + worker.stderr
+    assert worker.returncode == 0, combined
+    assert "already proven" in combined, combined
+    assert len(_installs(calls)) == installs_before, calls.read_text(encoding="utf-8")
