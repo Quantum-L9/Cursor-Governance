@@ -279,8 +279,8 @@ class GovernanceMcpService:
                     {
                         "name": "memory_lifecycle_status",
                         "description": (
-                            "Report names-only UPSTREAM_BLOCKED package, UNBOUND native Manus "
-                            "client and UNKNOWN live admission. No Memory I/O or authentication."
+                            "Report the hosted-native Memory connector state: manus-native client, "
+                            "operator-owned actor admission, live UNKNOWN. No Memory I/O."
                         ),
                         "inputSchema": {
                             "type": "object",
@@ -291,8 +291,9 @@ class GovernanceMcpService:
                     {
                         "name": "memory_lifecycle_start",
                         "description": (
-                            "Blocked compatibility stub for explicit health-only startup. "
-                            "No hydration, workspace resolution, receipt or operator fallback. "
+                            "Status-only compatibility stub for explicit health-only startup. "
+                            "Manus hydrates through the hosted connector; no workspace resolution, "
+                            "receipt or operator fallback. "
                             "Memory is not a repository-write precondition."
                         ),
                         "inputSchema": {
@@ -326,7 +327,7 @@ class GovernanceMcpService:
                     {
                         "name": "memory_lifecycle_close",
                         "description": (
-                            "Blocked compatibility stub; returns native admission unknowns "
+                            "Status-only compatibility stub; returns the hosted connector state "
                             "without reading workspace, echoing summary, creating a transcript "
                             "or emulating close/admin distill."
                         ),
@@ -493,7 +494,8 @@ class GovernanceMcpService:
                     "status": report["native_binding"]["status"],
                     "native_client": report["native_binding"]["native_client"],
                     "live": report["live"]["status"],
-                    "lifecycle": "blocked-stubs" if self.memory_lifecycle_enabled else "disabled",
+                    "actor_admission": report["native_binding"]["actor_admission"],
+                    "lifecycle": "status-stubs" if self.memory_lifecycle_enabled else "disabled",
                 },
                 "bootstrap_enabled": self.bootstrap_enabled,
                 "bootstrap_apply_enabled": self.bootstrap_apply_enabled,
@@ -724,7 +726,7 @@ class GovernanceMcpService:
                 "instructions": (
                     "Use this MCP server to inspect the shared L9 governance contract and run the "
                     "existing Manus bootstrap. A protected deployment may additionally expose the "
-                    "blocked Manus memory compatibility stubs, not native Memory readiness. "
+                    "Manus memory status stubs; Memory itself is the hosted connector. "
                     "It never exposes a memory provider, "
                     "credentials, shell, arbitrary file access, or repository-writing tool."
                 ),
@@ -879,7 +881,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--enable-memory-lifecycle",
         action="store_true",
-        help="Expose blocked Memory compatibility stubs; requires --auth-token-file.",
+        help="Expose Memory status compatibility stubs; requires --auth-token-file.",
     )
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535:

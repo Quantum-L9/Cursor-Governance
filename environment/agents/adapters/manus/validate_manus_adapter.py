@@ -114,6 +114,76 @@ def _contains_forbidden_key(value: Any) -> bool:
     return False
 
 
+def _renderer() -> Any:
+    """The connector renderer from this adapter's own source checkout, never a caller root."""
+    path = Path(__file__).resolve().parent / "render_memory_mcp_connector.py"
+    spec = importlib.util.spec_from_file_location("manus_memory_connector_renderer", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def memory_connector_errors(repo_root: Path) -> list[str]:
+    """The hosted Memory connector: rendered from onboarding, honest about admission."""
+    renderer = _renderer()
+    errors = list(renderer.drift_errors(repo_root))
+    try:
+        connector = renderer.committed(repo_root)
+    except renderer.ConnectorError as exc:
+        return errors or [str(exc)]
+    if connector.get("transport") != "streamable-http":
+        errors.append("memory MCP carrier must require hosted Streamable HTTP")
+    authentication = connector.get("authentication") or {}
+    if authentication.get("registration") != "manus-native":
+        errors.append("memory connector must use the manus-native client registration")
+    if authentication.get("client_secret") != "forbidden":
+        errors.append("memory connector must forbid a client secret")
+    form = connector.get("manus_form") or {}
+    if form.get("sign_in_form_shape") != renderer.UNKNOWN_SIGN_IN_FORM:
+        errors.append("Manus OAuth form shape must stay UNKNOWN while vendor docs are silent")
+    if connector.get("identity") != {
+        "actor_ref": ACTOR_REF_PREFIX + "manus",
+        "surface_ref": "l9.surface-registry/global@1#manus-cloud",
+        "registration_is_authentication": False,
+    }:
+        errors.append("memory identity registration must not imply authentication")
+    errors.extend(renderer.actor_admission_errors(connector.get("actor_admission")))
+    if (connector.get("readiness") or {}).get("live") != "UNKNOWN":
+        errors.append("memory readiness must keep live UNKNOWN; the repository cannot prove it")
+    if (
+        set((connector.get("fallback") or {}).values()) != {"forbidden"}
+        or len(connector.get("fallback") or {}) != 6
+    ):
+        errors.append("memory must forbid retired transport and operator fallbacks")
+    if {"command", "args", "authority_delivery", "callback"}.intersection(connector):
+        errors.append("memory carrier must not contain executable or invented client material")
+    if "mcpServers" in connector or _contains_forbidden_key(connector):
+        errors.append(
+            "memory MCP carrier must not contain a literal URL key, headers, "
+            "environment, or server entry"
+        )
+    return errors
+
+
+def _memory_binding(repo_root: Path) -> dict[str, Any]:
+    """Admission layer from the committed connector; unreadable means UNKNOWN."""
+    try:
+        connector = _renderer().committed(repo_root)
+    except (ImportError, OSError, ValueError):
+        connector = {}
+    admission = (connector.get("actor_admission") or {}).get("status", "UNKNOWN")
+    readiness = connector.get("readiness") or {}
+    return {
+        "status": readiness.get("status", "UNKNOWN"),
+        "connector": "hosted-native",
+        "native_client": (connector.get("authentication") or {}).get("registration", "UNKNOWN"),
+        "actor_admission": admission,
+        "writes": readiness.get("writes", "UNKNOWN"),
+    }
+
+
 def canonical_identity_errors(repo_root: Path) -> list[str]:
     """Delegate the complete canonical owner checks, including receipt bytes.
 
@@ -246,8 +316,8 @@ def _structural_errors(repo_root: Path) -> list[str]:
     if connector.get("endpoint_path") != "/mcp" or connector.get("health_path") != "/health":
         errors.append("MCP carrier must declare /mcp and /health endpoints")
     if connector.get("memory") != {
-        "agent_lane": "native-authenticated-streamable-http-UPSTREAM_BLOCKED",
-        "lifecycle": "bearer-protected-blocked-compatibility-stubs",
+        "agent_lane": "hosted-native-oauth-streamable-http",
+        "lifecycle": "bearer-protected-status-compatibility-stubs",
         "startup": "health-only-on-demand-no-write-precondition",
         "fallback": "fail-closed-no-local-operator-identity",
     }:
@@ -274,60 +344,7 @@ def _structural_errors(repo_root: Path) -> list[str]:
             "MCP carrier must not contain a deployment URL, headers, environment, or server entry"
         )
 
-    memory_connector = json.loads(
-        (adapter / "memory-mcp-connector.json").read_text(encoding="utf-8")
-    )
-    if memory_connector.get("transport") != "streamable-http":
-        errors.append("memory MCP carrier must require native Streamable HTTP")
-    if memory_connector.get("authentication") != {
-        "mode": "native-authenticated-oauth",
-        "credential_delivery": "host-managed-native-client",
-        "actor_admission": "UNBOUND",
-    }:
-        errors.append("memory MCP carrier must declare unbound native authentication")
-    if memory_connector.get("identity") != {
-        "actor_ref": ACTOR_REF_PREFIX + "manus",
-        "surface_ref": "l9.surface-registry/global@1#manus-cloud",
-        "registration_is_authentication": False,
-    }:
-        errors.append("memory identity registration must not imply authentication")
-    package = memory_connector.get("package") or {}
-    if (
-        package.get("distribution") != "l9-graphite-memory"
-        or package.get("status") != "UPSTREAM_BLOCKED"
-    ):
-        errors.append("memory package must report UPSTREAM_BLOCKED")
-    if memory_connector.get("native_client") != {
-        "requested": "manus-native",
-        "status": "UNBOUND",
-        "owner_api": "unavailable",
-    }:
-        errors.append("memory native Manus client must remain explicitly UNBOUND")
-    if memory_connector.get("readiness") != {
-        "status": "UPSTREAM_BLOCKED",
-        "live": "UNKNOWN",
-        "installable": False,
-        "coding_session_requires_memory": False,
-    }:
-        errors.append("memory readiness must remain blocked with live UNKNOWN")
-    if memory_connector.get("fallback") != {
-        "stdio": "forbidden",
-        "hmac": "forbidden",
-        "static_bearer": "forbidden",
-        "bridge": "forbidden",
-        "operator_cli_as_agent_transport": "forbidden",
-        "provider_transport": "forbidden",
-    }:
-        errors.append("memory must forbid retired transport and operator fallbacks")
-    if {"command", "args", "authority_delivery", "issuer", "client_id", "callback"}.intersection(
-        memory_connector
-    ):
-        errors.append("memory carrier must not contain executable or invented client material")
-    if "mcpServers" in memory_connector or _contains_forbidden_key(memory_connector):
-        errors.append(
-            "memory MCP carrier must not contain a deployment URL, headers, "
-            "environment, or server entry"
-        )
+    errors.extend(memory_connector_errors(repo_root))
 
     infisical_connector = json.loads(
         (adapter / "infisical-mcp-connector.json").read_text(encoding="utf-8")
@@ -441,7 +458,7 @@ def _structural_errors(repo_root: Path) -> list[str]:
     lifecycle = (adapter / "memory_lifecycle.py").read_text(encoding="utf-8")
     for marker in (
         "native_memory_status",
-        "UPSTREAM_BLOCKED",
+        "hosted-native",
         "health-only",
         "close_session",
         "manus-session-start",
@@ -469,7 +486,7 @@ def _structural_errors(repo_root: Path) -> list[str]:
             errors.append(f"MCP launcher is missing required marker: {marker}")
 
     memory_launcher = (adapter / "serve_memory_mcp.sh").read_text(encoding="utf-8")
-    for marker in ("UPSTREAM_BLOCKED", "stdio/HMAC", "--governance", "exit 2"):
+    for marker in ("RETIRED", "stdio/HMAC", "--governance", "exit 2"):
         if marker not in memory_launcher:
             errors.append(f"memory MCP launcher is missing required marker: {marker}")
     for forbidden in (
@@ -510,7 +527,7 @@ def _structural_errors(repo_root: Path) -> list[str]:
 
 
 def validation_report(repo_root: Path) -> dict[str, Any]:
-    """Offline layers: contract/canonical PASS never means native/live ready."""
+    """Offline layers: contract/canonical PASS never means live ready."""
     try:
         structural = _structural_errors(repo_root)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
@@ -520,12 +537,7 @@ def validation_report(repo_root: Path) -> dict[str, Any]:
         "schema": "l9.manus.adapter-validation.v1",
         "structural": {"status": "PASS" if not structural else "FAIL", "errors": structural},
         "canonical_identity": {"status": "PASS" if not canonical else "FAIL", "errors": canonical},
-        "native_binding": {
-            "status": "UPSTREAM_BLOCKED",
-            "package": "UPSTREAM_BLOCKED",
-            "native_client": "UNBOUND",
-            "actor_admission": "UNBOUND",
-        },
+        "native_binding": _memory_binding(repo_root),
         "live": {"status": "UNKNOWN", "authentication": "unverified", "scope_access": "unverified"},
         "memory_ready": False,
         "coding_session_requires_memory": False,
@@ -534,7 +546,7 @@ def validation_report(repo_root: Path) -> dict[str, Any]:
 
 
 def validate(repo_root: Path) -> list[str]:
-    """Compatibility API: errors concern contracts, never native availability."""
+    """Compatibility API: errors concern contracts, never live availability."""
     return validation_report(repo_root)["errors"]
 
 
@@ -559,9 +571,10 @@ def main(argv: list[str] | None = None) -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
+    binding = report["native_binding"]
     print(
-        "PASS — adapter structural/canonical assurance; Memory UPSTREAM_BLOCKED, "
-        "native client UNBOUND, live UNKNOWN",
+        "PASS — adapter structural/canonical assurance; Memory hosted-native "
+        f"({binding['native_client']}), actor {binding['actor_admission']}, live UNKNOWN",
         file=sys.stderr,
     )
     return 0
