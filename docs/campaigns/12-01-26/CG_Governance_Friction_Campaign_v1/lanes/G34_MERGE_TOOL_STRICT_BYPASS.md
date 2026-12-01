@@ -1405,3 +1405,15 @@ def test_unreadable_rules_refuse_only_that_repository(tmp_path, monkeypatch, cap
 | same tree | `tests/ops/scripts/test_core_contract.py::test_no_functional_file_carries_the_literal_name` | 1 passed (it fails on `9c042e19` as published, at the five lines above) |
 
 Ruff check and format: clean. `environment/agents/tools/test_validators.py` was not run.
+
+## Amendment 2026-12-01: non-queue merging stays byte-identical
+
+Operator constraint (2026-12-01, verbatim, binding on MQ-a/b/c/e/f and G34): "it's important to NOT break merging without que since it's repo specific and i'll add it to Cursor-Governance ONLY to start and test - other repo's stay as they are".
+
+1. Queue detection is per repository and base branch, read live.
+2. A non-queue base behaves byte-identically to today. `--queue` on a non-queue base refuses: no silent fallback, no auto-merge.
+3. A detection failure fails closed for that one merge only.
+4. MQ-c denies enqueue routes only.
+5. Regression fixtures for every non-queue repository shape (organization rules only: CEG, Constellation.Gate, .github, Gate_SDK; l9-ci-core; EIE; l9-ci-sdk strict with two checks; Cursor-Governance strict with several checks and no queue) give identical decisions and merge calls before and after; the auditor generates the expected values from the pre-change tree.
+6. G34: on a non-strict base, behind plus `mergeable`/`unstable` still merges (fixture).
+7. Only the operator activates the queue, on Cursor-Governance `main` only ([runbook](../facts/merge-queue-activation-runbook.md)).

@@ -26,3 +26,10 @@ History, as reported: the 2026-11-21/22 queue stalled on full-suite `merge_group
 that queue; the orphan ref `gh-readonly-queue/main/pr-1140-…` still exists (operator deletes it, MQ2).
 
 Proof after activation (proposed by the memory master): one PR through `stack_safe_merge --run`, then a two-PR `--queue` set.
+
+## Verified 2026-12-01 ~21:05Z (Cursor-Governance CTO)
+
+"Stalled on full-suite `merge_group` runs": the November `merge_group` runs of Test Suite ran the full suite (about 8500
+tests, 741 s average) and Core took 1283 s average; that is the slowness. The 8 failed entries were real
+(`tests/ops/memory/test_egress_boundary.py`), not a stall. Since #1162 the queue runs the bounded `make test-fast`.
+Detail, trigger coverage and job ids: [merge-queue-activation-runbook.md](merge-queue-activation-runbook.md).
