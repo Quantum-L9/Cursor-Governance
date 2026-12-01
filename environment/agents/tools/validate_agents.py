@@ -54,7 +54,12 @@ Checks:
       GRAPHITI_MCP_TOKEN must be absent (retired provider transport)
   A3  adapter contract (ADAPTER_CONTRACT.md): README.md, env example,
       MCP carrier file, bootstrap/instructions file present
-  A4  MCP carriers must not default to loopback (127.0.0.1 / localhost)
+  A4  MCP carriers must not default to loopback (127.0.0.1 / localhost).
+      The single exception is the OAuth redirect of a hosted entry (one with
+      url / httpUrl and no command): JSON mcpServers.<name>.oauth.redirectUri
+      and TOML callback_url written as its own line in a
+      [mcp_servers.<name>.oauth] table. A loopback server URL, a stdio entry,
+      any other oauth field, a comment and an inline TOML table stay refused.
   S1  no secret-looking values anywhere in the pack (long opaque literals
       assigned to *TOKEN*/*SECRET*/*KEY* vars); .env files allowed only as
       *.example
@@ -69,6 +74,7 @@ import argparse
 import json
 import re
 import sys
+import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -116,6 +122,16 @@ MCP_CARRIERS = (
     "mcp-connector.json",
     "settings.template.json",
     "config.toml.example",
+)
+LOOPBACK_TOKENS = ("127.0.0.1", "localhost")
+# A4: the only fields that may carry a loopback value, keyed by carrier format.
+# They are the OAuth redirect a native public client listens on (RFC 8252 §7.3);
+# nothing else in a carrier may name loopback.
+REDIRECT_FIELD_BY_FORMAT = {"json": "redirectUri", "toml": "callback_url"}
+SERVER_TABLE = {"json": "mcpServers", "toml": "mcp_servers"}
+TOML_HEADER = re.compile(r"^\s*\[(?!\[)(?P<key>[^\]]*)\]\s*$")
+TOML_STRING_LINE = re.compile(
+    r"""^\s*(?P<field>[A-Za-z0-9_-]+)\s*=\s*(?:"(?P<dq>[^"\\]*)"|'(?P<sq>[^']*)')\s*$"""
 )
 BOOTSTRAP_GLOBS = (
     "session_bootstrap.md",
@@ -548,15 +564,20 @@ class Validator:
                 text = path.read_text(encoding="utf-8")
             except OSError:
                 continue
-            if "127.0.0.1" in text or "localhost" in text:
+            fmt = "toml" if name.endswith(".toml.example") else "json"
+            for where in loopback_violations(text, fmt):
                 self.err(
                     "A4",
-                    f"agents.{key}: {name} must not default to loopback "
-                    "(memory is the canonical l9-graphite-memory stdio server, "
-                    "never a provider URL)",
+                    f"agents.{key}: {name} must not default to loopback ({where}); "
+                    "memory is the hosted l9-graphite-memory resource, never a loopback "
+                    "URL. Only a hosted entry's OAuth redirect may be loopback: "
+                    "mcpServers.<name>.oauth.redirectUri (JSON) or callback_url on its "
+                    "own line in [mcp_servers.<name>.oauth] (TOML)",
                 )
             # Stage C7/C8: no adapter carrier may declare the retired provider
-            # front door; the only memory server is the package-owned stdio entry.
+            # front door.
+            if fmt != "json":
+                continue
             try:
                 carrier = json.loads(text)
             except json.JSONDecodeError:
@@ -566,7 +587,7 @@ class Validator:
                 self.err(
                     "A4",
                     f"agents.{key}: {name} declares the retired graphiti-memory front door; "
-                    "declare l9-graphite-memory (stdio) or nothing",
+                    "declare l9-graphite-memory or nothing",
                 )
 
     def _check_adapter_contract(self, key: str, adir: Path) -> None:
@@ -650,6 +671,124 @@ def _is_secret_literal(match: re.Match[str]) -> bool:
     if ENV_VAR_NAME.match(value):
         return False  # e.g. token_env: L9_MEMORY_TOKEN__MANUS (a name, not a value)
     return True
+
+
+# --------------------------------------------------------------------- A4
+def _has_loopback(value: str) -> bool:
+    return any(tok in value for tok in LOOPBACK_TOKENS)
+
+
+def _loopback_count(value: str) -> int:
+    return sum(value.count(tok) for tok in LOOPBACK_TOKENS)
+
+
+def _hosted_redirects(doc: Any, fmt: str) -> dict[str, str]:
+    """Server name -> OAuth redirect value, for hosted entries only.
+
+    A hosted entry carries ``url`` or ``httpUrl`` and no ``command``; its
+    redirect is the format's redirect field inside its ``oauth`` mapping. A
+    stdio entry, or one carrying both a URL and a command, gets no exception.
+    """
+    out: dict[str, str] = {}
+    servers = doc.get(SERVER_TABLE[fmt]) if isinstance(doc, dict) else None
+    if not isinstance(servers, dict):
+        return out
+    for server, entry in servers.items():
+        if not isinstance(entry, dict) or "command" in entry:
+            continue
+        if not any(isinstance(entry.get(k), str) for k in ("url", "httpUrl")):
+            continue
+        block = entry.get("oauth")
+        value = block.get(REDIRECT_FIELD_BY_FORMAT[fmt]) if isinstance(block, dict) else None
+        if isinstance(value, str):
+            out[str(server)] = value
+    return out
+
+
+def _walk_strings(node: Any, path: tuple[str, ...] = ()):
+    """Yield (path, string) for every key and string value in a parsed doc."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield (*path, "<key>"), str(k)
+            yield from _walk_strings(v, (*path, str(k)))
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _walk_strings(v, (*path, str(i)))
+    elif isinstance(node, str):
+        yield path, node
+
+
+def _toml_header_parts(key: str) -> list[str] | None:
+    """Split a TOML table header into its keys (bare or quoted); None if odd."""
+    parts = re.findall(r"""\s*(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*(?:\.|$)""", key)
+    joined = [a or b or c for a, b, c in parts]
+    return joined if joined and all(joined) else None
+
+
+def loopback_violations(text: str, fmt: str) -> list[str]:
+    """Where a carrier names loopback outside the one permitted field (rule A4).
+
+    Every loopback occurrence is refused except the OAuth redirect of a hosted
+    entry. Both formats are judged on the decoded document, so an escape cannot
+    hide a value. TOML is also judged line by line on the raw text: the
+    redirect must be a literal ``callback_url = "..."`` line inside its own
+    ``[mcp_servers.<name>.oauth]`` table, so a comment, an inline table, a
+    dotted key or a trailing comment is refused even though a parser accepts
+    it. A carrier that does not parse gets no exception at all.
+    """
+    try:
+        doc = tomllib.loads(text) if fmt == "toml" else json.loads(text)
+    except (tomllib.TOMLDecodeError, json.JSONDecodeError):
+        return ["unparseable carrier"] if _has_loopback(text) else []
+    permitted = _hosted_redirects(doc, fmt)
+    field = REDIRECT_FIELD_BY_FORMAT[fmt]
+    table = SERVER_TABLE[fmt]
+    out: list[str] = []
+    structural: set[str] = set()
+    for path, value in _walk_strings(doc):
+        if not _has_loopback(value):
+            continue
+        if (
+            len(path) == 4
+            and path[0] == table
+            and path[2] == "oauth"
+            and path[3] == field
+            and permitted.get(path[1]) == value
+        ):
+            structural.add(path[1])
+        else:
+            out.append(".".join(path))
+    if fmt == "json":
+        return out
+    literal: set[str] = set()
+    header: list[str] | None = []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        m = TOML_HEADER.match(line)
+        if m:
+            header = _toml_header_parts(m.group("key"))
+            continue
+        if not _has_loopback(line):
+            continue
+        sm = TOML_STRING_LINE.match(line)
+        value = None
+        if sm is not None:
+            value = sm.group("dq") if sm.group("dq") is not None else sm.group("sq")
+        server = header[1] if header is not None and len(header) == 3 else None
+        if (
+            sm is not None
+            and server is not None
+            and header[0] == table
+            and header[2] == "oauth"
+            and sm.group("field") == field
+            and permitted.get(server) == value
+            and _loopback_count(line) == _loopback_count(value or "")
+        ):
+            literal.add(server)
+        else:
+            out.append(f"line {lineno}")
+    for server in sorted(structural - literal):
+        out.append(f"{table}.{server}.oauth.{field} is not a literal line in its oauth table")
+    return out
 
 
 def default_projection_path(root: Path) -> Path:
