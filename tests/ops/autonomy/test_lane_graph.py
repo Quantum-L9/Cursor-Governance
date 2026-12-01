@@ -1,0 +1,249 @@
+"""E4: machine-readable lane graph from LANE_MATRIX, reported by ``cto_campaign.py tick``."""
+
+from __future__ import annotations
+
+import json
+import sys
+import textwrap
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+
+import cto_campaign  # noqa: E402
+import lane_graph  # noqa: E402
+
+GH = "Quantum-L9/Cursor-Governance"
+MATRIX = (
+    REPO
+    / "docs"
+    / "campaigns"
+    / "12-01-26"
+    / "CG_Governance_Friction_Campaign_v1"
+    / "LANE_MATRIX.md"
+)
+
+SYNTHETIC = textwrap.dedent(
+    """\
+    # Lane matrix
+
+    Prose before the table.
+
+    | Lane | Priority | Wave | Change | Exclusive write paths | Decision | Depends on |
+    |---|---|---|---|---|---|---|
+    | A1 | P1-HIGH | 1 | first | `ops/a.py`<br>`tests/test_a.py` | none | none |
+    | B1 | P2-MEDIUM | 2 | second | `ops/b.py` | D3 for part | A1 (reader) |
+    | C1 | P3-LOW | 3 | third | `ops/c.py` | none | after B1 and A1 |
+    | D1 | P3-LOW | 3 | fourth | `ops/d.py` | none | XG1 admitted |
+
+    ## Noncollision
+
+    - G99 is mentioned in prose and is not a lane.
+    """
+)
+
+
+def _lanes(text: str = SYNTHETIC) -> list[dict[str, Any]]:
+    return lane_graph.parse_matrix(text)
+
+
+def _obs(pr: int, state: str) -> dict[str, Any]:
+    return {"key": f"{GH}#{pr}", "state": state, "head": "a" * 40}
+
+
+def _pool(*entries: tuple[str, str, str, list[int]]) -> list[dict[str, Any]]:
+    return [
+        {"agent": agent, "session": f"session_{agent}", "lane": lane, "state": state, "prs": prs}
+        for agent, lane, state, prs in entries
+    ]
+
+
+# ---------------------------------------------------------------- parse
+
+
+def test_parse_reads_every_table_row_and_its_columns() -> None:
+    lanes = {lane["id"]: lane for lane in _lanes()}
+    assert list(lanes) == ["A1", "B1", "C1", "D1"]
+    assert lanes["A1"]["priority"] == "P1-HIGH"
+    assert lanes["A1"]["wave"] == "1"
+    assert lanes["A1"]["write_paths"] == ["ops/a.py", "tests/test_a.py"]
+    assert lanes["B1"]["decision"] == "D3 for part"
+
+
+def test_dependencies_are_lane_ids_from_the_depends_cell_only() -> None:
+    lanes = {lane["id"]: lane for lane in _lanes()}
+    assert lanes["A1"]["depends_on"] == []
+    assert lanes["B1"]["depends_on"] == ["A1"]
+    assert lanes["C1"]["depends_on"] == ["A1", "B1"]
+    # A decision id (D3) is never a lane dependency.
+    assert lanes["B1"]["external_depends_on"] == []
+    # An id that is not a row of the matrix is an external dependency.
+    assert lanes["D1"]["depends_on"] == []
+    assert lanes["D1"]["external_depends_on"] == ["XG1"]
+
+
+def test_parse_refuses_a_matrix_without_the_lane_table() -> None:
+    with pytest.raises(lane_graph.LaneGraphError, match="table"):
+        lane_graph.parse_matrix("# nothing here\n")
+
+
+def test_parse_refuses_a_duplicate_lane() -> None:
+    text = SYNTHETIC.replace("| B1 | P2-MEDIUM", "| A1 | P2-MEDIUM")
+    with pytest.raises(lane_graph.LaneGraphError, match="duplicate"):
+        lane_graph.parse_matrix(text)
+
+
+def test_parse_refuses_a_row_with_the_wrong_column_count() -> None:
+    text = SYNTHETIC.replace("| none | XG1 admitted |", "| XG1 admitted |")
+    with pytest.raises(lane_graph.LaneGraphError, match="column"):
+        lane_graph.parse_matrix(text)
+
+
+def test_the_campaign_lane_matrix_parses() -> None:
+    lanes = {lane["id"]: lane for lane in lane_graph.parse_matrix(MATRIX.read_text())}
+    assert len(lanes) >= 27
+    assert lanes["G19"]["depends_on"] == ["G20"]
+    assert lanes["G22"]["depends_on"] == ["G02", "G10", "G11", "G19"]
+    assert lanes["G24"]["depends_on"] == []
+    assert lanes["G26"]["external_depends_on"] == ["XG1"]
+    assert "ops/autonomy/first_publication_gate.py" in lanes["G01"]["write_paths"]
+
+
+# ---------------------------------------------------------------- graph
+
+
+def test_graph_reports_owner_state_ready_and_blocked() -> None:
+    pool = _pool(("a", "A1", "ready-to-merge", [1]), ("b", "B1", "working", [2]))
+    graph = lane_graph.build(
+        _lanes(),
+        pool=pool,
+        observations={f"{GH}#1": _obs(1, "merged"), f"{GH}#2": _obs(2, "open")},
+        repo=GH,
+    )
+    assert graph["schema"] == lane_graph.GRAPH_SCHEMA
+    assert graph["grants_permission"] is False
+    by_id = {lane["id"]: lane for lane in graph["lanes"]}
+    assert by_id["A1"]["state"] == "merged"
+    assert by_id["A1"]["owner"] == {"agent": "a", "session": "session_a"}
+    assert by_id["B1"]["state"] == "working"
+    assert by_id["C1"]["state"] == "unassigned"
+    assert by_id["C1"]["owner"] is None
+    assert graph["done"] == ["A1"]
+    assert graph["ready"] == ["B1"]
+    assert graph["blocked"] == {"C1": ["B1 working"], "D1": ["XG1 external"]}
+
+
+def test_a_lane_whose_pr_is_unreadable_is_unknown_and_never_satisfies_a_dependency() -> None:
+    pool = _pool(("a", "A1", "working", [1]))
+    graph = lane_graph.build(
+        _lanes(),
+        pool=pool,
+        observations={f"{GH}#1": {"key": f"{GH}#1", "state": "unknown", "error": "404"}},
+        repo=GH,
+    )
+    by_id = {lane["id"]: lane for lane in graph["lanes"]}
+    assert by_id["A1"]["state"] == "unknown"
+    assert graph["blocked"]["B1"] == ["A1 unknown"]
+    assert "B1" not in graph["ready"]
+
+
+def test_a_lane_is_merged_only_when_every_tracked_pr_merged() -> None:
+    pool = _pool(("a", "A1", "working", [1, 3]))
+    graph = lane_graph.build(
+        _lanes(),
+        pool=pool,
+        observations={f"{GH}#1": _obs(1, "merged"), f"{GH}#3": _obs(3, "open")},
+        repo=GH,
+    )
+    assert {lane["id"]: lane for lane in graph["lanes"]}["A1"]["state"] == "working"
+    assert graph["blocked"]["B1"] == ["A1 working"]
+
+
+def test_a_lane_held_by_several_agents_is_reported_not_guessed() -> None:
+    pool = _pool(("a", "A1", "working", []), ("z", "A1", "working", []))
+    graph = lane_graph.build(_lanes(), pool=pool, observations={}, repo=GH)
+    a1 = {lane["id"]: lane for lane in graph["lanes"]}["A1"]
+    assert a1["state"] == "unknown"
+    assert a1["owner"] is None
+    assert "several" in a1["note"]
+
+
+def test_lane_lines_name_ready_and_blocked_lanes() -> None:
+    graph = lane_graph.build(_lanes(), pool=[], observations={}, repo=GH)
+    lines = lane_graph.render_lines(graph)
+    assert "READY A1 (unassigned)" in lines
+    assert "BLOCKED B1 by A1 unassigned" in lines
+    assert "BLOCKED D1 by XG1 external" in lines
+
+
+# ---------------------------------------------------------------- tick
+
+
+class _GH:
+    def __init__(self) -> None:
+        self.pulls: dict[int, dict[str, Any]] = {}
+
+    def fetch_pull(self, repo: str, pr: int) -> dict[str, Any]:
+        return dict(self.pulls[pr])
+
+    def board(self, repo: str, pr: int) -> dict[str, Any]:
+        return {"board": "wait", "reason": "r", "failing_required": [], "pending_required": []}
+
+
+@pytest.fixture
+def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    fake = _GH()
+    fake.pulls[1] = {
+        "state": "merged",
+        "head": "a" * 40,
+        "mergeable_state": "unknown",
+        "draft": False,
+        "merge_commit": "c" * 40,
+    }
+    monkeypatch.setattr(cto_campaign, "fetch_pull", fake.fetch_pull)
+    monkeypatch.setattr(cto_campaign, "board_verdict", fake.board)
+    monkeypatch.setattr(cto_campaign, "TRIAGE_TOOL", tmp_path / "absent" / "ci_triage.py")
+    monkeypatch.setattr(cto_campaign, "campaign_notices", lambda campaign: ({}, []))
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    base = ["--workspace", str(workspace)]
+    init = [*base, "init", "--campaign", "c1", "--cto-session", "s", "--repo", GH]
+    assert cto_campaign.main(init) == 0
+    argv = [*base, "pool", "set", "--agent", "a", "--session", "session_a", "--lane", "A1"]
+    assert cto_campaign.main([*argv, "--state", "ready-to-merge", "--pr", "1"]) == 0
+    (tmp_path / "LANE_MATRIX.md").write_text(SYNTHETIC)
+    return workspace
+
+
+def test_tick_with_a_lane_matrix_reports_the_graph_outside_the_delta(ws: Path) -> None:
+    matrix = ws.parent / "LANE_MATRIX.md"
+    plain = cto_campaign.tick(ws)
+    again = cto_campaign.tick(ws, lane_matrix=matrix)
+    # The lane graph never enters the PR delta digest: an unchanged campaign stays unchanged.
+    assert again["digest"] == plain["digest"]
+    assert again["changed"] is False
+    assert again["lines"] == []
+    graph = again["lane_graph"]
+    assert graph["grants_permission"] is False
+    assert graph["done"] == ["A1"]
+    assert graph["ready"] == ["B1"]
+    assert "READY B1 (unassigned)" in again["lane_lines"]
+    assert "lane_graph" not in plain
+
+
+def test_tick_cli_prints_lane_lines_and_json(ws: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    matrix = ws.parent / "LANE_MATRIX.md"
+    base = ["--workspace", str(ws), "tick", "--lane-matrix", str(matrix)]
+    assert cto_campaign.main(base) == 0
+    assert "READY B1 (unassigned)" in capsys.readouterr().out
+    assert cto_campaign.main([*base, "--json"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["lane_graph"]["blocked"]["C1"] == ["B1 unassigned"]
+
+
+def test_tick_with_an_unreadable_matrix_fails_closed(ws: Path) -> None:
+    with pytest.raises(lane_graph.LaneGraphError):
+        cto_campaign.tick(ws, lane_matrix=ws.parent / "missing.md")
