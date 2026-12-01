@@ -2,7 +2,7 @@
 
 Status: FINAL DRAFT FOR HAND-OFF, 2026-12-01. Author: master CTO session_013kCcgLQDJ5e32dDYgTPMLB.
 This edition replaces the earlier text of this file (sections 1–12 of 2026-12-01) in full. Nothing is built or
-released; every slice needs its owner's spec and GATE. Two operator decisions remain re-opened by the audit (R2, R3 in section 9).
+released; every slice needs its owner's spec and GATE. All operator decisions the audit re-opened are answered (section 9).
 
 Evidence: `Quantum-L9/l9-graphiti-memory` `origin/main` @ `1c18d4f` (paths prefixed `mem:`, package root
 `src/l9_graphite_memory/`); `Quantum-L9/Cursor-Governance` main @ `0c3eea1`. Two independent read-only audits
@@ -76,11 +76,11 @@ First-draft ids in brackets.
 
 | Slice | Contents | Notes and constraints | Size |
 |---|---|---|---|
-| M-A Decisions | rule on correction rights (R3); choose trust semantics | ADR-007 amendment if R3 changes it; no code | — |
+| M-A Decisions | record R3 = authority-based retirement (ADR-007 unchanged); choose trust semantics | no ADR amendment; no code | — |
 | M-B Config | grant patterns for agent principals and for `nightly-maintenance` on any new namespace; confirm the backup schedule | grants live in runtime env on the protected host; `*` matches across `/` (`mem:authz/policy.py:55-58`) | S |
 | M-C Reads [M2, M6, M11] | selectors `recorded_after`, author, state, exact idempotency key; an enumerating read with a cursor | bump `SEARCH_SELECTOR_CANONICALIZATION` (`mem:contracts/requests.py:133-135`); three stores; `created_by` needs an index; CLI and MCP parity; continuation and hand-off reads are these selectors, not tools (F8) | M |
 | M-D Provenance and trust [M3, A2, A4] | server-stamped surface; declared model in existing `provenance.model`; `source_trust` derived or capped per door instead of caller-set; decision/constraint decay exemption; extended secret and imperative patterns; hydrate output attributed with author, time and trust | a new provenance field bumps `MEMORY_SCHEMA_VERSION` with an upcaster; pattern changes bump `ADMISSION_POLICY_VERSION`; ADR-044 keeps trust and confidence separate | M |
-| M-E Correction [M1, M4] | as ruled in R3; then a current-view read (head of a chain for a stable key) | `supersedes` is stored on the successor only (`mem:postgres_store.py:294`): needs a reverse index; hooks stay excluded (F3) | L |
+| M-E Correction [M1, M4] | correction records that reference what they correct; maintenance retires the referenced record; reads rank a correction above a superseded-pending record; then a current-view read (head of a chain for a stable key) | `supersedes` is stored on the successor only (`mem:postgres_store.py:294`): needs a reverse index; hooks stay excluded (F3) | L |
 | M-F Export [M7] | digest-bound bundle of a selection, as of a time; excludes quarantined and consent-bound records | audit bundle only; never the backup | M |
 | M-G Hydrate extension [M12] | since-time, section selectors and a deadline on `HydrationRequest`; sections returned separately with what was dropped | replaces the first draft's `memory.brief`; the service does the selecting (F4) | M |
 | M-H Shapes and hints [M8, M9, A3] | typed payloads for decision and lane-state through the governed-candidate ingress; advisory same-digest hint on write; LLM merge and contradiction proposals through the existing provider-port pattern, as proposal records applied by deterministic maintenance | contradiction detection at write is excluded by ADR-071; maintenance records may carry no content field (ADR-075:51-54) | M |
@@ -142,13 +142,13 @@ Stand as answered on 2026-12-01: S4 (GitHub stays the authority copy of operator
 a declared field), S6 (memory CTO builds the memory slices after v3.1.0), S7 (end-session briefs retired), S8
 (SessionStart rebuilt), S9 for backfill, trust, curation, injection and secrets, recovery, operator view and benchmark.
 
-Re-opened by the audit; nothing depends on them before P2 except R3's wording in M-A:
+Re-opened by the audit and answered the same day:
 
 | Id | Was | Problem | Options (recommended first) |
 |---|---|---|---|
 | R1 (S1) | state may live in memory once export exists | ANSWERED 2026-12-01: org invariants bind from `Quantum-L9/.github`. Read at authority main `d0d2927`: L9-PROV-001 requires a derived artifact to preserve provenance to its authoritative inputs; L9-COORD-001 ties a derived result to its governing coordinates; L9-ORG-004 requires one canonical source for org invariants (`semantics/invariants.yaml:107-120`, `policies/ORG_INVARIANTS.yaml:564`). None requires campaign state to be in git. Master's reading, not a `.github` ruling | S1 stands on one condition: every memory record that carries campaign state names its source and commit, and the export (M-F) preserves them |
-| R2 (S2) | `campaign/{id}` namespace for cross-repository facts | F6: needs a law, contract and grant change | (a) no campaign namespace: write each cross-repository fact once per affected repository namespace with one `campaign:` tag and read across namespaces; (b) amend rule 96 and the contract to add campaign namespaces |
-| R3 (S3) | an author may supersede its own record | F2: contradicts the 2026-11-22 operator decision; "author" on the hosted door is one OAuth subject and actor, so every Claude Code session is the same author | (a) keep authority-based retirement: agents write a correction record that references the old one, and deterministic maintenance retires the referenced record; (b) add a maintain grant to the OAuth door for named principals; (c) reverse the 2026-11-22 decision and allow author-scoped supersession |
+| R2 (S2) | `campaign/{id}` namespace for cross-repository facts | ANSWERED 2026-12-01: TAGS. No campaign namespace and no law change | each cross-repository fact is written once per affected repository namespace with the same `campaign:` tag and the same idempotency key in every namespace, so a correction is applied to all copies mechanically; reads span namespaces and filter by the tag. Slice M-B needs no new namespace grants |
+| R3 (S3) | an author may supersede its own record | ANSWERED 2026-12-01: AUTHORITY. The 2026-11-22 decision in ADR-007 stands | an agent writes a correction record that references the record it corrects; deterministic maintenance, which already holds the retirement right, retires the referenced record. Until maintenance runs, reads treat a referenced record as superseded-pending and rank the correction above it. No retirement right is granted to any agent door; a narrow curator grant stays a later option |
 | R4 (A7) | shrink always-loaded rules through the brief | ANSWERED 2026-12-01: "Just in time is an improvement". Kept, redesigned so memory is not involved | slice G-J: selection from the local governance clone |
 
 R5, why hydration was removed from SessionStart on 2026-10-13: operator, 2026-12-01, "It was removed because it wasn't
