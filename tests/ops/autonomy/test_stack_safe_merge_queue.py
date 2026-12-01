@@ -257,6 +257,7 @@ def test_a_failed_dequeue_is_an_unbound_entry_that_stops_the_repository(
 ) -> None:
     fake = FakeGitHub({"5": _green(A, sticky=True, script=[{"head": B}]), "6": _green(C)})
     fake.install(monkeypatch, tmp_path)
+    monkeypatch.setattr(ssm, "_rest_only", lambda: False)  # the GraphQL surface this asserts
     [outcome] = _run(fake, [("5", A)])
     assert outcome["status"] == "UNBOUND_QUEUE_ENTRY"
     assert (outcome["granted_head"], outcome["moved_head"]) == (A, B)
@@ -316,6 +317,7 @@ def test_a_watcher_timeout_withdraws_the_entry_or_records_it_unbound(
     """Codex P1: no queue entry outlives its watcher."""
     fake = FakeGitHub({"5": _green(A, sticky=sticky)})
     fake.install(monkeypatch, tmp_path)
+    monkeypatch.setattr(ssm, "_rest_only", lambda: False)  # the GraphQL surface this asserts
     ticks = iter([0.0, 0.0, 120.0, 120.0])
     [outcome] = ssm.run_queue(
         REPO, [("5", A)], poll=0, timeout=60, sleep=lambda _: None, clock=lambda: next(ticks)
@@ -415,8 +417,10 @@ def test_rest_membership_without_a_queue_event_stays_unknown(
     pulls = {"head": {"sha": A}, "merged": False, "auto_merge": {"enabled_by": {}}}
 
     def rest(path: str) -> Any:
-        if path.endswith("/timeline?per_page=100"):
-            return timeline
+        if "/timeline" in path:
+            # Page 1 is the fixture's timeline; any later page is empty (the list has ended).
+            query = dict(p.split("=", 1) for p in path.partition("?")[2].split("&") if "=" in p)
+            return timeline if query.get("page", "1") == "1" else []
         return pulls
 
     monkeypatch.setattr(ssm, "_gh_rest_json", rest)
