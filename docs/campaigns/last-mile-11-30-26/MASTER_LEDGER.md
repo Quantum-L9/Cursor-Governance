@@ -143,3 +143,23 @@ Models: master is the only Fable session; CTOs and agents are claude-opus-5-5, m
 - l9-ci-core #379.
 ### Open with the operator
 - Who may start a match in Odoo (today only System Admin; no intake button exists).
+
+## Amendment 2026-12-01 (LEDGER AMEND 5, master CTO)
+### Contracts
+- Two-writer contract: A2 (frozen by CEG, CEG main 3388c68e) and A3 recorded in `contracts/TWO_WRITER_CONTRACT_v1_A1.1.md`, with the consumer rule for `ack_schema` / `ack_extensions` and the all-rejected edge case.
+### Rules and findings
+- `graph_only_targets` rollout rule: Odoo omits the key when OFF, sends `true` only when ON, never `false`/`null`; EIE with its PR #443 must be deployed before the switch is turned on.
+- Enrichment-trigger defect found by Gate's live seam rail: EIE read `entities[i].entity_id`; CEG has returned it at `entities[i].entity_health.entity_id` since 2026-09-04; the fix is EIE's, PR #445.
+- Operator grant for the Odoo smoke switch (as recorded in Amendment 2).
+- Core D2/D3: budget ceiling 120 s; STRICT on git network operations; known limitation: network reads inside test code are not detected.
+### Merged since Amendment 4
+- Governance (merge shas from `git log origin/main`):
+  - #1238 `240d733bb60eac06c920cd044e299e6ad8988630`
+  - #1240 `8e3edb42f0982c00295090370f114b448aa598a3`
+  - #1239 `f7730370604dd43dedb1868bea8d2b12176a81c8`
+  - #1235 `1f63212af967c5a916176393c1dd9987043d8bef`
+  - #1234 `6c29569d629f7da96eaababf7b299acf57f5f08f`
+  - #1236 `577620ea717006ce2fd50af15e70d1c4a813de66`
+  - #1241 `8f1f8f1f8b9b0fe1dbb142f86cf0d9f98e4194dd`
+  - #1246 `d2188b58fd80c456a6e7912b9f33570a462f975c`
+- Other repositories: to be recorded from the master's list in the next amendment (not yet relayed).
