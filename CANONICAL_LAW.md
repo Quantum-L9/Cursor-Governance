@@ -2179,3 +2179,38 @@ hosted remote-mode cutover remains the carrier decision in §8.12.
    `[build-system]` pin. `setuptools==84.0.0` remains the 2.6.0 fact.
 3. **Contract.** `memory-control-plane/v1` and memory schema `2.2.0` are
    unchanged. `installed_record_digest` stays unpinned.
+
+<!-- MEMORY_RELEASE_310_V1 -->
+## 8.16 Memory release 3.1.0 (2026-12-01) — supersedes the 3.0.1 consumer pin in §8.14
+
+Append-only. §8.14 stays the historical record. This section is the live
+package pin. It does not retag `v3.1.0`, does not publish a release, and does
+not redeploy the hosted service. §8.11 and §8.12 stay. Numbered §8.16 because
+§8.15 is reserved for "Bounded hook-token issuance" (#1287), which was still
+open when this section was written.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `e9ce2ef4d278d90f2693b43e02a0cc929d24c510`. Annotated tag `v3.1.0`, tag
+   object `3a5f1f1df0dd447b43981ac48035419076bcdb11`. Package
+   `l9-graphite-memory==3.1.0`, published by memory publish run
+   `46739298347`.
+2. **Artifacts.** Official PyPI wheel
+   `l9_graphite_memory-3.1.0-py3-none-any.whl`, sha256
+   `577d9acb5ef66419933de4bb7655857c6be19fd45b5ea60e0b7a825da1ca5850`;
+   sdist `l9_graphite_memory-3.1.0.tar.gz`, sha256
+   `d0b109e6666f7ee69d8c4b7e8e066543455d884b73ca703138504c12ed62bafa`.
+   `pyproject.toml` / `uv.lock` pin that registry wheel with no path override.
+   `scripts/build_release_artifacts.sh` at `SOURCE_DATE_EPOCH=1784592000`
+   reproduces both digests byte for byte. `build_backend_constraint` stays
+   `setuptools==84.2.1`, the 3.1.0 `[build-system]` pin. The cross-repo proof
+   runs the release recipe and refuses any other bytes.
+3. **Identity authority.** 3.1.0 verifies an identity assertion's
+   `global_identity_authority_revision` against
+   `d0d292721046cc5e6e5083ee798aa652728d9af1`. The canonical identity
+   projection (`generated/governance/canonical_identity.yaml` and its receipt)
+   is therefore bound at `Quantum-L9/.github` `d0d29272` in the same change,
+   taken unchanged from the regeneration at that revision. Neither file is
+   hand-edited.
+4. **Contract.** `memory-control-plane/v1` is unchanged.
+   `installed_record_digest` stays unpinned.
