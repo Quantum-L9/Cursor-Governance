@@ -700,6 +700,28 @@ def test_reporting_cto_reports_each_ready_pr_at_once() -> None:
     assert "only on a CTO DIRECTIVE from the master" in text
 
 
+#: The D30 tokens REPORTING_CTO_PROMPT_REQUIRED pins (ops/autonomy/projection_mode.py).
+_D30_REPORTING_TOKENS = (
+    "the head not behind its base where the base branch's rules require it to be up to date",
+    "under a merge queue the queue's merge-group run is the proof",
+    "ready-to-merge <pr> <head> at once, never held for a check-in",
+    "owed at campaign close and at release admission",
+)
+
+
+@pytest.mark.parametrize("token", _D30_REPORTING_TOKENS)
+def test_reporting_prompt_without_a_d30_token_fails_closed(token: str) -> None:
+    assert token in projection_mode.REPORTING_CTO_PROMPT_REQUIRED
+    template = cto_mode.load_contract()["operating_protocol"]["reporting_cto_system_prompt"]
+    assert token in template
+    projection_mode.check_reporting_cto_system_prompt(template)
+    with pytest.raises(
+        cto_mode.ContractError, match="REPORTING_CTO_SYSTEM_PROMPT_INCOMPLETE"
+    ) as excinfo:
+        projection_mode.check_reporting_cto_system_prompt(template.replace(token, ""))
+    assert token in str(excinfo.value)
+
+
 def test_audit_runs_alongside_ci_and_ready_is_reported_on_arrival() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
     audit = protocol["invariants"]["audit_runs_alongside_ci"]
