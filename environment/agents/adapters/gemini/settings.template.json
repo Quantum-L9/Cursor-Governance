@@ -6,10 +6,22 @@
     "layer": "adapter-config",
     "owner": "governance-control-plane",
     "status": "active",
-    "version": "2.0.0",
-    "updated": "2026-10-26",
-    "note": "Gemini does not author a Memory MCP server. Native Memory 3.0 is authenticated Streamable HTTP owned by the memory package. A stdio-only package is UPSTREAM_BLOCKED. No URL or secret is invented here."
+    "version": "3.0.0",
+    "updated": "2026-12-01",
+    "note": "Merge mcpServers into ~/.gemini/settings.json. Hosted memory over MCP Streamable HTTP (httpUrl), Auth0 OAuth with a public PKCE client and no secret. Shape verified against gemini-cli docs/tools/mcp-server.md (2026-12-01). issuer, authorizationUrl and tokenUrl are omitted so the CLI discovers them from the server's protected-resource metadata. clientId and redirectUri are placeholders filled from the gemini-native client in ops/config/memory-auth0-onboarding.yaml once it is registered; redirectUri must equal a registered callback because the CLI otherwise picks a random port. No bearer header, token env var, clientSecret or stdio server belongs here."
   },
-  "_retired_servers": ["graphiti-memory", "l9-graphite-memory", "l9-shared-memory"],
-  "mcpServers": {}
+  "_retired_servers": ["graphiti-memory", "l9-shared-memory"],
+  "_retired_transports": ["stdio", "static-bearer"],
+  "mcpServers": {
+    "l9-graphite-memory": {
+      "httpUrl": "https://memory.quantumaipartners.com/mcp",
+      "oauth": {
+        "enabled": true,
+        "clientId": "REPLACE_WITH_GEMINI_NATIVE_CLIENT_ID",
+        "redirectUri": "REPLACE_WITH_GEMINI_NATIVE_REGISTERED_LOOPBACK_CALLBACK",
+        "scopes": ["memory.read", "memory.write"],
+        "audiences": ["https://memory.quantumaipartners.com/mcp"]
+      }
+    }
+  }
 }
