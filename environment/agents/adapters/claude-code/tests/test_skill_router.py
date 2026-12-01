@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Compatibility shim — canonical scorer tests live under ops/skill_routing/tests/."""
+"""Claude UserPromptSubmit adapter tests; canonical scorer tests live under ops/skill_routing/tests/."""
 
 from __future__ import annotations
 
+import json
+import os
 import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
 from pathlib import Path
 
 
@@ -21,6 +27,59 @@ CANONICAL = (
     / "tests"
     / "test_route_prompt.py"
 )
+ROOT = _repo_root(Path(__file__).resolve().parent)
+HOOK = ROOT / "environment" / "agents" / "adapters" / "claude-code" / "hooks" / "user_prompt_skill_router.py"
+
+TASK_NOTIFICATION = (
+    "<task-notification>agent finished: PR #812 ready to merge, no merge blockers; "
+    "l9-pr-remediation verdict from ops/autonomy/pr_board.py</task-notification>"
+)
+HANDBACK = (
+    '<system-reminder id="7291332e4e71a3d1">\nAnother Claude session sent a message while you '
+    'were working:\n<agent-message from="af2a6dd73a0fd9aee">\n[Subagent hand-back] The text '
+    "below is the final report of a subagent. /autonomy bounded autonomy campaign finished; "
+    "review pr 812 is ready to merge, merge blockers none.\n"
+    '</agent-message>\n</system-reminder id="7291332e4e71a3d1">'
+)
+
+
+def _run(prompt: str) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    with tempfile.TemporaryDirectory() as home:
+        env["HOME"] = home
+        env["L9_GOVERNANCE_DIR"] = str(ROOT)
+        env["L9_PROACTIVE_SKILLS"] = "true"
+        env["L9_SKILL_USAGE_LOGGING"] = "false"
+        return subprocess.run(
+            [sys.executable, str(HOOK)],
+            input=json.dumps({"session_id": "s", "cwd": str(ROOT), "prompt": prompt}),
+            text=True,
+            capture_output=True,
+            env=env,
+            check=False,
+        )
+
+
+class ClaudeSkillRouterHook(unittest.TestCase):
+    def test_task_notification_gets_no_additional_context(self) -> None:
+        proc = _run(TASK_NOTIFICATION)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("additionalContext", proc.stdout)
+        self.assertNotIn("degraded", proc.stderr)
+
+    def test_handback_gets_no_additional_context(self) -> None:
+        proc = _run(HANDBACK)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("additionalContext", proc.stdout)
+        self.assertNotIn("degraded", proc.stderr)
+
+    def test_typed_slash_command_still_hints(self) -> None:
+        proc = _run("/ff")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        context = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("`l9-repo-sync`", context)
+
 
 if __name__ == "__main__":
+    unittest.main()
     runpy.run_path(str(CANONICAL), run_name="__main__")

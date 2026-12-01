@@ -188,6 +188,55 @@
       "prompt": "Bind the SONAR_TOKEN from Infisical with capability_bind before running the scan",
       "expected_primary": "l9-secrets",
       "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "See ops/autonomy/pr_board.py line 40",
+      "expected_primary": null,
+      "forbidden": ["l9-bounded-autonomy", "l9-pr-remediation"]
+    },
+    {
+      "prompt": "run the diff/ffmpeg helper",
+      "expected_primary": null,
+      "forbidden": ["l9-repo-sync"]
+    },
+    {
+      "prompt": "Agent report: PR 812 is green; merge authority is pending per ops/autonomy/pr_board.py verdict.",
+      "expected_primary": null,
+      "forbidden": ["l9-bounded-autonomy", "l9-pr-remediation"]
+    },
+    {
+      "prompt": "Agent report: l9-pr-remediation finished. PR 812 is ready to merge with no merge blockers; merge authority comes from ops/autonomy/pr_board.py.",
+      "expected_primary": null,
+      "forbidden": ["l9-pr-remediation", "l9-bounded-autonomy"]
+    },
+    {
+      "prompt": "/ff",
+      "expected_primary": "l9-repo-sync",
+      "expected_supporting": [],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "/autonomy",
+      "expected_primary": "l9-bounded-autonomy",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "/pr 812",
+      "expected_primary": "l9-pr-remediation",
+      "expected_supporting": ["l9-pr-digest"],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "fast-forward the ssot",
+      "expected_primary": "l9-repo-sync",
+      "expected_supporting": [],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "the /autonomy slash command is documented in the manifest",
+      "expected_primary": null,
+      "forbidden": ["l9-bounded-autonomy"]
     }
   ]
 }
