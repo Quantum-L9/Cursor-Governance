@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  # Read closed PRs to recognise squash-merged branches (report only).
+  pull-requests: read
 
 jobs:
   branch-hygiene:
@@ -20,6 +22,8 @@ jobs:
     env:
       STALE_DAYS: "30"
       DELETE_MERGED: ${{ github.event.inputs.delete_merged || 'false' }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -30,7 +34,7 @@ jobs:
         run: |
           git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
           cutoff=$(( $(date +%s) - STALE_DAYS*86400 ))
-          : > merged.txt; : > unmerged.txt
+          : > merged.txt; : > unmerged.txt; : > squash_merged.txt; : > pr_lookup_failed.txt
 
           for ref in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin); do
             br=${ref#origin/}
@@ -40,20 +44,38 @@ jobs:
             age=$(( ( $(date +%s) - ts ) / 86400 ))
             if git merge-base --is-ancestor "$ref" origin/main; then
               echo "$br|$age|merged" >> merged.txt
-            elif [ "$ts" -lt "$cutoff" ]; then
+              continue
+            fi
+            # A squash or rebase merge leaves the branch off main's ancestry. It
+            # counts as merged only when a merged PR's head is the branch's
+            # current tip, so commits pushed after the merge are never hidden.
+            # Reported only: deleting these is decision D4, not this workflow.
+            tip=$(git rev-parse "$ref")
+            if heads=$(gh api -X GET "repos/$REPO/pulls" -f state=closed \
+                -f head="${REPO%%/*}:$br" -f per_page=100 \
+                --jq '[.[] | select(.merged_at != null) | .head.sha] | join(" ")'); then
+              case " $heads " in
+                *" $tip "*) echo "$br|$age|squash-merged" >> squash_merged.txt; continue ;;
+              esac
+            else
+              # Unknown, never merged: the branch still gets the stale check below.
+              echo "$br|$age|pr-lookup-failed" >> pr_lookup_failed.txt
+            fi
+            if [ "$ts" -lt "$cutoff" ]; then
               echo "$br|$age|stale-unmerged" >> unmerged.txt
             fi
           done
 
-          echo "### Branch hygiene report" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| branch | days idle | state |" >> $GITHUB_STEP_SUMMARY
-          echo "|---|---:|---|" >> $GITHUB_STEP_SUMMARY
-          awk -F'|' '{printf "| `%s` | %s | %s |\n", $1, $2, $3}' merged.txt unmerged.txt \
-            >> $GITHUB_STEP_SUMMARY || true
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "merged: $(wc -l < merged.txt), stale-unmerged: $(wc -l < unmerged.txt)" \
-            >> $GITHUB_STEP_SUMMARY
+          {
+            echo "### Branch hygiene report"
+            echo ""
+            echo "| branch | days idle | state |"
+            echo "|---|---:|---|"
+            awk -F'|' '{printf "| `%s` | %s | %s |\n", $1, $2, $3}' merged.txt squash_merged.txt \
+              unmerged.txt pr_lookup_failed.txt || true
+            echo ""
+            echo "merged: $(wc -l < merged.txt), squash-merged (report only): $(wc -l < squash_merged.txt), stale-unmerged: $(wc -l < unmerged.txt), pr-lookup-failed: $(wc -l < pr_lookup_failed.txt)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Warn on stale unmerged work
         run: |
@@ -63,10 +85,12 @@ jobs:
             cut -d'|' -f1 unmerged.txt
           fi
 
+      # Deletes ancestry-merged branches only (merged.txt). Squash-merged
+      # branches are reported above and never deleted here: that is D4.
       - name: Delete merged branches
         if: env.DELETE_MERGED == 'true'
         run: |
-          while IFS='|' read -r br age state; do
+          while IFS='|' read -r br age _; do
             [ -n "$br" ] || continue
             echo "deleting merged branch $br (idle ${age}d)"
             git push origin --delete "$br"
