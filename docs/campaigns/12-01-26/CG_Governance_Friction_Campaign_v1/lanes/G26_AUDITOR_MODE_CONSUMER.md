@@ -54,3 +54,13 @@ none locally (D15 answered: the operator approved the .github design); BLOCKED o
 ## DONE
 
 - Targeted tests above pass; `PR_REMEDIATE=0 make pr` green; one PR; `CTO-STATUS: ready-to-merge <pr> <head>`.
+
+## Amendment 2026-12-01: write list and order (M15)
+
+After G28 and its admission, one writer. The write list adds: the `BUNDLES` entry in
+`tools/authority/produce_projection_bundle.py`; `.github/workflows/l9-projection-bundle-trusted-replay.yml`;
+`.github/workflows/l9-projection-bundle-verify.yml`; a parameterised status reader in
+`ops/scripts/coding_projection_status.py:62` and `tools/authority/verify_coding_projection.py:32`, with a test that an
+auditor binding can never return the coding-agent verdict. The .github CTO supplies the G26 ids, digests and bundles.
+Operator (verbatim): "i want the auditor agent bound to its projection just like coding agents and cto's are to their
+respective projection views".
