@@ -304,3 +304,13 @@ Facts from the G28 builder, recorded verbatim:
 - Step 4 with placeholder records (`decision: rehearsal`): cto_mode BLOCKED 7/8, architect_mode BLOCKED 6/7, coding_agent_mode ACTIVE, Cursor host binding DEGRADED; the only rejection is contracts-conformance@2 by the shared resolver `skills/l9-coding-agent/scripts/verify_canonical_binding.py` (status BUNDLE_VERIFIED, reason ADMISSION_DECISION_NOT_ADMIT) — intended.
 - Runbook changes: Step 1 runs as written at the real cutover (in a rehearsal its `git fetch origin main` would reset the simulated origin/main, so only `merge --ff-only` + `rev-parse` ran). Step 2 is now ONE call using the driver's declared EXCLUDED list: `.venv/bin/python tools/authority/produce_projection_bundle.py --all --authority-root "$A" --authority-revision "$M" --compiler-revision eeac5d28f9f1a44e72287190b9087d06aeb4d574 --compiler l9-semantic-compiler` (`--all --check` reports `EXCLUDED l9.projection/architecture-intelligence@1 … AMBIGUOUS_SEMANTICS …` and `current 13 of 14 bundles; excluded 1`). Step 3 follows the cutover order already recorded (records filled verbatim from ADR-043 with `decision: admit`, `admitted_revision` = the #286 merge commit, replacing the @1 records). Step 5 uses `"$HOME/.cursor-governance/.venv/bin/python" ops/autonomy/l4_local.py authorize-release`, then `PR_REMEDIATE=0 make pr` as a separate call.
 - Findings: (a) the pin tests had passed with placeholder records; fixed on G28's branch (they now count only `decision: admit`). (b) OPEN: the shared resolver admits ANY non-empty `authority_ref` with `decision: admit` (a placeholder text resolved ADMITTED_AND_CURRENT); fix owner and design are with the master. (c) PENDING records are not committed: the schema has no PENDING form (`verify_canonical_binding.py:1373` `_DECISION_FIELDS`, `:1426-1429` ADMISSION_DECISION_MALFORMED); the committed binding keeps the @1 records until admission.
+
+## Amendment 2026-12-01: operator-prioritised order (M15)
+
+G28 goes to the first freed coder (lane-a, after G30 merged at `51ac9cb2`). Order:
+1. The .github candidate (AUD) reaches RELEASED_CANDIDATE; its CTO sends the candidate head through the master.
+   Until then G28 prepares against .github #286 @ `6c12bf73` and compiler `eeac5d28`, which all 14 bundle locks pin.
+2. G28 proves against the candidate head and compiler `eeac5d28`; its ready line reads HOLD-FOR-ADMISSION.
+3. The operator's owner decision; the admission commit lands on the AUD PR.
+4. The master merges AUD, then G28, in one window.
+Start point: branch `agent/g28/g28-bundle-reproduce-rebind` @ `2ffa142c` if it still exists, else rebuild from this spec.
