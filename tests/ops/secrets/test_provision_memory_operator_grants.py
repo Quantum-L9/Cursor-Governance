@@ -231,6 +231,10 @@ def _onboarding() -> dict[str, Any]:
     document["clients"]["cursor-native"]["client_id"] = CURSOR
     document["clients"]["claude-account-connector"]["client_id"] = CLAUDE
     document["clients"]["manus-native"]["client_id"] = MANUS
+    # These tests model the tenant before the native apps exist: the shipped
+    # onboarding records the real ids, which the fakes never hold.
+    document["clients"]["codex-native"]["client_id"] = None
+    document["clients"]["gemini-native"]["client_id"] = None
     return document
 
 
