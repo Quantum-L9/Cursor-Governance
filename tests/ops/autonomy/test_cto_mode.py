@@ -554,7 +554,7 @@ def test_swarm_uses_the_coding_agent_mode_and_projection_never_the_skill() -> No
 
 def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
-    assert protocol["version"] == 5
+    assert protocol["version"] == 6
     invariants = protocol["invariants"]
     owner = invariants["publisher_owns_its_pr"]
     assert "ready to merge" in owner
@@ -574,6 +574,92 @@ def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     assert "CTO REMEDIATE" in check_in
     assert "Never push to a lane's branch" in check_in
     assert "yourself, surgically" not in check_in
+
+
+# --- protocol v6: CI is the per-merge proof; audit runs alongside CI (D30, 2026-12-01) ---
+
+
+def test_per_merge_proof_is_ci_at_the_live_head_not_a_local_candidate() -> None:
+    protocol = cto_mode.load_contract()["operating_protocol"]
+    cto = protocol["invariants"]["cto_integrates_never_remediates"]
+    assert "required CI green on the PR's live head" in cto
+    assert "0 commits behind its base" in cto
+    assert "builds no local" in cto and "integration candidate per merge" in cto
+    assert "only for diagnosing a red CI" in cto
+    assert "runs integration testing itself" not in cto
+    check_in = " ".join(protocol["check_in"])
+    assert "build no local candidate per merge" in check_in
+    assert "before any merge or" not in check_in
+    integration = " ".join(protocol["campaign_tooling"]["integration"])
+    assert "No merge before integration" not in integration
+    assert "No local integration candidate is built per merge" in integration
+    assert "--purpose diagnosis" in integration
+    assert "never merge or completion evidence" in integration
+    assert "CI green at the live head" in protocol["roles"]["integration_agent"]
+
+
+def test_combined_proof_is_still_owed_at_close_release_and_seams() -> None:
+    contract = cto_mode.load_contract()
+    must_not = contract["behavioral_scope"]["must_not"]
+    assert "claim_integrated_completion_from_individual_green_results" in must_not
+    protocol = contract["operating_protocol"]
+    for text in (
+        protocol["invariants"]["cto_integrates_never_remediates"],
+        " ".join(protocol["check_in"]),
+        " ".join(protocol["campaign_tooling"]["integration"]),
+        protocol["roles"]["integration_agent"],
+    ):
+        assert "campaign close" in text, text
+        assert "release admission" in text, text
+        assert "cross-repository seam" in text, text
+    assert "never through a subagent" in protocol["invariants"]["cto_integrates_never_remediates"]
+    lcto = " ".join((REPO / "commands" / "lcto.md").read_text(encoding="utf-8").split())
+    assert "Integrate before merging" not in lcto
+    assert "**Combined proof** at campaign close, at release admission" in lcto
+    assert "never claims integrated completion from individually green results" in lcto
+
+
+def test_reporting_cto_reports_each_ready_pr_at_once() -> None:
+    text = projection_mode.render_reporting_cto_prompt(cto_mode.load_contract(), "s")
+    assert "ready-to-merge <pr> <head> at once, never held for a check-in" in text
+    assert "audit PASS at that same head" in text
+    assert "when a lane set is ready to merge" not in text
+    assert "only on a CTO DIRECTIVE from the master" in text
+
+
+def test_audit_runs_alongside_ci_and_ready_is_reported_on_arrival() -> None:
+    protocol = cto_mode.load_contract()["operating_protocol"]
+    audit = protocol["invariants"]["audit_runs_alongside_ci"]
+    assert "in parallel with CI" in audit
+    assert "about every five minutes" in audit
+    assert "over REST" in audit
+    assert "one review subagent per PR" in audit
+    # A pure merge of the base carries the verdict only when the trees prove it.
+    assert "git merge-tree --write-tree B A" in audit
+    assert "without re-auditing" in audit
+    assert "Any other new head is audited again" in audit
+    assert "never held for a check-in or batched" in audit
+    assert "Coding agents still never call a cross-session tool" in audit
+    claude = protocol["transport"]["claude-code"]
+    assert "auditor's own session only" in claude["auditor_wakeup"]
+    assert "about every 20 minutes" in claude["cto_wakeup"]
+    assert "never batch it for a check-in" in " ".join(protocol["check_in"])
+    # The coding-agent role contract is unchanged: still no cross-session tool.
+    text = projection_mode.render_child_prompt(cto_mode.load_contract(), "s")
+    assert "never call a cross-session messaging tool" in text
+
+
+def test_pool_legibility_touches_only_the_ctos_own_sessions() -> None:
+    protocol = cto_mode.load_contract()["operating_protocol"]
+    rule = protocol["invariants"]["pool_legibility"]
+    assert "lane merged or closed and for which no further lane is planned" in rule
+    assert "<lane> — <state>" in rule
+    assert "blocked-by:<pr>" in rule
+    assert "only for sessions it launched, never for the master" in rule
+    pool = protocol["invariants"]["fixed_reusable_pool"]
+    assert "archived only when the campaign closes" not in pool
+    assert "earlier under pool_legibility" in pool
+    assert "own pool sessions only" in protocol["transport"]["claude-code"]["pool_legibility"]
 
 
 def test_pool_is_capped_at_five_and_reused_never_relaunched() -> None:

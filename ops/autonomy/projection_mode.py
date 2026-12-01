@@ -305,6 +305,11 @@ REPORTING_CTO_PROMPT_REQUIRED = (
     # It may send the master its report line (operator ruling 2026-11-30), never steer it.
     "the host's cross-session send tool",
     "Never steer session {cto_session}",
+    # Per-merge proof is CI at the live head, and a PR is reported the moment it is
+    # ready, never batched into a lane set (operator directive D30, 2026-12-01).
+    "0 commits behind its base",
+    "ready-to-merge <pr> <head> at once, never held for a check-in",
+    "owed at campaign close and at release admission",
 )
 
 
