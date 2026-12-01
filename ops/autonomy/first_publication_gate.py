@@ -463,28 +463,39 @@ def _command_name(words: list[str]) -> str | None:
     return None
 
 
-def _segments_with_pipes(command: str) -> list[tuple[str, bool]]:
-    """``split_segments`` plus whether each segment touches a single ``|``.
+_PIPE_SEPARATORS = frozenset({"|", "|&"})
+_BACKGROUND_SEPARATOR = "&"
+
+
+def _segments_with_pipes(command: str) -> list[tuple[str, bool, bool]]:
+    """``split_segments`` plus whether each segment touches a pipe or a lone ``&``.
 
     A pipeline member runs in a subshell (and, under ``lastpipe``, the last one
-    may not), so a ``cd`` there cannot be carried to the segments after it.
+    may not), so a ``cd`` there cannot be carried to the segments after it. A
+    command before a lone backgrounding ``&`` runs in a subshell too (G01d).
+    Each row is ``(segment, piped, backgrounded)``; ``piped`` covers both.
     """
     segments = split_segments(command)
-    out: list[tuple[str, bool]] = []
+    out: list[tuple[str, bool, bool]] = []
     position = 0
-    previous_pipe = False
+    previous_pipe = previous_background = False
     for index, segment in enumerate(segments):
         start = command.find(segment, position)
         if start < 0:  # pragma: no cover - split_segments returns substrings
-            return [(item, True) for item in segments]
+            return [(item, True, True) for item in segments]
         end = start + len(segment)
         following = ""
         if index + 1 < len(segments):
             nxt = command.find(segments[index + 1], end)
             following = command[end : nxt if nxt >= 0 else len(command)]
-        next_pipe = following.strip() == "|"
-        out.append((segment, previous_pipe or next_pipe))
-        previous_pipe = next_pipe
+        else:
+            following = command[end:]
+        separator = following.strip()
+        next_background = separator == _BACKGROUND_SEPARATOR
+        next_pipe = separator in _PIPE_SEPARATORS or next_background
+        backgrounded = previous_background or next_background
+        out.append((segment, previous_pipe or next_pipe, backgrounded))
+        previous_pipe, previous_background = next_pipe, next_background
         position = end
     return out
 
@@ -535,9 +546,19 @@ def publication_forms(command: str, root: Path | None = None) -> list[dict[str, 
 def _walk_publications(
     command: str, root: Path | None, cwd: str | None, depth: int, found: list[dict[str, Any]]
 ) -> None:
-    for segment, piped in _segments_with_pipes(command):
+    rows = []
+    for segment, piped, backgrounded in _segments_with_pipes(command):
         words, subshell = _ungroup(_strip_redirections(_split_words(segment)))
-        name = _command_name(words)
+        rows.append((segment, piped, backgrounded, words, subshell, _command_name(words)))
+    if any(
+        backgrounded and name in {"cd", *_DIR_STACK_BUILTINS}
+        for _, _, backgrounded, _, _, name in rows
+    ):
+        # A directory change beside a lone `&` runs in a background subshell:
+        # whether it ran before or after a push, the gate cannot place the push,
+        # so every push in this scope is unresolved and denied (G01d).
+        cwd = _CD_UNRESOLVED
+    for segment, piped, _backgrounded, words, subshell, name in rows:
         if name == "cd":
             local = subshell or piped
             cwd = _CD_UNRESOLVED if local else _cd_target(words, cwd, root)
