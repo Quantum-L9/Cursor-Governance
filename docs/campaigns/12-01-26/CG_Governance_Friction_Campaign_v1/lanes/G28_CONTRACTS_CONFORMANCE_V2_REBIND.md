@@ -1,0 +1,98 @@
+# Lane G28: Re-bind `l9.projection/contracts-conformance@1` → `@2` at admission
+
+## MANIFEST
+
+- Campaign `CG-GOV-FRICTION-2026-12-01-v1`, lane `G28` (CONTRACTS_CONFORMANCE_V2_REBIND), priority P1-HIGH,
+  design only. Dispatched only when the master relays the admitted v3.46.0 coordinates (profile digest and
+  bundle commit of `l9.projection/contracts-conformance@2` and `l9.compose/contracts-conformance@2`).
+- Write: `Quantum-L9/Cursor-Governance` only, the paths under WRITE PATHS, in ONE PR. Base: fetched `origin/main`.
+- Read-only: everything else, including `Quantum-L9/.github`.
+- Dependencies: the `.github` v3.46.0 release (XG1 lane); lands before G26 (see ORDER).
+
+## OBJECTIVE
+
+The `.github` v3.46.0 candidate registers successor `l9.projection/contracts-conformance@2`: the new
+`l9.contract/independent-audit@1` cites L9-AUDIT-001, which breaks `@1`'s enumerated closure; `@1` stays
+immutable. Every Cursor-Governance consumer of `@1` must move to `@2` in one step without leaving any mode STALE
+mid-campaign.
+
+## EVIDENCE (`git grep -n "contracts-conformance@1"` on `main` @ `a9931703`, excluding this pack: 27 files)
+
+Hand-edited sources (edit in this lane):
+
+| File:line | What it is | Change at admission |
+|---|---|---|
+| `governance/projection-bindings/contracts-conformance.yaml:27,31,33-34,59,66` | the binding (profile ref, compose ref, payload schemas, candidate refs, digests) | `@1` → `@2`, new digests; producer block `:40-50` unchanged |
+| `governance/cto-mode/MODE.yaml:68-71` | CTO mode required projection | ref `@2` |
+| `governance/architect-mode/MODE.yaml:70-72` | architect mode required projection | ref `@2` |
+| `governance/host-bindings/cursor.yaml:63-66` | Cursor host binding (`activation: always`) | ref `@2` |
+| `governance/authority-bindings/coding-agent-domain-binding.yaml:43` | digest pin for `@1` | `@2` ref and digest |
+| `tools/authority/produce_projection_bundle.py:81-83` | driver table: profile → composition profile → output dir | key `@2`, `l9.compose/contracts-conformance@2`; same output dir |
+| `.github/workflows/l9-projection-bundle-trusted-replay.yml:89` | trusted replay profile list | `@2` |
+| `commands/lcto.md:46`, `commands/architect.md:21` | human-facing projection tables | `@2` |
+| `skills/l9-strategic-plan/references/l9-consumer-binding.md:21` | migration note naming the conditional `contracts-conformance@1` of `strategic-planner@1` | leave as history (it names the `@1` predecessor binding); add one line that the current profile is `@2` |
+| `governance/planner-mode/MODE.yaml:49` | comment: `contracts-conformance@1` is NOT selected by planner mode | update the id in the comment only |
+| `ops/autonomy/architect_mode.py:7` | docstring names the domain without a version | no change |
+
+GENERATED (never hand-edit; regenerate with `tools/authority/produce_projection_bundle.py` for the `@2` profile at
+the admitted bundle commit, verified by `.github/workflows/l9-projection-bundle-verify.yml`):
+`generated/governance/domain_contracts_conformance/{bundle.lock.json, composed.json, projections/*.projection.json,
+receipts/*.receipt.json}` (19 files carry `@1` today, e.g. `bundle.lock.json:61,73`, `composed.json:5-42`).
+
+Tests that pin the `@1` ref (update in the same PR): `tests/ops/autonomy/test_cto_mode.py:75`,
+`tests/ops/autonomy/test_host_binding.py:27`, `tests/ops/autonomy/test_planner_mode.py:51` (asserts `@1` is not
+selected; keep the assertion for `@2`), `tests/ops/autonomy/test_architect_mode.py:30` (domain name, unchanged).
+
+Loaders: `ops/autonomy/projection_mode.py:649-707` reads each mode's `projections:` list and fails closed on a
+missing binding or a ref mismatch (`BINDING_ABSENT`, `BINDING_REF_MISMATCH`); `:748-750` reports a session STALE
+(`MODE_CONTRACT_CHANGED_SINCE_REQUEST`) when its `MODE.yaml` digest changed. `cto_mode.py` and
+`coding_agent_mode.py` are thin wrappers (`coding_agent_mode.py:24-41`).
+
+## PROPOSED FIX (one PR, atomic)
+
+1. Regenerate `generated/governance/domain_contracts_conformance/` for `@2` with the driver at the admitted
+   commit; update the binding and every hand-edited ref above; update the pinning tests.
+2. All of it lands in one PR so `main` never has a mode whose `MODE.yaml` names `@2` while the binding or bundle
+   still says `@1` (that state fails closed with `BINDING_REF_MISMATCH` for every CTO and architect session).
+3. **Keeping /lcto ACTIVE during the switch.** A running CTO session becomes STALE only when it re-evaluates
+   after `MODE.yaml` changes on its clone, and its clone changes only through `/ff` (rule 55). So: (a) the master
+   merges G28 between dispatch rounds, or while the campaign is HELD (G04a/G13 once live; by protocol until then);
+   (b) each CTO then runs `/ff` and `cto_mode.py refresh` (G03a; until G03a lands, `/ff` then `cto_mode.py on`),
+   which re-requests against the new contract and returns ACTIVE in one step; (c) no CTO re-runs `on` against a
+   half-updated clone, because the change is atomic. Coding agents are unaffected: coding-agent mode binds
+   `coding-agent-execution@1`, not this profile (only `coding-agent-domain-binding.yaml:43` pins a digest, updated
+   in the same PR).
+
+## ORDER
+
+- After the `.github` v3.46.0 release is admitted (same release as XG1).
+- BEFORE G26 (auditor-mode binding): `l9.projection/auditor-execution@1` and `l9.contract/independent-audit@1`
+  presuppose the `@2` closure; binding the auditor while CTO/architect modes still bind `@1` would mix
+  incompatible closures in one session.
+- Independent of G20/G23 (they do not load this projection).
+- Wave 3, immediately after the admission relay; G26 follows it.
+
+## WRITE PATHS
+
+- the hand-edited files in the EVIDENCE table
+- `generated/governance/domain_contracts_conformance/**` (driver output only)
+- `tests/ops/autonomy/test_cto_mode.py`, `tests/ops/autonomy/test_host_binding.py`, `tests/ops/autonomy/test_planner_mode.py`
+
+Path overlap: `governance/cto-mode/MODE.yaml` and `commands/lcto.md` are also G03a/G03b files and
+`tests/ops/autonomy/test_cto_mode.py` is G03a's; G28 touches only the `projections:` entry and the `lcto.md` table
+row, and is sequenced (never parallel) with G03a/G03b: whichever lands second merges `origin/main` first.
+
+## TESTS
+
+- `cto_mode.py on`, `architect_mode.py on`, and the Cursor host binding report ACTIVE against the `@2` bundle
+- a fixture with MODE.yaml `@2` and binding `@1` fails closed (`BINDING_REF_MISMATCH`)
+- `l9-projection-bundle-verify` and trusted replay green for `@2`
+- `git grep "contracts-conformance@1"` afterwards finds only history (the strategic-plan migration note) and this pack
+
+## DECISION
+
+none (an admitted successor binding; nothing loosens).
+
+## NON-GOALS
+
+- No hand edit of any generated file. No change to `@1` (immutable). No semantics authored here.
