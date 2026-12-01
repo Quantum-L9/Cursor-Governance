@@ -236,14 +236,16 @@ def test_print_helper_skip_message_names_no_path(
     assert str(tmp_path) not in captured.err
 
 
-_PROJECTION_DIGEST = "sha256:8874ac71da756a78bfd0ecbc0966bbcd80b86c9f52fb10ce3b14ca945d86de9f"
-_AUTHORITY = "9b27869dd893fcd28f76f99c9184a90435542c76"
+_PROJECTION_DIGEST = "sha256:39e727f9a734d452e7bdf97728046470142f9dc7d9bad0ca69a09eb8d0984f29"
+_AUTHORITY = "d0d292721046cc5e6e5083ee798aa652728d9af1"
 GOLDEN_KEY = "golden-identity-hmac-key"
 #: The golden vector freezes wire format, not the live projection: its body keeps
 #: the projection digest it was minted with.
 _GOLDEN_PROJECTION_DIGEST = (
     "sha256:9d7491d507b7204caeaa9892019ab39a5e459cf507c59fa192fa238e3a953c5c"
 )
+#: Likewise the authority revision it was minted with.
+_GOLDEN_AUTHORITY = "9b27869dd893fcd28f76f99c9184a90435542c76"
 GOLDEN_DIGEST = "sha256:48179465ef52b40d1a40259b222887aea08e13ce5cdd0b7115c78ab0af07b5b8"
 GOLDEN_HMAC = "3cfb0db2175cc0ac22b0a9de28c0dcdab1df9e16ea8ee16585dcfaca164c0244"
 
@@ -275,7 +277,7 @@ def _golden_body() -> dict:
                 "sha256:34fbe4abc246e21c28401941025317be52c109c88335577616a2648cc93c6f6f"
             ),
             "agent_bindings_ref": "l9.cursor-governance/agent-bindings@2",
-            "global_identity_authority_revision": _AUTHORITY,
+            "global_identity_authority_revision": _GOLDEN_AUTHORITY,
             "identity_binding_ref": "l9.cursor-governance/identity-binding@1",
             "identity_projection_digest": _GOLDEN_PROJECTION_DIGEST,
             "identity_projection_ref": "l9.projection/cursor-governance-identity@1",
@@ -605,7 +607,7 @@ def _assert_release_and_runtime_stay_unknown(assertion: dict) -> None:
     assert coords["product_kind_exception_applies_from_release"] == "3.0.0"
     pin = assertion["provenance"]["examined_consumer_pin"]
     assert pin["role"] == "not_a_release_identity"
-    assert pin["expected_package_version"] == "3.0.1"
+    assert pin["expected_package_version"] == "3.1.0"
     assert assertion["result"] == "resolved"
 
 

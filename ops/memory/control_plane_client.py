@@ -1398,9 +1398,15 @@ class MemoryControlPlaneClient:
             status = OutcomeStatus.NOT_COMMITTED
         elif receipt.wrote_something:
             status = OutcomeStatus.OK
+        elif receipt.all_already_held:
+            # 3.1.0+: a complete pass whose every candidate memory already held
+            # (duplicate) or parked (quarantined). Nothing new to write is a
+            # success with zero committed records, not a contradiction.
+            status = OutcomeStatus.OK
         else:
-            # Candidates without a single record and no dry run: the receipt
-            # contradicts itself, and half the evidence is never a success.
+            # Candidates without a single record and no dry run, and not every
+            # candidate accounted for: the receipt contradicts itself, and half
+            # the evidence is never a success.
             status = OutcomeStatus.INVALID_RECEIPT
             detail = (
                 f"distill reported {receipt.candidate_count} candidates and status "
