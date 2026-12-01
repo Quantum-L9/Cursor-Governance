@@ -291,3 +291,4 @@ Proof harness (never committed): `git init -q <new-dir>; git -C <new-dir> fetch 
    Step 5 as written above is left unchanged (append-only); this correction supersedes its `python3` call.
 2. G28's write paths are those listed in this lane file, plus `tests/ops/autonomy/test_architect_mode.py`, which the
    CTO approved at 2026-12-01T03:52Z because it hard-codes `@1` in four tests.
+3. Master decision, recorded verbatim: "13 of 14 bundles accepted for G28 (master, 2026-12-01). `architecture-intelligence@1` is a named, pre-existing exclusion: AMBIGUOUS_SEMANTICS — `gate-sdk` declared in both `technology_capabilities` and `repository_registry` since .github a545115 / #254; it predates #286 and is not a mode gate. The .github defect is routed to the .github CTO as a separate lane after v3.46.0. G28's tests assert the other 13 are current and that this one is explicitly reported, not silently skipped."
