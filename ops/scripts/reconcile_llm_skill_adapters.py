@@ -205,6 +205,28 @@ def run_orphan_migration(
     return payload
 
 
+def reconcile_rule_adapters(
+    root: Path, *, workspace: Path, check: bool, skip_user: bool
+) -> dict[str, Any]:
+    """Reconcile the Claude rule adapters in-process.
+
+    Same payload and exit-code meaning as ``reconcile_llm_rule_adapters.py``'s
+    ``main()``: its result dict plus ``returncode`` 0 (clean), 1 (an adapter in
+    error, drift or blocked) or 2 (the reconcile raised).
+    """
+    import reconcile_llm_rule_adapters as rule_adapters  # noqa: PLC0415  (SCRIPT_DIR on sys.path)
+
+    try:
+        result = rule_adapters.reconcile_adapters(
+            root, workspace=workspace, check=check, skip_user=skip_user
+        )
+    except Exception as exc:  # noqa: BLE001  (mirrors the script's main(): exit 2, message kept)
+        return {"returncode": 2, "stderr": f"ERROR: {exc}"}
+    bad = any(r["status"] in {"error", "drift", "blocked"} for r in result["results"])
+    result["returncode"] = 1 if bad else 0
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.home() / ".cursor-governance")
@@ -254,34 +276,9 @@ def main() -> int:
     # Claude rules: whole-dir symlink → environment/generated/llm-rules/
     rules_script = SCRIPT_DIR / "reconcile_llm_rule_adapters.py"
     if rules_script.is_file():
-        rules_cmd = [
-            sys.executable,
-            str(rules_script),
-            "--root",
-            str(args.root.resolve()),
-            "--workspace",
-            str(workspace),
-            "--quiet",
-        ]
-        if args.check:
-            rules_cmd.append("--check")
-        if args.skip_user:
-            rules_cmd.append("--skip-user")
-        # argv is sys.executable + a repo-resolved script path + fixed flags (no
-        # shell=True, no caller string), so the dangerous-subprocess-use-tainted-
-        # env-args injection is unreachable. Authoritative rationale:
-        # .github/governance/semgrep-finding-policy.yaml documents this finding
-        # on this file as non-reachable; suppressed at the site to match.
-        rules_proc = subprocess.run(rules_cmd, capture_output=True, text=True)  # nosemgrep
-        try:
-            payload["llm_rule_adapters"] = json.loads(rules_proc.stdout or "{}")
-        except json.JSONDecodeError:
-            payload["llm_rule_adapters"] = {
-                "returncode": rules_proc.returncode,
-                "stdout": rules_proc.stdout,
-                "stderr": rules_proc.stderr,
-            }
-        payload["llm_rule_adapters"]["returncode"] = rules_proc.returncode
+        payload["llm_rule_adapters"] = reconcile_rule_adapters(
+            args.root, workspace=workspace, check=args.check, skip_user=args.skip_user
+        )
 
     if not args.quiet:
         print(json.dumps(payload, indent=2, sort_keys=True))
