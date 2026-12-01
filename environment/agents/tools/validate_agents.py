@@ -127,7 +127,7 @@ LOOPBACK_TOKENS = ("127.0.0.1", "localhost")
 # A4: the only fields that may carry a loopback value, keyed by carrier format.
 # They are the OAuth redirect a native public client listens on (RFC 8252 §7.3);
 # nothing else in a carrier may name loopback.
-OAUTH_REDIRECT_FIELD = {"json": "redirectUri", "toml": "callback_url"}
+REDIRECT_FIELD_BY_FORMAT = {"json": "redirectUri", "toml": "callback_url"}
 SERVER_TABLE = {"json": "mcpServers", "toml": "mcp_servers"}
 TOML_HEADER = re.compile(r"^\s*\[(?!\[)(?P<key>[^\]]*)\]\s*$")
 TOML_STRING_LINE = re.compile(
@@ -699,7 +699,7 @@ def _hosted_redirects(doc: Any, fmt: str) -> dict[str, str]:
         if not any(isinstance(entry.get(k), str) for k in ("url", "httpUrl")):
             continue
         oauth = entry.get("oauth")
-        value = oauth.get(OAUTH_REDIRECT_FIELD[fmt]) if isinstance(oauth, dict) else None
+        value = oauth.get(REDIRECT_FIELD_BY_FORMAT[fmt]) if isinstance(oauth, dict) else None
         if isinstance(value, str):
             out[str(server)] = value
     return out
@@ -741,7 +741,7 @@ def loopback_violations(text: str, fmt: str) -> list[str]:
     except (tomllib.TOMLDecodeError, json.JSONDecodeError):
         return ["unparseable carrier"] if _has_loopback(text) else []
     permitted = _hosted_redirects(doc, fmt)
-    field = OAUTH_REDIRECT_FIELD[fmt]
+    field = REDIRECT_FIELD_BY_FORMAT[fmt]
     table = SERVER_TABLE[fmt]
     out: list[str] = []
     structural: set[str] = set()
