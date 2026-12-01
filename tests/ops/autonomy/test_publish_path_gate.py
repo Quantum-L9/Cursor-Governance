@@ -1064,3 +1064,73 @@ def test_a_relative_cd_is_not_applied_twice_after_effective_root(
     root = gate.effective_root(nested, container)
     assert gate.evaluate("Bash", {"command": nested}, root=root) is None
     assert probed == [(other_repo.resolve() / "sub", "new-branch")]
+
+
+# --- G01 review (Codex on #1213): grouping, pipelines, ambiguous relative cd ---
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "(git push origin feat/l4-stack)",
+        "{ git push origin feat/l4-stack; }",
+        "( git push origin feat/l4-stack )",
+    ],
+)
+def test_grouping_delimiters_are_not_part_of_the_refspec(
+    command: str, stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`(git push origin feat)` pushes `feat`, not `feat)`; `{ … }` is a push too."""
+    assert [form["branch"] for form in publication_forms(command, root=stacked_repo)] == [
+        "feat/l4-stack"
+    ]
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
+
+
+def test_a_cd_in_a_brace_group_moves_the_shell(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = f"{{ cd {other_repo}; git push origin new-branch; }}"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+    assert reason is not None and "'new-branch'" in reason
+    assert probed == [(other_repo.resolve(), "new-branch")]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "cd {repo} | true; git push origin new-branch",
+        "true | cd {repo}; git push origin new-branch",
+    ],
+)
+def test_a_pipeline_cd_is_never_carried_forward(
+    template: str, stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pipeline member runs in a subshell: the push still runs where it started."""
+    command = template.format(repo=stacked_repo)
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=other_repo)
+    assert reason is not None, command
+    assert probed == [], command
+
+
+def test_a_relative_cd_with_two_readings_is_unresolved(
+    other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """effective_root already followed `cd other`, and `other/other` also exists."""
+    nested = other_repo / other_repo.name
+    nested.mkdir()
+    command = f"cd {other_repo.name} && git push origin new-branch"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, nested, probed)
+    root = gate.effective_root(command, other_repo.parent)
+    assert root.resolve() == other_repo.resolve()
+    reason = gate.evaluate("Bash", {"command": command}, root=root)
+    assert reason is not None and "could not be resolved" in reason
+    assert probed == []
