@@ -685,27 +685,122 @@ def _gh_out(args: list[str], cwd: Path) -> str | None:
     return proc.stdout
 
 
-def _open_pr_files(root: Path, branch: str) -> set[str] | None:
+#: GitHub serves at most 3000 files per pull request, 100 per page.
+_PR_FILES_PAGE_SIZE = 100
+_PR_FILES_MAX_PAGES = 30
+
+
+def _rest_json(args: list[str], cwd: Path) -> Any | None:
+    out = _gh_out(["api", *args], cwd=cwd)
+    if out is None:
+        return None
+    try:
+        return json.loads(out)
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
+def _rest_open_pr_files(root: Path, slug: str, branch: str) -> set[str] | None:
+    """Files of ``branch``'s open PR over REST, or None when any read fails.
+
+    REST is the transport that works where GraphQL is refused
+    (docs/DEGRADED_MODE_CONTRACT.md); every page is read, and a page that
+    cannot be read makes the whole set undeterminable rather than partial.
+    """
+    owner = slug.split("/", 1)[0]
+    pulls = _rest_json(
+        [f"repos/{slug}/pulls?head={owner}:{branch}&state=open&per_page=1"], cwd=root
+    )
+    if not isinstance(pulls, list) or not pulls or not isinstance(pulls[0], dict):
+        return None
+    number = pulls[0].get("number")
+    if not isinstance(number, int):
+        return None
+    files: set[str] = set()
+    for page in range(1, _PR_FILES_MAX_PAGES + 1):
+        data = _rest_json(
+            [f"repos/{slug}/pulls/{number}/files?per_page={_PR_FILES_PAGE_SIZE}&page={page}"],
+            cwd=root,
+        )
+        if not isinstance(data, list):
+            return None
+        for item in data:
+            if not isinstance(item, dict) or not item.get("filename"):
+                return None
+            files.add(str(item["filename"]))
+        if len(data) < _PR_FILES_PAGE_SIZE:
+            return files
+    return None  # more pages than GitHub serves: the set cannot be complete
+
+
+def _graphql_open_pr_files(root: Path, branch: str) -> set[str] | None:
+    out = _gh_out(["pr", "view", branch, "--json", "files"], cwd=root)
+    if not out:
+        return None
+    try:
+        data = json.loads(out)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("files"), list):
+        return None
+    return {
+        str(item.get("path"))
+        for item in data["files"]
+        if isinstance(item, dict) and item.get("path")
+    }
+
+
+def _open_pr_files(root: Path, branch: str, remote: str = "origin") -> set[str] | None:
+    """Files of ``branch``'s open PR: REST first, GraphQL second, else None."""
     if not branch or branch == "HEAD":
         return None
-    out = _gh_out(["pr", "view", branch, "--json", "files"], cwd=root)
-    if out:
-        try:
-            data = json.loads(out)
-            return {
-                str(item.get("path"))
-                for item in data.get("files", [])
-                if isinstance(item, dict) and item.get("path")
-            }
-        except Exception:
-            pass
-    return None
+    try:
+        from open_pr_probe import repo_slug
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.open_pr_probe import repo_slug
+    slug = repo_slug(root, remote)
+    if slug is not None:
+        files = _rest_open_pr_files(root, slug, branch)
+        if files is not None:
+            return files
+    return _graphql_open_pr_files(root, branch)
+
+
+def _remote_branch_rev(root: Path, remote: str, branch: str) -> str | None:
+    """The remote's current tip of ``branch``, with its objects present locally.
+
+    Asked of the remote itself, so a single-branch clone (no ``remote/branch``
+    ref, no upstream) still gets an answer. Objects are fetched without
+    writing any ref. None when the remote cannot be read.
+    """
+    listed = _git_out(root, "ls-remote", "--heads", remote, f"refs/heads/{branch}")
+    if not listed:
+        return None
+    rev = listed.split()[0]
+    if _git_out(root, "cat-file", "-e", f"{rev}^{{commit}}") is None:
+        _git_out(
+            root,
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-write-fetch-head",
+            remote,
+            f"refs/heads/{branch}",
+        )
+        if _git_out(root, "cat-file", "-e", f"{rev}^{{commit}}") is None:
+            return None
+    return rev
 
 
 def _scope_expanding_files(
     root: Path | None, branch: str | None, remote: str | None
 ) -> list[str] | None:
-    """Return non-generated files touched by outgoing commits not in the PR, or None."""
+    """Non-generated files the outgoing commits touch outside the open PR.
+
+    ``[]`` means every outgoing file is already in the PR. None means the set
+    could not be determined -- the PR's files or the remote tip were unreadable
+    -- and the caller denies (E6): an unknown scope is never an in-scope push.
+    """
     try:
         from l4_local import current_branch
         from sync_generated_artifacts import is_generated_path
@@ -721,27 +816,23 @@ def _scope_expanding_files(
     target = branch if branch and branch != "HEAD" else current_branch(root)
     if not target or target == "HEAD":
         return None
-    pr_files = _open_pr_files(root, target)
+    remote_name = remote or "origin"
+    pr_files = _open_pr_files(root, target, remote_name)
     if pr_files is None:
         return None
-    remote_name = remote or "origin"
-    rev = _git_out(root, "rev-parse", "--verify", f"{remote_name}/{target}")
+    rev = _remote_branch_rev(root, remote_name, target)
     if not rev:
-        rev = _git_out(root, "rev-parse", "--verify", "@{u}")
-    if rev:
-        out = _git_out(root, "diff", "--name-only", f"{rev}..HEAD")
-        if out is not None:
-            outgoing = [line.strip() for line in out.splitlines() if line.strip()]
-            base_ref = _git_out(root, "rev-parse", "--verify", f"{remote_name}/main")
-            if base_ref:
-                branch_diff = _git_out(root, "diff", "--name-only", f"{base_ref}...HEAD")
-                branch_files = {
-                    line.strip() for line in (branch_diff or "").splitlines() if line.strip()
-                }
-                outgoing = [f for f in outgoing if f in branch_files]
-            new_files = [f for f in outgoing if f not in pr_files and not is_generated_path(f)]
-            return new_files
-    return None
+        return None
+    out = _git_out(root, "diff", "--name-only", f"{rev}..HEAD")
+    if out is None:
+        return None
+    outgoing = [line.strip() for line in out.splitlines() if line.strip()]
+    base_ref = _git_out(root, "rev-parse", "--verify", f"{remote_name}/main")
+    if base_ref:
+        branch_diff = _git_out(root, "diff", "--name-only", f"{base_ref}...HEAD")
+        branch_files = {line.strip() for line in (branch_diff or "").splitlines() if line.strip()}
+        outgoing = [f for f in outgoing if f in branch_files]
+    return [f for f in outgoing if f not in pr_files and not is_generated_path(f)]
 
 
 def _open_pr(root: Path | None, branch: str | None, remote: str | None) -> bool | None:
@@ -805,8 +896,17 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         else:
             detail = "open-PR state undeterminable (gh/network/remote unavailable)"
         branch = form.get("branch") or "the current branch"
+        if branch == "HEAD":
+            branch = "the current branch"
         if answer is True:
             expanded = _scope_expanding_files(push_root, form.get("branch"), form.get("remote"))
+            if expanded is None:
+                detail = (
+                    f"the scope of {branch!r}'s open PR is undeterminable (its files or the "
+                    "remote branch tip could not be read), so the ADR-0052 File-Scope check "
+                    "cannot run; an unknown scope is not an in-scope push (E6)"
+                )
+                return _deny("git push", detail, is_first=False)
             if expanded:
                 detail = (
                     f"push touches files outside {branch!r}'s existing PR scope: "
