@@ -1,6 +1,6 @@
 ---
 id: l9.rule.48.make.pr.remediation
-version: 1.12.0
+version: 1.13.0
 description: After make pr opens a PR, campaign path ends green + merge-ready; /l9-pr-remediation remediates and merges each PR only under human authorization — the operator's typed /l9-pr-remediation (CANONICAL_LAW §6.2.15), their recorded chat instruction, or a GitHub record — else MERGE_PENDING; all remediations publish as stacked PRs via make pr without bare git push
 scope: global
 domain: general
@@ -17,8 +17,8 @@ alwaysApply: true
 > Cursor and Claude Code alike. When the operator asks for a merge in chat or
 > invokes `/l9-pr-remediation`, merge each ready PR (`pr_board.py` says
 > `merge`) with
-> `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo <o/n> --pr <n> --head-sha <live> --run`
-> (or `gh pr merge`). No grant, no `authorize_merge.py`, no receipt, no
+> `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo <o/n> --pr <n> --head-sha <live> --run`,
+> the one merge tool. No grant, no `authorize_merge.py`, no receipt, no
 > MERGE_PENDING. `--admin`, force-push and hard reset stay denied, and GitHub's
 > own required checks and thread resolution still apply. Everything below about
 > human authorization, grants and MERGE_PENDING applies only when the switch
@@ -108,21 +108,12 @@ breakglass `L9_MERGE_AUTHORIZED`). It allows `authorize_merge.py` only as
 repo and PR. A standing environment boolean is not an authority. Force-push,
 hard-reset, `--admin`, and auto-merge enablement stay denied.
 
-**Both merge transports are governed.** `gh pr merge` is a GraphQL call; where
-GraphQL is unavailable (a session gateway serving only a pinned set of
-PR-review operations 403s it) the merge that runs is the REST endpoint:
-
-```bash
-gh api -X PUT repos/<owner>/<name>/pulls/<n>/merge -f merge_method=merge
-```
-
-The gate recognises that form — and the `curl` spelling of it — as a merge,
-resolving owner/name/number from the endpoint path so the grant check and the
-stack-safety probe both apply (name the head with `-f sha=<sha>`). Name `merge_method` explicitly: an unspecified
-method is treated as ancestry-breaking and is denied for a stack parent, which
-is why `stack_safe_merge.py` selects it in code rather than leaving it to a
-server-side default. A transport that the gate cannot see is not a licence to
-use it — reach for `stack_safe_merge.py` first.
+**`stack_safe_merge.py --run` is the one merge tool.** The gate recognises
+every merge transport (the `gh` merge subcommand, the REST merge endpoint and
+its `curl` spelling, MCP merge tools), so none of them is a way around it, and
+a transport the gate cannot see is not a licence to use it.
+`stack_safe_merge.py` rechecks the live head, chooses the merge method in code
+(an unspecified method breaks a stack's ancestry) and reads the merge back.
 
 Stacked PRs (operator default 2026-08-15; **opt-in since 2026-09-19**):
 
@@ -144,6 +135,11 @@ authorization — the operator's typed invocation, a GitHub record or the
 operator's recorded prompt instruction — covers that head (CANONICAL_LAW
 §6.2.13–§6.2.15).
 `PR_REMEDIATE=0` skips the handoff marker.
+
+**Two tool calls:** `l4_local.py authorize-release` and `make pr` run as
+separate calls, never chained with `&&` or `;`. The execution gate judges the
+whole command before any stage runs, so a chained publish is refused because
+the release it needs does not exist yet (`88-l4-local-autonomy`, #933).
 
 **Push authorization:** when the user invokes `make pr` (any capitalization),
 that counts as explicit approval for the push + PR open performed by

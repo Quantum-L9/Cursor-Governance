@@ -41,13 +41,27 @@ python3 ops/autonomy/l4_local.py authorize-release
 PR_REMEDIATE=0 make pr   # or l9 pr / make -C "$GOV" pr WS="$PWD"
 ```
 
+   `authorize-release` and `make pr` are **two tool calls**; never chain them
+   with `&&` or `;`. The execution gate judges a whole command before any of
+   its stages runs, so the release a chained `authorize-release` would write
+   does not exist yet when `make pr` is judged, and the publish stage is
+   refused (`ops/autonomy/local_execution_gate.py` `_compound_stage_note`,
+   #933).
+
 5. Treat `make pr` as preparation then validation. Its existing deterministic
    preparation (formatters, generated-artifact heal) may write before
    validation; once validation begins it is observational and fail-closed.
    `make pr` never runs `kernels/Recursive Alignment.md` or
    `kernels/Validate & Repair.md`; those stay explicit capabilities you invoke
    on your own, outside the publication gate.
-6. When validation fails, stop on that evidence. Repair is a separate action,
+6. A full-suite run (`make test`, `make pr-full`, a bare or unscoped `pytest`)
+   is refused in a chat turn by `ops/autonomy/local_execution_gate.py`; the
+   whole catalog is CI's. Run the targeted tests that own your change, then
+   report the full suite as `full suite NOT RUN (gate)` together with the
+   scoped run you did and the CI result. Never report the suite as passed, and
+   never leave it unmentioned. The override `L9_FULL_PYTEST_AUTHORIZED` is
+   human/ops only.
+7. When validation fails, stop on that evidence. Repair is a separate action,
    never a hidden step of the validator. Any authored repair that changes tree
    content spends the release receipt (`ops/autonomy/receipt_binding.py`
    `tree_digest`): run `authorize-release` again before the next `make pr`, or
@@ -62,7 +76,7 @@ native in `ops/config/publish-authority.json` (its own integration-branch
 ceremony, CANONICAL_LAW §13) is delegated by that same governance `pr` target
 to its own `make pr` exactly once.
 
-7. Do **not** merge from the `make pr` path. Its end state is green +
+8. Do **not** merge from the `make pr` path. Its end state is green +
    merge-ready. Merge happens on the `/l9-pr-remediation` path, and only under
    human authorization bound to the PR and its exact head — the operator's
    typed invocation, recorded chat instruction, or a GitHub record (see
