@@ -554,7 +554,7 @@ def test_swarm_uses_the_coding_agent_mode_and_projection_never_the_skill() -> No
 
 def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
-    assert protocol["version"] == 5
+    assert protocol["version"] == 6
     invariants = protocol["invariants"]
     owner = invariants["publisher_owns_its_pr"]
     assert "ready to merge" in owner
@@ -574,6 +574,198 @@ def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     assert "CTO REMEDIATE" in check_in
     assert "Never push to a lane's branch" in check_in
     assert "yourself, surgically" not in check_in
+
+
+# --- protocol v6: CI is the per-merge proof; audit runs alongside CI (D30, 2026-12-01) ---
+
+
+def test_per_merge_proof_is_ci_at_the_live_head_not_a_local_candidate() -> None:
+    protocol = cto_mode.load_contract()["operating_protocol"]
+    cto = protocol["invariants"]["cto_integrates_never_remediates"]
+    assert "required CI green on the PR's live head" in cto
+    assert "builds no local" in cto and "integration candidate per merge" in cto
+    assert "only for diagnosing a red CI" in cto
+    assert "runs integration testing itself" not in cto
+    check_in = " ".join(protocol["check_in"])
+    assert "build no local candidate per merge" in check_in
+    assert "before any merge or" not in check_in
+    integration = " ".join(protocol["campaign_tooling"]["integration"])
+    assert "No merge before integration" not in integration
+    assert "No local integration candidate is built per merge" in integration
+    assert "--purpose diagnosis" in integration
+    assert "never merge or completion evidence" in integration
+
+
+#: The per-merge rule, verbatim (master correction on #1315). Mode law also covers
+#: repositories without a strict up-to-date rule, so "behind" is GitHub's judgement
+#: (mergeable_state), never a commit count.
+_PER_MERGE_RULE = (
+    "required CI green on the PR's live head, and the head not behind its base where the "
+    "base branch's rules require it to be up to date (GitHub mergeable_state neither "
+    "`behind` nor `blocked`); under a merge queue the queue's merge-group run is the proof"
+)
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_per_merge_rule_is_stated_identically_in_every_place() -> None:
+    contract = cto_mode.load_contract()
+    protocol = contract["operating_protocol"]
+    places = {
+        "cto_integrates_never_remediates": protocol["invariants"][
+            "cto_integrates_never_remediates"
+        ],
+        "integration_agent": protocol["roles"]["integration_agent"],
+        "MERGE": projection_mode.render_reporting_cto_prompt(contract, "s"),
+        "check_in": " ".join(protocol["check_in"]),
+        "campaign_tooling.integration": " ".join(protocol["campaign_tooling"]["integration"]),
+    }
+    lcto = _flat((REPO / "commands" / "lcto.md").read_text(encoding="utf-8"))
+    for name, text in {**places, "lcto.md": lcto}.items():
+        flat = _flat(text)
+        assert "0 commits behind" not in flat, name
+        assert "0 behind" not in flat, name
+        if name != "lcto.md":
+            assert _PER_MERGE_RULE in flat, name
+    assert "neither `behind` nor `blocked`" in lcto
+    assert "merge-group run is the proof" in lcto
+    # The per-merge reader is GitHub over REST, not a named board or train tool.
+    for name in ("cto_integrates_never_remediates", "integration_agent", "check_in"):
+        assert "mergeable_state and the required contexts over REST" in _flat(places[name])
+    integration = places["campaign_tooling.integration"]
+    per_merge = next(s for s in protocol["campaign_tooling"]["integration"] if "Per merge" in s)
+    assert "pr_board" not in per_merge and "cto_train" not in per_merge, integration
+    assert "mergeable_state and the required contexts over REST" in per_merge
+
+
+def test_non_strict_behind_mergeable_is_merge_and_strict_behind_is_not() -> None:
+    """Non-strict base: a head behind the base by commits is still mergeable (GitHub
+    reports CLEAN, never BEHIND), so the board says merge. A strict base reports BEHIND,
+    which is not mergeable. This is the executable form of _PER_MERGE_RULE."""
+    import pr_board
+
+    required = ["Lint and Type Check", "Test Suite"]
+    green = [{"name": name, "conclusion": "SUCCESS"} for name in required]
+
+    def facts(merge_state: str, strict: bool) -> dict[str, Any]:
+        return {
+            "view": {
+                "number": 1,
+                "headRefName": "agent/x/lane",
+                "baseRefName": "main",
+                "mergeable": "MERGEABLE",
+                "mergeStateStatus": merge_state,
+                "reviewDecision": "APPROVED",
+                "statusCheckRollup": green,
+                "reviewThreads": {"nodes": []},
+            },
+            "required": required,
+            "strict": strict,
+            "conflicted_paths": [],
+        }
+
+    assert pr_board.decide(facts("CLEAN", strict=False))["board"] == pr_board.MERGE
+    assert pr_board.decide(facts("BEHIND", strict=True))["board"] != pr_board.MERGE
+    assert pr_board.decide(facts("BLOCKED", strict=False))["board"] != pr_board.MERGE
+
+
+def test_combined_proof_is_still_owed_at_close_release_and_seams() -> None:
+    contract = cto_mode.load_contract()
+    must_not = contract["behavioral_scope"]["must_not"]
+    assert "claim_integrated_completion_from_individual_green_results" in must_not
+    protocol = contract["operating_protocol"]
+    for text in (
+        protocol["invariants"]["cto_integrates_never_remediates"],
+        " ".join(protocol["check_in"]),
+        " ".join(protocol["campaign_tooling"]["integration"]),
+        protocol["roles"]["integration_agent"],
+    ):
+        assert "campaign close" in text, text
+        assert "release admission" in text, text
+        assert "cross-repository seam" in text, text
+    assert "never through a subagent" in protocol["invariants"]["cto_integrates_never_remediates"]
+    lcto = " ".join((REPO / "commands" / "lcto.md").read_text(encoding="utf-8").split())
+    assert "Integrate before merging" not in lcto
+    assert "**Combined proof** at campaign close, at release admission" in lcto
+    assert "never claims integrated completion from individually green results" in lcto
+
+
+def test_reporting_cto_reports_each_ready_pr_at_once() -> None:
+    text = projection_mode.render_reporting_cto_prompt(cto_mode.load_contract(), "s")
+    assert "ready-to-merge <pr> <head> at once, never held for a check-in" in text
+    assert "audit PASS at that same head" in text
+    assert "when a lane set is ready to merge" not in text
+    assert "only on a CTO DIRECTIVE from the master" in text
+
+
+#: The D30 tokens REPORTING_CTO_PROMPT_REQUIRED pins (ops/autonomy/projection_mode.py).
+_D30_REPORTING_TOKENS = (
+    "the head not behind its base where the base branch's rules require it to be up to date",
+    "under a merge queue the queue's merge-group run is the proof",
+    "ready-to-merge <pr> <head> at once, never held for a check-in",
+    "owed at campaign close and at release admission",
+)
+
+
+@pytest.mark.parametrize("token", _D30_REPORTING_TOKENS)
+def test_reporting_prompt_without_a_d30_token_fails_closed(token: str) -> None:
+    assert token in projection_mode.REPORTING_CTO_PROMPT_REQUIRED
+    template = cto_mode.load_contract()["operating_protocol"]["reporting_cto_system_prompt"]
+    assert token in template
+    projection_mode.check_reporting_cto_system_prompt(template)
+    with pytest.raises(
+        cto_mode.ContractError, match="REPORTING_CTO_SYSTEM_PROMPT_INCOMPLETE"
+    ) as excinfo:
+        projection_mode.check_reporting_cto_system_prompt(template.replace(token, ""))
+    assert token in str(excinfo.value)
+
+
+def test_audit_runs_alongside_ci_and_ready_is_reported_on_arrival() -> None:
+    protocol = cto_mode.load_contract()["operating_protocol"]
+    audit = protocol["invariants"]["audit_runs_alongside_ci"]
+    assert "in parallel with CI" in audit
+    # The auditor never schedules itself; the CTO's check-in relays heads (≤7 min).
+    assert "The auditor never schedules itself" in audit
+    assert "Send Later is never used for PR watching" in audit
+    assert "at most seven minutes" in audit
+    assert "CTO AUDIT <pr> <head>" in audit
+    assert "over REST" in audit
+    assert "one review subagent per relayed head" in audit
+    # A pure merge of the base carries the verdict only when the trees prove it.
+    assert "git merge-tree --write-tree B A" in audit
+    assert "without re-auditing" in audit
+    assert "Any other new head is audited again" in audit
+    assert "never held for a check-in or batched" in audit
+    assert "Coding agents still never call a cross-session tool" in audit
+    claude = protocol["transport"]["claude-code"]
+    assert "auditor_wakeup" not in claude
+    assert "never schedules itself and never calls send_later" in claude["audit_relay"]
+    assert "CTO AUDIT <pr> <head>" in claude["audit_relay"]
+    assert "about every 20 minutes" in claude["cto_wakeup"]
+    assert "at most every 7 minutes while a campaign PR head awaits audit" in claude["cto_wakeup"]
+    check_in = " ".join(protocol["check_in"])
+    assert "at most every seven minutes" in check_in
+    assert "relay every new head to the auditor" in check_in
+    assert "needs no re-audit" in check_in
+    assert "never batch it for a check-in" in check_in
+    # The coding-agent role contract is unchanged: still no cross-session tool.
+    text = projection_mode.render_child_prompt(cto_mode.load_contract(), "s")
+    assert "never call a cross-session messaging tool" in text
+
+
+def test_pool_legibility_touches_only_the_ctos_own_sessions() -> None:
+    protocol = cto_mode.load_contract()["operating_protocol"]
+    rule = protocol["invariants"]["pool_legibility"]
+    assert "lane merged or closed and for which no further lane is planned" in rule
+    assert "<lane> — <state>" in rule
+    assert "blocked-by:<pr>" in rule
+    assert "only for sessions it launched, never for the master" in rule
+    pool = protocol["invariants"]["fixed_reusable_pool"]
+    assert "archived only when the campaign closes" not in pool
+    assert "earlier under pool_legibility" in pool
+    assert "own pool sessions only" in protocol["transport"]["claude-code"]["pool_legibility"]
 
 
 def test_pool_is_capped_at_five_and_reused_never_relaunched() -> None:
