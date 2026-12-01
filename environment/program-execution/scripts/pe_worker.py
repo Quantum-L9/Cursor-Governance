@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -19,6 +20,9 @@ from pathlib import Path
 from typing import Any
 
 WORKER_COMMAND_ENV = "L9_PE_WORKER_CMD"
+#: A contract task id becomes a file name and an argv element: letters, digits,
+#: ".", "_" and "-", starting alphanumeric, so it can be neither an option nor a path.
+TASK_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 WORKER_TIMEOUT_ENV = "L9_PE_WORKER_TIMEOUT_S"
 DEFAULT_WORKER_TIMEOUT_S = 1800
 INSPECTION_KINDS = {"analysis", "inspection", "decision", "program_control", "review"}
@@ -138,6 +142,13 @@ def worker_argv(command: str, *, task_id: str, worktree: Path, brief: Path) -> l
     quotes or spaces stays one argument instead of becoming extra ones.
     """
     fields = {"task_id": task_id, "worktree": str(worktree), "brief": str(brief)}
+    for name, value in fields.items():
+        # Defence in depth: a substituted value that starts with "-" would reach
+        # the worker as an option even though it stays one argument.
+        if value.startswith("-"):
+            raise WorkerError(
+                f"refusing to pass {name} {value!r} to the worker: it starts with '-'"
+            )
     argv = [token.format(**fields) for token in shlex.split(command)]
     if not argv:
         raise WorkerError(f"{WORKER_COMMAND_ENV} expands to an empty command: {command!r}")
@@ -147,6 +158,26 @@ def worker_argv(command: str, *, task_id: str, worktree: Path, brief: Path) -> l
             f"{WORKER_COMMAND_ENV} names a worker that is not executable on PATH: {argv[0]!r}"
         )
     return [resolved, *argv[1:]]
+
+
+def validated_task_id(raw: object) -> str:
+    """Return the contract task id, or raise WorkerError when it is not a plain id.
+
+    The id comes from campaign contract data, not operator configuration, and is
+    used both as a file name under runtime/worker and as a worker argument.
+    """
+    task_id = str(raw or "TASK")
+    if TASK_ID_PATTERN.fullmatch(task_id) is None or ".." in task_id:
+        raise WorkerError(
+            f"contract task id {task_id!r} is not a plain id "
+            "(letters, digits, '.', '_', '-'; starting alphanumeric; no '..')"
+        )
+    return task_id
+
+
+def configured_worker_command() -> str:
+    """The operator's worker command template from the environment ("" when unset)."""
+    return os.environ.get(WORKER_COMMAND_ENV, "").strip()
 
 
 def invoke_worker(
@@ -163,12 +194,12 @@ def invoke_worker(
     Returns rather than raises for "no worker configured": the caller decides
     whether an untouched worktree is a defect for this task kind.
     """
-    task_id = str(task.get("id") or "TASK")
+    task_id = validated_task_id(task.get("id"))
     brief_path = workspace / "runtime" / "worker" / f"{task_id}.BRIEF.md"
     brief_path.parent.mkdir(parents=True, exist_ok=True)
     brief_path.write_text(render_worker_brief(task, contract, worktree), encoding="utf-8")
 
-    configured = command if command is not None else os.environ.get(WORKER_COMMAND_ENV, "").strip()
+    configured = command if command is not None else configured_worker_command()
     if not configured:
         if worktree_already_implements(worktree, contract):
             return WorkerOutcome(
@@ -202,7 +233,7 @@ def invoke_worker(
         # cannot split into extra arguments. The command itself is operator
         # configuration: whoever sets it already controls this process.
         completed = subprocess.run(  # noqa: S603
-            argv,  # nosemgrep: dangerous-subprocess-use-tainted-env-args
+            argv,
             cwd=str(worktree),
             text=True,
             capture_output=True,
