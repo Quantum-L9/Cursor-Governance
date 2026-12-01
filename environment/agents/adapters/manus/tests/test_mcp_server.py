@@ -95,7 +95,9 @@ class ManusMcpServerTests(unittest.TestCase):
         )
         report = status["structuredContent"]["manus_adapter"]["validation"]
         self.assertEqual(report["canonical_identity"]["status"], "PASS")
-        self.assertEqual(report["native_binding"]["status"], "UPSTREAM_BLOCKED")
+        self.assertEqual(report["native_binding"]["status"], "READ_ONLY_UNTIL_ACTOR_BOUND")
+        self.assertEqual(report["native_binding"]["native_client"], "manus-native")
+        self.assertEqual(report["native_binding"]["actor_admission"], "UNBOUND")
         self.assertEqual(report["live"]["status"], "UNKNOWN")
         self.assertFalse(report["memory_ready"])
 
@@ -122,7 +124,8 @@ class ManusMcpServerTests(unittest.TestCase):
         self.assertFalse(status.get("isError", False))
         payload = status["structuredContent"]
         self.assertEqual(payload["transport"], "streamable-http")
-        self.assertEqual(payload["status"], "UPSTREAM_BLOCKED")
+        self.assertEqual(payload["status"], "READ_ONLY_UNTIL_ACTOR_BOUND")
+        self.assertEqual(payload["actor_admission"], "UNBOUND")
 
         refused = self.service.call_tool("memory_lifecycle_start", {})
         self.assertTrue(refused.get("isError", False))
@@ -140,7 +143,7 @@ class ManusMcpServerTests(unittest.TestCase):
             sys.path[:] = restored
         self.assertFalse(status.get("isError", False))
         payload = status["structuredContent"]
-        self.assertEqual(payload["status"], "UPSTREAM_BLOCKED")
+        self.assertEqual(payload["status"], "READ_ONLY_UNTIL_ACTOR_BOUND")
         self.assertEqual(payload["transport"], "streamable-http")
 
     def test_lifecycle_start_refuses_unsigned_agent_fallback_before_memory_io(self) -> None:
@@ -163,8 +166,9 @@ class ManusMcpServerTests(unittest.TestCase):
                 },
             )
         self.assertFalse(result.get("isError", False))
-        self.assertEqual(result["structuredContent"]["status"], "UPSTREAM_BLOCKED")
-        self.assertEqual(result["structuredContent"]["native_client"], "UNBOUND")
+        self.assertEqual(result["structuredContent"]["status"], "HOSTED_CONNECTOR_ONLY")
+        self.assertEqual(result["structuredContent"]["connector"], "hosted-native")
+        self.assertNotIn("exercise lifecycle guard", json.dumps(result))
 
     def test_bootstrap_requires_a_real_git_workspace(self) -> None:
         result = self.service.call_tool(
