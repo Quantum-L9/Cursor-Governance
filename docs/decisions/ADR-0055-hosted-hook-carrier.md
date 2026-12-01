@@ -151,3 +151,69 @@ Live after: a memory release that includes REMOTE_MCP_CONTRACT §2b
 2026-11-20, not in tags v3.0.0 or v3.0.1) plus its redeploy, both owned by the
 operator. Until then the deployed server refuses the hook principal, so the
 hook carrier keeps using the relay.
+
+## Amendment (2026-12-01): bounded batching of hosted hook records
+
+Operator decisions D3 and D7 (master CTO, 2026-12-01, campaign
+memory-last-mile-v1, lane HOOK-TOKEN). Append-only: the text above is not
+rewritten. This amendment supersedes Decision item 8's "On `hosted` it drains
+owed outbox entries" (every Stop), and Consequences bullet 1's "the relay
+outbox holds only records that met a transport failure, and the next Stop
+drains them", for the hosted carrier only.
+
+**Why.** On 2026-12-01 the `l9-memory-hooks` client-credentials request was
+refused with `M2M quota has been fully utilized for this calendar month`, and
+every hook record then parked in the relay outbox. The token is cached
+in-process only (Decision item 3; CANONICAL_LAW §8.12 item 3), which stays as
+written: there is no token cache on disk (D3). Issuance is therefore bounded by
+*when a process asks*. Every hook process that carried a record asked for its
+own token. An entry the service kept failing was retried, with a fresh token,
+by every Stop of every non-child session. The number of tokens grew with the
+number of turns.
+
+1. **Lazy issuance.** A process asks for a token only when it sends a record.
+   A Stop or SessionStart with nothing to send asks for none, and an empty
+   outbox binds no credential (item 8, unchanged). A refused token request is
+   remembered in-process only and is not repeated by the same process.
+2. **Bounded batching.** A hosted record from a hook surface whose envelope
+   does not admit `close` (`pr-publish`, `claude-governance-handoff`,
+   `pe-sgd-ingest`) is queued in the relay outbox. It carries `carrier:hosted`
+   and the reason `batched until the session close (flushed at 15 min or 20
+   records)`, and its outcome is `RELAYED`, never `OK`. It still counts against
+   the envelope's `max_records`. The queue is flushed through one token at the
+   first of:
+   - (a) the session close;
+   - (b) the oldest queued record reaching 15 minutes;
+   - (c) the queue reaching 20 records.
+
+   Closing surfaces still send at once. `close_session` passes the admitted
+   candidate's `record_id` into `close`, so that chain is never deferred, and
+   when a close is admitted is unchanged. A hosted close then drains its
+   workspace with the token it already holds. The Stop hook's post-publication
+   close also drains every relay root, the governance clone included.
+3. **No token spent on every turn.** Outside a close, a flush is claimed under
+   a per-workspace file lock, so at most one process flushes per window. The
+   time of the attempt is recorded in `.l9/memory/hosted-flush.json`, a
+   timestamp only and never a credential. A flush that carried everything it
+   tried clears the window. A flush that stopped on a transport failure holds
+   the next attempt off for 15 minutes, so a failing entry costs at most one
+   token per window, not one per turn.
+4. **Fail-closed, unchanged.** No record is dropped. A transport failure
+   leaves every record owed. A refusal is the verdict and is never rerouted
+   (item 6). An unreadable outbox or flush state flushes nothing, and the
+   records wait for the close.
+5. **Bounded loss window.** If a cloud container is reclaimed before any
+   flush, the records queued since the last flush are lost with its outbox,
+   as parked records always were (Consequences bullet 2). That is at most one
+   window per session: fewer than 20 records, written since the last flush.
+   The age trigger is checked by the next hook process that writes or stops,
+   so a record left idle can be older than 15 minutes, but none older than
+   15 minutes outlives the next such process while the hosted service is
+   reachable. They are never reported committed.
+
+Tests: `tests/ops/memory/test_hook_token_issuance.py` counts token requests
+against a fake issuer for each case:
+- turns with nothing to send;
+- each of the three triggers;
+- a record that keeps failing;
+- a reclaimed container.

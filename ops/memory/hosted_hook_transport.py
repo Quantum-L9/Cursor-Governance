@@ -738,6 +738,25 @@ def claim_flush(workspace: str | Path, *, now: datetime | None = None) -> str | 
         return None
 
 
+def _clear_attempt(workspace: str | Path) -> None:
+    """Forget the window after a flush that carried everything it tried.
+
+    The window throttles retries of a *failing* flush only: after a clean
+    flush the next one is due as soon as the batch is (20 records or 15 min),
+    so the queue stays bounded. Best-effort; a stale marker only delays a flush
+    until the session close.
+    """
+
+    from ops.memory import relay  # noqa: PLC0415
+
+    try:
+        state_path, lock_path = _flush_paths(workspace)
+        with _flush_lock(lock_path):
+            state_path.unlink(missing_ok=True)
+    except (OSError, relay.RelayError):
+        return
+
+
 def _record_attempt(state_path: Path, moment: datetime) -> None:
     temporary = state_path.with_name(f".{state_path.name}.{os.getpid()}.tmp")
     temporary.write_text(json.dumps({"attempted_at": moment.isoformat()}) + "\n", encoding="utf-8")
@@ -780,4 +799,6 @@ def drain(
             report["stopped"] = result.reason or "hosted transport unavailable"
             break
     report["remaining"] = len(relay.pending(workspace))
+    if report["stopped"] is None and owed:
+        _clear_attempt(workspace)
     return report

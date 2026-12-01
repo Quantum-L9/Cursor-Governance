@@ -445,6 +445,95 @@ def test_an_ordinary_stop_does_not_flush_a_young_batch(
     for _turn in range(5):
         hook._relay_gate(root)
     assert issuer.token_requests == 0
-    hook._relay_gate(root, at_close=True)
+    hook._flush_at_close(root)
     assert issuer.token_requests == 1
     assert relay.pending(root) == []
+
+
+# --- each flush trigger, counted (D7) ------------------------------------------
+
+
+def _age_outbox(root: Path, seconds: float) -> None:
+    """Back-date every queued record, as if it had waited ``seconds``."""
+    from datetime import UTC, datetime, timedelta
+
+    outbox = root / ".l9/memory/relay/outbox.jsonl"
+    stamp = (datetime.now(UTC) - timedelta(seconds=seconds)).isoformat()
+    rows = [json.loads(line) for line in outbox.read_text(encoding="utf-8").splitlines() if line]
+    outbox.write_text(
+        "".join(json.dumps({**row, "created_at": stamp}) + "\n" for row in rows), encoding="utf-8"
+    )
+
+
+@pytest.mark.usefixtures("hosted")
+def test_trigger_age_flushes_once_the_oldest_record_is_15_minutes_old(
+    bound: Any, fake_cli: Any, issuer: Issuer, tmp_path: Path
+) -> None:
+    root = _repo(tmp_path)
+    _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, 1)
+    assert issuer.token_requests == 0
+    _age_outbox(root, hht.FLUSH_AGE_S + 1)
+    hht.reset_caches()  # the next hook process
+    _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, 2)
+    assert issuer.token_requests == 1
+    assert relay.pending(root) == []
+
+
+@pytest.mark.usefixtures("hosted")
+def test_trigger_count_flushes_at_20_records_and_stays_bounded(
+    bound: Any, fake_cli: Any, issuer: Issuer, tmp_path: Path
+) -> None:
+    root = _repo(tmp_path)
+    peak = 0
+    for turn in range(45):
+        hht.reset_caches()  # one hook process per record
+        _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, turn)
+        peak = max(peak, len(relay.pending(root)))
+    assert issuer.token_requests == 2  # at the 20th and the 40th record
+    assert peak == hht.FLUSH_RECORDS - 1
+    assert len(relay.pending(root)) == 5
+
+
+@pytest.mark.usefixtures("hosted")
+def test_trigger_close_flushes_with_the_close_token(
+    bound: Any, fake_cli: Any, issuer: Issuer, tmp_path: Path
+) -> None:
+    from ops.memory.control_plane_client import OutcomeStatus
+
+    root = _repo(tmp_path)
+    for turn in range(3):
+        hht.reset_caches()
+        _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, turn)
+    hht.reset_caches()
+    closed = _close(_client(bound, fake_cli, issuer, "claude-session-end"), root)
+    assert closed.status is OutcomeStatus.OK, closed.error
+    assert issuer.token_requests == 1
+    assert relay.pending(root) == []
+
+
+@pytest.mark.usefixtures("hosted")
+def test_a_reclaimed_container_risks_at_most_one_window(
+    bound: Any, fake_cli: Any, issuer: Issuer, tmp_path: Path
+) -> None:
+    """Records written before the container vanishes: everything older than one
+    window (15 min or 20 records) has reached the store; only the window is lost."""
+    from datetime import UTC, datetime
+
+    root = _repo(tmp_path)
+    for turn in range(23):
+        hht.reset_caches()
+        _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, turn)
+        if turn == 10:
+            _age_outbox(root, hht.FLUSH_AGE_S + 1)  # a quiet quarter of an hour
+    at_risk = relay.pending(root)
+    stored = issuer.tool_calls
+    # The container is reclaimed here: the outbox goes with it, no close runs.
+    assert stored + len(at_risk) == 23
+    assert len(at_risk) < hht.FLUSH_RECORDS
+    now = datetime.now(UTC)
+    assert all(
+        (now - datetime.fromisoformat(entry["created_at"])).total_seconds() < hht.FLUSH_AGE_S
+        for entry in at_risk
+    )
+    assert len(at_risk) == 11  # turns 12..22; turns 0..11 went in the age flush
+    assert issuer.token_requests == 1
