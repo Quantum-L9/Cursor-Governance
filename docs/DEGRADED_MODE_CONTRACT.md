@@ -706,6 +706,11 @@ grants are the actor's `assigned_groups` in `environment/agents/agent_registry.y
 whatever door is used (rule 03). From this date codex holds `cursor-governance`,
 `l9-graphiti-memory` and `l9-node-template` (decision D4C); gemini is unchanged.
 
+For codex and gemini the hosted OAuth door is canonical (decision D18). Their per-agent
+memory bearers `L9_MEMORY_TOKEN__CODEX` and `L9_MEMORY_TOKEN__GEMINI` are retired and no
+longer named in the registry (PR #1283 retires them in the adapters). Their `assigned_groups`
+remain the grants of the local signed-agent fallback door.
+
 ### Limitation — codex cloud
 
 `codex-cloud` has **no** memory door. The codex scope is `codex-cli` only (decision D4C).
