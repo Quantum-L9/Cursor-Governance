@@ -18,7 +18,9 @@ connection, and only to two places, both learned at runtime:
 Every URL is HTTPS, every exchange goes through ``ops/lib/safe_https.py``
 (verified TLS 1.2+, no redirects, one host per request). The access token is a
 client-credentials grant for the hook application (``l9-memory-hooks``),
-cached in this process only; neither it nor the credential pair is printed,
+requested only when a record is actually sent and cached in this process only
+(CANONICAL_LAW §8.12 item 3); a refused request is not repeated in the same
+process; neither it nor the credential pair is printed,
 logged, returned, or written anywhere.
 
 Per record: one MCP ``initialize``, the ``notifications/initialized`` the
@@ -122,6 +124,12 @@ _REASON_LIMIT = 500
 #: In-process caches only. Keyed by digests, never by a credential.
 _TOKENS: dict[str, tuple[str, float]] = {}
 _TOKEN_ENDPOINTS: dict[str, tuple[str, str]] = {}
+#: Token requests the issuer refused in this process, by the same digest key.
+#: A refusal (an exhausted M2M quota, a revoked client) does not clear within a
+#: hook's lifetime, so the process does not ask again for every root or record:
+#: each repeat would be another issuer round trip for the same answer. The
+#: value is the clipped refusal reason, never a credential.
+_TOKEN_REFUSALS: dict[str, str] = {}
 
 
 class HostedUnavailable(Exception):
@@ -171,6 +179,7 @@ def reset_caches() -> None:
 
     _TOKENS.clear()
     _TOKEN_ENDPOINTS.clear()
+    _TOKEN_REFUSALS.clear()
 
 
 def _clip(text: object) -> str:
@@ -440,6 +449,9 @@ class HostedHookTransport:
         cached = _TOKENS.get(key)
         if cached and cached[1] > self._clock():
             return cached[0]
+        refused = _TOKEN_REFUSALS.get(key)
+        if refused is not None:
+            raise HostedUnavailable(f"{refused} (not re-requested in this process)")
         _issuer, endpoint = self._token_endpoint(resource)
         body = urlencode(
             {
@@ -462,9 +474,11 @@ class HostedHookTransport:
                 code = str(json.loads(reply.body.decode("utf-8")).get("error") or "")
             except (UnicodeDecodeError, ValueError, AttributeError):
                 code = ""
-            raise HostedUnavailable(
-                f"token request refused: HTTP {reply.status}" + (f" ({code[:60]})" if code else "")
+            reason = f"token request refused: HTTP {reply.status}" + (
+                f" ({code[:60]})" if code else ""
             )
+            _TOKEN_REFUSALS[key] = reason
+            raise HostedUnavailable(reason)
         grant = _json_body(reply, "token response")
         token = grant.get("access_token")
         if not isinstance(token, str) or not token:

@@ -1,0 +1,257 @@
+"""How many M2M tokens the hosted hook carrier asks the issuer for.
+
+The ``l9-memory-hooks`` client-credentials grant is metered per calendar month
+(the tenant's M2M quota); exhausting it parks every hook record in the relay
+outbox. CANONICAL_LAW §8.12 item 3 keeps the token in-process only, so
+issuance is bounded by *when a process asks*, not by sharing a token across
+processes. These tests count token requests against a fake issuer: no
+network, no real credential.
+
+What is proved:
+
+- a turn with nothing to send asks for no token and binds no credential;
+- one process carrying many records asks once;
+- a refused token request is not repeated inside the same process (an
+  exhausted quota does not clear within a hook's lifetime);
+- a transport failure parks every record; nothing is lost.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import uuid
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ops.memory import hosted_hook_transport as hht
+from ops.memory import relay
+from ops.memory.hook_carrier import HOOK_CLIENT_ID, HOOK_CLIENT_SECRET
+
+ROOT = Path(__file__).resolve().parents[3]
+NS = "cursor-governance"
+RESOURCE = "https://memory.example.test/mcp"
+ISSUER = "https://issuer.example.test/"
+TOKEN_ENDPOINT = "https://issuer.example.test/oauth/token"
+ACCESS_TOKEN = "tok-SHOULD-NEVER-APPEAR-ANYWHERE"
+CLIENT_SECRET_VALUE = "csec-SHOULD-NEVER-APPEAR-ANYWHERE"
+ONBOARDING = {
+    "issuer": {"domain": "issuer.example.test", "issuer_url": ISSUER},
+    "resource": {"identifier": RESOURCE},
+}
+QUOTA = {
+    "error": "invalid_request",
+    "error_description": "M2M quota has been fully utilized for this calendar month",
+}
+
+
+def _credential(name: str) -> str | None:
+    return {HOOK_CLIENT_ID: "cid-hook", HOOK_CLIENT_SECRET: CLIENT_SECRET_VALUE}.get(name)
+
+
+class Issuer:
+    """A fake Auth0 issuer and Memory MCP endpoint that count token grants."""
+
+    def __init__(self) -> None:
+        self.token_requests = 0
+        self.token_status = 200
+        self.mcp_status = 200
+        self.tool_calls = 0
+
+    def __call__(
+        self, method: str, url: str, headers: Mapping[str, str], body: bytes | None, timeout: float
+    ) -> hht.HttpReply:
+        if url == f"{ISSUER}.well-known/openid-configuration":
+            return self._json(200, {"issuer": ISSUER, "token_endpoint": TOKEN_ENDPOINT})
+        if url == TOKEN_ENDPOINT:
+            self.token_requests += 1
+            if self.token_status != 200:
+                return self._json(self.token_status, QUOTA)
+            return self._json(200, {"access_token": ACCESS_TOKEN, "expires_in": 86400})
+        if url == RESOURCE:
+            message = json.loads((body or b"{}").decode("utf-8"))
+            if message.get("method") == "initialize":
+                return self._json(
+                    200,
+                    {"jsonrpc": "2.0", "id": message["id"], "result": {}},
+                    {"mcp-session-id": "s-1"},
+                )
+            if message.get("method") == "notifications/initialized":
+                return hht.HttpReply(202, {}, b"")
+            self.tool_calls += 1
+            if self.mcp_status != 200:
+                return self._json(self.mcp_status, {})
+            receipt = {"receipt_id": str(uuid.uuid4()), "status": "admitted", "record_id": "r"}
+            return self._json(
+                200,
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "result": {"structuredContent": receipt, "isError": False},
+                },
+            )
+        return hht.HttpReply(404, {}, b"")
+
+    @staticmethod
+    def _json(status: int, payload: Any, headers: dict[str, str] | None = None) -> hht.HttpReply:
+        return hht.HttpReply(
+            status,
+            {"content-type": "application/json", **(headers or {})},
+            json.dumps(payload).encode("utf-8"),
+        )
+
+
+@pytest.fixture(autouse=True)
+def _fresh_caches() -> None:
+    hht.reset_caches()
+    yield
+    hht.reset_caches()
+
+
+@pytest.fixture
+def issuer() -> Issuer:
+    return Issuer()
+
+
+def _transport(issuer: Issuer) -> hht.HostedHookTransport:
+    return hht.HostedHookTransport(http=issuer, onboarding=ONBOARDING, credential=_credential)
+
+
+def _repo(path: Path) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    (path / ".git").mkdir(exist_ok=True)
+    return path
+
+
+def _owe(root: Path, content: str) -> str:
+    entry = relay.enqueue(
+        root,
+        surface="pr-publish",
+        operation="write",
+        arguments={"namespace": NS, "content": content},
+    )
+    return str(entry["id"])
+
+
+def _stop_hook() -> Any:
+    path = ROOT / "environment/agents/adapters/claude-code/hooks/memory_writeback.py"
+    spec = importlib.util.spec_from_file_location("memory_writeback_under_test", path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+# --- nothing to send, nothing asked -------------------------------------------
+
+
+def test_a_constructed_transport_asks_for_nothing(issuer: Issuer) -> None:
+    _transport(issuer)
+    assert issuer.token_requests == 0
+
+
+def test_draining_an_empty_outbox_asks_for_no_token(issuer: Issuer, tmp_path: Path) -> None:
+    report = hht.drain(_repo(tmp_path), transport=_transport(issuer))
+    assert report == {"acked": [], "rejected": [], "remaining": 0, "stopped": None}
+    assert issuer.token_requests == 0
+
+
+def test_stop_turns_with_an_empty_outbox_never_resolve_a_carrier(
+    issuer: Issuer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """N ordinary turns: zero token requests, and the credential is never bound."""
+    hook = _stop_hook()
+    root = _repo(tmp_path / "repo")
+    resolved: list[str] = []
+    monkeypatch.setattr(hook, "_relay_roots", lambda _ws: [root])
+    monkeypatch.setattr(hook, "_hosted_carrier_active", lambda: resolved.append("x") or True)
+    monkeypatch.setattr(hook, "_hosted_transport", lambda: _transport(issuer))
+    for _turn in range(10):
+        hook._relay_gate(root)
+    assert resolved == []
+    assert issuer.token_requests == 0
+
+
+# --- one process, one token ---------------------------------------------------
+
+
+def test_one_process_carrying_many_records_asks_once(issuer: Issuer, tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    owed = [_owe(root, f"record {n}") for n in range(5)]
+    report = hht.drain(root, transport=_transport(issuer))
+    assert report["acked"] == owed
+    assert issuer.token_requests == 1
+
+
+def test_separate_transports_in_one_process_share_the_token(issuer: Issuer, tmp_path: Path) -> None:
+    """A hook builds one transport per client; the in-process cache still holds."""
+    first, second = _repo(tmp_path / "a"), _repo(tmp_path / "b")
+    _owe(first, "one")
+    _owe(second, "two")
+    hht.drain(first, transport=_transport(issuer))
+    hht.drain(second, transport=_transport(issuer))
+    assert issuer.token_requests == 1
+
+
+# --- a refusal is asked once per process --------------------------------------
+
+
+def test_a_refused_token_request_is_not_repeated_in_the_process(
+    issuer: Issuer, tmp_path: Path
+) -> None:
+    issuer.token_status = 400
+    roots = [_repo(tmp_path / name) for name in ("a", "b", "c")]
+    for root in roots:
+        _owe(root, f"record for {root.name}")
+    reasons = [hht.drain(root, transport=_transport(issuer))["stopped"] for root in roots]
+    assert issuer.token_requests == 1
+    assert all(reason and "HTTP 400 (invalid_request)" in reason for reason in reasons)
+    assert issuer.tool_calls == 0
+
+
+def test_a_refusal_is_forgotten_with_the_process(issuer: Issuer, tmp_path: Path) -> None:
+    """The memo is in-process only: a new process (reset caches) asks again."""
+    root = _repo(tmp_path)
+    _owe(root, "record")
+    issuer.token_status = 400
+    hht.drain(root, transport=_transport(issuer))
+    hht.reset_caches()
+    issuer.token_status = 200
+    report = hht.drain(root, transport=_transport(issuer))
+    assert issuer.token_requests == 2
+    assert report["remaining"] == 0
+
+
+# --- failure parks, never loses -------------------------------------------------
+
+
+def test_a_transport_failure_leaves_every_record_owed(issuer: Issuer, tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    owed = [_owe(root, f"record {n}") for n in range(3)]
+    issuer.mcp_status = 503
+    report = hht.drain(root, transport=_transport(issuer))
+    assert report["acked"] == [] and report["rejected"] == []
+    assert [entry["id"] for entry in relay.pending(root)] == owed
+    assert issuer.token_requests == 1
+
+
+def test_a_quota_refusal_leaves_every_record_owed(issuer: Issuer, tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    owed = [_owe(root, f"record {n}") for n in range(3)]
+    issuer.token_status = 400
+    hht.drain(root, transport=_transport(issuer))
+    assert [entry["id"] for entry in relay.pending(root)] == owed
+
+
+def test_no_token_or_secret_reaches_the_outbox_or_a_reason(issuer: Issuer, tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _owe(root, "record")
+    issuer.mcp_status = 503
+    report = hht.drain(root, transport=_transport(issuer))
+    text = json.dumps(report) + "".join(
+        p.read_text(encoding="utf-8") for p in root.rglob("*") if p.is_file()
+    )
+    assert ACCESS_TOKEN not in text and CLIENT_SECRET_VALUE not in text
