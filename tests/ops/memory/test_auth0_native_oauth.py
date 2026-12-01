@@ -7,6 +7,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from ops.memory import agent_identity as ai
 from ops.memory import auth0_native_oauth as oauth
 from ops.memory import mcp_instantiation as inst
@@ -262,3 +264,74 @@ def test_unapproved_native_package_is_not_installed(tmp_path: Path) -> None:
     assert receipt["status"] == "unauthorized_client"
     assert all("cursor" not in " ".join(call) or "-c" in call for call in calls)
     assert inst.exit_code({"status": "written", "memory": receipt}) == 1
+
+
+def test_shipped_onboarding_declares_codex_and_gemini_as_pending_public_clients() -> None:
+    document = oauth.load_onboarding()
+    verdict = oauth.validate_onboarding(document)
+    assert verdict["status"] == "bound"
+    assert verdict["pending_registrations"] == ["codex-native", "gemini-native"]
+    codex = document["clients"]["codex-native"]
+    gemini = document["clients"]["gemini-native"]
+    for client in (codex, gemini):
+        assert client["client_type"] == "public"
+        assert client["token_endpoint_auth_method"] == "none"
+        assert client["pkce"] == "S256"
+        assert client["client_secret"] == "forbidden"
+        assert client["client_id"] is None
+        assert client["app_type"] == "native"
+        assert client["grant_subject_type"] == "user"
+    assert codex["redirect_uris"] == ["http://127.0.0.1:8788/callback"]
+    assert codex["host_config"] == {
+        "callback_port": 8788,
+        "callback_url": "http://127.0.0.1:8788/callback",
+    }
+    assert gemini["redirect_uris"] == ["http://localhost:8789/oauth/callback"]
+    assert gemini["host_config"] == {"redirect_uri": "http://localhost:8789/oauth/callback"}
+    assert oauth.contains_secret(document) is False
+
+
+@pytest.mark.parametrize(
+    ("name", "key", "value"),
+    [
+        ("codex-native", "app_type", "spa"),
+        ("codex-native", "redirect_uris", ["https://evil.example/callback"]),
+        ("codex-native", "client_secret", "synthetic-secret"),
+        ("codex-native", "host_config", {"callback_port": 9999}),
+        ("gemini-native", "grant_subject_type", "client"),
+        ("gemini-native", "token_endpoint_auth_method", "client_secret_post"),
+        ("gemini-native", "pkce", "plain"),
+    ],
+)
+def test_loopback_client_drift_is_malformed(name: str, key: str, value: object) -> None:
+    document = _bound()
+    document["clients"][name][key] = value
+    assert f"{name}.{key}" in oauth.structural_errors(document)
+    assert oauth.validate_onboarding(document)["status"] == "malformed"
+
+
+def test_missing_loopback_registration_is_malformed() -> None:
+    document = _bound()
+    del document["clients"]["gemini-native"]
+    assert "gemini-native.registration" in oauth.structural_errors(document)
+
+
+def test_a_created_client_is_no_longer_pending() -> None:
+    document = _bound()
+    document["clients"]["codex-native"]["client_id"] = "synthetic-codex-public"
+    assert oauth.validate_onboarding(document)["pending_registrations"] == ["gemini-native"]
+
+
+def test_shipped_cursor_native_declares_every_live_callback() -> None:
+    # The four callbacks registered on the live cursor-native client (read-only
+    # tenant inspection 2026-12-01); a callback Auth0 accepts is declared here.
+    document = oauth.load_onboarding()
+    assert sorted(document["clients"]["cursor-native"]["redirect_uris"]) == sorted(
+        [
+            "http://localhost:8787/callback",
+            "https://www.cursor.com/agents/mcp/oauth/callback",
+            "cursor://anysphere.cursor-mcp/oauth/callback",
+            "http://127.0.0.1:8765/callback",
+        ]
+    )
+    assert document["clients"]["manus-native"]["app_type"] == "spa"
