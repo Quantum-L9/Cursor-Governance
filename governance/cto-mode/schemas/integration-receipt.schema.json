@@ -110,6 +110,10 @@
         }
       }
     },
+    "purpose": {
+      "description": "Optional; why the combined proof was run (operator directive D30, 2026-12-01). Per-merge readiness is required CI green at the live head, not a receipt; a receipt is owed at campaign close, at release admission and for cross-repository seams. A diagnosis receipt (a local run diagnosing red CI) is never merge or completion evidence: cto_integrate.py check refuses it. Absent on receipts written before the field existed.",
+      "enum": ["campaign_close", "release_admission", "cross_repo_seam", "diagnosis"]
+    },
     "verdict": { "enum": ["pass", "fail"] },
     "created_at": { "type": "string", "format": "date-time" },
     "grants_permission": {
