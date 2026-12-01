@@ -39,6 +39,8 @@ def run(
     budget: str = "20",
     path_prefix: Path | None = None,
     extra_env: dict[str, str] | None = None,
+    args: tuple[str, ...] = (),
+    env_path: str | None = None,
 ):
     env = {
         **os.environ,
@@ -55,12 +57,14 @@ def run(
         # Core-locked toolchain image (~500 MB) on the session disk.
         "L9_DOCKER_SANDBOX": "0",
     }
+    if env_path is not None:
+        env["PATH"] = env_path
     if path_prefix is not None:
         env["PATH"] = f"{path_prefix}{os.pathsep}{env.get('PATH', '')}"
     if extra_env:
         env.update(extra_env)
     return subprocess.run(
-        ["bash", str(HELPER), "--workspace", str(workspace)],
+        ["bash", str(HELPER), "--workspace", str(workspace), *args],
         capture_output=True,
         text=True,
         env=env,
@@ -794,3 +798,298 @@ def test_docker_sandbox_warm_is_opt_out(tmp_path: Path) -> None:
     assert proc.returncode == 0
     assert "docker sandbox" not in proc.stdout
     assert not marker.exists()
+
+
+# --- G07: foreground repair, venv liveness, interpreter pin, system hooks -----
+#
+# A container restart deletes a repository's .venv while the fingerprint stamp
+# under ~/.l9/claude survives; the only repair was the next SessionStart, with
+# a background tail that could still be running. The `python3 -m venv`
+# fallback used the host minor whatever the repository pinned, and consumer
+# `language: system` hooks ran the PATH interpreter.
+
+FOREGROUND = ("--budget", "0")
+
+
+def _session_logs(home: Path) -> list[Path]:
+    return list((home / ".l9" / "claude").glob("deps-session-*.log"))
+
+
+def _venv_creations(calls: Path) -> list[str]:
+    return [line for line in calls.read_text(encoding="utf-8").splitlines() if " venv " in line]
+
+
+def test_a_deleted_venv_with_an_unchanged_fingerprint_is_reinstalled(tmp_path: Path) -> None:
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = _pip_repo(workspace, "# no third-party pins\n")
+    calls = tmp_path / "calls.log"
+    _uv_provision_shim(tmp_path / "bin", calls, fail_dev_extra=False)
+    home = tmp_path / "home"
+    first = run(workspace, home, budget="60", path_prefix=tmp_path / "bin")
+    assert "UNPROVEN" not in first.stdout + first.stderr, first.stdout + first.stderr
+    stamps = _stamps(home)
+    assert stamps
+    shutil.rmtree(repo / ".venv")
+    again = run(workspace, home, budget="60", path_prefix=tmp_path / "bin")
+    combined = again.stdout + again.stderr
+    assert "cached and proven" not in again.stdout, combined
+    assert len(_venv_creations(calls)) == 2, calls.read_text(encoding="utf-8")
+    assert (repo / ".venv" / "bin" / "python").exists()
+    assert _stamps(home) == stamps, "the fingerprint did not change; the same stamp is re-proven"
+
+
+def test_a_venv_whose_interpreter_does_not_start_is_not_cached_ready(tmp_path: Path) -> None:
+    """`-x .venv/bin/python` proved a file. An interpreter that no longer starts
+    is a broken venv, and a helper-owned one is rebuilt."""
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = _pip_repo(workspace, "# no third-party pins\n")
+    calls = tmp_path / "calls.log"
+    _uv_provision_shim(tmp_path / "bin", calls, fail_dev_extra=False)
+    home = tmp_path / "home"
+    run(workspace, home, budget="60", path_prefix=tmp_path / "bin")
+    assert _stamps(home)
+    python = repo / ".venv" / "bin" / "python"
+    python.unlink()
+    python.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    python.chmod(0o755)
+    again = run(workspace, home, args=FOREGROUND, path_prefix=tmp_path / "bin")
+    combined = again.stdout + again.stderr
+    assert again.returncode == 0, combined
+    assert "rebuilding the helper-owned venv" in combined, combined
+    assert len(_venv_creations(calls)) == 2, calls.read_text(encoding="utf-8")
+    assert subprocess.run([str(python), "-c", ""]).returncode == 0
+
+
+def test_foreground_repair_runs_in_process_and_reports_success(tmp_path: Path) -> None:
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = _pip_repo(workspace, "# no third-party pins\n")
+    calls = tmp_path / "calls.log"
+    _uv_provision_shim(tmp_path / "bin", calls, fail_dev_extra=False)
+    home = tmp_path / "home"
+    result = run(workspace, home, args=FOREGROUND, path_prefix=tmp_path / "bin")
+    combined = result.stdout + result.stderr
+    assert result.returncode == 0, combined
+    assert "foreground repair complete" in result.stdout, combined
+    assert "continues in background" not in combined
+    # The work finished before the helper returned: stamp and venv are there now,
+    # and no detached worker log exists.
+    assert (repo / ".venv" / ".l9-pip-applied").is_file()
+    assert _stamps(home)
+    assert _session_logs(home) == []
+
+
+def test_foreground_repair_exits_non_zero_on_failure(tmp_path: Path) -> None:
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = make_repo(workspace, "pip-only")
+    (repo / "pyproject.toml").write_text(
+        '[project]\nname = "p"\nversion = "0"\n[project.optional-dependencies]\ndev = ["pytest"]\n',
+        encoding="utf-8",
+    )
+    calls = tmp_path / "calls.log"
+    _uv_provision_shim(tmp_path / "bin", calls, fail_dev_extra=True)
+    home = tmp_path / "home"
+    result = run(workspace, home, args=FOREGROUND, path_prefix=tmp_path / "bin")
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "foreground repair FAILED" in result.stdout, combined
+    assert "pip-only" in result.stdout
+    assert _stamps(home) == set()
+    assert _session_logs(home) == []
+
+
+def test_foreground_repair_outside_a_cloud_session_is_a_refusal(tmp_path: Path) -> None:
+    """A repair that did nothing must not answer 0 to the caller who asked for it."""
+    result = run(tmp_path, tmp_path / "home", remote="false", args=FOREGROUND)
+    assert result.returncode == 2
+    assert "not a cloud session" in result.stdout
+
+
+@pytest.mark.skipif(shutil.which("flock") is None, reason="the repository lock is flock(1)")
+def test_foreground_repair_waits_for_the_lock_a_background_worker_holds(tmp_path: Path) -> None:
+    import hashlib
+
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = _pip_repo(workspace, "# no third-party pins\n")
+    calls = tmp_path / "calls.log"
+    _uv_provision_shim(tmp_path / "bin", calls, fail_dev_extra=False)
+    home = tmp_path / "home"
+    stamp_dir = home / ".l9" / "claude"
+    stamp_dir.mkdir(parents=True)
+    digest = hashlib.sha256(str(repo).encode()).hexdigest()
+    lock = stamp_dir / f"deps-lock-{digest}.lock"
+    holder = subprocess.Popen(["flock", str(lock), "sleep", "30"])
+    try:
+        deadline = 50
+        while not lock.exists() and deadline:
+            deadline -= 1
+            subprocess.run(["sleep", "0.1"])
+        result = run(
+            workspace,
+            home,
+            args=FOREGROUND,
+            path_prefix=tmp_path / "bin",
+            extra_env={"L9_SESSION_DEPS_LOCK_WAIT": "1"},
+        )
+    finally:
+        holder.kill()
+        holder.wait()
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "still holds its lock" in combined, combined
+    assert not calls.exists() or not _venv_creations(calls), "nothing installs under a held lock"
+
+
+def _path_without_uv(tmp_path: Path) -> str:
+    """PATH with every directory holding `uv` removed, and the other tools of
+    those directories kept through symlinks, so only uv is absent."""
+    keep: list[str] = []
+    shim = tmp_path / "no-uv-bin"
+    shim.mkdir()
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        directory = Path(entry)
+        if not entry or not (directory / "uv").exists():
+            keep.append(entry)
+            continue
+        for tool in directory.iterdir():
+            if tool.name in {"uv", "uvx"} or (shim / tool.name).exists():
+                continue
+            if tool.is_file() and os.access(tool, os.X_OK):
+                (shim / tool.name).symlink_to(tool)
+    return os.pathsep.join([str(shim), *keep])
+
+
+def _host_minor(env_path: str) -> tuple[int, int]:
+    out = subprocess.run(
+        ["python3", "-c", "import sys; print(sys.version_info[0], sys.version_info[1])"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": env_path},
+        check=True,
+    ).stdout.split()
+    return int(out[0]), int(out[1])
+
+
+def test_python3_venv_fallback_refuses_a_mismatched_host_minor(tmp_path: Path) -> None:
+    env_path = _path_without_uv(tmp_path)
+    major, minor = _host_minor(env_path)
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = _pip_repo(workspace, "# no third-party pins\n")
+    (repo / ".python-version").write_text(f"{major}.{minor + 1}\n", encoding="utf-8")
+    home = tmp_path / "home"
+    result = run(workspace, home, args=FOREGROUND, env_path=env_path)
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "REFUSED python3 -m venv" in result.stderr, combined
+    assert f".python-version {major}.{minor + 1}" in result.stderr, combined
+    assert not (repo / ".venv").exists()
+    refusals = (home / ".l9" / "claude" / "deps-refusals.log").read_text(encoding="utf-8")
+    assert str(repo) in refusals
+    assert _stamps(home) == set()
+
+
+def test_python3_venv_fallback_refuses_an_unmet_requires_python(tmp_path: Path) -> None:
+    env_path = _path_without_uv(tmp_path)
+    major, minor = _host_minor(env_path)
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = make_repo(workspace, "pinned")
+    (repo / "pyproject.toml").write_text(
+        f'[project]\nname = "p"\nversion = "0"\nrequires-python = "<{major}.{minor}"\n',
+        encoding="utf-8",
+    )
+    result = run(workspace, tmp_path / "home", args=FOREGROUND, env_path=env_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "does not satisfy requires-python" in result.stderr, result.stderr
+    assert not (repo / ".venv").exists()
+
+
+def test_python3_venv_fallback_builds_when_the_host_matches_the_pin(tmp_path: Path) -> None:
+    """Positive control: a matching pin still gets its venv."""
+    env_path = _path_without_uv(tmp_path)
+    major, minor = _host_minor(env_path)
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = _pip_repo(workspace, "# no third-party pins\n")
+    (repo / ".python-version").write_text(f"{major}.{minor}\n", encoding="utf-8")
+    home = tmp_path / "home"
+    result = run(workspace, home, args=FOREGROUND, env_path=env_path)
+    combined = result.stdout + result.stderr
+    assert result.returncode == 0, combined
+    assert "REFUSED" not in combined
+    assert (repo / ".venv" / ".l9-pip-applied").is_file()
+
+
+def _system_hook_repo(parent: Path, name: str) -> Path:
+    repo = make_repo(parent, name)
+    (repo / ".pre-commit-config.yaml").write_text(
+        "repos:\n"
+        "- repo: local\n"
+        "  hooks:\n"
+        "  - id: bare-python\n"
+        "    name: bare\n"
+        "    entry: python -m mypkg.check\n"
+        "    language: system\n"
+        "  - id: bare-pytest\n"
+        "    name: bare pytest\n"
+        "    entry: 'pytest -q'\n"
+        "    language: system\n"
+        "  - id: venv-python\n"
+        "    name: venv\n"
+        "    entry: .venv/bin/python -m mypkg.check\n"
+        "    language: system\n"
+        "  - id: managed-python\n"
+        "    name: managed\n"
+        "    entry: python\n"
+        "    language: python\n",
+        encoding="utf-8",
+    )
+    return repo
+
+
+def _precommit_noop(parent: Path) -> Path:
+    bindir = parent / "noop-pre-commit-bin"
+    bindir.mkdir()
+    (bindir / "pre-commit").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (bindir / "pre-commit").chmod(0o755)
+    return bindir
+
+
+@pytest.mark.parametrize("without_yaml", [False, True], ids=["yaml", "line-scanner"])
+def test_a_bare_python_system_hook_is_warned(tmp_path: Path, without_yaml: bool) -> None:
+    extra: dict[str, str] = {}
+    if without_yaml:
+        # Hide PyYAML so the line scanner the host may fall back to is exercised.
+        blocker = tmp_path / "no-yaml"
+        blocker.mkdir()
+        (blocker / "yaml.py").write_text("raise ImportError('hidden')\n", encoding="utf-8")
+        extra["PYTHONPATH"] = str(blocker)
+    repo = _system_hook_repo(tmp_path, "consumer")
+    result = run(
+        repo,
+        tmp_path / "home",
+        args=FOREGROUND,
+        path_prefix=_precommit_noop(tmp_path),
+        extra_env=extra,
+    )
+    combined = result.stdout + result.stderr
+    assert result.returncode == 0, combined
+    warned = [line for line in result.stderr.splitlines() if "language: system with bare" in line]
+    assert any("'bare-python'" in line for line in warned), combined
+    assert any("'bare-pytest'" in line for line in warned), combined
+    assert not any("'venv-python'" in line or "'managed-python'" in line for line in warned)
+
+
+def test_a_governance_checkout_system_hooks_are_not_warned(tmp_path: Path) -> None:
+    """Governance runs stdlib validators on the host python3 by design."""
+    repo = _system_hook_repo(tmp_path, "governance")
+    ensure = repo / "ops" / "scripts" / "ensure_uv_environment.sh"
+    ensure.parent.mkdir(parents=True)
+    ensure.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    result = run(repo, tmp_path / "home", args=FOREGROUND, path_prefix=_precommit_noop(tmp_path))
+    assert "language: system with bare" not in result.stdout + result.stderr
