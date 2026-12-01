@@ -96,3 +96,158 @@ none (an admitted successor binding; nothing loosens).
 ## NON-GOALS
 
 - No hand edit of any generated file. No change to `@1` (immutable). No semantics authored here.
+
+## Amendment 2026-12-01 (master directive, .github D12 = A)
+
+Recorded from the master CTO's directive and the governance CTO's verification on `main` @ `00f2d3f`. Earlier
+sections stand; where this amendment adds a step or test, it applies in addition to them.
+
+### Decision recorded
+
+- `.github` decision D12 = A: after v3.46.0, `l9.projection/contracts-conformance@1` can no longer be produced. It
+  stays admitted at the catalog revision where it was admitted. Every consumer re-binds to `@2` at admission.
+- Risk: a bad cutover puts /lcto mode into BLOCKED or STALE for every CTO session.
+- Verified on `00f2d3f`: `governance/cto-mode/MODE.yaml:68-71` binds `@1` as a required projection.
+  `git grep -l "contracts-conformance@1"` finds 27 files outside this pack, all listed in the EVIDENCE table
+  above: 14 hand-edited or test files and 13 generated files under
+  `generated/governance/domain_contracts_conformance/`. The EVIDENCE table's count of 19 generated files
+  differs from this count of 13.
+
+### New step: pre-admission proof against the `.github` CANDIDATE
+
+Runs before any admission request:
+
+1. Use the candidate coordinates the master relays: repository, candidate commit and release candidate id.
+2. In a disposable wired worktree, regenerate `generated/governance/domain_contracts_conformance/` with
+   `tools/authority/produce_projection_bundle.py` against the candidate, then apply the hand-edited changes from
+   the EVIDENCE table.
+3. Run the pinning tests, `l9-projection-bundle-verify` and trusted replay. Confirm that `cto_mode.py on`,
+   `architect_mode.py on` and the Cursor host binding each return ACTIVE.
+4. Record a proof receipt in this pack's LANE_STATUS: candidate commit, tree digest and test results. Nothing
+   from the disposable worktree is merged.
+
+The master takes v3.46.0 to the operator only after this proof.
+
+### Sessions whose clone still pins the `@1` bundle
+
+Expected behaviour, to be confirmed by the test below:
+
+- A session that does not run `/ff` keeps loading the `@1` bundle in its own clone.
+- `MODE_CONTRACT_CHANGED_SINCE_REQUEST` (`ops/autonomy/projection_mode.py:748-750`) fires only when that clone's
+  `MODE.yaml` changes, so the session stays ACTIVE on `@1`. That is drift, not a block.
+- Artifacts that exist only under `@2`, such as the auditor contract, do not resolve in that session.
+
+Requirement: before G26 is dispatched, every CTO runs `/ff` and then `cto_mode.py on`.
+
+The test pins one deterministic state: a clone pinned to `@1`, evaluated against a `main` that binds `@2`, reports
+ACTIVE on `@1` with no `MODE_CONTRACT_CHANGED_SINCE_REQUEST`. If the test shows any other state, record that state
+here as a dated amendment before G26 is dispatched. Do not change the test to match the expectation.
+
+### TESTS (added)
+
+- `cto_mode.py on` returns ACTIVE on the re-bound tree (already listed above; kept).
+- An `@1`-pinned clone evaluated against an `@2` `main` reports the deterministic state stated above.
+
+## Amendment 2026-12-01 (master directive: released TO BUILD, scope widened)
+
+The master has released this lane to build. It is **not** released to merge. The scope below replaces the narrower
+re-bind scope of the sections above. Section paths and line numbers were checked on `main` @ `00f2d3f`.
+
+### A. New fact: a `.github` semantics merge stales every consumer bundle
+
+From the `.github` lane, verified read-only against this repository's verifier. As soon as Quantum-L9/.github #286
+merges (it changes `semantics/invariants.yaml` and `contracts.yaml` on `.github` main), every admitted-mode gate
+here goes STALE (`NOT_CURRENT_AT_AUTHORITY_MAIN` / `SOURCE_DIGEST_NOT_CURRENT`), whether or not we move our pin.
+That covers CTO, architect, Cursor host and coding-agent modes and all 14 committed bundles, because every bundle
+projects the invariants. Coding-agent mode goes BLOCKED. #286 is held until this lane is a ready PR; then both merge
+back to back.
+
+### B. Scope (replaces the narrower re-bind scope)
+
+1. Re-produce all 14 committed bundles under `generated/governance/` at the `.github` merge revision. Driver output
+   only, never hand-edited. Driver: `tools/authority/produce_projection_bundle.py` (profile table `:51-113`).
+
+   | Profile | Bundle directory |
+   |---|---|
+   | `l9.projection/architecture-intelligence@1` | `generated/governance/architecture_intelligence/` |
+   | `l9.projection/coding-agent-execution@1` | `generated/governance/coding_agent_execution/` |
+   | `l9.projection/cursor-governance-operating-plane@2` | `generated/governance/operating_plane_v2/` |
+   | `l9.projection/pr-audit@1` | `generated/governance/pr_audit/` |
+   | `l9.projection/architecture@1` | `generated/governance/domain_architecture/` |
+   | `l9.projection/governance@1` | `generated/governance/domain_governance/` |
+   | `l9.projection/evidence-provenance@1` | `generated/governance/domain_evidence_provenance/` |
+   | `l9.projection/contracts-conformance@1` → `@2` | `generated/governance/domain_contracts_conformance/` |
+   | `l9.projection/capabilities-dependencies@1` | `generated/governance/domain_capabilities_dependencies/` |
+   | `l9.projection/strategic-value@1` | `generated/governance/domain_strategic_value/` |
+   | `l9.projection/technical-coordination@1` | `generated/governance/technical_coordination/` |
+   | `l9.projection/identity-attribution@1` | `generated/governance/domain_identity_attribution/` |
+   | `l9.projection/signals@1` | `generated/governance/domain_signals/` |
+   | `l9.projection/strategic-planning-context@2` | `generated/governance/strategic_planning_context/` |
+
+   `generated/governance/org_pr_template/` has no `bundle.lock.json` and is not one of the 14.
+2. Re-bind every `contracts-conformance@1` consumer to `@2`: the 27-file inventory in the EVIDENCE table and the
+   first amendment above. The driver table entry `:81-83` becomes `@2` with `l9.compose/contracts-conformance@2`.
+
+### C. Candidate coordinates (prove against these first)
+
+- `.github` candidate commit `d34cb7867220d203e86f90055abd1aabadd7255f` (PR #286).
+- `l9.projection/auditor-execution@1` sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
+  → output `l9.projection.auditor-execution/v1`.
+- `l9.projection/contracts-conformance@2` sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df
+  → `l9.projection.domain.contracts-conformance/v2`.
+- `l9.compose/contracts-conformance@2` sha256:a7f9598045a7e04e053f33bdf6f312f0ec46afe382ed5f72860cf70d588387ce
+  → `l9.composed-projection.domain.contracts-conformance/v2`.
+- `l9.contract/independent-audit@1` and L9-AUDIT-001 inside the subject, digest
+  sha256:5a1d69099644423ea4ed2fdc39bb57bf3ecd1ab35bad7672c5a3cc1243ee2e44.
+- Profile digests computed with `CanonicalAuthority.resolve_profile` at compiler `eeac5d28`; `@1` profile digests
+  unchanged.
+- Spec in `.github`: `docs/candidates/auditor-execution-v1/LANE_SPEC.md` and ADR-043.
+
+The pre-admission proof step in the first amendment runs against these coordinates.
+
+### D. Back-to-back step: final regeneration at the #286 merge commit
+
+The #286 merge commit differs from the candidate commit, so digests bound to the authority revision may need one
+final regeneration. It is one mechanical command plus one PR update:
+
+1. With the `.github` authority checkout at the #286 merge commit `<M>`, run from this lane's worktree:
+
+   ```bash
+   for p in $(python3 -c 'import tools.authority.produce_projection_bundle as d; print(" ".join(sorted(d.BUNDLES)))'); do
+     python3 tools/authority/produce_projection_bundle.py --profile "$p" \
+       --authority-root "$HOME/.l9/authority/.github" --authority-revision "<M>" \
+       --compiler-revision eeac5d28 || exit 1
+   done
+   ```
+
+   This runs the driver once per profile in its own `BUNDLES` table, so the 14 bundles above are produced by the
+   same loop and no list is maintained by hand. If the build adds a whole-table mode to the driver, that mode
+   replaces the loop.
+2. Commit the driver output and update this lane's PR once through `make pr`.
+
+Expected STALE window: from the #286 merge until this PR's merge. During it every admitted-mode gate here reports
+STALE and coding-agent mode reports BLOCKED. The master merges the two back to back to keep the window to the
+length of that one regeneration and CI run.
+
+### E. Tests (added)
+
+- `cto_mode.py on` returns ACTIVE, and every mode gate (architect, Cursor host, coding-agent) is current on the
+  re-bound tree.
+- `l9-projection-bundle-verify` and trusted replay are green for all 14 bundles.
+
+### F. Standing friction item
+
+F-NEW: any .github semantics merge stales all consumer bundles. Recorded here because the pack's CAMPAIGN and
+SOURCE_EVIDENCE files are outside this lane's path.
+
+Proposed durable fix: a required "consumer re-production PR ready" step in the `.github` admission checklist, or
+automation that opens the consumer re-production PR when a semantics candidate is cut. Owner: `.github` and
+Cursor-Governance.
+
+### C-1. Candidate `d34cb78` is SUPERSEDED-PENDING (2026-12-01, master directive)
+
+- Candidate commit `d34cb7867220d203e86f90055abd1aabadd7255f` in section C is **SUPERSEDED-PENDING**. The `.github`
+  lane is making one docs-only push to #286, so the candidate commit will change.
+- Expected: the profile digests stay unchanged. The subject digest and the release hashes may move.
+- The pre-admission proof binds to the new coordinates the master relays, not to `d34cb78`.
+- Section C stays as the prior candidate record and is not edited.
