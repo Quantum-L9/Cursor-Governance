@@ -40,6 +40,26 @@ _SPEC.loader.exec_module(pack)
 
 BINDING = REPO / status.BINDING_PATH
 
+# G29 (verify_canonical_binding.py resolve_admission): an admitted record's authority_ref must
+# resolve to one accepted Quantum-L9/.github ADR that records the admission (R1-R4).
+ADMISSION_SESSION = "session_017xwbxxt7rGKHw3NhwSXSP4"
+BINDING_SESSION = "session_017xwbxw3RduoWFP29VkobHR"
+ADR_033_STATUS = (
+    "**Status:** Accepted for semantic-foundation v3.36.0. The repository owner admitted "
+    "v3.36.0 on 2026-11-11 by an explicit instruction in a governed Claude Code session "
+    f"(`{ADMISSION_SESSION}`)."
+)
+ADR_043_STATUS = (
+    "**Status:** Candidate for semantic-foundation v3.46.0. Drafted on 2026-12-01; admission of "
+    "v3.46.0 is the acceptance gate; this record does not admit itself."
+)
+ADR_033_REF = (
+    "Quantum-L9/.github ADR-033, admitted by the repository owner on 2026-11-11 in governed "
+    f"session {ADMISSION_SESSION} (Quantum-L9/.github#239, Semantic Foundation v3.36.0); bound "
+    "for architect mode by the owner's instruction of 2026-11-12 in governed session "
+    f"{BINDING_SESSION}."
+)
+
 
 def make_authority(tmp_path: Path) -> Path:
     root = tmp_path / "authority"
@@ -47,6 +67,14 @@ def make_authority(tmp_path: Path) -> Path:
     for name, doc in pack.SEMANTICS.items():
         pack.write_semantics(root, name, doc)
     (root / "README.md").write_text("fixture\n")
+    adr = root / "docs/adr"
+    adr.mkdir(parents=True)
+    (adr / "ADR-033-domain-projection-architecture-v1.md").write_text(
+        f"# ADR-033 — Domain Projection Architecture v1\n\n{ADR_033_STATUS}\n\n## Subject\n"
+    )
+    (adr / "ADR-043-independent-audit-and-auditor-execution-projection.md").write_text(
+        f"# ADR-043 — Independent audit\n\n{ADR_043_STATUS}\n\n## Subject\n"
+    )
     pack.git(root, "init", "-q")
     pack.git(root, "remote", "add", "origin", pack.ORIGIN)
     pack.commit_all(root, "fixture law")
@@ -69,6 +97,7 @@ def make_workspace(tmp_path: Path, authority: Path, bundle: Path | None) -> Path
             **binding["admission"]["decisions"][0],
             "candidate_digest": binding["upstream"]["profile_digest"],
             "admitted_revision": pack.head(authority),
+            "authority_ref": ADR_033_REF,
         }
     ]
     (repo / status.BINDING_PATH).write_text(yaml.safe_dump(binding, sort_keys=False))
