@@ -58,3 +58,43 @@ none for (1)-(4), (6). Part (5) changes merge authority: D10.
 ## DONE
 
 - Targeted tests above pass; `PR_REMEDIATE=0 make pr` green; one PR; `CTO-STATUS: ready-to-merge <pr> <head>`.
+
+## Amendment 2026-12-01 (master directive): declared method ignored, third occurrence
+
+Earlier sections stand. This section adds evidence, a binding requirement and tests. Code citations were read on
+`main` @ `4e5c78a2`.
+
+### Evidence
+
+- cryptoxdog/IB-Odoo_19 #689: the Odoo CTO declared `method=merge` for a stack parent. `stack_safe_merge.py`
+  squashed it. The child PR #694 (base `Staging`) contained only an **older** head of the parent, so no containment
+  was detected. The child now has to reconcile a squash against the parent's original commits. Reported by the Odoo
+  CTO through the master; IB-Odoo_19 was not read from this lane.
+- This is the third occurrence, after Constellation.Gate #57 and Cursor-Governance #1193 (OBJECTIVE above).
+
+Why the tool chose squash, traced in the code on `4e5c78a2`:
+
+| Step | Code | Effect on #689 |
+|---|---|---|
+| No method input | `ops/autonomy/stack_safe_merge.py:1165-1193` (CLI arguments: `--repo`, `--pr`, mode, `--head-sha`, `--long-lived-base`) | The declared `method=merge` on the ready line had no way into the tool. |
+| Stacked children | `ops/autonomy/merge_gate.py:554-573` (`_stacked_children_rest`: open PRs whose **base** is the parent's head branch) | #694's base is `Staging`, not the parent's branch, so it is not a child. |
+| Containment | `ops/autonomy/stack_safe_merge.py:384-405` (`containing_prs`): `compare_status(repo, head_sha, sha)` against the parent's **current** `head_sha` only; `CONTAINS_STATUSES = {"ahead", "identical"}` at `:162-163` | #694 holds an older parent head, so compare from the current head does not report `ahead`/`identical`; no container is found. |
+| Method | `ops/autonomy/stack_safe_merge.py:484-486`: `ANCESTRY_SAFE if children or long_lived or containers or containment_error else UNSTACKED`; `UNSTACKED = "squash"` at `:153` | No child, not long-lived, no container, no probe error ⇒ `squash`. |
+
+### Requirement (binding on this lane)
+
+1. A method declared on the ready line must be honoured, or the tool must STOP and say why. It must never silently
+   choose another method. This tightens PROPOSED FIX (1): a declared method is either used as declared or refused
+   with a stated reason and no merge call.
+2. Containment detection must treat a child that contains **any ancestor head** of the parent, not only its current
+   head, as stacked. Example: a PR whose head contains a commit that is in the parent's history but absent from the
+   parent's base counts as a container.
+
+### TESTS (added)
+
+- Declared `merge` and a child that contains only an older head of the parent ⇒ a merge commit or an explicit
+  refusal with a reason; never `squash`.
+- A PR (any base) whose head contains an older head of the parent, with no method declared ⇒ detected as a
+  container; method `merge`.
+- A declared method the tool will not use (for example `merge` where the repository disallows merge commits) ⇒ STOP
+  before any merge call, with the reason printed; never a different method.
