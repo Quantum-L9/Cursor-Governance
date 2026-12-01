@@ -18,7 +18,7 @@ Commands:
   build  --train T [--candidate NAME] [--workdir DIR] [--resolution PR:path:file ...]
          [--include-open-on-base [--open-prs-file F] [--exclude-open PR:reason ...]]
   run    --candidate NAME [--fixture NAME] [--allow-rebuild --rebuild-command CMD]
-  check  --receipt R --heads pr=sha,...
+  check  --receipt R --heads pr=sha,... [--open-heads pr=sha,...]
 
 Exit codes: 0 success / pass, 1 verdict fail or check mismatch, 2 usage or
 invalid input, 3 build stopped on a conflict that needs a reviewed resolution.
@@ -31,7 +31,9 @@ order, and recorded in the build state and run report as `open_on_base`: each
 entry is "included" or "excluded" with its reason (a reviewed --exclude-open, or
 a conflict with the candidate, which is aborted and named, never resolved). A
 listing that cannot be read stops the build (exit 2); it is never an empty set.
-The train's `heads` are unchanged, and the receipt schema is not extended.
+The train's `heads` are unchanged; the receipt carries the same entries as
+`open_on_base` (each PR number and exact head), and `check --open-heads` verifies
+the included ones against live heads.
 
 This tool grants no permission (every JSON output carries
 "grants_permission": false). It never merges a PR, pushes, or touches the
@@ -986,10 +988,21 @@ def validate_receipt(doc: dict[str, Any]) -> list[str]:
     validator = jsonschema.Draft202012Validator(
         schema, format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER
     )
-    return [
+    errors = [
         f"{'/'.join(str(p) for p in err.absolute_path) or '<root>'}: {err.message}"
         for err in validator.iter_errors(doc)
     ]
+    # What the schema cannot say: each open PR once, and never one of the train's.
+    entries = doc.get("open_on_base")
+    if not errors and isinstance(entries, list):
+        numbers = [e["number"] for e in entries]
+        twice = sorted({n for n in numbers if numbers.count(n) > 1})
+        if twice:
+            errors.append(f"open_on_base: PR(s) {twice} listed more than once")
+        train = sorted(n for n in numbers if str(n) in doc.get("heads", {}))
+        if train:
+            errors.append(f"open_on_base: PR(s) {train} are train PRs, not open-on-base PRs")
+    return errors
 
 
 def run(args: argparse.Namespace) -> int:
@@ -1067,6 +1080,8 @@ def run(args: argparse.Namespace) -> int:
         "verdict": "pass" if passed else "fail",
         "created_at": _now(),
     }
+    if "open_on_base" in state:
+        receipt["open_on_base"] = state["open_on_base"]
     errors = validate_receipt(receipt)
     if errors:
         raise IntegrateError("receipt failed its schema: " + "; ".join(errors))
@@ -1126,6 +1141,12 @@ def check(args: argparse.Namespace) -> int:
     if not isinstance(receipt, dict):
         raise IntegrateError(f"receipt {path} is not a JSON object")
     want = parse_heads(args.heads)
+    # None: not asked. An empty value means "no open PR was included".
+    open_want = (
+        None
+        if args.open_heads is None
+        else (parse_heads(args.open_heads) if args.open_heads.strip() else {})
+    )
     reasons: list[str] = [f"schema: {e}" for e in validate_receipt(receipt)]
     if not reasons:
         if receipt["verdict"] != "pass":
@@ -1138,6 +1159,19 @@ def check(args: argparse.Namespace) -> int:
                 reasons.append(f"receipt includes PR {pr}, which was not asked for")
             elif have[pr] != want[pr]:
                 reasons.append(f"PR {pr}: receipt head {have[pr]} != {want[pr]}")
+        if open_want is not None:
+            included = {
+                str(e["number"]): e["head"]
+                for e in receipt.get("open_on_base") or []
+                if e["decision"] == "included"
+            }
+            for pr in sorted(set(open_want) | set(included), key=int):
+                if pr not in included:
+                    reasons.append(f"open PR {pr} is not included in the receipt")
+                elif pr not in open_want:
+                    reasons.append(f"receipt includes open PR {pr}, which was not asked for")
+                elif included[pr] != open_want[pr]:
+                    reasons.append(f"open PR {pr}: receipt head {included[pr]} != {open_want[pr]}")
     _emit(
         {
             "schema": CHECK_SCHEMA,
@@ -1145,6 +1179,7 @@ def check(args: argparse.Namespace) -> int:
             "receipt": str(path),
             "ok": not reasons,
             "reasons": reasons,
+            "open_heads_checked": open_want is not None,
         }
     )
     return EXIT_OK if not reasons else EXIT_FAIL
@@ -1218,6 +1253,11 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("check", help="exit 0 only for a pass receipt whose heads match")
     c.add_argument("--receipt", required=True)
     c.add_argument("--heads", required=True, help="pr=sha,pr=sha,...")
+    c.add_argument(
+        "--open-heads",
+        help="pr=sha,... the live heads of the open PRs the candidate must have included; "
+        "every included entry must match exactly (empty value: none included)",
+    )
     c.set_defaults(func=check)
 
     args = parser.parse_args(argv)
