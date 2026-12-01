@@ -24,15 +24,9 @@
     "client_type": "public",
     "client_id": "lIY0hERvmh34BZK0veLKtEtZm4qf9Beb",
     "token_endpoint_auth_method": "none",
-    "grant_types": [
-      "authorization_code",
-      "refresh_token"
-    ],
+    "grant_types": ["authorization_code", "refresh_token"],
     "pkce": "S256",
-    "scopes": [
-      "memory.read",
-      "memory.write"
-    ],
+    "scopes": ["memory.read", "memory.write"],
     "redirect_uri": "https://manus.im/api/webhook/mcp/callback",
     "client_secret": "forbidden",
     "source": "ops/config/memory-auth0-onboarding.yaml"

@@ -239,6 +239,9 @@ def drift_errors(repo_root: Path) -> list[str]:
         keys = expected.keys() | current.keys()
         changed = sorted(key for key in keys if current.get(key) != expected.get(key))
         return [f"{CONNECTOR_NAME} drifts from its rendering in: {', '.join(changed)}"]
+    text = (repo_root / ADAPTER_RELATIVE / CONNECTOR_NAME).read_text(encoding="utf-8")
+    if text != _render_text(expected):
+        return [f"{CONNECTOR_NAME} layout differs from its rendering; re-run --write"]
     return []
 
 
@@ -261,8 +264,35 @@ def form_values(repo_root: Path) -> dict[str, Any]:
     }
 
 
+#: Biome owns JSON formatting here (biome.json: 2-space indent, lineWidth 100):
+#: objects stay expanded, an array of scalars collapses onto one line when it fits.
+LINE_WIDTH = 100
+
+
+def _format(value: Any, indent: int, prefix_width: int) -> str:
+    pad = " " * indent
+    if isinstance(value, dict) and value:
+        inner = " " * (indent + 2)
+        items = [
+            f"{inner}{json.dumps(key)}: "
+            + _format(item, indent + 2, len(inner) + len(json.dumps(key)) + 2)
+            for key, item in value.items()
+        ]
+        return "{\n" + ",\n".join(items) + "\n" + pad + "}"
+    if isinstance(value, list) and value:
+        scalar = not any(isinstance(item, (dict, list)) for item in value)
+        inline = "[" + ", ".join(json.dumps(item) for item in value) + "]"
+        if scalar and prefix_width + len(inline) + 1 <= LINE_WIDTH:
+            return inline
+        inner = " " * (indent + 2)
+        items = [f"{inner}{_format(item, indent + 2, len(inner))}" for item in value]
+        return "[\n" + ",\n".join(items) + "\n" + pad + "]"
+    return json.dumps(value)
+
+
 def _render_text(payload: dict[str, Any]) -> str:
-    return json.dumps(payload, indent=2) + "\n"
+    """The exact committed bytes, matching the repository's JSON formatter."""
+    return _format(payload, 0, 0) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:

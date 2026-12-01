@@ -235,6 +235,11 @@ class ManusAdapterContractTests(unittest.TestCase):
         self.assertEqual(renderer.drift_errors(REPOSITORY), [])
         committed = json.loads((ADAPTER / "memory-mcp-connector.json").read_text(encoding="utf-8"))
         self.assertEqual(renderer.draft(REPOSITORY, committed["actor_admission"]), committed)
+        # Byte-equal to the rendering, so --write never fights the JSON formatter.
+        self.assertEqual(
+            (ADAPTER / "memory-mcp-connector.json").read_text(encoding="utf-8"),
+            renderer._render_text(committed),
+        )
 
     def test_memory_mcp_renderer_refuses_authority_material(self) -> None:
         renderer = importlib.import_module("render_memory_mcp_connector")

@@ -127,11 +127,18 @@ def test_connector_drift_or_false_admission_fails_validation(
     assert report["memory_ready"] is False
 
 
+def test_connector_layout_drift_fails_validation(fixture_root: Path) -> None:
+    target = fixture_root / CONNECTOR
+    target.write_text(json.dumps(json.loads(target.read_text(encoding="utf-8"))), encoding="utf-8")
+    assert any("layout" in error for error in validator.validation_report(fixture_root)["errors"])
+
+
 def test_operator_flip_to_bound_is_data_and_never_claims_live(fixture_root: Path) -> None:
     target = fixture_root / CONNECTOR
     data = json.loads(target.read_text(encoding="utf-8"))
     admission = {"status": "BOUND", "evidence": {"recorded": "2026-12-01", "reference": "op-1"}}
-    target.write_text(json.dumps(renderer.draft(fixture_root, admission)), encoding="utf-8")
+    rendered = renderer._render_text(renderer.draft(fixture_root, admission))
+    target.write_text(rendered, encoding="utf-8")
     report = validator.validation_report(fixture_root)
     assert report["errors"] == []
     assert data["actor_admission"]["status"] == "UNBOUND"
