@@ -94,6 +94,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -261,6 +262,25 @@ AUTO_MERGE_DENY_REASON = (
     "(CANONICAL_LAW §6.2.12). Only the human session breakglass "
     "L9_MERGE_AUTHORIZED=<reason> enables it."
 )
+
+
+# MQ-c (campaign CG-GOV-FRICTION-2026-12-01-v1): every enqueue into a GitHub merge queue goes
+# through the merge tool, in both switch modes. Only enqueue routes are named here; a base
+# without a merge_queue rule keeps exactly today's decision.
+ENQUEUE_ROUTE_DENY_REASON = (
+    "MERGE_QUEUE_ROUTE_DENIED: {route} enqueues outside the merge tool. The only sanctioned "
+    "enqueue is " + MERGE_COMMAND + " --repo <owner/name> --queue <pr>@<head> (or --run on a "
+    "queue-protected base), which binds the head it enqueues (MQ-c; denied whatever "
+    "ops/config/merge-authority.json says)."
+)
+ENQUEUE_DETECTION_DENY_REASON = (
+    "MERGE_QUEUE_UNKNOWN: could not read whether {target} merges into a merge queue ({detail}); "
+    "this one merge fails closed. Pass --repo <owner/name> and a PR number, or use "
+    + MERGE_COMMAND
+    + " --run, which reads the base itself (MQ-c)."
+)
+GRAPHQL_ENQUEUE = re.compile(r"\benqueuePullRequest\b", re.I)
+_REST_METHOD_FLAGS = ("-X", "--method", "--request")
 
 
 def _stack_deny_reason(pr: str, head: str, children: list[int], method: str) -> str:
@@ -1589,7 +1609,164 @@ def _deny(reason: str) -> int:
     return 0
 
 
+def _rest_method(words: list[str]) -> str:
+    """The HTTP method a gh api / curl segment names (-X, --method, --request, -XPUT)."""
+    for flag in _REST_METHOD_FLAGS:
+        value = _argv_value(words, flag)
+        if value:
+            return value.upper()
+    for word in words:
+        if word.startswith("-X") and len(word) > 2 and word[2:].isalpha():
+            return word[2:].upper()
+    return ""
+
+
+def _segment_puts_auto_merge(words: list[str]) -> bool:
+    """A raw PUT to REST ``…/pulls/{n}/ccr/auto_merge`` (gh api or curl)."""
+    return _rest_method(words) == "PUT" and any(
+        REST_AUTO_MERGE_PATH.search(word.strip("'\"").split("?", 1)[0]) for word in words
+    )
+
+
+def _segment_enqueues_over_graphql(words: list[str]) -> bool:
+    """A GraphQL call whose inline or file payload names the ``enqueuePullRequest`` mutation.
+
+    An unreadable payload file on a GraphQL call counts as naming it (fail closed).
+    """
+    graphql = (len(words) >= 3 and words[:3] == ["gh", "api", "graphql"]) or any(
+        word.strip("'\"").split("?", 1)[0].rstrip("/").endswith("/graphql") for word in words
+    )
+    if not graphql:
+        return False
+    if any(GRAPHQL_ENQUEUE.search(word) for word in words):
+        return True
+    payload, unreadable = _referenced_payloads(words)
+    chunks = [payload]
+    for word in words:
+        # gh api fields name a file as key=@path (``-F query=@mutation.graphql``).
+        key, sep, value = word.strip("'\"").partition("=@")
+        if sep and key and not key.startswith("-"):
+            body = _payload_text(value)
+            if body is None:
+                unreadable = True
+            else:
+                chunks.append(body)
+    return unreadable or any(GRAPHQL_ENQUEUE.search(chunk) for chunk in chunks)
+
+
+_PR_URL = re.compile(r"^https?://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)", re.I)
+_REMOTE_REPO = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", re.I)
+
+
+def _cli_merge_target(rest: list[str], event: dict[str, Any] | None) -> tuple[str, str]:
+    """(repo, pr) a CLI merge acts on: --repo or the PR URL, else the workspace origin."""
+    repo, pr, _ = _segment_merge_target(" ".join(rest))
+    if not pr:
+        args, index = rest[3:], 0
+        while index < len(args):
+            word = args[index]
+            if word in _CLI_VALUE_FLAGS:
+                index += 2
+                continue
+            if not word.startswith("-"):
+                match = _PR_URL.match(word.strip("'\""))
+                if match:
+                    repo = repo or f"{match.group(1)}/{match.group(2)}"
+                    pr = match.group(3)
+                break
+            index += 1
+    if pr and not repo:
+        try:
+            workspace = workspace_from_event(event or {})
+            proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+                ["git", "-C", str(workspace), "remote", "get-url", "origin"],
+                capture_output=True,
+                text=True,
+                timeout=GH_TIMEOUT_SECONDS,
+                check=False,
+            )
+            match = _REMOTE_REPO.search(proc.stdout.strip()) if proc.returncode == 0 else None
+            if match:
+                repo = f"{match.group(1)}/{match.group(2)}"
+        except (OSError, subprocess.SubprocessError, ValueError):
+            repo = ""
+    return repo, pr
+
+
+def merge_queue_base(repo: str, pr: str) -> bool:
+    """True when *pr*'s base branch carries a ``merge_queue`` rule, read live per repository
+    and base. ``L9_STACK_PROBE_FILE`` entries may carry ``merge_queue`` to stay offline, as in
+    ``stack_safe_merge.queue_rule``. Raises ProbeError when it cannot be read."""
+    try:
+        entry = _probe_file_entry(repo, pr)
+    except RuntimeError as exc:
+        raise ProbeError(str(exc), "probe_failed") from exc
+    if entry is not None:
+        return bool(entry.get("merge_queue"))
+    if not repo or not pr:
+        raise ProbeError("the repository or PR number is unknown", "no_repo")
+    view = _gh_rest_json(f"repos/{repo}/pulls/{pr}")
+    base = str(((view or {}).get("base") or {}).get("ref") or "")
+    if not base:
+        raise ProbeError("REST did not report a base branch", "probe_failed")
+    rules = _gh_rest_json(f"repos/{repo}/rules/branches/{urllib.parse.quote(base, safe='')}")
+    if not isinstance(rules, list):
+        raise ProbeError("REST did not return the base branch's rules", "probe_failed")
+    return any(isinstance(rule, dict) and rule.get("type") == "merge_queue" for rule in rules)
+
+
+def _enqueue_route_reason(
+    tool_name: str, tool_input: dict[str, Any], event: dict[str, Any] | None
+) -> str | None:
+    """Deny an enqueue into a merge queue by any route but ``stack_safe_merge.py`` (MQ-c).
+
+    The routes: GraphQL ``enqueuePullRequest``; the CLI merge on a base with a merge queue
+    (the command enqueues there); a raw PUT to REST ``ccr/auto_merge``. A CLI merge on a base
+    without one is left exactly as it was; a base that cannot be read fails closed for that
+    one merge.
+    """
+    if tool_name not in SHELL_TOOL_NAMES:
+        return None
+    command = str(tool_input.get("command") or tool_input.get("cmd") or "")
+    for words in _executed_segments(command):
+        if _segment_enqueues_over_graphql(words):
+            return ENQUEUE_ROUTE_DENY_REASON.format(route="GraphQL enqueuePullRequest")
+        if _segment_puts_auto_merge(words):
+            return ENQUEUE_ROUTE_DENY_REASON.format(route="PUT ccr/auto_merge")
+        rest = _argv_skip_env(words)
+        if not _argv_is_cli_merge(rest):
+            continue
+        repo, pr = _cli_merge_target(rest, event)
+        try:
+            queued = merge_queue_base(repo, pr)
+        except ProbeError as exc:
+            target = f"{repo or '<repo?>'}#{pr or '<pr?>'}"
+            return ENQUEUE_DETECTION_DENY_REASON.format(target=target, detail=exc)
+        if queued:
+            return ENQUEUE_ROUTE_DENY_REASON.format(route="the CLI merge on a merge-queue base")
+    return None
+
+
 def evaluate(
+    tool_name: str,
+    tool_input: dict[str, Any],
+    *,
+    root: Path | None = None,
+    event: dict[str, Any] | None = None,
+) -> str | None:
+    """Return deny reason or None if allowed to proceed (no decision).
+
+    Merge authority (``_evaluate_authority``) decides first and its denials are unchanged; a
+    command it allows is then checked for an enqueue route outside the merge tool (MQ-c), in
+    both switch modes.
+    """
+    reason = _evaluate_authority(tool_name, tool_input, root=root, event=event)
+    if reason:
+        return reason
+    return _enqueue_route_reason(tool_name, tool_input, event)
+
+
+def _evaluate_authority(
     tool_name: str,
     tool_input: dict[str, Any],
     *,
