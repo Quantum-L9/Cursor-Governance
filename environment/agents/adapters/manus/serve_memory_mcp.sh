@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Retired stdio/HMAC entrypoint. Native Memory requires an admitted owner client.
+# Retired stdio/HMAC entrypoint. Manus reaches Memory through the hosted OAuth connector.
 set -euo pipefail
 
 # Preserve the old flag without resolving, reading, or executing its target.
@@ -14,5 +14,5 @@ if [ "$#" -ne 0 ]; then
   printf '%s\n' 'manus-memory-mcp ERROR: unexpected argument' >&2
   exit 2
 fi
-printf '%s\n' 'manus-memory-mcp UPSTREAM_BLOCKED: stdio/HMAC launch retired; native authenticated Streamable HTTP package/client unavailable; Manus client UNBOUND; live admission UNKNOWN' >&2
+printf '%s\n' 'manus-memory-mcp RETIRED: stdio/HMAC launch retired; add memory-mcp-connector.json to Manus as a hosted-native OAuth custom MCP server instead (render_memory_mcp_connector.py --print-form)' >&2
 exit 2

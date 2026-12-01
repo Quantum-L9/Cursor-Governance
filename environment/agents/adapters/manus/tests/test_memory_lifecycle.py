@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Blocked Manus lifecycle performs no Memory, filesystem or subprocess work."""
+"""Manus lifecycle reports the hosted connector; start/close do no Memory or other I/O."""
 
 from __future__ import annotations
 
@@ -24,8 +24,10 @@ class ManusMemoryLifecycleTests(unittest.TestCase):
         env = {name: "synthetic-stale-value" for name in lifecycle._LEGACY_AUTHORITY_NAMES}
         env.update(L9_MEMORY_AGENT_ID="cursor", USER_ID="foreign", L9_MEMORY_SOURCE="cursor")
         report = lifecycle.signed_agent_door_status(env)
-        self.assertEqual(report["status"], "UPSTREAM_BLOCKED")
-        self.assertEqual(report["native_client"], "UNBOUND")
+        self.assertEqual(report["status"], "READ_ONLY_UNTIL_ACTOR_BOUND")
+        self.assertEqual(report["native_client"], "manus-native")
+        self.assertEqual(report["actor_admission"], "UNBOUND")
+        self.assertEqual(report["writes"], "refused-by-server")
         self.assertEqual(report["live"], "UNKNOWN")
         self.assertEqual(report["authentication"], "unverified")
         self.assertEqual(
@@ -38,9 +40,18 @@ class ManusMemoryLifecycleTests(unittest.TestCase):
     def test_missing_or_present_authority_is_always_refused(self) -> None:
         for env in ({}, {name: "stale" for name in lifecycle._LEGACY_AUTHORITY_NAMES}):
             with self.subTest(env_names=list(env)):
-                self.assertEqual(lifecycle.native_memory_status(env)["status"], "UPSTREAM_BLOCKED")
-                with self.assertRaisesRegex(lifecycle.MemoryAccessError, "UPSTREAM_BLOCKED"):
+                report = lifecycle.native_memory_status(env)
+                self.assertEqual(report["status"], "READ_ONLY_UNTIL_ACTOR_BOUND")
+                self.assertEqual(report["actor_admission"], "UNBOUND")
+                with self.assertRaisesRegex(lifecycle.MemoryAccessError, "RETIRED"):
                     lifecycle.require_signed_agent_door(env)
+
+    def test_unreadable_connector_is_unknown_never_ready(self) -> None:
+        with mock.patch.object(lifecycle, "CONNECTOR_PATH", Path("/missing/connector.json")):
+            report = lifecycle.native_memory_status({})
+        self.assertEqual(report["status"], "UNKNOWN")
+        self.assertEqual(report["actor_admission"], "UNKNOWN")
+        self.assertTrue(any("unreadable" in error for error in report["errors"]))
 
     def test_status_reads_names_not_values(self) -> None:
         class NamesOnly(dict):
@@ -70,7 +81,8 @@ class ManusMemoryLifecycleTests(unittest.TestCase):
         self.assertEqual(start["operation"], "health-only-start")
         self.assertEqual(close["operation"], "close")
         for report in (start, close):
-            self.assertEqual(report["status"], "UPSTREAM_BLOCKED")
+            self.assertEqual(report["status"], "HOSTED_CONNECTOR_ONLY")
+            self.assertEqual(report["connector"], "hosted-native")
             self.assertNotIn("session_state_path", report)
             self.assertNotIn("record_ids", report)
             self.assertNotIn("receipt_id", report)
