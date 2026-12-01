@@ -124,3 +124,10 @@ Models: master is the only Fable session; CTOs and agents are claude-opus-5-5, m
 - CEG #608, #609, #604.
 - Gate #65, #66.
 - Governance #1210, #1212, #1213, #1221, #1209.
+
+## Amendment 2026-12-01 (LEDGER AMEND 3, master CTO)
+### Correction to Amendment 1
+- `graph_only_targets` is carried on each converge request and set by one System Admin switch in PlasticOS that applies to every request; there is no per-user or per-request control in the Odoo UI. (Amendment 1's "per-request user toggle" wording is superseded by this line.)
+### Merged since Amendment 2
+- Odoo #687 and #690 merged to Staging (first audited Odoo merges; Staging c77920c6).
+- Governance #1227, #1225, #1224.
