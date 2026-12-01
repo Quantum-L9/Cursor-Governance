@@ -1273,3 +1273,50 @@ def test_single_branch_clone_with_a_new_file_outside_the_pr_is_denied(
     reason = gate.evaluate("Bash", {"command": "git push origin feat"}, root=work)
     assert reason is not None
     assert "ADR-0052" in reason and "extra.py" in reason
+
+
+# --- G01d: a cd beside a single backgrounding `&` leaves the repository unresolved ---
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "cd {repo} & git push origin feat/l4-stack",
+        "git push origin feat/l4-stack & cd {repo}",
+        "cd {repo} & wait; git push origin feat/l4-stack",
+        "true & cd {repo} & git push origin feat/l4-stack",
+        'bash -c "cd {repo} & git push origin feat/l4-stack"',
+    ],
+)
+def test_a_cd_beside_a_background_ampersand_is_unresolved(
+    template: str, stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A backgrounded `cd` runs in a subshell; the gate must not guess the push's repository."""
+    command = template.format(repo=stacked_repo)
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+    assert reason is not None and "could not be resolved" in reason, command
+    assert probed == [], command
+
+
+def test_a_cd_joined_by_and_keeps_the_g01_binding(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`cd X && git push` is unchanged by G01d: the push is judged in X."""
+    command = f"cd {stacked_repo} && git push origin feat/l4-stack"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=other_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
+
+
+def test_a_backgrounded_push_without_cd_is_still_judged(
+    stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No cd, no ambiguity: `sleep 1 & git push` is judged in the session repository."""
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    command = "sleep 1 & git push origin feat/l4-stack"
+    assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
