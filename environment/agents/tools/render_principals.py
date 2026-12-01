@@ -6,12 +6,19 @@
 #   layer: tool
 #   owner: governance-control-plane
 #   status: active
-#   version: 2.0.0
-#   updated: 2026-09-13
+#   version: 3.0.0
+#   updated: 2026-12-01
 """Render agent grants + validate ADR-0031 door/signing secrets.
 
+Reads ``l9.cursor-governance.agent-bindings/v2`` (ADR-0039). A binding names
+its actor only by ``actor_ref``; the agent id is that ref's fragment
+(``l9.actor-registry/global@1#<id>``), exactly as the registry's ``rendering``
+section declares. The renderer never reads a local ``agent_id`` or ``source``
+(both are forbidden local identity fields under v2), and lifecycle is
+``binding_status`` (active / planned / retired).
+
 Reads (relative to trusted bases — never free-form absolute CLI paths):
-  * ``--root`` / ``--registry``     agent_registry.yaml (identities + roles, NO secrets)
+  * ``--root`` / ``--registry``     agent_registry.yaml (bindings + roles, NO secrets)
   * ``--out-dir`` / ``--tokens``    agent_tokens.local.json (gitignored map; see shape below)
 
 Writes:
@@ -55,6 +62,8 @@ except ModuleNotFoundError:  # pragma: no cover
     sys.exit(2)
 
 WRITING_ROLES = {"orchestrator", "implementer", "researcher-builder", "reviewer"}
+ACTOR_PREFIX = "l9.actor-registry/global@1#"
+BINDING_STATUSES = {"active", "planned", "retired"}
 
 
 def fail(msg: str) -> None:
@@ -104,6 +113,21 @@ def load_yaml(path: Path) -> dict:
     return data
 
 
+def actor_id_of(agent: dict) -> str:
+    """The canonical actor id: the fragment of the binding's ``actor_ref``.
+
+    Registry v2 derives ``agent_id`` from ``actor_ref`` (``rendering.agent_id``);
+    no binding stores one. A missing or non-canonical ref fails closed.
+    """
+    ref = agent.get("actor_ref")
+    if not isinstance(ref, str) or not ref.startswith(ACTOR_PREFIX):
+        fail(f"binding actor_ref must be {ACTOR_PREFIX}<id>, got {ref!r}")
+    actor_id = ref[len(ACTOR_PREFIX) :]
+    if not actor_id:
+        fail(f"binding actor_ref has an empty fragment: {ref!r}")
+    return actor_id
+
+
 def write_namespaces_for(agent: dict, role: str, workspace: str) -> list[str]:
     """Compute write namespace grants for one agent role."""
     assigned = list(agent.get("assigned_groups") or [])
@@ -111,7 +135,7 @@ def write_namespaces_for(agent: dict, role: str, workspace: str) -> list[str]:
         return ["*"]
     if role == "reviewer":
         if "*" in assigned:
-            fail(f"reviewer {agent['agent_id']} may not be assigned '*'")
+            fail(f"reviewer {actor_id_of(agent)} may not be assigned '*'")
         return [f"{g}.reviews" for g in assigned]
     if role == "implementer":
         return assigned[:]
@@ -131,7 +155,7 @@ def grants_for(
     promote_ns = list(role_def.get("promote_namespaces") or [])
     write_ns = write_namespaces_for(agent, role, workspace)
     if role in WRITING_ROLES and not write_ns:
-        fail(f"agent {agent['agent_id']} has writing role '{role}' but no grants")
+        fail(f"agent {actor_id_of(agent)} has writing role '{role}' but no grants")
     return read_ns, sorted(set(write_ns)), promote_ns
 
 
@@ -205,7 +229,7 @@ def build_principal(
         "organization_id": organization,
         "workspace_id": workspace,
         "user_id": agent["user_id"],
-        "agent_id": agent["agent_id"],
+        "agent_id": actor_id_of(agent),
         "roles": [role, "memory-client"],
         "read_namespaces": read_ns,
         "write_namespaces": write_ns,
@@ -228,16 +252,20 @@ def process_agent(
     organization: str,
     workspace: str,
 ) -> tuple[str, dict] | None:
-    agent_id = agent.get("agent_id")
+    if not isinstance(agent, dict):
+        fail(f"agents.{key}: binding must be a mapping")
+    agent_id = actor_id_of(agent)
     if agent_id != key:
-        fail(f"agents.{key}: agent_id '{agent_id}' must equal its key")
-    status = agent.get("status", "active")
-    if status != "active" and not include_planned:
+        fail(f"agents.{key}: actor_ref fragment '{agent_id}' must equal its key")
+    status = agent.get("binding_status")
+    if status not in BINDING_STATUSES:
+        fail(f"agent {agent_id}: binding_status must be one of {sorted(BINDING_STATUSES)}")
+    if status == "retired" or (status == "planned" and not include_planned):
         return None
     role = agent.get("role")
     if role not in roles:
         fail(f"agent {agent_id}: unknown role '{role}'")
-    for fld in ("user_id", "source", "principal_id"):
+    for fld in ("user_id", "principal_id"):
         if not agent.get(fld):
             fail(f"agent {agent_id}: missing field '{fld}'")
     if not agent.get("signing_key_env") and not agent.get("token_env"):
@@ -313,7 +341,7 @@ def main() -> int:
     ap.add_argument(
         "--include-planned",
         action="store_true",
-        help="also emit principals for status=planned agents",
+        help="also emit principals for binding_status=planned agents",
     )
     args = ap.parse_args()
 
