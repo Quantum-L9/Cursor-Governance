@@ -42,8 +42,26 @@ recorded in the password database, not from ``$HOME`` or
 ``L9_MERGE_AUTHORIZATION_FILE``: this process's environment belongs to whoever
 runs it, and an agent controls that. The human session breakglass
 L9_MERGE_AUTHORIZED is honoured by merge_gate's hook, not here, for the same
-reason. Failing required checks stay GitHub's refusal: a non-zero merge API
-result is returned, not overridden.
+reason.
+
+Base-branch rules (G34). GitHub does not refuse a merge whose credential can
+bypass the base branch's rulesets, so ``--run`` checks them itself, after
+authorization and the live-head recheck and before the merge-queue hand-off or
+any merge transport. It reads ``GET rules/branches/{base}`` (every applicable
+ruleset) and classic protection (``404 Branch not protected`` = none) and
+refuses, MERGE_PENDING, a PR that a non-bypassing actor could not merge: head
+behind its base under a strict up-to-date policy; a required context (union over
+every rule, strict or not) absent, pending, or not ``success`` at the bound head,
+from check runs and commit statuses (``neutral`` and ``skipped`` do not pass);
+an unresolved review thread under the thread-resolution rule. Any read those
+checks need that fails refuses too ("rules could not be read"). Bypass rights
+(``current_user_can_bypass``, bypass actors) are never read, so the answer is
+the same for every credential, and there is no override. With
+``L9_STACK_PROBE_FILE`` naming the PR, its entry supplies ``branch_rules``,
+``classic_protection``, ``mergeable_state``, ``required_statuses`` and
+``unresolved_threads`` instead (no ``branch_rules`` = a branch with no rules).
+``--queue`` does not run this check. A non-zero merge API result is still
+returned, not overridden.
 
 Two execution transports, same order as the probe above it:
 
@@ -698,6 +716,271 @@ def _execute(selection: dict[str, Any], *, delete_branch: bool, head_sha: str = 
 
 
 # ---------------------------------------------------------------------------
+# base-branch rules (G34)
+# ---------------------------------------------------------------------------
+
+#: Check-run conclusions / commit-status states that satisfy a required context.
+#: ``neutral`` and ``skipped`` are deliberately not here: a required context
+#: must have passed at the exact head, not been waived.
+PASSING_CHECK_CONCLUSIONS = frozenset({"success"})
+PASSING_STATUS_STATES = frozenset({"success"})
+_PAGE_SIZE = 100
+
+_THREADS_QUERY = (
+    "query($owner:String!,$name:String!,$cursor:String){"
+    "repository(owner:$owner,name:$name){pullRequest(number:__NUMBER__){"
+    "reviewThreads(first:100,after:$cursor){nodes{isResolved}"
+    "pageInfo{hasNextPage endCursor}}}}}"
+)
+
+
+class RulesUnreadable(RuntimeError):
+    """A rule, or an input a rule makes necessary, could not be read."""
+
+
+def _rest_pages(path: str, key: str | None = None) -> list[Any]:
+    """Every page of a REST list (or of ``key`` inside an object) at ``path``."""
+    items: list[Any] = []
+    sep = "&" if "?" in path else "?"
+    page = 1
+    while True:
+        view = _gh_rest_json(f"{path}{sep}per_page={_PAGE_SIZE}&page={page}")
+        chunk = (view or {}).get(key) if key and isinstance(view, dict) else view
+        if not isinstance(chunk, list):
+            raise RulesUnreadable(f"{path} returned {type(chunk).__name__}, expected a list")
+        items.extend(chunk)
+        if len(chunk) < _PAGE_SIZE:
+            return items
+        page += 1
+
+
+def _classic_protection(repo: str, base: str) -> dict[str, Any] | None:
+    """Classic branch protection, or None for ``404 Branch not protected``. Fails closed."""
+    branch = urllib.parse.quote(base, safe="")
+    try:
+        view = _gh_rest_json(f"repos/{repo}/branches/{branch}/protection")
+    except RuntimeError as exc:
+        if "branch not protected" in str(exc).lower():
+            return None
+        raise RulesUnreadable(f"classic protection on '{base}': {exc}") from exc
+    if not isinstance(view, dict):
+        raise RulesUnreadable(f"classic protection on '{base}' was not an object")
+    return view
+
+
+def required_rules(rules: list[Any], classic: dict[str, Any] | None) -> dict[str, Any]:
+    """What a non-bypassing actor must satisfy: strict, required contexts, thread rule.
+
+    ``rules`` is the ``GET rules/branches/{base}`` list (every applicable
+    ruleset); ``classic`` is classic protection or None. Bypass actors and
+    ``current_user_can_bypass`` are never read: the answer is the same for
+    every credential.
+    """
+    strict = False
+    contexts: list[str] = []
+    threads = False
+    for rule in rules:
+        if not isinstance(rule, dict):
+            raise RulesUnreadable("a branch rule was not an object")
+        params = rule.get("parameters") or {}
+        if rule.get("type") == "required_status_checks":
+            strict = strict or bool(params.get("strict_required_status_checks_policy"))
+            for check in params.get("required_status_checks") or []:
+                context = str((check or {}).get("context") or "")
+                if context and context not in contexts:
+                    contexts.append(context)
+        elif rule.get("type") == "pull_request":
+            threads = threads or bool(params.get("required_review_thread_resolution"))
+    if classic:
+        checks = classic.get("required_status_checks") or {}
+        strict = strict or bool(checks.get("strict"))
+        named = [str(c) for c in checks.get("contexts") or []]
+        named += [str((c or {}).get("context") or "") for c in checks.get("checks") or []]
+        for context in named:
+            if context and context not in contexts:
+                contexts.append(context)
+        threads = threads or bool(
+            (classic.get("required_conversation_resolution") or {}).get("enabled")
+        )
+    return {"strict": strict, "contexts": contexts, "threads": threads}
+
+
+def _context_states(repo: str, head_sha: str) -> dict[str, str]:
+    """Latest state per context at ``head_sha``: check runs and commit statuses.
+
+    A context passes when either source reports it passed; otherwise the state
+    recorded is the check run's conclusion or status, or the commit status.
+    """
+    sha = urllib.parse.quote(head_sha, safe="")
+    runs = _rest_pages(f"repos/{repo}/commits/{sha}/check-runs", "check_runs")
+    statuses = _rest_pages(f"repos/{repo}/commits/{sha}/status", "statuses")
+    states: dict[str, str] = {}
+    latest: dict[str, tuple[int, int]] = {}
+    for order, run in enumerate(runs):
+        if not isinstance(run, dict) or not run.get("name"):
+            continue
+        name = str(run["name"])
+        key = (int(run.get("id") or 0), order)
+        if name in latest and latest[name] >= key:
+            continue
+        latest[name] = key
+        if run.get("status") != "completed":
+            states[name] = str(run.get("status") or "pending")
+        else:
+            states[name] = str(run.get("conclusion") or "unknown")
+    for status in statuses:
+        if not isinstance(status, dict) or not status.get("context"):
+            continue
+        context = str(status["context"])
+        state = str(status.get("state") or "pending")
+        if states.get(context) not in PASSING_CHECK_CONCLUSIONS:
+            states[context] = state
+    return states
+
+
+def _unresolved_threads(repo: str, pr: str) -> int:
+    """Unresolved review threads: REST ``ccr/review_threads``, then GraphQL. Fails closed."""
+    try:
+        threads = _gh_rest_json(f"repos/{repo}/pulls/{pr}/ccr/review_threads")
+        if not isinstance(threads, list):
+            raise RuntimeError(f"ccr/review_threads returned {type(threads).__name__}")
+        return sum(1 for t in threads if isinstance(t, dict) and not t.get("resolved"))
+    except RuntimeError as rest_exc:
+        owner, _, name = repo.partition("/")
+        count = 0
+        cursor = ""
+        try:
+            while True:
+                # gh -f sends strings; the PR number is an Int, so it is inlined.
+                query = _THREADS_QUERY.replace("__NUMBER__", str(int(pr)))
+                variables = {"owner": owner, "name": name}
+                if cursor:
+                    variables["cursor"] = cursor
+                data = _gh_graphql(query, **variables)
+                block = data["repository"]["pullRequest"]["reviewThreads"]
+                count += sum(1 for n in block["nodes"] if not (n or {}).get("isResolved"))
+                info = block.get("pageInfo") or {}
+                if not info.get("hasNextPage"):
+                    return count
+                cursor = str(info.get("endCursor") or "")
+                if not cursor:
+                    raise RuntimeError("reviewThreads page has no cursor")
+        except (RuntimeError, KeyError, TypeError, ValueError) as gql_exc:
+            raise RulesUnreadable(
+                f"review threads unreadable (REST: {rest_exc}; GraphQL: {gql_exc})"
+            ) from gql_exc
+
+
+def _rules_inputs(repo: str, pr: str, head_sha: str) -> dict[str, Any]:
+    """Rules plus the PR state they are judged against, from the probe file or GitHub.
+
+    Probe mode (``L9_STACK_PROBE_FILE`` names this PR): the entry supplies
+    ``branch_rules`` (the rules-endpoint list; absent = a branch with no rules),
+    ``classic_protection`` (object; absent = none), ``mergeable_state``,
+    ``required_statuses`` (``{context: state}``) and ``unresolved_threads``
+    (int). Nothing is read from GitHub.
+    """
+    entry = _probe_file_entry(repo, str(pr))
+    if entry is not None:
+        return {
+            "rules": list(entry.get("branch_rules") or []),
+            "classic": entry.get("classic_protection") or None,
+            "mergeable_state": str(entry.get("mergeable_state") or ""),
+            "behind": str(entry.get("mergeable_state") or "") == "behind",
+            "states": {str(k): str(v) for k, v in (entry.get("required_statuses") or {}).items()},
+            "unresolved_threads": int(entry.get("unresolved_threads") or 0),
+            "probe": True,
+        }
+    try:
+        pull = _pull(repo, pr)
+    except RuntimeError as exc:
+        raise RulesUnreadable(f"pull request unreadable: {exc}") from exc
+    base_info = pull.get("base") or {}
+    base = str(base_info.get("ref") or "")
+    if not base:
+        raise RulesUnreadable("base branch is unknown")
+    try:
+        rules = _rest_pages(f"repos/{repo}/rules/branches/{urllib.parse.quote(base, safe='')}")
+    except RuntimeError as exc:
+        raise RulesUnreadable(f"branch rules on '{base}': {exc}") from exc
+    return {
+        "base": base,
+        "rules": rules,
+        "classic": _classic_protection(repo, base),
+        "mergeable_state": str(pull.get("mergeable_state") or ""),
+        "probe": False,
+    }
+
+
+def _behind(repo: str, base: str, head_sha: str, mergeable_state: str) -> bool:
+    """Whether ``head_sha`` lacks commits on ``base``. Fails closed."""
+    if mergeable_state == "behind":
+        return True
+    a = urllib.parse.quote(base, safe="/")
+    try:
+        view = _gh_rest_json(f"repos/{repo}/compare/{a}...{head_sha}")
+    except RuntimeError as exc:
+        raise RulesUnreadable(f"compare {base}...{head_sha}: {exc}") from exc
+    if not isinstance(view, dict):
+        raise RulesUnreadable(f"compare {base}...{head_sha} was not an object")
+    if isinstance(view.get("behind_by"), int):
+        return view["behind_by"] > 0
+    status = str(view.get("status") or "")
+    if status not in COMPARE_STATUSES:
+        raise RulesUnreadable(f"compare {base}...{head_sha} reported no status")
+    return status in {"behind", "diverged"}
+
+
+def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | None:
+    """MERGE_PENDING record when a non-bypassing actor could not merge ``pr`` at ``head_sha``.
+
+    Checks (a) strict up-to-date (head behind its base under a strict policy),
+    (b) every required context (union over all rulesets and classic protection)
+    passed at the exact head, and (c) no unresolved review thread under the
+    thread-resolution rule. Every unreadable input refuses. Bypass rights are
+    never read, so the answer is the same for every credential.
+    """
+    unmet: list[str] = []
+    try:
+        inputs = _rules_inputs(repo, pr, head_sha)
+        need = required_rules(inputs["rules"], inputs["classic"])
+        if need["strict"]:
+            behind = (
+                inputs["behind"]
+                if inputs["probe"]
+                else _behind(repo, inputs["base"], head_sha, inputs["mergeable_state"])
+            )
+            if behind:
+                unmet.append(
+                    "head is behind its base and the rules require strict up-to-date checks"
+                )
+        if need["contexts"]:
+            states = inputs["states"] if inputs["probe"] else _context_states(repo, head_sha)
+            for context in need["contexts"]:
+                state = states.get(context)
+                if state is None:
+                    unmet.append(f"required context '{context}' is absent at {head_sha}")
+                elif state not in PASSING_CHECK_CONCLUSIONS | PASSING_STATUS_STATES:
+                    unmet.append(f"required context '{context}' is {state} at {head_sha}")
+        if need["threads"]:
+            open_threads = (
+                inputs["unresolved_threads"] if inputs["probe"] else _unresolved_threads(repo, pr)
+            )
+            if open_threads:
+                unmet.append(
+                    f"{open_threads} unresolved review thread(s) and the rules require "
+                    "thread resolution"
+                )
+    except RuntimeError as exc:
+        return _pending(repo, pr, head_sha, f"base-branch rules could not be read: {exc}")
+    if not unmet:
+        return None
+    return _pending(
+        repo, pr, head_sha, "base-branch rules not met: " + "; ".join(unmet), unmet=unmet
+    )
+
+
+# ---------------------------------------------------------------------------
 # merge queue
 # ---------------------------------------------------------------------------
 
@@ -1238,6 +1521,20 @@ def main(argv: list[str] | None = None) -> int:
             )
             return MERGE_PENDING_EXIT
         bound_sha = str(auth["head_sha"])
+        # A non-bypassing actor's rules, checked here because a credential that
+        # can bypass them would otherwise have GitHub accept what it should refuse.
+        rules_refusal = branch_rules_refusal(args.repo, args.pr, bound_sha)
+        if rules_refusal is not None:
+            print(
+                json.dumps(
+                    {**rules_refusal, "method": selection["method"]}, indent=2, sort_keys=True
+                )
+            )
+            print(
+                f"MERGE_PENDING: {args.repo}#{args.pr} not merged — {rules_refusal['reason']}",
+                file=sys.stderr,
+            )
+            return MERGE_PENDING_EXIT
         # A queue-protected base refuses a direct merge: hand the PR to the queue.
         # An unreadable rule keeps today's direct merge, which GitHub itself
         # refuses on a queue base, so nothing merges around the queue.
