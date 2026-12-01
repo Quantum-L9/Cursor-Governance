@@ -233,3 +233,23 @@ PROPOSAL (not built): "a red nightly gets a lane within one day".
   container of the memory campaign, including the commit signer. Standing instruction to this pool (2026-12-01T19:11Z):
   never execute that file until VALIDATOR-A4 merges; collection only is safe. G30 must not add
   `environment/agents/tools` to `REPO_TEST_FAST_PATHS` before then. The suite runs in no CI job.
+
+## Addendum 2026-12-01 (evening)
+
+- **F-CLASSIFIER-PUBLISH.** lane-b (session_013kCcgPtNYA5Z4VHZNuajnX) had `PR_REMEDIATE=0 make pr` refused by its
+  auto-mode classifier as "Unsanctioned Communication" when the publish came from a later cross-session message
+  ("GATE publish 1274"). The same day lanes a, c, d, the auditor and the CTO published through `make pr` without
+  refusal. Held at local head; no reroute.
+- **F-CROSS-SESSION-PUBLISH (master directive 19:45Z).** Remedy: every builder brief carries its own publish step; a
+  later GATE only confirms timing. lane-b stood down by directive (its archive was refused as destructive); lane-e
+  republished G33 as G33-R (#1307) from its launch brief without refusal.
+- **F-BOARD-WORKFLOW-WAIT.** See MQ-e item 5 amendment.
+- **November queue.** The 8 failed entries were real (`test_egress_boundary.py`), see
+  [facts/merge-queue-activation-runbook.md](facts/merge-queue-activation-runbook.md).
+- **G-SEMGREP site 4.** `tests/skills/dotgithub_read_secret.py:17` (`hardcoded-credential`) is a false positive (a
+  GitHub Actions secret-reference string). The l9-ci-core CTO (2026-12-01 20:57Z): it does not block Analyze (central
+  Core) today because the required check judges against the baseline (L9b canary run 46732936341, 0 blocking
+  findings); it would block a PR that changes or re-adds that line. It is SDK rule lane case 1 (narrow the
+  `secrets.<NAME>` reference), tests first. The test is not suppressed or rewritten here.
+- **Pin inventory.** [facts/pin-inventory.md](facts/pin-inventory.md); the SDK hand pin in `ops/ci_parity/tools.yaml`
+  is stale against Core's `7de738e9` since L9b.

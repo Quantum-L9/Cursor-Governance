@@ -266,11 +266,15 @@ def test_unapproved_native_package_is_not_installed(tmp_path: Path) -> None:
     assert inst.exit_code({"status": "written", "memory": receipt}) == 1
 
 
-def test_shipped_onboarding_declares_codex_and_gemini_as_pending_public_clients() -> None:
+def test_shipped_onboarding_binds_codex_and_gemini_public_clients() -> None:
     document = oauth.load_onboarding()
     verdict = oauth.validate_onboarding(document)
     assert verdict["status"] == "bound"
-    assert verdict["pending_registrations"] == ["codex-native", "gemini-native"]
+    assert verdict["errors"] == []
+    assert verdict["binding_gaps"] == []
+    assert verdict["pending_registrations"] == []
+    assert document["clients"]["codex-native"]["client_id"] == "tI2dDg828EDKuPBfM04HkzyQENJobXvq"
+    assert document["clients"]["gemini-native"]["client_id"] == "DZOerXde4V7RP9KMQkeJKEAwN069emRd"
     codex = document["clients"]["codex-native"]
     gemini = document["clients"]["gemini-native"]
     for client in (codex, gemini):
@@ -278,7 +282,6 @@ def test_shipped_onboarding_declares_codex_and_gemini_as_pending_public_clients(
         assert client["token_endpoint_auth_method"] == "none"
         assert client["pkce"] == "S256"
         assert client["client_secret"] == "forbidden"
-        assert client["client_id"] is None
         assert client["app_type"] == "native"
         assert client["grant_subject_type"] == "user"
     assert codex["redirect_uris"] == ["http://127.0.0.1:8788/callback"]
@@ -316,10 +319,13 @@ def test_missing_loopback_registration_is_malformed() -> None:
     assert "gemini-native.registration" in oauth.structural_errors(document)
 
 
-def test_a_created_client_is_no_longer_pending() -> None:
+def test_a_registration_without_a_client_id_is_pending_not_a_gap() -> None:
     document = _bound()
-    document["clients"]["codex-native"]["client_id"] = "synthetic-codex-public"
-    assert oauth.validate_onboarding(document)["pending_registrations"] == ["gemini-native"]
+    document["clients"]["gemini-native"]["client_id"] = None
+    verdict = oauth.validate_onboarding(document)
+    assert verdict["status"] == "bound"
+    assert verdict["binding_gaps"] == []
+    assert verdict["pending_registrations"] == ["gemini-native"]
 
 
 def test_shipped_cursor_native_declares_every_live_callback() -> None:
