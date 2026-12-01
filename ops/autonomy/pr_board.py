@@ -872,7 +872,10 @@ def decide(
         return verdict
 
     if unresolvable_workflows:
-        verdict["board"] = WAIT
+        # Neither wait (nothing is running that will clear it) nor merge (the gate
+        # is unverified): fix, so the owner resolves the workflow identity or reads
+        # it by hand. MQ-e item 5 (F-BOARD-WORKFLOW-WAIT).
+        verdict["board"] = FIX
         verdict["reason"] = "; ".join(
             f"cannot resolve required workflow: {path}: {why}"
             for path, why in unresolvable_workflows.items()

@@ -293,6 +293,79 @@ _reattest_recovered_head() {
 # re-attestation + retry (N<=2).
 _push_with_bounded_recover() {
   local attempt=1 max=2 prior_head push_err pushed
+  # MQ-e item 1 helpers are defined here, not at top level, so the push site
+  # stays one self-contained function.
+  # MQ-e item 1: is this repository's base a merge-queue base? Prints
+  # queue | plain | error:<why>. The list is committed (ops/config/merge-queue.json,
+  # the source the MQ-c gate reads); L9_MERGE_QUEUE_FILE overrides it. No list
+  # means no queue anywhere: plain, with no GitHub read.
+  _merge_queue_base_kind() {
+    local file="${L9_MERGE_QUEUE_FILE:-${GOV_ROOT:-}/ops/config/merge-queue.json}"
+    [ -f "$file" ] || { echo plain; return 0; }
+    python3 - "$file" "${owner:-}/${name:-}" "${BASE_REF:-}" <<'PY'
+import json, sys
+path, repo, base = sys.argv[1:4]
+try:
+    data = json.loads(open(path, encoding="utf-8").read())
+    queues = data["queues"]
+    hit = any(q.get("repo") == repo and q.get("base") == base for q in queues)
+except Exception as exc:  # unreadable list: fail closed for this publish only
+    print(f"error:{path}: {exc}"[:300])
+    raise SystemExit(0)
+print("queue" if hit else "plain")
+PY
+  }
+
+  # MQ-e item 1: queued | not_queued, read before the push from the REST issue
+  # timeline (paginated; the last added/removed_from_merge_queue wins). GraphQL's
+  # mergeQueueEntry is refused on some surfaces; the PR object has no queue field.
+  # Non-zero when the timeline cannot be read.
+  _pr_merge_queue_state() {
+    local page=1 row count last state="not_queued"
+    while [ "$page" -le 50 ]; do
+      row="$(gh api "repos/${owner}/${name}/issues/${pr_number}/timeline?per_page=100&page=${page}" \
+        --jq '"\(length) \([.[] | .event | select(. == "added_to_merge_queue" or . == "removed_from_merge_queue")] | last // "-")"')" ||
+        return 1
+      count="${row%% *}"
+      last="${row#* }"
+      case "$count" in '' | *[!0-9]*) return 1 ;; esac
+      case "$last" in
+        added_to_merge_queue) state="queued" ;;
+        removed_from_merge_queue) state="not_queued" ;;
+      esac
+      [ "$count" -lt 100 ] && { echo "$state"; return 0; }
+      page=$((page + 1))
+    done
+    return 1
+  }
+
+  # MQ-e item 1: refuse, before any push, to update a PR that sits in a merge queue
+  # (a push ejects the entry). Only an open PR on a queue base is read; a plain base
+  # and a first publication make no GitHub call and behave as before.
+  _refuse_push_to_queued_pr() {
+    local kind state
+    [ -n "${pr_number:-}" ] || return 0
+    kind="$(_merge_queue_base_kind)"
+    case "$kind" in
+      plain) return 0 ;;
+      queue) ;;
+      *)
+        echo "FAIL: cannot tell whether ${owner}/${name}:${BASE_REF} is a merge-queue base (${kind#error:}); nothing pushed." >&2
+        return 1
+        ;;
+    esac
+    if ! state="$(_pr_merge_queue_state)"; then
+      echo "FAIL: ${owner}/${name}:${BASE_REF} is a merge-queue base and the merge-queue membership of PR #${pr_number} could not be read (REST issue timeline); refusing to push onto a possibly queued PR. Nothing pushed." >&2
+      return 1
+    fi
+    if [ "$state" = queued ]; then
+      echo "FAIL: PR #${pr_number} is in the merge queue for ${owner}/${name}:${BASE_REF}; a push would eject it. Nothing pushed." >&2
+      echo "Wait for the queue to merge or eject it, or dequeue it first; then re-run make pr." >&2
+      return 1
+    fi
+    return 0
+  }
+  _refuse_push_to_queued_pr || return 1
   # Outside the workspace so the tree stays clean; removed on every return.
   push_err="$(mktemp "${TMPDIR:-/tmp}/l9-push-err.XXXXXX")" || return 1
   # shellcheck disable=SC2064  # expand now: the path is fixed for this call
@@ -314,9 +387,9 @@ _push_with_bounded_recover() {
       return 0
     fi
     if grep -qiE 'queued for merg|merge queue' "$push_err"; then
-      # A queued PR's branch cannot be updated, and a push that lands ejects the
-      # entry. Recovery (fetch + merge + retry) cannot help: fail fast, say why.
-      echo "FAIL: push refused because PR ${pr_number:+#$pr_number }is in the merge queue — its branch cannot be updated while queued; nothing pushed, no recovery attempted." >&2
+      # Fallback classifier (the timeline read above is primary): GitHub refused
+      # because the PR is queued. A base merge and retry cannot help: fail fast.
+      echo "FAIL: push refused because PR ${pr_number:+#$pr_number }is in the merge queue — its branch cannot be updated while queued; nothing pushed, the branch is left as it was." >&2
       echo "Wait for the queue to merge or eject it, or dequeue it first; then re-run make pr." >&2
       return 1
     fi
