@@ -911,7 +911,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     summary = runner.run(set(args.only) or None)
     _print(summary)
-    # A queued merge has not happened yet: the train is pending, not done.
+    return exit_code_for(summary)
+
+
+def exit_code_for(summary: dict[str, Any]) -> int:
+    """EXIT_OK only when nothing deferred and nothing still waits in a merge queue.
+
+    A queued merge has not happened yet, so a train with one is pending, not done.
+    """
     return EXIT_OK if not summary["deferred"] and not summary.get("queued") else EXIT_PENDING
 
 
