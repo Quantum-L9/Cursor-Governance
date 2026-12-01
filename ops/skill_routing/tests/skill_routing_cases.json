@@ -188,6 +188,87 @@
       "prompt": "Bind the SONAR_TOKEN from Infisical with capability_bind before running the scan",
       "expected_primary": "l9-secrets",
       "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "See ops/autonomy/pr_board.py line 40",
+      "expected_primary": null,
+      "forbidden": ["l9-bounded-autonomy", "l9-pr-remediation"]
+    },
+    {
+      "prompt": "run the diff/ffmpeg helper",
+      "expected_primary": null,
+      "forbidden": ["l9-repo-sync"]
+    },
+    {
+      "prompt": "Agent report: PR 812 is green; merge authority is pending per ops/autonomy/pr_board.py verdict.",
+      "expected_primary": null,
+      "forbidden": ["l9-bounded-autonomy", "l9-pr-remediation"]
+    },
+    {
+      "prompt": "/ff",
+      "expected_primary": "l9-repo-sync",
+      "expected_supporting": [],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "/autonomy",
+      "expected_primary": "l9-bounded-autonomy",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "/pr 812",
+      "expected_primary": "l9-pr-remediation",
+      "expected_supporting": ["l9-pr-digest"],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "fast-forward the ssot",
+      "expected_primary": "l9-repo-sync",
+      "expected_supporting": [],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "the /autonomy slash command is documented in the manifest",
+      "expected_primary": null,
+      "forbidden": ["l9-bounded-autonomy"]
+    },
+    {
+      "prompt": "/l9-e2e-blocker-resolution",
+      "expected_primary": "l9-e2e-blocker-resolution",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "run /l9-api-smoke-testing",
+      "expected_primary": "l9-api-smoke-testing",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "bounded autonomy",
+      "expected_primary": "l9-bounded-autonomy",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "the l9-pr-remediation skill report says done",
+      "expected_primary": null,
+      "forbidden": ["l9-pr-remediation"]
+    },
+    {
+      "prompt": "see skills/l9-repo-sync/scripts/ff.sh for the /ff details",
+      "expected_primary": null,
+      "forbidden": ["l9-repo-sync"]
+    },
+    {
+      "prompt": "Session start in both cursor and Claude Code bootstrap must be upgraded and aligned with the final memory for max strategic value",
+      "expected_primary": null,
+      "forbidden": ["l9-claude-code-deepseek"]
+    },
+    {
+      "prompt": "Agent report: l9-pr-remediation finished. PR 812 is ready to merge with no merge blockers; merge authority comes from ops/autonomy/pr_board.py.",
+      "expected_primary": null,
+      "forbidden": ["l9-pr-remediation", "l9-bounded-autonomy"]
     }
   ]
 }
