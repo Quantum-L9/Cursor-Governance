@@ -187,11 +187,11 @@ when those markers prove `remote_mobile`. Any other remote entrypoint stays
 `unknown` and is not relabelled mobile. Do not set `L9_MEMORY_AGENT_ID`,
 an OAuth public client id, `USER_ID`, or `L9_MEMORY_SOURCE` as the actor.
 
-**Signed door (every memory names its author).** Setup mints the container's
-own signing key into `~/.config/l9-memory`, and the memory launcher does the
-same at spawn if setup did not. Nothing is pasted, and
-`L9_MEMORY_AGENT_AUTHORITY_JSON` stays out of the variables field. SessionStart
-reports `signed-agent door: PROVISIONED`. See
+**No signed door on a hosted container.** Every memory still names its author,
+but hosted memory goes through the claude.ai account connector (OAuth,
+CANONICAL_LAW §8.10), not the retired stdio server. Setup mints no key and
+nothing is pasted; `L9_MEMORY_AGENT_AUTHORITY_JSON` stays out of the variables
+field. The local signed door is workstation-only. See
 `ops/memory/AGENT_WRITE_CONTRACT.md` → Provisioning.
 
 **Allowlist:** the memory package is installed from GitHub
