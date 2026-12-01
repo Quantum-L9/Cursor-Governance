@@ -141,7 +141,7 @@ def memory_connector_errors(repo_root: Path) -> list[str]:
     if authentication.get("client_secret") != "forbidden":
         errors.append("memory connector must forbid a client secret")
     form = connector.get("manus_form") or {}
-    if form.get("oauth_form_shape") != renderer.UNKNOWN_OAUTH_FORM:
+    if form.get("sign_in_form_shape") != renderer.UNKNOWN_SIGN_IN_FORM:
         errors.append("Manus OAuth form shape must stay UNKNOWN while vendor docs are silent")
     if connector.get("identity") != {
         "actor_ref": ACTOR_REF_PREFIX + "manus",

@@ -138,7 +138,7 @@ class ManusAdapterContractTests(unittest.TestCase):
             "ops/config/memory-auth0-onboarding.yaml#resource.identifier",
         )
         self.assertEqual(
-            connector["manus_form"]["oauth_form_shape"], "UNKNOWN (vendor docs silent)"
+            connector["manus_form"]["sign_in_form_shape"], "UNKNOWN (vendor docs silent)"
         )
         # The production actor binding is held for the operator: the adapter says so.
         self.assertEqual(connector["actor_admission"], {"status": "UNBOUND", "evidence": None})
