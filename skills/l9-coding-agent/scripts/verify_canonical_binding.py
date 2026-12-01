@@ -308,6 +308,30 @@ class PinnedTree:
             raise missing
         return self._object(oid, "blob")
 
+    def names(self, rel: str, what: str, missing_status: str = "BLOCKED") -> list[str]:
+        """The entry names of directory *rel* at the pinned revision, every tree hash-verified."""
+        commit = self._object(self.revision, "commit")
+        first = commit.split(b"\n", 1)[0]
+        tree_oid = first[5:].decode("ascii", "replace")
+        if not first.startswith(b"tree ") or not _SHA1.fullmatch(tree_oid):
+            raise Outcome("REJECTED", "AUTHORITY_COMMIT_MALFORMED", revision=self.revision)
+        missing = Outcome(missing_status, f"{what}_UNREADABLE", path=rel, revision=self.revision)
+        oid = tree_oid
+        for part in PurePosixPath(rel).parts:
+            entry = self._entry(self._object(oid, "tree"), part.encode("utf-8"))
+            if entry is None or entry[0] != b"40000":
+                raise missing
+            oid = entry[1]
+        tree = self._object(oid, "tree")
+        found: list[str] = []
+        i = 0
+        while i < len(tree):
+            space = tree.index(b" ", i)
+            nul = tree.index(b"\0", space)
+            found.append(tree[space + 1 : nul].decode("utf-8", "replace"))
+            i = nul + 21
+        return found
+
     def load(self, rel: str, what: str) -> Any:
         raw = self.read(rel, what)
         try:
@@ -1372,6 +1396,140 @@ def resolve_authority_main(root: Path, override: str | None = None) -> str:
 
 _DECISION_FIELDS = ("candidate_ref", "candidate_digest", "decision", "authority_ref")
 
+# Records admitted before the admission-authority rule (G29, from Quantum-L9/.github ADR-033)
+# whose authority_ref does not resolve under it. Exempt only on an exact (candidate_ref,
+# candidate_digest) match: a changed candidate is a new candidate and gets the full rule.
+# Shrink-only: entries are removed when their record is re-admitted under the rule, never added.
+_GRANDFATHERED_ADMISSIONS: tuple[dict[str, str], ...] = (
+    {
+        "candidate_ref": "l9.projection/coding-agent-execution@1",
+        "candidate_digest": (
+            "sha256:27941a4987ec3861f4e312d991d8016e0769dafa5a5ed6026947c8dfdccc6346"
+        ),
+        "binding": "governance/authority-bindings/coding-agent-execution.yaml",
+        "reason": (
+            "R1: cites Quantum-L9/.github#179 (merge 69134217), no ADR; ADR-020 does not "
+            "exist at 69134217"
+        ),
+    },
+    {
+        "candidate_ref": "l9.projection/cursor-governance-operating-plane@2",
+        "candidate_digest": (
+            "sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8"
+        ),
+        "binding": "governance/authority-bindings/operating-plane-v2.yaml",
+        "reason": (
+            "R1: cites #196 and ADR-023 not as `Quantum-L9/.github ADR-NNN`; R3: ADR-023 is "
+            "Candidate at 3dcdeaae"
+        ),
+    },
+    {
+        "candidate_ref": "l9.projection/architecture-intelligence@1",
+        "candidate_digest": (
+            "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4"
+        ),
+        "binding": "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
+        "reason": (
+            "R1: owner's verbatim chat instruction, no ADR; R3: ADR-019 at 7252e3b4 is "
+            "Accepted but 'does not admit itself'"
+        ),
+    },
+    {
+        "candidate_ref": "l9.compose/architecture-intelligence@1",
+        "candidate_digest": (
+            "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1"
+        ),
+        "binding": "skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml",
+        "reason": "same as its projection profile",
+    },
+    {
+        "candidate_ref": "l9.projection/pr-audit@1",
+        "candidate_digest": (
+            "sha256:f38e47275f08cfe0d14af80d470a7e90af645d9e4612860062c16cbc57812941"
+        ),
+        "binding": "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml",
+        "reason": (
+            "R1: owner's chat instruction naming two ADRs (021, 022); R3: both Candidate at "
+            "bd3a0ccd"
+        ),
+    },
+    {
+        "candidate_ref": "l9.compose/pr-audit@1",
+        "candidate_digest": (
+            "sha256:b5807ebc8cc2d4ddd918a42f527738fe16aff4eda9cfb1d46998a2a50297bb90"
+        ),
+        "binding": "skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml",
+        "reason": "same as its projection profile",
+    },
+    {
+        "candidate_ref": "l9.projection/strategic-planning-context@2",
+        "candidate_digest": (
+            "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173"
+        ),
+        "binding": "governance/projection-bindings/strategic-planning-context.yaml",
+        "reason": (
+            "R4: the binding session follows 'bound read-only into planner mode', not 'bound "
+            "for', so it is read as an admission session absent from ADR-032's status line"
+        ),
+    },
+    {
+        "candidate_ref": "l9.compose/strategic-planning-context@2",
+        "candidate_digest": (
+            "sha256:933c3c33724ddeacd97bd7abe1c2a5444b4635a4656cd91c0901cf6cf430cf43"
+        ),
+        "binding": "governance/projection-bindings/strategic-planning-context.yaml",
+        "reason": "same as its projection profile",
+    },
+)
+
+_ADMISSION_ADR = re.compile(r"Quantum-L9/\.github ADR-(\d{3})\b")
+_ADMISSION_SESSION = re.compile(r"session_[0-9A-Za-z]+")
+_ADR_DIR = "docs/adr"
+_STATUS_PREFIX = "**Status:**"
+
+
+def _grandfathered(record: dict[str, Any]) -> bool:
+    return any(
+        entry["candidate_ref"] == record["candidate_ref"]
+        and entry["candidate_digest"] == record["candidate_digest"]
+        for entry in _GRANDFATHERED_ADMISSIONS
+    )
+
+
+def _admission_authority(
+    root: Path, at: str, authority_ref: str
+) -> tuple[str, dict[str, Any]] | None:
+    """The refusal reason when *authority_ref* does not resolve to an accepted ADR at *at* that
+    records the admission (R1-R4), else None."""
+    adrs = sorted(set(_ADMISSION_ADR.findall(authority_ref)))
+    if len(adrs) != 1:
+        return "ADMISSION_AUTHORITY_UNRESOLVED", {"adrs": adrs}
+    number = adrs[0]
+    tree = PinnedTree(root, at)
+    try:
+        listing = tree.names(_ADR_DIR, "ADMISSION_AUTHORITY_RECORD")
+    except Outcome as outcome:
+        if outcome.reason != "ADMISSION_AUTHORITY_RECORD_UNREADABLE":
+            raise
+        listing = []
+    files = [n for n in listing if n.startswith(f"ADR-{number}-") and n.endswith(".md")]
+    if len(files) != 1:
+        return "ADMISSION_AUTHORITY_RECORD_ABSENT", {"adr": f"ADR-{number}", "matches": files}
+    adr_path = f"{_ADR_DIR}/{files[0]}"
+    text = tree.read(adr_path, "ADMISSION_AUTHORITY_RECORD").decode("utf-8", "replace")
+    status = next(
+        (line.strip() for line in text.splitlines() if line.strip().startswith(_STATUS_PREFIX)),
+        "",
+    )
+    body = status[len(_STATUS_PREFIX) :].strip()
+    if not body.startswith("Accepted") or "admitted" not in body:
+        return "ADMISSION_AUTHORITY_NOT_ACCEPTED", {"adr": adr_path, "adr_status": status}
+    cited = authority_ref.split("bound for", 1)[0]
+    absent = [s for s in _ADMISSION_SESSION.findall(cited) if s not in status]
+    if absent:
+        return "ADMISSION_AUTHORITY_MISMATCH", {"adr": adr_path, "sessions_absent": absent}
+    return None
+
 
 def resolve_admission(
     root: Path,
@@ -1469,6 +1627,11 @@ def resolve_admission(
             return refused(
                 "NOT_ADMITTED", "ADMISSION_SUBJECT_NOT_AT_ADMITTED_REVISION", subject=ref, at=at
             )
+        if not _grandfathered(record):
+            unresolved = _admission_authority(root, str(at), record["authority_ref"])
+            if unresolved is not None:
+                reason, detail = unresolved
+                return refused("NOT_ADMITTED", reason, subject=ref, at=at, **detail)
         admitted.append(
             {
                 "candidate_ref": ref,
