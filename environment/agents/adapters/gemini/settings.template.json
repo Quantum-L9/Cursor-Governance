@@ -13,14 +13,8 @@
     "client_id_from": "ops/config/memory-auth0-onboarding.yaml#clients.gemini-native.client_id",
     "redirect_uri_from": "ops/config/memory-auth0-onboarding.yaml#clients.gemini-native.host_config.redirect_uri"
   },
-  "_retired_servers": [
-    "graphiti-memory",
-    "l9-shared-memory"
-  ],
-  "_retired_transports": [
-    "stdio",
-    "static-bearer"
-  ],
+  "_retired_servers": ["graphiti-memory", "l9-shared-memory"],
+  "_retired_transports": ["stdio", "static-bearer"],
   "mcpServers": {
     "l9-graphite-memory": {
       "httpUrl": "REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER",
@@ -28,13 +22,8 @@
         "enabled": true,
         "clientId": "REPLACE_WITH_GEMINI_NATIVE_CLIENT_ID",
         "redirectUri": "http://localhost:8789/oauth/callback",
-        "scopes": [
-          "memory.read",
-          "memory.write"
-        ],
-        "audiences": [
-          "REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER"
-        ]
+        "scopes": ["memory.read", "memory.write"],
+        "audiences": ["REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER"]
       }
     }
   }
