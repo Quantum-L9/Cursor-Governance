@@ -42,6 +42,9 @@ clients:
       - https://www.cursor.com/agents/mcp/oauth/callback
       - http://localhost:8787/callback
       - cursor://anysphere.cursor-mcp/oauth/callback
+      # Registered on the live client (read-only inspection 2026-12-01) and
+      # previously undeclared here.
+      - http://127.0.0.1:8765/callback
   claude-account-connector:
     client_type: public
     token_endpoint_auth_method: none
@@ -60,11 +63,13 @@ clients:
     # registration: public PKCE client, no secret, no project entry.
     # The callback is Manus's own MCP OAuth endpoint, not a loopback URI.
     client_type: public
-    # Auth0's app type, not a repo concept. `native` refuses a hosted `https`
-    # callback with `400 invalid OAuth callback` even when the URI is in the
-    # allowlist, because a native callback is expected to be a custom scheme or
-    # loopback. `spa` keeps every public-client property below and accepts the
-    # hosted callback. Re-registering this client as `native` re-breaks login.
+    # Auth0's app type, not a repo concept. This client is `spa`: a login
+    # failed with `400 invalid OAuth callback` while it was `native`, and
+    # succeeded after the switch. The cause of that 400 is UNKNOWN. It is not
+    # that `native` refuses hosted `https` callbacks: claude-account-connector
+    # is `native` with the hosted `https://claude.ai/api/mcp/auth_callback`
+    # and logs in (live tenant, read-only inspection 2026-12-01). `spa` keeps
+    # every public-client property below; keep it until the 400 is explained.
     app_type: spa
     token_endpoint_auth_method: none
     grant_types:
@@ -82,6 +87,58 @@ clients:
     hosted_credential_injection: false
     redirect_uris:
       - https://manus.im/api/webhook/mcp/callback
+  codex-native:
+    # OpenAI Codex CLI, IDE extension and desktop app (actor codex, surface
+    # codex-cli). Codex runs MCP OAuth on the user's machine with a loopback
+    # listener. The tenant has no dynamic client registration, so Codex is
+    # configured with this static client id (`codex mcp add --oauth-client-id`
+    # or `mcp_servers.<id>.oauth.client_id`). Codex cloud is not a host of this
+    # client: its docs route remote MCP for ChatGPT web through plugins, so no
+    # codex-cloud callback is declared here.
+    client_type: public
+    # A loopback callback is the native-app pattern (RFC 8252; Auth0 lists
+    # desktop and CLI loopback callbacks under native apps), and it is the app
+    # type of the live cursor-native loopback client.
+    app_type: native
+    token_endpoint_auth_method: none
+    grant_types:
+      - authorization_code
+      - refresh_token
+    pkce: S256
+    client_secret: forbidden
+    # Unset until the Auth0 application exists (ops/memory/auth0_provision.py).
+    client_id: null
+    grant_subject_type: user
+    project_mcp_entry: false
+    hosted_credential_injection: false
+    # Codex: `oauth.callback_port` picks the listener (a URL port does not), and
+    # with this issuer's RFC 9207 support a configured `oauth.callback_url` is
+    # sent unchanged, with no per-server callback id appended.
+    host_config:
+      callback_port: 8788
+      callback_url: http://127.0.0.1:8788/callback
+    redirect_uris:
+      - http://127.0.0.1:8788/callback
+  gemini-native:
+    # Google Gemini CLI (actor gemini, surface gemini-cli). A static `clientId`
+    # skips dynamic registration; PKCE S256 is always sent; the listener port is
+    # read from `redirectUri`, which is otherwise a random port.
+    client_type: public
+    app_type: native
+    token_endpoint_auth_method: none
+    grant_types:
+      - authorization_code
+      - refresh_token
+    pkce: S256
+    client_secret: forbidden
+    client_id: null
+    grant_subject_type: user
+    project_mcp_entry: false
+    hosted_credential_injection: false
+    host_config:
+      redirect_uri: http://localhost:8789/oauth/callback
+    redirect_uris:
+      - http://localhost:8789/oauth/callback
   l9-memory-hooks:
     # Hosted hook principal (ADR-0055; l9-graphiti-memory REMOTE_MCP_CONTRACT §2b).
     # client_id is public, not a secret; it is bound once the Auth0 app exists.

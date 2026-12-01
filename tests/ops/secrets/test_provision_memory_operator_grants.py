@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,8 @@ if str(SECRETS_DIR) not in sys.path:
     sys.path.insert(0, str(SECRETS_DIR))
 
 import provision_memory_operator_grants as prov  # noqa: E402
+
+from ops.memory import auth0_native_oauth as oauth  # noqa: E402
 
 SUBJECT = "google-oauth2|subject-000000-SENTINEL"
 SECRET_SENTINEL = "actor-binding-SECRET-sentinel"
@@ -196,3 +199,278 @@ def test_healthz_url_comes_from_the_resource_origin() -> None:
     )
     with pytest.raises(prov.Stop, match="not an https URL"):
         prov.healthz_url("http://memory.example.test/mcp")
+
+
+# --- --native-clients: Auth0 apps, user-lane grants, actor bindings ---------
+
+NATIVE_DOMAIN = "tenant.example.invalid"
+AUDIENCE = "https://memory.example.invalid/mcp"
+MGMT_SECRET = "synthetic-management-secret"
+NATIVE_SUBJECT = "auth0|synthetic-operator-000001"
+CURSOR = "synthetic-cursor-public"
+CLAUDE = "synthetic-claude-public"
+MANUS = "synthetic-manus-public"
+EXISTING = {
+    NATIVE_SUBJECT: {
+        CURSOR: {
+            "actor_ref": "l9.actor-registry/global@1#cursor",
+            "surface_ref": "l9.surface-registry/global@1#cursor-ide",
+        },
+        CLAUDE: {"actor_ref": "l9.actor-registry/global@1#claude-code"},
+    }
+}
+ACTORS = frozenset({"cursor", "claude-code", "manus", "codex", "gemini"})
+SURFACES = frozenset({"cursor-ide", "manus-cloud", "codex-cli", "gemini-cli"})
+
+
+def _onboarding() -> dict[str, Any]:
+    document = oauth.load_onboarding()
+    document["issuer"]["domain"] = NATIVE_DOMAIN
+    document["issuer"]["issuer_url"] = f"https://{NATIVE_DOMAIN}/"
+    document["resource"]["identifier"] = AUDIENCE
+    document["clients"]["cursor-native"]["client_id"] = CURSOR
+    document["clients"]["claude-account-connector"]["client_id"] = CLAUDE
+    document["clients"]["manus-native"]["client_id"] = MANUS
+    return document
+
+
+class FakeAuth0:
+    def __init__(self, apps: list[dict[str, Any]] | None = None) -> None:
+        self.apps = apps if apps is not None else []
+        self.grants: list[dict[str, Any]] = [
+            {
+                "id": "cgr_synthetic-manus-user",
+                "client_id": MANUS,
+                "audience": AUDIENCE,
+                "subject_type": "user",
+                "scope": ["memory.read", "memory.write"],
+            },
+            {
+                "id": "cgr_synthetic-manus-m2m",
+                "client_id": MANUS,
+                "audience": AUDIENCE,
+                "subject_type": "client",
+                "scope": ["memory.read", "memory.write"],
+            },
+        ]
+        self.calls: list[tuple[str, str, Any]] = []
+        self.created = 0
+
+    def __call__(self, method: str, url: str, headers: Any, body: bytes | None) -> tuple[int, Any]:
+        parsed = urllib.parse.urlparse(url)
+        assert parsed.hostname == NATIVE_DOMAIN
+        payload = json.loads(body) if body and parsed.path != "/oauth/token" else None
+        self.calls.append((method, parsed.path, payload))
+        query = dict(urllib.parse.parse_qsl(parsed.query))
+        if parsed.path == "/oauth/token":
+            return 200, {"access_token": "synthetic-management-token"}
+        if parsed.path == "/api/v2/clients" and method == "GET":
+            return 200, list(self.apps)
+        if parsed.path == "/api/v2/clients" and method == "POST":
+            self.created += 1
+            client = {**payload, "client_id": f"synthetic-new-client-{self.created:02d}"}
+            self.apps.append(client)
+            return 201, client
+        if parsed.path == "/api/v2/client-grants" and method == "GET":
+            return 200, [g for g in self.grants if g["client_id"] == query.get("client_id")]
+        if parsed.path == "/api/v2/client-grants" and method == "POST":
+            grant = {**payload, "id": f"cgr_synthetic-new-{len(self.grants):02d}"}
+            self.grants.append(grant)
+            return 201, grant
+        if parsed.path.startswith("/api/v2/client-grants/") and method == "DELETE":
+            grant_id = urllib.parse.unquote(parsed.path.rsplit("/", 1)[1])
+            before = len(self.grants)
+            self.grants = [g for g in self.grants if g.get("id") != grant_id]
+            return (204, {}) if len(self.grants) < before else (404, {})
+        return 404, {}
+
+
+class FakeActorsInfisical:
+    def __init__(self, actors: dict[str, Any] | str) -> None:
+        self.raw = (
+            actors
+            if isinstance(actors, str)
+            else json.dumps(actors, separators=(",", ":"), sort_keys=True)
+        )
+        self.writes: list[dict[str, Any]] = []
+
+    def __call__(self, method: str, path: str, body: dict[str, Any] | None) -> tuple[int, Any]:
+        if method == "GET" and prov.ACTORS_NAME in path:
+            return 200, {"secret": {"secretValue": self.raw}}
+        if method == "PATCH":
+            assert body is not None
+            self.writes.append(body)
+            self.raw = body["secretValue"]
+            return 200, {"secret": {}}
+        return 404, {}
+
+
+def _native(
+    auth0: FakeAuth0, infisical: FakeInfisical, *, apply: bool, log: list[str]
+) -> prov.Provisioner:
+    return prov.NativeClientProvisioner(
+        onboarding=_onboarding(),
+        domain=NATIVE_DOMAIN,
+        management_id="synthetic-management-id",
+        management_secret=MGMT_SECRET,
+        http=auth0,
+        infisical=infisical,
+        memory_project="synthetic-memory-project",
+        actors=ACTORS,
+        surfaces=SURFACES,
+        apply=apply,
+        log=log.append,
+    )
+
+
+def test_dry_run_plans_every_change_and_writes_nothing() -> None:
+    auth0, infisical, log = FakeAuth0(), FakeActorsInfisical(EXISTING), []
+    assert _native(auth0, infisical, apply=False, log=log).run() == prov.EXIT_OK
+    assert {method for method, path, _ in auth0.calls if path != "/oauth/token"} == {"GET"}
+    assert infisical.writes == []
+    text = "\n".join(log)
+    assert "auth0 app codex-native: absent — would create" in text
+    assert "auth0 app gemini-native: absent — would create" in text
+    assert '"subject_type": "user"' in text
+    assert "manus-native …blic: absent — would bind manus on manus-cloud" in text
+    assert "codex-native (client pending): would bind codex on codex-cli" in text
+    assert "gemini-native (client pending): would bind gemini on gemini-cli" in text
+    assert "2 existing binding(s) kept unchanged" in text
+    assert "stored form is canonical JSON" in text
+    for value in (MGMT_SECRET, NATIVE_SUBJECT, CURSOR, CLAUDE, MANUS, "synthetic-management-token"):
+        assert value not in text
+
+
+def test_dry_run_refuses_any_write_request() -> None:
+    log: list[str] = []
+    provisioner = _native(FakeAuth0(), FakeActorsInfisical(EXISTING), apply=False, log=log)
+    with pytest.raises(prov.Stop, match="dry run attempted POST"):
+        provisioner._api("token", "POST", "/api/v2/clients", {})  # noqa: SLF001
+
+
+def test_apply_creates_public_apps_user_grants_and_appends_bindings() -> None:
+    auth0, infisical, log = FakeAuth0(), FakeActorsInfisical(EXISTING), []
+    assert _native(auth0, infisical, apply=True, log=log).run() == prov.EXIT_OK
+    created = [
+        payload
+        for method, path, payload in auth0.calls
+        if (method, path) == ("POST", "/api/v2/clients")
+    ]
+    assert [c["name"] for c in created] == ["L9 Memory - Codex Native", "L9 Memory - Gemini Native"]
+    for app in created:
+        assert app["app_type"] == "native"
+        assert app["token_endpoint_auth_method"] == "none"
+        assert app["grant_types"] == ["authorization_code", "refresh_token"]
+        assert "client_secret" not in app
+    assert created[0]["callbacks"] == ["http://127.0.0.1:8788/callback"]
+    assert created[1]["callbacks"] == ["http://localhost:8789/oauth/callback"]
+    grants = [p for m, path, p in auth0.calls if (m, path) == ("POST", "/api/v2/client-grants")]
+    assert grants == [
+        {
+            "client_id": f"synthetic-new-client-{n:02d}",
+            "audience": AUDIENCE,
+            "subject_type": "user",
+            "scope": ["memory.read", "memory.write"],
+        }
+        for n in (1, 2)
+    ]
+    assert len(infisical.writes) == 1
+    written = json.loads(infisical.writes[0]["secretValue"])
+    for client_id, binding in EXISTING[NATIVE_SUBJECT].items():
+        assert written[NATIVE_SUBJECT][client_id] == binding
+    assert written[NATIVE_SUBJECT][MANUS] == {
+        "actor_ref": "l9.actor-registry/global@1#manus",
+        "surface_ref": "l9.surface-registry/global@1#manus-cloud",
+    }
+    assert written[NATIVE_SUBJECT]["synthetic-new-client-01"]["actor_ref"].endswith("#codex")
+    assert written[NATIVE_SUBJECT]["synthetic-new-client-02"]["surface_ref"].endswith("#gemini-cli")
+    assert MGMT_SECRET not in "\n".join(log)
+
+
+def test_second_apply_is_idempotent() -> None:
+    auth0, infisical = FakeAuth0(), FakeActorsInfisical(EXISTING)
+    _native(auth0, infisical, apply=True, log=[]).run()
+    log: list[str] = []
+    assert _native(auth0, infisical, apply=True, log=log).run() == prov.EXIT_OK
+    assert len(infisical.writes) == 1
+    assert auth0.created == 2
+    assert "nothing (already provisioned)" in log[-1]
+
+
+def test_a_conflicting_existing_binding_is_never_overwritten() -> None:
+    actors = json.loads(json.dumps(EXISTING))
+    actors[NATIVE_SUBJECT][MANUS] = {"actor_ref": "l9.actor-registry/global@1#cursor"}
+    infisical = FakeActorsInfisical(actors)
+    with pytest.raises(prov.Stop, match="bound to another actor"):
+        _native(FakeAuth0(), infisical, apply=True, log=[]).run()
+    assert infisical.writes == []
+
+
+def test_an_ambiguous_operator_subject_stops() -> None:
+    actors = json.loads(json.dumps(EXISTING))
+    actors["auth0|synthetic-other-000002"] = {
+        CLAUDE: {"actor_ref": "l9.actor-registry/global@1#claude-code"}
+    }
+    with pytest.raises(prov.Stop, match="ambiguous"):
+        _native(FakeAuth0(), FakeActorsInfisical(actors), apply=False, log=[]).run()
+
+
+def test_an_existing_app_that_drifted_from_the_declaration_stops() -> None:
+    drifted = {
+        "client_id": "synthetic-existing-codex",
+        "name": "L9 Memory - Codex Native",
+        "app_type": "spa",
+        "token_endpoint_auth_method": "none",
+        "grant_types": ["authorization_code", "refresh_token"],
+        "callbacks": ["http://127.0.0.1:8788/callback"],
+    }
+    with pytest.raises(prov.Stop, match=r"differs from the declaration: \['app_type'\]"):
+        _native(FakeAuth0([drifted]), FakeActorsInfisical(EXISTING), apply=False, log=[]).run()
+
+
+def test_an_actor_outside_the_canonical_registry_stops() -> None:
+    provisioner = _native(FakeAuth0(), FakeActorsInfisical(EXISTING), apply=False, log=[])
+    provisioner.surfaces = frozenset({"cursor-ide"})
+    with pytest.raises(prov.Stop, match="not a current canonical"):
+        provisioner.run()
+
+
+def test_shipped_canonical_identity_names_every_bound_actor_and_surface() -> None:
+    actors, surfaces = prov.canonical_identity_ids()
+    for actor, surface in prov.ACTOR_BINDINGS.values():
+        assert actor in actors
+        assert surface in surfaces
+
+
+def test_dry_run_names_the_manus_client_lane_grant_removal() -> None:
+    auth0, log = FakeAuth0(), []
+    _native(auth0, FakeActorsInfisical(EXISTING), apply=False, log=log).run()
+    text = "\n".join(log)
+    assert (
+        "remove manus-native client-lane grant: would delete grant …-m2m "
+        "(subject_type client, scope ['memory.read', 'memory.write'])"
+    ) in text
+    assert "remove manus-native client-lane grant" in log[-1]
+    assert not [call for call in auth0.calls if call[0] == "DELETE"]
+    assert len(auth0.grants) == 2
+
+
+def test_apply_deletes_only_the_manus_client_lane_grant() -> None:
+    auth0 = FakeAuth0()
+    _native(auth0, FakeActorsInfisical(EXISTING), apply=True, log=[]).run()
+    deletes = [path for method, path, _ in auth0.calls if method == "DELETE"]
+    assert deletes == ["/api/v2/client-grants/cgr_synthetic-manus-m2m"]
+    manus = [g for g in auth0.grants if g["client_id"] == MANUS]
+    assert [g["subject_type"] for g in manus] == ["user"]
+    log: list[str] = []
+    _native(auth0, FakeActorsInfisical(EXISTING), apply=True, log=log).run()
+    assert "remove manus-native client-lane grant: none present" in log
+
+
+def test_client_lane_removal_refuses_without_a_user_lane() -> None:
+    auth0 = FakeAuth0()
+    auth0.grants = [g for g in auth0.grants if g["subject_type"] == "client"]
+    provisioner = _native(auth0, FakeActorsInfisical(EXISTING), apply=True, log=[])
+    with pytest.raises(prov.Stop, match="no user-lane grant; removal would end its login"):
+        provisioner.remove_client_lane_grants("token", "manus-native", MANUS)
+    assert not [call for call in auth0.calls if call[0] == "DELETE"]
