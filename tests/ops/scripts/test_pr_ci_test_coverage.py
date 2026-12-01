@@ -653,8 +653,13 @@ NEVER_PINNED = frozenset(
     }
 )
 #: Directories wired into REPO_TEST_FAST_PATHS by AMENDMENT 3 (master ruling 2026-12-01T17:58Z):
-#: no test file under them may ever be pinned.
-NEVER_PINNED_DIRS = ("tests/ops/memory", "environment/agents/adapters/manus/tests")
+#: no test file under them may ever be pinned. ``environment/agents/tools`` joined by G30-FOLLOWUP
+#: (campaign CG-GOV-FRICTION-2026-12-01-v1) once its three files passed on main.
+NEVER_PINNED_DIRS = (
+    "tests/ops/memory",
+    "environment/agents/adapters/manus/tests",
+    "environment/agents/tools",
+)
 #: The pinned files as taken at FROZEN_MAIN_SHA. Shrink-only: the live baseline is a subset.
 FROZEN_BASELINE = frozenset(
     {
@@ -931,6 +936,12 @@ def test_baseline_only_shrinks() -> None:
     assert not set(pinned) & NEVER_PINNED, "a root projection test may never be pinned"
     wired = sorted(p for p in pinned if any(_under(p, d) for d in NEVER_PINNED_DIRS))
     assert not wired, f"a file under a wired directory may never be pinned: {wired}"
+
+
+def test_every_wired_directory_is_literally_in_the_fast_lane() -> None:
+    fast = set(load_make_graph(REPO / "Makefile").expand("$(REPO_TEST_FAST_PATHS)").split())
+    missing = sorted(d for d in NEVER_PINNED_DIRS if d not in fast)
+    assert not missing, f"a never-pinned directory is not in REPO_TEST_FAST_PATHS: {missing}"
 
 
 def test_baseline_names_every_file_explicitly() -> None:
