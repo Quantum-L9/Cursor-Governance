@@ -164,3 +164,35 @@ PROPOSAL (not built): "a red nightly gets a lane within one day".
 
 1. Mechanical: each scheduled workflow opens or updates one labelled issue on failure and closes it on the next success, so a red nightly cannot be silent.
 2. Owner: the CTO check-in duty (`governance/cto-mode/MODE.yaml` `cto_wakeup`, line 322) reads open nightly-failure issues and must assign or defer each within 24h. A hook alone is rejected, because it only sees sessions, not schedules.
+
+## Addendum 2026-12-01: F-G32 consumer projection pinned by a dependency constant (verified on `main` @ `0c3eea1f`)
+
+- **Coordinate emitted.** Cursor-Governance emits the identity projection receipt's `source_revision`
+  as the assertion's governing coordinate `global_identity_authority_revision`
+  (`ops/memory/print_agent_assertion_env.py:253`).
+- **Coordinate expected.** The bound memory release is `l9_graphite_memory` 3.0.1
+  (`ops/config/memory-binding.json`: `expected_package_version` 3.0.1, `ref` / `memory_sha`
+  `96ed99eb172bb3b7433600db8581991c4c890737`). It hard-codes
+  `GLOBAL_IDENTITY_AUTHORITY_REVISION = "9b27869dd893fcd28f76f99c9184a90435542c76"` in
+  `l9_graphite_memory/contracts/identity.py:40`, and the same revision appears in its bundled corpus
+  (`resources/repository_corpus.yaml`, `resources/repository_corpus.receipt.yaml`). Verified in the
+  installed 3.0.1 wheel.
+- **Effect.** Regenerating our projection at `.github` `d0d29272` (admitted v3.44.0, ADR-041,
+  `.github` #275) is #1270, head `35f4bc38e4cfcbd9d8567ee707b260e77f426147`. It fails the required check
+  "Exact-head memory lifecycle proof" (run 46649651592, job 142650094486): `3 failed, 5 passed`. The
+  failures are in `tests/ops/memory/test_cross_repo_lifecycle.py`
+  (`test_canonical_actor_identity_handoff`, `test_stdio_mcp_write_persists_across_restart`,
+  `test_postgres_selection_refuses_without_sqlite_fallback`), each with
+  `AuthenticationError: identity assertion governing coordinate global_identity_authority_revision is
+  not 9b27869dd893fcd28f76f99c9184a90435542c76`.
+- **Rejected locally.** Emitting the package's revision instead of the receipt's: it loosens an
+  identity check, because the coordinate would no longer name the authority our projection was
+  generated from.
+- **For the operator** (`Quantum-L9/l9-graphiti-memory` has no CTO), two fixes:
+  - (i) Re-pin the constant and the corpus to `d0d29272`. This is the smaller change, but it recurs at
+    every `.github` identity change.
+  - (ii) **Recommended:** read the authority revision from the consumer's verified receipt, or accept
+    any admitted revision that the receipt digest-binds. This stops the recurrence.
+- **Meanwhile** the 6-hourly `l9-canonical-identity-projection` job stays red. It is detection-only
+  and has no runtime effect. G32 (#1270) is HELD (master decision (b)) and labelled
+  `blocked-by:l9-graphiti-memory`; see LANE_STATUS.
