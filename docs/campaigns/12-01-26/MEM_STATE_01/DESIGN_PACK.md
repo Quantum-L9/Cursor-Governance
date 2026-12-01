@@ -187,3 +187,22 @@ A3 → M-B and M-H; A5 → M-B and deferred; A6 → after M-C and M-E; A7 → G-
 
 UNKNOWN: whether the hosted hook transport's read gap also exists server-side; whether an org-level change is needed
 for R1; whether hosted backups are scheduled; Gemini's memory binding state.
+
+## 12. Corrections from the memory campaign's audit (2026-12-01)
+
+The memory campaign audited this pack and published the executable build plan for its repository:
+`Quantum-L9/l9-graphiti-memory` PR #206, `docs/campaigns/MEM_STATE_01_Memory_2026-12-01/EXECUTABLE_SPEC.md`
+(head `d1ab7a1` when notified). That document replaces section 5 as the build plan for the memory repository; this pack
+stays the design of record. Its section 7 lists corrections for the Cursor-Governance slices. As relayed by the memory
+master, not re-checked here:
+
+| Slice | Correction | Consequence |
+|---|---|---|
+| G-D, G-E, G-F | A SessionStart read on the hook lane costs at least one machine-to-machine token per start, resume, clear and compact per agent; the month's quota is exhausted and CANONICAL_LAW §8.12 item 3 forbids cross-process caching. A hook read would also need an operator edit of `L9_MEMORY_HOOK_PRINCIPALS_JSON` | route the brief through the user-delegated OAuth agent lane instead (Claude account connector, or `l9-memory --remote-url` with a host token after memory #205; Cursor native PKCE after memory #201); G-E must permit that path; G-D as written is not built |
+| G-A (R2) | memory stores idempotency per (tenant, namespace, key), so one key in every namespace works, but the write builder's default key embeds the namespace (`AGENT_WRITE_CONTRACT.md:40`, `agent_write.py:291`) | G-A passes an explicit `campaign:<id>:<digest>` key for cross-repository facts |
+| section 7 | deploy and pin cannot move independently: older pinned clients reject new response fields (`mem:remote_client.py:797-805`) | every memory release reaches agents only after a compatibility release (M-0) is pinned, then through one atomic pin PR |
+| M-E (R3), F10 | nightly maintenance has never completed and cannot reach the hosted store from a GitHub runner | authority-based retirement and capsule curation do not run until a deployment track lands; reads stay correct through the R3 ranking rule, which therefore carries the correction on its own until then |
+| G-C, G-I, G-G | "100% of merges have a lane event" contradicts fail-open; G-I belongs in P1; CANONICAL_LAW §8.12 item 6 versus memory ADR-007:147-154 must be resolved before G-G | P1 exit criterion for G-C becomes "every merge either has a lane event or a recorded write failure"; G-I moves to P1 |
+
+Earliest releases, per the memory master: read selectors (first part of M-C) in 3.2.0, after M-0 is released and pinned
+(M-0 may fold into 3.1.0, an operator decision on the memory side); the enumerating list read in 3.3.0.
