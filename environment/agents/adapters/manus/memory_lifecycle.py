@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Refusal-only Manus lifecycle compatibility, not a native Memory client.
+"""Manus lifecycle status for the hosted Memory connector, not a Memory client.
 
-Startup policy is health-only; retrieval is explicit/on-demand and never a
-repository-write precondition. The owner has no admitted Manus native API, so
-these methods do no filesystem, subprocess, hydrate, close, or temporary-file
-work. Bounded operator/hook authority stays with the existing shared owners.
+Manus reaches Memory directly as a custom MCP server authorized through the
+``manus-native`` OAuth client (``memory-mcp-connector.json``). This module only
+reports that contract's state: it reads the adapter-local connector file and
+does no Memory, filesystem-outside-the-adapter, subprocess, hydrate, close or
+temporary-file work. Startup policy is health-only; retrieval is explicit and
+on demand through the hosted connector, never a repository-write precondition.
+The stdio/HMAC door is retired.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 MANUS_AGENT_ID = "manus"
@@ -38,36 +43,80 @@ _LEGACY_AUTHORITY_NAMES = (
 )
 
 
+CONNECTOR_PATH = Path(__file__).resolve().parent / "memory-mcp-connector.json"
+RETIRED_DOOR = (
+    "RETIRED: the stdio/HMAC signed agent door is retired; Manus reaches Memory "
+    "through the hosted-native OAuth connector (memory-mcp-connector.json)"
+)
+
+
 class MemoryAccessError(RuntimeError):
-    """The native Memory package/client admission is unavailable."""
+    """A retired Memory door was requested."""
+
+
+def _connector() -> dict[str, Any]:
+    try:
+        data = json.loads(CONNECTOR_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"_error": f"memory-mcp-connector.json unreadable: {exc}"}
+    return data if isinstance(data, dict) else {"_error": "connector must be a JSON object"}
 
 
 def native_memory_status(env: Mapping[str, str] | None = None) -> dict[str, Any]:
-    """Report fixed unproved admission layers and environment names, not values."""
+    """Report the hosted connector's committed state and environment names, not values."""
     source = os.environ if env is None else env
+    connector = _connector()
+    authentication = connector.get("authentication") or {}
+    admission = (connector.get("actor_admission") or {}).get("status", "UNKNOWN")
+    readiness = connector.get("readiness") or {}
+    errors = [connector["_error"]] if "_error" in connector else []
+    if admission != "BOUND":
+        errors.append(
+            "Manus actor UNBOUND on the Memory server: read-only tools answer and "
+            "consequential writes are refused until the operator binds manus-native"
+        )
     return {
-        "status": "UPSTREAM_BLOCKED",
-        "transport": "streamable-http",
+        "status": readiness.get("status", "UNKNOWN"),
+        "connector": "hosted-native",
+        "transport": connector.get("transport", "UNKNOWN"),
         "authentication": "unverified",
-        "package": "UPSTREAM_BLOCKED",
-        "native_client": "UNBOUND",
+        "native_client": authentication.get("registration", "UNKNOWN"),
+        "actor_admission": admission,
+        "writes": readiness.get("writes", "UNKNOWN"),
         "live": "UNKNOWN",
         "startup": "health-only",
         "retrieval": "explicit-on-demand",
         "coding_session_requires_memory": False,
         "legacy_environment_present": [name for name in _LEGACY_AUTHORITY_NAMES if name in source],
-        "errors": ["native owner package/Manus client API and OAuth actor admission unavailable"],
+        "errors": errors,
+    }
+
+
+def _hosted_only(operation: str, surface: str) -> dict[str, Any]:
+    """Fixed report for start/close: no I/O, no content echo, no receipt."""
+    return {
+        "status": "HOSTED_CONNECTOR_ONLY",
+        "operation": operation,
+        "surface": surface,
+        "connector": "hosted-native",
+        "startup": "health-only",
+        "retrieval": "explicit-on-demand",
+        "coding_session_requires_memory": False,
+        "detail": (
+            "Manus hydrates and closes through the hosted Memory connector; this adapter "
+            "neither emulates nor records either"
+        ),
     }
 
 
 def signed_agent_door_status(env: Mapping[str, str] | None = None) -> dict[str, Any]:
-    """Retained name only: inherited assertions never mean native ready."""
+    """Retained name only: inherited assertions never mean ready."""
     return native_memory_status(env)
 
 
 def require_signed_agent_door(env: Mapping[str, str] | None = None) -> None:
     del env
-    raise MemoryAccessError("UPSTREAM_BLOCKED: stdio/HMAC retired; native Manus client UNBOUND")
+    raise MemoryAccessError(RETIRED_DOOR)
 
 
 def validate_session_id(value: Any) -> str:
@@ -77,17 +126,17 @@ def validate_session_id(value: Any) -> str:
 
 
 def start_session(*, workspace: Any, task: Any, session_id: Any) -> dict[str, Any]:
-    """Refuse before resolving workspace or inspecting task/session content."""
+    """Status only: Manus hydrates through the hosted connector, not this adapter."""
     del workspace, task, session_id
-    return native_memory_status() | {"operation": "health-only-start", "surface": START_SURFACE}
+    return _hosted_only("health-only-start", START_SURFACE)
 
 
 def close_session_from_manus(
     *, workspace: Any, session_id: Any, summary: Any, next_action: Any
 ) -> dict[str, Any]:
-    """No fake close receipt or admin distill emulation while native is blocked."""
+    """Status only: no fake close receipt or admin distill emulation."""
     del workspace, session_id, summary, next_action
-    return native_memory_status() | {"operation": "close", "surface": END_SURFACE}
+    return _hosted_only("close", END_SURFACE)
 
 
 __all__ = [

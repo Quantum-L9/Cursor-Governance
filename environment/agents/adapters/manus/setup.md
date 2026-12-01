@@ -63,36 +63,44 @@ repository write. A wrapper bearer credential stays outside the repository,
 project instructions and task text and is not a Memory credential.
 
 For compatibility, `--enable-memory-lifecycle` requires `--auth-token-file`.
-It adds names-only status and blocked start/close stubs, not live capabilities.
+It adds connector status and status-only start/close stubs, not live capabilities.
 The launcher strips all inherited `L9_MEMORY_*` values and
 `L9_MANUS_MEMORY_AUTHORITY_JSON`; it does not source a mint/export helper.
 Neither missing nor stale authority triggers a local operator fallback.
 
-## Memory 3.0 remains non-installable
+## Memory 3.0: add the hosted connector
 
-The carrier requests **native authenticated Streamable HTTP**, but package/API
-support is `UPSTREAM_BLOCKED`, the requested Manus native client and OAuth actor
-admission are `UNBOUND`, and live proof is `UNKNOWN`. Installed pin 2.6.0's
-Cursor stdio entry is not a Manus native client. Owner source
-`ae6e2c0d0c29dfe2a3de3fdf5293e4d996164620` documents the unaccepted 3.0 candidate
-and open hosted OAuth implementation/admission issue
-`Quantum-L9/l9-graphiti-memory#108`.
+Manus reaches Memory as a custom MCP server over Streamable HTTP, authorized by
+the `manus-native` public PKCE client. Print the values to enter:
 
-Do not create a Memory connector from the carrier. The renderer's old flags and
-API refuse nonzero without writing or overwriting drafts; `--authority-file`
-refuses without reading the file. The legacy launcher and credential
-materializer refuse before server/helper execution, stdin reads or output.
-No URL, issuer, client ID, callback or credential has been supplied by this
-adapter. Do not guess `client_config.manus`, relabel Cursor selectors, borrow a
-peer's registration or build a stdio/HMAC/static-bearer/HTTP/provider bridge.
+```bash
+.venv/bin/python environment/agents/adapters/manus/render_memory_mcp_connector.py --print-form
+```
 
-Startup is bounded **health-only**. Retrieval is explicit/on-demand, never a
-repository-write precondition. Current compatibility stubs perform no health
-request or Memory I/O because no admitted owner Manus API exists. They resolve
-no workspace, write no session state or transcript, and produce no close
-receipt. Continue unrelated coding memory-blind. The existing operator CLI and
-bounded hook envelopes are separate authorities, not agent MCP substitutes;
-this adapter does not emulate admin distill.
+Manus documents three form fields (server name, server URL, authentication;
+<https://manus.im/docs/integrations/custom-mcp>). Its OAuth form shape is
+`UNKNOWN (vendor docs silent)`, so this adapter names no Manus OAuth field;
+complete the OAuth sign-in Manus offers against the printed issuer and client.
+Never paste an API key, static bearer or client secret: the client has none.
+
+Until the operator binds the (subject, `manus-native` client id) pair to
+`#manus` on the Memory server, `actor_admission` is `UNBOUND`: read-only tools
+answer and every consequential write is refused. The adapter does not write that
+binding. After the operator binds it, they flip `actor_admission` in
+`memory-mcp-connector.json` to `BOUND` with an evidence record and run
+`render_memory_mcp_connector.py --write`; the validator refuses `BOUND` without
+evidence. Live proof stays `UNKNOWN`.
+
+The retired stdio/HMAC launcher, materializer and renderer flags refuse with
+exit 2 without reading input or writing output. Do not relabel Cursor or Claude
+registrations or build a stdio/HMAC/static-bearer/HTTP/provider bridge.
+
+Startup is bounded **health-only**. Retrieval is explicit/on-demand through the
+hosted connector, never a repository-write precondition. The compatibility
+stubs on the governance server report status only: they resolve no workspace,
+write no session state or transcript, and produce no close receipt. The
+operator CLI and bounded hook envelopes are separate authorities, not agent MCP
+substitutes.
 
 ## Two Infisical boundaries
 

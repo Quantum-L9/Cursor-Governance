@@ -5,40 +5,59 @@
     "path": "environment/agents/adapters/manus/memory-mcp-connector.json",
     "layer": "adapter",
     "owner": "memory-control-plane",
-    "status": "blocked",
-    "version": "3.0.0",
-    "updated": "2026-11-05",
-    "note": "Non-installable native consumer contract. Canonical registration is not authenticated client admission. No executable connector can be rendered until an accepted native package and proven Manus client binding exist."
+    "status": "hosted-native",
+    "version": "4.0.0",
+    "generated_by": "environment/agents/adapters/manus/render_memory_mcp_connector.py",
+    "note": "Manus custom MCP server for the hosted Memory resource. Client facts derive from the onboarding contract; only actor_admission is operator-owned data. Registration is not authentication, and an unbound actor writes nothing."
   },
   "name": "l9-memory-manus",
   "transport": "streamable-http",
+  "resource": {
+    "identifier_ref": "ops/config/memory-auth0-onboarding.yaml#resource.identifier",
+    "owner": "Quantum-L9/l9-graphiti-memory",
+    "audience_equals_resource": true
+  },
   "authentication": {
-    "mode": "native-authenticated-oauth",
-    "credential_delivery": "host-managed-native-client",
-    "actor_admission": "UNBOUND"
+    "mode": "oauth2-authorization-code-pkce",
+    "issuer_url": "https://quantum-ai-partners.us.auth0.com/",
+    "registration": "manus-native",
+    "client_type": "public",
+    "client_id": "lIY0hERvmh34BZK0veLKtEtZm4qf9Beb",
+    "token_endpoint_auth_method": "none",
+    "grant_types": ["authorization_code", "refresh_token"],
+    "pkce": "S256",
+    "scopes": ["memory.read", "memory.write"],
+    "redirect_uri": "https://manus.im/api/webhook/mcp/callback",
+    "client_secret": "forbidden",
+    "source": "ops/config/memory-auth0-onboarding.yaml"
+  },
+  "manus_form": {
+    "source": "https://manus.im/docs/integrations/custom-mcp",
+    "server_name": "l9-memory-manus",
+    "server_url_ref": "ops/config/memory-auth0-onboarding.yaml#resource.identifier",
+    "authentication": "OAuth sign-in only; no API key or static bearer is entered",
+    "sign_in_form_shape": "UNKNOWN (vendor docs silent)"
   },
   "identity": {
     "actor_ref": "l9.actor-registry/global@1#manus",
     "surface_ref": "l9.surface-registry/global@1#manus-cloud",
     "registration_is_authentication": false
   },
-  "package": {
-    "distribution": "l9-graphite-memory",
-    "status": "UPSTREAM_BLOCKED",
-    "examined_consumer_pin": "2.6.0",
-    "owner_revision": "ae6e2c0d0c29dfe2a3de3fdf5293e4d996164620",
-    "owner_issue": "Quantum-L9/l9-graphiti-memory#108",
-    "tool_authority": "MemoryService"
-  },
-  "native_client": {
-    "requested": "manus-native",
+  "actor_admission": {
     "status": "UNBOUND",
-    "owner_api": "unavailable"
+    "evidence": null
+  },
+  "server_binding": {
+    "owner": "Quantum-L9/l9-graphiti-memory",
+    "binds": "verified (subject, client_id) pair to actor_ref and surface_ref",
+    "written_by": "operator only; never this adapter",
+    "unbound_effect": "read-only tools answer; consequential writes are refused"
   },
   "readiness": {
-    "status": "UPSTREAM_BLOCKED",
+    "status": "READ_ONLY_UNTIL_ACTOR_BOUND",
+    "writes": "refused-by-server",
     "live": "UNKNOWN",
-    "installable": false,
+    "installable": true,
     "coding_session_requires_memory": false
   },
   "fallback": {
