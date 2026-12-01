@@ -90,15 +90,23 @@ def gemini_json(entry: dict, meta_note: str = "hosted memory") -> str:
     )
 
 
-def hosted_gemini(**oauth_extra: str) -> dict:
-    oauth = {
+def gemini_redirect_block(**extra_fields: str) -> dict:
+    """The gemini oauth mapping, carrying the loopback redirectUri."""
+    block = {
         "enabled": True,
         "clientId": "REPLACE_WITH_GEMINI_NATIVE_CLIENT_ID",
         "redirectUri": "http://localhost:8789/oauth/callback",
         "scopes": ["memory.read", "memory.write"],
     }
-    oauth.update(oauth_extra)
-    return {"httpUrl": "https://memory.example.invalid/mcp", "oauth": oauth}
+    block.update(extra_fields)
+    return block
+
+
+def hosted_gemini(**extra_fields: str) -> dict:
+    return {
+        "httpUrl": "https://memory.example.invalid/mcp",
+        "oauth": gemini_redirect_block(**extra_fields),
+    }
 
 
 A4_CASES: list[tuple[str, str, str, str, bool]] = [
@@ -121,9 +129,7 @@ A4_CASES: list[tuple[str, str, str, str, bool]] = [
         "A4-J3 JSON stdio entry gets no redirect exception",
         "gemini",
         "settings.template.json",
-        gemini_json(
-            {"command": "python", "args": ["-m", "srv"], "oauth": hosted_gemini()["oauth"]}
-        ),
+        gemini_json({"command": "python", "args": ["-m", "srv"], "oauth": gemini_redirect_block()}),
         False,
     ),
     (

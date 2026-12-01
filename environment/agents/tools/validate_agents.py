@@ -698,8 +698,8 @@ def _hosted_redirects(doc: Any, fmt: str) -> dict[str, str]:
             continue
         if not any(isinstance(entry.get(k), str) for k in ("url", "httpUrl")):
             continue
-        oauth = entry.get("oauth")
-        value = oauth.get(REDIRECT_FIELD_BY_FORMAT[fmt]) if isinstance(oauth, dict) else None
+        block = entry.get("oauth")
+        value = block.get(REDIRECT_FIELD_BY_FORMAT[fmt]) if isinstance(block, dict) else None
         if isinstance(value, str):
             out[str(server)] = value
     return out
