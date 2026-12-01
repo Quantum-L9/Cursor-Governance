@@ -151,3 +151,16 @@ Status changes since rev1: T17 FIXED by #1207 (`4689e2ac`); X2 merged as `9d8be0
 - The operator-supplied briefs (OB-A, OB-B, OB-C, OB-T) were received as relayed text, not as files.
 
 MODE.yaml line numbers in the rev1 rows are at `23e69af7`; #1207 changed MODE.yaml before `9d8be07b`. rev2 rows and lane files cite `9d8be07b`.
+
+## Addendum 2026-12-01: FINDING N-RED and proposal (CTO directive; verified on `main` @ `78af226f`)
+
+| Item | Sources | Status @ main | Evidence | Owner | Disposition |
+|---|---|---|---|---|---|
+| N-RED: full-suite nightly red 8 nights, nobody acting | CTO directive 2026-12-01 | OPEN | `.github/workflows/l9-lint-test.yml:31` (`cron: "37 6 * * *"`). Scheduled runs failed every night 11-24 through 12-01; the latest is run 46594738875 at `0bcad36f`. 48 failed / 2 errors, all `No module named 'tools.authority'`, caused by the manus adapter conftest shadowing the repo `tools` namespace package | CG | G31 TOOLS-SHADOW (auditor Lane G red-first, builder Lane A) |
+| Canonical-identity projection stale | CTO directive 2026-12-01 | OPEN | stale against `.github@d0d29272`, every 6h since at least 11-28 | CG | G32 IDENTITY-REGEN (build approved; merge needs the master's review of the diff) |
+| Projection-bundle verify `architecture_intelligence` STALE | CTO directive 2026-12-01 | OPEN | since 11-21; the gate-sdk id collision (`.github` G-AMB #288) | `.github` (operator's v3.47.0) | no lane |
+
+PROPOSAL (not built): "a red nightly gets a lane within one day".
+
+1. Mechanical: each scheduled workflow opens or updates one labelled issue on failure and closes it on the next success, so a red nightly cannot be silent.
+2. Owner: the CTO check-in duty (`governance/cto-mode/MODE.yaml` `cto_wakeup`, line 322) reads open nightly-failure issues and must assign or defer each within 24h. A hook alone is rejected, because it only sees sessions, not schedules.
