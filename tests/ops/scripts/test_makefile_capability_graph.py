@@ -15,7 +15,10 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "scripts"))
@@ -31,6 +34,14 @@ FACADE_HEADER = "# GENERATED repository execution facade: make-v2. DO NOT EDIT.\
 # byte-identical at Core main 3d1288f. Core verifies the bytes on every PR; this
 # pin makes a local edit fail here first.
 FACADE_SHA256_PREFIX = "7ac0aec8e961d2b7"
+# The same facade, read from Core itself rather than trusted through the prefix
+# above: a Core-side change shows up here as a FAIL naming the drift, not only as
+# a red required check. Re-pin FACADE_CORE_REF to the Core commit the root
+# Makefile was regenerated from (byte-identical at Core main 20261b6, 2026-12-01).
+FACADE_CORE_REPOSITORY = "Quantum-L9/l9-ci-core"
+FACADE_CORE_REF = "20261b6ed1f07cb2d66b4c7165b8300e5f4dc921"
+FACADE_CORE_PATH = "tools/l9_repo/facades/make-v2.mk"
+FACADE_FETCH_TIMEOUT_S = 60
 FACADE_PHASES = ("setup", "validate", "check", "test-fast", "test")
 MAKE_DIR = ROOT / "ops" / "make"
 
@@ -188,6 +199,114 @@ def test_root_makefile_is_the_make_v2_facade_over_repo_mk() -> None:
     for phase in FACADE_PHASES:
         assert re.search(rf"^{phase}: repo-{phase} ## ", facade, re.MULTILINE), phase
     assert "L9_TARGETS" not in facade, "the facade carries no repository registry"
+
+
+def compare_facade(local: bytes, core: bytes | None, reason: str = "") -> tuple[str, str]:
+    """Verdict of the root Makefile against Core's facade bytes.
+
+    PASS only on byte equality with bytes actually read from Core. No bytes is
+    UNKNOWN, never PASS: an unread facade proves nothing about drift.
+    """
+    if core is None:
+        return "UNKNOWN", reason or "Core facade not read"
+    if local == core:
+        return "PASS", f"byte-identical to {FACADE_CORE_REPOSITORY}@{FACADE_CORE_REF[:12]}"
+    at = next(
+        (i for i, (a, b) in enumerate(zip(local, core, strict=False)) if a != b),
+        min(len(local), len(core)),
+    )
+    return "FAIL", (
+        f"root Makefile differs from {FACADE_CORE_REPOSITORY}@{FACADE_CORE_REF[:12]}:"
+        f"{FACADE_CORE_PATH} at byte {at} (local {len(local)} bytes, Core {len(core)} bytes)"
+    )
+
+
+def _run_bytes(argv: list[str], cwd: Path | None = None) -> tuple[bytes | None, str]:
+    try:
+        done = subprocess.run(
+            argv, cwd=cwd, capture_output=True, timeout=FACADE_FETCH_TIMEOUT_S, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, f"{argv[0]}: {exc}"
+    if done.returncode != 0:
+        tail = done.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] or ["no stderr"]
+        return None, f"{argv[0]} exit {done.returncode}: {tail[0]}"
+    return done.stdout, ""
+
+
+def fetch_core_facade() -> tuple[bytes | None, str]:
+    """Core's facade at the pinned ref: REST first, then the same commit over git.
+
+    Returns ``(None, reason)`` when neither transport can read it; the caller
+    reports that as UNKNOWN. Both transports name the exact commit, so they can
+    only return the same bytes.
+    """
+    reasons: list[str] = []
+    raw, why = _run_bytes(
+        [
+            "gh",
+            "api",
+            "-H",
+            "Accept: application/vnd.github.raw",
+            f"repos/{FACADE_CORE_REPOSITORY}/contents/{FACADE_CORE_PATH}?ref={FACADE_CORE_REF}",
+        ]
+    )
+    if raw is not None:
+        return raw, ""
+    reasons.append(f"REST: {why}")
+    with tempfile.TemporaryDirectory(prefix="core-facade-") as tmp:
+        repo = Path(tmp)
+        url = f"https://github.com/{FACADE_CORE_REPOSITORY}"
+        for argv in (
+            ["git", "init", "-q", "."],
+            ["git", "fetch", "-q", "--depth", "1", "--filter=blob:none", url, FACADE_CORE_REF],
+        ):
+            out, why = _run_bytes(argv, cwd=repo)
+            if out is None:
+                reasons.append(f"git: {why}")
+                return None, "; ".join(reasons)
+        raw, why = _run_bytes(["git", "show", f"{FACADE_CORE_REF}:{FACADE_CORE_PATH}"], cwd=repo)
+    if raw is None:
+        reasons.append(f"git: {why}")
+        return None, "; ".join(reasons)
+    return raw, ""
+
+
+def test_facade_compare_fails_on_a_one_byte_difference() -> None:
+    core = MAKEFILE.read_bytes()
+    drifted = bytearray(core)
+    drifted[len(drifted) // 2] ^= 0x01
+    verdict, detail = compare_facade(bytes(drifted), core)
+    assert verdict == "FAIL", detail
+    assert f"at byte {len(core) // 2}" in detail
+    assert compare_facade(core + b"\n", core)[0] == "FAIL", "a trailing byte is drift too"
+    assert compare_facade(core, core)[0] == "PASS"
+
+
+def test_facade_compare_without_core_bytes_is_unknown_never_pass() -> None:
+    for local in (MAKEFILE.read_bytes(), b""):
+        verdict, detail = compare_facade(local, None, "REST: gh exit 1: HTTP 403")
+        assert verdict == "UNKNOWN", detail
+        assert "HTTP 403" in detail
+    assert compare_facade(b"", None)[0] == "UNKNOWN", "no reason given is still not PASS"
+
+
+def test_root_makefile_matches_core_facade_at_the_pinned_ref() -> None:
+    """The root Makefile against Core's own bytes, not a remembered hash.
+
+    Documented exception (rules/95): when neither REST nor git can read the
+    pinned Core commit -- no network, no credential for Core -- the verdict is
+    UNKNOWN and the test skips with the transport's reason. It never passes
+    without reading Core. Removal trigger: a CI credential that always reaches
+    Core. The offline compare tests above keep the logic itself covered, and
+    test_root_makefile_is_the_make_v2_facade_over_repo_mk keeps the pinned hash
+    gate, so no failure is hidden by the skip.
+    """
+    core, reason = fetch_core_facade()
+    verdict, detail = compare_facade(MAKEFILE.read_bytes(), core, reason)
+    if verdict == "UNKNOWN":
+        pytest.skip(f"UNKNOWN: Core facade unreadable ({detail})")
+    assert verdict == "PASS", detail
 
 
 def test_contract_declares_make_v2_and_its_five_phases() -> None:
