@@ -604,9 +604,13 @@ def test_the_envelope_still_bounds_what_may_be_sent(bound, fake_cli, endpoint, t
     second = client.write(
         "again", workspace=str(tmp_path), namespace=NS, memory_class="episodic", source_id="P"
     )
-    assert first.status is OutcomeStatus.OK
-    assert second.status is OutcomeStatus.REJECTED, "a hosted commit counts against max_records"
-    assert len(endpoint.tool_calls) == 1
+    # pr-publish cannot close, so its hosted record is batched until a close
+    # (test_hook_token_issuance.py); a batched record counts against max_records
+    # exactly as a hosted commit does.
+    assert first.status is OutcomeStatus.RELAYED, first.error
+    assert second.status is OutcomeStatus.REJECTED, "a batched record counts against max_records"
+    assert len(relay.pending(tmp_path)) == 1
+    assert endpoint.tool_calls == []
 
 
 @pytest.mark.usefixtures("hosted_env")
