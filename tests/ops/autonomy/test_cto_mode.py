@@ -1036,6 +1036,24 @@ def test_launch_spec_without_declared_child_session_fails_closed() -> None:
         projection_mode.build_launch_spec(contract, "s", ["acme/lane"], model=MODEL)
 
 
+_BUILDER_BRIEF = """# Lane X
+Brief-Kind: builder
+
+## AUDITOR ACCEPTANCE
+- tests/ops/autonomy/test_x.py::test_y is red before the change and green after
+
+## PUBLISH
+Finish with `PR_REMEDIATE=0 make pr`.
+"""
+
+
+def _builder_brief(directory: Path) -> str:
+    """A complete builder brief: E3 refuses a coding-agent launch without one."""
+    path = directory / "BRIEF.md"
+    path.write_text(_BUILDER_BRIEF, encoding="utf-8")
+    return str(path)
+
+
 def test_launch_spec_cli_prints_json(tmp_path: Path) -> None:
     out = subprocess.run(
         [
@@ -1052,6 +1070,8 @@ def test_launch_spec_cli_prints_json(tmp_path: Path) -> None:
             "lane:x",
             "--workspace",
             str(tmp_path),
+            "--brief",
+            _builder_brief(tmp_path),
         ],
         capture_output=True,
         text=True,
@@ -1099,7 +1119,7 @@ def test_launch_spec_is_cto_only(module: str) -> None:
 def _cli(command: str, tmp_path: Path, env: dict[str, str], *extra: str):
     argv = [sys.executable, str(REPO / "ops/autonomy/cto_mode.py"), command, "--cto-session", "s"]
     if command == "launch-spec":
-        argv += ["--lane-repo", "acme/lane", "--model", MODEL]
+        argv += ["--lane-repo", "acme/lane", "--model", MODEL, "--brief", _builder_brief(tmp_path)]
     return subprocess.run(
         [*argv, "--workspace", str(tmp_path), *extra],
         capture_output=True,

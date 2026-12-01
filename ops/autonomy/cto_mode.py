@@ -7,26 +7,169 @@ Entrypoint: commands/lcto.md. The implementation is ops/autonomy/projection_mode
 
 Commands: on | off | status | child-prompt | launch-spec. launch-spec prints the
 create_session arguments and the child's add_repo list (CTO mode only).
-Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage.
+Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch refused.
+
+launch-spec takes the child's brief (``--brief <path>``, lane E3). A coding-agent launch
+is refused unless the brief is complete: a builder brief carries a non-placeholder
+``## AUDITOR ACCEPTANCE`` list and a ``## PUBLISH`` step naming ``PR_REMEDIATE=0 make pr``
+(or ``l9 pr``). ``Brief-Kind: auditor`` is exempt; ``Brief-Kind: docs`` is exempt while
+every ``## WRITE PATHS`` item is documentation. An absent kind is ``builder`` (fail
+closed). The brief is judged after argparse's usage errors and before the stub-revision
+preflight, so ``--allow-stub-drift`` never overrides a refusal. An admitted spec carries
+``"brief": {"path", "sha256", "kind"}``. ``--role cto`` needs no brief. The library
+``projection_mode.build_launch_spec`` takes no brief.
 """
 
 from __future__ import annotations
 
+import argparse
+import contextlib
+import hashlib
+import io
+import json
+import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from projection_mode import (  # noqa: E402
     ADMITTED,
     REPO,
+    ROLE_CTO,
     SESSION_ENVS,
     ContractError,
     ProjectionMode,
     resolve_session_id,
 )
 
-MODE = ProjectionMode("cto")
+#: Exit code of a refused launch (the stub preflight's refusal uses the same code).
+BRIEF_REFUSED_EXIT = 4
+BRIEF_KINDS = ("builder", "auditor", "docs")
+BRIEF_DEFAULT_KIND = "builder"
+_KIND_LINE = re.compile(r"^Brief-Kind:[ \t]*(\S*)[ \t]*$", re.M)
+_SECTION = re.compile(r"^##[ \t]+(.+?)[ \t]*$")
+_PLACEHOLDERS = frozenset({"", "-", "tbd", "todo", "none", "n/a"})
+_PUBLISH_STEP = re.compile(r"PR_REMEDIATE=0[ \t]+(?:make|l9)[ \t]+pr\b")
+
+
+def _sections(text: str) -> dict[str, list[str]]:
+    """Body lines of each ``## <NAME>`` section, keyed by the upper-cased name."""
+    sections: dict[str, list[str]] = {}
+    current: list[str] | None = None
+    for line in text.splitlines():
+        heading = _SECTION.match(line)
+        if heading:
+            current = sections.setdefault(heading.group(1).strip().upper(), [])
+        elif line.startswith("#"):
+            current = None
+        elif current is not None:
+            current.append(line)
+    return sections
+
+
+def _items(lines: list[str]) -> list[str]:
+    """The text of each ``-`` list item, stripped of the marker and of code backticks."""
+    items = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped == "-" or stripped.startswith("- "):
+            items.append(stripped[1:].strip().strip("`").strip())
+    return items
+
+
+def _is_documentation(path: str) -> bool:
+    return path.startswith("docs/") or path.endswith(".md")
+
+
+def judge_brief(text: str) -> tuple[str | None, str]:
+    """(refusal reason or None, kind) for a launch brief's text."""
+    kinds = _KIND_LINE.findall(text)
+    kind = kinds[0].strip().lower() if kinds else BRIEF_DEFAULT_KIND
+    if kind not in BRIEF_KINDS:
+        return "BRIEF_KIND_UNKNOWN", kind
+    sections = _sections(text)
+    if kind == "auditor":
+        return None, kind
+    if kind == "docs":
+        paths = _items(sections.get("WRITE PATHS", []))
+        if not paths or not all(_is_documentation(path) for path in paths):
+            return "BRIEF_DOCS_KIND_WRITES_CODE", kind
+        return None, kind
+    acceptance = _items(sections.get("AUDITOR ACCEPTANCE", []))
+    if not any(item.lower() not in _PLACEHOLDERS for item in acceptance):
+        return "BRIEF_AUDITOR_ACCEPTANCE_MISSING", kind
+    if not _PUBLISH_STEP.search("\n".join(sections.get("PUBLISH", []))):
+        return "BRIEF_PUBLISH_STEP_MISSING", kind
+    return None, kind
+
+
+def _refuse(reason: str) -> int:
+    print(json.dumps({"mode": "REFUSED", "reason": reason}, sort_keys=True))
+    return BRIEF_REFUSED_EXIT
+
+
+@dataclass(frozen=True)
+class CtoMode(ProjectionMode):
+    """CTO mode: ``ProjectionMode("cto")`` whose launch-spec judges the child's brief (E3)."""
+
+    def _parser(self) -> argparse.ArgumentParser:
+        parser = super()._parser()
+        parser.add_argument(
+            "--brief",
+            type=Path,
+            help=(
+                "launch-spec: the child's brief (Markdown). A coding-agent launch needs a complete "
+                "one: Brief-Kind builder (the default) carries ## AUDITOR ACCEPTANCE and a "
+                "## PUBLISH step with PR_REMEDIATE=0 make pr; auditor is exempt; docs writes docs "
+                "only"
+            ),
+        )
+        return parser
+
+    def _print_launch_spec(self, parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+        # Usage errors first (exit 2), exactly as the delegated handler reports them.
+        if not args.cto_session or not args.cto_session.strip():
+            parser.error("launch-spec requires --cto-session")
+        if not args.lane_repo:
+            parser.error("launch-spec requires at least one --lane-repo")
+        if not args.model or not args.model.strip():
+            parser.error("launch-spec requires --model")
+        record: dict[str, Any] | None = None
+        if args.role != ROLE_CTO:
+            if args.brief is None:
+                return _refuse("BRIEF_REQUIRED")
+            try:
+                raw = args.brief.read_bytes()
+                text = raw.decode("utf-8")
+            except (OSError, UnicodeDecodeError):
+                return _refuse("BRIEF_UNREADABLE")
+            reason, kind = judge_brief(text)
+            if reason:
+                return _refuse(reason)
+            record = {
+                "path": str(args.brief),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "kind": kind,
+            }
+        if record is None:
+            return super()._print_launch_spec(parser, args)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = super()._print_launch_spec(parser, args)
+        printed = out.getvalue()
+        if code != 0:
+            sys.stdout.write(printed)
+            return code
+        spec = json.loads(printed)
+        spec["brief"] = record
+        print(json.dumps(spec, indent=2, sort_keys=True))
+        return 0
+
+
+MODE = CtoMode("cto")
 MODE_CONTRACT = MODE.contract
 STATE_REL = MODE.state_rel
 load_contract = MODE.load_contract
@@ -38,13 +181,17 @@ main = MODE.main
 
 __all__ = [
     "ADMITTED",
+    "BRIEF_KINDS",
+    "BRIEF_REFUSED_EXIT",
     "MODE",
     "MODE_CONTRACT",
     "REPO",
     "SESSION_ENVS",
     "STATE_REL",
     "ContractError",
+    "CtoMode",
     "evaluate",
+    "judge_brief",
     "load_contract",
     "main",
     "release",
