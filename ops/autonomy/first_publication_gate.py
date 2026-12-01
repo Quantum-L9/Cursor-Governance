@@ -43,7 +43,6 @@ for _path in (str(_HERE), str(_ROOT / "ops" / "scripts"), str(_ROOT)):
         sys.path.insert(0, _path)
 
 from command_parse import (  # noqa: E402
-    segment_head,
     split_segments,
     strip_heredoc_bodies,
     wrapper_subcommands,
@@ -381,6 +380,126 @@ def _gh_creates_pr(words: list[str]) -> bool:
     )
 
 
+#: A ``named_root`` no shell word can spell: ``_static_dir`` refuses it (``$``), so a
+#: push after a ``cd`` the gate cannot pin binds to no repository and is denied.
+_CD_UNRESOLVED = "$(unresolved cd target)"
+_DIR_STACK_BUILTINS = frozenset({"pushd", "popd"})
+_WRAPPER_DEPTH = 3
+
+
+def _cd_target(words: list[str], current: str | None, root: Path | None) -> str:
+    """Where ``cd …`` leaves the shell, as a resolved directory or ``_CD_UNRESOLVED``.
+
+    Only one static ``cd`` per scope is followed. ``cd`` with no operand, ``cd -``,
+    a dynamic operand, a directory that does not exist, or a second ``cd`` all
+    leave the repository unknown (G01: fail closed rather than judge a push in
+    the session's repository).
+    """
+    operands = [word for word in words[1:] if word not in {"-L", "-P", "-e", "-@", "--"}]
+    if current is not None or len(operands) != 1 or operands[0] == "-":
+        return _CD_UNRESOLVED
+    direct = _static_dir(operands[0], root)
+    followed = _already_followed(operands[0], root) if root is not None else None
+    if direct is not None and followed is not None and direct != followed:
+        # Either reading is possible (`root/x/x` beside an already-followed
+        # `root`): the gate cannot tell which directory the push runs in.
+        return _CD_UNRESOLVED
+    resolved = direct or followed
+    return str(resolved) if resolved is not None else _CD_UNRESOLVED
+
+
+def _already_followed(operand: str, root: Path) -> Path | None:
+    """A relative ``cd`` the caller's ``root`` has already followed, else None.
+
+    The hooks pass ``local_execution_gate.effective_root``, which moves the root
+    to the top level of a ``cd`` target in the same repository (or, from a
+    container root that is no repository, into any work tree). Re-resolving the
+    operand against that root applies it twice. The operand is therefore also
+    tried from each ancestor of ``root``, and accepted only when it lands inside
+    ``root``'s own tree, so this never names a repository other than ``root``.
+    """
+    if any(ch in operand for ch in _DYNAMIC_PATH_CHARS) or os.path.isabs(operand):
+        return None
+    try:
+        anchor = root.resolve()
+    except (OSError, RuntimeError):
+        return None
+    for ancestor in anchor.parents:
+        candidate = _static_dir(operand, ancestor)
+        if candidate is not None and (candidate == anchor or anchor in candidate.parents):
+            return candidate
+    return None
+
+
+_GROUP_OPENERS = "({"
+_GROUP_CLOSERS = ")}"
+
+
+def _ungroup(words: list[str]) -> tuple[list[str], bool]:
+    """Words without ``( … )`` / ``{ …; }`` delimiters, and whether a subshell opens.
+
+    ``(git push origin feat)`` is a push of ``feat``, not of ``feat)``; ``{ cd x``
+    is a ``cd``. A ``(`` runs what follows in a subshell, so a ``cd`` there never
+    moves the outer shell.
+    """
+    out = list(words)
+    subshell = False
+    while out and out[0] and out[0][0] in _GROUP_OPENERS:
+        subshell = subshell or out[0][0] == "("
+        stripped = out[0].lstrip(_GROUP_OPENERS)
+        out = [stripped, *out[1:]] if stripped else out[1:]
+    while out and out[-1] and out[-1][-1] in _GROUP_CLOSERS:
+        stripped = out[-1].rstrip(_GROUP_CLOSERS)
+        out = [*out[:-1], stripped] if stripped else out[:-1]
+    return out, subshell
+
+
+def _command_name(words: list[str]) -> str | None:
+    """The executable word after any ``VAR=value`` prefixes, as a bare name."""
+    for word in words:
+        if "=" in word and not word.startswith(("-", "/")):
+            continue
+        return PurePosixPath(word).name
+    return None
+
+
+def _segments_with_pipes(command: str) -> list[tuple[str, bool]]:
+    """``split_segments`` plus whether each segment touches a single ``|``.
+
+    A pipeline member runs in a subshell (and, under ``lastpipe``, the last one
+    may not), so a ``cd`` there cannot be carried to the segments after it.
+    """
+    segments = split_segments(command)
+    out: list[tuple[str, bool]] = []
+    position = 0
+    previous_pipe = False
+    for index, segment in enumerate(segments):
+        start = command.find(segment, position)
+        if start < 0:  # pragma: no cover - split_segments returns substrings
+            return [(item, True) for item in segments]
+        end = start + len(segment)
+        following = ""
+        if index + 1 < len(segments):
+            nxt = command.find(segments[index + 1], end)
+            following = command[end : nxt if nxt >= 0 else len(command)]
+        next_pipe = following.strip() == "|"
+        out.append((segment, previous_pipe or next_pipe))
+        previous_pipe = next_pipe
+        position = end
+    return out
+
+
+def _with_cd(selectors: dict[str, Any], cwd: str | None) -> dict[str, Any]:
+    """Fold the shell's directory into ``-C``: git starts there, then applies ``-C``."""
+    if cwd is None:
+        return selectors
+    named = selectors.get("named_root")
+    if named and os.path.isabs(str(named)):
+        return selectors
+    joined = cwd if not named else os.path.join(cwd, str(named))
+    return {**selectors, "named_root": joined}
+
+
 def publication_forms(command: str, root: Path | None = None) -> list[dict[str, Any]]:
     """Every publication a command would perform, in order.
 
@@ -398,44 +517,67 @@ def publication_forms(command: str, root: Path | None = None) -> list[dict[str, 
     targets (``root`` when no selector overrides it), because
     ``git -c alias.p=push p …`` and a configured alias are pushes that a
     syntax-only parser cannot see (audit F2).
+
+    The shell's directory is part of the repository selection (G01): a static
+    ``cd <dir>`` is carried into ``named_root`` for the segments after it, and a
+    ``cd`` the gate cannot pin, ``pushd``/``popd``, a second ``cd``, a ``cd``
+    inside a ``( … )`` subshell or a pipeline, or a relative ``cd`` with two
+    possible readings leaves the repository unresolved, which the verdict
+    denies. Grouping delimiters are not part of any word. A wrapper's command
+    (``bash -c '…'``) is split and walked as its own scope: its ``cd`` applies
+    inside it and never to the outer shell.
     """
     found: list[dict[str, Any]] = []
-    segments: list[str] = []
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        segments.append(segment)
-        segments.extend(wrapper_subcommands(segment))
-    for segment in segments:
-        head = segment_head(segment)
-        if head is None:
-            continue
-        name = PurePosixPath(head).name
-        if name not in {"git", "gh"}:
-            continue
-        words = _strip_redirections(_split_words(segment))
-        if not words:
-            continue
-        if name == "gh":
-            if _gh_creates_pr(words):
-                found.append({"form": "gh pr create"})
-            continue
-        argv, context = _git_invocation(words)
-        selectors = {key: context[key] for key in ("named_root", "git_dir", "work_tree")}
-        subcommand, args, undeterminable = _resolve_subcommand(
-            argv, context, _bind_root(selectors, root)[0]
-        )
-        if undeterminable:
-            found.append({"form": "git push", "undeterminable": undeterminable, **selectors})
-            continue
-        if subcommand == "send-pack":
-            found.append({"form": "git send-pack", "whole_repo": "send-pack", **selectors})
-            continue
-        if subcommand != "push":
-            continue
-        for push in _classify_push(args):
-            push["form"] = "git push"
-            push.update(selectors)
-            found.append(push)
+    _walk_publications(strip_heredoc_bodies(command), root, None, 0, found)
     return found
+
+
+def _walk_publications(
+    command: str, root: Path | None, cwd: str | None, depth: int, found: list[dict[str, Any]]
+) -> None:
+    for segment, piped in _segments_with_pipes(command):
+        words, subshell = _ungroup(_strip_redirections(_split_words(segment)))
+        name = _command_name(words)
+        if name == "cd":
+            local = subshell or piped
+            cwd = _CD_UNRESOLVED if local else _cd_target(words, cwd, root)
+        elif name in _DIR_STACK_BUILTINS:
+            cwd = _CD_UNRESOLVED
+        elif name in {"git", "gh"}:
+            _segment_publications(words, name, root, cwd, found)
+        if depth < _WRAPPER_DEPTH:
+            # Immediate wrapper bodies only (``_depth`` caps the helper's own
+            # recursion); each body is walked as a scope of its own.
+            for body in wrapper_subcommands(segment, _depth=_WRAPPER_DEPTH - 1):
+                _walk_publications(body, root, cwd, depth + 1, found)
+
+
+def _segment_publications(
+    words: list[str], name: str, root: Path | None, cwd: str | None, found: list[dict[str, Any]]
+) -> None:
+    if not words:
+        return
+    if name == "gh":
+        if _gh_creates_pr(words):
+            found.append({"form": "gh pr create"})
+        return
+    argv, context = _git_invocation(words)
+    selectors = _with_cd({key: context[key] for key in ("named_root", "git_dir", "work_tree")}, cwd)
+    subcommand, args, undeterminable = _resolve_subcommand(
+        argv, context, _bind_root(selectors, root)[0]
+    )
+    if undeterminable:
+        found.append({"form": "git push", "undeterminable": undeterminable, **selectors})
+        return
+    if subcommand == "send-pack":
+        found.append({"form": "git send-pack", "whole_repo": "send-pack", **selectors})
+        return
+    if subcommand != "push":
+        return
+    for push in _classify_push(args):
+        push["form"] = "git push"
+        push.update(selectors)
+        found.append(push)
 
 
 def _deny(what: str, detail: str, *, is_first: bool = True) -> str:
@@ -651,7 +793,8 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         if selected and push_root is None:
             return _deny(
                 "git push",
-                "the repository named by --git-dir/--work-tree/-C/GIT_DIR could not be resolved",
+                "the repository named by --git-dir/--work-tree/-C/GIT_DIR or a leading cd "
+                "could not be resolved",
                 is_first=True,
             )
         try:

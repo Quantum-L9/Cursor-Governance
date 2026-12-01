@@ -419,7 +419,8 @@ REMEDIATOR_GIT_COMMANDS = [
     "git push origin HEAD | tail -8",
     "make precommit-repo && git push origin HEAD",
     "PR_BASE=origin/main make precommit-repo && git push",
-    "cd /tmp/repo && make precommit-repo && git push origin HEAD",
+    # G01: the cd target is the repository the push is judged in, so it must exist.
+    "cd {repo} && make precommit-repo && git push origin HEAD",
     "gh pr edit 12 --body b",
     "git status && git fetch origin && git push origin HEAD",
 ]
@@ -438,6 +439,7 @@ def test_remediator_git_push_of_an_open_pr_is_not_denied(
     monkeypatch.delenv(gate.PUBLISH_PATH_OVERRIDE_ENV, raising=False)
     monkeypatch.setattr(gate, "release_allows_remote", _release(False, "L4 denied"))
     _open_pr(monkeypatch, True)
+    command = command.format(repo=stacked_repo)
     assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is None
     assert gate.publish_path_workflow_deny(command) is None
 
@@ -468,6 +470,7 @@ def test_the_same_forms_are_denied_when_no_pr_is_open(
     monkeypatch.delenv(gate.PUBLISH_PATH_OVERRIDE_ENV, raising=False)
     monkeypatch.setattr(gate, "release_allows_remote", _release(False, "L4 denied"))
     _open_pr(monkeypatch, False)
+    command = command.format(repo=stacked_repo)
     reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
     if "gh pr edit" in command:
         assert reason is None  # editing an existing PR publishes nothing
@@ -943,3 +946,191 @@ def test_f1_closures_hold_under_f2(
 def test_a_redirection_is_never_read_as_a_push_refspec(command: str) -> None:
     """#710: shlex keeps `2>&1` / `>` as words; they are the shell's, not git's."""
     assert [form["branch"] for form in publication_forms(command)] == ["agent/x"]
+
+
+# --- G01 (CG-GOV-FRICTION T7): a leading `cd` names the repository a push acts on ---
+
+
+def test_cd_into_another_repository_binds_the_probe_to_that_repository(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Session root A has an open PR; `cd B && git push` publishes B's branch → judged in B."""
+    command = f"cd {other_repo} && git push -u origin new-branch"
+    assert [form["named_root"] for form in publication_forms(command, root=stacked_repo)] == [
+        str(other_repo.resolve())
+    ]
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+    assert reason is not None and "FIRST publication" in reason and "'new-branch'" in reason
+    assert probed == [(other_repo.resolve(), "new-branch")]
+
+
+def test_cd_into_the_repository_with_the_open_pr_is_judged_there(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The wrongly-denied direction: session root has no PR, the cd target does."""
+    command = f"cd {stacked_repo} && make precommit-repo && git push origin feat/l4-stack"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=other_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
+
+
+def test_relative_dash_c_after_cd_resolves_from_the_cd_target(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = f"cd {other_repo.parent} && git -C {other_repo.name} push origin new-branch"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is not None
+    assert probed == [(other_repo.resolve(), "new-branch")]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        'cd "$X" && git push origin feat/l4-stack',
+        "cd $OTHER && git push origin feat/l4-stack",
+        "cd $(mktemp -d) && git push origin feat/l4-stack",
+        "cd ~/repos/* && git push origin feat/l4-stack",
+        "cd /nonexistent/repo && git push origin feat/l4-stack",
+        "cd - && git push origin feat/l4-stack",
+        "cd && git push origin feat/l4-stack",
+        "pushd {repo} && git push origin feat/l4-stack",
+        "pushd {repo} && popd && git push origin feat/l4-stack",
+        "cd {repo} && cd {repo} && git push origin feat/l4-stack",
+        "(cd {repo} && git push origin feat/l4-stack)",
+    ],
+)
+def test_unresolvable_cd_target_fails_closed(
+    template: str, stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dynamic, missing, second, pushd/popd or subshell cd leaves the repository unknown."""
+    command = template.format(repo=stacked_repo)
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+    assert reason is not None and "could not be resolved" in reason, command
+    assert probed == [], command
+
+
+def test_cd_and_push_inside_a_shell_wrapper_are_seen(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`bash -c "cd B && git push"` was not read as a publication at all."""
+    for command in (
+        f'bash -c "cd {other_repo} && git push origin new-branch"',
+        f"sh -c 'git status; git -C {other_repo} push origin new-branch'",
+    ):
+        probed: list[tuple[Path, str]] = []
+        _open_pr_by_root(monkeypatch, stacked_repo, probed)
+        reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+        assert reason is not None and "'new-branch'" in reason, command
+        assert probed == [(other_repo.resolve(), "new-branch")], command
+
+
+def test_a_cd_inside_a_wrapper_does_not_move_the_outer_shell(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = f'bash -c "cd {other_repo}" && git push origin feat/l4-stack'
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
+
+
+def test_a_relative_cd_is_not_applied_twice_after_effective_root(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The hooks pass ``effective_root``, which may already have followed the cd.
+
+    A cloud session reports a container root that is no repository; the gate
+    then accepts a cd into a clone as the root. Re-resolving the relative
+    operand against that root must not turn a remediation push into a deny.
+    """
+    container = other_repo.parent
+    command = f"cd {other_repo.name} && git push origin new-branch"
+    root = gate.effective_root(command, container)
+    assert root.resolve() == other_repo.resolve()
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, other_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=root) is None
+    assert probed == [(other_repo.resolve(), "new-branch")]
+    nested = f"cd {other_repo.name}/sub && git push origin new-branch"
+    (other_repo / "sub").mkdir()
+    probed.clear()
+    _open_pr_by_root(monkeypatch, other_repo / "sub", probed)
+    root = gate.effective_root(nested, container)
+    assert gate.evaluate("Bash", {"command": nested}, root=root) is None
+    assert probed == [(other_repo.resolve() / "sub", "new-branch")]
+
+
+# --- G01 review (Codex on #1213): grouping, pipelines, ambiguous relative cd ---
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "(git push origin feat/l4-stack)",
+        "{ git push origin feat/l4-stack; }",
+        "( git push origin feat/l4-stack )",
+    ],
+)
+def test_grouping_delimiters_are_not_part_of_the_refspec(
+    command: str, stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`(git push origin feat)` pushes `feat`, not `feat)`; `{ … }` is a push too."""
+    assert [form["branch"] for form in publication_forms(command, root=stacked_repo)] == [
+        "feat/l4-stack"
+    ]
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
+
+
+def test_a_cd_in_a_brace_group_moves_the_shell(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = f"{{ cd {other_repo}; git push origin new-branch; }}"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+    assert reason is not None and "'new-branch'" in reason
+    assert probed == [(other_repo.resolve(), "new-branch")]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "cd {repo} | true; git push origin new-branch",
+        "true | cd {repo}; git push origin new-branch",
+    ],
+)
+def test_a_pipeline_cd_is_never_carried_forward(
+    template: str, stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pipeline member runs in a subshell: the push still runs where it started."""
+    command = template.format(repo=stacked_repo)
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=other_repo)
+    assert reason is not None, command
+    assert probed == [], command
+
+
+def test_a_relative_cd_with_two_readings_is_unresolved(
+    other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """effective_root already followed `cd other`, and `other/other` also exists."""
+    nested = other_repo / other_repo.name
+    nested.mkdir()
+    command = f"cd {other_repo.name} && git push origin new-branch"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, nested, probed)
+    root = gate.effective_root(command, other_repo.parent)
+    assert root.resolve() == other_repo.resolve()
+    reason = gate.evaluate("Bash", {"command": command}, root=root)
+    assert reason is not None and "could not be resolved" in reason
+    assert probed == []
