@@ -1038,3 +1038,29 @@ def test_a_cd_inside_a_wrapper_does_not_move_the_outer_shell(
     _open_pr_by_root(monkeypatch, stacked_repo, probed)
     assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is None
     assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
+
+
+def test_a_relative_cd_is_not_applied_twice_after_effective_root(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The hooks pass ``effective_root``, which may already have followed the cd.
+
+    A cloud session reports a container root that is no repository; the gate
+    then accepts a cd into a clone as the root. Re-resolving the relative
+    operand against that root must not turn a remediation push into a deny.
+    """
+    container = other_repo.parent
+    command = f"cd {other_repo.name} && git push origin new-branch"
+    root = gate.effective_root(command, container)
+    assert root.resolve() == other_repo.resolve()
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, other_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=root) is None
+    assert probed == [(other_repo.resolve(), "new-branch")]
+    nested = f"cd {other_repo.name}/sub && git push origin new-branch"
+    (other_repo / "sub").mkdir()
+    probed.clear()
+    _open_pr_by_root(monkeypatch, other_repo / "sub", probed)
+    root = gate.effective_root(nested, container)
+    assert gate.evaluate("Bash", {"command": nested}, root=root) is None
+    assert probed == [(other_repo.resolve() / "sub", "new-branch")]

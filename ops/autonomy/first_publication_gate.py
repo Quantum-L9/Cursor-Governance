@@ -400,7 +400,32 @@ def _cd_target(words: list[str], current: str | None, root: Path | None) -> str:
     if current is not None or len(operands) != 1 or operands[0] == "-":
         return _CD_UNRESOLVED
     resolved = _static_dir(operands[0], root)
+    if resolved is None and root is not None:
+        resolved = _already_followed(operands[0], root)
     return str(resolved) if resolved is not None else _CD_UNRESOLVED
+
+
+def _already_followed(operand: str, root: Path) -> Path | None:
+    """A relative ``cd`` the caller's ``root`` has already followed, else None.
+
+    The hooks pass ``local_execution_gate.effective_root``, which moves the root
+    to the top level of a ``cd`` target in the same repository (or, from a
+    container root that is no repository, into any work tree). Re-resolving the
+    operand against that root applies it twice. The operand is therefore also
+    tried from each ancestor of ``root``, and accepted only when it lands inside
+    ``root``'s own tree, so this never names a repository other than ``root``.
+    """
+    if any(ch in operand for ch in _DYNAMIC_PATH_CHARS) or os.path.isabs(operand):
+        return None
+    try:
+        anchor = root.resolve()
+    except (OSError, RuntimeError):
+        return None
+    for ancestor in anchor.parents:
+        candidate = _static_dir(operand, ancestor)
+        if candidate is not None and (candidate == anchor or anchor in candidate.parents):
+            return candidate
+    return None
 
 
 def _with_cd(selectors: dict[str, Any], cwd: str | None) -> dict[str, Any]:
