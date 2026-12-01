@@ -18,6 +18,7 @@ approved additions. D2–D5, D7–D9 stay open; rev2 adds D10–D14 (open) and D
 3. `LANE_MATRIX.md`: lanes in priority order, exclusive paths, noncollision, merge order, pool.
 4. `lanes/*.md`: one brief per lane.
 5. `ACCEPTANCE.md`, then `SOURCE_EVIDENCE.md`, then `CAMPAIGN.yaml`.
+6. `LANE_STATUS.md`: append-only, dated lane record kept current for the master.
 
 ## Operator launch
 
