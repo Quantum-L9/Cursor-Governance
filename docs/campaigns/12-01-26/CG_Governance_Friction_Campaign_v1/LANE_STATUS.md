@@ -74,3 +74,23 @@ those four files between the dispatch-time head and this branch's head.
 | 2026-12-01T12:55Z | G30 | `lanes/G30_CI_TEST_COVERAGE.md` AMENDMENT 2 (this PR) | this PR | — | red on `78af226ffe492b14354934405a1b44a16f52a4a5` + the two files: 1 failed (exactly the four root files), 20 passed; 21 passed with the four wired; Core Semgrep python rules 0 results (was 1, exec-eval-use) | auditor lane-g amended the failing test; verdict after the builder's PR | red-test-published (builder lane-f) |
 | 2026-12-01T13:20Z | G33 | `lanes/G33_PRODUCT_SEMGREP_FINDINGS.md` (this PR) | this PR | — | red on `c120d64612efd61210efeec564712381d971e644`: 2 failed, 1 passed (option-shaped task id reaches argv; `../../../escaped` writes the brief outside `runtime/worker`); findings 2 and 3 classified false positive with data-flow proof; all three restructures prototyped 1 → 0 against the exact registry rule; red-test author lane-g07, verdict after the builder PR | red-test-published (builder per CTO) |
 | 2026-12-01T13:15Z | G32 | IDENTITY-REGEN | #1270 | `35f4bc38e4cfcbd9d8567ee707b260e77f426147` | n/a — auditor role not yet bound (G20/G23 design-first) | HELD (master decision (b)); labelled `blocked-by:l9-graphiti-memory`; see SOURCE_EVIDENCE F-G32 |
+
+## Rows from the resumed campaign (Governance CTO session_013kCcgMLqRNCpcxNhu45DGi, from 2026-12-01T16:30Z)
+
+The predecessor CTO and its pool no longer exist; their session ids above are historical. Pool now: lane-a
+session_013kCcgPY9rhtXNsvihTRCvi, lane-b session_013kCcgPtNYA5Z4VHZNuajnX, lane-c session_013kCcgLaywK944QupWKpoBF,
+auditor lane-g session_013kCcgLvWBraFEGJDASPQg2 (operator cap: four coding agents plus one auditor per sub-CTO).
+
+| as of (UTC) | lane | spec file | PR | head (full sha) | proof | auditor verdict | status |
+|---|---|---|---|---|---|---|---|
+| 2026-12-01T18:40Z | pack | `LANE_STATUS.md` G32 row (docs) | #1273 | merge commit `a02f74c7ed82e992386eec7e476615f8c2d4e63c` | CI green | exempt (docs) | merged |
+| 2026-12-01T18:40Z | MEM-STATE-01 | `../MEM_STATE_01/DESIGN_PACK.md` | #1282, #1285 | merge commits `79dc40bc78b0ff83d28d93dc66cdd891ee2d25cf`, `d760fa4e192708dede1f9554e0f9e5b20f8b4c6b` | master verified bytes | exempt (docs) | merged; no slice released |
+| 2026-12-01T18:40Z | G31 | `lanes/G31_TOOLS_PACKAGE_SHADOW.md` | #1271 | `fc0cb6dc2489888fed8652d14c9f4dee77dc8f7e` (main merged in three times, lane files unchanged) | G31 test 3 passed; proof 314 passed, 0 `tools.authority`; Manus suite 178 passed | lane-g PASS @`dc473e6f`, re-bound PASS @`f285f2e2`; re-bind @`fc0cb6dc` pending | ready on re-bind (merge window open) |
+| 2026-12-01T18:40Z | G33 | `lanes/G33_PRODUCT_SEMGREP_FINDINGS.md` | #1274 | `80aa28bff29e2aba1f4c254f3e2f96104265d529` | red test green; registry rules 3 → 0 on the three files | lane-g FAIL @`80aa28bf`: U1 (PR body lacks the existing-test list and a whole-tree Semgrep result; not testable) | remediation prepared by lane-b; publishes after #1271 |
+| 2026-12-01T18:40Z | G24 | `lanes/G24_ROUTER_FALSE_HINTS.md` | #1286 | `232ca11` (short; moving) | targeted 140 passed; regression for the bootstrap prompt routed to `l9-claude-code-deepseek` | not yet audited | building; item 4 widened to the Claude projection baseline and the generated registry mirror (CTO decision) |
+| 2026-12-01T18:40Z | G32 | IDENTITY-REGEN | #1270 | `35f4bc38e4cfcbd9d8567ee707b260e77f426147` | — | n/a | FROZEN; superseded by the memory campaign's CG-PIN when it merges |
+| 2026-12-01T18:40Z | G30 | `lanes/G30_CI_TEST_COVERAGE.md` (+ amendments 1, 2) | — | — | — | — | after #1271; scope addition (master 17:58Z): `tests/ops/memory` and `environment/agents/adapters/manus/tests` join `REPO_TEST_FAST_PATHS`, pinned list shrinks; auditor amends its test (AMENDMENT 3) |
+| 2026-12-01T18:40Z | G34 | `lanes/G34_MERGE_TOOL_STRICT_BYPASS.md` (auditor's spec PR) | — | — | — | auditor authors spec and red test | spec pending; builder after #1271 |
+| 2026-12-01T18:40Z | MQ-a, MQ-b, MQ-c, MQ-e, MQ-f | `lanes/MQ*.md` (this PR) | — | — | — | auditor tests first | released for build (master GATE, operator M10); order G34 → MQ-a → MQ-f on one file, MQ-b after MQ-a, MQ-e parallel, MQ-c narrow |
+| 2026-12-01T18:40Z | MQ-d | law text for MQ3 | — | — | — | — | NOT released for publication; text drafted for the master as a CTO-QUESTION |
+| 2026-12-01T18:40Z | Notes | — | — | — | — | — | Dependabot #1200/#1201/#1202: no GATE (#1201 moves the governed self-pin `codeql-reusable.yml@24f0c4db`→`@4e5c78a2`; #1202 waits for CG-PIN). `verify (architecture_intelligence)` stale: no lane. |
