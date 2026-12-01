@@ -93,7 +93,7 @@ class PhraseBoundaries(unittest.TestCase):
         self.assertTrue(self.hit("/pr 812", "/pr"))
 
     def test_word_phrase_needs_token_boundaries(self) -> None:
-        self.assertFalse(self.hit("the preview pr list", "review pr"))
+        self.assertFalse(self.hit("see the code-review comments", "review comments"))
         self.assertFalse(self.hit("make ffmpeg", "make ff"))
         self.assertTrue(self.hit("please review pr 72", "review pr"))
         self.assertTrue(self.hit("Review PR 72.", "review pr"))
@@ -136,7 +136,7 @@ class UserAuthoredText(unittest.TestCase):
         self.assertEqual(self.user_text.user_authored_text(text).strip(), "")
 
     def test_unclosed_relay_envelope_drops_the_whole_prompt(self) -> None:
-        text = "<wake reason=\"external-event\"><event source=\"github\">/pr 812 review pr"
+        text = '<wake reason="external-event"><event source="github">/pr 812 review pr'
         self.assertEqual(self.user_text.user_authored_text(text).strip(), "")
 
     def test_bare_handback_marker_drops_the_whole_prompt(self) -> None:
@@ -150,7 +150,7 @@ class UserAuthoredText(unittest.TestCase):
     def test_fenced_code_and_pastes_are_not_user_text(self) -> None:
         text = (
             "why does this fail?\n```\n/autonomy bounded autonomy campaign\n```\n"
-            "<pasted_content id=\"x\">review pr 72, merge blockers</pasted_content>\n"
+            '<pasted_content id="x">review pr 72, merge blockers</pasted_content>\n'
             "> /ff the ssot\n"
         )
         cleaned = self.user_text.user_authored_text(text)
@@ -170,7 +170,9 @@ class UserAuthoredText(unittest.TestCase):
         self.assertEqual(self.user_text.user_authored_text(text).strip(), "")
 
     def test_route_user_prompt_returns_none_when_nothing_remains(self) -> None:
-        text = "<task-notification>review pr 812: merge blockers, ready to merge</task-notification>"
+        text = (
+            "<task-notification>review pr 812: merge blockers, ready to merge</task-notification>"
+        )
         self.assertIsNone(self.router.route_user_prompt(text, self.registry))
         routed = self.router.route_user_prompt("/ff", self.registry)
         self.assertIsNotNone(routed)

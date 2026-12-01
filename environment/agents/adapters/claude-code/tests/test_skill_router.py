@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Claude UserPromptSubmit adapter tests; canonical scorer tests live under ops/skill_routing/tests/."""
+"""Claude UserPromptSubmit adapter tests.
+
+Canonical scorer tests live under ops/skill_routing/tests/.
+"""
 
 from __future__ import annotations
 
@@ -27,8 +30,9 @@ CANONICAL = (
     / "tests"
     / "test_route_prompt.py"
 )
+
 ROOT = _repo_root(Path(__file__).resolve().parent)
-HOOK = ROOT / "environment" / "agents" / "adapters" / "claude-code" / "hooks" / "user_prompt_skill_router.py"
+HOOK = ROOT / "environment/agents/adapters/claude-code/hooks/user_prompt_skill_router.py"
 
 TASK_NOTIFICATION = (
     "<task-notification>agent finished: PR #812 ready to merge, no merge blockers; "

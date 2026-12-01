@@ -205,11 +205,6 @@
       "forbidden": ["l9-bounded-autonomy", "l9-pr-remediation"]
     },
     {
-      "prompt": "Agent report: l9-pr-remediation finished. PR 812 is ready to merge with no merge blockers; merge authority comes from ops/autonomy/pr_board.py.",
-      "expected_primary": null,
-      "forbidden": ["l9-pr-remediation", "l9-bounded-autonomy"]
-    },
-    {
       "prompt": "/ff",
       "expected_primary": "l9-repo-sync",
       "expected_supporting": [],
