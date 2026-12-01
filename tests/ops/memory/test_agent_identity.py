@@ -172,8 +172,58 @@ def test_manus_host_markers_derive_the_actor_and_its_one_surface() -> None:
     assert evidence["L9_MEMORY_AGENT_ID"] == ""
 
 
+def test_gemini_cli_host_marker_derives_the_actor_and_its_one_surface() -> None:
+    """Gemini CLI sets GEMINI_CLI=1 on its shell subprocesses (gemini-cli
+    docs/tools/shell.md). That host evidence proves actor and surface; the
+    adapter id alone still proves no surface (test above)."""
+
+    gemini = {"GEMINI_CLI": "1"}
+    assert ai.resolve_agent_id(gemini) == "gemini"
+    assert ai.resolve_surface_id(gemini) == "gemini-cli"
+    assert ai.resolve_identity_coordinates(gemini)["surface_identity"] == "gemini-cli"
+    assert ai.unresolved_reason(gemini) == ""
+    # An empty marker is not evidence.
+    assert ai.resolve_agent_id({"GEMINI_CLI": ""}) == ""
+    assert ai.resolve_surface_id({"GEMINI_CLI": "  "}) == ""
+    # Host evidence outranks the adapter label, and a disagreeing label is drift.
+    labelled = {**gemini, "L9_MEMORY_AGENT_ID": "codex"}
+    assert ai.resolve_agent_id(labelled) == "gemini"
+    assert ai.static_drift(labelled) == "codex"
+    assert ai.static_drift({**gemini, "L9_MEMORY_AGENT_ID": "gemini"}) == ""
+    # A live Claude, Cursor or Manus runtime outranks an inherited GEMINI_CLI.
+    assert ai.resolve_agent_id({**gemini, **CLAUDE}) == "claude-code"
+    assert ai.resolve_surface_id({**gemini, **CLAUDE}) == ""
+    assert ai.resolve_agent_id({**gemini, "CURSOR_AGENT": "1"}) == "cursor"
+    assert ai.resolve_surface_id({**gemini, "CURSOR_AGENT": "1"}) == "cursor-ide"
+    assert ai.resolve_agent_id({**gemini, "MANUS_GROUP_ENABLED": "0"}) == "manus"
+    evidence = ai.normalized_runtime_evidence({**gemini, "L9_MEMORY_AGENT_ID": "gemini"})
+    assert evidence["gemini_markers_present"] is True
+    assert evidence["L9_MEMORY_AGENT_ID"] == ""
+
+
+def test_codex_has_no_surface_marker_so_its_surface_stays_unknown() -> None:
+    """Codex sets the same CODEX_* names on the CLI and on a cloud task, so no
+    documented marker tells codex-cli from codex-cloud. Neither is guessed."""
+
+    for env in (
+        {"CODEX_THREAD_ID": "t", "L9_MEMORY_AGENT_ID": "codex"},
+        {"CODEX_SANDBOX": "seatbelt", "L9_MEMORY_AGENT_ID": "codex"},
+    ):
+        assert ai.resolve_agent_id(env) == "codex"
+        assert ai.resolve_surface_id(env) == ""
+    assert ai.resolve_agent_id({"CODEX_THREAD_ID": "t"}) == ""
+
+
+def test_dependency_dimensions_keep_runtime_unasserted() -> None:
+    """Runtime is not asserted until the deployment publishes a runtime ref."""
+
+    assert "runtime_identity" not in ai.DEPENDENCY_IDENTITY_DIMENSIONS
+    coords = ai.resolve_identity_coordinates({"GEMINI_CLI": "1"})
+    assert coords["runtime_identity"] == "unknown"
+
+
 def test_the_derived_authors_are_the_actors() -> None:
-    assert ai.DERIVED_IDENTITIES == {"cursor", "claude-code", "manus"}
+    assert ai.DERIVED_IDENTITIES == {"cursor", "claude-code", "manus", "gemini"}
     assert ai.ADAPTER_IDENTITIES == {"manus", "codex", "gemini"}
     assert ai.RETIRED == {"claude-code-desktop", "claude-code-mobile"}
 
