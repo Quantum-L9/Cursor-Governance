@@ -31,7 +31,10 @@ Ruleset rules of `type: workflows` (org required workflows, e.g. the L9
 canonical org-ci gate) name a workflow file rather than a status-check
 context. They are collected as `required_workflows`, matched to rollup jobs by
 workflow display name when resolvable, and an unmatched required workflow on a
-not-merge-ready PR reads as pending -- never as an unprotected base.
+not-merge-ready PR reads as pending -- never as an unprotected base. A workflow
+whose name lookup *failed* is not pending: it is named "cannot resolve required
+workflow: <reason>" (MQ-e item 5). Under a merge queue (a `merge_queue` rule on
+the base, read live) a BEHIND head waits for the queue instead of catching up.
 
 `leftover` is never inferred. It is an *input*: the caller declares a named
 HUMAN decision (--human-decision) or a required check it cannot fix without
@@ -381,10 +384,24 @@ def workflow_display_names(repo: str, workflows: list[dict[str, str]]) -> dict[s
 
     Rollup check runs carry `workflowName` (the workflow's `name:`), not the
     file path the ruleset names, so matching needs this lookup. A failed
-    lookup is fail-open: the workflow stays unmatched and `decide` treats
-    unmatched + not-merge-ready as pending rather than inventing a state.
+    lookup leaves the workflow unmatched; `resolve_workflow_names` also says
+    why, and `collect` hands that reason to `decide`.
+    """
+    return resolve_workflow_names(repo, workflows)[0]
+
+
+def resolve_workflow_names(
+    repo: str, workflows: list[dict[str, str]]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """(path -> display name, path -> why the name could not be resolved).
+
+    MQ-e item 5 (F-BOARD-WORKFLOW-WAIT): the agent proxy refuses the numeric
+    `repositories/{id}/...` route (403), and that refusal used to vanish into an
+    unmatched workflow that `decide` reported as pending -- a false wait. The
+    reason is now kept, so the verdict can name it.
     """
     names: dict[str, str] = {}
+    unresolved: dict[str, str] = {}
     for workflow in workflows:
         path = workflow.get("path") or ""
         filename = path.rsplit("/", 1)[-1]
@@ -398,12 +415,20 @@ def workflow_display_names(repo: str, workflows: list[dict[str, str]]) -> dict[s
         )
         try:
             payload = _gh_json(["api", endpoint])
-        except RuntimeError:
+        except RuntimeError as exc:
+            unresolved[path] = f"{endpoint}: {exc}".strip()[:300]
             continue
         name = str((payload or {}).get("name") or "").strip()
         if name:
             names[path] = name
-    return names
+        else:
+            unresolved[path] = f"{endpoint}: response carried no workflow name"
+    return names, unresolved
+
+
+def base_has_merge_queue(rules: list[Any]) -> bool:
+    """Whether the base branch's rules enable a merge queue (read live, per base)."""
+    return any(isinstance(rule, dict) and rule.get("type") == "merge_queue" for rule in rules or [])
 
 
 def _required_app_ids(rules: list[Any]) -> dict[str, str]:
@@ -646,6 +671,10 @@ def collect(repo: str, pr: str) -> dict[str, Any]:
             "required_workflow_names": {
                 str(k): str(v) for k, v in (injected.get("required_workflow_names") or {}).items()
             },
+            "unresolved_workflow_names": {
+                str(k): str(v) for k, v in (injected.get("unresolved_workflow_names") or {}).items()
+            },
+            "merge_queue": bool(injected.get("merge_queue")),
         }
 
     view = _pr_view(repo, pr)
@@ -665,6 +694,7 @@ def collect(repo: str, pr: str) -> dict[str, Any]:
     conflicts: list[str] = []
     if str(view.get("mergeable") or "").upper() == "CONFLICTING":
         conflicts = conflicted_paths(f"origin/{base}", str(view.get("headRefOid") or ""))
+    workflow_names, unresolved_names = resolve_workflow_names(repo, workflow_rules)
     return {
         "view": view,
         "required": contexts,
@@ -672,7 +702,9 @@ def collect(repo: str, pr: str) -> dict[str, Any]:
         "conflicted_paths": conflicts,
         "required_apps": apps,
         "required_workflows": [w["path"] for w in workflow_rules],
-        "required_workflow_names": workflow_display_names(repo, workflow_rules),
+        "required_workflow_names": workflow_names,
+        "unresolved_workflow_names": unresolved_names,
+        "merge_queue": base_has_merge_queue(rules),
     }
 
 
@@ -707,8 +739,13 @@ def decide(
     workflow_names = {
         str(k): str(v) for k, v in (facts.get("required_workflow_names") or {}).items()
     }
+    unresolved_names = {
+        str(k): str(v) for k, v in (facts.get("unresolved_workflow_names") or {}).items()
+    }
+    merge_queue = bool(facts.get("merge_queue"))
     failing_workflow_jobs: dict[str, list[str]] = {}
     pending_workflows: list[str] = []
+    unresolvable_workflows: dict[str, str] = {}
     matched_satisfied_workflows: list[str] = []
     for path in required_workflows:
         name = workflow_names.get(path, "")
@@ -724,6 +761,12 @@ def decide(
                 pending_workflows.append(path)
             else:
                 matched_satisfied_workflows.append(path)
+        elif path in unresolved_names:
+            # MQ-e item 5: a name we could not resolve is its own state, never
+            # pending. On a merge-ready non-queue base GitHub has already
+            # cleared the gate, so it does not block (today's behaviour).
+            if merge_queue or merge_state not in MERGE_READY_STATES:
+                unresolvable_workflows[path] = unresolved_names[path]
         elif merge_state not in MERGE_READY_STATES:
             pending_workflows.append(path)
 
@@ -762,6 +805,10 @@ def decide(
         "mergeable": mergeable,
         "unresolved_threads": unresolved,
     }
+    if merge_queue:
+        verdict["merge_queue"] = True
+    if unresolvable_workflows:
+        verdict["unresolvable_workflows"] = unresolvable_workflows
 
     if conflicts:
         generated_only = all(is_generated_path(path) for path in conflicts)
@@ -792,6 +839,16 @@ def decide(
         verdict["reason"] = f"required workflow job(s) failing: {detail}"
         return verdict
 
+    if merge_state == "BEHIND" and merge_queue:
+        # MQ-e item 3: the queue rebuilds the merge group on the current base;
+        # catching the head up by hand only churns the branch.
+        verdict["board"] = WAIT
+        verdict["reason"] = (
+            "head is behind the base under a merge queue; the queue rebuilds the merge "
+            "group, do not catch up by hand"
+        )
+        return verdict
+
     if merge_state == "BEHIND":
         verdict["board"] = FIX
         verdict["reason"] = (
@@ -812,6 +869,14 @@ def decide(
     if review_decision == "CHANGES_REQUESTED":
         verdict["board"] = FIX
         verdict["reason"] = "review decision is CHANGES_REQUESTED"
+        return verdict
+
+    if unresolvable_workflows:
+        verdict["board"] = WAIT
+        verdict["reason"] = "; ".join(
+            f"cannot resolve required workflow: {path}: {why}"
+            for path, why in unresolvable_workflows.items()
+        )
         return verdict
 
     if pending or pending_workflows:
