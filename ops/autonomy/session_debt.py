@@ -335,18 +335,29 @@ def build_handoffs(
     status: str,
     next_steps: list[str],
     friction_root: Path | None,
+    workspace: Path | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Both post-publish handoffs, generated instead of hand-written.
 
-    Only Cursor-Governance workspaces are read, and only what is still to be
-    done (repository handoff) and environment friction (governance handoff) is
-    carried: what is finished, pushed or merely uncommitted is not a to-do.
-    Each document passes its own contract's ``normalize``, so the Stop hook
-    accepts exactly what this produces.
+    The repository handoff reads publish debt and findings from the
+    Cursor-Governance workspaces among ``roots`` plus the named ``workspace``,
+    whatever its origin: a consumer repository's handoff carries its own
+    unpushed branches and open findings instead of being written by hand.
+    Other non-governance roots stay out, so a sibling repository's debt never
+    lands in this handoff. Environment friction is governance's to fix, so it
+    is still read only from Cursor-Governance workspaces and ``friction_root``.
+    Only what is still to be done is carried: what is finished, pushed or
+    merely uncommitted is not a to-do. Each document passes its own contract's
+    ``normalize``, so the Stop hook accepts exactly what this produces.
     """
     session_handoff, governance_handoff = _contracts()
     governed = [root for root in roots if is_governance_workspace(root)]
-    report = collect(governed)
+    debt_roots = list(governed)
+    if workspace is not None:
+        named = workspace.resolve()
+        if all(root.resolve() != named for root in debt_roots):
+            debt_roots.append(named)
+    report = collect(debt_roots)
     deferred = [f for f in report["open_findings"] if f.get("state") == "deferred"]
 
     repo_brief = {
@@ -519,6 +530,7 @@ def cmd_handoff(args: argparse.Namespace) -> int:
             status=args.status,
             next_steps=args.next or [],
             friction_root=governance_root(str(workspace)),
+            workspace=workspace,
         )
     except session_handoff.HandoffError as exc:
         print(f"ERROR: handoff not accepted by its contract: {exc}", file=sys.stderr)
