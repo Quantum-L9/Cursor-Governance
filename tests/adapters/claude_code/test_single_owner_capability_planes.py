@@ -8,30 +8,53 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE = ROOT / "environment/agents/adapters/claude-code/settings.template.json"
 
-CANONICAL_MEMORY_ALLOW = {
-    "mcp__l9-graphite-memory__memory_health",
-    "mcp__l9-graphite-memory__memory_search",
-    "mcp__l9-graphite-memory__memory_hydrate",
-    "mcp__l9-graphite-memory__memory_conflicts",
-    "mcp__l9-graphite-memory__memory_phase_lock",
-    "mcp__l9-graphite-memory__memory_write_agent",
-    "mcp__l9-graphite-memory__memory_write_governed",
-    "mcp__l9-graphite-memory__memory_close",
+#: Memory 3.0 reaches Claude Code only through the account connector named
+#: L9-Memory (ledger D5), under its CLI and cloud tool prefixes. The former
+#: l9-graphite-memory stdio server is retired (mcp.template.json
+#: _retired_servers) and keeps no permission entry.
+HOSTED_PREFIXES = ("mcp__claude_ai_L9-Memory__", "mcp__L9-Memory__")
+RETIRED_PREFIX = "mcp__l9-graphite-memory__"
+
+CANONICAL_MEMORY_TOOLS = {
+    "memory_health",
+    "memory_search",
+    "memory_hydrate",
+    "memory_conflicts",
+    "memory_phase_lock",
+    "memory_write_agent",
+    "memory_write_governed",
+    "memory_close",
 }
 
-MEMORY_PREFIX = "mcp__l9-graphite-memory__"
+#: Admin and generic-ingest tools. memory_ingest_governed_candidate is absent on
+#: purpose: the relay requires the agent to carry hook records through it on the
+#: connector (test_capability_friction_contract.py pins it allowed).
+FORBIDDEN_MEMORY_TOOLS = {
+    "memory_ingest",
+    "memory_delete",
+    "memory_promote",
+    "memory_bootstrap",
+    "memory_distill",
+    "memory_synthesize_procedures",
+    "memory_record_reuse",
+    "memory_invalidate_source",
+}
 
 LEGACY_ALIASES = {
-    "mcp__l9-graphite-memory__write",
-    "mcp__l9-graphite-memory__search",
-    "mcp__l9-graphite-memory__health",
-    "mcp__l9-graphite-memory__bootstrap",
-    "mcp__l9-graphite-memory__phase_lock",
-    "mcp__l9-graphite-memory__verify_phase_lock",
-    "mcp__l9-graphite-memory__conflicts",
-    "mcp__l9-graphite-memory__graphiti_query",
-    "mcp__l9-graphite-memory__graphiti_write_governed",
+    "write",
+    "search",
+    "health",
+    "bootstrap",
+    "phase_lock",
+    "verify_phase_lock",
+    "conflicts",
+    "graphiti_query",
+    "graphiti_write_governed",
 }
+
+
+def _each(tools: set[str]) -> set[str]:
+    return {prefix + tool for prefix in HOSTED_PREFIXES for tool in tools}
 
 
 def _permissions() -> tuple[set[str], set[str]]:
@@ -54,8 +77,13 @@ def test_claude_duplicate_memory_and_scheduler_planes_are_disabled() -> None:
 
 def test_canonical_memory_lifecycle_and_governed_write_are_no_prompt() -> None:
     allow, deny = _permissions()
-    assert CANONICAL_MEMORY_ALLOW <= allow
-    assert CANONICAL_MEMORY_ALLOW.isdisjoint(deny)
+    assert _each(CANONICAL_MEMORY_TOOLS) <= allow
+    assert _each(CANONICAL_MEMORY_TOOLS).isdisjoint(deny)
+
+
+def test_retired_stdio_memory_server_keeps_no_permission_entry() -> None:
+    allow, deny = _permissions()
+    assert not [entry for entry in allow | deny if entry.startswith(RETIRED_PREFIX)]
 
 
 def test_retired_provider_memory_plane_is_denied() -> None:
@@ -66,25 +94,16 @@ def test_retired_provider_memory_plane_is_denied() -> None:
 
 def test_generic_and_admin_memory_writes_are_not_ambient_capabilities() -> None:
     allow, deny = _permissions()
-    forbidden = {
-        "mcp__l9-graphite-memory__memory_ingest",
-        "mcp__l9-graphite-memory__memory_delete",
-        "mcp__l9-graphite-memory__memory_promote",
-        "mcp__l9-graphite-memory__memory_bootstrap",
-        "mcp__l9-graphite-memory__memory_distill",
-        "mcp__l9-graphite-memory__memory_synthesize_procedures",
-        "mcp__l9-graphite-memory__memory_ingest_governed_candidate",
-        "mcp__l9-graphite-memory__memory_record_reuse",
-        "mcp__l9-graphite-memory__memory_invalidate_source",
-    }
+    forbidden = _each(FORBIDDEN_MEMORY_TOOLS)
     assert forbidden <= deny
     assert allow.isdisjoint(forbidden)
 
 
 def test_legacy_aliases_cannot_become_a_second_agent_vocabulary() -> None:
     allow, deny = _permissions()
-    assert LEGACY_ALIASES <= deny
-    assert allow.isdisjoint(LEGACY_ALIASES)
+    aliases = _each(LEGACY_ALIASES)
+    assert aliases <= deny
+    assert allow.isdisjoint(aliases)
 
 
 def test_phase_lock_is_memory_write_precondition_not_repository_authority() -> None:
@@ -94,10 +113,10 @@ def test_phase_lock_is_memory_write_precondition_not_repository_authority() -> N
 
 
 def _exposed_memory_tools() -> set[str]:
-    """Every tool the installed server registers, as Claude Code names it."""
+    """Every tool the memory package registers, as Claude Code names it."""
     from l9_graphite_memory import mcp_tools  # noqa: PLC0415 - the locked, vendored package
 
-    return {MEMORY_PREFIX + tool["name"].replace(".", "_") for tool in mcp_tools.tool_definitions()}
+    return {tool["name"].replace(".", "_") for tool in mcp_tools.tool_definitions()}
 
 
 def test_every_memory_permission_names_a_tool_claude_code_can_match() -> None:
@@ -107,18 +126,21 @@ def test_every_memory_permission_names_a_tool_claude_code_can_match() -> None:
     allow, deny = _permissions()
     exposed = _exposed_memory_tools()
     for entry in sorted(allow | deny):
-        if not entry.startswith(MEMORY_PREFIX):
+        prefix = next((p for p in HOSTED_PREFIXES if entry.startswith(p)), None)
+        if prefix is None:
             continue
         assert "." not in entry, f"{entry}: Claude Code tool names never contain '.'"
-        assert entry in exposed, f"{entry}: not a tool the l9-graphite-memory server exposes"
+        assert entry[len(prefix) :] in exposed, f"{entry}: not a tool the memory server exposes"
 
 
 def test_every_exposed_admin_or_alias_tool_is_decided() -> None:
     """No exposed memory tool is left to an ad-hoc prompt by omission, except the
     two read-only capability probes the package documents as operator-facing."""
     allow, deny = _permissions()
-    undecided = _exposed_memory_tools() - allow - deny
-    assert undecided <= {
-        MEMORY_PREFIX + "memory_retention",
-        MEMORY_PREFIX + "memory_generated_data_capabilities",
-    }, sorted(undecided)
+    for prefix in HOSTED_PREFIXES:
+        decided = {e[len(prefix) :] for e in allow | deny if e.startswith(prefix)}
+        undecided = _exposed_memory_tools() - decided
+        assert undecided <= {"memory_retention", "memory_generated_data_capabilities"}, (
+            prefix,
+            sorted(undecided),
+        )
