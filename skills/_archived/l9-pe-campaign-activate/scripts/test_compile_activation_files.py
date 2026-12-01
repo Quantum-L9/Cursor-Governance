@@ -23,6 +23,7 @@ import authorize_campaign_merge  # noqa: E402
 from compile_activation_files import (  # noqa: E402
     ALLOWED_CAMPAIGN_FILES,
     FORBIDDEN_CAMPAIGN_FILES,
+    PE_ROOT,
     CompileError,
     compile_activation,
     dump_yaml,
@@ -128,6 +129,17 @@ def _repo(tmp: Path) -> Path:
 
 
 class CompileActivationTests(unittest.TestCase):
+    def test_pe_root_is_the_repository_program_execution_tree(self) -> None:
+        """PE_ROOT names the repo's environment/program-execution, not one under skills/.
+
+        Before the fix, parents[3] resolved to skills/ after the skill was archived,
+        and the module imported only when another test had already put the real
+        tree on sys.path.
+        """
+        repo_root = SCRIPT_DIR.parents[3]
+        self.assertEqual(PE_ROOT, repo_root / "environment/program-execution")
+        self.assertTrue((PE_ROOT / "program_policy.py").is_file())
+
     def test_emits_only_allowed_campaign_files(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = _repo(Path(raw))
@@ -162,8 +174,7 @@ class CompileActivationTests(unittest.TestCase):
                 root
                 / "environment/program-execution/campaigns/demo-activate-v1/CAMPAIGN_SOURCE.yaml"
             )
-            pe_root = Path(__file__).resolve().parents[3] / "environment" / "program-execution"
-            sys.path.insert(0, str(pe_root / "scripts"))
+            sys.path.insert(0, str(PE_ROOT / "scripts"))
             from compile_campaign_source import (  # noqa: PLC0415
                 _semantic_precheck,
                 load_yaml,

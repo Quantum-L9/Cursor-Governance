@@ -23,7 +23,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-PE_ROOT = Path(__file__).resolve().parents[3] / "environment/program-execution"
+# skills/_archived/<skill>/scripts/<file>: the repository root is four levels up
+# (it was three before the skill moved under skills/_archived/).
+PE_ROOT = Path(__file__).resolve().parents[4] / "environment/program-execution"
 if str(PE_ROOT) not in sys.path:
     sys.path.append(str(PE_ROOT))
 
