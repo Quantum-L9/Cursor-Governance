@@ -17,6 +17,12 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 HELPER = REPO / "ops" / "autonomy" / "pr_board.py"
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+sys.path.insert(0, str(REPO / "ops" / "scripts"))
+
+import core_contract  # noqa: E402
+
+# The org-required Core check, read from Core's contract (never a literal here).
+CORE_CHECK = core_contract.required_check_name()
 
 import pr_board  # noqa: E402
 from pr_board import FIX, LEFTOVER, MERGE, WAIT, board_for, decide, required_checks  # noqa: E402
@@ -337,7 +343,7 @@ def test_matched_required_workflow_failing_job_is_fix() -> None:
     rollup = [
         *_green(),
         {
-            "name": "Analyze (central Core)",
+            "name": CORE_CHECK,
             "conclusion": "FAILURE",
             "workflowName": "L9 Org CI",
         },
@@ -347,22 +353,20 @@ def test_matched_required_workflow_failing_job_is_fix() -> None:
     facts["required_workflow_names"] = {".github/workflows/org-ci.yml": "L9 Org CI"}
     verdict = decide(facts)
     assert verdict["board"] == FIX
-    assert "Analyze (central Core)" in verdict["reason"]
-    assert verdict["failing_workflow_jobs"] == {
-        ".github/workflows/org-ci.yml": ["Analyze (central Core)"]
-    }
+    assert CORE_CHECK in verdict["reason"]
+    assert verdict["failing_workflow_jobs"] == {".github/workflows/org-ci.yml": [CORE_CHECK]}
 
 
 def test_same_named_optional_red_does_not_override_required_green() -> None:
     """Display-name collision: required SUCCESS + optional FAILURE → keep SUCCESS."""
     rollup = [
         {
-            "name": "Analyze (central Core)",
+            "name": CORE_CHECK,
             "conclusion": "SUCCESS",
             "workflowName": "L9 Org CI",
         },
         {
-            "name": "Analyze (central Core)",
+            "name": CORE_CHECK,
             "conclusion": "FAILURE",
             "workflowName": "L9 Org CI",
         },
@@ -378,7 +382,7 @@ def test_same_named_optional_red_does_not_override_required_green() -> None:
 def test_unfixable_declaration_covers_required_workflow_job() -> None:
     rollup = [
         {
-            "name": "Analyze (central Core)",
+            "name": CORE_CHECK,
             "conclusion": "FAILURE",
             "workflowName": "L9 Org CI",
         }
@@ -408,7 +412,7 @@ def test_matched_required_workflow_pending_job_waits() -> None:
     rollup = [
         *_green(),
         {
-            "name": "Analyze (central Core)",
+            "name": CORE_CHECK,
             "status": "IN_PROGRESS",
             "workflowName": "L9 Org CI",
         },
@@ -424,7 +428,7 @@ def test_matched_required_workflow_pending_job_waits() -> None:
 def test_satisfied_workflow_merge_reason_never_claims_unprotected_base() -> None:
     rollup = [
         {
-            "name": "Analyze (central Core)",
+            "name": CORE_CHECK,
             "conclusion": "SUCCESS",
             "workflowName": "L9 Org CI",
         }

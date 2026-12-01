@@ -1,0 +1,8 @@
+{
+  "schema": "l9.vendored-core-contract/v1",
+  "repository": "Quantum-L9/l9-ci-core",
+  "path": ".l9/org-runtime-contract.yaml",
+  "commit": "20261b6ed1f07cb2d66b4c7165b8300e5f4dc921",
+  "sha256": "c6e50319a899ba6734633a9c9b9bd5cf282f88b0824627f50829f5e63d42d2b2",
+  "vendored_at": "ops/config/vendor/l9-ci-core/org-runtime-contract.yaml"
+}

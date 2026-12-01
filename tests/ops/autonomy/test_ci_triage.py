@@ -19,8 +19,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+sys.path.insert(0, str(ROOT / "ops" / "scripts"))
 
 import ci_triage  # noqa: E402
+import core_contract  # noqa: E402
 
 REPO = "acme/odoo"
 PR = 42
@@ -239,7 +241,7 @@ def test_gate_config_from_expense_guard_unknown_script() -> None:
         "2026-11-23T16:43:45.5373738Z UNKNOWN_SCRIPT pytest selection is not literal\n"
         "2026-11-23T16:43:45.5400000Z ##[error]Process completed with exit code 1.\n"
     )
-    run = _run(23, "Analyze (central Core)", "failure")
+    run = _run(23, core_contract.required_check_name(), "failure")
     check = _only(_triage(_payloads([run], logs={23: log}))[0])
     assert check["verdict"] == "gate_config"
     assert check["evidence"].startswith("UNKNOWN_SCRIPT missing makefile")
@@ -333,7 +335,7 @@ def _semgrep_annotation(path: str, rule: str = CORE_RULE) -> dict[str, Any]:
 
 
 def test_core_rule_on_test_path_routes_upstream_to_core() -> None:
-    run = _run(31, "Analyze (central Core)", "failure")
+    run = _run(31, core_contract.required_check_name(), "failure")
     fixture = _payloads(
         [run],
         files=["tests/test_router.py"],
@@ -352,7 +354,7 @@ def test_core_rule_on_test_path_routes_upstream_to_core() -> None:
 
 
 def test_core_rule_on_product_code_stays_code() -> None:
-    run = _run(32, "Analyze (central Core)", "failure")
+    run = _run(32, core_contract.required_check_name(), "failure")
     fixture = _payloads([run], annotations={32: [_semgrep_annotation("engine/router.py")]})
     check = _only(_triage(fixture)[0])
     assert check["verdict"] == "code"
@@ -360,7 +362,7 @@ def test_core_rule_on_product_code_stays_code() -> None:
 
 
 def test_core_rule_mixed_test_and_product_paths_stays_code() -> None:
-    run = _run(33, "Analyze (central Core)", "failure")
+    run = _run(33, core_contract.required_check_name(), "failure")
     fixture = _payloads(
         [run],
         annotations={
