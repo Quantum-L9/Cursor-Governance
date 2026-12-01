@@ -204,9 +204,19 @@ L9_CONSUMER_SAFE_TARGETS += release
 # 3117 passed, 2 skipped in 150s; line coverage of `.` 57%. The threshold below
 # sits 2 points under that measurement so an environment-skipped test cannot
 # fail the gate, and is this run's own: no other threshold changes.
+# G30 (2026-12-01): adds tests/ops/memory, the Manus adapter tests and the four
+# root projection tests, so every collected file runs on some pull request or
+# sits on the shrink-only ops/config/pr-test-coverage-baseline.json. Measured on
+# 4 workers: 5675 passed, 2 skipped, 110 subtests in 222s; coverage of `.` 71%.
 # ---------------------------------------------------------------------------
 REPO_TEST_FAST_PATHS := \
 	tests/ops/autonomy \
+	tests/ops/memory \
+	tests/test_canonical_identity_projection.py \
+	tests/test_coding_projection.py \
+	tests/test_extract_bundle_data.py \
+	tests/test_operating_plane_v2_projection.py \
+	environment/agents/adapters/manus/tests \
 	tests/ops/scripts \
 	ops/skill_routing/tests \
 	environment/agents/adapters/cursor/tests

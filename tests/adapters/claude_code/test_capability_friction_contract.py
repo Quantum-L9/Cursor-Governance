@@ -55,19 +55,25 @@ def test_safe_edit_and_read_envelope_is_no_prompt() -> None:
 def test_canonical_memory_operations_are_no_prompt() -> None:
     allow = set(_settings(TEMPLATE)["permissions"]["allow"])  # type: ignore[index]
     required = {
-        "mcp__l9-graphite-memory__memory_health",
-        "mcp__l9-graphite-memory__memory_search",
-        "mcp__l9-graphite-memory__memory_hydrate",
-        "mcp__l9-graphite-memory__memory_conflicts",
-        "mcp__l9-graphite-memory__memory_phase_lock",
-        "mcp__l9-graphite-memory__memory_write_agent",
-        "mcp__l9-graphite-memory__memory_write_governed",
-        "mcp__l9-graphite-memory__memory_close",
+        "memory_health",
+        "memory_search",
+        "memory_hydrate",
+        "memory_conflicts",
+        "memory_phase_lock",
+        "memory_write_agent",
+        "memory_write_governed",
+        "memory_close",
     }
-    assert required <= allow
+    for prefix in HOSTED_MEMORY_PREFIXES:
+        assert {prefix + tool for tool in required} <= allow
 
 
-HOSTED_MEMORY_PREFIX = "mcp__L9-Memory__"
+# The account connector reaches Claude Code under two names. The terminal CLI
+# fetches claude.ai connectors itself and names their tools
+# mcp__claude_ai_<server>__<tool>, spaces and punctuation other than '-'
+# becoming '_' (code.claude.com/docs/en/permissions, MCP). Cloud sessions get
+# connectors from the cloud host; mcp__L9-Memory__ is kept for that path.
+HOSTED_MEMORY_PREFIXES = ("mcp__L9-Memory__", "mcp__claude_ai_L9-Memory__")
 
 
 def test_relay_connector_calls_are_no_prompt_on_the_hosted_connector() -> None:
@@ -82,10 +88,11 @@ def test_relay_connector_calls_are_no_prompt_on_the_hosted_connector() -> None:
     permissions = _settings(TEMPLATE)["permissions"]
     allow = set(permissions["allow"])  # type: ignore[index]
     deny = set(permissions["deny"])  # type: ignore[index]
-    for tool in CONNECTOR_TOOLS.values():
-        entry = HOSTED_MEMORY_PREFIX + tool.replace(".", "_")
-        assert entry in allow, f"{entry}: relay requires it, so it must not prompt"
-        assert entry not in deny, f"{entry}: relay requires it, so it must not be denied"
+    for prefix in HOSTED_MEMORY_PREFIXES:
+        for tool in CONNECTOR_TOOLS.values():
+            entry = prefix + tool.replace(".", "_")
+            assert entry in allow, f"{entry}: relay requires it, so it must not prompt"
+            assert entry not in deny, f"{entry}: relay requires it, so it must not be denied"
 
 
 def test_hosted_connector_keeps_admin_and_generic_ingest_denied() -> None:
@@ -100,8 +107,21 @@ def test_hosted_connector_keeps_admin_and_generic_ingest_denied() -> None:
         "memory_distill",
         "memory_invalidate_source",
     ):
-        assert HOSTED_MEMORY_PREFIX + tool in deny
-        assert HOSTED_MEMORY_PREFIX + tool not in allow
+        for prefix in HOSTED_MEMORY_PREFIXES:
+            assert prefix + tool in deny
+            assert prefix + tool not in allow
+
+
+def test_hosted_connector_prefixes_carry_identical_permissions() -> None:
+    """The CLI and cloud names of one connector must not drift apart."""
+    permissions = _settings(TEMPLATE)["permissions"]
+    cloud, cli = HOSTED_MEMORY_PREFIXES
+    for key in ("allow", "deny"):
+        entries = permissions[key]  # type: ignore[index]
+        on_cloud = {e[len(cloud) :] for e in entries if e.startswith(cloud)}
+        on_cli = {e[len(cli) :] for e in entries if e.startswith(cli)}
+        assert on_cloud, f"{key}: no {cloud} entries"
+        assert on_cloud == on_cli, f"{key}: {sorted(on_cloud ^ on_cli)}"
 
 
 def test_graphql_and_raw_publish_are_not_standing_approvals() -> None:

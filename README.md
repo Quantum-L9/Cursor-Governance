@@ -33,10 +33,13 @@ Activation is automatic — one hook, no manual step:
 `~/.cursor/hooks.json` under `sessionStart`. It syncs this clone, reconciles
 the declared Claude Code plugin set (`ops/scripts/setup_claude_code_plugins.sh`),
 reconciles the IDE profile (`environment/ide/` — Biome/Ruff/Pyright extensions plus
-a managed-key merge into `.vscode/settings.json`), auto-wires symlinks, and checks Graphiti
-(activated and round-trip verified as of 2026-07-27 — see `AGENTS.md` §2.3), hydrating
-session context from Graphiti (`SessionHydrationPacket` / PICKUP — `memory-bank/` is
-retired, see `ops/graphiti/MEMORY_BANK_POLICY.md`). See `AGENTS.md` §2
+a managed-key merge into `.vscode/settings.json`), auto-wires symlinks, and makes one
+bounded memory `health` call. SessionStart hydrates nothing (CANONICAL_LAW §8.9). Resume
+is on demand with `python -m ops.memory.cli hydrate "<task>" --workspace <repo>`, and
+`memory-bank/` is retired (`ops/graphiti/MEMORY_BANK_POLICY.md`). Agent memory is the
+canonical `MemoryService`. Claude Code reaches it only through the claude.ai account
+connector (`environment/agents/adapters/claude-code/account/README.md`). There is no
+project stdio Memory server. See `AGENTS.md` §2
 for the full activation contract and manual/repair commands. `start-session.yaml`
 (the old YAML "protocol") was retired 2026-07-19 — the `.sh` hook above is now
 the sole activation mechanism.
@@ -59,7 +62,7 @@ make -C "$HOME/.cursor-governance" start WS="$(pwd)"
 │   ├── scripts/       # Active automation (setup, validation, backup, sync)
 │   ├── scripts/_archived/  # Retired pre-Graphiti / Suite-6 scripts (do not depend on)
 │   ├── hooks/         # sessionStart / sessionEnd hooks
-│   ├── graphiti/      # Graphiti memory client + activation runbooks
+│   ├── graphiti/      # Memory gate library, hydration, runbooks (provider client deleted)
 │   ├── secrets/       # Infisical secret store bind (capability_bind) + Cursor AWS bootstrap
 │   ├── ui-operator/   # Portable SaaS UI console, cartridges, receipts
 │   └── logs/          # Runtime logs

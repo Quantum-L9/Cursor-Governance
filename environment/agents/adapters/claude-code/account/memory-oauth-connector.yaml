@@ -11,6 +11,6 @@ redirect_uris:
 scopes:
   - memory.read
   - memory.write
-client_id: null
+client_id: vsSOWGaSeq5pYtYC82kTWmNV1AwCYqRJ
 resource_identifier: https://memory.quantumaipartners.com/mcp
 secret_fields: []
