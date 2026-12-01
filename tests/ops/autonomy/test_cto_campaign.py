@@ -605,3 +605,234 @@ def test_decisions_schema_requires_answer_when_answered() -> None:
     }
     with pytest.raises(cto_campaign.CampaignError, match="decisions/0/answer"):
         cto_campaign.validate(document, cto_campaign.DECISIONS_SCHEMA)
+
+
+# ---------------------------------------------------------------- G04a (campaign CG-GOV-FRICTION)
+# Lane decision ids, close, tick --all-open and an events digest. The registry-backed
+# ledger mirror and HOLD/GO wait on G04b's v2 registry writer.
+
+
+def _answer(ws: Path, decision_id: str, answer: str = "A") -> int:
+    return _cli(ws, "decide", "answer", "--id", decision_id, "--answer", answer)
+
+
+def _brief_ids(ws: Path, ids: str, capsys: pytest.CaptureFixture[str]) -> tuple[int, str, str]:
+    capsys.readouterr()
+    rc = _cli(ws, "decide", "brief", "--ids", ids)
+    captured = capsys.readouterr()
+    return rc, captured.out, captured.err
+
+
+def test_decide_brief_ids_emits_exactly_those_decisions(
+    ws: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for decision_id in ("D1", "D2", "D6"):
+        assert _ask(ws, decision_id) == 0
+        assert _answer(ws, decision_id) == 0
+    rc, out, _ = _brief_ids(ws, "D1,D6", capsys)
+    assert rc == 0
+    ids = [line.split(" ", 1)[0] for line in out.splitlines() if line.startswith("D")]
+    assert ids == ["D1", "D6"]
+    assert "D2" not in out
+
+
+def test_decide_brief_ids_refuses_an_unanswered_or_unknown_id(
+    ws: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _ask(ws, "D1") == 0
+    assert _answer(ws, "D1") == 0
+    assert _ask(ws, "D3") == 0  # still pending with the operator
+    rc, out, err = _brief_ids(ws, "D1,D3", capsys)
+    assert rc == 1 and out == ""
+    assert "D3 is pending" in err
+    rc, out, err = _brief_ids(ws, "D1,D9", capsys)
+    assert rc == 1 and "no decision D9" in err
+
+
+def test_lane_record_carries_decision_ids_and_brief_follows_the_lane(
+    ws: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init(ws)
+    for decision_id in ("D1", "D2", "D6"):
+        assert _ask(ws, decision_id) == 0
+        assert _answer(ws, decision_id) == 0
+    assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--lane", "G04a") == 0
+    assert _cli(ws, "lane", "set", "--lane", "G04a", "--decision", "D6", "--decision", "D1") == 0
+    entry = cto_campaign.load_campaign(ws)["pool"][0]
+    assert entry["decisions"] == ["D6", "D1"]
+    capsys.readouterr()
+    assert _cli(ws, "decide", "brief", "--lane", "G04a") == 0
+    out = capsys.readouterr().out
+    ids = [line.split(" ", 1)[0] for line in out.splitlines() if line.startswith("D")]
+    assert ids == ["D6", "D1"]
+
+
+def test_campaign_schema_accepts_entries_without_decision_ids(ws: Path) -> None:
+    _init(ws)
+    assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--lane", "E") == 0
+    assert "decisions" not in cto_campaign.load_campaign(ws)["pool"][0]
+
+
+def _tracked(ws: Path, *prs: int) -> None:
+    _init(ws)
+    argv = ["pool", "set", "--agent", "a", "--session", "s", "--lane", "E"]
+    for pr in prs:
+        argv += ["--pr", str(pr)]
+    assert _cli(ws, *argv) == 0
+
+
+def test_close_refuses_an_open_unowned_pr(
+    ws: Path, gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tracked(ws, 7, 8)
+    gh.open(7)
+    gh.pulls[8] = {**gh.pulls[7], "state": "merged"}
+    capsys.readouterr()
+    assert _cli(ws, "close") == 1
+    assert f"{GH}#7" in capsys.readouterr().err
+    assert "closed" not in cto_campaign.load_campaign(ws)
+
+
+def test_close_passes_when_every_pr_is_merged_closed_or_owned(ws: Path, gh: FakeGitHub) -> None:
+    _tracked(ws, 7, 8, 9)
+    gh.open(7)
+    gh.pulls[8] = {**gh.pulls[7], "state": "merged"}
+    gh.pulls[9] = {**gh.pulls[7], "state": "closed"}
+    assert _cli(ws, "close", "--owner", "7=session_next") == 0
+    closed = cto_campaign.load_campaign(ws)["closed"]
+    assert closed["handoffs"] == {f"{GH}#7": "session_next"}
+    assert closed["at"]
+
+
+def test_close_with_an_unreadable_pr_is_undetermined(
+    ws: Path, gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tracked(ws, 7, 404)
+    gh.pulls[7] = {"state": "merged", "head": SHA_A, "mergeable_state": "unknown", "draft": False}
+    capsys.readouterr()
+    assert _cli(ws, "close") == 3
+    assert "undetermined" in capsys.readouterr().err
+    assert "closed" not in cto_campaign.load_campaign(ws)
+
+
+def test_close_owner_for_an_untracked_pr_is_an_error(ws: Path, gh: FakeGitHub) -> None:
+    _tracked(ws, 7)
+    gh.pulls[7] = {"state": "merged", "head": SHA_A, "mergeable_state": "unknown", "draft": False}
+    assert _cli(ws, "close", "--owner", "99=s") == 1
+
+
+def test_tick_all_open_lists_a_foreign_open_pr_on_the_base(
+    ws: Path, gh: FakeGitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tracked(ws, 7)
+    gh.open(7)
+
+    def lister(repo: str) -> list[dict[str, Any]]:
+        assert repo == GH
+        return [
+            {"number": 7, "head": "agent/a/e", "base": "main", "title": "ours"},
+            {"number": 1187, "head": "agent/claude/x", "base": "main", "title": "theirs"},
+        ]
+
+    monkeypatch.setattr(cto_campaign, "list_open_pulls", lister)
+    capsys.readouterr()
+    assert _cli(ws, "tick", "--all-open") == 0
+    out = capsys.readouterr().out
+    assert f"FOREIGN {GH}#1187 head agent/claude/x -> main 'theirs'" in out
+    assert f"FOREIGN {GH}#7 " not in out
+
+
+def test_tick_all_open_unreadable_listing_is_unknown_not_empty(
+    ws: Path, gh: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tracked(ws, 7)
+    gh.open(7)
+
+    def broken(repo: str) -> list[dict[str, Any]]:
+        raise cto_campaign.CampaignError("gh api failed: 403")
+
+    monkeypatch.setattr(cto_campaign, "list_open_pulls", broken)
+    result = cto_campaign.tick(ws, all_open=True)
+    assert result["foreign"] == [f"FOREIGN UNKNOWN {GH}: gh api failed: 403"]
+
+
+def test_tick_without_all_open_never_lists_foreign_prs(
+    ws: Path, gh: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tracked(ws, 7)
+    gh.open(7)
+
+    def must_not_run(repo: str) -> list[dict[str, Any]]:
+        raise AssertionError("listed open PRs without --all-open")
+
+    monkeypatch.setattr(cto_campaign, "list_open_pulls", must_not_run)
+    assert "foreign" not in cto_campaign.tick(ws)
+
+
+_EVENTS = {
+    "session_lane_c": {
+        "data": [
+            {
+                "created_at": "2026-12-01T00:10:00Z",
+                "data": {
+                    "assistant": {
+                        "message": {
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "Working.\nCTO-STATUS: ready-to-merge 1210 abc",
+                                }
+                            ]
+                        }
+                    }
+                },
+            },
+            {
+                "created_at": "2026-12-01T00:20:00Z",
+                "data": {"tool_progress": {"text": "pytest 63 passed"}},
+            },
+            {
+                "created_at": "2026-11-30T23:00:00Z",
+                "data": {"assistant": {"text": "CTO-QUESTION: old question"}},
+            },
+        ]
+    },
+    "session_lane_d": {
+        "data": [
+            {
+                "created_at": "2026-12-01T00:30:00Z",
+                "data": {"assistant": {"text": "CTO-BLOCKER: x"}},
+            },
+            {"data": {"assistant": {"text": "CTO-STATUS: undated"}}},
+        ]
+    },
+}
+
+
+def test_digest_prints_only_cto_lines_per_session(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dump = tmp_path / "events.json"
+    dump.write_text(json.dumps(_EVENTS), encoding="utf-8")
+    capsys.readouterr()
+    rc = cto_campaign.main(["digest", "--events", str(dump), "--since", "2026-12-01T00:00:00Z"])
+    assert rc == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "session_lane_c 2026-12-01T00:10:00Z CTO-STATUS: ready-to-merge 1210 abc",
+        "session_lane_d 2026-12-01T00:30:00Z CTO-BLOCKER: x",
+        "NOTE 1 undated event(s) skipped under --since",
+    ]
+
+
+def test_digest_of_one_session_dump_without_since_keeps_undated(tmp_path: Path) -> None:
+    lines = cto_campaign.events_digest(_EVENTS["session_lane_d"], since=None, session="lane-d")
+    assert lines == ["lane-d 2026-12-01T00:30:00Z CTO-BLOCKER: x", "lane-d - CTO-STATUS: undated"]
+
+
+def test_digest_of_an_unreadable_dump_is_an_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dump = tmp_path / "events.json"
+    dump.write_text("{not json", encoding="utf-8")
+    assert cto_campaign.main(["digest", "--events", str(dump)]) == 1
