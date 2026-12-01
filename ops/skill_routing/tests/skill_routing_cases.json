@@ -232,6 +232,33 @@
       "prompt": "the /autonomy slash command is documented in the manifest",
       "expected_primary": null,
       "forbidden": ["l9-bounded-autonomy"]
+    },
+    {
+      "prompt": "/l9-e2e-blocker-resolution",
+      "expected_primary": "l9-e2e-blocker-resolution",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "run /l9-api-smoke-testing",
+      "expected_primary": "l9-api-smoke-testing",
+      "expected_supporting": ["l9-structured-reasoning"]
+    },
+    {
+      "prompt": "bounded autonomy",
+      "expected_primary": "l9-bounded-autonomy",
+      "expected_supporting": ["l9-structured-reasoning"],
+      "expected_source": "explicit_hint"
+    },
+    {
+      "prompt": "the l9-pr-remediation skill report says done",
+      "expected_primary": null,
+      "forbidden": ["l9-pr-remediation"]
+    },
+    {
+      "prompt": "see skills/l9-repo-sync/scripts/ff.sh for the /ff details",
+      "expected_primary": null,
+      "forbidden": ["l9-repo-sync"]
     }
   ]
 }

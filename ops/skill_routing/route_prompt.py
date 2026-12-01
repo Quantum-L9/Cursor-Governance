@@ -140,7 +140,7 @@ def phrase_hit(prompt: str, phrase: str) -> bool:
 
 #: Words that make the next token an invocation rather than a mention (G24).
 _IMPERATIVE_VERBS = frozenset(
-    "use run invoke load read apply follow start call execute trigger open attach".split()
+    "please use run invoke load read apply follow start call execute trigger open attach".split()
 )
 
 
@@ -148,23 +148,31 @@ def _is_slash(phrase: str) -> bool:
     return normalize(phrase).startswith("/") and " " not in normalize(phrase)
 
 
+def _names_token(tokens: list[str], name: str) -> bool:
+    """Whether ``name`` appears as a whole token, bare or as ``/name``."""
+    return name in tokens or f"/{name}" in tokens
+
+
 def _invoked(normalized: str, names: set[str]) -> bool:
     """Whether one of ``names`` is invoked, not merely mentioned (G24).
 
-    An invocation is the name as the prompt's first token, or directly after an
-    imperative verb ("run /l9-idea-execute", "use l9-repo-birth"). A name
-    inside a sentence, a report or a path is a mention.
+    An invocation is the name (one or more tokens) at the start of the prompt,
+    or directly after an imperative verb ("run /l9-idea-execute", "use the
+    l9-repo-birth"). A name inside a sentence, a report or a path is a mention.
     """
     tokens = _tokens(normalized)
-    for index, tok in enumerate(tokens):
-        if tok not in names:
+    for name in names:
+        want = _tokens(normalize(name))
+        n = len(want)
+        if not n:
             continue
-        if index == 0:
-            return True
-        if tokens[index - 1] in _IMPERATIVE_VERBS:
-            return True
-        if index >= 2 and tokens[index - 1] == "the" and tokens[index - 2] in _IMPERATIVE_VERBS:
-            return True
+        for index in range(len(tokens) - n + 1):
+            if tokens[index : index + n] != want:
+                continue
+            if index == 0 or tokens[index - 1] in _IMPERATIVE_VERBS:
+                return True
+            if index >= 2 and tokens[index - 1] == "the" and tokens[index - 2] in _IMPERATIVE_VERBS:
+                return True
     return False
 
 
@@ -211,7 +219,7 @@ def score_description_match(prompt: str, skill: dict[str, Any]) -> int:
     # a phrase or name hit has to be present too.
     score += min(len(overlap), 3) * 2
     name = str(skill.get("name", ""))
-    if name and name in _tokens(prompt):
+    if name and _names_token(_tokens(prompt), name):
         score += 12
     slug = name.removeprefix("l9-").replace("-", " ")
     if " " in slug and phrase_hit(prompt, slug):
@@ -225,13 +233,16 @@ def _score_route(
     normalized: str, route: dict[str, Any], primary: str, *, explicit_hint: bool = False
 ) -> int:
     required = route.get("required_any", [])
-    if required and not any(phrase_hit(normalized, phrase) for phrase in required):
-        return 0
+    required_hit = not required or any(phrase_hit(normalized, phrase) for phrase in required)
     weight = int(route.get("signal_weight", 4))
     slug = primary.removeprefix("l9-").replace("-", " ")
     if explicit_hint:
         # G24: a slash token cannot satisfy both required_any and a positive,
         # and a name, slug or slash command scores only when it is invoked.
+        # Invoking the skill by its own name satisfies required_any.
+        own_names = {primary, f"/{primary}"}
+        if not required_hit and not _invoked(normalized, own_names):
+            return 0
         required_slash = {normalize(phrase) for phrase in required if _is_slash(phrase)}
         positives = [
             phrase
@@ -239,7 +250,9 @@ def _score_route(
             if normalize(phrase) not in required_slash and phrase_hit(normalized, phrase)
         ]
         score = len(positives) * weight
-        invocations = {primary, f"/{primary}", f"/{primary.removeprefix('l9-')}"}
+        invocations = own_names | {f"/{primary.removeprefix('l9-')}"}
+        if " " in slug or len(slug) >= 10:
+            invocations.add(slug)
         invocations |= {
             normalize(phrase)
             for phrase in [*route.get("positive_signals", []), *required]
@@ -248,11 +261,13 @@ def _score_route(
         if _invoked(normalized, invocations):
             score += 20
         return score
+    if not required_hit:
+        return 0
     positives = [
         phrase for phrase in route.get("positive_signals", []) if phrase_hit(normalized, phrase)
     ]
     score = len(positives) * weight
-    if primary in _tokens(normalized):
+    if _names_token(_tokens(normalized), primary):
         score += 20
     elif " " in slug and phrase_hit(normalized, slug):
         # Multi-word slugs only (avoid "plan" matching "architecture plan").
