@@ -1,224 +1,189 @@
-# Design pack — campaign state in memory (MEM-STATE-01)
+# Design pack — campaign state in memory (MEM-STATE-01), hand-off edition
 
-Status: DESIGN ACCEPTED, NOT RELEASED FOR BUILD, 2026-12-01 (operator answered S1-S6 = recommended). Author: master CTO session_013kCcgLQDJ5e32dDYgTPMLB.
-Nothing here is built or dispatched. No lane is released: each lane needs its own spec, owner and GATE.
+Status: FINAL DRAFT FOR HAND-OFF, 2026-12-01. Author: master CTO session_013kCcgLQDJ5e32dDYgTPMLB.
+This edition replaces the earlier text of this file (sections 1–12 of 2026-12-01) in full. Nothing is built or
+released; every slice needs its owner's spec and GATE. All operator decisions the audit re-opened are answered (section 9).
 
-Evidence base: `Quantum-L9/l9-graphiti-memory` `origin/main` @ `1c18d4f`; `Quantum-L9/Cursor-Governance` main @ `0c3eea1`.
-Two read-only research passes produced the file references below. The master spot-checked nine of them
-(listed in section 9). Everything else is the research agents' reading and is marked "reported".
+Evidence: `Quantum-L9/l9-graphiti-memory` `origin/main` @ `1c18d4f` (paths prefixed `mem:`, package root
+`src/l9_graphite_memory/`); `Quantum-L9/Cursor-Governance` main @ `0c3eea1`. Two independent read-only audits
+checked the first draft against both repositories on 2026-12-01; references below come from them. The master
+re-checked only the items listed in section 11.
 
 ## 1. Objective
 
-Between sessions, agents and models, the swarm should recover what was decided, why, what was proven,
-what failed and what is still open, without re-reading documents and without a pull request per event.
+Between sessions, agents, hosts and models, the swarm recovers what was decided, why, what was proven, what failed
+and what is open, without re-reading documents and without a pull request per event. End-session briefs are retired
+(operator S7). SessionStart on Cursor and Claude Code delivers a bounded memory brief (operator S8).
 
-Non-goals: memory as merge or edit authority; memory as a copy of chat; replacing lane specs, contracts or ADRs.
+Non-goals: memory as merge, edit or rule-delivery authority; memory as a copy of chat; replacing lane specs,
+contracts or ADRs.
 
-## 2. Problem, measured
+## 2. Three stores, one job each
 
-- 2026-12-01, six repositories: roughly 45 of about 115 pull requests were pack updates, ledger
-  amendments and status rows (counted from the PR lists; approximate).
-- `LANE_STATUS.md` is append-only, so every status change is a docs PR row
-  (`docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/LANE_STATUS.md:3-5`, reported).
-- Campaign state lives in gitignored `.l9/cto-mode/` files and one GitHub issue comment per campaign.
-  No CTO tool reads or writes memory (`cto_campaign.py`, `stack_safe_merge.py`: zero memory references, checked).
-- Observed today, in this session:
-  - all predecessor sessions were gone, so each sub-CTO re-read its pack from the start;
-  - `decide ask` could not mirror: "has no claim … register a lane first" (`cto_claims.py:508`, checked);
-  - a successor CTO could not write its predecessor's registry record: "a CTO edits only its own claim"
-    (`cto_claims.py:397`, checked);
-  - `campaign.json` has no restore path once a container is reclaimed (reported).
-
-## 3. Principle: three stores, one job each
-
-| Store | Holds | Why there |
+| Store | Holds | Why |
 |---|---|---|
-| Git | lane specs, frozen cross-repo contracts, ADRs, one closing summary per campaign | auditors verify a PR against them at an exact head; they need review and history |
-| GitHub (PR, review, registry) | audit verdicts, merge records, operator authorizations | these carry authority; the merge gate reads only GitHub and receipts |
-| Memory | decisions with reasons, rulings, findings, traps, proofs, open questions, lane events, hand-off | knowledge and state that must be found again, by anyone |
+| Git | lane specs, frozen contracts, ADRs, law, one closing summary per campaign | audited against at an exact head |
+| GitHub | audit verdicts, merges, operator authorizations | carries authority; the merge gate reads only GitHub and receipts |
+| Memory | decisions with reasons, rulings, findings, traps, proof recipes, open questions, lane events, hand-off | must be found again, by anyone |
 
-Binding constraints this respects (Cursor-Governance, reported with locations in section 9):
-memory is never a precondition of a repository or GitHub write (CANONICAL_LAW §8.9 item 3, checked);
-Git wins over a stale record; one fact per record (ADR-0037); no full-chat ingest; the agent lane stays ungated.
+Memory never gates a repository or GitHub write (CANONICAL_LAW §8.9 item 3). An audit verdict stays a head-bound
+GitHub record; memory mirrors it.
 
-Consequence: an audit verdict stays a head-bound GitHub record (lane G20 as designed). Memory mirrors it; the merge tool never reads memory.
+## 3. Hard facts the plan must fit
 
-## 4. What to remember (beyond replacing PRs)
+These overturned parts of the first draft.
 
-All of these use classes that exist today; none needs a new class.
-
-| Kind | Class | Example from this campaign | Leverage |
+| # | Fact | Evidence | Consequence |
 |---|---|---|---|
-| Decision with reason and rejected options | `decision` | M3 = narrow SDK rules first; waivers rejected for now | stops re-asking; today's ledger has no reason, lane, PR or head field |
-| Standing constraint or hold | `constraint` | infra/k8s lanes held; tags cut last | every new agent inherits the fence |
-| Operator preference, quoted | `preference` | "cap at 4 coding agents and one audit agent per sub cto" | needs consent and explicit evidence at admission, which a quoted instruction is |
-| Verified failure cause | `insight` | A→B→A reuses the obligation key; Dependabot runs get no external token | the next agent does not rediscover it |
-| Negative knowledge | `insight` | Codex "failed" marker = review never ran; SonarCloud is not a required check | prevents false alarms and wasted triage |
-| Proof recipe | `procedural` | how to run the live seam: variables, ports, order, teardown | repeatable proofs across agents |
-| Repository trap | `constraint` | `Makefile` is Core-generated, never edit | prevents the same rejected PR twice |
-| Open question | `observation` + tag | owner, since, what unblocks it | closed by supersession, not by a new document |
-| Lane event | `episodic`, hook-written | published, audited, merged, with head and merge sha | a timeline nobody hand-writes |
-| Hand-off | continuation record | per repository, campaign, lane and role | cold resume without a pack read |
+| F1 | The hosted service is OAuth-only; the OAuth grant has no maintain right and admin is refused | `mem:.l9/deployment.yaml:42-44`; `mem:authz/oauth.py:555-561,596-598` | no agent on the hosted door can supersede, archive or invalidate today |
+| F2 | Author-scoped supersession was rejected under an operator decision of 2026-11-22: "retirement by authority, not authorship" | `mem:docs/adr/ADR-007-admission-and-quarantine.md:143-145` | first-draft M1 and decision S3 contradict it (section 9, R3) |
+| F3 | A hook principal can never supersede; hook-written capsules accumulate | `mem:ADR-007:147-154` | "closed by supersession" cannot be hook-written |
+| F4 | Cursor-Governance may hold no scorer, promotion rule or distill queue; a test keeps the old resume scorer deleted | CANONICAL_LAW §8.6 item 5; `tests/ops/memory/test_no_local_memory_cognition.py:116` | selecting, ranking and budgeting records must happen in the memory service |
+| F5 | On a Claude cloud session the hosted hook transport carries only write, ingest_candidate and close | `ops/memory/hosted_hook_transport.py:81-85`; ADR-0054 | a SessionStart hook cannot read shared memory there until a read lane exists |
+| F6 | A namespace is repository identity; the write builder refuses `/` | `rules/96…mdc:55`; `ops/memory/agent_write.py:80` | a `campaign/{id}` namespace needs a law and contract amendment (R2) |
+| F7 | Hosted projection, graph and active (presence) backends are pinned `none`; store is Postgres | `mem:.l9/deployment.yaml:53,60-63` | graph edges and the presence SDK are not buildable without a deployment change |
+| F8 | A dedicated continuation tool was rejected: "a second admission path" | `mem:docs/adr/ADR-082:103-104,117-119` | new reads are selectors on search and hydrate, not new tools |
+| F9 | `source_trust` exists, is caller-set with default 1.0 and ranked at weight 0.10 | `mem:contracts/evidence.py:202`; `mem:mcp_tools.py:157-162,993`; `mem:retrieval/ranking.py:63` | an agent's claim already ranks at maximum trust |
+| F10 | Nightly maintenance already runs dedupe, refine, supersede, archive, reconcile and quarantine review as principal `nightly-maintenance` | `mem:.github/workflows/nightly-maintenance.yml:22,96-134` | curation is an extension, not new machinery |
+| F11 | Server-side redaction of key and bearer patterns and three injection patterns already run on every door | `mem:admission/normalization.py:76-112` | extend, do not build |
+| F12 | A `preference` cannot be written from the agent lane: the contract forbids evidence fields and memory quarantines a caller-asserted one | `ops/memory/AGENT_WRITE_CONTRACT.md:49`; `mem:admission/engine.py:33-47` | operator words are stored as `decision` or `constraint` with a GitHub pointer |
+| F13 | SessionStart is health-only by law on both hosts, but the Cursor envelope already admits hydrate, search and conflicts; the Claude envelope does not | CANONICAL_LAW §8.9; `ops/config/memory-hook-envelopes.json:33,44` | the two hosts are not symmetric today |
+| F14 | Cursor desktop's default carrier is `local`; a local store never shares a chain with the hosted one | CANONICAL_LAW §8.12 (`:2113-2115`) | cross-host parity needs Cursor on the hosted store first |
+| F15 | The package version on memory main is already 3.1.0; the latest tag is v3.0.1; Cursor-Governance pins 3.0.1 | `mem:version.py:13`; `ops/config/memory-binding.json:7` | every memory slice ships in a release after 3.1.0 and reaches agents only by a consumer pin bump |
 
-`decision`, `constraint` and `procedural` already rank highest and are never auto-archived (reported, `retrieval/ranking.py:31-42`, `curation/retention.py:38-43`).
+## 4. What to remember
 
-## 5. Changes in l9-graphiti-memory
+Existing classes only. Operator words are `decision` or `constraint` records carrying the decision id and a pointer
+to the GitHub record that holds the authority (S4).
 
-Ordered by leverage. "Exists" items need no memory change.
-
-| Id | Change | Today | Why it matters |
-|---|---|---|---|
-| M1 | Agent-reachable correction: an agent may supersede a record it authored, in the same namespace | `supersedes` is a write argument (checked, `mcp_tools.py:167`) but needs a MAINTAIN grant; the signed-agent door documents that it cannot honour one (checked, `authz/signed_assertion.py:72`); OAuth door reported the same, UNVERIFIED | without it a changed ruling sits beside the old one and both are retrieved |
-| M2 | Exact and enumerating reads: by idempotency key; list by tag, class, author, state, `recorded_after`, with paging | no list tool; no author or `recorded_after` selector (checked: neither appears in `contracts/requests.py`); tag match is the only deterministic lookup | "all open questions of campaign X", "what did the auditor write since 14:00" |
-| M3 | Record surface and model on agent writes, server-derived where possible, the model as a declared and labelled-unattested field | `provenance.model` exists but MCP writes never set it; no surface field (reported) | cross-model trust: a reader can weigh who wrote a fact |
-| M4 | Current-view read: the head of a supersession chain for a stable key, e.g. `lane-state:<campaign>/<lane>` | content is immutable; no such read | gives "status rows" without mutable records |
-| M5 | Campaign scope for agents: grant patterns so the agent lane can write `campaign/{campaign_id}` | the namespace form exists for governed candidates only (checked, `contracts/generated_data.py:43`) | one home for cross-repo facts; a write targets exactly one namespace |
-| M6 | Continuation read keyed by namespace, campaign, lane and role | found by tag only; no session- or role-keyed read (reported); a dedicated tool was already considered in ADR-082 | CTO-to-CTO and agent-to-agent hand-off |
-| M7 | Export: a digest-bound bundle of a tag or namespace selection, as of a time | none exists (reported, grep) | the auditable campaign record; generates the one closing PR |
-| M8 | Typed payloads for three shapes only: decision, lane state, hand-off | `payload_schema` and `structured_payload` are stored, never interpreted (reported) | machine-checkable fields; everything else stays one-line text |
-| M9 | Advisory near-duplicate and contradiction hint in the write receipt | dedup only on an explicit key; conflicts found only by maintenance (reported) | fewer contradictory facts at the source |
-| M10 | Project `supersedes` and `references` as graph edges; tag-derived edges decision → lane → PR | one episode per record; no typed edges; hosted graph enablement UNKNOWN | "which decisions affect lane L5" |
-| — | Exists: "as of time T" reads; server-attested author; idempotent writes; `memory.lineage`; `memory.record_reuse`; phase-lock for conflict-sensitive writes | | usable from day one |
-
-Constraints on these lanes (reported): all writes through `MemoryService` (ADR-036); the caller never names its own identity (ADR-100, ADR-103); a new selector bumps the search canonicalisation and every store; a new tool needs a CLI twin and transport-parity tests.
-
-## 6. Changes in Cursor-Governance
-
-| Id | Change | Where | Note |
-|---|---|---|---|
-| C1 | Reserved tag vocabulary and builder flags: `campaign:`, `lane:`, `decision:`, `pr:`, `head:`, `kind:`, `role:` | `ops/memory/agent_write.py`, its schema, `AGENT_WRITE_CONTRACT.md` | tag grammar is lowercase and has no `#` (checked, `agent_write.py:91`), so `pr:<repo>/<n>` and lowercased campaign ids |
-| C2 | Campaign tooling mirrors to memory and restores from it: decisions, lanes, pool | `ops/autonomy/cto_campaign.py`, `governance/cto-mode/schemas/*.json` | fixes the reclaimed-container loss and the successor-owner refusal; add reason, lane, PR, head to a decision |
-| C3 | Deterministic hook-lane writers after the fact: merge, audit-verdict mirror, CI triage class, integration receipt | `ops/config/memory-hook-envelopes.json`, `stack_safe_merge.py`, `ci_triage.py`, `cto_integrate.py` | PR publication is already written this way; fail-open, never a precondition |
-| C4 | Campaign, lane and role keys on the continuation capsule; campaign-scoped hydrate; `handoff` and `adopt` from memory | `ops/memory/session_contracts.py`, `close_session.py`, `ops/memory/hydration.py`, `MODE.yaml` | depends on M6 for a clean read |
-| C5 | Briefs carry a hydrate recipe plus the operator decisions verbatim; a child's first action is the hydrate | `cto_mode.py`, `MODE.yaml`, `commands/lcto.md` | decisions stay verbatim in the brief because memory is context, not authority |
-| C6 | Redefine "published pack": specs and contracts in git; state in memory with an export receipt; `LANE_STATUS` rows retired; closing summary generated | lanes G27 and G20 (both unbuilt), `MODE.yaml` | needs the operator's ruling amended, and M7 first |
-| C7 | Role write-triggers: every ruling, every finding with evidence, every trap, search before asking | `skills/l9-graphiti-memory`, rules 03 and 87 | also corrects the stale 2.6.0 pin text (binding is 3.0.1, checked) |
-| C8 | Hosts with no memory binding get a compiled memory brief at dispatch | adapters for Codex, Gemini, Manus (reported UPSTREAM_BLOCKED) | overlaps the memory campaign's onboarding work |
-| C9 | Measurement: reuse signal, hydrate hits, docs PRs per campaign, cold-resume tokens, repeated-question rate | `memory.record_reuse`, a readiness receipt | none exists today (reported) |
-
-## 7. Phases
-
-| Phase | Needs | Delivers |
+| Kind | Class | Example |
 |---|---|---|
-| P0 | memory reachable from this surface; no code | tag convention by hand; decisions dual-written; one sub-CTO pilot; baseline numbers |
-| P1 | C1, C2, C3, C5, C7; M2, M3 | automatic lane timeline; restore after reclaim; exact lookups; no status-row PRs in the pilot |
-| P2 | M1, M4, M6, M7; C4, C6 | corrections, current view, hand-off by role, export; pack rule amended; docs PRs drop to specs plus one closing summary |
-| P3 | M5, M8, M9, M10; C8, C9 | cross-repo namespace, typed shapes, graph questions, non-MCP hosts, measurement |
+| Decision with reason and rejected options | `decision` | "narrow the SDK rules first; waivers rejected for now" |
+| Hold, fence, standing rule | `constraint` | "infra/k8s lanes held; tags cut last"; "Makefile is Core-generated" |
+| Verified failure cause; negative knowledge | `insight` | "A→B→A reuses the obligation key"; "Codex 'failed' = review never ran" |
+| Proof recipe | `procedural` | how to run the live seam: variables, ports, order, teardown |
+| Open question, finding, human action | `observation` + `kind:` tag | owner, since, what unblocks it |
+| Lane event | `episodic`, hook-written | published, audited, merged, with head and merge sha |
+| Hand-off pointer | `session_continuation` candidate | objective, next action, repository state digest |
 
-Acceptance for the pilot: a new session, on a different host or model, answers ten fixed questions about
-the campaign (decisions, holds, open questions, last proven heads) from memory alone, and each answer
-matches git and GitHub.
+Decay still lowers a decision's rank over time (120-day default half-life, `mem:curation/retention.py:30,46-52`);
+slice M-D must exempt or re-weight `decision` and `constraint`.
 
-## 8. Operator decisions (answered 2026-12-01: "Use recommended for S1-S6")
+## 5. Memory repository: build slices (owner: memory CTO, operator S6)
 
-| Id | Question | Decision |
+Dependency-ordered; each slice ships alone. Slices M-C to M-G all touch `mem:cli.py`; land them after memory PR #201.
+First-draft ids in brackets.
+
+| Slice | Contents | Notes and constraints | Size |
+|---|---|---|---|
+| M-A Decisions | record R3 = authority-based retirement (ADR-007 unchanged); choose trust semantics | no ADR amendment; no code | — |
+| M-B Config | grant patterns for agent principals and for `nightly-maintenance` on any new namespace; confirm the backup schedule | grants live in runtime env on the protected host; `*` matches across `/` (`mem:authz/policy.py:55-58`) | S |
+| M-C Reads [M2, M6, M11] | selectors `recorded_after`, author, state, exact idempotency key; an enumerating read with a cursor | bump `SEARCH_SELECTOR_CANONICALIZATION` (`mem:contracts/requests.py:133-135`); three stores; `created_by` needs an index; CLI and MCP parity; continuation and hand-off reads are these selectors, not tools (F8) | M |
+| M-D Provenance and trust [M3, A2, A4] | server-stamped surface; declared model in existing `provenance.model`; `source_trust` derived or capped per door instead of caller-set; decision/constraint decay exemption; extended secret and imperative patterns; hydrate output attributed with author, time and trust | a new provenance field bumps `MEMORY_SCHEMA_VERSION` with an upcaster; pattern changes bump `ADMISSION_POLICY_VERSION`; ADR-044 keeps trust and confidence separate | M |
+| M-E Correction [M1, M4] | correction records that reference what they correct; maintenance retires the referenced record; reads rank a correction above a superseded-pending record; then a current-view read (head of a chain for a stable key) | `supersedes` is stored on the successor only (`mem:postgres_store.py:294`): needs a reverse index; hooks stay excluded (F3) | L |
+| M-F Export [M7] | digest-bound bundle of a selection, as of a time; excludes quarantined and consent-bound records | audit bundle only; never the backup | M |
+| M-G Hydrate extension [M12] | since-time, section selectors and a deadline on `HydrationRequest`; sections returned separately with what was dropped | replaces the first draft's `memory.brief`; the service does the selecting (F4) | M |
+| M-H Shapes and hints [M8, M9, A3] | typed payloads for decision and lane-state through the governed-candidate ingress; advisory same-digest hint on write; LLM merge and contradiction proposals through the existing provider-port pattern, as proposal records applied by deterministic maintenance | contradiction detection at write is excluded by ADR-071; maintenance records may carry no content field (ADR-075:51-54) | M |
+| Deferred | graph edges [M10]; presence SDK [M13]; restore test that proves counts and digests [A5] | blocked on a deployment-profile change (F7) and protected deploy files | L |
+
+Acceptance, in the repository's existing test layout: store-contract conformance returns identical sets on all
+three stores for author plus `recorded_after`; a caller-supplied surface is refused and the stored one equals the
+binding; a caller cannot raise trust above its door's cap; after A→B→C the current view returns C and an as-of read
+before C returns B; a seeded secret is stored redacted on OAuth and hook doors; the restore test fails on an empty
+`memory_records`.
+
+## 6. Cursor-Governance: build slices (owner: Governance CTO)
+
+Cursor-Governance calls and prints; it never selects or ranks (F4).
+
+| Slice | Contents | Needs | Constraints |
+|---|---|---|---|
+| G-A Vocabulary [C1] | reserved tags `campaign:`, `lane:`, `decision:`, `pr:<repo>/<n>`, `head:`, `kind:`, `role:`; builder flags | — | 12-tag limit and 80 characters (`agent_write.py:95`); `agent:` and `surface:` already used |
+| G-B Campaign mirror [C2] | `cto_campaign.py` writes decisions, lanes and pool as agent-lane facts and restores `campaign.json` from them; decision schema gains reason, lane, PR, head | G-A | collides with governance lanes G04a/G04b; registry mirror stays the GitHub authority copy (S4) |
+| G-C Event writers [C3] | hook-lane facts after a merge, a CI triage and an integration receipt; verdict mirror once lane G20 exists | new envelope surfaces with class and record caps | fail-open; on the relay carrier the result is RELAYED, so the timeline may have holes |
+| G-D Hook read lane [new] | the hosted hook transport gains read operations for SessionStart surfaces | memory hook principal already maps hydrate and search (`mem:authz/hook_principal.py:65-66`) | F5; envelope tests |
+| G-E Law [C17] | a dated CANONICAL_LAW section superseding §8.9 item 1 in full, item 2's "retrieval is on demand" for the brief, item 4 and item 5's receipt wording; covers the SessionStart read and write; restates item 3 unchanged | operator; protected-root procedure (`AGENTS.md:554-588`, PR stamp) | also INV-03b text, ADR-0034, rules 03, 87, 98, the skill; find and record why §8.9 removed hydration on 2026-10-13 first (R5) |
+| G-F Brief [C15, C16, C18, C20, C21] | both hosts call the extended hydrate once with role, campaign, lane, changed paths and a deadline, and print the returned sections; `DEFERRED` line on expiry; parity fixture across both adapters | M-C, M-D, M-G, G-D, G-E | both hosts must read the same store (F14); `ops/memory/hydration.py` is extended, not reinvented |
+| G-G Hand-off retirement [C10–C14] | hand-off items written as facts when they happen; the capsule keeps objective, next action and state digest and drops the rest; friction per occurrence keeps its existing GitHub issue intake and gains a memory fact; the Stop-hook hand-off duty, `session_debt.py handoff` and the two schemas retired last | M-C, M-E, G-F proven | hand-off has eleven sections (`ops/memory/session_handoff.py:36-51`), only Claude has the Stop duty; amends rule 42, `MODE.yaml:372,431`, skill `l9-end-session`; undoes lane G08; removes 25 tracked brief files here and 39 across EIE, CEG, Gate_SDK, l9-ci-core via each repository's CTO |
+| G-H Seeding [A1] | a seeding session writes atomic facts through `memory.write_agent` with idempotent keys from pack decisions, the master ledger, the lesson corpora and repository standing facts | G-A, M-D | agent-lane only: the hook lane and the operator CLI are closed routes; seed text matching injection patterns or long digit runs is quarantined, so it is cleaned first |
+| G-I Benchmark [A8, C9] | fixed ten-question cold-resume suite per pilot repository with expected answers bound to git and GitHub, pass threshold and token cost | G-F | `memory.record_reuse` is hook-forbidden and writes a record per event; hit accounting needs a different signal |
+| G-J Just-in-time rules [A7] | rules are selected from the local governance clone by the paths and actions in play (the existing glob-scoped mechanism, extended), not from memory; the always-loaded set is reduced to the authority chain, safety rules and an index of what loads when; start-up tokens measured before and after | — (independent of memory) | operator decision R4: kept as an improvement. No rule text or summary is stored in memory, so a memory outage removes no rule (§8.9 item 3) and no summary plane is created (rule 01); changing which rules are `alwaysApply` is a rule change per file |
+
+## 7. Cross-repository contracts
+
+| Interface | Schema owner | Consumer | Carried by |
+|---|---|---|---|
+| Search and list selectors | memory (`contracts/requests.py`) | `ops/memory/control_plane_client.py`, hooks, `cto_campaign.py` | package release, then `memory-binding.json` `expected_package_version` and `required_cli_operations`, `pyproject.toml`, `uv.lock`, a dated §8.x pin section |
+| Extended hydrate request and sectioned response | memory | `ops/memory/hydration.py`, both SessionStart hooks | same |
+| Tag vocabulary | Cursor-Governance (`AGENT_WRITE_CONTRACT.md`) | memory treats tags as opaque | contract version bump |
+| Trust derivation per door | memory | brief printing, write builder | package release |
+| Typed payload schemas (decision, lane state) | Cursor-Governance defines; memory stores uninterpreted | `cto_campaign.py` | governed-candidate ingress |
+| Grants for new principals or namespaces | memory decides (INV-07); operator edits runtime env on the host | all | operator act |
+
+Hosted deployment and the consumer pin move separately (CANONICAL_LAW §8.13): a slice is usable by agents only when
+both have moved.
+
+## 8. Phases and exit criteria
+
+| Phase | Slices | Exit criterion |
 |---|---|---|
-| S1 | Amend "nothing remains only in the scratch pad" so campaign state may live in memory | Yes, effective at P2 once export (M7) exists; until then dual-write |
-| S2 | Home for cross-repo facts | `campaign/{campaign_id}` (M5); until then the `cursor-governance` namespace |
-| S3 | Who may supersede a record | its author only (M1); maintainers for anything else |
-| S4 | Operator decisions | keep a GitHub record permanently as the authority; memory is the searchable copy |
-| S5 | Record the model name on writes | Yes, as a declared, unattested field |
-| S6 | Who builds the memory-repo lanes | the memory campaign's CTO, after its v3.1.0 tag; this campaign does not adopt that repository |
+| P0 | none; memory reachable from both hosts on the hosted store (the memory campaign's current work) | one fact written from Claude Code is read from Cursor and the reverse |
+| P1 | M-A, M-B, M-C, M-D; G-A, G-B, G-C, G-H, G-J | after a forced container reclaim a CTO restores its campaign record from memory; 100% of merges in the pilot have a lane event; seeded facts answer 7 of 10 benchmark questions by search |
+| P2 | M-E, M-F, M-G; G-D, G-E, G-F, G-I | both hosts print the same brief for the same repository and role; a forced outage and a forced slow response each start the session inside the hook budget; benchmark 9 of 10 from the brief alone |
+| P3 | M-H; G-G | a pilot campaign runs with no status-row or pack-update PR and no hand-off file; docs PRs are specs plus one closing summary |
+| Later | deferred items | deployment change approved |
 
-## 9. Evidence status
+Rollback: every G slice is behind a switch defaulting off; G-G's retirements happen only after P2's exit criterion has
+held for one full campaign, and seeded facts carry a `seeded` tag so maintenance can retire them as a set.
 
-Checked by the master against the repositories: `maintain` grants exist but the signed-agent door cannot honour them;
-`campaign_local` namespace form; no `recorded_after` or author selector in `requests.py`; `memory.record_reuse`
-and `memory.lineage` tools; `supersedes` write argument; binding pin 3.0.1; tag regex; both registry refusal
-messages; `campaign_pack.py` and `audit_verdict.py` absent; §8.9 item 3 present.
+## 9. Operator decisions
 
-Reported, not re-checked: every other file reference above.
+Stand as answered on 2026-12-01: S4 (GitHub stays the authority copy of operator decisions), S5 (model recorded as
+a declared field), S6 (memory CTO builds the memory slices after v3.1.0), S7 (end-session briefs retired), S8
+(SessionStart rebuilt), S9 for backfill, trust, curation, injection and secrets, recovery, operator view and benchmark.
 
-UNKNOWN:
-- whether the hosted deployment enables the graph projection;
-- whether the OAuth door can carry a maintain grant;
-- which memory carrier (hosted or relay) is live in a given cloud session;
-- the memory campaign's lane list. No `memory-last-mile` pack or branch was found on the memory repository's
-  main. Its master named these Cursor-Governance paths as its own: `ops/memory/auth0_native_oauth.py`,
-  `ops/config/memory-auth0-onboarding.yaml`, `ops/memory/mcp_instantiation.py`, `ops/memory/agent_identity.py`,
-  several adapter directories. C8 and M3 touch that ground and must be sequenced with it.
+Re-opened by the audit and answered the same day:
 
-## 10. Amendment 1 (operator, 2026-12-01): end-session briefs are retired, not kept beside memory
-
-Operator requirement S7, verbatim: "The memory campaign being planned must also replace endSession briefs which were a bandaid".
-
-What "end-session briefs" are today (Cursor-Governance main @ `0c3eea1`):
-- the post-publish repository hand-off `.l9/memory/handoff.json` and the governance hand-off
-  `.l9/memory/governance-handoff.json`, which the first Stop after a publication asks the agent to write
-  (`ops/memory/HANDOFF_CONTRACT.md`, `ops/autonomy/session_debt.py handoff`);
-- their rendered reports, delivered as a PR comment and under `<git-dir>/l9-reports/end-session/<kind>/`
-  (`ops/reports/handoff_delivery.py:121`, `HANDOFF_CONTRACT.md:132`); before that change they were committed
-  under `reports/end-session/`, and 39 such files are still tracked on main across four in-scope repositories
-  (CEG 22, EIE 9, Gate_SDK 6, l9-ci-core 2; counted 2026-12-01);
-- the CTO session brief and governance-friction brief written at campaign close and merged by docs PR.
-
-Why they are a bandaid: one document, written once, at the end, when context is most degraded; nothing is kept
-if the session dies first; the next reader gets prose to re-interpret, and nobody can ask it a question.
-
-Replacement: a hand-off is a query, not a document.
-
-| Id | Change | Where | Depends on |
+| Id | Was | Problem | Options (recommended first) |
 |---|---|---|---|
-| C10 | Facts are written when they happen (C7 triggers, C3 hook writers). The close writes only a thin pointer capsule: objective, next action, repository state digest, campaign, lane, role. The capsule's `handoff` section is removed | `ops/memory/session_contracts.py`, `ops/graphiti/hydration/close_session.py` | C3, C4, C7 |
-| C11 | The seven hand-off sections (completed, not_completed, blocked, human_actions, next_actions, open_questions, verification) become record kinds: `kind:` tags on single facts, each closed by supersession. A next session gets them by one campaign- and lane-scoped read | `ops/memory/agent_write.py` (C1 vocabulary), `ops/memory/hydration.py` | M1, M2, M4 |
-| C12 | Governance friction is one `observation` per occurrence, tagged `kind:friction` with the mechanism named; recurrence is a count over those records, not a paragraph in a brief | `skills/l9-graphiti-memory`, `session_debt.py friction` | M2 |
-| C13 | The Stop hook stops asking for `handoff.json` and `governance-handoff.json`; `session_debt.py handoff`, `handoff_delivery.py`, the two schemas and `HANDOFF_CONTRACT.md` are retired; `/end-session` stays only as close repair | Claude and Cursor Stop hooks, `ops/reports/`, `ops/memory/schemas/` | C10–C12 proven in the pilot |
-| C14 | One cleanup lane per repository removes the tracked `reports/end-session/` files | EIE, CEG, Gate_SDK, l9-ci-core | C13; each repository's own CTO |
-| M11 | A hand-off read: for a namespace, campaign, lane and role, return the current open items by kind plus the latest pointer capsule, in one bounded response | l9-graphiti-memory (extends M4 and M6) | M2, M4, M6 |
+| R1 (S1) | state may live in memory once export exists | ANSWERED 2026-12-01: org invariants bind from `Quantum-L9/.github`. Read at authority main `d0d2927`: L9-PROV-001 requires a derived artifact to preserve provenance to its authoritative inputs; L9-COORD-001 ties a derived result to its governing coordinates; L9-ORG-004 requires one canonical source for org invariants (`semantics/invariants.yaml:107-120`, `policies/ORG_INVARIANTS.yaml:564`). None requires campaign state to be in git. Master's reading, not a `.github` ruling | S1 stands on one condition: every memory record that carries campaign state names its source and commit, and the export (M-F) preserves them |
+| R2 (S2) | `campaign/{id}` namespace for cross-repository facts | ANSWERED 2026-12-01: TAGS. No campaign namespace and no law change | each cross-repository fact is written once per affected repository namespace with the same `campaign:` tag and the same idempotency key in every namespace, so a correction is applied to all copies mechanically; reads span namespaces and filter by the tag. Slice M-B needs no new namespace grants |
+| R3 (S3) | an author may supersede its own record | ANSWERED 2026-12-01: AUTHORITY. The 2026-11-22 decision in ADR-007 stands | an agent writes a correction record that references the record it corrects; deterministic maintenance, which already holds the retirement right, retires the referenced record. Until maintenance runs, reads treat a referenced record as superseded-pending and rank the correction above it. No retirement right is granted to any agent door; a narrow curator grant stays a later option |
+| R4 (A7) | shrink always-loaded rules through the brief | ANSWERED 2026-12-01: "Just in time is an improvement". Kept, redesigned so memory is not involved | slice G-J: selection from the local governance clone |
 
-Phase placement: C10–C12 and M11 join P2; C13 and C14 are the last step of P2 and happen only after the pilot's
-cold-resume test passes without any brief. Until then the existing hand-off files stay in force (same rule as S1).
+R5, why hydration was removed from SessionStart on 2026-10-13: operator, 2026-12-01, "It was removed because it wasn't
+working". G-E and G-F therefore start with a root-cause step: reproduce what failed (the Claude hook has a 25 s ceiling
+and loses all output on timeout; the hosted transport has no read lane) and prove the new path against it.
 
-Unchanged: the PR description still carries the proof for a change; memory is context, not authority, so an
-operator-only action recorded as `kind:human-action` informs the next session and authorizes nothing.
+Open, not blocking P1: who the curator principal is beyond `nightly-maintenance`; where the operator view is shown; whether
+scheduled backups of the hosted database run (defined in l9-deploy, not in the memory repository).
 
-## 11. Amendment 2 (operator, 2026-12-01): SessionStart on Cursor and Claude Code is rebuilt around the final memory
+## 10. Collisions and security review
 
-Operator requirement S8, verbatim: "Session start in both cursor and Claude Code bootstrap must be upgraded and aligned with the final memory for max strategic value".
+- Memory repository open work: PRs #199–#202 and branch `agent/lm-1/cursor-http` (campaign memory-last-mile-v1)
+  touch `cli.py`, `contracts/identity.py` and the OAuth integration tests; slices M-C to M-G follow them.
+- Cursor-Governance lanes: G04a (#1238), G04b (#1228), G08 (#1211) and G10 (#1234) are merged, so G-B, G-C and G-G
+  build on shipped code (only G04a's design-first part D3 is open); G13 (roles), G20 (verdict record) and G27 (pack
+  publication) are designed and unbuilt, and G-C's verdict mirror and R1 depend on them.
+- The memory campaign named as its own in Cursor-Governance: `ops/memory/auth0_native_oauth.py`,
+  `ops/memory/mcp_instantiation.py`, `ops/memory/agent_identity.py`, the adapter directories. M-D and G-F touch that ground.
+- Security review points: caller-set trust until M-D; glob grants reaching every campaign; export bundles carrying
+  quarantined or personal records; the brief as an injection carrier; who attests an operator quote; read grants for
+  hook principals; volume, since phase-lock and conflicts read every active record in a namespace
+  (`mem:services/memory_service.py:1359-1368`) and lane events will grow that set.
 
-Today (Cursor-Governance main @ `0c3eea1`, checked):
-- SessionStart is memory health-only by law: both hosts "make one bounded `health` call … They do not hydrate,
-  search, read conflicts, compile a session packet, or inject resume content" (CANONICAL_LAW §8.9 item 1).
-- Two separate implementations: Claude `environment/agents/adapters/claude-code/hooks/memory_prefetch.py`,
-  Cursor `ops/hooks/session_start_memory_orchestrator.sh`.
-- The Claude hook runs under a hard ceiling and a hook that reaches its timeout has its whole output discarded
-  (`hooks/SESSION_START_SPEC.md`, hard constraint 1), so anything added must be deadline-bound.
-- `skills/l9-graphiti-memory/SKILL.md` still describes a four-call hydrating SessionStart. It contradicts §8.9 and is stale.
-- This session started with ten repositories and no memory content; every sub-CTO then spent its first turns reading a pack.
+## 11. Evidence status and traceability
 
-Target: every session, on either host, starts with the same bounded memory brief, produced by one compiler,
-ordered by what changes behaviour first. It informs; it never gates (§8.9 item 3 stays as written).
+Checked by the master: binding pin 3.0.1; tag grammar; `campaign_local` template; no `recorded_after` in
+`requests.py`; `supersedes` write argument; `maintain` grants exist on non-OAuth doors; credential pattern in the
+write builder; both registry refusal messages; §8.9 text; projected rule corpus about 209–234 KB; lesson corpora 62 KB.
+Everything else is from the two audits and carries their references; none is re-checked.
 
-Brief contents, in priority order, inside one fixed token budget:
+First-draft ids map as: M2, M6, M11 → M-C; M3 → M-D; M1, M4 → M-E; M7 → M-F; M12 → M-G; M8, M9 → M-H; M5 → M-B
+and R2; M10, M13 → deferred; C1 → G-A; C2 → G-B; C3 → G-C; C4, C10–C14 → G-G; C5 unchanged (briefs embed operator
+decisions verbatim); C6 → R1; C7 folded into G-E; C8 → after G-F (the same printed brief for hosts without a binding);
+C9, A8 → G-I; C15–C21 → G-D, G-E, G-F; C19 as durable session-open and close facts in G-C; A1 → G-H; A2, A4 → M-D;
+A3 → M-B and M-H; A5 → M-B and deferred; A6 → after M-C and M-E; A7 → G-J.
 
-| # | Section | Source records | Why first |
-|---|---|---|---|
-| 1 | Fences | `constraint`, quoted `preference`, active holds for this repository and campaign | prevents the costly mistakes |
-| 2 | Waiting on the operator | open `kind:human-action` and unanswered decisions | surfaces what only a human can unblock |
-| 3 | Where this role stands | pointer capsule for namespace, campaign, lane, role; next action | resume without a pack read |
-| 4 | Changed since this role last ran | records after the last close: decisions, merges, verdicts | no re-reading of what did not change |
-| 5 | Traps and proof recipes for the paths in play | `insight`, `procedural` matched to the worktree's changed paths and the role | knowledge at the moment of use |
-| 6 | Who else is active here | session-open records for the same namespace or campaign | overlaps seen at start, not at publish |
-| 7 | Memory status | health, carrier, what was deferred | honest about what the brief lacks |
-
-Every item is stamped with its record time; an item older than the repository's current HEAD state is marked stale, because Git wins.
-
-| Id | Change | Where | Depends on |
-|---|---|---|---|
-| C15 | One brief compiler both hosts call: same inputs, same output, same budget rules | new `ops/memory/session_brief.py`; replaces the memory part of `memory_prefetch.py` and `session_start_memory_orchestrator.sh` | — |
-| C16 | Hook envelopes for both SessionStart surfaces admit exactly one bounded read; nothing else | `ops/config/memory-hook-envelopes.json`, `test_hook_envelope.py` | C17 |
-| C17 | Law: a dated section superseding §8.9 items 1 and 4 only: SessionStart may inject one bounded memory brief; health-only is the fallback; item 3 (no memory precondition) is restated unchanged | `CANONICAL_LAW.md` (append-only), rules 03, 87, 98, the stale skill text | operator merge |
-| C18 | Role-aware selection: CTO gets the campaign view, coding agent the lane view, auditor the spec-and-decision view; a multi-repository session gets a per-repository cap | `session_role.py` record, C1 tags | C1, C4 |
-| C19 | Session-open record through the hook lane: host, surface, model, role, campaign, lane; closed by the session close | new envelope surface; `session_start_*` hooks | M3 |
-| C20 | Deadline rule: the brief has its own sub-budget inside the hook's remaining time; on expiry it prints a named `DEFERRED` line with the on-demand command and the session starts health-only | `SESSION_START_SPEC.md`, both hooks | — |
-| C21 | Parity proof: one fixture store yields byte-identical briefs through the Claude and Cursor adapters; the same compiled text is what C8 hands to hosts with no memory binding | `tests/ops/memory/` | C15 |
-| M12 | `memory.brief`: one server-side compiled read taking namespaces, campaign, lane, role, changed paths, a since-time, a token budget and a deadline; returns the seven sections and what it dropped | l9-graphiti-memory | M2, M4, M6, M11 |
-| M13 | Presence read: active session-open records for a namespace or campaign | l9-graphiti-memory (the active-memory SDK exists but is not exposed as a tool, reported) | — |
-
-Phases: a v0 brief ships in P1 with no memory-repo change, using `memory.hydrate` as it exists (it already takes
-tags, classes and a token budget, reported): sections 1, 3 and 7 only. Sections 2, 4, 5 and 6 arrive in P2 with
-M11–M13. C17 merges before C16 turns anything on.
-
-Acceptance: on both hosts, the same repository and role produce the same brief; a forced memory outage and a forced
-slow response each still start the session inside the hook budget with a `DEFERRED` line; no repository write is ever
-refused for want of a brief.
+UNKNOWN: whether the hosted hook transport's read gap also exists server-side; whether an org-level change is needed
+for R1; whether hosted backups are scheduled; Gemini's memory binding state.
