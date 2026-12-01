@@ -2245,7 +2245,7 @@ every ordinary Stop re-drained a stuck outbox with a fresh token. ADR-0055's
    - What can be lost: the records queued since the last flush, if their
      outbox is destroyed before any flush. The case is a cloud container
      reclaimed before the session close.
-   - The maximum is one window per session: fewer than 20 records. The age
+   - While the hosted service accepts flushes, the maximum is one window per session: fewer than 20 records. While every flush is refused (for example an exhausted token quota), the queue is not bounded and a reclaimed container can lose all of it; those records were never reported OK. The age
      trigger is checked by the next hook process that writes or stops, so a
      record left idle can be older than 15 minutes when lost. None older than
      15 minutes outlives that next process while the hosted service is
