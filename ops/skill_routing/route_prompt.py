@@ -208,24 +208,36 @@ def score_description_match(prompt: str, skill: dict[str, Any]) -> int:
     if not corpus_tokens:
         return 0
     score = 0
+    trigrams = bigrams = 0
     for size in (3, 2):
         for phrase in _ngrams(corpus_tokens, size):
             if phrase_hit(prompt, phrase):
                 score += 5 if size == 3 else 3
-    prompt_tokens = _significant_tokens(prompt)
-    overlap = prompt_tokens & set(corpus_tokens)
-    # Cap unigram contribution BELOW the force threshold (8): generic words
-    # alone ("agent", "check", "secret", "values") must never force a skill;
-    # a phrase or name hit has to be present too.
-    score += min(len(overlap), 3) * 2
+                if size == 3:
+                    trigrams += 1
+                else:
+                    bigrams += 1
     name = str(skill.get("name", ""))
+    named = False
     if name and _names_token(_tokens(prompt), name):
         score += 12
+        named = True
     slug = name.removeprefix("l9-").replace("-", " ")
     if " " in slug and phrase_hit(prompt, slug):
         score += 12
+        named = True
     elif len(slug) >= 10 and phrase_hit(prompt, slug):
         score += 12
+        named = True
+    # Cap unigram contribution BELOW the force threshold (8): generic words
+    # alone ("agent", "check", "secret", "values") must never force a skill.
+    # G24: one generic bigram is not phrase evidence either ("claude code" in a
+    # bootstrap prompt routed l9-claude-code-deepseek at 3 + 6) — unigram
+    # overlap counts only beside a name, a trigram, or two distinct bigrams.
+    if named or trigrams or bigrams >= 2:
+        prompt_tokens = _significant_tokens(prompt)
+        overlap = prompt_tokens & set(corpus_tokens)
+        score += min(len(overlap), 3) * 2
     return score
 
 

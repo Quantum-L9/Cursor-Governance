@@ -259,6 +259,11 @@
       "prompt": "see skills/l9-repo-sync/scripts/ff.sh for the /ff details",
       "expected_primary": null,
       "forbidden": ["l9-repo-sync"]
+    },
+    {
+      "prompt": "Session start in both cursor and Claude Code bootstrap must be upgraded and aligned with the final memory for max strategic value",
+      "expected_primary": null,
+      "forbidden": ["l9-claude-code-deepseek"]
     }
   ]
 }
