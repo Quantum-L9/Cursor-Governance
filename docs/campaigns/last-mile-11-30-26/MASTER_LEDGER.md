@@ -111,3 +111,16 @@ Models: master is the only Fable session; CTOs and agents are claude-opus-5-5, m
 - EIE #434 (squash fcfdfd36; #433 closed as superseded).
 - Gate #63, #45, #60.
 - CEG #597, #602.
+
+## Amendment 2026-12-01 (LEDGER AMEND 2, master CTO)
+### Sessions added
+| Role | Session | Repo |
+|---|---|---|
+| l9-ci-core CTO | session_017xwbxvDwsnH14WuudDBcCy | Quantum-L9/l9-ci-core (fix Core's Analyze judge for `.github`) |
+- The `.github` auditor-profile PR is Quantum-L9/.github#286: its required check is red only for that Core defect; the composer-cache dispatch is done.
+### Operator grant (Odoo, cloud pushes only)
+- "Authorise the repo's own smoke switch for this campaign's cloud pushes only. Make pr no smoke." Smoke is recorded NOT_RUN; the nightly is the proof.
+### Merged since Amendment 1
+- CEG #608, #609, #604.
+- Gate #65, #66.
+- Governance #1210, #1212, #1213, #1221, #1209.
