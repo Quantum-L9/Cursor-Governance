@@ -318,6 +318,76 @@ def test_code_from_failure_annotation_with_path_skips_log() -> None:
     assert not any(p.endswith("/logs") for p in rec.paths)
 
 
+# --- Core-owned Semgrep findings on test code (G12) ---------------------------
+
+CORE_RULE = "l9.runtime.sdk.source.l9_ci.rulesets.gate.routing.no-direct-peer-call"
+
+
+def _semgrep_annotation(path: str, rule: str = CORE_RULE) -> dict[str, Any]:
+    return {
+        "path": f"/home/runner/work/ceg/ceg/{path}",
+        "annotation_level": "failure",
+        "title": rule,
+        "message": "Direct peer call outside the Gate.",
+    }
+
+
+def test_core_rule_on_test_path_routes_upstream_to_core() -> None:
+    run = _run(31, "Analyze (central Core)", "failure")
+    fixture = _payloads(
+        [run],
+        files=["tests/test_router.py"],
+        annotations={
+            31: [
+                _semgrep_annotation("tests/test_router.py"),
+                _semgrep_annotation("engine/tests/test_client.py"),
+            ]
+        },
+    )
+    check = _only(_triage(fixture)[0])
+    assert check["verdict"] == "upstream:core"
+    assert "Quantum-L9/l9-ci-core" in check["evidence"]
+    assert CORE_RULE in check["evidence"]
+    assert check["failing_paths"] == ["tests/test_router.py", "engine/tests/test_client.py"]
+
+
+def test_core_rule_on_product_code_stays_code() -> None:
+    run = _run(32, "Analyze (central Core)", "failure")
+    fixture = _payloads([run], annotations={32: [_semgrep_annotation("engine/router.py")]})
+    check = _only(_triage(fixture)[0])
+    assert check["verdict"] == "code"
+    assert check["failing_paths"] == ["engine/router.py"]
+
+
+def test_core_rule_mixed_test_and_product_paths_stays_code() -> None:
+    run = _run(33, "Analyze (central Core)", "failure")
+    fixture = _payloads(
+        [run],
+        annotations={
+            33: [
+                _semgrep_annotation("tests/test_router.py"),
+                _semgrep_annotation("engine/router.py"),
+            ]
+        },
+    )
+    assert _only(_triage(fixture)[0])["verdict"] == "code"
+
+
+def test_non_core_rule_on_test_path_stays_code() -> None:
+    run = _run(34, "semgrep", "failure")
+    fixture = _payloads(
+        [run],
+        annotations={
+            34: [_semgrep_annotation("tests/test_x.py", "python.lang.security.audit.eval-detected")]
+        },
+    )
+    assert _only(_triage(fixture)[0])["verdict"] == "code"
+
+
+def test_upstream_core_is_a_declared_verdict() -> None:
+    assert "upstream:core" in ci_triage.VERDICTS
+
+
 def test_unknown_when_log_names_only_an_exit_code() -> None:
     log = "Running step\n##[error]Process completed with exit code 2.\n"
     check = _only(_triage(_payloads([_run(18, "build", "failure")], logs={18: log}))[0])
