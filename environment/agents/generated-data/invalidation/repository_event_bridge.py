@@ -232,7 +232,7 @@ class InvalidationDispatchResult:
 class InvalidationTransport(Protocol):
     def invalidate(
         self,
-        request: Mapping[str, Any],
+        payload: Mapping[str, Any],
     ) -> Mapping[str, Any]:
         """Submit one structured invalidation request."""
 
@@ -272,13 +272,12 @@ class CommandInvalidationTransport:
 
     def invalidate(
         self,
-        request: Mapping[str, Any],
+        payload: Mapping[str, Any],
     ) -> Mapping[str, Any]:
         try:
-            # Operator-configured argv (env/CLI), not untrusted request body.
-            completed = subprocess.run(  # nosemgrep: subprocess-injection
+            completed = subprocess.run(
                 self.command,
-                input=canonical_json(request),
+                input=canonical_json(payload),
                 capture_output=True,
                 text=True,
                 timeout=self.timeout_seconds,
