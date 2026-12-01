@@ -66,13 +66,13 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import stack_safe_merge as ssm  # noqa: E402
+from cto_integrate import DIAGNOSIS as DIAGNOSIS_PURPOSE  # noqa: E402
 
 ROOT = _HERE.parent.parent
 TRAIN_SCHEMA = "l9.cto-train/v1"
 RECEIPT_SCHEMA = "l9.cto-integration-receipt/v1"
-#: cto_integrate.py --purpose diagnosis: a local run diagnosing red CI. Its receipt is
-#: never merge evidence (governance/cto-mode/schemas/integration-receipt.schema.json).
-DIAGNOSIS_PURPOSE = "diagnosis"
+# DIAGNOSIS_PURPOSE: `cto_integrate.py run --purpose diagnosis`, a local run diagnosing
+# red CI. Its receipt is never merge evidence (integration-receipt.schema.json `purpose`).
 EQUIVALENCE_SCHEMA = "l9.cto-head-equivalence/v1"
 PLAN_SCHEMA = "l9.cto-train-plan/v1"
 RUN_SCHEMA = "l9.cto-train-run/v1"
