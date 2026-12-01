@@ -16,6 +16,7 @@ push/PR tools are not git/gh executables and stay denied at every phase.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -26,6 +27,7 @@ AUTONOMY = REPO_ROOT / "ops" / "autonomy"
 if str(AUTONOMY) not in sys.path:
     sys.path.insert(0, str(AUTONOMY))
 
+import first_publication_gate as fpg  # noqa: E402
 import local_execution_gate as gate  # noqa: E402
 import open_pr_probe  # noqa: E402
 
@@ -51,13 +53,39 @@ from first_publication_gate import (  # noqa: E402
 )
 
 
-def _open_pr(monkeypatch: pytest.MonkeyPatch, answer: bool | None) -> None:
-    """Pin what GitHub would say about the pushed branch (True/False/None)."""
+def _pin_scope(monkeypatch: pytest.MonkeyPatch, scope: list[str] | None = None) -> None:
+    """Pin the ADR-0052 File-Scope answer for fixtures with no GitHub PR.
+
+    These local repositories have no PR files and no GitHub remote tip, so the
+    scope check would read as undeterminable and deny (X4). ``[]`` (default)
+    is an in-scope push; a list of paths is scope-expanding.
+    """
+    pinned = [] if scope is None else scope
+    monkeypatch.setattr(
+        "first_publication_gate._scope_expanding_files",
+        lambda root, branch, remote: list(pinned),
+    )
+
+
+def _open_pr(
+    monkeypatch: pytest.MonkeyPatch,
+    answer: bool | None,
+    scope: list[str] | None = None,
+) -> None:
+    """Pin what GitHub would say about the pushed branch (True/False/None).
+
+    With an open PR the gate also runs the ADR-0052 File-Scope check, which
+    needs the PR's files and the remote tip -- neither exists in these local
+    fixtures, and an unreadable scope now denies (X4). ``scope`` pins that
+    check's answer: ``[]`` (default) is an in-scope push; a list of paths is
+    scope-expanding. Tests of the scope check itself exercise it unpinned.
+    """
     monkeypatch.delenv("L9_LOCAL_PUSH_AUTHORIZED", raising=False)
     monkeypatch.delenv("L9_PUBLISH_PATH_RECEIPT", raising=False)
     monkeypatch.setattr(
         open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": answer
     )
+    _pin_scope(monkeypatch, scope)
 
 
 BYPASSES = [
@@ -588,6 +616,7 @@ def _open_pr_by_branch(monkeypatch: pytest.MonkeyPatch, open_branches: set[str])
         "open_pr_for_branch",
         lambda root, branch, remote="origin": branch in open_branches,
     )
+    _pin_scope(monkeypatch)
 
 
 def test_publication_forms_enumerate_every_push_refspec() -> None:
@@ -649,6 +678,7 @@ def test_refspec_destination_is_the_branch_that_is_probed(
 
     monkeypatch.delenv("L9_LOCAL_PUSH_AUTHORIZED", raising=False)
     monkeypatch.setattr(open_pr_probe, "open_pr_for_branch", probe)
+    _pin_scope(monkeypatch)
     assert (
         gate.evaluate("Bash", {"command": "git push origin HEAD:refs/heads/new"}, root=stacked_repo)
         is None
@@ -730,6 +760,7 @@ def _open_pr_by_root(
         return Path(root).resolve() == open_root.resolve()
 
     monkeypatch.setattr(open_pr_probe, "open_pr_for_branch", probe)
+    _pin_scope(monkeypatch)
 
 
 def _selector_commands(other: Path) -> list[str]:
@@ -1134,3 +1165,111 @@ def test_a_relative_cd_with_two_readings_is_unresolved(
     reason = gate.evaluate("Bash", {"command": command}, root=root)
     assert reason is not None and "could not be resolved" in reason
     assert probed == []
+
+
+# --- X4: the ADR-0052 File-Scope check reads REST and fails closed ----------
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def test_pr_files_are_read_over_rest_when_graphql_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """X4: `gh pr view --json files` (GraphQL) is refused; REST pages supply the set."""
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    _git(repo, "remote", "add", "origin", "https://github.com/Quantum-L9/example.git")
+    first_page = [{"filename": f"f{i}.py"} for i in range(100)]
+    calls: list[list[str]] = []
+
+    def gh_out(args: list[str], cwd: Path) -> str | None:  # noqa: ARG001
+        calls.append(args)
+        if args[:2] == ["pr", "view"]:
+            return None  # GraphQL refused on this surface
+        url = args[1]
+        if "/pulls?head=Quantum-L9:feat&state=open" in url:
+            return json.dumps([{"number": 7, "state": "open"}])
+        if url.endswith("/pulls/7/files?per_page=100&page=1"):
+            return json.dumps(first_page)
+        if url.endswith("/pulls/7/files?per_page=100&page=2"):
+            return json.dumps([{"filename": "last.py"}])
+        return None
+
+    monkeypatch.setattr(fpg, "_gh_out", gh_out)
+    files = fpg._open_pr_files(repo, "feat")
+    assert files == {f"f{i}.py" for i in range(100)} | {"last.py"}
+    assert all(args[0] == "api" for args in calls), "REST answered; GraphQL is not needed"
+
+
+def test_pr_files_unreadable_over_rest_and_graphql_deny_the_push(
+    stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """X4/E6: an open PR whose file set cannot be read is not an in-scope push."""
+    monkeypatch.delenv(gate.PUBLISH_PATH_OVERRIDE_ENV, raising=False)
+    monkeypatch.setattr(gate, "release_allows_remote", _release(False, "L4 denied"))
+    monkeypatch.delenv("L9_LOCAL_PUSH_AUTHORIZED", raising=False)
+    monkeypatch.delenv("L9_PUBLISH_PATH_RECEIPT", raising=False)
+    monkeypatch.setattr(
+        open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": True
+    )
+    monkeypatch.setattr(fpg, "_gh_out", lambda args, cwd: None)
+    assert fpg._open_pr_files(stacked_repo, "feat/l4-stack") is None
+    reason = gate.evaluate("Bash", {"command": "git push origin HEAD"}, root=stacked_repo)
+    assert reason is not None
+    assert "undeterminable" in reason and "ADR-0052" in reason
+
+
+def test_single_branch_clone_with_a_new_file_outside_the_pr_is_denied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """X4: no `origin/<branch>` and no upstream; the remote tip is asked of the remote."""
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "clone", "-q", str(origin), str(seed)], check=True, capture_output=True)
+    for repo in (seed,):
+        _git(repo, "config", "user.email", "t@example.com")
+        _git(repo, "config", "user.name", "t")
+    (seed / "base.txt").write_text("base", encoding="utf-8")
+    _git(seed, "add", "base.txt")
+    _git(seed, "commit", "-q", "-m", "base")
+    _git(seed, "push", "-q", "origin", "main")
+    _git(seed, "checkout", "-q", "-b", "feat")
+    (seed / "pr.py").write_text("in the PR", encoding="utf-8")
+    _git(seed, "add", "pr.py")
+    _git(seed, "commit", "-q", "-m", "PR work")
+    _git(seed, "push", "-q", "origin", "feat")
+
+    work = tmp_path / "work"
+    subprocess.run(
+        ["git", "clone", "-q", "--single-branch", "-b", "main", str(origin), str(work)],
+        check=True,
+        capture_output=True,
+    )
+    _git(work, "config", "user.email", "t@example.com")
+    _git(work, "config", "user.name", "t")
+    _git(work, "fetch", "-q", "origin", "feat")
+    _git(work, "checkout", "-q", "-b", "feat", "FETCH_HEAD")
+    (work / "extra.py").write_text("outside the PR", encoding="utf-8")
+    _git(work, "add", "extra.py")
+    _git(work, "commit", "-q", "-m", "scope-expanding work")
+    assert fpg._git_out(work, "rev-parse", "--verify", "origin/feat") is None
+    assert fpg._git_out(work, "rev-parse", "--verify", "@{u}") is None
+
+    monkeypatch.setattr(fpg, "_open_pr_files", lambda root, branch, remote="origin": {"pr.py"})
+    assert fpg._scope_expanding_files(work, "feat", "origin") == ["extra.py"]
+
+    monkeypatch.delenv(gate.PUBLISH_PATH_OVERRIDE_ENV, raising=False)
+    monkeypatch.setattr(gate, "release_allows_remote", _release(False, "L4 denied"))
+    monkeypatch.delenv("L9_LOCAL_PUSH_AUTHORIZED", raising=False)
+    monkeypatch.delenv("L9_PUBLISH_PATH_RECEIPT", raising=False)
+    monkeypatch.setattr(
+        open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": True
+    )
+    reason = gate.evaluate("Bash", {"command": "git push origin feat"}, root=work)
+    assert reason is not None
+    assert "ADR-0052" in reason and "extra.py" in reason

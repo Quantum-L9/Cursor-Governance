@@ -229,6 +229,7 @@ def pool_set(
     state: str | None,
     prs: Sequence[int] | None,
     repo: str | None,
+    decisions: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Upsert one pool entry by agent; fields not given keep their value."""
     document = load_campaign(workspace)
@@ -248,6 +249,8 @@ def pool_set(
         entry["prs"] = list(dict.fromkeys(prs))
     if repo is not None:
         entry["repo"] = repo
+    if decisions is not None:
+        entry["decisions"] = _decision_ids(decisions)
     save_campaign(workspace, document)
     return entry
 
@@ -259,23 +262,38 @@ def lane_set(
     state: str | None,
     prs: Sequence[int] | None,
     add_prs: Sequence[int],
+    decisions: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     document = load_campaign(workspace)
-    matches = [e for e in document["pool"] if e["lane"] == lane]
-    if not matches:
-        raise CampaignError(f"no pool agent holds lane {lane!r}; assign it with `pool set`")
-    if len(matches) > 1:
-        agents = ", ".join(e["agent"] for e in matches)
-        raise CampaignError(f"lane {lane!r} is held by several agents ({agents}); use `pool set`")
-    entry = matches[0]
+    entry = lane_entry(document, lane)
     if state is not None:
         entry["state"] = state
     if prs is not None:
         entry["prs"] = list(dict.fromkeys(prs))
     if add_prs:
         entry["prs"] = list(dict.fromkeys([*entry["prs"], *add_prs]))
+    if decisions is not None:
+        entry["decisions"] = _decision_ids(decisions)
     save_campaign(workspace, document)
     return entry
+
+
+def _decision_ids(raw: Sequence[str]) -> list[str]:
+    """Decision ids in the given order, once each. Comma lists are split."""
+    ids = [part.strip() for item in raw for part in item.split(",")]
+    if any(not i for i in ids):
+        raise CampaignError(f"empty decision id in {list(raw)}")
+    return list(dict.fromkeys(ids))
+
+
+def lane_entry(document: dict[str, Any], lane: str) -> dict[str, Any]:
+    matches = [e for e in document["pool"] if e["lane"] == lane]
+    if not matches:
+        raise CampaignError(f"no pool agent holds lane {lane!r}; assign it with `pool set`")
+    if len(matches) > 1:
+        agents = ", ".join(e["agent"] for e in matches)
+        raise CampaignError(f"lane {lane!r} is held by several agents ({agents}); use `pool set`")
+    return matches[0]
 
 
 def render_pool(document: dict[str, Any]) -> str:
@@ -289,6 +307,179 @@ def render_pool(document: dict[str, Any]) -> str:
             f"prs={prs}  session={entry['session']}"
         )
     return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------
+# registry (G04b's l9.cto-claims/v2 record: decisions, hold, notices)
+
+
+def _claims() -> Any:
+    import cto_claims  # noqa: PLC0415 - sibling module, loaded only when used
+
+    return cto_claims
+
+
+def registry_rest() -> Any:
+    """The REST client the registry is read and written through (``gh api``)."""
+    return _claims().GhRest()
+
+
+class MirrorError(CampaignError):
+    """The local ledger was written but its registry mirror was not (exit 4)."""
+
+
+def push_ledger(workspace: Path, rest: Any | None = None) -> list[str]:
+    """Mirror decisions.json into the campaign's registry record on every repo.
+
+    Raises MirrorError naming every repository whose mirror failed; the local
+    ledger is never rolled back, so the operator's answer is never lost.
+    """
+    campaign = load_campaign(workspace)
+    decisions = load_decisions(workspace)["decisions"]
+    client = rest or registry_rest()
+    claims = _claims()
+    done: list[str] = []
+    failed: list[str] = []
+    for repo in campaign["repos"]:
+        try:
+            claims.put_decisions(
+                client,
+                repo=repo,
+                campaign=campaign["campaign"],
+                session=campaign["cto_session"],
+                decisions=decisions,
+            )
+            done.append(repo)
+        except claims.ClaimsError as exc:
+            failed.append(f"{repo}: {exc}")
+    if failed:
+        raise MirrorError(
+            "ledger written locally; registry mirror FAILED for "
+            + "; ".join(failed)
+            + ". Re-run `decide push` once the record is writable."
+        )
+    return done
+
+
+def _mirror_after_write(workspace: Path) -> None:
+    """Every ask/answer is mirrored when a campaign exists; a bare ledger is local only."""
+    if campaign_path(workspace).exists():
+        push_ledger(workspace)
+
+
+def remote_records(workspace: Path, rest: Any | None = None) -> dict[str, dict[str, Any]]:
+    campaign = load_campaign(workspace)
+    client = rest or registry_rest()
+    return {
+        repo: _claims().read_records(client, repo=repo, campaign=campaign["campaign"])
+        for repo in campaign["repos"]
+    }
+
+
+def ledger_mismatch(workspace: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
+    """Lines naming every difference between the local ledger and each mirror."""
+    local = {d["id"]: d for d in load_decisions(workspace)["decisions"]}
+    records = remote_records(workspace)
+    lines: list[str] = []
+    for repo, record in records.items():
+        if record["status"] != "ok":
+            lines.append(
+                f"UNKNOWN {repo}: {record['status']} {record.get('reason') or ''}".rstrip()
+            )
+            continue
+        remote = {d["id"]: d for d in record["decisions"]}
+        for decision_id in sorted(set(local) | set(remote)):
+            if decision_id not in remote:
+                lines.append(f"MISMATCH {repo} {decision_id}: local only")
+            elif decision_id not in local:
+                lines.append(f"MISMATCH {repo} {decision_id}: registry only")
+            elif local[decision_id] != remote[decision_id]:
+                lines.append(f"MISMATCH {repo} {decision_id}: differs")
+    return lines, records
+
+
+def restore_ledger(workspace: Path) -> dict[str, Any]:
+    """Rebuild a lost decisions.json from the registry mirror; never overwrite one."""
+    if decisions_path(workspace).exists():
+        raise CampaignError(
+            f"{decisions_path(workspace)} exists; restore only rebuilds a lost ledger "
+            "(compare with `decide show --remote`)"
+        )
+    records = remote_records(workspace)
+    readable = {repo: r for repo, r in records.items() if r["status"] == "ok"}
+    if not readable:
+        detail = "; ".join(f"{repo}: {r['status']}" for repo, r in records.items())
+        raise CampaignError(f"no readable registry mirror to restore from ({detail})")
+    mirrors = [r["decisions"] for r in readable.values()]
+    if any(m != mirrors[0] for m in mirrors[1:]):
+        raise CampaignError("registry mirrors disagree across repositories; restore refused")
+    document = {"schema": DECISIONS_SCHEMA, "grants_permission": False, "decisions": mirrors[0]}
+    save_decisions(workspace, document)
+    return document
+
+
+def set_campaign_hold(workspace: Path, *, held: bool, decision_id: str | None) -> list[str]:
+    """HOLD, or GO naming the answered operator decision that released it."""
+    if not held:
+        if not decision_id:
+            raise CampaignError("release needs --decision <id>")
+        decision = _find(load_decisions(workspace), decision_id)
+        if decision is None:
+            raise CampaignError(f"no decision {decision_id}")
+        if decision["state"] != "answered":
+            raise CampaignError(f"{decision_id} is {decision['state']}, not answered")
+    campaign = load_campaign(workspace)
+    client = registry_rest()
+    claims = _claims()
+    done: list[str] = []
+    for repo in campaign["repos"]:
+        try:
+            claims.set_hold(
+                client,
+                repo=repo,
+                campaign=campaign["campaign"],
+                session=campaign["cto_session"],
+                held=held,
+                released_by=decision_id,
+            )
+        except claims.ClaimsError as exc:
+            raise CampaignError(
+                f"{'hold' if held else 'release'} not recorded on {repo}: {exc}"
+                + (f" (already recorded on {', '.join(done)})" if done else "")
+            ) from exc
+        done.append(repo)
+    return done
+
+
+def _notice_key(campaign: str, notice: dict[str, Any]) -> str:
+    return f"{campaign}|{notice.get('created_at')}|{notice.get('kind')}|{notice.get('text')}"
+
+
+def campaign_notices(campaign: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
+    """Notices other campaigns addressed to this one, keyed; and UNKNOWN lines."""
+    claims = _claims()
+    client = registry_rest()
+    found: dict[str, str] = {}
+    unknown: list[str] = []
+    for repo in campaign["repos"]:
+        try:
+            issue = claims.find_registry(client, repo)
+            comments = [] if issue is None else claims.load_comments(client, repo, issue)
+        except claims.ClaimsError as exc:
+            unknown.append(f"NOTICE UNKNOWN {repo}: {exc}")
+            continue
+        for comment in comments:
+            doc = comment.doc
+            if doc is None or doc["campaign"] == campaign["campaign"]:
+                continue
+            for notice in doc.get("notices") or []:
+                if not any(a["campaign"] == campaign["campaign"] for a in notice["affected"]):
+                    continue
+                found[_notice_key(doc["campaign"], notice)] = (
+                    f"NOTICE {notice['kind']} from {doc['campaign']} ({doc['cto_session']}): "
+                    f"{notice['text']} [{', '.join(notice['paths'])}]"
+                )
+    return found, unknown
 
 
 # --------------------------------------------------------------------------
@@ -365,6 +556,62 @@ def fetch_pull(repo: str, pr: int) -> dict[str, Any]:
         "draft": bool(payload.get("draft")),
         "merge_commit": str(payload.get("merge_commit_sha") or "") if merged else "",
     }
+
+
+_PAGE_SIZE = 100
+_MAX_PAGES = 20
+
+
+def list_open_pulls(repo: str) -> list[dict[str, Any]]:
+    """Every open PR on the repository's default branch (REST, explicit pages).
+
+    A failed read raises CampaignError: an unreadable listing is UNKNOWN, never
+    an empty one. A listing that still fills its last allowed page is refused for
+    the same reason (no silent truncation).
+    """
+    meta = _gh_api(f"repos/{repo}")
+    base = str((meta or {}).get("default_branch") or "") if isinstance(meta, dict) else ""
+    if not base:
+        raise CampaignError(f"REST repos/{repo} reported no default branch")
+    rows: list[dict[str, Any]] = []
+    for page in range(1, _MAX_PAGES + 1):
+        payload = _gh_api(
+            f"repos/{repo}/pulls?state=open&base={base}&per_page={_PAGE_SIZE}&page={page}"
+        )
+        if not isinstance(payload, list):
+            raise CampaignError(f"REST open pulls for {repo} emitted no list")
+        for item in payload:
+            rows.append(
+                {
+                    "number": int(item["number"]),
+                    "head": str((item.get("head") or {}).get("ref") or ""),
+                    "base": str((item.get("base") or {}).get("ref") or base),
+                    "title": str(item.get("title") or ""),
+                }
+            )
+        if len(payload) < _PAGE_SIZE:
+            return rows
+    raise CampaignError(f"open pulls for {repo} exceed {_MAX_PAGES} pages; listing truncated")
+
+
+def foreign_open_prs(campaign: dict[str, Any], targets: Sequence[tuple[str, int]]) -> list[str]:
+    """Open PRs on each campaign repository's base that the campaign does not track."""
+    tracked = set(targets)
+    lines: list[str] = []
+    for repo in campaign["repos"]:
+        try:
+            pulls = list_open_pulls(repo)
+        except CampaignError as exc:
+            lines.append(f"FOREIGN UNKNOWN {repo}: {exc}")
+            continue
+        for pull in sorted(pulls, key=lambda p: int(p["number"])):
+            if (repo, int(pull["number"])) in tracked:
+                continue
+            lines.append(
+                f"FOREIGN {repo}#{pull['number']} head {pull['head']} -> {pull['base']} "
+                f"'{pull['title']}'"
+            )
+    return lines
 
 
 def board_verdict(repo: str, pr: int) -> dict[str, Any]:
@@ -541,6 +788,15 @@ def load_snapshot(workspace: Path, expected_digest: str | None) -> dict[str, dic
     return observations if isinstance(observations, dict) else {}
 
 
+def _seen_notices(workspace: Path) -> list[str]:
+    try:
+        document = _read_json(snapshot_path(workspace))
+    except (FileNotFoundError, CampaignError):
+        return []
+    seen = document.get("notices_seen") if isinstance(document, dict) else None
+    return [str(k) for k in seen] if isinstance(seen, list) else []
+
+
 def checkin_text(workspace: Path) -> str:
     py = "$HOME/.cursor-governance/.venv/bin/python"
     script = "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py"
@@ -554,6 +810,7 @@ def tick(
     workspace: Path,
     *,
     observer: Callable[[str, int], dict[str, Any]] | None = None,
+    all_open: bool = False,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     train, train_path = load_train(workspace, campaign)
@@ -567,15 +824,27 @@ def tick(
     if current != previous_digest and not lines and previous_digest is not None:
         # The digest moved but the recorded baseline was lost or tampered with.
         lines = [f"BASELINE {len(observations)} PR(s) re-observed; previous snapshot unavailable"]
+    # Notices addressed to this campaign: each once. An unreadable registry is
+    # reported every tick and marks nothing seen (UNKNOWN, never empty).
+    seen = set(_seen_notices(workspace))
+    notices, unknown = campaign_notices(campaign)
+    fresh = [key for key in sorted(notices) if key not in seen]
+    lines.extend(notices[key] for key in fresh)
+    lines.extend(unknown)
 
     campaign["checkin"]["last_tick_at"] = now_iso()
     campaign["checkin"]["last_digest"] = current
     save_campaign(workspace, campaign)
     _write_json(
         snapshot_path(workspace),
-        {"schema": SNAPSHOT_SCHEMA, "digest": current, "observations": observations},
+        {
+            "schema": SNAPSHOT_SCHEMA,
+            "digest": current,
+            "observations": observations,
+            "notices_seen": sorted(seen | set(fresh)),
+        },
     )
-    return {
+    result: dict[str, Any] = {
         "schema": TICK_SCHEMA,
         "grants_permission": False,
         "campaign": campaign["campaign"],
@@ -590,6 +859,153 @@ def tick(
         "checkin_text": checkin_text(workspace),
         "ticked_at": campaign["checkin"]["last_tick_at"],
     }
+    if all_open:
+        # Reported every time it is asked for; it is not part of the delta digest.
+        result["foreign"] = foreign_open_prs(campaign, targets)
+    return result
+
+
+# --------------------------------------------------------------------------
+# close
+
+
+def close_campaign(
+    workspace: Path,
+    *,
+    owners: Sequence[str],
+    fetcher: Callable[[str, int], dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Close the campaign only when no tracked PR is left open without an owner.
+
+    ``owners`` are ``N=session`` or ``owner/name#N=session``: the session that
+    takes over that still-open PR. A PR that cannot be read leaves the result
+    undetermined, and nothing is written.
+    """
+    campaign = load_campaign(workspace)
+    train, _ = load_train(workspace, campaign)
+    targets = campaign_prs(campaign, train)
+    keys = {f"{repo}#{pr}": (repo, pr) for repo, pr in targets}
+    single = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
+    handoffs: dict[str, str] = {}
+    for raw in owners:
+        target, sep, session = raw.partition("=")
+        target, session = target.strip(), session.strip()
+        if not sep or not target or not session:
+            raise CampaignError(f"--owner must be N=session or owner/name#N=session, got {raw!r}")
+        key = f"{single}#{target}" if target.isdigit() and single else target
+        if key not in keys:
+            raise CampaignError(f"--owner names {target}, which this campaign does not track")
+        handoffs[key] = session
+    fetch = fetcher or fetch_pull
+    open_unowned: list[str] = []
+    unreadable: list[str] = []
+    for key, (repo, pr) in keys.items():
+        try:
+            state = fetch(repo, pr)["state"]
+        except CampaignError as exc:
+            unreadable.append(f"{key}: {exc}")
+            continue
+        if state in ("merged", "closed"):
+            handoffs.pop(key, None)  # nothing left to hand over
+        elif key not in handoffs:
+            open_unowned.append(key)
+    if unreadable:
+        status = "undetermined"
+    elif open_unowned:
+        status = "refused"
+    else:
+        status = "closed"
+        campaign["closed"] = {"at": now_iso(), "handoffs": handoffs}
+        save_campaign(workspace, campaign)
+    return {
+        "status": status,
+        "campaign": campaign["campaign"],
+        "open_unowned": open_unowned,
+        "unreadable": unreadable,
+        "handoffs": handoffs,
+    }
+
+
+# --------------------------------------------------------------------------
+# digest of saved list_events dumps
+
+CTO_LINE_PREFIXES = ("CTO-STATUS:", "CTO-QUESTION:", "CTO-BLOCKER:")
+_TIME_KEYS = ("created_at", "timestamp", "time")
+
+
+def _texts(node: Any) -> list[str]:
+    if isinstance(node, dict):
+        found = [node["text"]] if isinstance(node.get("text"), str) else []
+        return found + [t for k, v in node.items() if k != "text" for t in _texts(v)]
+    if isinstance(node, list):
+        return [t for item in node for t in _texts(item)]
+    return []
+
+
+def _parse_time(raw: str) -> datetime | None:
+    try:
+        stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo is not None else None
+
+
+def _events_of(dump: Any) -> list[Any]:
+    if isinstance(dump, dict) and isinstance(dump.get("data"), list):
+        return list(dump["data"])
+    if isinstance(dump, list):
+        return list(dump)
+    raise CampaignError("events dump is neither a list_events response nor a list of events")
+
+
+def events_digest(dump: Any, *, since: str | None, session: str) -> list[str]:
+    """CTO-* lines from one session's saved list_events response, oldest first."""
+    cutoff = _parse_time(since) if since else None
+    if since and cutoff is None:
+        raise CampaignError(f"--since {since!r} is not an ISO-8601 time with a zone")
+    lines: list[str] = []
+    undated = 0
+    for event in _events_of(dump):
+        times = [event.get(k) for k in _TIME_KEYS] if isinstance(event, dict) else []
+        raw = next((t for t in times if isinstance(t, str)), None)
+        stamp = _parse_time(raw) if raw else None
+        hits = [
+            line.strip()
+            for text in _texts(event)
+            for line in text.splitlines()
+            if line.strip().startswith(CTO_LINE_PREFIXES)
+        ]
+        if not hits:
+            continue
+        if cutoff is not None:
+            if stamp is None:
+                undated += 1
+                continue
+            if stamp < cutoff:
+                continue
+        lines.extend(f"{session} {raw or '-'} {hit}" for hit in hits)
+    if undated:
+        lines.append(f"NOTE {undated} undated event(s) skipped under --since")
+    return lines
+
+
+def digest_dump(dump: Any, *, since: str | None, session: str | None) -> list[str]:
+    """One response (needs ``session``) or a {session: response} mapping."""
+    if session is not None or (isinstance(dump, dict) and "data" in dump) or isinstance(dump, list):
+        return events_digest(dump, since=since, session=session or "-")
+    if not isinstance(dump, dict):
+        raise CampaignError("events dump is not a JSON object or list")
+    lines: list[str] = []
+    undated = 0
+    for name in sorted(dump):
+        for line in events_digest(dump[name], since=since, session=name):
+            if line.startswith("NOTE "):
+                undated += int(line.split()[1])
+            else:
+                lines.append(line)
+    if undated:
+        lines.append(f"NOTE {undated} undated event(s) skipped under --since")
+    return lines
 
 
 # --------------------------------------------------------------------------
@@ -705,9 +1121,24 @@ def _answer_text(decision: dict[str, Any]) -> str:
     return f"{option['key']} — {option['text']}" if option else str(decision["answer"])
 
 
-def brief_block(workspace: Path) -> str:
-    """Answered, in-force decisions as one verbatim block for child briefs."""
-    answered = [d for d in load_decisions(workspace)["decisions"] if d["state"] == "answered"]
+def brief_block(workspace: Path, ids: Sequence[str] | None = None) -> str:
+    """Answered, in-force decisions as one verbatim block for child briefs.
+
+    With ``ids``, exactly those decisions in that order; an id that is unknown or
+    not answered (pending, superseded) is refused rather than silently dropped.
+    """
+    decisions = load_decisions(workspace)["decisions"]
+    if ids is None:
+        answered = [d for d in decisions if d["state"] == "answered"]
+    else:
+        answered = []
+        for decision_id in _decision_ids(ids):
+            decision = next((d for d in decisions if d["id"] == decision_id), None)
+            if decision is None:
+                raise CampaignError(f"no decision {decision_id}")
+            if decision["state"] != "answered":
+                raise CampaignError(f"{decision_id} is {decision['state']}, not answered")
+            answered.append(decision)
     lines = [
         "OPERATOR DECISIONS (verbatim from decisions.json; binding on this lane; "
         "a superseded decision is omitted):"
@@ -757,6 +1188,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_pset.add_argument("--state", choices=POOL_STATES)
     p_pset.add_argument("--pr", type=int, action="append", dest="prs")
     p_pset.add_argument("--repo")
+    p_pset.add_argument(
+        "--decision", action="append", dest="decisions", help="ledger decision id (repeatable)"
+    )
     p_pset.add_argument("--json", action="store_true")
     p_pshow = pool_sub.add_parser("show", help="print the pool")
     p_pshow.add_argument("--json", action="store_true")
@@ -768,6 +1202,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_lset.add_argument("--state", choices=POOL_STATES)
     p_lset.add_argument("--pr", type=int, action="append", dest="prs", help="replace PR list")
     p_lset.add_argument("--add-pr", type=int, action="append", default=[], dest="add_prs")
+    p_lset.add_argument(
+        "--decision", action="append", dest="decisions", help="replace the lane's decision ids"
+    )
     p_lset.add_argument("--json", action="store_true")
 
     p_tick = sub.add_parser("tick", help="observe campaign PRs and print only the delta")
@@ -778,6 +1215,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_tick.add_argument(
         "--checkin-text", action="store_true", help="print the fixed check-in prompt and exit"
     )
+    p_tick.add_argument(
+        "--all-open", action="store_true", help="also list open PRs on the base not in the campaign"
+    )
+
+    p_close = sub.add_parser("close", help="close the campaign when no tracked PR is left unowned")
+    p_close.add_argument(
+        "--owner", action="append", default=[], dest="owners", help="N=session (repeatable)"
+    )
+    p_close.add_argument("--json", action="store_true")
+
+    p_digest = sub.add_parser("digest", help="CTO-* lines from saved list_events dumps")
+    p_digest.add_argument("--events", type=Path, required=True)
+    p_digest.add_argument("--since", help="ISO-8601 time with zone; older events are dropped")
+    p_digest.add_argument("--session", help="label when the dump is one session's response")
+    p_digest.add_argument("--json", action="store_true")
 
     p_dec = sub.add_parser("decide", help="operator decision ledger")
     dec_sub = p_dec.add_subparsers(dest="decide_command", required=True)
@@ -797,9 +1249,28 @@ def build_parser() -> argparse.ArgumentParser:
     p_pend = dec_sub.add_parser("pending", help="re-print every unanswered question")
     p_pend.add_argument("--json", action="store_true")
     p_brief = dec_sub.add_parser("brief", help="answered decisions as a child-brief block")
+    scope = p_brief.add_mutually_exclusive_group()
+    scope.add_argument("--ids", help="comma-separated decision ids: exactly those")
+    scope.add_argument("--lane", help="the decision ids recorded on that lane")
+    p_brief.add_argument(
+        "--trailer", action="store_true", help="print only the `Decisions:` PR-intent line"
+    )
     p_brief.add_argument("--json", action="store_true")
     p_show = dec_sub.add_parser("show", help="print the whole ledger as JSON")
+    p_show.add_argument(
+        "--remote", action="store_true", help="compare with the registry mirror (exit 5 on drift)"
+    )
     p_show.add_argument("--json", action="store_true")
+    p_push = dec_sub.add_parser("push", help="mirror the ledger into the registry record")
+    p_push.add_argument("--json", action="store_true")
+    p_restore = dec_sub.add_parser("restore", help="rebuild a lost ledger from the registry")
+    p_restore.add_argument("--json", action="store_true")
+
+    p_hold = sub.add_parser("hold", help="HOLD the campaign in its registry record")
+    p_hold.add_argument("--json", action="store_true")
+    p_go = sub.add_parser("release", help="GO: release the HOLD under an answered decision")
+    p_go.add_argument("--decision", required=True, dest="decision_id")
+    p_go.add_argument("--json", action="store_true")
     return parser
 
 
@@ -831,6 +1302,7 @@ def run(args: argparse.Namespace) -> int:
                 state=args.state,
                 prs=args.prs,
                 repo=args.repo,
+                decisions=args.decisions,
             )
             if json_out:
                 _emit({"pool_entry": entry})
@@ -845,7 +1317,12 @@ def run(args: argparse.Namespace) -> int:
         return 0
     if args.command == "lane":
         entry = lane_set(
-            workspace, lane=args.lane, state=args.state, prs=args.prs, add_prs=args.add_prs
+            workspace,
+            lane=args.lane,
+            state=args.state,
+            prs=args.prs,
+            add_prs=args.add_prs,
+            decisions=args.decisions,
         )
         if json_out:
             _emit({"pool_entry": entry})
@@ -860,12 +1337,48 @@ def run(args: argparse.Namespace) -> int:
             else:
                 print(text)
             return 0
-        result = tick(workspace)
+        result = tick(workspace, all_open=args.all_open)
         if json_out:
             _emit(result)
-        elif result["lines"]:
+            return 0
+        if result["lines"]:
             print("\n".join(result["lines"]))
             print(result["reminder"])
+        if result.get("foreign"):
+            print("\n".join(result["foreign"]))
+        return 0
+    if args.command == "close":
+        outcome = close_campaign(workspace, owners=args.owners)
+        if json_out:
+            _emit(outcome)
+        elif outcome["status"] == "closed":
+            print(f"closed campaign {outcome['campaign']}")
+        if outcome["status"] == "refused":
+            print(
+                "cto_campaign: close refused; open PR(s) with no owner: "
+                + ", ".join(outcome["open_unowned"])
+                + " (pass --owner N=session for each)",
+                file=sys.stderr,
+            )
+            return 1
+        if outcome["status"] == "undetermined":
+            print(
+                "cto_campaign: close undetermined; unreadable PR(s): "
+                + "; ".join(outcome["unreadable"]),
+                file=sys.stderr,
+            )
+            return 3
+        return 0
+    if args.command == "digest":
+        try:
+            dump = json.loads(args.events.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise CampaignError(f"cannot read events dump {args.events}: {exc}") from exc
+        lines = digest_dump(dump, since=args.since, session=args.session)
+        if json_out:
+            _emit({"lines": lines})
+        elif lines:
+            print("\n".join(lines))
         return 0
     if args.command == "decide":
         command = args.decide_command
@@ -883,6 +1396,7 @@ def run(args: argparse.Namespace) -> int:
                 _emit({"decision": decision, "text": text})
             else:
                 print(text)
+            _mirror_after_write(workspace)
             return 0
         if command == "answer":
             decision = decide_answer(
@@ -896,6 +1410,7 @@ def run(args: argparse.Namespace) -> int:
                 _emit({"decision": decision})
             else:
                 print(f"{decision['id']} answered: {_answer_text(decision)}")
+            _mirror_after_write(workspace)
             return 0
         if command == "pending":
             open_items = pending(workspace)
@@ -905,13 +1420,58 @@ def run(args: argparse.Namespace) -> int:
                 print("\n\n".join(render_question(d) for d in open_items))
             return 0
         if command == "brief":
-            block = brief_block(workspace)
+            ids: list[str] | None = None
+            if args.ids:
+                ids = [args.ids]
+            elif args.lane:
+                ids = list(lane_entry(load_campaign(workspace), args.lane).get("decisions") or [])
+                if not ids:
+                    raise CampaignError(f"lane {args.lane!r} records no decision ids")
+            if args.trailer:
+                if ids is None:
+                    raise CampaignError("--trailer needs --ids or --lane")
+                brief_block(workspace, ids)  # refuses an unknown or unanswered id
+                print("Decisions: " + ", ".join(_decision_ids(ids)))
+                return 0
+            block = brief_block(workspace, ids)
             if json_out:
                 _emit({"brief": block})
             else:
                 print(block)
             return 0
+        if command == "push":
+            repos = push_ledger(workspace)
+            if json_out:
+                _emit({"pushed": repos})
+            else:
+                print("ledger mirrored to " + ", ".join(repos))
+            return 0
+        if command == "restore":
+            document = restore_ledger(workspace)
+            if json_out:
+                _emit({"restored": document})
+            else:
+                print(f"restored {len(document['decisions'])} decision(s) from the registry")
+            return 0
+        if args.remote:
+            lines, records = ledger_mismatch(workspace)
+            if json_out:
+                _emit({"mismatch": lines, "records": records})
+            else:
+                print("\n".join(lines) if lines else "local ledger matches the registry mirror")
+            return 5 if lines else 0
         _emit(load_decisions(workspace))
+        return 0
+    if args.command in ("hold", "release"):
+        held = args.command == "hold"
+        repos = set_campaign_hold(
+            workspace, held=held, decision_id=None if held else args.decision_id
+        )
+        if json_out:
+            _emit({"held": held, "repos": repos})
+        else:
+            what = "HOLD" if held else f"GO under {args.decision_id}"
+            print(f"{what} recorded on " + ", ".join(repos))
         return 0
     return 2
 
@@ -921,6 +1481,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return run(args)
+    except MirrorError as exc:
+        print(f"cto_campaign: {exc}", file=sys.stderr)
+        return 4
     except CampaignError as exc:
         print(f"cto_campaign: {exc}", file=sys.stderr)
         return 1

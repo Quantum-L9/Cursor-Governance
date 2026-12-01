@@ -39,8 +39,11 @@ neither is written by hand: `.l9/memory/handoff.json` carries only what is
 still to be done (unpushed branches and open findings as `not_completed`,
 deferrals as `blocked` and `human_actions`, `--next` steps), and
 `.l9/memory/governance-handoff.json` carries only environment friction and its
-workarounds. Only Cursor-Governance workspaces (origin
-`Quantum-L9/Cursor-Governance`) are read; finished, pushed or uncommitted
+workarounds. `handoff` reads the workspace it is named with (`--workspace`),
+whatever its origin, so a consumer repository's unpushed branches and open
+findings reach `handoff.json` (G08, #1211); other non-governance repositories
+are not read, and environment friction is read only from Cursor-Governance
+workspaces and the governance friction root. Finished, pushed or uncommitted
 state is omitted. Each file passes its own contract before it is written.
 `friction` records something in the environment that got in the way: it lands
 in a Cursor-Governance ledger whatever repository the session worked in, never
@@ -69,6 +72,10 @@ finding would become the abandonment this rule exists to prevent.
   it, then fix it or defer it with a reason that survives you.
 - Treat a failing validator as a finding, including one that fails identically
   on `main`.
+
+- A master CTO (one that launched other CTOs) authors no commits of its own.
+  Anything it must keep goes through its own `PR_REMEDIATE=0 make pr`, like
+  every other session's work; it never hand-commits onto a lane branch.
 
 ## MUST NOT
 
