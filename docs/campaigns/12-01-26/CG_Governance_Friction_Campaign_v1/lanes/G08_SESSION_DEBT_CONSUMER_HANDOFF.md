@@ -4,7 +4,7 @@
 
 - Campaign `CG-GOV-FRICTION-2026-12-01-v1`, lane `G08` (SESSION_DEBT_CONSUMER_HANDOFF), priority P2-MEDIUM, wave 1.
 - Write: `Quantum-L9/Cursor-Governance` only, only the paths under WRITE PATHS. Base: fetched `origin/main`
-  (design base `35161cfb`; recheck at bootstrap).
+  (design base `9d8be07b`; recheck at bootstrap).
 - Read-only: everything else, including `Quantum-L9/.github`.
 - Items: C9.
 - Dependencies: none.
@@ -13,7 +13,7 @@
 
 For a consumer repository the handoff carries objective, status and next only; unpushed branches and open findings are dropped, so briefs are written by hand.
 
-## EVIDENCE (verified 2026-11-30 on `main` @ `23e69af7`, rechecked at `35161cfb` where cited)
+## EVIDENCE (rev1 citations verified 2026-11-30 at `23e69af7`; rev2 citations 2026-12-01 at `9d8be07b`. Between the two only `AGENTS.md` (append), `governance/cto-mode/MODE.yaml` (#1207), `tests/ops/autonomy/test_cto_reports_to_master.py`, `environment/program-execution/scripts/run_campaign.py` and brief folders changed; recheck MODE.yaml line numbers at bootstrap)
 
 - `ops/autonomy/session_debt.py:297-306` `is_governance_workspace`; `:348` filters roots to governance.
 - `ops/autonomy/session_debt.py:507-535` `cmd_handoff` writes into the consumer `--workspace`.

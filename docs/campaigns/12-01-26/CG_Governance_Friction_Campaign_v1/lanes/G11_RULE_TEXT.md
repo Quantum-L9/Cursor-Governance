@@ -4,16 +4,16 @@
 
 - Campaign `CG-GOV-FRICTION-2026-12-01-v1`, lane `G11` (RULE_TEXT), priority P3-LOW, wave 2.
 - Write: `Quantum-L9/Cursor-Governance` only, only the paths under WRITE PATHS. Base: fetched `origin/main`
-  (design base `35161cfb`; recheck at bootstrap).
+  (design base `9d8be07b`; recheck at bootstrap).
 - Read-only: everything else, including `Quantum-L9/.github`.
-- Items: T5/C3, T11, C9 (doc), S6.
-- Dependencies: after G08.
+- Items: T5/C3, T11, C9 (doc), S6; merge-inventory lines in rule 48; master-role note (approved 8).
+- Dependencies: after G08 and G19.
 
 ## OBJECTIVE
 
 The compound-command refusal and the full-suite refusal are intended but no rule states them up front, so agents learn them by being denied; rule 42 says only governance workspaces are read.
 
-## EVIDENCE (verified 2026-11-30 on `main` @ `23e69af7`, rechecked at `35161cfb` where cited)
+## EVIDENCE (rev1 citations verified 2026-11-30 at `23e69af7`; rev2 citations 2026-12-01 at `9d8be07b`. Between the two only `AGENTS.md` (append), `governance/cto-mode/MODE.yaml` (#1207), `tests/ops/autonomy/test_cto_reports_to_master.py`, `environment/program-execution/scripts/run_campaign.py` and brief folders changed; recheck MODE.yaml line numbers at bootstrap)
 
 - `ops/autonomy/local_execution_gate.py:365-379`, `:686-695` (compound refusal, #933).
 - `ops/autonomy/local_execution_gate.py:455-486,577-585,755` (full catalog refusal); `ops/autonomy/surface_profile.yaml:479-486`.
@@ -22,7 +22,7 @@ The compound-command refusal and the full-suite refusal are intended but no rule
 
 ## PROPOSED FIX (one bounded change)
 
-Rule 88 and 48: "`authorize-release` and `make pr` are two tool calls; never chain them"; rule 88: "a full `make test` is refused in a chat turn; report `full suite NOT RUN (gate)` with the scoped run and CI"; rule 42: consumer workspaces are read (after G08). Regenerate the projected llm-rules.
+Rule 88 and 48: "`authorize-release` and `make pr` are two tool calls; never chain them"; rule 88: "a full `make test` is refused in a chat turn; report `full suite NOT RUN (gate)` with the scoped run and CI"; rule 42: consumer workspaces are read (after G08). Regenerate the projected llm-rules. Rule 48: remove the "(or `gh pr merge`)" alternative (`rules/48-make-pr-remediation.mdc:18-22`) and the hand-runnable REST `PUT …/merge` recipe (`:111-125`), keeping only the sentence that the gate recognises every transport; `stack_safe_merge.py --run` is the one merge tool. Rules 42/99: a master CTO authors no commits; anything it must keep goes through its own `make pr` (approved addition 8).
 
 ## WRITE PATHS
 

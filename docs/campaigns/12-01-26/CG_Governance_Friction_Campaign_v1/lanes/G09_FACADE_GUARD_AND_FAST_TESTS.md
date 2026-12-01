@@ -4,16 +4,16 @@
 
 - Campaign `CG-GOV-FRICTION-2026-12-01-v1`, lane `G09` (FACADE_GUARD_AND_FAST_TESTS), priority P2-MEDIUM, wave 1.
 - Write: `Quantum-L9/Cursor-Governance` only, only the paths under WRITE PATHS. Base: fetched `origin/main`
-  (design base `35161cfb`; recheck at bootstrap).
+  (design base `9d8be07b`; recheck at bootstrap).
 - Read-only: everything else, including `Quantum-L9/.github`.
-- Items: F1 (guard), F3.
+- Items: F1 (guard); F3 fast-list join behind D11.
 - Dependencies: none.
 
 ## OBJECTIVE
 
 The Makefile guard compares against a hard-coded hash prefix and never reads Core, so Core drift shows up only as a red required check; `ops/scripts/tests` is not in `test-fast` although its fork loop is fixed.
 
-## EVIDENCE (verified 2026-11-30 on `main` @ `23e69af7`, rechecked at `35161cfb` where cited)
+## EVIDENCE (rev1 citations verified 2026-11-30 at `23e69af7`; rev2 citations 2026-12-01 at `9d8be07b`. Between the two only `AGENTS.md` (append), `governance/cto-mode/MODE.yaml` (#1207), `tests/ops/autonomy/test_cto_reports_to_master.py`, `environment/program-execution/scripts/run_campaign.py` and brief folders changed; recheck MODE.yaml line numbers at bootstrap)
 
 - `tests/ops/scripts/test_makefile_capability_graph.py:29-33,179-190` (`FACADE_SHA256_PREFIX="7ac0aec8e961d2b7"`), `:218` bounded literal selection.
 - #1166 merged as `12808098`.
@@ -22,12 +22,12 @@ The Makefile guard compares against a hard-coded hash prefix and never reads Cor
 
 ## PROPOSED FIX (one bounded change)
 
-Add a test that fetches Core's `tools/l9_repo/facades/make-v2.mk` at a pinned Core ref over REST and compares bytes with the root `Makefile`; it reports UNKNOWN (never PASS) when the fetch fails. Append `ops/scripts/tests` to `REPO_TEST_FAST_PATHS` after measuring `make test-fast` time and coverage with it.
+Add a test that fetches Core's `tools/l9_repo/facades/make-v2.mk` at a pinned Core ref over REST and compares bytes with the root `Makefile`; it reports UNKNOWN (never PASS) when the fetch fails. Re-adding `ops/scripts/tests` to `REPO_TEST_FAST_PATHS` is NOT a default: it is decision D11, because Core's expense judge must keep classifying `test-fast` as BOUNDED_FAST and the suite's cost there is unmeasured. Only after D11 = yes, measure `make test-fast` time and coverage with the suite and append it.
 
 ## WRITE PATHS
 
 - `tests/ops/scripts/test_makefile_capability_graph.py`
-- `Repo.mk`
+- `Repo.mk` (only after D11)
 
 ## TESTS
 
@@ -38,7 +38,7 @@ Add a test that fetches Core's `tools/l9_repo/facades/make-v2.mk` at a pinned Co
 
 ## DECISION
 
-none. Core's consumer-readiness probe before flipping a required check is Core-owned (CAMPAIGN.md §D).
+D11 for the `Repo.mk` part; the facade guard needs none.
 
 ## NON-GOALS
 

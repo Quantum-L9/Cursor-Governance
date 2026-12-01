@@ -4,7 +4,7 @@
 
 - Campaign `CG-GOV-FRICTION-2026-12-01-v1`, lane `G06` (OVERLAP_STALENESS_REPORT), priority P2-MEDIUM, wave 1.
 - Write: `Quantum-L9/Cursor-Governance` only, only the paths under WRITE PATHS. Base: fetched `origin/main`
-  (design base `35161cfb`; recheck at bootstrap).
+  (design base `9d8be07b`; recheck at bootstrap).
 - Read-only: everything else, including `Quantum-L9/.github`.
 - Items: T4, S4.
 - Dependencies: none.
@@ -13,7 +13,7 @@
 
 The overlap gate blocked a publish on a PR dormant 7 days and behind main (#1165, #166) and gave no staleness facts; the only non-stacking route, `PR_OVERLAP=ignore`, was refused by the host.
 
-## EVIDENCE (verified 2026-11-30 on `main` @ `23e69af7`, rechecked at `35161cfb` where cited)
+## EVIDENCE (rev1 citations verified 2026-11-30 at `23e69af7`; rev2 citations 2026-12-01 at `9d8be07b`. Between the two only `AGENTS.md` (append), `governance/cto-mode/MODE.yaml` (#1207), `tests/ops/autonomy/test_cto_reports_to_master.py`, `environment/program-execution/scripts/run_campaign.py` and brief folders changed; recheck MODE.yaml line numbers at bootstrap)
 
 - `ops/scripts/pr_overlap_check.py:210-228` `open_prs()` fetches number, head ref, base ref only.
 - `ops/scripts/pr_overlap_check.py:581-585` routing text.

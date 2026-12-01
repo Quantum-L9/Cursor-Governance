@@ -4,7 +4,7 @@
 
 - Campaign `CG-GOV-FRICTION-2026-12-01-v1`, lane `G12` (CI_TRIAGE_UPSTREAM_SEMGREP), priority P3-LOW, wave 1.
 - Write: `Quantum-L9/Cursor-Governance` only, only the paths under WRITE PATHS. Base: fetched `origin/main`
-  (design base `35161cfb`; recheck at bootstrap).
+  (design base `9d8be07b`; recheck at bootstrap).
 - Read-only: everything else, including `Quantum-L9/.github`.
 - Items: T14 (CG side), S11.
 - Dependencies: none.
@@ -13,7 +13,7 @@
 
 Core central Semgrep reports false positives on consumer test code (91 on CEG); `ci_triage` classifies every semgrep finding as `code` and routes it to the lane owner.
 
-## EVIDENCE (verified 2026-11-30 on `main` @ `23e69af7`, rechecked at `35161cfb` where cited)
+## EVIDENCE (rev1 citations verified 2026-11-30 at `23e69af7`; rev2 citations 2026-12-01 at `9d8be07b`. Between the two only `AGENTS.md` (append), `governance/cto-mode/MODE.yaml` (#1207), `tests/ops/autonomy/test_cto_reports_to_master.py`, `environment/program-execution/scripts/run_campaign.py` and brief folders changed; recheck MODE.yaml line numbers at bootstrap)
 
 - `ops/autonomy/ci_triage.py:13` semgrep ⇒ `code`.
 - No repo doc says Semgrep waivers live in l9-ci-core (grep for semgrep + waiver/exempt outside `docs/plans`).

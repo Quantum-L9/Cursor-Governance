@@ -1,50 +1,69 @@
-# Lane matrix, noncollision and merge order
+# Lane matrix, noncollision and merge order (rev2)
 
-Pool: **five coding agents**, reused. Fifteen lanes, all in `Quantum-L9/Cursor-Governance`, one writer per
-lane, disjoint write paths. A slot that finishes takes the next ready lane by `CTO ASSIGN`.
+Pool: **five slots per CTO: four builders and one auditor** (operator ruling: an auditor under each CTO).
+Twenty-four lanes, all in `Quantum-L9/Cursor-Governance`, one writer per lane. Lanes are listed in priority
+order.
 
-| Lane | Priority | Wave | Change | Items | Exclusive write paths | Decision | Depends on |
-|---|---|---|---|---|---|---|---|
-| G01 | P1-HIGH | 1 | First-publication gate judges the `cd` target, not the session cwd | T7 | `ops/autonomy/first_publication_gate.py`<br>`tests/ops/autonomy/test_publish_path_gate.py` | none (tightens) | none |
-| G02 | P1-HIGH | 1 | `stack_safe_merge.py` honours a declared stack parent | T18 | `ops/autonomy/stack_safe_merge.py`<br>`tests/ops/autonomy/test_stack_safe_merge.py` | none (strengthen-only; touches merge tooling, not merge authority) | none |
-| G03 | P1-HIGH | 2 | One merge model and the missing protocol clauses in MODE.yaml and lcto.md | T1 (D1), T8, F5, T2 (status vocabulary), T3 (doc option), T15 (open PRs before answering), S13, S32, S46, S54, S56, S57 | `governance/cto-mode/MODE.yaml`<br>`commands/lcto.md`<br>`governance/cto-mode/ownership.yaml`<br>`ops/autonomy/merge_gate.py`<br>`tests/ops/autonomy/test_cto_mode.py`<br>`tests/ops/autonomy/test_swarm_role_gate_launch.py` | D1 (merge model) blocks part (a) only; parts (b)-(h) need none | after in-flight lane H (T17, edits MODE.yaml) and after G04, G05 merge (documents their commands) |
-| G04 | P2-MEDIUM | 1 | `cto_campaign.py close`, notices in `tick`, open PRs on the base, transcript digest | F6, S41, F7, T15 (open PRs, close-out), S39, T3 (digest), S43, S38 (D3) | `ops/autonomy/cto_campaign.py`<br>`ops/autonomy/cto_claims.py`<br>`governance/cto-mode/schemas/campaign.schema.json`<br>`tests/ops/autonomy/test_cto_campaign.py`<br>`tests/ops/autonomy/test_cto_claims.py` | D3 for the `design_first` field only | none |
-| G05 | P2-MEDIUM | 1 | Integration covers every open PR on the base; the train proves byte identity | S40, T15 (integration), S33 | `ops/autonomy/cto_integrate.py`<br>`ops/autonomy/cto_train.py`<br>`tests/ops/autonomy/test_cto_integrate.py`<br>`tests/ops/autonomy/test_cto_train.py` | none | none |
-| G06 | P2-MEDIUM | 1 | Overlap gate reports dormant and behind owners (report-only) | T4, S4 | `ops/scripts/pr_overlap_check.py`<br>`ops/scripts/tests/test_pr_overlap_check.py`<br>`tests/ops/scripts/test_pr_gate_overlap_routing.py` | none (report-only) | none |
-| G07 | P2-MEDIUM | 1 | Foreground venv repair and Python-minor guard in `session_deps_cloud.sh` | B1, B6 (venv), T10, B3 (warning) | `environment/agents/adapters/claude-code/hooks/session_deps_cloud.sh`<br>`tests/environment/adapters/test_session_deps_cloud.py` | none | none |
-| G08 | P2-MEDIUM | 1 | `session_debt.py handoff` reads the named consumer workspace | C9 | `ops/autonomy/session_debt.py`<br>`tests/ops/autonomy/test_session_debt.py` | none (widens a report, not a permission) | none |
-| G09 | P2-MEDIUM | 1 | Facade guard compares with Core; `ops/scripts/tests` joins the fast list | F1 (guard), F3 | `tests/ops/scripts/test_makefile_capability_graph.py`<br>`Repo.mk` | none | none |
-| G10 | P3-LOW | 2 | Dated degraded-mode rows for host and environment friction | B1, B2, B6, C5, T2, T10, T12, S16, S25, S34, S36, S59 | `docs/DEGRADED_MODE_CONTRACT.md` | none for the rows | after G07 (names its command) |
-| G11 | P3-LOW | 2 | Rule lines for separate release and publish calls, full-suite NOT RUN, consumer handoff | T5/C3, T11, C9 (doc), S6 | `rules/88-l4-local-autonomy.mdc`<br>`rules/48-make-pr-remediation.mdc`<br>`rules/42-no-abandoned-work.mdc`<br>`environment/generated/llm-rules/**`<br>`RULES-MANIFEST.*` | none | after G08 |
-| G12 | P3-LOW | 1 | Route Core-owned Semgrep findings upstream in `ci_triage.py` | T14 (CG side), S11 | `ops/autonomy/ci_triage.py`<br>`tests/ops/autonomy/test_ci_triage.py` | none | none |
-| G13 | P3-LOW | 3 | `swarm_role_gate` checks that a steered session is in the CTO's own pool | T9 (D6); landing lane for D2 and D9 if approved | `ops/autonomy/swarm_role_gate.py`<br>`ops/autonomy/session_role.py`<br>`environment/agents/adapters/claude-code/hooks/`<br>`environment/agents/adapters/claude-code/settings.template.json`<br>`tests/ops/autonomy/test_swarm_role_gate_pool.py`<br>`tests/ops/autonomy/test_session_role.py` | D6 (new restriction; operator sign-off) | D6 |
-| G14 | P3-LOW | 1 | Branch hygiene catches squash merges; self-check runs the claude-code adapter tests | C1, S5 (D4 for scheduled deletion), S67 | `.github/workflows/branch-hygiene.yml`<br>`.github/workflows/governance-self-check.yml`<br>`tests/github_workflows/` | D4 for scheduled deletion only; the detection change and self-check addition need none | none |
-| G15 | P3-LOW | 3 | Settle and state the `semgrep-l9` lane in `make pr` | B5 (D8) | `ops/scripts/run_pr_gate.sh`<br>`ops/ci_parity/tools.yaml`<br>`AGENTS.md`<br>`tests/ops/ci_parity/` | D8 (option b loosens what `make pr` blocks) | D8 |
+| Lane | Priority | Wave | Change | Exclusive write paths | Decision | Depends on |
+|---|---|---|---|---|---|---|
+| G19 | P1-HIGH | 2 | `merge_gate.py`: `stack_safe_merge.py` is the only merge path; audit verdict and per-repo merge policy enforced | `ops/autonomy/merge_gate.py`<br>`ops/autonomy/merge_policy.py`<br>`ops/config/merge-policy.json`<br>`tests/ops/autonomy/test_merge_gate.py`<br>`tests/ops/autonomy/test_merge_gate_rest_verb.py`<br>`tests/ops/autonomy/test_merge_gate_swarm_child.py`<br>`tests/ops/autonomy/test_merge_single_path.py`<br>`tests/ops/autonomy/test_merge_policy.py` | D10: the law-level single path and the verdict requirement change merge authority; the operator approves the CANONICAL_LAW amendment (G21) | G20 (verdict verifier) |
+| G20 | P1-HIGH | 1 | Audit verdict record: bound to repo+PR+head, read by the merge path | `ops/autonomy/audit_verdict.py`<br>`governance/cto-mode/schemas/audit_verdict.schema.json`<br>`tests/ops/autonomy/test_audit_verdict.py` | none to build; using it as a merge precondition is D10 (G02, G19) | none |
+| G02 | P1-HIGH | 2 | `stack_safe_merge.py`: declared method, repo merge settings, stacked-child stop, audit verdict | `ops/autonomy/stack_safe_merge.py`<br>`ops/autonomy/cto_train.py`<br>`governance/cto-mode/schemas/train.schema.json`<br>`tests/ops/autonomy/test_stack_safe_merge.py`<br>`tests/ops/autonomy/test_cto_train.py` | none for (1)-(4), (6) | G20 (verdict verifier) |
+| G13 | P1-HIGH | 2 | Role gates: auditor role, pool membership, campaign HOLD | `ops/autonomy/session_role.py`<br>`ops/autonomy/swarm_role_gate.py`<br>`ops/autonomy/coding_agent_binding_gate.py`<br>`environment/agents/adapters/claude-code/hooks/`<br>`environment/agents/adapters/claude-code/settings.template.json`<br>`tests/ops/autonomy/test_session_role.py`<br>`tests/ops/autonomy/test_swarm_role_gate_pool.py`<br>`tests/ops/autonomy/test_swarm_role_gate_hold.py`<br>`tests/ops/autonomy/test_coding_agent_binding_gate_swarm_child.py` | none (D6 adopted; all narrowing) | G04b (registry hold and decisions mirror) |
+| G04a | P1-HIGH | 2 | `cto_campaign.py`: durable ledger, HOLD/GO, close, notices, open PRs, digest, lane decision ids | `ops/autonomy/cto_campaign.py`<br>`governance/cto-mode/schemas/campaign.schema.json`<br>`governance/cto-mode/schemas/decisions.schema.json`<br>`tests/ops/autonomy/test_cto_campaign.py` | D3 for `design_first` only | G04b |
+| G04b | P1-HIGH | 1 | Registry comment carries decisions, verdicts, hold and notices; release needs stood-down | `ops/autonomy/cto_claims.py`<br>`governance/cto-mode/schemas/claims.schema.json`<br>`tests/ops/autonomy/test_cto_claims.py` | none | none |
+| G03a | P1-HIGH | 2 | MODE.yaml/lcto.md: the D1 merge model, the auditor role and loop, protocol refresh | `governance/cto-mode/MODE.yaml`<br>`commands/lcto.md`<br>`ops/autonomy/projection_mode.py`<br>`ops/autonomy/cto_mode.py`<br>`tests/ops/autonomy/test_cto_mode.py`<br>`tests/ops/autonomy/test_swarm_role_gate_launch.py`<br>`tests/ops/autonomy/test_cto_reports_to_master.py` | none (D1 decided) | none (lane H landed as #1207) |
+| G21 | P1-HIGH | 3 | Dated appended sections in CANONICAL_LAW.md and AGENTS.md for the single merge path and the audit verdict | `CANONICAL_LAW.md`<br>`AGENTS.md` | D10 (operator approves the law text) | G19, G02 (law describes shipped behaviour); D10 |
+| G23 | P1-HIGH | 2 | `/l9-pr-audit` gains a ledger-conformance lane and a findings-as-tests handoff | `skills/l9-pr-audit/**` | none | G20 |
+| G01 | P1-HIGH | 1 | First-publication gate judges the `cd` target, not the session cwd | `ops/autonomy/first_publication_gate.py`<br>`tests/ops/autonomy/test_publish_path_gate.py` | none (tightens) | none |
+| G22 | P2-MEDIUM | 3 | Redirect every other merge instruction to `stack_safe_merge.py`; an inventory test proves it | `ops/autonomy/surface_profile.yaml`<br>`skills/l9-pipeline-orchestrator/**`<br>`skills/l9-bounded-autonomy/references/doctrine-map.md`<br>`skills/l9-pr-remediation/references/run-contract.md`<br>`learning/failures/learned-lessons-corpus.md`<br>`learning/failures/repeated-mistakes.md`<br>`learning/graphiti-episodes/repeated-mistakes.episodes.json`<br>`docs/plans/backlog/pipeline_assembly_fill_25e09ac8.plan.md`<br>`docs/plans/pending/pipeline_assembly_fill_25e09ac8.plan.md`<br>`tests/ops/autonomy/test_single_merge_path_inventory.py` | none | after G19, G02, G10, G11 (the scan must find nothing left in their files) |
+| G24 | P2-MEDIUM | 1 | Skill router: word-boundary phrase matching; score only user-authored text | `ops/skill_routing/route_prompt.py`<br>`ops/skill_routing/user_text.py`<br>`environment/agents/adapters/claude-code/hooks/user_prompt_skill_router.py`<br>`ops/hooks/before_submit_skill_router.py`<br>`skills/AUTONOMY_MANIFEST.yaml`<br>`ops/generated/skill-registry.json`<br>`ops/skill_routing/tests/skill_routing_cases.json`<br>`ops/skill_routing/tests/test_route_prompt.py`<br>`environment/agents/adapters/claude-code/tests/test_skill_router.py`<br>`environment/agents/adapters/claude-code/tests/test_cursor_skill_router.py` | none | none |
+| G03b | P2-MEDIUM | 3 | MODE.yaml clauses: scope in ASSIGN, fixtures, memory status, check-ins, open PRs, ownership, master role | `governance/cto-mode/MODE.yaml`<br>`governance/cto-mode/ownership.yaml`<br>`tests/ops/autonomy/test_cto_mode.py` | none | after G03a (same file); after G04a (documents its commands) |
+| G05 | P2-MEDIUM | 1 | Integration covers every open PR on the base | `ops/autonomy/cto_integrate.py`<br>`tests/ops/autonomy/test_cto_integrate.py` | none | none |
+| G06 | P2-MEDIUM | 1 | Overlap gate reports dormant and behind owners (report-only) | `ops/scripts/pr_overlap_check.py`<br>`ops/scripts/tests/test_pr_overlap_check.py`<br>`tests/ops/scripts/test_pr_gate_overlap_routing.py` | none (report-only) | none |
+| G07 | P2-MEDIUM | 1 | Foreground venv repair and Python-minor guard in `session_deps_cloud.sh` | `environment/agents/adapters/claude-code/hooks/session_deps_cloud.sh`<br>`tests/environment/adapters/test_session_deps_cloud.py` | none | none |
+| G08 | P2-MEDIUM | 1 | `session_debt.py handoff` reads the named consumer workspace | `ops/autonomy/session_debt.py`<br>`tests/ops/autonomy/test_session_debt.py` | none (widens a report, not a permission) | none |
+| G09 | P2-MEDIUM | 1 | Facade guard compares with Core; `ops/scripts/tests` joins the fast list | `tests/ops/scripts/test_makefile_capability_graph.py`<br>`Repo.mk` | D11 for the `Repo | none |
+| G10 | P3-LOW | 2 | Dated degraded-mode rows for host and environment friction | `docs/DEGRADED_MODE_CONTRACT.md` | none for the rows | after G07 (names its command) and G19 (single merge path) |
+| G11 | P3-LOW | 2 | Rule lines for separate release and publish calls, full-suite NOT RUN, consumer handoff | `rules/88-l4-local-autonomy.mdc`<br>`rules/48-make-pr-remediation.mdc`<br>`rules/42-no-abandoned-work.mdc`<br>`environment/generated/llm-rules/**`<br>`RULES-MANIFEST.*` | none | after G08 and G19 |
+| G12 | P3-LOW | 1 | Route Core-owned Semgrep findings upstream in `ci_triage.py` | `ops/autonomy/ci_triage.py`<br>`tests/ops/autonomy/test_ci_triage.py` | none | none |
+| G14 | P3-LOW | 1 | Branch hygiene catches squash merges; self-check runs the claude-code adapter tests | `.github/workflows/branch-hygiene.yml`<br>`.github/workflows/governance-self-check.yml`<br>`tests/github_workflows/` | D4 for scheduled deletion only; the detection change and self-check addition need none | none |
+| G15 | P3-LOW | 3 | Settle and state the `semgrep-l9` lane in `make pr` | `ops/scripts/run_pr_gate.sh`<br>`ops/ci_parity/tools.yaml`<br>`tests/ops/ci_parity/` | D8 (option b loosens what `make pr` blocks) | D8 |
+| G25 | P3-LOW | 3 | Durable, versioned home for cross-repository contracts (consumer side) | `docs/CROSS_REPO_CONTRACTS.md` | none here; the ` | none |
 
 ## Noncollision
 
-- No two lanes share a write path. Pairs that touch neighbouring files:
-  - G02 edits `stack_safe_merge.py`; G03 edits only the message string in `merge_gate.py:204-209`. G02 does not edit `merge_gate.py`.
-  - G03 owns `MODE.yaml`, `commands/lcto.md`, `ownership.yaml`. G04 and G05 do **not** edit `MODE.yaml`; G03
-    documents their new commands after they merge.
-  - G03 owns `tests/ops/autonomy/test_swarm_role_gate_launch.py`; G13 puts its tests in a new
-    `test_swarm_role_gate_pool.py`.
-  - G07 owns `session_deps_cloud.sh`; G13 owns `settings.template.json`. G10 owns only `docs/DEGRADED_MODE_CONTRACT.md`.
-  - G11 owns `rules/*.mdc` and the regenerated projections. No other lane edits a rule.
-  - G15 is the only lane that may append to `AGENTS.md`. G09 is the only lane that edits `Repo.mk` (list append).
-- In-flight gov-cto-01 lanes H (`MODE.yaml`, T17), I (#1193) and J (archived skill) are not in this pool. G03
-  starts its `MODE.yaml` edit only after H merges, or merges H's result into its branch.
+- Every write path has exactly one lane. Moves made in rev2 to keep it so:
+  - `merge_gate.py` (including the message string rev1 gave G03) belongs to G19 only.
+  - `cto_train.py` and the S33 byte-identity check moved from G05 to G02; G05 keeps `cto_integrate.py`.
+  - `swarm_role_gate.py`, `session_role.py`, `coding_agent_binding_gate.py` and `settings.template.json`
+    belong to G13 (auditor, pool, HOLD in one lane).
+  - `cto_campaign.py` (G04a) and `cto_claims.py` (G04b) are split by file; G04a imports G04b's reader.
+  - `AGENTS.md` and `CANONICAL_LAW.md` appends belong to G21 only (G15's AGENTS.md text moved there).
+  - Rule 48's merge lines are G11's (owner of `rules/*.mdc`); `DEGRADED_MODE_CONTRACT.md:50` is G10's.
+- **One shared file, sequenced:** `governance/cto-mode/MODE.yaml` is written by G03a (merge, roles,
+  invariants, auditor prompt sections) and then by G03b (brief, ASSIGN, check-in, handoff, tooling
+  sections). They are not parallel: G03b starts after G03a merges and merges `origin/main` first.
+  `tests/ops/autonomy/test_cto_mode.py` follows the same order (G03b adds cases only).
+- New test files avoid shared test modules: `test_merge_single_path.py`, `test_merge_policy.py`,
+  `test_audit_verdict.py`, `test_swarm_role_gate_pool.py`, `test_swarm_role_gate_hold.py`,
+  `test_single_merge_path_inventory.py`.
 
 ## Merge order
 
-1. Wave 1, any order (independent): G01, G02, G06, G08, G12, G07, G09, G04, G05, G14 (detection and self-check part).
-2. Wave 2: G10 after G07; G11 after G08; G03 after H, G04 and G05 (part (a) after D1).
-3. Wave 3, decision-gated: G13 after D6; G15 after D8; G14 scheduled deletion after D4.
+1. **Wave 1** (no dependencies): G20, G04b, G24, G01, G05, G06, G07, G08, G09 (guard only), G12, G14 (detection
+   and self-check).
+2. **Wave 2:** G19 and G02 after G20; G23 after G20; G13 and G04a after G04b; G03a.
+3. **Wave 3:** G22 after G19, G02, G10, G11; G03b after G03a and G04a; G10 after G07 and G19; G11 after G08 and
+   G19; G21 after G19 and G02 and D10; G25.
+4. **Decision-gated parts:** G09 `Repo.mk` (D11), G15 (D8), G14 deletion (D4), G04a `design_first` (D3), G13
+   D2/D9 additions, D5 (environment), D7 (no lane).
 
-Each lane publishes one PR against `main` (`make pr`, not stacked). A dependent lane merges `origin/main` into
-its branch after its predecessor lands (never rebase or force-push).
+Each lane publishes one PR against `main`. A dependent lane merges `origin/main` into its branch after its
+predecessor lands (never rebase or force-push). Every lane PR is audited by the pool's auditor before the
+master merges it (`AUDIT_AGENT.md`); until G19/G20/G23 are live that is enforced by protocol only.
 
 ## Pool sizing
 
-Ten wave-1 lanes are small (one module plus its test). Five slots clear wave 1 in two rounds; waves 2 and 3
-reuse the same slots. More slots would not shorten the critical path, which runs H → G04/G05 → G03.
+Five slots per CTO, one of them the auditor. Wave 1 has eleven small lanes for four builders (three rounds);
+waves 2 and 3 reuse the slots. The critical path is G20 → G19/G02 → G22 → G21 (D10).

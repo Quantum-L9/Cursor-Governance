@@ -9,28 +9,33 @@ and changes no gate. Execution needs a CTO activation and, for gated parts, the 
 2. Nothing in this campaign weakens a gate, a test or merge authority. Where a fix would loosen what a
    session may do, it is an operator decision (§C) and is marked so in the lane.
 3. One bounded change per lane, disjoint write paths, one PR per lane through `PR_REMEDIATE=0 make pr`.
-   No agent merges; merge follows the model the operator picks in D1.
+   Agents publish, CTOs prove, only the master merges (D1, decided 2026-12-01), with `stack_safe_merge.py`, the one merge tool, after an impartial audit verdict (`AUDIT_AGENT.md`).
 4. Protected root files are append-only (`ops/config/root-file-protection.json`, `AGENTS.md` §14).
 5. Items owned by another repository or the host are recorded with their owner and workaround, not
    implemented here.
 
 ## B. Lanes (Cursor-Governance)
 
-See `LANE_MATRIX.md` and `lanes/`. Priority order: G01, G02, G03 (P1), then G04–G09 (P2), then G10–G15 (P3).
+See `LANE_MATRIX.md` (priority order), `lanes/` and `AUDIT_AGENT.md`. P1: G19, G20, G02, G13, G04a, G04b, G03a, G21, G23, G01. P2: G22, G24, G03b, G05–G09. P3: G10–G12, G14, G15, G25.
 
 ## C. Operator decisions
 
 | Id | Question | Options | Recommendation | Lane | Loosens? |
 |---|---|---|---|---|---|
-| D1 | Merge model for CTO sessions (T1) | (a) codify today: agents publish, CTOs prove and report ready-to-merge, only the master merges on the operator's chat instruction; (b) keep 'reporting CTO merges on master directive', backed by a per-PR/head operator grant the reporting CTO can read (GitHub `authorize merge` line under strict mode); (c) the operator merges by hand, CTOs only report. | (a). Text-only; narrows a reporting CTO. | G03 part (a) | no (a, c); (b) touches merge authority |
-| D2 | Pre-approve `stack_safe_merge.py` for CTO sessions (F2) | Add one exact allow rule so merges through the tool no longer prompt; `merge_gate` still runs as PreToolUse. | Operator's call. Under `enforcement: disabled` the prompt-free path would rest on merge_gate alone, which allows every merge except the never-waive set. | G13 if approved | YES, loosens |
-| D3 | Design-first as a campaign setting at activation (T15, S38) | `init --design-first` sets `design_first: true`; the CTO dispatches no coding lane before the design PR is approved. | Adopt; default stays off. | G04 field | no |
-| D4 | Scheduled deletion of merged branches by CI (C1) | Weekly branch-hygiene deletes merged branches instead of reporting. | Operator's call; destructive automation. | G14 | no (CI action, not a session power) |
-| D5 | Allow `codeload.github.com` in the cloud environment (T12) | Lets archive-URL locks resolve through the proxy; alternative is Gate switching to `git+https://…@<sha>` pins. | Prefer the Gate lock change (consumer-owned). | none (environment setting) | YES, widens network reach |
-| D6 | Pool-membership restriction in `swarm_role_gate` (T9) | Deny steering calls to sessions outside the CTO's recorded pool. | Adopt. | G13 | no, narrows |
-| D7 | Push preserved refs when a session stops on an API error (S45) | `session_end_preserve.py` pushes `refs/l9/preserved/...` on an api_error stop so a usage limit cannot strand commits. | Operator's call: it adds a publication path outside `make pr`. | none until approved | YES, new publication path |
-| D8 | `semgrep-l9` in `make pr` (B5) | (a) keep blocking as shift-left and fix the wording; (b) advisory. | (a). | G15 | (b) loosens |
-| D9 | Pre-approve CTO-side swarm tools in the claude-code settings template (S29) | `create_session`, `archive_session`, `send_later`, `delete_trigger` stop prompting. | Operator's call. | G13 if approved | YES, loosens |
+| D1 | Merge model for CTO sessions (T1) | DECIDED 2026-12-01: (a) agents publish, CTOs prove, only the master merges; PLUS an impartial audit agent closes the loop (see `AUDIT_AGENT.md`). | — | G03a, G19, G20, G23, G13 | decided |
+| D2 | Pre-approve `stack_safe_merge.py` for CTO sessions (F2) | Add one exact allow rule. | Operator's call; with the single-path gate (G19) the prompt-free path still runs through merge_gate and the verdict check. | G13 if approved | OPEN; YES, loosens |
+| D3 | Design-first as a campaign setting (T15, S38) | `init --design-first`. | Adopt; default off. | G04a field | OPEN |
+| D4 | Scheduled deletion of merged branches by CI (C1) | Weekly branch-hygiene deletes. | Operator's call. | G14 | OPEN |
+| D5 | Allow `codeload.github.com` in the environment (T12) | Or Gate pins `git+https://…@<sha>`. | Prefer the Gate lock change. | none (environment) | OPEN; YES, widens network |
+| D6 | Pool-membership restriction (T9) | DECIDED 2026-12-01: adopt. | — | G13 | decided; narrows |
+| D7 | Push preserved refs on an API-error stop (S45) | New publication path outside `make pr`. | Operator's call. | none until approved | OPEN; YES |
+| D8 | `semgrep-l9` in `make pr` (B5) | (a) keep blocking, fix wording; (b) advisory. | (a). | G15 (+ G21 text) | OPEN; (b) loosens |
+| D9 | Pre-approve CTO-side swarm tools (S29) | `create_session`, `archive_session`, `send_later`, `delete_trigger`. | Operator's call. | G13 if approved | OPEN; YES, loosens |
+| D10 | NEW: CANONICAL_LAW amendment — `stack_safe_merge.py` is the only merge path; `merge_gate.py` denies every other transport in both modes; a merge needs a valid audit verdict where `merge-policy.json` says `audit_required` | Approve the appended law text (G21) and the gate behaviour (G19, G02 part 5). | Approve: it is the operator's own ruling made mechanical. | G21 (text), G19, G02 | NEW; changes merge authority (narrows who/how) |
+| D11 | NEW: re-add `ops/scripts/tests` to `REPO_TEST_FAST_PATHS` | Yes after measurement, keeping Core's expense judge at BOUNDED_FAST; or no. | Decide after the measurement G09 records. | G09 (`Repo.mk`) | NEW |
+| D12 | NEW: auditor write scope — the auditor authors failing tests on its own `audit/<lane>/<pr>` branch and publishes them as a stacked child PR | Approve the write scope (test paths only, own branch, `make pr`), or keep the auditor read-only and have the CTO author tests from its findings. | Approve (the master's recommendation; the builder never grades its own work). | G13, G03a, G23 | NEW; widens an auditor beyond read-only |
+| D13 | NEW: which repositories `merge-policy.json` marks `audit_required` / `no_session_merge` at launch | All campaign repositories, or a named list. | Every repository in an active campaign's `repository_set`. | G19 config | NEW |
+| D14 | NEW: verdict integrity limit — accept a content-bound verdict (exact head, bundle digest, auditor ≠ builder per campaign record) knowing the gate cannot prove which session typed it | Accept; or require a second carrier the master writes (e.g. the master re-posts the line after reading the audit). | Accept, with the master confirming the verdict in its merge report. | G20, G19 | NEW |
 
 ## D. Owned elsewhere (recorded, not planned)
 
@@ -56,12 +61,12 @@ See `LANE_MATRIX.md` and `lanes/`. Priority order: G01, G02, G03 (P1), then G04�
 
 | Item | Problem | Workaround and where documented |
 |---|---|---|
-| F2 / T8 / S2 / T4-ignore | Auto-mode classifier refuses sanctioned actions; it judges against the launch prompt. | State scope and publish path in every launch and ASSIGN (G03); D2/D9 for allow rules; `docs/DEGRADED_MODE_CONTRACT.md:534`. |
+| F2 / T8 / S2 / T4-ignore | Auto-mode classifier refuses sanctioned actions; it judges against the launch prompt. | State scope and publish path in every launch and ASSIGN (G03b); D2/D9 for allow rules; `docs/DEGRADED_MODE_CONTRACT.md:534`. |
 | C8 / S7 | GraphQL refused; per-PR subscribe and `reviewThreads` are GraphQL-only. | REST and `ccr/*` routes, `docs/DEGRADED_MODE_CONTRACT.md:49,127-128,236-243,258-266`; host `subscribe_pr_activity` (`MODE.yaml:300`). |
 | C1 / S5 | Proxy refuses remote branch DELETE. | `delete_branch_on_merge` per repo; G14. |
 | C5 | Mac folder listed but not offered to cloud sessions. | `list_computer_folders` `cannot_be_used` reasons; run in a session on that Mac; G10 row. |
-| T2 | Account memory connector CONNECT_TIMEOUT. | Report memory-blind once, list owed facts, never reroute (G03, G10). |
-| T3 | `list_events` returns telemetry-heavy pages; no repo code can call it. | `kinds:["assistant"]`, `after_id` (G03); `digest` over a saved dump (G04). |
+| T2 | Account memory connector CONNECT_TIMEOUT. | Report memory-blind once, list owed facts, never reroute (G03b, G10). |
+| T3 | `list_events` returns telemetry-heavy pages; no repo code can call it. | `kinds:["assistant"]`, `after_id` (G03b); `digest` over a saved dump (G04a). |
 | S16 | GitHub Actions outages / queue / checkout 'Repository not found'. | G10 row. |
 | S19 | Copilot reviews only the first push. | Ruleset option UNVERIFIED; the merge report names an unreviewed head. |
 | S22 | Agents act as the operator's GitHub identity; their own replies wake the CTO. | Ignore events whose body carries the Claude Code footer (observed in this design session: an own reply arrived as a review-comment event). |
@@ -77,7 +82,6 @@ See `LANE_MATRIX.md` and `lanes/`. Priority order: G01, G02, G03 (P1), then G04�
 | F3 | fork loop in `ops/scripts/tests` | `c95e14f9` (#1203); 26 passed 2026-11-30. Fast-list join ⇒ G09. |
 | F4 | parallel bootstrap drift | `ab8045e0` (#1165); `tests/ops/autonomy/test_cto_mode.py:594,1073,1082,1100,1104` (11 passed). |
 | T6 | check-in line argument order | `23e69af7` (#1206); `ops/autonomy/cto_campaign.py:544-550`. |
-| X2 | #1193 stacked on #1191, behind main | #1191 merged as `35161cfb`; #1193 retargeted to main; merge-main IN FLIGHT as lane I. |
 | B4 | child launch denied without launch-spec output | Intended: `ops/autonomy/swarm_role_gate.py:76-87,127-135` (#1199 `5ebefc98`). |
 | T5 / C3 / S6 (behaviour) | compound authorize+publish and stash probe refused | Intended: `local_execution_gate.py:365-379`; `git_guardrails.py:906-920`. Doc gap ⇒ G11. |
 | T11 (behaviour) | full `make test` refused in a turn | Intended: `local_execution_gate.py:455-486`. Doc gap ⇒ G11. |
@@ -86,14 +90,14 @@ See `LANE_MATRIX.md` and `lanes/`. Priority order: G01, G02, G03 (P1), then G04�
 | S44 | retargeted child hid the stack; parent squashed | `stack_safe_merge.py:61-67,384-399` containment (`ab8045e0`). |
 | S51 | `git archive` integration tree | `cto_integrate.py` disposable clone (docstring l.5, 27). |
 | S60, S61, S63, S64, S65, S66, S68, S69 | gate, validator and remediation fixes | `ci_parity/run.py:1361` (#996); `first_publication_gate.py:107-124` (#995); `local_execution_gate.py:439-452`; `merge_gate.py:108-109,368,381,464`; `check_governance_wiring.sh:325-337,471`; `validate_memory_enforcement.py` PASS; `ops/autonomy/pr_fleet.py`; `sonar_fetch.py:10-11,47`. |
+| T17 | transcript-only invariant vs #1199 | #1207 `4689e2ac` (scoped the invariant to coding agents). |
+| X2 | #1193 stacked and behind | Merged as `9d8be07b`. |
 
 ## G. In flight elsewhere
 
 | Item | Problem | Where |
 |---|---|---|
-| T17 | `invariants.every_launched_session_reports_by_transcript` vs #1199 | gov-cto-01 Lane H (new PR from the Lane C agent). `MODE.yaml:191-197` vs `:215-233,307,329`; `swarm_role_gate.py:96-97`; `test_cto_mode.py:621`. |
-| X1 | archived-skill PE_ROOT `parents[3]` | gov-cto-01 Lane J. `skills/_archived/l9-pe-campaign-activate/scripts/compile_activation_files.py:26`; live caller `environment/program-execution/scripts/run_campaign.py:46,1055,1082` (lines at `23e69af7`; the file changed in #1152). |
-| X2 | #1193 merge main | gov-cto-01 Lane I. |
+| X1 | archived-skill PE_ROOT `parents[3]` | Lane J, open PR #1208 (`agent/lane-a/archived-pe-root`). |
 
 ## H. Backlog (no lane in this campaign)
 

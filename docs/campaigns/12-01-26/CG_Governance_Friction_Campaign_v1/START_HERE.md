@@ -1,27 +1,29 @@
-# CG Governance Friction Campaign v1
+# CG Governance Friction Campaign v1 (rev2)
 
-**Status:** design, not executed. **Prepared:** 2026-12-01 (evidence verified 2026-11-30).
-**Target:** `Quantum-L9/Cursor-Governance` only. **Design base:** `main` @ `35161cfb`.
+**Status:** design, not executed. **Prepared:** 2026-12-01 (rev1 evidence 2026-11-30; rev2 evidence
+2026-12-01). **Target:** `Quantum-L9/Cursor-Governance`. **Design base:** `main` @ `9d8be07b`.
 
 ## What this is
 
-An inventory of every governance friction item reported by recent sessions, each verified against current
-`main`, deduplicated, assigned an owner, and turned into fifteen bounded Cursor-Governance lanes plus nine
-operator decisions. Items owned by other repositories or the host are recorded with their workaround.
+Every governance friction item reported by recent sessions, verified against `main`, deduplicated and owned,
+turned into twenty-four Cursor-Governance lanes. rev2 folds in the operator's 2026-12-01 rulings: D1 (agents
+publish, CTOs prove, only the master merges) with an impartial **audit agent** under each CTO, findings that
+become failing tests, `stack_safe_merge.py` as the **only** merge path, D6 (pool membership), and eight
+approved additions. D2–D5, D7–D9 stay open; rev2 adds D10–D14.
 
 ## Read order
 
-1. `CAMPAIGN.md`: frozen intent, operator decisions (§C), external, host, fixed, in-flight and backlog items.
-2. `LANE_MATRIX.md`: lanes, exclusive paths, noncollision, merge order, pool size.
-3. `lanes/*.md`: one brief per lane.
-4. `ACCEPTANCE.md`: what "done" means per lane and for the campaign.
-5. `SOURCE_EVIDENCE.md`: every source reference per item.
-6. `CAMPAIGN.yaml`: machine index (informational).
+1. `CAMPAIGN.md`: intent, decisions (§C), external, host, fixed, in-flight, backlog.
+2. `AUDIT_AGENT.md`: the auditor role, conformance check, findings-as-tests loop, verdict record.
+3. `LANE_MATRIX.md`: lanes in priority order, exclusive paths, noncollision, merge order, pool.
+4. `lanes/*.md`: one brief per lane.
+5. `ACCEPTANCE.md`, then `SOURCE_EVIDENCE.md`, then `CAMPAIGN.yaml`.
 
 ## Operator launch
 
-1. Answer D1–D9 in `CAMPAIGN.md` §C (or record them as declined). Lanes without a decision can start at once.
-2. Open the CTO in `/lcto` on Cursor-Governance with this pack; pool of five; wave 1 first.
-3. Recheck `main` at bootstrap: every lane branches from the fetched tip, not from `35161cfb`.
+1. Answer D2–D5, D7–D14 in `CAMPAIGN.md` §C (or record them as declined). Lanes without a decision can start.
+2. Open the CTO in `/lcto`; pool of five (four builders, one auditor); wave 1 first.
+3. Recheck `main` at bootstrap: lanes branch from the fetched tip, not from `9d8be07b`.
 
-**This pack does not activate CTO mode, launch agents, change any gate, or grant merge permission.**
+**This pack does not activate CTO mode, launch agents, change any gate, or grant merge permission. No coding
+lane starts from it.**

@@ -1,38 +1,35 @@
-# Lane G05: Integration covers every open PR on the base; the train proves byte identity
+# Lane G05: Integration covers every open PR on the base
 
 ## MANIFEST
 
 - Campaign `CG-GOV-FRICTION-2026-12-01-v1`, lane `G05` (INTEGRATE_AND_TRAIN), priority P2-MEDIUM, wave 1.
 - Write: `Quantum-L9/Cursor-Governance` only, only the paths under WRITE PATHS. Base: fetched `origin/main`
-  (design base `35161cfb`; recheck at bootstrap).
+  (design base `9d8be07b`; recheck at bootstrap).
 - Read-only: everything else, including `Quantum-L9/.github`.
-- Items: S40, T15 (integration), S33.
+- Items: S40, T15 (integration).
 - Dependencies: none.
 
 ## OBJECTIVE
 
-Integration builds base + train PRs only, so open PRs the swarm did not write are missed; the train does not check that the merged base equals the tested tree.
+Integration builds base + train PRs only, so open PRs the swarm did not write are missed.
 
-## EVIDENCE (verified 2026-11-30 on `main` @ `23e69af7`, rechecked at `35161cfb` where cited)
+## EVIDENCE (rev1 citations verified 2026-11-30 at `23e69af7`; rev2 citations 2026-12-01 at `9d8be07b`. Between the two only `AGENTS.md` (append), `governance/cto-mode/MODE.yaml` (#1207), `tests/ops/autonomy/test_cto_reports_to_master.py`, `environment/program-execution/scripts/run_campaign.py` and brief folders changed; recheck MODE.yaml line numbers at bootstrap)
 
 - `ops/autonomy/cto_integrate.py:980` merges base + every train PR head.
-- `ops/autonomy/cto_train.py:1-41`, `:802-811` (plan|run|verify-head); no byte-identity step.
 
 ## PROPOSED FIX (one bounded change)
 
-`cto_integrate build --include-open-on-base` (names each open non-train PR and whether it was included or excluded, with reason); `cto_train run` ends with a tree-hash comparison of the merged base against the integration-tested tree and reports a mismatch as a failure.
+`cto_integrate build --include-open-on-base` names each open non-train PR on the base and whether it was included or excluded, with the reason. (The train's byte-identity check, S33, moved to G02 with `cto_train.py`.)
 
 ## WRITE PATHS
 
 - `ops/autonomy/cto_integrate.py`
-- `ops/autonomy/cto_train.py`
 - `tests/ops/autonomy/test_cto_integrate.py`
-- `tests/ops/autonomy/test_cto_train.py`
 
 ## TESTS
 
 - a foreign open PR on the base is listed and included
-- train run with an altered base tree reports MISMATCH
+- an excluded PR carries its reason
 
 ## DECISION
 

@@ -4,7 +4,7 @@
 
 - Campaign `CG-GOV-FRICTION-2026-12-01-v1`, lane `G14` (WORKFLOW_HYGIENE), priority P3-LOW, wave 1.
 - Write: `Quantum-L9/Cursor-Governance` only, only the paths under WRITE PATHS. Base: fetched `origin/main`
-  (design base `35161cfb`; recheck at bootstrap).
+  (design base `9d8be07b`; recheck at bootstrap).
 - Read-only: everything else, including `Quantum-L9/.github`.
 - Items: C1, S5 (D4 for scheduled deletion), S67.
 - Dependencies: none.
@@ -13,7 +13,7 @@
 
 Merged branches pile up because sessions cannot delete refs and the weekly workflow only reports, and treats a branch as merged only by ancestry; the claude-code adapter tests that cover the memory validator run in no workflow.
 
-## EVIDENCE (verified 2026-11-30 on `main` @ `23e69af7`, rechecked at `35161cfb` where cited)
+## EVIDENCE (rev1 citations verified 2026-11-30 at `23e69af7`; rev2 citations 2026-12-01 at `9d8be07b`. Between the two only `AGENTS.md` (append), `governance/cto-mode/MODE.yaml` (#1207), `tests/ops/autonomy/test_cto_reports_to_master.py`, `environment/program-execution/scripts/run_campaign.py` and brief folders changed; recheck MODE.yaml line numbers at bootstrap)
 
 - `.github/workflows/branch-hygiene.yml:9-10,22,40,66-73` (report by default; ancestry test).
 - `gh api repos/Quantum-L9/Cursor-Governance` ⇒ `delete_branch_on_merge: true` (2026-11-30).

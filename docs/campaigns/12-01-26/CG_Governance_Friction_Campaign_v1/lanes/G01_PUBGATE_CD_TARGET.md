@@ -4,7 +4,7 @@
 
 - Campaign `CG-GOV-FRICTION-2026-12-01-v1`, lane `G01` (PUBGATE_CD_TARGET), priority P1-HIGH, wave 1.
 - Write: `Quantum-L9/Cursor-Governance` only, only the paths under WRITE PATHS. Base: fetched `origin/main`
-  (design base `35161cfb`; recheck at bootstrap).
+  (design base `9d8be07b`; recheck at bootstrap).
 - Read-only: everything else, including `Quantum-L9/.github`.
 - Items: T7.
 - Dependencies: none.
@@ -13,7 +13,7 @@
 
 `cd <other repo> && git push` is judged against the session's repository, so the first-publication gate can wrongly allow or wrongly deny a publication in another repository.
 
-## EVIDENCE (verified 2026-11-30 on `main` @ `23e69af7`, rechecked at `35161cfb` where cited)
+## EVIDENCE (rev1 citations verified 2026-11-30 at `23e69af7`; rev2 citations 2026-12-01 at `9d8be07b`. Between the two only `AGENTS.md` (append), `governance/cto-mode/MODE.yaml` (#1207), `tests/ops/autonomy/test_cto_reports_to_master.py`, `environment/program-execution/scripts/run_campaign.py` and brief folders changed; recheck MODE.yaml line numbers at bootstrap)
 
 - `ops/autonomy/first_publication_gate.py:384-438` `publication_forms` skips `cd` segments.
 - `ops/autonomy/first_publication_gate.py:477-504` `_bind_root` honours only `-C`, `--git-dir`, `--work-tree`; `_static_dir` falls back to `Path.cwd()` at `:470`.
