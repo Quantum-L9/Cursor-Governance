@@ -1715,6 +1715,12 @@ def merge_queue_base(repo: str, pr: str) -> bool:
     return any(isinstance(rule, dict) and rule.get("type") == "merge_queue" for rule in rules)
 
 
+def _gh_cannot_run(detail: str) -> bool:
+    """True when gh is absent or holds no credential at all (it asks for ``gh auth login``)."""
+    low = detail.lower()
+    return "gh not on path" in low or "gh auth login" in low or "gh_token environment" in low
+
+
 def _enqueue_route_reasons(
     tool_name: str, tool_input: dict[str, Any], event: dict[str, Any] | None
 ) -> tuple[str | None, str | None]:
@@ -1742,6 +1748,11 @@ def _enqueue_route_reasons(
         try:
             queued = merge_queue_base(repo, pr)
         except ProbeError as exc:
+            if _gh_cannot_run(str(exc)):
+                # The CLI merge runs on this same gh: with no gh, or no credential at all, it
+                # fails before reaching GitHub and cannot enqueue. Every other failed read
+                # (a refused or ambiguous answer) still fails closed for this merge.
+                continue
             target = f"{repo or '<repo?>'}#{pr or '<pr?>'}"
             unknown = unknown or ENQUEUE_DETECTION_DENY_REASON.format(target=target, detail=exc)
             continue
