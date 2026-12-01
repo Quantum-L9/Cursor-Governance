@@ -2183,7 +2183,7 @@ hosted remote-mode cutover remains the carrier decision in §8.12.
 <!-- MEMORY_HOOK_TOKEN_BOUNDED_V1 -->
 ## 8.15 Bounded hook-token issuance (2026-12-01) — supersedes §8.12 item 3 and §8.12 item 4
 
-Append-only. Operator decisions D3, D7 and D17, master CTO, 2026-12-01. §8.12
+Append-only. Master-CTO decisions D3, D7 and D17 (memory-last-mile-v1), pending operator approval. §8.12
 items 3 and 4 stay on disk as the historical record and are superseded as
 stated here; every other item of §8.12 is unchanged. On 2026-12-01 the
 `l9-memory-hooks` client-credentials grant was refused because the M2M quota
