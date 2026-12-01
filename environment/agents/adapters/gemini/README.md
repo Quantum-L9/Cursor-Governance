@@ -27,7 +27,7 @@ surface `gemini-cli`, role `reviewer`). Contract:
 ## Memory
 
 Hosted `l9-graphite-memory` over MCP Streamable HTTP (`httpUrl`) at the
-resource `https://memory.quantumaipartners.com/mcp`, authorized by Auth0 OAuth
+resource named by `resource.identifier` in `ops/config/memory-auth0-onboarding.yaml`, authorized by Auth0 OAuth
 (authorization code + PKCE, public client `gemini-native`, no secret, scopes
 `memory.read memory.write`). Issuer and endpoints are discovered from the
 server's protected-resource metadata; the resource is

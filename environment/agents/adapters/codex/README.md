@@ -27,7 +27,7 @@ surfaces `codex-cli` and `codex-cloud`, role `implementer`). Contract:
 ## Memory
 
 Hosted `l9-graphite-memory` over MCP Streamable HTTP at the resource
-`https://memory.quantumaipartners.com/mcp`, authorized by Auth0 OAuth
+named by `resource.identifier` in `ops/config/memory-auth0-onboarding.yaml`, authorized by Auth0 OAuth
 (authorization code + PKCE S256, public client `codex-native`, no secret,
 scopes `memory.read memory.write`). The issuer and resource come from
 [`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml).

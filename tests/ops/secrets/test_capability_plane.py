@@ -611,3 +611,20 @@ def test_secret_plane_export_is_still_denied_on_a_model_surface(
     monkeypatch.setenv("CLAUDECODE", "1")
     with pytest.raises(PermissionError):
         surface_trust.require_trusted("operator")
+
+
+@pytest.mark.parametrize("adapter", ["codex", "gemini"])
+def test_adapter_files_name_the_memory_host_only_through_onboarding(adapter: str) -> None:
+    """Every codex/gemini adapter file names the resource through the onboarding
+    pointer; none repeats the host, prose included."""
+    from urllib.parse import urlsplit
+
+    host = urlsplit(_memory_resource_identifier()).hostname
+    assert host
+    root = REPO_ROOT / "environment" / "agents" / "adapters" / adapter
+    offenders = [
+        str(path.relative_to(REPO_ROOT))
+        for path in sorted(root.rglob("*"))
+        if path.is_file() and host in path.read_text(encoding="utf-8")
+    ]
+    assert offenders == [], offenders

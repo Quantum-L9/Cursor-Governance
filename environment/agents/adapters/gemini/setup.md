@@ -13,7 +13,7 @@ updated: 2026-12-01
 
 ## Prerequisites
 
-1. Memory live: `https://memory.quantumaipartners.com/healthz` → 200.
+1. Memory live: GET `resource.identifier` (from `ops/config/memory-auth0-onboarding.yaml`) with the path `/mcp` replaced by `/healthz` → 200.
 2. The public Auth0 client `gemini-native` exists and is recorded in
    [`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml)
    with a client id. Declared with a null id as of 2026-12-01.
