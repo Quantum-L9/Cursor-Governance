@@ -8,6 +8,11 @@ does no Memory, filesystem-outside-the-adapter, subprocess, hydrate, close or
 temporary-file work. Startup policy is health-only; retrieval is explicit and
 on demand through the hosted connector, never a repository-write precondition.
 The stdio/HMAC door is retired.
+
+Manus fires no session hook (``session/session_contract.md``), so its Memory
+lifecycle is agent-driven on the agent lane (CANONICAL_LAW §8.6, ADR-0031,
+ADR-0033): ``agent_lane_flow()`` describes it. No hook envelope, ``memory.close``
+or distill applies to Manus.
 """
 
 from __future__ import annotations
@@ -50,6 +55,36 @@ RETIRED_DOOR = (
 )
 
 
+AGENT_LANE_CLOSE_CLASS = "episodic"
+_AGENT_LANE_FLOW: dict[str, Any] = {
+    "schema": "l9.manus.memory-lifecycle-flow.v1",
+    "host_hooks": False,
+    "driver": "agent",
+    "lane": "agent",
+    "hook_envelope": None,
+    "start": {
+        "steps": ["memory_lifecycle_status", "memory.hydrate"],
+        "health": "status only at session start; no records read",
+        "hydrate": "explicit, on demand, only when the task needs prior context",
+        "precondition_for_repository_writes": False,
+    },
+    "close": {
+        "tool": "memory.write_agent",
+        "memory_class": AGENT_LANE_CLOSE_CLASS,
+        "records": "one atomic fact per write; independent facts are separate writes",
+        "arguments_built_by": "python -m ops.memory.agent_write build",
+        "forbidden_operations": ["memory.close", "distill", "session_continuation capsule"],
+        "requires_actor_admission": "BOUND",
+        "unbound_effect": "the server refuses the write; report it as a gap, never reroute it",
+    },
+}
+
+
+def agent_lane_flow() -> dict[str, Any]:
+    """Fixed descriptor of the agent-driven Manus lifecycle; pure, no I/O."""
+    return json.loads(json.dumps(_AGENT_LANE_FLOW))
+
+
 class MemoryAccessError(RuntimeError):
     """A retired Memory door was requested."""
 
@@ -88,6 +123,7 @@ def native_memory_status(env: Mapping[str, str] | None = None) -> dict[str, Any]
         "retrieval": "explicit-on-demand",
         "coding_session_requires_memory": False,
         "legacy_environment_present": [name for name in _LEGACY_AUTHORITY_NAMES if name in source],
+        "lifecycle": agent_lane_flow(),
         "errors": errors,
     }
 
@@ -102,9 +138,11 @@ def _hosted_only(operation: str, surface: str) -> dict[str, Any]:
         "startup": "health-only",
         "retrieval": "explicit-on-demand",
         "coding_session_requires_memory": False,
+        "lifecycle": agent_lane_flow(),
         "detail": (
-            "Manus hydrates and closes through the hosted Memory connector; this adapter "
-            "neither emulates nor records either"
+            "Manus has no session hook: the agent hydrates on demand and, at close, writes "
+            "atomic episodic facts with memory.write_agent on the hosted connector; this "
+            "adapter neither emulates nor records either, and no memory.close or distill runs"
         ),
     }
 
@@ -140,11 +178,13 @@ def close_session_from_manus(
 
 
 __all__ = [
+    "AGENT_LANE_CLOSE_CLASS",
     "END_SURFACE",
     "MAX_CONTEXT_CHARS",
     "MANUS_AGENT_ID",
     "MemoryAccessError",
     "START_SURFACE",
+    "agent_lane_flow",
     "close_session_from_manus",
     "native_memory_status",
     "require_signed_agent_door",
