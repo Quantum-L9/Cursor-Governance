@@ -8,10 +8,12 @@ serves canned pulls/files payloads. Runnable as unittest or pytest.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import UTC, datetime
 from pathlib import Path
 
 GATE = Path(__file__).resolve().parents[1] / "pr_overlap_check.py"
@@ -61,6 +63,10 @@ class FakeGh:
             '    print(os.environ.get("FAKE_SLUG", "")); sys.exit(0)\n'
             'if args[:1] == ["api"]:\n'
             '    joined = " ".join(args)\n'
+            '    if "/compare/" in joined:\n'
+            '        if os.environ.get("FAKE_COMPARE_FAIL") == "1":\n'
+            "            sys.exit(1)\n"
+            '        print(os.environ.get("FAKE_COMPARE_BEHIND", "")); sys.exit(0)\n'
             '    m = re.search(r"pulls/(\\d+)/files", joined)\n'
             "    if m:\n"
             '        key = "FAKE_FILES_%s" % m.group(1)\n'
@@ -243,6 +249,64 @@ class PrOverlapCheckTests(unittest.TestCase):
         self.assertIn("shared.txt", result.stdout)
         self.assertIn("PR_STACK=auto", result.stdout)
         self.assertIn("PR_OVERLAP=ignore", result.stdout)
+
+    # --- lane G06: report-only staleness of a blocking owner -----------------
+
+    OLD_UPDATED_AT = "2020-01-01T00:00:00Z"
+
+    def _stale_blocker(self, extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        fake = FakeGh(
+            Path(tempfile.mkdtemp(prefix="l9-gh-")),
+            pulls=f"1\tfeat-theirs\tmain\t{'c' * 40}\t{self.OLD_UPDATED_AT}\n",
+            files={"1": "shared.txt\n"},
+        )
+        _bare, work, env = self._world_with_their_pr(fake, self._conflict_their)
+        return _gate(work, fake.env(env), extra_env=extra)
+
+    def test_dormant_blocker_reports_days_and_behind_by_and_still_blocks(self) -> None:
+        before = (datetime.now(UTC) - datetime(2020, 1, 1, tzinfo=UTC)).days
+        result = self._stale_blocker({"FAKE_COMPARE_BEHIND": "17"})
+        self.assertEqual(result.returncode, 1, result.stdout)  # verdict unchanged: BLOCK
+        self.assertIn("BLOCK: PR overlap", result.stdout)
+        match = re.search(r"staleness: PR #1 dormant (\d+)d, behind main by 17\n", result.stdout)
+        self.assertIsNotNone(match, result.stdout)
+        assert match is not None
+        self.assertIn(int(match.group(1)), (before, before + 1))
+        self.assertIn("decisions.json", result.stdout)
+        self.assertIn("PR_OVERLAP=ignore", result.stdout)
+        self.assertIn("never waived", result.stdout)
+
+    def test_compare_failure_reports_unknown_staleness_and_still_blocks(self) -> None:
+        result = self._stale_blocker({"FAKE_COMPARE_FAIL": "1"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("BLOCK: PR overlap", result.stdout)
+        self.assertRegex(
+            result.stdout, r"staleness: PR #1 dormant \d+d, staleness UNKNOWN \(compare main"
+        )
+        self.assertNotIn("behind main by", result.stdout)
+
+    def test_unparseable_behind_by_reads_unknown_not_a_number(self) -> None:
+        result = self._stale_blocker({"FAKE_COMPARE_BEHIND": "null"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("staleness UNKNOWN", result.stdout)
+        self.assertNotIn("behind main by", result.stdout)
+
+    def test_row_without_staleness_fields_reads_unknown_and_still_blocks(self) -> None:
+        fake = FakeGh(
+            Path(tempfile.mkdtemp(prefix="l9-gh-")),
+            pulls="1\tfeat-theirs\tmain\n",
+            files={"1": "shared.txt\n"},
+        )
+        _bare, work, env = self._world_with_their_pr(fake, self._conflict_their)
+        result = _gate(work, fake.env(env))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("staleness: PR #1 staleness UNKNOWN (no usable updated_at)", result.stdout)
+
+    def test_dormant_blocker_in_warn_mode_keeps_the_warn_verdict(self) -> None:
+        result = self._stale_blocker({"FAKE_COMPARE_BEHIND": "3", "PR_OVERLAP": "warn"})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("WARN: PR overlap", result.stdout)
+        self.assertIn("behind main by 3", result.stdout)
 
     def test_conflict_outside_our_changed_files_does_not_block(self) -> None:
         """A conflict in a file this branch never touched is not this branch's.

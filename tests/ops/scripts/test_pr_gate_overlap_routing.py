@@ -18,6 +18,7 @@ the merge-tree probe finds a real conflict.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -30,7 +31,13 @@ case "$2" in
   *pulls/7/files*)
     [ -n "${FAKE_GH_FILES_FAIL:-}" ] && exit 1
     case "$2" in *page=1) echo shared.txt ;; esac ;;
-  *pulls\\?state=open*) case "$2" in *page=1) printf '7\\tother\\tmain\\n' ;; esac ;;
+  *pulls\\?state=open*) case "$2" in *page=1)
+    if [ -n "${FAKE_GH_STALE:-}" ]; then
+      printf '7\\tother\\tmain\\tc0ffee\\t2020-01-01T00:00:00Z\\n'
+    else
+      printf '7\\tother\\tmain\\n'
+    fi ;; esac ;;
+  *compare/*) [ -n "${FAKE_GH_STALE:-}" ] && echo 42 ;;
 esac
 exit 0
 """
@@ -124,6 +131,20 @@ def test_overlap_block_writes_no_receipt_and_ignore_rerun_reaches_full_gate(
     assert "STOP LOOPING" not in out
     assert "PR_OVERLAP=ignore — overlap gate skipped" in out
     assert "=== reader wave" in out
+
+
+def test_stale_owner_is_reported_and_the_block_stays_a_routing_decision(
+    tmp_path: Path,
+) -> None:
+    """Lane G06: dormant/behind facts are printed; the verdict and receipt rules hold."""
+    repo, bin_dir = _overlapping_workspace(tmp_path)
+    blocked = _gate(repo, bin_dir, FAKE_GH_STALE="1")
+    out = blocked.stdout + blocked.stderr
+    assert blocked.returncode == 1, out
+    assert "BLOCK: PR overlap" in out
+    assert re.search(r"staleness: PR #7 dormant \d+d, behind main by 42", out), out
+    assert "routing decision, not a red tree" in out
+    assert not (repo / ".l9" / "pr" / "gate-failure.json").exists()
 
 
 def test_own_base_conflict_writes_stop_looping_receipt(tmp_path: Path) -> None:
