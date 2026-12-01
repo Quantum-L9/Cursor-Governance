@@ -4,7 +4,19 @@
 An integration candidate is the train's base plus every listed PR head, merged
 in train order inside a disposable clone. Building one surfaces cross-PR
 collisions that no per-PR CI run can see; running the train's checks on it
-yields an integration receipt that the train (lane A) consults before merging.
+yields an integration receipt.
+
+When a receipt is owed (operator directive D30, 2026-12-01; MODE.yaml
+cto_integrates_never_remediates): per-merge readiness is required CI green on
+the PR's live head, and the head not behind its base where the base branch's
+rules require it to be up to date (GitHub mergeable_state neither ``behind``
+nor ``blocked``); under a merge queue the queue's merge-group run is the proof.
+It is read from GitHub over REST, not from a receipt.
+The combined proof is owed at campaign close, at release admission, and for
+cross-repository seams no single repository's CI covers. ``run --purpose``
+records which (campaign_close | release_admission | cross_repo_seam); a local
+run made to diagnose red CI is ``--purpose diagnosis``, and ``check`` refuses
+its receipt, so it is never merge or completion evidence.
 
 Inputs and outputs (frozen campaign interfaces):
   train    <workspace>/.l9/cto-mode/train.json                 ("l9.cto-train/v1", lane A)
@@ -17,7 +29,8 @@ Inputs and outputs (frozen campaign interfaces):
 Commands:
   build  --train T [--candidate NAME] [--workdir DIR] [--resolution PR:path:file ...]
          [--include-open-on-base [--open-prs-file F] [--exclude-open PR:reason ...]]
-  run    --candidate NAME [--fixture NAME] [--allow-rebuild --rebuild-command CMD]
+  run    --candidate NAME --purpose PURPOSE [--fixture NAME]
+         [--allow-rebuild --rebuild-command CMD]
   check  --receipt R --heads pr=sha,... [--open-heads pr=sha,...]
 
 Exit codes: 0 success / pass, 1 verdict fail or check mismatch, 2 usage or
@@ -70,6 +83,10 @@ TRAIN_SCHEMA = "l9.cto-train/v1"
 RECEIPT_SCHEMA = "l9.cto-integration-receipt/v1"
 BUILD_SCHEMA = "l9.cto-integration-build/v1"
 RUN_SCHEMA = "l9.cto-integration-run/v1"
+#: Why a combined proof was run (MODE.yaml cto_integrates_never_remediates).
+#: A diagnosis receipt is never merge or completion evidence; check refuses it.
+PURPOSES = ("campaign_close", "release_admission", "cross_repo_seam", "diagnosis")
+DIAGNOSIS = "diagnosis"
 CHECK_SCHEMA = "l9.cto-integration-check/v1"
 
 VERSION_DRIVER = "l9-versions"
@@ -1077,6 +1094,7 @@ def run(args: argparse.Namespace) -> int:
         "tree_sha": state["tree_sha"],
         "resolutions": state["resolutions"],
         "results": {"static": static, "suite": suite, "runtime": runtime_result},
+        "purpose": args.purpose,
         "verdict": "pass" if passed else "fail",
         "created_at": _now(),
     }
@@ -1092,6 +1110,7 @@ def run(args: argparse.Namespace) -> int:
         "grants_permission": False,
         "candidate": state["candidate"],
         "receipt": str(receipt_path),
+        "purpose": receipt["purpose"],
         "verdict": receipt["verdict"],
         "reasons": [
             r
@@ -1151,6 +1170,8 @@ def check(args: argparse.Namespace) -> int:
     if not reasons:
         if receipt["verdict"] != "pass":
             reasons.append("verdict is fail")
+        if receipt.get("purpose") == DIAGNOSIS:
+            reasons.append("diagnosis receipt is not merge or completion evidence")
         have = receipt["heads"]
         for pr in sorted(set(want) | set(have), key=int):
             if pr not in have:
@@ -1233,6 +1254,13 @@ def main(argv: list[str] | None = None) -> int:
 
     r = sub.add_parser("run", help="run the train's checks on a built candidate; write receipt")
     r.add_argument("--candidate", required=True)
+    r.add_argument(
+        "--purpose",
+        required=True,
+        choices=PURPOSES,
+        help="campaign_close, release_admission or cross_repo_seam; diagnosis for a red-CI "
+        "diagnosis run, whose receipt check refuses",
+    )
     r.add_argument("--train", help="train manifest (default: the one the candidate was built from)")
     r.add_argument("--timeout", type=float, default=1800.0, help="per static/suite command")
     r.add_argument("--fixture", help="runtime fixture name (default: repo + digest of command)")
