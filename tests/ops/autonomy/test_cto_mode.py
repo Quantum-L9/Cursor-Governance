@@ -631,9 +631,13 @@ def test_audit_runs_alongside_ci_and_ready_is_reported_on_arrival() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
     audit = protocol["invariants"]["audit_runs_alongside_ci"]
     assert "in parallel with CI" in audit
-    assert "about every five minutes" in audit
+    # The auditor never schedules itself; the CTO's check-in relays heads (≤7 min).
+    assert "The auditor never schedules itself" in audit
+    assert "Send Later is never used for PR watching" in audit
+    assert "at most seven minutes" in audit
+    assert "CTO AUDIT <pr> <head>" in audit
     assert "over REST" in audit
-    assert "one review subagent per PR" in audit
+    assert "one review subagent per relayed head" in audit
     # A pure merge of the base carries the verdict only when the trees prove it.
     assert "git merge-tree --write-tree B A" in audit
     assert "without re-auditing" in audit
@@ -641,9 +645,16 @@ def test_audit_runs_alongside_ci_and_ready_is_reported_on_arrival() -> None:
     assert "never held for a check-in or batched" in audit
     assert "Coding agents still never call a cross-session tool" in audit
     claude = protocol["transport"]["claude-code"]
-    assert "auditor's own session only" in claude["auditor_wakeup"]
+    assert "auditor_wakeup" not in claude
+    assert "never schedules itself and never calls send_later" in claude["audit_relay"]
+    assert "CTO AUDIT <pr> <head>" in claude["audit_relay"]
     assert "about every 20 minutes" in claude["cto_wakeup"]
-    assert "never batch it for a check-in" in " ".join(protocol["check_in"])
+    assert "at most every 7 minutes while a campaign PR head awaits audit" in claude["cto_wakeup"]
+    check_in = " ".join(protocol["check_in"])
+    assert "at most every seven minutes" in check_in
+    assert "relay every new head to the auditor" in check_in
+    assert "needs no re-audit" in check_in
+    assert "never batch it for a check-in" in check_in
     # The coding-agent role contract is unchanged: still no cross-session tool.
     text = projection_mode.render_child_prompt(cto_mode.load_contract(), "s")
     assert "never call a cross-session messaging tool" in text

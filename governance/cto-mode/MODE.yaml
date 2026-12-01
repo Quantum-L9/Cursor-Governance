@@ -220,9 +220,11 @@ operating_protocol:
       owning agent as a CTO DIRECTIVE or CTO REMEDIATE.
     audit_runs_alongside_ci: >-
       Audit runs in parallel with CI, never after it (operator directive D30,
-      2026-12-01). The auditor wakes itself about every five minutes while a campaign PR
-      is open (transport auditor_wakeup), lists the open campaign PR heads over REST,
-      and audits every head that has no verdict, one review subagent per PR. A head H
+      2026-12-01). The auditor never schedules itself (surface_profile post_push.pr_watch;
+      Send Later is never used for PR watching): the CTO's own check-in, at a cadence of
+      at most seven minutes while a campaign PR head awaits audit, reads the open
+      campaign PR heads over REST and relays every new head to the auditor (CTO AUDIT
+      <pr> <head>), and the auditor fans out one review subagent per relayed head. A head H
       that is a merge commit whose parents are an audited head A and the base tip B, and
       whose tree equals the tree of git merge-tree --write-tree B A, is a pure merge of
       the base: the auditor posts a verdict for H carried from A without re-auditing.
@@ -343,8 +345,8 @@ operating_protocol:
       cto_to_swarm: mcp__claude-code-remote__send_message
       continuation: the CTO's send_message reply arrives in the child session as a new turn and wakes it
       swarm_to_cto: transcript lines read with mcp__claude-code-remote__get_session and list_events
-      cto_wakeup: mcp__claude-code-remote__send_later into the CTO session, about every 20 minutes while any lane is open; stop after three consecutive check-ins with no activity
-      auditor_wakeup: mcp__claude-code-remote__send_later into the auditor's own session only, about every 5 minutes while any campaign PR is open; stop after three consecutive check-ins with no new head
+      cto_wakeup: mcp__claude-code-remote__send_later into the CTO session, about every 20 minutes while any lane is open, and at most every 7 minutes while a campaign PR head awaits audit (that check-in relays new heads to the auditor); stop after three consecutive check-ins with no activity
+      audit_relay: the CTO's check-in sends the auditor CTO AUDIT <pr> <head> with mcp__claude-code-remote__send_message for every new campaign PR head; the auditor never schedules itself and never calls send_later
       pool_legibility: mcp__claude-code-remote__archive_session, set_session_title and set_session_tags on the CTO's own pool sessions only (invariants.pool_legibility)
       child_launch: mcp__claude-code-remote__create_session with source_url = Quantum-L9/Cursor-Governance for every lane, model, effort, permission_mode, tags and append_system_prompt = `cto_mode.py child-prompt` output, all as printed by `cto_mode.py launch-spec`; the child bootstraps through the environment's Setup and SessionStart exactly like the CTO session and attaches its lane repository and any further campaign repository with add_repo (push), never Cursor-Governance; extra_allowed_tools may list the child's work tools (effective only for tools pre-approved for the CTO) and never a cross-session send tool
       scope_correction_priority: now
@@ -395,6 +397,10 @@ operating_protocol:
       proof (cto_integrate.py) before any completion claim, at campaign close and at
       release admission, and for any cross-repository seam no single repository's CI
       covers.
+    - While a campaign PR head awaits audit, check in at most every seven minutes and
+      relay every new head to the auditor as CTO AUDIT <pr> <head> (transport
+      audit_relay); a pure merge of the base onto an audited head needs no re-audit
+      (invariants.audit_runs_alongside_ci).
     - A PR whose required CI is green and whose audit PASS is recorded at the same live
       head is ready to merge; act on it when it arrives, never batch it for a check-in.
     - Keep the pool legible (invariants.pool_legibility); archive a finished slot with
