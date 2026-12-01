@@ -55,16 +55,17 @@ def test_safe_edit_and_read_envelope_is_no_prompt() -> None:
 def test_canonical_memory_operations_are_no_prompt() -> None:
     allow = set(_settings(TEMPLATE)["permissions"]["allow"])  # type: ignore[index]
     required = {
-        "mcp__l9-graphite-memory__memory_health",
-        "mcp__l9-graphite-memory__memory_search",
-        "mcp__l9-graphite-memory__memory_hydrate",
-        "mcp__l9-graphite-memory__memory_conflicts",
-        "mcp__l9-graphite-memory__memory_phase_lock",
-        "mcp__l9-graphite-memory__memory_write_agent",
-        "mcp__l9-graphite-memory__memory_write_governed",
-        "mcp__l9-graphite-memory__memory_close",
+        "memory_health",
+        "memory_search",
+        "memory_hydrate",
+        "memory_conflicts",
+        "memory_phase_lock",
+        "memory_write_agent",
+        "memory_write_governed",
+        "memory_close",
     }
-    assert required <= allow
+    for prefix in HOSTED_MEMORY_PREFIXES:
+        assert {prefix + tool for tool in required} <= allow
 
 
 # The account connector reaches Claude Code under two names. The terminal CLI
