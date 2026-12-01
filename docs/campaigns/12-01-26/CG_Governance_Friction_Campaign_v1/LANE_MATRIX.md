@@ -1,7 +1,7 @@
 # Lane matrix, noncollision and merge order (rev2)
 
 Pool: **five slots per CTO: four builders and one auditor** (operator ruling: an auditor under each CTO).
-Twenty-six lanes (plus XG1, owned by `Quantum-L9/.github`), all in `Quantum-L9/Cursor-Governance`, one writer per lane. Lanes are listed in priority
+Twenty-seven lanes (plus XG1, owned by `Quantum-L9/.github`), all in `Quantum-L9/Cursor-Governance`, one writer per lane. Lanes are listed in priority
 order.
 
 | Lane | Priority | Wave | Change | Exclusive write paths | Decision | Depends on |
@@ -16,6 +16,7 @@ order.
 | G21 | P1-HIGH | 3 | Dated appended sections in CANONICAL_LAW.md and AGENTS.md for the single merge path and the audit verdict | `CANONICAL_LAW.md`<br>`AGENTS.md` | D10 (operator approves the law text) | G19, G02 (law describes shipped behaviour); D10 |
 | G23 | P1-HIGH | 2 | `/l9-pr-audit` is the one audit engine: auditor mode (findings as failing tests), mandatory spec and decisions, head-bound verdict | `skills/l9-pr-audit/**` | none beyond D12 (auditor write scope) and D10 (verdict as a merge precondition) | G20 |
 | G01 | P1-HIGH | 1 | First-publication gate judges the `cd` target, not the session cwd | `ops/autonomy/first_publication_gate.py`<br>`tests/ops/autonomy/test_publish_path_gate.py` | none (tightens) | none |
+| G28 | P1-HIGH | 3 | Re-bind `contracts-conformance@1` → `@2` at admission (v3.46.0) | `governance/projection-bindings/contracts-conformance.yaml`<br>`governance/{cto,architect}-mode/MODE.yaml` (projections entry)<br>`governance/host-bindings/cursor.yaml`<br>`governance/authority-bindings/coding-agent-domain-binding.yaml`<br>`tools/authority/produce_projection_bundle.py`<br>`.github/workflows/l9-projection-bundle-trusted-replay.yml`<br>`commands/{lcto,architect}.md` (table row)<br>`generated/governance/domain_contracts_conformance/**` (generated) | none | `.github` v3.46.0 admitted; before G26; sequenced with G03a/G03b |
 | G26 | P1-HIGH | 3 | Auditor mode (consumer side): bind the `.github` auditor projection like coding-agent and architect modes | `governance/auditor-mode/MODE.yaml`<br>`ops/autonomy/auditor_mode.py`<br>`commands/auditor.md`<br>`governance/authority-bindings/auditor-execution.yaml`<br>`generated/governance/auditor_execution/**`<br>`tests/ops/autonomy/test_auditor_mode.py` | none locally (D15 answered: the operator approved the  | XG1 admitted and released |
 | G27 | P1-HIGH | 4 | Campaign pack publication enforced: no lane, launch, verdict or close without a published pack spec | `ops/autonomy/campaign_pack.py`<br>`tests/ops/autonomy/test_campaign_pack.py`<br>`ops/autonomy/cto_campaign.py`<br>`ops/autonomy/projection_mode.py`<br>`ops/autonomy/audit_verdict.py`<br>`governance/cto-mode/MODE.yaml and commands/lcto.md` | none (narrows; law basis cited) | sequenced after G04a, G03a, G03b and G20 for their files (one writer at a time); its new module can land first |
 | G22 | P2-MEDIUM | 3 | Redirect every other merge instruction to `stack_safe_merge.py`; an inventory test proves it | `ops/autonomy/surface_profile.yaml`<br>`skills/l9-pipeline-orchestrator/**`<br>`skills/l9-bounded-autonomy/references/doctrine-map.md`<br>`skills/l9-pr-remediation/references/run-contract.md`<br>`learning/failures/learned-lessons-corpus.md`<br>`learning/failures/repeated-mistakes.md`<br>`learning/graphiti-episodes/repeated-mistakes.episodes.json`<br>`docs/plans/backlog/pipeline_assembly_fill_25e09ac8.plan.md`<br>`docs/plans/pending/pipeline_assembly_fill_25e09ac8.plan.md`<br>`tests/ops/autonomy/test_single_merge_path_inventory.py` | none | after G19, G02, G10, G11 (the scan must find nothing left in their files) |
@@ -59,7 +60,7 @@ order.
    and self-check).
 2. **Wave 2:** G19 and G02 after G20; G23 after G20; G13 and G04a after G04b; G03a.
 3. **Wave 3:** G22 after G19, G02, G10, G11; G03b after G03a and G04a; G10 after G07 and G19; G11 after G08 and
-   G19; G21 after G19 and G02 and D10; G25; G26 after XG1 is released (D15).
+   G19; G21 after G19 and G02 and D10; G25; G28 then G26 after the v3.46.0 admission relay (D15).
 4. **Wave 4:** G27 after G04a, G03a, G03b and G20 (it edits their files' call sites after them; its own module and tests can land earlier). Per-lane dispatch and proof records: `LANE_STATUS.md`.
 4. **Decision-gated parts:** G09 `Repo.mk` (D11), G15 (D8), G14 deletion (D4), G04a `design_first` (D3), G13
    D2/D9 additions, D5 (environment), D7 (no lane).

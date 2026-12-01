@@ -13,7 +13,7 @@ nondelegable_integrator: CTO
 merge_policy: D1 (a) decided - agents publish, CTOs prove, only the master merges, via stack_safe_merge.py, after an audit verdict
 publication_policy: PR_REMEDIATE=0 make pr, one PR per lane, base main, not stacked
 repository_set:
-  Quantum-L9/Cursor-Governance: {branch: main, writer: lanes G01-G27 (26 lanes)}
+  Quantum-L9/Cursor-Governance: {branch: main, writer: lanes G01-G28 (27 lanes)}
 read_only: [Quantum-L9/.github, Quantum-L9/l9-ci-core]
 in_flight_elsewhere: []
 lanes:
@@ -63,10 +63,10 @@ operator_decisions:
 merge_order:
   wave_1: [G20, G04b, G24, G01, G05, G06, G07, G08, G09, G12, G14]
   wave_2: ["G19 after G20", "G02 after G20", "G23 after G20", "G13 after G04b", "G04a after G04b", G03a]
-  wave_3: ["G22 after G19 G02 G10 G11", "G03b after G03a G04a", "G10 after G07 G19", "G11 after G08 G19", "G21 after G19 G02 + D10", G25, "G26 after XG1 (.github) release"]
+  wave_3: ["G22 after G19 G02 G10 G11", "G03b after G03a G04a", "G10 after G07 G19", "G11 after G08 G19", "G21 after G19 G02 + D10", G25, "G28 after v3.46.0 admission", "G26 after G28"]
   wave_4: ["G27 after G04a G03a G03b G20"]
 pool: {slots_per_cto: 5, builders: 4, auditor: 1}
 revision: rev2-2026-12-01
 decided: {D1: "a + impartial audit agent", D6: adopt}
 cross_repo_lanes:
-  - {id: XG1, owner: Quantum-L9/.github, blocks: [G26], decision: D15, status: approved-building, law: L9-AUDIT-001, contract: l9.contract/independent-audit@1, profile: l9.projection/auditor-execution@1, release: v3.46.0, remaining_input: admitted bundle commit}
+  - {id: XG1, owner: Quantum-L9/.github, blocks: [G28, G26], decision: D15, status: approved-building, law: L9-AUDIT-001, contract: l9.contract/independent-audit@1, profile: l9.projection/auditor-execution@1, release: v3.46.0, remaining_input: admitted bundle commit}

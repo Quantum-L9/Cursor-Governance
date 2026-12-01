@@ -136,6 +136,8 @@ S6 → T5; S7 → C8; S8 → C6; S9 → C7; S10 → C4; S11 → B5/T14; S12 → 
 | X4 ADR-0052 scope check fails open on REST-only surfaces | found in this design pass, 2026-12-01 | OPEN | `first_publication_gate.py:546-560` (GraphQL `gh pr view --json files`), `:582-602`; `docs/DEGRADED_MODE_CONTRACT.md:49` | CG | G01 |
 | Verdict findings must cite decision/invariant ids | interim auditor first live result, 2026-12-01 | OPEN (design) | three CI-missed findings on a docs/ADR PR, each tied to a decision or invariant id | CG | G20 |
 
+| `contracts-conformance@1` → `@2` successor (v3.46.0 candidate) | CTO DIRECTIVE 2026-12-01 (.github lane finding) | OPEN (design; waits for admission) | 27 files via `git grep -n "contracts-conformance@1"` on `a9931703`: hand-edited `governance/projection-bindings/contracts-conformance.yaml:27,31,33-34,59,66`, `governance/cto-mode/MODE.yaml:68-71`, `governance/architect-mode/MODE.yaml:70-72`, `governance/host-bindings/cursor.yaml:63-66`, `governance/authority-bindings/coding-agent-domain-binding.yaml:43`, `tools/authority/produce_projection_bundle.py:81-83`, `.github/workflows/l9-projection-bundle-trusted-replay.yml:89`, `commands/lcto.md:46`, `commands/architect.md:21`, `skills/l9-strategic-plan/references/l9-consumer-binding.md:21`, `governance/planner-mode/MODE.yaml:49`; generated `generated/governance/domain_contracts_conformance/**`; tests `test_cto_mode.py:75`, `test_host_binding.py:27`, `test_planner_mode.py:51` | CG | G28 |
+
 Status changes since rev1: T17 FIXED by #1207 (`4689e2ac`); X2 merged as `9d8be07b`; X1 merged as #1208 (`a9931703`, 2026-12-01).
 
 ## Sources not read or read in part

@@ -6,7 +6,7 @@
 ## What this is
 
 Every governance friction item reported by recent sessions, verified against `main`, deduplicated and owned,
-turned into twenty-six Cursor-Governance lanes plus one cross-repo lane (XG1, owned by `Quantum-L9/.github`). rev2 folds in the operator's 2026-12-01 rulings: D1 (agents
+turned into twenty-seven Cursor-Governance lanes plus one cross-repo lane (XG1, owned by `Quantum-L9/.github`). rev2 folds in the operator's 2026-12-01 rulings: D1 (agents
 publish, CTOs prove, only the master merges) with an impartial **audit agent** under each CTO, findings that
 become failing tests, `stack_safe_merge.py` as the **only** merge path, D6 (pool membership), and eight
 approved additions. D2–D5, D7–D9 stay open; rev2 adds D10–D14 and D16 (open) and D15 (decided: the .github auditor profile, release v3.46.0, is approved and being built).
