@@ -2,7 +2,7 @@
 
 Status: FINAL DRAFT FOR HAND-OFF, 2026-12-01. Author: master CTO session_013kCcgLQDJ5e32dDYgTPMLB.
 This edition replaces the earlier text of this file (sections 1–12 of 2026-12-01) in full. Nothing is built or
-released; every slice needs its owner's spec and GATE. Four operator decisions are re-opened by the audit (section 9).
+released; every slice needs its owner's spec and GATE. Two operator decisions remain re-opened by the audit (R2, R3 in section 9).
 
 Evidence: `Quantum-L9/l9-graphiti-memory` `origin/main` @ `1c18d4f` (paths prefixed `mem:`, package root
 `src/l9_graphite_memory/`); `Quantum-L9/Cursor-Governance` main @ `0c3eea1`. Two independent read-only audits
@@ -107,7 +107,7 @@ Cursor-Governance calls and prints; it never selects or ranks (F4).
 | G-G Hand-off retirement [C10–C14] | hand-off items written as facts when they happen; the capsule keeps objective, next action and state digest and drops the rest; friction per occurrence keeps its existing GitHub issue intake and gains a memory fact; the Stop-hook hand-off duty, `session_debt.py handoff` and the two schemas retired last | M-C, M-E, G-F proven | hand-off has eleven sections (`ops/memory/session_handoff.py:36-51`), only Claude has the Stop duty; amends rule 42, `MODE.yaml:372,431`, skill `l9-end-session`; undoes lane G08; removes 25 tracked brief files here and 39 across EIE, CEG, Gate_SDK, l9-ci-core via each repository's CTO |
 | G-H Seeding [A1] | a seeding session writes atomic facts through `memory.write_agent` with idempotent keys from pack decisions, the master ledger, the lesson corpora and repository standing facts | G-A, M-D | agent-lane only: the hook lane and the operator CLI are closed routes; seed text matching injection patterns or long digit runs is quarantined, so it is cleaned first |
 | G-I Benchmark [A8, C9] | fixed ten-question cold-resume suite per pilot repository with expected answers bound to git and GitHub, pass threshold and token cost | G-F | `memory.record_reuse` is hook-forbidden and writes a record per event; hit accounting needs a different signal |
-| Dropped | just-in-time rule delivery [A7] | — | makes memory an indirect precondition for rules that gate writes, and builds the summary plane rule 01 forbids (R4) |
+| G-J Just-in-time rules [A7] | rules are selected from the local governance clone by the paths and actions in play (the existing glob-scoped mechanism, extended), not from memory; the always-loaded set is reduced to the authority chain, safety rules and an index of what loads when; start-up tokens measured before and after | — (independent of memory) | operator decision R4: kept as an improvement. No rule text or summary is stored in memory, so a memory outage removes no rule (§8.9 item 3) and no summary plane is created (rule 01); changing which rules are `alwaysApply` is a rule change per file |
 
 ## 7. Cross-repository contracts
 
@@ -128,7 +128,7 @@ both have moved.
 | Phase | Slices | Exit criterion |
 |---|---|---|
 | P0 | none; memory reachable from both hosts on the hosted store (the memory campaign's current work) | one fact written from Claude Code is read from Cursor and the reverse |
-| P1 | M-A, M-B, M-C, M-D; G-A, G-B, G-C, G-H | after a forced container reclaim a CTO restores its campaign record from memory; 100% of merges in the pilot have a lane event; seeded facts answer 7 of 10 benchmark questions by search |
+| P1 | M-A, M-B, M-C, M-D; G-A, G-B, G-C, G-H, G-J | after a forced container reclaim a CTO restores its campaign record from memory; 100% of merges in the pilot have a lane event; seeded facts answer 7 of 10 benchmark questions by search |
 | P2 | M-E, M-F, M-G; G-D, G-E, G-F, G-I | both hosts print the same brief for the same repository and role; a forced outage and a forced slow response each start the session inside the hook budget; benchmark 9 of 10 from the brief alone |
 | P3 | M-H; G-G | a pilot campaign runs with no status-row or pack-update PR and no hand-off file; docs PRs are specs plus one closing summary |
 | Later | deferred items | deployment change approved |
@@ -146,21 +146,25 @@ Re-opened by the audit; nothing depends on them before P2 except R3's wording in
 
 | Id | Was | Problem | Options (recommended first) |
 |---|---|---|---|
-| R1 (S1) | state may live in memory once export exists | the pack rule rests on org invariants L9-PROV-001, L9-COORD-001, L9-ORG-004 as cited by governance lane G27; whether an operator ruling here suffices is UNKNOWN | (a) keep S1 conditional on establishing which invariant binds, with a `.github` change if needed; (b) keep packs for decisions permanently and move only status and hand-off |
+| R1 (S1) | state may live in memory once export exists | ANSWERED 2026-12-01: org invariants bind from `Quantum-L9/.github`. Read at authority main `d0d2927`: L9-PROV-001 requires a derived artifact to preserve provenance to its authoritative inputs; L9-COORD-001 ties a derived result to its governing coordinates; L9-ORG-004 requires one canonical source for org invariants (`semantics/invariants.yaml:107-120`, `policies/ORG_INVARIANTS.yaml:564`). None requires campaign state to be in git. Master's reading, not a `.github` ruling | S1 stands on one condition: every memory record that carries campaign state names its source and commit, and the export (M-F) preserves them |
 | R2 (S2) | `campaign/{id}` namespace for cross-repository facts | F6: needs a law, contract and grant change | (a) no campaign namespace: write each cross-repository fact once per affected repository namespace with one `campaign:` tag and read across namespaces; (b) amend rule 96 and the contract to add campaign namespaces |
 | R3 (S3) | an author may supersede its own record | F2: contradicts the 2026-11-22 operator decision; "author" on the hosted door is one OAuth subject and actor, so every Claude Code session is the same author | (a) keep authority-based retirement: agents write a correction record that references the old one, and deterministic maintenance retires the referenced record; (b) add a maintain grant to the OAuth door for named principals; (c) reverse the 2026-11-22 decision and allow author-scoped supersession |
-| R4 (A7) | shrink always-loaded rules through the brief | conflicts with §8.9 item 3 and rule 01 | (a) drop; (b) keep the always-loaded set unchanged and let the brief add pointers only |
+| R4 (A7) | shrink always-loaded rules through the brief | ANSWERED 2026-12-01: "Just in time is an improvement". Kept, redesigned so memory is not involved | slice G-J: selection from the local governance clone |
 
-Open, not blocking P1: R5 why hydration was removed from SessionStart on 2026-10-13 (not recorded where the audit
-looked); who the curator principal is beyond `nightly-maintenance`; where the operator view is shown; whether
+R5, why hydration was removed from SessionStart on 2026-10-13: operator, 2026-12-01, "It was removed because it wasn't
+working". G-E and G-F therefore start with a root-cause step: reproduce what failed (the Claude hook has a 25 s ceiling
+and loses all output on timeout; the hosted transport has no read lane) and prove the new path against it.
+
+Open, not blocking P1: who the curator principal is beyond `nightly-maintenance`; where the operator view is shown; whether
 scheduled backups of the hosted database run (defined in l9-deploy, not in the memory repository).
 
 ## 10. Collisions and security review
 
 - Memory repository open work: PRs #199–#202 and branch `agent/lm-1/cursor-http` (campaign memory-last-mile-v1)
   touch `cli.py`, `contracts/identity.py` and the OAuth integration tests; slices M-C to M-G follow them.
-- Cursor-Governance lanes in flight or designed: G04a/G04b (`cto_campaign.py`), G08 (hand-off), G10 (degraded-mode
-  rows), G13 (roles), G20 (verdict record), G27 (pack publication). G-B, G-C, G-G must be ordered against them.
+- Cursor-Governance lanes: G04a (#1238), G04b (#1228), G08 (#1211) and G10 (#1234) are merged, so G-B, G-C and G-G
+  build on shipped code (only G04a's design-first part D3 is open); G13 (roles), G20 (verdict record) and G27 (pack
+  publication) are designed and unbuilt, and G-C's verdict mirror and R1 depend on them.
 - The memory campaign named as its own in Cursor-Governance: `ops/memory/auth0_native_oauth.py`,
   `ops/memory/mcp_instantiation.py`, `ops/memory/agent_identity.py`, the adapter directories. M-D and G-F touch that ground.
 - Security review points: caller-set trust until M-D; glob grants reaching every campaign; export bundles carrying
@@ -179,7 +183,7 @@ First-draft ids map as: M2, M6, M11 → M-C; M3 → M-D; M1, M4 → M-E; M7 → 
 and R2; M10, M13 → deferred; C1 → G-A; C2 → G-B; C3 → G-C; C4, C10–C14 → G-G; C5 unchanged (briefs embed operator
 decisions verbatim); C6 → R1; C7 folded into G-E; C8 → after G-F (the same printed brief for hosts without a binding);
 C9, A8 → G-I; C15–C21 → G-D, G-E, G-F; C19 as durable session-open and close facts in G-C; A1 → G-H; A2, A4 → M-D;
-A3 → M-B and M-H; A5 → M-B and deferred; A6 → after M-C and M-E; A7 → dropped (R4).
+A3 → M-B and M-H; A5 → M-B and deferred; A6 → after M-C and M-E; A7 → G-J.
 
 UNKNOWN: whether the hosted hook transport's read gap also exists server-side; whether an org-level change is needed
 for R1; whether hosted backups are scheduled; Gemini's memory binding state.
