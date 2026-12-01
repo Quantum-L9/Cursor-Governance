@@ -6,6 +6,16 @@ Operator, verbatim: "Auditor findings should result in not simple patches but as
 
 Merge tool, operator verbatim: "Merge tool should be safe merge Py script. Same used by all. Pr remediation calls it. Wire that as the merge tool remove whatever's there now."
 
+## A first-class mode (operator ruling)
+
+The auditor is a first-class agent under every CTO, with its own projection profile. The semantics originate
+in `Quantum-L9/.github` (cross-repo lane XG1: new `semantics/auditor_execution_projection.schema.yaml`, profile
+`l9.projection/auditor-execution@1`, domain consumer binding, admission through `l9-projection-admission`, a
+Semantic Foundation release). Cursor-Governance binds it exactly like coding-agent and architect modes
+(G26: `governance/auditor-mode/MODE.yaml`, `ops/autonomy/auditor_mode.py`, `commands/auditor.md`, an
+authority binding, `launch-spec --role auditor`). Until XG1 is released, G26 is BLOCKED and the auditor runs
+under the protocol and the G13/G19/G20 gates. The full role hierarchy is in `HIERARCHY.md`.
+
 ## Who and where
 
 - **One auditor per CTO pool.** Each CTO launches one auditor in its own pool (it takes one of the five

@@ -23,7 +23,7 @@ Operator instruction (verbatim): "a proper audit agent under each cto that impar
 
 ## PROPOSED FIX (one bounded change)
 
-New `ops/autonomy/audit_verdict.py` + schema `governance/cto-mode/schemas/audit_verdict.schema.json` (`l9.audit-verdict/v1`). Record fields: repo, pr, head_sha (40-hex), verdict PASS|FAIL, audit bundle sha256, auditor_session, builder_session (from the campaign lane record), cto_session, ledger decision ids and per-id conformance (CARRIED|NARROWED|REINTERPRETED|SKIPPED), audit-tests PR and head, untestable_findings[] with reasons, issued_at. Carrier: one PR issue comment whose first line is `l9-audit-verdict <o>/<r>#<n>@<sha> <PASS|FAIL> bundle=<sha256> auditor=<session>` followed by the JSON record; mirrored into the campaign registry comment `verdicts[]` (G04b). `verify(repo, pr, head)` returns VALID only for a PASS whose sha equals the live head, whose auditor differs from the builder and CTO in the campaign record, whose every linked decision is CARRIED, and whose audit-tests PR is merged into or contained in that head; anything else (missing, stale, FAIL, unreadable) is INVALID. Integrity limit, stated plainly: the check proves a well-formed verdict for this exact head naming an auditor other than the builder; it cannot prove which session typed the comment.
+New `ops/autonomy/audit_verdict.py` + schema `governance/cto-mode/schemas/audit_verdict.schema.json` (`l9.audit-verdict/v1`). Record fields: repo, pr, head_sha (40-hex), verdict PASS|FAIL, audit bundle sha256, auditor_session, builder_session (from the campaign lane record), cto_session, ledger decision ids and per-id conformance (CARRIED|NARROWED|REINTERPRETED|SKIPPED), audit-tests PR and head, untestable_findings[] with reasons, issued_at. Carrier: one PR issue comment whose first line is `l9-audit-verdict <o>/<r>#<n>@<sha> <PASS|FAIL> bundle=<sha256> auditor=<session>` followed by the JSON record; mirrored into the campaign registry comment `verdicts[]` (G04b). `verify(repo, pr, head)` returns VALID only for a PASS whose sha equals the live head, whose auditor differs from the builder and CTO in the campaign record, whose every linked decision is CARRIED, and whose audit-tests PR is merged into or contained in that head; anything else (missing, stale, FAIL, unreadable) is INVALID. Integrity limit, stated plainly: the check proves a well-formed verdict for this exact head naming an auditor other than the builder; it cannot prove which session typed the comment. The record lists every auditor test file with its sha256; `verify` returns INVALID if any listed file is missing or changed at the merge head, so a builder cannot weaken an auditor test after it reaches the lane branch.
 
 ## WRITE PATHS
 
@@ -37,6 +37,7 @@ New `ops/autonomy/audit_verdict.py` + schema `governance/cto-mode/schemas/audit_
 - auditor == builder ⇒ INVALID
 - one decision NARROWED ⇒ INVALID (partial carry-out fails)
 - malformed line or JSON / API failure ⇒ INVALID, never VALID
+- an auditor test edited on the lane branch after PASS ⇒ INVALID
 
 ## DECISION
 

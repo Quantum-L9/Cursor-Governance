@@ -6,8 +6,8 @@
 - Write: `Quantum-L9/Cursor-Governance` only, only the paths under WRITE PATHS. Base: fetched `origin/main`
   (design base `9d8be07b`; recheck at bootstrap).
 - Read-only: everything else, including `Quantum-L9/.github`.
-- Items: T1 (D1 = a), audit agent, findings-as-tests loop, approved addition 5.
-- Dependencies: none (lane H landed as #1207).
+- Items: T1 (D1 = a), audit agent, findings-as-tests loop, approved addition 5; operator ruling: role hierarchy (HIERARCHY.md); S13.
+- Dependencies: G26 for the auditor mode name (text can land first, marked BLOCKED).
 
 ## OBJECTIVE
 
@@ -21,12 +21,13 @@ The protocol still says a reporting CTO merges on a master directive; there is n
 
 ## PROPOSED FIX (one bounded change)
 
-(1) Merge model D1 (a): agents publish, CTOs prove and report `ready-to-merge`, only the master merges, with `stack_safe_merge.py --run` (via `cto_train.py run`); rewrite `:209-214`, `:219-237`, `:309-315`, `lcto.md:132-133,146`. (2) `roles.auditor`, invariant `audit_before_merge`, `auditor_system_prompt` (sentinel for G13), and the AUDIT_AGENT.md loop as protocol text; `build_launch_spec --role auditor`; render and check functions. (3) `cto_mode.py refresh`: verify the governance clone is at origin/main (else report behind and stop: `/ff` first), re-request, store the protocol text with its digest, and print the `operating_protocol` diff since the last request; the CTO then sends `CTO REBIND` stating that the refreshed transcript text supersedes the launch prompt where they conflict.
+(1) Merge model D1 (a): agents publish, CTOs prove and report `ready-to-merge`, only the master merges, with `stack_safe_merge.py --run` (via `cto_train.py run`); rewrite `:209-214`, `:219-237`, `:309-315`, `lcto.md:132-133,146`. (2) `roles.auditor`, invariant `audit_before_merge`, `auditor_system_prompt` (sentinel for G13), and the AUDIT_AGENT.md loop as protocol text; `build_launch_spec --role auditor`; render and check functions. (3) `cto_mode.py refresh`: verify the governance clone is at origin/main (else report behind and stop: `/ff` first), re-request, store the protocol text with its digest, and print the `operating_protocol` diff since the last request; the CTO then sends `CTO REBIND` stating that the refreshed transcript text supersedes the launch prompt where they conflict. (4) Write the role hierarchy of `HIERARCHY.md` into `MODE.yaml` `roles` (operator, master CTO, repo CTO, builder, auditor: may / may not / reports to / launched by) and into `governance/cto-mode/ownership.yaml` (who owns which decision); extend `ownership.yaml` beyond CI paths (S13). The master never audits; a repo CTO never codes or merges; the auditor never builds or merges.
 
 ## WRITE PATHS
 
 - `governance/cto-mode/MODE.yaml` (merge, roles, invariants, auditor prompt sections)
 - `commands/lcto.md`
+- `governance/cto-mode/ownership.yaml`
 - `ops/autonomy/projection_mode.py`
 - `ops/autonomy/cto_mode.py`
 - `tests/ops/autonomy/test_cto_mode.py`
@@ -38,6 +39,7 @@ The protocol still says a reporting CTO merges on a master directive; there is n
 - no protocol file says a reporting CTO merges
 - auditor prompt renders and byte-matches; launch-spec `--role auditor` carries the sentinel
 - `refresh` on a behind clone ⇒ stops with BEHIND; on a current clone ⇒ prints the diff
+- hierarchy roles present and each names its enforcing gate or lane
 
 ## DECISION
 

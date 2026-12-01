@@ -26,7 +26,7 @@ Operator instruction (verbatim): "Merge tool should be safe merge Py script. Sam
 
 ## PROPOSED FIX (one bounded change)
 
-(1) Before the `disabled` short-circuit, deny every merge transport (CLI, REST/curl, MCP merge, auto-merge enablement, merge-queue enqueue outside the tool) whose command is not a `stack_safe_merge.py` invocation, in both modes, with a deny text that names the tool; human-only breakglass `L9_MERGE_PATH_OVERRIDE=<reason>` mirrors `L9_PUBLISH_PATH_OVERRIDE`. (2) New `ops/config/merge-policy.json` (`l9.merge-policy.v1`) + loader `ops/autonomy/merge_policy.py`: per repository `{no_session_merge: bool, audit_required: bool}`; unknown repo ⇒ defaults; unreadable file ⇒ deny (fail closed). (3) Where `audit_required`, the `stack_safe_merge.py` invocation is allowed only with a valid G20 verdict for repo+PR+`--head-sha`. (4) Deny merges by the auditor role like a swarm child. (5) X3: judge parsed argv segments only; a merge phrase inside a quoted argument of `rg`/`grep`/`git log --grep` is not a merge. (6) Message string at `:204-209` states the D1 model.
+(1) Before the `disabled` short-circuit, deny every merge transport (CLI, REST/curl, MCP merge, auto-merge enablement, merge-queue enqueue outside the tool) whose command is not a `stack_safe_merge.py` invocation, in both modes, with a deny text that names the tool; human-only breakglass `L9_MERGE_PATH_OVERRIDE=<reason>` mirrors `L9_PUBLISH_PATH_OVERRIDE`. (2) New `ops/config/merge-policy.json` (`l9.merge-policy.v1`) + loader `ops/autonomy/merge_policy.py`: per repository `{no_session_merge: bool, audit_required: bool}`; unknown repo ⇒ defaults; unreadable file ⇒ deny (fail closed). (3) Where `audit_required`, the `stack_safe_merge.py` invocation is allowed only with a valid G20 verdict for repo+PR+`--head-sha`. (4) Deny merges by the auditor role like a swarm child. (5) X3: judge parsed argv segments only; a merge phrase inside a quoted argument of `rg`/`grep`/`git log --grep` is not a merge. (6) Message string at `:204-209` states the D1 model. (7) Hierarchy: a session registered as a reporting (repo) CTO is denied every merge, like a child; only a master CTO (a `cto` record with no `cto_session`) or a human merges.
 
 ## WRITE PATHS
 
@@ -47,6 +47,7 @@ Operator instruction (verbatim): "Merge tool should be safe merge Py script. Sam
 - policy `audit_required` + no verdict / stale verdict / FAIL ⇒ deny; valid PASS ⇒ allow
 - unreadable merge-policy.json ⇒ deny
 - never-waive set still denied first
+- reporting CTO `stack_safe_merge.py --run` ⇒ deny; master ⇒ allow (subject to verdict)
 
 ## DECISION
 

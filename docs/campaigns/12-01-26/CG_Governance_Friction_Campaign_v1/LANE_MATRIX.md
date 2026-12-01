@@ -1,7 +1,7 @@
 # Lane matrix, noncollision and merge order (rev2)
 
 Pool: **five slots per CTO: four builders and one auditor** (operator ruling: an auditor under each CTO).
-Twenty-four lanes, all in `Quantum-L9/Cursor-Governance`, one writer per lane. Lanes are listed in priority
+Twenty-five lanes (plus XG1, owned by `Quantum-L9/.github`), all in `Quantum-L9/Cursor-Governance`, one writer per lane. Lanes are listed in priority
 order.
 
 | Lane | Priority | Wave | Change | Exclusive write paths | Decision | Depends on |
@@ -12,13 +12,14 @@ order.
 | G13 | P1-HIGH | 2 | Role gates: auditor role, pool membership, campaign HOLD | `ops/autonomy/session_role.py`<br>`ops/autonomy/swarm_role_gate.py`<br>`ops/autonomy/coding_agent_binding_gate.py`<br>`environment/agents/adapters/claude-code/hooks/`<br>`environment/agents/adapters/claude-code/settings.template.json`<br>`tests/ops/autonomy/test_session_role.py`<br>`tests/ops/autonomy/test_swarm_role_gate_pool.py`<br>`tests/ops/autonomy/test_swarm_role_gate_hold.py`<br>`tests/ops/autonomy/test_coding_agent_binding_gate_swarm_child.py` | none (D6 adopted; all narrowing) | G04b (registry hold and decisions mirror) |
 | G04a | P1-HIGH | 2 | `cto_campaign.py`: durable ledger, HOLD/GO, close, notices, open PRs, digest, lane decision ids | `ops/autonomy/cto_campaign.py`<br>`governance/cto-mode/schemas/campaign.schema.json`<br>`governance/cto-mode/schemas/decisions.schema.json`<br>`tests/ops/autonomy/test_cto_campaign.py` | D3 for `design_first` only | G04b |
 | G04b | P1-HIGH | 1 | Registry comment carries decisions, verdicts, hold and notices; release needs stood-down | `ops/autonomy/cto_claims.py`<br>`governance/cto-mode/schemas/claims.schema.json`<br>`tests/ops/autonomy/test_cto_claims.py` | none | none |
-| G03a | P1-HIGH | 2 | MODE.yaml/lcto.md: the D1 merge model, the auditor role and loop, protocol refresh | `governance/cto-mode/MODE.yaml`<br>`commands/lcto.md`<br>`ops/autonomy/projection_mode.py`<br>`ops/autonomy/cto_mode.py`<br>`tests/ops/autonomy/test_cto_mode.py`<br>`tests/ops/autonomy/test_swarm_role_gate_launch.py`<br>`tests/ops/autonomy/test_cto_reports_to_master.py` | none (D1 decided) | none (lane H landed as #1207) |
+| G03a | P1-HIGH | 2 | MODE.yaml/lcto.md: the D1 merge model, the auditor role and loop, protocol refresh | `governance/cto-mode/MODE.yaml`<br>`commands/lcto.md`<br>`governance/cto-mode/ownership.yaml`<br>`ops/autonomy/projection_mode.py`<br>`ops/autonomy/cto_mode.py`<br>`tests/ops/autonomy/test_cto_mode.py`<br>`tests/ops/autonomy/test_swarm_role_gate_launch.py`<br>`tests/ops/autonomy/test_cto_reports_to_master.py` | none (D1 decided) | G26 for the auditor mode name (text can land first, marked BLOCKED) |
 | G21 | P1-HIGH | 3 | Dated appended sections in CANONICAL_LAW.md and AGENTS.md for the single merge path and the audit verdict | `CANONICAL_LAW.md`<br>`AGENTS.md` | D10 (operator approves the law text) | G19, G02 (law describes shipped behaviour); D10 |
 | G23 | P1-HIGH | 2 | `/l9-pr-audit` gains a ledger-conformance lane and a findings-as-tests handoff | `skills/l9-pr-audit/**` | none | G20 |
 | G01 | P1-HIGH | 1 | First-publication gate judges the `cd` target, not the session cwd | `ops/autonomy/first_publication_gate.py`<br>`tests/ops/autonomy/test_publish_path_gate.py` | none (tightens) | none |
+| G26 | P1-HIGH | 3 | Auditor mode (consumer side): bind the `.github` auditor projection like coding-agent and architect modes | `governance/auditor-mode/MODE.yaml`<br>`ops/autonomy/auditor_mode.py`<br>`commands/auditor.md`<br>`governance/authority-bindings/auditor-execution.yaml`<br>`generated/governance/auditor_execution/**`<br>`tests/ops/autonomy/test_auditor_mode.py` | none locally; BLOCKED on XG1 (Quantum-L9/ | XG1 admitted and released |
 | G22 | P2-MEDIUM | 3 | Redirect every other merge instruction to `stack_safe_merge.py`; an inventory test proves it | `ops/autonomy/surface_profile.yaml`<br>`skills/l9-pipeline-orchestrator/**`<br>`skills/l9-bounded-autonomy/references/doctrine-map.md`<br>`skills/l9-pr-remediation/references/run-contract.md`<br>`learning/failures/learned-lessons-corpus.md`<br>`learning/failures/repeated-mistakes.md`<br>`learning/graphiti-episodes/repeated-mistakes.episodes.json`<br>`docs/plans/backlog/pipeline_assembly_fill_25e09ac8.plan.md`<br>`docs/plans/pending/pipeline_assembly_fill_25e09ac8.plan.md`<br>`tests/ops/autonomy/test_single_merge_path_inventory.py` | none | after G19, G02, G10, G11 (the scan must find nothing left in their files) |
 | G24 | P2-MEDIUM | 1 | Skill router: word-boundary phrase matching; score only user-authored text | `ops/skill_routing/route_prompt.py`<br>`ops/skill_routing/user_text.py`<br>`environment/agents/adapters/claude-code/hooks/user_prompt_skill_router.py`<br>`ops/hooks/before_submit_skill_router.py`<br>`skills/AUTONOMY_MANIFEST.yaml`<br>`ops/generated/skill-registry.json`<br>`ops/skill_routing/tests/skill_routing_cases.json`<br>`ops/skill_routing/tests/test_route_prompt.py`<br>`environment/agents/adapters/claude-code/tests/test_skill_router.py`<br>`environment/agents/adapters/claude-code/tests/test_cursor_skill_router.py` | none | none |
-| G03b | P2-MEDIUM | 3 | MODE.yaml clauses: scope in ASSIGN, fixtures, memory status, check-ins, open PRs, ownership, master role | `governance/cto-mode/MODE.yaml`<br>`governance/cto-mode/ownership.yaml`<br>`tests/ops/autonomy/test_cto_mode.py` | none | after G03a (same file); after G04a (documents its commands) |
+| G03b | P2-MEDIUM | 3 | MODE.yaml clauses: scope in ASSIGN, fixtures, memory status, check-ins, open PRs, ownership, master role | `governance/cto-mode/MODE.yaml`<br>`tests/ops/autonomy/test_cto_mode.py` | none | after G03a (same file); after G04a (documents its commands) |
 | G05 | P2-MEDIUM | 1 | Integration covers every open PR on the base | `ops/autonomy/cto_integrate.py`<br>`tests/ops/autonomy/test_cto_integrate.py` | none | none |
 | G06 | P2-MEDIUM | 1 | Overlap gate reports dormant and behind owners (report-only) | `ops/scripts/pr_overlap_check.py`<br>`ops/scripts/tests/test_pr_overlap_check.py`<br>`tests/ops/scripts/test_pr_gate_overlap_routing.py` | none (report-only) | none |
 | G07 | P2-MEDIUM | 1 | Foreground venv repair and Python-minor guard in `session_deps_cloud.sh` | `environment/agents/adapters/claude-code/hooks/session_deps_cloud.sh`<br>`tests/environment/adapters/test_session_deps_cloud.py` | none | none |
@@ -41,6 +42,7 @@ order.
   - `cto_campaign.py` (G04a) and `cto_claims.py` (G04b) are split by file; G04a imports G04b's reader.
   - `AGENTS.md` and `CANONICAL_LAW.md` appends belong to G21 only (G15's AGENTS.md text moved there).
   - Rule 48's merge lines are G11's (owner of `rules/*.mdc`); `DEGRADED_MODE_CONTRACT.md:50` is G10's.
+- `governance/cto-mode/ownership.yaml` moved to G03a with the hierarchy (S13 included).
 - **One shared file, sequenced:** `governance/cto-mode/MODE.yaml` is written by G03a (merge, roles,
   invariants, auditor prompt sections) and then by G03b (brief, ASSIGN, check-in, handoff, tooling
   sections). They are not parallel: G03b starts after G03a merges and merges `origin/main` first.
@@ -55,7 +57,7 @@ order.
    and self-check).
 2. **Wave 2:** G19 and G02 after G20; G23 after G20; G13 and G04a after G04b; G03a.
 3. **Wave 3:** G22 after G19, G02, G10, G11; G03b after G03a and G04a; G10 after G07 and G19; G11 after G08 and
-   G19; G21 after G19 and G02 and D10; G25.
+   G19; G21 after G19 and G02 and D10; G25; G26 after XG1 is released (D15).
 4. **Decision-gated parts:** G09 `Repo.mk` (D11), G15 (D8), G14 deletion (D4), G04a `design_first` (D3), G13
    D2/D9 additions, D5 (environment), D7 (no lane).
 

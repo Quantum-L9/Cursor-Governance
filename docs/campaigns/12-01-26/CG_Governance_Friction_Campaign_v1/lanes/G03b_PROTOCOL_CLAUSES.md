@@ -6,7 +6,7 @@
 - Write: `Quantum-L9/Cursor-Governance` only, only the paths under WRITE PATHS. Base: fetched `origin/main`
   (design base `9d8be07b`; recheck at bootstrap).
 - Read-only: everything else, including `Quantum-L9/.github`.
-- Items: T8, F5, T2, T3 (doc), T15 (open PRs), S13, S32, S46, S54, S56, S57, approved addition 8.
+- Items: T8, F5, T2, T3 (doc), T15 (open PRs), S32, S46, S54, S56, S57, approved addition 8.
 - Dependencies: after G03a (same file); after G04a (documents its commands).
 
 ## OBJECTIVE
@@ -20,7 +20,7 @@ Rules that sessions tripped over are missing from the protocol.
 - T2: `docs/DEGRADED_MODE_CONTRACT.md:22-24,45,368-380` cover an unbound stdio runtime only.
 - T3: `ops/autonomy/cto_campaign.py:86` (pool status MCP-only); `MODE.yaml:225-229,307` (upward send optional).
 - T15/S39: `cto_campaign.py:314-330` `campaign_prs()` covers campaign PRs only.
-- S13 `governance/cto-mode/ownership.yaml:30-39` (CI paths only); S32/S54/S57 no clause in MODE; S46 `MODE.yaml:401-402`; S56 `MODE.yaml:415`.
+- S32/S54/S57 no clause in MODE; S46 `MODE.yaml:401-402`; S56 `MODE.yaml:415`.
 - Approved 8: MODE.yaml has no "does not code, does not push" sentence; nearest are `:212-213`, `:234-236`; the push-demanding Stop hook is the host's `/root/.claude/stop-hook-git-check.sh` (outside the repo); the repo's Stop hooks only observe (`memory_writeback.py:400,489`).
 
 ## PROPOSED FIX (one bounded change)
@@ -30,7 +30,6 @@ Rules that sessions tripped over are missing from the protocol.
 ## WRITE PATHS
 
 - `governance/cto-mode/MODE.yaml` (child brief, ASSIGN, check-in, handoff, campaign_tooling sections)
-- `governance/cto-mode/ownership.yaml`
 - `tests/ops/autonomy/test_cto_mode.py` (new cases only)
 
 ## TESTS

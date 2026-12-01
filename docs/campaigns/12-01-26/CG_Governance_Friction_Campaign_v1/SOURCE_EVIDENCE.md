@@ -129,6 +129,9 @@ S6 → T5; S7 → C8; S8 → C6; S9 → C7; S10 → C4; S11 → B5/T14; S12 → 
 | Approved 8: master role vs push rules | same | OPEN (doc) | `MODE.yaml:212-213,234-236`; host hook `/root/.claude/stop-hook-git-check.sh` (`launcher-settings.json:13-23`); repo Stop hooks observe only (`memory_writeback.py:400,489`); `session_debt_wrap.py:4-7` (not on Stop) | CG (doc) + host | G03b, G11 |
 | G09 fast-list join made a decision | CTO review note | — | `Repo.mk:208-212`; Core expense judge must stay BOUNDED_FAST | operator | D11 |
 
+| Auditor as a first-class projection-bound mode | CTO DIRECTIVE 2026-12-01 (operator ruling) | OPEN, BLOCKED on .github | `governance/architect-mode/MODE.yaml:12-40`; `governance/coding-agent-mode/MODE.yaml:59-64`; `ops/autonomy/coding_agent_mode.py:24-41`; `ops/autonomy/projection_mode.py:136-160,344-345,447-475,587-600,649-707`; `governance/projection-bindings/architecture.yaml:12-30`; `.github` `semantics/projection_profiles.yaml:1454-1479`, `domain_consumer_bindings.yaml:199-209`, `AGENTS.md:164` @ `d0d2927` | .github + CG | XG1, G26 (D15) |
+| Role hierarchy and boundaries | CTO DIRECTIVE 2026-12-01 (operator ruling) | PARTLY enforced | see `HIERARCHY.md` (each boundary: gate and line, or gap and lane) | CG | G03a, G13, G19, G20 |
+
 Status changes since rev1: T17 FIXED by #1207 (`4689e2ac`); X2 merged as `9d8be07b`; X1 open as PR #1208 (lane J).
 
 ## Sources not read or read in part
