@@ -619,3 +619,124 @@ def test_lock_file_is_private_to_its_owner(tmp_path: Path) -> None:
     with cto_integrate.exclusive_lock(lock, 0) as got:
         assert got
     assert lock.stat().st_mode & 0o077 == 0
+
+
+# --- G05: integration covers every open PR on the base ------------------------
+#
+# A candidate built from base + train PRs only missed open PRs the swarm did not
+# write (S40, T15). `build --include-open-on-base` names every open non-train PR
+# on the base and records whether it was included or excluded, and why.
+
+
+def _open_prs(h: Harness, prs: list[dict[str, Any]]) -> Path:
+    """A reviewed open-PR listing in the GitHub REST shape (GET /pulls)."""
+    path = h.root / "open-prs.json"
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "number": p["number"],
+                    "title": p.get("title", f"PR {p['number']}"),
+                    "draft": p.get("draft", False),
+                    "head": {"sha": p["sha"], "ref": f"pr{p['number']}"},
+                    "base": {"ref": "main"},
+                    "html_url": f"https://github.com/acme/widget/pull/{p['number']}",
+                }
+                for p in prs
+            ]
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def _entry(out: dict[str, Any], number: int) -> dict[str, Any]:
+    matches = [e for e in out["open_on_base"] if e["number"] == number]
+    assert len(matches) == 1, out["open_on_base"]
+    return matches[0]
+
+
+def test_a_foreign_open_pr_on_the_base_is_listed_and_included(h: Harness) -> None:
+    s1 = h.pr(1, {"one.txt": "1\n"})
+    s2 = h.pr(2, {"foreign.txt": "f\n"})
+    h.train([1])
+    listing = _open_prs(h, [{"number": 1, "sha": s1}, {"number": 2, "sha": s2, "draft": True}])
+    rc, out = h.build("--include-open-on-base", "--open-prs-file", str(listing))
+    assert rc == 0, out
+    assert out["status"] == "built"
+    # The train stays the train: heads (what `check` compares) are unchanged.
+    assert out["heads"] == {"1": s1}
+    assert [e["number"] for e in out["open_on_base"]] == [2], "train PRs are not foreign"
+    entry = _entry(out, 2)
+    assert entry["decision"] == "included", entry
+    assert entry["head"] == s2
+    assert entry["draft"] is True
+    assert entry["reason"]
+    clone = Path(out["clone"])
+    assert (clone / "foreign.txt").is_file(), "an included PR is merged into the candidate"
+    assert _git(clone, "rev-parse", "HEAD^{tree}") == out["tree_sha"]
+
+    rc, rep = h.run(out["candidate"])
+    assert rc == 0, rep
+    assert rep["open_on_base"] == out["open_on_base"]
+    assert cto_integrate.validate_receipt(h.receipt(out["candidate"])) == []
+
+
+def test_an_excluded_open_pr_carries_its_reason(h: Harness) -> None:
+    s1 = h.pr(1, {"shared.txt": "one\nTRAIN\nthree\n"})
+    s2 = h.pr(2, {"shared.txt": "one\nFOREIGN\nthree\n"})
+    s3 = h.pr(3, {"held.txt": "h\n"})
+    h.train([1])
+    listing = _open_prs(
+        h, [{"number": 1, "sha": s1}, {"number": 2, "sha": s2}, {"number": 3, "sha": s3}]
+    )
+    rc, out = h.build(
+        "--include-open-on-base",
+        "--open-prs-file",
+        str(listing),
+        "--exclude-open",
+        "3:held by the operator",
+    )
+    assert rc == 0, out
+    assert out["status"] == "built"
+    conflicted = _entry(out, 2)
+    assert conflicted["decision"] == "excluded"
+    assert "conflict" in conflicted["reason"]
+    assert conflicted["conflicts"] == ["shared.txt"]
+    held = _entry(out, 3)
+    assert held["decision"] == "excluded"
+    assert held["reason"] == "excluded by --exclude-open: held by the operator"
+    clone = Path(out["clone"])
+    assert (clone / "shared.txt").read_text(encoding="utf-8") == "one\nTRAIN\nthree\n"
+    assert not (clone / "held.txt").exists()
+
+
+def test_open_pr_listing_that_cannot_be_read_fails_closed(h: Harness) -> None:
+    h.pr(1, {"one.txt": "1\n"})
+    h.train([1])
+    bad = h.root / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    rc, out = h.build("--include-open-on-base", "--open-prs-file", str(bad))
+    assert rc == 2, out
+    assert "open PR listing" in out["error"]
+
+
+def test_exclude_open_naming_a_train_pr_is_refused(h: Harness) -> None:
+    s1 = h.pr(1, {"one.txt": "1\n"})
+    h.train([1])
+    listing = _open_prs(h, [{"number": 1, "sha": s1}])
+    rc, out = h.build(
+        "--include-open-on-base", "--open-prs-file", str(listing), "--exclude-open", "1:nope"
+    )
+    assert rc == 2, out
+    assert "train PR" in out["error"]
+
+
+def test_without_the_flag_the_candidate_is_base_plus_train_only(h: Harness) -> None:
+    h.pr(1, {"one.txt": "1\n"})
+    h.pr(2, {"foreign.txt": "f\n"})
+    h.train([1])
+    rc, out = h.build()
+    assert rc == 0, out
+    assert "open_on_base" not in out
+    assert not (Path(out["clone"]) / "foreign.txt").exists()
