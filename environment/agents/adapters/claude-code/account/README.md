@@ -51,19 +51,37 @@ repository does not make.
 
 ## Tool names and permissions
 
-The terminal CLI names connector tools `mcp__claude_ai_<server>__<tool>`. In
-`<server>`, spaces and punctuation other than `-` become `_`
-([permissions → MCP](https://code.claude.com/docs/en/permissions)). For the
-connector `L9-Memory`, that gives `mcp__claude_ai_L9-Memory__memory_hydrate`.
-[`../settings.template.json`](../settings.template.json) pre-approves the relay
-lifecycle and denies admin and generic ingest under that prefix. It also covers
-the cloud form `mcp__L9-Memory__`. A test keeps the two prefixes in parity.
+The operator names the connector exactly `L9-Memory` (ledger D5, 2026-12-01).
 
-UNKNOWN: the connector's exact claude.ai display name and the cloud-session
-prefix are unconfirmed. No official page names the cloud prefix. If the
-connector is named differently (`L9 Memory` becomes `claude_ai_L9_Memory`),
-change both the prefixes and `HOSTED_MEMORY_PREFIXES` in
-`tests/adapters/claude_code/test_capability_friction_contract.py`.
+| Surface | Prefix | Basis |
+|---|---|---|
+| `claude-code-cli` | `mcp__claude_ai_L9-Memory__` | The docs give both rules below. |
+| `claude-code-web` (cloud) | `mcp__L9-Memory__` | Confirmed at the proof step. No official page names the form for connectors the cloud host passes in. |
+
+The CLI form comes from two lines in the official docs:
+
+- [permissions → MCP](https://code.claude.com/docs/en/permissions): "Tools from
+  connectors Claude Code fetches itself appear as
+  `mcp__claude_ai_<server>__<tool>`."
+- [mcp](https://code.claude.com/docs/en/mcp), skills section: "In `<server>`,
+  spaces and punctuation other than `-` become `_`". Its example, a connector
+  named Docs, appears as `claude_ai_Docs`.
+
+So `L9-Memory` keeps its hyphen and its case. For example,
+`memory.hydrate` becomes `mcp__claude_ai_L9-Memory__memory_hydrate`; the tool
+name's `.` becomes `_`.
+
+For the cloud surface, the mcp page says only that "The cloud host passes them
+in". In one observed cloud session, a different claude.ai connector appeared as
+`mcp__<uuid>__`, so the cloud form stays unconfirmed until the proof step
+observes the live name.
+
+[`../settings.template.json`](../settings.template.json) pre-approves the relay
+lifecycle under both prefixes and denies admin and generic ingest under both,
+with the same split. `HOSTED_MEMORY_PREFIXES` in
+`tests/adapters/claude_code/test_capability_friction_contract.py` pins the two
+prefixes and their parity. If the proof step observes a different live name,
+change both places together.
 
 An organization policy that sets a connector tool to `ask` overrides these allow
 rules, and the tool prompts on every call
