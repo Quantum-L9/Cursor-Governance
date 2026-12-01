@@ -31,7 +31,7 @@ under the protocol and the G13/G19/G20 gates. The full role hierarchy is in `HIE
 
 ## What it may not do
 
-- Edit anything outside test paths, or edit outside its own `audit/<lane>/<pr>` worktree
+- Edit anything outside test paths, or edit outside its own `audit/<pr>-<sha>` worktree
   (`coding_agent_binding_gate`, G13).
 - Push anything except its own audit branch, through `make pr` (the sanctioned path; G01/G19 still judge it).
 - Merge (`merge_gate` denies the auditor like a swarm child, G19).
@@ -70,7 +70,7 @@ If any of the three falls short, the decision is NARROWED and the verdict is FAI
 ## Findings become tests (red → green)
 
 1. The auditor turns each finding into a failing assertion or test (red) in its own worktree, on branch
-   `audit/<lane>/<pr>` created from the lane PR's head, touching test paths only.
+   `audit/<pr>-<sha>` created from the lane PR's head, touching test paths only.
 2. It publishes them as a **stacked child PR** on the lane branch with `PR_STACK=auto PR_REMEDIATE=0 make pr`.
    That is ADR-0052's sanctioned route for files outside an open PR's footprint
    (`docs/decisions/ADR-0052-immutable-pr-remediation-via-stacked-publish.md:42-53`); a direct push of a new
@@ -88,6 +88,24 @@ If any of the three falls short, the decision is NARROWED and the verdict is FAI
 6. A finding that cannot be expressed as a test goes into `untestable_findings[]` with the reason; it blocks
    PASS until the CTO records a ledger decision accepting it.
 
+**The auditor's write path (canonical, no gate change).** Evidence from the interim Odoo auditor
+(2026-12-01T00:41Z): pushing its failing-test commits straight onto the open lane PR branch was refused. The
+gate resolves the PR from the pushed branch name (`ops/autonomy/first_publication_gate.py:605-620` →
+`ops/autonomy/open_pr_probe.py:86-98`, REST `pulls?head=<owner>:<branch>`); from a single-branch clone whose
+local branch is not the lane's head ref, no open PR is found and the push is denied as a first publication
+(`first_publication_gate.py:676-679`); with a matching ref, new test files are scope-expanding and ADR-0052
+denies them (`:666-675`, `_scope_expanding_files :563-602`). No breakglass was used. The canonical route is
+therefore the one this design already uses: the auditor publishes `audit/<pr>-<sha>` (base = the lane
+branch) with `PR_STACK=auto PR_REMEDIATE=0 make pr`, and the master merges that audit PR into the lane branch
+server-side with `stack_safe_merge.py` (no agent pushes new files onto the lane PR, so ADR-0052 and the gate
+stay as they are for everyone). The interim practice of the builder merging the audit branch into its lane
+branch locally and pushing is not adopted: that push carries new files and is exactly what ADR-0052 routes to
+a stacked PR. If a refetch makes the local ref match, a retry is allowed once; it does not change the route.
+**ADR-0052 and auditor tests:** the stacked audit PR is the canonical route; no exception is proposed. An
+alternative, a scoped exception (the gate allows a push to an open PR's head ref when the session's role
+record is `auditor` (G13) and every outgoing file matches the test-path globs), would loosen
+`first_publication_gate.py:666-675` for one role; it is decision D16, not part of the design.
+
 **File-Scope Invariant (ADR-0052).** The new test files widen the set of files that will land, but never
 by a push to the open lane PR: they arrive in the separate child PR (its own footprint) and reach the lane
 branch through a server-side merge by the master's one merge tool. Nothing in ADR-0052 or
@@ -98,7 +116,7 @@ branch through a server-side merge by the master's one merge tool. Nothing in AD
 - One PR comment on the lane PR: first line
   `l9-audit-verdict <owner>/<repo>#<n>@<40-hex sha> PASS|FAIL bundle=<sha256> auditor=<session>`, then the JSON
   record (`l9.audit-verdict/v1`): ledger ids and per-id conformance, audit-tests PR and head, untestable
-  findings, builder and CTO sessions. Mirrored into the campaign registry comment `verdicts[]` (G04b).
+  findings, builder and CTO sessions; every finding carries a required `governed_by` decision or invariant id. Mirrored into the campaign registry comment `verdicts[]` (G04b).
 - **Survives a moved head:** the verdict names a sha; a new head has no verdict, so the merge stays blocked
   until the auditor re-audits. Old verdicts stay as history.
 - **Integrity limit (D14):** every session posts as the operator's GitHub account, so the gate can prove a

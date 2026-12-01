@@ -44,6 +44,7 @@ lanes:
   - {id: G15, priority: P3-LOW, wave: 3, items: "B5 (D8)", decision: "D8 (option b loosens what `make pr` blocks)", depends_on: "D8", write_paths: ["ops/scripts/run_pr_gate.sh", "ops/ci_parity/tools.yaml", "tests/ops/ci_parity/"]}
   - {id: G25, priority: P3-LOW, wave: 3, items: "approved addition 4", decision: "none here; the `", depends_on: "none", write_paths: ["docs/CROSS_REPO_CONTRACTS.md"]}
 operator_decisions:
+  - {id: D16, question: "Scoped ADR-0052 exception for auditor test pushes", lane: "G01/G13 if approved", loosens: "YES (one role)"}
   - {id: D1, question: "Merge model for CTO sessions (T1)", lane: "G03a, G19, G20, G23, G13", loosens: "decided"}
   - {id: D2, question: "Pre-approve `stack_safe_merge.py` for CTO sessions (F2)", lane: "G13 if approved", loosens: "OPEN; YES, loosens"}
   - {id: D3, question: "Design-first as a campaign setting (T15, S38)", lane: "G04a field", loosens: "OPEN"}

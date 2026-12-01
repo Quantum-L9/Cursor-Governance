@@ -80,7 +80,7 @@ operator
 
 | | |
 |---|---|
-| May | run `auditor_mode.py on` (G26), audit each lane PR at its exact head with `/l9-pr-audit` against the lane spec/contract, repository law and the linked ledger decisions; write failing tests in test paths on its own `audit/<lane>/<pr>` branch and publish them with `PR_STACK=auto make pr`; post the head-bound verdict comment |
+| May | run `auditor_mode.py on` (G26), audit each lane PR at its exact head with `/l9-pr-audit` against the lane spec/contract, repository law and the linked ledger decisions; write failing tests in test paths on its own `audit/<pr>-<sha>` branch and publish them with `PR_STACK=auto make pr`; post the head-bound verdict comment |
 | May not | build (edit product code); merge; steer a builder or any session except through its findings and verdict; audit a PR it built; use an outside (ChatGPT) audit |
 | Reports to | its repo CTO, by transcript `CTO-*` lines and the verdict comment |
 | Launched by | its repo CTO (`launch-spec --role auditor`) |
@@ -91,5 +91,5 @@ operator
 | edits only test paths on its own branch | no | G13 (3) |
 | no merge | no (role does not exist) | G19 (4) |
 | no cross-session tool | no (role does not exist) | G13 (2) |
-| publishes only through `make pr` | yes: `first_publication_gate.py:622-679` | — |
-| verdict bound to the exact head; auditor ≠ builder | no | G20 |
+| publishes only through `make pr`, as a stacked `audit/<pr>-<sha>` PR | yes: `first_publication_gate.py:622-679` and ADR-0052 (`:666-675`) refuse a direct push of new files onto the lane PR | X4 (scope check fails open on REST-only surfaces) closed by G01 |
+| verdict bound to the exact head; auditor ≠ builder; every finding cites a decision or invariant id | no | G20 |

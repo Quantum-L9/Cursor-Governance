@@ -132,6 +132,10 @@ S6 → T5; S7 → C8; S8 → C6; S9 → C7; S10 → C4; S11 → B5/T14; S12 → 
 | Auditor as a first-class projection-bound mode | CTO DIRECTIVE 2026-12-01 (operator ruling) | OPEN, BLOCKED on .github | `governance/architect-mode/MODE.yaml:12-40`; `governance/coding-agent-mode/MODE.yaml:59-64`; `ops/autonomy/coding_agent_mode.py:24-41`; `ops/autonomy/projection_mode.py:136-160,344-345,447-475,587-600,649-707`; `governance/projection-bindings/architecture.yaml:12-30`; `.github` `semantics/projection_profiles.yaml:1454-1479`, `domain_consumer_bindings.yaml:199-209`, `AGENTS.md:164` @ `d0d2927` | .github + CG | XG1, G26 (D15) |
 | Role hierarchy and boundaries | CTO DIRECTIVE 2026-12-01 (operator ruling) | PARTLY enforced | see `HIERARCHY.md` (each boundary: gate and line, or gap and lane) | CG | G03a, G13, G19, G20 |
 
+| Auditor write path (interim Odoo auditor, 2026-12-01T00:41Z) | CTO DIRECTIVE 2026-12-01 | OPEN (design) | `first_publication_gate.py:605-620,666-679`; `open_pr_probe.py:86-98`; ADR-0052 `:42-53` | CG | AUDIT_AGENT.md write path; D16 |
+| X4 ADR-0052 scope check fails open on REST-only surfaces | found in this design pass, 2026-12-01 | OPEN | `first_publication_gate.py:546-560` (GraphQL `gh pr view --json files`), `:582-602`; `docs/DEGRADED_MODE_CONTRACT.md:49` | CG | G01 |
+| Verdict findings must cite decision/invariant ids | interim auditor first live result, 2026-12-01 | OPEN (design) | three CI-missed findings on a docs/ADR PR, each tied to a decision or invariant id | CG | G20 |
+
 Status changes since rev1: T17 FIXED by #1207 (`4689e2ac`); X2 merged as `9d8be07b`; X1 merged as #1208 (`a9931703`, 2026-12-01).
 
 ## Sources not read or read in part
