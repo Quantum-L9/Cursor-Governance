@@ -227,3 +227,9 @@ PROPOSAL (not built): "a red nightly gets a lane within one day".
   classification, with one refusing test per wrapper and pass-through cases for wrapped targeted runs. Paths:
   `ops/autonomy/command_parse.py`, `ops/autonomy/local_execution_gate.py`, new `tests/ops/autonomy/test_gate_wrapper_unwrap.py`.
   Sequenced after MQ-c (shared parser). runtime-impact: every session's shell gate refuses wrapped full-suite runs.
+- **Hazard H-TMPDIR (owner: memory campaign lane VALIDATOR-A4).** Verified by the master at `main` `92d7ed71`:
+  `environment/agents/tools/test_validators.py:186` runs `shutil.rmtree(p.parent.parent)` where `p` is
+  `<TMPDIR>/l9vtest_*/pack`, so the T4 cleanup deletes `$TMPDIR` itself; with `TMPDIR=/tmp` it wiped `/tmp` in an agent
+  container of the memory campaign, including the commit signer. Standing instruction to this pool (2026-12-01T19:11Z):
+  never execute that file until VALIDATOR-A4 merges; collection only is safe. G30 must not add
+  `environment/agents/tools` to `REPO_TEST_FAST_PATHS` before then. The suite runs in no CI job.
