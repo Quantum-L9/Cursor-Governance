@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "branch-hygiene.yml"
 REPO = "Quantum-L9/example"
 FIXTURE_DATE = "2026-11-01T00:00:00Z"
