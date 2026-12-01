@@ -753,6 +753,9 @@ FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_
 The eleven deriver self-tests pass on main; only the guard fails. It names
 `tests/test_coding_projection.py`.
 
+Re-measured on `main` @ `2bf696fe58d8745752871134692cf942c494d056` (after #1260 merged): the same
+result, 1 failed and 11 passed, and the same 294 files.
+
 ## UNCOVERED ON `77d2dca4` (294 files)
 
 ```text
