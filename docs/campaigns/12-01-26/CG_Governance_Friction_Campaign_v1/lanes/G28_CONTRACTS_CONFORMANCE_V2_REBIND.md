@@ -271,3 +271,23 @@ Step 5 (~6–8min): scoped `git add -- generated/governance/{coding_agent_execut
 Step 6 (~15–25min, estimate): CI. Required: Analyze (central Core), Lint and Type Check, Test Suite, Root-file append-only gate, governance-self-check, repo-hygiene. Trusted replay's @2 row passes only on the push-to-main run after merge.
 Expected STALE window (#286 merge → G28 merge): ~30–45 min. Every admitted-mode gate STALE (NOT_CURRENT_AT_AUTHORITY_MAIN); a CTO clone without /ff reports BLOCKED (measured); coding-agent mode BLOCKED. Afterwards every CTO runs /ff then `cto_mode.py on` before G26 is dispatched.
 Proof harness (never committed): `git init -q <new-dir>; git -C <new-dir> fetch -q "$HOME/.l9/authority/.github" <candidate>:refs/remotes/origin/main; git -C <new-dir> checkout -q --detach <candidate>; git -C <new-dir> remote add origin https://github.com/Quantum-L9/.github`; point `--authority-root` at it; candidate-scoped admission records applied temporarily and restored byte-identical.
+
+### Correction 2026-12-01T05:41Z (CTO answer): Step 5 interpreter and G28 write paths
+
+1. Step 5 of the runbook above must authorize the release with the locked interpreter or the make target, never
+   bare `python3`:
+
+   ```bash
+   "$HOME/.cursor-governance/.venv/bin/python" ops/autonomy/l4_local.py authorize-release
+   ```
+
+   or `make l4-authorize`. `make pr` stays a separate call. The rule relied on is `AGENTS.md` §5 Interpreter
+   (lines 333-335 on `main` @ `577620ea`):
+
+   > Manual Graphiti / secrets / L4 / `authorize_merge.py` /
+   > `sync_generated_artifacts.py` / `port_aws_to_infisical.py` MUST use
+   > `"$HOME/.cursor-governance/.venv/bin/python"` (or a `make` target).
+
+   Step 5 as written above is left unchanged (append-only); this correction supersedes its `python3` call.
+2. G28's write paths are those listed in this lane file, plus `tests/ops/autonomy/test_architect_mode.py`, which the
+   CTO approved at 2026-12-01T03:52Z because it hard-codes `@1` in four tests.
