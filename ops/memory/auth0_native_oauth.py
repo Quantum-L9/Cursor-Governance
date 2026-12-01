@@ -2,8 +2,8 @@
 
 Auth0 is the only authorization server. Memory owns the MCP resource server,
 JWT verification, namespace authorization, and storage. This module owns the
-consumer requirements: resource and audience equality, scopes, the two
-approved public-client registrations, PKCE, and redirect URIs.
+consumer requirements: resource and audience equality, scopes, the approved
+public-client registrations (bound and pending), PKCE, and redirect URIs.
 
 The resource identifier is the value Memory published. Tenant domain and
 client ids stay unbound until they are registered. This module does not
@@ -37,6 +37,41 @@ CLAUDE_ACCOUNT_REDIRECT_URI = "https://claude.ai/api/mcp/auth_callback"
 # endpoint rather than a loopback or custom-scheme URI.
 MANUS_REDIRECT_URI = "https://manus.im/api/webhook/mcp/callback"
 REGISTRATIONS = ("cursor-native", "claude-account-connector", "manus-native")
+# Codex (CLI, IDE extension, desktop app) and Gemini CLI run the MCP OAuth flow
+# on the user's machine and receive the code on a loopback listener. The tenant
+# has no dynamic client registration, so each host is configured with a static
+# client id, a fixed listener port and the exact callback registered here.
+# Codex: `mcp_servers.<id>.oauth.client_id`, `.callback_port` and `.callback_url`;
+# with a configured callback and an issuer that advertises
+# `authorization_response_iss_parameter_supported` (this tenant does), Codex
+# sends the callback unchanged instead of appending a per-server callback id
+# (openai/codex codex-rs/rmcp-client/src/perform_oauth_login.rs, oauth_callback.rs).
+# Gemini CLI: `mcpServers.<id>.oauth.clientId` and `.redirectUri`; the listener
+# port is taken from `redirectUri` and the URI is sent verbatim
+# (google-gemini/gemini-cli packages/core/src/utils/oauth-flow.ts getRedirectUri).
+CODEX_CALLBACK_PORT = 8788
+CODEX_REDIRECT_URI = f"http://127.0.0.1:{CODEX_CALLBACK_PORT}/callback"
+GEMINI_CALLBACK_PORT = 8789
+GEMINI_REDIRECT_URI = f"http://localhost:{GEMINI_CALLBACK_PORT}/oauth/callback"
+# Declared registrations whose Auth0 application does not exist yet. Their null
+# client id is reported as pending, not as a binding gap of the tenant.
+PENDING_REGISTRATIONS = ("codex-native", "gemini-native")
+# Loopback-callback public clients: Auth0 app type, callback and host config.
+LOOPBACK_CLIENTS: dict[str, dict[str, Any]] = {
+    "codex-native": {
+        "app_type": "native",
+        "redirect_uris": (CODEX_REDIRECT_URI,),
+        "host_config": {
+            "callback_port": CODEX_CALLBACK_PORT,
+            "callback_url": CODEX_REDIRECT_URI,
+        },
+    },
+    "gemini-native": {
+        "app_type": "native",
+        "redirect_uris": (GEMINI_REDIRECT_URI,),
+        "host_config": {"redirect_uri": GEMINI_REDIRECT_URI},
+    },
+}
 SECRET_FIELDS = frozenset(
     {
         "CLIENT_SECRET",
@@ -148,6 +183,13 @@ def structural_errors(document: Mapping[str, Any]) -> list[str]:
     errors.extend(_client_shape("cursor-native", cursor, CURSOR_REDIRECT_URIS))
     errors.extend(_client_shape("claude-account-connector", claude, (CLAUDE_ACCOUNT_REDIRECT_URI,)))
     errors.extend(_client_shape("manus-native", manus, (MANUS_REDIRECT_URI,)))
+    for name, spec in LOOPBACK_CLIENTS.items():
+        client = clients.get(name)
+        if not isinstance(client, dict):
+            errors.append(f"{name}.registration")
+            continue
+        errors.extend(_client_shape(name, client, spec["redirect_uris"]))
+        errors.extend(_loopback_shape(name, client, spec))
     if claude.get("project_mcp_entry") is not False:
         errors.append("claude.project_mcp_entry")
     if claude.get("hosted_credential_injection") is not False:
@@ -170,6 +212,33 @@ def _client_shape(name: str, client: Mapping[str, Any], redirects: tuple[str, ..
     if tuple(client.get("redirect_uris") or ()) != redirects:
         errors.append(f"{name}.redirect_uris")
     return errors
+
+
+def _loopback_shape(name: str, client: Mapping[str, Any], spec: Mapping[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if client.get("app_type") != spec["app_type"]:
+        errors.append(f"{name}.app_type")
+    if client.get("grant_subject_type") != "user":
+        errors.append(f"{name}.grant_subject_type")
+    if client.get("project_mcp_entry") is not False:
+        errors.append(f"{name}.project_mcp_entry")
+    if client.get("hosted_credential_injection") is not False:
+        errors.append(f"{name}.hosted_credential_injection")
+    if client.get("host_config") != spec["host_config"]:
+        errors.append(f"{name}.host_config")
+    return errors
+
+
+def pending_registrations(document: Mapping[str, Any]) -> list[str]:
+    """Declared clients whose Auth0 application is not created yet."""
+
+    clients = document.get("clients") if isinstance(document.get("clients"), dict) else {}
+    pending: list[str] = []
+    for name in PENDING_REGISTRATIONS:
+        client = clients.get(name) if isinstance(clients.get(name), dict) else {}
+        if _blank(client.get("client_id")):
+            pending.append(name)
+    return pending
 
 
 def binding_gaps(document: Mapping[str, Any]) -> list[str]:
@@ -204,6 +273,7 @@ def validate_onboarding(document: Mapping[str, Any]) -> dict[str, Any]:
         "status": status,
         "errors": errors,
         "binding_gaps": gaps,
+        "pending_registrations": [] if errors else pending_registrations(document),
         "wrote": False,
     }
 
