@@ -196,3 +196,40 @@ PROPOSAL (not built): "a red nightly gets a lane within one day".
 - **Meanwhile** the 6-hourly `l9-canonical-identity-projection` job stays red. It is detection-only
   and has no runtime effect. G32 (#1270) is HELD (master decision (b)) and labelled
   `blocked-by:l9-graphiti-memory`; see LANE_STATUS.
+
+## Addendum 2026-12-01 (Governance CTO session_013kCcgMLqRNCpcxNhu45DGi, resumed campaign)
+
+- **Correction to the F-G32 addendum above.** It calls "Exact-head memory lifecycle proof" a *required* check. It is
+  not: the `main` rulesets require Analyze (central Core), Lint and Type Check, Test Suite, Root-file append-only gate,
+  governance-self-check and repo-hygiene (read over REST, 2026-12-01). The memory proof is red on #1270 for the
+  reason stated there, and on Dependabot PRs because Dependabot runs receive no token (`Input required and not supplied: token`).
+- **F-G32 resolution path (master, 2026-12-01).** The memory release 3.1.0 accepts the `.github` `d0d29272` receipt and
+  refuses the superseded revisions. The projection regeneration and the memory pin bump must land in ONE PR, because
+  either half alone breaks memory for every session. The memory campaign's lane CG-PIN carries #1270's two generated
+  files unchanged from head `35f4bc38e4cfcbd9d8567ee707b260e77f426147` together with the pin bump, after 3.1.0 is released.
+  #1270 is FROZEN (head must not move) and is closed as superseded when CG-PIN merges, with a comment naming CG-PIN's PR
+  and merge sha. Dependabot #1202 (same `pyproject.toml`/`uv.lock`) gets no GATE until CG-PIN has merged.
+- **Finding F-PIN-LOCKSTEP.** The memory package still holds the identity authority revision as a constant, so every
+  future `.github` identity admission repeats this lockstep (projection plus pin in one PR). Owner: the memory campaign
+  (MEM-STATE-01 design, and the memory repository).
+- **Finding F-STRICT-SHARED-MAIN (friction).** `main` requires strict up-to-date status checks and is shared by two
+  campaigns. Every foreign merge turns each in-flight ready PR into another CI cycle plus an auditor re-bind (#1271
+  caught up three times on 2026-12-01). Mitigation in force: the master's one-PR merge window. Whether `main` should
+  require strict up-to-date at all is a branch-protection decision for the operator.
+- **Finding F-BYPASS (lane G34).** The environment's GitHub credential can bypass ruleset `main-protection` (id 20855699),
+  and `stack_safe_merge.py --run` merged #1281 and #1278 while each was `behind`. G34 makes the tool refuse what a
+  non-bypassing actor could not merge.
+- **Finding F-GATE-WRAPPER (proposed lane G35).** Reported by the master from the `.github` swarm on 2026-12-01: `(time make test)`
+  passed `ops/autonomy/local_execution_gate.py`, which refuses a bare `make test` in a chat turn. The refusal is at
+  `local_execution_gate.py:754-755` (`_full_pytest_deny_reason`, line 577). It judges segments from
+  `command_parse.split_segments` (`command_parse.py:113`), which splits on `&&`, `||`, `;`, `|` and newline but does not
+  unwrap a subshell `( … )`, `time`, `env`, `nice`, or `bash`/`sh -c '…'`. Fix: unwrap those, recursively, before
+  classification, with one refusing test per wrapper and pass-through cases for wrapped targeted runs. Paths:
+  `ops/autonomy/command_parse.py`, `ops/autonomy/local_execution_gate.py`, new `tests/ops/autonomy/test_gate_wrapper_unwrap.py`.
+  Sequenced after MQ-c (shared parser). runtime-impact: every session's shell gate refuses wrapped full-suite runs.
+- **Hazard H-TMPDIR (owner: memory campaign lane VALIDATOR-A4).** Verified by the master at `main` `92d7ed71`:
+  `environment/agents/tools/test_validators.py:186` runs `shutil.rmtree(p.parent.parent)` where `p` is
+  `<TMPDIR>/l9vtest_*/pack`, so the T4 cleanup deletes `$TMPDIR` itself; with `TMPDIR=/tmp` it wiped `/tmp` in an agent
+  container of the memory campaign, including the commit signer. Standing instruction to this pool (2026-12-01T19:11Z):
+  never execute that file until VALIDATOR-A4 merges; collection only is safe. G30 must not add
+  `environment/agents/tools` to `REPO_TEST_FAST_PATHS` before then. The suite runs in no CI job.
