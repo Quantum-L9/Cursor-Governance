@@ -34,8 +34,11 @@ server's protected-resource metadata; the resource is
 [`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml)
 `resource.identifier`.
 
-No stdio server, no `headers.Authorization`, no per-agent memory token:
-`L9_MEMORY_TOKEN__GEMINI` is retired.
+The template carries no stdio entry, no static bearer and no per-agent memory
+token (`L9_MEMORY_TOKEN__GEMINI` is retired). The hosted OAuth door above is the
+production MCP entry. A local signed-agent fallback door also exists: it is
+operator-run, never a template entry, and its grants are this actor's
+`assigned_groups` in `environment/agents/agent_registry.yaml`.
 
 Status, as of 2026-12-01:
 

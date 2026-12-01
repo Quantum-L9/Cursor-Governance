@@ -14,9 +14,10 @@ updated: 2026-12-01
 ## Prerequisites
 
 1. Memory live: GET `resource.identifier` (from `ops/config/memory-auth0-onboarding.yaml`) with the path `/mcp` replaced by `/healthz` → 200.
-2. The public Auth0 client `gemini-native` exists and is recorded in
-   [`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml)
-   with a client id. Declared with a null id as of 2026-12-01.
+2. The public Auth0 client `gemini-native` is provisioned. Its public client id
+   is `clients.gemini-native.client_id` in
+   [`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml);
+   this page does not repeat it.
 3. The operator has bound your `(sub, gemini-native client_id)` pair to
    `l9.actor-registry/global@1#gemini`. Without it you can log in and read, but
    memory refuses writes.

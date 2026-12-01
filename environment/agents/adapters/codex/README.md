@@ -32,8 +32,11 @@ named by `resource.identifier` in `ops/config/memory-auth0-onboarding.yaml`, aut
 scopes `memory.read memory.write`). The issuer and resource come from
 [`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml).
 
-There is no stdio server, no static bearer and no per-agent memory token: the
-hosted door is OAuth-only, and `L9_MEMORY_TOKEN__CODEX` is retired.
+The template carries no stdio entry, no static bearer and no per-agent memory
+token (`L9_MEMORY_TOKEN__CODEX` is retired). The hosted OAuth door above is the
+production MCP entry. A local signed-agent fallback door also exists: it is
+operator-run, never a template entry, and its grants are this actor's
+`assigned_groups` in `environment/agents/agent_registry.yaml`.
 
 Status, as of 2026-12-01:
 
