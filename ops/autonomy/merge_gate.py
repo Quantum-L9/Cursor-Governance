@@ -1665,7 +1665,7 @@ def _segment_enqueues_over_graphql(words: list[str]) -> bool:
 
 _PR_URL = re.compile(r"^https?://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)", re.I)
 _REMOTE_REPO = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", re.I)
-_AUTO_MERGE_TARGET = re.compile(r"repos/([^/\s]+)/([^/\s]+)/pulls/\d+/ccr/auto_merge", re.I)
+_AUTO_MERGE_TARGET = re.compile(r"repos/([^/\s]+)/([^/\s]+)/pulls/(\d+)/ccr/auto_merge", re.I)
 
 
 def _origin_repo(event: dict[str, Any] | None) -> str:
@@ -1703,13 +1703,65 @@ def _cli_merge_repo(rest: list[str]) -> str:
     return ""
 
 
-def _auto_merge_put_repo(words: list[str]) -> str:
-    """The literal owner/name a REST auto-merge PUT names; '' for a {owner}/{repo} placeholder."""
+def _auto_merge_put_target(words: list[str]) -> tuple[str, str]:
+    """(owner/name, pr) a REST auto-merge PUT names; repo '' for a {owner}/{repo} placeholder."""
     for word in words:
         match = _AUTO_MERGE_TARGET.search(word.strip("'\""))
-        if match and "{" not in match.group(0):
-            return f"{match.group(1)}/{match.group(2)}"
+        if match:
+            repo = "" if "{" in match.group(0) else f"{match.group(1)}/{match.group(2)}"
+            return repo, match.group(3)
+    return "", ""
+
+
+def _cli_merge_pr(rest: list[str]) -> str:
+    """The PR number a CLI merge names (a number or a PR URL); '' otherwise."""
+    _, pr, _ = _segment_merge_target(" ".join(rest))
+    if pr:
+        return pr
+    for word in rest[3:]:
+        match = _PR_URL.match(word.strip("'\""))
+        if match:
+            return match.group(3)
     return ""
+
+
+def _probe_base(repo: str, pr: str) -> str:
+    """The PR's base from the offline probe (the ``base`` stack_safe_merge.pr_base reads); ''."""
+    if not pr:
+        return ""
+    try:
+        entry = _probe_file_entry(repo, pr)
+    except RuntimeError:
+        return ""
+    return str((entry or {}).get("base") or "")
+
+
+def _probe_targets() -> set[tuple[str, str]] | None:
+    """Every (repo, base) the offline probe knows; None when there is no readable probe."""
+    override = os.environ.get("L9_STACK_PROBE_FILE", "").strip()
+    if not override:
+        return None
+    try:
+        payload = json.loads(Path(override).expanduser().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    targets: set[tuple[str, str]] = set()
+    for key, entry in payload.items():
+        repo = str(key).partition("#")[0]
+        if repo and isinstance(entry, dict) and entry.get("base"):
+            targets.add((repo.lower(), str(entry["base"])))
+    return targets
+
+
+def _listed(queues: frozenset[tuple[str, str]], repo: str, pr: str) -> bool:
+    """True when *repo*'s PR *pr* merges into a listed base. With the base unknown (the gate
+    reads nothing live), any listed base of the repository counts: it fails closed."""
+    base = _probe_base(repo, pr)
+    if base:
+        return (repo.lower(), base) in queues
+    return any(listed == repo.lower() for listed, _ in queues)
 
 
 class QueueConfigError(RuntimeError):
@@ -1740,7 +1792,7 @@ def load_merge_queues(path: Path | None = None) -> frozenset[tuple[str, str]]:
         raise QueueConfigError(f"unknown keys {extra}")
     if "$schema" in payload and not isinstance(payload["$schema"], str):
         raise QueueConfigError("$schema is not a string")
-    if payload.get("schema") != MERGE_QUEUE_SCHEMA:
+    if "schema" in payload and payload["schema"] != MERGE_QUEUE_SCHEMA:
         raise QueueConfigError(f"schema is not {MERGE_QUEUE_SCHEMA}")
     queues = payload.get("queues")
     if not isinstance(queues, list):
@@ -1766,25 +1818,30 @@ def _enqueue_route_reason(
 ) -> str | None:
     """Why the command enqueues into a merge queue outside ``stack_safe_merge.py`` (MQ-c).
 
-    GraphQL ``enqueuePullRequest`` is always an enqueue. A raw REST auto-merge PUT and the CLI
-    merge are enqueues on a repository ``ops/config/merge-queue.json`` lists; the gate reads no
-    GitHub state, and the command names no base, so a listed repository counts as a queue base
-    (the merge tool reads the real base). On an unlisted repository neither changes. The file
-    is read only when one of those two appears: unreadable or malformed, that merge is denied;
-    a merge whose repository cannot be resolved is denied only when the list is non-empty.
+    ``ops/config/merge-queue.json`` is the only queue source; the gate reads no GitHub state.
+    A raw REST auto-merge PUT and the CLI merge enqueue when their (repo, base) is listed: the
+    repository comes from the command or the workspace origin, the base from the offline probe,
+    and an unknown base counts every listed base of that repository. A GraphQL
+    ``enqueuePullRequest`` names neither, so it enqueues when a probed (repo, base) is listed,
+    or, with no probe, whenever any queue is listed. The file is read only for these routes:
+    unreadable or malformed, the merge is denied; a merge whose repository cannot be resolved
+    is denied only when the list is non-empty. Anything not listed keeps today's decision.
     """
     if tool_name not in SHELL_TOOL_NAMES:
         return None
     command = str(tool_input.get("command") or tool_input.get("cmd") or "")
     queues: frozenset[tuple[str, str]] | None = None
     for words in _executed_segments(command):
-        if _segment_enqueues_over_graphql(words):
-            return ENQUEUE_ROUTE_DENY_REASON.format(route="GraphQL enqueuePullRequest")
         rest = _argv_skip_env(words)
-        if _segment_puts_auto_merge(words):
-            route, repo = "REST auto-merge (PUT ccr/auto_merge)", _auto_merge_put_repo(words)
+        graphql = _segment_enqueues_over_graphql(words)
+        if graphql:
+            route, repo, pr = "GraphQL enqueuePullRequest", "", ""
+        elif _segment_puts_auto_merge(words):
+            route = "REST auto-merge (PUT ccr/auto_merge)"
+            repo, pr = _auto_merge_put_target(words)
         elif _argv_is_cli_merge(rest):
-            route, repo = "the CLI merge on a merge-queue base", _cli_merge_repo(rest)
+            route = "the CLI merge on a merge-queue base"
+            repo, pr = _cli_merge_repo(rest), _cli_merge_pr(rest)
         else:
             continue
         if queues is None:
@@ -1792,12 +1849,17 @@ def _enqueue_route_reason(
                 queues = load_merge_queues()
             except QueueConfigError as exc:
                 return QUEUE_FILE_DENY_REASON.format(file=merge_queue_file(), detail=exc)
+        if not queues:
+            continue
+        if graphql:
+            probed = _probe_targets()
+            if probed is None or probed & queues:
+                return ENQUEUE_ROUTE_DENY_REASON.format(route=route)
+            continue
         repo = repo or _origin_repo(event)
         if not repo:
-            if queues:
-                return QUEUE_REPO_DENY_REASON.format(file=merge_queue_file())
-            continue
-        if any(listed == repo.lower() for listed, _ in queues):
+            return QUEUE_REPO_DENY_REASON.format(file=merge_queue_file())
+        if _listed(queues, repo, pr):
             return ENQUEUE_ROUTE_DENY_REASON.format(route=route)
     return None
 

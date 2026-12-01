@@ -87,7 +87,8 @@ def test_shipped_file_lists_no_queue_and_matches_its_schema() -> None:
         ),
         ({"schema": "l9.merge-queue.v1", "queues": [{"repo": LISTED, "base": ""}]}, False),
         ({"schema": "l9.merge-queue.v1"}, False),
-        ({"queues": []}, False),
+        ({"queues": []}, True),
+        ({"schema": "l9.merge-queue.v2", "queues": []}, False),
         ({"schema": "l9.merge-queue.v1", "queues": [], "enabled": True}, False),
         ({"schema": "l9.merge-queue.v1", "queues": {}}, False),
     ],
@@ -191,12 +192,35 @@ def test_a_repo_less_merge_uses_origin_and_denies_only_when_queues_are_listed(
     assert "MERGE_QUEUE_UNKNOWN" in reason and "origin" in reason
 
 
-@pytest.mark.parametrize("listed", [False, True])
-def test_graphql_enqueue_is_denied_whatever_the_file_says(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listed: bool
+def test_graphql_enqueue_is_denied_while_a_queue_is_listed_and_unchanged_otherwise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A GraphQL mutation names no repository or base. With no probe to resolve it, the gate
+    # denies it whenever any queue is listed, and leaves it as today with an empty list.
+    monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", "disabled")
+    command = "gh api graphql -f query='mutation { enqueuePullRequest(input: {}) { x } }'"
+    monkeypatch.setenv(merge_gate.MERGE_QUEUE_FILE_ENV, str(_queues(tmp_path)))
+    assert _evaluate(command) is None
+    monkeypatch.setenv(
+        merge_gate.MERGE_QUEUE_FILE_ENV, str(_queues(tmp_path, [{"repo": LISTED, "base": "main"}]))
+    )
+    assert "MERGE_QUEUE_ROUTE_DENIED" in (_evaluate(command) or "")
+
+
+def test_the_probe_base_decides_whether_a_listed_repository_is_a_queue_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", "disabled")
-    queues = [{"repo": LISTED, "base": "main"}] if listed else []
-    monkeypatch.setenv(merge_gate.MERGE_QUEUE_FILE_ENV, str(_queues(tmp_path, queues)))
-    command = "gh api graphql -f query='mutation { enqueuePullRequest(input: {}) { x } }'"
+    probe = tmp_path / "probe.json"
+    probe.write_text(json.dumps({f"{LISTED}#12": {"head": "x", "base": "main"}}), "utf-8")
+    monkeypatch.setenv("L9_STACK_PROBE_FILE", str(probe))
+    command = f"{CLI} 12 --repo {LISTED} --merge --match-head-commit {SHA}"
+    monkeypatch.setenv(
+        merge_gate.MERGE_QUEUE_FILE_ENV,
+        str(_queues(tmp_path, [{"repo": LISTED, "base": "release"}])),
+    )
+    assert _evaluate(command) is None
+    monkeypatch.setenv(
+        merge_gate.MERGE_QUEUE_FILE_ENV, str(_queues(tmp_path, [{"repo": LISTED, "base": "main"}]))
+    )
     assert "MERGE_QUEUE_ROUTE_DENIED" in (_evaluate(command) or "")
