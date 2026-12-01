@@ -33,7 +33,12 @@
 # (run 44396822814 skipped the proof because the workflow token cannot see
 # this private repository and git reports that as "repository not found").
 # There is no workflow-token fallback. An empty or unauthorized GH_TOKEN
-# fails the checkout, and the job fails with it.
+# fails the job (ops/scripts/memory_proof_credential_gate.py), with one
+# declared exception: a Dependabot-triggered pull_request run reads only the
+# Dependabot secret store, which holds no GH_TOKEN. That run reports the proof
+# as NOT RUN (warning, summary section, not-run record) and runs no proof step.
+# It is never recorded as a proof. Removal trigger: GH_TOKEN stored as a
+# Dependabot secret; the push run on main still proves every merged head.
 #
 # The proof is blocking. MEMORY_PROOF_ADVISORY is "false", so a failed step
 # fails the job. The wheel step runs the memory repository's
@@ -86,12 +91,25 @@ jobs:
           git checkout --detach FETCH_HEAD
           git remote set-url origin "https://github.com/${REPOSITORY}.git"
 
+      - name: Decide whether the proof can run (GH_TOKEN present, else declared Dependabot NOT RUN, else fail)
+        id: credential
+        env:
+          # A boolean only: the secret value never enters this step.
+          HAS_GH_TOKEN: ${{ secrets.GH_TOKEN != '' && 'true' || 'false' }}
+          ACTOR: ${{ github.actor }}
+          EVENT_NAME: ${{ github.event_name }}
+          CURSOR_SHA: ${{ github.sha }}
+          NOT_RUN_RECORD: ${{ runner.temp }}/memory-cross-repo-not-run.json
+        run: python3 ops/scripts/memory_proof_credential_gate.py
+
       - name: Set up Python
+        if: steps.credential.outputs.proof == 'run'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install locked governance toolchain
+        if: steps.credential.outputs.proof == 'run'
         run: |
           set -euo pipefail
           command -v uv >/dev/null 2>&1 || python -m pip install --only-binary=:all: uv==0.13.8
@@ -99,6 +117,7 @@ jobs:
 
       - name: Read the binding manifest
         id: binding
+        if: steps.credential.outputs.proof == 'run'
         continue-on-error: ${{ env.MEMORY_PROOF_ADVISORY == 'true' }}
         run: |
           set -euo pipefail
@@ -325,8 +344,16 @@ jobs:
           WHEEL_SHA256: ${{ steps.wheel.outputs.sha256 }}
           ARTIFACT: ${{ steps.binding.outputs.artifact }}
           OUTCOME: ${{ job.status }}
+          PROOF_GATE: ${{ steps.credential.outputs.proof }}
         run: |
           set -euo pipefail
+          # The declared Dependabot exception ran no proof step. Its NOT RUN
+          # section is already in the summary; a proof table here would claim
+          # a binding and a provider-env assertion that never happened.
+          if [ "${PROOF_GATE}" = "not_run" ]; then
+            echo "memory lifecycle proof NOT RUN for ${CURSOR_SHA}; no proof record"
+            exit 0
+          fi
           evidence="${RUNNER_TEMP}/memory-cross-repo-proof.json"
           {
             echo "## Memory cross-repo proof"
@@ -361,4 +388,5 @@ jobs:
           path: |
             ${{ runner.temp }}/memory-cross-repo-proof.json
             ${{ runner.temp }}/memory-cross-repo-junit.xml
+            ${{ runner.temp }}/memory-cross-repo-not-run.json
           if-no-files-found: warn
