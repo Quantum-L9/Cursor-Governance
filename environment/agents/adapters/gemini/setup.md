@@ -16,7 +16,7 @@ updated: 2026-12-01
 1. Memory live: `https://memory.quantumaipartners.com/healthz` → 200.
 2. The public Auth0 client `gemini-native` exists and is recorded in
    [`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml)
-   with its loopback callback. Not yet true (2026-12-01).
+   with a client id. Declared with a null id as of 2026-12-01.
 3. The operator has bound your `(sub, gemini-native client_id)` pair to
    `l9.actor-registry/global@1#gemini`. Without it you can log in and read, but
    memory refuses writes.
@@ -24,9 +24,10 @@ updated: 2026-12-01
 ## Steps
 
 1. Merge `mcpServers` from [`settings.template.json`](settings.template.json)
-   into `~/.gemini/settings.json`, replacing `clientId` and `redirectUri` with
-   the `gemini-native` values. `redirectUri` must be the registered callback:
-   without it Gemini CLI listens on a random port Auth0 would reject.
+   into `~/.gemini/settings.json`, replacing the `clientId` placeholder with
+   the provisioned `gemini-native` client id. Keep `redirectUri`
+   (`http://localhost:8789/oauth/callback`): it is the registered callback,
+   and without it Gemini CLI listens on a random port Auth0 would reject.
 2. Export the identity variables from
    [`environment.env.example`](environment.env.example) in the shell that
    launches Gemini.

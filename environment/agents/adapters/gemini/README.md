@@ -41,7 +41,7 @@ Status, as of 2026-12-01:
 
 | Item | State |
 |---|---|
-| `gemini-native` Auth0 client | not registered — `clientId` and `redirectUri` are placeholders |
+| `gemini-native` Auth0 client | declared, not provisioned — `clientId` is a placeholder; `redirectUri` fixed at `http://localhost:8789/oauth/callback` |
 | actor binding `(sub, gemini-native)` → `#gemini` | not bound — memory refuses writes until the operator binds it |
 | Live login | NOT RUN |
 

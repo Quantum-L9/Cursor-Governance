@@ -16,7 +16,7 @@ updated: 2026-12-01
 1. Memory live: `https://memory.quantumaipartners.com/healthz` → 200.
 2. The public Auth0 client `codex-native` exists and is recorded in
    [`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml)
-   with its loopback callback. Not yet true (2026-12-01).
+   with a client id. Declared with a null id as of 2026-12-01.
 3. The operator has bound your `(sub, codex-native client_id)` pair to
    `l9.actor-registry/global@1#codex`. Without it you can log in and read, but
    memory refuses writes.
@@ -24,8 +24,9 @@ updated: 2026-12-01
 ## CLI / IDE extension (`~/.codex/config.toml`)
 
 1. Merge [`config.toml.example`](config.toml.example) into
-   `~/.codex/config.toml`, replacing the two placeholders with the
-   `codex-native` `client_id` and its registered callback URL.
+   `~/.codex/config.toml`, replacing the `client_id` placeholder with the
+   provisioned `codex-native` client id. Keep the callback
+   (`http://127.0.0.1:8788/callback`, port 8788): it is the registered one.
 2. Export the identity variables from
    [`environment.env.example`](environment.env.example) in the shell that
    launches Codex (`L9_MEMORY_AGENT_ID=codex` is actor evidence only).

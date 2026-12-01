@@ -39,7 +39,7 @@ Status, as of 2026-12-01:
 
 | Item | State |
 |---|---|
-| `codex-native` Auth0 client | not registered — `client_id` and `callback_url` are placeholders |
+| `codex-native` Auth0 client | declared, not provisioned — `client_id` is a placeholder; callback fixed at `http://127.0.0.1:8788/callback` |
 | actor binding `(sub, codex-native)` → `#codex` | not bound — memory refuses writes until the operator binds it |
 | Codex cloud tasks | MCP for cloud tasks is not documented by OpenAI; no cloud entry is rendered (UNKNOWN) |
 | Live login | NOT RUN |
