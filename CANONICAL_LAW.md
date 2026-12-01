@@ -2179,3 +2179,82 @@ hosted remote-mode cutover remains the carrier decision in §8.12.
    `[build-system]` pin. `setuptools==84.0.0` remains the 2.6.0 fact.
 3. **Contract.** `memory-control-plane/v1` and memory schema `2.2.0` are
    unchanged. `installed_record_digest` stays unpinned.
+
+<!-- MEMORY_HOOK_TOKEN_BOUNDED_V1 -->
+## 8.15 Bounded hook-token issuance (2026-12-01) — supersedes §8.12 item 3 and §8.12 item 4
+
+Append-only. Operator decisions D3, D7 and D17, master CTO, 2026-12-01. §8.12
+items 3 and 4 stay on disk as the historical record and are superseded as
+stated here; every other item of §8.12 is unchanged. On 2026-12-01 the
+`l9-memory-hooks` client-credentials grant was refused because the M2M quota
+was "fully utilized for this calendar month". After that, every hosted hook
+record parked in the relay outbox. Issuance had grown with the number of
+turns: each hook process that carried a record requested its own token, and
+every ordinary Stop re-drained a stuck outbox with a fresh token. ADR-0055's
+2026-12-01 amendment carries the design.
+
+1. **Lazy hook-token issuance** (supersedes the token clause of §8.12 item 3).
+   - The hook principal's access token is requested only when a process sends
+     a record. It is cached in that process only: never on disk, in the
+     environment, in a receipt or in a log.
+   - A Stop or SessionStart with nothing to send requests no token, and an
+     empty outbox binds no credential.
+   - A token request the issuer refuses is remembered in that process only,
+     and is not repeated in the same process.
+2. **Bounded flush** (supersedes §8.12 item 3's "then sends it" for hook
+   surfaces that cannot close).
+   - A hosted record from a hook surface whose envelope does not admit
+     `close` (`pr-publish`, `claude-governance-handoff`, `pe-sgd-ingest`) is
+     queued in the relay outbox. It carries `carrier:hosted`.
+   - The queue is flushed through one token at the first of: (a) the session
+     close; (b) the oldest queued record reaching 15 minutes; (c) the queue
+     reaching 20 records.
+   - Closing surfaces still send at once. A hosted close then drains its
+     workspace with the token it already holds.
+   - Envelope admission and `max_records` apply to a queued record exactly as
+     to a sent one.
+3. **Batched records report `RELAYED`** (supersedes §8.12 item 3's "A
+   transport failure is not a verdict: the record goes to the relay outbox
+   with its reason and the outcome is `RELAYED`" as the only route into the
+   outbox).
+   - A batched record reports `RELAYED` until it is flushed. Its reason is
+     `batched until the session close (flushed at 15 min or 20 records)`.
+   - That reason is not a transport failure, and `RELAYED` is never `OK`.
+   - Once flushed, a record ends the way §8.12 item 3 states: acknowledged
+     with its hosted receipt, rejected with the service's refusal, or still
+     owed after a transport failure.
+4. **An ordinary Stop drains on `claim_flush`** (supersedes §8.12 item 4's
+   "On `hosted` it drains owed outbox entries through the hosted transport").
+   - The Claude Stop hook still never blocks a turn and never asks the agent.
+   - On `hosted`, an ordinary Stop drains owed entries only when `claim_flush`
+     (`ops/memory/hosted_hook_transport.py`) grants the flush. It grants one
+     when trigger (b) or (c) holds and no flush was attempted in the last 15
+     minutes. The check and the attempt record are taken under one
+     per-workspace file lock, so at most one process flushes per window. The
+     state file `.l9/memory/hosted-flush.json` holds a timestamp only.
+   - A flush that carried everything it tried clears the window. A flush
+     stopped by a transport failure holds the next attempt off for 15
+     minutes, so a failing entry costs at most one token per window, not one
+     per turn.
+   - The Stop that closes after a publication drains every relay root, the
+     governance clone included.
+   - On `relay`, §8.12 item 4 is unchanged.
+5. **Bounded loss window.**
+   - Records are never dropped, and a transport failure leaves every record
+     owed.
+   - What can be lost: the records queued since the last flush, if their
+     outbox is destroyed before any flush. The case is a cloud container
+     reclaimed before the session close.
+   - The maximum is one window per session: fewer than 20 records. The age
+     trigger is checked by the next hook process that writes or stops, so a
+     record left idle can be older than 15 minutes when lost. None older than
+     15 minutes outlives that next process while the hosted service is
+     reachable.
+   - Lost records were never reported `OK`, so they are never reported
+     committed.
+
+SSOT: this section; `docs/decisions/ADR-0055-hosted-hook-carrier.md`
+(amendment 2026-12-01); `ops/memory/hosted_hook_transport.py`,
+`ops/memory/control_plane_client.py`,
+`environment/agents/adapters/claude-code/hooks/memory_writeback.py`;
+`tests/ops/memory/test_hook_token_issuance.py`.
