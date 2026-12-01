@@ -70,6 +70,9 @@ import stack_safe_merge as ssm  # noqa: E402
 ROOT = _HERE.parent.parent
 TRAIN_SCHEMA = "l9.cto-train/v1"
 RECEIPT_SCHEMA = "l9.cto-integration-receipt/v1"
+#: cto_integrate.py --purpose diagnosis: a local run diagnosing red CI. Its receipt is
+#: never merge evidence (governance/cto-mode/schemas/integration-receipt.schema.json).
+DIAGNOSIS_PURPOSE = "diagnosis"
 EQUIVALENCE_SCHEMA = "l9.cto-head-equivalence/v1"
 PLAN_SCHEMA = "l9.cto-train-plan/v1"
 RUN_SCHEMA = "l9.cto-train-run/v1"
@@ -436,8 +439,23 @@ class LiveGitHub:
         return {
             "rc": proc.returncode,
             "record": _last_json(proc.stdout),
+            "status_line": _status_line(proc.stdout),
             "stderr": proc.stderr.strip()[-500:],
         }
+
+
+#: The queue path's top-level status line (MQ-a): the last line of the executor's
+#: output is one of these words, ``REFUSED`` followed by its reason.
+QUEUE_STATUSES = ("QUEUED", "MERGED", "REFUSED", "DEQUEUE_UNSUPPORTED")
+
+
+def _status_line(text: str) -> tuple[str, str] | None:
+    """(status, rest) from the executor's last output line, when it is a status line."""
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    if not lines:
+        return None
+    word, _, rest = lines[-1].partition(" ")
+    return (word, rest.strip()) if word in QUEUE_STATUSES else None
 
 
 def _last_json(text: str) -> dict[str, Any] | None:
@@ -547,6 +565,11 @@ class TrainRunner:
             raise Deferred(f"integration receipt {path} is not {RECEIPT_SCHEMA}")
         if data.get("verdict") != "pass":
             raise Deferred(f"integration receipt verdict is {data.get('verdict')!r}, not 'pass'")
+        if data.get("purpose") == DIAGNOSIS_PURPOSE:
+            raise Deferred(
+                f"integration receipt {path} has purpose 'diagnosis': a diagnosis receipt "
+                "is never per-merge or combined merge evidence"
+            )
         if data.get("repo") not in (None, self.train["repo"]):
             raise Deferred(
                 f"integration receipt is for {data.get('repo')}, not {self.train['repo']}"
@@ -678,7 +701,25 @@ class TrainRunner:
             return
         result = self.gh.merge(pr, head, (self.base,))
         record = result.get("record") or {}
-        if result.get("rc") != 0 or record.get("status") != "MERGED":
+        line = result.get("status_line")
+        status = line[0] if line else record.get("status")
+        if status == "QUEUED" and result.get("rc") == 0:
+            # Enqueued at this head; GitHub merges it when the queue's checks pass.
+            # The step is waiting, not deferred: nothing is wrong with the PR.
+            # The key appears only when a merge is queued, so a train on a base
+            # without a queue prints exactly the summary it printed before.
+            self.summary.setdefault("queued", []).append({**ready, "status": "QUEUED"})
+            return
+        if status in ("REFUSED", "DEQUEUE_UNSUPPORTED"):
+            reason = (line[1] if line else "") or record.get("reason") or result.get("stderr")
+            raise Deferred(
+                f"executor {status} (exit {result.get('rc')}): {reason or 'no reason given'}"
+            )
+        if status == "MERGED" and result.get("rc") == 0 and not record.get("merge_commit_sha"):
+            raise Deferred(
+                "executor reported MERGED without merge_commit_sha; not counted as merged"
+            )
+        if result.get("rc") != 0 or status != "MERGED":
             reason = record.get("reason") or result.get("stderr") or "no record"
             raise Deferred(
                 f"executor did not merge (exit {result.get('rc')}, "
@@ -694,6 +735,7 @@ class TrainRunner:
             {
                 **ready,
                 "merge_commit_sha": after.get("merge_commit_sha") or record.get("merge_commit_sha"),
+                "merged_by": record.get("merged_by"),
                 "method": record.get("method"),
             }
         )
@@ -869,7 +911,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     summary = runner.run(set(args.only) or None)
     _print(summary)
-    return EXIT_OK if not summary["deferred"] else EXIT_PENDING
+    # A queued merge has not happened yet: the train is pending, not done.
+    return EXIT_OK if not summary["deferred"] and not summary.get("queued") else EXIT_PENDING
 
 
 if __name__ == "__main__":
