@@ -352,12 +352,77 @@ class MemoryControlPlaneClient:
                 namespaces=namespaces,
             )
         if carrier == HOSTED:
-            return self._hosted(
+            if self._batches_hosted():
+                return self._batch(
+                    operation, workspace=workspace, arguments=arguments, namespaces=namespaces
+                )
+            outcome = self._hosted(
                 operation, workspace=workspace, arguments=arguments, namespaces=namespaces
             )
+            if operation == "close":
+                self._flush_hosted(workspace, at_close=True)
+            return outcome
         return self._enqueue(
             operation, workspace=workspace, arguments=arguments, namespaces=namespaces
         )
+
+    # ------------------------------------------------------------------
+    # Hosted batching (CTO HOOK-TOKEN option 1; CANONICAL_LAW §8.12 item 3
+    # keeps the token in-process, so issuance is bounded by when a process asks)
+    # ------------------------------------------------------------------
+    def _batches_hosted(self) -> bool:
+        """True for a hook surface that cannot close: its records wait for one.
+
+        The closing surfaces keep sending at once: ``close_session`` passes the
+        admitted candidate's ``record_id`` into ``close``, so that chain cannot
+        be deferred, and their close is the flush every batched record waits for.
+        """
+
+        return self.envelope is not None and "close" not in self.envelope.allowed_operations
+
+    def _batch(
+        self,
+        operation: str,
+        *,
+        workspace: str,
+        arguments: dict[str, Any],
+        namespaces: Sequence[str],
+    ) -> OperationOutcome:
+        """Queue a hosted record for the next flush; ``RELAYED`` (never ``OK``)."""
+
+        from ops.memory.hosted_hook_transport import BATCH_REASON
+
+        outcome = self._enqueue(
+            operation,
+            workspace=workspace,
+            arguments=arguments,
+            namespaces=namespaces,
+            carrier=HOSTED,
+            reason=BATCH_REASON,
+            batched=True,
+        )
+        if outcome.status is OutcomeStatus.RELAYED:
+            self._flush_hosted(workspace, at_close=False)
+        return outcome
+
+    def _flush_hosted(self, workspace: str, *, at_close: bool) -> dict[str, Any] | None:
+        """Carry the workspace's owed records through this client's transport.
+
+        At a close the flush always runs (the close already holds the token);
+        otherwise only when :func:`hosted_hook_transport.claim_flush` grants
+        this window. Never raises: a failed flush leaves every record owed.
+        """
+
+        try:
+            from ops.memory import hosted_hook_transport as hht
+
+            if not at_close and hht.claim_flush(workspace) is None:
+                return None
+            if self._hosted_transport is None:
+                self._hosted_transport = hht.HostedHookTransport(self._carrier_env)
+            return hht.drain(workspace, transport=self._hosted_transport)
+        except Exception:  # noqa: BLE001 - a flush never fails the record it follows
+            return None
 
     def _enqueue(
         self,
@@ -368,6 +433,7 @@ class MemoryControlPlaneClient:
         namespaces: Sequence[str],
         carrier: str | None = None,
         reason: str | None = None,
+        batched: bool = False,
     ) -> OperationOutcome:
         """Queue one record in the relay outbox; ``RELAYED`` (never ``OK``)."""
 
@@ -394,7 +460,9 @@ class MemoryControlPlaneClient:
             # against max_records exactly as a committed one would.
             self._records_committed += 1
         message = f"queued for {entry['tool']} as relay entry {entry['id']}"
-        if reason:
+        if batched:
+            message = f"{reason}; {message}"
+        elif reason:
             message = f"hosted transport unavailable ({reason}); {message}"
         return self._outcome(
             operation,
