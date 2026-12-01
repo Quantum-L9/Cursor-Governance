@@ -480,6 +480,12 @@ def test_real_configurator_installs_and_verifies_into_the_rendered_file(
     # lets the script bind the checkout that contains it.
     monkeypatch.setenv("CURSOR_AGENT", "1")
     monkeypatch.delenv("L9_GOVERNANCE_DIR", raising=False)
+    # Make the "no ~/.cursor-governance" premise true on a workstation too: a
+    # machine's live governance clone pins whatever its own main pins, which is
+    # not the binding of the tree under test.
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
     data = tmp_path / "data"
     state = tmp_path / "state"
     data.mkdir()
