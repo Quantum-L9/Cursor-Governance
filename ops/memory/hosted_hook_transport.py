@@ -50,15 +50,19 @@ result is exactly one of three things:
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import json
+import os
 import sys
 import time
 import urllib.error
 import urllib.request
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlparse
@@ -75,6 +79,21 @@ TOKEN_SKEW = 60.0
 REFUSED_STATUSES = frozenset({"rejected", "quarantined", "failed"})
 #: At most this many owed entries per drain: a Stop hook has a time budget.
 DRAIN_LIMIT = 25
+
+#: Bounded batching of hook records (CTO HOOK-TOKEN option 1). A hosted write
+#: from a hook surface whose envelope cannot ``close`` is queued, not sent, and
+#: the queue is flushed through one token at the session close, or earlier when
+#: it holds :data:`FLUSH_RECORDS` records or its oldest record is
+#: :data:`FLUSH_AGE_S` old. A flush outside a close is attempted at most once
+#: per :data:`FLUSH_AGE_S` per workspace, so an entry the service keeps failing
+#: cannot spend a token on every turn.
+FLUSH_RECORDS = 20
+FLUSH_AGE_S = 900.0
+BATCH_REASON = "batched until the session close (flushed at 15 min or 20 records)"
+#: Beside the relay directory, under the workspace's ``.l9/memory``: the time of
+#: the last flush attempt and its lock. A timestamp only, never a credential.
+FLUSH_STATE_NAME = "hosted-flush.json"
+FLUSH_LOCK_NAME = "hosted-flush.lock"
 
 #: Hook-lane operation -> the tool the hosted service binds for a hook
 #: principal (REMOTE_MCP_CONTRACT §2b). Deliberately not the relay's
@@ -641,6 +660,88 @@ class HostedHookTransport:
         if result.get("isError"):
             raise HostedRefused(_tool_error_text(result))
         return _tool_payload(result)
+
+
+def _flush_paths(workspace: str | Path) -> tuple[Path, Path]:
+    from ops.memory import relay  # noqa: PLC0415
+
+    parent = relay.relay_dir(workspace).parent
+    return parent / FLUSH_STATE_NAME, parent / FLUSH_LOCK_NAME
+
+
+@contextlib.contextmanager
+def _flush_lock(lock_path: Path) -> Iterator[None]:
+    lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with lock_path.open("a", encoding="utf-8") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _seconds_since(stamp: object, now: datetime) -> float | None:
+    try:
+        then = datetime.fromisoformat(str(stamp))
+    except ValueError:
+        return None
+    if then.tzinfo is None:
+        return None
+    return (now - then).total_seconds()
+
+
+def flush_due(owed: Sequence[Mapping[str, Any]], last_attempt: object, now: datetime) -> str | None:
+    """Why the queue should be flushed now outside a close, or ``None``.
+
+    Pure: ``owed`` is the pending outbox, ``last_attempt`` the recorded time of
+    the previous flush attempt (anything unreadable counts as never).
+    """
+
+    if not owed:
+        return None
+    since = _seconds_since(last_attempt, now)
+    if since is not None and 0 <= since < FLUSH_AGE_S:
+        return None
+    if len(owed) >= FLUSH_RECORDS:
+        return f"{len(owed)} records queued"
+    ages = [_seconds_since(entry.get("created_at"), now) for entry in owed]
+    if any(age is None or age >= FLUSH_AGE_S for age in ages):
+        return f"oldest queued record is at least {int(FLUSH_AGE_S // 60)} min old"
+    return None
+
+
+def claim_flush(workspace: str | Path, *, now: datetime | None = None) -> str | None:
+    """Claim this window's flush for ``workspace``; the reason, or ``None``.
+
+    Atomic across hook processes on one host: the check and the attempt record
+    happen under one file lock, so at most one process flushes per window.
+    Fail-closed to *not* flushing: an unreadable outbox or state claims nothing,
+    and the records stay owed for the session close.
+    """
+
+    from ops.memory import relay  # noqa: PLC0415
+
+    moment = now or datetime.now(UTC)
+    try:
+        state_path, lock_path = _flush_paths(workspace)
+        with _flush_lock(lock_path):
+            owed = relay.pending(workspace)
+            try:
+                last = json.loads(state_path.read_text(encoding="utf-8")).get("attempted_at")
+            except (OSError, ValueError, AttributeError):
+                last = None
+            reason = flush_due(owed, last, moment)
+            if reason is not None:
+                _record_attempt(state_path, moment)
+            return reason
+    except (OSError, relay.RelayError):
+        return None
+
+
+def _record_attempt(state_path: Path, moment: datetime) -> None:
+    temporary = state_path.with_name(f".{state_path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps({"attempted_at": moment.isoformat()}) + "\n", encoding="utf-8")
+    os.replace(temporary, state_path)
 
 
 def drain(

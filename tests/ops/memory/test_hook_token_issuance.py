@@ -84,7 +84,14 @@ class Issuer:
             self.tool_calls += 1
             if self.mcp_status != 200:
                 return self._json(self.mcp_status, {})
-            receipt = {"receipt_id": str(uuid.uuid4()), "status": "admitted", "record_id": "r"}
+            receipt: dict[str, Any] = {
+                "receipt_id": str(uuid.uuid4()),
+                "status": "admitted",
+                "namespace": NS,
+                "record_id": "r",
+            }
+            if message["params"]["name"] == "memory.close":
+                receipt.update(status="complete", write_receipt_id=str(uuid.uuid4()))
             return self._json(
                 200,
                 {
@@ -255,3 +262,189 @@ def test_no_token_or_secret_reaches_the_outbox_or_a_reason(issuer: Issuer, tmp_p
         p.read_text(encoding="utf-8") for p in root.rglob("*") if p.is_file()
     )
     assert ACCESS_TOKEN not in text and CLIENT_SECRET_VALUE not in text
+
+
+# --- bounded batching (CTO HOOK-TOKEN option 1) --------------------------------
+#
+# A surface that cannot close (pr-publish, claude-governance-handoff,
+# pe-sgd-ingest) queues its hosted record; the closing surface's close flushes
+# the queue through the token it already holds. Each "turn" below is a separate
+# hook process, simulated by forgetting the in-process caches.
+
+
+def _client(bound: Any, fake_cli: Any, issuer: Issuer, surface: str) -> Any:
+    from ops.memory.control_plane_client import MemoryControlPlaneClient
+
+    return MemoryControlPlaneClient(
+        bound,
+        runner=fake_cli.run,
+        session_id="sess-1",
+        surface=surface,
+        hosted_transport=_transport(issuer),
+    )
+
+
+def _publish(client: Any, root: Path, turn: int) -> Any:
+    return client.write(
+        f"Published PR #{turn}.",
+        workspace=str(root),
+        namespace=NS,
+        memory_class="episodic",
+        tags=("session_continuation",),
+        idempotency_key=f"publish-{turn}",
+        source_id=f"pr:{turn}",
+    )
+
+
+def _close(client: Any, root: Path) -> Any:
+    return client.close(
+        workspace=str(root), namespace=NS, summary="closed", idempotency_key="close:1"
+    )
+
+
+@pytest.fixture
+def hosted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("L9_MEMORY_HOOK_CARRIER", "hosted")
+
+
+@pytest.mark.usefixtures("hosted")
+def test_records_spread_over_turns_cost_one_token_at_the_close(
+    bound: Any, fake_cli: Any, issuer: Issuer, tmp_path: Path
+) -> None:
+    from ops.memory.control_plane_client import OutcomeStatus
+
+    root = _repo(tmp_path / "repo")
+    turns = 6
+    for turn in range(turns):
+        hht.reset_caches()  # a new hook process per turn
+        outcome = _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, turn)
+        assert outcome.status is OutcomeStatus.RELAYED, outcome.error
+    assert issuer.token_requests == 0
+    assert len(relay.pending(root)) == turns
+
+    hht.reset_caches()
+    closed = _close(_client(bound, fake_cli, issuer, "claude-session-end"), root)
+    assert closed.status is OutcomeStatus.OK, closed.error
+    assert issuer.token_requests == 1
+    assert relay.pending(root) == []
+    assert issuer.tool_calls == turns + 1
+
+
+@pytest.mark.usefixtures("hosted")
+def test_a_batched_record_is_queued_with_its_reason_and_carrier(
+    bound: Any, fake_cli: Any, issuer: Issuer, tmp_path: Path
+) -> None:
+    root = _repo(tmp_path)
+    _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, 1)
+    (entry,) = relay.pending(root)
+    assert entry["carrier"] == "hosted"
+    assert entry["reason"] == hht.BATCH_REASON
+    assert entry["tool"] == "memory.write_agent"
+    assert "carrier:hosted" in entry["arguments"]["tags"]
+    assert "hook-surface:pr-publish" in entry["arguments"]["tags"]
+
+
+@pytest.mark.usefixtures("hosted")
+def test_a_closing_surface_still_sends_at_once(
+    bound: Any, fake_cli: Any, issuer: Issuer, tmp_path: Path
+) -> None:
+    from ops.memory.control_plane_client import OutcomeStatus
+
+    root = _repo(tmp_path)
+    closed = _close(_client(bound, fake_cli, issuer, "claude-session-end"), root)
+    assert closed.status is OutcomeStatus.OK, closed.error
+    assert issuer.tool_calls == 1 and issuer.token_requests == 1
+
+
+@pytest.mark.usefixtures("hosted")
+def test_a_failed_close_flush_parks_every_record(
+    bound: Any, fake_cli: Any, issuer: Issuer, tmp_path: Path
+) -> None:
+    from ops.memory.control_plane_client import OutcomeStatus
+
+    root = _repo(tmp_path)
+    for turn in range(3):
+        _publish(_client(bound, fake_cli, issuer, "pr-publish"), root, turn)
+    queued = [entry["id"] for entry in relay.pending(root)]
+    issuer.mcp_status = 503
+    closed = _close(_client(bound, fake_cli, issuer, "claude-session-end"), root)
+    assert closed.status is OutcomeStatus.RELAYED
+    owed = [entry["id"] for entry in relay.pending(root)]
+    assert set(queued) <= set(owed) and len(owed) == 4  # the close itself is parked too
+    assert issuer.token_requests == 1
+
+
+def _entry(age_s: float, now: Any) -> dict[str, Any]:
+    from datetime import timedelta
+
+    return {"id": f"e{age_s}", "created_at": (now - timedelta(seconds=age_s)).isoformat()}
+
+
+def test_flush_is_due_on_age_or_count_and_never_twice_per_window() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    young = [_entry(60, now)]
+    assert hht.flush_due([], None, now) is None
+    assert hht.flush_due(young, None, now) is None
+    assert hht.flush_due([_entry(hht.FLUSH_AGE_S, now)], None, now)
+    assert hht.flush_due([_entry(1, now)] * hht.FLUSH_RECORDS, None, now)
+    recent = (now - timedelta(seconds=hht.FLUSH_AGE_S - 1)).isoformat()
+    assert hht.flush_due([_entry(9999, now)] * hht.FLUSH_RECORDS, recent, now) is None
+    stale = (now - timedelta(seconds=hht.FLUSH_AGE_S)).isoformat()
+    assert hht.flush_due([_entry(9999, now)], stale, now)
+    assert hht.flush_due([{"id": "x", "created_at": "garbage"}], "garbage", now)
+
+
+def test_claim_flush_grants_one_process_per_window(tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    root = _repo(tmp_path)
+    _owe(root, "old record")
+    now = datetime.now(UTC) + timedelta(seconds=hht.FLUSH_AGE_S + 1)
+    assert hht.claim_flush(root, now=now)
+    assert hht.claim_flush(root, now=now + timedelta(seconds=1)) is None
+    later = now + timedelta(seconds=hht.FLUSH_AGE_S)
+    assert hht.claim_flush(root, now=later)
+    state = json.loads((root / ".l9/memory" / hht.FLUSH_STATE_NAME).read_text(encoding="utf-8"))
+    assert set(state) == {"attempted_at"}
+
+
+def test_a_stuck_record_costs_at_most_one_token_per_window(
+    issuer: Issuer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ordinary Stops while a record keeps failing: one attempt per window, not per turn."""
+    hook = _stop_hook()
+    root = _repo(tmp_path / "repo")
+    _owe(root, "record the service keeps failing")
+    old = json.loads((root / ".l9/memory/relay/outbox.jsonl").read_text().splitlines()[0])
+    assert old["created_at"]
+    issuer.mcp_status = 503
+    monkeypatch.setattr(hook, "_relay_roots", lambda _ws: [root])
+    monkeypatch.setattr(hook, "_hosted_carrier_active", lambda: True)
+    monkeypatch.setattr(hook, "_hosted_transport", lambda: _transport(issuer))
+    monkeypatch.setattr(hht, "FLUSH_AGE_S", 0.0)  # the record is already "old"
+    hook._relay_gate(root)
+    monkeypatch.setattr(hht, "FLUSH_AGE_S", 3600.0)  # the next turns fall in the window
+    for _turn in range(10):
+        hht.reset_caches()  # each Stop is its own process
+        hook._relay_gate(root)
+    assert issuer.token_requests == 1
+    assert len(relay.pending(root)) == 1
+
+
+def test_an_ordinary_stop_does_not_flush_a_young_batch(
+    issuer: Issuer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = _stop_hook()
+    root = _repo(tmp_path / "repo")
+    _owe(root, "young record")
+    monkeypatch.setattr(hook, "_relay_roots", lambda _ws: [root])
+    monkeypatch.setattr(hook, "_hosted_carrier_active", lambda: True)
+    monkeypatch.setattr(hook, "_hosted_transport", lambda: _transport(issuer))
+    for _turn in range(5):
+        hook._relay_gate(root)
+    assert issuer.token_requests == 0
+    hook._relay_gate(root, at_close=True)
+    assert issuer.token_requests == 1
+    assert relay.pending(root) == []
