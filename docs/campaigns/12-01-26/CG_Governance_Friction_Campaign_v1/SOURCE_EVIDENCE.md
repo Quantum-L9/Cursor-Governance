@@ -196,3 +196,26 @@ PROPOSAL (not built): "a red nightly gets a lane within one day".
 - **Meanwhile** the 6-hourly `l9-canonical-identity-projection` job stays red. It is detection-only
   and has no runtime effect. G32 (#1270) is HELD (master decision (b)) and labelled
   `blocked-by:l9-graphiti-memory`; see LANE_STATUS.
+
+## Addendum 2026-12-01 (Governance CTO session_013kCcgMLqRNCpcxNhu45DGi, resumed campaign)
+
+- **Correction to the F-G32 addendum above.** It calls "Exact-head memory lifecycle proof" a *required* check. It is
+  not: the `main` rulesets require Analyze (central Core), Lint and Type Check, Test Suite, Root-file append-only gate,
+  governance-self-check and repo-hygiene (read over REST, 2026-12-01). The memory proof is red on #1270 for the
+  reason stated there, and on Dependabot PRs because Dependabot runs receive no token (`Input required and not supplied: token`).
+- **F-G32 resolution path (master, 2026-12-01).** The memory release 3.1.0 accepts the `.github` `d0d29272` receipt and
+  refuses the superseded revisions. The projection regeneration and the memory pin bump must land in ONE PR, because
+  either half alone breaks memory for every session. The memory campaign's lane CG-PIN carries #1270's two generated
+  files unchanged from head `35f4bc38e4cfcbd9d8567ee707b260e77f426147` together with the pin bump, after 3.1.0 is released.
+  #1270 is FROZEN (head must not move) and is closed as superseded when CG-PIN merges, with a comment naming CG-PIN's PR
+  and merge sha. Dependabot #1202 (same `pyproject.toml`/`uv.lock`) gets no GATE until CG-PIN has merged.
+- **Finding F-PIN-LOCKSTEP.** The memory package still holds the identity authority revision as a constant, so every
+  future `.github` identity admission repeats this lockstep (projection plus pin in one PR). Owner: the memory campaign
+  (MEM-STATE-01 design, and the memory repository).
+- **Finding F-STRICT-SHARED-MAIN (friction).** `main` requires strict up-to-date status checks and is shared by two
+  campaigns. Every foreign merge turns each in-flight ready PR into another CI cycle plus an auditor re-bind (#1271
+  caught up three times on 2026-12-01). Mitigation in force: the master's one-PR merge window. Whether `main` should
+  require strict up-to-date at all is a branch-protection decision for the operator.
+- **Finding F-BYPASS (lane G34).** The environment's GitHub credential can bypass ruleset `main-protection` (id 20855699),
+  and `stack_safe_merge.py --run` merged #1281 and #1278 while each was `behind`. G34 makes the tool refuse what a
+  non-bypassing actor could not merge.
