@@ -51,8 +51,9 @@ any merge transport. It reads ``GET rules/branches/{base}`` (every applicable
 ruleset) and classic protection (``404 Branch not protected`` = none) and
 refuses, MERGE_PENDING, a PR that a non-bypassing actor could not merge: head
 behind its base under a strict up-to-date policy; a required context (union over
-every rule, strict or not) absent, pending, or not ``success`` at the bound head,
-from check runs and commit statuses (``neutral`` and ``skipped`` do not pass);
+every rule, strict or not) absent, pending, or failed at the bound head, from
+check runs and commit statuses (a check run passes on ``success``, ``neutral`` or
+``skipped``, as it does for a non-bypassing actor; a status passes on ``success``);
 an unresolved review thread under the thread-resolution rule. Any read those
 checks need that fails refuses too ("rules could not be read"). Bypass rights
 (``current_user_can_bypass``, bypass actors) are never read, so the answer is
@@ -720,9 +721,10 @@ def _execute(selection: dict[str, Any], *, delete_branch: bool, head_sha: str = 
 # ---------------------------------------------------------------------------
 
 #: Check-run conclusions / commit-status states that satisfy a required context.
-#: ``neutral`` and ``skipped`` are deliberately not here: a required context
-#: must have passed at the exact head, not been waived.
-PASSING_CHECK_CONCLUSIONS = frozenset({"success"})
+#: They mirror what GitHub accepts from a non-bypassing actor, so a merge that is
+#: legitimate today (e.g. a path-filtered required job reported ``skipped``)
+#: still merges: the check refuses only what a non-bypassing actor is refused.
+PASSING_CHECK_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
 PASSING_STATUS_STATES = frozenset({"success"})
 _PAGE_SIZE = 100
 
