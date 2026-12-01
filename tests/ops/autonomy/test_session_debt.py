@@ -501,6 +501,7 @@ def _handoffs(roots: list[Path], **kw: object) -> tuple[dict, dict]:
         status="open, CI running",
         next_steps=kw.pop("next_steps", []),  # type: ignore[arg-type]
         friction_root=kw.pop("friction_root", None),  # type: ignore[arg-type]
+        workspace=kw.pop("workspace", None),  # type: ignore[arg-type]
     )
 
 
@@ -629,3 +630,103 @@ def test_handoff_cli_refuses_what_the_contract_refuses(clone: Path) -> None:
     result = _run(clone, "handoff", "--pr", "7", "--objective", " ", "--status", "x")
     assert result.returncode == 1 and "objective" in result.stderr
     assert not (clone / session_handoff.HANDOFF_REL).exists()
+
+
+# --- Handoff for a consumer workspace (G08, C9) -------------------------------
+
+
+def _run_home(root: Path, home: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Like ``_run`` but with a separate HOME, so ``~/.cursor-governance`` can
+    be a governance clone distinct from the consumer workspace under test."""
+    return subprocess.run(
+        [sys.executable, str(REPO / "ops" / "autonomy" / "session_debt.py"), *args],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(home), "L9_SESSION_DEBT_ROOTS": str(root)},
+    )
+
+
+def _consumer_handoff(consumer: Path, home: Path) -> subprocess.CompletedProcess[str]:
+    return _run_home(
+        consumer,
+        home,
+        "handoff",
+        "--pr",
+        "7",
+        "--objective",
+        "ship the consumer change",
+        "--status",
+        "CI running",
+        "--workspace",
+        str(consumer),
+    )
+
+
+def test_consumer_workspace_debt_and_findings_reach_handoff_json(
+    clone: Path, tmp_path: Path
+) -> None:
+    """A consumer-origin workspace's unpushed branch and open finding are carried.
+
+    Regression: ``build_handoffs`` read only Cursor-Governance workspaces, so a
+    consumer repository's handoff dropped both and the brief was hand-written.
+    """
+    assert not session_debt.is_governance_workspace(clone), "fixture must be a consumer"
+    commit_on_branch(clone, "feat/consumer")
+    assert (
+        _run(clone, "record", "bug-c", "--detail", "consumer parser drops a field").returncode == 0
+    )
+
+    result = _consumer_handoff(clone, tmp_path / "home")
+
+    assert result.returncode == 0, result.stderr
+    raw = json.loads((clone / session_handoff.HANDOFF_REL).read_text(encoding="utf-8"))
+    items = [entry["item"] for entry in raw["not_completed"]]
+    assert any(item.startswith("push feat/consumer") for item in items), items
+    assert "bug-c: consumer parser drops a field" in items
+    # The Stop hook's own loader accepts it.
+    assert session_handoff.load(clone, pr_number=7)["not_completed"]
+
+
+def test_consumer_handoff_keeps_friction_in_the_governance_ledger(
+    clone: Path, tmp_path: Path
+) -> None:
+    """Friction is still read from, and recorded in, the governance ledger only."""
+    home = tmp_path / "home"
+    gov_origin = make_origin(tmp_path / "gov-origin.git")
+    governance = as_governance(make_clone(gov_origin, home / ".cursor-governance"))
+    recorded = _run_home(
+        clone,
+        home,
+        "friction",
+        "gh-503",
+        "--detail",
+        "transient 503",
+        "--workspace",
+        str(governance),
+    )
+    assert recorded.returncode == 0, recorded.stderr
+    gov_ledger = governance / ".l9" / "autonomy" / session_debt.LEDGER_NAME
+    assert "gh-503" in gov_ledger.read_text(encoding="utf-8")
+    consumer_ledger = clone / ".l9" / "autonomy" / session_debt.LEDGER_NAME
+    assert not consumer_ledger.exists(), "friction never lands in the consumer's ledger"
+
+    result = _consumer_handoff(clone, home)
+
+    assert result.returncode == 0, result.stderr
+    gov = governance_handoff.load(clone, pr_number=7)
+    assert gov["environment_friction"] == [{"item": "gh-503", "detail": "transient 503"}]
+    repo = session_handoff.load(clone, pr_number=7)
+    assert "gh-503" not in json.dumps(repo), "friction never lands in the repository brief"
+
+
+def test_named_consumer_workspace_does_not_admit_other_consumers(tmp_path: Path) -> None:
+    """Only the named workspace widens the scan; a sibling consumer stays out."""
+    named = make_clone(make_origin(tmp_path / "named.git"), tmp_path / "named")
+    sibling = make_clone(make_origin(tmp_path / "sibling.git"), tmp_path / "sibling")
+    commit_on_branch(named, "feat/named")
+    commit_on_branch(sibling, "feat/sibling")
+    repo, _ = _handoffs([named, sibling], workspace=named)
+    items = json.dumps(repo["not_completed"])
+    assert "feat/named" in items and "feat/sibling" not in items
