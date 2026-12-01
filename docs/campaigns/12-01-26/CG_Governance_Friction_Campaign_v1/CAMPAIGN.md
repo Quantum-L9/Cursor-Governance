@@ -14,6 +14,16 @@ and changes no gate. Execution needs a CTO activation and, for gated parts, the 
 5. Items owned by another repository or the host are recorded with their owner and workaround, not
    implemented here.
 
+## A2. Principle: ONE audit engine, repository law as data (operator-adopted design input, 2026-12-01)
+
+`skills/l9-pr-audit` is the single audit engine for every repository. There are no per-repository review
+kernels: a repository supplies its law as data in the files that already own it (invariants, contracts, ADRs,
+hard rejects, proof commands), which the skill already discovers on every run (`skills/l9-pr-audit/SKILL.md:37,77,163,178`).
+The Odoo `plasticos-pr-review-kernel` is being retired (it guarded a deleted module and predated current
+invariants). CEG and EIE review checklists are later candidates for the same treatment in their own repositories,
+out of scope here. Auditor mode (G23) is bound to `L9-AUDIT-001`, `l9.contract/independent-audit@1`,
+`l9.projection/auditor-execution@1` (release `v3.46.0`), with `l9.projection/pr-audit@1` unchanged alongside.
+
 ## B. Lanes (Cursor-Governance)
 
 See `LANE_MATRIX.md` (priority order), `lanes/` and `AUDIT_AGENT.md`. P1: G19, G20, G02, G13, G04a, G04b, G03a, G21, G23, G01. P2: G22, G24, G03b, G05–G09. P3: G10–G12, G14, G15, G25.
