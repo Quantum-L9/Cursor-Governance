@@ -26,8 +26,9 @@ updated: 2026-12-01
 1. Merge `mcpServers` from [`settings.template.json`](settings.template.json)
    into `~/.gemini/settings.json`, replacing
    `REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER` (`httpUrl`, `audiences`) with
-   `resource.identifier` from the onboarding file, and the `clientId`
-   placeholder with the provisioned `gemini-native` client id. Keep `redirectUri`
+   `resource.identifier` from the onboarding file, and
+   `REPLACE_WITH_GEMINI_NATIVE_CLIENT_ID` with
+   `clients.gemini-native.client_id` from the same file. Keep `redirectUri`
    (`http://localhost:8789/oauth/callback`): it is the registered callback,
    and without it Gemini CLI listens on a random port Auth0 would reject.
 2. Export the identity variables from

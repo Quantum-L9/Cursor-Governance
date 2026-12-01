@@ -466,6 +466,72 @@ def test_no_adapter_mcp_template_carries_a_provider_transport_or_bearer() -> Non
     assert offenders == [], offenders
 
 
+#: Native-client coordinates each adapter template points at, never repeats.
+#: token -> (onboarding client, the template's (path, key) for the client id,
+#: and the callback key in the template / in onboarding host_config).
+_NATIVE_TEMPLATES = (
+    (
+        "environment/agents/adapters/codex/config.toml.example",
+        "codex-native",
+        "REPLACE_WITH_CODEX_NATIVE_CLIENT_ID",
+        ("client_id", ("callback_url", "callback_port")),
+    ),
+    (
+        "environment/agents/adapters/gemini/settings.template.json",
+        "gemini-native",
+        "REPLACE_WITH_GEMINI_NATIVE_CLIENT_ID",
+        ("clientId", ("redirectUri",)),
+    ),
+)
+_HOST_CONFIG_KEY = {
+    "callback_url": "callback_url",
+    "callback_port": "callback_port",
+    "redirectUri": "redirect_uri",
+}
+
+
+def _load_template_entry(rel: str) -> dict:
+    import tomllib
+
+    text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+    if rel.endswith(".json"):
+        return json.loads(text)["mcpServers"][MEMORY_SERVER_KEY]
+    return tomllib.loads(text)["mcp_servers"][MEMORY_SERVER_KEY]
+
+
+@pytest.mark.parametrize(("rel", "client", "token", "keys"), _NATIVE_TEMPLATES)
+def test_native_client_coordinates_are_derived_from_onboarding(
+    rel: str, client: str, token: str, keys: tuple
+) -> None:
+    """Client id and callback come from memory-auth0-onboarding.yaml, not the template.
+
+    The template names the client id by a token and the onboarding file holds
+    the one committed value; once provisioned it renders to that public id.
+    The fixed callback must equal the client's registered host_config and be
+    one of its redirect_uris.
+    """
+    import yaml
+
+    onboarding = yaml.safe_load(
+        (REPO_ROOT / "ops/config/memory-auth0-onboarding.yaml").read_text(encoding="utf-8")
+    )
+    registered = onboarding["clients"][client]
+    assert registered["client_type"] == "public"
+    assert registered.get("client_secret") == "forbidden"
+    oauth = _load_template_entry(rel)["oauth"]
+    id_key, callback_keys = keys
+    assert oauth[id_key] == token, f"{rel}: client id must be the {token} pointer"
+    onboarded_id = registered.get("client_id")
+    if onboarded_id is not None:
+        assert isinstance(onboarded_id, str) and onboarded_id
+        assert onboarded_id not in (REPO_ROOT / rel).read_text(encoding="utf-8")
+    host_config = registered["host_config"]
+    for key in callback_keys:
+        assert oauth[key] == host_config[_HOST_CONFIG_KEY[key]], (rel, key)
+    callback = oauth[callback_keys[0]]
+    assert callback in registered["redirect_uris"], (rel, callback)
+
+
 def test_no_adapter_codex_toml_carries_a_stdio_or_bearer_memory_server() -> None:
     """Codex reads MCP servers from TOML; the same memory-entry contract applies."""
     import tomllib

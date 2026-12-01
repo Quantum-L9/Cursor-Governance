@@ -39,8 +39,8 @@ Status, as of 2026-12-01:
 
 | Item | State |
 |---|---|
-| `codex-native` Auth0 client | declared, not provisioned — `client_id` is a placeholder; callback fixed at `http://127.0.0.1:8788/callback` |
-| actor binding `(sub, codex-native)` → `#codex` | not bound — memory refuses writes until the operator binds it |
+| `codex-native` Auth0 client | provisioned (CTO, 2026-12-01); the template points at `clients.codex-native.client_id` in the onboarding file and does not repeat it; callback fixed at `http://127.0.0.1:8788/callback` |
+| actor binding `(sub, codex-native)` → `#codex` on `codex-cli` | recorded in Infisical per the CTO; loads on C1 with the 3.1.0 deploy (not observed here: UNKNOWN) |
 | Codex cloud tasks | MCP for cloud tasks is not documented by OpenAI; no cloud entry is rendered (UNKNOWN) |
 | Live login | NOT RUN |
 

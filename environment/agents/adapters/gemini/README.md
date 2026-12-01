@@ -41,8 +41,8 @@ Status, as of 2026-12-01:
 
 | Item | State |
 |---|---|
-| `gemini-native` Auth0 client | declared, not provisioned — `clientId` is a placeholder; `redirectUri` fixed at `http://localhost:8789/oauth/callback` |
-| actor binding `(sub, gemini-native)` → `#gemini` | not bound — memory refuses writes until the operator binds it |
+| `gemini-native` Auth0 client | provisioned (CTO, 2026-12-01); the template points at `clients.gemini-native.client_id` in the onboarding file and does not repeat it; `redirectUri` fixed at `http://localhost:8789/oauth/callback` |
+| actor binding `(sub, gemini-native)` → `#gemini` on `gemini-cli` | recorded in Infisical per the CTO; loads on C1 with the 3.1.0 deploy (not observed here: UNKNOWN) |
 | Live login | NOT RUN |
 
 ## Surface identity

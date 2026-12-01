@@ -24,9 +24,10 @@
 # hosted door: that door is OAuth-only.
 #
 # The callback is the fixed loopback registered for the `codex-native` client
-# in ops/config/memory-auth0-onboarding.yaml. client_id stays a placeholder
-# until that public Auth0 client is provisioned (its yaml value is null);
-# until then this entry cannot log in. Do not invent a value.
+# (ops/config/memory-auth0-onboarding.yaml clients.codex-native.host_config).
+# Replace REPLACE_WITH_CODEX_NATIVE_CLIENT_ID with the public id at
+# clients.codex-native.client_id in that file; this template does not repeat
+# it. Do not invent a value.
 # A login authenticates you; it does not make you an actor. Memory refuses
 # writes until the operator binds the exact (sub, client_id) pair to
 # l9.actor-registry/global@1#codex.

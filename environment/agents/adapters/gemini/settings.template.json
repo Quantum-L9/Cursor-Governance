@@ -9,10 +9,18 @@
     "version": "3.0.0",
     "updated": "2026-12-01",
     "memory_resource_from": "ops/config/memory-auth0-onboarding.yaml#resource.identifier",
-    "note": "Merge mcpServers into ~/.gemini/settings.json, replacing REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER (httpUrl and audiences) with the value at memory_resource_from; this template does not repeat the host. Hosted memory over MCP Streamable HTTP (httpUrl), Auth0 OAuth with a public PKCE client and no secret. Shape verified against gemini-cli docs/tools/mcp-server.md (2026-12-01). issuer, authorizationUrl and tokenUrl are omitted so the CLI discovers them from the server's protected-resource metadata. redirectUri is the fixed loopback registered for the gemini-native client in ops/config/memory-auth0-onboarding.yaml (the CLI otherwise listens on a random port); clientId stays a placeholder until that client is provisioned. No bearer header, token env var, clientSecret or stdio server belongs here."
+    "note": "Merge mcpServers into ~/.gemini/settings.json, replacing REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER (httpUrl and audiences) with the value at memory_resource_from; this template does not repeat the host. Hosted memory over MCP Streamable HTTP (httpUrl), Auth0 OAuth with a public PKCE client and no secret. Shape verified against gemini-cli docs/tools/mcp-server.md (2026-12-01). issuer, authorizationUrl and tokenUrl are omitted so the CLI discovers them from the server's protected-resource metadata. redirectUri is the fixed loopback registered for the gemini-native client in ops/config/memory-auth0-onboarding.yaml (the CLI otherwise listens on a random port); clientId is REPLACE_WITH_GEMINI_NATIVE_CLIENT_ID: replace it with the public id at client_id_from (this template does not repeat it). No bearer header, token env var, clientSecret or stdio server belongs here.",
+    "client_id_from": "ops/config/memory-auth0-onboarding.yaml#clients.gemini-native.client_id",
+    "redirect_uri_from": "ops/config/memory-auth0-onboarding.yaml#clients.gemini-native.host_config.redirect_uri"
   },
-  "_retired_servers": ["graphiti-memory", "l9-shared-memory"],
-  "_retired_transports": ["stdio", "static-bearer"],
+  "_retired_servers": [
+    "graphiti-memory",
+    "l9-shared-memory"
+  ],
+  "_retired_transports": [
+    "stdio",
+    "static-bearer"
+  ],
   "mcpServers": {
     "l9-graphite-memory": {
       "httpUrl": "REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER",
@@ -20,8 +28,13 @@
         "enabled": true,
         "clientId": "REPLACE_WITH_GEMINI_NATIVE_CLIENT_ID",
         "redirectUri": "http://localhost:8789/oauth/callback",
-        "scopes": ["memory.read", "memory.write"],
-        "audiences": ["REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER"]
+        "scopes": [
+          "memory.read",
+          "memory.write"
+        ],
+        "audiences": [
+          "REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER"
+        ]
       }
     }
   }

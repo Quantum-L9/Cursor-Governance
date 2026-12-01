@@ -27,8 +27,8 @@ updated: 2026-12-01
    `~/.codex/config.toml`, replacing `REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER`
    with `resource.identifier` from
    [`memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml)
-   and the `client_id` placeholder with the provisioned `codex-native` client
-   id. Keep the callback
+   and `REPLACE_WITH_CODEX_NATIVE_CLIENT_ID` with
+   `clients.codex-native.client_id` from the same file. Keep the callback
    (`http://127.0.0.1:8788/callback`, port 8788): it is the registered one.
 2. Export the identity variables from
    [`environment.env.example`](environment.env.example) in the shell that
