@@ -1668,10 +1668,26 @@ _REMOTE_REPO = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", r
 _AUTO_MERGE_TARGET = re.compile(r"repos/([^/\s]+)/([^/\s]+)/pulls/(\d+)/ccr/auto_merge", re.I)
 
 
+def _command_dir(event: dict[str, Any] | None) -> Path:
+    """The directory the shell command runs in: the event's own cwd, else this process's.
+
+    Not the L4 workspace (``WS`` / ``L9_L4_WORKSPACE``): a repo-less CLI merge resolves its
+    repository from the directory it runs in, so the gate reads the same remote.
+    """
+    event = event or {}
+    tool_input = event.get("tool_input") or {}
+    for source in (tool_input if isinstance(tool_input, dict) else {}, event):
+        for key in ("cwd", "working_directory"):
+            value = source.get(key)
+            if isinstance(value, str) and value.strip() and Path(value).is_dir():
+                return Path(value)
+    return Path.cwd()
+
+
 def _origin_repo(event: dict[str, Any] | None) -> str:
-    """owner/name of the workspace ``origin`` remote on github.com, or '' when it cannot be read."""
+    """owner/name of the command directory's ``origin`` remote on github.com; '' when unread."""
     try:
-        workspace = workspace_from_event(event or {})
+        workspace = _command_dir(event)
         proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
             ["git", "-C", str(workspace), "remote", "get-url", "origin"],
             capture_output=True,
