@@ -2703,3 +2703,24 @@ the tree.
 - `.github/workflows/l9-lint-test.yml` is the one consumer lint/test workflow
   left for that role: "Lint and Type Check" (ruff, mypy) and "Test Suite". It
   does not run Biome.
+
+## Claude Code memory transport (2026-12-01) — supersedes "Cloud Web/Mobile memory uses HTTPS Graphiti (`GRAPHITI_MCP_URL=…/graphiti/mcp`); see ADR-0006 + ADR-0051" in § Claude Code gold-standard pack
+
+Append-only correction. That sentence (AGENTS.md lines 164-166) no longer
+describes the tree.
+
+- No Claude Code surface uses a `GRAPHITI_MCP_URL` or raw Graphiti HTTP. The
+  provider route is forbidden, and no surface holds a provider URL or bearer
+  (CANONICAL_LAW §8.2, §8.10).
+- Memory 3.0 reaches Claude Code only through the claude.ai account connector
+  (native authenticated Streamable HTTP, public PKCE client
+  `claude-account-connector`). Its descriptor is
+  `environment/agents/adapters/claude-code/account/memory-oauth-connector.yaml`,
+  generated from `ops/config/memory-auth0-onboarding.yaml`. No project MCP
+  entry exists: `mcp.template.json` lists the former `l9-graphite-memory` stdio
+  entry in `_retired_servers`.
+- The same connector serves `claude-code-web` and `claude-code-cli`. The cloud
+  host passes it into a cloud session. The terminal CLI fetches it itself, but
+  only when the active credential is a claude.ai subscription login. The route,
+  the exclusions and the tool prefixes are in
+  `environment/agents/adapters/claude-code/account/README.md`.
