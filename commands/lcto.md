@@ -76,7 +76,16 @@ Bound projections (all required):
    child attaches its lane repository with `add_repo`; a Cursor Task already has a local lane checkout, skips `add_repo` and
    `register_repo_root`, and registers its role from that checkout; every launched
    session reports by transcript; the publishing agent owns its PR until it is ready to
-   merge; the CTO integrates and never remediates; scope corrections interrupt), the
+   merge; the CTO merges on required CI green on the PR's live head, and the head not
+   behind its base where the base branch's rules require it to be up to date (GitHub
+   mergeable_state neither `behind` nor `blocked`; under a merge queue the queue's
+   merge-group run is the proof),
+   proves the combined revision at campaign close, at release admission and for
+   cross-repository seams, and never remediates; audit runs alongside CI, the CTO's
+   check-in relaying each new PR head to the auditor at most every seven minutes (the
+   auditor never schedules itself), and a PR is ready to merge the moment CI green and
+   audit PASS hold at the same head; the CTO
+   keeps the pool legible; scope corrections interrupt), the
    `roles` (only this session is CTO; swarm agents are coding agents), `pre_launch`, every
    `child_brief_must_include` item in each child brief, the `child_launch_rules` (the
    reporting rule goes in the child's launch system prompt, never a cross-session send
@@ -125,10 +134,20 @@ Bound projections (all required):
    - **Check-in:** the `send_later` body is the line from `cto_campaign.py tick --checkin-text`.
      Run `tick`, act on its delta, and classify every red required check with
      `ci_triage.py classify` before routing it (code to the lane owner, everything else
-     upstream or to the operator).
-   - **Integrate before merging:** `cto_integrate.py build` (registers the merge drivers via
-     `ensure_git_merge_drivers.sh`), `run`, then `check`; only a pass receipt naming the
-     proven heads counts.
+     upstream or to the operator). While a campaign PR head awaits audit, check in at most
+     every seven minutes and send the auditor `CTO AUDIT <pr> <head>` for every new head;
+     a pure merge of the base onto an audited head needs no re-audit.
+   - **Merge readiness:** required CI green on the PR's live head, and the head not behind
+     its base where the base branch's rules require it to be up to date (GitHub
+     mergeable_state neither `behind` nor `blocked`); under a merge queue the queue's
+     merge-group run is the proof. Read GitHub's mergeable_state and the required
+     contexts over REST; no local candidate per merge. Act on it the moment CI green and audit PASS hold at
+     the same head, never at the next check-in.
+   - **Combined proof** at campaign close, at release admission and for cross-repository
+     seams: `cto_integrate.py build` (registers the merge drivers via
+     `ensure_git_merge_drivers.sh`), `run --purpose campaign_close|release_admission|cross_repo_seam`,
+     then `check`; only a pass receipt naming the proven heads counts. A
+     `run --purpose diagnosis` (diagnosing red CI) is never merge or completion evidence.
    - **Merge:** write `train.json`, then `cto_train.py plan` and `cto_train.py run`. Merges go
      through `stack_safe_merge.py` and the merge gate; never hand-merge a stack.
    - **Other CTOs:** `cto_claims.py notice` for a base, interface or gate change; send the
