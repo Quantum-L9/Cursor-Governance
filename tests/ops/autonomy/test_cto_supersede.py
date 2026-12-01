@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -46,7 +47,8 @@ class FakeApi:
             self.pulls[n]["state"] = "closed"
             return dict(self.pulls[n])
         if kind == "issues" and rest == ["comments"] and method == "GET":
-            page = int(path.split("page=")[1]) if "page=" in path else 1
+            query = parse_qs(urlsplit(path).query)
+            page = int(query.get("page", ["1"])[0])
             bodies = self.comments.get(n, [])
             chunk = bodies[(page - 1) * 100 : page * 100]
             return [{"body": b} for b in chunk]
