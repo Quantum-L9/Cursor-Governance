@@ -75,45 +75,53 @@ means structural/canonical assurance only, not live readiness. Report layers
 remain separate: structural, canonical identity, native binding and live proof.
 A governance bearer token is not a Memory or Infisical credential.
 
-## Memory 3.0: blocked, not bridged
+## Memory 3.0: hosted-native connector
 
-CANONICAL_LAW §8.10 requires native authenticated Streamable HTTP. The secret-free
-[`memory-mcp-connector.json`](memory-mcp-connector.json) requests a Manus native
-client, but is deliberately non-installable:
+Manus reaches Memory directly: the hosted Memory resource is added to Manus as a
+custom MCP server (Streamable HTTP, CANONICAL_LAW §8.10) and authorized through
+the `manus-native` public PKCE client. The secret-free
+[`memory-mcp-connector.json`](memory-mcp-connector.json) is rendered by
+[`render_memory_mcp_connector.py`](render_memory_mcp_connector.py) from
+[`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml);
+no client fact is typed by hand, and `--check` fails on drift.
 
 | Layer | Current posture |
 |---|---|
-| Owner package/native API | `UPSTREAM_BLOCKED`; examined consumer pin 2.6.0 supports Cursor stdio only |
-| Requested Manus native client | Registered in Auth0 as `manus-native` (public PKCE, `https://manus.im/api/webhook/mcp/callback`); the carrier stays `UNBOUND` until a live PKCE receipt |
-| OAuth canonical actor admission | `UNBOUND` |
+| Resource | `resource.identifier` in the onboarding contract (audience = resource), owner `Quantum-L9/l9-graphiti-memory` |
+| Client | `manus-native`: public, PKCE `S256`, no client secret, scopes `memory.read memory.write`, callback `https://manus.im/api/webhook/mcp/callback` |
+| Manus form | Manus documents server name, server URL and authentication ([custom MCP docs](https://manus.im/docs/integrations/custom-mcp)); its OAuth form shape is `UNKNOWN (vendor docs silent)` |
+| Actor admission | `UNBOUND`: the operator has not bound the (subject, `manus-native` client id) pair to `#manus` on the Memory server |
+| Effect while unbound | read-only tools answer; every consequential write is refused by the server |
 | Live authentication and scope proof | `UNKNOWN` |
 
-Owner source `ae6e2c0d0c29dfe2a3de3fdf5293e4d996164620` documents an unaccepted
-3.0 release candidate and hosted OAuth issue `Quantum-L9/l9-graphiti-memory#108`.
-Source version, reachable routing, a local assertion or canonical registration
-is not accepted package, deployment or client admission evidence.
+`render_memory_mcp_connector.py --print-form` prints the values to enter in
+Manus, resolving the server URL at runtime. Registration is not authentication,
+and the adapter never writes the server-side actor binding. When the operator
+binds it, they flip `actor_admission` to `BOUND` with an evidence record
+(`recorded` date and `reference`) and re-run `--write`; the validator refuses
+`BOUND` without evidence. Live status stays `UNKNOWN` either way: the repository
+cannot prove it.
 
-The historical renderer API/flags refuse nonzero, emit no installable draft and
-never overwrite output. `--authority-file` is retired and is refused without
-reading it. `serve_memory_mcp.sh` deterministically refuses the retired
-stdio/HMAC launch before minting, materializing, creating temporary files or
-starting a server, even with stale inherited authority. The materializer's CLI
-and production API also refuse without reading stdin or producing credentials;
-its pure grant inspection exists solely for negative canonical assurance.
+The retired stdio/HMAC paths stay retired. The renderer's old `--governance`,
+`--output` and `--authority-file` flags refuse with exit 2 without reading or
+writing a file. `serve_memory_mcp.sh` refuses before minting, materializing,
+creating temporary files or starting a server, even with stale inherited
+authority. The materializer's CLI and production API refuse without reading
+stdin; its pure grant inspection exists solely for negative canonical assurance.
 
 The governance launcher strips inherited Memory assertion/key/map fields and
 never mints/exports Memory authority. Default inventory remains governance-only.
-`--enable-memory-lifecycle` still requires a bearer-token file, but exposes only
-names-only status and blocked start/close compatibility stubs. These stubs do
-not resolve workspaces, invoke the operator CLI, hydrate, close, create a
-transcript/receipt or emulate admin distill.
+`--enable-memory-lifecycle` still requires a bearer-token file and exposes only
+the connector status and status-only start/close compatibility stubs. Those
+stubs resolve no workspace, invoke no operator CLI, hydrate, close, create no
+transcript or receipt and do not emulate admin distill.
 
-Startup policy is **health-only**, retrieval is **explicit/on-demand**, and
-Memory is **not a repository-write precondition** (§8.9). Continue unrelated
-coding memory-blind under the unchanged worktree, L4 and publication gates.
-The bounded hook/operator lanes remain distinct; they are not a substitute
-agent MCP transport. No stdio/HMAC/static-bearer/provider/HTTP bridge fallback,
-Cursor selector relabeling or guessed Manus client configuration is permitted.
+Startup policy is **health-only**, retrieval is **explicit/on-demand** through
+the hosted connector, and Memory is **not a repository-write precondition**
+(§8.9). The bounded hook/operator lanes remain distinct; they are not a
+substitute agent MCP transport. No stdio/HMAC/static-bearer/provider/HTTP bridge
+fallback, borrowed Cursor or Claude registration, or guessed Manus field name is
+permitted.
 
 ## Native Infisical capability lane
 
