@@ -238,14 +238,14 @@ def test_print_helper_skip_message_names_no_path(
 
 _PROJECTION_DIGEST = "sha256:39e727f9a734d452e7bdf97728046470142f9dc7d9bad0ca69a09eb8d0984f29"
 _AUTHORITY = "d0d292721046cc5e6e5083ee798aa652728d9af1"
+#: The golden vector below keeps the authority revision it was minted with.
+_GOLDEN_AUTHORITY = "9b27869dd893fcd28f76f99c9184a90435542c76"
 GOLDEN_KEY = "golden-identity-hmac-key"
 #: The golden vector freezes wire format, not the live projection: its body keeps
 #: the projection digest it was minted with.
 _GOLDEN_PROJECTION_DIGEST = (
     "sha256:9d7491d507b7204caeaa9892019ab39a5e459cf507c59fa192fa238e3a953c5c"
 )
-#: Likewise the authority revision it was minted with.
-_GOLDEN_AUTHORITY = "9b27869dd893fcd28f76f99c9184a90435542c76"
 GOLDEN_DIGEST = "sha256:48179465ef52b40d1a40259b222887aea08e13ce5cdd0b7115c78ab0af07b5b8"
 GOLDEN_HMAC = "3cfb0db2175cc0ac22b0a9de28c0dcdab1df9e16ea8ee16585dcfaca164c0244"
 
