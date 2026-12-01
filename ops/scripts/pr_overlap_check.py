@@ -227,19 +227,15 @@ def open_prs(slug: str) -> list[dict[str, str | int]] | None:
         if len(parts) not in (3, 5):
             continue
         number, head, base = parts[:3]
-        head_sha, updated_at = (parts[3], parts[4]) if len(parts) == 5 else ("", "")
         try:
-            prs.append(
-                {
-                    "number": int(number),
-                    "head": head,
-                    "base": base,
-                    "head_sha": head_sha,
-                    "updated_at": updated_at,
-                }
-            )
+            row: dict[str, str | int] = {"number": int(number), "head": head, "base": base}
         except ValueError:
             continue
+        # A legacy three-column row keeps its exact prior shape; staleness_line()
+        # reads the absent fields as UNKNOWN.
+        if len(parts) == 5:
+            row["head_sha"], row["updated_at"] = parts[3], parts[4]
+        prs.append(row)
     return prs
 
 
