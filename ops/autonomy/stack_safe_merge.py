@@ -1275,11 +1275,42 @@ def _queue_method_refusal(
     The queue merges with its rule's ``merge_method``, not ours, so admission
     asks ``select_merge_method`` the same question the direct path does: a PR
     that needs a merge commit (stack parent, contained head, long-lived head,
-    unreadable containment) is refused by a SQUASH or REBASE queue. A rule that
-    declares no method is read as GitHub's default, ``MERGE``, which keeps
-    ancestry for every PR.
+    unreadable containment) is refused by a SQUASH or REBASE queue.
+
+    A rule that declares no method is UNKNOWN, never a guessed default: GitHub's
+    REST schema (docs.github.com/en/rest/repos/rules, the ``merge_queue`` rule)
+    reads "merge_method: required, string, enum: MERGE, SQUASH, REBASE" and gives
+    no default, and neither "Managing a merge queue" ("Merge method: Select which
+    method to use when merging queued pull requests: merge, rebase, or squash.")
+    nor "Available rules for rulesets" states one. With the method unknown, a PR
+    that has a stacked child is refused (the one case where the method decides
+    ancestry); any other PR is admitted.
     """
-    method = str(((rule.get("parameters") or {}).get("merge_method")) or "MERGE").upper()
+    method = str(((rule.get("parameters") or {}).get("merge_method")) or "").upper()
+    if not method:
+        try:
+            _, children = _stacked_children(repo, str(pr))
+        except RuntimeError as exc:
+            return _pending(
+                repo,
+                pr,
+                head,
+                f"merge-queue rule declares no merge_method and the stack probe is "
+                f"unavailable ({exc}); not enqueued",
+            )
+        if children:
+            return _pending(
+                repo,
+                pr,
+                head,
+                "merge-queue rule declares no merge_method (UNKNOWN), and #"
+                + str(pr)
+                + " is the base of open PR(s) "
+                + ", ".join(f"#{c}" for c in children)
+                + ": a squash or rebase queue would orphan them; not enqueued",
+                queue_method=None,
+            )
+        return None
     if method == "MERGE":
         return None
     try:
