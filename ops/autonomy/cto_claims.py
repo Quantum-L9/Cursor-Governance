@@ -14,11 +14,20 @@ more:
   label     add ``campaign:<C>`` and ``cto:<S>`` to a PR
   notice    append a structured notice to this campaign's claim and print the
             ready-to-send ``CTO NOTICE`` texts; sending is the CTO's own act
+  records   read this campaign's notices, decisions, verdicts and hold back
+
+The registry comment is the one remote, durable store a CTO can write and the
+master can read, so it also carries the campaign's operator decisions (a mirror
+of the decision ledger), audit verdicts and hold state (schema v2, G04b). The
+exported writers are ``put_decisions``, ``add_verdict`` and ``set_hold``; the
+reader is ``read_records``. ``release`` needs the child's own
+``CTO-STATUS: stood-down`` line for every lane it releases, and records it.
 
 Storage: one per-repository GitHub issue labelled ``l9-cto-registry`` and
 titled "L9 CTO lane registry", created on first register. Each campaign owns
 exactly one comment on it, holding one fenced JSON block of schema
-``l9.cto-claims/v1`` (governance/cto-mode/schemas/claims.schema.json). A CTO
+``l9.cto-claims/v2`` (governance/cto-mode/schemas/claims.schema.json); a v1
+block still reads and is upgraded on the next write. A CTO
 edits only the comment whose ``cto_session`` is its own. Transport is REST
 (``gh api``); GraphQL is never used (rules/62).
 
@@ -30,7 +39,8 @@ message and never merges.
 
 Undeterminable state is not clean (L9-UNKNOWN-001): when the open-PR inventory
 or a registry comment cannot be read, ``check`` reports ``status: unknown`` and
-exits 2 rather than reporting no overlap.
+exits 2 rather than reporting no overlap. ``records`` likewise reports
+``status: unknown`` with no lists, never empty lists, when it cannot read.
 
 Path grammar: ``**`` crosses ``/``, ``*`` and ``?`` stay within one segment, a
 trailing ``/`` means the whole directory. Glob-to-glob overlap is conservative:
@@ -47,7 +57,7 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -57,7 +67,9 @@ _ROOT = _HERE.parent.parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-CLAIMS_SCHEMA = "l9.cto-claims/v1"
+CLAIMS_SCHEMA = "l9.cto-claims/v2"
+CLAIMS_SCHEMA_V1 = "l9.cto-claims/v1"
+READABLE_SCHEMAS = frozenset({CLAIMS_SCHEMA_V1, CLAIMS_SCHEMA})
 OWNERSHIP_SCHEMA = "l9.cto-ownership/v1"
 RESULT_SCHEMA = "l9.cto-claims-result/v1"
 REGISTRY_LABEL = "l9-cto-registry"
@@ -72,6 +84,15 @@ MAX_PAGES = 20
 GH_TIMEOUT_SECONDS = 60
 
 CLAIMS_SCHEMA_PATH = _ROOT / "governance" / "cto-mode" / "schemas" / "claims.schema.json"
+DECISIONS_SCHEMA_PATH = _ROOT / "governance" / "cto-mode" / "schemas" / "decisions.schema.json"
+NO_HOLD: dict[str, Any] = {"held": False, "since": None, "released_by": None}
+#: The line a child writes when the CTO closes the campaign (MODE.yaml child prompt).
+STOOD_DOWN = re.compile(r"^\s*CTO-STATUS:\s*stood-down\b")
+#: AUDIT_AGENT.md "The verdict record" (G20): the line the auditor posts.
+VERDICT_LINE = re.compile(
+    r"^l9-audit-verdict (?P<repo>[^/\s]+/[^/\s]+)#(?P<pr>[1-9][0-9]*)@(?P<head>[0-9a-f]{40}) "
+    r"(?P<verdict>PASS|FAIL) bundle=(?P<bundle>[0-9a-f]{64}) auditor=(?P<auditor>\S+)$"
+)
 OWNERSHIP_PATH = _ROOT / "governance" / "cto-mode" / "ownership.yaml"
 
 _FENCE = re.compile(r"```json\s*\n(.*?)\n```", re.DOTALL)
@@ -304,8 +325,8 @@ def parse_body(body: str) -> tuple[dict[str, Any] | None, str | None]:
         doc = json.loads(match.group(1))
     except json.JSONDecodeError as exc:
         return None, f"claim comment json is malformed: {exc}"
-    if not isinstance(doc, dict) or doc.get("schema") != CLAIMS_SCHEMA:
-        return None, f"claim comment schema is not {CLAIMS_SCHEMA}"
+    if not isinstance(doc, dict) or doc.get("schema") not in READABLE_SCHEMAS:
+        return None, f"claim comment schema is not one of {sorted(READABLE_SCHEMAS)}"
     try:
         validate_doc(doc)
     except ClaimsError as exc:
@@ -379,6 +400,7 @@ def _require_owner(comment: Comment, session: str) -> dict[str, Any]:
 
 
 def _write(rest: Rest, repo: str, issue: int, comment: Comment | None, doc: dict[str, Any]) -> int:
+    doc["schema"] = CLAIMS_SCHEMA  # a v1 record is upgraded on its next write
     validate_doc(doc)
     body = {"body": render_body(doc)}
     if comment is not None:
@@ -470,8 +492,16 @@ def release(
     campaign: str,
     session: str,
     lane: str | None = None,
+    stood_down: Mapping[str, str] | None = None,
     now: Callable[[], str] = _now,
 ) -> dict[str, Any]:
+    """Release one lane, or every lane, once each child has stood down.
+
+    ``stood_down`` maps a lane to its child's own ``CTO-STATUS: stood-down``
+    line. Every lane this call releases that is not already released needs one,
+    or nothing is written: a released lane whose agent may still hold unpushed
+    work is the loss the line exists to prevent.
+    """
     issue = find_registry(rest, repo)
     comment = None if issue is None else _own_comment(load_comments(rest, repo, issue), campaign)
     if issue is None or comment is None:
@@ -480,7 +510,20 @@ def release(
     targets = [row for row in doc["lanes"] if lane is None or row["lane"] == lane]
     if lane is not None and not targets:
         raise ClaimsError(f"campaign {campaign} has no lane {lane}")
+    lines = dict(stood_down or {})
+    missing = [
+        row["lane"]
+        for row in targets
+        if row["state"] != "released" and not STOOD_DOWN.match(lines.get(row["lane"], ""))
+    ]
+    if missing:
+        raise ClaimsError(
+            "release needs each child's own `CTO-STATUS: stood-down` line; missing or not a "
+            f"stood-down line for lane(s): {', '.join(missing)}"
+        )
     for row in targets:
+        if row["state"] != "released":
+            row["stood_down"] = lines[row["lane"]].strip()
         row["state"] = "released"
     doc["updated_at"] = now()
     comment_id = _write(rest, repo, issue, comment, doc)
@@ -563,13 +606,14 @@ def check(
         shared = sorted({f for f in pr.get("files") or [] if any(glob_matches(m, f) for m in mine)})
         if not shared:
             continue
-        doc, row = pr_owner.get(number, (None, None))
+        owned: tuple[dict[str, Any], dict[str, Any]] | None = pr_owner.get(number)
+        owner_doc, owner_row = owned if owned is not None else (None, None)
         overlaps.append(
             {
                 "source": "open_pr",
-                "campaign": doc["campaign"] if doc else None,
-                "cto_session": doc["cto_session"] if doc else None,
-                "lane": row["lane"] if row else None,
+                "campaign": owner_doc["campaign"] if owner_doc else None,
+                "cto_session": owner_doc["cto_session"] if owner_doc else None,
+                "lane": owner_row["lane"] if owner_row else None,
                 "pr": number,
                 "head": pr.get("headRefOid"),
                 "paths": shared,
@@ -707,6 +751,178 @@ def notice(
 
 
 # ---------------------------------------------------------------------------
+# records: decisions, verdicts, hold (G04b)
+# ---------------------------------------------------------------------------
+
+
+def _own_doc(
+    rest: Rest, repo: str, campaign: str, session: str
+) -> tuple[int, Comment, dict[str, Any]]:
+    """This campaign's own record, for an edit. Its claim must already exist."""
+    issue = find_registry(rest, repo)
+    comment = None if issue is None else _own_comment(load_comments(rest, repo, issue), campaign)
+    if issue is None or comment is None:
+        raise ClaimsError(f"campaign {campaign} has no claim on {repo}; register a lane first")
+    return issue, comment, json.loads(json.dumps(_require_owner(comment, session)))
+
+
+def _validate_decisions(decisions: Sequence[dict[str, Any]]) -> None:
+    import jsonschema  # noqa: PLC0415 - governance venv dependency
+
+    ledger = json.loads(DECISIONS_SCHEMA_PATH.read_text(encoding="utf-8"))
+    schema = {"$ref": "#/$defs/decision", "$defs": ledger["$defs"]}
+    for entry in decisions:
+        try:
+            jsonschema.validate(entry, schema)
+        except jsonschema.ValidationError as exc:
+            raise ClaimsError(f"decision is not a ledger decision: {exc.message}") from exc
+    ids = [entry["id"] for entry in decisions]
+    if len(ids) != len(set(ids)):
+        raise ClaimsError("decision ids repeat; the mirror holds each ledger entry once")
+
+
+def put_decisions(
+    rest: Rest,
+    *,
+    repo: str,
+    campaign: str,
+    session: str,
+    decisions: Sequence[dict[str, Any]],
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """Replace the record's decisions with the ledger's, entry for entry."""
+    entries = json.loads(json.dumps(list(decisions)))
+    _validate_decisions(entries)
+    issue, comment, doc = _own_doc(rest, repo, campaign, session)
+    doc["decisions"] = entries
+    doc["updated_at"] = now()
+    comment_id = _write(rest, repo, issue, comment, doc)
+    return _envelope(
+        "decisions", repo, issue=issue, comment_id=comment_id, campaign=campaign, decisions=entries
+    )
+
+
+def parse_verdict_line(line: str) -> dict[str, Any]:
+    """The fields of one ``l9-audit-verdict`` line, or ClaimsError."""
+    match = VERDICT_LINE.match(line.strip())
+    if match is None:
+        raise ClaimsError(f"not an l9-audit-verdict line: {line.strip()[:120]!r}")
+    fields: dict[str, Any] = match.groupdict()
+    fields["pr"] = int(fields["pr"])
+    return fields
+
+
+def add_verdict(
+    rest: Rest,
+    *,
+    repo: str,
+    campaign: str,
+    session: str,
+    line: str,
+    record: dict[str, Any] | None = None,
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """Append one audit verdict; the same line again is not a second record."""
+    fields = parse_verdict_line(line)
+    if fields["repo"] != repo:
+        raise ClaimsError(f"verdict is for {fields['repo']}, not this registry's {repo}")
+    issue, comment, doc = _own_doc(rest, repo, campaign, session)
+    verdicts = doc.setdefault("verdicts", [])
+    entry = {"line": line.strip(), **fields, "recorded_at": now(), "record": record}
+    if not any(row["line"] == entry["line"] for row in verdicts):
+        verdicts.append(entry)
+        doc["updated_at"] = entry["recorded_at"]
+    comment_id = _write(rest, repo, issue, comment, doc)
+    return _envelope(
+        "verdict", repo, issue=issue, comment_id=comment_id, campaign=campaign, verdict=entry
+    )
+
+
+def set_hold(
+    rest: Rest,
+    *,
+    repo: str,
+    campaign: str,
+    session: str,
+    held: bool,
+    released_by: str | None = None,
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """Hold the campaign, or release the hold naming what released it."""
+    if not held and not (released_by or "").strip():
+        raise ClaimsError("releasing a hold needs released_by (the decision that released it)")
+    issue, comment, doc = _own_doc(rest, repo, campaign, session)
+    stamp = now()
+    current = doc.get("hold") or dict(NO_HOLD)
+    if held:
+        hold = {
+            "held": True,
+            "since": current["since"] if current["held"] else stamp,
+            "released_by": None,
+        }
+    else:
+        hold = {
+            "held": False,
+            "since": current["since"],
+            "released_by": (released_by or "").strip(),
+        }
+    doc["hold"] = hold
+    doc["updated_at"] = stamp
+    comment_id = _write(rest, repo, issue, comment, doc)
+    return _envelope("hold", repo, issue=issue, comment_id=comment_id, campaign=campaign, hold=hold)
+
+
+def read_records(rest: Rest, *, repo: str, campaign: str) -> dict[str, Any]:
+    """A campaign's notices, decisions, verdicts and hold, as the master reads them.
+
+    ``status`` is ``ok`` (a record was read), ``absent`` (the registry was read
+    and holds no record for the campaign) or ``unknown`` (it could not be read,
+    or the campaign's record is broken or ambiguous). Only ``ok`` carries lists;
+    the others carry None, so an unread registry is never mistaken for an empty
+    one (L9-UNKNOWN-001).
+    """
+    empty = {"lanes": None, "notices": None, "decisions": None, "verdicts": None, "hold": None}
+
+    def result(status: str, **fields: Any) -> dict[str, Any]:
+        return _envelope("records", repo, status=status, campaign=campaign, **{**empty, **fields})
+
+    try:
+        issue = find_registry(rest, repo)
+        rows = [] if issue is None else _pages(rest, f"repos/{repo}/issues/{issue}/comments")
+    except ClaimsError as exc:
+        return result("unknown", reason=f"registry unreadable: {exc}")
+    tag = f"{MARKER} campaign={campaign} -->"
+    mine: list[tuple[int, dict[str, Any] | None, str | None]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        body = str(row.get("body") or "")
+        doc, error = parse_body(body)
+        if (doc is not None and doc["campaign"] == campaign) or (doc is None and tag in body):
+            mine.append((int(row["id"]), doc, error))
+    if not mine:
+        return result("absent", registry_issue=issue)
+    if len(mine) > 1:
+        ids = ", ".join(str(cid) for cid, _, _ in mine)
+        return result("unknown", registry_issue=issue, reason=f"{len(mine)} records ({ids})")
+    ((cid, doc, error),) = mine
+    if doc is None:
+        return result("unknown", registry_issue=issue, reason=f"registry comment {cid}: {error}")
+    return result(
+        "ok",
+        registry_issue=issue,
+        comment_id=cid,
+        record_schema=doc["schema"],
+        cto_session=doc["cto_session"],
+        lanes=doc["lanes"],
+        notices=doc.get("notices") or [],
+        decisions=doc.get("decisions") or [],
+        verdicts=doc.get("verdicts") or [],
+        hold=doc.get("hold") or dict(NO_HOLD),
+    )
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -732,6 +948,18 @@ def _parser() -> argparse.ArgumentParser:
     rel.add_argument("--campaign", required=True)
     rel.add_argument("--cto-session", required=True)
     rel.add_argument("--lane")
+    rel.add_argument(
+        "--stood-down",
+        action="append",
+        default=[],
+        metavar="[LANE=]LINE",
+        help="the child's own `CTO-STATUS: stood-down` line; LANE= names its lane "
+        "(optional with --lane). Repeat once per lane released.",
+    )
+
+    rec = sub.add_parser("records", help="read a campaign's notices, decisions, verdicts, hold")
+    rec.add_argument("--repo", required=True)
+    rec.add_argument("--campaign", required=True)
 
     chk = sub.add_parser("check", help="overlaps with other campaigns and open PRs")
     chk.add_argument("--repo", required=True)
@@ -779,7 +1007,10 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                 campaign=args.campaign,
                 session=args.cto_session,
                 lane=args.lane,
+                stood_down=_stood_down_args(args.stood_down, args.lane),
             )
+        elif args.command == "records":
+            result = read_records(client, repo=args.repo, campaign=args.campaign)
         elif args.command == "check":
             result = check(
                 client, repo=args.repo, paths=args.paths, campaign=args.campaign, role=args.role
@@ -809,7 +1040,25 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
     print(json.dumps(result, indent=2, sort_keys=True))
     if args.command == "check":
         return {"clear": 0, "overlap": 1}.get(result["status"], 2)
+    if args.command == "records":
+        return {"ok": 0, "absent": 1}.get(result["status"], 2)
     return 0
+
+
+def _stood_down_args(values: Sequence[str], lane: str | None) -> dict[str, str]:
+    """``LANE=LINE`` pairs; a bare line belongs to ``--lane``."""
+    out: dict[str, str] = {}
+    for value in values:
+        if STOOD_DOWN.match(value):
+            if lane is None:
+                raise ClaimsError("a bare stood-down line needs --lane; use LANE=LINE")
+            out[lane] = value
+            continue
+        name, sep, line = value.partition("=")
+        if not sep or not name.strip():
+            raise ClaimsError(f"--stood-down expects [LANE=]LINE, got {value[:80]!r}")
+        out[name.strip()] = line
+    return out
 
 
 if __name__ == "__main__":
