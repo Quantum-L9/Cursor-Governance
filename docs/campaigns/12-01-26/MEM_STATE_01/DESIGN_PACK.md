@@ -171,3 +171,54 @@ cold-resume test passes without any brief. Until then the existing hand-off file
 
 Unchanged: the PR description still carries the proof for a change; memory is context, not authority, so an
 operator-only action recorded as `kind:human-action` informs the next session and authorizes nothing.
+
+## 11. Amendment 2 (operator, 2026-12-01): SessionStart on Cursor and Claude Code is rebuilt around the final memory
+
+Operator requirement S8, verbatim: "Session start in both cursor and Claude Code bootstrap must be upgraded and aligned with the final memory for max strategic value".
+
+Today (Cursor-Governance main @ `0c3eea1`, checked):
+- SessionStart is memory health-only by law: both hosts "make one bounded `health` call … They do not hydrate,
+  search, read conflicts, compile a session packet, or inject resume content" (CANONICAL_LAW §8.9 item 1).
+- Two separate implementations: Claude `environment/agents/adapters/claude-code/hooks/memory_prefetch.py`,
+  Cursor `ops/hooks/session_start_memory_orchestrator.sh`.
+- The Claude hook runs under a hard ceiling and a hook that reaches its timeout has its whole output discarded
+  (`hooks/SESSION_START_SPEC.md`, hard constraint 1), so anything added must be deadline-bound.
+- `skills/l9-graphiti-memory/SKILL.md` still describes a four-call hydrating SessionStart. It contradicts §8.9 and is stale.
+- This session started with ten repositories and no memory content; every sub-CTO then spent its first turns reading a pack.
+
+Target: every session, on either host, starts with the same bounded memory brief, produced by one compiler,
+ordered by what changes behaviour first. It informs; it never gates (§8.9 item 3 stays as written).
+
+Brief contents, in priority order, inside one fixed token budget:
+
+| # | Section | Source records | Why first |
+|---|---|---|---|
+| 1 | Fences | `constraint`, quoted `preference`, active holds for this repository and campaign | prevents the costly mistakes |
+| 2 | Waiting on the operator | open `kind:human-action` and unanswered decisions | surfaces what only a human can unblock |
+| 3 | Where this role stands | pointer capsule for namespace, campaign, lane, role; next action | resume without a pack read |
+| 4 | Changed since this role last ran | records after the last close: decisions, merges, verdicts | no re-reading of what did not change |
+| 5 | Traps and proof recipes for the paths in play | `insight`, `procedural` matched to the worktree's changed paths and the role | knowledge at the moment of use |
+| 6 | Who else is active here | session-open records for the same namespace or campaign | overlaps seen at start, not at publish |
+| 7 | Memory status | health, carrier, what was deferred | honest about what the brief lacks |
+
+Every item is stamped with its record time; an item older than the repository's current HEAD state is marked stale, because Git wins.
+
+| Id | Change | Where | Depends on |
+|---|---|---|---|
+| C15 | One brief compiler both hosts call: same inputs, same output, same budget rules | new `ops/memory/session_brief.py`; replaces the memory part of `memory_prefetch.py` and `session_start_memory_orchestrator.sh` | — |
+| C16 | Hook envelopes for both SessionStart surfaces admit exactly one bounded read; nothing else | `ops/config/memory-hook-envelopes.json`, `test_hook_envelope.py` | C17 |
+| C17 | Law: a dated section superseding §8.9 items 1 and 4 only: SessionStart may inject one bounded memory brief; health-only is the fallback; item 3 (no memory precondition) is restated unchanged | `CANONICAL_LAW.md` (append-only), rules 03, 87, 98, the stale skill text | operator merge |
+| C18 | Role-aware selection: CTO gets the campaign view, coding agent the lane view, auditor the spec-and-decision view; a multi-repository session gets a per-repository cap | `session_role.py` record, C1 tags | C1, C4 |
+| C19 | Session-open record through the hook lane: host, surface, model, role, campaign, lane; closed by the session close | new envelope surface; `session_start_*` hooks | M3 |
+| C20 | Deadline rule: the brief has its own sub-budget inside the hook's remaining time; on expiry it prints a named `DEFERRED` line with the on-demand command and the session starts health-only | `SESSION_START_SPEC.md`, both hooks | — |
+| C21 | Parity proof: one fixture store yields byte-identical briefs through the Claude and Cursor adapters; the same compiled text is what C8 hands to hosts with no memory binding | `tests/ops/memory/` | C15 |
+| M12 | `memory.brief`: one server-side compiled read taking namespaces, campaign, lane, role, changed paths, a since-time, a token budget and a deadline; returns the seven sections and what it dropped | l9-graphiti-memory | M2, M4, M6, M11 |
+| M13 | Presence read: active session-open records for a namespace or campaign | l9-graphiti-memory (the active-memory SDK exists but is not exposed as a tool, reported) | — |
+
+Phases: a v0 brief ships in P1 with no memory-repo change, using `memory.hydrate` as it exists (it already takes
+tags, classes and a token budget, reported): sections 1, 3 and 7 only. Sections 2, 4, 5 and 6 arrive in P2 with
+M11–M13. C17 merges before C16 turns anything on.
+
+Acceptance: on both hosts, the same repository and role produce the same brief; a forced memory outage and a forced
+slow response each still start the session inside the hook budget with a `DEFERRED` line; no repository write is ever
+refused for want of a brief.
