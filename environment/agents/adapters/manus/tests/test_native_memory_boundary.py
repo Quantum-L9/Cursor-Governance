@@ -1,4 +1,4 @@
-"""Offline Manus native boundary: no credential/transport invention or false ready."""
+"""Offline Manus hosted-native boundary: no credential/transport invention or false ready."""
 
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ validator = importlib.import_module("validate_manus_adapter")
 authority = importlib.import_module("materialize_memory_authority")
 renderer = importlib.import_module("render_memory_mcp_connector")
 
+ONBOARDING = "ops/config/memory-auth0-onboarding.yaml"
+CONNECTOR = "environment/agents/adapters/manus/memory-mcp-connector.json"
 IDENTITY_PATHS = (
     "environment/agents/agent_registry.yaml",
     "governance/authority-bindings/canonical-agent-identity.yaml",
@@ -44,6 +46,11 @@ def fixture_root(tmp_path: Path) -> Path:
     registry = tmp_path / "ops/secrets/capabilities.yaml"
     registry.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(REPOSITORY / "ops/secrets/capabilities.yaml", registry)
+    # The Memory connector is rendered from the onboarding contract and checked
+    # against it, so the synthetic root carries that source too.
+    onboarding = tmp_path / ONBOARDING
+    onboarding.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(REPOSITORY / ONBOARDING, onboarding)
     target = tmp_path / "environment/agents/adapters/manus"
     target.mkdir(parents=True)
     for path in ADAPTER.iterdir():
@@ -80,12 +87,58 @@ def test_layered_validation_pass_is_not_native_or_live_readiness(fixture_root: P
     assert report["errors"] == []
     assert report["structural"]["status"] == "PASS"
     assert report["canonical_identity"]["status"] == "PASS"
-    assert report["native_binding"]["status"] == "UPSTREAM_BLOCKED"
-    assert report["native_binding"]["native_client"] == "UNBOUND"
+    assert report["native_binding"]["status"] == "READ_ONLY_UNTIL_ACTOR_BOUND"
+    assert report["native_binding"]["native_client"] == "manus-native"
+    assert report["native_binding"]["actor_admission"] == "UNBOUND"
+    assert report["native_binding"]["writes"] == "refused-by-server"
     assert report["live"]["status"] == "UNKNOWN"
     assert report["live"]["authentication"] == "unverified"
     assert report["memory_ready"] is False
     assert validator.validate(fixture_root) == []
+
+
+@pytest.mark.parametrize(
+    "path,mutate",
+    [
+        (ONBOARDING, lambda data: data["clients"]["manus-native"].update(client_id="drifted")),
+        (ONBOARDING, lambda data: data["clients"]["manus-native"].update(client_secret="x")),
+        (ONBOARDING, lambda data: data["clients"].pop("manus-native")),
+        (CONNECTOR, lambda data: data["authentication"].update(client_id="invented")),
+        (CONNECTOR, lambda data: data["manus_form"].update(oauth_form_shape="client_id field")),
+        (CONNECTOR, lambda data: data.update(callback="https://invented.example/cb")),
+        (CONNECTOR, lambda data: data["readiness"].update(live="PASS")),
+        (CONNECTOR, lambda data: data["actor_admission"].update(status="BOUND")),
+    ],
+)
+def test_connector_drift_or_false_admission_fails_validation(
+    fixture_root: Path, path: str, mutate
+) -> None:
+    target = fixture_root / path
+    if path.endswith(".json"):
+        data = json.loads(target.read_text(encoding="utf-8"))
+        mutate(data)
+        target.write_text(json.dumps(data), encoding="utf-8")
+    else:
+        data = _load(fixture_root, path)
+        mutate(data)
+        _save(fixture_root, path, data)
+    report = validator.validation_report(fixture_root)
+    assert report["structural"]["status"] == "FAIL"
+    assert report["memory_ready"] is False
+
+
+def test_operator_flip_to_bound_is_data_and_never_claims_live(fixture_root: Path) -> None:
+    target = fixture_root / CONNECTOR
+    data = json.loads(target.read_text(encoding="utf-8"))
+    admission = {"status": "BOUND", "evidence": {"recorded": "2026-12-01", "reference": "op-1"}}
+    target.write_text(json.dumps(renderer.draft(fixture_root, admission)), encoding="utf-8")
+    report = validator.validation_report(fixture_root)
+    assert report["errors"] == []
+    assert data["actor_admission"]["status"] == "UNBOUND"
+    assert report["native_binding"]["actor_admission"] == "BOUND"
+    assert report["native_binding"]["writes"] == "admitted-by-server-binding"
+    assert report["live"]["status"] == "UNKNOWN"
+    assert report["memory_ready"] is False
 
 
 @pytest.mark.parametrize("tamper", [None, "projection_bytes", "receipt_revision"])
@@ -288,7 +341,7 @@ def test_renderer_cli_never_creates_or_overwrites_output(
     before = sorted(str(path.relative_to(tmp_path)) for path in tmp_path.rglob("*"))
     result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=5)
     assert result.returncode == 2
-    assert "UPSTREAM_BLOCKED" in result.stderr
+    assert "RETIRED" in result.stderr
     assert result.stdout == ""
     assert sorted(str(path.relative_to(tmp_path)) for path in tmp_path.rglob("*")) == before
     if existing:
@@ -346,7 +399,7 @@ def test_retired_launcher_never_calls_fake_mint_server_python_or_mktemp(
         check=False,
     )
     assert result.returncode == 2
-    assert "UPSTREAM_BLOCKED" in result.stderr
+    assert "RETIRED" in result.stderr
     assert "synthetic-stale-secret" not in result.stderr
     assert not marker.exists()
     assert not list(tmp_path.glob("l9-manus-memory.*"))
@@ -439,7 +492,7 @@ def test_mcp_stubs_refuse_before_workspace_resolution_or_subprocess() -> None:
                 },
             )
             assert not result.get("isError")
-            assert result["structuredContent"]["status"] == "UPSTREAM_BLOCKED"
+            assert result["structuredContent"]["status"] == "HOSTED_CONNECTOR_ONLY"
             assert "private task content" not in json.dumps(result)
 
 

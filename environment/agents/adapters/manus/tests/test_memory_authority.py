@@ -66,7 +66,8 @@ class ManusMemoryAuthorityTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(result.returncode, 2)
-            self.assertIn("UPSTREAM_BLOCKED", result.stderr)
+            self.assertIn("RETIRED", result.stderr)
+            self.assertIn("hosted-native", result.stderr)
             self.assertNotIn("not JSON", result.stderr)
             self.assertEqual(result.stdout, "")
             self.assertFalse(output.exists())
