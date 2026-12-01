@@ -5,42 +5,67 @@ path: environment/agents/adapters/codex/README.md
 layer: adapter
 owner: governance-control-plane
 status: active
-version: 1.1.0
-updated: 2026-07-31
+version: 2.0.0
+updated: 2026-12-01
 /L9_META -->
 
-# Codex Adapter — L9 governance node on OpenAI Codex (cloud + CLI)
+# Codex Adapter — L9 governance node on OpenAI Codex (CLI + cloud)
 
-Registry identity: `agents.codex` (`agent_id=codex`, `user_id=codex_agent`,
-role `implementer`, **active**). Contract: `../ADAPTER_CONTRACT.md`.
+Registry identity: `agents.codex` (actor `l9.actor-registry/global@1#codex`,
+surfaces `codex-cli` and `codex-cloud`, role `implementer`). Contract:
+[`../ADAPTER_CONTRACT.md`](../ADAPTER_CONTRACT.md).
 
 | Need | Carrier |
 |---|---|
 | Skill discovery | git-tracked `AGENTS.md` in each governed repo |
-| Boot context | `agents-block.md` appended to `AGENTS.md` |
-| Shared memory | `mcp.template.json` / `config.toml.example` + `environment.env.example` |
-| Network | `docs/network-allowlist.md` |
-| Operator steps | **`setup.md`** |
+| Boot context | [`agents-block.md`](agents-block.md) appended to `AGENTS.md` |
+| Shared memory | [`config.toml.example`](config.toml.example) → `~/.codex/config.toml` (hosted OAuth MCP) |
+| Identity env | [`environment.env.example`](environment.env.example) |
+| Operator steps | [`setup.md`](setup.md) |
 | Autonomy surface | `ops/autonomy/surface_profile.yaml` via `agents-block.md` + env |
+
+## Memory
+
+Hosted `l9-graphite-memory` over MCP Streamable HTTP at the resource
+`https://memory.quantumaipartners.com/mcp`, authorized by Auth0 OAuth
+(authorization code + PKCE S256, public client `codex-native`, no secret,
+scopes `memory.read memory.write`). The issuer and resource come from
+[`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml).
+
+There is no stdio server, no static bearer and no per-agent memory token: the
+hosted door is OAuth-only, and `L9_MEMORY_TOKEN__CODEX` is retired.
+
+Status, as of 2026-12-01:
+
+| Item | State |
+|---|---|
+| `codex-native` Auth0 client | not registered — `client_id` and `callback_url` are placeholders |
+| actor binding `(sub, codex-native)` → `#codex` | not bound — memory refuses writes until the operator binds it |
+| Codex cloud tasks | MCP for cloud tasks is not documented by OpenAI; no cloud entry is rendered (UNKNOWN) |
+| Live login | NOT RUN |
+
+## Surface identity
+
+`ops/memory/agent_identity.py` resolves `codex` only from the adapter's
+`L9_MEMORY_AGENT_ID=codex`. Codex sets `CODEX_THREAD_ID` / `CODEX_SESSION_ID`
+on commands it runs on both the CLI and a cloud task, so no documented marker
+tells `codex-cli` from `codex-cloud`; the surface stays `unknown` rather than
+guessed.
+
+## Hooks
+
+Codex has a hook system (`SessionStart`, `SessionEnd`, `PreToolUse`, `Stop`, …;
+openai/codex `codex-rs/hooks/src/lib.rs`). No L9 memory hook is wired for
+Codex, so `ops/config/memory-hook-envelopes.json` declares no Codex surface:
+Codex uses the agent lane (MCP tools) only.
 
 ## Autonomy
 
 Codex mounts the shared Autonomy Surface Profile (CANONICAL_LAW §6.1): standing
 A4 when `L9_GOVERNANCE_SURFACE=codex` and `L9_AUTONOMY_ENABLED=true`. Merge
-remains human-only (`ops/autonomy/merge_gate.py` semantics). See
-`../ADAPTER_CONTRACT.md` autonomy carrier.
-
-## Setup
-
-1. Prerequisite: live memory `https://memory.quantumaipartners.com` (`docs/DEPLOY.md`).
-2. Issue `L9_MEMORY_TOKEN__CODEX`, render principals, sync to C1.
-3. CLI: merge `config.toml.example` into `~/.codex/config.toml` and export env
-   from `environment.env.example`.
-4. Cloud: same env + MCP from `mcp.template.json`.
-5. Append `agents-block.md` to governed repos' `AGENTS.md`.
+remains human-only (`ops/autonomy/merge_gate.py` semantics).
 
 ## Role limits (implementer)
 
-Code implementation and PR remediation in `assigned_groups` only. Must claim
-before starting (`WORK_CLAIM_PROTOCOL.md`); no promotion; writes with
-`user_id=codex_agent`, `source=codex` only.
+Code implementation and PR remediation in `assigned_groups` only. Claim before
+starting (`WORK_CLAIM_PROTOCOL.md`); no promotion; write only as `codex`.

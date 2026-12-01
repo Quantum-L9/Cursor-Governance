@@ -5,28 +5,45 @@ path: environment/agents/adapters/gemini/setup.md
 layer: adapter
 owner: governance-control-plane
 status: active
-version: 1.0.0
-updated: 2026-07-31
+version: 2.0.0
+updated: 2026-12-01
 /L9_META -->
 
-# Gemini CLI setup (deploy-ready)
+# Gemini CLI setup
 
 ## Prerequisites
 
-1. `https://memory.quantumaipartners.com/healthz` → 200
-2. Token for `gemini` in `agent_tokens.local.json`; principals on C1
-3. Gemini CLI installed; shell can reach the memory host
+1. Memory live: `https://memory.quantumaipartners.com/healthz` → 200.
+2. The public Auth0 client `gemini-native` exists and is recorded in
+   [`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml)
+   with its loopback callback. Not yet true (2026-12-01).
+3. The operator has bound your `(sub, gemini-native client_id)` pair to
+   `l9.actor-registry/global@1#gemini`. Without it you can log in and read, but
+   memory refuses writes.
 
 ## Steps
 
-1. Export vars from `environment.env.example` (replace the bearer placeholder).
-2. Merge `settings.template.json` → `~/.gemini/settings.json` (`mcpServers`).
-3. Append `gemini-block.md` into each governed repo's `GEMINI.md` (or project
-   context file Gemini reads).
-4. Role is **reviewer**: server grants write only to `<group>.reviews`.
+1. Merge `mcpServers` from [`settings.template.json`](settings.template.json)
+   into `~/.gemini/settings.json`, replacing `clientId` and `redirectUri` with
+   the `gemini-native` values. `redirectUri` must be the registered callback:
+   without it Gemini CLI listens on a random port Auth0 would reject.
+2. Export the identity variables from
+   [`environment.env.example`](environment.env.example) in the shell that
+   launches Gemini.
+3. Start Gemini CLI and run `/mcp auth l9-graphite-memory`; sign in through
+   Auth0.
+4. Append [`gemini-block.md`](gemini-block.md) to each governed repo's
+   `GEMINI.md`.
 
 ## Verify
 
-- MCP tools load with Bearer auth
-- Writes outside `<group>.reviews` are rejected
-- Attribution: `user_id=gemini_agent` / `source=gemini`
+- Unauthenticated `POST /mcp` → 401 with a `WWW-Authenticate` resource
+  metadata pointer.
+- `/mcp` lists `l9-graphite-memory` as connected after auth.
+- A write succeeds only after the actor binding and only in a granted
+  namespace; refused writes are reported.
+
+## Never
+
+A stdio memory server, a `headers.Authorization` bearer, `oauth.clientSecret`,
+or a pasted token in the environment.

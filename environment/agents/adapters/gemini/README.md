@@ -5,40 +5,68 @@ path: environment/agents/adapters/gemini/README.md
 layer: adapter
 owner: governance-control-plane
 status: active
-version: 1.1.0
-updated: 2026-07-31
+version: 2.0.0
+updated: 2026-12-01
 /L9_META -->
 
 # Gemini Adapter — L9 reviewer node on Gemini CLI
 
-Registry identity: `agents.gemini` (`agent_id=gemini`, `user_id=gemini_agent`,
-role `reviewer`, **active**). Contract: `../ADAPTER_CONTRACT.md`.
-
-As a reviewer, Gemini writes ONLY into `<group>.reviews` namespaces of its
-assigned repos — the server rejects anything else once principals are rendered.
+Registry identity: `agents.gemini` (actor `l9.actor-registry/global@1#gemini`,
+surface `gemini-cli`, role `reviewer`). Contract:
+[`../ADAPTER_CONTRACT.md`](../ADAPTER_CONTRACT.md).
 
 | Need | Carrier |
 |---|---|
 | Skill discovery | git-tracked `GEMINI.md` / context files |
-| Boot context | `gemini-block.md` in `GEMINI.md` |
-| Shared memory | `settings.template.json` → `~/.gemini/settings.json` + env |
-| Operator steps | **`setup.md`** |
+| Boot context | [`gemini-block.md`](gemini-block.md) in `GEMINI.md` |
+| Shared memory | [`settings.template.json`](settings.template.json) → `~/.gemini/settings.json` (hosted OAuth MCP) |
+| Identity env | [`environment.env.example`](environment.env.example) |
+| Operator steps | [`setup.md`](setup.md) |
 | Autonomy surface | Cite `ops/autonomy/surface_profile.yaml`; set `L9_GOVERNANCE_SURFACE=gemini` |
+
+## Memory
+
+Hosted `l9-graphite-memory` over MCP Streamable HTTP (`httpUrl`) at the
+resource `https://memory.quantumaipartners.com/mcp`, authorized by Auth0 OAuth
+(authorization code + PKCE, public client `gemini-native`, no secret, scopes
+`memory.read memory.write`). Issuer and endpoints are discovered from the
+server's protected-resource metadata; the resource is
+[`ops/config/memory-auth0-onboarding.yaml`](../../../../ops/config/memory-auth0-onboarding.yaml)
+`resource.identifier`.
+
+No stdio server, no `headers.Authorization`, no per-agent memory token:
+`L9_MEMORY_TOKEN__GEMINI` is retired.
+
+Status, as of 2026-12-01:
+
+| Item | State |
+|---|---|
+| `gemini-native` Auth0 client | not registered — `clientId` and `redirectUri` are placeholders |
+| actor binding `(sub, gemini-native)` → `#gemini` | not bound — memory refuses writes until the operator binds it |
+| Live login | NOT RUN |
+
+## Surface identity
+
+Gemini CLI sets `GEMINI_CLI=1` on every shell subprocess (gemini-cli
+`docs/tools/shell.md`). `ops/memory/agent_identity.py` reads that host marker
+as actor `gemini` on surface `gemini-cli`. The adapter's
+`L9_MEMORY_AGENT_ID=gemini` alone still proves the actor but no surface.
+
+## Hooks
+
+Gemini CLI has a hook system (`SessionStart`, `SessionEnd`, `BeforeTool`, …;
+gemini-cli `docs/hooks/index.md`). No L9 memory hook is wired for Gemini, so
+`ops/config/memory-hook-envelopes.json` declares no Gemini surface: Gemini uses
+the agent lane (MCP tools) only.
 
 ## Autonomy
 
 Mount the shared Autonomy Surface Profile (CANONICAL_LAW §6.1 / ADAPTER_CONTRACT).
 Standing A4 when enabled; human merge only. Do not fork Profile prose.
 
-## Setup
-
-1. Live memory + gemini token on C1 (`docs/DEPLOY.md`).
-2. Export `environment.env.example` in the shell that launches Gemini.
-3. Merge `settings.template.json` into `~/.gemini/settings.json`.
-4. Add `gemini-block.md` to governed repos' `GEMINI.md`.
-
 ## Role limits (reviewer)
 
-Review episodes only (`<group>.reviews`): PR findings, CI triage, quality
-audits. No implementation claims, no promotion. Claims follow
-`WORK_CLAIM_PROTOCOL.md` with task titles prefixed `review:`.
+Review work only: PR findings, CI triage, quality audits. No implementation
+claims, no promotion. Claims follow `WORK_CLAIM_PROTOCOL.md` with task titles
+prefixed `review:`. Memory grants (`assigned_groups`) are decided by
+`environment/agents/agent_registry.yaml` and enforced by memory.

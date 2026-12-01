@@ -6,10 +6,12 @@
     "layer": "adapter-config",
     "owner": "governance-control-plane",
     "status": "active",
-    "version": "2.0.0",
-    "updated": "2026-10-26",
-    "note": "Codex does not author a Memory MCP server. Native Memory 3.0 is authenticated Streamable HTTP owned by the memory package. A stdio-only package is UPSTREAM_BLOCKED. No URL or secret is invented here."
+    "version": "3.0.0",
+    "updated": "2026-12-01",
+    "note": "Codex reads MCP servers from config.toml, not from a JSON mcpServers file. The hosted memory entry (OAuth, Streamable HTTP, resource https://memory.quantumaipartners.com/mcp) lives in config.toml.example. Codex cloud tasks: the official Codex MCP docs document MCP for the desktop app, CLI and IDE extension only, so no cloud entry is rendered (UNKNOWN, not assumed). No bearer, token env var, client secret or stdio server belongs here."
   },
-  "_retired_servers": ["graphiti-memory", "l9-graphite-memory", "l9-shared-memory"],
+  "_retired_servers": ["graphiti-memory", "l9-shared-memory"],
+  "_retired_transports": ["stdio", "static-bearer"],
+  "_memory_entry": "config.toml.example#mcp_servers.l9-graphite-memory",
   "mcpServers": {}
 }

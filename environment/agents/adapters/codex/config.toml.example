@@ -2,16 +2,36 @@
 #   path: environment/agents/adapters/codex/config.toml.example
 #   layer: adapter-config
 #   status: active
-#   updated: 2026-09-06
+#   updated: 2026-12-01
 #
-# Merge into ~/.codex/config.toml (CLI) or paste equivalent MCP settings into
-# the Codex cloud environment. The only memory server is the canonical
-# l9-graphite-memory stdio server (memory-control-plane/v1), launched from the
-# Python that carries the pinned package (ops/config/memory-binding.json).
-# No env block, no URL, no bearer: the server resolves its own credentials
-# (memory ADR-016). The direct-provider front door was retired at realignment
-# stage C7/C8; never commit a credential value here.
+# Merge into ~/.codex/config.toml (Codex CLI and IDE extension). The only
+# memory server is the hosted l9-graphite-memory service, reached over MCP
+# Streamable HTTP and authorized by Auth0 OAuth (authorization code + PKCE,
+# public client, no secret). The resource identifier published by
+# Quantum-L9/l9-graphiti-memory is https://memory.quantumaipartners.com/mcp
+# (ops/config/memory-auth0-onboarding.yaml `resource.identifier`).
+#
+# Shape verified against the official Codex docs and source (2026-12-01):
+#   learn.chatgpt.com/docs/extend/mcp?surface=cli — `url`, `scopes`,
+#     `[mcp_servers.<name>.oauth] client_id / callback_url`, `codex mcp login`
+#   openai/codex codex-rs/config/src/mcp_types.rs — McpServerOAuthConfig
+#
+# Forbidden here: a stdio server, `bearer_token`, `bearer_token_env_var`,
+# `http_headers` carrying a token, or `oauth.client_secret`. The retired
+# per-agent memory bearer (L9_MEMORY_TOKEN__CODEX) is not a credential of the
+# hosted door: that door is OAuth-only.
+#
+# The two placeholders below are filled from the `codex-native` client in
+# ops/config/memory-auth0-onboarding.yaml once that public Auth0 client is
+# registered. Until then this entry cannot log in; do not invent values.
+# A login authenticates you; it does not make you an actor. Memory refuses
+# writes until the operator binds the exact (sub, client_id) pair to
+# l9.actor-registry/global@1#codex.
 
 [mcp_servers.l9-graphite-memory]
-command = "${L9_MEMORY_INTERPRETER}"
-args = ["-m", "l9_graphite_memory.server", "--transport", "stdio"]
+url = "https://memory.quantumaipartners.com/mcp"
+scopes = ["memory.read", "memory.write"]
+
+[mcp_servers.l9-graphite-memory.oauth]
+client_id = "REPLACE_WITH_CODEX_NATIVE_CLIENT_ID"
+callback_url = "REPLACE_WITH_CODEX_NATIVE_REGISTERED_LOOPBACK_CALLBACK"
