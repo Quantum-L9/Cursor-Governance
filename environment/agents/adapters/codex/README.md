@@ -63,7 +63,8 @@ the agent's own, on the agent lane (CANONICAL_LAW §8.6 items 1–3):
 
 | Point | Who | How |
 |---|---|---|
-| Start | agent, prompted | [`hooks.json.example`](hooks.json.example) `SessionStart` prints fixed context; the agent resolves its namespace and hydrates with the memory tools |
+| Start | hook (reminder only) | [`hooks.json.example`](hooks.json.example) `SessionStart` prints fixed context naming the memory door; startup stays health-only (CANONICAL_LAW §8.9) |
+| On demand | agent | hydrate or search with the memory tools when the task needs prior context; never a precondition of work |
 | During | agent | `memory.write_agent`, one atomic fact per call, immediately visible |
 | Close | agent | durable facts written with `memory.write_agent` before the final reply |
 

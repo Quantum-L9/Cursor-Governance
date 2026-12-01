@@ -103,24 +103,20 @@ def test_read_only_surfaces_carry_no_write_capability() -> None:
         assert not envelope.record_classes
 
 
-def test_manus_session_end_grants_nothing_its_refusal_stub_cannot_use() -> None:
-    """The Manus close is an explicit UPSTREAM_BLOCKED refusal with no Memory I/O.
+def test_manus_session_end_envelope_grants_no_write_or_close() -> None:
+    """The manus-session-end hook-lane envelope is read-only.
 
-    An envelope granting close / distill / ingest to a caller that performs none
-    of them is a standing write capability with no owner, and contradicts
-    CANONICAL_LAW §8.10 item 7 (no admin-distill emulation) and ADR-0055.
+    Manus memory is carried by its hosted connector, not by this hook lane. An
+    envelope granting close / distill / ingest here would be a standing write
+    capability with no hook-lane caller, and would contradict CANONICAL_LAW
+    §8.10 item 7 (no admin-distill emulation) and ADR-0055. The Manus adapter's
+    own status values are its lane's and are deliberately not asserted here.
     """
 
     envelope = envelope_for("manus-session-end")
     assert envelope.allowed_operations == frozenset({"resolve", "health", "capabilities"})
     assert envelope.max_records == 0 and envelope.max_bytes == 0
     assert not envelope.record_classes
-    lifecycle = (ROOT / "environment/agents/adapters/manus/memory_lifecycle.py").read_text(
-        encoding="utf-8"
-    )
-    assert "UPSTREAM_BLOCKED" in lifecycle
-    assert "MemoryControlPlaneClient(" not in lifecycle
-    assert "from ops.memory" not in lifecycle and "from ops.graphiti" not in lifecycle
 
 
 def test_write_surfaces_admit_only_classes_the_bound_release_accepts() -> None:

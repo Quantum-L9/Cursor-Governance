@@ -35,7 +35,7 @@
           {
             "name": "l9-memory-lifecycle",
             "type": "command",
-            "command": "printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"L9 memory lifecycle (agent-driven; this hook does no memory I/O). Start: on the hosted l9-graphite-memory MCP server (its URL is resource.identifier in ops/config/memory-auth0-onboarding.yaml), resolve your namespace and hydrate it with the memory tools before acting. Close: before your final reply, write each durable decision or lesson as one atomic memory.write_agent call under your own identity. A refused write is reported, never rerouted.\"}}'",
+            "command": "printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"L9 memory lifecycle (agent-driven; this hook does no memory I/O). Memory is the hosted l9-graphite-memory MCP server (its URL is resource.identifier in ops/config/memory-auth0-onboarding.yaml); it is available on demand: hydrate or search only when the task needs prior context, never as a precondition of work. Close: before your final reply, write each durable decision or lesson as one atomic memory.write_agent call under your own identity. A refused write is reported, never rerouted.\"}}'",
             "timeout": 5000
           }
         ]
