@@ -744,3 +744,664 @@ queue-protected base, if the builder places the check after it (stated in the PR
 - Residual risk, recorded only: `L9_STACK_PROBE_FILE` already replaces the live head and stack reads
   for anyone who sets it; under the probe-mode rule above it also supplies the branch rules. G34
   does not change who can set it.
+
+
+## AMENDMENT 1 (2026-12-01): the Core check name comes from the Core contract; repositories without a strict rule keep merging
+
+Supersedes the TEST section above (the test block only). Everything else stands: objective, builder
+write paths, acceptance, runtime impact, non-goals and the probe-mode rule. The earlier text stays as
+written.
+
+**Finding (CTO ASSIGN G34-SPEC-AMEND1).** The builder PR #1302 (head `9c042e19`) is red on `Test Suite`
+and `Analyze (central Core)` for one reason:
+`tests/ops/scripts/test_core_contract.py::test_no_functional_file_carries_the_literal_name` flags the
+literal organization required-check name in this spec's test at lines 47, 458, 468, 476 and 481
+(verified on `9c042e19`). The repository rule (the pattern #1187 introduced) is that functional files
+read that name through `ops/scripts/core_contract.py` and never spell it.
+
+**Operator constraint (binding, verbatim, relayed by the CTO):** "it's important to NOT break merging
+without que since it's repo specific and i'll add it to Cursor-Governance ONLY to start and test - other
+repo's stay as they are". G34's check refuses only what a repository's own rules require; a repository
+without a strict rule merges exactly as before.
+
+**Changes to the test block** (no existing assertion or case changes):
+
+1. The Core check name is read once, `CORE_CHECK = core_contract.required_check_name()` (the import of
+   `tests/ops/autonomy/test_pr_board.py`: `ops/scripts` on `sys.path`, `import core_contract`), and
+   `CORE_CHECK` replaces the literal at the five sites. The strict contexts (`Lint and Type Check`,
+   `Test Suite`) are not the Core check and stay as written.
+2. `_scenario` and `_run_merge` take an optional `slug` (default the existing fixture repository), so one
+   session can run a second repository.
+3. Three cases are added:
+
+| Case | Expectation | On `main` today |
+|---|---|---|
+| `test_non_strict_repo_behind_with_unstable_state_merges` | non-strict rule, head behind (`behind_by` 2), `mergeable_state` `unstable` (a non-required check failing), required context green → merges with exactly one merge call | passes (control) |
+| `test_non_strict_repo_reported_behind_merges` | non-strict rule, `mergeable_state` `behind` → merges with exactly one merge call | passes (control) |
+| `test_unreadable_rules_refuse_only_that_repository` | rules unreadable for one repository → refused, no merge transport; then, in the same session, another repository whose rules read fine and are met → merges, with exactly one merge call naming that repository | fails (today the first merge is not refused) |
+
+The existing case `test_repository_with_no_strict_rule_is_unaffected` stays unchanged.
+
+### TEST (verbatim: create `tests/ops/autonomy/test_stack_safe_merge_strict_rules.py`; supersedes the block above)
+
+The builder replaces the file byte-for-byte with this block and never edits it.
+
+```python
+"""G34: ``stack_safe_merge.py --run`` honours base-branch rules a bypassing credential could skip.
+
+Finding (campaign CG-GOV-FRICTION-2026-12-01-v1, lane G34): ruleset ``main-protection``
+on Cursor-Governance requires strict up-to-date status checks and review-thread
+resolution, and the environment credential holds ``current_user_can_bypass=always``.
+``stack_safe_merge.py --run`` merged #1281 and #1278 while each was
+``mergeable_state=behind``; GitHub accepted both through the bypass.
+
+Contract (lane spec ``lanes/G34_MERGE_TOOL_STRICT_BYPASS.md``): before any merge
+transport is called, ``--run`` refuses a PR that a non-bypassing actor could not
+merge under the base branch's rules, names the unmet rule, refuses the same way
+whatever bypass right the credential holds, has no override flag, and refuses
+when the rules cannot be read.
+
+Seam: the ``gh`` executable itself. A fake ``gh`` on ``PATH`` answers every REST
+GET and GraphQL read from a fixture, and records every invocation, so a merge
+transport (REST ``PUT .../merge``, ``gh pr merge``, auto-merge, a GraphQL merge
+mutation) is observable whichever helper issues it. Authorization and the stack
+probe are patched at the module's existing seams (``authorization_status``,
+``_stacked_children``, ``long_lived_head``); they are not under test here.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+sys.path.insert(0, str(REPO / "ops" / "scripts"))
+
+import core_contract  # noqa: E402
+import stack_safe_merge  # noqa: E402
+
+#: The organization's required Core check, read from the Core contract, never spelled here.
+CORE_CHECK = core_contract.required_check_name()
+
+SLUG = "Quantum-L9/Fixture-Repo"
+PR = "53"
+SHA = "a" * 40
+BASE_SHA = "b" * 40
+MERGE_COMMIT = "e" * 40
+
+STRICT_CONTEXTS = ["Lint and Type Check", "Test Suite"]
+NON_STRICT_CONTEXTS = [CORE_CHECK]
+
+# The rule shapes GitHub returns from GET repos/{o}/{r}/rules/branches/{branch},
+# modelled on Cursor-Governance main as read on 2026-12-01 (two rulesets: an
+# organization one with a non-strict context, the repository one strict).
+STRICT_RULES: list[dict[str, Any]] = [
+    {
+        "type": "required_status_checks",
+        "ruleset_source_type": "Organization",
+        "ruleset_id": 2,
+        "parameters": {
+            "strict_required_status_checks_policy": False,
+            "do_not_enforce_on_create": True,
+            "required_status_checks": [{"context": c} for c in NON_STRICT_CONTEXTS],
+        },
+    },
+    {"type": "deletion", "ruleset_source_type": "Repository", "ruleset_id": 1},
+    {"type": "non_fast_forward", "ruleset_source_type": "Repository", "ruleset_id": 1},
+    {
+        "type": "pull_request",
+        "ruleset_source_type": "Repository",
+        "ruleset_id": 1,
+        "parameters": {
+            "required_approving_review_count": 0,
+            "dismiss_stale_reviews_on_push": True,
+            "require_code_owner_review": False,
+            "require_last_push_approval": False,
+            "required_review_thread_resolution": True,
+            "allowed_merge_methods": ["merge", "squash", "rebase"],
+        },
+    },
+    {
+        "type": "required_status_checks",
+        "ruleset_source_type": "Repository",
+        "ruleset_id": 1,
+        "parameters": {
+            "strict_required_status_checks_policy": True,
+            "do_not_enforce_on_create": False,
+            "required_status_checks": [{"context": c} for c in STRICT_CONTEXTS],
+        },
+    },
+]
+
+#: A repository with a required check but no strict policy and no thread rule.
+NON_STRICT_RULES: list[dict[str, Any]] = [
+    {
+        "type": "required_status_checks",
+        "ruleset_source_type": "Repository",
+        "ruleset_id": 1,
+        "parameters": {
+            "strict_required_status_checks_policy": False,
+            "do_not_enforce_on_create": False,
+            "required_status_checks": [{"context": c} for c in NON_STRICT_CONTEXTS],
+        },
+    },
+]
+
+NOT_PROTECTED = {
+    "__error__": {
+        "stdout": json.dumps(
+            {
+                "message": "Branch not protected",
+                "documentation_url": (
+                    "https://docs.github.com/rest/branches/branch-protection#get-branch-protection"
+                ),
+                "status": "404",
+            }
+        ),
+        "stderr": "gh: Branch not protected (HTTP 404)",
+    }
+}
+
+FAKE_GH = r'''#!__PYTHON__
+"""Fake gh for test_stack_safe_merge_strict_rules.py: fixture reads, recorded writes."""
+import json
+import os
+import sys
+import urllib.parse
+
+ROUTES = os.environ["G34_FAKE_GH_ROUTES"]
+LOG = os.environ["G34_FAKE_GH_LOG"]
+STATE = os.environ["G34_FAKE_GH_STATE"]
+VALUE_FLAGS = {"--method", "-X", "-f", "-F", "--field", "--raw-field", "-H", "--header",
+               "--jq", "-q", "--input", "--template", "-t", "--hostname", "--cache",
+               "--repo", "-R"}
+
+args = sys.argv[1:]
+with open(LOG, "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(args) + "\n")
+with open(ROUTES, encoding="utf-8") as fh:
+    routes = json.load(fh)
+merged = os.path.exists(STATE)
+
+
+def emit(value):
+    sys.stdout.write(json.dumps(value))
+    sys.exit(0)
+
+
+def fail(stderr, stdout="", code=1):
+    sys.stdout.write(stdout)
+    sys.stderr.write(stderr + "\n")
+    sys.exit(code)
+
+
+def mark_merged():
+    with open(STATE, "w", encoding="utf-8") as fh:
+        fh.write("merged")
+
+
+if args[:2] == ["pr", "merge"]:
+    mark_merged()
+    sys.exit(0)
+if not args or args[0] != "api":
+    fail("fake gh: unsupported command " + " ".join(args))
+
+method = None
+path = None
+fields = []
+has_jq = False
+i = 1
+while i < len(args):
+    a = args[i]
+    if a in VALUE_FLAGS:
+        value = args[i + 1] if i + 1 < len(args) else ""
+        if a in ("--method", "-X"):
+            method = value.upper()
+        elif a in ("-f", "-F", "--field", "--raw-field"):
+            fields.append(value)
+        elif a in ("--jq", "-q", "--template", "-t"):
+            has_jq = True
+        i += 2
+        continue
+    if a.startswith("-"):
+        i += 1
+        continue
+    if path is None:
+        path = a
+    i += 1
+
+if path is None:
+    fail("fake gh: no path")
+if method is None:
+    method = "POST" if fields else "GET"
+if has_jq:
+    fail("fake gh: --jq/--template is not served by this fixture")
+
+if path == "graphql":
+    query = " ".join(f for f in fields if f.startswith("query="))
+    if "mutation" in query:
+        if "merge" in query.lower():
+            mark_merged()
+        emit({"data": {}})
+    if "reviewThreads" in query:
+        nodes = routes.get("__graphql_threads__", [])
+        emit({"data": {"repository": {"pullRequest": {"reviewThreads": {
+            "nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None},
+            "totalCount": len(nodes)}}}}})
+    emit({"data": {}})
+
+if method != "GET":
+    if method == "PUT" and path.rstrip("/").endswith("/merge"):
+        mark_merged()
+        emit({"merged": True, "sha": "__MERGE__", "message": "Pull Request successfully merged"})
+    emit({})
+
+parsed = urllib.parse.urlsplit(path.lstrip("/"))
+bare = parsed.path.rstrip("/")
+page = int((urllib.parse.parse_qs(parsed.query).get("page") or ["1"])[0])
+
+if merged and bare in routes.get("__merged_overrides__", {}):
+    value = routes["__merged_overrides__"][bare]
+elif bare in routes:
+    value = routes[bare]
+else:
+    prefixes = [k for k in routes if not k.startswith("__") and bare.startswith(k + "/")]
+    if not prefixes:
+        fail("gh: Not Found (HTTP 404)", json.dumps({"message": "Not Found", "status": "404"}))
+    value = routes[max(prefixes, key=len)]
+
+if isinstance(value, dict) and "__error__" in value:
+    err = value["__error__"]
+    fail(err.get("stderr", "gh: error"), err.get("stdout", ""))
+if page > 1:
+    if isinstance(value, list):
+        value = []
+    elif isinstance(value, dict):
+        value = {k: ([] if isinstance(v, list) else v) for k, v in value.items()}
+emit(value)
+'''
+
+MERGE_MARKERS = ("/merge", "auto_merge")
+
+
+def _is_merge_transport(argv: list[str]) -> bool:
+    """True for any call that merges or arms a merge, on any transport."""
+    if argv[:2] == ["pr", "merge"]:
+        return True
+    if not argv or argv[0] != "api":
+        return False
+    joined = " ".join(argv)
+    if "graphql" in argv:
+        lowered = joined.lower()
+        return "mutation" in lowered and "merge" in lowered
+    methods = {argv[i + 1].upper() for i, a in enumerate(argv[:-1]) if a in ("--method", "-X")}
+    writes = methods - {"GET"}
+    return bool(writes) and any(marker in joined for marker in MERGE_MARKERS)
+
+
+def _check_run(name: str, status: str = "completed", conclusion: str | None = "success") -> dict:
+    return {
+        "name": name,
+        "head_sha": SHA,
+        "status": status,
+        "conclusion": conclusion if status == "completed" else None,
+        "app": {"slug": "github-actions"},
+    }
+
+
+def _scenario(
+    *,
+    rules: Any = None,
+    mergeable_state: str = "clean",
+    behind_by: int = 0,
+    runs: list[dict[str, Any]] | None = None,
+    unresolved_threads: int = 0,
+    protection: Any = None,
+    can_bypass: str = "always",
+    slug: str = SLUG,
+) -> dict[str, Any]:
+    """Every GitHub read the merge path may make, for one pull request on ``main``."""
+    if rules is None:
+        rules = STRICT_RULES
+    if runs is None:
+        runs = [_check_run(c) for c in [*NON_STRICT_CONTEXTS, *STRICT_CONTEXTS]]
+    pull = {
+        "number": int(PR),
+        "state": "open",
+        "draft": False,
+        "merged": False,
+        "merge_commit_sha": None,
+        "mergeable": True,
+        "mergeable_state": mergeable_state,
+        "head": {"ref": "fix/leaf", "sha": SHA, "repo": {"full_name": slug}},
+        "base": {"ref": "main", "sha": BASE_SHA, "repo": {"full_name": slug}},
+    }
+    merged_pull = {
+        **copy.deepcopy(pull),
+        "state": "closed",
+        "merged": True,
+        "merge_commit_sha": MERGE_COMMIT,
+    }
+    threads_rest = [
+        {"path": "x.py", "line": n + 1, "resolved": False, "comment_ids": [1000 + n]}
+        for n in range(unresolved_threads)
+    ] + [{"path": "y.py", "line": 1, "resolved": True, "comment_ids": [999]}]
+    threads_gql = [
+        {
+            "isResolved": False,
+            "isOutdated": False,
+            "path": "x.py",
+            "line": n + 1,
+            "comments": {"nodes": [{"databaseId": 1000 + n, "body": "fix this"}]},
+        }
+        for n in range(unresolved_threads)
+    ] + [
+        {
+            "isResolved": True,
+            "isOutdated": False,
+            "path": "y.py",
+            "line": 1,
+            "comments": {"nodes": [{"databaseId": 999, "body": "done"}]},
+        }
+    ]
+    comments = [
+        {"id": 1000 + n, "body": "fix this", "path": "x.py", "user": {"login": "reviewer"}}
+        for n in range(unresolved_threads)
+    ] + [{"id": 999, "body": "done", "path": "y.py", "user": {"login": "reviewer"}}]
+    ruleset = {
+        "id": 1,
+        "name": "main-protection",
+        "enforcement": "active",
+        "current_user_can_bypass": can_bypass,
+        "bypass_actors": [{"actor_type": "EnterpriseOwner", "bypass_mode": "always"}],
+    }
+    return {
+        f"repos/{slug}": {
+            "full_name": slug,
+            "default_branch": "main",
+            "allow_merge_commit": True,
+            "allow_squash_merge": True,
+        },
+        f"repos/{slug}/pulls": [
+            {"number": int(PR), "head": {"sha": SHA, "ref": "fix/leaf"}, "base": {"ref": "main"}}
+        ],
+        f"repos/{slug}/pulls/{PR}": pull,
+        f"repos/{slug}/pulls/{PR}/reviews": [],
+        f"repos/{slug}/pulls/{PR}/comments": comments,
+        f"repos/{slug}/pulls/{PR}/ccr/review_threads": threads_rest,
+        "__graphql_threads__": threads_gql,
+        f"repos/{slug}/rules/branches/main": rules,
+        f"repos/{slug}/rulesets": [ruleset],
+        f"repos/{slug}/rulesets/1": ruleset,
+        f"repos/{slug}/rulesets/2": {**ruleset, "id": 2, "name": "org-ci"},
+        f"repos/{slug}/branches/main": {
+            "name": "main",
+            "protected": True,
+            "commit": {"sha": BASE_SHA},
+        },
+        f"repos/{slug}/branches/main/protection": protection or NOT_PROTECTED,
+        f"repos/{slug}/commits/{SHA}/check-runs": {"total_count": len(runs), "check_runs": runs},
+        f"repos/{slug}/commits/{SHA}/status": {
+            "state": "pending",
+            "sha": SHA,
+            "total_count": 0,
+            "statuses": [],
+        },
+        f"repos/{slug}/commits/{SHA}/statuses": [],
+        f"repos/{slug}/commits/{SHA}/check-suites": {"total_count": 0, "check_suites": []},
+        f"repos/{slug}/compare": {
+            "status": "diverged" if behind_by else "ahead",
+            "ahead_by": 1,
+            "behind_by": behind_by,
+        },
+        "__merged_overrides__": {f"repos/{slug}/pulls/{PR}": merged_pull},
+    }
+
+
+def _run_merge(
+    tmp_path: Path, monkeypatch, routes: dict[str, Any], capsys, slug: str = SLUG
+) -> tuple[int, list[list[str]], str]:
+    """Run ``stack_safe_merge --run`` once against ``routes``; return (exit, gh calls, output)."""
+    workdir = tmp_path / f"run-{len(list(tmp_path.glob('run-*')))}"
+    bindir = workdir / "bin"
+    bindir.mkdir(parents=True)
+    fake = bindir / "gh"
+    fake.write_text(FAKE_GH.replace("__PYTHON__", sys.executable), encoding="utf-8")
+    fake.chmod(fake.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    routes_path = workdir / "routes.json"
+    routes_path.write_text(json.dumps(routes), encoding="utf-8")
+    log = workdir / "gh-calls.jsonl"
+    log.touch()
+
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("G34_FAKE_GH_ROUTES", str(routes_path))
+    monkeypatch.setenv("G34_FAKE_GH_LOG", str(log))
+    monkeypatch.setenv("G34_FAKE_GH_STATE", str(workdir / "merged"))
+    for name in ("L9_STACK_PROBE_FILE", "L9_STACK_SAFE_MERGE_DRY_RUN", "L9_PR_BOARD_PROBE_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(
+        stack_safe_merge,
+        "authorization_status",
+        lambda repo, pr, head_sha: {
+            "status": "AUTHORIZED",
+            "repo": repo,
+            "pr": int(pr),
+            "head_sha": SHA,
+            "reason": "fixture: authorization is not under test",
+        },
+    )
+    monkeypatch.setattr(stack_safe_merge, "_stacked_children", lambda repo, pr: ("fix/leaf", []))
+    monkeypatch.setattr(
+        stack_safe_merge,
+        "long_lived_head",
+        lambda repo, pr, head: {"long_lived": False, "reasons": []},
+    )
+    capsys.readouterr()
+    code = stack_safe_merge.main(["--repo", slug, "--pr", PR, "--run", "--head-sha", SHA])
+    captured = capsys.readouterr()
+    calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]
+    return code, calls, captured.out + captured.err
+
+
+def _merges(calls: list[list[str]]) -> list[list[str]]:
+    return [c for c in calls if _is_merge_transport(c)]
+
+
+def _assert_refused(code: int, calls: list[list[str]], output: str, *names: str) -> None:
+    assert _merges(calls) == [], f"a merge transport was called on a refusal: {_merges(calls)}"
+    assert code == stack_safe_merge.MERGE_PENDING_EXIT, output
+    assert "MERGE_PENDING" in output, output
+    lowered = output.lower()
+    for name in names:
+        assert name.lower() in lowered, f"refusal does not name {name!r}:\n{output}"
+
+
+# --- (a) strict up-to-date ------------------------------------------------------
+
+
+def test_behind_pr_under_a_strict_rule_is_refused(tmp_path, monkeypatch, capsys) -> None:
+    routes = _scenario(mergeable_state="behind", behind_by=3)
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    _assert_refused(code, calls, output, "behind")
+
+
+def test_refusal_is_identical_whatever_bypass_right_the_credential_holds(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    outputs = []
+    for right in ("always", "never"):
+        routes = _scenario(mergeable_state="behind", behind_by=3, can_bypass=right)
+        code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+        _assert_refused(code, calls, output, "behind")
+        outputs.append((code, output))
+    assert outputs[0] == outputs[1]
+
+
+# --- (b) required status contexts at the exact head ------------------------------
+
+
+def test_required_context_pending_is_refused(tmp_path, monkeypatch, capsys) -> None:
+    runs = [
+        _check_run(CORE_CHECK),
+        _check_run("Lint and Type Check"),
+        _check_run("Test Suite", status="in_progress"),
+    ]
+    routes = _scenario(mergeable_state="blocked", runs=runs)
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    _assert_refused(code, calls, output, "Test Suite")
+
+
+def test_required_context_absent_is_refused(tmp_path, monkeypatch, capsys) -> None:
+    runs = [_check_run(CORE_CHECK), _check_run("Lint and Type Check")]
+    routes = _scenario(mergeable_state="blocked", runs=runs)
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    _assert_refused(code, calls, output, "Test Suite")
+
+
+def test_required_non_strict_context_failed_is_refused(tmp_path, monkeypatch, capsys) -> None:
+    runs = [
+        _check_run(CORE_CHECK, conclusion="failure"),
+        *[_check_run(c) for c in STRICT_CONTEXTS],
+    ]
+    routes = _scenario(mergeable_state="blocked", runs=runs)
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    _assert_refused(code, calls, output, CORE_CHECK)
+
+
+# --- (c) review-thread resolution -------------------------------------------------
+
+
+def test_unresolved_threads_under_the_thread_rule_are_refused(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    routes = _scenario(mergeable_state="blocked", unresolved_threads=2)
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    _assert_refused(code, calls, output, "thread")
+
+
+# --- rules that cannot be read: fail closed -------------------------------------
+
+
+@pytest.mark.parametrize(
+    "unreadable",
+    ["rules", "classic_protection"],
+    ids=["branch-rules-endpoint-fails", "classic-protection-endpoint-forbidden"],
+)
+def test_unreadable_rules_are_refused(tmp_path, monkeypatch, capsys, unreadable) -> None:
+    if unreadable == "rules":
+        routes = _scenario(
+            rules={"__error__": {"stderr": "gh: Server Error (HTTP 502)", "stdout": ""}}
+        )
+    else:
+        routes = _scenario(
+            protection={
+                "__error__": {
+                    "stderr": "gh: Resource not accessible by integration (HTTP 403)",
+                    "stdout": json.dumps(
+                        {"message": "Resource not accessible by integration", "status": "403"}
+                    ),
+                }
+            }
+        )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    _assert_refused(code, calls, output, "rules")
+
+
+# --- what keeps merging -----------------------------------------------------------
+
+
+def test_clean_pr_merges(tmp_path, monkeypatch, capsys) -> None:
+    code, calls, output = _run_merge(tmp_path, monkeypatch, _scenario(), capsys)
+    assert code == 0, output
+    merges = _merges(calls)
+    assert len(merges) == 1, calls
+    assert any(f"sha={SHA}" in a for a in merges[0]) or "--match-head-commit" in merges[0]
+    assert '"status": "MERGED"' in output
+
+
+def test_repository_with_no_strict_rule_is_unaffected(tmp_path, monkeypatch, capsys) -> None:
+    # Out of date with its base and carrying an unresolved thread, but nothing requires
+    # up-to-date or thread resolution, and the one required context passed: a
+    # non-bypassing actor can merge, so the tool merges as it does today.
+    routes = _scenario(
+        rules=NON_STRICT_RULES,
+        behind_by=2,
+        runs=[_check_run(c) for c in NON_STRICT_CONTEXTS],
+        unresolved_threads=1,
+    )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    assert code == 0, output
+    assert len(_merges(calls)) == 1, calls
+
+
+# --- repositories without a strict rule keep merging (operator constraint, 2026-12-01) ----
+# "it's important to NOT break merging without que since it's repo specific and i'll add it
+# to Cursor-Governance ONLY to start and test - other repo's stay as they are"
+
+OTHER_SLUG = "Quantum-L9/Other-Repo"
+
+
+def test_non_strict_repo_behind_with_unstable_state_merges(tmp_path, monkeypatch, capsys) -> None:
+    # Behind its base, a non-required check failing (GitHub reports "unstable"), the one
+    # required context green, no strict rule: a non-bypassing actor can merge.
+    routes = _scenario(
+        rules=NON_STRICT_RULES,
+        mergeable_state="unstable",
+        behind_by=2,
+        runs=[
+            *[_check_run(c) for c in NON_STRICT_CONTEXTS],
+            _check_run("optional-lint", conclusion="failure"),
+        ],
+    )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    assert code == 0, output
+    assert len(_merges(calls)) == 1, calls
+
+
+def test_non_strict_repo_reported_behind_merges(tmp_path, monkeypatch, capsys) -> None:
+    routes = _scenario(
+        rules=NON_STRICT_RULES,
+        mergeable_state="behind",
+        behind_by=2,
+        runs=[_check_run(c) for c in NON_STRICT_CONTEXTS],
+    )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    assert code == 0, output
+    assert len(_merges(calls)) == 1, calls
+
+
+def test_unreadable_rules_refuse_only_that_repository(tmp_path, monkeypatch, capsys) -> None:
+    unreadable = _scenario(
+        rules={"__error__": {"stderr": "gh: Server Error (HTTP 502)", "stdout": ""}}
+    )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, unreadable, capsys)
+    _assert_refused(code, calls, output, "rules")
+    # Same process, another repository whose rules read fine and are met: it still merges.
+    other = _scenario(
+        rules=NON_STRICT_RULES, runs=[_check_run(c) for c in NON_STRICT_CONTEXTS], slug=OTHER_SLUG
+    )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, other, capsys, slug=OTHER_SLUG)
+    assert code == 0, output
+    merges = _merges(calls)
+    assert len(merges) == 1, calls
+    assert any(OTHER_SLUG in a for a in merges[0]), merges
+```
+
+### RED and GREEN
+
+| tree | command | result |
+|---|---|---|
+| `main` @ `95c1617df029b872327a2c0a14fb1e0217f87858`, this block added | `.venv/bin/python -m pytest tests/ops/autonomy/test_stack_safe_merge_strict_rules.py -q -p no:cacheprovider` | 9 failed, 4 passed: the original 8 refusal cases plus `test_unreadable_rules_refuse_only_that_repository`; passing are `test_clean_pr_merges`, `test_repository_with_no_strict_rule_is_unaffected` and the two new non-strict cases |
+| same tree | `tests/ops/scripts/test_core_contract.py` | 7 passed (the literal guard included) |
+| lane-d's #1302 @ `9c042e19e1a6ba9e842f8877e2951acbdc20967a`, its test file replaced by this block | this test + `test_stack_safe_merge.py` + `test_stack_safe_merge_queue.py` | 85 passed |
+| same tree | `tests/ops/scripts/test_core_contract.py::test_no_functional_file_carries_the_literal_name` | 1 passed (it fails on `9c042e19` as published, at the five lines above) |
+
+Ruff check and format: clean. `environment/agents/tools/test_validators.py` was not run.

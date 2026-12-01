@@ -30,6 +30,17 @@ def _no_ambient_ceremony(monkeypatch) -> None:
     monkeypatch.delenv("L9_BOOTSTRAP_ID", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _no_live_healthz(monkeypatch) -> None:
+    """Unit tests never reach the network: the healthz GET is always a fake."""
+
+    def _offline(_url: str) -> bytes:
+        raise OSError("no live network in unit tests")
+
+    monkeypatch.setattr(er, "_fetch_healthz", _offline)
+    monkeypatch.delenv("L9_READINESS_HEALTHZ", raising=False)
+
+
 def _bootstrap_receipt(*, mcp: str = "READY", ceremony: str = "ceremony-1", written=None) -> dict:
     """A bootstrap receipt the reader classifies as current (installer shape)."""
     from datetime import UTC, datetime
@@ -1124,3 +1135,170 @@ def test_session_start_prints_the_receipts_boundary_not_a_constant() -> None:
     ).read_text(encoding="utf-8")
     assert "no broker/Infisical/Graphiti secret in this environment" not in hook
     assert 'notes.get("secret_boundary_status")' in hook
+
+
+# --- G5: connector tool presence and hosted service version ----------------
+
+
+def _onboarding_gov(tmp_path: Path, resource: str = "https://memory.example.invalid/mcp") -> Path:
+    gov = tmp_path / "gov-onboarding"
+    target = gov / "ops" / "config" / "memory-auth0-onboarding.yaml"
+    target.parent.mkdir(parents=True)
+    target.write_text(f"resource:\n  identifier: {resource}\n", encoding="utf-8")
+    return gov
+
+
+def test_connector_tools_unobserved_is_unknown_never_absent() -> None:
+    status, reason = er.connector_tool_presence(None)
+    assert status == er.UNKNOWN
+    assert reason == er.TOOLS_UNOBSERVABLE
+
+
+@pytest.mark.parametrize("prefix", er.CONNECTOR_TOOL_PREFIXES)
+def test_connector_tools_present_under_either_prefix(prefix: str) -> None:
+    status, reason = er.connector_tool_presence(["Read", prefix + "memory_hydrate"])
+    assert status == READY
+    assert prefix in reason
+
+
+def test_connector_tools_absent_from_an_observed_list_is_degraded() -> None:
+    status, reason = er.connector_tool_presence(["Read", "mcp__context7__query-docs"])
+    assert status == DEGRADED
+    assert "2 tools" in reason
+
+
+def test_connector_prefixes_match_the_settings_template() -> None:
+    root = Path(__file__).resolve().parents[3]
+    template = json.loads(
+        (root / "environment/agents/adapters/claude-code/settings.template.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    allow = template["permissions"]["allow"]
+    for prefix in er.CONNECTOR_TOOL_PREFIXES:
+        assert prefix + "memory_hydrate" in allow
+
+
+def test_read_observed_tools_accepts_a_list_or_sdk_init(tmp_path: Path) -> None:
+    flat = tmp_path / "flat.json"
+    flat.write_text(json.dumps(["Read", "mcp__L9-Memory__memory_hydrate"]), encoding="utf-8")
+    init = tmp_path / "init.json"
+    init.write_text(json.dumps({"type": "system", "subtype": "init", "tools": ["Bash"]}), "utf-8")
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"tools": [1, 2]}), encoding="utf-8")
+    assert er.read_observed_tools(flat) == ["Read", "mcp__L9-Memory__memory_hydrate"]
+    assert er.read_observed_tools(init) == ["Bash"]
+    assert er.read_observed_tools(bad) is None
+    assert er.read_observed_tools(tmp_path / "missing.json") is None
+    assert er.read_observed_tools(None) is None
+
+
+def test_healthz_url_is_derived_from_the_onboarding_resource(tmp_path: Path) -> None:
+    assert er._healthz_url(_onboarding_gov(tmp_path)) == "https://memory.example.invalid/healthz"
+    assert er._healthz_url(tmp_path / "nowhere") is None
+    plain = _onboarding_gov(tmp_path / "p", resource="http://memory.example.invalid/mcp")
+    assert er._healthz_url(plain) is None
+
+
+def test_service_version_ok(tmp_path: Path, monkeypatch) -> None:
+    seen: list[str] = []
+
+    def _ok(url: str) -> bytes:
+        seen.append(url)
+        return json.dumps({"status": "ok", "package_version": "3.0.0"}).encode()
+
+    monkeypatch.setattr(er, "_fetch_healthz", _ok)
+    assert er.memory_service_version(_onboarding_gov(tmp_path), env={}) == (READY, "3.0.0")
+    assert seen == ["https://memory.example.invalid/healthz"]
+
+
+@pytest.mark.parametrize("exc", [TimeoutError("timed out"), OSError("refused"), ValueError("host")])
+def test_service_version_unreachable_is_unknown(tmp_path: Path, monkeypatch, exc) -> None:
+    def _fail(_url: str) -> bytes:
+        raise exc
+
+    monkeypatch.setattr(er, "_fetch_healthz", _fail)
+    status, reason = er.memory_service_version(_onboarding_gov(tmp_path), env={})
+    assert status == er.UNKNOWN
+    assert type(exc).__name__ in reason
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"not json",
+        json.dumps({"package_version": "3.0.0; rm -rf /"}).encode(),
+        json.dumps({"package_version": "<script>"}).encode(),
+        json.dumps({"package_version": 3}).encode(),
+        json.dumps({"status": "ok"}).encode(),
+        json.dumps(["3.0.0"]).encode(),
+    ],
+)
+def test_service_version_malformed_is_degraded_and_never_echoed(
+    tmp_path: Path, monkeypatch, body: bytes
+) -> None:
+    monkeypatch.setattr(er, "_fetch_healthz", lambda _url: body)
+    status, reason = er.memory_service_version(_onboarding_gov(tmp_path), env={})
+    assert status == DEGRADED
+    assert "rm -rf" not in reason and "<script>" not in reason
+
+
+def test_service_version_non_200_is_degraded(tmp_path: Path, monkeypatch) -> None:
+    def _503(_url: str) -> bytes:
+        raise er.HealthzAnswered("HTTP 503")
+
+    monkeypatch.setattr(er, "_fetch_healthz", _503)
+    assert er.memory_service_version(_onboarding_gov(tmp_path), env={}) == (
+        DEGRADED,
+        "healthz answered HTTP 503",
+    )
+
+
+def test_service_version_disabled_or_unresolved_never_fetches(tmp_path: Path, monkeypatch) -> None:
+    def _must_not_run(_url: str) -> bytes:
+        raise AssertionError("fetched")
+
+    monkeypatch.setattr(er, "_fetch_healthz", _must_not_run)
+    gov = _onboarding_gov(tmp_path)
+    assert er.memory_service_version(gov, env={"L9_READINESS_HEALTHZ": "0"})[0] == er.UNKNOWN
+    assert er.memory_service_version(tmp_path / "nowhere", env={})[0] == er.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("tools", "service", "expected"),
+    [
+        (READY, READY, READY),
+        (er.UNKNOWN, READY, er.UNKNOWN),
+        (READY, er.UNKNOWN, er.UNKNOWN),
+        (DEGRADED, READY, DEGRADED),
+        (READY, DEGRADED, DEGRADED),
+        (er.UNKNOWN, er.UNKNOWN, er.UNKNOWN),
+    ],
+)
+def test_activation_is_ready_only_when_both_are_observed_good(tools, service, expected) -> None:
+    assert er.memory_native_activation((tools, ""), (service, "")) == expected
+
+
+def test_receipt_activation_from_observed_tools_and_service(tmp_path: Path, monkeypatch) -> None:
+    gov = _init_fake_gov(tmp_path, merge_denies=True)
+    home = _fake_home(tmp_path, mcp="READY")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(er, "memory_service_version", lambda _gov: (READY, "3.0.0"))
+
+    unobserved = er.build_receipt(gov=gov, workspace=str(gov))
+    assert unobserved["memory_native_activation"] == er.UNKNOWN
+    assert unobserved["memory_connector_tools"]["status"] == er.UNKNOWN
+    assert unobserved["memory_service_version"] == {"status": READY, "value": "3.0.0", "reason": ""}
+    assert "memory_native_activation" not in unobserved.get("dims", {})
+
+    observed = er.build_receipt(
+        gov=gov, workspace=str(gov), observed_tools=["mcp__claude_ai_L9-Memory__memory_hydrate"]
+    )
+    assert observed["memory_native_activation"] == READY
+    block = er._compact(observed)
+    assert "memory_native_activation=READY" in block
+    assert "memory_service_version=3.0.0" in block
+
+    # A receipt that observed activation is never handed back by reuse: the
+    # next SessionStart must observe it again rather than inherit it.
+    assert er.reusable_receipt(observed, gov=gov, workspace=str(gov)) is None
