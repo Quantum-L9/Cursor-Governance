@@ -319,8 +319,11 @@ class MemoryControlPlaneClient:
         Runs after ``_guard`` (the envelope still bounds what may be queued or
         sent) and before any process: neither remote carrier opens a local
         store, not even for a dry run, because that store is not the authority.
-        ``carrier_tags`` stamps ``carrier:<carrier>`` and ``hook-surface:<surface>``
-        onto the record's tags.
+        ``carrier_tags`` stamps ``carrier:<carrier>`` onto the record's tags. It
+        never stamps ``hook-surface:<surface>``: that is provenance the memory
+        server stamps itself (l9-graphite-memory 3.2.0 rewrites a caller value it
+        cannot confirm to ``claimed-hook-surface:`` with a receipt warning, and a
+        later release refuses it), so the client sends none on either carrier.
         """
 
         try:
@@ -337,11 +340,7 @@ class MemoryControlPlaneClient:
         if carrier_tags:
             arguments = {
                 **arguments,
-                "tags": [
-                    *arguments.get("tags", ()),
-                    f"carrier:{carrier}",
-                    f"hook-surface:{self.surface or 'operator'}",
-                ],
+                "tags": [*arguments.get("tags", ()), f"carrier:{carrier}"],
             }
         if dry_run:
             verb = "sent" if carrier == HOSTED else "queued"

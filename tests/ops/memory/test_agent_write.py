@@ -29,13 +29,43 @@ def test_build_maps_aliases_collapses_whitespace_and_stamps_agent_and_key() -> N
     assert payload["idempotency_key"].startswith("agent:cursor-governance:")
 
 
-def test_build_stamps_a_supplied_surface_and_drops_a_caller_surface() -> None:
-    payload = _build(surface_id="claude-code-desktop", tags=["hooks", "surface:cursor-ide"])
-    assert payload["tags"] == [
-        "agent:claude-code",
-        "surface:claude-code-desktop",
-        "hooks",
-    ]
+#: Provenance the memory server stamps (l9-graphite-memory 3.2.0): a caller never
+#: sends one, and the v2 builder refuses one rather than stripping it.
+RESERVED = [
+    "surface:claude-code-web",
+    "hook-surface:cursor-session-end",
+    "actor:claude-code",
+    "claimed-surface:claude-code-web",
+    "claimed-hook-surface:pr-publish",
+]
+
+
+def test_build_stamps_only_the_agent_tag_never_a_surface() -> None:
+    payload = _build()
+    assert payload["tags"] == ["agent:claude-code", "hooks"]
+    assert not any(t.startswith(aw.RESERVED_TAG_PREFIXES) for t in payload["tags"])
+    with pytest.raises(TypeError, match="surface_id"):
+        _build(surface_id="claude-code-desktop")
+
+
+@pytest.mark.parametrize("tag", RESERVED)
+def test_build_refuses_a_caller_reserved_provenance_tag(tag: str) -> None:
+    with pytest.raises(aw.AgentWriteError, match="provenance the memory server stamps"):
+        _build(tags=["hooks", tag])
+
+
+@pytest.mark.parametrize("tag", RESERVED)
+def test_validate_refuses_a_caller_reserved_provenance_tag(tag: str) -> None:
+    payload = _build()
+    payload["tags"] = [*payload["tags"], tag]
+    with pytest.raises(aw.AgentWriteError, match="provenance the memory server stamps"):
+        aw.validate(payload)
+
+
+def test_the_reserved_prefixes_are_exactly_the_server_stamped_ones() -> None:
+    assert aw.RESERVED_TAG_PREFIXES == ("surface:", "hook-surface:", "actor:", "claimed-")
+    # agent:<id> is the caller's own ActorIdentity tag and stays accepted.
+    assert not "agent:claude-code".startswith(aw.RESERVED_TAG_PREFIXES)
 
 
 def test_the_same_fact_gets_the_same_key_whatever_its_spacing_or_case() -> None:
@@ -109,7 +139,7 @@ def test_the_cli_refuses_loudly(capsys: pytest.CaptureFixture[str], tmp_path) ->
     bad = tmp_path / "p.json"
     bad.write_text(json.dumps({"arguments": {"namespace": "main", "content": "x"}}))
     assert aw.main(["validate", str(bad)]) == 1
-    assert "REFUSED (l9.agent_memory_write.v1)" in capsys.readouterr().err
+    assert "REFUSED (l9.agent_memory_write.v2)" in capsys.readouterr().err
 
 
 def test_the_module_does_no_memory_io() -> None:
@@ -137,7 +167,6 @@ def test_the_module_does_no_memory_io() -> None:
         "pathlib",
         "typing",
         "ops.memory.agent_identity",  # pure resolver, no I/O
-        "ops.memory.print_agent_assertion_env",  # the one assertion the CLI stamps from
         "l9_graphite_memory.contracts.class_vocabulary",  # class table, not a client
     }, sorted(imported)
 
@@ -165,29 +194,17 @@ def test_the_cli_refuses_an_agent_id_that_is_not_this_process(
     assert "identity drift" in capsys.readouterr().err
 
 
-def test_build_stamps_the_surface_beside_the_actor() -> None:
-    payload = _build(surface_id="claude-code-mobile", tags=["hooks", "surface:cursor-ide"])
-    assert payload["tags"] == ["agent:claude-code", "surface:claude-code-mobile", "hooks"]
-
-
 def test_a_historical_actor_alias_is_never_a_new_author() -> None:
     with pytest.raises(aw.AgentWriteError, match="historical ActorIdentity alias"):
         _build(agent_id="claude-code-desktop")
 
 
-def test_a_surface_tag_is_not_a_topic() -> None:
-    with pytest.raises(aw.AgentWriteError, match="topic tag"):
-        _build(surface_id="claude-code-cli", tags=[])
+def test_the_agent_tag_alone_is_not_a_topic() -> None:
+    with pytest.raises(aw.AgentWriteError, match="at least one topic"):
+        _build(tags=[])
 
 
-def test_tags_carry_at_most_one_surface() -> None:
-    payload = _build(surface_id="claude-code-cli")
-    payload["tags"] = [*payload["tags"], "surface:claude-code-ide"]
-    with pytest.raises(aw.AgentWriteError, match="at most one surface"):
-        aw.validate(payload)
-
-
-def test_the_cli_refuses_a_surface_chosen_by_the_caller(
+def test_the_cli_refuses_a_caller_surface_tag(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _desktop(monkeypatch)
@@ -199,7 +216,7 @@ def test_the_cli_refuses_a_surface_chosen_by_the_caller(
             "--class",
             "decision",
             "--content",
-            "A surface chosen by the caller is drift",
+            "A surface chosen by the caller is never sent",
             "--tag",
             "identity",
             "--tag",
@@ -207,4 +224,4 @@ def test_the_cli_refuses_a_surface_chosen_by_the_caller(
         ]
     )
     assert code == 1
-    assert "surface drift" in capsys.readouterr().err
+    assert "provenance the memory server stamps" in capsys.readouterr().err
