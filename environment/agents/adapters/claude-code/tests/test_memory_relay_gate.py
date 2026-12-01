@@ -6,18 +6,25 @@ Since ADR-0055 (operator decision 2026-11-17) ``memory_writeback._relay_gate``
 never blocks a Stop and never asks the agent for a connector call: on a hosted
 surface it drains the outbox through the hosted transport; otherwise it keeps
 the entries and prints at most one non-blocking notice per session.
+
+Since the ADR-0055 amendment of 2026-12-01 (D7, bounded batching) an ordinary
+Stop drains only when the batch is due (the oldest record 15 min old, or 20
+records), at most once per window per workspace; the post-publication close
+drains through ``_flush_at_close``.
 """
 
 from __future__ import annotations
 
 import importlib.util
 import io
+import json
 import sys
 import types
 import unittest
 import unittest.mock as mock
 import uuid
 from contextlib import redirect_stderr
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 CLAUDE_DIR = Path(__file__).resolve().parent.parent
@@ -167,6 +174,9 @@ class HostedDrainGateTests(RelayGateTests):
 
     def setUp(self) -> None:
         super().setUp()
+        from ops.memory import hosted_hook_transport as hht  # noqa: PLC0415
+
+        self.hht = hht
         self.transport = _FakeHostedTransport()
         self.active = mock.Mock(return_value=True)
         for patcher in (
@@ -176,8 +186,19 @@ class HostedDrainGateTests(RelayGateTests):
             patcher.start()
             self._patches.append(patcher)
 
+    def _make_due(self) -> None:
+        """Back-date every queued record past the flush age (D7 trigger b)."""
+        outbox = self.relay.relay_file(self.relay.relay_dir(self.root), self.relay.OUTBOX_NAME)
+        stamp = (datetime.now(UTC) - timedelta(seconds=self.hht.FLUSH_AGE_S + 1)).isoformat()
+        rows = [json.loads(line) for line in outbox.read_text(encoding="utf-8").splitlines()]
+        outbox.write_text(
+            "".join(json.dumps({**row, "created_at": stamp}) + "\n" for row in rows),
+            encoding="utf-8",
+        )
+
     def test_drained_entries_are_acked_and_nothing_is_announced(self) -> None:
         first, second = self._queue("ok-1"), self._queue("ok-2")
+        self._make_due()
         result, err = self._gate()
         self.assertIsNone(result)
         self.assertNotIn("still owed", err)
@@ -186,6 +207,7 @@ class HostedDrainGateTests(RelayGateTests):
 
     def test_a_refusal_is_settled_not_asked_for(self) -> None:
         refused = self._queue("refuse-1")
+        self._make_due()
         result, _err = self._gate()
         self.assertIsNone(result)
         self.assertIn("namespace not granted", self.relay.rejects(self.root)[refused]["refusal"])
@@ -193,10 +215,36 @@ class HostedDrainGateTests(RelayGateTests):
     def test_only_what_is_still_owed_is_announced(self) -> None:
         self._queue("ok-1")
         owed = self._queue("down-1")
+        self._make_due()
         result, err = self._gate()
         self.assertIsNone(result)
         self.assertIn("1 hook record(s) still owed", err)
         self.assertEqual([row["id"] for row in self.relay.pending(self.root)], [owed])
+
+    def test_a_young_batch_is_announced_not_drained(self) -> None:
+        """D7: an ordinary Stop leaves a batch that is not yet due for the close."""
+        idents = {self._queue("ok-1"), self._queue("ok-2")}
+        result, err = self._gate()
+        self.assertIsNone(result)
+        self.assertIn("2 hook record(s) still owed", err)
+        self.assertEqual(self.transport.calls, [])
+        self.assertEqual({row["id"] for row in self.relay.pending(self.root)}, idents)
+
+    def test_a_due_batch_that_fails_is_retried_once_per_window_not_per_stop(self) -> None:
+        owed = self._queue("down-1")
+        self._make_due()
+        for _ in range(5):
+            self._gate()
+        self.assertEqual(len(self.transport.calls), 1)
+        self.assertEqual([row["id"] for row in self.relay.pending(self.root)], [owed])
+
+    def test_the_close_flushes_a_young_batch(self) -> None:
+        first, second = self._queue("ok-1"), self._queue("ok-2")
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.wb._flush_at_close(self.root)
+        self.assertEqual(self.relay.pending(self.root), [])
+        self.assertEqual(set(self.relay.acks(self.root)), {first, second})
 
     def test_an_empty_outbox_asks_nothing_and_resolves_no_carrier(self) -> None:
         result, err = self._gate()
