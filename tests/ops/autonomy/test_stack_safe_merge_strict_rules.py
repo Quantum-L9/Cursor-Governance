@@ -34,8 +34,13 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+sys.path.insert(0, str(REPO / "ops" / "scripts"))
 
+import core_contract  # noqa: E402
 import stack_safe_merge  # noqa: E402
+
+#: The organization's required Core check, read from the Core contract, never spelled here.
+CORE_CHECK = core_contract.required_check_name()
 
 SLUG = "Quantum-L9/Fixture-Repo"
 PR = "53"
@@ -44,7 +49,7 @@ BASE_SHA = "b" * 40
 MERGE_COMMIT = "e" * 40
 
 STRICT_CONTEXTS = ["Lint and Type Check", "Test Suite"]
-NON_STRICT_CONTEXTS = ["Analyze (central Core)"]
+NON_STRICT_CONTEXTS = [CORE_CHECK]
 
 # The rule shapes GitHub returns from GET repos/{o}/{r}/rules/branches/{branch},
 # modelled on Cursor-Governance main as read on 2026-12-01 (two rulesets: an
@@ -272,6 +277,7 @@ def _scenario(
     unresolved_threads: int = 0,
     protection: Any = None,
     can_bypass: str = "always",
+    slug: str = SLUG,
 ) -> dict[str, Any]:
     """Every GitHub read the merge path may make, for one pull request on ``main``."""
     if rules is None:
@@ -286,8 +292,8 @@ def _scenario(
         "merge_commit_sha": None,
         "mergeable": True,
         "mergeable_state": mergeable_state,
-        "head": {"ref": "fix/leaf", "sha": SHA, "repo": {"full_name": SLUG}},
-        "base": {"ref": "main", "sha": BASE_SHA, "repo": {"full_name": SLUG}},
+        "head": {"ref": "fix/leaf", "sha": SHA, "repo": {"full_name": slug}},
+        "base": {"ref": "main", "sha": BASE_SHA, "repo": {"full_name": slug}},
     }
     merged_pull = {
         **copy.deepcopy(pull),
@@ -329,50 +335,50 @@ def _scenario(
         "bypass_actors": [{"actor_type": "EnterpriseOwner", "bypass_mode": "always"}],
     }
     return {
-        f"repos/{SLUG}": {
-            "full_name": SLUG,
+        f"repos/{slug}": {
+            "full_name": slug,
             "default_branch": "main",
             "allow_merge_commit": True,
             "allow_squash_merge": True,
         },
-        f"repos/{SLUG}/pulls": [
+        f"repos/{slug}/pulls": [
             {"number": int(PR), "head": {"sha": SHA, "ref": "fix/leaf"}, "base": {"ref": "main"}}
         ],
-        f"repos/{SLUG}/pulls/{PR}": pull,
-        f"repos/{SLUG}/pulls/{PR}/reviews": [],
-        f"repos/{SLUG}/pulls/{PR}/comments": comments,
-        f"repos/{SLUG}/pulls/{PR}/ccr/review_threads": threads_rest,
+        f"repos/{slug}/pulls/{PR}": pull,
+        f"repos/{slug}/pulls/{PR}/reviews": [],
+        f"repos/{slug}/pulls/{PR}/comments": comments,
+        f"repos/{slug}/pulls/{PR}/ccr/review_threads": threads_rest,
         "__graphql_threads__": threads_gql,
-        f"repos/{SLUG}/rules/branches/main": rules,
-        f"repos/{SLUG}/rulesets": [ruleset],
-        f"repos/{SLUG}/rulesets/1": ruleset,
-        f"repos/{SLUG}/rulesets/2": {**ruleset, "id": 2, "name": "org-ci"},
-        f"repos/{SLUG}/branches/main": {
+        f"repos/{slug}/rules/branches/main": rules,
+        f"repos/{slug}/rulesets": [ruleset],
+        f"repos/{slug}/rulesets/1": ruleset,
+        f"repos/{slug}/rulesets/2": {**ruleset, "id": 2, "name": "org-ci"},
+        f"repos/{slug}/branches/main": {
             "name": "main",
             "protected": True,
             "commit": {"sha": BASE_SHA},
         },
-        f"repos/{SLUG}/branches/main/protection": protection or NOT_PROTECTED,
-        f"repos/{SLUG}/commits/{SHA}/check-runs": {"total_count": len(runs), "check_runs": runs},
-        f"repos/{SLUG}/commits/{SHA}/status": {
+        f"repos/{slug}/branches/main/protection": protection or NOT_PROTECTED,
+        f"repos/{slug}/commits/{SHA}/check-runs": {"total_count": len(runs), "check_runs": runs},
+        f"repos/{slug}/commits/{SHA}/status": {
             "state": "pending",
             "sha": SHA,
             "total_count": 0,
             "statuses": [],
         },
-        f"repos/{SLUG}/commits/{SHA}/statuses": [],
-        f"repos/{SLUG}/commits/{SHA}/check-suites": {"total_count": 0, "check_suites": []},
-        f"repos/{SLUG}/compare": {
+        f"repos/{slug}/commits/{SHA}/statuses": [],
+        f"repos/{slug}/commits/{SHA}/check-suites": {"total_count": 0, "check_suites": []},
+        f"repos/{slug}/compare": {
             "status": "diverged" if behind_by else "ahead",
             "ahead_by": 1,
             "behind_by": behind_by,
         },
-        "__merged_overrides__": {f"repos/{SLUG}/pulls/{PR}": merged_pull},
+        "__merged_overrides__": {f"repos/{slug}/pulls/{PR}": merged_pull},
     }
 
 
 def _run_merge(
-    tmp_path: Path, monkeypatch, routes: dict[str, Any], capsys
+    tmp_path: Path, monkeypatch, routes: dict[str, Any], capsys, slug: str = SLUG
 ) -> tuple[int, list[list[str]], str]:
     """Run ``stack_safe_merge --run`` once against ``routes``; return (exit, gh calls, output)."""
     workdir = tmp_path / f"run-{len(list(tmp_path.glob('run-*')))}"
@@ -410,7 +416,7 @@ def _run_merge(
         lambda repo, pr, head: {"long_lived": False, "reasons": []},
     )
     capsys.readouterr()
-    code = stack_safe_merge.main(["--repo", SLUG, "--pr", PR, "--run", "--head-sha", SHA])
+    code = stack_safe_merge.main(["--repo", slug, "--pr", PR, "--run", "--head-sha", SHA])
     captured = capsys.readouterr()
     calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]
     return code, calls, captured.out + captured.err
@@ -455,7 +461,7 @@ def test_refusal_is_identical_whatever_bypass_right_the_credential_holds(
 
 def test_required_context_pending_is_refused(tmp_path, monkeypatch, capsys) -> None:
     runs = [
-        _check_run("Analyze (central Core)"),
+        _check_run(CORE_CHECK),
         _check_run("Lint and Type Check"),
         _check_run("Test Suite", status="in_progress"),
     ]
@@ -465,7 +471,7 @@ def test_required_context_pending_is_refused(tmp_path, monkeypatch, capsys) -> N
 
 
 def test_required_context_absent_is_refused(tmp_path, monkeypatch, capsys) -> None:
-    runs = [_check_run("Analyze (central Core)"), _check_run("Lint and Type Check")]
+    runs = [_check_run(CORE_CHECK), _check_run("Lint and Type Check")]
     routes = _scenario(mergeable_state="blocked", runs=runs)
     code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
     _assert_refused(code, calls, output, "Test Suite")
@@ -473,12 +479,12 @@ def test_required_context_absent_is_refused(tmp_path, monkeypatch, capsys) -> No
 
 def test_required_non_strict_context_failed_is_refused(tmp_path, monkeypatch, capsys) -> None:
     runs = [
-        _check_run("Analyze (central Core)", conclusion="failure"),
+        _check_run(CORE_CHECK, conclusion="failure"),
         *[_check_run(c) for c in STRICT_CONTEXTS],
     ]
     routes = _scenario(mergeable_state="blocked", runs=runs)
     code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
-    _assert_refused(code, calls, output, "Analyze (central Core)")
+    _assert_refused(code, calls, output, CORE_CHECK)
 
 
 # --- (c) review-thread resolution -------------------------------------------------
@@ -545,3 +551,56 @@ def test_repository_with_no_strict_rule_is_unaffected(tmp_path, monkeypatch, cap
     code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
     assert code == 0, output
     assert len(_merges(calls)) == 1, calls
+
+
+# --- repositories without a strict rule keep merging (operator constraint, 2026-12-01) ----
+# "it's important to NOT break merging without que since it's repo specific and i'll add it
+# to Cursor-Governance ONLY to start and test - other repo's stay as they are"
+
+OTHER_SLUG = "Quantum-L9/Other-Repo"
+
+
+def test_non_strict_repo_behind_with_unstable_state_merges(tmp_path, monkeypatch, capsys) -> None:
+    # Behind its base, a non-required check failing (GitHub reports "unstable"), the one
+    # required context green, no strict rule: a non-bypassing actor can merge.
+    routes = _scenario(
+        rules=NON_STRICT_RULES,
+        mergeable_state="unstable",
+        behind_by=2,
+        runs=[
+            *[_check_run(c) for c in NON_STRICT_CONTEXTS],
+            _check_run("optional-lint", conclusion="failure"),
+        ],
+    )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    assert code == 0, output
+    assert len(_merges(calls)) == 1, calls
+
+
+def test_non_strict_repo_reported_behind_merges(tmp_path, monkeypatch, capsys) -> None:
+    routes = _scenario(
+        rules=NON_STRICT_RULES,
+        mergeable_state="behind",
+        behind_by=2,
+        runs=[_check_run(c) for c in NON_STRICT_CONTEXTS],
+    )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, routes, capsys)
+    assert code == 0, output
+    assert len(_merges(calls)) == 1, calls
+
+
+def test_unreadable_rules_refuse_only_that_repository(tmp_path, monkeypatch, capsys) -> None:
+    unreadable = _scenario(
+        rules={"__error__": {"stderr": "gh: Server Error (HTTP 502)", "stdout": ""}}
+    )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, unreadable, capsys)
+    _assert_refused(code, calls, output, "rules")
+    # Same process, another repository whose rules read fine and are met: it still merges.
+    other = _scenario(
+        rules=NON_STRICT_RULES, runs=[_check_run(c) for c in NON_STRICT_CONTEXTS], slug=OTHER_SLUG
+    )
+    code, calls, output = _run_merge(tmp_path, monkeypatch, other, capsys, slug=OTHER_SLUG)
+    assert code == 0, output
+    merges = _merges(calls)
+    assert len(merges) == 1, calls
+    assert any(OTHER_SLUG in a for a in merges[0]), merges
