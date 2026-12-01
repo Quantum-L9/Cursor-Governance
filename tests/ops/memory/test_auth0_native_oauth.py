@@ -320,3 +320,18 @@ def test_a_created_client_is_no_longer_pending() -> None:
     document = _bound()
     document["clients"]["codex-native"]["client_id"] = "synthetic-codex-public"
     assert oauth.validate_onboarding(document)["pending_registrations"] == ["gemini-native"]
+
+
+def test_shipped_cursor_native_declares_every_live_callback() -> None:
+    # The four callbacks registered on the live cursor-native client (read-only
+    # tenant inspection 2026-12-01); a callback Auth0 accepts is declared here.
+    document = oauth.load_onboarding()
+    assert sorted(document["clients"]["cursor-native"]["redirect_uris"]) == sorted(
+        [
+            "http://localhost:8787/callback",
+            "https://www.cursor.com/agents/mcp/oauth/callback",
+            "cursor://anysphere.cursor-mcp/oauth/callback",
+            "http://127.0.0.1:8765/callback",
+        ]
+    )
+    assert document["clients"]["manus-native"]["app_type"] == "spa"

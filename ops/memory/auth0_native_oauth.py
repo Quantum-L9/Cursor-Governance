@@ -31,6 +31,7 @@ CURSOR_REDIRECT_URIS = (
     "https://www.cursor.com/agents/mcp/oauth/callback",
     "http://localhost:8787/callback",
     "cursor://anysphere.cursor-mcp/oauth/callback",
+    "http://127.0.0.1:8765/callback",
 )
 CLAUDE_ACCOUNT_REDIRECT_URI = "https://claude.ai/api/mcp/auth_callback"
 # Manus runs the OAuth flow on its own servers, so its callback is a hosted

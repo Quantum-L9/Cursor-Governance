@@ -42,6 +42,9 @@ clients:
       - https://www.cursor.com/agents/mcp/oauth/callback
       - http://localhost:8787/callback
       - cursor://anysphere.cursor-mcp/oauth/callback
+      # Registered on the live client (read-only inspection 2026-12-01) and
+      # previously undeclared here.
+      - http://127.0.0.1:8765/callback
   claude-account-connector:
     client_type: public
     token_endpoint_auth_method: none
@@ -60,11 +63,13 @@ clients:
     # registration: public PKCE client, no secret, no project entry.
     # The callback is Manus's own MCP OAuth endpoint, not a loopback URI.
     client_type: public
-    # Auth0's app type, not a repo concept. `native` refuses a hosted `https`
-    # callback with `400 invalid OAuth callback` even when the URI is in the
-    # allowlist, because a native callback is expected to be a custom scheme or
-    # loopback. `spa` keeps every public-client property below and accepts the
-    # hosted callback. Re-registering this client as `native` re-breaks login.
+    # Auth0's app type, not a repo concept. This client is `spa`: a login
+    # failed with `400 invalid OAuth callback` while it was `native`, and
+    # succeeded after the switch. The cause of that 400 is UNKNOWN. It is not
+    # that `native` refuses hosted `https` callbacks: claude-account-connector
+    # is `native` with the hosted `https://claude.ai/api/mcp/auth_callback`
+    # and logs in (live tenant, read-only inspection 2026-12-01). `spa` keeps
+    # every public-client property below; keep it until the 400 is explained.
     app_type: spa
     token_endpoint_auth_method: none
     grant_types:
@@ -92,8 +97,8 @@ clients:
     # codex-cloud callback is declared here.
     client_type: public
     # A loopback callback is the native-app pattern (RFC 8252; Auth0 lists
-    # desktop and CLI loopback callbacks under native apps). The manus-native
-    # `spa` exception is for a hosted https callback, which this is not.
+    # desktop and CLI loopback callbacks under native apps), and it is the app
+    # type of the live cursor-native loopback client.
     app_type: native
     token_endpoint_auth_method: none
     grant_types:
