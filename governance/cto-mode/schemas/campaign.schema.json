@@ -48,7 +48,20 @@
         }
       }
     },
-    "updated_at": { "type": "string", "minLength": 1 }
+    "updated_at": { "type": "string", "minLength": 1 },
+    "closed": {
+      "description": "Set by `close` once no tracked PR is left open without an owner. handoffs maps owner/name#N to the session that takes over that still-open PR.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "handoffs"],
+      "properties": {
+        "at": { "type": "string", "minLength": 1 },
+        "handoffs": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
   },
   "$defs": {
     "repo": {
@@ -84,6 +97,12 @@
         "repo": {
           "description": "Repository of this entry's PRs. Optional when the campaign has exactly one repository.",
           "$ref": "#/$defs/repo"
+        },
+        "decisions": {
+          "description": "Ids in decisions.json this lane's PR must satisfy; `decide brief --lane` emits exactly these. Optional.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
         }
       }
     }
