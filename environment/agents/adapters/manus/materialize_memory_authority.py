@@ -4,7 +4,7 @@
 No production Memory 3.0 credential artifact may be created by this adapter.
 The retained pure helper validates an operating v2 binding and delegates full
 canonical assurance before deriving secret-free historical grant information.
-That information is not native OAuth authorization or service-side admission.
+That information is not OAuth authorization or server-side actor admission.
 """
 
 from __future__ import annotations
@@ -18,7 +18,8 @@ import yaml
 MANUS_ACTOR_REF = "l9.actor-registry/global@1#manus"
 MANUS_SURFACE_REF = "l9.surface-registry/global@1#manus-cloud"
 RETIRED_REASON = (
-    "UPSTREAM_BLOCKED: stdio/HMAC authority materialization retired; native Manus client UNBOUND"
+    "RETIRED: stdio/HMAC authority materialization retired; Manus uses the hosted-native "
+    "OAuth connector (memory-mcp-connector.json)"
 )
 
 

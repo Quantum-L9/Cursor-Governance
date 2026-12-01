@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 ADAPTER = Path(__file__).resolve().parents[1]
 REPOSITORY = ADAPTER.parents[3]
 sys.path.insert(0, str(ADAPTER))
@@ -99,8 +101,8 @@ class ManusAdapterContractTests(unittest.TestCase):
         self.assertEqual(
             connector["memory"],
             {
-                "agent_lane": "native-authenticated-streamable-http-UPSTREAM_BLOCKED",
-                "lifecycle": "bearer-protected-blocked-compatibility-stubs",
+                "agent_lane": "hosted-native-oauth-streamable-http",
+                "lifecycle": "bearer-protected-status-compatibility-stubs",
                 "startup": "health-only-on-demand-no-write-precondition",
                 "fallback": "fail-closed-no-local-operator-identity",
             },
@@ -113,24 +115,39 @@ class ManusAdapterContractTests(unittest.TestCase):
         self.assertNotIn("url", connector)
         self.assertNotIn("headers", connector)
 
-    def test_memory_mcp_carrier_is_separate_and_package_owned(self) -> None:
+    def test_memory_mcp_carrier_is_the_hosted_native_oauth_client(self) -> None:
         connector = json.loads((ADAPTER / "memory-mcp-connector.json").read_text(encoding="utf-8"))
+        onboarding = yaml.safe_load(
+            (REPOSITORY / "ops/config/memory-auth0-onboarding.yaml").read_text(encoding="utf-8")
+        )
+        client = onboarding["clients"]["manus-native"]
         self.assertEqual(connector["name"], "l9-memory-manus")
         self.assertEqual(connector["transport"], "streamable-http")
+        authentication = connector["authentication"]
+        self.assertEqual(authentication["mode"], "oauth2-authorization-code-pkce")
+        self.assertEqual(authentication["registration"], "manus-native")
+        self.assertEqual(authentication["client_id"], client["client_id"])
+        self.assertEqual(authentication["client_type"], "public")
+        self.assertEqual(authentication["pkce"], "S256")
+        self.assertEqual(authentication["client_secret"], "forbidden")
+        self.assertEqual(authentication["issuer_url"], onboarding["issuer"]["issuer_url"])
+        self.assertEqual(authentication["scopes"], onboarding["scopes"])
+        self.assertEqual([authentication["redirect_uri"]], client["redirect_uris"])
         self.assertEqual(
-            connector["authentication"],
-            {
-                "mode": "native-authenticated-oauth",
-                "credential_delivery": "host-managed-native-client",
-                "actor_admission": "UNBOUND",
-            },
+            connector["resource"]["identifier_ref"],
+            "ops/config/memory-auth0-onboarding.yaml#resource.identifier",
         )
-        self.assertEqual(connector["package"]["distribution"], "l9-graphite-memory")
-        self.assertEqual(connector["package"]["status"], "UPSTREAM_BLOCKED")
-        self.assertEqual(connector["native_client"]["status"], "UNBOUND")
+        self.assertEqual(
+            connector["manus_form"]["sign_in_form_shape"], "UNKNOWN (vendor docs silent)"
+        )
+        # The production actor binding is held for the operator: the adapter says so.
+        self.assertEqual(connector["actor_admission"], {"status": "UNBOUND", "evidence": None})
+        self.assertEqual(connector["readiness"]["status"], "READ_ONLY_UNTIL_ACTOR_BOUND")
+        self.assertEqual(connector["readiness"]["writes"], "refused-by-server")
         self.assertEqual(connector["readiness"]["live"], "UNKNOWN")
-        self.assertFalse(connector["readiness"]["installable"])
+        self.assertTrue(connector["readiness"]["installable"])
         self.assertFalse(connector["readiness"]["coding_session_requires_memory"])
+        self.assertEqual(set(connector["fallback"].values()), {"forbidden"})
         self.assertNotIn("command", connector)
         self.assertNotIn("authority_delivery", connector)
         self.assertNotIn("mcpServers", connector)
@@ -202,7 +219,8 @@ class ManusAdapterContractTests(unittest.TestCase):
                 env={"HOME": isolated_home, "PATH": "/usr/bin:/bin"},
             )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("UPSTREAM_BLOCKED", result.stderr)
+        self.assertIn("RETIRED", result.stderr)
+        self.assertIn("hosted-native", result.stderr)
         text = launcher.read_text(encoding="utf-8")
         for forbidden in (
             "l9-memory-server",
@@ -212,33 +230,66 @@ class ManusAdapterContractTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, text)
 
-    def test_memory_mcp_renderer_refuses_even_a_secret_free_draft(self) -> None:
+    def test_memory_mcp_renderer_matches_the_committed_connector(self) -> None:
         renderer = importlib.import_module("render_memory_mcp_connector")
-        with self.assertRaisesRegex(ValueError, "UPSTREAM_BLOCKED"):
-            renderer.draft(REPOSITORY)
+        self.assertEqual(renderer.drift_errors(REPOSITORY), [])
+        committed = json.loads((ADAPTER / "memory-mcp-connector.json").read_text(encoding="utf-8"))
+        self.assertEqual(renderer.draft(REPOSITORY, committed["actor_admission"]), committed)
+        # Byte-equal to the rendering, so --write never fights the JSON formatter.
+        self.assertEqual(
+            (ADAPTER / "memory-mcp-connector.json").read_text(encoding="utf-8"),
+            renderer._render_text(committed),
+        )
 
-    def test_memory_mcp_renderer_refuses_all_authority_without_reading(self) -> None:
+    def test_memory_mcp_renderer_refuses_authority_material(self) -> None:
         renderer = importlib.import_module("render_memory_mcp_connector")
         authority = {
             "agents_door_secret": "d" * 24,
             "agent_signing_keys": {"manus": "m" * 24},
         }
-        with self.assertRaisesRegex(ValueError, "UPSTREAM_BLOCKED"):
+        with self.assertRaisesRegex(ValueError, "actor_admission"):
             renderer.draft(REPOSITORY, authority)
-        from unittest import mock
 
-        with mock.patch.object(Path, "read_text", side_effect=AssertionError("must not read")):
-            with self.assertRaisesRegex(ValueError, "retired --authority-file"):
-                renderer._scoped_authority(Path("/unread/authority.json"))
-
-    def test_memory_mcp_renderer_never_overwrites_an_existing_output(self) -> None:
+    def test_bound_admission_requires_an_operator_evidence_record(self) -> None:
         renderer = importlib.import_module("render_memory_mcp_connector")
+        for admission in (
+            {"status": "BOUND", "evidence": None},
+            {"status": "BOUND", "evidence": {"recorded": "not-a-date", "reference": "x"}},
+            {"status": "BOUND", "evidence": {"recorded": "2026-12-01", "reference": " "}},
+            {"status": "UNBOUND", "evidence": {"recorded": "2026-12-01", "reference": "x"}},
+            {"status": "ACTIVE", "evidence": None},
+        ):
+            with self.subTest(admission=admission):
+                self.assertTrue(renderer.actor_admission_errors(admission))
+                with self.assertRaises(ValueError):
+                    renderer.draft(REPOSITORY, admission)
+        bound = renderer.draft(
+            REPOSITORY,
+            {"status": "BOUND", "evidence": {"recorded": "2026-12-01", "reference": "op-record"}},
+        )
+        self.assertEqual(bound["readiness"]["status"], "ACTOR_BOUND_BY_OPERATOR_RECORD")
+        self.assertEqual(bound["readiness"]["live"], "UNKNOWN")
+
+    def test_memory_mcp_renderer_retired_flags_never_overwrite_an_output(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             destination = Path(temporary) / "l9-memory-manus.json"
             destination.write_text("{}\n", encoding="utf-8")
             destination.chmod(0o644)
-            with self.assertRaisesRegex(ValueError, "UPSTREAM_BLOCKED"):
-                renderer._write_draft(destination, {}, contains_authority=True)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ADAPTER / "render_memory_mcp_connector.py"),
+                    "--governance",
+                    str(REPOSITORY),
+                    "--output",
+                    str(destination),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("RETIRED", result.stderr)
             self.assertEqual(destination.stat().st_mode & 0o777, 0o644)
             self.assertEqual(destination.read_text(encoding="utf-8"), "{}\n")
 
