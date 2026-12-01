@@ -20,6 +20,7 @@ Operator instructions (verbatim): "a proper audit agent under each cto that impa
 - `skills/l9-pr-audit/SKILL.md:24-31` inputs (repo, PRs, optional task prompt); `:77,163` requires a `Quantum-L9/.github` checkout.
 - `skills/l9-pr-audit/schemas/remediation-handoff.schema.json` (always `merge_authorized=false`); `scripts/run_audit.py:200` prints `PASS: <zip>`.
 - No ledger input today: `ops/autonomy/cto_campaign.py:620-728` (`decide`, `brief_block`) is not read by the skill.
+- Interim practice (input to this design): an interim auditor (a non-builder pool agent running `l9-pr-audit`, findings as failing tests) is operating under the Odoo CTO; its experience feeds this lane before build.
 
 ## PROPOSED FIX (one bounded change)
 

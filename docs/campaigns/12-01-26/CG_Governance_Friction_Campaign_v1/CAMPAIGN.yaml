@@ -15,7 +15,7 @@ publication_policy: PR_REMEDIATE=0 make pr, one PR per lane, base main, not stac
 repository_set:
   Quantum-L9/Cursor-Governance: {branch: main, writer: lanes G01-G26 (25 lanes)}
 read_only: [Quantum-L9/.github, Quantum-L9/l9-ci-core]
-in_flight_elsewhere: ["gov-cto-01 Lane J (X1), PR #1208"]
+in_flight_elsewhere: []
 lanes:
   - {id: G19, priority: P1-HIGH, wave: 2, items: "operator merge-tool ruling (law-level); approved addition 1; audit verdict gate; X3; D1 message text", decision: "D10: the law-level single path and the verdict requirement change merge authority; the operator approves the CANONICAL_LAW amendment (G21)", depends_on: "G20 (verdict verifier)", write_paths: ["ops/autonomy/merge_gate.py", "ops/autonomy/merge_policy.py", "ops/config/merge-policy.json", "tests/ops/autonomy/test_merge_gate.py", "tests/ops/autonomy/test_merge_gate_rest_verb.py", "tests/ops/autonomy/test_merge_gate_swarm_child.py", "tests/ops/autonomy/test_merge_single_path.py", "tests/ops/autonomy/test_merge_policy.py"]}
   - {id: G20, priority: P1-HIGH, wave: 1, items: "audit agent (D1 + operator audit ruling)", decision: "none to build; using it as a merge precondition is D10 (G02, G19)", depends_on: "none", write_paths: ["ops/autonomy/audit_verdict.py", "governance/cto-mode/schemas/audit_verdict.schema.json", "tests/ops/autonomy/test_audit_verdict.py"]}
@@ -27,7 +27,7 @@ lanes:
   - {id: G21, priority: P1-HIGH, wave: 3, items: "operator merge-tool ruling (law level); audit verdict; superseded merge text", decision: "D10 (operator approves the law text)", depends_on: "G19, G02 (law describes shipped behaviour); D10", write_paths: ["CANONICAL_LAW.md", "AGENTS.md"]}
   - {id: G23, priority: P1-HIGH, wave: 2, items: "audit agent conformance check; findings become tests", decision: "none", depends_on: "G20", write_paths: ["skills/l9-pr-audit/**"]}
   - {id: G01, priority: P1-HIGH, wave: 1, items: "T7", decision: "none (tightens)", depends_on: "none", write_paths: ["ops/autonomy/first_publication_gate.py", "tests/ops/autonomy/test_publish_path_gate.py"]}
-  - {id: G26, priority: P1-HIGH, wave: 3, items: "operator ruling 2026-12-01: auditor is a first-class agent with its own projection profile", decision: "none locally; BLOCKED on XG1 (Quantum-L9/", depends_on: "XG1 admitted and released", write_paths: ["governance/auditor-mode/MODE.yaml", "ops/autonomy/auditor_mode.py", "commands/auditor.md", "governance/authority-bindings/auditor-execution.yaml", "generated/governance/auditor_execution/**", "tests/ops/autonomy/test_auditor_mode.py"]}
+  - {id: G26, priority: P1-HIGH, wave: 3, items: "operator ruling 2026-12-01: auditor is a first-class agent with its own projection profile", decision: "none locally (D15 answered: the operator approved the ", depends_on: "XG1 admitted and released", write_paths: ["governance/auditor-mode/MODE.yaml", "ops/autonomy/auditor_mode.py", "commands/auditor.md", "governance/authority-bindings/auditor-execution.yaml", "generated/governance/auditor_execution/**", "tests/ops/autonomy/test_auditor_mode.py"]}
   - {id: G22, priority: P2-MEDIUM, wave: 3, items: "operator merge-tool ruling (text side); conformance proof", decision: "none", depends_on: "after G19, G02, G10, G11 (the scan must find nothing left in their files)", write_paths: ["ops/autonomy/surface_profile.yaml", "skills/l9-pipeline-orchestrator/**", "skills/l9-bounded-autonomy/references/doctrine-map.md", "skills/l9-pr-remediation/references/run-contract.md", "learning/failures/learned-lessons-corpus.md", "learning/failures/repeated-mistakes.md", "learning/graphiti-episodes/repeated-mistakes.episodes.json", "docs/plans/backlog/pipeline_assembly_fill_25e09ac8.plan.md", "docs/plans/pending/pipeline_assembly_fill_25e09ac8.plan.md", "tests/ops/autonomy/test_single_merge_path_inventory.py"]}
   - {id: G24, priority: P2-MEDIUM, wave: 1, items: "approved addition 7", decision: "none", depends_on: "none", write_paths: ["ops/skill_routing/route_prompt.py", "ops/skill_routing/user_text.py", "environment/agents/adapters/claude-code/hooks/user_prompt_skill_router.py", "ops/hooks/before_submit_skill_router.py", "skills/AUTONOMY_MANIFEST.yaml", "ops/generated/skill-registry.json", "ops/skill_routing/tests/skill_routing_cases.json", "ops/skill_routing/tests/test_route_prompt.py", "environment/agents/adapters/claude-code/tests/test_skill_router.py", "environment/agents/adapters/claude-code/tests/test_cursor_skill_router.py"]}
   - {id: G03b, priority: P2-MEDIUM, wave: 3, items: "T8, F5, T2, T3 (doc), T15 (open PRs), S32, S46, S54, S56, S57, approved addition 8", decision: "none", depends_on: "after G03a (same file); after G04a (documents its commands)", write_paths: ["governance/cto-mode/MODE.yaml", "tests/ops/autonomy/test_cto_mode.py"]}
@@ -57,7 +57,7 @@ operator_decisions:
   - {id: D12, question: "NEW: auditor write scope — the auditor authors failing tests on its own `audit/<lane>/<pr>` branch and publishes them as a stacked child PR", lane: "G13, G03a, G23", loosens: "NEW; widens an auditor beyond read-only"}
   - {id: D13, question: "NEW: which repositories `merge-policy.json` marks `audit_required` / `no_session_merge` at launch", lane: "G19 config", loosens: "NEW"}
   - {id: D14, question: "NEW: verdict integrity limit — accept a content-bound verdict (exact head, bundle digest, auditor ≠ builder per campaign record) knowing the gate cannot prove which session typed it", lane: "G20, G19", loosens: "NEW"}
-  - {id: D15, question: "NEW: schedule the cross-repo lane XG1 in Quantum-L9/.github (auditor projection profile, admission, Semantic Foundation release)", lane: "XG1 (.github), G26", loosens: "NEW"}
+  - {id: D15, question: "Cross-repo lane XG1 in Quantum-L9/.github (auditor projection profile)", lane: "XG1 (.github), G26", loosens: "decided"}
 merge_order:
   wave_1: [G20, G04b, G24, G01, G05, G06, G07, G08, G09, G12, G14]
   wave_2: ["G19 after G20", "G02 after G20", "G23 after G20", "G13 after G04b", "G04a after G04b", G03a]
@@ -66,4 +66,4 @@ pool: {slots_per_cto: 5, builders: 4, auditor: 1}
 revision: rev2-2026-12-01
 decided: {D1: "a + impartial audit agent", D6: adopt}
 cross_repo_lanes:
-  - {id: XG1, owner: Quantum-L9/.github, blocks: [G26], decision: D15}
+  - {id: XG1, owner: Quantum-L9/.github, blocks: [G26], decision: D15, status: approved-building, law: L9-AUDIT-001, contract: l9.contract/independent-audit@1, profile: l9.projection/auditor-execution@1, release: v3.46.0, remaining_input: admitted bundle commit}

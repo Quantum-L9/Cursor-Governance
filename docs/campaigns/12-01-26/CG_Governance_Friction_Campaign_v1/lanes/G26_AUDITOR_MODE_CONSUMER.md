@@ -24,7 +24,7 @@ The auditor needs its own projection profile; none of the existing ones fits (ar
 
 ## PROPOSED FIX (one bounded change)
 
-Once XG1 is released: (1) `governance/auditor-mode/MODE.yaml` (`l9.cursor-governance.auditor-mode/v1`), required projection `l9.projection/auditor-execution@1`; (2) `ops/autonomy/auditor_mode.py` (`ProjectionMode("auditor")`, same shape as `coding_agent_mode.py`); (3) `commands/auditor.md` (activation, `on` before any audit, read every `load[].views` file); (4) the binding at `governance/authority-bindings/auditor-execution.yaml` (runtime class, like coding-agent-execution) and a `governance/projection-bindings/` entry if XG1 also ships a domain profile; (5) the projected views under `generated/governance/auditor_execution/` produced by the canonical compiler (never hand-written). `cto_mode.py launch-spec --role auditor` (G03a) makes `auditor_mode.py on` the auditor's first action. Until XG1 exists every file here is designed only; no local semantics are invented.
+Coordinates approved by the operator for the `.github` side (2026-12-01): law `L9-AUDIT-001`, contract `l9.contract/independent-audit@1`, runtime profile `l9.projection/auditor-execution@1` (consumer Cursor-Governance), Semantic Foundation release `v3.46.0`; `l9.projection/pr-audit@1` unchanged and bound alongside (today bound through `skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml`, bundle `generated/governance/pr_audit/bundle.lock.json:133,145`). The one remaining input is the admitted bundle commit; until it exists this lane stays BLOCKED. Then: (1) `governance/auditor-mode/MODE.yaml` (`l9.cursor-governance.auditor-mode/v1`), `projections:` with `l9.projection/auditor-execution@1` (required, runtime binding) and `l9.projection/pr-audit@1` (required, existing bundle), `organization_policy` naming `L9-AUDIT-001` and `l9.contract/independent-audit@1` as the governing law and contract; (2) `ops/autonomy/auditor_mode.py` (`ProjectionMode("auditor")`, same shape as `coding_agent_mode.py`); (3) `commands/auditor.md` (activation, `on` before any audit, read every `load[].views` file); (4) the binding at `governance/authority-bindings/auditor-execution.yaml` (runtime class, like coding-agent-execution) and a `governance/projection-bindings/` entry if XG1 also ships a domain profile; (5) the projected views under `generated/governance/auditor_execution/` produced by the canonical compiler at the admitted bundle commit (never hand-written); the binding pins profile ref, digest, release `v3.46.0` and that commit. `cto_mode.py launch-spec --role auditor` (G03a) makes `auditor_mode.py on` the auditor's first action. Until XG1 exists every file here is designed only; no local semantics are invented.
 
 ## WRITE PATHS
 
@@ -42,7 +42,7 @@ Once XG1 is released: (1) `governance/auditor-mode/MODE.yaml` (`l9.cursor-govern
 
 ## DECISION
 
-none locally; BLOCKED on XG1 (Quantum-L9/.github) and its release.
+none locally (D15 answered: the operator approved the .github design); BLOCKED on the admitted bundle commit of v3.46.0.
 
 ## NON-GOALS
 

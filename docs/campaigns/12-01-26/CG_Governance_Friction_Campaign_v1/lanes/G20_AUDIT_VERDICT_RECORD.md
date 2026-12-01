@@ -20,6 +20,7 @@ Operator instruction (verbatim): "a proper audit agent under each cto that impar
 - `skills/l9-pr-audit/SKILL.md:13,19,82` (read-only), `:53` (head vs tested revision), `schemas/audit-output.schema.json:556,1593` (verdicts); bundle and MANIFEST bind heads (`references/output-bundle.md:61-70`). Nothing leaves the auditor's container.
 - Existing head-bound line precedent: `authorize merge <o>/<r>#<n>@<sha>` (`ops/autonomy/github_merge_authorization.py:8-11,32,128-228`); REST issue comments work here (`ops/autonomy/cto_claims.py:381-389`).
 - Check-run writes are not a usable carrier on this surface (only GET recorded, `docs/DEGRADED_MODE_CONTRACT.md:132`).
+- Interim practice (input to this design): an interim auditor (a non-builder pool agent running `l9-pr-audit`, findings as failing tests) is operating under the Odoo CTO; its experience feeds this lane before build.
 
 ## PROPOSED FIX (one bounded change)
 

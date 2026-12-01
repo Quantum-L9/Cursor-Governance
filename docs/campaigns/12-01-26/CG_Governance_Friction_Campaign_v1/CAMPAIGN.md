@@ -36,7 +36,7 @@ See `LANE_MATRIX.md` (priority order), `lanes/` and `AUDIT_AGENT.md`. P1: G19, G
 | D12 | NEW: auditor write scope — the auditor authors failing tests on its own `audit/<lane>/<pr>` branch and publishes them as a stacked child PR | Approve the write scope (test paths only, own branch, `make pr`), or keep the auditor read-only and have the CTO author tests from its findings. | Approve (the master's recommendation; the builder never grades its own work). | G13, G03a, G23 | NEW; widens an auditor beyond read-only |
 | D13 | NEW: which repositories `merge-policy.json` marks `audit_required` / `no_session_merge` at launch | All campaign repositories, or a named list. | Every repository in an active campaign's `repository_set`. | G19 config | NEW |
 | D14 | NEW: verdict integrity limit — accept a content-bound verdict (exact head, bundle digest, auditor ≠ builder per campaign record) knowing the gate cannot prove which session typed it | Accept; or require a second carrier the master writes (e.g. the master re-posts the line after reading the audit). | Accept, with the master confirming the verdict in its merge report. | G20, G19 | NEW |
-| D15 | NEW: schedule the cross-repo lane XG1 in Quantum-L9/.github (auditor projection profile, admission, Semantic Foundation release) | Schedule it now (G26 unblocks on release), or run auditors under the protocol and G13 gates only until it lands. | Schedule now; auditors run under protocol + G13/G19/G20 gates meanwhile. | XG1 (.github), G26 | NEW |
+| D15 | Cross-repo lane XG1 in Quantum-L9/.github (auditor projection profile) | DECIDED 2026-12-01: approved and being built (L9-AUDIT-001, l9.contract/independent-audit@1, l9.projection/auditor-execution@1, release v3.46.0). | — | XG1 (.github), G26 | decided |
 
 ## D. Owned elsewhere (recorded, not planned)
 
@@ -57,7 +57,7 @@ See `LANE_MATRIX.md` (priority order), `lanes/` and `AUDIT_AGENT.md`. P1: G19, G
 | S58 Gate_SDK venv lacks pip, tags missing | Gate_SDK / host | Fetch tags in setup; install pip. |
 | S48 path-dependent tests | l9-graphiti-memory | Make tests checkout-path independent. |
 | S14 account setup fields hand-pasted | operator | Live fields UNVERIFIABLE_HERE; `docs/account-fields/SETUP_SCRIPT.md:4`; launch-spec refuses on stub drift (`MODE.yaml:283-285`). |
-| XG1 auditor projection profile (cross-repo lane) | Quantum-L9/.github | Inputs Cursor-Governance needs: (1) a new `semantics/auditor_execution_projection.schema.yaml`; (2) profile `l9.projection/auditor-execution@1` in `semantics/projection_profiles.yaml`, class `runtime`, consumer `Cursor-Governance`, selecting by exact id the admitted invariants (at least L9-AUTH-001/002, L9-OWNER-001, L9-EVIDENCE-001, L9-ASSURANCE-001, L9-UNKNOWN-001, L9-DEGRADE-001), contracts (`l9.contract/validation-and-correctness@1`, `l9.contract/authority-boundary@1`) and authority-model rules (verification independent of the candidate, no self-authorized admission), adding no obligation and granting no edit, publish or merge authority; (3) a domain consumer binding `l9.domain-consumer-binding/auditor@1` in `semantics/domain_consumer_bindings.yaml`; (4) the admission record from the `l9-projection-admission` route (`.claude/skills/l9-projection-admission/`, `AGENTS.md:164`); (5) the Semantic Foundation release version that carries it (UNKNOWN until cut; current authority checkout `d0d2927`) and the profile digest. Owner: Quantum-L9/.github; G26 is BLOCKED on it; operator schedules it (D15). |
+| XG1 auditor projection profile (cross-repo lane) | Quantum-L9/.github | APPROVED by the operator 2026-12-01 and being built by the .github lane: law `L9-AUDIT-001`, contract `l9.contract/independent-audit@1`, runtime profile `l9.projection/auditor-execution@1` for consumer Cursor-Governance, Semantic Foundation release `v3.46.0`, `l9.projection/pr-audit@1` unchanged and bound alongside. Remaining input: the admitted bundle commit. Original input list: (1) a new `semantics/auditor_execution_projection.schema.yaml`; (2) profile `l9.projection/auditor-execution@1` in `semantics/projection_profiles.yaml`, class `runtime`, consumer `Cursor-Governance`, selecting by exact id the admitted invariants (at least L9-AUTH-001/002, L9-OWNER-001, L9-EVIDENCE-001, L9-ASSURANCE-001, L9-UNKNOWN-001, L9-DEGRADE-001), contracts (`l9.contract/validation-and-correctness@1`, `l9.contract/authority-boundary@1`) and authority-model rules (verification independent of the candidate, no self-authorized admission), adding no obligation and granting no edit, publish or merge authority; (3) a domain consumer binding `l9.domain-consumer-binding/auditor@1` in `semantics/domain_consumer_bindings.yaml`; (4) the admission record from the `l9-projection-admission` route (`.claude/skills/l9-projection-admission/`, `AGENTS.md:164`); (5) the Semantic Foundation release version that carries it (UNKNOWN until cut; current authority checkout `d0d2927`) and the profile digest. Owner: Quantum-L9/.github; G26 is BLOCKED on it; operator schedules it (D15). |
 
 ## E. Host platform (not fixable in a repository)
 
@@ -93,13 +93,15 @@ See `LANE_MATRIX.md` (priority order), `lanes/` and `AUDIT_AGENT.md`. P1: G19, G
 | S51 | `git archive` integration tree | `cto_integrate.py` disposable clone (docstring l.5, 27). |
 | S60, S61, S63, S64, S65, S66, S68, S69 | gate, validator and remediation fixes | `ci_parity/run.py:1361` (#996); `first_publication_gate.py:107-124` (#995); `local_execution_gate.py:439-452`; `merge_gate.py:108-109,368,381,464`; `check_governance_wiring.sh:325-337,471`; `validate_memory_enforcement.py` PASS; `ops/autonomy/pr_fleet.py`; `sonar_fetch.py:10-11,47`. |
 | T17 | transcript-only invariant vs #1199 | #1207 `4689e2ac` (scoped the invariant to coding agents). |
+| X1 | archived-skill PE_ROOT `parents[3]` | #1208 merged as `a9931703`. |
 | X2 | #1193 stacked and behind | Merged as `9d8be07b`. |
 
 ## G. In flight elsewhere
 
 | Item | Problem | Where |
 |---|---|---|
-| X1 | archived-skill PE_ROOT `parents[3]` | Lane J, open PR #1208 (`agent/lane-a/archived-pe-root`). |
+| — | none in flight as of `a9931703` | — |
+
 
 ## H. Backlog (no lane in this campaign)
 

@@ -66,7 +66,7 @@ this session"); their items are UNVERIFIABLE_HERE and are recorded, not planned.
 | T16 seeder regression | OB-T | UNVERIFIABLE_HERE (REST 403) | Quantum-L9/.github#283 | .github (deferred by operator) | CAMPAIGN §D, reference only |
 | T17 invariant vs #1199 | OB-T | CONFIRMED contradiction | `MODE.yaml:191-197` vs `:215-233,307,329`; `swarm_role_gate.py:96-97`; `test_cto_mode.py:621` | CG | FIXED #1207 |
 | T18 stack_safe_merge method choice | CTO DIRECTIVE 2026-11-30 | OPEN | `stack_safe_merge.py:152-153,471-530,549-573,1163-1193` (read at `35161cfb`) | CG | G02 |
-| X1 archived PE_ROOT `parents[3]` | CTO ASSIGN | CONFIRMED | `compile_activation_files.py:26`; `run_campaign.py:46,1055,1082,1268-1271,3326-3327` (lines at `23e69af7`; #1152 changed this file before `35161cfb`); `test_activation_receipt.py:19-26` | CG | in flight, PR #1208 |
+| X1 archived PE_ROOT `parents[3]` | CTO ASSIGN | CONFIRMED | `compile_activation_files.py:26`; `run_campaign.py:46,1055,1082,1268-1271,3326-3327` (lines at `23e69af7`; #1152 changed this file before `35161cfb`); `test_activation_receipt.py:19-26` | CG | FIXED #1208 (`a9931703`) |
 | X2 #1193 stacked and behind | CTO ASSIGN | RESOLVED | #1191 merged `35161cfb`; #1193 retargeted to main 23:14:21Z | CG | merged `9d8be07b` |
 | S13 ownership routing beyond CI | A GF F8 | PARTLY | `governance/cto-mode/ownership.yaml:30-39` | CG | G03b |
 | S14 account fields hand-pasted | H-ENV | UNVERIFIABLE_HERE | `docs/account-fields/SETUP_SCRIPT.md:4`; `MODE.yaml:283-285` | operator | CAMPAIGN §D |
@@ -132,7 +132,7 @@ S6 → T5; S7 → C8; S8 → C6; S9 → C7; S10 → C4; S11 → B5/T14; S12 → 
 | Auditor as a first-class projection-bound mode | CTO DIRECTIVE 2026-12-01 (operator ruling) | OPEN, BLOCKED on .github | `governance/architect-mode/MODE.yaml:12-40`; `governance/coding-agent-mode/MODE.yaml:59-64`; `ops/autonomy/coding_agent_mode.py:24-41`; `ops/autonomy/projection_mode.py:136-160,344-345,447-475,587-600,649-707`; `governance/projection-bindings/architecture.yaml:12-30`; `.github` `semantics/projection_profiles.yaml:1454-1479`, `domain_consumer_bindings.yaml:199-209`, `AGENTS.md:164` @ `d0d2927` | .github + CG | XG1, G26 (D15) |
 | Role hierarchy and boundaries | CTO DIRECTIVE 2026-12-01 (operator ruling) | PARTLY enforced | see `HIERARCHY.md` (each boundary: gate and line, or gap and lane) | CG | G03a, G13, G19, G20 |
 
-Status changes since rev1: T17 FIXED by #1207 (`4689e2ac`); X2 merged as `9d8be07b`; X1 open as PR #1208 (lane J).
+Status changes since rev1: T17 FIXED by #1207 (`4689e2ac`); X2 merged as `9d8be07b`; X1 merged as #1208 (`a9931703`, 2026-12-01).
 
 ## Sources not read or read in part
 

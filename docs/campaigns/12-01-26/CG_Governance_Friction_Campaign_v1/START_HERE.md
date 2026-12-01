@@ -9,7 +9,7 @@ Every governance friction item reported by recent sessions, verified against `ma
 turned into twenty-five Cursor-Governance lanes plus one cross-repo lane (XG1, owned by `Quantum-L9/.github`). rev2 folds in the operator's 2026-12-01 rulings: D1 (agents
 publish, CTOs prove, only the master merges) with an impartial **audit agent** under each CTO, findings that
 become failing tests, `stack_safe_merge.py` as the **only** merge path, D6 (pool membership), and eight
-approved additions. D2–D5, D7–D9 stay open; rev2 adds D10–D15.
+approved additions. D2–D5, D7–D9 stay open; rev2 adds D10–D14 (open) and D15 (decided: the .github auditor profile, release v3.46.0, is approved and being built).
 
 ## Read order
 
@@ -21,7 +21,7 @@ approved additions. D2–D5, D7–D9 stay open; rev2 adds D10–D15.
 
 ## Operator launch
 
-1. Answer D2–D5, D7–D15 in `CAMPAIGN.md` §C (or record them as declined). Lanes without a decision can start.
+1. Answer D2–D5, D7–D14 in `CAMPAIGN.md` §C (or record them as declined). Lanes without a decision can start.
 2. Open the CTO in `/lcto`; pool of five (four builders, one auditor); wave 1 first.
 3. Recheck `main` at bootstrap: lanes branch from the fetched tip, not from `9d8be07b`.
 
