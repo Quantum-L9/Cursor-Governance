@@ -106,8 +106,9 @@ clients:
       - refresh_token
     pkce: S256
     client_secret: forbidden
-    # Unset until the Auth0 application exists (ops/memory/auth0_provision.py).
-    client_id: null
+    # Created 2026-12-01 by `provision_memory_operator_grants.py --native-clients
+    # --apply` (HTTP 201). A public client id, not a secret.
+    client_id: tI2dDg828EDKuPBfM04HkzyQENJobXvq
     grant_subject_type: user
     project_mcp_entry: false
     hosted_credential_injection: false
@@ -131,7 +132,9 @@ clients:
       - refresh_token
     pkce: S256
     client_secret: forbidden
-    client_id: null
+    # Created 2026-12-01 by `provision_memory_operator_grants.py --native-clients
+    # --apply` (HTTP 201). A public client id, not a secret.
+    client_id: DZOerXde4V7RP9KMQkeJKEAwN069emRd
     grant_subject_type: user
     project_mcp_entry: false
     hosted_credential_injection: false
