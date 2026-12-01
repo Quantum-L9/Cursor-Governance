@@ -21,3 +21,5 @@ Consumer rule: an ack is identified by `ack_schema == "l9.ceg.sync-ack/v1"` in b
 > "A v1 or v1.1 sync ack may also carry the legacy summary members `status`, `entity_type`, `synced_count`, `stale_count`, `undeclared_properties`, `unmatched_count`, `rejected_count`; consumers ignore them when classifying rows. Under A2 (v1.1) it also carries `ack_extensions` and `extensions`. Any other unknown member is refused. A result without `ack_schema` is not a two-writer ack and is classified by `status`."
 
 All-rejected edge case: `{status: "all_rejected", entity_type, synced_count: 0, rejected_count}`.
+
+Scope: an unknown `rows[].reason` or `rows[].outcome` refuses that ROW only (classified refused: fix and resend, never a blind retry, never confirmed). Only an unknown top-level member outside the A3 set, an `ack_schema` other than "l9.ceg.sync-ack/v1", or an `ack_extensions` other than "l9.ceg.sync-ack/v1.1" rejects the whole ack. Rows an ack does not list are governed by `rows_truncated` as before.

@@ -152,6 +152,7 @@ Models: master is the only Fable session; CTOs and agents are claude-opus-5-5, m
 - Enrichment-trigger defect found by Gate's live seam rail: EIE read `entities[i].entity_id`; CEG has returned it at `entities[i].entity_health.entity_id` since 2026-09-04; the fix is EIE's, PR #445.
 - Operator grant for the Odoo smoke switch (as recorded in Amendment 2).
 - Core D2/D3: budget ceiling 120 s; STRICT on git network operations; known limitation: network reads inside test code are not detected.
+- l9-ci-core #381 (test budget, STRICT on git network) merged at 626a7440; post-merge watch shows no verdict change on Cursor-Governance and Cognitive.Engine.Graphs; the pin advance (L2) is evidence-only and awaits the operator.
 ### Merged since Amendment 4
 - Governance (merge shas from `git log origin/main`):
   - #1238 `240d733bb60eac06c920cd044e299e6ad8988630`
