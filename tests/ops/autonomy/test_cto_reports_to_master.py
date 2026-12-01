@@ -120,6 +120,30 @@ def test_a_coding_agent_still_never_messages_anyone(
     assert swarm_role_gate.evaluate(REMOTE + "send_message", event) == swarm_role_gate.REASON
 
 
+def test_the_transcript_invariant_exempts_only_the_reporting_ctos_report_line() -> None:
+    """every_launched_session_reports_by_transcript binds coding agents; the one exception
+    is a reporting CTO sending its master the same report line, never steering it."""
+    invariants = cto_mode.load_contract()["operating_protocol"]["invariants"]
+    rule = " ".join(invariants["every_launched_session_reports_by_transcript"].split())
+    # Still binds every coding agent, including one the operator drives directly.
+    assert rule.startswith("Every coding agent the CTO launches")
+    assert "a session the operator drives directly" in rule
+    assert "never calls a cross-session tool" in rule
+    assert "A cross-session call from a coding agent" in rule
+    # The single exception: the reporting CTO's report line to its master.
+    assert rule.count("exception") == 1
+    assert "launch-spec --role cto" in rule
+    assert "reporting_cto_system_prompt" in rule
+    assert "same CTO-STATUS, CTO-QUESTION or CTO-BLOCKER line" in rule
+    assert "the host's cross-session send tool" in rule
+    assert "never steers the master" in rule
+    assert "invariants.cto_reports_to_master" in rule
+    # Consistent with the rule it defers to, and tool-neutral like the prompts it governs.
+    master_rule = " ".join(invariants["cto_reports_to_master"].split())
+    assert "the host's cross-session send tool" in master_rule
+    assert not [t for t in projection_mode.CHILD_PROMPT_FORBIDDEN if t in rule]
+
+
 def test_the_reporting_prompt_permits_messages_and_forbids_steering() -> None:
     text = _reporting_prompt()
     assert "the host's cross-session send tool" in text
