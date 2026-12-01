@@ -127,12 +127,17 @@ jobs:
 
       # The claude-code adapter suite (hooks, memory front door and validator
       # verdicts) ran in no workflow; it runs here beside the Cursor adapter's.
+      # It drives the real install.sh, which needs the locked governance
+      # interpreter (.venv), so build it the way the Test Suite job does:
+      # version-pinned, wheels-only uv, then ensure_gov_python.sh (locked sync
+      # plus the readiness state the installer reads). The lock also supplies
+      # jsonschema, so the contract-vs-schema test runs instead of skipping.
       - name: Claude Code adapter suite
         run: |
-          # jsonschema at the uv.lock version, so the contract-vs-schema test runs
-          # instead of taking its "not installed" skip.
-          python3 -m pip install --only-binary=:all: jsonschema==4.26.0
-          python3 -m pytest environment/agents/adapters/claude-code/tests -q -p no:cacheprovider
+          set -euo pipefail
+          command -v uv >/dev/null 2>&1 || python -m pip install --only-binary=:all: uv==0.13.8
+          bash ops/scripts/ensure_gov_python.sh "$PWD"
+          .venv/bin/python -m pytest environment/agents/adapters/claude-code/tests -q -p no:cacheprovider
 
       - name: Workflow action pins (third-party = full SHA)
         run: |
