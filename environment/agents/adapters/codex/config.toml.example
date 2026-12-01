@@ -7,9 +7,11 @@
 # Merge into ~/.codex/config.toml (Codex CLI and IDE extension). The only
 # memory server is the hosted l9-graphite-memory service, reached over MCP
 # Streamable HTTP and authorized by Auth0 OAuth (authorization code + PKCE,
-# public client, no secret). The resource identifier published by
-# Quantum-L9/l9-graphiti-memory is https://memory.quantumaipartners.com/mcp
-# (ops/config/memory-auth0-onboarding.yaml `resource.identifier`).
+# public client, no secret). The resource is the identifier published by
+# Quantum-L9/l9-graphiti-memory; its one committed copy is
+# ops/config/memory-auth0-onboarding.yaml `resource.identifier`. Replace
+# REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER below with that value when merging; this
+# template does not repeat the host.
 #
 # Shape verified against the official Codex docs and source (2026-12-01):
 #   learn.chatgpt.com/docs/extend/mcp?surface=cli — `url`, `scopes`,
@@ -30,7 +32,7 @@
 # l9.actor-registry/global@1#codex.
 
 [mcp_servers.l9-graphite-memory]
-url = "https://memory.quantumaipartners.com/mcp"
+url = "REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER"
 scopes = ["memory.read", "memory.write"]
 
 [mcp_servers.l9-graphite-memory.oauth]

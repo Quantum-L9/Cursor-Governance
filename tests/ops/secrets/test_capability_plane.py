@@ -387,14 +387,51 @@ def test_memory_entry_outside_the_hosted_oauth_shape_is_refused(entry: dict, rea
     assert any(reason in problem for problem in problems), problems
 
 
+#: Committed adapter templates name the resource by this token, never by the
+#: literal host: the one committed copy of the identifier is the onboarding
+#: file (allowlisted by the memory egress boundary). Rendering substitutes it.
+MEMORY_RESOURCE_TOKEN = "REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER"
+
+
+def _render_memory_entry(entry: object, resource: str) -> object:
+    """The entry as an operator renders it: the resource token -> the identifier."""
+    if isinstance(entry, dict):
+        return {key: _render_memory_entry(value, resource) for key, value in entry.items()}
+    if isinstance(entry, list):
+        return [_render_memory_entry(item, resource) for item in entry]
+    return resource if entry == MEMORY_RESOURCE_TOKEN else entry
+
+
+def _template_entry_violations(entry: object, resource: str) -> list[str]:
+    """A committed template must point at the identifier, not repeat it, and
+    render to the admitted hosted OAuth shape."""
+    problems: list[str] = []
+    if isinstance(entry, dict):
+        urls = [entry[key] for key in _URL_KEYS if key in entry]
+        if urls and urls[0] != MEMORY_RESOURCE_TOKEN:
+            problems.append(f"template url must be {MEMORY_RESOURCE_TOKEN}, not {urls[0]!r}")
+    return problems + _memory_entry_violations(_render_memory_entry(entry, resource), resource)
+
+
+def test_template_resource_token_renders_to_the_onboarding_identifier() -> None:
+    template = {**_GEMINI_OK, "httpUrl": MEMORY_RESOURCE_TOKEN}
+    assert _template_entry_violations(template, _RESOURCE) == []
+    literal = _template_entry_violations(_GEMINI_OK, _RESOURCE)
+    assert any("template url must be" in problem for problem in literal), literal
+    assert _template_entry_violations({"httpUrl": MEMORY_RESOURCE_TOKEN}, _RESOURCE) == [
+        "oauth block is required"
+    ]
+
+
 def test_no_adapter_mcp_template_carries_a_provider_transport_or_bearer() -> None:
     """No adapter carrier declares a provider transport, a bearer, or a stdio Memory server.
 
     No in-file bearer, no broker URL, no provider URL, no retired
     ``graphiti-memory`` front door. A ``l9-graphite-memory`` entry is admitted
     only in the hosted OAuth Streamable HTTP shape bound to the published
-    resource identifier (CANONICAL_LAW §8.10); any other shape under that key
-    is the rejected stdio/bearer posture.
+    resource identifier (CANONICAL_LAW §8.10), named by MEMORY_RESOURCE_TOKEN
+    and rendered from the onboarding file; any other shape under that key is
+    the rejected stdio/bearer posture.
     """
     resource = _memory_resource_identifier()
     adapters = REPO_ROOT / "environment" / "agents" / "adapters"
@@ -423,7 +460,7 @@ def test_no_adapter_mcp_template_carries_a_provider_transport_or_bearer() -> Non
         if "graphiti-memory" in servers:
             offenders.append(f"{rel}: retired graphiti-memory front door")
         if MEMORY_SERVER_KEY in servers:
-            for problem in _memory_entry_violations(servers[MEMORY_SERVER_KEY], resource):
+            for problem in _template_entry_violations(servers[MEMORY_SERVER_KEY], resource):
                 offenders.append(f"{rel}: {MEMORY_SERVER_KEY}: {problem}")
     assert checked >= 5, f"adapter template discovery found only {checked} configs"
     assert offenders == [], offenders
@@ -449,7 +486,7 @@ def test_no_adapter_codex_toml_carries_a_stdio_or_bearer_memory_server() -> None
         if _literal_bearers(servers):
             offenders.append(f"{rel}: literal bearer")
         if MEMORY_SERVER_KEY in servers:
-            for problem in _memory_entry_violations(servers[MEMORY_SERVER_KEY], resource):
+            for problem in _template_entry_violations(servers[MEMORY_SERVER_KEY], resource):
                 offenders.append(f"{rel}: {MEMORY_SERVER_KEY}: {problem}")
     assert checked >= 1, "the Codex config.toml.example was not discovered"
     assert offenders == [], offenders

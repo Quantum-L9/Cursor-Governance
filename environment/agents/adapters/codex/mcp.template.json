@@ -8,7 +8,7 @@
     "status": "active",
     "version": "3.0.0",
     "updated": "2026-12-01",
-    "note": "Codex reads MCP servers from config.toml, not from a JSON mcpServers file. The hosted memory entry (OAuth, Streamable HTTP, resource https://memory.quantumaipartners.com/mcp) lives in config.toml.example. Codex cloud tasks: the official Codex MCP docs document MCP for the desktop app, CLI and IDE extension only, so no cloud entry is rendered (UNKNOWN, not assumed). No bearer, token env var, client secret or stdio server belongs here."
+    "note": "Codex reads MCP servers from config.toml, not from a JSON mcpServers file. The hosted memory entry (OAuth, Streamable HTTP, resource = ops/config/memory-auth0-onboarding.yaml resource.identifier) lives in config.toml.example. Codex cloud tasks: the official Codex MCP docs document MCP for the desktop app, CLI and IDE extension only, so no cloud entry is rendered (UNKNOWN, not assumed). No bearer, token env var, client secret or stdio server belongs here."
   },
   "_retired_servers": ["graphiti-memory", "l9-shared-memory"],
   "_retired_transports": ["stdio", "static-bearer"],
