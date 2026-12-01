@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-11-20T17:42:33Z'
+generated_utc: '2026-12-01T03:38:10Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:8b94bf4373cc0d34ef5660b54a98b2247a624b33d879853c330c1428130a6793
+source_tree_digest: sha256:664e7f1d953693795cc186d12c44b15060d4a6cae021d73038da71a18295ddad
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -403,7 +403,7 @@ rules:
 - file: 42-no-abandoned-work.mdc
   id: l9.rule.42.no.abandoned.work
   id_source: explicit
-  version: 1.0.0
+  version: 1.1.0
   description: Committed work must be pushed, an identified bug must be fixed, and a pre-existing error is in scope the moment it is identified; recorded with ops/autonomy/session_debt.py (CLI; not installed as a Claude Stop --class gate).
   scope: global
   domain: git
@@ -413,8 +413,8 @@ rules:
   globs: null
   first_heading: No abandoned work
   has_yaml_frontmatter: true
-  line_count: 112
-  content_digest: sha256:67418472f7198ca2da8d15fdec262a5b42675d21881cd119d8b5e02c0c0f27aa
+  line_count: 119
+  content_digest: sha256:037b3e19557631103db40ccfbe3ac80c2a98281f7b8f4adcab3f8e3e12fe4c4a
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -543,7 +543,7 @@ rules:
 - file: 48-make-pr-remediation.mdc
   id: l9.rule.48.make.pr.remediation
   id_source: explicit
-  version: 1.12.0
+  version: 1.13.0
   description: After make pr opens a PR, campaign path ends green + merge-ready; /l9-pr-remediation remediates and merges each PR only under human authorization — the operator's typed /l9-pr-remediation (CANONICAL_LAW §6.2.15), their recorded chat instruction, or a GitHub record — else MERGE_PENDING; all remediations publish as stacked PRs via make pr without bare git push
   scope: global
   domain: general
@@ -553,8 +553,8 @@ rules:
   globs: null
   first_heading: make pr → green merge-ready; /l9-pr-remediation → merge under human authorization, else MERGE_PENDING
   has_yaml_frontmatter: true
-  line_count: 234
-  content_digest: sha256:f7f1b98f7a86ded87bf4c12c5b77f7b999595f496c7648e40bbd86b7223fbab7
+  line_count: 230
+  content_digest: sha256:3ddc77477caf2f067423e14e7687661fd296cb021c0367a7a2b359d3bde04ff0
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1332,7 +1332,7 @@ rules:
 - file: 88-l4-local-autonomy.mdc
   id: l9.rule.l4.local-autonomy
   id_source: explicit
-  version: 1.2.0
+  version: 1.3.0
   description: L4 local autonomy - stacked local commits, exact-tree release authorization, then the single make pr publication ceremony.
   scope: global
   domain: git
@@ -1342,8 +1342,8 @@ rules:
   globs: null
   first_heading: L4 Local Autonomy (no mid-execution push)
   has_yaml_frontmatter: true
-  line_count: 96
-  content_digest: sha256:ac112bfaa2026b5fa0b9676ebecb672fec14c1ff2c051e29c20f094c7dfd9fcd
+  line_count: 110
+  content_digest: sha256:19ab0a226092714fb7bc4da8ff9db1a8d8701b64cb44ab43328b3fea573d77a2
   authority: canonical_global
   context_cost: moderate
   deprecated: false
