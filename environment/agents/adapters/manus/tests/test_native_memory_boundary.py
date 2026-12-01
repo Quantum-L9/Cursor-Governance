@@ -104,7 +104,7 @@ def test_layered_validation_pass_is_not_native_or_live_readiness(fixture_root: P
         (ONBOARDING, lambda data: data["clients"]["manus-native"].update(client_secret="x")),
         (ONBOARDING, lambda data: data["clients"].pop("manus-native")),
         (CONNECTOR, lambda data: data["authentication"].update(client_id="invented")),
-        (CONNECTOR, lambda data: data["manus_form"].update(oauth_form_shape="client_id field")),
+        (CONNECTOR, lambda data: data["manus_form"].update(sign_in_form_shape="client_id field")),
         (CONNECTOR, lambda data: data.update(callback="https://invented.example/cb")),
         (CONNECTOR, lambda data: data["readiness"].update(live="PASS")),
         (CONNECTOR, lambda data: data["actor_admission"].update(status="BOUND")),

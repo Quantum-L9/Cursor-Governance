@@ -36,7 +36,7 @@
     "server_name": "l9-memory-manus",
     "server_url_ref": "ops/config/memory-auth0-onboarding.yaml#resource.identifier",
     "authentication": "OAuth sign-in only; no API key or static bearer is entered",
-    "oauth_form_shape": "UNKNOWN (vendor docs silent)"
+    "sign_in_form_shape": "UNKNOWN (vendor docs silent)"
   },
   "identity": {
     "actor_ref": "l9.actor-registry/global@1#manus",

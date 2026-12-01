@@ -45,7 +45,7 @@ SERVER_NAME = "l9-memory-manus"
 MANUS_DOCS = "https://manus.im/docs/integrations/custom-mcp"
 ACTOR_REF = "l9.actor-registry/global@1#manus"
 SURFACE_REF = "l9.surface-registry/global@1#manus-cloud"
-UNKNOWN_OAUTH_FORM = "UNKNOWN (vendor docs silent)"
+UNKNOWN_SIGN_IN_FORM = "UNKNOWN (vendor docs silent)"
 FORM_AUTHENTICATION = "OAuth sign-in only; no API key or static bearer is entered"
 RETIRED_REASON = (
     "RETIRED: the stdio/HMAC connector draft is retired; Manus uses the hosted OAuth "
@@ -192,7 +192,7 @@ def draft(repo_root: Path, actor_admission: dict[str, Any] | None = None) -> dic
             "server_name": SERVER_NAME,
             "server_url_ref": f"{ONBOARDING_RELATIVE}#resource.identifier",
             "authentication": FORM_AUTHENTICATION,
-            "oauth_form_shape": UNKNOWN_OAUTH_FORM,
+            "sign_in_form_shape": UNKNOWN_SIGN_IN_FORM,
         },
         "identity": {
             "actor_ref": ACTOR_REF,
@@ -259,8 +259,8 @@ def form_values(repo_root: Path) -> dict[str, Any]:
         "server_name": SERVER_NAME,
         "server_url": facts["resource_identifier"],
         "authentication": FORM_AUTHENTICATION,
-        "oauth_form_shape": UNKNOWN_OAUTH_FORM,
-        "oauth_client": {
+        "sign_in_form_shape": UNKNOWN_SIGN_IN_FORM,
+        "sign_in_client": {
             "issuer_url": facts["issuer_url"],
             "client_id": facts["client_id"],
             "pkce": facts["pkce"],
