@@ -164,3 +164,20 @@ Models: master is the only Fable session; CTOs and agents are claude-opus-5-5, m
   - #1241 `8f1f8f1f8b9b0fe1dbb142f86cf0d9f98e4194dd`
   - #1246 `d2188b58fd80c456a6e7912b9f33570a462f975c`
 - Other repositories: to be recorded from the master's list in the next amendment (not yet relayed).
+
+## Amendment 2026-12-01 (LEDGER AMEND 6, master CTO)
+### Merged since Amendment 5 (all via stack_safe_merge, 2026-12-01)
+- Governance: #1247 ff3936401fc99402fe0143562daaea64caad6d99; #1249 9319362ba81d3390a7c59e86bbae4ef0597fcff9; #1250 54fc8a766cc7b41da2ca64999580ebf20fa57478; #1252 82ab2def2b556b1ccc01756a14fb73a45e042b60; #1248 0bcad36fd1fc4de3ec83a58a04c130b307b9694c (main = 0bcad36f).
+- CEG: #607, #600, #612, #611 -> main 296082d69f7cda1f633a9f1d11b6366bbc976be4
+- EIE: #446, #445, #450, #449, #448, #447, #451 -> main 3e5022941af375434326f893c78970b475301c86
+- Gate: #75 -> main 8d788e4b5bd00ddde840538b3cbe0c55456f924e; seam rail 24/24 on combined revision 5b47d9f
+- Odoo: #698 (merge commit), #704 -> Staging 7fdff47c2b9311299e6cd9610c58a789e2b73bff
+### Correction
+- CEG #597 and #602 are counted twice: once in §6 CEG "Merged" (line 63) and again in Amendment 1 "Merged since the ledger" (line 113). They merged once, before the ledger. Strike the Amendment 1 entry.
+### Rulings
+- A3-CLASSIFY=(a). DGR6: the rail uses CEG tests/fixtures/test_only_packs (the design pack declares no grants). GATE eie-l5-C released at CEG 296082d6.
+- G29 (Governance): the admission resolver must resolve authority_ref to a recorded operator decision, option (c): the full rule for new admissions, and the 8 existing records on a pinned shrink-only list. Option (a) (.github publishes accepted ADRs) is with the operator. (b) is not built.
+### Findings
+- Odoo nightly full Python suite is RED on 7fdff47c: auditor tests read docs/campaigns against the #552 guard, and the scoped PR lane never ran it. A fix-forward is in progress. Nightly Enterprise Runtime is UNKNOWN (in progress).
+- Auditor gap: CEG and Gate have no auditor session yet; EIE uses the L9 Audit Review check.
+- Deploy items for the operator: the production PlasticOS pack grants sync:write + match:read; L9_GATE_SIGNING_KEY_IDS goes in the EIE and CEG deploy configs.
