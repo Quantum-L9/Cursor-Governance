@@ -1,0 +1,73 @@
+{
+  "campaign": "CG-GOV-FRICTION-2026-12-01-v1",
+  "checkin": {
+    "cadence_min": 10,
+    "last_digest": "sha256:6d1a8dc0648db452a4a9f49c1d5929d200e428f54e539a5ff2d19dcc661a1fe3",
+    "last_tick_at": "2026-12-01T21:10:26Z"
+  },
+  "cto_session": "session_013kCcgMLqRNCpcxNhu45DGi",
+  "grants_permission": false,
+  "pool": [
+    {
+      "agent": "lane-a",
+      "lane": "G30",
+      "prs": [
+        1271
+      ],
+      "session": "session_013kCcgPY9rhtXNsvihTRCvi",
+      "state": "assigned"
+    },
+    {
+      "agent": "lane-g",
+      "lane": "AUDIT",
+      "prs": [],
+      "session": "session_013kCcgLvWBraFEGJDASPQg2",
+      "state": "assigned"
+    },
+    {
+      "agent": "lane-b",
+      "lane": "G33",
+      "prs": [
+        1274
+      ],
+      "session": "session_013kCcgPtNYA5Z4VHZNuajnX",
+      "state": "stood-down"
+    },
+    {
+      "agent": "lane-c",
+      "lane": "G-SEMGREP",
+      "prs": [
+        1286
+      ],
+      "session": "session_013kCcgLaywK944QupWKpoBF",
+      "state": "assigned"
+    },
+    {
+      "agent": "lane-d",
+      "lane": "G34",
+      "prs": [],
+      "session": "session_013kCcgNaRG5SAhp6BnQCY38",
+      "state": "assigned"
+    },
+    {
+      "agent": "lane-e",
+      "lane": "E1-SPEC",
+      "prs": [],
+      "session": "session_013kCcgNH6iGkkQ5iWEmkRRg",
+      "state": "assigned"
+    },
+    {
+      "agent": "lane-h",
+      "lane": "AUDIT-2",
+      "prs": [],
+      "session": "session_013kCcgNyzbPb4jzM3tQpytZ",
+      "state": "assigned"
+    }
+  ],
+  "repos": [
+    "Quantum-L9/Cursor-Governance"
+  ],
+  "schema": "l9.cto-campaign/v1",
+  "train": null,
+  "updated_at": "2026-12-01T21:10:26Z"
+}
