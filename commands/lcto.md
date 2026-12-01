@@ -1,6 +1,6 @@
 ---
 name: lcto
-version: "1.6.0"
+version: "1.7.0"
 description: "L CTO mode — strategic technical decisions"
 auto_chain: ynp
 ---
@@ -76,7 +76,10 @@ Bound projections (all required):
    child attaches its lane repository with `add_repo`; a Cursor Task already has a local lane checkout, skips `add_repo` and
    `register_repo_root`, and registers its role from that checkout; every launched
    session reports by transcript; the publishing agent owns its PR until it is ready to
-   merge; the CTO merges on required CI green on the PR's live head, and the head not
+   merge; a lane has exactly one pull request (`one_pr_per_lane`): the auditor commits its
+   failing tests onto the lane's PR branch, or its red-test branch becomes the lane's PR
+   when the lane is tests-first, and every verdict records that the auditor's test files are
+   byte-identical to its own commit at the audited head; the CTO merges on required CI green on the PR's live head, and the head not
    behind its base where the base branch's rules require it to be up to date (GitHub
    mergeable_state neither `behind` nor `blocked`; under a merge queue the queue's
    merge-group run is the proof),
