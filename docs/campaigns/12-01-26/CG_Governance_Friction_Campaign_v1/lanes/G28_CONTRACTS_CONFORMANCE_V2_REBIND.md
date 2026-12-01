@@ -243,3 +243,11 @@ SOURCE_EVIDENCE files are outside this lane's path.
 Proposed durable fix: a required "consumer re-production PR ready" step in the `.github` admission checklist, or
 automation that opens the consumer re-production PR when a semantics candidate is cut. Owner: `.github` and
 Cursor-Governance.
+
+### C-1. Candidate `d34cb78` is SUPERSEDED-PENDING (2026-12-01, master directive)
+
+- Candidate commit `d34cb7867220d203e86f90055abd1aabadd7255f` in section C is **SUPERSEDED-PENDING**. The `.github`
+  lane is making one docs-only push to #286, so the candidate commit will change.
+- Expected: the profile digests stay unchanged. The subject digest and the release hashes may move.
+- The pre-admission proof binds to the new coordinates the master relays, not to `d34cb78`.
+- Section C stays as the prior candidate record and is not edited.
