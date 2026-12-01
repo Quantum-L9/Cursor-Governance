@@ -740,3 +740,114 @@ def test_without_the_flag_the_candidate_is_base_plus_train_only(h: Harness) -> N
     assert rc == 0, out
     assert "open_on_base" not in out
     assert not (Path(out["clone"]) / "foreign.txt").exists()
+
+
+# --- G05b: the receipt records the open PRs a candidate included --------------
+
+
+def _receipt_doc(**extra: Any) -> dict[str, Any]:
+    doc: dict[str, Any] = {
+        "schema": "l9.cto-integration-receipt/v1",
+        "campaign": "c",
+        "repo": "a/b",
+        "base_ref": "main",
+        "base_sha": "a" * 40,
+        "candidate": "x",
+        "heads": {"1": "b" * 40},
+        "tree_sha": "c" * 40,
+        "resolutions": [],
+        "results": {
+            "static": {"ok": True, "detail": ""},
+            "suite": {"ok": True, "passed": 1, "failed": 0, "skipped": 0},
+            "runtime": None,
+        },
+        "verdict": "pass",
+        "created_at": "2026-12-01T00:00:00Z",
+    }
+    doc.update(extra)
+    return doc
+
+
+def _open_entry(number: int, head: str, decision: str = "included") -> dict[str, Any]:
+    return {"number": number, "head": head, "decision": decision, "reason": "r"}
+
+
+def _built_with_open(h: Harness) -> tuple[str, str, str, dict[str, Any]]:
+    s1 = h.pr(1, {"one.txt": "1\n"})
+    s2 = h.pr(2, {"foreign.txt": "f\n"})
+    s3 = h.pr(3, {"held.txt": "h\n"})
+    h.train([1])
+    listing = _open_prs(
+        h, [{"number": 1, "sha": s1}, {"number": 2, "sha": s2}, {"number": 3, "sha": s3}]
+    )
+    rc, out = h.build(
+        "--include-open-on-base", "--open-prs-file", str(listing), "--exclude-open", "3:held"
+    )
+    assert rc == 0, out
+    rc, rep = h.run(out["candidate"])
+    assert rc == 0, rep
+    return s1, s2, s3, out
+
+
+def test_a_receipt_built_with_open_prs_records_each_number_and_head(h: Harness) -> None:
+    s1, s2, s3, out = _built_with_open(h)
+    receipt = h.receipt(out["candidate"])
+    assert cto_integrate.validate_receipt(receipt) == []
+    assert receipt["heads"] == {"1": s1}, "the train's heads are unchanged"
+    by_number = {e["number"]: e for e in receipt["open_on_base"]}
+    assert set(by_number) == {2, 3}
+    assert by_number[2]["decision"] == "included" and by_number[2]["head"] == s2
+    assert by_number[3]["decision"] == "excluded" and by_number[3]["head"] == s3
+    assert by_number[3]["reason"] == "excluded by --exclude-open: held"
+
+
+def test_a_receipt_without_the_flag_carries_no_open_on_base(h: Harness) -> None:
+    h.pr(1, {"one.txt": "1\n"})
+    h.train([1])
+    rc, out = h.build()
+    assert rc == 0, out
+    rc, rep = h.run(out["candidate"])
+    assert rc == 0, rep
+    receipt = h.receipt(out["candidate"])
+    assert "open_on_base" not in receipt
+    assert cto_integrate.validate_receipt(receipt) == []
+
+
+def test_receipt_schema_accepts_open_on_base_entries() -> None:
+    doc = _receipt_doc(
+        open_on_base=[_open_entry(2, "d" * 40), _open_entry(3, "e" * 40, "excluded")]
+    )
+    assert cto_integrate.validate_receipt(doc) == []
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        [{"number": 2, "decision": "included", "reason": "r"}],  # no head
+        [_open_entry(2, "d" * 7)],  # not an exact sha
+        [_open_entry(2, "d" * 40, "maybe")],  # unknown decision
+        [{**_open_entry(2, "d" * 40), "reason": ""}],  # no reason
+        [_open_entry(2, "d" * 40), _open_entry(2, "e" * 40)],  # one PR twice
+        [_open_entry(1, "d" * 40)],  # a train PR is not an open-on-base PR
+    ],
+    ids=["no-head", "short-sha", "bad-decision", "empty-reason", "duplicate", "train-pr"],
+)
+def test_receipt_schema_rejects_an_unprovable_open_on_base(entries: list[dict[str, Any]]) -> None:
+    assert cto_integrate.validate_receipt(_receipt_doc(open_on_base=entries))
+
+
+def test_check_verifies_included_open_heads_and_fails_closed_on_a_moved_head(h: Harness) -> None:
+    s1, s2, _s3, out = _built_with_open(h)
+    path = str(h.workspace / ".l9/cto-mode/integration" / f"{out['candidate']}.json")
+    rc, chk = h.cli("check", "--receipt", path, "--heads", f"1={s1}", "--open-heads", f"2={s2}")
+    assert rc == 0 and chk["ok"] is True, chk
+    moved = "f" * 40
+    rc, chk = h.cli("check", "--receipt", path, "--heads", f"1={s1}", "--open-heads", f"2={moved}")
+    assert rc == 1 and any("open PR 2" in r for r in chk["reasons"]), chk
+    rc, chk = h.cli("check", "--receipt", path, "--heads", f"1={moved}", "--open-heads", f"2={s2}")
+    assert rc == 1, chk
+    # An excluded PR is not an included head: naming it is a mismatch, not a pass.
+    rc, chk = h.cli(
+        "check", "--receipt", path, "--heads", f"1={s1}", "--open-heads", f"2={s2},3={moved}"
+    )
+    assert rc == 1, chk

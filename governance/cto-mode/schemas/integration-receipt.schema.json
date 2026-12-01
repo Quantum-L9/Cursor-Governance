@@ -90,6 +90,26 @@
         }
       }
     },
+    "open_on_base": {
+      "description": "Optional; absent unless the candidate was built with `cto_integrate.py build --include-open-on-base`. Every open non-train PR on the base, each included in the candidate or excluded with its reason. An entry names its PR and the exact head sha merged (or listed, when excluded). PR numbers are unique and never a train PR (checked by cto_integrate.py validate_receipt).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["number", "head", "decision", "reason"],
+        "properties": {
+          "number": { "type": "integer", "minimum": 1 },
+          "head": { "$ref": "#/$defs/sha" },
+          "decision": { "enum": ["included", "excluded"] },
+          "reason": { "type": "string", "minLength": 1 },
+          "listed_head": { "$ref": "#/$defs/sha" },
+          "conflicts": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "draft": { "type": "boolean" },
+          "title": { "type": "string" },
+          "url": { "type": "string" }
+        }
+      }
+    },
     "verdict": { "enum": ["pass", "fail"] },
     "created_at": { "type": "string", "format": "date-time" },
     "grants_permission": {
