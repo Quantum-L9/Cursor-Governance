@@ -1715,24 +1715,26 @@ def merge_queue_base(repo: str, pr: str) -> bool:
     return any(isinstance(rule, dict) and rule.get("type") == "merge_queue" for rule in rules)
 
 
-def _enqueue_route_reason(
+def _enqueue_route_reasons(
     tool_name: str, tool_input: dict[str, Any], event: dict[str, Any] | None
-) -> str | None:
-    """Deny an enqueue into a merge queue by any route but ``stack_safe_merge.py`` (MQ-c).
+) -> tuple[str | None, str | None]:
+    """(enqueue, unknown): why the command enqueues outside ``stack_safe_merge.py`` (MQ-c).
 
-    The routes: GraphQL ``enqueuePullRequest``; the CLI merge on a base with a merge queue
-    (the command enqueues there); a raw PUT to REST ``ccr/auto_merge``. A CLI merge on a base
-    without one is left exactly as it was; a base that cannot be read fails closed for that
-    one merge.
+    *enqueue* names a definite route: GraphQL ``enqueuePullRequest``, a raw PUT to REST
+    ``ccr/auto_merge``, or the CLI merge on a base whose rules carry ``merge_queue`` (the
+    command enqueues there). *unknown* is set when a CLI merge's base could not be read; that
+    one merge fails closed. A CLI merge on a base without a merge queue yields neither.
     """
     if tool_name not in SHELL_TOOL_NAMES:
-        return None
+        return None, None
     command = str(tool_input.get("command") or tool_input.get("cmd") or "")
+    unknown: str | None = None
     for words in _executed_segments(command):
         if _segment_enqueues_over_graphql(words):
-            return ENQUEUE_ROUTE_DENY_REASON.format(route="GraphQL enqueuePullRequest")
+            return ENQUEUE_ROUTE_DENY_REASON.format(route="GraphQL enqueuePullRequest"), None
         if _segment_puts_auto_merge(words):
-            return ENQUEUE_ROUTE_DENY_REASON.format(route="PUT ccr/auto_merge")
+            route = "REST auto-merge (PUT ccr/auto_merge)"
+            return ENQUEUE_ROUTE_DENY_REASON.format(route=route), None
         rest = _argv_skip_env(words)
         if not _argv_is_cli_merge(rest):
             continue
@@ -1741,10 +1743,12 @@ def _enqueue_route_reason(
             queued = merge_queue_base(repo, pr)
         except ProbeError as exc:
             target = f"{repo or '<repo?>'}#{pr or '<pr?>'}"
-            return ENQUEUE_DETECTION_DENY_REASON.format(target=target, detail=exc)
+            unknown = unknown or ENQUEUE_DETECTION_DENY_REASON.format(target=target, detail=exc)
+            continue
         if queued:
-            return ENQUEUE_ROUTE_DENY_REASON.format(route="the CLI merge on a merge-queue base")
-    return None
+            route = "the CLI merge on a merge-queue base"
+            return ENQUEUE_ROUTE_DENY_REASON.format(route=route), None
+    return None, unknown
 
 
 def evaluate(
@@ -1756,14 +1760,19 @@ def evaluate(
 ) -> str | None:
     """Return deny reason or None if allowed to proceed (no decision).
 
-    Merge authority (``_evaluate_authority``) decides first and its denials are unchanged; a
-    command it allows is then checked for an enqueue route outside the merge tool (MQ-c), in
-    both switch modes.
+    Order, in both switch modes: a registered swarm child is denied as before; a definite
+    enqueue route outside the merge tool is denied next (MQ-c), naming the sanctioned route;
+    merge authority (``_evaluate_authority``) then decides with its denials unchanged; and a
+    CLI merge it allows whose base could not be read fails closed.
     """
+    session_id = str((event or {}).get("session_id") or "") or None
+    if _is_merge_attempt(tool_name, tool_input) and session_role.is_child(session_id):
+        return SWARM_CHILD_MERGE_REASON
+    enqueue, unknown = _enqueue_route_reasons(tool_name, tool_input, event)
+    if enqueue:
+        return enqueue
     reason = _evaluate_authority(tool_name, tool_input, root=root, event=event)
-    if reason:
-        return reason
-    return _enqueue_route_reason(tool_name, tool_input, event)
+    return reason or unknown
 
 
 def _evaluate_authority(
