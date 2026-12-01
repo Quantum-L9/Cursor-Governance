@@ -219,3 +219,11 @@ PROPOSAL (not built): "a red nightly gets a lane within one day".
 - **Finding F-BYPASS (lane G34).** The environment's GitHub credential can bypass ruleset `main-protection` (id 20855699),
   and `stack_safe_merge.py --run` merged #1281 and #1278 while each was `behind`. G34 makes the tool refuse what a
   non-bypassing actor could not merge.
+- **Finding F-GATE-WRAPPER (proposed lane G35).** Reported by the master from the `.github` swarm on 2026-12-01: `(time make test)`
+  passed `ops/autonomy/local_execution_gate.py`, which refuses a bare `make test` in a chat turn. The refusal is at
+  `local_execution_gate.py:754-755` (`_full_pytest_deny_reason`, line 577). It judges segments from
+  `command_parse.split_segments` (`command_parse.py:113`), which splits on `&&`, `||`, `;`, `|` and newline but does not
+  unwrap a subshell `( … )`, `time`, `env`, `nice`, or `bash`/`sh -c '…'`. Fix: unwrap those, recursively, before
+  classification, with one refusing test per wrapper and pass-through cases for wrapped targeted runs. Paths:
+  `ops/autonomy/command_parse.py`, `ops/autonomy/local_execution_gate.py`, new `tests/ops/autonomy/test_gate_wrapper_unwrap.py`.
+  Sequenced after MQ-c (shared parser). runtime-impact: every session's shell gate refuses wrapped full-suite runs.
