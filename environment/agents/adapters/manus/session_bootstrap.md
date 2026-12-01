@@ -73,35 +73,32 @@ excludes them, resolved application values stay in-process and echoed-value
 responses are withheld. Do not request a secret getter, environment dump,
 generic HTTP proxy, shell or undeclared capability.
 
-## Memory: health-only policy, native upstream blocker
+## Memory: health-only policy, hosted connector
 
 CANONICAL_LAW §8.9 requires bounded health-only startup, explicit/on-demand
 retrieval and **no Memory precondition on repository writes**. A project
 instruction must not prescribe startup hydration before coding. Continue
 unrelated work memory-blind under the unchanged worktree, L4 and publish gates.
 
-The separate Memory carrier requests native authenticated Streamable HTTP
-(§8.10), but its package/API is `UPSTREAM_BLOCKED`, the actual Manus native client
-and OAuth actor admission are `UNBOUND`, and live proof is `UNKNOWN`. Pin 2.6.0
-supports Cursor stdio only. Inspected owner source
-`ae6e2c0d0c29dfe2a3de3fdf5293e4d996164620` documents an unaccepted 3.0 candidate
-and open hosted OAuth issue `Quantum-L9/l9-graphiti-memory#108`. Canonical
-registration, source version, a public client ID or cached receipt is not auth.
+Memory is the hosted Streamable HTTP resource (§8.10), added to Manus as a
+custom MCP server and authorized through the `manus-native` public PKCE client
+described in `memory-mcp-connector.json`. Until the operator binds the Manus
+actor on the Memory server, that connector is read-only: consequential writes
+are refused by the server. Report a refused write as a gap; do not reroute it.
+Live proof is `UNKNOWN`. A public client ID or canonical registration is not
+authentication.
 
 Default governance inventory has no Memory lifecycle tools. If an explicitly
-bearer-protected service exposes the retained lifecycle names, they are only
-names-only status and blocked compatibility stubs. Start/close resolve no
-workspace, hydrate no records, create no transcript/session state/close receipt
-and perform no Memory I/O. Do not invent a successful health or close result.
-The governance launcher strips inherited Memory assertions/keys/maps instead of
-minting or exporting them. A governance wrapper token is not a Memory credential.
+bearer-protected service exposes the retained lifecycle names, they report the
+connector status only. Start/close resolve no workspace, hydrate no records,
+create no transcript/session state/close receipt and perform no Memory I/O. Do
+not invent a successful health or close result. A governance wrapper token is
+not a Memory credential.
 
-The Memory renderer and retired launcher/materializer refuse nonzero and produce
-no credential or installable draft. `--authority-file` is refused without reading
-it. Do not configure HMAC/stdio/static-bearer fallback, a local bridge, a raw
-provider, an operator CLI proxy, a borrowed Cursor/Claude registration, a guessed
-Manus client selector, URL, issuer, callback or credential. Existing bounded
-hook/operator authority stays distinct, and no admin distill is emulated.
+Do not configure HMAC/stdio/static-bearer fallback, a local bridge, a raw
+provider, an operator CLI proxy, a borrowed Cursor/Claude registration, a
+guessed Manus OAuth field or a credential. Existing bounded hook/operator
+authority stays distinct, and no admin distill is emulated.
 
 ## Work and publication
 
