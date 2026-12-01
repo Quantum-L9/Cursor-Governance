@@ -181,3 +181,31 @@ Models: master is the only Fable session; CTOs and agents are claude-opus-5-5, m
 - Odoo nightly full Python suite is RED on 7fdff47c: auditor tests read docs/campaigns against the #552 guard, and the scoped PR lane never ran it. A fix-forward is in progress. Nightly Enterprise Runtime is UNKNOWN (in progress).
 - Auditor gap: CEG and Gate have no auditor session yet; EIE uses the L9 Audit Review check.
 - Deploy items for the operator: the production PlasticOS pack grants sync:write + match:read; L9_GATE_SIGNING_KEY_IDS goes in the EIE and CEG deploy configs.
+
+## Amendment 2026-12-01 (LEDGER AMEND 7, master CTO)
+### Merged since Amendment 6
+- Governance: #1255 (Amendment 6) and #1258 (G29 spec) -> main 77d2dca46d23a2110cbac38cf2996d1f316b2f8f; #1260 (G29 admission resolver, option (c)) squash -> 2bf696fe58d8745752871134692cf942c494d056.
+  - Per-PR merge commits from `git log --first-parent origin/main`: #1255 3ec1b1be7e38b2b309b63721883e9ca687d0d2a9; #1258 77d2dca46d23a2110cbac38cf2996d1f316b2f8f; #1260 2bf696fe58d8745752871134692cf942c494d056.
+- CEG: #613 -> 0fcbad8e7f36ac55b9864edbffc7bcf72fd8a72b; #615 -> 0643b0f16540432ad47510da9251528385a26cb9.
+- EIE: #452 -> b5a0f93766f4772de8282f12e16349f010ce48f6; #457 -> eebf2f29bbedd3252d7b28176f9e278cd34dd800; #456 (auditor red test) into lane branch l10/a2-graph-only-v2.
+- Gate: #76 -> 7ee61c74d9d55d3d316616283a36e809be15ae74; #76 and #77 -> 3e92fec0026b285155135a35b559a32eda8b04c3; #79 -> f3a57bcb0560b4ad231fa97a5425d2dd5e526089.
+- Odoo: #705, #706 -> Staging b9f4c991103fddd9aee54c817d5b8c4443c1cfdc (guard PASS on that sha); #708, #707, #709 -> Staging ebe23fa579fb383e525b25e31c39dbdde6754223.
+- l9-ci-core: #385 -> f08b4ba43972a0d9b6210fe5b474fa13026c3752.
+### Auditors
+- Sessions launched: CEG session_017xwbxuksCoYpgXyGa9UFhR, EIE session_017xwbxxZDpEKKa4p9v1442i, Gate session_017xwbxvtCGkX4Hza926xmHF; Governance uses the Lane G pool agent.
+- Standing rule: a runtime-only condition is NOT_RUN until a runtime run proves it.
+- Verdicts: EIE #453 FAIL then PASS; Gate #73 FAIL (A73-1); Governance #1260 FAIL (F1: tests/test_coding_projection.py fixture regression, which no CI job ran) then PASS at d13a7533.
+### Findings
+- Odoo Nightly Enterprise Runtime RED on Staging 7fdff47c, 4 of 2914:
+  - two from #698: System Admin does not hold group_graph_sync_operator in a real registry; a coordinates move also enqueues partner 318, cause UNKNOWN;
+  - two stale pallets-form assertions from #690.
+  - Fix-forward FF-L2 / FF-LP. Odoo #703 held.
+- Odoo nightly full Python suite RED on 7fdff47c: auditor tests read docs/campaigns against the campaign-file guard, which was first committed in 6da4712 (2026-10-29). The scoped PR lane never ran that suite.
+- Odoo: plasticos_transaction data/res.groups.csv replaces base.group_system implied_ids. It has been loaded since commit 1b78b70 (2026-03-06), and five base groups were lost since then. Fix #707.
+  - Deploy note D1 (final): on code with #707, upgrade plasticos_transaction, plasticos_automation and plasticos_matching, or base on that code.
+- Governance: no CI job collects tests/test_coding_projection.py. Approved lane G30 CI-COVERAGE: red-first guard from the auditor, wiring by Lane F.
+- Governance: `verify (architecture_intelligence)` STALE since 2026-11-21 is the gate-sdk id collision (.github G-AMB spec #288; fix = rename to gate-sdk-transport in v3.47.0, not approved). No lane.
+### Rulings
+- CEG PropertySpec.graphonly: bool = False confirmed.
+- EIE N-1 cross-engine failures resolved (3860 passed, 0 failed).
+- CG-CUTOVER item 7 (#1187) unmet on main; adopted by Lane C, audit PASS, pending merge.
