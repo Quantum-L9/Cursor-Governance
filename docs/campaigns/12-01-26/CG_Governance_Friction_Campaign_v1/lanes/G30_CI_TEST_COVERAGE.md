@@ -5064,7 +5064,36 @@ no call; AMENDMENT 2's module gave 0 results).
 
 ### MEASUREMENT: the fast lane with the six paths, CI invocation, on `92d7ed71`
 
-Pending: the run is in progress and is added to this section by a follow-up commit on this branch.
+Tree: `92d7ed71` unmodified (this branch changes docs only), 4 CPUs, `-n auto` = 4 workers. Command
+(`Repo.mk` `repo-test-fast` recipe, with the six paths spelled out):
+
+```bash
+TESTING=true PYTHONPATH="$PWD" .venv/bin/python -m pytest \
+  tests/ops/autonomy tests/ops/scripts ops/skill_routing/tests environment/agents/adapters/cursor/tests \
+  tests/test_coding_projection.py tests/test_canonical_identity_projection.py \
+  tests/test_extract_bundle_data.py tests/test_operating_plane_v2_projection.py \
+  tests/ops/memory environment/agents/adapters/manus/tests \
+  -n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider \
+  --cov=. --cov-report=term --cov-fail-under=55
+```
+
+```text
+TOTAL                    84960  24619    71%
+Required test coverage of 55% reached. Total coverage: 71.02%
+5675 passed, 2 skipped, 110 subtests passed in 211.49s (0:03:31)
+exit 0, wall 213 s
+```
+
+| source | passed | wall | coverage |
+|---|---|---|---|
+| this measurement (six paths, `92d7ed71`) | 5675 (2 skipped) | 211 s (pytest), 213 s (wall) | 71.02% |
+| lane-a (as relayed by the CTO, `92d7ed71`) | 5675 | 222 s | 71.02% |
+| memory campaign (as relayed) | 5579 | 335 s | 70% |
+
+lane-a's figures reproduce exactly (time within run-to-run noise). The memory campaign's do **not**:
+5579 vs 5675 passed (96 fewer) and 335 s vs 211 s. Its tree, path set and worker count are UNKNOWN
+to this auditor, so the difference is not attributed. The guard module and the baseline above are
+not part of this run (they are not on `92d7ed71`); with them added the run gains the guard's 21 tests.
 
 ### DONE (amended)
 
