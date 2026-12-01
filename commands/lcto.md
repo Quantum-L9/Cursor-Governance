@@ -76,7 +76,10 @@ Bound projections (all required):
    child attaches its lane repository with `add_repo`; a Cursor Task already has a local lane checkout, skips `add_repo` and
    `register_repo_root`, and registers its role from that checkout; every launched
    session reports by transcript; the publishing agent owns its PR until it is ready to
-   merge; the CTO merges on required CI green at the live head, 0 commits behind its base,
+   merge; the CTO merges on required CI green on the PR's live head, and the head not
+   behind its base where the base branch's rules require it to be up to date (GitHub
+   mergeable_state neither `behind` nor `blocked`; under a merge queue the queue's
+   merge-group run is the proof),
    proves the combined revision at campaign close, at release admission and for
    cross-repository seams, and never remediates; audit runs alongside CI, the CTO's
    check-in relaying each new PR head to the auditor at most every seven minutes (the
@@ -134,8 +137,11 @@ Bound projections (all required):
      upstream or to the operator). While a campaign PR head awaits audit, check in at most
      every seven minutes and send the auditor `CTO AUDIT <pr> <head>` for every new head;
      a pure merge of the base onto an audited head needs no re-audit.
-   - **Merge readiness:** required CI green at the live head and 0 commits behind its base;
-     no local candidate per merge. Act on it the moment CI green and audit PASS hold at
+   - **Merge readiness:** required CI green on the PR's live head, and the head not behind
+     its base where the base branch's rules require it to be up to date (GitHub
+     mergeable_state neither `behind` nor `blocked`); under a merge queue the queue's
+     merge-group run is the proof. Read GitHub's mergeable_state and the required
+     contexts over REST; no local candidate per merge. Act on it the moment CI green and audit PASS hold at
      the same head, never at the next check-in.
    - **Combined proof** at campaign close, at release admission and for cross-repository
      seams: `cto_integrate.py build` (registers the merge drivers via

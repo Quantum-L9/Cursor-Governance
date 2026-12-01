@@ -7,8 +7,11 @@ collisions that no per-PR CI run can see; running the train's checks on it
 yields an integration receipt.
 
 When a receipt is owed (operator directive D30, 2026-12-01; MODE.yaml
-cto_integrates_never_remediates): per-merge readiness is the required CI green
-on the PR's live head with the head 0 commits behind its base, not a receipt.
+cto_integrates_never_remediates): per-merge readiness is required CI green on
+the PR's live head, and the head not behind its base where the base branch's
+rules require it to be up to date (GitHub mergeable_state neither ``behind``
+nor ``blocked``); under a merge queue the queue's merge-group run is the proof.
+It is read from GitHub over REST, not from a receipt.
 The combined proof is owed at campaign close, at release admission, and for
 cross-repository seams no single repository's CI covers. ``run --purpose``
 records which (campaign_close | release_admission | cross_repo_seam); a local

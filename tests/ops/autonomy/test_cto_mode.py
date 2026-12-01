@@ -583,7 +583,6 @@ def test_per_merge_proof_is_ci_at_the_live_head_not_a_local_candidate() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
     cto = protocol["invariants"]["cto_integrates_never_remediates"]
     assert "required CI green on the PR's live head" in cto
-    assert "0 commits behind its base" in cto
     assert "builds no local" in cto and "integration candidate per merge" in cto
     assert "only for diagnosing a red CI" in cto
     assert "runs integration testing itself" not in cto
@@ -595,7 +594,81 @@ def test_per_merge_proof_is_ci_at_the_live_head_not_a_local_candidate() -> None:
     assert "No local integration candidate is built per merge" in integration
     assert "--purpose diagnosis" in integration
     assert "never merge or completion evidence" in integration
-    assert "CI green at the live head" in protocol["roles"]["integration_agent"]
+
+
+#: The per-merge rule, verbatim (master correction on #1315). Mode law also covers
+#: repositories without a strict up-to-date rule, so "behind" is GitHub's judgement
+#: (mergeable_state), never a commit count.
+_PER_MERGE_RULE = (
+    "required CI green on the PR's live head, and the head not behind its base where the "
+    "base branch's rules require it to be up to date (GitHub mergeable_state neither "
+    "`behind` nor `blocked`); under a merge queue the queue's merge-group run is the proof"
+)
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_per_merge_rule_is_stated_identically_in_every_place() -> None:
+    contract = cto_mode.load_contract()
+    protocol = contract["operating_protocol"]
+    places = {
+        "cto_integrates_never_remediates": protocol["invariants"][
+            "cto_integrates_never_remediates"
+        ],
+        "integration_agent": protocol["roles"]["integration_agent"],
+        "MERGE": projection_mode.render_reporting_cto_prompt(contract, "s"),
+        "check_in": " ".join(protocol["check_in"]),
+        "campaign_tooling.integration": " ".join(protocol["campaign_tooling"]["integration"]),
+    }
+    lcto = _flat((REPO / "commands" / "lcto.md").read_text(encoding="utf-8"))
+    for name, text in {**places, "lcto.md": lcto}.items():
+        flat = _flat(text)
+        assert "0 commits behind" not in flat, name
+        assert "0 behind" not in flat, name
+        if name != "lcto.md":
+            assert _PER_MERGE_RULE in flat, name
+    assert "neither `behind` nor `blocked`" in lcto
+    assert "merge-group run is the proof" in lcto
+    # The per-merge reader is GitHub over REST, not a named board or train tool.
+    for name in ("cto_integrates_never_remediates", "integration_agent", "check_in"):
+        assert "mergeable_state and the required contexts over REST" in _flat(places[name])
+    integration = places["campaign_tooling.integration"]
+    per_merge = next(s for s in protocol["campaign_tooling"]["integration"] if "Per merge" in s)
+    assert "pr_board" not in per_merge and "cto_train" not in per_merge, integration
+    assert "mergeable_state and the required contexts over REST" in per_merge
+
+
+def test_non_strict_behind_mergeable_is_merge_and_strict_behind_is_not() -> None:
+    """Non-strict base: a head behind the base by commits is still mergeable (GitHub
+    reports CLEAN, never BEHIND), so the board says merge. A strict base reports BEHIND,
+    which is not mergeable. This is the executable form of _PER_MERGE_RULE."""
+    import pr_board
+
+    required = ["Lint and Type Check", "Test Suite"]
+    green = [{"name": name, "conclusion": "SUCCESS"} for name in required]
+
+    def facts(merge_state: str, strict: bool) -> dict[str, Any]:
+        return {
+            "view": {
+                "number": 1,
+                "headRefName": "agent/x/lane",
+                "baseRefName": "main",
+                "mergeable": "MERGEABLE",
+                "mergeStateStatus": merge_state,
+                "reviewDecision": "APPROVED",
+                "statusCheckRollup": green,
+                "reviewThreads": {"nodes": []},
+            },
+            "required": required,
+            "strict": strict,
+            "conflicted_paths": [],
+        }
+
+    assert pr_board.decide(facts("CLEAN", strict=False))["board"] == pr_board.MERGE
+    assert pr_board.decide(facts("BEHIND", strict=True))["board"] != pr_board.MERGE
+    assert pr_board.decide(facts("BLOCKED", strict=False))["board"] != pr_board.MERGE
 
 
 def test_combined_proof_is_still_owed_at_close_release_and_seams() -> None:

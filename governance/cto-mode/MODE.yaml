@@ -209,8 +209,11 @@ operating_protocol:
       with CTO ASSIGN to an idle agent.
     cto_integrates_never_remediates: >-
       The CTO reviews every lane diff against its brief and merges on the operator's
-      authority. The proof for one merge is the required CI green on the PR's live head
-      with that head 0 commits behind its base, read over REST; the CTO builds no local
+      authority. The proof for one merge is required CI green on the PR's live head, and
+      the head not behind its base where the base branch's rules require it to be up to
+      date (GitHub mergeable_state neither `behind` nor `blocked`); under a merge queue
+      the queue's merge-group run is the proof. The CTO reads GitHub's mergeable_state
+      and the required contexts over REST; it builds no local
       integration candidate per merge, and a local run is only for diagnosing a red CI
       result (operator directive D30, 2026-12-01). The combined proof (cto_integrate.py,
       in the CTO's own session, never through a subagent or a swarm agent) is still owed
@@ -264,7 +267,7 @@ operating_protocol:
   roles:
     cto: the activating session only; it cannot be delegated to a swarm agent. A CTO reports to the operator, or, when a master CTO launched it, to that master; it is the same role either way
     swarm: a fixed pool of at most five coding agents with no CTO, coordination, integration or merge authority, each owning the PRs it publishes until they are ready to merge
-    integration_agent: the CTO; for each merge it reads required CI green at the live head, 0 commits behind its base, and it proves the combined revision with cto_integrate.py at campaign close, at release admission and for cross-repository seams, before any completion claim
+    integration_agent: "the CTO; for each merge it reads GitHub's mergeable_state and the required contexts over REST: required CI green on the PR's live head, and the head not behind its base where the base branch's rules require it to be up to date (GitHub mergeable_state neither `behind` nor `blocked`); under a merge queue the queue's merge-group run is the proof. It proves the combined revision with cto_integrate.py at campaign close, at release admission and for cross-repository seams, before any completion claim"
   pre_launch:
     - Resolve evidence-determined, policy-determined and bounded realization choices
       yourself; record them.
@@ -339,7 +342,7 @@ operating_protocol:
     FIRST ACTION, ROLE REGISTRATION (mandatory): confirm "$HOME/.cursor-governance/.git" and "$HOME/.cursor-governance/ops/autonomy/session_role.py" exist; if either is missing, write CTO-BLOCKER once with what SessionStart printed and hold. Then run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" register-cto --reports-to {cto_session}. It records your reporting line so the governance hooks enforce it. It only narrows what you may do.
     THEN /lcto MODE (mandatory): run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --workspace "$PWD" and put its mode in your first CTO-STATUS. When ACTIVE, read every load[].composed_view and adopt the operating_protocol it prints as your standing defaults. BLOCKED, REJECTED or STALE is a CTO-BLOCKER; do not coordinate without the mode.
     POOL: your pool is at most ten coding agents, sized to the lanes that can run at once, one bounded change per lane, so that every pull request stays tightly scoped. Build each launch with cto_mode.py launch-spec --cto-session <your own session id> and the --model your brief names. You launch coding agents only, never a CTO.
-    MERGE: you merge a pull request only on a CTO DIRECTIVE from the master that names it and its head. Until then, report each pull request the moment it is ready to merge (required CI green at its live head, 0 commits behind its base, audit PASS at that same head): write CTO-STATUS: ready-to-merge <pr> <head> at once, never held for a check-in or batched into a lane set. The combined proof of your repositories is owed at campaign close and at release admission. Anything that crosses into another CTO's repositories or a shared contract is a CTO-QUESTION.
+    MERGE: you merge a pull request only on a CTO DIRECTIVE from the master that names it and its head. Until then, report each pull request the moment it is ready to merge (required CI green on the PR's live head, and the head not behind its base where the base branch's rules require it to be up to date (GitHub mergeable_state neither `behind` nor `blocked`); under a merge queue the queue's merge-group run is the proof; and audit PASS at that same head): write CTO-STATUS: ready-to-merge <pr> <head> at once, never held for a check-in or batched into a lane set. The combined proof of your repositories is owed at campaign close and at release admission. Anything that crosses into another CTO's repositories or a shared contract is a CTO-QUESTION.
   transport:
     claude-code:
       cto_to_swarm: mcp__claude-code-remote__send_message
@@ -392,8 +395,11 @@ operating_protocol:
     - Audit scope; stop and revert any write outside a lane's paths or to a read-only
       repository, and any merge.
     - Send GATE (exact base branch) when a parent lane pushes with its own tests green.
-    - Before a merge, confirm required CI green on the PR's live head and the head 0
-      commits behind its base; build no local candidate per merge. Run the combined
+    - Before a merge, confirm required CI green on the PR's live head, and the head not
+      behind its base where the base branch's rules require it to be up to date (GitHub
+      mergeable_state neither `behind` nor `blocked`); under a merge queue the queue's
+      merge-group run is the proof. Read GitHub's mergeable_state and the required
+      contexts over REST; build no local candidate per merge. Run the combined
       proof (cto_integrate.py) before any completion claim, at campaign close and at
       release admission, and for any cross-repository seam no single repository's CI
       covers.
@@ -459,7 +465,7 @@ operating_protocol:
       - Each check-in runs `cto_campaign.py tick` and acts on its delta (new heads, merges, board and mergeability changes, new red required checks); an empty delta means no PR changed. Pool session status is merged from list_sessions, which tick cannot read.
       - 'Every red required check is classified with `ci_triage.py classify --repo <owner/name> --pr <n> --json` before it is routed: billing, infra, gate_config, stale_baseline and scope_unknown go upstream or to the operator; code goes to the owning lane as CTO REMEDIATE; unknown stays unknown and is investigated, never routed by guess.'
     integration:
-      - 'Per merge: required CI green at the live head and the head 0 commits behind its base (pr_board through `cto_train.py`, then `stack_safe_merge.py`). No local integration candidate is built per merge.'
+      - 'Per merge: required CI green on the PR''s live head, and the head not behind its base where the base branch''s rules require it to be up to date (GitHub mergeable_state neither `behind` nor `blocked`); under a merge queue the queue''s merge-group run is the proof. The CTO reads GitHub''s mergeable_state and the required contexts over REST. No local integration candidate is built per merge.'
       - 'The combined proof is owed at campaign close, at release admission, and for every cross-repository seam no single repository''s CI covers. In the candidate clone the merge drivers are registered by `ensure_git_merge_drivers.sh <clone>`, which `cto_integrate.py build` runs as its registrar. Then `cto_integrate.py build --train <train.json>`, `cto_integrate.py run --candidate <name> --purpose campaign_close|release_admission|cross_repo_seam`, and `cto_integrate.py check --receipt <receipt> --heads <pr=sha,…>`. A receipt with verdict pass that names exactly the proven heads is required before a completion claim; a fail receipt or a moved head is integration evidence for the owning lane.'
       - 'A local run made to diagnose a red CI head is `cto_integrate.py run --purpose diagnosis`; `cto_integrate.py check` refuses its receipt, so it is never merge or completion evidence.'
     merge:
