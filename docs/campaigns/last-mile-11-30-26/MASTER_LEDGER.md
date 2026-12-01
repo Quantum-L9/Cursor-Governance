@@ -131,3 +131,15 @@ Models: master is the only Fable session; CTOs and agents are claude-opus-5-5, m
 ### Merged since Amendment 2
 - Odoo #687 and #690 merged to Staging (first audited Odoo merges; Staging c77920c6).
 - Governance #1227, #1225, #1224.
+
+## Amendment 2026-12-01 (LEDGER AMEND 4, master CTO)
+### Contracts
+- 5.3 match viability: response shape frozen by CEG 2026-12-01; recorded verbatim in `contracts/MATCH_VIABILITY_v2.md` ("Response (frozen by CEG 2026-12-01)"). The CEG rule itself is NOT built (lane on hold with the operator).
+### Merged since Amendment 3
+- Odoo to Staging: #688, #692, #689 (squashed, although declared `method=merge`), #693 (review kernel retired).
+- Governance #1226, #1228, #1230, #1232, #1231, #1233.
+- EIE #437, #438, #439, #440.
+- Gate #64, #67, #69, #70.
+- l9-ci-core #379.
+### Open with the operator
+- Who may start a match in Odoo (today only System Admin; no intake button exists).
