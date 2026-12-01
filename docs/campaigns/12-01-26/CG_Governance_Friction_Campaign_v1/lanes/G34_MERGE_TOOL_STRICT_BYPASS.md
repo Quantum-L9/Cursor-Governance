@@ -736,6 +736,11 @@ queue-protected base, if the builder places the check after it (stated in the PR
   last-push approval, signed commits and deployments. With bypass these are skipped too; a later
   lane can extend the same check. The CTO decides.
 - No change to the rulesets, their bypass list, or the credential.
+- **Known follow-up (CTO directive, 2026-12-01):** if the operator re-enables a merge queue on
+  `main`, the "behind under a strict rule" check changes meaning: under a queue a behind PR is
+  enqueued, not refused. That case needs its own lane and is not part of G34. Its design input is a
+  held merge-queue readiness audit (memory master; reported, not verified by this auditor), which
+  goes into the pack separately.
 - Residual risk, recorded only: `L9_STACK_PROBE_FILE` already replaces the live head and stack reads
   for anyone who sets it; under the probe-mode rule above it also supplies the branch rules. G34
   does not change who can set it.
