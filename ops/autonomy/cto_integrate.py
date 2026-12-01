@@ -16,11 +16,22 @@ Inputs and outputs (frozen campaign interfaces):
 
 Commands:
   build  --train T [--candidate NAME] [--workdir DIR] [--resolution PR:path:file ...]
+         [--include-open-on-base [--open-prs-file F] [--exclude-open PR:reason ...]]
   run    --candidate NAME [--fixture NAME] [--allow-rebuild --rebuild-command CMD]
   check  --receipt R --heads pr=sha,...
 
 Exit codes: 0 success / pass, 1 verdict fail or check mismatch, 2 usage or
 invalid input, 3 build stopped on a conflict that needs a reviewed resolution.
+
+Open PRs on the base (--include-open-on-base): a train covers only the PRs the
+swarm wrote, so an open PR someone else wrote on the same base was invisible to
+integration. With the flag, every open non-train PR on the base is listed (live
+over REST, or from a reviewed --open-prs-file), merged after the train in PR
+order, and recorded in the build state and run report as `open_on_base`: each
+entry is "included" or "excluded" with its reason (a reviewed --exclude-open, or
+a conflict with the candidate, which is aborted and named, never resolved). A
+listing that cannot be read stops the build (exit 2); it is never an empty set.
+The train's `heads` are unchanged, and the receipt schema is not extended.
 
 This tool grants no permission (every JSON output carries
 "grants_permission": false). It never merges a PR, pushes, or touches the
@@ -477,12 +488,144 @@ def parse_resolutions(values: list[str]) -> dict[tuple[int, str], Path]:
     return parsed
 
 
-def default_candidate(campaign: str, base_sha: str, heads: dict[str, str]) -> str:
-    digest = hashlib.sha256(
-        json.dumps({"base": base_sha, "heads": heads}, sort_keys=True).encode()
-    ).hexdigest()[:12]
+def default_candidate(
+    campaign: str, base_sha: str, heads: dict[str, str], open_heads: dict[str, str] | None = None
+) -> str:
+    payload: dict[str, Any] = {"base": base_sha, "heads": heads}
+    if open_heads is not None:
+        # A candidate that also carries open PRs is a different tree: its name says so.
+        payload["open_on_base"] = open_heads
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:12]
     slug = re.sub(r"[^A-Za-z0-9._-]+", "-", campaign).strip("-") or "candidate"
     return f"{slug}-{digest}"
+
+
+# --------------------------------------------------------------------------- open PRs
+
+
+def _gh_api(path: str) -> Any:
+    proc = subprocess.run(
+        ["gh", "api", "-X", "GET", path], capture_output=True, text=True, check=False
+    )
+    if proc.returncode != 0:
+        raise IntegrateError(
+            f"open PR listing failed (gh api {path}): {(proc.stderr or proc.stdout).strip()}"
+        )
+    try:
+        return json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise IntegrateError(f"open PR listing is not JSON (gh api {path}): {exc}") from exc
+
+
+def list_open_prs(repo: str, base_branch: str, listing: Path | None) -> list[dict[str, Any]]:
+    """Every open PR whose base is `base_branch`, in the GitHub REST shape.
+
+    Reads `listing` when given (a reviewed snapshot), else pages the REST API.
+    Anything unreadable is an error, never an empty listing (L9-UNKNOWN-001).
+    """
+    if listing is not None:
+        try:
+            raw = json.loads(listing.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise IntegrateError(f"open PR listing {listing} is unreadable: {exc}") from exc
+        if not isinstance(raw, list):
+            raise IntegrateError(f"open PR listing {listing} must be a JSON list")
+    else:
+        raw = []
+        page = 1
+        while True:
+            batch = _gh_api(
+                f"repos/{repo}/pulls?state=open&base={base_branch}&per_page=100&page={page}"
+            )
+            if not isinstance(batch, list):
+                raise IntegrateError(f"open PR listing page {page} is not a list")
+            raw.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+    prs: list[dict[str, Any]] = []
+    for item in raw:
+        number = item.get("number") if isinstance(item, dict) else None
+        head = item.get("head") if isinstance(item, dict) else None
+        sha = head.get("sha") if isinstance(head, dict) else None
+        if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+            raise IntegrateError(f"open PR listing entry has no PR number: {item!r}")
+        if not isinstance(sha, str) or not SHA_RE.fullmatch(sha.lower()):
+            raise IntegrateError(f"open PR listing entry {number} has no head sha")
+        base = item.get("base")
+        if isinstance(base, dict) and base.get("ref") not in (None, base_branch):
+            continue  # a reviewed snapshot may hold PRs on other bases
+        prs.append(
+            {
+                "number": number,
+                "title": str(item.get("title") or ""),
+                "url": str(item.get("html_url") or ""),
+                "listed_head": sha.lower(),
+                "draft": bool(item.get("draft")),
+            }
+        )
+    return sorted(prs, key=lambda p: p["number"])
+
+
+def parse_exclusions(values: list[str]) -> dict[int, str]:
+    out: dict[int, str] = {}
+    for value in values:
+        number, sep, reason = value.partition(":")
+        if not sep or not number.strip().isdigit() or not reason.strip():
+            raise IntegrateError(f"--exclude-open must be PR:reason, got {value!r}")
+        out[int(number)] = reason.strip()
+    return out
+
+
+def merge_open_prs(
+    clone: Path, foreign: list[dict[str, Any]], heads: dict[int, str], state: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Merge each open non-train PR onto the candidate; a conflict aborts that
+    merge and excludes the PR with its paths named. Nothing is resolved here."""
+    entries: list[dict[str, Any]] = []
+    for pr in foreign:
+        n = pr["number"]
+        entry = {k: pr[k] for k in ("number", "title", "url", "draft")}
+        entry["head"] = heads.get(n, pr["listed_head"])
+        if pr.get("excluded"):
+            entries.append({**entry, "decision": "excluded", "reason": pr["excluded"]})
+            continue
+        if heads[n] != pr["listed_head"]:
+            entry["listed_head"] = pr["listed_head"]
+        pre = _rev(clone, "HEAD")
+        proc = _git(
+            clone,
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "-m",
+            f"l9 integrate open PR #{n}",
+            heads[n],
+            check=False,
+        )
+        if proc.returncode != 0:
+            conflicted = sorted(
+                p
+                for p in _git(clone, "diff", "--name-only", "--diff-filter=U").stdout.split("\n")
+                if p
+            )
+            _git(clone, "merge", "--abort", check=False)
+            _git(clone, "reset", "-q", "--hard", pre)
+            if conflicted:
+                reason = "conflicts with the candidate; merge aborted, not resolved"
+                entries.append(
+                    {**entry, "decision": "excluded", "reason": reason, "conflicts": conflicted}
+                )
+            else:
+                reason = f"merge failed: {(proc.stderr or proc.stdout).strip()}"
+                entries.append({**entry, "decision": "excluded", "reason": reason})
+            continue
+        resolved, unclassified = driver_resolutions(clone, n, pre, heads[n], set())
+        state["resolutions"].extend(resolved)
+        state["unclassified_driver_merges"].extend(unclassified)
+        reason = "open on the base; merged cleanly after the train"
+        entries.append({**entry, "decision": "included", "reason": reason})
+    return entries
 
 
 def build(args: argparse.Namespace) -> int:
@@ -497,6 +640,24 @@ def build(args: argparse.Namespace) -> int:
     manual = parse_resolutions(args.resolution or [])
     if args.candidate and not CANDIDATE_RE.fullmatch(args.candidate):
         raise IntegrateError(f"--candidate must match {CANDIDATE_RE.pattern}")
+    include_open = bool(args.include_open_on_base)
+    if not include_open and (args.open_prs_file or args.exclude_open):
+        raise IntegrateError("--open-prs-file and --exclude-open need --include-open-on-base")
+    foreign: list[dict[str, Any]] = []
+    if include_open:
+        exclusions = parse_exclusions(args.exclude_open or [])
+        named_train = sorted(set(exclusions) & set(order))
+        if named_train:
+            raise IntegrateError(f"--exclude-open names train PR(s) {named_train}; edit the train")
+        listing = Path(args.open_prs_file) if args.open_prs_file else None
+        listed = list_open_prs(repo, _base_branch(train["base"]), listing)
+        foreign = [p for p in listed if p["number"] not in order]
+        for pr in foreign:
+            if pr["number"] in exclusions:
+                pr["excluded"] = f"excluded by --exclude-open: {exclusions[pr['number']]}"
+        unknown = sorted(set(exclusions) - {p["number"] for p in foreign})
+        if unknown:
+            raise IntegrateError(f"--exclude-open names PR(s) {unknown} not open on the base")
 
     clone = prepare_clone(workdir, remote, repo, workspace)
     with exclusive_lock(clone / ".git" / "l9-cto-integrate.lock", args.lock_wait) as got:
@@ -506,12 +667,29 @@ def build(args: argparse.Namespace) -> int:
         drivers = register_drivers(clone, Path(args.driver_registrar).resolve())
         base_sha = _rev(clone, "refs/l9/base")
         heads = {str(n): _rev(clone, f"refs/l9/pr/{n}") for n in order}
+        open_heads: dict[int, str] = {}
+        to_merge = [p["number"] for p in foreign if not p.get("excluded")]
+        if to_merge:
+            _git(
+                clone,
+                "fetch",
+                "-q",
+                "--no-tags",
+                "origin",
+                *[f"+refs/pull/{n}/head:refs/l9/open/{n}" for n in to_merge],
+            )
+            open_heads = {n: _rev(clone, f"refs/l9/open/{n}") for n in to_merge}
         moved = {
             str(n): {"proven_head": proven[n], "fetched": heads[str(n)]}
             for n in order
             if proven[n] and proven[n] != heads[str(n)]
         }
-        candidate = args.candidate or default_candidate(train["campaign"], base_sha, heads)
+        candidate = args.candidate or default_candidate(
+            train["campaign"],
+            base_sha,
+            heads,
+            {str(n): sha for n, sha in open_heads.items()} if include_open else None,
+        )
         state_path = _integration_dir(workspace) / f"{candidate}.build.json"
         state: dict[str, Any] = {
             "schema": BUILD_SCHEMA,
@@ -615,6 +793,8 @@ def build(args: argparse.Namespace) -> int:
             state["resolutions"].extend(resolved)
             state["unclassified_driver_merges"].extend(unclassified)
 
+        if include_open:
+            state["open_on_base"] = merge_open_prs(clone, foreign, open_heads, state)
         state.update(
             status="built",
             commit_sha=_rev(clone, "HEAD"),
@@ -915,6 +1095,8 @@ def run(args: argparse.Namespace) -> int:
         "fixture": fixture,
         "created_at": receipt["created_at"],
     }
+    if "open_on_base" in state:
+        report["open_on_base"] = state["open_on_base"]
     _write_json(idir / f"{state['candidate']}.run.json", report)
     _emit(report)
     return EXIT_OK if passed else EXIT_FAIL
@@ -993,6 +1175,22 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         metavar="PR:path:file",
         help="apply a reviewed resolution file for a conflicted path (repeatable)",
+    )
+    b.add_argument(
+        "--include-open-on-base",
+        action="store_true",
+        help="also merge every open non-train PR on the base, recording each as "
+        "included or excluded with its reason",
+    )
+    b.add_argument(
+        "--open-prs-file",
+        help="reviewed open-PR listing (GitHub REST pulls JSON) instead of the live API",
+    )
+    b.add_argument(
+        "--exclude-open",
+        action="append",
+        metavar="PR:reason",
+        help="leave an open non-train PR out of the candidate, with its reason (repeatable)",
     )
     b.add_argument("--lock-wait", type=float, default=600.0, help="seconds to wait for the clone")
     b.add_argument("--workspace", default=os.getcwd())

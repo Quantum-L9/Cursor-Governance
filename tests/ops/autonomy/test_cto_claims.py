@@ -128,6 +128,9 @@ def _pr(number: int, files: list[str]) -> dict:
     return {"number": number, "headRefOid": f"{number:x}" * 40, "files": files}
 
 
+STOOD_DOWN = "CTO-STATUS: stood-down (no unpushed work)"
+
+
 def _advisory(result: dict) -> None:
     assert result["grants_permission"] is False
     assert result["advisory"] is True
@@ -185,10 +188,19 @@ def test_release_marks_lane_then_campaign_released() -> None:
     rest = FakeRest()
     _register(rest, "c1", "session_A", "lane-a", ["ops/a.py"])
     _register(rest, "c1", "session_A", "lane-b", ["ops/b.py"])
-    one = cto_claims.release(rest, repo=REPO, campaign="c1", session="session_A", lane="lane-a")
+    one = cto_claims.release(
+        rest,
+        repo=REPO,
+        campaign="c1",
+        session="session_A",
+        lane="lane-a",
+        stood_down={"lane-a": STOOD_DOWN},
+    )
     _advisory(one)
     assert one["released"] == ["lane-a"]
-    every = cto_claims.release(rest, repo=REPO, campaign="c1", session="session_A")
+    every = cto_claims.release(
+        rest, repo=REPO, campaign="c1", session="session_A", stood_down={"lane-b": STOOD_DOWN}
+    )
     assert every["released"] == ["lane-a", "lane-b"]
     assert {row["state"] for row in rest.docs()[0]["lanes"]} == {"released"}
 
@@ -196,7 +208,9 @@ def test_release_marks_lane_then_campaign_released() -> None:
 def test_released_lanes_do_not_overlap() -> None:
     rest = FakeRest()
     _register(rest, "other", "session_B", "ci", ["ci/**"])
-    cto_claims.release(rest, repo=REPO, campaign="other", session="session_B")
+    cto_claims.release(
+        rest, repo=REPO, campaign="other", session="session_B", stood_down={"ci": STOOD_DOWN}
+    )
     assert _check(rest, ["ci/check.py"], campaign="mine")["status"] == "clear"
 
 
@@ -212,7 +226,9 @@ def test_a_cto_cannot_edit_another_sessions_claim() -> None:
     with pytest.raises(cto_claims.ClaimsError, match="edits only its own claim"):
         _register(rest, "c1", "session_B", "lane-a", ["ops/hijack.py"])
     with pytest.raises(cto_claims.ClaimsError, match="edits only its own claim"):
-        cto_claims.release(rest, repo=REPO, campaign="c1", session="session_B")
+        cto_claims.release(
+            rest, repo=REPO, campaign="c1", session="session_B", stood_down={"lane-a": STOOD_DOWN}
+        )
     with pytest.raises(cto_claims.ClaimsError, match="edits only its own claim"):
         cto_claims.notice(
             rest,
@@ -491,3 +507,231 @@ def test_cli_error_is_advisory_json_exit_2(capsys) -> None:
     out = json.loads(capsys.readouterr().out)
     assert code == 2 and out["status"] == "error"
     _advisory(out)
+
+
+# ---------------------------------------------------------------------------
+# G04b (CG-GOV-FRICTION): decisions, verdicts, hold and notices in the record
+# ---------------------------------------------------------------------------
+
+V1_DOC = {
+    "schema": "l9.cto-claims/v1",
+    "campaign": "legacy",
+    "cto_session": "session_L",
+    "repo": REPO,
+    "base": "main",
+    "lanes": [{"lane": "old", "paths": ["ops/old.py"], "pr": 7, "state": "published"}],
+    "notices": [],
+    "updated_at": "2026-11-20T00:00:00Z",
+}
+
+DECISION = {
+    "id": "D1",
+    "asked_at": "2026-12-01T00:00:00Z",
+    "question": "Merge model for CTO sessions?",
+    "options": [{"key": "a", "text": "agents publish, CTOs prove, only the master merges"}],
+    "recommended": "a",
+    "state": "answered",
+    "answer": "a",
+    "answered_at": "2026-12-01T00:05:00Z",
+    "supersedes": None,
+}
+
+SHA = "ab" * 20
+BUNDLE = "cd" * 32
+VERDICT = f"l9-audit-verdict {REPO}#12@{SHA} PASS bundle={BUNDLE} auditor=session_AUD"
+
+
+def _seed_v1(rest: FakeRest) -> None:
+    issue = cto_claims.ensure_registry(rest, REPO)
+    cid = rest._id()
+    rest.comments[cid] = {"id": cid, "issue": issue, "body": cto_claims.render_body(V1_DOC)}
+
+
+def _records(rest: FakeRest, campaign: str) -> dict:
+    return cto_claims.read_records(rest, repo=REPO, campaign=campaign)
+
+
+def test_a_v1_record_still_reads_and_upgrades_on_write() -> None:
+    rest = FakeRest()
+    _seed_v1(rest)
+    records = _records(rest, "legacy")
+    _advisory(records)
+    assert records["status"] == "ok" and records["record_schema"] == "l9.cto-claims/v1"
+    assert records["decisions"] == [] and records["verdicts"] == []
+    assert records["notices"] == []
+    assert records["hold"] == {"held": False, "since": None, "released_by": None}
+    assert _check(rest, ["ops/old.py"], campaign="mine")["status"] == "overlap"
+    _register(rest, "legacy", "session_L", "new", ["ops/new.py"])
+    (doc,) = rest.docs()
+    assert doc["schema"] == "l9.cto-claims/v2"
+    assert [row["lane"] for row in doc["lanes"]] == ["old", "new"]
+    jsonschema.validate(doc, SCHEMA)
+
+
+def test_decisions_verdicts_and_hold_round_trip() -> None:
+    rest = FakeRest()
+    _register(rest, "c1", "session_A", "lane-a", ["ops/a.py"])
+    cto_claims.put_decisions(
+        rest, repo=REPO, campaign="c1", session="session_A", decisions=[DECISION], now=_now
+    )
+    cto_claims.add_verdict(
+        rest, repo=REPO, campaign="c1", session="session_A", line=VERDICT, now=_now
+    )
+    cto_claims.add_verdict(  # the same verdict again is not a second record
+        rest, repo=REPO, campaign="c1", session="session_A", line=VERDICT, now=_now
+    )
+    held = cto_claims.set_hold(
+        rest, repo=REPO, campaign="c1", session="session_A", held=True, now=_now
+    )
+    since = held["hold"]["since"]
+    assert held["hold"] == {"held": True, "since": since, "released_by": None}
+    records = _records(rest, "c1")
+    assert records["status"] == "ok" and records["record_schema"] == "l9.cto-claims/v2"
+    assert records["decisions"] == [DECISION]
+    (verdict,) = records["verdicts"]
+    assert verdict["line"] == VERDICT
+    assert (verdict["pr"], verdict["head"], verdict["verdict"]) == (12, SHA, "PASS")
+    assert (verdict["bundle"], verdict["auditor"]) == (BUNDLE, "session_AUD")
+    assert records["hold"] == {"held": True, "since": since, "released_by": None}
+    cto_claims.set_hold(
+        rest,
+        repo=REPO,
+        campaign="c1",
+        session="session_A",
+        held=False,
+        released_by="D2",
+        now=_now,
+    )
+    assert _records(rest, "c1")["hold"] == {"held": False, "since": since, "released_by": "D2"}
+    (doc,) = rest.docs()
+    jsonschema.validate(doc, SCHEMA)
+
+
+def test_notices_are_read_back() -> None:
+    rest = FakeRest()
+    _register(rest, "c1", "session_A", "lane-a", ["ci/**"])
+    cto_claims.notice(
+        rest,
+        repo=REPO,
+        campaign="c1",
+        session="session_A",
+        kind="gate-change",
+        paths=["ci/**"],
+        text="gate moved",
+        now=_now,
+    )
+    (record,) = _records(rest, "c1")["notices"]
+    assert record["kind"] == "gate-change" and record["text"] == "gate moved"
+
+
+def test_malformed_records_are_refused_and_nothing_is_written() -> None:
+    rest = FakeRest()
+    _register(rest, "c1", "session_A", "lane-a", ["ops/a.py"])
+    before = dict(rest.comments)
+    bad_lines = [
+        VERDICT.replace(" PASS ", " MAYBE "),
+        VERDICT.replace(SHA, "abc123"),
+        VERDICT.replace(REPO, "someone/else"),
+        "CTO-STATUS: ready-to-merge 12 " + SHA,
+    ]
+    for line in bad_lines:
+        with pytest.raises(cto_claims.ClaimsError):
+            cto_claims.add_verdict(
+                rest, repo=REPO, campaign="c1", session="session_A", line=line, now=_now
+            )
+    with pytest.raises(cto_claims.ClaimsError):
+        cto_claims.put_decisions(
+            rest,
+            repo=REPO,
+            campaign="c1",
+            session="session_A",
+            decisions=[{**DECISION, "state": "maybe"}],
+            now=_now,
+        )
+    with pytest.raises(cto_claims.ClaimsError, match="released_by"):
+        cto_claims.set_hold(
+            rest, repo=REPO, campaign="c1", session="session_A", held=False, now=_now
+        )
+    with pytest.raises(cto_claims.ClaimsError, match="edits only its own claim"):
+        cto_claims.set_hold(
+            rest, repo=REPO, campaign="c1", session="session_B", held=True, now=_now
+        )
+    assert rest.comments == before
+
+
+class BrokenRest(FakeRest):
+    def get(self, path: str) -> Any:
+        raise cto_claims.ClaimsError("gh api repos/x: HTTP 502")
+
+
+def test_an_unreadable_registry_is_unknown_never_empty() -> None:
+    unreadable = _records(BrokenRest(), "c1")
+    assert unreadable["status"] == "unknown" and "502" in unreadable["reason"]
+    for key in ("decisions", "verdicts", "notices", "hold"):
+        assert unreadable[key] is None, key
+
+    rest = FakeRest()
+    _register(rest, "c1", "session_A", "lane-a", ["ops/a.py"])
+    (cid,) = rest.comments
+    issue = rest.comments[cid]["issue"]
+    rest.comments[cid]["body"] = "<!-- l9-cto-claims campaign=c1 -->\n```json\n{"
+    broken = _records(rest, "c1")
+    assert broken["status"] == "unknown" and str(cid) in broken["reason"]
+    assert broken["decisions"] is None
+
+    rest = FakeRest()
+    _register(rest, "c1", "session_A", "lane-a", ["ops/a.py"])
+    (comment,) = rest.comments.values()
+    rest.comments[999] = {"id": 999, "issue": comment["issue"], "body": comment["body"]}
+    assert _records(rest, "c1")["status"] == "unknown"
+
+    absent = _records(FakeRest(), "c1")
+    assert absent["status"] == "absent" and absent["decisions"] is None
+    assert issue  # the broken case read a real registry issue
+
+
+def test_release_without_the_childs_stood_down_line_is_refused() -> None:
+    rest = FakeRest()
+    _register(rest, "c1", "session_A", "lane-a", ["ops/a.py"])
+    _register(rest, "c1", "session_A", "lane-b", ["ops/b.py"])
+    before = dict(rest.comments)
+    for stood_down in (None, {}, {"lane-a": "CTO-STATUS: idle"}, {"lane-a": "stood-down"}):
+        with pytest.raises(cto_claims.ClaimsError, match="stood-down"):
+            cto_claims.release(
+                rest,
+                repo=REPO,
+                campaign="c1",
+                session="session_A",
+                lane="lane-a",
+                stood_down=stood_down,
+            )
+    with pytest.raises(cto_claims.ClaimsError, match="lane-b"):
+        cto_claims.release(
+            rest, repo=REPO, campaign="c1", session="session_A", stood_down={"lane-a": STOOD_DOWN}
+        )
+    assert rest.comments == before
+    done = cto_claims.release(
+        rest,
+        repo=REPO,
+        campaign="c1",
+        session="session_A",
+        stood_down={"lane-a": STOOD_DOWN, "lane-b": STOOD_DOWN},
+    )
+    assert done["released"] == ["lane-a", "lane-b"]
+    assert {row["stood_down"] for row in rest.docs()[0]["lanes"]} == {STOOD_DOWN}
+
+
+def test_cli_records_and_release_need_the_stood_down_line(capsys) -> None:
+    rest = FakeRest()
+    _register(rest, "c1", "session_A", "lane-a", ["ops/a.py"])
+    base = ["--repo", REPO, "--campaign", "c1", "--cto-session", "session_A", "--lane", "lane-a"]
+    assert cto_claims.main(["release", *base], rest=rest) == 2
+    assert "stood-down" in json.loads(capsys.readouterr().out)["error"]
+    assert cto_claims.main(["release", *base, "--stood-down", STOOD_DOWN], rest=rest) == 0
+    capsys.readouterr()
+    assert cto_claims.main(["records", "--repo", REPO, "--campaign", "c1"], rest=rest) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "ok" and out["lanes"][0]["stood_down"] == STOOD_DOWN
+    assert cto_claims.main(["records", "--repo", REPO, "--campaign", "nope"], rest=rest) == 1
+    capsys.readouterr()
+    assert cto_claims.main(["records", "--repo", REPO, "--campaign", "c1"], rest=BrokenRest()) == 2
