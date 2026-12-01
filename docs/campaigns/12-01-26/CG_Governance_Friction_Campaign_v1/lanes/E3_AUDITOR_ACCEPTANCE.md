@@ -351,3 +351,98 @@ def test_a15_the_library_builder_takes_no_brief() -> None:
     assert spec["role"] == projection_mode.ROLE_CODING_AGENT
     assert "brief" not in spec
 ````
+
+## Revision 2 (2026-12-01): CTO approval and the `test_cto_mode.py` patch
+
+CTO approval of this acceptance at `859b53ac`, as written: the subclass design in `cto_mode.py`, the brief
+contract and A1-A15. Rulings:
+
+1. `tests/ops/autonomy/test_cto_mode.py` joins E3's write paths, only for the patch below. The builder applies
+   it verbatim, with no other change to that file.
+2. `commands/lcto.md:96` and `MODE.yaml:283-284,315` go to CTO-VELOCITY (#1315). E3 merges after #1315 or
+   together with it.
+3. A5 and the publish rows stay: F-CROSS-SESSION-PUBLISH, every builder brief carries its publish step.
+
+**Call sites.** E3 breaks six existing call sites:
+
+- `test_launch_spec_cli_prints_json`
+- `test_launch_preflight_match_proceeds[launch-spec]`
+- `test_launch_preflight_operator_override_is_logged[launch-spec]`
+- `test_launch_preflight_mismatch_is_refused[...-launch-spec]`, for each of the three revisions
+
+The last three reach launch-spec through the shared `_cli` helper. They now get `BRIEF_REQUIRED` before the
+stub preflight (A14), not the drift reason they assert. The patch therefore adds a builder-brief helper, gives
+the direct call in `test_launch_spec_cli_prints_json` a brief, and gives `_cli` a brief for `launch-spec`. That
+covers all six; no assertion is removed or weakened. `test_launch_preflight_blank_override_does_not_override`
+still exits 4 either way.
+
+**Builder constraint.** `test_launch_spec_cli_requires_session_and_lane` expects exit 2 for a missing session or
+lane, so the brief is judged after argparse's usage errors and before the stub preflight.
+
+**Evidence.**
+
+- A throwaway prototype of the subclass design in `cto_mode.py` (written, run and reverted by the auditor; not
+  committed) passes everything with the patch applied: the E3 acceptance gives 26 passed;
+  `test_cto_mode.py` + `test_cto_reports_to_master.py` give 163 passed. Without the patch, the same prototype
+  fails exactly the six call sites above (6 failed, 114 passed).
+- The patch applies cleanly to `test_cto_mode.py` at `main` `2eea21b6` (file sha256 after applying
+  `68f8c263bf6ed42ac200421fd84542c8622f4b9466f0b04f5cfcde1ba634e718`).
+- **Overlap with #1315.** #1315 (head `6478de2b`) edits `test_cto_mode.py` only near base lines 554-560 and
+  576-581. These three hunks sit at 844-930 and are disjoint: the patch applies to #1315's version of the file
+  at offset +192 lines, and `git merge-tree` of this branch with #1315 reports no conflict. `make pr`'s
+  merge-tree probe decides at publish.
+
+Patch sha256: `3ef8f74e8f0176d09b8b1cf99eb7852aff11583eae46a04bdc356545d171d3c3`. Apply it with `git apply` from the
+repository root.
+
+## PATCH (verbatim: apply to `tests/ops/autonomy/test_cto_mode.py`)
+
+````diff
+diff --git a/tests/ops/autonomy/test_cto_mode.py b/tests/ops/autonomy/test_cto_mode.py
+index 3f06abb3..a4cc00e6 100644
+--- a/tests/ops/autonomy/test_cto_mode.py
++++ b/tests/ops/autonomy/test_cto_mode.py
+@@ -844,6 +844,24 @@ def test_launch_spec_without_declared_child_session_fails_closed() -> None:
+         projection_mode.build_launch_spec(contract, "s", ["acme/lane"], model=MODEL)
+ 
+ 
++_BUILDER_BRIEF = """# Lane X
++Brief-Kind: builder
++
++## AUDITOR ACCEPTANCE
++- tests/ops/autonomy/test_x.py::test_y is red before the change and green after
++
++## PUBLISH
++Finish with `PR_REMEDIATE=0 make pr`.
++"""
++
++
++def _builder_brief(directory: Path) -> str:
++    """A complete builder brief: E3 refuses a coding-agent launch without one."""
++    path = directory / "BRIEF.md"
++    path.write_text(_BUILDER_BRIEF, encoding="utf-8")
++    return str(path)
++
++
+ def test_launch_spec_cli_prints_json(tmp_path: Path) -> None:
+     out = subprocess.run(
+         [
+@@ -860,6 +878,8 @@ def test_launch_spec_cli_prints_json(tmp_path: Path) -> None:
+             "lane:x",
+             "--workspace",
+             str(tmp_path),
++            "--brief",
++            _builder_brief(tmp_path),
+         ],
+         capture_output=True,
+         text=True,
+@@ -907,7 +927,7 @@ def test_launch_spec_is_cto_only(module: str) -> None:
+ def _cli(command: str, tmp_path: Path, env: dict[str, str], *extra: str):
+     argv = [sys.executable, str(REPO / "ops/autonomy/cto_mode.py"), command, "--cto-session", "s"]
+     if command == "launch-spec":
+-        argv += ["--lane-repo", "acme/lane", "--model", MODEL]
++        argv += ["--lane-repo", "acme/lane", "--model", MODEL, "--brief", _builder_brief(tmp_path)]
+     return subprocess.run(
+         [*argv, "--workspace", str(tmp_path), *extra],
+         capture_output=True,
+````
