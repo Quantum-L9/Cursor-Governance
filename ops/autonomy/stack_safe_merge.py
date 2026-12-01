@@ -52,8 +52,8 @@ ruleset) and classic protection (``404 Branch not protected`` = none) and
 refuses, MERGE_PENDING, a PR that a non-bypassing actor could not merge: head
 behind its base under a strict up-to-date policy; a required context (union over
 every rule, strict or not) absent, pending, or failed at the bound head, from
-check runs and commit statuses (a check run passes on ``success``, ``neutral`` or
-``skipped``, as it does for a non-bypassing actor; a status passes on ``success``);
+check runs and commit statuses (a check run passes on ``success`` or ``skipped``,
+``neutral`` does not; a status passes on ``success``);
 an unresolved review thread under the thread-resolution rule. Any read those
 checks need that fails refuses too ("rules could not be read"). Bypass rights
 (``current_user_can_bypass``, bypass actors) are never read, so the answer is
@@ -721,10 +721,13 @@ def _execute(selection: dict[str, Any], *, delete_branch: bool, head_sha: str = 
 # ---------------------------------------------------------------------------
 
 #: Check-run conclusions / commit-status states that satisfy a required context.
-#: They mirror what GitHub accepts from a non-bypassing actor, so a merge that is
-#: legitimate today (e.g. a path-filtered required job reported ``skipped``)
-#: still merges: the check refuses only what a non-bypassing actor is refused.
-PASSING_CHECK_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
+#: ``skipped`` passes: GitHub docs (About protected branches, required status
+#: checks) state "A job that is skipped will report its status as 'Success'. It
+#: will not prevent a pull request from merging, even if it is a required check."
+#: ``neutral`` is not covered by that text, so it does not pass. A required
+#: context with no check run or status at all (a workflow skipped by a path,
+#: branch or commit-message filter leaves it Pending) is absent and refused.
+PASSING_CHECK_CONCLUSIONS = frozenset({"success", "skipped"})
 PASSING_STATUS_STATES = frozenset({"success"})
 _PAGE_SIZE = 100
 
