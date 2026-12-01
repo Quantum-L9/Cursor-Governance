@@ -150,3 +150,55 @@ def test_unterminated_heredoc_does_not_hide_later_commands():
     command = "cat <<EOF && echo hi\nsome data\ngit revert HEAD~3"
     stripped = strip_heredoc_bodies(command)
     assert "git revert HEAD~3" in stripped
+
+
+# --- G01c: a single `&` (backgrounding) ends a command like `;` does ---
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("true & git push origin b", ["true", "git push origin b"]),
+        ("sleep 1 &git push origin b", ["sleep 1", "git push origin b"]),
+        ("a & b & c", ["a", "b", "c"]),
+        ("git push origin b &", ["git push origin b"]),
+        ("(cd x && git push) & wait", ["(cd x", "git push)", "wait"]),
+    ],
+)
+def test_split_segments_splits_on_a_background_ampersand(command, expected):
+    assert split_segments(command) == expected
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("git push origin b 2>&1", ["git push origin b 2>&1"]),
+        ("git push origin b >&2", ["git push origin b >&2"]),
+        ("git push origin b &> push.log", ["git push origin b &> push.log"]),
+        ("git push origin b &>> push.log", ["git push origin b &>> push.log"]),
+        ("cmd 0<&3", ["cmd 0<&3"]),
+        ("a && b", ["a", "b"]),
+        ("a || b", ["a", "b"]),
+        ("a | b", ["a", "b"]),
+        ("a; b", ["a", "b"]),
+        ("echo 'x & y'", ["echo 'x & y'"]),
+        ('echo "x & y"', ['echo "x & y"']),
+        (r"echo x \& y", [r"echo x \& y"]),
+        ("git push origin b 2>&1 | tail -3", ["git push origin b 2>&1", "tail -3"]),
+    ],
+)
+def test_an_ampersand_that_is_not_a_command_terminator_does_not_split(command, expected):
+    assert split_segments(command) == expected
+
+
+def test_a_backgrounded_push_reaches_the_publication_gate():
+    """`true & git push origin b` was one segment headed `true`: no publication seen."""
+    import first_publication_gate
+
+    forms = first_publication_gate.publication_forms("true & git push origin b")
+    assert [form["branch"] for form in forms] == ["b"]
+
+
+@pytest.mark.parametrize("command", ["a |& b", "a|&b"])
+def test_the_ampersand_of_a_stderr_pipe_is_part_of_the_pipe(command):
+    assert split_segments(command) == ["a", "b"]
