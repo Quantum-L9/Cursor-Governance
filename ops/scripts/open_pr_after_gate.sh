@@ -292,9 +292,18 @@ _reattest_recovered_head() {
 # Attempt, then at most one fetch + merge --no-edit + generated regen +
 # re-attestation + retry (N<=2).
 _push_with_bounded_recover() {
-  local attempt=1 max=2 prior_head
+  local attempt=1 max=2 prior_head push_err pushed
+  # Outside the workspace so the tree stays clean; removed on every return.
+  push_err="$(mktemp "${TMPDIR:-/tmp}/l9-push-err.XXXXXX")" || return 1
+  # shellcheck disable=SC2064  # expand now: the path is fixed for this call
+  trap "rm -f -- '$push_err'; trap - RETURN" RETURN
   while [ "$attempt" -le "$max" ]; do
-    if git push -u origin HEAD; then
+    # stderr is captured, then replayed unchanged, so a queue refusal can be
+    # told apart from a non-fast-forward (MQ-e item 1).
+    pushed=0
+    { if git push -u origin HEAD; then pushed=1; fi; } 2>"$push_err"
+    cat "$push_err" >&2
+    if [ "$pushed" -eq 1 ]; then
       # Record what was pushed as refs/remotes/origin/$branch. `push -u` sets the
       # upstream config, but a single-branch clone maps no tracking ref for the
       # feature branch, so `@{u}` stayed unresolvable and every unpushed-commit
@@ -303,6 +312,13 @@ _push_with_bounded_recover() {
       fetch_origin_branch "$WS" "$branch" >/dev/null 2>&1 ||
         echo "WARN: pushed, but could not record origin/$branch locally"
       return 0
+    fi
+    if grep -qiE 'queued for merg|merge queue' "$push_err"; then
+      # A queued PR's branch cannot be updated, and a push that lands ejects the
+      # entry. Recovery (fetch + merge + retry) cannot help: fail fast, say why.
+      echo "FAIL: push refused because PR ${pr_number:+#$pr_number }is in the merge queue — its branch cannot be updated while queued; nothing pushed, no recovery attempted." >&2
+      echo "Wait for the queue to merge or eject it, or dequeue it first; then re-run make pr." >&2
+      return 1
     fi
     if [ "$attempt" -ge "$max" ]; then
       echo "FAIL: git push failed after $max attempts (no history rewrite)"
