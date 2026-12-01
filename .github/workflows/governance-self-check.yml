@@ -70,10 +70,10 @@ jobs:
         run: |
           gen=ops/scripts/sync_generated_artifacts.py
           [ -f "$gen" ] || { echo "::error::$gen missing - cannot verify generated artifacts"; exit 1; }
-          paths="rules/RULES-MANIFEST.json rules/RULES-MANIFEST.yaml rules/RULES-MANIFEST.md \
-                 ops/generated/skill-registry.json \
-                 skills/AUTONOMY_MANIFEST.yaml commands/COMMANDS_MANIFEST.yaml \
-                 environment/generated/llm-rules"
+          paths=(rules/RULES-MANIFEST.json rules/RULES-MANIFEST.yaml rules/RULES-MANIFEST.md
+                 ops/generated/skill-registry.json
+                 skills/AUTONOMY_MANIFEST.yaml commands/COMMANDS_MANIFEST.yaml
+                 environment/generated/llm-rules)
           if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
             if [ "$EVENT_NAME" = "merge_group" ]; then
               # The queued merge commit against the base it was built on.
@@ -91,9 +91,9 @@ jobs:
           else
             python3 "$gen" --force --check --json
           fi
-          if ! git diff --quiet -- $paths; then
+          if ! git diff --quiet -- "${paths[@]}"; then
             echo "::error::generated artifacts are stale - regenerate with 'python3 $gen --force' and commit"
-            git --no-pager diff --stat -- $paths
+            git --no-pager diff --stat -- "${paths[@]}"
             exit 1
           fi
           echo "ok: generated content artifacts reproduce with zero diff"
@@ -124,6 +124,20 @@ jobs:
         run: |
           python3 -m pip install --only-binary=:all: pytest==9.1.1
           python3 -m pytest ops/skill_routing/tests environment/agents/adapters/cursor/tests -q -p no:cacheprovider
+
+      # The claude-code adapter suite (hooks, memory front door and validator
+      # verdicts) ran in no workflow; it runs here beside the Cursor adapter's.
+      # It drives the real install.sh, which needs the locked governance
+      # interpreter (.venv), so build it the way the Test Suite job does:
+      # version-pinned, wheels-only uv, then ensure_gov_python.sh (locked sync
+      # plus the readiness state the installer reads). The lock also supplies
+      # jsonschema, so the contract-vs-schema test runs instead of skipping.
+      - name: Claude Code adapter suite
+        run: |
+          set -euo pipefail
+          command -v uv >/dev/null 2>&1 || python -m pip install --only-binary=:all: uv==0.13.8
+          bash ops/scripts/ensure_gov_python.sh "$PWD"
+          .venv/bin/python -m pytest environment/agents/adapters/claude-code/tests -q -p no:cacheprovider
 
       - name: Workflow action pins (third-party = full SHA)
         run: |

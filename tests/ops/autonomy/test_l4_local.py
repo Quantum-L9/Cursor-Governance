@@ -127,6 +127,12 @@ def test_gate_denies_mid_execution_remote_mutation(
     monkeypatch.setattr(
         open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": True
     )
+    # The open PR's ADR-0052 scope needs PR files and a remote tip this fixture
+    # lacks; an unreadable scope denies (G01b/X4). Pin it in-scope so this keeps
+    # testing that L4 phase does not decide the push.
+    monkeypatch.setattr(
+        "first_publication_gate._scope_expanding_files", lambda root, branch, remote: []
+    )
     assert evaluate("Bash", {"command": "git push -u origin HEAD"}, root=stacked_repo) is None
 
 

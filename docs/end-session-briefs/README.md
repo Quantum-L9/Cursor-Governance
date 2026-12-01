@@ -26,6 +26,10 @@ One folder per closed campaign, named `YYYY-MM-DD-<campaign-slug>/`, holding:
 
 ## Index
 
-| Date       | Campaign                                                                       | Repository            |
-| ---------- | ------------------------------------------------------------------------------ | --------------------- |
-| 2026-11-16 | [Odoo ERP Catalog → Profiles → EIE](2026-11-16-odoo-erp-catalog-profiles-eie/) | cryptoxdog/IB-Odoo_19 |
+| Date       | Campaign                                                                                         | Repository                    |
+| ---------- | ------------------------------------------------------------------------------------------------ | ----------------------------- |
+| 2026-11-16 | [Odoo ERP Catalog → Profiles → EIE](2026-11-16-odoo-erp-catalog-profiles-eie/)                   | cryptoxdog/IB-Odoo_19         |
+| 2026-11-24 | [ERP worksheet material profiles](2026-11-24-erp-worksheet-material-profiles/)                   | cryptoxdog/IB-Odoo_19         |
+| 2026-11-30 | [Memory Layer 1 repair](2026-11-30-layer1-memory-repair-v1/)                                     | Quantum-L9/l9-graphiti-memory |
+| 2026-11-30 | [Memory Layer 2 intelligence repair](2026-11-30-layer2-memory-intelligence-repair-v1/)           | Quantum-L9/l9-graphiti-memory |
+| 2026-11-30 | [Memory Layer 3 agent-interaction repair](2026-11-30-layer3-memory-agent-interaction-repair-v1/) | Quantum-L9/l9-graphiti-memory |

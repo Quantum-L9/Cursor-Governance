@@ -45,6 +45,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -208,24 +209,67 @@ def _paginated_lines(path: str, jq: str) -> list[str] | None:
 
 
 def open_prs(slug: str) -> list[dict[str, str | int]] | None:
-    """REST-only: repos/<o>/<n>/pulls, paginated by explicit page number."""
+    """REST-only: repos/<o>/<n>/pulls, paginated by explicit page number.
+
+    ``head_sha`` and ``updated_at`` feed only the staleness report printed for a
+    blocker; they never decide a verdict, so a row without them stays usable and
+    its staleness reads UNKNOWN.
+    """
     rows = _paginated_lines(
         f"repos/{slug}/pulls?state=open",
-        ".[] | [.number, .head.ref, .base.ref] | @tsv",
+        ".[] | [.number, .head.ref, .base.ref, .head.sha, .updated_at] | @tsv",
     )
     if rows is None:
         return None
     prs: list[dict[str, str | int]] = []
     for line in rows:
         parts = line.split("\t")
-        if len(parts) != 3:
+        if len(parts) not in (3, 5):
             continue
-        number, head, base = parts
+        number, head, base = parts[:3]
         try:
-            prs.append({"number": int(number), "head": head, "base": base})
+            row: dict[str, str | int] = {"number": int(number), "head": head, "base": base}
         except ValueError:
             continue
+        # A legacy three-column row keeps its exact prior shape; staleness_line()
+        # reads the absent fields as UNKNOWN.
+        if len(parts) == 5:
+            row["head_sha"], row["updated_at"] = parts[3], parts[4]
+        prs.append(row)
     return prs
+
+
+def _dormant_days(updated_at: str, now: datetime) -> int | None:
+    try:
+        stamp = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        return None
+    return max(0, int((now - stamp).total_seconds() // 86400))
+
+
+def staleness_line(slug: str, pr: dict[str, str | int], now: datetime | None = None) -> str:
+    """``PR #N dormant Xd, behind <base> by K``, or ``staleness UNKNOWN (<why>)``.
+
+    Report-only (lane G06): it never changes the verdict and never passes a
+    dormant PR. ``behind_by`` comes from REST compare ``<base>...<head sha>``;
+    any missing input or failed call reads UNKNOWN, never a number.
+    """
+    number = pr["number"]
+    base = str(pr.get("base") or "")
+    head_sha = str(pr.get("head_sha") or "")
+    updated_at = str(pr.get("updated_at") or "")
+    days = _dormant_days(updated_at, now or datetime.now(UTC)) if updated_at else None
+    if days is None:
+        return f"PR #{number} staleness UNKNOWN (no usable updated_at)"
+    if not base or not head_sha:
+        return f"PR #{number} dormant {days}d, staleness UNKNOWN (no base or head sha)"
+    result = gh("api", f"repos/{slug}/compare/{base}...{head_sha}", "--jq", ".behind_by")
+    behind = result.stdout.strip()
+    if result.returncode != 0 or not behind.isdigit():
+        return f"PR #{number} dormant {days}d, staleness UNKNOWN (compare {base}...head failed)"
+    return f"PR #{number} dormant {days}d, behind {base} by {int(behind)}"
 
 
 def pr_files(slug: str, number: int) -> list[str] | None:
@@ -578,10 +622,16 @@ def main() -> int:
             print(f"    - {path}")
         if entry.get("note"):
             print(f"    ({entry['note']})")
+        # Report-only staleness (lane G06): the verdict above is already fixed.
+        print(f"    staleness: {staleness_line(slug, pr)}")
     print("Routing options (preferred first):")
-    print("  1) commit this work into the overlapping open PR branch instead of a sibling PR")
+    print("  1) commit this work into the overlapping open PR branch (its owner's lane)")
     print("  2) stack on the open PR head: PR_STACK=auto (or PR_BASE=origin/<open-pr-head>)")
-    print("  3) bypass with stated justification: PR_OVERLAP=ignore")
+    print(
+        "  3) bypass only under a CTO waiver recorded in decisions.json "
+        "(.l9/cto-mode/decisions.json), with a stated PR_OVERLAP=ignore justification"
+    )
+    print("  A dormant or behind owner is not a pass: staleness is reported, never waived.")
     print("  Wait for merge is forbidden — not a routing option.")
     if mode == "warn":
         _write_ok()

@@ -12,6 +12,10 @@ broke something or CI did. The answers come in a few recognisable shapes:
   scope_unknown   the scope gate could not place a changed path
   code            ruff / pytest / pyright / semgrep / BAN-style findings that
                   name files
+  upstream:core   every failing finding is a Core-owned Semgrep rule (the
+                  l9-ci SDK rulesets Core runs, ids `l9.runtime.sdk.source.
+                  l9_ci...`) on a test path: a waiver or rule fix belongs to
+                  Quantum-L9/l9-ci-core, not to the PR's lane
   pass, pending, unknown
 
 Evidence is read cheapest first: check-run annotations, then the check run's
@@ -72,6 +76,7 @@ GATE_CONFIG = "gate_config"
 STALE_BASELINE = "stale_baseline"
 SCOPE_UNKNOWN = "scope_unknown"
 CODE = "code"
+UPSTREAM_CORE = "upstream:core"
 UNKNOWN = "unknown"
 VERDICTS = (
     PASS,
@@ -82,6 +87,7 @@ VERDICTS = (
     STALE_BASELINE,
     SCOPE_UNKNOWN,
     CODE,
+    UPSTREAM_CORE,
     UNKNOWN,
 )
 
@@ -180,6 +186,54 @@ _REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (re.compile(r"(?i)\b(https?://)[^/\s:@]+:[^/\s@]+@"), rf"\1{REDACTED}@"),
 )
+
+
+#: Semgrep names a rule after its config file's path from the working directory,
+#: so the rulesets Core provisions at `.l9/runtime/sdk/source` carry this prefix
+#: (ops/ci_parity/run.py SDK_SOURCE). A rule id with it is Core-owned.
+CORE_SEMGREP_RULE_PREFIX = "l9.runtime.sdk.source.l9_ci."
+CORE_WAIVER_OWNER = "Quantum-L9/l9-ci-core"
+_TEST_PATH = re.compile(r"(?:^|/)(?:tests?/|test_[^/]*\.py$|[^/]*_test\.py$|conftest\.py$)")
+
+
+def is_test_path(path: str) -> bool:
+    """A path under a tests/ or test/ directory, or a pytest test or conftest module."""
+    return bool(_TEST_PATH.search(path))
+
+
+def _core_semgrep_on_tests(annotations: Any) -> tuple[str, str, list[str]] | None:
+    """(UPSTREAM_CORE, evidence, paths) when every failure annotation is a Core rule on a test path.
+
+    One failing annotation that is not a Core-owned Semgrep rule, or that sits
+    outside a test path, leaves the check to the ordinary classification
+    (``code``): the routing changes only when the whole failure is Core's.
+    """
+    failures = [
+        item
+        for item in (annotations if isinstance(annotations, list) else [])
+        if isinstance(item, dict)
+        and str(item.get("annotation_level") or "") == "failure"
+        and str(item.get("path") or "") not in ("", ".github")
+    ]
+    if not failures:
+        return None
+    rules: list[str] = []
+    paths: list[str] = []
+    for item in failures:
+        rule = str(item.get("title") or "")
+        path = _normalise_path(str(item.get("path") or ""))
+        if not rule.startswith(CORE_SEMGREP_RULE_PREFIX) or not is_test_path(path):
+            return None
+        if rule not in rules:
+            rules.append(rule)
+        if path not in paths:
+            paths.append(path)
+    evidence = (
+        f"Core-owned Semgrep rule {rules[0]}"
+        + (f" (+{len(rules) - 1} more)" if len(rules) > 1 else "")
+        + f" on test code; waivers and rule fixes belong to {CORE_WAIVER_OWNER}"
+    )
+    return UPSTREAM_CORE, _quote(evidence), paths
 
 
 class TriageError(RuntimeError):
@@ -365,6 +419,7 @@ def classify_run(repo: str, run: dict[str, Any], fetch: Fetch) -> dict[str, Any]
 
     ann_lines: list[str] = []
     ann_paths: list[str] = []
+    annotations: Any = []
     run_id = run.get("id")
     if run_id is not None:
         try:
@@ -374,6 +429,8 @@ def classify_run(repo: str, run: dict[str, Any], fetch: Fetch) -> dict[str, Any]
         ann_lines, ann_paths = _annotation_lines(annotations)
 
     decided = classify_lines(ann_lines)
+    if decided is None or decided[0] == CODE:
+        decided = _core_semgrep_on_tests(annotations) or decided
     if decided is None and ann_paths:
         first = next((line for line in ann_lines if line.strip()), "failure annotation")
         decided = (CODE, _quote(first), [])

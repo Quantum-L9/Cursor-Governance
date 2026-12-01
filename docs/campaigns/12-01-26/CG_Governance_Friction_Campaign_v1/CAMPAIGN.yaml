@@ -1,0 +1,72 @@
+schema: l9.campaign-handoff/local-v1
+schema_note: informational campaign index; not canonical L9 authority
+campaign_id: CG-GOV-FRICTION-2026-12-01-v1
+status: design_not_executed
+owner: operator
+created_at: '2026-12-01'
+design_base: {repo: Quantum-L9/Cursor-Governance, ref: main, sha: 9d8be07bc5fde95e98967372ca5552df7c350906}
+evidence_observed_at: '2026-11-30'
+execution_surface: Cursor-Governance /lcto CTO mode
+swarm_protocol: Cursor-Governance/governance/cto-mode/MODE.yaml
+max_pool_slots: 5  # four builders + one auditor
+nondelegable_integrator: CTO
+merge_policy: D1 (a) decided - agents publish, CTOs prove, only the master merges, via stack_safe_merge.py, after an audit verdict
+publication_policy: PR_REMEDIATE=0 make pr, one PR per lane, base main, not stacked
+repository_set:
+  Quantum-L9/Cursor-Governance: {branch: main, writer: lanes G01-G28 (27 lanes)}
+read_only: [Quantum-L9/.github, Quantum-L9/l9-ci-core]
+in_flight_elsewhere: []
+lanes:
+  - {id: G19, priority: P1-HIGH, wave: 2, items: "operator merge-tool ruling (law-level); approved addition 1; audit verdict gate; X3; D1 message text", decision: "D10: the law-level single path and the verdict requirement change merge authority; the operator approves the CANONICAL_LAW amendment (G21)", depends_on: "G20 (verdict verifier)", write_paths: ["ops/autonomy/merge_gate.py", "ops/autonomy/merge_policy.py", "ops/config/merge-policy.json", "tests/ops/autonomy/test_merge_gate.py", "tests/ops/autonomy/test_merge_gate_rest_verb.py", "tests/ops/autonomy/test_merge_gate_swarm_child.py", "tests/ops/autonomy/test_merge_single_path.py", "tests/ops/autonomy/test_merge_policy.py"]}
+  - {id: G20, priority: P1-HIGH, wave: 1, items: "audit agent (D1 + operator audit ruling)", decision: "none to build; using it as a merge precondition is D10 (G02, G19)", depends_on: "none", write_paths: ["ops/autonomy/audit_verdict.py", "governance/cto-mode/schemas/audit_verdict.schema.json", "tests/ops/autonomy/test_audit_verdict.py"]}
+  - {id: G02, priority: P1-HIGH, wave: 2, items: "T18, approved addition 6, S33; operator merge-tool ruling", decision: "none for (1)-(4), (6)", depends_on: "G20 (verdict verifier)", write_paths: ["ops/autonomy/stack_safe_merge.py", "ops/autonomy/cto_train.py", "governance/cto-mode/schemas/train.schema.json", "tests/ops/autonomy/test_stack_safe_merge.py", "tests/ops/autonomy/test_cto_train.py"]}
+  - {id: G13, priority: P1-HIGH, wave: 2, items: "audit agent role; T9 (D6 adopted); approved addition 2 (HOLD); hierarchy gaps (master/repo-CTO do not code; one auditor per pool)", decision: "none (D6 adopted; all narrowing)", depends_on: "G04b (registry hold and decisions mirror)", write_paths: ["ops/autonomy/session_role.py", "ops/autonomy/swarm_role_gate.py", "ops/autonomy/coding_agent_binding_gate.py", "environment/agents/adapters/claude-code/hooks/", "environment/agents/adapters/claude-code/settings.template.json", "tests/ops/autonomy/test_session_role.py", "tests/ops/autonomy/test_swarm_role_gate_pool.py", "tests/ops/autonomy/test_swarm_role_gate_hold.py", "tests/ops/autonomy/test_coding_agent_binding_gate_swarm_child.py"]}
+  - {id: G04a, priority: P1-HIGH, wave: 2, items: "approved additions 2 and 3; F6, S41, F7 (reader side), T15, S39, T3 (digest); S38 (D3)", decision: "D3 for `design_first` only", depends_on: "G04b", write_paths: ["ops/autonomy/cto_campaign.py", "governance/cto-mode/schemas/campaign.schema.json", "governance/cto-mode/schemas/decisions.schema.json", "tests/ops/autonomy/test_cto_campaign.py"]}
+  - {id: G04b, priority: P1-HIGH, wave: 1, items: "approved additions 2 and 3 (remote store); F7 (reader); S43; verdict mirror", decision: "none", depends_on: "none", write_paths: ["ops/autonomy/cto_claims.py", "governance/cto-mode/schemas/claims.schema.json", "tests/ops/autonomy/test_cto_claims.py"]}
+  - {id: G03a, priority: P1-HIGH, wave: 2, items: "T1 (D1 = a), audit agent, findings-as-tests loop, approved addition 5; operator ruling: role hierarchy (HIERARCHY.md); S13", decision: "none (D1 decided)", depends_on: "G26 for the auditor mode name (text can land first, marked BLOCKED)", write_paths: ["governance/cto-mode/MODE.yaml", "commands/lcto.md", "governance/cto-mode/ownership.yaml", "ops/autonomy/projection_mode.py", "ops/autonomy/cto_mode.py", "tests/ops/autonomy/test_cto_mode.py", "tests/ops/autonomy/test_swarm_role_gate_launch.py", "tests/ops/autonomy/test_cto_reports_to_master.py"]}
+  - {id: G21, priority: P1-HIGH, wave: 3, items: "operator merge-tool ruling (law level); audit verdict; superseded merge text", decision: "D10 (operator approves the law text)", depends_on: "G19, G02 (law describes shipped behaviour); D10", write_paths: ["CANONICAL_LAW.md", "AGENTS.md"]}
+  - {id: G23, priority: P1-HIGH, wave: 2, items: "ONE audit engine, repository law as data (operator-adopted design input 2026-12-01); auditor-mode gaps 1-3; ledger conformance; findings become tests", decision: "none beyond D12 (auditor write scope) and D10 (verdict as a merge precondition)", depends_on: "G20", write_paths: ["skills/l9-pr-audit/**"]}
+  - {id: G01, priority: P1-HIGH, wave: 1, items: "T7", decision: "none (tightens)", depends_on: "none", write_paths: ["ops/autonomy/first_publication_gate.py", "tests/ops/autonomy/test_publish_path_gate.py"]}
+  - {id: G26, priority: P1-HIGH, wave: 3, items: "operator ruling 2026-12-01: auditor is a first-class agent with its own projection profile", decision: "none locally (D15 answered: the operator approved the ", depends_on: "XG1 admitted and released", write_paths: ["governance/auditor-mode/MODE.yaml", "ops/autonomy/auditor_mode.py", "commands/auditor.md", "governance/authority-bindings/auditor-execution.yaml", "generated/governance/auditor_execution/**", "tests/ops/autonomy/test_auditor_mode.py"]}
+  - {id: G27, priority: P1-HIGH, wave: 4, items: "operator ruling 2026-12-01 (pack publication)", decision: "none (narrows; law basis cited)", depends_on: "sequenced after G04a, G03a, G03b and G20 for their files (one writer at a time); its new module can land first", write_paths: ["ops/autonomy/campaign_pack.py", "tests/ops/autonomy/test_campaign_pack.py", "ops/autonomy/cto_campaign.py", "ops/autonomy/projection_mode.py", "ops/autonomy/audit_verdict.py", "governance/cto-mode/MODE.yaml and commands/lcto.md"]}
+  - {id: G22, priority: P2-MEDIUM, wave: 3, items: "operator merge-tool ruling (text side); conformance proof", decision: "none", depends_on: "after G19, G02, G10, G11 (the scan must find nothing left in their files)", write_paths: ["ops/autonomy/surface_profile.yaml", "skills/l9-pipeline-orchestrator/**", "skills/l9-bounded-autonomy/references/doctrine-map.md", "skills/l9-pr-remediation/references/run-contract.md", "learning/failures/learned-lessons-corpus.md", "learning/failures/repeated-mistakes.md", "learning/graphiti-episodes/repeated-mistakes.episodes.json", "docs/plans/backlog/pipeline_assembly_fill_25e09ac8.plan.md", "docs/plans/pending/pipeline_assembly_fill_25e09ac8.plan.md", "tests/ops/autonomy/test_single_merge_path_inventory.py"]}
+  - {id: G24, priority: P2-MEDIUM, wave: 1, items: "approved addition 7", decision: "none", depends_on: "none", write_paths: ["ops/skill_routing/route_prompt.py", "ops/skill_routing/user_text.py", "environment/agents/adapters/claude-code/hooks/user_prompt_skill_router.py", "ops/hooks/before_submit_skill_router.py", "skills/AUTONOMY_MANIFEST.yaml", "ops/generated/skill-registry.json", "ops/skill_routing/tests/skill_routing_cases.json", "ops/skill_routing/tests/test_route_prompt.py", "environment/agents/adapters/claude-code/tests/test_skill_router.py", "environment/agents/adapters/claude-code/tests/test_cursor_skill_router.py"]}
+  - {id: G03b, priority: P2-MEDIUM, wave: 3, items: "T8, F5, T2, T3 (doc), T15 (open PRs), S32, S46, S54, S56, S57, approved addition 8", decision: "none", depends_on: "after G03a (same file); after G04a (documents its commands)", write_paths: ["governance/cto-mode/MODE.yaml", "tests/ops/autonomy/test_cto_mode.py"]}
+  - {id: G05, priority: P2-MEDIUM, wave: 1, items: "S40, T15 (integration)", decision: "none", depends_on: "none", write_paths: ["ops/autonomy/cto_integrate.py", "tests/ops/autonomy/test_cto_integrate.py"]}
+  - {id: G06, priority: P2-MEDIUM, wave: 1, items: "T4, S4", decision: "none (report-only)", depends_on: "none", write_paths: ["ops/scripts/pr_overlap_check.py", "ops/scripts/tests/test_pr_overlap_check.py", "tests/ops/scripts/test_pr_gate_overlap_routing.py"]}
+  - {id: G07, priority: P2-MEDIUM, wave: 1, items: "B1, B6 (venv), T10, B3 (warning)", decision: "none", depends_on: "none", write_paths: ["environment/agents/adapters/claude-code/hooks/session_deps_cloud.sh", "tests/environment/adapters/test_session_deps_cloud.py"]}
+  - {id: G08, priority: P2-MEDIUM, wave: 1, items: "C9", decision: "none (widens a report, not a permission)", depends_on: "none", write_paths: ["ops/autonomy/session_debt.py", "tests/ops/autonomy/test_session_debt.py"]}
+  - {id: G09, priority: P2-MEDIUM, wave: 1, items: "F1 (guard); F3 fast-list join behind D11", decision: "D11 for the `Repo", depends_on: "none", write_paths: ["tests/ops/scripts/test_makefile_capability_graph.py", "Repo.mk"]}
+  - {id: G10, priority: P3-LOW, wave: 2, items: "B1, B2, B6, C5, T2, T10, T12, S16, S25, S34, S36, S59; merge-inventory line `docs/DEGRADED_MODE_CONTRACT.md:50`", decision: "none for the rows", depends_on: "after G07 (names its command) and G19 (single merge path)", write_paths: ["docs/DEGRADED_MODE_CONTRACT.md"]}
+  - {id: G11, priority: P3-LOW, wave: 2, items: "T5/C3, T11, C9 (doc), S6; merge-inventory lines in rule 48; master-role note (approved 8)", decision: "none", depends_on: "after G08 and G19", write_paths: ["rules/88-l4-local-autonomy.mdc", "rules/48-make-pr-remediation.mdc", "rules/42-no-abandoned-work.mdc", "environment/generated/llm-rules/**", "RULES-MANIFEST.*"]}
+  - {id: G12, priority: P3-LOW, wave: 1, items: "T14 (CG side), S11", decision: "none", depends_on: "none", write_paths: ["ops/autonomy/ci_triage.py", "tests/ops/autonomy/test_ci_triage.py"]}
+  - {id: G14, priority: P3-LOW, wave: 1, items: "C1, S5 (D4 for scheduled deletion), S67", decision: "D4 for scheduled deletion only; the detection change and self-check addition need none", depends_on: "none", write_paths: [".github/workflows/branch-hygiene.yml", ".github/workflows/governance-self-check.yml", "tests/github_workflows/"]}
+  - {id: G15, priority: P3-LOW, wave: 3, items: "B5 (D8)", decision: "D8 (option b loosens what `make pr` blocks)", depends_on: "D8", write_paths: ["ops/scripts/run_pr_gate.sh", "ops/ci_parity/tools.yaml", "tests/ops/ci_parity/"]}
+  - {id: G25, priority: P3-LOW, wave: 3, items: "approved addition 4", decision: "none here; the `", depends_on: "none", write_paths: ["docs/CROSS_REPO_CONTRACTS.md"]}
+operator_decisions:
+  - {id: D16, question: "Scoped ADR-0052 exception for auditor test pushes", lane: "G01/G13 if approved", loosens: "YES (one role)"}
+  - {id: D1, question: "Merge model for CTO sessions (T1)", lane: "G03a, G19, G20, G23, G13", loosens: "decided"}
+  - {id: D2, question: "Pre-approve `stack_safe_merge.py` for CTO sessions (F2)", lane: "G13 if approved", loosens: "OPEN; YES, loosens"}
+  - {id: D3, question: "Design-first as a campaign setting (T15, S38)", lane: "G04a field", loosens: "OPEN"}
+  - {id: D4, question: "Scheduled deletion of merged branches by CI (C1)", lane: "G14", loosens: "OPEN"}
+  - {id: D5, question: "Allow `codeload.github.com` in the environment (T12)", lane: "none (environment)", loosens: "OPEN; YES, widens network"}
+  - {id: D6, question: "Pool-membership restriction (T9)", lane: "G13", loosens: "decided; narrows"}
+  - {id: D7, question: "Push preserved refs on an API-error stop (S45)", lane: "none until approved", loosens: "OPEN; YES"}
+  - {id: D8, question: "`semgrep-l9` in `make pr` (B5)", lane: "G15 (+ G21 text)", loosens: "OPEN; (b) loosens"}
+  - {id: D9, question: "Pre-approve CTO-side swarm tools (S29)", lane: "G13 if approved", loosens: "OPEN; YES, loosens"}
+  - {id: D10, question: "NEW: CANONICAL_LAW amendment — `stack_safe_merge.py` is the only merge path; `merge_gate.py` denies every other transport in both modes; a merge needs a valid audit verdict where `merge-policy.json` says `audit_required`", lane: "G21 (text), G19, G02", loosens: "NEW; changes merge authority (narrows who/how)"}
+  - {id: D11, question: "NEW: re-add `ops/scripts/tests` to `REPO_TEST_FAST_PATHS`", lane: "G09 (`Repo.mk`)", loosens: "NEW"}
+  - {id: D12, question: "NEW: auditor write scope — the auditor authors failing tests on its own `audit/<lane>/<pr>` branch and publishes them as a stacked child PR", lane: "G13, G03a, G23", loosens: "NEW; widens an auditor beyond read-only"}
+  - {id: D13, question: "NEW: which repositories `merge-policy.json` marks `audit_required` / `no_session_merge` at launch", lane: "G19 config", loosens: "NEW"}
+  - {id: D14, question: "NEW: verdict integrity limit — accept a content-bound verdict (exact head, bundle digest, auditor ≠ builder per campaign record) knowing the gate cannot prove which session typed it", lane: "G20, G19", loosens: "NEW"}
+  - {id: D15, question: "Cross-repo lane XG1 in Quantum-L9/.github (auditor projection profile)", lane: "XG1 (.github), G26", loosens: "decided"}
+merge_order:
+  wave_1: [G20, G04b, G24, G01, G05, G06, G07, G08, G09, G12, G14]
+  wave_2: ["G19 after G20", "G02 after G20", "G23 after G20", "G13 after G04b", "G04a after G04b", G03a]
+  wave_3: ["G22 after G19 G02 G10 G11", "G03b after G03a G04a", "G10 after G07 G19", "G11 after G08 G19", "G21 after G19 G02 + D10", G25, "G28 after v3.46.0 admission", "G26 after G28"]
+  wave_4: ["G27 after G04a G03a G03b G20"]
+pool: {slots_per_cto: 5, builders: 4, auditor: 1}
+revision: rev2-2026-12-01
+decided: {D1: "a + impartial audit agent", D6: adopt}
+cross_repo_lanes:
+  - {id: XG1, owner: Quantum-L9/.github, blocks: [G28, G26], decision: D15, status: approved-building, law: L9-AUDIT-001, contract: l9.contract/independent-audit@1, profile: l9.projection/auditor-execution@1, release: v3.46.0, remaining_input: admitted bundle commit}

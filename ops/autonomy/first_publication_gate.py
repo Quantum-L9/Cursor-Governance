@@ -43,7 +43,6 @@ for _path in (str(_HERE), str(_ROOT / "ops" / "scripts"), str(_ROOT)):
         sys.path.insert(0, _path)
 
 from command_parse import (  # noqa: E402
-    segment_head,
     split_segments,
     strip_heredoc_bodies,
     wrapper_subcommands,
@@ -381,6 +380,137 @@ def _gh_creates_pr(words: list[str]) -> bool:
     )
 
 
+#: A ``named_root`` no shell word can spell: ``_static_dir`` refuses it (``$``), so a
+#: push after a ``cd`` the gate cannot pin binds to no repository and is denied.
+_CD_UNRESOLVED = "$(unresolved cd target)"
+_DIR_STACK_BUILTINS = frozenset({"pushd", "popd"})
+_WRAPPER_DEPTH = 3
+
+
+def _cd_target(words: list[str], current: str | None, root: Path | None) -> str:
+    """Where ``cd …`` leaves the shell, as a resolved directory or ``_CD_UNRESOLVED``.
+
+    Only one static ``cd`` per scope is followed. ``cd`` with no operand, ``cd -``,
+    a dynamic operand, a directory that does not exist, or a second ``cd`` all
+    leave the repository unknown (G01: fail closed rather than judge a push in
+    the session's repository).
+    """
+    operands = [word for word in words[1:] if word not in {"-L", "-P", "-e", "-@", "--"}]
+    if current is not None or len(operands) != 1 or operands[0] == "-":
+        return _CD_UNRESOLVED
+    direct = _static_dir(operands[0], root)
+    followed = _already_followed(operands[0], root) if root is not None else None
+    if direct is not None and followed is not None and direct != followed:
+        # Either reading is possible (`root/x/x` beside an already-followed
+        # `root`): the gate cannot tell which directory the push runs in.
+        return _CD_UNRESOLVED
+    resolved = direct or followed
+    return str(resolved) if resolved is not None else _CD_UNRESOLVED
+
+
+def _already_followed(operand: str, root: Path) -> Path | None:
+    """A relative ``cd`` the caller's ``root`` has already followed, else None.
+
+    The hooks pass ``local_execution_gate.effective_root``, which moves the root
+    to the top level of a ``cd`` target in the same repository (or, from a
+    container root that is no repository, into any work tree). Re-resolving the
+    operand against that root applies it twice. The operand is therefore also
+    tried from each ancestor of ``root``, and accepted only when it lands inside
+    ``root``'s own tree, so this never names a repository other than ``root``.
+    """
+    if any(ch in operand for ch in _DYNAMIC_PATH_CHARS) or os.path.isabs(operand):
+        return None
+    try:
+        anchor = root.resolve()
+    except (OSError, RuntimeError):
+        return None
+    for ancestor in anchor.parents:
+        candidate = _static_dir(operand, ancestor)
+        if candidate is not None and (candidate == anchor or anchor in candidate.parents):
+            return candidate
+    return None
+
+
+_GROUP_OPENERS = "({"
+_GROUP_CLOSERS = ")}"
+
+
+def _ungroup(words: list[str]) -> tuple[list[str], bool]:
+    """Words without ``( … )`` / ``{ …; }`` delimiters, and whether a subshell opens.
+
+    ``(git push origin feat)`` is a push of ``feat``, not of ``feat)``; ``{ cd x``
+    is a ``cd``. A ``(`` runs what follows in a subshell, so a ``cd`` there never
+    moves the outer shell.
+    """
+    out = list(words)
+    subshell = False
+    while out and out[0] and out[0][0] in _GROUP_OPENERS:
+        subshell = subshell or out[0][0] == "("
+        stripped = out[0].lstrip(_GROUP_OPENERS)
+        out = [stripped, *out[1:]] if stripped else out[1:]
+    while out and out[-1] and out[-1][-1] in _GROUP_CLOSERS:
+        stripped = out[-1].rstrip(_GROUP_CLOSERS)
+        out = [*out[:-1], stripped] if stripped else out[:-1]
+    return out, subshell
+
+
+def _command_name(words: list[str]) -> str | None:
+    """The executable word after any ``VAR=value`` prefixes, as a bare name."""
+    for word in words:
+        if "=" in word and not word.startswith(("-", "/")):
+            continue
+        return PurePosixPath(word).name
+    return None
+
+
+_PIPE_SEPARATORS = frozenset({"|", "|&"})
+_BACKGROUND_SEPARATOR = "&"
+
+
+def _segments_with_pipes(command: str) -> list[tuple[str, bool, bool]]:
+    """``split_segments`` plus whether each segment touches a pipe or a lone ``&``.
+
+    A pipeline member runs in a subshell (and, under ``lastpipe``, the last one
+    may not), so a ``cd`` there cannot be carried to the segments after it. A
+    command before a lone backgrounding ``&`` runs in a subshell too (G01d).
+    Each row is ``(segment, piped, backgrounded)``; ``piped`` covers both.
+    """
+    segments = split_segments(command)
+    out: list[tuple[str, bool, bool]] = []
+    position = 0
+    previous_pipe = previous_background = False
+    for index, segment in enumerate(segments):
+        start = command.find(segment, position)
+        if start < 0:  # pragma: no cover - split_segments returns substrings
+            return [(item, True, True) for item in segments]
+        end = start + len(segment)
+        following = ""
+        if index + 1 < len(segments):
+            nxt = command.find(segments[index + 1], end)
+            following = command[end : nxt if nxt >= 0 else len(command)]
+        else:
+            following = command[end:]
+        separator = following.strip()
+        next_background = separator == _BACKGROUND_SEPARATOR
+        next_pipe = separator in _PIPE_SEPARATORS or next_background
+        backgrounded = previous_background or next_background
+        out.append((segment, previous_pipe or next_pipe, backgrounded))
+        previous_pipe, previous_background = next_pipe, next_background
+        position = end
+    return out
+
+
+def _with_cd(selectors: dict[str, Any], cwd: str | None) -> dict[str, Any]:
+    """Fold the shell's directory into ``-C``: git starts there, then applies ``-C``."""
+    if cwd is None:
+        return selectors
+    named = selectors.get("named_root")
+    if named and os.path.isabs(str(named)):
+        return selectors
+    joined = cwd if not named else os.path.join(cwd, str(named))
+    return {**selectors, "named_root": joined}
+
+
 def publication_forms(command: str, root: Path | None = None) -> list[dict[str, Any]]:
     """Every publication a command would perform, in order.
 
@@ -398,44 +528,77 @@ def publication_forms(command: str, root: Path | None = None) -> list[dict[str, 
     targets (``root`` when no selector overrides it), because
     ``git -c alias.p=push p …`` and a configured alias are pushes that a
     syntax-only parser cannot see (audit F2).
+
+    The shell's directory is part of the repository selection (G01): a static
+    ``cd <dir>`` is carried into ``named_root`` for the segments after it, and a
+    ``cd`` the gate cannot pin, ``pushd``/``popd``, a second ``cd``, a ``cd``
+    inside a ``( … )`` subshell or a pipeline, or a relative ``cd`` with two
+    possible readings leaves the repository unresolved, which the verdict
+    denies. Grouping delimiters are not part of any word. A wrapper's command
+    (``bash -c '…'``) is split and walked as its own scope: its ``cd`` applies
+    inside it and never to the outer shell.
     """
     found: list[dict[str, Any]] = []
-    segments: list[str] = []
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        segments.append(segment)
-        segments.extend(wrapper_subcommands(segment))
-    for segment in segments:
-        head = segment_head(segment)
-        if head is None:
-            continue
-        name = PurePosixPath(head).name
-        if name not in {"git", "gh"}:
-            continue
-        words = _strip_redirections(_split_words(segment))
-        if not words:
-            continue
-        if name == "gh":
-            if _gh_creates_pr(words):
-                found.append({"form": "gh pr create"})
-            continue
-        argv, context = _git_invocation(words)
-        selectors = {key: context[key] for key in ("named_root", "git_dir", "work_tree")}
-        subcommand, args, undeterminable = _resolve_subcommand(
-            argv, context, _bind_root(selectors, root)[0]
-        )
-        if undeterminable:
-            found.append({"form": "git push", "undeterminable": undeterminable, **selectors})
-            continue
-        if subcommand == "send-pack":
-            found.append({"form": "git send-pack", "whole_repo": "send-pack", **selectors})
-            continue
-        if subcommand != "push":
-            continue
-        for push in _classify_push(args):
-            push["form"] = "git push"
-            push.update(selectors)
-            found.append(push)
+    _walk_publications(strip_heredoc_bodies(command), root, None, 0, found)
     return found
+
+
+def _walk_publications(
+    command: str, root: Path | None, cwd: str | None, depth: int, found: list[dict[str, Any]]
+) -> None:
+    rows = []
+    for segment, piped, backgrounded in _segments_with_pipes(command):
+        words, subshell = _ungroup(_strip_redirections(_split_words(segment)))
+        rows.append((segment, piped, backgrounded, words, subshell, _command_name(words)))
+    if any(
+        backgrounded and name in {"cd", *_DIR_STACK_BUILTINS}
+        for _, _, backgrounded, _, _, name in rows
+    ):
+        # A directory change beside a lone `&` runs in a background subshell:
+        # whether it ran before or after a push, the gate cannot place the push,
+        # so every push in this scope is unresolved and denied (G01d).
+        cwd = _CD_UNRESOLVED
+    for segment, piped, _backgrounded, words, subshell, name in rows:
+        if name == "cd":
+            local = subshell or piped
+            cwd = _CD_UNRESOLVED if local else _cd_target(words, cwd, root)
+        elif name in _DIR_STACK_BUILTINS:
+            cwd = _CD_UNRESOLVED
+        elif name in {"git", "gh"}:
+            _segment_publications(words, name, root, cwd, found)
+        if depth < _WRAPPER_DEPTH:
+            # Immediate wrapper bodies only (``_depth`` caps the helper's own
+            # recursion); each body is walked as a scope of its own.
+            for body in wrapper_subcommands(segment, _depth=_WRAPPER_DEPTH - 1):
+                _walk_publications(body, root, cwd, depth + 1, found)
+
+
+def _segment_publications(
+    words: list[str], name: str, root: Path | None, cwd: str | None, found: list[dict[str, Any]]
+) -> None:
+    if not words:
+        return
+    if name == "gh":
+        if _gh_creates_pr(words):
+            found.append({"form": "gh pr create"})
+        return
+    argv, context = _git_invocation(words)
+    selectors = _with_cd({key: context[key] for key in ("named_root", "git_dir", "work_tree")}, cwd)
+    subcommand, args, undeterminable = _resolve_subcommand(
+        argv, context, _bind_root(selectors, root)[0]
+    )
+    if undeterminable:
+        found.append({"form": "git push", "undeterminable": undeterminable, **selectors})
+        return
+    if subcommand == "send-pack":
+        found.append({"form": "git send-pack", "whole_repo": "send-pack", **selectors})
+        return
+    if subcommand != "push":
+        return
+    for push in _classify_push(args):
+        push["form"] = "git push"
+        push.update(selectors)
+        found.append(push)
 
 
 def _deny(what: str, detail: str, *, is_first: bool = True) -> str:
@@ -543,27 +706,122 @@ def _gh_out(args: list[str], cwd: Path) -> str | None:
     return proc.stdout
 
 
-def _open_pr_files(root: Path, branch: str) -> set[str] | None:
+#: GitHub serves at most 3000 files per pull request, 100 per page.
+_PR_FILES_PAGE_SIZE = 100
+_PR_FILES_MAX_PAGES = 30
+
+
+def _rest_json(args: list[str], cwd: Path) -> Any | None:
+    out = _gh_out(["api", *args], cwd=cwd)
+    if out is None:
+        return None
+    try:
+        return json.loads(out)
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
+def _rest_open_pr_files(root: Path, slug: str, branch: str) -> set[str] | None:
+    """Files of ``branch``'s open PR over REST, or None when any read fails.
+
+    REST is the transport that works where GraphQL is refused
+    (docs/DEGRADED_MODE_CONTRACT.md); every page is read, and a page that
+    cannot be read makes the whole set undeterminable rather than partial.
+    """
+    owner = slug.split("/", 1)[0]
+    pulls = _rest_json(
+        [f"repos/{slug}/pulls?head={owner}:{branch}&state=open&per_page=1"], cwd=root
+    )
+    if not isinstance(pulls, list) or not pulls or not isinstance(pulls[0], dict):
+        return None
+    number = pulls[0].get("number")
+    if not isinstance(number, int):
+        return None
+    files: set[str] = set()
+    for page in range(1, _PR_FILES_MAX_PAGES + 1):
+        data = _rest_json(
+            [f"repos/{slug}/pulls/{number}/files?per_page={_PR_FILES_PAGE_SIZE}&page={page}"],
+            cwd=root,
+        )
+        if not isinstance(data, list):
+            return None
+        for item in data:
+            if not isinstance(item, dict) or not item.get("filename"):
+                return None
+            files.add(str(item["filename"]))
+        if len(data) < _PR_FILES_PAGE_SIZE:
+            return files
+    return None  # more pages than GitHub serves: the set cannot be complete
+
+
+def _graphql_open_pr_files(root: Path, branch: str) -> set[str] | None:
+    out = _gh_out(["pr", "view", branch, "--json", "files"], cwd=root)
+    if not out:
+        return None
+    try:
+        data = json.loads(out)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("files"), list):
+        return None
+    return {
+        str(item.get("path"))
+        for item in data["files"]
+        if isinstance(item, dict) and item.get("path")
+    }
+
+
+def _open_pr_files(root: Path, branch: str, remote: str = "origin") -> set[str] | None:
+    """Files of ``branch``'s open PR: REST first, GraphQL second, else None."""
     if not branch or branch == "HEAD":
         return None
-    out = _gh_out(["pr", "view", branch, "--json", "files"], cwd=root)
-    if out:
-        try:
-            data = json.loads(out)
-            return {
-                str(item.get("path"))
-                for item in data.get("files", [])
-                if isinstance(item, dict) and item.get("path")
-            }
-        except Exception:
-            pass
-    return None
+    try:
+        from open_pr_probe import repo_slug
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.open_pr_probe import repo_slug
+    slug = repo_slug(root, remote)
+    if slug is not None:
+        files = _rest_open_pr_files(root, slug, branch)
+        if files is not None:
+            return files
+    return _graphql_open_pr_files(root, branch)
+
+
+def _remote_branch_rev(root: Path, remote: str, branch: str) -> str | None:
+    """The remote's current tip of ``branch``, with its objects present locally.
+
+    Asked of the remote itself, so a single-branch clone (no ``remote/branch``
+    ref, no upstream) still gets an answer. Objects are fetched without
+    writing any ref. None when the remote cannot be read.
+    """
+    listed = _git_out(root, "ls-remote", "--heads", remote, f"refs/heads/{branch}")
+    if not listed:
+        return None
+    rev = listed.split()[0]
+    if _git_out(root, "cat-file", "-e", f"{rev}^{{commit}}") is None:
+        _git_out(
+            root,
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-write-fetch-head",
+            remote,
+            f"refs/heads/{branch}",
+        )
+        if _git_out(root, "cat-file", "-e", f"{rev}^{{commit}}") is None:
+            return None
+    return rev
 
 
 def _scope_expanding_files(
     root: Path | None, branch: str | None, remote: str | None
 ) -> list[str] | None:
-    """Return non-generated files touched by outgoing commits not in the PR, or None."""
+    """Non-generated files the outgoing commits touch outside the open PR.
+
+    ``[]`` means every outgoing file is already in the PR. None means the set
+    could not be determined -- the PR's files or the remote tip were unreadable
+    -- and the caller denies (E6): an unknown scope is never an in-scope push.
+    """
     try:
         from l4_local import current_branch
         from sync_generated_artifacts import is_generated_path
@@ -579,27 +837,23 @@ def _scope_expanding_files(
     target = branch if branch and branch != "HEAD" else current_branch(root)
     if not target or target == "HEAD":
         return None
-    pr_files = _open_pr_files(root, target)
+    remote_name = remote or "origin"
+    pr_files = _open_pr_files(root, target, remote_name)
     if pr_files is None:
         return None
-    remote_name = remote or "origin"
-    rev = _git_out(root, "rev-parse", "--verify", f"{remote_name}/{target}")
+    rev = _remote_branch_rev(root, remote_name, target)
     if not rev:
-        rev = _git_out(root, "rev-parse", "--verify", "@{u}")
-    if rev:
-        out = _git_out(root, "diff", "--name-only", f"{rev}..HEAD")
-        if out is not None:
-            outgoing = [line.strip() for line in out.splitlines() if line.strip()]
-            base_ref = _git_out(root, "rev-parse", "--verify", f"{remote_name}/main")
-            if base_ref:
-                branch_diff = _git_out(root, "diff", "--name-only", f"{base_ref}...HEAD")
-                branch_files = {
-                    line.strip() for line in (branch_diff or "").splitlines() if line.strip()
-                }
-                outgoing = [f for f in outgoing if f in branch_files]
-            new_files = [f for f in outgoing if f not in pr_files and not is_generated_path(f)]
-            return new_files
-    return None
+        return None
+    out = _git_out(root, "diff", "--name-only", f"{rev}..HEAD")
+    if out is None:
+        return None
+    outgoing = [line.strip() for line in out.splitlines() if line.strip()]
+    base_ref = _git_out(root, "rev-parse", "--verify", f"{remote_name}/main")
+    if base_ref:
+        branch_diff = _git_out(root, "diff", "--name-only", f"{base_ref}...HEAD")
+        branch_files = {line.strip() for line in (branch_diff or "").splitlines() if line.strip()}
+        outgoing = [f for f in outgoing if f in branch_files]
+    return [f for f in outgoing if f not in pr_files and not is_generated_path(f)]
 
 
 def _open_pr(root: Path | None, branch: str | None, remote: str | None) -> bool | None:
@@ -651,7 +905,8 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         if selected and push_root is None:
             return _deny(
                 "git push",
-                "the repository named by --git-dir/--work-tree/-C/GIT_DIR could not be resolved",
+                "the repository named by --git-dir/--work-tree/-C/GIT_DIR or a leading cd "
+                "could not be resolved",
                 is_first=True,
             )
         try:
@@ -662,8 +917,17 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         else:
             detail = "open-PR state undeterminable (gh/network/remote unavailable)"
         branch = form.get("branch") or "the current branch"
+        if branch == "HEAD":
+            branch = "the current branch"
         if answer is True:
             expanded = _scope_expanding_files(push_root, form.get("branch"), form.get("remote"))
+            if expanded is None:
+                detail = (
+                    f"the scope of {branch!r}'s open PR is undeterminable (its files or the "
+                    "remote branch tip could not be read), so the ADR-0052 File-Scope check "
+                    "cannot run; an unknown scope is not an in-scope push (E6)"
+                )
+                return _deny("git push", detail, is_first=False)
             if expanded:
                 detail = (
                     f"push touches files outside {branch!r}'s existing PR scope: "

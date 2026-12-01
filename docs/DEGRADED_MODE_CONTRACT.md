@@ -632,3 +632,35 @@ Cursor-Governance as source it works either way.
   normalization, scrubbing, the durable env and the notes run from
   `web/setup.bootstrap_steps.sh` inside `web/setup.sh`, unchanged and in order.
   Re-paste that file before launching children, or the preflight refuses.
+
+## Host and environment conditions, 2026-12-01 — one dated row per condition
+
+Campaign `CG-GOV-FRICTION-2026-12-01-v1`, lane G10, written at `Quantum-L9/Cursor-Governance`
+`7ae4290`. Each row names a condition a session met with no documented response, how to
+confirm it, and the sanctioned action. **Source** is the campaign item that reported it
+(`docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/SOURCE_EVIDENCE.md`); a row is a
+reported condition, not a measurement from this container. A session that observes
+something different adds a new dated row; it does not edit this one.
+
+| Condition | Symptom | Confirm | Sanctioned action | Source |
+|---|---|---|---|---|
+| Repository `.venv` missing or broken after a container restart | Imports fail; `.venv/bin/python` absent or does not start, while the fingerprint stamp under `~/.l9/claude/` survives | `<repo>/.venv/bin/python -c ''` exits non-zero | `bash "$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/session_deps_cloud.sh" --workspace <repo> --budget 0` repairs in the foreground (G07, #1212, on `main` since `cc22c20`): it waits for a background worker holding that repository, exits 1 when a repository stays unproven and 2 when it refuses. Never `pip install` into the host interpreter. A `REFUSED python3 -m venv` line (also in `~/.l9/claude/deps-refusals.log`) means the host does not satisfy `.python-version`/`requires-python`: provide `uv` or the pinned interpreter; do not build on the host minor | B1, B6, T10 |
+| Consumer services (Postgres, Redis) down after a restart | Integration tests fail on connection refused | The consumer repository's own health or status target | Run the consumer repository's own service target (the consumer names `make services-up`; not verifiable from this repository). Governance holds no service logic. A test that fails for this reason is an environment defect under rule 95: report it, never skip or mock it away | B2, B6 |
+| A computer folder is listed but not offered to the cloud session | `request_computer_folder` cannot be called for it | `list_computer_folders` shows it under `cannot_be_used` with a reason, or the computer `online: false` | Relay that reason and its explanation once. Do the work in a session that runs on that computer. Never clone or copy around the boundary | C5 |
+| Memory connector does not connect (`CONNECT_TIMEOUT`) | Memory MCP tools absent or failing; SessionStart memory line not OK | The connector's tool call fails, or the SessionStart memory status line is not `OK` | Report `memory: UNAVAILABLE` once and continue: repository work needs no memory receipt (CANONICAL_LAW §8.9). Retry by calling the connector's tool later. Never paste a provider URL or bearer, and never reroute a model write through the operator CLI (memory rows of 2026-09-06 above) | T2 |
+| `codeload.github.com` or a GitHub archive URL refused (403) | A dependency install that downloads `…/archive/…` or `codeload.github.com/…` fails | The `[agent-proxy]` lines name the host and status | Report the blocked host; do not retry or route around it (`/root/.ccr/README.md`, "403 / 407 from the proxy"). Source-equivalent alternative: `git fetch` the pinned commit over the git proxy and record that sha as source-equivalent. Allowing `codeload.github.com` in the environment is operator decision D5 (OPEN); no session changes the environment for it | T12 |
+| GitHub Actions outage | Checks stay queued, or jobs fail with GitHub-side errors unrelated to the diff | The same job is queued or red on the base `main` and on unrelated PRs (`gh api repos/{o}/{r}/actions/runs?head_sha=<sha>`) | Show it is not the PR's: red on the base too. At most one re-run (`POST …/actions/runs/{run_id}/rerun-failed-jobs`). Never an empty commit or close-and-reopen to restart CI. Report the blocker once and wait for the next event | S16 |
+| Worker restart drops in-flight calls | A turn or background task is lost; SessionStart runs again with `resume` | Background processes are gone; the last tool result never arrived | Re-read current state first (`git status`, the PR, the notification queue). Re-issue only idempotent calls. A push, comment or cross-session message is re-sent only after confirming it did not land | S25 |
+| Green CI does not wake the session | Every check on the head completed, no event arrived | `gh api repos/{o}/{r}/commits/<sha>/check-runs` shows every run completed | Keep one `send_later` check-in about 50 minutes after the last activity (a CTO uses `cto_wakeup` in `governance/cto-mode/MODE.yaml`); on waking, re-read the PR. Never poll with `sleep` | S34 |
+| Clock drift, or a retired MCP tool | Times in a notification disagree with the local clock; an `mcp__github__*` tool is absent | `date -u` against the notification's queued-at time | Run `date -u` before reporting any time, and quote server times as server times. An absent GitHub MCP tool is a transport swap to `gh api` REST (rule 62), not a lost capability | S36 |
+| Read-only baseline worktree refused | `git worktree add --detach` is denied by the worktree isolation gate | The gate's denial names `worktree_add_wired.sh` | `bash ops/scripts/worktree_add_wired.sh --detach <path> <rev>` (same arguments as `git worktree add`). The isolation escape variables are human/ops only | S59 |
+
+### Merge transport — supersedes the "Autonomous merge" row of "What IS valid" above
+
+That row says merge needs a scoped receipt and that `gh pr merge` is GraphQL. The
+GraphQL half still holds; the transport has moved. The merge transport is
+`ops/autonomy/stack_safe_merge.py` with `--repo`, `--pr`, `--head-sha` and `--run`, which
+merges over REST (`PUT repos/{o}/{r}/pulls/{n}/merge`) first and refuses a moved head.
+Who may run it is merge authority, unchanged by this row: CANONICAL_LAW §6.2.13–§6.2.16,
+`ops/autonomy/merge_gate.py`, and, inside this campaign, decision D1 (only the master
+merges).

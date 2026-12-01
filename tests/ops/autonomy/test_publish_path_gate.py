@@ -16,6 +16,7 @@ push/PR tools are not git/gh executables and stay denied at every phase.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -26,6 +27,7 @@ AUTONOMY = REPO_ROOT / "ops" / "autonomy"
 if str(AUTONOMY) not in sys.path:
     sys.path.insert(0, str(AUTONOMY))
 
+import first_publication_gate as fpg  # noqa: E402
 import local_execution_gate as gate  # noqa: E402
 import open_pr_probe  # noqa: E402
 
@@ -51,13 +53,39 @@ from first_publication_gate import (  # noqa: E402
 )
 
 
-def _open_pr(monkeypatch: pytest.MonkeyPatch, answer: bool | None) -> None:
-    """Pin what GitHub would say about the pushed branch (True/False/None)."""
+def _pin_scope(monkeypatch: pytest.MonkeyPatch, scope: list[str] | None = None) -> None:
+    """Pin the ADR-0052 File-Scope answer for fixtures with no GitHub PR.
+
+    These local repositories have no PR files and no GitHub remote tip, so the
+    scope check would read as undeterminable and deny (X4). ``[]`` (default)
+    is an in-scope push; a list of paths is scope-expanding.
+    """
+    pinned = [] if scope is None else scope
+    monkeypatch.setattr(
+        "first_publication_gate._scope_expanding_files",
+        lambda root, branch, remote: list(pinned),
+    )
+
+
+def _open_pr(
+    monkeypatch: pytest.MonkeyPatch,
+    answer: bool | None,
+    scope: list[str] | None = None,
+) -> None:
+    """Pin what GitHub would say about the pushed branch (True/False/None).
+
+    With an open PR the gate also runs the ADR-0052 File-Scope check, which
+    needs the PR's files and the remote tip -- neither exists in these local
+    fixtures, and an unreadable scope now denies (X4). ``scope`` pins that
+    check's answer: ``[]`` (default) is an in-scope push; a list of paths is
+    scope-expanding. Tests of the scope check itself exercise it unpinned.
+    """
     monkeypatch.delenv("L9_LOCAL_PUSH_AUTHORIZED", raising=False)
     monkeypatch.delenv("L9_PUBLISH_PATH_RECEIPT", raising=False)
     monkeypatch.setattr(
         open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": answer
     )
+    _pin_scope(monkeypatch, scope)
 
 
 BYPASSES = [
@@ -419,7 +447,8 @@ REMEDIATOR_GIT_COMMANDS = [
     "git push origin HEAD | tail -8",
     "make precommit-repo && git push origin HEAD",
     "PR_BASE=origin/main make precommit-repo && git push",
-    "cd /tmp/repo && make precommit-repo && git push origin HEAD",
+    # G01: the cd target is the repository the push is judged in, so it must exist.
+    "cd {repo} && make precommit-repo && git push origin HEAD",
     "gh pr edit 12 --body b",
     "git status && git fetch origin && git push origin HEAD",
 ]
@@ -438,6 +467,7 @@ def test_remediator_git_push_of_an_open_pr_is_not_denied(
     monkeypatch.delenv(gate.PUBLISH_PATH_OVERRIDE_ENV, raising=False)
     monkeypatch.setattr(gate, "release_allows_remote", _release(False, "L4 denied"))
     _open_pr(monkeypatch, True)
+    command = command.format(repo=stacked_repo)
     assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is None
     assert gate.publish_path_workflow_deny(command) is None
 
@@ -468,6 +498,7 @@ def test_the_same_forms_are_denied_when_no_pr_is_open(
     monkeypatch.delenv(gate.PUBLISH_PATH_OVERRIDE_ENV, raising=False)
     monkeypatch.setattr(gate, "release_allows_remote", _release(False, "L4 denied"))
     _open_pr(monkeypatch, False)
+    command = command.format(repo=stacked_repo)
     reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
     if "gh pr edit" in command:
         assert reason is None  # editing an existing PR publishes nothing
@@ -585,6 +616,7 @@ def _open_pr_by_branch(monkeypatch: pytest.MonkeyPatch, open_branches: set[str])
         "open_pr_for_branch",
         lambda root, branch, remote="origin": branch in open_branches,
     )
+    _pin_scope(monkeypatch)
 
 
 def test_publication_forms_enumerate_every_push_refspec() -> None:
@@ -646,6 +678,7 @@ def test_refspec_destination_is_the_branch_that_is_probed(
 
     monkeypatch.delenv("L9_LOCAL_PUSH_AUTHORIZED", raising=False)
     monkeypatch.setattr(open_pr_probe, "open_pr_for_branch", probe)
+    _pin_scope(monkeypatch)
     assert (
         gate.evaluate("Bash", {"command": "git push origin HEAD:refs/heads/new"}, root=stacked_repo)
         is None
@@ -727,6 +760,7 @@ def _open_pr_by_root(
         return Path(root).resolve() == open_root.resolve()
 
     monkeypatch.setattr(open_pr_probe, "open_pr_for_branch", probe)
+    _pin_scope(monkeypatch)
 
 
 def _selector_commands(other: Path) -> list[str]:
@@ -943,3 +977,346 @@ def test_f1_closures_hold_under_f2(
 def test_a_redirection_is_never_read_as_a_push_refspec(command: str) -> None:
     """#710: shlex keeps `2>&1` / `>` as words; they are the shell's, not git's."""
     assert [form["branch"] for form in publication_forms(command)] == ["agent/x"]
+
+
+# --- G01 (CG-GOV-FRICTION T7): a leading `cd` names the repository a push acts on ---
+
+
+def test_cd_into_another_repository_binds_the_probe_to_that_repository(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Session root A has an open PR; `cd B && git push` publishes B's branch → judged in B."""
+    command = f"cd {other_repo} && git push -u origin new-branch"
+    assert [form["named_root"] for form in publication_forms(command, root=stacked_repo)] == [
+        str(other_repo.resolve())
+    ]
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+    assert reason is not None and "FIRST publication" in reason and "'new-branch'" in reason
+    assert probed == [(other_repo.resolve(), "new-branch")]
+
+
+def test_cd_into_the_repository_with_the_open_pr_is_judged_there(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The wrongly-denied direction: session root has no PR, the cd target does."""
+    command = f"cd {stacked_repo} && make precommit-repo && git push origin feat/l4-stack"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=other_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
+
+
+def test_relative_dash_c_after_cd_resolves_from_the_cd_target(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = f"cd {other_repo.parent} && git -C {other_repo.name} push origin new-branch"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is not None
+    assert probed == [(other_repo.resolve(), "new-branch")]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        'cd "$X" && git push origin feat/l4-stack',
+        "cd $OTHER && git push origin feat/l4-stack",
+        "cd $(mktemp -d) && git push origin feat/l4-stack",
+        "cd ~/repos/* && git push origin feat/l4-stack",
+        "cd /nonexistent/repo && git push origin feat/l4-stack",
+        "cd - && git push origin feat/l4-stack",
+        "cd && git push origin feat/l4-stack",
+        "pushd {repo} && git push origin feat/l4-stack",
+        "pushd {repo} && popd && git push origin feat/l4-stack",
+        "cd {repo} && cd {repo} && git push origin feat/l4-stack",
+        "(cd {repo} && git push origin feat/l4-stack)",
+    ],
+)
+def test_unresolvable_cd_target_fails_closed(
+    template: str, stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dynamic, missing, second, pushd/popd or subshell cd leaves the repository unknown."""
+    command = template.format(repo=stacked_repo)
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+    assert reason is not None and "could not be resolved" in reason, command
+    assert probed == [], command
+
+
+def test_cd_and_push_inside_a_shell_wrapper_are_seen(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`bash -c "cd B && git push"` was not read as a publication at all."""
+    for command in (
+        f'bash -c "cd {other_repo} && git push origin new-branch"',
+        f"sh -c 'git status; git -C {other_repo} push origin new-branch'",
+    ):
+        probed: list[tuple[Path, str]] = []
+        _open_pr_by_root(monkeypatch, stacked_repo, probed)
+        reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+        assert reason is not None and "'new-branch'" in reason, command
+        assert probed == [(other_repo.resolve(), "new-branch")], command
+
+
+def test_a_cd_inside_a_wrapper_does_not_move_the_outer_shell(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = f'bash -c "cd {other_repo}" && git push origin feat/l4-stack'
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
+
+
+def test_a_relative_cd_is_not_applied_twice_after_effective_root(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The hooks pass ``effective_root``, which may already have followed the cd.
+
+    A cloud session reports a container root that is no repository; the gate
+    then accepts a cd into a clone as the root. Re-resolving the relative
+    operand against that root must not turn a remediation push into a deny.
+    """
+    container = other_repo.parent
+    command = f"cd {other_repo.name} && git push origin new-branch"
+    root = gate.effective_root(command, container)
+    assert root.resolve() == other_repo.resolve()
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, other_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=root) is None
+    assert probed == [(other_repo.resolve(), "new-branch")]
+    nested = f"cd {other_repo.name}/sub && git push origin new-branch"
+    (other_repo / "sub").mkdir()
+    probed.clear()
+    _open_pr_by_root(monkeypatch, other_repo / "sub", probed)
+    root = gate.effective_root(nested, container)
+    assert gate.evaluate("Bash", {"command": nested}, root=root) is None
+    assert probed == [(other_repo.resolve() / "sub", "new-branch")]
+
+
+# --- G01 review (Codex on #1213): grouping, pipelines, ambiguous relative cd ---
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "(git push origin feat/l4-stack)",
+        "{ git push origin feat/l4-stack; }",
+        "( git push origin feat/l4-stack )",
+    ],
+)
+def test_grouping_delimiters_are_not_part_of_the_refspec(
+    command: str, stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`(git push origin feat)` pushes `feat`, not `feat)`; `{ … }` is a push too."""
+    assert [form["branch"] for form in publication_forms(command, root=stacked_repo)] == [
+        "feat/l4-stack"
+    ]
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
+
+
+def test_a_cd_in_a_brace_group_moves_the_shell(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = f"{{ cd {other_repo}; git push origin new-branch; }}"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+    assert reason is not None and "'new-branch'" in reason
+    assert probed == [(other_repo.resolve(), "new-branch")]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "cd {repo} | true; git push origin new-branch",
+        "true | cd {repo}; git push origin new-branch",
+    ],
+)
+def test_a_pipeline_cd_is_never_carried_forward(
+    template: str, stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pipeline member runs in a subshell: the push still runs where it started."""
+    command = template.format(repo=stacked_repo)
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=other_repo)
+    assert reason is not None, command
+    assert probed == [], command
+
+
+def test_a_relative_cd_with_two_readings_is_unresolved(
+    other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """effective_root already followed `cd other`, and `other/other` also exists."""
+    nested = other_repo / other_repo.name
+    nested.mkdir()
+    command = f"cd {other_repo.name} && git push origin new-branch"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, nested, probed)
+    root = gate.effective_root(command, other_repo.parent)
+    assert root.resolve() == other_repo.resolve()
+    reason = gate.evaluate("Bash", {"command": command}, root=root)
+    assert reason is not None and "could not be resolved" in reason
+    assert probed == []
+
+
+# --- X4: the ADR-0052 File-Scope check reads REST and fails closed ----------
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def test_pr_files_are_read_over_rest_when_graphql_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """X4: `gh pr view --json files` (GraphQL) is refused; REST pages supply the set."""
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    _git(repo, "remote", "add", "origin", "https://github.com/Quantum-L9/example.git")
+    first_page = [{"filename": f"f{i}.py"} for i in range(100)]
+    calls: list[list[str]] = []
+
+    def gh_out(args: list[str], cwd: Path) -> str | None:  # noqa: ARG001
+        calls.append(args)
+        if args[:2] == ["pr", "view"]:
+            return None  # GraphQL refused on this surface
+        url = args[1]
+        if "/pulls?head=Quantum-L9:feat&state=open" in url:
+            return json.dumps([{"number": 7, "state": "open"}])
+        if url.endswith("/pulls/7/files?per_page=100&page=1"):
+            return json.dumps(first_page)
+        if url.endswith("/pulls/7/files?per_page=100&page=2"):
+            return json.dumps([{"filename": "last.py"}])
+        return None
+
+    monkeypatch.setattr(fpg, "_gh_out", gh_out)
+    files = fpg._open_pr_files(repo, "feat")
+    assert files == {f"f{i}.py" for i in range(100)} | {"last.py"}
+    assert all(args[0] == "api" for args in calls), "REST answered; GraphQL is not needed"
+
+
+def test_pr_files_unreadable_over_rest_and_graphql_deny_the_push(
+    stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """X4/E6: an open PR whose file set cannot be read is not an in-scope push."""
+    monkeypatch.delenv(gate.PUBLISH_PATH_OVERRIDE_ENV, raising=False)
+    monkeypatch.setattr(gate, "release_allows_remote", _release(False, "L4 denied"))
+    monkeypatch.delenv("L9_LOCAL_PUSH_AUTHORIZED", raising=False)
+    monkeypatch.delenv("L9_PUBLISH_PATH_RECEIPT", raising=False)
+    monkeypatch.setattr(
+        open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": True
+    )
+    monkeypatch.setattr(fpg, "_gh_out", lambda args, cwd: None)
+    assert fpg._open_pr_files(stacked_repo, "feat/l4-stack") is None
+    reason = gate.evaluate("Bash", {"command": "git push origin HEAD"}, root=stacked_repo)
+    assert reason is not None
+    assert "undeterminable" in reason and "ADR-0052" in reason
+
+
+def test_single_branch_clone_with_a_new_file_outside_the_pr_is_denied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """X4: no `origin/<branch>` and no upstream; the remote tip is asked of the remote."""
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "clone", "-q", str(origin), str(seed)], check=True, capture_output=True)
+    for repo in (seed,):
+        _git(repo, "config", "user.email", "t@example.com")
+        _git(repo, "config", "user.name", "t")
+    (seed / "base.txt").write_text("base", encoding="utf-8")
+    _git(seed, "add", "base.txt")
+    _git(seed, "commit", "-q", "-m", "base")
+    _git(seed, "push", "-q", "origin", "main")
+    _git(seed, "checkout", "-q", "-b", "feat")
+    (seed / "pr.py").write_text("in the PR", encoding="utf-8")
+    _git(seed, "add", "pr.py")
+    _git(seed, "commit", "-q", "-m", "PR work")
+    _git(seed, "push", "-q", "origin", "feat")
+
+    work = tmp_path / "work"
+    subprocess.run(
+        ["git", "clone", "-q", "--single-branch", "-b", "main", str(origin), str(work)],
+        check=True,
+        capture_output=True,
+    )
+    _git(work, "config", "user.email", "t@example.com")
+    _git(work, "config", "user.name", "t")
+    _git(work, "fetch", "-q", "origin", "feat")
+    _git(work, "checkout", "-q", "-b", "feat", "FETCH_HEAD")
+    (work / "extra.py").write_text("outside the PR", encoding="utf-8")
+    _git(work, "add", "extra.py")
+    _git(work, "commit", "-q", "-m", "scope-expanding work")
+    assert fpg._git_out(work, "rev-parse", "--verify", "origin/feat") is None
+    assert fpg._git_out(work, "rev-parse", "--verify", "@{u}") is None
+
+    monkeypatch.setattr(fpg, "_open_pr_files", lambda root, branch, remote="origin": {"pr.py"})
+    assert fpg._scope_expanding_files(work, "feat", "origin") == ["extra.py"]
+
+    monkeypatch.delenv(gate.PUBLISH_PATH_OVERRIDE_ENV, raising=False)
+    monkeypatch.setattr(gate, "release_allows_remote", _release(False, "L4 denied"))
+    monkeypatch.delenv("L9_LOCAL_PUSH_AUTHORIZED", raising=False)
+    monkeypatch.delenv("L9_PUBLISH_PATH_RECEIPT", raising=False)
+    monkeypatch.setattr(
+        open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": True
+    )
+    reason = gate.evaluate("Bash", {"command": "git push origin feat"}, root=work)
+    assert reason is not None
+    assert "ADR-0052" in reason and "extra.py" in reason
+
+
+# --- G01d: a cd beside a single backgrounding `&` leaves the repository unresolved ---
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "cd {repo} & git push origin feat/l4-stack",
+        "git push origin feat/l4-stack & cd {repo}",
+        "cd {repo} & wait; git push origin feat/l4-stack",
+        "true & cd {repo} & git push origin feat/l4-stack",
+        'bash -c "cd {repo} & git push origin feat/l4-stack"',
+    ],
+)
+def test_a_cd_beside_a_background_ampersand_is_unresolved(
+    template: str, stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A backgrounded `cd` runs in a subshell; the gate must not guess the push's repository."""
+    command = template.format(repo=stacked_repo)
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    reason = gate.evaluate("Bash", {"command": command}, root=stacked_repo)
+    assert reason is not None and "could not be resolved" in reason, command
+    assert probed == [], command
+
+
+def test_a_cd_joined_by_and_keeps_the_g01_binding(
+    stacked_repo: Path, other_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`cd X && git push` is unchanged by G01d: the push is judged in X."""
+    command = f"cd {stacked_repo} && git push origin feat/l4-stack"
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    assert gate.evaluate("Bash", {"command": command}, root=other_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]
+
+
+def test_a_backgrounded_push_without_cd_is_still_judged(
+    stacked_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No cd, no ambiguity: `sleep 1 & git push` is judged in the session repository."""
+    probed: list[tuple[Path, str]] = []
+    _open_pr_by_root(monkeypatch, stacked_repo, probed)
+    command = "sleep 1 & git push origin feat/l4-stack"
+    assert gate.evaluate("Bash", {"command": command}, root=stacked_repo) is None
+    assert probed == [(stacked_repo.resolve(), "feat/l4-stack")]

@@ -38,10 +38,19 @@ import open_pr_probe  # noqa: E402
 
 @pytest.fixture
 def open_pr(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The pushed branch has an OPEN PR: a push is remediation, not publication."""
+    """The pushed branch has an OPEN PR: a push is remediation, not publication.
+
+    An open PR also runs the ADR-0052 File-Scope check, which needs the PR's
+    files and the remote tip; this fixture repository has neither, and an
+    unreadable scope denies (G01b/X4). Pin the push as in-scope so these tests
+    keep testing the exemption, not the scope check.
+    """
     monkeypatch.delenv("L9_LOCAL_PUSH_AUTHORIZED", raising=False)
     monkeypatch.setattr(
         open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": True
+    )
+    monkeypatch.setattr(
+        "first_publication_gate._scope_expanding_files", lambda root, branch, remote: []
     )
 
 

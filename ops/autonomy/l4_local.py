@@ -31,12 +31,18 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:
+    # One import for the type checker: both runtime branches below bind the same
+    # function from the same file, but a name bound by two import statements is a
+    # redefinition to mypy (no-redef).
     from ops.autonomy.receipt_binding import tree_digest
-except ImportError:  # pragma: no cover - script invocation from ops/autonomy
-    from receipt_binding import tree_digest
+else:
+    try:
+        from ops.autonomy.receipt_binding import tree_digest
+    except ImportError:  # pragma: no cover - script invocation from ops/autonomy
+        from receipt_binding import tree_digest
 
 SCHEMA = "l9.l4_local_phase/v1"
 RECEIPT_SCHEMA = "l9.l4_local_release_receipt/v2"

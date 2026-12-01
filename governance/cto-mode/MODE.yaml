@@ -189,12 +189,16 @@ operating_protocol:
       call add_repo or register_repo_root, and it registers its role from that
       checkout.
     every_launched_session_reports_by_transcript: >-
-      Every session the CTO launches, a pool agent or a session the operator drives
+      Every coding agent the CTO launches, a pool agent or a session the operator drives
       directly, is launched with the rendered child-prompt as its system prompt, so it
-      reports in its own transcript and never calls a cross-session tool. A message the
-      CTO sends never asks for, or invites, a reply by tool. A cross-session call from a
-      launched session puts an approval prompt in front of the operator, which this
-      protocol forbids.
+      reports in its own transcript and never calls a cross-session tool. The one
+      exception is a CTO that a master launched with the reporting CTO prompt
+      (`cto_mode.py launch-spec --role cto`, reporting_cto_system_prompt): it may also
+      send its master the same CTO-STATUS, CTO-QUESTION or CTO-BLOCKER line with the
+      host's cross-session send tool, its transcript stays the record, and it never steers
+      the master (invariants.cto_reports_to_master). A message the CTO sends never asks
+      for, or invites, a reply by tool. A cross-session call from a coding agent puts an
+      approval prompt in front of the operator, which this protocol forbids.
     publisher_owns_its_pr: >-
       The agent that publishes a PR owns it until it is ready to merge: CI green on the
       current head, every review thread fixed or answered and resolved, and no merge
