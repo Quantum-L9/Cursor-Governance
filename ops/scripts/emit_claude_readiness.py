@@ -15,8 +15,10 @@ l9.claude_operational_parity_convergence.v1:
 The receipt (schema l9.claude-readiness.v1) is written to
 ~/.l9/claude/readiness-receipt.json. `--read` prints a compact human block for
 the SessionStart hook; `--json` prints the receipt. The emitter never mutates
-the repository, never fetches, and fails open (a probe that cannot run yields
-UNKNOWN, never a crash).
+the repository, never runs git fetch, and fails open (a probe that cannot run
+yields UNKNOWN, never a crash). Its one network call is a bounded, credential-
+free GET of the hosted memory service's public `/healthz`, on the origin of the
+onboarding resource (set L9_READINESS_HEALTHZ=0 to skip it).
 
 Sources (all local; capability broker retired, never probed; no provider URL
 since realignment stage C9):
@@ -716,14 +718,158 @@ _SECRET_BOUNDARY_VOCAB = {
 
 
 #: Selected Memory MCP transport. This is source posture, not proof that Auth0,
-#: the account connector, or a live mobile client is up. Activation stays
-#: UNKNOWN until those are observed. A cached receipt cannot upgrade it.
+#: the account connector, or a live mobile client is up. Activation is derived
+#: only from the two observations below and is never read back from a cached
+#: receipt (`reusable_receipt` rebuilds any receipt whose activation is not
+#: UNKNOWN, so a cache can never carry a READY forward).
 MEMORY_TRANSPORT = "native-mcp-streamable-http"
-MEMORY_NATIVE_ACTIVATION = UNKNOWN
 
 
 def _memory_transport() -> str:
     return MEMORY_TRANSPORT
+
+
+#: The two tool-name prefixes of the account connector named `L9-Memory`
+#: (ledger D5). CLI: "Tools from connectors Claude Code fetches itself appear as
+#: mcp__claude_ai_<server>__<tool>" with spaces and punctuation other than '-'
+#: becoming '_' (code.claude.com/docs/en/permissions, docs/en/mcp). Cloud: the
+#: form the cloud host passes in, confirmed at the proof step. Kept identical to
+#: settings.template.json and tests/adapters/claude_code/
+#: test_capability_friction_contract.py HOSTED_MEMORY_PREFIXES.
+CONNECTOR_TOOL_PREFIXES = ("mcp__claude_ai_L9-Memory__", "mcp__L9-Memory__")
+
+#: Why tool presence is not observable by default. No hook input field, env
+#: var or file exposes the session's tool list to a SessionStart script
+#: (code.claude.com/docs/en/hooks: SessionStart receives source, model,
+#: agent_type, session_title plus the common fields), and the transcript format
+#: "is internal to Claude Code and changes between versions"
+#: (docs/en/sessions). Only an explicitly supplied, observed tool list counts.
+TOOLS_UNOBSERVABLE = (
+    "no session tool list is exposed to a hook or script (SessionStart input carries "
+    "no tools; transcript format is internal); pass --observed-tools to supply one"
+)
+
+#: Strict shape of a printable package_version; anything else is never echoed.
+_VERSION_RE = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")
+#: The hook bounds the whole emitter at 8 s and the memory probe already uses
+#: most of it, so the GET gets 2 s; a slower answer is UNKNOWN, not DEGRADED.
+HEALTHZ_TIMEOUT_SECONDS = 2.0
+_ONBOARDING_REL = Path("ops") / "config" / "memory-auth0-onboarding.yaml"
+
+
+def connector_tool_presence(tool_names: list[str] | None) -> tuple[str, str]:
+    """Whether the L9-Memory connector's tools are in an observed tool list.
+
+    ``None`` means no list was observed: UNKNOWN, never absent. A list that was
+    observed and carries no connector tool is a real absence (DEGRADED).
+    """
+    if tool_names is None:
+        return UNKNOWN, TOOLS_UNOBSERVABLE
+    hits = sorted({p for name in tool_names for p in CONNECTOR_TOOL_PREFIXES if name.startswith(p)})
+    if hits:
+        return READY, "connector tools present under " + ", ".join(f"{h}*" for h in hits)
+    return DEGRADED, (
+        f"observed tool list ({len(tool_names)} tools) carries no "
+        + " or ".join(f"{p}*" for p in CONNECTOR_TOOL_PREFIXES)
+    )
+
+
+def read_observed_tools(path: Path | None) -> list[str] | None:
+    """A JSON array of tool names (or {"tools": [...]}, the SDK init shape)."""
+    if path is None:
+        return None
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(loaded, dict):
+        loaded = loaded.get("tools")
+    if not isinstance(loaded, list) or not all(isinstance(n, str) for n in loaded):
+        return None
+    return list(loaded)
+
+
+def _healthz_url(gov: Path) -> str | None:
+    """`/healthz` on the origin of the onboarding resource; no host in code."""
+    import urllib.parse  # noqa: PLC0415
+
+    try:
+        import yaml  # noqa: PLC0415
+
+        loaded = yaml.safe_load((gov / _ONBOARDING_REL).read_text(encoding="utf-8"))
+        resource = str(loaded["resource"]["identifier"] or "")
+    except Exception:  # noqa: BLE001 - unresolved resource is UNKNOWN, not a crash
+        return None
+    parsed = urllib.parse.urlparse(resource)
+    if parsed.scheme != "https" or not parsed.hostname:
+        return None
+    return f"https://{parsed.netloc}/healthz"
+
+
+class HealthzAnswered(Exception):
+    """The service answered, but not with a 200: an observation, not a gap."""
+
+
+def _fetch_healthz(url: str) -> bytes:
+    """One bounded GET, no credential, TLS to the one resolved host only."""
+    import urllib.parse  # noqa: PLC0415
+    import urllib.request  # noqa: PLC0415
+
+    lib = str(Path(__file__).resolve().parents[1] / "lib")
+    if lib not in sys.path:
+        sys.path.insert(0, lib)
+    import safe_https  # noqa: PLC0415 - ops/lib is not a package
+
+    host = urllib.parse.urlparse(url).hostname or ""
+    request = urllib.request.Request(url, headers={"Accept": "application/json"}, method="GET")
+    response = safe_https.https_exchange(
+        request,
+        timeout=HEALTHZ_TIMEOUT_SECONDS,
+        allowed_hosts=frozenset({host}),
+        label="memory-healthz",
+    )
+    if response.status != 200:
+        raise HealthzAnswered(f"HTTP {response.status}")
+    return response.read()[:65536]
+
+
+def memory_service_version(gov: Path, env: Mapping[str, str] | None = None) -> tuple[str, str]:
+    """The hosted service's public package_version, validated before printing.
+
+    UNKNOWN when it cannot be observed from here (disabled, unresolved resource,
+    network failure or timeout). DEGRADED when the service answered but did not
+    report a version of the strict shape: that is an observation, not a gap.
+    """
+    source = os.environ if env is None else env
+    if (source.get("L9_READINESS_HEALTHZ") or "").strip() == "0":
+        return UNKNOWN, "healthz probe disabled (L9_READINESS_HEALTHZ=0)"
+    url = _healthz_url(gov)
+    if url is None:
+        return UNKNOWN, f"memory resource unresolved from {_ONBOARDING_REL}"
+    try:
+        body = _fetch_healthz(url)
+    except HealthzAnswered as exc:
+        return DEGRADED, f"healthz answered {exc}"
+    except Exception as exc:  # noqa: BLE001 - unreachable from here is UNKNOWN
+        return UNKNOWN, f"healthz unreachable ({type(exc).__name__})"
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return DEGRADED, "healthz payload is not JSON"
+    raw = payload.get("package_version") if isinstance(payload, dict) else None
+    if not isinstance(raw, str) or not _VERSION_RE.fullmatch(raw.strip()):
+        return DEGRADED, "healthz package_version missing or malformed"
+    return READY, raw.strip()
+
+
+def memory_native_activation(tools: tuple[str, str], service: tuple[str, str]) -> str:
+    """READY only when both are observed good; any gap keeps it UNKNOWN."""
+    statuses = {tools[0], service[0]}
+    if statuses == {READY}:
+        return READY
+    if DEGRADED in statuses:
+        return DEGRADED
+    return UNKNOWN
 
 
 #: The machine identity ops/secrets/capability_bind.py binds secrets with. Only the
@@ -831,7 +977,12 @@ def _bootstrap_binding(verdict: dict[str, Any] | None) -> str:
     return f"{ceremony}@{written}"
 
 
-def build_receipt(*, gov: Path | None = None, workspace: str | None = None) -> dict[str, Any]:
+def build_receipt(
+    *,
+    gov: Path | None = None,
+    workspace: str | None = None,
+    observed_tools: list[str] | None = None,
+) -> dict[str, Any]:
     gov = gov or _gov_root()
     workspace = workspace or os.environ.get("CURSOR_PROJECT_DIR") or os.getcwd()
     home = Path.home()
@@ -863,6 +1014,8 @@ def build_receipt(*, gov: Path | None = None, workspace: str | None = None) -> d
     # but a "secret"-named local is a clear-text-logging source by CodeQL's
     # name heuristic once the receipt is printed. The value carries no credential.
     boundary_status, boundary_note = _secret_boundary_status()
+    tools_status, tools_note = connector_tool_presence(observed_tools)
+    service_status, service_note = memory_service_version(gov)
 
     freshness_status = ident.pop("_sha_status")
     sha_note = ident.pop("_sha_note")
@@ -931,10 +1084,21 @@ def build_receipt(*, gov: Path | None = None, workspace: str | None = None) -> d
         # "not observed", which is distinct from a version that is merely old.
         "uv_version": _uv_version(),
         # Observations, not dims. Transport is the selected posture. Activation
-        # stays UNKNOWN until Auth0, the native client, and mobile are observed.
-        # A cached receipt must not be read as that proof.
+        # is READY only when the connector's tools were observed in this
+        # session AND the hosted service reported a valid version; otherwise
+        # UNKNOWN (unobservable) or DEGRADED (observed bad). A cached receipt is
+        # never read as that proof (see reusable_receipt).
         "memory_transport": _memory_transport(),
-        "memory_native_activation": MEMORY_NATIVE_ACTIVATION,
+        "memory_native_activation": memory_native_activation(
+            (tools_status, tools_note), (service_status, service_note)
+        ),
+        "memory_connector_tools": {"status": tools_status, "reason": tools_note},
+        "memory_service_version": {
+            "status": service_status,
+            # Only a strictly validated version is ever printed as the value.
+            "value": service_note if service_status == READY else "",
+            "reason": "" if service_status == READY else service_note,
+        },
         "bootstrap_receipt": _bootstrap_binding(bootstrap),
     }
     receipt.update(dims)
@@ -1055,6 +1219,16 @@ def _compact(receipt: dict[str, Any], *, source: str = REBUILT) -> str:
     lines.append(f"uv_version={receipt.get('uv_version') or 'unobserved'}")
     lines.append(f"memory_transport={receipt.get('memory_transport', UNKNOWN)}")
     lines.append(f"memory_native_activation={receipt.get('memory_native_activation', UNKNOWN)}")
+    tools = receipt.get("memory_connector_tools") or {}
+    lines.append(
+        f"memory_connector_tools={tools.get('status', UNKNOWN)}"
+        + (f" ({tools['reason']})" if tools.get("reason") else "")
+    )
+    service = receipt.get("memory_service_version") or {}
+    lines.append(
+        f"memory_service_version={service.get('value') or service.get('status', UNKNOWN)}"
+        + (f" ({service['reason']})" if service.get("reason") else "")
+    )
     order = [
         "skill_projection_status",
         "command_projection_status",
@@ -1103,6 +1277,16 @@ def main() -> int:
             "the governance SHA currently checked out; otherwise rebuild as usual"
         ),
     )
+    parser.add_argument(
+        "--observed-tools",
+        type=Path,
+        default=None,
+        help=(
+            "JSON array of tool names observed in this session (or an SDK init message "
+            "with a 'tools' array). Without it, connector tool presence is UNKNOWN: no "
+            "hook input exposes the session's tool list"
+        ),
+    )
     args = parser.parse_args()
 
     gov = args.root or _gov_root()
@@ -1116,12 +1300,13 @@ def main() -> int:
     workspace = args.workspace or os.environ.get("CURSOR_PROJECT_DIR") or os.getcwd()
     source = REBUILT
     receipt: dict[str, Any] | None = None
-    if args.reuse_fresh:
+    observed = read_observed_tools(args.observed_tools)
+    if args.reuse_fresh and args.observed_tools is None:
         receipt = reusable_receipt(_read_json(_receipt_path()), gov=gov, workspace=workspace)
         if receipt is not None:
             source = REUSED
     if receipt is None:
-        receipt = build_receipt(gov=gov, workspace=workspace)
+        receipt = build_receipt(gov=gov, workspace=workspace, observed_tools=observed)
 
     if not args.no_write and source == REBUILT:
         path = _receipt_path()
