@@ -93,3 +93,21 @@ Models: master is the only Fable session; CTOs and agents are claude-opus-5-5, m
 - Integrated EIE <-> CEG <-> Gate run on current heads: NOT RUN since the fixes.
 - Memory service (L9-Memory) unreachable all session: no durable memory writes were made.
 - SonarCloud red/cancelled on every repo (not a required check); Core Semgrep false positives on CEG tests (owner: l9-ci-core).
+
+## Amendment 2026-12-01 (LEDGER AMEND 1, master CTO)
+### Operator rulings 2026-12-01
+- Capture approved for fields beyond the CRM, with the explicit `graphonly: true` marker.
+- Say "domain", never "cartridge".
+- EIE<->CEG interoperability on by default.
+- Graph-only enrichment is a per-request user toggle (`graph_only_targets`, absent = OFF), with a System Admin switch inside the PlasticOS tile; it also governs the enrichment sweep.
+- "CTO's must publish their campaign pack … Nothing remains only in the scratch pad".
+- Release tags are cut last.
+- One audit engine with repository invariants as its authority; Odoo review kernel retired.
+- Auditor profile decisions D1–D6 = A in `.github` (successor `contracts-conformance@2`).
+- Two-writer addendum A2 frozen by CEG (CEG PR #609).
+- Viability tiers 12k/200, 20k/300, 40k/300→500, weight only.
+### Merged since the ledger
+- Governance #1211, #1214.
+- EIE #434 (squash fcfdfd36; #433 closed as superseded).
+- Gate #63, #45, #60.
+- CEG #597, #602.
