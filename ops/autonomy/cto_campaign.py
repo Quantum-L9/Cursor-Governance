@@ -310,6 +310,179 @@ def render_pool(document: dict[str, Any]) -> str:
 
 
 # --------------------------------------------------------------------------
+# registry (G04b's l9.cto-claims/v2 record: decisions, hold, notices)
+
+
+def _claims() -> Any:
+    import cto_claims  # noqa: PLC0415 - sibling module, loaded only when used
+
+    return cto_claims
+
+
+def registry_rest() -> Any:
+    """The REST client the registry is read and written through (``gh api``)."""
+    return _claims().GhRest()
+
+
+class MirrorError(CampaignError):
+    """The local ledger was written but its registry mirror was not (exit 4)."""
+
+
+def push_ledger(workspace: Path, rest: Any | None = None) -> list[str]:
+    """Mirror decisions.json into the campaign's registry record on every repo.
+
+    Raises MirrorError naming every repository whose mirror failed; the local
+    ledger is never rolled back, so the operator's answer is never lost.
+    """
+    campaign = load_campaign(workspace)
+    decisions = load_decisions(workspace)["decisions"]
+    client = rest or registry_rest()
+    claims = _claims()
+    done: list[str] = []
+    failed: list[str] = []
+    for repo in campaign["repos"]:
+        try:
+            claims.put_decisions(
+                client,
+                repo=repo,
+                campaign=campaign["campaign"],
+                session=campaign["cto_session"],
+                decisions=decisions,
+            )
+            done.append(repo)
+        except claims.ClaimsError as exc:
+            failed.append(f"{repo}: {exc}")
+    if failed:
+        raise MirrorError(
+            "ledger written locally; registry mirror FAILED for "
+            + "; ".join(failed)
+            + ". Re-run `decide push` once the record is writable."
+        )
+    return done
+
+
+def _mirror_after_write(workspace: Path) -> None:
+    """Every ask/answer is mirrored when a campaign exists; a bare ledger is local only."""
+    if campaign_path(workspace).exists():
+        push_ledger(workspace)
+
+
+def remote_records(workspace: Path, rest: Any | None = None) -> dict[str, dict[str, Any]]:
+    campaign = load_campaign(workspace)
+    client = rest or registry_rest()
+    return {
+        repo: _claims().read_records(client, repo=repo, campaign=campaign["campaign"])
+        for repo in campaign["repos"]
+    }
+
+
+def ledger_mismatch(workspace: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
+    """Lines naming every difference between the local ledger and each mirror."""
+    local = {d["id"]: d for d in load_decisions(workspace)["decisions"]}
+    records = remote_records(workspace)
+    lines: list[str] = []
+    for repo, record in records.items():
+        if record["status"] != "ok":
+            lines.append(
+                f"UNKNOWN {repo}: {record['status']} {record.get('reason') or ''}".rstrip()
+            )
+            continue
+        remote = {d["id"]: d for d in record["decisions"]}
+        for decision_id in sorted(set(local) | set(remote)):
+            if decision_id not in remote:
+                lines.append(f"MISMATCH {repo} {decision_id}: local only")
+            elif decision_id not in local:
+                lines.append(f"MISMATCH {repo} {decision_id}: registry only")
+            elif local[decision_id] != remote[decision_id]:
+                lines.append(f"MISMATCH {repo} {decision_id}: differs")
+    return lines, records
+
+
+def restore_ledger(workspace: Path) -> dict[str, Any]:
+    """Rebuild a lost decisions.json from the registry mirror; never overwrite one."""
+    if decisions_path(workspace).exists():
+        raise CampaignError(
+            f"{decisions_path(workspace)} exists; restore only rebuilds a lost ledger "
+            "(compare with `decide show --remote`)"
+        )
+    records = remote_records(workspace)
+    readable = {repo: r for repo, r in records.items() if r["status"] == "ok"}
+    if not readable:
+        detail = "; ".join(f"{repo}: {r['status']}" for repo, r in records.items())
+        raise CampaignError(f"no readable registry mirror to restore from ({detail})")
+    mirrors = [r["decisions"] for r in readable.values()]
+    if any(m != mirrors[0] for m in mirrors[1:]):
+        raise CampaignError("registry mirrors disagree across repositories; restore refused")
+    document = {"schema": DECISIONS_SCHEMA, "grants_permission": False, "decisions": mirrors[0]}
+    save_decisions(workspace, document)
+    return document
+
+
+def set_campaign_hold(workspace: Path, *, held: bool, decision_id: str | None) -> list[str]:
+    """HOLD, or GO naming the answered operator decision that released it."""
+    if not held:
+        if not decision_id:
+            raise CampaignError("release needs --decision <id>")
+        decision = _find(load_decisions(workspace), decision_id)
+        if decision is None:
+            raise CampaignError(f"no decision {decision_id}")
+        if decision["state"] != "answered":
+            raise CampaignError(f"{decision_id} is {decision['state']}, not answered")
+    campaign = load_campaign(workspace)
+    client = registry_rest()
+    claims = _claims()
+    done: list[str] = []
+    for repo in campaign["repos"]:
+        try:
+            claims.set_hold(
+                client,
+                repo=repo,
+                campaign=campaign["campaign"],
+                session=campaign["cto_session"],
+                held=held,
+                released_by=decision_id,
+            )
+        except claims.ClaimsError as exc:
+            raise CampaignError(
+                f"{'hold' if held else 'release'} not recorded on {repo}: {exc}"
+                + (f" (already recorded on {', '.join(done)})" if done else "")
+            ) from exc
+        done.append(repo)
+    return done
+
+
+def _notice_key(campaign: str, notice: dict[str, Any]) -> str:
+    return f"{campaign}|{notice.get('created_at')}|{notice.get('kind')}|{notice.get('text')}"
+
+
+def campaign_notices(campaign: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
+    """Notices other campaigns addressed to this one, keyed; and UNKNOWN lines."""
+    claims = _claims()
+    client = registry_rest()
+    found: dict[str, str] = {}
+    unknown: list[str] = []
+    for repo in campaign["repos"]:
+        try:
+            issue = claims.find_registry(client, repo)
+            comments = [] if issue is None else claims.load_comments(client, repo, issue)
+        except claims.ClaimsError as exc:
+            unknown.append(f"NOTICE UNKNOWN {repo}: {exc}")
+            continue
+        for comment in comments:
+            doc = comment.doc
+            if doc is None or doc["campaign"] == campaign["campaign"]:
+                continue
+            for notice in doc.get("notices") or []:
+                if not any(a["campaign"] == campaign["campaign"] for a in notice["affected"]):
+                    continue
+                found[_notice_key(doc["campaign"], notice)] = (
+                    f"NOTICE {notice['kind']} from {doc['campaign']} ({doc['cto_session']}): "
+                    f"{notice['text']} [{', '.join(notice['paths'])}]"
+                )
+    return found, unknown
+
+
+# --------------------------------------------------------------------------
 # tick
 
 
@@ -615,6 +788,15 @@ def load_snapshot(workspace: Path, expected_digest: str | None) -> dict[str, dic
     return observations if isinstance(observations, dict) else {}
 
 
+def _seen_notices(workspace: Path) -> list[str]:
+    try:
+        document = _read_json(snapshot_path(workspace))
+    except (FileNotFoundError, CampaignError):
+        return []
+    seen = document.get("notices_seen") if isinstance(document, dict) else None
+    return [str(k) for k in seen] if isinstance(seen, list) else []
+
+
 def checkin_text(workspace: Path) -> str:
     py = "$HOME/.cursor-governance/.venv/bin/python"
     script = "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py"
@@ -642,13 +824,25 @@ def tick(
     if current != previous_digest and not lines and previous_digest is not None:
         # The digest moved but the recorded baseline was lost or tampered with.
         lines = [f"BASELINE {len(observations)} PR(s) re-observed; previous snapshot unavailable"]
+    # Notices addressed to this campaign: each once. An unreadable registry is
+    # reported every tick and marks nothing seen (UNKNOWN, never empty).
+    seen = set(_seen_notices(workspace))
+    notices, unknown = campaign_notices(campaign)
+    fresh = [key for key in sorted(notices) if key not in seen]
+    lines.extend(notices[key] for key in fresh)
+    lines.extend(unknown)
 
     campaign["checkin"]["last_tick_at"] = now_iso()
     campaign["checkin"]["last_digest"] = current
     save_campaign(workspace, campaign)
     _write_json(
         snapshot_path(workspace),
-        {"schema": SNAPSHOT_SCHEMA, "digest": current, "observations": observations},
+        {
+            "schema": SNAPSHOT_SCHEMA,
+            "digest": current,
+            "observations": observations,
+            "notices_seen": sorted(seen | set(fresh)),
+        },
     )
     result: dict[str, Any] = {
         "schema": TICK_SCHEMA,
@@ -1058,9 +1252,25 @@ def build_parser() -> argparse.ArgumentParser:
     scope = p_brief.add_mutually_exclusive_group()
     scope.add_argument("--ids", help="comma-separated decision ids: exactly those")
     scope.add_argument("--lane", help="the decision ids recorded on that lane")
+    p_brief.add_argument(
+        "--trailer", action="store_true", help="print only the `Decisions:` PR-intent line"
+    )
     p_brief.add_argument("--json", action="store_true")
     p_show = dec_sub.add_parser("show", help="print the whole ledger as JSON")
+    p_show.add_argument(
+        "--remote", action="store_true", help="compare with the registry mirror (exit 5 on drift)"
+    )
     p_show.add_argument("--json", action="store_true")
+    p_push = dec_sub.add_parser("push", help="mirror the ledger into the registry record")
+    p_push.add_argument("--json", action="store_true")
+    p_restore = dec_sub.add_parser("restore", help="rebuild a lost ledger from the registry")
+    p_restore.add_argument("--json", action="store_true")
+
+    p_hold = sub.add_parser("hold", help="HOLD the campaign in its registry record")
+    p_hold.add_argument("--json", action="store_true")
+    p_go = sub.add_parser("release", help="GO: release the HOLD under an answered decision")
+    p_go.add_argument("--decision", required=True, dest="decision_id")
+    p_go.add_argument("--json", action="store_true")
     return parser
 
 
@@ -1186,6 +1396,7 @@ def run(args: argparse.Namespace) -> int:
                 _emit({"decision": decision, "text": text})
             else:
                 print(text)
+            _mirror_after_write(workspace)
             return 0
         if command == "answer":
             decision = decide_answer(
@@ -1199,6 +1410,7 @@ def run(args: argparse.Namespace) -> int:
                 _emit({"decision": decision})
             else:
                 print(f"{decision['id']} answered: {_answer_text(decision)}")
+            _mirror_after_write(workspace)
             return 0
         if command == "pending":
             open_items = pending(workspace)
@@ -1215,13 +1427,51 @@ def run(args: argparse.Namespace) -> int:
                 ids = list(lane_entry(load_campaign(workspace), args.lane).get("decisions") or [])
                 if not ids:
                     raise CampaignError(f"lane {args.lane!r} records no decision ids")
+            if args.trailer:
+                if ids is None:
+                    raise CampaignError("--trailer needs --ids or --lane")
+                brief_block(workspace, ids)  # refuses an unknown or unanswered id
+                print("Decisions: " + ", ".join(_decision_ids(ids)))
+                return 0
             block = brief_block(workspace, ids)
             if json_out:
                 _emit({"brief": block})
             else:
                 print(block)
             return 0
+        if command == "push":
+            repos = push_ledger(workspace)
+            if json_out:
+                _emit({"pushed": repos})
+            else:
+                print("ledger mirrored to " + ", ".join(repos))
+            return 0
+        if command == "restore":
+            document = restore_ledger(workspace)
+            if json_out:
+                _emit({"restored": document})
+            else:
+                print(f"restored {len(document['decisions'])} decision(s) from the registry")
+            return 0
+        if args.remote:
+            lines, records = ledger_mismatch(workspace)
+            if json_out:
+                _emit({"mismatch": lines, "records": records})
+            else:
+                print("\n".join(lines) if lines else "local ledger matches the registry mirror")
+            return 5 if lines else 0
         _emit(load_decisions(workspace))
+        return 0
+    if args.command in ("hold", "release"):
+        held = args.command == "hold"
+        repos = set_campaign_hold(
+            workspace, held=held, decision_id=None if held else args.decision_id
+        )
+        if json_out:
+            _emit({"held": held, "repos": repos})
+        else:
+            what = "HOLD" if held else f"GO under {args.decision_id}"
+            print(f"{what} recorded on " + ", ".join(repos))
         return 0
     return 2
 
@@ -1231,6 +1481,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return run(args)
+    except MirrorError as exc:
+        print(f"cto_campaign: {exc}", file=sys.stderr)
+        return 4
     except CampaignError as exc:
         print(f"cto_campaign: {exc}", file=sys.stderr)
         return 1

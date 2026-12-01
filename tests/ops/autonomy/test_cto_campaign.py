@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shlex
 import sys
@@ -15,6 +16,22 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
 import cto_campaign  # noqa: E402
+import cto_claims  # noqa: E402
+
+
+def _claims_fakes() -> Any:
+    """test_cto_claims.py's in-memory GitHub REST, loaded by path (one fake, not two)."""
+    name = "_l9_cto_claims_fakes"
+    module = sys.modules.get(name)
+    if module is None:
+        path = Path(__file__).resolve().parent / "test_cto_claims.py"
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return module
+
 
 GH = "Quantum-L9/Cursor-Governance"
 SHA_A = "a" * 40
@@ -97,6 +114,8 @@ def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeGitHub:
     monkeypatch.setattr(cto_campaign, "fetch_pull", fake.fetch_pull)
     monkeypatch.setattr(cto_campaign, "board_verdict", fake.board)
     monkeypatch.setattr(cto_campaign, "TRIAGE_TOOL", tmp_path / "absent" / "ci_triage.py")
+    # tick also reads the registry for notices; never the live one in a test.
+    monkeypatch.setattr(cto_campaign, "registry_rest", lambda: _claims_fakes().FakeRest())
     return fake
 
 
@@ -650,9 +669,10 @@ def test_decide_brief_ids_refuses_an_unanswered_or_unknown_id(
 
 
 def test_lane_record_carries_decision_ids_and_brief_follows_the_lane(
-    ws: Path, capsys: pytest.CaptureFixture[str]
+    ws: Path, registry: Any, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _init(ws)
+    _claim(registry)
     for decision_id in ("D1", "D2", "D6"):
         assert _ask(ws, decision_id) == 0
         assert _answer(ws, decision_id) == 0
@@ -836,3 +856,167 @@ def test_digest_of_an_unreadable_dump_is_an_error(
     dump = tmp_path / "events.json"
     dump.write_text("{not json", encoding="utf-8")
     assert cto_campaign.main(["digest", "--events", str(dump)]) == 1
+
+
+# ---------------------------------------------------------------- G04a part 2 (on G04b's registry)
+
+
+@pytest.fixture
+def registry(monkeypatch: pytest.MonkeyPatch) -> Any:
+    rest = _claims_fakes().FakeRest()
+    monkeypatch.setattr(cto_campaign, "registry_rest", lambda: rest)
+    return rest
+
+
+def _claim(rest: Any, campaign: str = "c1", session: str = "session_cto") -> None:
+    cto_claims.register(
+        rest,
+        repo=GH,
+        campaign=campaign,
+        session=session,
+        lane="G04a",
+        paths=["ops/autonomy/cto_campaign.py"],
+    )
+
+
+def _record(rest: Any) -> dict[str, Any]:
+    return cto_claims.read_records(rest, repo=GH, campaign="c1")
+
+
+def test_ask_and_answer_mirror_the_ledger_into_the_registry(ws: Path, registry: Any) -> None:
+    _init(ws)
+    _claim(registry)
+    assert _ask(ws, "D1") == 0
+    assert [d["state"] for d in _record(registry)["decisions"]] == ["pending"]
+    assert _answer(ws, "D1") == 0
+    assert _record(registry)["decisions"] == cto_campaign.load_decisions(ws)["decisions"]
+
+
+def test_ledger_survives_deletion_of_the_local_file(ws: Path, registry: Any) -> None:
+    _init(ws)
+    _claim(registry)
+    for decision_id in ("D1", "D6"):
+        assert _ask(ws, decision_id) == 0
+        assert _answer(ws, decision_id) == 0
+    before = cto_campaign.load_decisions(ws)["decisions"]
+    cto_campaign.decisions_path(ws).unlink()
+    assert cto_campaign.load_decisions(ws)["decisions"] == []  # the container lost it
+    assert _cli(ws, "decide", "restore") == 0
+    assert cto_campaign.load_decisions(ws)["decisions"] == before
+
+
+def test_restore_never_overwrites_a_local_ledger(ws: Path, registry: Any) -> None:
+    _init(ws)
+    _claim(registry)
+    assert _ask(ws, "D1") == 0
+    assert _cli(ws, "decide", "restore") == 1
+
+
+def test_mirror_failure_keeps_the_local_answer_and_exits_4(
+    ws: Path, registry: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init(ws)  # no claim registered: the registry has no record to mirror into
+    capsys.readouterr()
+    assert _ask(ws, "D1") == 4
+    assert "decide push" in capsys.readouterr().err
+    assert [d["id"] for d in cto_campaign.load_decisions(ws)["decisions"]] == ["D1"]
+
+
+def test_decide_show_remote_reports_a_local_remote_mismatch(
+    ws: Path, registry: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init(ws)
+    _claim(registry)
+    assert _ask(ws, "D1") == 0
+    document = cto_campaign.load_decisions(ws)
+    document["decisions"][0]["question"] = "edited locally only"
+    cto_campaign.save_decisions(ws, document)
+    capsys.readouterr()
+    assert _cli(ws, "decide", "show", "--remote") == 5
+    out = capsys.readouterr().out
+    assert f"MISMATCH {GH} D1" in out
+    assert _cli(ws, "decide", "push") == 0
+    capsys.readouterr()
+    assert _cli(ws, "decide", "show", "--remote") == 0
+
+
+def test_hold_then_release_needs_an_answered_decision(
+    ws: Path, registry: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init(ws)
+    _claim(registry)
+    assert _cli(ws, "hold") == 0
+    assert _record(registry)["hold"]["held"] is True
+    assert _ask(ws, "D7") == 0
+    capsys.readouterr()
+    assert _cli(ws, "release", "--decision", "D7") == 1  # pending: refused
+    assert "D7 is pending" in capsys.readouterr().err
+    assert _cli(ws, "release", "--decision", "D99") == 1  # unknown: refused
+    assert _record(registry)["hold"]["held"] is True
+    assert _answer(ws, "D7") == 0
+    assert _cli(ws, "release", "--decision", "D7") == 0
+    hold = _record(registry)["hold"]
+    assert hold["held"] is False and hold["released_by"] == "D7"
+
+
+def _foreign_notice(rest: Any) -> None:
+    cto_claims.register(
+        rest,
+        repo=GH,
+        campaign="c-other",
+        session="session_other",
+        lane="X",
+        paths=["ops/autonomy/other.py"],
+    )
+    cto_claims.notice(
+        rest,
+        repo=GH,
+        campaign="c-other",
+        session="session_other",
+        kind="interface-change",
+        paths=["ops/autonomy/cto_campaign.py"],
+        text="cto_claims v2 lands",
+    )
+
+
+def test_tick_prints_a_notice_for_this_campaign_once(
+    ws: Path, gh: FakeGitHub, registry: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init(ws)
+    _claim(registry)
+    _foreign_notice(registry)
+    first = _tick_text(ws, capsys)
+    assert "NOTICE interface-change from c-other (session_other): cto_claims v2 lands" in first
+    assert "NOTICE" not in _tick_text(ws, capsys)
+
+
+def test_tick_with_an_unreadable_registry_reports_notices_unknown(
+    ws: Path, gh: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _init(ws)
+
+    class Broken:
+        def get(self, path: str) -> Any:
+            raise cto_claims.ClaimsError("gh api: 403")
+
+        def send(self, method: str, path: str, body: dict[str, Any]) -> Any:
+            raise AssertionError("tick never writes the registry")
+
+    monkeypatch.setattr(cto_campaign, "registry_rest", Broken)
+    lines = cto_campaign.tick(ws)["lines"]
+    assert lines == [f"NOTICE UNKNOWN {GH}: gh api: 403"]
+
+
+def test_decide_brief_trailer_names_the_lane_decisions(
+    ws: Path, registry: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init(ws)
+    _claim(registry)
+    for decision_id in ("D1", "D6"):
+        assert _ask(ws, decision_id) == 0
+        assert _answer(ws, decision_id) == 0
+    assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--lane", "G04a") == 0
+    assert _cli(ws, "lane", "set", "--lane", "G04a", "--decision", "D1,D6") == 0
+    capsys.readouterr()
+    assert _cli(ws, "decide", "brief", "--lane", "G04a", "--trailer") == 0
+    assert capsys.readouterr().out.strip() == "Decisions: D1, D6"
