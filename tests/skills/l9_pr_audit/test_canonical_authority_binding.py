@@ -551,6 +551,27 @@ def test_producer_check_detects_drift(tmp_path: Path) -> None:
 # --- Authority separation (audit F1) and source-set closure (audit F3) -----------------------
 
 
+# G29 (verify_canonical_binding.py resolve_admission): an admitted record's authority_ref must
+# resolve to one accepted Quantum-L9/.github ADR that records the admission (R1-R4).
+ADMISSION_SESSION = "session_017xwbxxt7rGKHw3NhwSXSP4"
+BINDING_SESSION = "session_017xwbxw3RduoWFP29VkobHR"
+ADR_033_STATUS = (
+    "**Status:** Accepted for semantic-foundation v3.36.0. The repository owner admitted "
+    "v3.36.0 on 2026-11-11 by an explicit instruction in a governed Claude Code session "
+    f"(`{ADMISSION_SESSION}`)."
+)
+ADR_043_STATUS = (
+    "**Status:** Candidate for semantic-foundation v3.46.0. Drafted on 2026-12-01; admission of "
+    "v3.46.0 is the acceptance gate; this record does not admit itself."
+)
+ADR_033_REF = (
+    "Quantum-L9/.github ADR-033, admitted by the repository owner on 2026-11-11 in governed "
+    f"session {ADMISSION_SESSION} (Quantum-L9/.github#239, Semantic Foundation v3.36.0); bound "
+    "for architect mode by the owner's instruction of 2026-11-12 in governed session "
+    f"{BINDING_SESSION}."
+)
+
+
 class Authority:
     """A real git authority with canonical_sources, one source per class, and both profiles."""
 
@@ -562,6 +583,14 @@ class Authority:
         (root / "semantics").mkdir(parents=True)
         _git(root, "init", "-q", "-b", "trunk")
         self.write_sources(classes)
+        adr = root / "docs/adr"
+        adr.mkdir(parents=True)
+        (adr / "ADR-033-domain-projection-architecture-v1.md").write_text(
+            f"# ADR-033 — Domain Projection Architecture v1\n\n{ADR_033_STATUS}\n\n## Subject\n"
+        )
+        (adr / "ADR-043-independent-audit-and-auditor-execution-projection.md").write_text(
+            f"# ADR-043 — Independent audit\n\n{ADR_043_STATUS}\n\n## Subject\n"
+        )
         self.commit("canonical authority")
         _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
 
@@ -690,7 +719,7 @@ def _decide(binding: dict, revision: str, **override: object) -> None:
             "candidate_digest": pins[f"{kind}_profile_digest"],
             "decision": "admit",
             "admitted_revision": revision,
-            "authority_ref": "fixture owner decision",
+            "authority_ref": ADR_033_REF,
             **override,
         }
         for kind in ("projection", "composition")
