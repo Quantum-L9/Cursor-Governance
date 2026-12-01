@@ -24,3 +24,15 @@ None until a queue exists on a branch. After activation, `--queue` on a behind P
 ## What breaks if the queue is activated without it
 
 Depending on the rule set read, `--queue` on a behind PR is refused, so the queue never fills, or a failing head is let through.
+
+## Amendment 2026-12-01: non-queue merging stays byte-identical
+
+Operator constraint (2026-12-01, verbatim, binding on MQ-a/b/c/e/f and G34): "it's important to NOT break merging without que since it's repo specific and i'll add it to Cursor-Governance ONLY to start and test - other repo's stay as they are".
+
+1. Queue detection is per repository and base branch, read live.
+2. A non-queue base behaves byte-identically to today. `--queue` on a non-queue base refuses: no silent fallback, no auto-merge.
+3. A detection failure fails closed for that one merge only.
+4. MQ-c denies enqueue routes only.
+5. Regression fixtures for every non-queue repository shape (organization rules only: CEG, Constellation.Gate, .github, Gate_SDK; l9-ci-core; EIE; l9-ci-sdk strict with two checks; Cursor-Governance strict with several checks and no queue) give identical decisions and merge calls before and after; the auditor generates the expected values from the pre-change tree.
+6. G34: on a non-strict base, behind plus `mergeable`/`unstable` still merges (fixture).
+7. Only the operator activates the queue, on Cursor-Governance `main` only ([runbook](../facts/merge-queue-activation-runbook.md)).
