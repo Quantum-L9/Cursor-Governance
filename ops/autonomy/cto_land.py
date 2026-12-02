@@ -143,10 +143,12 @@ def _bound_row(
             return None
     elif observed_repo is not None and str(observed_repo) != repo:
         return None
-    observed_head = outcome.get("granted_head")
-    if observed_head is None:
-        observed_head = outcome.get("head_sha")
-    if str(observed_head or "") != head_sha:
+    # R03: every head the row names must be the requested head; granted_head
+    # never masks a contradictory head_sha, and a row naming no head binds nothing.
+    heads = [
+        outcome.get(key) for key in ("granted_head", "head_sha") if outcome.get(key) is not None
+    ]
+    if not heads or any(str(observed) != head_sha for observed in heads):
         return None
     return _observed_sha(outcome.get("merge_commit_sha"))
 
@@ -162,13 +164,19 @@ def _certified_merge(
         outer = executor_record.get("repo")
         if outer is not None and str(outer) != repo:
             return None
-        shas = [
-            sha
+        # R04: count every row for this PR before validating any, so a second row
+        # (another head, another status) makes the receipt inconsistent, not ignorable.
+        rows = [
+            outcome
             for outcome in queue
-            if isinstance(outcome, dict)
-            and (sha := _bound_row(outcome, repo, pr, head_sha, require_repo=False))
+            if isinstance(outcome, dict) and str(outcome.get("pr")) == str(pr)
         ]
-        return shas[0] if len(shas) == 1 else None
+        if len(rows) != 1:
+            return None
+        row = rows[0]
+        # R02: the repository must be named on the envelope or on the row.
+        require_repo = outer is None
+        return _bound_row(row, repo, pr, head_sha, require_repo=require_repo)
     if executor_record.get("status") == "MERGED":
         return _bound_row(executor_record, repo, pr, head_sha, require_repo=True)
     return None
