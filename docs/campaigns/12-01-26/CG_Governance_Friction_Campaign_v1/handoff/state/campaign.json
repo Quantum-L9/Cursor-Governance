@@ -11,9 +11,7 @@
     {
       "agent": "lane-a",
       "lane": "G30",
-      "prs": [
-        1271
-      ],
+      "prs": [1271],
       "session": "session_013kCcgPY9rhtXNsvihTRCvi",
       "state": "assigned"
     },
@@ -27,18 +25,14 @@
     {
       "agent": "lane-b",
       "lane": "G33",
-      "prs": [
-        1274
-      ],
+      "prs": [1274],
       "session": "session_013kCcgPtNYA5Z4VHZNuajnX",
       "state": "stood-down"
     },
     {
       "agent": "lane-c",
       "lane": "G-SEMGREP",
-      "prs": [
-        1286
-      ],
+      "prs": [1286],
       "session": "session_013kCcgLaywK944QupWKpoBF",
       "state": "assigned"
     },
@@ -64,9 +58,7 @@
       "state": "assigned"
     }
   ],
-  "repos": [
-    "Quantum-L9/Cursor-Governance"
-  ],
+  "repos": ["Quantum-L9/Cursor-Governance"],
   "schema": "l9.cto-campaign/v1",
   "train": null,
   "updated_at": "2026-12-02T00:02:12Z"
