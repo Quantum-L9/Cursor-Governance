@@ -366,3 +366,14 @@ def test_a_head_reread_failure_is_a_refusal() -> None:
 
     client = FailsSecondRead(comments=[_comment(_verdict())])
     _refused(av.verify(GH, PR, HEAD, client), "HEAD_UNREADABLE")
+
+
+def test_a_malformed_verdict_naming_the_head_beside_a_pass_is_refused() -> None:
+    # Audit 591706cc: an unparseable verdict at the head is unknown, and unknown is never PASS.
+    comments = [
+        _comment(_verdict("PASS"), cid=101, at="2030-01-01T00:00:00Z"),
+        _comment(f"AUDIT PASS {GH}#{PR}@{HEAD}\n", cid=102, at="2030-01-01T01:00:00Z"),
+    ]
+    result = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
+    _refused(result, "VERDICT_MALFORMED_AT_HEAD")
+    assert "comment 102" in result.detail

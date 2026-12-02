@@ -73,9 +73,12 @@ REST through `gh api` with explicit pages. Written so `stack_safe_merge.py` can 
 - `AUDITOR_MISSING`: no `Auditor:` line;
 - `MEMBER_MALFORMED`: a member that is not `[<owner>/<repo>]#<n>@<40-hex>`;
 - `ISSUE_MISMATCH`: the line's repo or PR differs from the issue the comment is on;
-- `HEAD_NOT_LIVE`: the requested sha is not the PR's live head (read through the client);
+- `HEAD_NOT_LIVE`: the requested sha is not the PR's live head (read through the client, before
+  and again after the comments are read);
 - `VERDICT_MISSING`: no well-formed verdict for that head on the PR;
 - `VERDICT_CONTRADICTED`: two verdicts at the same head disagree (a later contradicting verdict);
+- `VERDICT_MALFORMED_AT_HEAD`: a verdict line naming that exact head whose body does not parse,
+  beside a well-formed verdict (unknown is never PASS, so it is never dropped);
 - `VERDICT_FAIL`: the verdict at the head is FAIL and `require_pass` holds;
 - `HEAD_UNREADABLE` / `COMMENTS_UNREADABLE`: a client failure. Unknown is never PASS.
 

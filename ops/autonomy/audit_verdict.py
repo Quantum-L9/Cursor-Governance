@@ -56,6 +56,7 @@ HEAD_UNREADABLE = "HEAD_UNREADABLE"
 COMMENTS_UNREADABLE = "COMMENTS_UNREADABLE"
 VERDICT_MISSING = "VERDICT_MISSING"
 VERDICT_CONTRADICTED = "VERDICT_CONTRADICTED"
+VERDICT_MALFORMED_AT_HEAD = "VERDICT_MALFORMED_AT_HEAD"
 VERDICT_FAIL = "VERDICT_FAIL"
 
 _REPO = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
@@ -244,6 +245,17 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
     return record
 
 
+def _names_head(comment: Mapping[str, Any], repo: str, pr: int, head_sha: str) -> bool:
+    """True when the comment's first line is a verdict line naming exactly ``repo#pr@head_sha``."""
+    line = _VERDICT_LINE.match(_first_line(str(comment.get("body") or "")))
+    return bool(
+        line
+        and line.group("repo").lower() == repo.lower()
+        and int(line.group("pr")) == pr
+        and line.group("sha") == head_sha
+    )
+
+
 def _order(comment: Mapping[str, Any]) -> tuple[str, int]:
     comment_id = comment.get("id")
     return str(comment.get("created_at") or ""), comment_id if isinstance(comment_id, int) else 0
@@ -260,7 +272,10 @@ def verify(
     """The verdict recorded for ``repo#pr`` at ``head_sha``, or why there is none.
 
     ``head_sha`` must be the PR's live head. Only well-formed verdict comments on that PR naming
-    that exact head count; two of them that disagree are a contradiction. With ``require_pass``
+    that exact head count; two of them that disagree are a contradiction. A verdict line naming
+    that exact head whose body does not parse is an unknown verdict at the head: beside a
+    well-formed verdict it is refused ``VERDICT_MALFORMED_AT_HEAD``, never dropped; alone, there
+    is no verdict (``VERDICT_MISSING``). With ``require_pass``
     (the default) a FAIL verdict is refused ``VERDICT_FAIL``; otherwise its record is returned.
     """
     if not _FULL_SHA.match(head_sha or ""):
@@ -277,6 +292,7 @@ def verify(
         return Refusal(COMMENTS_UNREADABLE, f"cannot read {repo}#{pr}'s comments: {exc}")
 
     at_head: list[VerdictRecord] = []
+    malformed_at_head: list[str] = []
     skipped = 0
     for comment in sorted(comments, key=_order):
         if not is_verdict_comment(comment):
@@ -284,12 +300,21 @@ def verify(
         parsed = parse_comment(comment)
         if isinstance(parsed, Refusal):
             skipped += 1
+            if _names_head(comment, repo, pr, head_sha):
+                malformed_at_head.append(f"comment {comment.get('id')}: {parsed.reason}")
             continue
         if parsed.repo.lower() == repo.lower() and parsed.pr == pr and parsed.head_sha == head_sha:
             at_head.append(parsed)
     if not at_head:
         note = f" ({skipped} malformed verdict comment(s) ignored)" if skipped else ""
         return Refusal(VERDICT_MISSING, f"no verdict for {repo}#{pr}@{head_sha}{note}")
+    if malformed_at_head:
+        # A verdict line for this exact head whose body does not parse is an unknown verdict at
+        # the head. Unknown is never PASS, so it cannot be dropped beside a well-formed one.
+        return Refusal(
+            VERDICT_MALFORMED_AT_HEAD,
+            f"a verdict at {head_sha} does not parse ({'; '.join(malformed_at_head)})",
+        )
     if len({record.verdict for record in at_head}) > 1:
         sequence = ", ".join(f"{r.verdict} (comment {r.comment_id})" for r in at_head)
         return Refusal(VERDICT_CONTRADICTED, f"verdicts at {head_sha} disagree: {sequence}")
