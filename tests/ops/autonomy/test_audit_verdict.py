@@ -44,9 +44,17 @@ def _comment(
 
 
 def _verdict(
-    verdict: str = "PASS", sha: str = HEAD, *, repo: str = GH, pr: int = PR, extra: str = ""
+    verdict: str = "PASS",
+    sha: str = HEAD,
+    *,
+    repo: str = GH,
+    pr: int = PR,
+    extra: str = "",
+    ci: str | None = "",
 ) -> str:
-    return f"AUDIT {verdict} {repo}#{pr}@{sha}\n\nAuditor: {AUDITOR}\n{extra}"
+    """A verdict body. ``ci=""`` states required CI 6/6 green at ``sha``; ``None`` omits it."""
+    ci_line = f"Required CI at {sha}: 6/6 success\n" if ci == "" else (f"{ci}\n" if ci else "")
+    return f"AUDIT {verdict} {repo}#{pr}@{sha}\n\nAuditor: {AUDITOR}\n{ci_line}{extra}"
 
 
 class FakeClient:
@@ -95,6 +103,7 @@ def test_a_pass_line_parses_into_a_schema_valid_record() -> None:
         "comment_id": 101,
         "issued_at": "2030-01-01T00:00:00Z",
         "members": [],
+        "required_ci": {"sha": HEAD, "passed": 6, "total": 6},
     }
     av.validate_record(record.to_dict())
 
@@ -377,3 +386,71 @@ def test_a_malformed_verdict_naming_the_head_beside_a_pass_is_refused() -> None:
     result = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
     _refused(result, "VERDICT_MALFORMED_AT_HEAD")
     assert "comment 102" in result.detail
+
+
+# --- required CI at the verdict's head (master ruling 2026-12-02 11:14Z) -------------------
+
+
+@pytest.mark.parametrize(
+    ("ci", "reason"),
+    [
+        (None, "REQUIRED_CI_MISSING"),
+        (f"Required CI at {OLD}: 6/6 success", "REQUIRED_CI_SHA_MISMATCH"),
+        (f"Required CI at {HEAD}: 5/6 success", "REQUIRED_CI_NOT_GREEN"),
+        (f"Required CI at {HEAD}: 0/0 success", "REQUIRED_CI_NOT_GREEN"),
+    ],
+    ids=["missing", "other-sha", "one-red", "no-checks"],
+)
+def test_a_pass_without_green_required_ci_at_its_head_is_refused(
+    ci: str | None, reason: str
+) -> None:
+    client = FakeClient(comments=[_comment(_verdict("PASS", ci=ci))])
+    _refused(av.verify(GH, PR, HEAD, client), reason)
+
+
+@pytest.mark.parametrize(
+    "ci",
+    [
+        "Required CI at abc1234: 6/6 success",
+        "Required CI: all green",
+        f"Required CI at {HEAD}: 7/6 success",
+        f"Required CI at {HEAD}: 6/6 success\nRequired CI at {HEAD}: 6/6 success",
+    ],
+    ids=["short-sha", "no-counts", "more-passed-than-total", "twice"],
+)
+def test_a_malformed_required_ci_line_is_refused(ci: str) -> None:
+    _refused(av.parse_comment(_comment(_verdict("PASS", ci=ci))), "REQUIRED_CI_MALFORMED")
+
+
+@pytest.mark.parametrize(
+    "ci", [None, f"Required CI at {OLD}: 2/6 success", f"Required CI at {HEAD}: 0/6 success"]
+)
+def test_a_fail_may_carry_any_ci_state(ci: str | None) -> None:
+    client = FakeClient(comments=[_comment(_verdict("FAIL", ci=ci))])
+    record = av.verify(GH, PR, HEAD, client, require_pass=False)
+    assert isinstance(record, av.VerdictRecord) and record.verdict == "FAIL"
+    av.validate_record(record.to_dict())
+
+
+def test_the_record_carries_the_required_ci() -> None:
+    record = av.verify(GH, PR, HEAD, FakeClient(comments=[_comment(_verdict())]))
+    assert isinstance(record, av.VerdictRecord)
+    assert record.to_dict()["required_ci"] == {"sha": HEAD, "passed": 6, "total": 6}
+    assert record.required_ci is not None and record.required_ci.green
+
+
+def test_a_record_without_required_ci_validates_as_null() -> None:
+    record = av.parse_comment(_comment(_verdict("FAIL", ci=None)))
+    assert isinstance(record, av.VerdictRecord) and record.to_dict()["required_ci"] is None
+    av.validate_record(record.to_dict())
+
+
+# --- re-audit e4f595ca: the structural head rule ----------------------------------------
+
+
+def test_a_lower_case_audit_prefix_carrying_the_head_is_never_dropped() -> None:
+    comments = [
+        _comment(_verdict("PASS"), cid=101, at="2030-01-01T00:00:00Z"),
+        _comment(f"audit FAIL {GH}#{PR}@{HEAD}\n", cid=102, at="2030-01-01T01:00:00Z"),
+    ]
+    _refused(av.verify(GH, PR, HEAD, FakeClient(comments=comments)), "VERDICT_MALFORMED_AT_HEAD")

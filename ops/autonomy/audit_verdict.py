@@ -10,6 +10,7 @@ and whose body declares, on lines of their own::
     Auditor: <session id or agent id>                  (required)
     Member: [<owner>/<repo>]#<n>@<40-hex sha>          (train verdicts; repeatable)
     Members: #<n>@<sha>, <owner>/<repo>#<n>@<sha>      (the same, comma-separated)
+    Required CI at <40-hex sha>: <n>/<m> success       (required on a PASS)
 
 ``parse_comment`` turns one REST issue-comment object into a ``VerdictRecord``
 (schema ``l9.audit-verdict/v1``, governance/cto-mode/schemas/audit_verdict.schema.json)
@@ -57,6 +58,10 @@ COMMENTS_UNREADABLE = "COMMENTS_UNREADABLE"
 VERDICT_MISSING = "VERDICT_MISSING"
 VERDICT_CONTRADICTED = "VERDICT_CONTRADICTED"
 VERDICT_MALFORMED_AT_HEAD = "VERDICT_MALFORMED_AT_HEAD"
+REQUIRED_CI_MALFORMED = "REQUIRED_CI_MALFORMED"
+REQUIRED_CI_MISSING = "REQUIRED_CI_MISSING"
+REQUIRED_CI_SHA_MISMATCH = "REQUIRED_CI_SHA_MISMATCH"
+REQUIRED_CI_NOT_GREEN = "REQUIRED_CI_NOT_GREEN"
 VERDICT_FAIL = "VERDICT_FAIL"
 
 _REPO = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
@@ -71,6 +76,12 @@ _AUDITOR_LINE = re.compile(r"^[ \t]*auditor[ \t]*:[ \t]*(?P<value>.*?)[ \t]*$", 
 _AUDITOR_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 _MEMBER_LINE = re.compile(r"^[ \t]*members?[ \t]*:[ \t]*(?P<value>.*?)[ \t]*$", re.I | re.M)
 _MEMBER = re.compile(rf"^(?:(?P<repo>{_REPO}))?#(?P<pr>{_PR})@(?P<sha>[0-9a-f]{{40}})$")
+#: ``Required CI at <40-hex sha>: <n>/<m> success`` (master ruling 2026-12-02 11:14Z).
+_REQUIRED_CI_LEAD = re.compile(r"^[ \t]*required[ \t]+ci\b", re.I)
+_REQUIRED_CI = re.compile(
+    r"^[ \t]*Required CI at (?P<sha>[0-9a-f]{40}): "
+    r"(?P<passed>[0-9]+)/(?P<total>[0-9]+) success[ \t]*$"
+)
 _ISSUE_URL = re.compile(rf"/repos/(?P<repo>{_REPO})/issues/(?P<pr>{_PR})/?$")
 
 
@@ -96,6 +107,22 @@ class Member:
 
 
 @dataclass(frozen=True)
+class RequiredCi:
+    """The required-check result the auditor states at a sha: ``passed`` of ``total`` succeeded."""
+
+    sha: str
+    passed: int
+    total: int
+
+    @property
+    def green(self) -> bool:
+        return self.total > 0 and self.passed == self.total
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"sha": self.sha, "passed": self.passed, "total": self.total}
+
+
+@dataclass(frozen=True)
 class VerdictRecord:
     """One verdict, schema ``l9.audit-verdict/v1``."""
 
@@ -107,6 +134,7 @@ class VerdictRecord:
     comment_id: int
     issued_at: str
     members: tuple[Member, ...] = field(default=())
+    required_ci: RequiredCi | None = None
 
     @property
     def passed(self) -> bool:
@@ -123,6 +151,7 @@ class VerdictRecord:
             "comment_id": self.comment_id,
             "issued_at": self.issued_at,
             "members": [member.to_dict() for member in self.members],
+            "required_ci": self.required_ci.to_dict() if self.required_ci else None,
         }
 
 
@@ -145,7 +174,7 @@ def _first_line(body: str) -> str:
 
 def is_verdict_comment(comment: Mapping[str, Any]) -> bool:
     """True when the comment's first line starts like a verdict (``AUDIT ``)."""
-    return _first_line(str(comment.get("body") or "")).startswith("AUDIT ")
+    return _first_line(str(comment.get("body") or "")).upper().startswith("AUDIT ")
 
 
 def _comment_issue(comment: Mapping[str, Any]) -> tuple[str, int] | None:
@@ -172,6 +201,24 @@ def _members(body: str, default_repo: str) -> list[Member] | Refusal:
                 Member(match.group("repo") or default_repo, int(match.group("pr")), match["sha"])
             )
     return members
+
+
+def _required_ci(body: str) -> RequiredCi | Refusal | None:
+    lines = [line for line in body.splitlines() if _REQUIRED_CI_LEAD.match(line)]
+    if not lines:
+        return None
+    if len(lines) > 1:
+        return Refusal(REQUIRED_CI_MALFORMED, "more than one 'Required CI' line")
+    match = _REQUIRED_CI.match(lines[0])
+    if not match:
+        return Refusal(
+            REQUIRED_CI_MALFORMED,
+            f"{lines[0].strip()[:120]!r} is not 'Required CI at <40-hex sha>: <n>/<m> success'",
+        )
+    passed, total = int(match.group("passed")), int(match.group("total"))
+    if passed > total:
+        return Refusal(REQUIRED_CI_MALFORMED, f"{passed}/{total}: more successes than checks")
+    return RequiredCi(match.group("sha"), passed, total)
 
 
 def validate_record(document: Mapping[str, Any]) -> None:
@@ -218,6 +265,9 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
     members = _members(body, repo)
     if isinstance(members, Refusal):
         return members
+    required_ci = _required_ci(body)
+    if isinstance(required_ci, Refusal):
+        return required_ci
 
     comment_id = comment.get("id")
     issued_at = comment.get("created_at")
@@ -235,6 +285,7 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
         comment_id=comment_id,
         issued_at=issued_at,
         members=tuple(members),
+        required_ci=required_ci,
     )
     import jsonschema  # noqa: PLC0415 - governance venv dependency
 
@@ -246,14 +297,19 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
 
 
 def _names_head(comment: Mapping[str, Any], repo: str, pr: int, head_sha: str) -> bool:
-    """True when the comment's first line is a verdict line naming exactly ``repo#pr@head_sha``."""
-    line = _VERDICT_LINE.match(_first_line(str(comment.get("body") or "")))
-    return bool(
-        line
-        and line.group("repo").lower() == repo.lower()
-        and int(line.group("pr")) == pr
-        and line.group("sha") == head_sha
-    )
+    """True when the comment's first line starts with ``AUDIT`` and carries ``head_sha``.
+
+    Structural, not a list of spellings: any ``AUDIT`` line that contains the full head being
+    verified speaks about that head, whatever else it gets wrong (case, spacing, trailing text).
+    A strict verdict line naming another repository or PR at that sha does not.
+    """
+    first = _first_line(str(comment.get("body") or ""))
+    if not first.upper().startswith("AUDIT ") or head_sha not in first.lower():
+        return False
+    line = _VERDICT_LINE.match(first)
+    if line and (line.group("repo").lower() != repo.lower() or int(line.group("pr")) != pr):
+        return False
+    return True
 
 
 def _order(comment: Mapping[str, Any]) -> tuple[str, int]:
@@ -319,6 +375,23 @@ def verify(
         sequence = ", ".join(f"{r.verdict} (comment {r.comment_id})" for r in at_head)
         return Refusal(VERDICT_CONTRADICTED, f"verdicts at {head_sha} disagree: {sequence}")
     latest = at_head[-1]
+    if latest.passed:
+        ci = latest.required_ci
+        if ci is None:
+            return Refusal(
+                REQUIRED_CI_MISSING,
+                f"the PASS at {head_sha} (comment {latest.comment_id}) states no required CI",
+            )
+        if ci.sha != latest.head_sha:
+            return Refusal(
+                REQUIRED_CI_SHA_MISMATCH,
+                f"the PASS at {head_sha} states required CI at {ci.sha}",
+            )
+        if not ci.green:
+            return Refusal(
+                REQUIRED_CI_NOT_GREEN,
+                f"the PASS at {head_sha} states required CI {ci.passed}/{ci.total} success",
+            )
     # Re-read the head after the comments: a push while they were read must not let an old
     # verdict through as if its sha were still live.
     try:
