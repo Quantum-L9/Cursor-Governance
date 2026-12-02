@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed (draft for the owner's read; lane STALE-GRANULARITY, campaign CG-GOV-FRICTION-2026-12-01-v1)
+Proposed
+
+Draft for the owner's read: lane STALE-GRANULARITY, campaign CG-GOV-FRICTION-2026-12-01-v1.
 
 ## Date
 
