@@ -34,6 +34,27 @@ recursively with a bounded depth:
 - `$( … )` and backtick command substitutions outside single quotes;
 - chained forms inside any of these (the carried string is split with `split_segments` again).
 
+A list of wrapper names cannot be complete, so the helper also closes the classes the audit of `6aa085db` found
+(`tests/ops/autonomy/test_gate_wrapper_unlisted_audit.py`):
+
+- **Every launcher lists every option it takes**; an unlisted option is unparseable, because an option that takes a
+  value would otherwise swallow the command word (`sudo --chroot / git push`, review 4768911322). Short options are
+  read one letter at a time (`-En`, `-oL`, `-n5`).
+- **An unknown head** (neither a launcher, a shell nor a data-only command such as `grep`, `echo`, `git`, `pip` or an
+  interpreter) has every later word read as a possible command start, and a word after a `-c`-style option as a
+  command string: `taskset -c 0 make test`, `su -c '…'`, `script -qc '…'`, `coproc …`, `f(){ make test; }`, `case`
+  arms. `find` runs only the words after `-exec`/`-execdir`/`-ok`; `uv|poetry|pdm|hatch|pipenv run` and `uvx` run
+  theirs, while their other subcommands are data (`uv pip install pytest`).
+- **A shell without `-c`** runs a script file (nothing carried) or reads stdin: a here-string or heredoc body is read
+  as its script, and stdin from a pipe or the terminal is unparseable (`echo '…' | bash`, `curl … | sh`). `fish`,
+  `tcsh`, `csh`, `mksh`, `ash`, `yash` and `posh` are shells too.
+- **Each segment is also read in its word-split form**, so a quoted or escaped command word (`'make' test`,
+  `\make test`) is the bare word the shell runs.
+- `_shell_cwd` reads the command word past `NAME=val` prefixes (`X=1 cd /x`, review 4768911337).
+
+Residual, out of scope (recorded by the audit): interpreters running a shell (`python -c "os.system(…)"`), `ssh`
+(another host), and command words built at run time (`$(echo make) test`).
+
 **Fail closed.** An unparseable or unknown-shaped wrapper is treated as possibly wrapping the denied command, never as
 clean: an unterminated quote in a wrapper segment or a carried string, the depth bound exceeded, `-c` (or `flock -c`,
 `env -S`) without an argument, or an option a known wrapper does not take. `unwrap_command` reports these, and the gate

@@ -233,3 +233,19 @@ def test_evaluate_refuses_a_wrapped_catalog_run(
 def test_evaluate_leaves_plain_commands_alone(tmp_path: Path) -> None:
     for command in ("ls -la", "time ruff check ops", "echo 'bash -c'", "git status"):
         assert evaluate("Bash", {"command": command}, root=tmp_path) is None, command
+
+
+# --- #1367 review findings ------------------------------------------------------------------
+
+
+def test_sudo_chroot_does_not_hide_a_raw_publish() -> None:
+    command = "sudo --chroot / git push origin HEAD"
+    assert command_is_remote_mutation(command)
+    assert command_bypasses_publish_path(command) == "git push"
+
+
+def test_an_assignment_prefixed_cd_makes_pwd_unknown(tmp_path: Path) -> None:
+    event = {"cwd": str(tmp_path)}
+    assert _shell_cwd('{ X=1 cd /tmp; make pr WS="$PWD"; }', event) is None
+    assert _shell_cwd('X=1 cd /tmp && make pr WS="$PWD"', event) is None
+    assert _shell_cwd('cd "/tmp" && make pr WS="$PWD"', event) is not None

@@ -183,3 +183,81 @@ def test_heredoc_bodies_stay_data() -> None:
 def test_wrapper_subcommands_legacy_view_is_unchanged(segment: str, expected: list[str]) -> None:
     """Other modules grant exemptions from this view; G35 must not widen it."""
     assert wrapper_subcommands(segment) == expected
+
+
+# --- #1367 review 4768911322: launchers list every option; unknown is unparseable ---------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sudo --chroot / make test",
+        "sudo -R / make test",
+        "sudo -En make test",
+        "sudo --preserve-env=PATH make test",
+        "xargs -0r make test",
+        "xargs -i make test",
+        "stdbuf -oL make test",
+        "watch -d make test",
+    ],
+)
+def test_value_options_and_option_groups_are_consumed(command: str) -> None:
+    _runs(command, "make test")
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["sudo -h host make test", "chronic -x make test", "watch --bogus make test", "xargs -Z make"],
+)
+def test_an_option_a_launcher_does_not_take_is_unparseable(command: str) -> None:
+    assert unwrap_command(command).unparseable
+
+
+# --- audit c123e3ae classes A-D, by mechanism ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "bash <<< 'make test'",
+        "bash <<<'make test'",
+        "sh -s <<< 'make test'",
+        "bash <<'EOF'\nmake test\nEOF",
+        "taskset -c 0 make test",
+        "su -c 'make test'",
+        "script -qc 'make test' /dev/null",
+        "find . -exec make test ';'",
+        "uv run make test",
+        "uvx make test",
+        "coproc make test",
+        "'make' test",
+        "\\make test",
+    ],
+)
+def test_each_audit_mechanism_reaches_the_command(command: str) -> None:
+    _runs(command, "make test")
+
+
+@pytest.mark.parametrize(
+    "command", ["echo 'make test' | bash", "curl -s x | sh", "bash", "bash -s"]
+)
+def test_a_shell_reading_an_unseen_stdin_is_unparseable(command: str) -> None:
+    assert unwrap_command(command).unparseable
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "pip install pytest",
+        "uv pip install pytest",
+        "which pytest",
+        "grep -rn pytest .",
+        "find . -name make",
+        "python3 -m pip install pytest",
+        "cat <<'EOF'\nmake test\nEOF",
+    ],
+)
+def test_data_heads_are_not_scanned(command: str) -> None:
+    result = unwrap_command(command)
+    assert result.unparseable == ()
+    assert not any(text.split()[:1] in (["pytest"], ["make"]) for text in result.commands[1:])
