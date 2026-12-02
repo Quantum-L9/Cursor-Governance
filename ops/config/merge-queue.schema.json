@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.merge-queue.v1",
+  "title": "Merge-queue locations the merge gate enforces (MQ-c)",
+  "description": "ops/config/merge-queue.json is ops/autonomy/merge_gate.py's only source of merge-queue state; the gate reads nothing live from GitHub. Each entry names exactly one repository and one base branch where a GitHub merge queue exists. Nothing in this file enables a queue: the repository's own ruleset does, and only the operator activates one. An entry only tells the gate where every enqueue must go through stack_safe_merge.py --queue.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["queues"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema": { "const": "l9.merge-queue.v1" },
+    "queues": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "base"],
+        "properties": {
+          "repo": {
+            "description": "owner/name of exactly one repository",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+          },
+          "base": {
+            "description": "exactly one base branch name (no pattern, no wildcard)",
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^*?\\[\\]\\s]+$"
+          }
+        }
+      }
+    }
+  }
+}
