@@ -116,6 +116,9 @@ class Harness:
         )
 
     def run(self, candidate: str, *extra: str) -> tuple[int, dict[str, Any]]:
+        # --purpose is required (MODE.yaml cto_integrates_never_remediates); a test that
+        # does not exercise it runs the ordinary campaign-close proof.
+        purpose = () if "--purpose" in extra else ("--purpose", "campaign_close")
         return self.cli(
             "run",
             "--candidate",
@@ -124,6 +127,7 @@ class Harness:
             str(self.workspace),
             "--lock-dir",
             str(self.lock_dir),
+            *purpose,
             *extra,
         )
 
@@ -407,6 +411,71 @@ def test_pass_verdict_with_failed_check_is_schema_invalid() -> None:
     assert cto_integrate.validate_receipt(doc) == []
 
 
+# --- D30 (2026-12-01): per-merge proof is CI; a receipt is owed at close/release/seams ---
+
+
+def test_run_requires_a_purpose(h: Harness) -> None:
+    h.pr(1, {"one.txt": "1\n"})
+    h.train([1])
+    assert h.build("--candidate", "np")[0] == 0
+    proc = subprocess.run(
+        [PY, str(SCRIPT), "run", "--candidate", "np", "--workspace", str(h.workspace)],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 2
+    assert "--purpose" in proc.stderr
+
+
+def test_receipt_records_its_purpose(h: Harness) -> None:
+    h.pr(1, {"one.txt": "1\n"})
+    h.train([1])
+    assert h.build("--candidate", "rp")[0] == 0
+    rc, rep = h.run("rp", "--purpose", "release_admission")
+    assert rc == 0, rep
+    assert rep["purpose"] == "release_admission"
+    receipt = h.receipt("rp")
+    assert receipt["purpose"] == "release_admission"
+    assert cto_integrate.validate_receipt(receipt) == []
+
+
+def test_diagnosis_receipt_never_checks(h: Harness) -> None:
+    s1 = h.pr(1, {"one.txt": "1\n"})
+    h.train([1])
+    assert h.build("--candidate", "dx")[0] == 0
+    rc, rep = h.run("dx", "--purpose", "diagnosis")
+    assert rc == 0 and rep["verdict"] == "pass", rep
+    path = str(h.workspace / ".l9/cto-mode/integration/dx.json")
+    rc, chk = h.cli("check", "--receipt", path, "--heads", f"1={s1}")
+    assert rc == 1
+    assert "diagnosis receipt is not merge or completion evidence" in chk["reasons"]
+
+
+def test_receipt_purpose_is_a_closed_set_and_legacy_receipts_stay_valid() -> None:
+    doc = {
+        "schema": "l9.cto-integration-receipt/v1",
+        "campaign": "c",
+        "repo": "a/b",
+        "base_ref": "main",
+        "base_sha": "a" * 40,
+        "candidate": "x",
+        "heads": {"1": "b" * 40},
+        "tree_sha": "c" * 40,
+        "resolutions": [],
+        "results": {
+            "static": {"ok": True, "detail": ""},
+            "suite": {"ok": True, "passed": 1, "failed": 0, "skipped": 0},
+            "runtime": None,
+        },
+        "verdict": "pass",
+        "created_at": "2026-12-01T00:00:00Z",
+    }
+    assert cto_integrate.validate_receipt(doc) == []  # written before the field existed
+    for purpose in cto_integrate.PURPOSES:
+        assert cto_integrate.validate_receipt({**doc, "purpose": purpose}) == []
+    assert cto_integrate.validate_receipt({**doc, "purpose": "per_merge"})
+
+
 def test_proven_head_mismatch_stops_the_build(h: Harness) -> None:
     h.pr(1, {"one.txt": "1\n"})
     path = h.train([1])
@@ -514,6 +583,8 @@ def test_fixture_lock_excludes_concurrent_runs(h: Harness, tmp_path: Path) -> No
                 str(h.workspace),
                 "--lock-dir",
                 str(h.lock_dir),
+                "--purpose",
+                "campaign_close",
                 "--fixture",
                 "shared-fixture",
             ],
