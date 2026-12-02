@@ -304,3 +304,29 @@ def test_tick_cli_prints_lane_lines_and_json(ws: Path, capsys: pytest.CaptureFix
 def test_tick_with_an_unreadable_matrix_fails_closed(ws: Path) -> None:
     with pytest.raises(lane_graph.LaneGraphError):
         cto_campaign.tick(ws, lane_matrix=ws.parent / "missing.md")
+
+
+def test_sequenced_after_stays_a_hard_prerequisite() -> None:
+    # R13-SEQ softens only "sequenced with"; "sequenced after" names prerequisites.
+    lanes = {lane["id"]: lane for lane in lane_graph.parse_matrix(MATRIX.read_text())}
+    assert {"G04a", "G03a", "G03b", "G20"} <= set(lanes["G27"]["depends_on"])
+    assert lanes["G27"]["sequenced_with"] == []
+    assert lanes["G28"]["sequenced_with"] == ["G03a", "G03b"]
+
+
+def test_a_longer_hard_cycle_is_named_as_one_concrete_path() -> None:
+    text = """| Lane | Depends on |
+|---|---|
+| G1 | after G3 |
+| G2 | after G1 |
+| G3 | after G2 |
+| G4 | after G1 |
+| G5 | none |
+"""
+    graph = lane_graph.build(lane_graph.parse_matrix(text), pool=[], observations={}, repo=None)
+    assert graph["contradictions"] == [
+        {"kind": "hard-edge cycle", "cycle": ["G1", "G3", "G2", "G1"], "lanes": ["G1", "G2", "G3"]}
+    ]
+    assert graph["ready"] == ["G5"]
+    assert graph["blocked"] == {"G4": ["G1 unassigned"]}
+    assert "CONTRADICTION hard-edge cycle G1 -> G3 -> G2 -> G1" in lane_graph.render_lines(graph)

@@ -11,14 +11,26 @@ out which lanes could start. This module turns it into data:
   build(lanes, ...)    joins the lanes with the campaign pool (owner, state) and
                        the tick's PR observations, and classifies each lane as
                        done, ready or blocked
-  render_lines(graph)  READY / BLOCKED lines for a check-in
+  render_lines(graph)  READY / BLOCKED / ADVISORY / CONTRADICTION lines for a
+                       check-in
 
-Dependencies are the lane ids named in the "Depends on" cell, except ids
-introduced by "before" (that lane depends on this one, not the reverse). An id
-that has the shape of a lane but is not a row of the matrix (for example XG1,
-owned by another repository) is an external dependency and always blocks.
+Dependencies come in two kinds (ruling R13-SEQ, 2026-12-02):
+
+  hard   an explicit prerequisite: a lane id named in the "Depends on" cell
+         ("after G19", "G20", "sequenced after G04a"), or the reverse edge of
+         "before" (that lane depends on this one). Hard edges are depends_on
+         and block.
+  soft   "sequenced with G03a/G03b": advisory ordering only. Those ids are
+         carried as sequenced_with, shown in the tick, and never block.
+
+An id that has the shape of a lane but is not a row of the matrix (for example
+XG1, owned by another repository) is an external dependency and always blocks.
 Decision ids (D3, D10, ...) are never lane dependencies; the decision cell is
 carried as text.
+
+A cycle over hard edges is a contradiction in the matrix, not a set of blocked
+lanes: build() names each cycle under "contradictions", its lanes are neither
+ready nor blocked, and render_lines() prints a CONTRADICTION line for it.
 
 A lane is done only when it tracks at least one PR and every one of them was
 observed merged. A lane whose state cannot be read is "unknown" and never
@@ -42,6 +54,8 @@ _TOKEN = r"[A-Z][A-Za-z]*\d*[a-z]?"
 _TOKEN_RE = re.compile(rf"\b{_TOKEN}\b")
 #: "before G26" / "before G26 and G27": those lanes follow this one.
 _BEFORE_RE = re.compile(rf"\bbefore\s+{_TOKEN}(?:\s*(?:,|/|and)\s*{_TOKEN})*")
+#: "sequenced with G03a/G03b": advisory ordering, never a hard edge (R13-SEQ).
+_SEQUENCED_WITH_RE = re.compile(rf"\bsequenced\s+with\s+{_TOKEN}(?:\s*(?:,|/|and)\s*{_TOKEN})*")
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _SEPARATOR_RE = re.compile(r"^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$")
 _BACKTICK_RE = re.compile(r"`([^`]+)`")
@@ -86,9 +100,21 @@ def _write_paths(cell: str) -> list[str]:
     return paths
 
 
+def _sequenced_with(cell: str, lane: str, known: set[str]) -> list[str]:
+    """Matrix lanes named by a "sequenced with" clause: advisory, never hard."""
+    found = {
+        token
+        for match in _SEQUENCED_WITH_RE.finditer(cell)
+        for token in _TOKEN_RE.findall(match.group(0))
+        if token in known
+    }
+    found.discard(lane)
+    return sorted(found)
+
+
 def _dependency_ids(cell: str, lane: str, known: set[str]) -> tuple[list[str], list[str]]:
-    """(matrix lanes, external lane-shaped ids) named in a Depends-on cell."""
-    text = _BEFORE_RE.sub(" ", cell)
+    """(matrix lanes, external lane-shaped ids) named as hard prerequisites."""
+    text = _SEQUENCED_WITH_RE.sub(" ", _BEFORE_RE.sub(" ", cell))
     internal = {token for token in _TOKEN_RE.findall(text) if token in known}
     external = {token for token in _LANE_SHAPE_RE.findall(text) if token not in known}
     internal.discard(lane)
@@ -143,6 +169,7 @@ def parse_matrix(text: str) -> list[dict[str, Any]]:
         lane["depends_on"], lane["external_depends_on"] = _dependency_ids(
             row["depends on"], row["lane"], known
         )
+        lane["sequenced_with"] = _sequenced_with(row["depends on"], row["lane"], known)
         lane["depends_text"] = row["depends on"]
         del lane["change"]
         lanes.append(lane)
@@ -164,6 +191,79 @@ def parse_matrix(text: str) -> list[dict[str, Any]]:
 
 # --------------------------------------------------------------------------
 # graph
+
+
+def hard_cycles(lanes: Sequence[Mapping[str, Any]]) -> list[list[str]]:
+    """One concrete cycle per strongly connected set of lanes over hard edges.
+
+    Each cycle is a lane path that starts and ends at the same lane, for
+    example ["G03a", "G26", "G28", "G03a"]. Empty when the hard graph is acyclic.
+    """
+    edges = {lane["id"]: sorted(set(lane["depends_on"])) for lane in lanes}
+    index: dict[str, int] = {}
+    low: dict[str, int] = {}
+    on_stack: set[str] = set()
+    stack: list[str] = []
+    components: list[set[str]] = []
+
+    def strongconnect(node: str) -> None:
+        # Tarjan's algorithm; the matrix is small, so recursion depth is bounded.
+        index[node] = low[node] = len(index)
+        stack.append(node)
+        on_stack.add(node)
+        for nxt in edges.get(node, []):
+            if nxt not in edges:
+                continue
+            if nxt not in index:
+                strongconnect(nxt)
+                low[node] = min(low[node], low[nxt])
+            elif nxt in on_stack:
+                low[node] = min(low[node], index[nxt])
+        if low[node] == index[node]:
+            component: set[str] = set()
+            while True:
+                member = stack.pop()
+                on_stack.discard(member)
+                component.add(member)
+                if member == node:
+                    break
+            if len(component) > 1:
+                components.append(component)
+
+    for node in edges:
+        if node not in index:
+            strongconnect(node)
+
+    cycles: list[list[str]] = []
+    for component in components:
+        start = min(component)
+        # Breadth-first search inside the component for the shortest way back to start.
+        parent: dict[str, str] = {}
+        frontier = [start]
+        seen = {start}
+        closing = None
+        while frontier and closing is None:
+            following: list[str] = []
+            for node in frontier:
+                for nxt in edges[node]:
+                    if nxt == start:
+                        closing = node
+                        break
+                    if nxt in component and nxt not in seen:
+                        seen.add(nxt)
+                        parent[nxt] = node
+                        following.append(nxt)
+                if closing is not None:
+                    break
+            frontier = following
+        if closing is None:  # pragma: no cover - a strongly connected set always closes
+            raise LaneGraphError(f"cannot trace the cycle through {sorted(component)}")
+        path = [closing]
+        while path[-1] != start:
+            path.append(parent[path[-1]])
+        path.reverse()
+        cycles.append([*path, start])
+    return sorted(cycles)
 
 
 def _lane_state(
@@ -206,12 +306,17 @@ def build(
         out.append({**lane, "owner": owner, "prs": prs, "state": state, "note": note})
 
     state_of = {lane["id"]: lane["state"] for lane in out}
+    cycles = hard_cycles(out)
+    in_cycle = {lane for cycle in cycles for lane in cycle}
     done: list[str] = []
     ready: list[str] = []
     blocked: dict[str, list[str]] = {}
     for lane in out:
         if lane["state"] == "merged":
             done.append(lane["id"])
+            continue
+        if lane["id"] in in_cycle:
+            # A contradiction, not an ordinary block: reported under "contradictions".
             continue
         reasons = [
             f"{dep} {state_of[dep]}" for dep in lane["depends_on"] if state_of[dep] != "merged"
@@ -228,6 +333,13 @@ def build(
         "done": done,
         "ready": ready,
         "blocked": blocked,
+        "advisory": {
+            lane["id"]: list(lane["sequenced_with"]) for lane in out if lane.get("sequenced_with")
+        },
+        "contradictions": [
+            {"kind": "hard-edge cycle", "cycle": cycle, "lanes": sorted(set(cycle))}
+            for cycle in cycles
+        ],
     }
 
 
@@ -235,4 +347,12 @@ def render_lines(graph: Mapping[str, Any]) -> list[str]:
     state_of = {lane["id"]: lane["state"] for lane in graph["lanes"]}
     lines = [f"READY {lane} ({state_of[lane]})" for lane in graph["ready"]]
     lines += [f"BLOCKED {lane} by {', '.join(why)}" for lane, why in graph["blocked"].items()]
+    lines += [
+        f"ADVISORY {lane} sequenced with {', '.join(others)} (soft ordering, never blocks)"
+        for lane, others in graph.get("advisory", {}).items()
+    ]
+    lines += [
+        f"CONTRADICTION hard-edge cycle {' -> '.join(item['cycle'])}"
+        for item in graph.get("contradictions", [])
+    ]
     return lines
