@@ -74,9 +74,17 @@ The 2026-01-31 container table is a historical snapshot. Access is below.
 
 ## C1 SSH access (2026-12-02)
 
-`ssh c1` is the access command. `~/.ssh/config` Host `c1` is `root` at `46.62.243.82`, identity `~/.ssh/Hetzner-C1.pub`, through the 1Password SSH agent. The 1Password item is `Hetzner-C1` in vault B.O.S. The private key stays in 1Password.
+`ssh c1` is the access command. Host `c1` in `~/.ssh/config` is `root` at `46.62.243.82` with identity `~/.ssh/Hetzner-C1`. The Apple SSH agent holds the unlocked key. Confirmed `ssh -o BatchMode=yes c1` returned `ok` on 2026-12-02 after the operator added the identity. The loaded fingerprint is `SHA256:F2Kdeeeh36Vnqsn/U0zJssW1ABcXTtGIeTF56NTRISE`.
 
-Do not use `~/.ssh/Hetzner-C1-nopass`. That key is not authorized. Do not log in as `actions` with this key. Do not copy the key or its passphrase into `.env`, `.env.local`, or `C1_SSH`. Do not pass `IdentityAgent` on the command line; the socket path contains a space and the config file already sets it.
+This Mac's OpenSSH is 10.5 and does not honor `UseKeychain`. A passphrase prompt means the Apple agent does not have the key. Stop and ask the operator to run this in their own terminal:
+
+```bash
+ssh-add --apple-use-keychain ~/.ssh/Hetzner-C1
+```
+
+They type the passphrase. The agent does not. After a reboot the agent is empty until they run that command again. `SSH_AUTH_SOCK` must be the Apple launchd socket, not the 1Password agent socket.
+
+Do not use the 1Password SSH agent. Do not open 1Password. Do not use `~/.ssh/Hetzner-C1-nopass`. Do not log in as `actions`. Do not copy the key or its passphrase into `.env` or Infisical.
 
 This section is authentication only. It does not authorize Docker, deploy, git, or file changes on C1.
 
