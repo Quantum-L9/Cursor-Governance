@@ -38,3 +38,33 @@ def _isolated_operator_instruction_store(
     monkeypatch.setattr(operator_merge_instruction, "account_store_path", lambda: store)
     monkeypatch.setattr(authorize_merge, "account_instruction_path", lambda: store)
     return store
+
+
+#: MQ-a queue suites whose fakes present a live merge queue on this repository's main.
+_LIVE_QUEUE_SUITES = frozenset({"test_stack_safe_merge_queue", "test_stack_safe_merge_queue_mqa"})
+
+
+@pytest.fixture(autouse=True)
+def _declared_queue_for_live_queue_suites(
+    request: pytest.FixtureRequest,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Declare Quantum-L9/Cursor-Governance@main in the committed queue file for the MQ-a suites.
+
+    MQ-f refuses a live queue the committed ``ops/config/merge-queue.json`` is silent about,
+    because the activation order puts the file entry before the ruleset rule. The MQ-a suites
+    fake a live queue on that base, so the state they model includes the file entry. This
+    supplies it through ``L9_MERGE_QUEUE_FILE`` without changing those test files. Every other
+    module reads the shipped file.
+    """
+    module = getattr(request.module, "__name__", "").rpartition(".")[2]
+    if module not in _LIVE_QUEUE_SUITES:
+        return
+    path = tmp_path_factory.mktemp("merge-queue") / "merge-queue.json"
+    path.write_text(
+        '{"schema": "l9.merge-queue.v1", '
+        '"queues": [{"repo": "Quantum-L9/Cursor-Governance", "base": "main"}]}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("L9_MERGE_QUEUE_FILE", str(path))
