@@ -289,12 +289,19 @@ def test_a_different_base_letter_case_stays_plain(tmp_path: Path) -> None:
     assert result["gh_calls"] == []
 
 
-def test_a_missing_queue_file_is_plain(tmp_path: Path) -> None:
-    """No list means no queue is configured. The merge gate fails closed on the same absence."""
+def test_a_missing_queue_file_is_a_named_refusal(tmp_path: Path) -> None:
+    """R10-MISSING (CTO ruling, 2026-12-02): the list ships with the checkout, so its absence is
+    a broken install, not "no queue". Ruled intent change: this replaces the former
+    ``test_a_missing_queue_file_is_plain`` assertion (rc 0, one push), aligning the publisher
+    with the merge gate, which fails closed on the same absence. The publish is refused before
+    any push and any GitHub read, and the refusal names the file instead of a traceback."""
     result = _run(tmp_path, queues=None, events=None, remote="accept", present=False)
-    assert result["rc"] == 0, result["out"]
-    assert result["pushes"] == 1
+    assert result["rc"] != 0, result["out"]
+    assert result["pushes"] == 0
+    assert not result["remote_moved"]
     assert result["gh_calls"] == []
+    assert "merge-queue.json" in result["out"], result["out"]
+    assert "Traceback" not in result["out"], result["out"]
 
 
 def test_a_malformed_queue_file_refuses_before_push(tmp_path: Path) -> None:
