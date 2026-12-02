@@ -1,0 +1,337 @@
+"""G20: audit verdict record (parser and schema only; no merge-path wiring).
+
+Every fixture below is synthesised: repositories, shas, ids, sessions and timestamps are made up
+for these tests and are not copied from real comments or logs.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+
+import audit_verdict as av  # noqa: E402
+
+GH = "acme/widgets"
+PR = 7
+HEAD = "a" * 40
+OLD = "b" * 40
+OTHER = "c" * 40
+AUDITOR = "session_auditorEXAMPLE01"
+
+
+def _comment(
+    body: str,
+    *,
+    cid: int = 101,
+    at: str = "2030-01-01T00:00:00Z",
+    issue: tuple[str, int] = (GH, PR),
+) -> dict[str, Any]:
+    return {
+        "id": cid,
+        "created_at": at,
+        "issue_url": f"https://api.github.com/repos/{issue[0]}/issues/{issue[1]}",
+        "body": body,
+    }
+
+
+def _verdict(
+    verdict: str = "PASS", sha: str = HEAD, *, repo: str = GH, pr: int = PR, extra: str = ""
+) -> str:
+    return f"AUDIT {verdict} {repo}#{pr}@{sha}\n\nAuditor: {AUDITOR}\n{extra}"
+
+
+class FakeClient:
+    def __init__(
+        self,
+        head: str = HEAD,
+        comments: Sequence[Mapping[str, Any]] = (),
+        *,
+        head_error: Exception | None = None,
+        comments_error: Exception | None = None,
+    ) -> None:
+        self.head = head
+        self.comments = list(comments)
+        self.head_error = head_error
+        self.comments_error = comments_error
+
+    def pull_head(self, repo: str, pr: int) -> str:
+        if self.head_error:
+            raise self.head_error
+        return self.head
+
+    def issue_comments(self, repo: str, pr: int) -> list[Mapping[str, Any]]:
+        if self.comments_error:
+            raise self.comments_error
+        return self.comments
+
+
+def _refused(result: object, reason: str) -> None:
+    assert isinstance(result, av.Refusal), result
+    assert result.reason == reason, result
+
+
+# --- parse_comment -----------------------------------------------------------------------
+
+
+def test_a_pass_line_parses_into_a_schema_valid_record() -> None:
+    record = av.parse_comment(_comment(_verdict()))
+    assert isinstance(record, av.VerdictRecord), record
+    assert record.to_dict() == {
+        "schema": "l9.audit-verdict/v1",
+        "repo": GH,
+        "pr": PR,
+        "head_sha": HEAD,
+        "verdict": "PASS",
+        "auditor": AUDITOR,
+        "comment_id": 101,
+        "issued_at": "2030-01-01T00:00:00Z",
+        "members": [],
+    }
+    av.validate_record(record.to_dict())
+
+
+def test_a_fail_line_parses_too() -> None:
+    record = av.parse_comment(_comment(_verdict("FAIL")))
+    assert isinstance(record, av.VerdictRecord) and record.verdict == "FAIL"
+    assert not record.passed
+
+
+@pytest.mark.parametrize(
+    "first_line",
+    [
+        "AUDIT OK acme/widgets#7@" + HEAD,
+        "audit pass acme/widgets#7@" + HEAD,
+        "AUDIT PASS acme/widgets#7",
+        "AUDIT PASS acme/widgets@" + HEAD,
+        "AUDIT PASS #7@" + HEAD,
+        "AUDIT PASS acme/widgets#0@" + HEAD,
+        "AUDIT PASS acme/widgets#7@" + HEAD + " trailing words",
+        "The auditor says AUDIT PASS acme/widgets#7@" + HEAD,
+        "",
+    ],
+)
+def test_a_malformed_verdict_line_is_refused(first_line: str) -> None:
+    body = f"{first_line}\nAuditor: {AUDITOR}\n"
+    _refused(av.parse_comment(_comment(body)), "VERDICT_LINE_MALFORMED")
+
+
+def test_the_verdict_line_must_be_the_first_line() -> None:
+    body = "Audit notes follow.\n" + _verdict()
+    _refused(av.parse_comment(_comment(body)), "VERDICT_LINE_MALFORMED")
+
+
+@pytest.mark.parametrize("sha", ["a" * 7, "a" * 39, "a" * 41, "A" * 40, "g" * 40])
+def test_a_sha_that_is_not_40_lowercase_hex_is_refused(sha: str) -> None:
+    _refused(av.parse_comment(_comment(_verdict(sha=sha))), "HEAD_SHA_NOT_FULL")
+
+
+@pytest.mark.parametrize(
+    ("line_repo", "line_pr"),
+    [("acme/gadgets", PR), (GH, PR + 1)],
+    ids=["other-repo", "other-pr"],
+)
+def test_a_line_naming_another_issue_is_refused(line_repo: str, line_pr: int) -> None:
+    body = _verdict(repo=line_repo, pr=line_pr)
+    _refused(av.parse_comment(_comment(body)), "ISSUE_MISMATCH")
+
+
+def test_repo_names_compare_case_insensitively() -> None:
+    record = av.parse_comment(_comment(_verdict(repo="Acme/Widgets")))
+    assert isinstance(record, av.VerdictRecord), record
+
+
+def test_a_comment_without_an_issue_url_is_refused() -> None:
+    comment = _comment(_verdict())
+    del comment["issue_url"]
+    _refused(av.parse_comment(comment), "ISSUE_MISMATCH")
+
+
+@pytest.mark.parametrize("auditor_line", ["", "Auditor:", "Auditor: (the pool auditor)"])
+def test_a_verdict_without_a_declared_auditor_is_refused(auditor_line: str) -> None:
+    body = f"AUDIT PASS {GH}#{PR}@{HEAD}\n{auditor_line}\n"
+    _refused(av.parse_comment(_comment(body)), "AUDITOR_MISSING")
+
+
+def test_the_auditor_is_the_declared_line_not_the_github_author() -> None:
+    comment = _comment(_verdict())
+    comment["user"] = {"login": "operator-account"}
+    record = av.parse_comment(comment)
+    assert isinstance(record, av.VerdictRecord) and record.auditor == AUDITOR
+
+
+def test_a_train_verdict_carries_its_members() -> None:
+    extra = f"Member: #11@{OLD}\nMembers: acme/gadgets#12@{OTHER}, #13@{HEAD}\n"
+    record = av.parse_comment(_comment(_verdict(extra=extra)))
+    assert isinstance(record, av.VerdictRecord), record
+    assert [m.to_dict() for m in record.members] == [
+        {"repo": GH, "pr": 11, "head_sha": OLD},
+        {"repo": "acme/gadgets", "pr": 12, "head_sha": OTHER},
+        {"repo": GH, "pr": 13, "head_sha": HEAD},
+    ]
+    av.validate_record(record.to_dict())
+
+
+@pytest.mark.parametrize("member", ["#11", "#11@abc1234", "11@" + OLD, "#11@" + OLD.upper(), ""])
+def test_a_malformed_member_is_refused(member: str) -> None:
+    body = _verdict(extra=f"Member: {member}\n")
+    _refused(av.parse_comment(_comment(body)), "MEMBER_MALFORMED")
+
+
+def test_a_comment_without_id_or_timestamp_is_refused() -> None:
+    no_id = _comment(_verdict())
+    no_id["id"] = None
+    _refused(av.parse_comment(no_id), "COMMENT_MALFORMED")
+    no_time = _comment(_verdict())
+    no_time["created_at"] = ""
+    _refused(av.parse_comment(no_time), "COMMENT_MALFORMED")
+
+
+def test_the_schema_rejects_a_short_sha_and_unknown_fields() -> None:
+    record = av.parse_comment(_comment(_verdict()))
+    assert isinstance(record, av.VerdictRecord)
+    document = record.to_dict()
+    with pytest.raises(jsonschema.ValidationError):
+        av.validate_record({**document, "head_sha": "a" * 7})
+    with pytest.raises(jsonschema.ValidationError):
+        av.validate_record({**document, "approved": True})
+    with pytest.raises(jsonschema.ValidationError):
+        av.validate_record({**document, "verdict": "MAYBE"})
+
+
+def test_the_schema_file_is_the_declared_one() -> None:
+    schema = json.loads(av.SCHEMA_PATH.read_text(encoding="utf-8"))
+    assert schema["title"] == av.SCHEMA
+    jsonschema.Draft202012Validator.check_schema(schema)
+
+
+# --- verify --------------------------------------------------------------------------------
+
+
+def test_a_pass_at_the_live_head_verifies() -> None:
+    client = FakeClient(comments=[_comment("plain review chatter"), _comment(_verdict(), cid=102)])
+    record = av.verify(GH, PR, HEAD, client)
+    assert isinstance(record, av.VerdictRecord) and record.comment_id == 102
+
+
+def test_a_head_that_moved_is_refused() -> None:
+    client = FakeClient(head=OTHER, comments=[_comment(_verdict())])
+    _refused(av.verify(GH, PR, HEAD, client), "HEAD_NOT_LIVE")
+
+
+def test_a_requested_sha_that_is_not_full_is_refused_before_any_read() -> None:
+    client = FakeClient(head_error=AssertionError("must not be read"))
+    _refused(av.verify(GH, PR, "a" * 12, client), "HEAD_SHA_NOT_FULL")
+
+
+def test_a_verdict_for_an_older_head_does_not_count() -> None:
+    client = FakeClient(comments=[_comment(_verdict(sha=OLD))])
+    _refused(av.verify(GH, PR, HEAD, client), "VERDICT_MISSING")
+
+
+def test_no_verdict_is_refused() -> None:
+    _refused(av.verify(GH, PR, HEAD, FakeClient()), "VERDICT_MISSING")
+
+
+def test_a_malformed_verdict_never_counts() -> None:
+    comments = [_comment(f"AUDIT PASS {GH}#{PR}@{HEAD}\n")]  # no Auditor line
+    result = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
+    _refused(result, "VERDICT_MISSING")
+    assert "1 malformed" in result.detail
+
+
+def test_a_later_contradicting_verdict_at_the_same_head_is_refused() -> None:
+    comments = [
+        _comment(_verdict("PASS"), cid=101, at="2030-01-01T00:00:00Z"),
+        _comment(_verdict("FAIL"), cid=102, at="2030-01-01T01:00:00Z"),
+    ]
+    _refused(av.verify(GH, PR, HEAD, FakeClient(comments=comments)), "VERDICT_CONTRADICTED")
+
+
+def test_a_fail_at_an_old_head_then_a_pass_at_the_new_head_verifies() -> None:
+    comments = [
+        _comment(_verdict("FAIL", OLD), cid=101, at="2030-01-01T00:00:00Z"),
+        _comment(_verdict("PASS", HEAD), cid=102, at="2030-01-01T01:00:00Z"),
+    ]
+    record = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
+    assert isinstance(record, av.VerdictRecord) and record.passed
+
+
+def test_a_repeated_agreeing_verdict_returns_the_latest() -> None:
+    comments = [
+        _comment(_verdict(), cid=102, at="2030-01-01T01:00:00Z"),
+        _comment(_verdict(), cid=101, at="2030-01-01T00:00:00Z"),
+    ]
+    record = av.verify(GH, PR, HEAD, FakeClient(comments=comments))
+    assert isinstance(record, av.VerdictRecord) and record.comment_id == 102
+
+
+def test_a_fail_at_the_head_is_refused_unless_asked_for() -> None:
+    client = FakeClient(comments=[_comment(_verdict("FAIL"))])
+    _refused(av.verify(GH, PR, HEAD, client), "VERDICT_FAIL")
+    record = av.verify(GH, PR, HEAD, client, require_pass=False)
+    assert isinstance(record, av.VerdictRecord) and record.verdict == "FAIL"
+
+
+def test_a_verdict_posted_on_another_pr_does_not_count_here() -> None:
+    misfiled = _comment(_verdict(), issue=(GH, PR + 1))
+    _refused(av.verify(GH, PR, HEAD, FakeClient(comments=[misfiled])), "VERDICT_MISSING")
+
+
+@pytest.mark.parametrize(
+    ("client", "reason"),
+    [
+        (FakeClient(head_error=RuntimeError("HTTP 502")), "HEAD_UNREADABLE"),
+        (FakeClient(comments_error=RuntimeError("HTTP 403")), "COMMENTS_UNREADABLE"),
+    ],
+    ids=["head", "comments"],
+)
+def test_a_client_failure_is_a_refusal_never_a_record(client: FakeClient, reason: str) -> None:
+    _refused(av.verify(GH, PR, HEAD, client), reason)
+
+
+def test_a_train_verdict_verifies_with_its_members() -> None:
+    extra = f"Members: #11@{OLD}, #12@{OTHER}\n"
+    client = FakeClient(comments=[_comment(_verdict(extra=extra))])
+    record = av.verify(GH, PR, HEAD, client)
+    assert isinstance(record, av.VerdictRecord)
+    assert [(m.pr, m.head_sha) for m in record.members] == [(11, OLD), (12, OTHER)]
+
+
+# --- the default REST client ---------------------------------------------------------------
+
+
+def test_the_rest_client_pages_explicitly_and_reads_the_head() -> None:
+    calls: list[list[str]] = []
+    first = [_comment(_verdict(), cid=i) for i in range(1, 3)]
+    second = [_comment(_verdict(), cid=3)]
+
+    def run(args: list[str]) -> str:
+        calls.append(args)
+        path = args[1]
+        if path == f"repos/{GH}/pulls/{PR}":
+            return json.dumps({"head": {"sha": HEAD}})
+        if path.endswith("page=1"):
+            return json.dumps(first)
+        if path.endswith("page=2"):
+            return json.dumps(second)
+        raise AssertionError(path)
+
+    client = av.GhRestClient(run=run, per_page=2)
+    assert client.pull_head(GH, PR) == HEAD
+    assert [c["id"] for c in client.issue_comments(GH, PR)] == [1, 2, 3]
+    assert all(args[0] == "api" and "--paginate" not in args for args in calls)
+    assert all("graphql" not in " ".join(args) for args in calls)
+
+
+def test_the_rest_client_fails_closed_on_a_missing_head() -> None:
+    client = av.GhRestClient(run=lambda args: json.dumps({"head": {}}))
+    _refused(av.verify(GH, PR, HEAD, client), "HEAD_UNREADABLE")
