@@ -449,6 +449,9 @@ class LiveGitHub:
 QUEUE_STATUSES = ("QUEUED", "MERGED", "REFUSED", "DEQUEUE_UNSUPPORTED")
 
 
+_SHA_RE = re.compile(r"[0-9a-f]{40}")
+
+
 def _status_line(text: str) -> tuple[str, str] | None:
     """(status, rest) from the executor's last output line, when it is a status line."""
     lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
@@ -712,9 +715,15 @@ class TrainRunner:
         row_repo = row.get("repo")
         if row_repo is not None and str(row_repo) != self.train["repo"]:
             raise Deferred(f"queue row is for repo {row_repo}, not {self.train['repo']}")
-        for key in ("granted_head", "head_sha"):
-            granted = row.get(key)
-            if granted is not None and str(granted) != head:
+        if outer is None and row_repo is None:
+            # R05: a row that names no repository at either level binds nothing.
+            raise Deferred(f"queue record for #{pr} names no repository")
+        heads = [row.get(key) for key in ("granted_head", "head_sha") if row.get(key) is not None]
+        if not heads:
+            # R05: a row without a head cannot prove the merge happened at this head.
+            raise Deferred(f"queue row for #{pr} names no head")
+        for granted in heads:
+            if str(granted) != head:
                 raise Deferred(f"queue row head {granted} is not the granted head {head}")
         return row
 
@@ -752,6 +761,15 @@ class TrainRunner:
             raise Deferred(
                 "executor reported MERGED without merge_commit_sha; not counted as merged"
             )
+        if nested and status == "MERGED":
+            if evidence.get("status") != "MERGED":
+                # R06: the status line and the row must agree.
+                raise Deferred(
+                    f"queue status line MERGED contradicts the row ({evidence.get('status')})"
+                )
+            if not _SHA_RE.fullmatch(str(sha)):
+                # R09: a merge commit is a full 40-hex SHA or it is not evidence.
+                raise Deferred(f"queue row merge_commit_sha {sha!r} is not a commit SHA")
         if result.get("rc") != 0 or status != "MERGED":
             reason = evidence.get("reason") or result.get("stderr") or "no record"
             raise Deferred(
@@ -765,8 +783,17 @@ class TrainRunner:
         if not after.get("merged"):
             raise Deferred("executor reported MERGED but GitHub does not show it merged")
         observed = after.get("merge_commit_sha") or sha
-        if nested and str(observed or "") != str(sha):
-            raise Deferred("GitHub merge commit does not match the queue row merge_commit_sha")
+        if nested:
+            # R07/R08: the readback alone must show this head merged as this commit;
+            # the executor's own SHA is never substituted for a missing readback.
+            read_sha = after.get("merge_commit_sha")
+            if not read_sha:
+                raise Deferred("GitHub readback shows no merge_commit_sha; not counted as merged")
+            if str(read_sha) != str(sha):
+                raise Deferred("GitHub merge commit does not match the queue row merge_commit_sha")
+            read_head = (after.get("head") or {}).get("sha")
+            if str(read_head or "") != head:
+                raise Deferred(f"GitHub readback head {read_head} is not the granted head {head}")
         self.summary["merged"].append(
             {
                 **ready,
