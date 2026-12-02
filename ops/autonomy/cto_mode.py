@@ -27,6 +27,7 @@ import contextlib
 import hashlib
 import io
 import json
+import posixpath
 import re
 import sys
 from dataclasses import dataclass
@@ -81,13 +82,22 @@ def _items(lines: list[str]) -> list[str]:
 
 
 def _is_documentation(path: str) -> bool:
-    return path.startswith("docs/") or path.endswith(".md")
+    normalized = posixpath.normpath(path.strip())
+    if normalized.startswith("../") or normalized == ".." or normalized.startswith("/"):
+        return False
+    return normalized == "docs" or normalized.startswith("docs/") or normalized.endswith(".md")
 
 
 def judge_brief(text: str) -> tuple[str | None, str]:
     """(refusal reason or None, kind) for a launch brief's text."""
-    kinds = _KIND_LINE.findall(text)
-    kind = kinds[0].strip().lower() if kinds else BRIEF_DEFAULT_KIND
+    kinds: list[str] = []
+    for raw in _KIND_LINE.findall(text):
+        kind_name = raw.strip().lower()
+        if kind_name not in kinds:
+            kinds.append(kind_name)
+    if len(kinds) > 1:
+        return "BRIEF_KIND_CONTRADICTORY", kinds[0]
+    kind = kinds[0] if kinds else BRIEF_DEFAULT_KIND
     if kind not in BRIEF_KINDS:
         return "BRIEF_KIND_UNKNOWN", kind
     sections = _sections(text)

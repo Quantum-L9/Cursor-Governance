@@ -265,3 +265,45 @@ def test_a15_the_library_builder_takes_no_brief() -> None:
     )
     assert spec["role"] == projection_mode.ROLE_CODING_AGENT
     assert "brief" not in spec
+
+
+# --- adversarial kind and path scope -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "brief",
+    [
+        "Brief-Kind: auditor\nBrief-Kind: builder\n## WRITE PATHS\n- ops/autonomy/example.py",
+        "Brief-Kind: docs\n## WRITE PATHS\n- docs/../ops/autonomy/example.py",
+    ],
+)
+def test_exemption_cannot_hide_contradictory_or_non_documentation_scope(brief: str) -> None:
+    import cto_mode
+
+    reason, _kind = cto_mode.judge_brief(brief)
+    assert reason is not None
+
+
+def test_contradictory_kind_refuses_the_launch(tmp_path: Path) -> None:
+    text = "Brief-Kind: auditor\nBrief-Kind: builder\n## WRITE PATHS\n- ops/autonomy/example.py\n"
+    _refused(_launch(tmp_path, brief=_brief(tmp_path, text)), "BRIEF_KIND_CONTRADICTORY")
+
+
+def test_docs_path_escape_refuses_the_launch(tmp_path: Path) -> None:
+    text = "Brief-Kind: docs\n## WRITE PATHS\n- docs/../ops/autonomy/example.py\n"
+    result = _launch(tmp_path, brief=_brief(tmp_path, text))
+    _refused(result, "BRIEF_DOCS_KIND_WRITES_CODE")
+    assert "create_session" not in result.stdout
+
+
+def test_valid_kinds_stay_accepted() -> None:
+    import cto_mode
+
+    auditor, auditor_kind = cto_mode.judge_brief("Brief-Kind: auditor\n")
+    docs, docs_kind = cto_mode.judge_brief(
+        "Brief-Kind: docs\n## WRITE PATHS\n- docs/campaigns/x/SPEC.md\n- README.md\n"
+    )
+    builder, builder_kind = cto_mode.judge_brief(BUILDER)
+    assert auditor is None and auditor_kind == "auditor"
+    assert docs is None and docs_kind == "docs"
+    assert builder is None and builder_kind == "builder"
