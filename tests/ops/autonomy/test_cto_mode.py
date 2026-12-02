@@ -1040,7 +1040,8 @@ _BUILDER_BRIEF = """# Lane X
 Brief-Kind: builder
 
 ## SPEC
-- SPEC.md
+SPEC.md
+- tests/ops/autonomy/test_x.py::test_y passes
 
 ## AUDITOR ACCEPTANCE
 - tests/ops/autonomy/test_x.py::test_y is red before the change and green after
@@ -1048,14 +1049,12 @@ Brief-Kind: builder
 ## PUBLISH
 Finish with `PR_REMEDIATE=0 make pr`.
 """
-_BUILDER_SPEC = "# Lane X\n\n## Acceptance\n- tests/ops/autonomy/test_x.py::test_y passes\n"
 
 
 def _builder_brief(directory: Path) -> str:
     """A complete builder brief: E3 refuses a coding-agent launch without one."""
     path = directory / "BRIEF.md"
     path.write_text(_BUILDER_BRIEF, encoding="utf-8")
-    (directory / "SPEC.md").write_text(_BUILDER_SPEC, encoding="utf-8")
     return str(path)
 
 

@@ -11,13 +11,12 @@ Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch r
 
 launch-spec takes the child's brief (``--brief <path>``, lane E3). A coding-agent launch is
 refused unless the brief is complete: a builder brief carries a ``## PUBLISH`` step naming
-``PR_REMEDIATE=0 make pr`` (or ``l9 pr``) and a ``## SPEC`` section naming the CTO's lane
-spec, the file the lane's pull request carries beside the code (decisions AUDIT-FLOW,
-SPEC-IN-PR). Each named spec must be readable, relative paths resolving against
-``--workspace`` and then the brief's directory, and the specs together must hold acceptance
-criteria: a heading containing ``ACCEPTANCE`` with at least one non-placeholder list item or
-table row under it. Who wrote the criteria is not checked, and no auditor list is required.
-``Brief-Kind: auditor`` is exempt; ``Brief-Kind: docs`` is exempt while every write path
+``PR_REMEDIATE=0 make pr`` (or ``l9 pr``) and a ``## SPEC`` section that names the CTO's
+lane spec (a ``.md`` path, the file the lane's pull request carries beside the code) and
+carries at least one non-placeholder list item, an acceptance criterion (decisions
+AUDIT-FLOW, SPEC-IN-PR). Anything less is refused ``BRIEF_SPEC_ACCEPTANCE_MISSING``. Who
+wrote the criteria is not checked, and a ``## AUDITOR ACCEPTANCE`` list no longer satisfies
+it. ``Brief-Kind: auditor`` is exempt; ``Brief-Kind: docs`` is exempt while every write path
 named in ``## WRITE PATHS`` is documentation: every path on every line of the section,
 whatever the list marker (``-``, ``*``, ``+``, ``1.``), several to a line, and under its
 ``###`` sub-headings, with none at all refused. The section is every ``## WRITE PATHS``
@@ -40,7 +39,6 @@ import json
 import posixpath
 import re
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -64,8 +62,6 @@ BRIEF_DEFAULT_KIND = "builder"
 _KIND_LINE = re.compile(r"^Brief-Kind:[ \t]*(\S*)[ \t]*$", re.M)
 _SECTION = re.compile(r"^##[ \t]+(.+?)[ \t]*$")
 _PLACEHOLDERS = frozenset({"", "-", "tbd", "todo", "none", "n/a"})
-_HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
-_TABLE_SEPARATOR = re.compile(r"^\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)*\|?$")
 _PUBLISH_STEP = re.compile(r"PR_REMEDIATE=0[ \t]+(?:make|l9)[ \t]+pr\b")
 #: A Markdown list marker: ``-``, ``*``, ``+`` or an ordered ``1.`` / ``1)``.
 _LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])(?:[ \t]+|$)")
@@ -145,37 +141,25 @@ def _items(lines: list[str]) -> list[str]:
     return items
 
 
-def has_acceptance_criteria(text: str) -> bool:
-    """True when a heading containing ACCEPTANCE has a non-placeholder list item or table row."""
-    level = 0
-    in_table = False
-    for line in text.splitlines():
-        heading = _HEADING.match(line)
-        if heading:
-            depth = len(heading.group(1))
-            if "ACCEPTANCE" in _heading_name(heading.group(2)):
-                level, in_table = depth, False
-            elif level and depth <= level:
-                level = 0
-            continue
-        if not level:
-            continue
+def _spec_acceptance(lines: list[str]) -> tuple[list[str], list[str]]:
+    """(spec ``.md`` paths, acceptance criteria) named in a ``## SPEC`` section.
+
+    A list item that only names the spec path is the path, not a criterion; any other list item
+    that is not a placeholder is a criterion.
+    """
+    specs = [path for path in _write_paths(lines) if path.lower().endswith(".md")]
+    criteria: list[str] = []
+    for line in lines:
         stripped = line.strip()
-        if stripped.startswith("|"):
-            if _TABLE_SEPARATOR.match(stripped):
-                in_table = True
-            elif in_table:
-                cells = [cell.strip() for cell in stripped.strip("|").split("|")]
-                if any(cell.lower() not in _PLACEHOLDERS for cell in cells):
-                    return True
-            continue
-        in_table = False
         marker = _LIST_MARKER.match(stripped)
-        if marker:
-            item = stripped[marker.end() :].strip().strip("`").strip()
-            if item.lower() not in _PLACEHOLDERS:
-                return True
-    return False
+        if not marker:
+            continue
+        item = stripped[marker.end() :].strip()
+        bare = item.strip("`").strip()
+        if bare.lower() in _PLACEHOLDERS or bare in specs:
+            continue
+        criteria.append(item)
+    return specs, criteria
 
 
 def _is_documentation(path: str) -> bool:
@@ -185,14 +169,8 @@ def _is_documentation(path: str) -> bool:
     return normalized == "docs" or normalized.startswith("docs/") or normalized.endswith(".md")
 
 
-def judge_brief(
-    text: str, read_spec: Callable[[str], str | None] | None = None
-) -> tuple[str | None, str]:
-    """(refusal reason or None, kind) for a launch brief's text.
-
-    ``read_spec`` returns a named spec's text, or None when it cannot be read. Without it no spec
-    can be read, so a builder brief is refused (fail closed).
-    """
+def judge_brief(text: str) -> tuple[str | None, str]:
+    """(refusal reason or None, kind) for a launch brief's text."""
     kinds: list[str] = []
     for raw in _KIND_LINE.findall(text):
         kind_name = raw.strip().lower()
@@ -211,32 +189,12 @@ def judge_brief(
         if not paths or not all(_is_documentation(path) for path in paths):
             return "BRIEF_DOCS_KIND_WRITES_CODE", kind
         return None, kind
+    specs, criteria = _spec_acceptance(_section_with_subsections(text, "SPEC"))
+    if not specs or not criteria:
+        return "BRIEF_SPEC_ACCEPTANCE_MISSING", kind
     if not _PUBLISH_STEP.search("\n".join(sections.get("PUBLISH", []))):
         return "BRIEF_PUBLISH_STEP_MISSING", kind
-    specs = _write_paths(_section_with_subsections(text, "SPEC"))
-    if not specs:
-        return "BRIEF_SPEC_MISSING", kind
-    texts = [read_spec(spec) if read_spec else None for spec in specs]
-    if any(spec_text is None for spec_text in texts):
-        return "BRIEF_SPEC_UNREADABLE", kind
-    if not any(has_acceptance_criteria(spec_text or "") for spec_text in texts):
-        return "BRIEF_SPEC_ACCEPTANCE_MISSING", kind
     return None, kind
-
-
-def _spec_reader(roots: list[Path]) -> Callable[[str], str | None]:
-    """Read a named spec: an absolute path as is, a relative one under the first root holding it."""
-
-    def read(name: str) -> str | None:
-        candidates = [Path(name)] if Path(name).is_absolute() else [root / name for root in roots]
-        for candidate in candidates:
-            try:
-                return candidate.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                continue
-        return None
-
-    return read
 
 
 def _refuse(reason: str) -> int:
@@ -256,8 +214,8 @@ class CtoMode(ProjectionMode):
             help=(
                 "launch-spec: the child's brief (Markdown). A coding-agent launch needs a complete "
                 "one: Brief-Kind builder (the default) carries a ## PUBLISH step with "
-                "PR_REMEDIATE=0 make pr and a ## SPEC naming a lane spec that holds acceptance "
-                "criteria; auditor is exempt; docs writes docs only"
+                "PR_REMEDIATE=0 make pr and a ## SPEC naming the lane spec (.md) with at least one "
+                "acceptance criterion; auditor is exempt; docs writes docs only"
             ),
         )
         return parser
@@ -279,8 +237,7 @@ class CtoMode(ProjectionMode):
                 text = raw.decode("utf-8")
             except (OSError, UnicodeDecodeError):
                 return _refuse("BRIEF_UNREADABLE")
-            roots = [args.workspace.resolve(), args.brief.resolve().parent]
-            reason, kind = judge_brief(text, _spec_reader(roots))
+            reason, kind = judge_brief(text)
             if reason:
                 return _refuse(reason)
             record = {
