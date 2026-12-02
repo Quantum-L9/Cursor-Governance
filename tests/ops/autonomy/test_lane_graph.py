@@ -17,7 +17,11 @@ import cto_campaign  # noqa: E402
 import lane_graph  # noqa: E402
 
 GH = "Quantum-L9/Cursor-Governance"
-MATRIX = (
+#: Frozen copy of the campaign matrix (header names its source SHA). Every behavioural and
+#: sequencing assertion reads this, so a docs edit to the live matrix is not a code change.
+MATRIX = REPO / "tests" / "ops" / "autonomy" / "fixtures" / "lane_matrix_cg_friction_v1.md"
+#: The live matrix: read only by the one schema guard below.
+LIVE_MATRIX = (
     REPO
     / "docs"
     / "campaigns"
@@ -111,6 +115,13 @@ def test_the_campaign_lane_matrix_parses() -> None:
     assert lanes["G26"]["external_depends_on"] == ["XG1"]
     assert "G28" in lanes["G26"]["depends_on"]
     assert "ops/autonomy/first_publication_gate.py" in lanes["G01"]["write_paths"]
+
+
+def test_the_live_campaign_lane_matrix_keeps_its_schema() -> None:
+    """The one live read: the matrix still parses and has no hard cycle; no lane is named."""
+    lanes = lane_graph.parse_matrix(LIVE_MATRIX.read_text())
+    assert lanes
+    assert lane_graph.hard_cycles(lanes) == []
 
 
 def test_before_creates_reverse_dependency() -> None:
