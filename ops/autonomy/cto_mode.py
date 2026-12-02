@@ -76,6 +76,46 @@ _DEFERRAL_PHRASE = re.compile(
     r"\b(?:define[ds]?|decide[ds]?|fill(?:ed)?(?: in)?|add(?:ed)?|write|written|specif(?:y|ied))"
     r" (?:[a-z0-9/._-]+ ){0,3}?(?:later|eventually|soon)\b"
     r"|\bto be (?:defined|determined|decided|confirmed|written|added|announced|specified)\b"
+    # "will be added in the next PR", "gets covered later": promised in any tense.
+    r"|\b(?:will|shall|would|should|must|to|gets?|got) be (?:added|written|defined|done|covered"
+    r"|handled|provided|specified|decided|determined|confirmed|filled|supplied|addressed)\b"
+    # "to follow", "follows later"
+    r"|\bto follow\b|\bfollows? (?:later|soon|eventually)\b"
+    # "in the next PR", "a follow-up PR", "a later commit", "a subsequent change"
+    r"|\b(?:next|later|follow-?up|subsequent|future|separate|upcoming|another) (?:pr|prs"
+    r"|pull requests?|changes?|commits?|lanes?|rounds?|iterations?|patch(?:es)?|steps?)\b"
+)
+#: An item that is only a pointer ("see the spec", "refer to the lane doc") states nothing
+#: checkable: the pointer and the document words it points at are not substantive.
+_POINTER_LEAD = re.compile(r"^(?:see|refer(?:s)? to|ref|cf|per|as per|as in|check|read)\b")
+_POINTER_WORDS = frozenset(
+    {
+        "spec",
+        "specs",
+        "doc",
+        "docs",
+        "document",
+        "brief",
+        "section",
+        "file",
+        "lane",
+        "readme",
+        "notes",
+        "plan",
+        "ticket",
+        "issue",
+        "pr",
+        "link",
+        "details",
+        "description",
+        "refer",
+        "ref",
+        "cf",
+        "per",
+        "check",
+        "read",
+        "see",
+    }
 )
 #: Words that say nothing checkable on their own: placeholders, deferrals and filler. An item
 #: made only of these (``n/a for now``, ``none yet``, ``?``) is not a criterion.
@@ -162,7 +202,9 @@ def _normalize_item(item: str) -> str:
     """Lower-case item text without code-span ticks, emphasis, brackets or a task checkbox."""
     text = re.sub(r"^\[[ xX]?\][ \t]*", "", item.strip())
     text = re.sub(r"[`*_~\[\](){}<>\"']+", " ", text)
-    return " ".join(text.lower().split())
+    text = " ".join(text.lower().split())
+    # "n.a.", "N.A", "n / a" are the same placeholder as "n/a".
+    return re.sub(r"(?<![a-z0-9])n[ \t]*[./][ \t]*a(?![a-z0-9])\.?", "n/a", text)
 
 
 def is_acceptance_criterion(item: str) -> bool:
@@ -171,7 +213,8 @@ def is_acceptance_criterion(item: str) -> bool:
     if _UNFINISHED_MARKER.search(text) or _DEFERRAL_PHRASE.search(text):
         return False
     words = [word.strip(".,:;!?-") for word in _WORD.findall(text)]
-    return any(word and word not in _NON_CRITERION_WORDS for word in words)
+    ignored = _NON_CRITERION_WORDS | (_POINTER_WORDS if _POINTER_LEAD.match(text) else frozenset())
+    return any(word and word not in ignored for word in words)
 
 
 _PUBLISH_STEP = re.compile(r"PR_REMEDIATE=0[ \t]+(?:make|l9)[ \t]+pr\b")
@@ -258,9 +301,11 @@ def _spec_acceptance(lines: list[str]) -> tuple[list[str], list[str]]:
 
     A list item that only names the spec path is the path, not a criterion. Any other item is a
     criterion only when ``is_acceptance_criterion`` holds: no unfinished marker (TODO, TBD,
-    FIXME, ...), no deferral phrase (``define ... later``, ``to be defined``) and at least one
-    substantive word once placeholder, deferral and filler words are removed, so ``?``,
-    ``n/a for now`` and ``none yet`` are not criteria.
+    FIXME, ...), no deferral phrase in any wording (``define ... later``, ``to be defined``,
+    ``will be added in the next PR``, ``to follow``) and at least one substantive word once
+    placeholder (``n/a`` in any spelling), deferral, filler and, for a bare pointer
+    (``see the spec``), pointer words are removed, so ``?``, ``n.a.`` and ``none yet`` are not
+    criteria. This is a guardrail against empty or template briefs, not a proof of acceptance.
     """
     specs = [path for path in _write_paths(lines) if path.lower().endswith(".md")]
     criteria: list[str] = []
