@@ -30,7 +30,11 @@ numbers cite l9-ci-core `main` @ `c1f964d9`.
 - `Test Suite` on `push` to main still runs `make test-fast`; on `schedule` and
   `workflow_dispatch` the whole registry suite with coverage runs unchanged.
 - `governance-self-check`: every non-pytest step, the Cursor skill projection validator and the
-  Claude Code adapter suite (not in test-fast) are unchanged.
+  Claude Code adapter suite (not in test-fast) are unchanged. The skill plane suites still run on
+  `workflow_dispatch`, the one event neither Core nor Test Suite covers with `make test-fast`.
+- `AGENTS.md` carries the append-only correction "One owner per pull-request test and scan
+  (2026-12-02, CI-DEDUP-CG)" superseding the bullet that required Test Suite to run test-fast on
+  `pull_request` and `merge_group`.
 - `codeql.yml` on `push` to main (SARIF upload, code-scanning alerts on main) and
   `workflow_dispatch`; `codeql-nightly.yml` and `codeql-reusable.yml` untouched.
 
