@@ -305,3 +305,129 @@ def test_other_purposes_and_legacy_receipts_still_count(tmp_path, purpose: str |
 
 def test_the_refused_purpose_is_cto_integrates_own_value() -> None:
     assert cto_train.DIAGNOSIS_PURPOSE == cto_integrate.DIAGNOSIS
+
+
+# --- producer envelope: nested queue rows, not a flattened record ------------------------
+
+
+def _envelope(outcomes: list[dict[str, Any]], status_line: str) -> str:
+    """Bytes ``stack_safe_merge._report_queue`` prints: one JSON object, then the status line."""
+    body = json.dumps({"queue": outcomes, "repo": SLUG}, indent=2, sort_keys=True)
+    return body + "\n" + status_line + "\n"
+
+
+def _parsed(monkeypatch, stdout: str, rc: int) -> dict[str, Any]:
+    monkeypatch.setattr(cto_train.subprocess, "run", _executor(stdout, rc=rc))
+    return cto_train.LiveGitHub(SLUG).merge(1, _sha("a"), (BASE,))
+
+
+def _row(**fields: Any) -> dict[str, Any]:
+    base = {
+        "granted_head": _sha("a"),
+        "merge_commit_sha": MERGE_COMMIT,
+        "merged_by": "operator",
+        "pr": 1,
+        "repo": SLUG,
+        "status": "MERGED",
+    }
+    base.update(fields)
+    return base
+
+
+def test_nested_merged_row_is_counted_once(tmp_path, monkeypatch) -> None:
+    parsed = _parsed(monkeypatch, _envelope([_row()], "MERGED"), 0)
+    assert parsed["status_line"] == ("MERGED", "")
+    assert parsed["rc"] == 0
+    gh = QueueGitHub({1: parsed})
+    summary = _runner(_train(), gh, tmp_path).run()
+    merged = [item for item in summary["merged"] if item["pr"] == 1]
+    assert len(merged) == 1
+    assert merged[0]["merge_commit_sha"] == MERGE_COMMIT
+    assert merged[0]["merged_by"] == "operator"
+    assert all(item["pr"] != 1 for item in summary["deferred"])
+
+
+def test_nested_queued_row_with_pending_exit_is_not_merged(tmp_path, monkeypatch) -> None:
+    row = {"granted_head": _sha("a"), "pr": 1, "repo": SLUG, "status": "QUEUED"}
+    parsed = _parsed(monkeypatch, _envelope([row], "QUEUED"), 3)
+    assert parsed["status_line"] == ("QUEUED", "")
+    child = {
+        "rc": 0,
+        "record": {
+            "status": "MERGED",
+            "pr": 2,
+            "merge_commit_sha": MERGE_COMMIT,
+            "method": "merge",
+        },
+        "status_line": None,
+    }
+    gh = QueueGitHub({1: parsed, 2: child})
+    summary = _runner(_train(), gh, tmp_path).run()
+    assert all(item["pr"] != 1 for item in summary["merged"])
+    assert [item["pr"] for item in summary.get("queued", [])] == [1]
+    assert all(item["pr"] != 2 for item in summary["merged"])
+
+
+def test_nested_row_for_a_different_head_is_not_merged(tmp_path, monkeypatch) -> None:
+    parsed = _parsed(monkeypatch, _envelope([_row(granted_head=_sha("b"))], "MERGED"), 0)
+    gh = QueueGitHub({1: parsed})
+    train = _train(prs=[{"number": 1, "lane": "A", "proven_head": _sha("a")}], order=[1])
+    summary = _runner(train, gh, tmp_path).run()
+    assert summary["merged"] == []
+    assert "head" in summary["deferred"][0]["reason"]
+
+
+def test_nested_row_for_a_different_repo_is_not_merged(tmp_path, monkeypatch) -> None:
+    stdout = (
+        json.dumps({"queue": [_row()], "repo": "other/repo"}, indent=2, sort_keys=True)
+        + "\nMERGED\n"
+    )
+    parsed = _parsed(monkeypatch, stdout, 0)
+    gh = QueueGitHub({1: parsed})
+    train = _train(prs=[{"number": 1, "lane": "A", "proven_head": _sha("a")}], order=[1])
+    summary = _runner(train, gh, tmp_path).run()
+    assert summary["merged"] == []
+    assert "repo" in summary["deferred"][0]["reason"]
+
+
+def test_duplicate_nested_rows_are_not_merged(tmp_path, monkeypatch) -> None:
+    parsed = _parsed(monkeypatch, _envelope([_row(), _row()], "MERGED"), 0)
+    gh = QueueGitHub({1: parsed})
+    train = _train(prs=[{"number": 1, "lane": "A", "proven_head": _sha("a")}], order=[1])
+    summary = _runner(train, gh, tmp_path).run()
+    assert summary["merged"] == []
+    assert "exactly once" in summary["deferred"][0]["reason"]
+
+
+def test_nested_merged_without_a_sha_is_not_merged(tmp_path, monkeypatch) -> None:
+    parsed = _parsed(monkeypatch, _envelope([_row(merge_commit_sha=None)], "MERGED"), 0)
+    gh = QueueGitHub({1: parsed})
+    train = _train(prs=[{"number": 1, "lane": "A", "proven_head": _sha("a")}], order=[1])
+    summary = _runner(train, gh, tmp_path).run()
+    assert summary["merged"] == []
+    assert "merge_commit_sha" in summary["deferred"][0]["reason"]
+
+
+def test_contradictory_merged_line_and_pending_exit_is_not_merged(tmp_path, monkeypatch) -> None:
+    parsed = _parsed(monkeypatch, _envelope([_row()], "MERGED"), 3)
+    gh = QueueGitHub({1: parsed})
+    train = _train(prs=[{"number": 1, "lane": "A", "proven_head": _sha("a")}], order=[1])
+    summary = _runner(train, gh, tmp_path).run()
+    assert summary["merged"] == []
+
+
+def test_dequeue_unsupported_does_not_enqueue_the_successor(tmp_path) -> None:
+    blocked = {
+        "rc": 5,
+        "record": {"status": "DEQUEUE_UNSUPPORTED", "pr": 1},
+        "status_line": ("DEQUEUE_UNSUPPORTED", ""),
+    }
+    child = {
+        "rc": 0,
+        "record": {"status": "MERGED", "pr": 2, "merge_commit_sha": MERGE_COMMIT},
+        "status_line": None,
+    }
+    gh = QueueGitHub({1: blocked, 2: child})
+    summary = _runner(_train(), gh, tmp_path).run()
+    assert all(item["pr"] != 2 for item in summary["merged"])
+    assert "DEQUEUE_UNSUPPORTED" in summary["deferred"][0]["reason"]

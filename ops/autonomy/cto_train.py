@@ -694,6 +694,30 @@ class TrainRunner:
 
     # -- merging ----------------------------------------------------------------
 
+    def _queue_evidence(self, record: dict[str, Any], pr: int, head: str) -> dict[str, Any]:
+        """The one nested row for ``pr``, or the flat record when there is no queue."""
+        if "queue" not in record:
+            return record
+        outer = record.get("repo")
+        if outer is not None and str(outer) != self.train["repo"]:
+            raise Deferred(f"queue record is for repo {outer}, not {self.train['repo']}")
+        rows = [
+            row
+            for row in record.get("queue") or []
+            if isinstance(row, dict) and str(row.get("pr")) == str(pr)
+        ]
+        if len(rows) != 1:
+            raise Deferred(f"queue record does not bind #{pr} exactly once")
+        row = rows[0]
+        row_repo = row.get("repo")
+        if row_repo is not None and str(row_repo) != self.train["repo"]:
+            raise Deferred(f"queue row is for repo {row_repo}, not {self.train['repo']}")
+        for key in ("granted_head", "head_sha"):
+            granted = row.get(key)
+            if granted is not None and str(granted) != head:
+                raise Deferred(f"queue row head {granted} is not the granted head {head}")
+        return row
+
     def _merge(self, ready: dict[str, Any]) -> None:
         pr, head = int(ready["pr"]), str(ready["head"])
         if self.dry_run:
@@ -701,29 +725,38 @@ class TrainRunner:
             return
         result = self.gh.merge(pr, head, (self.base,))
         record = result.get("record") or {}
+        if not isinstance(record, dict):
+            record = {}
         line = result.get("status_line")
-        status = line[0] if line else record.get("status")
-        if status == "QUEUED" and result.get("rc") == 0:
+        evidence = self._queue_evidence(record, pr, head)
+        status = line[0] if line else evidence.get("status")
+        nested = "queue" in record
+        if status == "QUEUED" and result.get("rc") in (0, 3):
+            row_status = evidence.get("status")
+            if nested and row_status not in (None, "QUEUED", "MERGE_PENDING"):
+                raise Deferred("queue status line QUEUED contradicts the row")
             # Enqueued at this head; GitHub merges it when the queue's checks pass.
             # The step is waiting, not deferred: nothing is wrong with the PR.
             # The key appears only when a merge is queued, so a train on a base
             # without a queue prints exactly the summary it printed before.
+            # rc 3 is the producer's pending exit; a flat record still uses rc 0.
             self.summary.setdefault("queued", []).append({**ready, "status": "QUEUED"})
             return
         if status in ("REFUSED", "DEQUEUE_UNSUPPORTED"):
-            reason = (line[1] if line else "") or record.get("reason") or result.get("stderr")
+            reason = (line[1] if line else "") or evidence.get("reason") or result.get("stderr")
             raise Deferred(
                 f"executor {status} (exit {result.get('rc')}): {reason or 'no reason given'}"
             )
-        if status == "MERGED" and result.get("rc") == 0 and not record.get("merge_commit_sha"):
+        sha = evidence.get("merge_commit_sha") if nested else record.get("merge_commit_sha")
+        if status == "MERGED" and result.get("rc") == 0 and not sha:
             raise Deferred(
                 "executor reported MERGED without merge_commit_sha; not counted as merged"
             )
         if result.get("rc") != 0 or status != "MERGED":
-            reason = record.get("reason") or result.get("stderr") or "no record"
+            reason = evidence.get("reason") or result.get("stderr") or "no record"
             raise Deferred(
                 f"executor did not merge (exit {result.get('rc')}, "
-                f"{record.get('status') or 'no status'}): {reason}"
+                f"{evidence.get('status') or record.get('status') or 'no status'}): {reason}"
             )
         try:
             after = self.gh.pull(pr)
@@ -731,14 +764,45 @@ class TrainRunner:
             raise Deferred(f"merge reported but GitHub state unreadable ({exc})") from exc
         if not after.get("merged"):
             raise Deferred("executor reported MERGED but GitHub does not show it merged")
+        observed = after.get("merge_commit_sha") or sha
+        if nested and str(observed or "") != str(sha):
+            raise Deferred("GitHub merge commit does not match the queue row merge_commit_sha")
         self.summary["merged"].append(
             {
                 **ready,
-                "merge_commit_sha": after.get("merge_commit_sha") or record.get("merge_commit_sha"),
-                "merged_by": record.get("merged_by"),
-                "method": record.get("method"),
+                "merge_commit_sha": sha if nested else observed,
+                "merged_by": evidence.get("merged_by"),
+                "method": evidence.get("method"),
             }
         )
+
+    def _queue_holds_the_rest(self) -> bool:
+        if self.summary.get("queued"):
+            return True
+        return any(
+            "DEQUEUE_UNSUPPORTED" in str(item.get("reason") or "")
+            for item in self.summary["deferred"]
+        )
+
+    def _hold_unstarted(self, started: set[int]) -> None:
+        reason = (
+            "predecessor is queued, not merged; not counted as landed"
+            if self.summary.get("queued")
+            else "dequeue unsupported; no further enqueue"
+        )
+        seen = set(started)
+        for bucket in ("deferred", "merged", "queued"):
+            for item in self.summary.get(bucket, []):
+                if isinstance(item, dict) and "pr" in item:
+                    seen.add(int(item["pr"]))
+        for raw in self.summary.get("already_merged", []):
+            seen.add(int(raw))
+        for raw in self.train["order"]:
+            number = int(raw)
+            if number in seen:
+                continue
+            self._defer(number, reason)
+            seen.add(number)
 
     def _defer(self, pr: int, reason: str) -> None:
         self.summary["deferred"].append({"pr": pr, "reason": reason})
@@ -783,6 +847,13 @@ class TrainRunner:
                     if self._base(pr, view):
                         self._mergeable(pr, str(record["head"]))
                 self._merge(record)
+                if any(item.get("pr") == pr for item in self.summary.get("queued", [])):
+                    for rest in ready[index + 1 :]:
+                        self._defer(
+                            int(rest["pr"]),
+                            f"#{pr} is queued, not merged; not counted as landed",
+                        )
+                    return
             except Deferred as exc:
                 landed = [int(r["pr"]) for r in ready[:index]]
                 partial = f" (group partially landed: {landed})" if landed else ""
@@ -805,6 +876,9 @@ class TrainRunner:
                 continue
             handled.update(members)
             self._land(members)
+            if self._queue_holds_the_rest():
+                self._hold_unstarted(handled)
+                break
         return self.summary
 
 
