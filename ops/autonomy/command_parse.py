@@ -238,26 +238,30 @@ _SHELL_KEYWORDS = frozenset({"!", "if", "then", "elif", "else", "while", "until"
 class _Launcher:
     """How a launcher's argv is laid out before the command it runs.
 
-    ``valued``: options that consume the next word (or carry it attached, ``-n5`` /
-    ``--opt=v``). ``flags``: options that take nothing; ``None`` accepts any option as a
-    flag. ``stop``: options that make it run no command (``command -v``). ``positional``:
-    words before the command (``timeout DURATION``, ``flock FILE``). ``carrier``: options
-    whose value is a command string (``flock -c``). ``numeric``: ``-N`` is an option
-    (``nice -5``).
+    Every option a launcher takes is listed; any other option is unparseable (fail closed),
+    because an unlisted option that takes a value would swallow the command word
+    (``sudo --chroot / git push``). ``valued``: consumes the next word, or carries it
+    attached (``-n5``, ``--opt=v``). ``optional``: a value only when attached (``xargs -i``,
+    ``--preserve-env=LIST``). ``flags``: takes nothing. ``stop``: the launcher runs no
+    command (``command -v``). ``positional``: words before the command (``timeout DURATION``,
+    ``flock FILE``). ``carrier``: the value is a command string (``flock -c``).
+    ``numeric``: ``-N`` is an option (``nice -5``). Short options may be grouped (``-En``).
     """
 
     def __init__(
         self,
         valued: tuple[str, ...] = (),
-        flags: tuple[str, ...] | None = (),
+        flags: tuple[str, ...] = (),
         *,
+        optional: tuple[str, ...] = (),
         stop: tuple[str, ...] = (),
         positional: int = 0,
         carrier: tuple[str, ...] = (),
         numeric: bool = False,
     ) -> None:
         self.valued = frozenset(valued)
-        self.flags = None if flags is None else frozenset(flags)
+        self.flags = frozenset(flags)
+        self.optional = frozenset(optional)
         self.stop = frozenset(stop)
         self.positional = positional
         self.carrier = frozenset(carrier)
@@ -272,33 +276,78 @@ _LAUNCHERS: dict[str, _Launcher] = {
     "nice": _Launcher(("-n", "--adjustment"), (), numeric=True),
     "nohup": _Launcher(),
     "command": _Launcher((), ("-p",), stop=("-v", "-V")),
-    "exec": _Launcher(("-a",), ("-c", "-l", "-cl", "-lc")),
+    "exec": _Launcher(("-a",), ("-c", "-l")),
+    # sudo(8). `-h` is help alone but a host with an argument: unlisted, so unparseable.
     "sudo": _Launcher(
         (
-            "-u",
-            "-g",
+            "-a",
+            "--auth-type",
             "-C",
-            "-D",
-            "-h",
-            "-p",
-            "-r",
-            "-t",
-            "-U",
-            "-T",
-            "--user",
-            "--group",
             "--close-from",
+            "-c",
+            "--login-class",
+            "-D",
             "--chdir",
+            "-g",
+            "--group",
             "--host",
+            "-p",
             "--prompt",
+            "-R",
+            "--chroot",
+            "-r",
             "--role",
+            "-t",
             "--type",
-            "--other-user",
+            "-T",
             "--command-timeout",
+            "-U",
+            "--other-user",
+            "-u",
+            "--user",
         ),
-        None,
+        (
+            "-A",
+            "--askpass",
+            "-b",
+            "--background",
+            "-B",
+            "--bell",
+            "-E",
+            "--preserve-env",
+            "-H",
+            "--set-home",
+            "-i",
+            "--login",
+            "-k",
+            "--reset-timestamp",
+            "-n",
+            "--non-interactive",
+            "-N",
+            "--no-update",
+            "-P",
+            "--preserve-groups",
+            "-S",
+            "--stdin",
+            "-s",
+            "--shell",
+        ),
+        optional=("--preserve-env",),
+        stop=(
+            "-e",
+            "--edit",
+            "-K",
+            "--remove-timestamp",
+            "-l",
+            "--list",
+            "-V",
+            "--version",
+            "-v",
+            "--validate",
+            "--help",
+        ),
     ),
-    "doas": _Launcher(("-u", "-C"), ("-n", "-s")),
+    "doas": _Launcher(("-u", "-C"), ("-n", "-s"), stop=("-L",)),
     "timeout": _Launcher(
         ("-s", "--signal", "-k", "--kill-after"),
         ("--preserve-status", "--foreground", "-v", "--verbose"),
@@ -311,9 +360,9 @@ _LAUNCHERS: dict[str, _Launcher] = {
         stop=("-p", "--pid", "-P", "--pgid", "-u", "--uid"),
     ),
     "setsid": _Launcher((), ("-f", "-w", "-c", "--fork", "--wait", "--ctty")),
-    "chronic": _Launcher((), None),
-    "unbuffer": _Launcher((), None),
-    "caffeinate": _Launcher(("-t", "-w"), None),
+    "chronic": _Launcher((), ("-e", "-v")),
+    "unbuffer": _Launcher((), ("-p",)),
+    "caffeinate": _Launcher(("-t", "-w"), ("-d", "-i", "-m", "-s", "-u")),
     "flock": _Launcher(
         ("-w", "--timeout", "-E", "--conflict-exit-code"),
         (
@@ -337,26 +386,66 @@ _LAUNCHERS: dict[str, _Launcher] = {
     ),
     "xargs": _Launcher(
         (
-            "-n",
-            "-L",
-            "-P",
-            "-I",
-            "-d",
-            "-E",
-            "-s",
             "-a",
-            "--max-args",
-            "--max-lines",
-            "--max-procs",
-            "--delimiter",
-            "--eof",
-            "--max-chars",
             "--arg-file",
-            "--replace",
+            "-d",
+            "--delimiter",
+            "-E",
+            "-I",
+            "-L",
+            "--max-lines",
+            "-n",
+            "--max-args",
+            "-P",
+            "--max-procs",
+            "-s",
+            "--max-chars",
+            "--process-slot-var",
         ),
-        None,
+        (
+            "-0",
+            "--null",
+            "-o",
+            "--open-tty",
+            "-p",
+            "--interactive",
+            "-r",
+            "--no-run-if-empty",
+            "-t",
+            "--verbose",
+            "-x",
+            "--exit",
+        ),
+        optional=("-e", "--eof", "-i", "--replace", "-l"),
+        stop=("--show-limits", "--version", "--help"),
     ),
-    "watch": _Launcher(("-n", "--interval", "-q", "--equexit"), None),
+    "watch": _Launcher(
+        ("-n", "--interval", "-q", "--equexit", "-s", "--shotsdir"),
+        (
+            "-b",
+            "--beep",
+            "-c",
+            "--color",
+            "-C",
+            "--no-color",
+            "-e",
+            "--errexit",
+            "-g",
+            "--chgexit",
+            "-p",
+            "--precise",
+            "-r",
+            "--no-rerun",
+            "-t",
+            "--no-title",
+            "-w",
+            "--no-wrap",
+            "-x",
+            "--exec",
+        ),
+        optional=("-d", "--differences"),
+        stop=("-h", "--help", "-v", "--version"),
+    ),
 }
 
 #: ``env`` options; ``-S`` / ``--split-string`` carry a command line.
@@ -616,9 +705,13 @@ def _peel_env(words: list[str], assigns: list[str]) -> tuple[list[str], list[str
 def _peel_launcher(
     name: str, launcher: _Launcher, words: list[str]
 ) -> tuple[list[str] | None, list[str], str | None]:
-    """A launcher's command words (``None``: it runs none), carried strings, problem."""
+    """A launcher's command words (``None``: it runs none), carried strings, problem.
+
+    Long options are read whole (``--opt`` / ``--opt=value``); short options one letter at
+    a time, so a group (``-En``) or an attached value (``-oL``, ``-n5``) is read the way the
+    launcher reads it. Any option not listed for the launcher is a problem (fail closed).
+    """
     index = 0
-    strings: list[str] = []
     while index < len(words):
         word = words[index]
         if word == "--":
@@ -626,32 +719,53 @@ def _peel_launcher(
             break
         if not word.startswith("-") or word == "-":
             break
-        if word in launcher.stop:
-            return None, [], None
-        carrier, attached = _option_value(word, launcher.carrier)
-        if carrier:
-            if attached:
-                strings.append(word.split("=", 1)[1] if word.startswith("--") else word[2:])
-                index += 1
-            elif index + 1 < len(words):
-                strings.append(words[index + 1])
-                index += 2
-            else:
-                return [], [], f"`{name} {word}` without a command string"
-            return None, strings, None
-        valued, attached = _option_value(word, launcher.valued)
-        if valued:
-            if not attached and index + 1 >= len(words):
-                return [], [], f"`{name} {word}` without its argument"
-            index += 1 if attached else 2
-            continue
         if launcher.numeric and word[1:].isdigit():
             index += 1
             continue
-        if launcher.flags is None or word in launcher.flags:
-            index += 1
-            continue
-        return [], [], f"`{name}` option `{word}` is not one this gate can read"
+        if word.startswith("--"):
+            key, eq, value = word.partition("=")
+            if key in launcher.stop:
+                return None, [], None
+            if key in launcher.carrier:
+                if eq:
+                    return None, [value], None
+                if index + 1 >= len(words):
+                    return [], [], f"`{name} {key}` without a command string"
+                return None, [words[index + 1]], None
+            if key in launcher.valued:
+                if not eq and index + 1 >= len(words):
+                    return [], [], f"`{name} {key}` without its argument"
+                index += 1 if eq else 2
+                continue
+            if key in launcher.optional or (not eq and key in launcher.flags):
+                index += 1
+                continue
+            return [], [], f"`{name}` option `{word}` is not one this gate can read"
+        consumed = 1
+        letters = word[1:]
+        for position, letter in enumerate(letters):
+            option = f"-{letter}"
+            attached = letters[position + 1 :]
+            if option in launcher.stop:
+                return None, [], None
+            if option in launcher.carrier:
+                if attached:
+                    return None, [attached], None
+                if index + 1 >= len(words):
+                    return [], [], f"`{name} {option}` without a command string"
+                return None, [words[index + 1]], None
+            if option in launcher.valued:
+                if not attached:
+                    if index + 1 >= len(words):
+                        return [], [], f"`{name} {option}` without its argument"
+                    consumed = 2
+                break
+            if option in launcher.optional:
+                break
+            if option in launcher.flags:
+                continue
+            return [], [], f"`{name}` option `{option}` is not one this gate can read"
+        index += consumed
     rest = words[index:]
     if launcher.positional:
         # `timeout 30 cmd`, `flock FILE cmd`; `flock FILE -c 'cmd'` carries a string.
@@ -661,7 +775,7 @@ def _peel_launcher(
                 return [], [], f"`{name} {tail[0]}` without a command string"
             return None, [tail[1]], None
         rest = tail
-    return rest, strings, None
+    return rest, [], None
 
 
 def _substitutions(segment: str) -> list[str]:

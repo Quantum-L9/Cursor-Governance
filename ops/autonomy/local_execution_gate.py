@@ -1154,6 +1154,19 @@ def _event_cwd(event: dict[str, Any]) -> Path | None:
     return None
 
 
+def _first_command_word(text: str) -> str:
+    """The command word of a segment, past grouping (`(`, `{`) and `NAME=val` prefixes."""
+    words = text.split()
+    index = 0
+    while index < len(words):
+        word = words[index].lstrip("({")
+        if not word or ENV_ASSIGN_RE.match(word):
+            index += 1
+            continue
+        return word
+    return ""
+
+
 def _shell_cwd(command: str, event: dict[str, Any]) -> Path | None:
     """Where `$PWD` points when the command's make segment runs, or None.
 
@@ -1163,18 +1176,20 @@ def _shell_cwd(command: str, event: dict[str, Any]) -> Path | None:
     base = _event_cwd(event) or workspace_from_event(event)
     # A directory change inside a wrapper (`(cd x && …)`, `bash -c 'cd x; …'`) moves a
     # shell this gate cannot follow, so $PWD is unknown there (G35, fail closed).
-    outer = set(split_segments(strip_heredoc_bodies(command)))
+    # The first command word is read past `(`/`{` and leading `NAME=val` assignments:
+    # `X=1 cd /x` changes directory as surely as `cd /x` (#1367 review 4768911337).
+    outer = split_segments(strip_heredoc_bodies(command))
     unwrapped = unwrap_command(command)
     if unwrapped.unparseable or any(
-        (text.split() or [""])[0] in _DIR_CHANGERS
+        _first_command_word(text) in _DIR_CHANGERS
         for text in unwrapped.commands
         if text not in outer
     ):
         return None
     movers = [
         index
-        for index, segment in enumerate(split_segments(strip_heredoc_bodies(command)))
-        if (segment.split() or [""])[0].lstrip("({") in _DIR_CHANGERS
+        for index, segment in enumerate(outer)
+        if _first_command_word(segment) in _DIR_CHANGERS
     ]
     if not movers:
         return base
