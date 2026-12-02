@@ -92,3 +92,37 @@ l9-ci-core CTO `session_013kCcgMJhgAbGdAQ3qtoDwH`; Cursor-Governance CTO
 `session_013kCcgL6oYXWxm6KFJcEUBU`; memory master
 `session_013kCcgPfPw3xp9K6NJXpS62`; auditor lm-10
 `session_013kCcgKjpUqsZe3muPfP3qq`.
+
+## Final state at operator halt (2026-12-01, about 7:10 PM EST)
+
+This section supersedes the lines above where they differ.
+
+- Operator order: halt all work, stand every agent down; only the two master
+  CTOs stay active.
+- Merged after the body above was written: l9-ci-core #407 and
+  Constellation.Gate #102 (handoffs). 89 merges in total. Gate main is
+  `daa61cdb14ff14d6afb12a8b74abf1656d6024b5`.
+- Archived by the master: CEG CTO and swarm, Gate CTO and its auditor
+  (`session_013kCcgPPaBiAabVoMwTnWt3`), l9-ci-core CTO, EIE CTO, .github CTO.
+  Each sub-CTO archived its own agents first.
+- Cursor-Governance CTO: handoff is #1345
+  (`1b6be76bcfb7821ea89d05ba145d66f95bceafdd`), docs only. Local-only work of
+  its agents archived after the halt is UNKNOWN, except lane-b's superseded
+  `agent/ledger/g33-build`.
+- .github #300 head is `862afda9b378fed59c9b1e04111570720d3579eb`.
+- EIE #476 head is `878b76c3c176cb45fb2744eb5204df1e05b36ba1`. Its next-action
+  order corrects the M16 list above: #1337 -> #471 -> #473 + #474 -> L10-c4
+  (#469) -> #455 -> Gate 4n. EIE #475 fails gitleaks; do not restore the
+  literal digests.
+- Cursor-Governance #1337 (merge-tool fix) and #1339 (train 3) were halted
+  unmerged. #1337 was CI-green and NOT audited. Until #1337 merges, no EIE
+  pull request can merge through the merge tool.
+- l9-ci-core: the auditor's PIN-2b tests were never published and were lost
+  when its session was archived. Lesson recorded there: publish or explicitly
+  discard an agent's local work before archiving it. Next action: advance
+  Core's SDK pin to `e9407b71`. Dependabot #386 is untriaged. Runtime proofs
+  NOT RUN: nightly 07:17Z (L7, L9b), sink about 08:47Z (L4, L5a).
+- Gate items pending with the operator: M19, L4L-MXCONF, Q4M2-P2 (see the Gate
+  brief). Lanes 4L and 4m-2 stopped with no commits; 4n not started.
+- The ledger registry mirror was refused in every repository; local ledgers
+  copied into each handoff are authoritative.
