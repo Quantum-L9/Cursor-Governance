@@ -45,6 +45,6 @@ Source: the MQ-c ruling recorded in [cto-notes-unpublished.md](../handoff/state/
 2. Live queue present and the file silent for that repository and base: **refuse** that merge with a named reason. This is the unsafe state that the activation order (file PR first, ruleset rule second) and the rollback order (ruleset rule removed first, file entry second) exist to avoid.
 3. File lists the base and no live queue is read: **warn** and continue on the non-queue path. That path stays byte-identical to today.
 4. A detection or file-read failure fails closed for that one merge only (amendment item 3 above).
-5. Dependency: `ops/config/merge-queue.json` is created by MQ-c (#1320). Until it merges, an absent file reads as silent for every repository, so items 2 and 3 apply unchanged.
+5. The file is read only through MQ-c's loader (`merge_gate.load_merge_queues`, #1320), never a second parser. A missing or malformed file is a read failure (item 4).
 
-Tests: the auditor writes the red drift tests on this lane's PR together with the rewritten G34-under-a-queue tests (ruling Q-1334-RED: A). The builder never edits them.
+Under AUDIT-FLOW the builder builds the drift check to this spec; the auditor audits the built code and adds failing tests only for defects.
