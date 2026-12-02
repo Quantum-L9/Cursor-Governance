@@ -2258,3 +2258,35 @@ SSOT: this section; `docs/decisions/ADR-0055-hosted-hook-carrier.md`
 `ops/memory/control_plane_client.py`,
 `environment/agents/adapters/claude-code/hooks/memory_writeback.py`;
 `tests/ops/memory/test_hook_token_issuance.py`.
+
+## 6.2.20 Pull-request sprawl is avoided and prevented (2026-12-02)
+
+Operator decision LAW-PR-SPRAWL. Every open pull request costs CI compute and
+audit time and, under an up-to-date rule or a merge queue, a fresh test run
+each time the base moves. The number of open pull requests is therefore kept as
+small as the work allows.
+
+1. **One lane, one pull request.** An auditor's tests, a fix for a review or
+   audit finding, and a catch-up merge go onto the lane's existing pull
+   request. A second pull request for the same lane is opened only when a gate
+   refuses the first route, and its body quotes that refusal.
+2. **No carrier-only pull requests.** No pull request exists only to carry
+   tests, an acceptance list, a spec for a lane that is already open, or a
+   record of work done. A record rides the pull request of its work, or at most
+   one batched docs pull request per check-in.
+3. **Batch related small changes.** Pull requests that are audited and green
+   at the same time merge as one train with one CI run, not one by one.
+   Docs-only pull requests merge as one docs train after that cycle's code
+   train.
+4. **Finish before start.** An agent with an open pull request it can bring to
+   a ready line does that before opening another. A coordinator does not
+   dispatch a lane whose pull request would wait behind one it could finish
+   instead.
+5. **Close what is carried.** A pull request whose content is wholly carried by
+   another is closed at once, naming the carrier and the proof.
+6. **A replacement closes its original.** A replacement pull request (for
+   example, one that drops a secret-scanner hit from history) closes the pull
+   request it replaces in the same step.
+7. **Count at every check-in.** A coordinator reports the open count at every
+   check-in. A rising count is a finding, reported with its cause, never a
+   normal state.
