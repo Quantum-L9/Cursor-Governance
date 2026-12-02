@@ -1829,6 +1829,74 @@ def load_merge_queues(path: Path | None = None) -> frozenset[tuple[str, str]]:
     return frozenset(found)
 
 
+_GH_GLOBAL_REPO_FLAGS = ("-R", "--repo")
+
+
+def _raw_executed_segments(command: str, depth: int = 0) -> list[list[str]]:
+    """argv of every executed segment with its leading assignments kept (``GH_REPO=x gh ...``).
+
+    Same traversal as ``_executed_segments``; the queue check needs the assignments that
+    ``_argv_skip_env`` drops, because ``GH_REPO`` names the repository the CLI acts on.
+    """
+    found: list[list[str]] = []
+    for segment in split_segments(strip_heredoc_bodies(command)):
+        found.append(segment_words(segment))
+        if depth < 3:
+            for sub in wrapper_subcommands(segment):
+                found.extend(_raw_executed_segments(sub, depth + 1))
+    return found
+
+
+def _gh_repo_assignment(word: str) -> str | None:
+    name, eq, value = word.partition("=")
+    return value.strip("'\"") if eq and name == "GH_REPO" else None
+
+
+def _cli_merge_invocation(words: list[str], depth: int = 0) -> tuple[list[str], str] | None:
+    """(the CLI merge argv from ``gh``, repo from GH_REPO or a gh global flag) when *words* runs it.
+
+    Looks through what puts the CLI merge one word further away without changing what it
+    does (MQ-c audit): leading ``VAR=value`` assignments, the ``env``/``exec``/``nohup``/
+    ``nice``/``command``/``timeout`` launchers, a path to the binary (``/usr/bin/gh``) and the
+    gh global ``-R``/``--repo`` flag before ``pr``. The repository is '' when none is named.
+    """
+    if depth > 4:
+        return None
+    repo = ""
+    index = 0
+    while index < len(words) and "=" in words[index] and not words[index].startswith(("-", "/")):
+        repo = _gh_repo_assignment(words[index]) or repo
+        index += 1
+    words = words[index:]
+    if not words:
+        return None
+    name = Path(words[0].strip("'\"")).name
+    rest = words[1:]
+    if name in _PASSTHROUGH_HEADS or name == "timeout":
+        while rest and ("=" in rest[0] or rest[0].startswith("-")):
+            if name in _PASSTHROUGH_HEADS:
+                repo = _gh_repo_assignment(rest[0]) or repo
+            rest = rest[1:]
+        if name == "timeout":
+            rest = rest[1:]
+        inner = _cli_merge_invocation(rest, depth + 1)
+        if inner is None:
+            return None
+        return inner[0], inner[1] or repo
+    if name != "gh":
+        return None
+    while rest and rest[0].startswith("-"):
+        flag = rest[0]
+        if flag in _GH_GLOBAL_REPO_FLAGS and len(rest) > 1:
+            repo, rest = rest[1].strip("'\""), rest[2:]
+            continue
+        if flag.startswith("--repo="):
+            repo = flag.split("=", 1)[1].strip("'\"")
+        rest = rest[1:]
+    argv = ["gh", *rest]
+    return (argv, repo) if _argv_is_cli_merge(argv) else None
+
+
 def _enqueue_route_reason(
     tool_name: str, tool_input: dict[str, Any], event: dict[str, Any] | None
 ) -> str | None:
@@ -1847,17 +1915,27 @@ def _enqueue_route_reason(
         return None
     command = str(tool_input.get("command") or tool_input.get("cmd") or "")
     queues: frozenset[tuple[str, str]] | None = None
-    for words in _executed_segments(command):
-        rest = _argv_skip_env(words)
+    exported_repo = ""  # `export GH_REPO=o/r` earlier in the same command
+    for raw in _raw_executed_segments(command):
+        words = _argv_skip_env(raw)
+        if words[:1] == ["export"]:
+            for word in words[1:]:
+                exported_repo = _gh_repo_assignment(word) or exported_repo
+            continue
         graphql = _segment_enqueues_over_graphql(words)
+        cli = None if graphql else _cli_merge_invocation(raw)
         if graphql:
             route, repo, pr = "GraphQL enqueuePullRequest", "", ""
         elif _segment_puts_auto_merge(words):
             route = "REST auto-merge (PUT ccr/auto_merge)"
             repo, pr = _auto_merge_put_target(words)
-        elif _argv_is_cli_merge(rest):
+        elif cli is not None:
             route = "the CLI merge on a merge-queue base"
-            repo, pr = _cli_merge_repo(rest), _cli_merge_pr(rest)
+            rest, env_repo = cli
+            # gh's precedence: --repo/-R after the subcommand, then the global flag or
+            # GH_REPO, then an exported GH_REPO, then the workspace origin.
+            repo = _cli_merge_repo(rest) or env_repo or exported_repo
+            pr = _cli_merge_pr(rest)
         else:
             continue
         if queues is None:
