@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:6d1a8dc0648db452a4a9f49c1d5929d200e428f54e539a5ff2d19dcc661a1fe3",
+  "digest": "sha256:83dcf4bd71519fa662b5a0ee135553f4134b4253614af93d7be1bc18bbe6e967",
   "notices_seen": [],
   "observations": {
     "Quantum-L9/Cursor-Governance#1271": {
@@ -14,8 +14,7 @@
       "state": "merged"
     },
     "Quantum-L9/Cursor-Governance#1274": {
-      "board": "fix",
-      "board_reason": "strict required-status-checks policy: head is behind the base; catch up (merge from base for a sibling, rebase --onto after a parent squash)",
+      "board": null,
       "draft": false,
       "failing": [],
       "head": "80aa28bff29e2aba1f4c254f3e2f96104265d529",
@@ -23,23 +22,18 @@
       "merge_commit": "",
       "mergeable_state": "behind",
       "pending": [],
-      "state": "open"
+      "state": "closed"
     },
     "Quantum-L9/Cursor-Governance#1286": {
-      "board": "wait",
-      "board_reason": "required check(s) still running: Analyze (central Core), Test Suite, governance-self-check; required workflow(s) not yet successful: .github/workflows/org-ci.yml",
+      "board": null,
       "draft": false,
       "failing": [],
-      "head": "a7e5ff142b2077be09a66f1d6011161e24a165bb",
+      "head": "7056cb49cc8b57e2c5c34a9a61c77d78b7389fbb",
       "key": "Quantum-L9/Cursor-Governance#1286",
-      "merge_commit": "",
-      "mergeable_state": "blocked",
-      "pending": [
-        "Analyze (central Core)",
-        "Test Suite",
-        "governance-self-check"
-      ],
-      "state": "open"
+      "merge_commit": "dcaa5f966ddc27946c67914123c2a009bc53b477",
+      "mergeable_state": "unknown",
+      "pending": [],
+      "state": "merged"
     }
   },
   "schema": "l9.cto-campaign-snapshot/v1"

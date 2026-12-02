@@ -2,8 +2,8 @@
   "campaign": "CG-GOV-FRICTION-2026-12-01-v1",
   "checkin": {
     "cadence_min": 10,
-    "last_digest": "sha256:6d1a8dc0648db452a4a9f49c1d5929d200e428f54e539a5ff2d19dcc661a1fe3",
-    "last_tick_at": "2026-12-01T21:10:26Z"
+    "last_digest": "sha256:83dcf4bd71519fa662b5a0ee135553f4134b4253614af93d7be1bc18bbe6e967",
+    "last_tick_at": "2026-12-02T00:02:12Z"
   },
   "cto_session": "session_013kCcgMLqRNCpcxNhu45DGi",
   "grants_permission": false,
@@ -69,5 +69,5 @@
   ],
   "schema": "l9.cto-campaign/v1",
   "train": null,
-  "updated_at": "2026-12-01T21:10:26Z"
+  "updated_at": "2026-12-02T00:02:12Z"
 }

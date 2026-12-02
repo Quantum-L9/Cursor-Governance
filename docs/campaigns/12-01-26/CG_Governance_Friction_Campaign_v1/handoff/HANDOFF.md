@@ -10,6 +10,21 @@ writing; read each PR's live head over REST before acting.
 Since 23:31Z this CTO also owns the memory campaign's Cursor-Governance work (operator decision "Yes adopt"; handoff
 from `session_013kCcgKi6YrB14pfsWUjTLj`, recorded below).
 
+> **HALT 2026-12-02 00:01Z (operator: "Hurry and get this wrapped up before I'm out of tokens").** Only EIE-CLASSIC
+> #1337 and train 3 #1339 may still reach a ready line (audit PASS within 10 minutes). EVERY other open PR in §2 is a
+> clean stop (b): pushed, its description states done / not done / next step. No catch-ups, no new audits. An agent
+> silent for 5 minutes after the halt is "state unknown at halt" with its session id from §6.
+>
+> Companion files: [MQ-d §6.2.17 approved text](MQ-d_6.2.17_approved_unpublished.md),
+> [PIN-LAW §6.2.18 approved text](PIN-LAW_6.2.18_approved_unpublished.md),
+> [memory campaign handoff, verbatim](memory-campaign-handoff-verbatim.md), [state/](state/).
+>
+> **one_pr_per_lane (operator ~23:20Z, binding):** an auditor's failing tests are committed to the lane's single pull
+> request, not a separate one: onto the implementing PR's branch when it exists, or as the lane's PR that the builder
+> then builds on; at audit the auditor proves its test files are byte-identical to its own commit, and any builder edit
+> to them fails the audit. Separate acceptance PRs still open (#1317, #1318, #1319, #1321, #1323, #1325, #1329) close
+> once their implementing PR merges carrying the tests.
+
 ## 1. Goal and outcome
 
 Goal: remove governance friction in Cursor-Governance (merge tool, publication, CI coverage, Semgrep, mode law) and
