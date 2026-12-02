@@ -40,6 +40,9 @@ jobs:
             br=${ref#origin/}
             [ "$br" = "main" ] && continue
             [ "$br" = "HEAD" ] && continue
+            # Merge-queue temporary branches belong to GitHub, live only while a
+            # merge group is built, and must never be reported or deleted (MQ-e).
+            case "$br" in gh-readonly-queue/*) continue ;; esac
             ts=$(git log -1 --format=%ct "$ref")
             age=$(( ( $(date +%s) - ts ) / 86400 ))
             if git merge-base --is-ancestor "$ref" origin/main; then
