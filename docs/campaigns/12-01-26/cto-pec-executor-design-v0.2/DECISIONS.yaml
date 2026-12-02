@@ -1,0 +1,74 @@
+artifact: design_decision_ledger_candidate
+version: '0.2'
+status: not_an_authority_grant
+rule: operator_confirmation_required_for_recommendations_that_change_scope_or_authority
+records:
+  - id: D01
+    status: operator_stated_intent
+    decision: Claude CTO delegates to inexpensive PEC implementation workers; Claude audit remains independent.
+  - id: D02
+    status: operator_stated_intent
+    decision: Fresh worker per bounded execution or repair; no need for a persistent conversation per lane.
+  - id: D03
+    status: operator_stated_constraint
+    decision: State is not a prerequisite; the current Program Execution runtime is the starting point.
+  - id: D04
+    status: operator_confirmed_locked
+    decision: Hetzner dedicated-to-PEC Linux is the sole execution host for this design; no workstation pilot, relay, fallback, or migration.
+    rationale: persistent isolated infrastructure; reuse headless Claude Code CLI and PEC; no GPU.
+    supersedes: v0.1 proposed host and optional workstation alternatives
+    does_not_authorize: purchase, installation, deployment, activation, or a new host identity
+  - id: D05
+    status: proposed_for_operator_approval
+    decision: Start on x86-64, 16-32 GiB RAM, 160-320 GB local disk; one campaign at a time; at most two mutating PEC tasks under current policy.
+    rationale: conservative sizing; workload must be measured, not inferred from vCPU count.
+  - id: D06
+    status: proposed_for_operator_approval
+    decision: Use the existing Cursor-Governance repository itself for a narrowly scoped GitHub workflow-dispatch ingress after its private conversion; all execution logic remains in Cursor-Governance.
+    selection_basis: Minimal realization of locked D04/D07; no separate repository. Specific transport is the design recommendation, not a live grant.
+    prerequisite: D07 privacy gate; prove trusted-ref/workflow isolation, dispatch credential permission, private-repository CI compatibility and correlation.
+    failure_disposition: If the selected secure ingress cannot be enforced, block cloud dispatch and route the exact gap for a separately approved transport on the same Hetzner host. Do not create another repository or enable a workstation route. The first operator-initiated headless proof occurs on Hetzner only.
+  - id: D07
+    status: operator_confirmed_locked
+    decision: After the current deployment sprint, convert Quantum-L9/Cursor-Governance to private before deploying it to the Hetzner host. Use that same repository as the dispatch owner; no additional dispatch repository.
+    source: Latest explicit operator instruction; authenticated GitHub metadata still reports public at design revision.
+    prerequisite: Operator confirms sprint close; independently read repository identity 1071079160 and visibility private; verify access, required CI, protected refs, runner workflow restriction and approval configuration after conversion. Record observation and recheck at deployment/dispatch admission.
+    refusal: Public, internal, unknown, unreadable or wrong repository identity blocks hosted installation, runner registration, dispatch credentials and execution. Visibility drift after activation stops new admissions and fences or reconciles active jobs.
+    caveat: Private conversion is not retroactive removal of previously public history or proof of trusted workflow/ref isolation.
+    not_approved: Executing the visibility change now, provisioning, runner access, token issuance, deployment or activation.
+  - id: D08
+    status: source_bound_constraint
+    decision: Keep claude-code-direct and its peer binding; DeepSeek is a backend configuration, not a new worker host identity or a second PEC adapter.
+  - id: D09
+    status: proposed_for_operator_approval
+    decision: First pilot requires an exact, independently verified operator-approved campaign grant; remote CTO request must not impersonate direct operator invocation.
+    later: standing bounded campaign grants require owner-approved law and verified runtime enforcement; not implicit from this pack.
+  - id: D10
+    status: existing_control_boundary
+    decision: PEC validates and publishes only through the existing sanctioned campaign publisher; no worker direct push, force-push, merge, admin, deployment or unrelated mutation.
+  - id: D11
+    status: proposed_for_operator_approval
+    decision: One lane maps to one PEC publication unit and one PR; repair updates that exact PR with protected auditor-test bytes.
+    prerequisite: reconcile current MODE v6 with open or successor v7 one-PR-per-lane implementation, G28/G26 and existing remediation policy; independently prove route before activation.
+  - id: D12
+    status: proposed_for_operator_approval
+    decision: Private immutable dispatch reference plus digest, exact scoped grant, workflow-run correlation, durable local recovery, no automatic retry of ambiguous mutations.
+  - id: D13
+    status: proposed_for_operator_approval
+    decision: Separate controller and publisher credentials from model workers; no production credentials, personal credentials, privileged containers, shared host Docker socket or organization admin tokens.
+  - id: D14
+    status: proposed_for_operator_approval
+    decision: Provision the dedicated Hetzner host through l9-deploy only if its existing host/deployment contract applies; never reuse its production runner. Otherwise operator uses separately approved provisioning for that same dedicated Hetzner host, after D07.
+  - id: D15
+    status: proposed_for_operator_approval
+    decision: Provider data-processing eligibility and repository allowlist must be expressly approved; start with a synthetic or low-risk private test target, no customer data or production secrets.
+  - id: D16
+    status: deferred
+    decision: State integration, multi-host scheduling, native Cursor agents, Codex/Gemini production workers, autoscaling, and Memory campaign-state migration remain separate follow-up initiatives. Workstation execution is excluded, not deferred as a pilot phase.
+  - id: D17
+    status: pending_operator_decision
+    decision: Exact spending ceiling per lane and campaign, API rate ceiling, region, retention duration, access identity and provider model version.
+    rule: absent or unverifiable budget/approval blocks paid execution; no implicit unlimited default.
+  - id: D18
+    status: pending_operator_decision
+    decision: Authorize the actual implementation targets and writable/read-only paths after current authority and target preflight.
