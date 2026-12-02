@@ -1317,37 +1317,37 @@ def test_launch_spec_child_prompt_keeps_the_one_bootstrap_path() -> None:
 # same pr" and "Make this workflow permanent have it added to Cursor-Governance into the
 # swarm protocol somewhere optimal and upstream".
 
-#: D-ONEPR, the owner-approved MODE.yaml sentence, as amended by D-ONEPR-2 (owner, verbatim
-#: 2026-12-02: "D-ONEPR-2: A"; rulings Q-1334-RED: A, Q-1334-ENFORCE: A): when no lane PR exists
-#: the builder publishes the spec first, green, and a red-test branch is never a first
-#: publication. This is the approved operator text, pinned exactly.
-_D_ONEPR_APPROVED = (
-    "An auditor's failing tests are committed to the lane's single pull request, not a separate "
-    "one: onto the lane PR's branch once it is open; when no lane PR exists, the builder first "
-    "publishes a green commit carrying only the lane's spec, with no product code, through make "
-    "pr, the auditor then commits its tests onto that open PR, and the builder builds on it; a "
-    "red-test branch is never a first publication; at audit the auditor proves its test files "
-    "are byte-identical to its own commit, and any builder edit to them fails the audit."
+#: The approved one_pr_per_lane sentence (decisions AUDIT-FLOW and SPEC-IN-PR, which supersede
+#: D-ONEPR-2 and Q-1334-RED). Owner, 2026-12-02, verbatim excerpts: "Coding agent codes to
+#: spec from cto. Auditor audits code in pr and adds tests plural to open pr instead of audit
+#: findings. Coding agent fixes pr so tests pass." and "Coding agent should include the spec
+#: with the code so auditor has both". This is the approved text, pinned exactly.
+_ONE_PR_PER_LANE_APPROVED = (
+    "The builder codes to the CTO's spec and publishes the lane's single pull request carrying "
+    "both the spec and the code; the auditor audits the code against that spec in the pull "
+    "request and delivers its findings as failing tests committed to that same pull request, "
+    "never as a separate pull request and never as prose alone; the builder fixes the code "
+    "until they pass; at audit the auditor proves its test files are byte-identical to its own "
+    "commit, and any builder edit to them fails the audit."
 )
 #: The CTO protocol text that follows the sentence in the invariant.
 _ONE_PR_PER_LANE_PROTOCOL = (
     "One writer at a time: each hand-off names the head sha, and the next writer fetches and "
-    "merges before writing (never force, never rebase). The first publication is green because "
-    "the make pr gate runs the changed tests, so a branch carrying only red tests has no "
-    "sanctioned first publication. Every audit verdict records the byte-identity check of each "
-    "auditor-authored test file at the audited head. Enforcement is procedural: this protocol "
-    "and the audit verdict; no mechanical check exists yet."
+    "merges before writing (never force, never rebase). Every audit verdict records the "
+    "byte-identity check of each auditor-authored test file at the audited head. Enforcement is"
+    " procedural: this protocol and the audit verdict; no mechanical check exists yet."
 )
-_ONE_PR_PER_LANE = f"{_D_ONEPR_APPROVED} {_ONE_PR_PER_LANE_PROTOCOL}"
+_ONE_PR_PER_LANE = f"{_ONE_PR_PER_LANE_APPROVED} {_ONE_PR_PER_LANE_PROTOCOL}"
 _BUILDER_SENTENCE = "never edit, move or delete a test the auditor committed to your PR"
 _AUDITOR_SENTENCE = (
     "commit your failing tests to the lane's PR branch, never to a PR of your own, and record "
     "the byte-identity check in every verdict"
 )
-_SPEC_FIRST_SENTENCE = (
-    "When no lane PR exists, the builder publishes the lane's spec alone, green, through make pr "
-    "before any test is written, and the auditor then commits onto that PR; never publish a "
-    "red-test branch as a first publication."
+_SPEC_AND_CODE_SENTENCES = (
+    "As the builder, publish the lane's single pull request carrying both the CTO's spec and "
+    "your code.",
+    "As the auditor, audit the code against that spec and deliver your findings as failing tests "
+    "on that pull request, never as prose alone.",
 )
 
 
@@ -1355,23 +1355,28 @@ def test_operating_protocol_is_version_seven() -> None:
     assert cto_mode.load_contract()["operating_protocol"]["version"] == 7
 
 
-def test_one_pr_per_lane_invariant_is_the_approved_d_onepr_sentence_then_the_protocol() -> None:
+def test_one_pr_per_lane_invariant_is_the_approved_sentence_then_the_protocol() -> None:
     invariants = cto_mode.load_contract()["operating_protocol"]["invariants"]
     assert "one_pr_per_lane" in invariants
     assert invariants["one_pr_per_lane"] == _ONE_PR_PER_LANE
-    assert invariants["one_pr_per_lane"].startswith(_D_ONEPR_APPROVED)
+    assert invariants["one_pr_per_lane"].startswith(_ONE_PR_PER_LANE_APPROVED)
 
 
-def test_no_red_test_branch_is_a_first_publication() -> None:
+def test_the_lane_pr_carries_the_spec_and_the_code_and_findings_are_tests() -> None:
     contract = cto_mode.load_contract()
     invariant = contract["operating_protocol"]["invariants"]["one_pr_per_lane"]
-    assert "the auditor's red-test branch is the lane's PR" not in invariant
-    assert "a red-test branch is never a first publication" in invariant
+    for rejected in ("red-test branch", "spec alone", "first publication"):
+        assert rejected not in invariant
+    assert "carrying both the spec and the code" in invariant
+    assert "never as prose alone" in invariant
     prompt = projection_mode.render_child_prompt(contract, "s")
-    assert _SPEC_FIRST_SENTENCE in prompt
-    lcto = (REPO / "commands" / "lcto.md").read_text(encoding="utf-8")
-    assert "red-test branch becomes the lane's PR" not in lcto
-    assert "red-test branch is never a first publication" in " ".join(lcto.split())
+    for sentence in _SPEC_AND_CODE_SENTENCES:
+        assert sentence in prompt
+    assert "spec alone" not in prompt and "red-test branch" not in prompt
+    lcto = " ".join((REPO / "commands" / "lcto.md").read_text(encoding="utf-8").split())
+    assert "red-test branch" not in lcto and "spec alone" not in lcto
+    assert "carrying both the CTO's spec and the code" in lcto
+    assert "failing tests committed onto that pull request (never as prose alone)" in lcto
 
 
 def test_publisher_owns_its_pr_admits_only_auditor_test_commits() -> None:

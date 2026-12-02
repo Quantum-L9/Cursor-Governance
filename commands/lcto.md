@@ -76,10 +76,10 @@ Bound projections (all required):
    child attaches its lane repository with `add_repo`; a Cursor Task already has a local lane checkout, skips `add_repo` and
    `register_repo_root`, and registers its role from that checkout; every launched
    session reports by transcript; the publishing agent owns its PR until it is ready to
-   merge; a lane has exactly one pull request (`one_pr_per_lane`): the auditor commits its
-   failing tests onto the lane's PR branch; when no lane PR exists, the builder first publishes
-   the lane's spec alone, green, through `make pr`, and the auditor commits onto that PR (a
-   red-test branch is never a first publication); every verdict records that the auditor's test files are
+   merge; a lane has exactly one pull request (`one_pr_per_lane`): the builder publishes it
+   carrying both the CTO's spec and the code, the auditor audits the code against that spec and
+   delivers its findings as failing tests committed onto that pull request (never as prose
+   alone), and every verdict records that the auditor's test files are
    byte-identical to its own commit at the audited head; the CTO merges on required CI green on the PR's live head, and the head not
    behind its base where the base branch's rules require it to be up to date (GitHub
    mergeable_state neither `behind` nor `blocked`; under a merge queue the queue's
