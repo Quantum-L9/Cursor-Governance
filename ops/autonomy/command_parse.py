@@ -386,6 +386,21 @@ _DATA_HEADS = frozenset(
     }
 )
 _INTERPRETER = re.compile(r"(?:python|pypy)[0-9.]*")
+#: A command word assembled at run time: ``$(…)``, backticks or ``${…}`` in its final path
+#: component (G35 residual). A plain ``$NAME`` is outside the ruled set.
+_RUNTIME_WORD = re.compile(r"\$\(|`|\$\{")
+
+
+def _built_at_run_time(name: str) -> bool:
+    """True when a command word's final path component opens or holds a substitution.
+
+    Word splitting cuts ``x=`make test``` into ``x=`make`` and ``test```; a fragment
+    whose only backticks close it (``test```) is the tail of an argument, not a command
+    word assembled at run time.
+    """
+    return bool(_RUNTIME_WORD.search(name.rstrip("`")))
+
+
 #: ``<tool> run <command>`` runners; their other subcommands are data (``uv pip install``).
 _RUNNERS = frozenset({"uv", "poetry", "pdm", "hatch", "pipenv"})
 #: ``find`` actions that run the words up to ``;`` / ``+`` as a command.
@@ -743,6 +758,11 @@ def _peel(
             words, peeled = words[1:], True
             continue
         name = PurePosixPath(head).name
+        if scan and _built_at_run_time(name):
+            # G35 residual: the command is assembled at run time, so this gate cannot
+            # read it; fail closed. An argument-position substitution is not judged here.
+            problems.append(f"command word `{head}` is built at run time")
+            return
         if name in _SHELLS or name == "eval":
             strings, problem = _carried_strings(words, stdin=stdin)
             if problem:
@@ -800,13 +820,19 @@ def _scan_words(
     """Read every later word of an unknown head as a possible command start (fail closed).
 
     A word after a ``-c``-style option (``su -c``, ``script -qc``) is read as a command
-    string. Each other non-option word starts a candidate command, which is peeled (a
-    launcher or shell inside it is read) but not scanned again.
+    string, and so is every argument word that contains whitespace (``parallel ::: 'make
+    test'``; ``--run='make test'`` reads its value): any launcher whose arguments become
+    commands is covered whatever its name (G35 residual). Each other non-option word starts
+    a candidate command, which is peeled (a launcher or shell inside it is read) but not
+    scanned again.
     """
     for index in range(1, len(words)):
         word = words[index]
         if (word == "--command" or _BUNDLED_C.fullmatch(word)) and index + 1 < len(words):
             _unwrap_text(words[index + 1], depth + 1, max_depth, out, problems, carried=False)
+        if any(ch.isspace() for ch in word):
+            text = word.split("=", 1)[1] if word.startswith("-") and "=" in word else word
+            _unwrap_text(text, depth + 1, max_depth, out, problems, carried=False)
         if word.startswith("-"):
             continue
         candidate = words[index:]
