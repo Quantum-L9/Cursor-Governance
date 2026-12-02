@@ -12,9 +12,21 @@ Session `session_0144YsS5THiynBxq3ho8BE6b`, 2026-12-02. Rendered from the master
 | Cursor-Governance | 1346 | `6a2332ba` | `3208766c9643753e8106476286cefb5b1451858f` | exempt (docs) |
 | Enrichment.Inference.Engine | 480 | `60f96af0` | `7702425f2327712edd23412f7efa6a91f1ec87e5` | PASS, issuecomment-7333294780 |
 | Constellation.Gate | 105 | `4eba7d07` | `354d515e018ada58a58c15bfc061d1bf52cb1dea` | PASS, issuecomment-7333619248 |
+| Constellation.Gate | 108 | `607915b8` | `85705f7b1d1f380a0e79da30dd741e050c9d9bb2` | PASS, issuecomment-7333619631 |
+| Constellation.Gate | 109 | `a3774368` | `c22d8f5a515191de16177c01a52705e4185ba0e1` | exempt (docs) |
+| Constellation.Gate | 110 | `07d630b5` | `f11391443e9b198ef3e1084ed72f44445a6c2a2c` | exempt (docs) |
+| Cursor-Governance | 1353 (train A: 1332, 1335, 1338, 1341) | `13938a44` | `94e7399774c34b3ac6189ec7d508a97ac32e0bf2` | PASS, issuecomment-7334037648 |
+| Enrichment.Inference.Engine | 473 | `bed1fa9b` | `5277b04f7b605a94f2c246d238f6ba1dba95b26b` | PASS, issuecomment-7333867403 |
+| Cursor-Governance | 1356 (train B: 1336, 1330, 1333) | `1e521899` | `74eba4cb4c314d5129998ed809cbaf4a6a1465dd` | PASS, issuecomment-7334314086 |
+| Enrichment.Inference.Engine | 483 | `7aa7a1e5` | `8185c455434019765f88f974d3a6304714a673a8` | PASS, issuecomment-7334173252 |
+| Enrichment.Inference.Engine | 482 | `0537b59b` | `db983bdae650931d9c0a2af9ccf78e70049aac17` | PASS, issuecomment-7334172945 |
+| l9-ci-core | 408 | `79b813d7` | `c1f964d9265fbd3ed4cdab4cce82a31c073eeb4c` | PASS, issuecomment-7334528815 |
 
 The repo CTOs' sessions are refused the merge command by their permission layer, so they send ready lines and the
 master merges. A non-docs pull request is merged only on an audit verdict posted on the pull request for the exact head.
+
+Dependabot pull requests closed on the owner's instruction, by the master where a CTO session was refused the close:
+Cognitive.Engine.Graphs 589 and 590, l9-ci-core 386, Gate_SDK 95. The EIE CTO closed 429, 430 and 431.
 
 ## Decisions
 
@@ -178,3 +190,150 @@ master merges. A non-docs pull request is merged only on an audit verdict posted
 - **Answer:** A: yes: the CLI reuses as much of the Claude Code Web bootstrap code as possible, is a coding agent by default, and has the coding-agent projections bound the way Claude Code Web coding agents do
 - **Decided by:** owner, 2026-12-02T03:13:19Z
 - **Note:** owner 2026-12-02, verbatim: "I think it is not just headless cli I think it is Claude Code cli. It never worked perfectly. It needs to use as much of the Claude Code Web bootstrap existing code. But be a coding agent by default. With projections bound for coding agent like Claude Code web coding agents". Earlier: "Claude Code cli bootstrap and projection binding may need repair." Master note: coding-agent mode is opt-in today (governance/coding-agent-mode/MODE.yaml default false, always_enabled false); making it the CLI default is a contract change the owner has now directed; it still lands by an audited PR.
+
+### Q-1334-RED
+
+- **Question:** CG 1334: the auditor's red-test branch as the lane PR has no sanctioned publication path (make pr refuses a red tree; a raw first push is denied)?
+- **Answer:** A: builder publishes a first green commit through make pr, auditor pushes red tests onto the open PR
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T03:21:41Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: no gate change. The lane's first published commit is green and carries the lane spec only, no product code; the auditor then pushes its red tests onto that open PR; the builder builds after. This amends the owner-approved one-PR sentence (D-ONEPR) in MODE.yaml, so the wording goes to the owner for confirmation; 1334 does not hold its train for it.
+
+### Q-1334-ENFORCE
+
+- **Question:** CG 1334: one_pr_per_lane and byte-identity are prompt text only?
+- **Answer:** A: procedure now, mechanical check after the drain
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T03:21:48Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: procedure suffices for the drain (byte-identity proven in every posted PASS); the mechanical check is a follow-up lane after the drain.
+
+### Q-1333-NEUTRAL
+
+- **Question:** CG 1333: a Dependabot run without GH_TOKEN records not_run but the job succeeds and the merge tool counts it passed?
+- **Answer:** A: fail closed, named state NOT_RUN: Dependabot run lacks GH_TOKEN
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T03:21:55Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: fail closed with a named state; NOT RUN is never PASS. Removal trigger: the owner provisions the Dependabot GH_TOKEN secret. Dependabot PRs cannot merge until then.
+
+### BOOTSTRAP-SEPARATE
+
+- **Question:** Should the Claude Code CLI bootstrap repair unify with the Manus bootstrap?
+- **Answer:** A: no: Claude Code CLI and Manus keep separate bootstraps; the Manus one works and is not touched
+- **Decided by:** owner, 2026-12-02T03:22:25Z
+- **Note:** owner 2026-12-02, verbatim: "No. Claude Code cli and Manius have separate bootstraps Because Manis works and Claude Code cli doesnt." Corrects the master, who had proposed one bootstrap for Web, CLI and Manus. Lane CLI-BOOTSTRAP reuses the Claude Code WEB bootstrap code only and changes nothing under environment/agents/adapters/manus/.
+
+### LAW-PR-SPRAWL
+
+- **Question:** Add to CANONICAL_LAW that pull-request sprawl is to be avoided and prevented?
+- **Answer:** A: yes, append a law section: PR sprawl is avoided and prevented so that merging takes less time and compute
+- **Decided by:** owner, 2026-12-02T03:41:54Z
+- **Note:** owner 2026-12-02, verbatim: "I am disappointed you made auditors increase pr sprawl that had to get fixed after. I hope it is fixed. Update canonical law that pr sprawl is to be avoided and prevented so merging takes less time and compute". The master drafts the section; it lands by the protected-root append procedure in an audited PR; the owner may amend the wording.
+
+### QUEUE-REF-DELETE
+
+- **Question:** Delete the retired merge-queue branch gh-readonly-queue/main/pr-1140-6106fece... on Cursor-Governance?
+- **Answer:** A: yes, delete it
+- **Decided by:** owner, 2026-12-02T03:42:01Z
+- **Note:** owner 2026-12-02, verbatim: "Delete the existing Que I dunno how", then "L9_GIT_DESTRUCTIVE_AUTHORIZED: delete the retired merge que". NOT DONE: git_guardrails reads that variable only from the hook process environment; an authorization typed in chat does not reach it, and both the REST DELETE and git push --delete were refused. The master did not route around it. Content check: the branch single commit f2e0ce3b is contained in PR 1140 real merge d1685f2d on main. Open: owner deletes it in the GitHub branches page, or a governed way to consume a recorded owner instruction is built.
+
+### D-ONEPR-2 (SUPERSEDED; see the entry that names it)
+
+- **Question:** Replace the owner-approved one-PR-per-lane sentence in the CTO protocol (MODE.yaml, PR 1334) with: "An auditor's failing tests are committed to the lane's single pull request, not a separate one: onto the lane PR's branch once it is open; when no lane PR exists, the builder first publishes a green commit carrying only the lane's spec, with no product code, through make pr, the auditor then commits its tests onto that open PR, and the builder builds on it; a red-test branch is never a first publication; at audit the auditor proves its test files are byte-identical to its own commit, and any builder edit to them fails the audit."?
+- **Answer:** A: approved as written
+- **Decided by:** owner, 2026-12-02T03:46:06Z
+- **Note:** owner 2026-12-02, verbatim: "D-ONEPR-2: A"
+
+### CICORE-RESUME
+
+- **Question:** Launch an l9-ci-core CTO for the upstream CI work?
+- **Answer:** A: yes: resume ci-core-analyze-01 with a new CTO; scope CI to the change (CI-CLASS), remove duplicated runs, and the upstream items the other repos wait on
+- **Decided by:** owner, 2026-12-02T03:46:32Z
+- **Note:** owner 2026-12-02, verbatim: "Launch a l9-ci-core cto to handle the upstream work". Same day, on CI scope: "I still think ci is scoped too broadly. The PRs are small. The ci checks the entire code every pr. That sounds excessive to me". Recorded in the CI-CLASS spec from 2026-12-01: "docs prs should get minimal if any scans and never hold up another code prs merge - not all prs are created equal so they should NOT be treated equal - this would be an upstream CI change".
+
+### AUDIT-FLOW
+
+- **Question:** What is the builder / auditor workflow on a lane?
+- **Answer:** A: the coding agent codes to the CTO's spec and publishes the lane PR; the auditor audits the code in that PR and adds tests (plural) to the open PR instead of audit findings; the coding agent fixes the PR so the tests pass
+- **Decided by:** owner, 2026-12-02T03:49:10Z
+- **Note:** owner 2026-12-02, verbatim: "Do u mean the workflow becomes coding agent pushes a spec. Auditor writes tests. Coding agent writes code? That sounds incredibly inefficient. Coding agent codes to spec from cto. Auditor audits code in pr and adds tests plural to open pr instead of audit findings. Coding agent fixes pr so tests pass." Supersedes D-ONEPR-2 (approved minutes earlier on the master recommendation) and the master rulings Q-1334-RED and the tests-before-build directives of this sitting; those were the master error. Consistent with the owner 2026-11-30 ruling: "Auditor findings should result in not simple patches but assertions and tests that fail -> agent fixes code so tests pass."
+
+### DOCS-DEFER
+
+- **Question:** Docs work versus code work this sitting?
+- **Answer:** A: defer docs, prioritize code
+- **Decided by:** owner, 2026-12-02T03:50:26Z
+- **Note:** owner 2026-12-02, verbatim: "Defer docs prioritize code". Master reading: no builder, auditor or CI cycle is spent on docs-only PRs, pack updates, runbooks or docs trains while a code PR can be advanced; docs already written stay on their branches and merge in one batch when code is not waiting.
+
+### SPEC-IN-PR
+
+- **Question:** Where does the lane spec live for the audit?
+- **Answer:** A: the coding agent includes the CTO's spec in the lane PR with the code, so the auditor has both in one place
+- **Decided by:** owner, 2026-12-02T03:51:13Z
+- **Note:** owner 2026-12-02, verbatim: "Coding agent should include the spec with the code so auditor has both". Amends AUDIT-FLOW step 1: the spec is not left only in the pack or the brief; it is committed in the lane PR, never as a PR of its own.
+
+### PROTOCOL-SENTENCE
+
+- **Question:** Approve the protocol sentence for PR 1334: "The builder codes to the CTO's spec and publishes the lane's single pull request carrying both the spec and the code; the auditor audits the code against that spec in the pull request and delivers its findings as failing tests committed to that same pull request, never as a separate pull request and never as prose alone; the builder fixes the code until they pass; at audit the auditor proves its test files are byte-identical to its own commit, and any builder edit to them fails the audit."?
+- **Answer:** A: goes in as written
+- **Decided by:** owner, 2026-12-02T03:53:02Z
+- **Note:** owner 2026-12-02, verbatim: "it goes in as written." Same message: "merge train B when its ready" (standing instruction; the master merges each train on its ready line).
+
+### X-CEG-ROWREFUSE
+
+- **Question:** EIE guard: an identity-only row cannot create a new Facility on CEG (name is required), and the failure is retried to failed_terminal, losing the whole intent. Fix?
+- **Answer:** 1: while the contract is unproven and any shared field would be withheld, defer the WHOLE intent and send nothing; replay in order once live
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T03:53:42Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: one rule, fails closed, zero loss, keeps the M16 promise; the only cost is non-shared enrichment not reaching the graph during a window the owner controls. Found by Gate live docker rail after 473 merged; verified at CEG 1f849d2 and EIE 5277b04f by the EIE CTO. Lane L5-GUARD-2, ranked above L10-c4; 455 does not merge before it. 473 is merged but not deployed, so nothing live is affected.
+
+### CICLASS-DESIGN
+
+- **Question:** l9-ci-core: build the CI-CLASS design (PR classes from the diff; only docs is lean; fail closed to the full run; no job skipped; required check and ruleset unchanged; opt-in then shadow per consumer)?
+- **Answer:** A: build as proposed, opt-in and shadow first
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T03:56:29Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: build as proposed. Shadow shortened from one week to: at least 48 hours AND at least 10 docs-class PRs per consumer with zero lean-versus-full mismatches. Phase 2 (scoping tests on code PRs to the changed paths, full suite once in the merge queue and nightly) comes back as its own design question; the owner's concern covers code PRs too, and this phase only relieves docs.
+
+### DEDUP-OWNER
+
+- **Question:** Cursor-Governance runs CodeQL and make test-fast twice per PR (its own workflows and Core). Single owner?
+- **Answer:** A: Core is the single owner; Cursor-Governance stops its duplicate runs
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T03:56:36Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: Core owns both; nothing disappears. Cursor-Governance deletes its codeql*.yml once Core's nightly sink is verified to keep uploading its alerts, and its Test Suite job stays under the same name as lint-only on pull_request and merge_group, so the ruleset needs no change and no owner action; the nightly full suite stays.
+
+### SDK-ERRLOG
+
+- **Question:** Node failure responses carry only the error class name and the node does not log the reason (Gate_SDK runtime). What now?
+- **Answer:** A: option 1 now (test rails turn on full error messages) and option 2 (the SDK logs the reason on the node) queued for the next SDK release
+- **Decided by:** owner, 2026-12-02T03:57:27Z
+- **Note:** owner 2026-12-02, verbatim: "option 1 now and option 2 queued for the next SDK release." Same message: "merge train C when its ready" (standing). Master scope for option 1: the seam rail harness only, which needs no Docker file; the docker rail would need a compose change and is not included unless the owner says so.
+
+### PHASE2-DESIGN
+
+- **Question:** l9-ci-core phase 2: code PRs run only the tests that own the changed paths (coverage-derived map from the nightly plus declared rules), fail closed to the full suite, full suite once in the merge queue and nightly?
+- **Answer:** A: build after CI-CLASS merges; enforce only on repositories with a merge queue (Cursor-Governance first), shadow everywhere else
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T04:00:49Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: without a queue a missed test lands on main and only the nightly catches it, so enforcement follows the queue; shadow costs nothing in safety. Duplicate runs measured by the l9-ci-core CTO: EIE PR 480 ran the tests 3 times, lint 3 times, CodeQL 3 times, Semgrep twice, gitleaks twice (Core as single owner saves about 40 percent); Gate PR 107 ran the tests twice and CodeQL twice (about 27 percent).
+
+### DEPENDABOT-PAUSE (SUPERSEDED; see the entry that names it)
+
+- **Question:** Pause Dependabot?
+- **Answer:** A: yes: set its open-PR limit to zero and leave security updates on
+- **Decided by:** owner, 2026-12-02T04:08:40Z
+- **Note:** owner 2026-12-02, verbatim: "yes pause dependabot" and "set its open-PR limit to zero and leave security updates on". Earlier: "I dont trust dependabot yet". Implementation fact (l9-ci-core CTO): consumers .github/dependabot.yml is a managed file rendered by Quantum-L9/.github ops/render-dependabot.js (ADR 0019); l9-ci-core has its own file pinned by a governance test.
+
+### CG-TOP5
+
+- **Question:** Cursor-Governance priority?
+- **Answer:** A: these five first: the three queue PRs (1320, 1322, 1357) and the two protocol PRs (1334, 1324)
+- **Decided by:** owner, 2026-12-02T04:08:48Z
+- **Note:** owner 2026-12-02, verbatim: "Prioritize these 5: The queue is blocked by three code PRs, a law text and three steps of yours. The new protocol is blocked by two PRs."
+
+### MEMORY-HANDS-OFF
+
+- **Question:** Who works the memory lane?
+- **Answer:** A: Manus is working on memory; the CTO swarms do not touch that lane
+- **Decided by:** owner, 2026-12-02T04:09:37Z
+- **Note:** owner 2026-12-02, verbatim: "Manus is working on memory. Dont touch that lane". Master reading: no push, audit, catch-up, retarget, close or merge by any CTO swarm on the memory pull requests in Cursor-Governance (1342, 1283, 1326, 1314, 1299, 1305, 1306, 1340, 1294, 1331) or anything in l9-graphiti-memory; a ready line for one of them is merged only on the owner word.
+
+### DEPENDABOT-PAUSE-OUT
+
+- **Question:** Is the Dependabot pause in scope?
+- **Answer:** A: no, it is out of scope; no lane, no file change
+- **Decided by:** owner, 2026-12-02T04:11:32Z
+- **Note:** owner 2026-12-02, verbatim: "Dependabot pause is out of scope." Supersedes DEPENDABOT-PAUSE of the same morning. All pause work is cancelled; Dependabot PRs already closed stay closed; nothing is changed in any dependabot.yml.
