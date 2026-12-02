@@ -22,6 +22,13 @@ A step or job ``if:`` that only compares ``github.event_name`` is evaluated for
 counted as running, because such a job does run on the pull requests it is for.
 A job a ``workflow_dispatch``/``schedule``-only workflow owns never counts.
 
+The organization's required check is a pull-request job too (CI-DEDUP-CG, 2026-12-02): Core's
+"Analyze (central Core)" runs on every ``pull_request`` and ``merge_group`` and executes the
+make-v2 phases this repository declares in ``.l9/repo-workflow.json``, with ``test-fast`` in
+place of ``test`` on those events (AGENTS.md, § Root Makefile is the make-v2 facade). It is the
+single owner of ``make test-fast`` there, so its run is derived from that declaration and the
+same Makefile graph, never hand-listed.
+
 Baseline (G30 amendment, master decision (a)): the files that ran in no pull-request job when
 the baseline was taken (main @ 92d7ed71, 2026-12-01; re-taken by AMENDMENT 3) are pinned by
 explicit path in ``ops/config/pr-test-coverage-baseline.json``. The pinned list only shrinks:
@@ -39,6 +46,7 @@ import json
 import re
 import shlex
 import subprocess
+import sys
 import tomllib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -612,9 +620,33 @@ def _workflow_runs(root: Path, path: Path, document: dict[Any, Any], deriver: De
     return runs
 
 
+sys.path.insert(0, str(REPO / "ops" / "scripts"))
+import core_contract  # noqa: E402
+
+CORE_REQUIRED_CHECK = core_contract.required_check_name()
+REPO_WORKFLOW = PurePosixPath(".l9") / "repo-workflow.json"
+
+
+def core_phases(root: Path = REPO) -> list[str]:
+    """The make phases Core's required check runs on a pull request, from the declaration."""
+    path = root / REPO_WORKFLOW
+    if not path.is_file():
+        return []
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if document.get("facade") != "make-v2":
+        return []
+    phases = [str(p) for p in document.get("required_phases", [])]
+    if "test-fast" not in phases:
+        return []
+    return [p for p in phases if p != "test"]
+
+
 def pull_request_runs(root: Path = REPO) -> list[Run]:
     deriver = Deriver(root)
     runs: list[Run] = []
+    phases = core_phases(root)
+    if phases:
+        runs += deriver.make_runs(".", phases, f"{CORE_REQUIRED_CHECK} [{REPO_WORKFLOW}]", set())
     for path in sorted((root / ".github" / "workflows").glob("*.y*ml")):
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
         if isinstance(document, dict) and triggers_on_pull_request(document):
@@ -977,6 +1009,22 @@ def test_make_test_fast_is_followed_to_its_literal_paths() -> None:
     assert runs, "the pull_request job's `make test-fast` was not followed to repo-test-fast"
     expected = set(load_make_graph(REPO / "Makefile").expand("$(REPO_TEST_FAST_PATHS)").split())
     assert expected and expected <= {p for r in runs for p in r.paths}
+
+
+def test_core_required_check_runs_the_declared_bounded_phases() -> None:
+    assert core_phases() == ["setup", "validate", "check", "test-fast"]
+    core = [r for r in pull_request_runs() if r.origin.startswith(CORE_REQUIRED_CHECK)]
+    assert any("-> make repo-test-fast" in r.origin for r in core)
+
+
+def test_core_phases_need_a_make_v2_declaration_with_test_fast(tmp_path: Path) -> None:
+    assert core_phases(tmp_path) == []
+    (tmp_path / ".l9").mkdir()
+    declaration = tmp_path / ".l9" / "repo-workflow.json"
+    declaration.write_text(json.dumps({"facade": "make-v1", "required_phases": ["test"]}))
+    assert core_phases(tmp_path) == []
+    declaration.write_text(json.dumps({"facade": "make-v2", "required_phases": ["test"]}))
+    assert core_phases(tmp_path) == []
 
 
 def test_schedule_only_steps_and_workflows_do_not_count() -> None:

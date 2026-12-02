@@ -61,3 +61,10 @@ duplicate. Remaining levers are outside this lane and are listed in the PR body.
 `make test-fast` on pull_request and merge_group". It now asserts the new contract: bounded
 selection only on `push`, the topology validator on `pull_request`/`merge_group`, the install
 step not on those events, full suite only nightly/on demand. Every other assertion is unchanged.
+
+`tests/ops/scripts/test_pr_ci_test_coverage.py` (the G30 guard: every collected test file runs in
+some pull-request job or is on the shrink-only baseline) counted only this repository's
+workflows as pull-request jobs. It now also counts Core's required check, derived from the
+make-v2 phases declared in `.l9/repo-workflow.json` (`test-fast` in place of `test`) and the
+same Makefile graph, with the check name read through `ops/scripts/core_contract.py`. The
+guard, the baseline and its shrink-only rule are unchanged.
