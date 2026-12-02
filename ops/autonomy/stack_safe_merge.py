@@ -1140,35 +1140,130 @@ def queue_refs(repo: str, base: str, pr: str) -> list[str]:
     ]
 
 
-def push_guard(repo: str, base: str, pr: str) -> tuple[str, str]:
-    """``make pr``'s live queue evidence for an open PR on a base the queue file lists (MQ-E-LIVE).
+#: ``--queue-membership`` exit codes (MQ-E-LIVE): one command, distinct reasons.
+MEMBERSHIP_NOT_QUEUED = 0
+MEMBERSHIP_QUEUED = 20
+MEMBERSHIP_PR_UNREADABLE = 21
+MEMBERSHIP_QUEUE_FILE_UNREADABLE = 22
+MEMBERSHIP_RULE_UNREADABLE = 23
+MEMBERSHIP_REFS_UNREADABLE = 24
+MEMBERSHIP_TIMELINE_UNREADABLE = 25
+_TIMELINE_MAX_PAGES = 50
 
-    Returns ``(verdict, detail)``:
 
-    - ``("refuse", why)``: a read failed, or this PR's merge-group ref exists (it is queued);
-    - ``("allow", warning)``: GitHub reports no live ``merge_queue`` rule, so the PR cannot be
-      queued; ``warning`` is the merge tool's own drift text (empty when there is none);
-    - ``("timeline", "")``: a live rule and no ref for this PR; the caller decides from the
-      PR's issue timeline (queued iff its latest merge-queue event is an add).
+def _latest_queue_event(repo: str, pr: str) -> str | None:
+    """The PR's latest ``added_to_merge_queue`` / ``removed_from_merge_queue`` event, or None.
 
-    The rule is read by ``queue_rule``, the merge tool's own read. Unknown is never allowed.
+    Reads every page of the REST issue timeline. Raises RuntimeError when a page cannot be read.
     """
+    latest: str | None = None
+    for page in range(1, _TIMELINE_MAX_PAGES + 1):
+        events = _gh_rest_json(
+            f"repos/{repo}/issues/{int(pr)}/timeline?per_page={_PAGE_SIZE}&page={page}"
+        )
+        if not isinstance(events, list):
+            raise RuntimeError(f"timeline page {page} returned {type(events).__name__}")
+        for event in events:
+            name = event.get("event") if isinstance(event, dict) else None
+            if name in ("added_to_merge_queue", "removed_from_merge_queue"):
+                latest = name
+        if len(events) < _PAGE_SIZE:
+            return latest
+    raise RuntimeError(f"more than {_TIMELINE_MAX_PAGES} timeline pages")
+
+
+def _open_pr_for_branch(repo: str, branch: str) -> tuple[str, str] | None:
+    """(number, base) of the open PR whose head is ``branch``, or None when there is none."""
+    owner = repo.split("/", 1)[0]
+    head = urllib.parse.quote(f"{owner}:{branch}", safe=":/")
+    pulls = _gh_rest_json(f"repos/{repo}/pulls?head={head}&state=open&per_page=1")
+    if not isinstance(pulls, list):
+        raise RuntimeError(f"pulls?head={owner}:{branch} returned {type(pulls).__name__}")
+    if not pulls:
+        return None
+    first = pulls[0] if isinstance(pulls[0], dict) else {}
+    number = first.get("number")
+    base = str((first.get("base") or {}).get("ref") or "")
+    if not isinstance(number, int) or not base:
+        raise RuntimeError(f"the open PR for {owner}:{branch} has no number or base")
+    return str(number), base
+
+
+def queue_membership(
+    repo: str, *, pr: str = "", branch: str = "", base: str = ""
+) -> tuple[int, str]:
+    """Whether an open PR is in its base's merge queue, from live evidence (MQ-E-LIVE).
+
+    The one implementation behind ``ops/autonomy/queue_membership.py``: ``make pr``'s push
+    guard, the execution gate and the auditor all run that command. Returns
+    ``(exit code, one-line reason)``:
+
+    - ``MEMBERSHIP_NOT_QUEUED`` (0): no open PR for ``branch``; the base is not a queue base
+      in ``ops/config/merge-queue.json``; GitHub reports no live ``merge_queue`` rule (the
+      reason is then the merge tool's drift warning, prefixed ``WARN:``); or, under a live
+      rule, both this PR's merge-group refs and its timeline were read and neither shows it
+      queued.
+    - ``MEMBERSHIP_QUEUED`` (20): a live rule and either a ref
+      ``refs/heads/gh-readonly-queue/<base>/pr-<n>-<sha>`` or a latest timeline event
+      ``added_to_merge_queue``.
+    - 21-25: a read failed (the PR, the queue file, the live rule, the refs, the timeline).
+      Unknown is never "not queued".
+    """
+    if not pr:
+        try:
+            found = _open_pr_for_branch(repo, branch)
+        except RuntimeError as exc:
+            return MEMBERSHIP_PR_UNREADABLE, f"the open PR for {branch!r} could not be read ({exc})"
+        if found is None:
+            return MEMBERSHIP_NOT_QUEUED, f"no open PR for {repo}:{branch}"
+        pr, found_base = found
+        base = base or found_base
+    if not base:
+        try:
+            base = pr_base(repo, pr)
+        except RuntimeError as exc:
+            return MEMBERSHIP_PR_UNREADABLE, f"the base of {repo}#{pr} could not be read ({exc})"
+        if not base:
+            return MEMBERSHIP_PR_UNREADABLE, f"{repo}#{pr} has no base branch"
+    target = f"{repo}#{pr} on {base}"
+    try:
+        listed = (repo.lower(), base) in load_merge_queues()
+    except QueueConfigError as exc:
+        return MEMBERSHIP_QUEUE_FILE_UNREADABLE, f"merge-queue file {merge_queue_file()} {exc}"
+    if not listed:
+        return MEMBERSHIP_NOT_QUEUED, f"{target}: not a merge-queue base"
     try:
         rule = queue_rule(repo, base)
     except RuntimeError as exc:
-        return "refuse", f"the live merge_queue rule on {repo}:{base} could not be read ({exc})"
+        return (
+            MEMBERSHIP_RULE_UNREADABLE,
+            f"{target}: the live merge_queue rule is unreadable ({exc})",
+        )
     if rule is None:
         drift = queue_drift(repo, base, False)
-        if drift is not None and drift[0] == "refuse":
-            return "refuse", drift[1]
-        return "allow", drift[1] if drift is not None else ""
+        return MEMBERSHIP_NOT_QUEUED, (
+            f"WARN: {drift[1]}" if drift is not None else f"{target}: no live merge_queue rule"
+        )
     try:
         refs = queue_refs(repo, base, pr)
     except RuntimeError as exc:
-        return "refuse", f"the merge-group refs of {repo}#{pr} could not be read ({exc})"
+        return MEMBERSHIP_REFS_UNREADABLE, f"{target}: the merge-group refs are unreadable ({exc})"
     if refs:
-        return "refuse", f"{repo}#{pr} is in the merge queue on {base} ({refs[0]})"
-    return "timeline", ""
+        return MEMBERSHIP_QUEUED, f"{target}: in the merge queue ({refs[0]})"
+    try:
+        latest = _latest_queue_event(repo, pr)
+    except RuntimeError as exc:
+        return (
+            MEMBERSHIP_TIMELINE_UNREADABLE,
+            f"{target}: the REST issue timeline is unreadable ({exc})",
+        )
+    if latest == "added_to_merge_queue":
+        return MEMBERSHIP_QUEUED, f"{target}: in the merge queue (latest timeline event: added)"
+    return (
+        MEMBERSHIP_NOT_QUEUED,
+        f"{target}: not in the merge queue (no merge-group ref; "
+        f"timeline: {latest or 'no queue event'})",
+    )
 
 
 #: Exit status for "a queued entry is no longer bound to its granted head".

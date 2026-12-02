@@ -761,6 +761,9 @@ def _evaluate(tool_name: str, tool_input: dict[str, Any], *, root: Path) -> str 
         publication = first_publication_verdict(raw_command, root=root)
         if publication:
             return publication
+        queued = queued_push_verdict(raw_command, root=root)
+        if queued:
+            return queued
 
     if event_is_git_or_gh(tool_name, tool_input):
         return None
@@ -912,10 +915,92 @@ def _first_publication_from_payload(raw: str) -> str | None:
     except Exception:  # noqa: BLE001 - an unresolvable workspace is undeterminable state
         root = None
     try:
-        return first_publication_verdict(command, root=root)
+        return first_publication_verdict(command, root=root) or queued_push_verdict(
+            command, root=root
+        )
     except Exception as exc:  # noqa: BLE001 - security boundary: deny on any fault
         _fail_closed_note(exc)
         return INTERNAL_EVALUATION_ERROR
+
+
+def _queue_membership(slug: str, branch: str) -> tuple[int, str]:
+    """Run the one membership command (``ops/autonomy/queue_membership.py``). Never raises."""
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            [
+                sys.executable,
+                str(_HERE / "queue_membership.py"),
+                "--repo",
+                slug,
+                "--branch",
+                branch,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, f"queue_membership.py could not run ({exc})"
+    lines = (proc.stdout or proc.stderr or "").strip().splitlines()
+    return proc.returncode, lines[-1] if lines else f"queue_membership.py exited {proc.returncode}"
+
+
+def queued_push_verdict(command: str, *, root: Path | None) -> str | None:
+    """Deny a raw ``git push`` onto the head branch of an open PR that is in a merge queue.
+
+    MQ-E-LIVE, GATE CHANGE owner-approved 2026-12-02: no one pushes to a PR while it is
+    enqueued (a push ejects the entry). Every push form ``publication_forms`` reads (bare,
+    ``origin <branch>``, ``HEAD:<branch>``, ``<src>:<branch>``, ``-u``, compound commands) is
+    resolved to a repository and branch locally. A repository with no entry in
+    ``ops/config/merge-queue.json`` is allowed with no network read. Otherwise the one
+    membership command answers: 0 allows (no open PR, no live rule, or not queued); 20 (queued)
+    and every read failure deny. No override variable; it applies to every agent and surface.
+    """
+    if not command or not re.search(r"\bpush\b", command):
+        return None
+    from first_publication_gate import _bind_root, publication_forms  # noqa: PLC0415
+    from l4_local import current_branch  # noqa: PLC0415
+    from merge_gate import QueueConfigError, load_merge_queues  # noqa: PLC0415
+    from open_pr_probe import _HTTP_REMOTE, _SSH_REMOTE, repo_slug  # noqa: PLC0415
+
+    what = "git push onto a possibly queued PR"
+    forms = [f for f in publication_forms(command, root=root) if f.get("form") == "git push"]
+    for form in forms:
+        if form.get("undeterminable") or form.get("whole_repo"):
+            continue  # the first-publication plane denies these
+        push_root, _ = _bind_root(form, root)
+        if push_root is None:
+            return f"BLOCKED ({what}): the repository the push targets is unresolved."
+        remote = str(form.get("remote") or "origin")
+        slug = repo_slug(push_root, remote)
+        if slug is None:
+            match = _SSH_REMOTE.match(remote) or _HTTP_REMOTE.match(remote)
+            slug = match.group("slug") if match else None
+        if slug is None:
+            continue  # not a GitHub repository: no merge queue can hold its branch
+        try:
+            listed = {repo for repo, _base in load_merge_queues()}
+        except QueueConfigError as exc:
+            return f"BLOCKED ({what}): merge-queue file unreadable ({exc})."
+        if slug.lower() not in listed:
+            continue  # no queue base in this repository: no network read
+        branch = form.get("branch") or ""
+        if not branch or branch == "HEAD":
+            branch = current_branch(push_root) or ""
+        if not branch or branch == "HEAD":
+            continue  # a detached HEAD advances no PR branch
+        code, line = _queue_membership(slug, branch)
+        if code == 0:
+            continue
+        if code == 20:
+            return (
+                f"BLOCKED (git push onto a queued PR): {line}. No one pushes to a PR while it "
+                "is enqueued: dequeue it through stack_safe_merge.py first, then push, then "
+                "re-audit at the new head (MQ-E-LIVE)."
+            )
+        return f"BLOCKED ({what}): {line} (exit {code}); unknown is never 'not queued'."
+    return None
 
 
 def _verification_bypass_from_payload(raw: str) -> str | None:

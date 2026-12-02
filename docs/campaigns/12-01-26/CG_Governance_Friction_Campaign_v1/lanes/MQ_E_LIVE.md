@@ -14,7 +14,7 @@ base is in the merge queue from **positive, live evidence**, and fails closed on
 
 1. The queue file still decides whether a base is a queue base (MQ-c, unchanged). On a plain base nothing is read.
 2. On a queue base, the base's **live** `merge_queue` rule is read over REST through `stack_safe_merge.queue_rule`,
-   the merge tool's own read (one implementation, called from the shell through a small Python entry, not a copy).
+   the merge tool's own read (one implementation, called through the one membership command below, not a copy).
    A failed read refuses the push.
 3. No live rule: the pull request cannot be queued, so the push is allowed, with the same drift warning the merge
    tool prints (`stack_safe_merge.queue_drift`: the file declares a queue GitHub does not report).
@@ -25,6 +25,38 @@ base is in the merge queue from **positive, live evidence**, and fails closed on
    push is allowed. If either read fails, the push is refused.
 5. No override variable.
 
+## One membership command
+
+The read is one command with one implementation, run by everyone who pushes to a PR branch:
+
+    python3 ops/autonomy/queue_membership.py --repo <owner/name> (--pr <n> [--base <branch>] | --branch <head>)
+
+It prints one line. Exit codes: `0` not queued (no open PR for the branch; not a queue base in the file; no live
+rule, printed as the merge tool's `WARN:` drift line; or a live rule with neither a ref nor a latest add); `20`
+queued; `21` the PR or its base unreadable; `22` the queue file; `23` the live rule; `24` the refs; `25` the
+timeline. The implementation is `stack_safe_merge.queue_membership`. The entry is a separate module because the
+merge gate treats any `stack_safe_merge.py` invocation by a swarm agent as a merge transport, and the auditor must
+be able to run this read. `make pr` calls it, the execution gate calls it, and the auditor runs it before any push
+(`AUDIT_AGENT.md`, "Before any push to a PR branch").
+
+## Doctrine
+
+No one pushes to a PR while it is enqueued: a push ejects the entry. A finding after enqueue is handled by dequeuing
+through the merge tool (`stack_safe_merge.py`) first, then pushing, then re-auditing at the new head.
+
+## GATE CHANGE (owner-approved 2026-12-02)
+
+`ops/autonomy/local_execution_gate.py` denies a raw `git push` whose target is the head branch of an open PR that is
+enqueued. Every push form the first-publication parser reads is covered (`git push`, `git push origin <branch>`,
+`HEAD:<branch>`, `<src>:<branch>`, `refs/heads/<branch>`, `-u`, compound and wrapped commands, a URL remote). The
+repository and branch are resolved locally. A repository with no entry in `ops/config/merge-queue.json` makes no
+network read. Otherwise the membership command answers by `--branch`: no open PR means this check does not apply
+(the first-publication gate still governs), exit 0 allows, exit 20 denies with a message naming the PR and saying
+to dequeue through `stack_safe_merge.py` first, then push, then re-audit, and every read failure denies. There is no
+override variable and force-push stays denied as before. It runs on every surface the gate runs on (Claude
+PreToolUse, Cursor beforeShellExecution) and for every agent, the auditor included. The change is one helper
+(`queued_push_verdict`) beside the two existing first-publication call sites.
+
 A ref for another pull request never counts: the prefix ends in `pr-<n>-`, and every returned ref must match
 `gh-readonly-queue/<base>/pr-<n>-<hex>` exactly, so `pr-12` is not `pr-123`. The stale ref
 `gh-readonly-queue/main/pr-1140-6106fece…` that exists today therefore does not refuse any other pull request. For
@@ -33,7 +65,9 @@ evidence available.
 
 ## Paths
 
-`ops/scripts/open_pr_after_gate.sh`, `ops/autonomy/stack_safe_merge.py` (the shared entry point), tests, this spec.
+`ops/scripts/open_pr_after_gate.sh`, `ops/autonomy/stack_safe_merge.py` (the implementation),
+`ops/autonomy/queue_membership.py` (the command), `ops/autonomy/local_execution_gate.py` (the gate change),
+`docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/AUDIT_AGENT.md` (the procedure line), tests, this spec.
 
 ## Tests
 
