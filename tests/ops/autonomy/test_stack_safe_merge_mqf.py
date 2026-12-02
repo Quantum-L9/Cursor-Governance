@@ -114,10 +114,13 @@ def test_unreadable_file_fails_closed_for_the_merge(queue_file, raw) -> None:
     assert ssm.queue_drift(REPO, "main", False)[0] == "refuse"
 
 
-def test_shipped_queue_file_parses_and_declares_nothing(monkeypatch) -> None:
+def test_shipped_queue_file_declares_exactly_cursor_governance_main(monkeypatch) -> None:
+    # MQ-d activation (decisions OC, MQC-1): the shipped file names exactly this repository's
+    # main. An empty list, an extra entry or another base fails.
     monkeypatch.delenv(merge_gate.MERGE_QUEUE_FILE_ENV, raising=False)
-    assert merge_gate.load_merge_queues() == frozenset()
-    assert ssm.queue_drift(REPO, "main", False) is None
+    assert merge_gate.load_merge_queues() == frozenset({(REPO.lower(), "main")})
+    assert ssm.queue_drift(REPO, "main", True) is None
+    assert ssm.queue_drift(REPO, "release", False) is None
 
 
 def test_live_queue_with_a_silent_file_refuses(queue_file) -> None:
