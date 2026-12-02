@@ -348,3 +348,94 @@ def test_docs_brief_section_and_bare_words_fail_closed(body: str) -> None:
         "BRIEF_DOCS_KIND_WRITES_CODE",
         "docs",
     )
+
+
+# --- AUDIT-FLOW / SPEC-IN-PR (2026-12-02): the builder brief names the CTO's lane spec ------
+
+_SPEC_BRIEF = """# Lane X
+Brief-Kind: builder
+
+## SPEC
+- `{spec}`
+
+## PUBLISH
+Finish with `PR_REMEDIATE=0 make pr`.
+"""
+
+
+def _spec_file(tmp_path: Path, text: str, name: str = "SPEC.md") -> Path:
+    path = tmp_path / "ws" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    "spec_text",
+    [
+        "# Lane X\n\n## Acceptance\n- refuses a brief without a spec\n",
+        "# Lane X\n\n## (5) ACCEPTANCE TESTS\n\n| # | Test |\n|---|---|\n| A1 | refuses |\n",
+        "# Lane X\n\n## Acceptance (auditor writes first)\n### Red\n1. the refusal test\n",
+    ],
+    ids=["list", "table", "nested-numbered"],
+)
+def test_builder_brief_naming_a_spec_with_acceptance_criteria_is_admitted(
+    tmp_path: Path, spec_text: str
+) -> None:
+    _spec_file(tmp_path, spec_text)
+    brief = _brief(tmp_path, _SPEC_BRIEF.format(spec="SPEC.md"))
+    assert _spec(_launch(tmp_path, brief=brief))["brief"]["kind"] == "builder"
+
+
+@pytest.mark.parametrize(
+    ("spec_text", "reason"),
+    [
+        (None, "BRIEF_SPEC_UNREADABLE"),
+        ("# Lane X\n\n## Change\n- do it\n", "BRIEF_SPEC_ACCEPTANCE_MISSING"),
+        (
+            "# Lane X\n\n## Acceptance\n- TBD\n\n## Notes\n- later\n",
+            "BRIEF_SPEC_ACCEPTANCE_MISSING",
+        ),
+        (
+            "# Lane X\n\n## Acceptance\n| # | Test |\n|---|---|\n| n/a | none |\n",
+            "BRIEF_SPEC_ACCEPTANCE_MISSING",
+        ),
+    ],
+    ids=["missing-file", "no-acceptance-heading", "placeholder-items", "placeholder-row"],
+)
+def test_builder_brief_spec_without_acceptance_criteria_is_refused(
+    tmp_path: Path, spec_text: str | None, reason: str
+) -> None:
+    if spec_text is not None:
+        _spec_file(tmp_path, spec_text)
+    brief = _brief(tmp_path, _SPEC_BRIEF.format(spec="SPEC.md"))
+    _refused(_launch(tmp_path, brief=brief), reason)
+
+
+def test_builder_brief_without_a_spec_section_is_refused(tmp_path: Path) -> None:
+    text = _SPEC_BRIEF.replace("## SPEC\n- `{spec}`\n\n", "")
+    _refused(_launch(tmp_path, brief=_brief(tmp_path, text)), "BRIEF_SPEC_MISSING")
+
+
+def test_an_auditor_acceptance_list_alone_is_neither_required_nor_enough(tmp_path: Path) -> None:
+    _spec_file(tmp_path, "# Lane X\n\n## Acceptance\n- refuses a brief without a spec\n")
+    with_spec = _brief(tmp_path, _SPEC_BRIEF.format(spec="SPEC.md"), "WITH_SPEC.md")
+    assert "AUDITOR ACCEPTANCE" not in with_spec.read_text()
+    assert _spec(_launch(tmp_path, brief=with_spec))["brief"]["kind"] == "builder"
+    import cto_mode
+
+    assert cto_mode.judge_brief(BUILDER, lambda _name: None)[0] == "BRIEF_SPEC_MISSING"
+
+
+def test_a_spec_is_also_found_beside_the_brief(tmp_path: Path) -> None:
+    (tmp_path / "lane").mkdir()
+    (tmp_path / "lane" / "SPEC.md").write_text("## Acceptance\n- red then green\n", "utf-8")
+    brief = _brief(tmp_path / "lane", _SPEC_BRIEF.format(spec="SPEC.md"))
+    assert _spec(_launch(tmp_path, brief=brief))["brief"]["kind"] == "builder"
+
+
+def test_judge_brief_without_a_spec_reader_fails_closed() -> None:
+    import cto_mode
+
+    text = _SPEC_BRIEF.format(spec="SPEC.md")
+    assert cto_mode.judge_brief(text) == ("BRIEF_SPEC_UNREADABLE", "builder")
