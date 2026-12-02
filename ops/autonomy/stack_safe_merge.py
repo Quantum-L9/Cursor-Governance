@@ -145,6 +145,7 @@ import argparse
 import json
 import os
 import pwd
+import re
 import subprocess
 import sys
 import urllib.parse
@@ -759,13 +760,40 @@ def _rest_pages(path: str, key: str | None = None) -> list[Any]:
         page += 1
 
 
+#: GitHub's HTTP 404 messages for "this branch has no classic protection". Only an
+#: exact one of these, on a 404, reads as None; any other answer is unreadable.
+NO_CLASSIC_PROTECTION_MESSAGES = frozenset(
+    {
+        "Branch not protected",
+        "Branch protection has been disabled on this repository.",
+    }
+)
+_GH_HTTP_ERROR = re.compile(r"^gh: (?P<message>.*) \(HTTP (?P<status>\d{3})\)$")
+
+
+def _no_classic_protection(detail: str) -> bool:
+    """True when ``detail`` is gh's error line for a 404 that means "no classic protection"."""
+    match = _GH_HTTP_ERROR.match(detail.strip())
+    return bool(
+        match
+        and match.group("status") == "404"
+        and match.group("message") in NO_CLASSIC_PROTECTION_MESSAGES
+    )
+
+
 def _classic_protection(repo: str, base: str) -> dict[str, Any] | None:
-    """Classic branch protection, or None for ``404 Branch not protected``. Fails closed."""
+    """Classic branch protection, or None when GitHub's 404 says there is none. Fails closed.
+
+    None for exactly ``404 Branch not protected`` or ``404 Branch protection has
+    been disabled on this repository.`` (Enrichment.Inference.Engine answers the
+    latter). Every other 404, either text on another status, a 403 and a 5xx
+    raise ``RulesUnreadable``.
+    """
     branch = urllib.parse.quote(base, safe="")
     try:
         view = _gh_rest_json(f"repos/{repo}/branches/{branch}/protection")
     except RuntimeError as exc:
-        if "branch not protected" in str(exc).lower():
+        if _no_classic_protection(str(exc)):
             return None
         raise RulesUnreadable(f"classic protection on '{base}': {exc}") from exc
     if not isinstance(view, dict):
