@@ -22,31 +22,92 @@ Operator instruction (verbatim): "a proper audit agent under each cto that impar
 - Check-run writes are not a usable carrier on this surface (only GET recorded, `docs/DEGRADED_MODE_CONTRACT.md:132`).
 - Interim practice (input to this design): an interim auditor (a non-builder pool agent running `l9-pr-audit`, findings as failing tests) is operating under the Odoo CTO; its experience feeds this lane before build.
 
+## SCOPE AMENDMENT (CTO ASSIGN, master ruling 2026-12-02 10:39Z)
+
+This lane is **a parser and schema only**. It adds no merge-gate wiring: `stack_safe_merge.py`,
+`merge_gate.py` and every merge path stay untouched, and using a verdict as a merge precondition
+is D10, a separate lane. The rev2 proposal below (bundle digest, decision conformance,
+`governed_by`, auditor test-file hashes, registry mirror) is out of this lane's scope and is
+recorded for a later lane the CTO assigns. Flow (decisions AUDIT-FLOW, SPEC-IN-PR): this spec and
+the code are in one PR; the auditor then adds failing tests to the same PR.
+
 ## PROPOSED FIX (one bounded change)
 
-New `ops/autonomy/audit_verdict.py` + schema `governance/cto-mode/schemas/audit_verdict.schema.json` (`l9.audit-verdict/v1`). Record fields: repo, pr, head_sha (40-hex), verdict PASS|FAIL, audit bundle sha256, auditor_session, builder_session (from the campaign lane record), cto_session, ledger decision ids and per-id conformance (CARRIED|NARROWED|REINTERPRETED|SKIPPED), audit-tests PR and head, untestable_findings[] with reasons, issued_at, and `findings[]` where every finding carries a REQUIRED `governed_by` id: an operator decision id from the ledger or an invariant id (repository or canonical); a finding without one fails schema validation. Carrier: one PR issue comment whose first line is `l9-audit-verdict <o>/<r>#<n>@<sha> <PASS|FAIL> bundle=<sha256> auditor=<session>` followed by the JSON record; mirrored into the campaign registry comment `verdicts[]` (G04b). `verify(repo, pr, head)` returns VALID only for a PASS whose sha equals the live head, whose auditor differs from the builder and CTO in the campaign record, whose every linked decision is CARRIED, and whose audit-tests PR is merged into or contained in that head; anything else (missing, stale, FAIL, unreadable) is INVALID. Integrity limit, stated plainly: the check proves a well-formed verdict for this exact head naming an auditor other than the builder; it cannot prove which session typed the comment. The record lists every auditor test file with its sha256; `verify` returns INVALID if any listed file is missing or changed at the merge head, so a builder cannot weaken an auditor test after it reaches the lane branch.
+New `ops/autonomy/audit_verdict.py` and schema `governance/cto-mode/schemas/audit_verdict.schema.json`
+(`l9.audit-verdict/v1`).
 
-- First live result (interim Odoo auditor, 2026-12-01): on a docs/ADR PR it produced three findings CI did not (an index/number collision and two unrefused unsafe states), each tied to an operator decision or invariant id; hence `governed_by` is required.
+**Carrier.** One PR issue comment whose **first line** is
+
+```
+AUDIT PASS|FAIL <owner>/<repo>#<n>@<40-hex sha>
+```
+
+The verdict word is upper-case `PASS` or `FAIL`; the sha is the full 40-hex head. The body may
+carry, on lines of their own:
+
+- `Auditor: <id>`: the declared auditor session (`session_...`) or agent id. **Required.**
+- `Member: [<owner>/<repo>]#<n>@<40-hex sha>` (one or more, or comma-separated on one
+  `Members:` line): a **train** verdict names each member PR and head; a member without a repo
+  is in the verdict's repository.
+
+**Auditor identity.** It is the `Auditor:` line the auditor declares in the body, never the
+comment's GitHub author: on this surface builder, auditor and CTO all post as the operator's
+account (`docs/DEGRADED_MODE_CONTRACT.md`), so authorship carries no identity. Integrity limit,
+stated plainly: the record proves a well-formed verdict for one exact head naming a declared
+auditor; it cannot prove which session typed the comment.
+
+**Record** (`l9.audit-verdict/v1`): `repo`, `pr`, `head_sha`, `verdict` (PASS|FAIL), `auditor`,
+`comment_id`, `issued_at` (the comment's `created_at`), `members[]` (`repo`, `pr`, `head_sha`;
+empty unless a train verdict).
+
+**API.** `parse_comment(comment)` turns one REST issue-comment object into a record or a refusal.
+`verify(repo, pr, head_sha, client, *, require_pass=True)` returns the record of the verdict at
+that head, or a refusal with a machine reason; `client` is injectable (two calls: the PR's live
+head and its issue comments), so tests need no network, and the default client reads GitHub
+REST through `gh api` with explicit pages. Written so `stack_safe_merge.py` can call it later.
+
+**Refusals** (each a distinct reason):
+
+- `VERDICT_LINE_MALFORMED`: the first line is not the verdict line above;
+- `HEAD_SHA_NOT_FULL`: the sha is not 40 lower-case hex (short, upper-case, or other);
+- `AUDITOR_MISSING`: no `Auditor:` line;
+- `MEMBER_MALFORMED`: a member that is not `[<owner>/<repo>]#<n>@<40-hex>`;
+- `ISSUE_MISMATCH`: the line's repo or PR differs from the issue the comment is on;
+- `HEAD_NOT_LIVE`: the requested sha is not the PR's live head (read through the client);
+- `VERDICT_MISSING`: no well-formed verdict for that head on the PR;
+- `VERDICT_CONTRADICTED`: two verdicts at the same head disagree (a later contradicting verdict);
+- `VERDICT_FAIL`: the verdict at the head is FAIL and `require_pass` holds;
+- `HEAD_UNREADABLE` / `COMMENTS_UNREADABLE`: a client failure. Unknown is never PASS.
+
+Comments whose first line does not start with `AUDIT ` are not verdicts and are ignored.
 
 ## WRITE PATHS
 
+- `docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/lanes/G20_AUDIT_VERDICT_RECORD.md` (this spec)
 - `ops/autonomy/audit_verdict.py` (new)
 - `governance/cto-mode/schemas/audit_verdict.schema.json` (new)
 - `tests/ops/autonomy/test_audit_verdict.py` (new)
 
 ## TESTS
 
-- PASS at live head ⇒ VALID; head moved ⇒ INVALID (stale)
-- auditor == builder ⇒ INVALID
-- one decision NARROWED ⇒ INVALID (partial carry-out fails)
-- malformed line or JSON / API failure ⇒ INVALID, never VALID
-- an auditor test edited on the lane branch after PASS ⇒ INVALID
-
-- a finding without `governed_by` ⇒ schema validation fails
+- PASS at the live head ⇒ record; head moved ⇒ `HEAD_NOT_LIVE`
+- malformed line, short or upper-case sha, missing auditor ⇒ the matching refusal
+- line repo or PR differs from the comment's issue ⇒ `ISSUE_MISMATCH`
+- PASS then a later FAIL at the same head ⇒ `VERDICT_CONTRADICTED`; FAIL at an old head then
+  PASS at the new head ⇒ record
+- FAIL at the head ⇒ `VERDICT_FAIL` (or the record with `require_pass=False`)
+- a train verdict ⇒ the record carries every member
+- client failure ⇒ refusal, never a record
+- every record validates against the schema; fixtures are synthesised, never copied from real
+  comments or logs
 
 ## DECISION
 
-none to build; using it as a merge precondition is D10 (G02, G19).
+None to build. Using a verdict as a merge precondition is D10 (G02, G19), a separate lane.
+
+## AUDITOR ACCEPTANCE (author: the auditor; the builder does not edit the auditor's tests)
+
+- The auditor adds failing tests to this PR (decisions AUDIT-FLOW, SPEC-IN-PR).
 
 ## NON-GOALS
 
@@ -57,4 +118,5 @@ none to build; using it as a merge precondition is D10 (G02, G19).
 
 ## DONE
 
-- Targeted tests above pass; `PR_REMEDIATE=0 make pr` green; one PR; `CTO-STATUS: ready-to-merge <pr> <head>`.
+- Targeted tests above pass; `PR_REMEDIATE=0 make pr` green; one PR carrying this spec and the code;
+  `CTO-STATUS: ready-to-merge <pr> <head>`.
