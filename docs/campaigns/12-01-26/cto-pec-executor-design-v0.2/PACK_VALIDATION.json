@@ -1,0 +1,36 @@
+{
+  "result": "PASS",
+  "scope": "pack structural and revision consistency checks only",
+  "version": "0.2",
+  "predecessor_archive_sha256": "7cfde6717bca5ed309891be0a451b8b9e2ed9e74f1db69e202cd93cb9253c3cf",
+  "predecessor_integrity_verified": true,
+  "yaml_documents_parsed": 4,
+  "implementation_lanes": 7,
+  "acceptance_criteria": 52,
+  "original_acceptance_criteria_preserved": 48,
+  "new_privacy_and_cutover_criteria": [
+    "A49",
+    "A50",
+    "A51",
+    "A52"
+  ],
+  "decision_records": 18,
+  "locked_operator_decisions": [
+    "D04",
+    "D07"
+  ],
+  "all_lane_dependencies_acyclic_in_order": true,
+  "acceptance_references_complete_and_unique": true,
+  "superseded_workstation_and_separate_dispatch_routes_removed": true,
+  "github_metadata_observation": {
+    "repository": "Quantum-L9/Cursor-Governance",
+    "repository_id": "1071079160",
+    "visibility": "public",
+    "default_branch": "main"
+  },
+  "privacy_gate": "BLOCKED_PUBLIC_UNTIL_OPERATOR_CUTOVER_AND_VERIFICATION",
+  "external_runtime_tests": "NOT_RUN",
+  "canonical_projection_verification": "UNRESOLVED",
+  "architecture_freeze": "NOT_FROZEN",
+  "execution_authorization": "NOT_GRANTED"
+}
