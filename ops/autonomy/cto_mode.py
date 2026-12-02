@@ -62,6 +62,15 @@ BRIEF_DEFAULT_KIND = "builder"
 _KIND_LINE = re.compile(r"^Brief-Kind:[ \t]*(\S*)[ \t]*$", re.M)
 _SECTION = re.compile(r"^##[ \t]+(.+?)[ \t]*$")
 _PLACEHOLDERS = frozenset({"", "-", "tbd", "todo", "none", "n/a"})
+#: A placeholder marker anywhere in an acceptance item makes it a placeholder, not a criterion:
+#: ``- TODO: define acceptance later`` and ``- docs/lane.md and TBD`` are unfinished templates.
+_PLACEHOLDER_MARKER = re.compile(
+    r"(?<![A-Za-z0-9])(?:todo|tbd|tbc|tba|fixme|xxx|placeholder|lorem ipsum)(?![A-Za-z0-9])"
+    r"|\b(?:define[ds]?|decide[ds]?|fill(?:ed)?(?:[ \t]+in)?|add(?:ed)?|write|written)[ \t]+"
+    r"(?:\w+[ \t]+){0,3}?later\b"
+    r"|\bto[ \t]+be[ \t]+(?:defined|determined|decided|confirmed|written|added|announced)\b",
+    re.IGNORECASE,
+)
 _PUBLISH_STEP = re.compile(r"PR_REMEDIATE=0[ \t]+(?:make|l9)[ \t]+pr\b")
 #: A Markdown list marker: ``-``, ``*``, ``+`` or an ordered ``1.`` / ``1)``.
 _LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])(?:[ \t]+|$)")
@@ -144,8 +153,11 @@ def _items(lines: list[str]) -> list[str]:
 def _spec_acceptance(lines: list[str]) -> tuple[list[str], list[str]]:
     """(spec ``.md`` paths, acceptance criteria) named in a ``## SPEC`` section.
 
-    A list item that only names the spec path is the path, not a criterion; any other list item
-    that is not a placeholder is a criterion.
+    A list item that only names the spec path is the path, not a criterion. A placeholder is not
+    a criterion either: an exact placeholder (``TBD``, ``none``), or an item that carries a
+    placeholder marker anywhere (``TODO: define acceptance later``, ``docs/lane.md and TBD``,
+    ``FIXME``, ``to be defined``), after its code spans and emphasis are stripped. Every other
+    list item is a criterion.
     """
     specs = [path for path in _write_paths(lines) if path.lower().endswith(".md")]
     criteria: list[str] = []
@@ -157,6 +169,9 @@ def _spec_acceptance(lines: list[str]) -> tuple[list[str], list[str]]:
         item = stripped[marker.end() :].strip()
         bare = item.strip("`").strip()
         if bare.lower() in _PLACEHOLDERS or bare in specs:
+            continue
+        plain = " ".join(re.sub(r"[`*_~\[\]()]+", " ", item).split())
+        if plain.lower().strip(" .:;,!-") in _PLACEHOLDERS or _PLACEHOLDER_MARKER.search(plain):
             continue
         criteria.append(item)
     return specs, criteria
