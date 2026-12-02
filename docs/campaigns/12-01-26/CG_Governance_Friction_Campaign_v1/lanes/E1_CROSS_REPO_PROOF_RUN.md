@@ -54,8 +54,10 @@ One `workflow_dispatch` workflow in `Quantum-L9/Constellation.Gate`. It:
 3. runs the docker rail, then the seam rail in **both** configurations, `default` and `two-writer`.
    It does this by **calling the existing 4i harness** (E-5) through whatever 4i exposes: a reusable
    workflow, a composite action or the same entry-point script. It never copies the harness;
-4. writes the verdict (§2) and the bundle manifest (§2a), secret-scans the bundle, and uploads it as
-   an artifact only when the scan is clean;
+4. secret-scans the rail logs and reports, then writes the verdict (§2, carrying that scan's
+   result) and the bundle manifest (§2a), scans those two files as well, and uploads the bundle as
+   an artifact only when every scan is clean (§2a gives the order); the job summary states
+   `overall` whether or not an artifact is uploaded;
 5. uses no secret other than `GITHUB_TOKEN` and `L9_GITHUB_READ_TOKEN` (E-7). Any other credential is
    first checked against the existing org secrets. Needing a new secret is a CTO-QUESTION, never a
    quiet addition.
@@ -146,10 +148,25 @@ sorted, no insignificant whitespace. The manifest names every file's hash, so on
 whole bundle without depending on a non-deterministic archive format. The run writes
 `sha256:<hex>` to `digest.txt` and to the job summary.
 
-**Secret scan:** the bundle is scanned before upload with a scanner the org already runs. gitleaks
-is in Cursor-Governance's gate; the Gate CTO states which scanner Gate uses. A finding or a scanner
-error means **no artifact is uploaded** and `overall` is `error`. A redacted bundle is never
-published as a pass.
+**Secret scan:** every bundled file is scanned before upload with a scanner the org already runs.
+gitleaks is in Cursor-Governance's gate; the Gate CTO states which scanner Gate uses. Because the
+verdict records the scan and the manifest hashes the verdict, the order is fixed:
+
+1. scan the rail logs and reports (every bundled file except `verdict.json`, `manifest.json` and
+   `digest.txt`); that scan's result is `secret_scan` in `verdict.json`;
+2. write `verdict.json`, then `manifest.json`, then compute the digest;
+3. scan `verdict.json` and `manifest.json`. They are not rewritten afterwards, so a finding or error
+   here does not change `secret_scan`: it stops the upload, the unpublished bundle is discarded, and
+   the run's final `overall` is `error`;
+4. upload only when both scans are clean.
+
+A finding or a scanner error in either scan means **no artifact is uploaded**, no digest is
+published, and `overall` is `error`. A redacted bundle is never published as a pass.
+
+**Job summary:** every run, with or without an artifact, writes to the job summary its final
+`overall`, `secret_scan.verdict` (`dirty` or `error` when the second scan stopped the upload) and
+the finding count, never a finding's text, plus the digest when an artifact was uploaded. The
+summary is how a run that published nothing is still observable.
 
 ## (3) HOW A READY LINE CITES A RUN
 
@@ -204,7 +221,7 @@ A13.
 | A4 | Verdict truth table | Over fixture results, `overall` is not `pass` whenever the docker rail or either seam is `fail` or `error`, a seam has `total == 0`, or the scan is not `clean`. Only all-pass yields `pass`. `seams` always holds exactly `default` then `two-writer`. |
 | A5 | Schema | `verdict.json` and `manifest.json` validate against the two schemas above, committed in Gate as JSON Schema files. |
 | A6 | Digest reproducibility | Recomputing the canonical `sha256` of `manifest.json` from the downloaded artifact equals `digest.txt` and the job summary, and every listed file's hash matches. Changing any byte of any bundled file breaks the check. |
-| A7 | Secret scan blocks publication | A bundle seeded with a known fake secret produces no uploaded artifact and `overall == "error"`. |
+| A7 | Secret scan blocks publication | In two cases, a known fake secret seeded in a rail log and one seeded in a verdict `reason`, the run produces no uploaded artifact and no digest, and the run's job summary states `overall: error`, `secret_scan: dirty` and a non-zero finding count, without the secret's value. |
 | A8 | Harness reuse, not fork | The workflow invokes the 4i harness entry point (E-5). A structural check fails if the proof workflow carries its own copy of the rail logic instead of calling 4i. |
 | A9 | No new secrets | A structural check fails if the workflow references any secret other than `GITHUB_TOKEN` and `L9_GITHUB_READ_TOKEN`. |
 | A10 | Least privilege, no write | The workflow's `permissions:` grant no write scope beyond what artifact upload requires, and the workflow creates no PR, comment, status or check. |
