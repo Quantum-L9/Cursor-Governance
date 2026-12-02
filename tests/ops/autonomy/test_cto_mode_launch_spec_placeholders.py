@@ -46,6 +46,13 @@ def _judge(items: str) -> tuple[str | None, str]:
         "- criteria: fill in later",
         "- [ ] TODO add the red test",
         "- n/a.",
+        "- ?",
+        "- ...",
+        "- n/a for now",
+        "- none yet",
+        "- N/A — later",
+        "- pending",
+        "- acceptance criteria later",
         "- TODO: define acceptance later\n- docs/lane.md and TBD",
     ],
 )
@@ -61,6 +68,9 @@ def test_only_placeholder_items_are_refused(items: str) -> None:
         "- TODO: define acceptance later\n- launch-spec exits 4 on a brief with no ## SPEC",
         "- the todolist parser keeps order",
         "- refuses when none of the items is a criterion",
+        "- a later push makes the proof stale",
+        "- `make pr` exits 0 on the lane head",
+        "- tests/ops/autonomy/test_x.py::test_y",
     ],
     ids=[
         "genuine",
@@ -68,7 +78,26 @@ def test_only_placeholder_items_are_refused(items: str) -> None:
         "genuine-beside-a-placeholder",
         "marker-inside-a-word",
         "none-as-a-word",
+        "later-as-a-word",
+        "command",
+        "test-path",
     ],
 )
 def test_a_genuine_criterion_still_passes(items: str) -> None:
     assert _judge(items) == (None, "builder")
+
+
+@pytest.mark.parametrize(
+    ("item", "expected"),
+    [
+        ("?", False),
+        ("n/a for now", False),
+        ("none yet", False),
+        ("[ ] TODO", False),
+        ("TBD (CTO to fill in)", False),
+        ("launch-spec exits 4", True),
+        ("`make pr` exits 0", True),
+    ],
+)
+def test_is_acceptance_criterion_classifies_the_class(item: str, expected: bool) -> None:
+    assert cto_mode.is_acceptance_criterion(item) is expected

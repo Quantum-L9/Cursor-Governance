@@ -62,15 +62,118 @@ BRIEF_DEFAULT_KIND = "builder"
 _KIND_LINE = re.compile(r"^Brief-Kind:[ \t]*(\S*)[ \t]*$", re.M)
 _SECTION = re.compile(r"^##[ \t]+(.+?)[ \t]*$")
 _PLACEHOLDERS = frozenset({"", "-", "tbd", "todo", "none", "n/a"})
-#: A placeholder marker anywhere in an acceptance item makes it a placeholder, not a criterion:
-#: ``- TODO: define acceptance later`` and ``- docs/lane.md and TBD`` are unfinished templates.
-_PLACEHOLDER_MARKER = re.compile(
-    r"(?<![A-Za-z0-9])(?:todo|tbd|tbc|tba|fixme|xxx|placeholder|lorem ipsum)(?![A-Za-z0-9])"
-    r"|\b(?:define[ds]?|decide[ds]?|fill(?:ed)?(?:[ \t]+in)?|add(?:ed)?|write|written)[ \t]+"
-    r"(?:\w+[ \t]+){0,3}?later\b"
-    r"|\bto[ \t]+be[ \t]+(?:defined|determined|decided|confirmed|written|added|announced)\b",
-    re.IGNORECASE,
+#: Acceptance-item classification (E3, review 4765286862 on #1359, audit F-1324-3). Positive
+#: rule: an item is a criterion only when it carries no unfinished marker, no deferral phrase,
+#: and at least one substantive word once placeholder, deferral and filler words are removed.
+#: An unfinished marker anywhere makes the item a placeholder (``TODO: define later``,
+#: ``docs/lane.md and TBD``).
+_UNFINISHED_MARKER = re.compile(
+    r"(?<![a-z0-9])(?:todo|tbd|tbc|tba|fixme|xxx|placeholder|lorem ipsum)(?![a-z0-9])"
 )
+#: A deferral phrase: the criterion is promised, not stated (``define acceptance later``,
+#: ``to be defined``, ``fill in later``).
+_DEFERRAL_PHRASE = re.compile(
+    r"\b(?:define[ds]?|decide[ds]?|fill(?:ed)?(?: in)?|add(?:ed)?|write|written|specif(?:y|ied))"
+    r" (?:[a-z0-9/._-]+ ){0,3}?(?:later|eventually|soon)\b"
+    r"|\bto be (?:defined|determined|decided|confirmed|written|added|announced|specified)\b"
+)
+#: Words that say nothing checkable on their own: placeholders, deferrals and filler. An item
+#: made only of these (``n/a for now``, ``none yet``, ``?``) is not a criterion.
+_NON_CRITERION_WORDS = frozenset(
+    {
+        # placeholders
+        "n/a",
+        "na",
+        "none",
+        "nothing",
+        "nil",
+        "null",
+        "unknown",
+        "pending",
+        "wip",
+        "tbd",
+        "todo",
+        "same",
+        "etc",
+        "misc",
+        # deferrals
+        "later",
+        "yet",
+        "now",
+        "soon",
+        "eventually",
+        "someday",
+        "afterwards",
+        "next",
+        "time",
+        "future",
+        "pass",
+        "skip",
+        # filler
+        "a",
+        "an",
+        "the",
+        "and",
+        "or",
+        "for",
+        "to",
+        "of",
+        "in",
+        "on",
+        "at",
+        "by",
+        "as",
+        "is",
+        "be",
+        "it",
+        "this",
+        "that",
+        "will",
+        "with",
+        "not",
+        "no",
+        "some",
+        "any",
+        "all",
+        "here",
+        "there",
+        "see",
+        "below",
+        "above",
+        "cto",
+        "fill",
+        "acceptance",
+        "criteria",
+        "criterion",
+        "test",
+        "tests",
+        "define",
+        "defined",
+        "add",
+        "added",
+        "item",
+        "items",
+    }
+)
+_WORD = re.compile(r"[a-z0-9][a-z0-9/._:#=-]*")
+
+
+def _normalize_item(item: str) -> str:
+    """Lower-case item text without code-span ticks, emphasis, brackets or a task checkbox."""
+    text = re.sub(r"^\[[ xX]?\][ \t]*", "", item.strip())
+    text = re.sub(r"[`*_~\[\](){}<>\"']+", " ", text)
+    return " ".join(text.lower().split())
+
+
+def is_acceptance_criterion(item: str) -> bool:
+    """True when a ``## SPEC`` list item states something checkable (see the rule above)."""
+    text = _normalize_item(item)
+    if _UNFINISHED_MARKER.search(text) or _DEFERRAL_PHRASE.search(text):
+        return False
+    words = [word.strip(".,:;!?-") for word in _WORD.findall(text)]
+    return any(word and word not in _NON_CRITERION_WORDS for word in words)
+
+
 _PUBLISH_STEP = re.compile(r"PR_REMEDIATE=0[ \t]+(?:make|l9)[ \t]+pr\b")
 #: A Markdown list marker: ``-``, ``*``, ``+`` or an ordered ``1.`` / ``1)``.
 _LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])(?:[ \t]+|$)")
@@ -153,11 +256,11 @@ def _items(lines: list[str]) -> list[str]:
 def _spec_acceptance(lines: list[str]) -> tuple[list[str], list[str]]:
     """(spec ``.md`` paths, acceptance criteria) named in a ``## SPEC`` section.
 
-    A list item that only names the spec path is the path, not a criterion. A placeholder is not
-    a criterion either: an exact placeholder (``TBD``, ``none``), or an item that carries a
-    placeholder marker anywhere (``TODO: define acceptance later``, ``docs/lane.md and TBD``,
-    ``FIXME``, ``to be defined``), after its code spans and emphasis are stripped. Every other
-    list item is a criterion.
+    A list item that only names the spec path is the path, not a criterion. Any other item is a
+    criterion only when ``is_acceptance_criterion`` holds: no unfinished marker (TODO, TBD,
+    FIXME, ...), no deferral phrase (``define ... later``, ``to be defined``) and at least one
+    substantive word once placeholder, deferral and filler words are removed, so ``?``,
+    ``n/a for now`` and ``none yet`` are not criteria.
     """
     specs = [path for path in _write_paths(lines) if path.lower().endswith(".md")]
     criteria: list[str] = []
@@ -170,8 +273,7 @@ def _spec_acceptance(lines: list[str]) -> tuple[list[str], list[str]]:
         bare = item.strip("`").strip()
         if bare.lower() in _PLACEHOLDERS or bare in specs:
             continue
-        plain = " ".join(re.sub(r"[`*_~\[\]()]+", " ", item).split())
-        if plain.lower().strip(" .:;,!-") in _PLACEHOLDERS or _PLACEHOLDER_MARKER.search(plain):
+        if not is_acceptance_criterion(item):
             continue
         criteria.append(item)
     return specs, criteria
