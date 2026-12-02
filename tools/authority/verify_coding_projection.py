@@ -185,27 +185,46 @@ def _canonical_digest(value: Any) -> str:
     return "sha256:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def material_change(root: Path, main: str, lock: dict[str, Any]) -> list[str]:
-    """Source classes, or ``profile``, whose bytes at *main* differ from the bundle's pins."""
+def material_change(
+    root: Path, main: str, lock: dict[str, Any], repo_root: Path = REPO_ROOT
+) -> list[str]:
+    """Source classes whose SELECTION at *main* differs from the bundle's, or ``profile``.
+
+    Delegates to the one core check, ``verify_canonical_binding.selection_currency`` (ADR-0056):
+    a class is changed only when what the pinned profile selects from it changed, never because
+    an unselected part of the same source file did. Each changed class is reported as
+    ``"<class>: <reason>: <change>; ..."`` naming the changed entry ids or the failing selector.
+    An evaluator that cannot be loaded is Unknown (``Unobserved``), never current.
+    """
     registry_raw = blob_at(root, main, SOURCES_PATH)
     catalog_raw = blob_at(root, main, PROFILES_PATH)
     if registry_raw is None or catalog_raw is None:
         raise Rejected(f"the authority at {main[:12]} no longer carries its registry or catalog")
-    paths = {
-        str(s.get("id")): str(s.get("path"))
-        for s in (yaml.safe_load(registry_raw) or {}).get("sources", [])
-        if isinstance(s, dict)
-    }
+    revision = (lock.get("authority") or {}).get("revision")
+    if not isinstance(revision, str) or not _SHA.match(revision):
+        raise Rejected("the bundle lock names no authority revision")
+    verifier = load_verifier(repo_root)
+    pin = lock.get("projection_profile") or {}
     changed: list[str] = []
     for component in lock.get("components") or []:
-        path = paths.get(str(component.get("source_ref")))
-        current = blob_at(root, main, path) if path else None
-        if current is None:
-            changed.append(str(component.get("source_class")))
-            continue
-        if "sha256:" + hashlib.sha256(current).hexdigest() != component.get("source_digest"):
-            changed.append(str(component.get("source_class")))
-    pin = lock.get("projection_profile") or {}
+        cls = str(component.get("source_class"))
+        try:
+            verifier.selection_currency(
+                root,
+                lock_revision=revision,
+                pin_revision=main,
+                profile_ref=str(pin.get("ref")),
+                source_class=cls,
+                source_ref=str(component.get("source_ref")),
+                pinned_source_digest=component.get("source_digest"),
+            )
+        except verifier.Outcome as outcome:
+            if outcome.status == "BLOCKED":
+                raise Unobserved(f"{cls}: {outcome.status} {outcome.reason}") from outcome
+            if outcome.status != "STALE":
+                raise Rejected(f"{cls}: {outcome.status} {outcome.reason}") from outcome
+            detail = "; ".join(outcome.detail.get("changes") or []) or outcome.reason
+            changed.append(f"{cls}: {outcome.reason}: {detail}")
     entries = [
         p
         for p in (yaml.safe_load(catalog_raw) or {}).get("projection_profiles", [])

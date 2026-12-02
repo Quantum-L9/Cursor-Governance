@@ -880,6 +880,348 @@ _LOCK_COMPONENT_FIELDS = (
 )
 
 
+# --------------------------------------------------------------------------- selection currency
+#
+# ADR-0056: a component is current when what its pinned profile SELECTS from the source is
+# unchanged, not when the whole source file is byte-identical. The selectors are read from the
+# profile at the LOCK's revision; the selection is compared, canonically and per selector, at the
+# lock revision and at the verifier's pin. The evaluator is Quantum-L9/.github's own
+# ``select_payload`` (l9.selector/v1), loaded read-only and hash-checked from the pin: this
+# repository authors no selector semantics. The whole-file digest survives only as the diagnostic
+# ``file_changed``.
+
+SELECTOR_EVALUATOR_PATH = (
+    ".claude/skills/l9-projection-admission/scripts/check_admission_closure.py"
+)
+_SELECTOR_EVALUATOR_API = ("parse_selector", "select_payload", "SelectorError")
+
+
+class SelectorEvaluator(NamedTuple):
+    parse: Callable[[Any], Any]
+    select: Callable[[Any, list[str]], Any]
+    error: type[Exception]
+    revision: str
+
+
+_EVALUATORS: dict[tuple[str, str], SelectorEvaluator] = {}
+
+
+def load_selector_evaluator(root: Path, revision: str) -> SelectorEvaluator:
+    """`.github`'s selector evaluator at *revision*, read through ``PinnedTree``; else BLOCKED."""
+    key = (str(root), revision)
+    if key in _EVALUATORS:
+        return _EVALUATORS[key]
+    try:
+        raw = PinnedTree(root, revision).read(SELECTOR_EVALUATOR_PATH, "SELECTOR_EVALUATOR")
+        namespace: dict[str, Any] = {"__name__": "l9_selector_evaluator"}
+        # The authority's own evaluator, from hash-verified commit objects at the pinned revision.
+        exec(compile(raw, SELECTOR_EVALUATOR_PATH, "exec"), namespace)  # noqa: S102
+        api = [namespace.get(name) for name in _SELECTOR_EVALUATOR_API]
+    except Outcome as exc:
+        raise Outcome(
+            "BLOCKED",
+            "SELECTOR_EVALUATOR_UNAVAILABLE",
+            revision=revision,
+            path=SELECTOR_EVALUATOR_PATH,
+            cause=exc.reason,
+        ) from exc
+    except Exception as exc:  # any failure to load is Unknown, never current
+        raise Outcome(
+            "BLOCKED",
+            "SELECTOR_EVALUATOR_UNAVAILABLE",
+            revision=revision,
+            path=SELECTOR_EVALUATOR_PATH,
+            error=f"{type(exc).__name__}: {exc}",
+        ) from exc
+    parse, select, error = api
+    if not (callable(parse) and callable(select) and isinstance(error, type)):
+        raise Outcome(
+            "BLOCKED",
+            "SELECTOR_EVALUATOR_UNAVAILABLE",
+            revision=revision,
+            path=SELECTOR_EVALUATOR_PATH,
+            missing=[n for n, v in zip(_SELECTOR_EVALUATOR_API, api) if v is None],
+        )
+    evaluator = SelectorEvaluator(parse, select, error, revision)
+    mismatches = selector_parity_mismatches(evaluator)
+    if mismatches:
+        raise Outcome(
+            "BLOCKED",
+            "SELECTOR_EVALUATOR_PARITY_MISMATCH",
+            revision=revision,
+            path=SELECTOR_EVALUATOR_PATH,
+            mismatches=mismatches,
+        )
+    _EVALUATORS[key] = evaluator
+    return evaluator
+
+
+SELECTOR_PARITY_PATH = Path(__file__).resolve().with_name("selector_parity.json")
+
+
+def selector_parity_mismatches(
+    evaluator: SelectorEvaluator, parity_path: Path = SELECTOR_PARITY_PATH
+) -> list[str]:
+    """The committed parity cases the evaluator does not reproduce (empty when it matches).
+
+    Six selector forms with exact expected selections, and selectors that must raise. A change
+    in the authority's evaluator behaviour therefore fails closed here, never silently."""
+    try:
+        parity = json.loads(parity_path.read_text(encoding="utf-8"))
+        document, cases, errors = parity["document"], parity["cases"], parity["errors"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return [f"parity fixture unreadable: {exc}"]
+    mismatches: list[str] = []
+    for case in cases:
+        try:
+            got = evaluator.select(document, [case["selector"]])
+        except Exception as exc:  # an exception on a valid form is a mismatch
+            mismatches.append(f"{case['form']} {case['selector']}: raised {exc}")
+            continue
+        if content_digest(got) != content_digest(case["expected"]):
+            mismatches.append(f"{case['form']} {case['selector']}: selection differs")
+    for case in errors:
+        try:
+            evaluator.select(document, [case["selector"]])
+        except evaluator.error:
+            continue
+        except Exception as exc:
+            mismatches.append(f"{case['form']} {case['selector']}: raised {type(exc).__name__}")
+            continue
+        mismatches.append(f"{case['form']} {case['selector']}: did not refuse")
+    return mismatches
+
+
+def _registered_paths(tree: PinnedTree) -> dict[str, str]:
+    registry = tree.load(SOURCES_PATH, "SOURCE_REGISTRY")
+    return {
+        str(s.get("id")): str(s.get("path"))
+        for s in (registry or {}).get("sources", [])
+        if isinstance(s, dict) and s.get("id") and s.get("path")
+    }
+
+
+def _record_digests(value: Any) -> dict[str, str]:
+    """id -> content digest of every id-bearing record anywhere in a selection."""
+    found: dict[str, str] = {}
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            if isinstance(node.get("id"), str):
+                found[node["id"]] = content_digest(node)
+            for child in node.values():
+                walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                walk(child)
+
+    walk(value)
+    return found
+
+
+def _describe_change(selector: str, before: Any, after: Any) -> list[str]:
+    was, now = _record_digests(before), _record_digests(after)
+    changes = [f"{i} added under {selector}" for i in sorted(set(now) - set(was))]
+    changes += [f"{i} removed under {selector}" for i in sorted(set(was) - set(now))]
+    changes += [
+        f"{i} changed under {selector}" for i in sorted(set(was) & set(now)) if was[i] != now[i]
+    ]
+    return changes or [f"content changed under {selector}"]
+
+
+def selection_currency(
+    root: Path,
+    *,
+    lock_revision: str,
+    pin_revision: str,
+    profile_ref: str,
+    source_class: str,
+    source_ref: str,
+    pinned_source_digest: str | None,
+    pin_path: str | None = None,
+) -> dict[str, Any]:
+    """Is *source_class*'s selection current at *pin_revision*? The one currency check (ADR-0056).
+
+    Returns ``{basis, file_changed, lock_revision, pin_revision, ...}`` when current; raises
+    ``Outcome`` otherwise: STALE ``SOURCE_DIGEST_NOT_CURRENT`` (basis ``selection``) naming every
+    changed entry id per selector, STALE ``SELECTOR_UNRESOLVED`` / ``SOURCE_UNPARSEABLE`` /
+    ``SOURCE_UNREGISTERED``, REJECTED ``SELECTOR_OUTSIDE_GRAMMAR`` / ``PROFILE_SELECTORS_ABSENT``,
+    STALE ``PROFILE_NOT_RESOLVABLE`` (profile absent at the lock revision), or BLOCKED
+    ``SELECTOR_EVALUATOR_UNAVAILABLE``.
+    """
+    where = {
+        "source_class": source_class,
+        "source_ref": source_ref,
+        "lock_revision": lock_revision,
+        "pin_revision": pin_revision,
+    }
+    pin_tree = PinnedTree(root, pin_revision)
+    if pin_path is None:
+        pin_path = _registered_paths(pin_tree).get(source_ref)
+        if pin_path is None:
+            raise Outcome("STALE", "SOURCE_UNREGISTERED", **where)
+    current_raw = pin_tree.read(pin_path, "CANONICAL_SOURCE")
+    file_changed = pinned_source_digest is None or bytes_digest(current_raw) != pinned_source_digest
+    if not file_changed:
+        # Identical bytes under the same pinned profile cannot select anything different.
+        return {"basis": "unchanged_source", "file_changed": False, **where}
+    lock_tree = PinnedTree(root, lock_revision)
+    # The baseline must be the bytes the bundle was cut from. If the lock's own revision does
+    # not carry them, there is nothing trustworthy to compare a selection against: fail closed
+    # exactly as the whole-file check did.
+    lock_path = (
+        _registered_paths(lock_tree).get(source_ref) if lock_revision != pin_revision else pin_path
+    )
+    baseline_raw = lock_tree.read(lock_path, "CANONICAL_SOURCE") if lock_path else None
+    if baseline_raw is None or bytes_digest(baseline_raw) != pinned_source_digest:
+        raise Outcome(
+            "STALE",
+            "SOURCE_DIGEST_NOT_CURRENT",
+            basis="baseline_not_bound_to_lock",
+            observed=pinned_source_digest,
+            current=bytes_digest(current_raw),
+            file_changed=True,
+            **where,
+        )
+    catalog = lock_tree.load(PROFILES_PATH, "PROFILE_CATALOG")
+    entries = [
+        p
+        for p in (catalog or {}).get("projection_profiles", [])
+        if isinstance(p, dict) and p.get("id") == profile_ref
+    ]
+    if len(entries) != 1:
+        raise Outcome(
+            "STALE",
+            "PROFILE_NOT_RESOLVABLE",
+            profile_ref=profile_ref,
+            matches=len(entries),
+            **where,
+        )
+    selectors = ((entries[0].get("sources") or {}).get(source_class) or {}).get("selectors")
+    if not isinstance(selectors, list) or not selectors:
+        raise Outcome("REJECTED", "PROFILE_SELECTORS_ABSENT", profile_ref=profile_ref, **where)
+    evaluator = load_selector_evaluator(root, pin_revision)
+    for selector in selectors:
+        try:
+            evaluator.parse(selector)
+        except evaluator.error as exc:
+            raise Outcome(
+                "REJECTED", "SELECTOR_OUTSIDE_GRAMMAR", selector=selector, error=str(exc), **where
+            ) from exc
+    try:
+        baseline = yaml.safe_load(baseline_raw)
+    except yaml.YAMLError as exc:
+        raise Outcome("REJECTED", "CANONICAL_SOURCE_MALFORMED", error=str(exc), **where) from exc
+    try:
+        current = yaml.safe_load(current_raw)
+    except yaml.YAMLError as exc:
+        raise Outcome("STALE", "SOURCE_UNPARSEABLE", error=str(exc), **where) from exc
+    changes: list[str] = []
+    for selector in selectors:
+        try:
+            before = evaluator.select(baseline, [selector])
+        except evaluator.error as exc:
+            raise Outcome(
+                "REJECTED",
+                "SELECTOR_UNRESOLVED_AT_LOCK",
+                selector=selector,
+                error=str(exc),
+                **where,
+            ) from exc
+        try:
+            after = evaluator.select(current, [selector])
+        except evaluator.error as exc:
+            raise Outcome(
+                "STALE",
+                "SELECTOR_UNRESOLVED",
+                selector=selector,
+                error=str(exc),
+                changes=[f"{selector} selects nothing at {pin_revision[:12]} (removed or renamed)"],
+                file_changed=True,
+                **where,
+            ) from exc
+        if content_digest(before) != content_digest(after):
+            changes.extend(_describe_change(selector, before, after))
+    if changes:
+        raise Outcome(
+            "STALE",
+            "SOURCE_DIGEST_NOT_CURRENT",
+            basis="selection",
+            changes=changes,
+            file_changed=True,
+            **where,
+        )
+    return {"basis": "selection", "file_changed": True, **where}
+
+
+def verify_content_at(
+    root: Path,
+    revision: str,
+    lock: dict[str, Any],
+    binding: dict[str, Any],
+    compositions_path: str = "semantics/composition_profiles.yaml",
+) -> None:
+    """Every component's selection, and the bound profile and composition entries, are current
+    at *revision*; the binding's expected source classes are exactly that profile's sources.
+
+    The one copy of the architecture-intelligence / pr-audit currency check (both delegate here).
+    Law bytes are read from hash-checked commit objects (``PinnedTree``)."""
+    tree = PinnedTree(root, revision)
+    pins = binding["input"]["authority"]
+    for component in lock["components"]:
+        selection_currency(
+            root,
+            lock_revision=lock["authority"]["revision"],
+            pin_revision=revision,
+            profile_ref=pins["projection_profile_ref"],
+            source_class=component.get("source_class"),
+            source_ref=component["source_ref"],
+            pinned_source_digest=component["source_digest"],
+        )
+    for catalog_path, collection, ref, pinned in (
+        (
+            PROFILES_PATH,
+            "projection_profiles",
+            pins["projection_profile_ref"],
+            pins["projection_profile_digest"],
+        ),
+        (
+            compositions_path,
+            "profiles",
+            pins["composition_profile_ref"],
+            pins["composition_profile_digest"],
+        ),
+    ):
+        catalog = tree.load(catalog_path, "PROFILE_CATALOG")
+        entries = [
+            p
+            for p in (catalog or {}).get(collection, [])
+            if isinstance(p, dict) and p.get("id") == ref
+        ]
+        if len(entries) != 1:
+            raise Outcome("STALE", "PROFILE_NOT_RESOLVABLE", ref=ref, matches=len(entries))
+        if collection == "projection_profiles":
+            # Source-set closure: the binding's expected classes are derived facts of this exact
+            # canonical profile, never a second declaration that may drift from it.
+            canonical = list((entries[0].get("sources") or {}).keys())
+            expected = list(pins["expected_source_classes"])
+            if canonical != expected:
+                raise Outcome(
+                    "REJECTED",
+                    "EXPECTED_SOURCE_SET_MISMATCH",
+                    ref=ref,
+                    revision=revision,
+                    missing_from_binding=[c for c in canonical if c not in expected],
+                    absent_from_profile=[c for c in expected if c not in canonical],
+                    order_differs=sorted(canonical) == sorted(expected),
+                )
+        current = content_digest(entries[0])
+        if current != pinned:
+            raise Outcome(
+                "STALE", "PROFILE_DIGEST_NOT_CURRENT", ref=ref, pinned=pinned, current=current
+            )
+
+
 def verify_component(
     bundle: Path,
     entry: dict[str, Any],
@@ -932,17 +1274,23 @@ def verify_component(
         raise Outcome("REJECTED", "COMPONENT_PROFILE_MISMATCH", source_class=cls)
     if artifact["source_ref"] != source["source_ref"]:
         raise Outcome("REJECTED", "SOURCE_IDENTITY_MISMATCH", source_class=cls)
-    current = bytes_digest(tree.read(source["path"], "CANONICAL_SOURCE")) if tree else None
     if artifact["source_digest"] != entry["source_digest"]:
         raise Outcome("REJECTED", "COMPONENT_PROVENANCE_MISMATCH", source_class=cls)
-    if current is not None and artifact["source_digest"] != current:
-        raise Outcome(
-            "STALE",
-            "SOURCE_DIGEST_NOT_CURRENT",
+    # Currency is judged on the selection (ADR-0056), never on the whole source file.
+    currency = (
+        selection_currency(
+            tree.root,
+            lock_revision=revision,
+            pin_revision=tree.revision,
+            profile_ref=profile["ref"],
             source_class=cls,
-            observed=artifact["source_digest"],
-            current=current,
+            source_ref=source["source_ref"],
+            pinned_source_digest=artifact["source_digest"],
+            pin_path=source["path"],
         )
+        if tree is not None
+        else None
+    )
     if artifact["projection_digest"] != entry["projection_digest"] or artifact[
         "projection_digest"
     ] != content_digest({k: v for k, v in artifact.items() if k != "projection_digest"}):
@@ -973,6 +1321,9 @@ def verify_component(
         "projection_digest": artifact["projection_digest"],
         "receipt_identity": receipt.get("receipt_identity"),
     }
+    if currency is not None:
+        component["file_changed"] = currency["file_changed"]
+        component["currency_basis"] = currency["basis"]
     return component, artifact
 
 
