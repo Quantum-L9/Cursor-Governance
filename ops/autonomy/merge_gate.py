@@ -1840,10 +1840,31 @@ def _raw_executed_segments(command: str, depth: int = 0) -> list[list[str]]:
     """
     found: list[list[str]] = []
     for segment in split_segments(strip_heredoc_bodies(command)):
-        found.append(segment_words(segment))
+        words = segment_words(segment)
+        found.append(words)
         if depth < 3:
-            for sub in wrapper_subcommands(segment):
+            for sub in [*wrapper_subcommands(segment), *_shell_bundled_c_operands(words)]:
                 found.extend(_raw_executed_segments(sub, depth + 1))
+    return found
+
+
+_SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
+_BUNDLED_C = re.compile(r"^-[a-zA-Z]*c[a-zA-Z]*$")
+
+
+def _shell_bundled_c_operands(words: list[str]) -> list[str]:
+    """The command string of a shell run with ``-c`` bundled into other flags (``bash -lc``).
+
+    ``wrapper_subcommands`` descends only an exact ``-c``; the shell reads ``-lc '...'`` the same.
+    The exact ``-c`` is left to it, so nothing is read twice.
+    """
+    bare = [_bare_word(word) for word in words]
+    found: list[str] = []
+    for index, word in enumerate(bare[:-1]):
+        if word == "-c" or not _BUNDLED_C.match(word):
+            continue
+        if any(Path(head.strip("'\"")).name in _SHELLS for head in bare[:index]):
+            found.append(words[index + 1].strip("'\""))
     return found
 
 
@@ -1852,49 +1873,49 @@ def _gh_repo_assignment(word: str) -> str | None:
     return value.strip("'\"") if eq and name == "GH_REPO" else None
 
 
-def _cli_merge_invocation(words: list[str], depth: int = 0) -> tuple[list[str], str] | None:
+def _bare_word(word: str) -> str:
+    """*word* without the shell grouping glued to it.
+
+    ``(``, ``{``, ``$(`` and backticks before; ``)``, ``}``, backticks and ``;`` after:
+    ``(GH_REPO=x`` -> ``GH_REPO=x``, ``x=$(gh`` -> ``gh``.
+    """
+    word = word.rstrip(")};`")
+    for opener in ("$(", "`"):
+        if opener in word:
+            word = word.rsplit(opener, 1)[1]
+    return word.lstrip("({")
+
+
+def _cli_merge_invocation(words: list[str]) -> tuple[list[str], str] | None:
     """(the CLI merge argv from ``gh``, repo from GH_REPO or a gh global flag) when *words* runs it.
 
-    Looks through what puts the CLI merge one word further away without changing what it
-    does (MQ-c audit): leading ``VAR=value`` assignments, the ``env``/``exec``/``nohup``/
-    ``nice``/``command``/``timeout`` launchers, a path to the binary (``/usr/bin/gh``) and the
-    gh global ``-R``/``--repo`` flag before ``pr``. The repository is '' when none is named.
+    Fail closed on the class, not on a list of launchers (MQ-c audit rounds 1-2): any word of
+    the segment whose basename is ``gh`` and whose next words, after gh's global flags, are
+    ``pr`` and the merge subcommand is a CLI merge, whatever precedes it (assignments, ``env``,
+    ``sudo``, ``timeout -s KILL 30``, ``nice -n 5``, a path to the binary, a ``( ... )``
+    subshell, a ``$( ... )`` substitution). The repository is the gh global ``-R``/``--repo``,
+    else the last ``GH_REPO=`` assignment before the binary, else ''.
     """
-    if depth > 4:
-        return None
-    repo = ""
-    index = 0
-    while index < len(words) and "=" in words[index] and not words[index].startswith(("-", "/")):
-        repo = _gh_repo_assignment(words[index]) or repo
-        index += 1
-    words = words[index:]
-    if not words:
-        return None
-    name = Path(words[0].strip("'\"")).name
-    rest = words[1:]
-    if name in _PASSTHROUGH_HEADS or name == "timeout":
-        while rest and ("=" in rest[0] or rest[0].startswith("-")):
-            if name in _PASSTHROUGH_HEADS:
-                repo = _gh_repo_assignment(rest[0]) or repo
-            rest = rest[1:]
-        if name == "timeout":
-            rest = rest[1:]
-        inner = _cli_merge_invocation(rest, depth + 1)
-        if inner is None:
-            return None
-        return inner[0], inner[1] or repo
-    if name != "gh":
-        return None
-    while rest and rest[0].startswith("-"):
-        flag = rest[0]
-        if flag in _GH_GLOBAL_REPO_FLAGS and len(rest) > 1:
-            repo, rest = rest[1].strip("'\""), rest[2:]
+    bare = [_bare_word(word) for word in words]
+    for index, word in enumerate(bare):
+        if Path(word.strip("'\"")).name != "gh":
             continue
-        if flag.startswith("--repo="):
-            repo = flag.split("=", 1)[1].strip("'\"")
-        rest = rest[1:]
-    argv = ["gh", *rest]
-    return (argv, repo) if _argv_is_cli_merge(argv) else None
+        repo = ""
+        for before in bare[:index]:
+            repo = _gh_repo_assignment(before) or repo
+        rest = bare[index + 1 :]
+        while rest and rest[0].startswith("-"):
+            flag = rest[0]
+            if flag in _GH_GLOBAL_REPO_FLAGS and len(rest) > 1:
+                repo, rest = rest[1].strip("'\""), rest[2:]
+                continue
+            if flag.startswith("--repo="):
+                repo = flag.split("=", 1)[1].strip("'\"")
+            rest = rest[1:]
+        argv = ["gh", *rest]
+        if _argv_is_cli_merge(argv):
+            return argv, repo
+    return None
 
 
 def _enqueue_route_reason(
