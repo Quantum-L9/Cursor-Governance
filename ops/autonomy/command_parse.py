@@ -17,6 +17,7 @@ Design constraints (fail-closed):
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path, PurePosixPath
 
 # Opener only — no repeating optional-quantifier group. CodeQL 410/412 flagged
@@ -201,24 +202,520 @@ def wrapper_subcommands(segment: str, *, _depth: int = 0) -> list[str]:
 
     Quotes are preserved on the returned strings — callers must never strip
     them before matching. Depth-limited to avoid pathological nesting.
+
+    This is the legacy view, kept byte-identical for the modules that use it
+    (two of them grant an exemption from it, which a wider descent would widen).
+    It reads carried strings with the same ``_carried_strings`` as
+    ``unwrap_command``, which is what the execution gate uses (G35).
     """
     if _depth >= 3:
         return []
     words = segment_words(segment)
     if not words or words[0] not in _WRAPPERS:
         return []
-    found: list[str] = []
-    for index, word in enumerate(words):
-        if word in ("-c", "--command") and index + 1 < len(words):
-            found.append(words[index + 1])
-    if words[0] == "xargs" and len(words) > 1:
-        # xargs <cmd...> — everything after xargs is the wrapped command
-        found.append(" ".join(words[1:]))
     nested: list[str] = []
-    for sub in found:
+    for sub in _carried_strings(words, legacy=True)[0]:
         nested.append(sub)
         nested.extend(wrapper_subcommands(sub, _depth=_depth + 1))
     return nested
+
+
+# --- Command unwrapping for the execution gate (G35, F-GATE-WRAPPER) --------------------
+
+#: Nesting bound for carried strings and substitutions (``bash -c "sh -c '…'"``).
+UNWRAP_MAX_DEPTH = 8
+#: Bound on the words peeled off one command, so a hostile argv cannot stall the gate.
+_UNWRAP_MAX_PEELS = 64
+
+_SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh"})
+#: Shell options that consume the next word (``bash -o pipefail -c …``).
+_SHELL_VALUED = frozenset({"-o", "+o", "-O", "+O", "--rcfile", "--init-file"})
+_BUNDLED_C = re.compile(r"-[A-Za-z]*c[A-Za-z]*")
+#: Shell keywords that precede the command they run (``if make test; then …``).
+_SHELL_KEYWORDS = frozenset({"!", "if", "then", "elif", "else", "while", "until", "do", "{"})
+
+
+class _Launcher:
+    """How a launcher's argv is laid out before the command it runs.
+
+    ``valued``: options that consume the next word (or carry it attached, ``-n5`` /
+    ``--opt=v``). ``flags``: options that take nothing; ``None`` accepts any option as a
+    flag. ``stop``: options that make it run no command (``command -v``). ``positional``:
+    words before the command (``timeout DURATION``, ``flock FILE``). ``carrier``: options
+    whose value is a command string (``flock -c``). ``numeric``: ``-N`` is an option
+    (``nice -5``).
+    """
+
+    def __init__(
+        self,
+        valued: tuple[str, ...] = (),
+        flags: tuple[str, ...] | None = (),
+        *,
+        stop: tuple[str, ...] = (),
+        positional: int = 0,
+        carrier: tuple[str, ...] = (),
+        numeric: bool = False,
+    ) -> None:
+        self.valued = frozenset(valued)
+        self.flags = None if flags is None else frozenset(flags)
+        self.stop = frozenset(stop)
+        self.positional = positional
+        self.carrier = frozenset(carrier)
+        self.numeric = numeric
+
+
+_LAUNCHERS: dict[str, _Launcher] = {
+    "time": _Launcher(
+        ("-f", "--format", "-o", "--output"),
+        ("-p", "-v", "--verbose", "-a", "--append", "-q", "--quiet", "--portability"),
+    ),
+    "nice": _Launcher(("-n", "--adjustment"), (), numeric=True),
+    "nohup": _Launcher(),
+    "command": _Launcher((), ("-p",), stop=("-v", "-V")),
+    "exec": _Launcher(("-a",), ("-c", "-l", "-cl", "-lc")),
+    "sudo": _Launcher(
+        (
+            "-u",
+            "-g",
+            "-C",
+            "-D",
+            "-h",
+            "-p",
+            "-r",
+            "-t",
+            "-U",
+            "-T",
+            "--user",
+            "--group",
+            "--close-from",
+            "--chdir",
+            "--host",
+            "--prompt",
+            "--role",
+            "--type",
+            "--other-user",
+            "--command-timeout",
+        ),
+        None,
+    ),
+    "doas": _Launcher(("-u", "-C"), ("-n", "-s")),
+    "timeout": _Launcher(
+        ("-s", "--signal", "-k", "--kill-after"),
+        ("--preserve-status", "--foreground", "-v", "--verbose"),
+        positional=1,
+    ),
+    "stdbuf": _Launcher(("-i", "-o", "-e", "--input", "--output", "--error"), ()),
+    "ionice": _Launcher(
+        ("-c", "-n", "--class", "--classdata"),
+        ("-t", "--ignore"),
+        stop=("-p", "--pid", "-P", "--pgid", "-u", "--uid"),
+    ),
+    "setsid": _Launcher((), ("-f", "-w", "-c", "--fork", "--wait", "--ctty")),
+    "chronic": _Launcher((), None),
+    "unbuffer": _Launcher((), None),
+    "caffeinate": _Launcher(("-t", "-w"), None),
+    "flock": _Launcher(
+        ("-w", "--timeout", "-E", "--conflict-exit-code"),
+        (
+            "-s",
+            "-x",
+            "-e",
+            "-n",
+            "-u",
+            "-o",
+            "-F",
+            "--shared",
+            "--exclusive",
+            "--nonblock",
+            "--unlock",
+            "--close",
+            "--no-fork",
+            "--verbose",
+        ),
+        positional=1,
+        carrier=("-c", "--command"),
+    ),
+    "xargs": _Launcher(
+        (
+            "-n",
+            "-L",
+            "-P",
+            "-I",
+            "-d",
+            "-E",
+            "-s",
+            "-a",
+            "--max-args",
+            "--max-lines",
+            "--max-procs",
+            "--delimiter",
+            "--eof",
+            "--max-chars",
+            "--arg-file",
+            "--replace",
+        ),
+        None,
+    ),
+    "watch": _Launcher(("-n", "--interval", "-q", "--equexit"), None),
+}
+
+#: ``env`` options; ``-S`` / ``--split-string`` carry a command line.
+_ENV_FLAGS = frozenset({"-i", "-", "--ignore-environment", "-0", "--null", "-v", "--debug"})
+_ENV_VALUED = frozenset({"-u", "--unset", "-C", "--chdir"})
+_ENV_SPLIT = frozenset({"-S", "--split-string"})
+
+
+class Unwrapped:
+    """What a command runs once its wrappers are peeled (``unwrap_command``).
+
+    ``commands``: every executed segment, then every command it wraps, in order, each
+    with its leading ``NAME=val`` assignments kept. ``unparseable``: why a wrapper could
+    not be read; a caller treats a non-empty tuple as possibly wrapping what it denies.
+    """
+
+    __slots__ = ("commands", "unparseable")
+
+    def __init__(self, commands: tuple[str, ...], unparseable: tuple[str, ...]) -> None:
+        self.commands = commands
+        self.unparseable = unparseable
+
+
+def unwrap_command(command: str, *, max_depth: int = UNWRAP_MAX_DEPTH) -> Unwrapped:
+    """Every command ``command`` executes, with its wrappers peeled (fail closed).
+
+    Peels ``( … )`` / ``{ …; }`` groups and the keywords before a command, leading
+    assignments, the launchers in ``_LAUNCHERS`` and ``env``, ``bash|sh|… -c <string>``
+    (also ``-lc``), ``eval``, ``xargs``, and ``$( … )`` / backtick / ``<( … )``
+    substitutions; a carried string is split again. Heredoc bodies are data. An
+    unterminated quote in a wrapper, a missing ``-c`` argument, an option a wrapper does
+    not take, or nesting past ``max_depth`` is reported in ``unparseable``.
+    """
+    commands: list[str] = []
+    problems: list[str] = []
+    _unwrap_text(command, 0, max_depth, commands, problems, carried=False)
+    return Unwrapped(tuple(dict.fromkeys(commands)), tuple(dict.fromkeys(problems)))
+
+
+def _unwrap_text(
+    text: str,
+    depth: int,
+    max_depth: int,
+    out: list[str],
+    problems: list[str],
+    *,
+    carried: bool,
+) -> None:
+    if depth > max_depth:
+        problems.append(f"wrapper nesting deeper than {max_depth}")
+        return
+    for segment in split_segments(strip_heredoc_bodies(text)):
+        out.append(segment)
+        for inner in _substitutions(segment):
+            _unwrap_text(inner, depth + 1, max_depth, out, problems, carried=True)
+        try:
+            words = shlex.split(segment)
+        except ValueError:
+            if carried or _looks_wrapped(segment):
+                problems.append(f"unterminated quote in `{segment[:80]}`")
+            continue
+        _peel(words, depth, max_depth, out, problems)
+
+
+def _looks_wrapped(segment: str) -> bool:
+    """True when a segment that cannot be word-split starts like a wrapper."""
+    head = (segment.split() or [""])[0]
+    if head.startswith(("(", "{", "$(", "`")):
+        return True
+    name = PurePosixPath(head.strip("'\"")).name
+    return (
+        name in _SHELLS
+        or name in _LAUNCHERS
+        or name in {"env", "eval"}
+        or name in _SHELL_KEYWORDS
+        or bool(ENV_ASSIGN_RE.match(head))
+    )
+
+
+def _peel(
+    words: list[str], depth: int, max_depth: int, out: list[str], problems: list[str]
+) -> None:
+    """Peel one argv down to the command it runs; append it when anything was peeled."""
+    assigns: list[str] = []
+    peeled = False
+    for _ in range(_UNWRAP_MAX_PEELS):
+        grouped = _strip_grouping(words)
+        if grouped != words:
+            words, peeled = grouped, True
+        if not words:
+            return
+        head = words[0]
+        if ENV_ASSIGN_RE.match(head):
+            assigns.append(head)
+            words = words[1:]
+            continue
+        if head in _SHELL_KEYWORDS:
+            words, peeled = words[1:], True
+            continue
+        name = PurePosixPath(head).name
+        if name in _SHELLS or name == "eval":
+            strings, problem = _carried_strings(words)
+            if problem:
+                problems.append(problem)
+            for string in strings:
+                _unwrap_text(string, depth + 1, max_depth, out, problems, carried=True)
+            return
+        if name == "env":
+            rest, strings, problem = _peel_env(words[1:], assigns)
+            if problem:
+                problems.append(problem)
+                return
+            for string in strings:
+                _unwrap_text(string, depth + 1, max_depth, out, problems, carried=True)
+            words, peeled = rest, True
+            continue
+        launcher = _LAUNCHERS.get(name)
+        if launcher is None:
+            break
+        rest, strings, problem = _peel_launcher(name, launcher, words[1:])
+        if problem:
+            problems.append(problem)
+            return
+        for string in strings:
+            _unwrap_text(string, depth + 1, max_depth, out, problems, carried=True)
+        if rest is None:
+            return
+        if name == "watch" and rest:
+            # watch runs its arguments through `sh -c`.
+            _unwrap_text(" ".join(rest), depth + 1, max_depth, out, problems, carried=True)
+            return
+        words, peeled = rest, True
+    else:
+        problems.append(f"more than {_UNWRAP_MAX_PEELS} wrapper words")
+        return
+    if peeled and words:
+        out.append(shlex.join([*assigns, *words]))
+
+
+def _strip_grouping(words: list[str]) -> list[str]:
+    """Drop ``(`` / ``{`` openers, unmatched ``)`` closers, and a trailing ``}``."""
+    words = list(words)
+    while words and (words[0].startswith("(") or words[0] == "{"):
+        rest = words[0].lstrip("(") if words[0] != "{" else ""
+        words = ([rest] if rest else []) + words[1:]
+    while words and words[-1] == "}":
+        words.pop()
+    if words:
+        last = words[-1]
+        extra = last.count(")") - last.count("(")
+        if extra > 0 and last.endswith(")"):
+            trimmed = last
+            while extra > 0 and trimmed.endswith(")"):
+                trimmed, extra = trimmed[:-1], extra - 1
+            words = words[:-1] + ([trimmed] if trimmed else [])
+    return words
+
+
+def _carried_strings(words: list[str], *, legacy: bool = False) -> tuple[list[str], str | None]:
+    """The command strings a shell (or ``eval`` / ``xargs``) carries, and any problem.
+
+    ``legacy`` is ``wrapper_subcommands``' reading, unchanged: every ``-c`` /
+    ``--command`` word's successor, and for ``xargs`` the rest of the line. Otherwise a
+    shell's options are read the way the shell reads them: ``-c`` may be bundled
+    (``-lc``), the string is the first non-option word after it, and ``-c`` with no
+    string is a problem. Without ``-c`` a shell runs a script or stdin: nothing carried.
+    """
+    if legacy:
+        found = [
+            words[index + 1]
+            for index, word in enumerate(words)
+            if word in ("-c", "--command") and index + 1 < len(words)
+        ]
+        if words and words[0] == "xargs" and len(words) > 1:
+            # xargs <cmd...> — everything after xargs is the wrapped command
+            found.append(" ".join(words[1:]))
+        return found, None
+    name = PurePosixPath(words[0]).name
+    if name == "eval":
+        return ([" ".join(words[1:])] if len(words) > 1 else []), None
+    carries = False
+    index = 1
+    while index < len(words):
+        word = words[index]
+        if word == "--":
+            index += 1
+            break
+        if word in _SHELL_VALUED:
+            index += 2
+            continue
+        if word == "--command" or _BUNDLED_C.fullmatch(word):
+            carries = True
+            index += 1
+            continue
+        if word.startswith(("-", "+")) and len(word) > 1:
+            index += 1
+            continue
+        break
+    if not carries:
+        return [], None
+    if index >= len(words):
+        return [], f"`{name} -c` without a command string"
+    return [words[index]], None
+
+
+def _option_value(word: str, valued: frozenset[str]) -> tuple[bool, bool]:
+    """(is a valued option, its value is attached to this word)."""
+    if word in valued:
+        return True, False
+    if word.startswith("--") and "=" in word and word.split("=", 1)[0] in valued:
+        return True, True
+    if not word.startswith("--") and len(word) > 2 and word[:2] in valued:
+        return True, True
+    return False, False
+
+
+def _peel_env(words: list[str], assigns: list[str]) -> tuple[list[str], list[str], str | None]:
+    """``env``'s command words (assignments moved to ``assigns``), carried strings, problem."""
+    index = 0
+    strings: list[str] = []
+    while index < len(words):
+        word = words[index]
+        if word == "--":
+            index += 1
+            break
+        if ENV_ASSIGN_RE.match(word):
+            assigns.append(word)
+            index += 1
+            continue
+        split, attached = _option_value(word, _ENV_SPLIT)
+        if split:
+            if attached:
+                value = word.split("=", 1)[1] if word.startswith("--") else word[2:]
+                index += 1
+            elif index + 1 < len(words):
+                value = words[index + 1]
+                index += 2
+            else:
+                return [], [], "`env -S` without a command string"
+            strings.append(" ".join([value, *words[index:]]))
+            return [], strings, None
+        valued, attached = _option_value(word, _ENV_VALUED)
+        if valued:
+            if not attached and index + 1 >= len(words):
+                return [], [], f"`env {word}` without its argument"
+            index += 1 if attached else 2
+            continue
+        if word in _ENV_FLAGS:
+            index += 1
+            continue
+        if word.startswith("-"):
+            return [], [], f"`env` option `{word}` is not one this gate can read"
+        break
+    return words[index:], strings, None
+
+
+def _peel_launcher(
+    name: str, launcher: _Launcher, words: list[str]
+) -> tuple[list[str] | None, list[str], str | None]:
+    """A launcher's command words (``None``: it runs none), carried strings, problem."""
+    index = 0
+    strings: list[str] = []
+    while index < len(words):
+        word = words[index]
+        if word == "--":
+            index += 1
+            break
+        if not word.startswith("-") or word == "-":
+            break
+        if word in launcher.stop:
+            return None, [], None
+        carrier, attached = _option_value(word, launcher.carrier)
+        if carrier:
+            if attached:
+                strings.append(word.split("=", 1)[1] if word.startswith("--") else word[2:])
+                index += 1
+            elif index + 1 < len(words):
+                strings.append(words[index + 1])
+                index += 2
+            else:
+                return [], [], f"`{name} {word}` without a command string"
+            return None, strings, None
+        valued, attached = _option_value(word, launcher.valued)
+        if valued:
+            if not attached and index + 1 >= len(words):
+                return [], [], f"`{name} {word}` without its argument"
+            index += 1 if attached else 2
+            continue
+        if launcher.numeric and word[1:].isdigit():
+            index += 1
+            continue
+        if launcher.flags is None or word in launcher.flags:
+            index += 1
+            continue
+        return [], [], f"`{name}` option `{word}` is not one this gate can read"
+    rest = words[index:]
+    if launcher.positional:
+        # `timeout 30 cmd`, `flock FILE cmd`; `flock FILE -c 'cmd'` carries a string.
+        tail = rest[launcher.positional :]
+        if launcher.carrier and tail[:1] and tail[0] in launcher.carrier:
+            if len(tail) < 2:
+                return [], [], f"`{name} {tail[0]}` without a command string"
+            return None, [tail[1]], None
+        rest = tail
+    return rest, strings, None
+
+
+def _substitutions(segment: str) -> list[str]:
+    """Bodies of ``$( … )``, ``<( … )``, ``>( … )`` and backtick substitutions outside
+    single quotes. An unclosed one runs to the end of the segment (``split_segments`` may
+    have cut it); the parts after the cut are separate segments and are read there."""
+    found: list[str] = []
+    quote: str | None = None
+    index = 0
+    while index < len(segment):
+        ch = segment[index]
+        if ch == "\\" and quote != "'":
+            index += 2
+            continue
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            index += 1
+            continue
+        if ch == "'" and quote is None:
+            quote = "'"
+            index += 1
+            continue
+        if ch == '"':
+            quote = None if quote == '"' else '"'
+            index += 1
+            continue
+        if ch in "$<>" and segment[index + 1 : index + 2] == "(":
+            start = index + 2
+            if segment[start : start + 1] == "(":
+                # $(( … )) is arithmetic, not a command.
+                index = start + 1
+                continue
+            level, end = 1, start
+            while end < len(segment) and level:
+                if segment[end] == "(":
+                    level += 1
+                elif segment[end] == ")":
+                    level -= 1
+                end += 1
+            body = segment[start : end - 1] if level == 0 else segment[start:]
+            if body.strip():
+                found.append(body)
+            index = end
+            continue
+        if ch == "`":
+            end = segment.find("`", index + 1)
+            body = segment[index + 1 : end] if end != -1 else segment[index + 1 :]
+            if body.strip():
+                found.append(body)
+            index = end + 1 if end != -1 else len(segment)
+            continue
+        index += 1
+    return found
 
 
 #: Executables whose ``-C <path>`` names a directory. For ``git`` that is the
@@ -278,9 +775,11 @@ def extract_named_roots(command: str) -> list[str]:
     Fail-closed: tokens containing ``$``, backticks, ``(``/``)``, wildcards,
     braces, or ``~`` are ignored (dynamic targets never widen a gate).
     Heredoc bodies are stripped first — data inside them is not a command.
+    Every command the line runs is read, wrappers peeled (``unwrap_command``, G35),
+    so ``bash -c 'git -C /x push'`` names ``/x``. Only the execution gate uses this.
     """
     roots: list[str] = []
-    for segment in split_segments(strip_heredoc_bodies(command)):
+    for segment in unwrap_command(command).commands:
         make_ws = make_workspace_raw(segment)
         skip_make_dash_c = False
         if make_ws and not any(ch in make_ws for ch in "$`()*?[]{}~"):

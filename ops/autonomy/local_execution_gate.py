@@ -74,7 +74,7 @@ from command_parse import (  # noqa: E402
     segment_head,
     split_segments,
     strip_heredoc_bodies,
-    wrapper_subcommands,
+    unwrap_command,
 )
 from first_publication_gate import first_publication_verdict  # noqa: E402
 from git_execution_exemption import (  # noqa: E402
@@ -210,13 +210,9 @@ def _resolve_named_workspace(raw: str, root: Path) -> Path | None:
 
 def command_make_workspace(command: str, root: Path) -> Path | None:
     """Workspace named by a make ``WS=`` / ``L9_L4_WORKSPACE=``, if valid."""
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        raw = make_workspace_raw(segment)
-        if raw is None:
-            for wrapped in wrapper_subcommands(segment):
-                raw = make_workspace_raw(wrapped)
-                if raw is not None:
-                    break
+    # Every command the line runs, wrappers peeled (G35): `time make pr WS=…` names WS too.
+    for text in unwrap_command(command).commands:
+        raw = make_workspace_raw(text)
         if raw is None:
             continue
         resolved = _resolve_named_workspace(raw, root)
@@ -263,21 +259,20 @@ def command_make_directory(command: str, root: Path) -> Path | None:
     actually touch; authorization is unchanged, because the L4 receipt must
     still exist at the resolved root and bind its head SHA.
     """
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        for text in (segment, *wrapper_subcommands(segment)):
-            raw = _make_directory_raw(text)
-            if raw is None:
+    for text in unwrap_command(command).commands:
+        raw = _make_directory_raw(text)
+        if raw is None:
+            continue
+        if raw.startswith("~"):
+            # The shell expands this before make sees it; a tilde is always
+            # $HOME, unlike $VAR, whose value this gate cannot know.
+            try:
+                raw = str(Path(raw).expanduser())
+            except RuntimeError:
                 continue
-            if raw.startswith("~"):
-                # The shell expands this before make sees it; a tilde is always
-                # $HOME, unlike $VAR, whose value this gate cannot know.
-                try:
-                    raw = str(Path(raw).expanduser())
-                except RuntimeError:
-                    continue
-            resolved = _resolve_named_workspace(raw, root)
-            if resolved is not None:
-                return resolved
+        resolved = _resolve_named_workspace(raw, root)
+        if resolved is not None:
+            return resolved
     return None
 
 
@@ -390,6 +385,18 @@ def _publish_deny_reason(what: str) -> str:
     )
 
 
+#: What a check reports for a wrapper it cannot read (G35): never "clean".
+UNPARSEABLE_WRAPPER_LABEL = "unparseable command wrapper"
+
+
+def _unparseable_wrapper_reason(problems: tuple[str, ...]) -> str:
+    return (
+        "GATE_WRAPPER_UNPARSEABLE: this command wraps another in a form the execution gate "
+        f"cannot read ({'; '.join(problems)}), so it cannot tell what would run and refuses "
+        "(fail closed). Run the wrapped command directly, or fix the quoting."
+    )
+
+
 def command_bypasses_publish_path(command: str) -> str | None:
     """Return the offending command form when it reaches GitHub outside `make pr`.
 
@@ -398,11 +405,11 @@ def command_bypasses_publish_path(command: str) -> str | None:
     ``echo 'git push'`` is data, not a push. A segment containing `make pr` is
     the sanctioned path and is never reported.
     """
-    segments: list[str] = []
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        segments.append(segment)
-        segments.extend(wrapper_subcommands(segment))
-    for segment in segments:
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        # Fail closed (G35): a wrapper this gate cannot read may carry a raw publish.
+        return UNPARSEABLE_WRAPPER_LABEL
+    for segment in unwrapped.commands:
         if is_make_pr(segment):
             continue
         head = segment_head(segment)
@@ -423,12 +430,14 @@ def command_bypasses_publish_path(command: str) -> str | None:
 
 
 def command_has_make_remote(command: str) -> bool:
-    """True when any segment invokes a Makefile remote goal (`pr` or `push`)."""
-    segments: list[str] = []
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        segments.append(segment)
-        segments.extend(wrapper_subcommands(segment))
-    for segment in segments:
+    """True when any segment invokes a Makefile remote goal (`pr` or `push`).
+
+    Wrappers are peeled (G35); an unparseable wrapper counts as remote (fail closed).
+    """
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        return True
+    for segment in unwrapped.commands:
         goals = MAKE_REMOTE_GOALS.intersection(make_goals(segment))
         if "push" in goals:
             return True
@@ -553,9 +562,16 @@ def command_runs_unscoped_pytest(command: str) -> str | None:
 
     Unscoped means: no positional target at all, or the target is the repository
     root (`.` / `./`). Either collects every test in the tree.
+
+    Every command the line runs is read, with its wrappers peeled (G35):
+    `(time make test)`, `env FOO=1 make test`, `bash -c "make test"`. A wrapper this
+    gate cannot read is treated as running the catalog (fail closed).
     """
 
-    for segment in split_segments(strip_heredoc_bodies(command)):
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        return f"{UNPARSEABLE_WRAPPER_LABEL} ({unwrapped.unparseable[0]})"
+    for segment in unwrapped.commands:
         text = segment.strip()
         if not text:
             continue
@@ -592,19 +608,32 @@ _LEADING_ASSIGN = re.compile(r"\A(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(\S+)\s+
 def remediator_env_active(command: str = "") -> bool:
     if os.environ.get(REMEDIATOR_ENV, "").strip().lower() in _REMEDIATOR_TRUE:
         return True
-    rest = command.lstrip()
-    while True:
-        match = _LEADING_ASSIGN.match(rest)
-        if match is None:
-            return False
-        if match.group(1) == REMEDIATOR_ENV and match.group(2).strip().lower() in _REMEDIATOR_TRUE:
-            return True
-        rest = rest[match.end() :]
+    # The whole line, then every command it runs with wrappers peeled (G35):
+    # `env L9_REMEDIATOR=1 make pr` sets it as surely as a leading assignment.
+    for text in (command, *unwrap_command(command).commands):
+        rest = text.lstrip()
+        while True:
+            match = _LEADING_ASSIGN.match(rest)
+            if match is None:
+                break
+            if (
+                match.group(1) == REMEDIATOR_ENV
+                and match.group(2).strip("'\"").lower() in _REMEDIATOR_TRUE
+            ):
+                return True
+            rest = rest[match.end() :]
+    return False
 
 
 def command_runs_reader_wave(command: str) -> str | None:
-    """Return the ceremony form when a command would start ``run_pr_gate.sh``."""
-    for segment in split_segments(strip_heredoc_bodies(command)):
+    """Return the ceremony form when a command would start ``run_pr_gate.sh``.
+
+    Wrappers are peeled (G35); an unparseable wrapper is treated as starting it.
+    """
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        return UNPARSEABLE_WRAPPER_LABEL
+    for segment in unwrapped.commands:
         goals = make_goals(segment)
         hit = MAKE_CEREMONY_WAVE_GOALS.intersection(goals)
         if hit:
@@ -634,12 +663,14 @@ def command_is_remote_mutation(command: str) -> bool:
     A `make` segment is classified by its goals, not by a regex over the text.
     Exact token parsing prevents unrelated Make goals from being treated as
     the sanctioned `pr` publication goal.
+
+    Every command the line runs is read with its wrappers peeled (G35); an
+    unparseable wrapper counts as remote mutation (fail closed).
     """
-    segments: list[str] = []
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        segments.append(segment)
-        segments.extend(wrapper_subcommands(segment))
-    for segment in segments:
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        return True
+    for segment in unwrapped.commands:
         head = segment_head(segment)
         if head is None:
             continue
@@ -747,6 +778,9 @@ def _evaluate(tool_name: str, tool_input: dict[str, Any], *, root: Path) -> str 
         iso = command_violates_worktree_isolation(command, root=root)
         if iso:
             return iso
+        unparseable = unwrap_command(command).unparseable
+        if unparseable:
+            return _unparseable_wrapper_reason(unparseable)
         deny = publish_path_workflow_deny(command)
         if deny:
             return deny
@@ -1127,6 +1161,16 @@ def _shell_cwd(command: str, event: dict[str, Any]) -> Path | None:
     `pushd`, `popd`, a subshell `cd`) makes `$PWD` unknowable here.
     """
     base = _event_cwd(event) or workspace_from_event(event)
+    # A directory change inside a wrapper (`(cd x && …)`, `bash -c 'cd x; …'`) moves a
+    # shell this gate cannot follow, so $PWD is unknown there (G35, fail closed).
+    outer = set(split_segments(strip_heredoc_bodies(command)))
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable or any(
+        (text.split() or [""])[0] in _DIR_CHANGERS
+        for text in unwrapped.commands
+        if text not in outer
+    ):
+        return None
     movers = [
         index
         for index, segment in enumerate(split_segments(strip_heredoc_bodies(command)))
@@ -1165,14 +1209,13 @@ def unresolved_publish_workspace(command: str) -> str | None:
     -C directory or the session root would consult some other checkout's
     receipt, so the caller refuses instead.
     """
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        for text in (segment, *wrapper_subcommands(segment)):
-            goals = make_goals(text)
-            if "push" not in goals and ("pr" not in goals or _make_gate_only(text)):
-                continue
-            raw = make_workspace_raw(text)
-            if raw is not None and any(ch in raw for ch in _DYNAMIC_PATH_CHARS):
-                return raw
+    for text in unwrap_command(command).commands:
+        goals = make_goals(text)
+        if "push" not in goals and ("pr" not in goals or _make_gate_only(text)):
+            continue
+        raw = make_workspace_raw(text)
+        if raw is not None and any(ch in raw for ch in _DYNAMIC_PATH_CHARS):
+            return raw
     return None
 
 
