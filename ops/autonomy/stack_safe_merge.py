@@ -664,17 +664,34 @@ def merged_state(repo: str, pr: str) -> dict[str, Any]:
 
 
 def _merged_record(repo: str, pr: str, head: str) -> dict[str, Any]:
-    """A queue-path MERGED record, with GitHub's merge commit and merger read back."""
-    record: dict[str, Any] = {"status": "MERGED", "repo": repo, "pr": int(pr), "granted_head": head}
+    """A queue-path MERGED record only when readback confirms this granted head."""
+    base: dict[str, Any] = {"repo": repo, "pr": int(pr), "granted_head": head}
     try:
         observed = merged_state(repo, pr)
     except RuntimeError as exc:
-        record.update(merge_commit_sha=None, merged_by=None, readback_error=str(exc))
-        return record
-    record.update(
-        merge_commit_sha=observed.get("merge_commit_sha"), merged_by=observed.get("merged_by")
-    )
-    return record
+        return {
+            **base,
+            "status": "UNBOUND_QUEUE_ENTRY",
+            "merge_commit_sha": None,
+            "merged_by": None,
+            "readback_error": str(exc),
+            "reason": "merge readback failed; not certified",
+        }
+    sha = str(observed.get("merge_commit_sha") or "").strip().lower()
+    if not observed.get("merged") or not _FULL_SHA.match(sha):
+        return {
+            **base,
+            "status": "UNBOUND_QUEUE_ENTRY",
+            "merge_commit_sha": None,
+            "merged_by": observed.get("merged_by"),
+            "reason": "merge readback did not confirm a merged commit for the granted head",
+        }
+    return {
+        **base,
+        "status": "MERGED",
+        "merge_commit_sha": sha,
+        "merged_by": observed.get("merged_by"),
+    }
 
 
 def _execute(selection: dict[str, Any], *, delete_branch: bool, head_sha: str = "") -> int:
@@ -1492,6 +1509,20 @@ def watch_step(repo: str, pr: str, head: str) -> dict[str, Any] | None:
     except RuntimeError:
         return None
     if state.get("merged"):
+        observed_head = str(state.get("head") or "")
+        if observed_head != head:
+            return {
+                "status": "UNBOUND_QUEUE_ENTRY",
+                "repo": repo,
+                "pr": int(pr),
+                "granted_head": head,
+                "observed_head": observed_head or None,
+                "reason": (
+                    "merged observation is not the granted head"
+                    if observed_head
+                    else "merged observation has no head; not certified"
+                ),
+            }
         return _merged_record(repo, pr, head)
     moved = state.get("head") or ""
     if state.get("queued") is not False and moved and moved != head:

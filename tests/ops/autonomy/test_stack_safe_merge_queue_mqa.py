@@ -307,3 +307,103 @@ def test_queue_on_a_non_queue_base_refuses_without_enqueue(queue_base, monkeypat
     refusal = ssm.admit_for_queue(REPO, PR, A)
     assert refusal is not None and "no merge_queue rule" in refusal["reason"], refusal
     assert queue_base["enqueue"] == 0
+
+
+# --- exact-head readback: a merged observation is not a grant --------------------
+
+
+def _watch(monkeypatch, *, queue: dict[str, Any], readback: Any) -> dict[str, Any] | None:
+    monkeypatch.setattr(ssm, "queue_state", lambda *_a, **_k: queue)
+
+    def _read(*_a, **_k):
+        if isinstance(readback, Exception):
+            raise readback
+        return readback
+
+    monkeypatch.setattr(ssm, "merged_state", _read)
+    return ssm.watch_step(REPO, PR, A)
+
+
+def test_merged_observation_of_different_head_cannot_certify_granted_head(monkeypatch) -> None:
+    result = _watch(
+        monkeypatch,
+        queue={"merged": True, "head": B, "queued": False, "armed": False},
+        readback={"merged": True, "merge_commit_sha": "c" * 40, "merged_by": "operator"},
+    )
+    assert result is not None
+    assert result["status"] != "MERGED"
+    assert result.get("granted_head") == A
+
+
+def test_merged_observation_without_a_head_cannot_certify_granted_head(monkeypatch) -> None:
+    result = _watch(
+        monkeypatch,
+        queue={"merged": True, "head": "", "queued": False, "armed": False},
+        readback={"merged": True, "merge_commit_sha": MERGE_COMMIT, "merged_by": "operator"},
+    )
+    assert result is not None and result["status"] != "MERGED"
+
+
+def test_readback_exception_is_not_a_merged_proof(monkeypatch) -> None:
+    result = _watch(
+        monkeypatch,
+        queue={"merged": True, "head": A, "queued": False, "armed": False},
+        readback=RuntimeError("github unread"),
+    )
+    assert result is not None and result["status"] != "MERGED"
+    assert not result.get("merge_commit_sha")
+
+
+def test_readback_that_is_not_merged_is_not_a_merged_proof(monkeypatch) -> None:
+    result = _watch(
+        monkeypatch,
+        queue={"merged": True, "head": A, "queued": False, "armed": False},
+        readback={"merged": False, "merge_commit_sha": MERGE_COMMIT, "merged_by": "operator"},
+    )
+    assert result is not None and result["status"] != "MERGED"
+
+
+def test_readback_without_a_valid_merge_sha_is_not_a_merged_proof(monkeypatch) -> None:
+    result = _watch(
+        monkeypatch,
+        queue={"merged": True, "head": A, "queued": False, "armed": False},
+        readback={"merged": True, "merge_commit_sha": "not-a-sha", "merged_by": "operator"},
+    )
+    assert result is not None and result["status"] != "MERGED"
+
+
+def test_granted_head_with_a_valid_readback_stays_merged(monkeypatch) -> None:
+    result = _watch(
+        monkeypatch,
+        queue={"merged": True, "head": A, "queued": False, "armed": False},
+        readback={"merged": True, "merge_commit_sha": MERGE_COMMIT, "merged_by": "operator"},
+    )
+    assert result is not None and result["status"] == "MERGED"
+    assert result["granted_head"] == A
+    assert result["merge_commit_sha"] == MERGE_COMMIT
+    assert result["merged_by"] == "operator"
+
+
+def test_report_queue_nested_merged_exits_zero(capsys) -> None:
+    row = {
+        "granted_head": A,
+        "merge_commit_sha": MERGE_COMMIT,
+        "merged_by": "operator",
+        "pr": int(PR),
+        "repo": REPO,
+        "status": "MERGED",
+    }
+    rc = ssm._report_queue(REPO, [row])
+    out = capsys.readouterr().out
+    assert rc == 0
+    lines = [line for line in out.splitlines() if line.strip()]
+    assert lines[-1] == "MERGED"
+    body = json.loads("\n".join(lines[:-1]))
+    assert body == {"queue": [row], "repo": REPO}
+
+
+def test_report_queue_queued_exits_pending_and_is_not_merged(capsys) -> None:
+    rc = ssm._report_queue(REPO, [{"granted_head": A, "pr": int(PR), "status": "QUEUED"}])
+    out = capsys.readouterr().out
+    assert rc == ssm.MERGE_PENDING_EXIT
+    assert out.strip().splitlines()[-1] == "QUEUED"

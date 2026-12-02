@@ -56,6 +56,7 @@ class FakeGitHub:
         monkeypatch.setattr(ssm, "disarm_call", self._disarm)
         monkeypatch.setattr(ssm, "dequeue_call", self._dequeue)
         monkeypatch.setattr(ssm, "queue_state", self._state)
+        monkeypatch.setattr(ssm, "merged_state", self._merged)
         ledger = tmp_path / ssm.UNBOUND_LEDGER_NAME
         monkeypatch.setattr(ssm, "_unbound_ledger_path", lambda: ledger)
 
@@ -87,6 +88,16 @@ class FakeGitHub:
             raise RuntimeError("dequeue refused")
         self.prs[pr]["queued"] = False
         self.prs[pr]["armed"] = False
+
+    def _merged(self, repo: str, pr: str) -> dict[str, Any]:
+        pr_state = self.prs[pr]
+        if pr_state.get("merged") and pr_state.get("head"):
+            return {
+                "merged": True,
+                "merge_commit_sha": pr_state.get("merge_commit_sha") or ("d" * 40),
+                "merged_by": "operator",
+            }
+        return {"merged": False, "merge_commit_sha": None, "merged_by": None}
 
     def _state(self, repo: str, pr: str) -> dict[str, Any]:
         pr_state = self.prs[pr]
