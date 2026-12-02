@@ -452,6 +452,12 @@ class DeepContractAdmissionTests(unittest.TestCase):
         ):
             result = _run_admit(DEEP_CONTRACT=value)
             self.assertEqual(result.returncode, 1, repr(value))
+            # The refused value never reaches the log, so it cannot forge a
+            # second workflow command (`::...::` line).
+            self.assertNotIn("mode=apply", result.stdout + result.stderr)
+            self.assertNotIn(";true", result.stdout + result.stderr)
+            commands = [line for line in result.stdout.splitlines() if line.startswith("::")]
+            self.assertEqual(len(commands), 1, result.stdout)
 
     def test_the_other_inputs_keep_the_token_regex(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
