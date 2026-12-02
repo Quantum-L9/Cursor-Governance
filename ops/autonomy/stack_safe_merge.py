@@ -1149,6 +1149,8 @@ MEMBERSHIP_RULE_UNREADABLE = 23
 MEMBERSHIP_REFS_UNREADABLE = 24
 MEMBERSHIP_TIMELINE_UNREADABLE = 25
 _TIMELINE_MAX_PAGES = 50
+#: GitHub REST's default ``per_page`` for ``pulls``.
+_PULLS_DEFAULT_PAGE = 30
 
 
 def _latest_queue_event(repo: str, pr: str) -> str | None:
@@ -1182,9 +1184,8 @@ def _open_prs_for_branch(repo: str, branch: str) -> list[tuple[str, str]]:
     head = urllib.parse.quote(f"{owner}:{branch}", safe=":/")
     found: list[tuple[str, str]] = []
     for page in range(1, 11):
-        pulls = _gh_rest_json(
-            f"repos/{repo}/pulls?head={head}&state=open&per_page={_PAGE_SIZE}&page={page}"
-        )
+        # GitHub's default page size (30): every page is read until a short one.
+        pulls = _gh_rest_json(f"repos/{repo}/pulls?head={head}&state=open&page={page}")
         if not isinstance(pulls, list):
             raise RuntimeError(f"pulls?head={owner}:{branch} returned {type(pulls).__name__}")
         for item in pulls:
@@ -1197,7 +1198,7 @@ def _open_prs_for_branch(repo: str, branch: str) -> list[tuple[str, str]]:
             if not isinstance(number, int) or not base:
                 raise RuntimeError(f"an open PR for {owner}:{branch} has no number or base")
             found.append((str(number), base))
-        if len(pulls) < _PAGE_SIZE:
+        if len(pulls) < _PULLS_DEFAULT_PAGE:
             return found
     raise RuntimeError(f"more than 10 pages of open PRs for {owner}:{branch}")
 
@@ -1351,7 +1352,10 @@ def queue_rule(repo: str, base: str, pr: str = "") -> dict[str, Any] | None:
         raise RuntimeError("base branch is unknown")
     branch = urllib.parse.quote(base, safe="")
     listing = _gh_rest_json(f"repos/{repo}/rules/branches/{branch}")
-    for item in listing or []:
+    if not isinstance(listing, list):
+        # Anything but a list (null, an object) is not "no rules": it is unreadable.
+        raise RuntimeError(f"rules/branches/{base} returned {type(listing).__name__}")
+    for item in listing:
         if isinstance(item, dict) and item.get("type") == "merge_queue":
             return item
     return None

@@ -371,12 +371,12 @@ def test_a_branch_with_one_unreadable_pr_is_unreadable(tmp_path, monkeypatch) ->
 
 def test_every_page_of_open_prs_is_read(tmp_path, monkeypatch) -> None:
     _queues(tmp_path, monkeypatch, ["other/repo"])
-    first = [{"number": n, "base": {"ref": "dev"}} for n in range(1, 101)]
+    first = [{"number": n, "base": {"ref": "dev"}} for n in range(1, 31)]
     seen = _rest(
         monkeypatch,
         {
-            f"repos/{SLUG}/pulls?head=o:{BRANCH}&state=open&per_page=100&page=1": first,
-            f"repos/{SLUG}/pulls?head=o:{BRANCH}&state=open&per_page=100&page=2": [],
+            f"repos/{SLUG}/pulls?head=o:{BRANCH}&state=open&page=1": first,
+            f"repos/{SLUG}/pulls?head=o:{BRANCH}&state=open&page=2": [],
         },
     )
     assert queue_membership.main(["--repo", SLUG, "--branch", BRANCH]) == 0
