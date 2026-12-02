@@ -162,11 +162,14 @@ from github_merge_authorization import authorization_line, authorize_for_merge  
 from merge_gate import (  # noqa: E402
     _FULL_SHA,
     GRANT_FILE_NAME,
+    QueueConfigError,
     _gh_rest_json,
     _probe_file_entry,
     _stacked_children,
     find_grant,
     live_head_sha,
+    load_merge_queues,
+    merge_queue_file,
 )
 
 ANCESTRY_SAFE = "merge"
@@ -1082,6 +1085,38 @@ def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | 
 # merge queue
 # ---------------------------------------------------------------------------
 
+
+def queue_drift(repo: str, base: str, live_queue: bool) -> tuple[str, str] | None:
+    """Compare the live queue read with the committed queue file for ``repo``/``base``.
+
+    The file is read only through ``merge_gate.load_merge_queues`` (MQ-c), the one
+    parser of ``ops/config/merge-queue.json`` (``L9_MERGE_QUEUE_FILE`` overrides it).
+
+    ``("refuse", reason)``: GitHub has a queue the file is silent about, the unsafe
+    state the activation order (file first, ruleset second) and the rollback order
+    (ruleset first, file second) exist to avoid; or the file cannot be read, which
+    fails closed for this one merge. ``("warn", reason)``: the file declares a queue
+    GitHub does not report. None: they agree.
+    """
+    try:
+        declared = (repo.lower(), base) in load_merge_queues()
+    except QueueConfigError as exc:
+        return ("refuse", f"merge-queue file {merge_queue_file()} {exc}; not merged")
+    if live_queue and not declared:
+        return (
+            "refuse",
+            f"base '{base}' has a live merge queue that {merge_queue_file().name} does not "
+            f"declare for {repo}; add the file entry first (activation order); not enqueued",
+        )
+    if declared and not live_queue:
+        return (
+            "warn",
+            f"{merge_queue_file().name} declares a merge queue on {repo}@{base} that GitHub "
+            "does not report; continuing as a base without a queue",
+        )
+    return None
+
+
 #: Exit status for "a queued entry is no longer bound to its granted head".
 UNBOUND_QUEUE_EXIT = 5
 UNBOUND_LEDGER_NAME = "merge-queue-unbound.json"
@@ -1411,6 +1446,11 @@ def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
         rule = queue_rule(repo, base, pr)
     except RuntimeError as exc:
         return _pending(repo, pr, head, f"merge-queue rule unreadable ({exc}); not enqueued")
+    drift = queue_drift(repo, base, rule is not None)
+    if drift is not None and drift[0] == "warn":
+        print(f"WARN: {drift[1]}", file=sys.stderr)
+    if drift is not None and drift[0] == "refuse" and rule is None:
+        return _pending(repo, pr, head, drift[1], queue_drift="file-unreadable")
     if rule is None:
         return _pending(
             repo,
@@ -1418,6 +1458,10 @@ def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
             head,
             f"base '{base}' has no merge_queue rule; auto-merge is never used outside a queue "
             "-- merge with --run instead",
+        )
+    if drift is not None and drift[0] == "refuse":
+        return _pending(
+            repo, pr, head, drift[1], queue_drift="live-queue-file-silent-or-unreadable"
         )
     refusal = _queue_method_refusal(repo, pr, head, rule)
     if refusal is not None:
@@ -1788,10 +1832,32 @@ def main(argv: list[str] | None = None) -> int:
         # A queue-protected base refuses a direct merge: hand the PR to the queue.
         # An unreadable rule keeps today's direct merge, which GitHub itself
         # refuses on a queue base, so nothing merges around the queue.
+        live_read = False
         try:
-            on_queue = queue_rule(args.repo, pr_base(args.repo, args.pr), args.pr) is not None
+            run_base = pr_base(args.repo, args.pr)
+            on_queue = queue_rule(args.repo, run_base, args.pr) is not None
+            live_read = True
         except RuntimeError:
             on_queue = False
+        if live_read and not on_queue:
+            # Queue-file drift on a base GitHub reports without a queue (MQ-f): warn,
+            # or refuse this one merge when the file cannot be read. A live queue is
+            # judged in admit_for_queue.
+            drift = queue_drift(args.repo, run_base, False)
+            if drift is not None and drift[0] == "refuse":
+                refusal = {
+                    **_pending(args.repo, args.pr, bound_sha, drift[1]),
+                    "method": selection["method"],
+                    "queue_drift": "file-unreadable",
+                }
+                print(json.dumps(refusal, indent=2, sort_keys=True))
+                print(
+                    f"MERGE_PENDING: {args.repo}#{args.pr} not merged — {drift[1]}",
+                    file=sys.stderr,
+                )
+                return MERGE_PENDING_EXIT
+            if drift is not None:
+                print(f"WARN: {drift[1]}", file=sys.stderr)
         if on_queue:
             outcomes = run_queue(args.repo, [(str(args.pr), bound_sha)])
             return _report_queue(args.repo, outcomes)

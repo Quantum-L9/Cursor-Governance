@@ -132,9 +132,10 @@ SANCTIONED = [
 # --- the shipped file -----------------------------------------------------------------
 
 
-def test_the_shipped_queue_list_is_empty() -> None:
+def test_the_shipped_queue_list_names_only_cursor_governance_main() -> None:
+    # MQ-d activation (decisions OC, MQC-1): exactly one queue base is listed.
     shipped = json.loads((ROOT / "ops" / "config" / "merge-queue.json").read_text("utf-8"))
-    assert shipped["queues"] == []
+    assert shipped["queues"] == [{"repo": "Quantum-L9/Cursor-Governance", "base": "main"}]
 
 
 # --- queue base (the list names o/r:main): every enqueue route is denied ---------------

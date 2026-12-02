@@ -62,11 +62,14 @@ def _restore_origin() -> Any:
 
 
 # --------------------------------------------------------------------------- the file itself
-def test_shipped_file_lists_no_queue_and_matches_its_schema() -> None:
+def test_shipped_file_lists_exactly_cursor_governance_main_and_matches_its_schema() -> None:
+    # MQ-d activation (decision OC: Cursor-Governance main ONLY; MQC-1: the file PR lands
+    # before the ruleset rule). Exactly one entry: an empty list, another repository, another
+    # base or any extra entry fails.
     payload = json.loads(CONFIG.read_text(encoding="utf-8"))
     jsonschema.validate(payload, json.loads(SCHEMA.read_text(encoding="utf-8")))
-    assert payload["queues"] == []
-    assert merge_gate.load_merge_queues(CONFIG) == frozenset()
+    assert payload["queues"] == [{"repo": LISTED, "base": "main"}]
+    assert merge_gate.load_merge_queues(CONFIG) == frozenset({(LISTED.lower(), "main")})
     assert merge_gate.MERGE_QUEUE_FILE == CONFIG
 
 

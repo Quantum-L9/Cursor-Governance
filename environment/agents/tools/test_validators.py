@@ -187,7 +187,7 @@ A4_CASES: list[tuple[str, str, str, str, bool]] = [
         "A4-J2 JSON loopback memory httpUrl refused",
         "gemini",
         "settings.template.json",
-        gemini_json({**hosted_gemini(), "httpUrl": "http://localhost:8000/mcp"}),
+        gemini_json({**hosted_gemini(), "httpUrl": "http://localhost:8765/mcp"}),
         False,
     ),
     (

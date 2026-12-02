@@ -554,7 +554,7 @@ def test_swarm_uses_the_coding_agent_mode_and_projection_never_the_skill() -> No
 
 def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
-    assert protocol["version"] == 6
+    assert protocol["version"] == 7
     invariants = protocol["invariants"]
     owner = invariants["publisher_owns_its_pr"]
     assert "ready to merge" in owner
@@ -1036,6 +1036,28 @@ def test_launch_spec_without_declared_child_session_fails_closed() -> None:
         projection_mode.build_launch_spec(contract, "s", ["acme/lane"], model=MODEL)
 
 
+_BUILDER_BRIEF = """# Lane X
+Brief-Kind: builder
+
+## SPEC
+SPEC.md
+- tests/ops/autonomy/test_x.py::test_y passes
+
+## AUDITOR ACCEPTANCE
+- tests/ops/autonomy/test_x.py::test_y is red before the change and green after
+
+## PUBLISH
+Finish with `PR_REMEDIATE=0 make pr`.
+"""
+
+
+def _builder_brief(directory: Path) -> str:
+    """A complete builder brief: E3 refuses a coding-agent launch without one."""
+    path = directory / "BRIEF.md"
+    path.write_text(_BUILDER_BRIEF, encoding="utf-8")
+    return str(path)
+
+
 def test_launch_spec_cli_prints_json(tmp_path: Path) -> None:
     out = subprocess.run(
         [
@@ -1052,6 +1074,8 @@ def test_launch_spec_cli_prints_json(tmp_path: Path) -> None:
             "lane:x",
             "--workspace",
             str(tmp_path),
+            "--brief",
+            _builder_brief(tmp_path),
         ],
         capture_output=True,
         text=True,
@@ -1099,7 +1123,7 @@ def test_launch_spec_is_cto_only(module: str) -> None:
 def _cli(command: str, tmp_path: Path, env: dict[str, str], *extra: str):
     argv = [sys.executable, str(REPO / "ops/autonomy/cto_mode.py"), command, "--cto-session", "s"]
     if command == "launch-spec":
-        argv += ["--lane-repo", "acme/lane", "--model", MODEL]
+        argv += ["--lane-repo", "acme/lane", "--model", MODEL, "--brief", _builder_brief(tmp_path)]
     return subprocess.run(
         [*argv, "--workspace", str(tmp_path), *extra],
         capture_output=True,
@@ -1309,3 +1333,96 @@ def test_launch_spec_child_prompt_keeps_the_one_bootstrap_path() -> None:
     prompt = spec["create_session"]["append_system_prompt"]
     assert "one bootstrap path and no other" in prompt
     assert not _SECOND_BOOTSTRAP.search(prompt)
+
+
+# --- protocol v7: one pull request per lane; the auditor commits to it (2026-12-01) ---
+# Operator decisions, verbatim (relayed by the master CTO, 2026-12-01 ~23:20Z and ~23:25Z):
+# "have auditor commit the test to the pr being audited instead so agent can remediate the
+# same pr" and "Make this workflow permanent have it added to Cursor-Governance into the
+# swarm protocol somewhere optimal and upstream".
+
+#: The approved one_pr_per_lane sentence (decisions AUDIT-FLOW and SPEC-IN-PR, which supersede
+#: D-ONEPR-2 and Q-1334-RED). Owner, 2026-12-02, verbatim excerpts: "Coding agent codes to
+#: spec from cto. Auditor audits code in pr and adds tests plural to open pr instead of audit
+#: findings. Coding agent fixes pr so tests pass." and "Coding agent should include the spec
+#: with the code so auditor has both". This is the approved text, pinned exactly.
+_ONE_PR_PER_LANE_APPROVED = (
+    "The builder codes to the CTO's spec and publishes the lane's single pull request carrying "
+    "both the spec and the code; the auditor audits the code against that spec in the pull "
+    "request and delivers its findings as failing tests committed to that same pull request, "
+    "never as a separate pull request and never as prose alone; the builder fixes the code "
+    "until they pass; at audit the auditor proves its test files are byte-identical to its own "
+    "commit, and any builder edit to them fails the audit."
+)
+#: The CTO protocol text that follows the sentence in the invariant.
+_ONE_PR_PER_LANE_PROTOCOL = (
+    "One writer at a time: each hand-off names the head sha, and the next writer fetches and "
+    "merges before writing (never force, never rebase). Every audit verdict records the "
+    "byte-identity check of each auditor-authored test file at the audited head. Enforcement is"
+    " procedural: this protocol and the audit verdict; no mechanical check exists yet."
+)
+_ONE_PR_PER_LANE = f"{_ONE_PR_PER_LANE_APPROVED} {_ONE_PR_PER_LANE_PROTOCOL}"
+_BUILDER_SENTENCE = "never edit, move or delete a test the auditor committed to your PR"
+_AUDITOR_SENTENCE = (
+    "commit your failing tests to the lane's PR branch, never to a PR of your own, and record "
+    "the byte-identity check in every verdict"
+)
+_SPEC_AND_CODE_SENTENCES = (
+    "As the builder, publish the lane's single pull request carrying both the CTO's spec and "
+    "your code.",
+    "As the auditor, audit the code against that spec and deliver your findings as failing tests "
+    "on that pull request, never as prose alone.",
+)
+
+
+def test_operating_protocol_is_version_seven() -> None:
+    assert cto_mode.load_contract()["operating_protocol"]["version"] == 7
+
+
+def test_one_pr_per_lane_invariant_is_the_approved_sentence_then_the_protocol() -> None:
+    invariants = cto_mode.load_contract()["operating_protocol"]["invariants"]
+    assert "one_pr_per_lane" in invariants
+    assert invariants["one_pr_per_lane"] == _ONE_PR_PER_LANE
+    assert invariants["one_pr_per_lane"].startswith(_ONE_PR_PER_LANE_APPROVED)
+
+
+def test_the_lane_pr_carries_the_spec_and_the_code_and_findings_are_tests() -> None:
+    contract = cto_mode.load_contract()
+    invariant = contract["operating_protocol"]["invariants"]["one_pr_per_lane"]
+    for rejected in ("red-test branch", "spec alone", "first publication"):
+        assert rejected not in invariant
+    assert "carrying both the spec and the code" in invariant
+    assert "never as prose alone" in invariant
+    prompt = projection_mode.render_child_prompt(contract, "s")
+    for sentence in _SPEC_AND_CODE_SENTENCES:
+        assert sentence in prompt
+    assert "spec alone" not in prompt and "red-test branch" not in prompt
+    lcto = " ".join((REPO / "commands" / "lcto.md").read_text(encoding="utf-8").split())
+    assert "red-test branch" not in lcto and "spec alone" not in lcto
+    assert "carrying both the CTO's spec and the code" in lcto
+    assert "failing tests committed onto that pull request (never as prose alone)" in lcto
+
+
+def test_publisher_owns_its_pr_admits_only_auditor_test_commits() -> None:
+    owner = cto_mode.load_contract()["operating_protocol"]["invariants"]["publisher_owns_its_pr"]
+    assert "the auditor may push test-only commits to a lane PR it did not open" in owner
+    assert "remediation and the ready line stay with the builder" in owner
+
+
+def test_child_prompt_carries_the_builder_and_auditor_test_sentences() -> None:
+    text = projection_mode.render_child_prompt(cto_mode.load_contract(), "s")
+    assert _BUILDER_SENTENCE in text
+    assert _AUDITOR_SENTENCE in text
+
+
+_SEPARATE_TEST_PR = re.compile(
+    r"separate\s+(?:acceptance\s+|test\s+|tests\s+|red[- ]test\s+)?(?:PR|pull request)"
+    r"|(?:acceptance|test|red[- ]test)\s+(?:PR|pull request)s?\b(?!\s+branch)",
+    re.IGNORECASE,
+)
+
+
+def test_lcto_describes_no_separate_acceptance_pr() -> None:
+    text = (REPO / "commands" / "lcto.md").read_text(encoding="utf-8")
+    assert not _SEPARATE_TEST_PR.search(text), _SEPARATE_TEST_PR.search(text)
+    assert "one_pr_per_lane" in text

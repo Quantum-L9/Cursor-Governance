@@ -120,7 +120,13 @@ jobs:
           [ -f "$v" ] || { echo "::error::mandatory validator $v missing"; exit 1; }
           python3 "$v"
 
+      # The skill plane suites (the `make skill-plane-test` gate) run only on a
+      # manual workflow_dispatch. On every other event both paths run inside
+      # `make test-fast` (Repo.mk REPO_TEST_FAST_PATHS): Core's required "Analyze
+      # (central Core)" on pull_request and merge_group, and Test Suite on push
+      # (CI-DEDUP-CG, docs/ci/CI-DEDUP-CG.md).
       - name: Skill plane suites (registry, router, materializer, receipts, hook, projection)
+        if: github.event_name == 'workflow_dispatch'
         run: |
           python3 -m pip install --only-binary=:all: pytest==9.1.1
           python3 -m pytest ops/skill_routing/tests environment/agents/adapters/cursor/tests -q -p no:cacheprovider
