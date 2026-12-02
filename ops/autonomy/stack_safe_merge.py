@@ -1029,7 +1029,9 @@ def _behind(repo: str, base: str, head_sha: str, mergeable_state: str) -> bool:
     return status in {"behind", "diverged"}
 
 
-def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | None:
+def branch_rules_refusal(
+    repo: str, pr: str, head_sha: str, *, queue: bool = False
+) -> dict[str, Any] | None:
     """MERGE_PENDING record when a non-bypassing actor could not merge ``pr`` at ``head_sha``.
 
     Checks (a) strict up-to-date (head behind its base under a strict policy),
@@ -1037,6 +1039,13 @@ def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | 
     passed at the exact head, and (c) no unresolved review thread under the
     thread-resolution rule. Every unreadable input refuses. Bypass rights are
     never read, so the answer is the same for every credential.
+
+    ``queue=True`` is admission to a merge queue (MQ-f). Behind is refused only
+    under a strict policy, as on the direct path, so with strict off a behind
+    head is enqueued: the queue re-tests every entry on the latest base. One
+    check is added: ``mergeable_state`` ``blocked`` refuses unless the pull
+    request is observably in the queue already. The default (``queue=False``)
+    is the direct path, unchanged.
     """
     unmet: list[str] = []
     try:
@@ -1069,6 +1078,10 @@ def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | 
                     f"{open_threads} unresolved review thread(s) and the rules require "
                     "thread resolution"
                 )
+        if queue and str(inputs.get("mergeable_state") or "") == "blocked":
+            reason = _blocked_outside_queue(repo, pr)
+            if reason:
+                unmet.append(reason)
     except RuntimeError as exc:
         return _pending(repo, pr, head_sha, f"base-branch rules could not be read: {exc}")
     if not unmet:
@@ -1078,9 +1091,90 @@ def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | 
     )
 
 
+def _blocked_outside_queue(repo: str, pr: str) -> str:
+    """Why a ``blocked`` merge state refuses queue admission; empty when it is queue membership."""
+    try:
+        state = queue_state(repo, pr)
+    except RuntimeError as exc:
+        return f"mergeable_state is blocked and queue membership is unreadable ({exc})"
+    if state.get("queued") is True:
+        return ""
+    return "mergeable_state is blocked for a reason other than merge-queue membership"
+
+
 # ---------------------------------------------------------------------------
 # merge queue
 # ---------------------------------------------------------------------------
+
+#: The committed queue source (MQC-1, created by MQ-c). Absent reads as silent.
+MERGE_QUEUE_FILE = _HERE.parents[1] / "ops" / "config" / "merge-queue.json"
+MERGE_QUEUE_FILE_ENV = "L9_MERGE_QUEUE_FILE"
+
+
+class QueueFileUnreadable(RuntimeError):
+    """The committed merge-queue file exists but cannot be read as l9.merge-queue.v1."""
+
+
+def merge_queue_file() -> Path:
+    override = os.environ.get(MERGE_QUEUE_FILE_ENV, "").strip()
+    return Path(override).expanduser() if override else MERGE_QUEUE_FILE
+
+
+def declared_queues(path: Path | None = None) -> frozenset[tuple[str, str]]:
+    """``(repo lowercased, base)`` pairs the committed queue file declares.
+
+    An absent file declares nothing. A file that exists but is unreadable or
+    not shaped like ``{"queues": [{"repo": ..., "base": ...}]}`` raises
+    QueueFileUnreadable, so the caller fails closed for that one merge.
+    """
+    path = path or merge_queue_file()
+    if not path.exists():
+        return frozenset()
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise QueueFileUnreadable(f"{path}: {exc}") from exc
+    queues = payload.get("queues") if isinstance(payload, dict) else None
+    if not isinstance(queues, list):
+        raise QueueFileUnreadable(f"{path}: 'queues' is not a list")
+    found: set[tuple[str, str]] = set()
+    for index, entry in enumerate(queues):
+        repo = entry.get("repo") if isinstance(entry, dict) else None
+        base = entry.get("base") if isinstance(entry, dict) else None
+        if not isinstance(repo, str) or not isinstance(base, str) or not repo or not base:
+            raise QueueFileUnreadable(f"{path}: queues[{index}] needs a repo and a base")
+        found.add((repo.lower(), base))
+    return frozenset(found)
+
+
+def queue_drift(repo: str, base: str, live_queue: bool) -> tuple[str, str] | None:
+    """Compare the live queue read with the committed file for ``repo``/``base``.
+
+    ``("refuse", reason)``: GitHub has a queue the file is silent about (or the
+    file cannot be read), the unsafe state the activation and rollback orders
+    exist to avoid. ``("warn", reason)``: the file declares a queue GitHub does
+    not have. None: they agree.
+    """
+    try:
+        declared = (repo.lower(), base) in declared_queues()
+    except QueueFileUnreadable as exc:
+        if live_queue:
+            return ("refuse", f"merge-queue file unreadable ({exc}); not enqueued")
+        return ("warn", f"merge-queue file unreadable ({exc}); live read shows no queue")
+    if live_queue and not declared:
+        return (
+            "refuse",
+            f"base '{base}' has a live merge queue that {merge_queue_file().name} does not "
+            f"declare for {repo}; add the file entry first (activation order); not enqueued",
+        )
+    if declared and not live_queue:
+        return (
+            "warn",
+            f"{merge_queue_file().name} declares a merge queue on {repo}@{base} that GitHub "
+            "does not report; continuing as a base without a queue",
+        )
+    return None
+
 
 #: Exit status for "a queued entry is no longer bound to its granted head".
 UNBOUND_QUEUE_EXIT = 5
@@ -1411,6 +1505,9 @@ def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
         rule = queue_rule(repo, base, pr)
     except RuntimeError as exc:
         return _pending(repo, pr, head, f"merge-queue rule unreadable ({exc}); not enqueued")
+    drift = queue_drift(repo, base, rule is not None)
+    if drift is not None and drift[0] == "warn":
+        print(f"WARN: {drift[1]}", file=sys.stderr)
     if rule is None:
         return _pending(
             repo,
@@ -1419,7 +1516,12 @@ def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
             f"base '{base}' has no merge_queue rule; auto-merge is never used outside a queue "
             "-- merge with --run instead",
         )
+    if drift is not None and drift[0] == "refuse":
+        return _pending(repo, pr, head, drift[1], queue_drift="live-queue-file-silent")
     refusal = _queue_method_refusal(repo, pr, head, rule)
+    if refusal is not None:
+        return refusal
+    refusal = branch_rules_refusal(repo, pr, head, queue=True)
     if refusal is not None:
         return refusal
     auth = authorization_status(repo, pr, head)
@@ -1788,10 +1890,19 @@ def main(argv: list[str] | None = None) -> int:
         # A queue-protected base refuses a direct merge: hand the PR to the queue.
         # An unreadable rule keeps today's direct merge, which GitHub itself
         # refuses on a queue base, so nothing merges around the queue.
+        live_read = False
         try:
-            on_queue = queue_rule(args.repo, pr_base(args.repo, args.pr), args.pr) is not None
+            run_base = pr_base(args.repo, args.pr)
+            on_queue = queue_rule(args.repo, run_base, args.pr) is not None
+            live_read = True
         except RuntimeError:
             on_queue = False
+        if live_read and not on_queue:
+            # Queue-file drift on a base GitHub reports without a queue: warn only.
+            # The live queue case is judged in admit_for_queue (refuse).
+            drift = queue_drift(args.repo, run_base, False)
+            if drift is not None:
+                print(f"WARN: {drift[1]}", file=sys.stderr)
         if on_queue:
             outcomes = run_queue(args.repo, [(str(args.pr), bound_sha)])
             return _report_queue(args.repo, outcomes)
