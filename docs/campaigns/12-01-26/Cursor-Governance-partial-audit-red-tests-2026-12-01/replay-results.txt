@@ -1,0 +1,11 @@
+RED: F01 wrong merged head
+RED: F02 queue outcome wrong granted head
+RED: F02 missing direct head
+RED: F02 wrong direct repo/PR
+RED: F03 producer queue envelope
+RED: F03 pending queue code
+RED: F04 case-insensitive queue identity
+RED: F05 contradictory kind
+RED: F05 docs path escape
+RED: F06 reverse before edge
+10/10 desired assertions failed against transcribed source predicates.

@@ -708,38 +708,41 @@ class LegacyRuntimeMigrationTest(unittest.TestCase):
     campaign that was healthy before the upgrade.
     """
 
-    #: The `tasks` columns exactly as they stood before this batch.
-    LEGACY_COLUMNS = (
-        "id TEXT PRIMARY KEY",
-        "title TEXT NOT NULL",
-        "wave_id TEXT NOT NULL",
-        "workstream_id TEXT NOT NULL",
-        "target_id TEXT NOT NULL",
-        "repository_id TEXT",
-        "execution_kind TEXT NOT NULL",
-        "objective TEXT NOT NULL",
-        "dependencies TEXT NOT NULL",
-        "required_decisions TEXT NOT NULL",
-        "blocking_unknowns TEXT NOT NULL",
-        "required_evidence TEXT NOT NULL",
-        "completion_gates TEXT NOT NULL",
-        "authorization_ceiling TEXT NOT NULL",
-        "required_acceptance TEXT NOT NULL",
-        "required_validation_commands TEXT NOT NULL",
-        "risk_tier TEXT NOT NULL",
-        "definition_status TEXT NOT NULL",
-        "runtime_state TEXT NOT NULL",
-        "scope_status TEXT NOT NULL",
-        "source_contract_path TEXT",
-        "source_contract_digest TEXT",
-        "rendered_contract_path TEXT",
-        "rendered_contract_digest TEXT",
-        "base_sha TEXT",
-        "branch TEXT",
-        "worktree TEXT",
-        "lease_id TEXT",
-        "attempts INTEGER NOT NULL DEFAULT 0",
-        "last_error TEXT",
+    #: The `tasks` table exactly as it stood before this batch, as one literal
+    #: statement: DDL cannot bind parameters, so it is never built by formatting.
+    LEGACY_TASKS_DDL = (
+        "CREATE TABLE tasks ("
+        "id TEXT PRIMARY KEY, "
+        "title TEXT NOT NULL, "
+        "wave_id TEXT NOT NULL, "
+        "workstream_id TEXT NOT NULL, "
+        "target_id TEXT NOT NULL, "
+        "repository_id TEXT, "
+        "execution_kind TEXT NOT NULL, "
+        "objective TEXT NOT NULL, "
+        "dependencies TEXT NOT NULL, "
+        "required_decisions TEXT NOT NULL, "
+        "blocking_unknowns TEXT NOT NULL, "
+        "required_evidence TEXT NOT NULL, "
+        "completion_gates TEXT NOT NULL, "
+        "authorization_ceiling TEXT NOT NULL, "
+        "required_acceptance TEXT NOT NULL, "
+        "required_validation_commands TEXT NOT NULL, "
+        "risk_tier TEXT NOT NULL, "
+        "definition_status TEXT NOT NULL, "
+        "runtime_state TEXT NOT NULL, "
+        "scope_status TEXT NOT NULL, "
+        "source_contract_path TEXT, "
+        "source_contract_digest TEXT, "
+        "rendered_contract_path TEXT, "
+        "rendered_contract_digest TEXT, "
+        "base_sha TEXT, "
+        "branch TEXT, "
+        "worktree TEXT, "
+        "lease_id TEXT, "
+        "attempts INTEGER NOT NULL DEFAULT 0, "
+        "last_error TEXT"
+        ")"
     )
 
     def _legacy_runtime(self, runtime: Path, *, lock_tasks: list[dict]) -> Path:
@@ -749,7 +752,7 @@ class LegacyRuntimeMigrationTest(unittest.TestCase):
         )
         db_path = runtime / "state.sqlite"
         conn = sqlite3.connect(db_path)
-        conn.execute(f"CREATE TABLE tasks ({', '.join(self.LEGACY_COLUMNS)})")
+        conn.execute(self.LEGACY_TASKS_DDL)
         conn.execute(
             "INSERT INTO tasks (id, title, wave_id, workstream_id, target_id, repository_id, "
             "execution_kind, objective, dependencies, required_decisions, blocking_unknowns, "
