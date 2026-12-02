@@ -4,6 +4,8 @@ Pool: **five slots per CTO: four builders and one auditor** (operator ruling: an
 Twenty-seven lanes (plus XG1, owned by `Quantum-L9/.github`), all in `Quantum-L9/Cursor-Governance`, one writer per lane. Lanes are listed in priority
 order.
 
+Depends on (ruling R13-SEQ): an explicit prerequisite (a lane id, "after X", "X admitted", or "before X" as X's reverse edge) is a hard edge that blocks; "sequenced with X" is soft, advisory ordering shown in the tick that never blocks; a cycle of hard edges is a contradiction.
+
 | Lane | Priority | Wave | Change | Exclusive write paths | Decision | Depends on |
 |---|---|---|---|---|---|---|
 | G19 | P1-HIGH | 2 | `merge_gate.py`: `stack_safe_merge.py` is the only merge path; audit verdict and per-repo merge policy enforced | `ops/autonomy/merge_gate.py`<br>`ops/autonomy/merge_policy.py`<br>`ops/config/merge-policy.json`<br>`tests/ops/autonomy/test_merge_gate.py`<br>`tests/ops/autonomy/test_merge_gate_rest_verb.py`<br>`tests/ops/autonomy/test_merge_gate_swarm_child.py`<br>`tests/ops/autonomy/test_merge_single_path.py`<br>`tests/ops/autonomy/test_merge_policy.py` | D10: the law-level single path and the verdict requirement change merge authority; the operator approves the CANONICAL_LAW amendment (G21) | G20 (verdict verifier) |
