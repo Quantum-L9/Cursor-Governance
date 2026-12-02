@@ -307,3 +307,26 @@ def test_valid_kinds_stay_accepted() -> None:
     assert auditor is None and auditor_kind == "auditor"
     assert docs is None and docs_kind == "docs"
     assert builder is None and builder_kind == "builder"
+
+
+@pytest.mark.parametrize(
+    "paths",
+    ["+ ops/autonomy/x.py\n", "Also writes ops/autonomy/x.py.\n", "2) `ops/autonomy/x.py`\n"],
+    ids=["plus-item", "prose-line", "paren-numbered-code-span"],
+)
+def test_docs_brief_sees_a_code_path_however_it_is_written(paths: str) -> None:
+    import cto_mode
+
+    text = "Brief-Kind: docs\n## WRITE PATHS\n- docs/campaigns/x/SPEC.md\n" + paths
+    assert cto_mode.judge_brief(text) == ("BRIEF_DOCS_KIND_WRITES_CODE", "docs")
+
+
+def test_docs_brief_prose_around_documentation_paths_stays_exempt() -> None:
+    import cto_mode
+
+    text = (
+        "Brief-Kind: docs\n## WRITE PATHS\n"
+        "- `docs/campaigns/x/SPEC.md` (the spec) and `README.md`\n"
+        "### notes\n1. docs/campaigns/x/NOTES.md\n"
+    )
+    assert cto_mode.judge_brief(text) == (None, "docs")

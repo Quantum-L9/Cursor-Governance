@@ -13,7 +13,9 @@ launch-spec takes the child's brief (``--brief <path>``, lane E3). A coding-agen
 is refused unless the brief is complete: a builder brief carries a non-placeholder
 ``## AUDITOR ACCEPTANCE`` list and a ``## PUBLISH`` step naming ``PR_REMEDIATE=0 make pr``
 (or ``l9 pr``). ``Brief-Kind: auditor`` is exempt; ``Brief-Kind: docs`` is exempt while
-every ``## WRITE PATHS`` item is documentation. An absent kind is ``builder`` (fail
+every write path named in ``## WRITE PATHS`` is documentation: every path on every line of
+the section, whatever the list marker (``-``, ``*``, ``+``, ``1.``), several to a line, and
+under its ``###`` sub-headings, with none at all refused. An absent kind is ``builder`` (fail
 closed). The brief is judged after argparse's usage errors and before the stub-revision
 preflight, so ``--allow-stub-drift`` never overrides a refusal. An admitted spec carries
 ``"brief": {"path", "sha256", "kind"}``. ``--role cto`` needs no brief. The library
@@ -54,6 +56,11 @@ _KIND_LINE = re.compile(r"^Brief-Kind:[ \t]*(\S*)[ \t]*$", re.M)
 _SECTION = re.compile(r"^##[ \t]+(.+?)[ \t]*$")
 _PLACEHOLDERS = frozenset({"", "-", "tbd", "todo", "none", "n/a"})
 _PUBLISH_STEP = re.compile(r"PR_REMEDIATE=0[ \t]+(?:make|l9)[ \t]+pr\b")
+#: A Markdown list marker: ``-``, ``*``, ``+`` or an ordered ``1.`` / ``1)``.
+_LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])(?:[ \t]+|$)")
+_CODE_SPAN = re.compile(r"`([^`]*)`")
+#: A bare token is a path when it has a directory separator or a file extension.
+_PATH_SHAPE = re.compile(r"/|\.[A-Za-z0-9]+$")
 
 
 def _sections(text: str) -> dict[str, list[str]]:
@@ -69,6 +76,39 @@ def _sections(text: str) -> dict[str, list[str]]:
         elif current is not None:
             current.append(line)
     return sections
+
+
+def _section_with_subsections(text: str, name: str) -> list[str]:
+    """Every line of ``## <name>``, its ``###``-and-deeper sub-headings included."""
+    lines: list[str] = []
+    inside = False
+    for line in text.splitlines():
+        heading = _SECTION.match(line)
+        if heading:
+            inside = heading.group(1).strip().upper() == name
+        elif re.match(r"^#(?:[ \t]|$)", line):
+            inside = False
+        elif inside:
+            lines.append(line)
+    return lines
+
+
+def _write_paths(lines: list[str]) -> list[str]:
+    """Every path named on the lines, fail closed: code spans and path-shaped bare tokens.
+
+    Any list marker is accepted and a line may name several paths, so a code path cannot hide
+    beside a documentation path, behind a ``*`` or numbered marker, or under a sub-heading.
+    """
+    paths: list[str] = []
+    for line in lines:
+        stripped = line.strip().lstrip("#").strip()
+        stripped = _LIST_MARKER.sub("", stripped, count=1)
+        paths.extend(span.strip() for span in _CODE_SPAN.findall(stripped) if span.strip())
+        for token in _CODE_SPAN.sub(" ", stripped).split():
+            token = token.strip("([{\"'").rstrip(".,;:)]}\"'")
+            if token and _PATH_SHAPE.search(token):
+                paths.append(token)
+    return paths
 
 
 def _items(lines: list[str]) -> list[str]:
@@ -104,7 +144,7 @@ def judge_brief(text: str) -> tuple[str | None, str]:
     if kind == "auditor":
         return None, kind
     if kind == "docs":
-        paths = _items(sections.get("WRITE PATHS", []))
+        paths = _write_paths(_section_with_subsections(text, "WRITE PATHS"))
         if not paths or not all(_is_documentation(path) for path in paths):
             return "BRIEF_DOCS_KIND_WRITES_CODE", kind
         return None, kind
