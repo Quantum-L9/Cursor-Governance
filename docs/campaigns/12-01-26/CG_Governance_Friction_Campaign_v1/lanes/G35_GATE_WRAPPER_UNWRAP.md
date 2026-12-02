@@ -134,5 +134,9 @@ False positives stay honest:
 - a plain `$NAME` word is outside the ruled set and unchanged (`"$GOV_PY" script.py`);
 - the speculative candidates of the unknown-head scan are argument positions, so they are not judged as command words.
 
+Still residual: an *argument* assembled at run time is outside the ruling, which names command words only, so
+`make $(echo test)` and `parallel 'make {}' ::: test` (the goal is filled in at run time) are not refused. Closing them
+would refuse every run-time argument to a denied command's head and is a separate ruling.
+
 Files: `ops/autonomy/command_parse.py`, `ops/autonomy/local_execution_gate.py` (if a call site needs it), this spec,
 and new test files.
