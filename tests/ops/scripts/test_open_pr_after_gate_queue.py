@@ -64,6 +64,9 @@ open(CALLS, "a").write(joined + "\\n")
 events = json.loads(EVENTS)
 if events is None or "repos/o/r/issues/12/timeline" not in joined:
     sys.exit("gh: HTTP 403: refused by the stub")
+if isinstance(events, list) and events and isinstance(events[0], list):
+    seen = sum(1 for line in open(CALLS) if "timeline" in line)
+    events = events[min(seen - 1, len(events) - 1)]
 if "--paginate" in args:
     out = events
 else:
@@ -94,10 +97,12 @@ def _gh_stub(bin_dir: Path, events: list[dict] | None, calls: Path) -> None:
 def _run(
     tmp_path: Path,
     *,
-    queues: dict,
-    events: list[dict] | None,
+    queues: dict | None,
+    events: list | None,
     remote: str,
     pr_number: str = PR,
+    present: bool = True,
+    raw: str | None = None,
 ) -> dict:
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
@@ -140,7 +145,11 @@ def _run(
             (gov / rel).symlink_to(ROOT / rel)
 
     queue_file = tmp_path / "merge-queue.json"
-    queue_file.write_text(json.dumps(queues), encoding="utf-8")
+    if present:
+        queue_file.write_text(
+            raw if raw is not None else json.dumps(queues if queues is not None else EMPTY_LIST),
+            encoding="utf-8",
+        )
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     calls = tmp_path / "gh-calls.txt"
@@ -262,3 +271,65 @@ def test_an_ordinary_rejection_still_takes_the_recovery_path(tmp_path: Path) -> 
     assert "WARN: push rejected — recover 2/2" in result["out"], result["out"]
     assert "FAIL: git push failed after 2 attempts (no history rewrite)" in result["out"]
     assert result["gh_calls"] == []
+
+
+def test_queue_repo_match_is_case_insensitive(tmp_path: Path) -> None:
+    listed = {"queues": [{"repo": "O/R", "base": "main"}]}
+    result = _run(tmp_path, queues=listed, events=QUEUED, remote="accept")
+    assert result["rc"] != 0, result["out"]
+    assert result["pushes"] == 0, result["out"]
+    assert "queue" in result["out"].lower()
+
+
+def test_a_different_base_letter_case_stays_plain(tmp_path: Path) -> None:
+    listed = {"queues": [{"repo": "o/r", "base": "Main"}]}
+    result = _run(tmp_path, queues=listed, events=QUEUED, remote="accept")
+    assert result["rc"] == 0, result["out"]
+    assert result["pushes"] == 1
+    assert result["gh_calls"] == []
+
+
+def test_a_missing_queue_file_is_plain(tmp_path: Path) -> None:
+    """No list means no queue is configured. The merge gate fails closed on the same absence."""
+    result = _run(tmp_path, queues=None, events=None, remote="accept", present=False)
+    assert result["rc"] == 0, result["out"]
+    assert result["pushes"] == 1
+    assert result["gh_calls"] == []
+
+
+def test_a_malformed_queue_file_refuses_before_push(tmp_path: Path) -> None:
+    result = _run(tmp_path, queues=None, events=None, remote="accept", raw="{")
+    assert result["rc"] != 0, result["out"]
+    assert result["pushes"] == 0
+
+
+def test_a_case_insensitive_duplicate_refuses_before_push(tmp_path: Path) -> None:
+    listed = {
+        "queues": [
+            {"repo": "O/R", "base": "main"},
+            {"repo": "o/r", "base": "main"},
+        ]
+    }
+    result = _run(tmp_path, queues=listed, events=DEQUEUED, remote="accept")
+    assert result["rc"] != 0, result["out"]
+    assert result["pushes"] == 0
+    assert result["gh_calls"] == []
+
+
+def test_an_invalid_branch_refuses_before_push(tmp_path: Path) -> None:
+    listed = {"queues": [{"repo": "o/r", "base": "not a branch"}]}
+    result = _run(tmp_path, queues=listed, events=None, remote="accept")
+    assert result["rc"] != 0, result["out"]
+    assert result["pushes"] == 0
+
+
+def test_membership_that_appears_before_the_retry_refuses_the_second_push(tmp_path: Path) -> None:
+    result = _run(
+        tmp_path,
+        queues=QUEUE_LIST,
+        events=[DEQUEUED, QUEUED],
+        remote="reject",
+    )
+    assert result["rc"] != 0, result["out"]
+    assert result["pushes"] == 1, result["out"]
+    assert "queue" in result["out"].lower()

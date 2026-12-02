@@ -308,7 +308,21 @@ path, repo, base = sys.argv[1:4]
 try:
     data = json.loads(open(path, encoding="utf-8").read())
     queues = data["queues"]
-    hit = any(q.get("repo") == repo and q.get("base") == base for q in queues)
+    if not isinstance(queues, list):
+        raise ValueError("queues is not a list")
+    found = set()
+    for entry in queues:
+        if not isinstance(entry, dict):
+            raise ValueError("queue entry is not an object")
+        listed_repo = str(entry.get("repo") or "")
+        listed_base = str(entry.get("base") or "")
+        if "/" not in listed_repo or not listed_base or any(ch.isspace() for ch in listed_base):
+            raise ValueError("queue entry is not owner/name and one branch")
+        key = (listed_repo.lower(), listed_base)
+        if key in found:
+            raise ValueError(f"duplicate {listed_repo}@{listed_base}")
+        found.add(key)
+    hit = (repo.lower(), base) in found
 except Exception as exc:  # unreadable list: fail closed for this publish only
     print(f"error:{path}: {exc}"[:300])
     raise SystemExit(0)
@@ -365,12 +379,14 @@ PY
     fi
     return 0
   }
-  _refuse_push_to_queued_pr || return 1
   # Outside the workspace so the tree stays clean; removed on every return.
   push_err="$(mktemp "${TMPDIR:-/tmp}/l9-push-err.XXXXXX")" || return 1
   # shellcheck disable=SC2064  # expand now: the path is fixed for this call
   trap "rm -f -- '$push_err'; trap - RETURN" RETURN
   while [ "$attempt" -le "$max" ]; do
+    # Re-read membership before every attempt. A PR can enter the queue
+    # between a rejected push and its retry (MQ-e item 1).
+    _refuse_push_to_queued_pr || return 1
     # stderr is captured, then replayed unchanged, so a queue refusal can be
     # told apart from a non-fast-forward (MQ-e item 1).
     pushed=0
