@@ -284,7 +284,8 @@ def run():
             "F05 contradictory kind",
             lambda: (
                 judge_brief(
-                    "Brief-Kind: auditor\nBrief-Kind: builder\n## WRITE PATHS\n- ops/autonomy/example.py"
+                    "Brief-Kind: auditor\nBrief-Kind: builder\n"
+                    "## WRITE PATHS\n- ops/autonomy/example.py"
                 )[0]
                 is not None
             ),

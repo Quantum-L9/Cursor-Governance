@@ -8,17 +8,9 @@
   "implementation_lanes": 7,
   "acceptance_criteria": 52,
   "original_acceptance_criteria_preserved": 48,
-  "new_privacy_and_cutover_criteria": [
-    "A49",
-    "A50",
-    "A51",
-    "A52"
-  ],
+  "new_privacy_and_cutover_criteria": ["A49", "A50", "A51", "A52"],
   "decision_records": 18,
-  "locked_operator_decisions": [
-    "D04",
-    "D07"
-  ],
+  "locked_operator_decisions": ["D04", "D07"],
   "all_lane_dependencies_acyclic_in_order": true,
   "acceptance_references_complete_and_unique": true,
   "superseded_workstation_and_separate_dispatch_routes_removed": true,
