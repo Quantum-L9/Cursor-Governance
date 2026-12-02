@@ -263,6 +263,35 @@ AUTO_MERGE_DENY_REASON = (
 )
 
 
+# MQ-c (campaign CG-GOV-FRICTION-2026-12-01-v1): every enqueue into a GitHub merge queue goes
+# through the merge tool, in both switch modes. Only enqueue routes are named here; a base
+# without a merge_queue rule keeps exactly today's decision.
+ENQUEUE_ROUTE_DENY_REASON = (
+    "MERGE_QUEUE_ROUTE_DENIED: {route} enqueues outside the merge tool. The only sanctioned "
+    "enqueue is " + MERGE_COMMAND + " --repo <owner/name> --queue <pr>@<head> (or --run on a "
+    "queue-protected base), which binds the head it enqueues (MQ-c; denied whatever "
+    "ops/config/merge-authority.json says)."
+)
+MERGE_QUEUE_FILE = _HERE.parents[1] / "ops" / "config" / "merge-queue.json"
+MERGE_QUEUE_FILE_ENV = "L9_MERGE_QUEUE_FILE"
+MERGE_QUEUE_SCHEMA = "l9.merge-queue.v1"
+QUEUE_FILE_DENY_REASON = (
+    "MERGE_QUEUE_UNKNOWN: {file} is unreadable or malformed ({detail}), so whether this merge "
+    "enqueues cannot be told; it fails closed until the file is fixed (MQ-c). The merge tool "
+    + MERGE_COMMAND
+    + " --run reads the base itself."
+)
+QUEUE_REPO_DENY_REASON = (
+    "MERGE_QUEUE_UNKNOWN: this merge names no repository (no --repo/-R) and the workspace "
+    "origin remote did not resolve one, while {file} lists merge queues; it fails closed (MQ-c). "
+    "Pass --repo <owner/name>, or use " + MERGE_COMMAND + " --queue / --run."
+)
+_QUEUE_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_QUEUE_BASE = re.compile(r"^[^*?\[\]\s]+$")
+GRAPHQL_ENQUEUE = re.compile(r"\benqueuePullRequest\b", re.I)
+_REST_METHOD_FLAGS = ("-X", "--method", "--request")
+
+
 def _stack_deny_reason(pr: str, head: str, children: list[int], method: str) -> str:
     kids = ", ".join(f"#{c}" for c in children)
     shown = method if method != "unspecified" else "the default method (unspecified)"
@@ -1589,7 +1618,391 @@ def _deny(reason: str) -> int:
     return 0
 
 
+def _rest_method(words: list[str]) -> str:
+    """The HTTP method a gh api / curl segment names (-X, --method, --request, -XPUT)."""
+    for flag in _REST_METHOD_FLAGS:
+        value = _argv_value(words, flag)
+        if value:
+            return value.upper()
+    for word in words:
+        if word.startswith("-X") and len(word) > 2 and word[2:].isalpha():
+            return word[2:].upper()
+    return ""
+
+
+def _segment_puts_auto_merge(words: list[str]) -> bool:
+    """A raw PUT to REST ``…/pulls/{n}/ccr/auto_merge`` (gh api or curl)."""
+    return _rest_method(words) == "PUT" and any(
+        REST_AUTO_MERGE_PATH.search(word.strip("'\"").split("?", 1)[0]) for word in words
+    )
+
+
+def _segment_enqueues_over_graphql(words: list[str]) -> bool:
+    """A GraphQL call whose inline or file payload names the ``enqueuePullRequest`` mutation.
+
+    An unreadable payload file on a GraphQL call counts as naming it (fail closed).
+    """
+    graphql = (len(words) >= 3 and words[:3] == ["gh", "api", "graphql"]) or any(
+        word.strip("'\"").split("?", 1)[0].rstrip("/").endswith("/graphql") for word in words
+    )
+    if not graphql:
+        return False
+    if any(GRAPHQL_ENQUEUE.search(word) for word in words):
+        return True
+    payload, unreadable = _referenced_payloads(words)
+    chunks = [payload]
+    for word in words:
+        # gh api fields name a file as key=@path (``-F query=@mutation.graphql``).
+        key, sep, value = word.strip("'\"").partition("=@")
+        if sep and key and not key.startswith("-"):
+            body = _payload_text(value)
+            if body is None:
+                unreadable = True
+            else:
+                chunks.append(body)
+    return unreadable or any(GRAPHQL_ENQUEUE.search(chunk) for chunk in chunks)
+
+
+_PR_URL = re.compile(r"^https?://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)", re.I)
+_REMOTE_REPO = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", re.I)
+_AUTO_MERGE_TARGET = re.compile(r"repos/([^/\s]+)/([^/\s]+)/pulls/(\d+)/ccr/auto_merge", re.I)
+
+
+def _command_dir(event: dict[str, Any] | None) -> Path:
+    """The directory the shell command runs in: the event's own cwd, else this process's.
+
+    Not the L4 workspace (``WS`` / ``L9_L4_WORKSPACE``): a repo-less CLI merge resolves its
+    repository from the directory it runs in, so the gate reads the same remote.
+    """
+    event = event or {}
+    tool_input = event.get("tool_input") or {}
+    for source in (tool_input if isinstance(tool_input, dict) else {}, event):
+        for key in ("cwd", "working_directory"):
+            value = source.get(key)
+            if isinstance(value, str) and value.strip() and Path(value).is_dir():
+                return Path(value)
+    return Path.cwd()
+
+
+def _origin_repo(event: dict[str, Any] | None) -> str:
+    """owner/name of the command directory's ``origin`` remote on github.com; '' when unread."""
+    try:
+        workspace = _command_dir(event)
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(workspace), "remote", "get-url", "origin"],
+            capture_output=True,
+            text=True,
+            timeout=GH_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ""
+    match = _REMOTE_REPO.search(proc.stdout.strip()) if proc.returncode == 0 else None
+    return f"{match.group(1)}/{match.group(2)}" if match else ""
+
+
+def _cli_merge_repo(rest: list[str]) -> str:
+    """The repository a CLI merge names (--repo/-R, else a PR URL); '' when it names none."""
+    repo, _, _ = _segment_merge_target(" ".join(rest))
+    if repo:
+        return repo
+    args, index = rest[3:], 0
+    while index < len(args):
+        word = args[index]
+        if word in _CLI_VALUE_FLAGS:
+            index += 2
+            continue
+        if not word.startswith("-"):
+            match = _PR_URL.match(word.strip("'\""))
+            return f"{match.group(1)}/{match.group(2)}" if match else ""
+        index += 1
+    return ""
+
+
+def _auto_merge_put_target(words: list[str]) -> tuple[str, str]:
+    """(owner/name, pr) a REST auto-merge PUT names; repo '' for a {owner}/{repo} placeholder."""
+    for word in words:
+        match = _AUTO_MERGE_TARGET.search(word.strip("'\""))
+        if match:
+            repo = "" if "{" in match.group(0) else f"{match.group(1)}/{match.group(2)}"
+            return repo, match.group(3)
+    return "", ""
+
+
+def _cli_merge_pr(rest: list[str]) -> str:
+    """The PR number a CLI merge names (a number or a PR URL); '' otherwise."""
+    _, pr, _ = _segment_merge_target(" ".join(rest))
+    if pr:
+        return pr
+    for word in rest[3:]:
+        match = _PR_URL.match(word.strip("'\""))
+        if match:
+            return match.group(3)
+    return ""
+
+
+def _probe_base(repo: str, pr: str) -> str:
+    """The PR's base from the offline probe (the ``base`` stack_safe_merge.pr_base reads); ''."""
+    if not pr:
+        return ""
+    try:
+        entry = _probe_file_entry(repo, pr)
+    except RuntimeError:
+        return ""
+    return str((entry or {}).get("base") or "")
+
+
+def _probe_targets() -> set[tuple[str, str]] | None:
+    """Every (repo, base) the offline probe knows; None when there is no readable probe."""
+    override = os.environ.get("L9_STACK_PROBE_FILE", "").strip()
+    if not override:
+        return None
+    try:
+        payload = json.loads(Path(override).expanduser().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    targets: set[tuple[str, str]] = set()
+    for key, entry in payload.items():
+        repo = str(key).partition("#")[0]
+        if repo and isinstance(entry, dict) and entry.get("base"):
+            targets.add((repo.lower(), str(entry["base"])))
+    return targets
+
+
+def _listed(queues: frozenset[tuple[str, str]], repo: str, pr: str) -> bool:
+    """True when *repo*'s PR *pr* merges into a listed base. With the base unknown (the gate
+    reads nothing live), any listed base of the repository counts: it fails closed."""
+    base = _probe_base(repo, pr)
+    if base:
+        return (repo.lower(), base) in queues
+    return any(listed == repo.lower() for listed, _ in queues)
+
+
+class QueueConfigError(RuntimeError):
+    """ops/config/merge-queue.json cannot be read or does not match l9.merge-queue.v1."""
+
+
+def merge_queue_file() -> Path:
+    override = os.environ.get(MERGE_QUEUE_FILE_ENV, "").strip()
+    return Path(override).expanduser() if override else MERGE_QUEUE_FILE
+
+
+def load_merge_queues(path: Path | None = None) -> frozenset[tuple[str, str]]:
+    """The (repo, base) pairs where a merge queue exists: the gate's only source of queue state.
+
+    The file never enables a queue; it tells the gate where one exists. Repository names
+    compare case-insensitively (GitHub's rule); a base is an exact branch name.
+    Raises QueueConfigError when the file is unreadable or malformed.
+    """
+    path = path or merge_queue_file()
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise QueueConfigError(f"unreadable: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise QueueConfigError("not a JSON object")
+    extra = sorted(set(payload) - {"$schema", "schema", "queues"})
+    if extra:
+        raise QueueConfigError(f"unknown keys {extra}")
+    if "$schema" in payload and not isinstance(payload["$schema"], str):
+        raise QueueConfigError("$schema is not a string")
+    if "schema" in payload and payload["schema"] != MERGE_QUEUE_SCHEMA:
+        raise QueueConfigError(f"schema is not {MERGE_QUEUE_SCHEMA}")
+    queues = payload.get("queues")
+    if not isinstance(queues, list):
+        raise QueueConfigError("queues is not a list")
+    found: set[tuple[str, str]] = set()
+    for index, entry in enumerate(queues):
+        if not isinstance(entry, dict) or set(entry) != {"repo", "base"}:
+            raise QueueConfigError(f"queues[{index}] must name exactly one repo and one base")
+        repo, base = entry["repo"], entry["base"]
+        if not isinstance(repo, str) or not _QUEUE_REPO.match(repo):
+            raise QueueConfigError(f"queues[{index}].repo is not owner/name")
+        if not isinstance(base, str) or not _QUEUE_BASE.match(base):
+            raise QueueConfigError(f"queues[{index}].base is not one branch name")
+        key = (repo.lower(), base)
+        if key in found:
+            raise QueueConfigError(f"queues[{index}] repeats {repo}@{base}")
+        found.add(key)
+    return frozenset(found)
+
+
+_GH_GLOBAL_REPO_FLAGS = ("-R", "--repo")
+
+
+def _raw_executed_segments(command: str, depth: int = 0) -> list[list[str]]:
+    """argv of every executed segment with its leading assignments kept (``GH_REPO=x gh ...``).
+
+    Same traversal as ``_executed_segments``; the queue check needs the assignments that
+    ``_argv_skip_env`` drops, because ``GH_REPO`` names the repository the CLI acts on.
+    """
+    found: list[list[str]] = []
+    for segment in split_segments(strip_heredoc_bodies(command)):
+        words = segment_words(segment)
+        found.append(words)
+        if depth < 3:
+            for sub in [*wrapper_subcommands(segment), *_shell_bundled_c_operands(words)]:
+                found.extend(_raw_executed_segments(sub, depth + 1))
+    return found
+
+
+_SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
+_BUNDLED_C = re.compile(r"^-[a-zA-Z]*c[a-zA-Z]*$")
+
+
+def _shell_bundled_c_operands(words: list[str]) -> list[str]:
+    """The command string of a shell run with ``-c`` bundled into other flags (``bash -lc``).
+
+    ``wrapper_subcommands`` descends only an exact ``-c``; the shell reads ``-lc '...'`` the same.
+    The exact ``-c`` is left to it, so nothing is read twice.
+    """
+    bare = [_bare_word(word) for word in words]
+    found: list[str] = []
+    for index, word in enumerate(bare[:-1]):
+        if word == "-c" or not _BUNDLED_C.match(word):
+            continue
+        if any(Path(head.strip("'\"")).name in _SHELLS for head in bare[:index]):
+            found.append(words[index + 1].strip("'\""))
+    return found
+
+
+def _gh_repo_assignment(word: str) -> str | None:
+    name, eq, value = word.partition("=")
+    return value.strip("'\"") if eq and name == "GH_REPO" else None
+
+
+def _bare_word(word: str) -> str:
+    """*word* without the shell grouping glued to it.
+
+    ``(``, ``{``, ``$(`` and backticks before; ``)``, ``}``, backticks and ``;`` after:
+    ``(GH_REPO=x`` -> ``GH_REPO=x``, ``x=$(gh`` -> ``gh``.
+    """
+    word = word.rstrip(")};`")
+    for opener in ("$(", "`"):
+        if opener in word:
+            word = word.rsplit(opener, 1)[1]
+    return word.lstrip("({")
+
+
+def _cli_merge_invocation(words: list[str]) -> tuple[list[str], str] | None:
+    """(the CLI merge argv from ``gh``, repo from GH_REPO or a gh global flag) when *words* runs it.
+
+    Fail closed on the class, not on a list of launchers (MQ-c audit rounds 1-2): any word of
+    the segment whose basename is ``gh`` and whose next words, after gh's global flags, are
+    ``pr`` and the merge subcommand is a CLI merge, whatever precedes it (assignments, ``env``,
+    ``sudo``, ``timeout -s KILL 30``, ``nice -n 5``, a path to the binary, a ``( ... )``
+    subshell, a ``$( ... )`` substitution). The repository is the gh global ``-R``/``--repo``,
+    else the last ``GH_REPO=`` assignment before the binary, else ''.
+    """
+    bare = [_bare_word(word) for word in words]
+    for index, word in enumerate(bare):
+        if Path(word.strip("'\"")).name != "gh":
+            continue
+        repo = ""
+        for before in bare[:index]:
+            repo = _gh_repo_assignment(before) or repo
+        rest = bare[index + 1 :]
+        while rest and rest[0].startswith("-"):
+            flag = rest[0]
+            if flag in _GH_GLOBAL_REPO_FLAGS and len(rest) > 1:
+                repo, rest = rest[1].strip("'\""), rest[2:]
+                continue
+            if flag.startswith("--repo="):
+                repo = flag.split("=", 1)[1].strip("'\"")
+            rest = rest[1:]
+        argv = ["gh", *rest]
+        if _argv_is_cli_merge(argv):
+            return argv, repo
+    return None
+
+
+def _enqueue_route_reason(
+    tool_name: str, tool_input: dict[str, Any], event: dict[str, Any] | None
+) -> str | None:
+    """Why the command enqueues into a merge queue outside ``stack_safe_merge.py`` (MQ-c).
+
+    ``ops/config/merge-queue.json`` is the only queue source; the gate reads no GitHub state.
+    A raw REST auto-merge PUT and the CLI merge enqueue when their (repo, base) is listed: the
+    repository comes from the command or the workspace origin, the base from the offline probe,
+    and an unknown base counts every listed base of that repository. A GraphQL
+    ``enqueuePullRequest`` names neither, so it enqueues when a probed (repo, base) is listed,
+    or, with no probe, whenever any queue is listed. The file is read only for these routes:
+    unreadable or malformed, the merge is denied; a merge whose repository cannot be resolved
+    is denied only when the list is non-empty. Anything not listed keeps today's decision.
+    """
+    if tool_name not in SHELL_TOOL_NAMES:
+        return None
+    command = str(tool_input.get("command") or tool_input.get("cmd") or "")
+    queues: frozenset[tuple[str, str]] | None = None
+    exported_repo = ""  # `export GH_REPO=o/r` earlier in the same command
+    for raw in _raw_executed_segments(command):
+        words = _argv_skip_env(raw)
+        if words[:1] == ["export"]:
+            for word in words[1:]:
+                exported_repo = _gh_repo_assignment(word) or exported_repo
+            continue
+        graphql = _segment_enqueues_over_graphql(words)
+        cli = None if graphql else _cli_merge_invocation(raw)
+        if graphql:
+            route, repo, pr = "GraphQL enqueuePullRequest", "", ""
+        elif _segment_puts_auto_merge(words):
+            route = "REST auto-merge (PUT ccr/auto_merge)"
+            repo, pr = _auto_merge_put_target(words)
+        elif cli is not None:
+            route = "the CLI merge on a merge-queue base"
+            rest, env_repo = cli
+            # gh's precedence: --repo/-R after the subcommand, then the global flag or
+            # GH_REPO, then an exported GH_REPO, then the workspace origin.
+            repo = _cli_merge_repo(rest) or env_repo or exported_repo
+            pr = _cli_merge_pr(rest)
+        else:
+            continue
+        if queues is None:
+            try:
+                queues = load_merge_queues()
+            except QueueConfigError as exc:
+                return QUEUE_FILE_DENY_REASON.format(file=merge_queue_file(), detail=exc)
+        if not queues:
+            continue
+        if graphql:
+            probed = _probe_targets()
+            if probed is None or probed & queues:
+                return ENQUEUE_ROUTE_DENY_REASON.format(route=route)
+            continue
+        repo = repo or _origin_repo(event)
+        if not repo:
+            return QUEUE_REPO_DENY_REASON.format(file=merge_queue_file())
+        if _listed(queues, repo, pr):
+            return ENQUEUE_ROUTE_DENY_REASON.format(route=route)
+    return None
+
+
 def evaluate(
+    tool_name: str,
+    tool_input: dict[str, Any],
+    *,
+    root: Path | None = None,
+    event: dict[str, Any] | None = None,
+) -> str | None:
+    """Return deny reason or None if allowed to proceed (no decision).
+
+    Order, in both switch modes: a registered swarm child is denied as before; an enqueue
+    route outside the merge tool is denied next (MQ-c), naming the sanctioned route, whatever
+    the breakglass says; merge authority (``_evaluate_authority``) then decides with its
+    denials unchanged.
+    """
+    session_id = str((event or {}).get("session_id") or "") or None
+    if _is_merge_attempt(tool_name, tool_input) and session_role.is_child(session_id):
+        return SWARM_CHILD_MERGE_REASON
+    enqueue = _enqueue_route_reason(tool_name, tool_input, event)
+    if enqueue:
+        return enqueue
+    return _evaluate_authority(tool_name, tool_input, root=root, event=event)
+
+
+def _evaluate_authority(
     tool_name: str,
     tool_input: dict[str, Any],
     *,

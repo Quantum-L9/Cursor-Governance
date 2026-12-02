@@ -103,3 +103,7 @@ auditor lane-g session_013kCcgLvWBraFEGJDASPQg2 (operator cap: four coding agent
 | 2026-12-01T21:20Z | G26 | `lanes/G26_AUDITOR_MODE_CONSUMER.md` (+ amendment) | — | — | — | — | after G28 and its admission |
 | 2026-12-01T21:20Z | G-SEMGREP | — | — | — | — | lane-h | builder lane-c; site 4 routed to l9-ci-core SDK rule case 1 |
 | 2026-12-01T21:20Z | Queue activation | `facts/merge-queue-activation-runbook.md` (this PR) | — | — | — | — | for the operator via the master, with the minimum-set status |
+| 2026-12-02T00:05Z | ALL | `handoff/HANDOFF.md` (this PR) | — | — | — | — | HALT 00:01Z: EIE-CLASSIC #1337 and train 3 #1339 may reach ready; every other open PR is a clean stop (b); see handoff §2 |
+| 2026-12-02T00:05Z | MQ-a/MQ-c/MQ-e/MQ-b | #1332 / #1320 / #1322 / #1335 | — | — | — | audits in progress at halt | (b) clean stop; train 1 not opened; MQ-f not started; queue NOT activated |
+| 2026-12-02T00:05Z | E3 / G30f / E2+E5 / E4 | #1324 / #1336 / #1338 / #1341 | — | — | — | — | (b) clean stop |
+| 2026-12-02T00:05Z | G28 | #1325 (lane PR) | — | — | — | — | parked; back-to-back with .github #299 (all 14 bundles STALE between) |
