@@ -1,4 +1,4 @@
-"""E3 acceptance: ``cto_mode.py launch-spec`` refuses a builder launch with no auditor acceptance.
+"""E3 acceptance: ``cto_mode.py launch-spec`` refuses a builder launch whose brief carries no spec.
 
 Auditor-first (lane-h, CG-GOV-FRICTION-2026-12-01-v1). The builder (lane-a) never edits this file.
 The change lives in ``ops/autonomy/cto_mode.py`` only: governance/cto-mode/MODE.yaml,
@@ -6,11 +6,15 @@ commands/lcto.md, ops/autonomy/projection_mode.py and ops/autonomy/cto_integrate
 edited (CTO hard boundary). ``projection_mode`` is imported here read-only, for the stub-revision
 preflight value, exactly as ``test_cto_mode.py`` does.
 
-Brief contract (the CTO-STATUS E3-ACCEPTANCE list of 2026-12-01):
+Brief contract (the CTO-STATUS E3-ACCEPTANCE list of 2026-12-01, as amended 2026-12-02 by the
+owner's decisions AUDIT-FLOW and SPEC-IN-PR, which retired the "auditor acceptance list": a
+builder brief carries the CTO's spec path and acceptance criteria; who wrote them is not checked):
 - ``launch-spec --brief <path>``: a UTF-8 Markdown brief.
 - ``Brief-Kind: builder|auditor|docs`` on its own line; absent means ``builder`` (fail closed).
-- builder: a ``## AUDITOR ACCEPTANCE`` section with at least one non-placeholder list item, and a
-  ``## PUBLISH`` section naming ``PR_REMEDIATE=0 make pr`` or ``PR_REMEDIATE=0 l9 pr``.
+- builder: a ``## SPEC`` section that names the spec path (a ``.md`` path) and carries at least
+  one non-placeholder list item (an acceptance criterion); otherwise refused
+  ``BRIEF_SPEC_ACCEPTANCE_MISSING``. A ``## AUDITOR ACCEPTANCE`` section no longer satisfies it.
+  And a ``## PUBLISH`` section naming ``PR_REMEDIATE=0 make pr`` or ``PR_REMEDIATE=0 l9 pr``.
 - auditor: exempt. docs: exempt, but every ``## WRITE PATHS`` item is under ``docs/`` or ends
   ``.md``.
 - ``--role cto`` needs no brief.
@@ -45,8 +49,9 @@ Brief-Kind: builder
 ## WRITE PATHS
 - ops/autonomy/example.py
 
-## AUDITOR ACCEPTANCE
-- tests/ops/autonomy/test_example.py::test_refuses is red before the change and green after
+## SPEC
+docs/campaigns/x/lanes/X_EXAMPLE.md
+- launch-spec refuses an incomplete brief with exit 4
 
 ## PUBLISH
 Finish with `PR_REMEDIATE=0 make pr`, then write CTO-STATUS: ready-to-merge.
@@ -121,25 +126,32 @@ def test_a2_unreadable_brief_is_refused(tmp_path: Path) -> None:
     _refused(_launch(tmp_path, brief=tmp_path / "missing.md"), "BRIEF_UNREADABLE")
 
 
-def test_a3_builder_brief_without_acceptance_is_refused(tmp_path: Path) -> None:
-    text = BUILDER.replace(
-        "## AUDITOR ACCEPTANCE\n"
-        "- tests/ops/autonomy/test_example.py::test_refuses is red before the change and green "
-        "after\n\n",
+_SPEC_SECTION = (
+    "## SPEC\ndocs/campaigns/x/lanes/X_EXAMPLE.md\n"
+    "- launch-spec refuses an incomplete brief with exit 4\n\n"
+)
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
         "",
-    )
-    assert "AUDITOR ACCEPTANCE" not in text
-    _refused(_launch(tmp_path, brief=_brief(tmp_path, text)), "BRIEF_AUDITOR_ACCEPTANCE_MISSING")
+        "## SPEC\ndocs/campaigns/x/lanes/X_EXAMPLE.md\n\n",
+        "## SPEC\n- launch-spec refuses an incomplete brief with exit 4\n\n",
+        "## AUDITOR ACCEPTANCE\n- tests/ops/autonomy/test_example.py::test_refuses is red\n\n",
+    ],
+    ids=["no-spec", "path-without-criteria", "criteria-without-path", "retired-auditor-list"],
+)
+def test_a3_builder_brief_without_spec_acceptance_is_refused(tmp_path: Path, section: str) -> None:
+    assert _SPEC_SECTION in BUILDER
+    text = BUILDER.replace(_SPEC_SECTION, section)
+    _refused(_launch(tmp_path, brief=_brief(tmp_path, text)), "BRIEF_SPEC_ACCEPTANCE_MISSING")
 
 
 @pytest.mark.parametrize("item", ["", "- TBD", "- TODO", "- none", "- n/a", "-"])
 def test_a4_placeholder_acceptance_is_refused(tmp_path: Path, item: str) -> None:
-    text = BUILDER.replace(
-        "- tests/ops/autonomy/test_example.py::test_refuses is red before the change and green "
-        "after",
-        item,
-    )
-    _refused(_launch(tmp_path, brief=_brief(tmp_path, text)), "BRIEF_AUDITOR_ACCEPTANCE_MISSING")
+    text = BUILDER.replace("- launch-spec refuses an incomplete brief with exit 4", item)
+    _refused(_launch(tmp_path, brief=_brief(tmp_path, text)), "BRIEF_SPEC_ACCEPTANCE_MISSING")
 
 
 @pytest.mark.parametrize(
@@ -161,7 +173,7 @@ def test_a5_builder_brief_without_the_publish_step_is_refused(
 
 def test_a6_a_brief_with_no_kind_line_is_a_builder(tmp_path: Path) -> None:
     text = "# Lane X\n\n## WRITE PATHS\n- ops/autonomy/example.py\n"
-    _refused(_launch(tmp_path, brief=_brief(tmp_path, text)), "BRIEF_AUDITOR_ACCEPTANCE_MISSING")
+    _refused(_launch(tmp_path, brief=_brief(tmp_path, text)), "BRIEF_SPEC_ACCEPTANCE_MISSING")
 
 
 def test_a7_unknown_brief_kind_is_refused(tmp_path: Path) -> None:
