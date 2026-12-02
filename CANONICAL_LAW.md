@@ -2258,3 +2258,46 @@ SSOT: this section; `docs/decisions/ADR-0055-hosted-hook-carrier.md`
 `ops/memory/control_plane_client.py`,
 `environment/agents/adapters/claude-code/hooks/memory_writeback.py`;
 `tests/ops/memory/test_hook_token_issuance.py`.
+
+<!-- MERGE_QUEUE_SOLE_ENQUEUE_V1 -->
+## 6.2.17 The merge tool is the sole sanctioned enqueue (2026-12-02) — amends 6.2.12 item 4's last sentence and the "auto-merge enablement stay(s) denied" clauses of 6.2.13, 6.2.14, 6.2.15 and 6.2.16 item 3, and adds "enqueue outside the tool" to 6.2.16 item 3's never-waive set, for branches with a GitHub merge queue only
+
+Operator decision M10 (2026-12-01, "MQ: confirmed"): Cursor-Governance `main` may run a GitHub merge queue, merge method MERGE, activated by the operator after the supporting code has merged.
+
+1. **One enqueue route.** On a branch with a merge queue, `ops/autonomy/stack_safe_merge.py --queue` (and `--run`, which enqueues there) is the only sanctioned way to put a pull request into the queue. It rechecks the live head, applies the stack-safe method selection, refuses what a non-bypassing actor could not merge under the branch's rules, and reads the result back.
+2. **Every other enqueue stays denied.** `merge_gate.py` denies GraphQL `enqueuePullRequest`, `gh pr merge` on a queue base, and raw `PUT /pulls/{n}/ccr/auto_merge` outside the tool, in every enforcement mode of 6.2.16. Auto-merge enablement on a branch without a merge queue stays denied as before. On a branch with a merge queue, enqueue outside the tool joins 6.2.16 item 3's never-waive set: it stays denied while the switch is `disabled`.
+3. **Why 6.2.12 item 4's objection does not apply.** That item denied auto-merge because it "merges at a future head that no grant can bind". A merge queue merges the head it was given, tested again in a merge group on top of the current base. The tool enqueues only the head it rechecked, and a head that moves leaves the queue.
+4. **Unchanged.** Merge authority (6.2.12–6.2.16 and the switch), `--admin`, force-push, hard reset and forced clean stay as written. `make pr` and campaigns never merge or enqueue. GitHub's required checks, the merge group's checks and thread resolution remain GitHub's refusal and are never bypassed by the tool, whatever bypass right its credential holds.
+5. **Reversal.** Turning the queue off removes this exception: 6.2.12 item 4 and the denials above apply again unchanged.
+
+## 6.2.20 Pull-request sprawl is avoided and prevented (2026-12-02)
+
+Operator decision LAW-PR-SPRAWL. Every open pull request costs CI compute and
+audit time and, under an up-to-date rule or a merge queue, a fresh test run
+each time the base moves. The number of open pull requests is therefore kept as
+small as the work allows.
+
+1. **One lane, one pull request.** An auditor's tests, a fix for a review or
+   audit finding, and a catch-up merge go onto the lane's existing pull
+   request. A second pull request for the same lane is opened only when a gate
+   refuses the first route, and its body quotes that refusal.
+2. **No carrier-only pull requests.** No pull request exists only to carry
+   tests, an acceptance list, a spec for a lane that is already open, or a
+   record of work done. A record rides the pull request of its work, or at most
+   one batched docs pull request per check-in.
+3. **Batch related small changes.** Pull requests that are audited and green
+   at the same time merge as one train with one CI run, not one by one.
+   Docs-only pull requests merge as one docs train after that cycle's code
+   train.
+4. **Finish before start.** An agent with an open pull request it can bring to
+   a ready line does that before opening another. A coordinator does not
+   dispatch a lane whose pull request would wait behind one it could finish
+   instead.
+5. **Close what is carried.** A pull request whose content is wholly carried by
+   another is closed at once, naming the carrier and the proof.
+6. **A replacement closes its original.** A replacement pull request (for
+   example, one that drops a secret-scanner hit from history) closes the pull
+   request it replaces in the same step.
+7. **Count at every check-in.** A coordinator reports the open count at every
+   check-in. A rising count is a finding, reported with its cause, never a
+   normal state.
