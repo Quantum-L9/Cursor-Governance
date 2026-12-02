@@ -1,0 +1,130 @@
+artifact: implementation_plan_candidate
+version: '0.2'
+status: pending_authority_and_operator_approval
+owner: Quantum-L9/Cursor-Governance
+rule: >-
+  These are outcomes and acceptance criteria, not executable commands or grants.
+  Reuse existing owners and entrypoints. New source files are proposed only after
+  inspecting the named seams and proving an existing owner cannot satisfy the concern.
+lanes:
+  - id: P0
+    title: Resolve authority and current implementation seams
+    mode: read_only
+    depends_on: []
+    source_anchors:
+      - .github:semantics/canonical_sources.yaml
+      - .github:semantics/projection_profiles.yaml
+      - governance/cto-mode/MODE.yaml
+      - environment/program-execution/scripts/campaign_authority.py
+      - environment/program-execution/scripts/run_campaign.py
+      - environment/program-execution/scripts/campaign_publish.py
+      - environment/program-execution/peer_execution/README.md
+      - ops/make/campaign.mk
+      - ops/make/publish.mk
+    work:
+      - Freeze actual authority and target revisions; resolve and producer-verify the current GAR and coding-agent projections.
+      - Inspect actual operator invocation, authorization receipt, role gate, worktree isolation, compiler, verification, publication and closeout seams end to end.
+      - Inventory current one-PR, audit-mode, merge and repair PRs; identify dependencies, do not reopen completed lanes.
+      - Inspect intended cloud CTO credential and evidence-read eligibility and runner-policy requirements for same-repository private workflow dispatch. Before D07, only read-only discovery; defer actual dispatch/negative host proof to P3.
+      - Preserve locked Hetzner and private-conversion decisions; evaluate only qualifying transport within that boundary. Inventory private-repository access/CI impact; record the post-sprint D07 gate and unresolved prerequisites without performing a visibility change.
+      - Produce scope and exact missing capabilities, proposed owner changes and decision needs; no guessed commands.
+    acceptance: [A01, A02, A03, A04]
+  - id: P1
+    title: Privacy cutover gate and headless Hetzner baseline
+    depends_on: [P0]
+    source_anchors:
+      - environment/program-execution/adapters/claude-code/provider.py
+      - environment/program-execution/peer_execution/subprocess_runner.py
+      - environment/agents/PEER_RUNTIME_BINDINGS.yaml
+      - environment/program-execution/registry/EXECUTION_ROUTING_POLICY.yaml
+    work:
+      - Before any host deployment, require operator-confirmed sprint close and actual authenticated Cursor-Governance private visibility (repository ID 1071079160); revalidate private access, required CI, protection and runner-policy eligibility. Public, internal, wrong or unreadable blocks hosted installation, runner registration, credentials and execution. P0 planning is allowed before this gate.
+      - Select approved dedicated Hetzner host and test repository; reuse eligible l9-deploy provisioning only after its contract is verified. No workstation, IDE, relay or migration path.
+      - Pin Linux toolchain and governance runtime; prove bootstrap and provider probe directly on the Hetzner host.
+      - Establish verified isolated worker process boundary and exact DeepSeek reasoning configuration.
+      - Demonstrate read-only PEC execution, structured output and observed provider endpoint/model usage.
+      - Demonstrate one exact operator-authorized headless mutating campaign directly on Hetzner using existing Program Execution, verification and publication controls.
+    acceptance: [A05, A06, A07, A08, A09, A10, A11, A12, A49, A50]
+  - id: P2
+    title: Remote invocation and scope authorization
+    depends_on: [P0]
+    source_anchors:
+      - environment/program-execution/scripts/campaign_authority.py
+      - ops/autonomy/cto_mode.py
+      - governance/cto-mode/MODE.yaml
+      - environment/program-execution/integrations/autonomy-control-plane
+    work:
+      - Reuse existing authorization and binding mechanisms; identify missing delegated remote grant semantics before proposing changes.
+      - Exact per-job operator approval in pilot; authenticate issuer and bind contract digest, target, allowed paths, effect, expiry and budget.
+      - Validate grant at controller admission and before consequential remote publication; validate current coding-agent projection and actual mode in target workspace.
+      - Reject spoofed invocation, stale/expired approval, widened target/effect, revoked grant and attempted merge/deploy.
+      - If existing law prohibits this route, stop and request separately authorized owner change; do not patch downstream checks or create a second grant engine.
+    acceptance: [A13, A14, A15, A16, A17]
+  - id: P3
+    title: Same-repository private dispatch and durable run correlation
+    depends_on: [P1, P2]
+    source_anchors:
+      - environment/program-execution/integrations
+      - environment/program-execution/peer_execution/runtime_store.py
+      - ops/autonomy/cto_campaign.py
+    proposed_boundary: Quantum-L9/Cursor-Governance_private_same_repository
+    hard_prerequisite: D07_verified_private_after_sprint_before_host_deployment
+    work:
+      - Implement one minimal trusted dispatch workflow inside private Cursor-Governance, admission to pinned governance source and dedicated execution-only runner restriction. Exclude public/private PR triggers, untrusted workflows/refs, normal CI and arbitrary commands. No separate dispatch repository.
+      - Transport immutable contract reference, request identifier, digest and independently validated approval; no public confidential data.
+      - Bind run ID, persist dispatch identity before execution and implement idempotent replay/collision refusal across restart.
+      - Keep canonical task status with Controller; expose only transport observations and receipt pointers.
+      - Enforce safe path parsing, exact refs, bounded sizes, read failures and cancellation; test negative cases on isolated host.
+    acceptance: [A18, A19, A20, A21, A22, A23, A24, A25, A51]
+  - id: P4
+    title: Publication and exact-head remediation
+    depends_on: [P1, P2]
+    source_anchors:
+      - environment/program-execution/scripts/campaign_publish.py
+      - environment/program-execution/scripts/run_campaign.py
+      - environment/program-execution/core/ARCHITECTURE.md
+      - governance/cto-mode/MODE.yaml
+      - ops/make/publish.mk
+    work:
+      - Bind lane to one existing PEC publication unit, original head/base and allowed branch topology.
+      - Reuse trusted controller and governed publisher; prove worker cannot directly publish or mutate outside allowed local scope.
+      - Resolve existing remediation owner and sanctioned exact-PR resume/supersession route; implement only missing owner-approved behavior.
+      - Independently observe PR/head and retain canonical evidence; reject divergent head, duplicate PR or protected auditor-test change.
+      - Preserve publication and merge separation; controller close only after observed integration evidence.
+    acceptance: [A26, A27, A28, A29, A30, A31, A32, A33]
+  - id: P5
+    title: Cloud CTO integration and disposable worker protocol
+    depends_on: [P3, P4]
+    source_anchors:
+      - governance/cto-mode/MODE.yaml
+      - ops/autonomy/cto_mode.py
+      - ops/autonomy/cto_campaign.py
+      - ops/autonomy/cto_claims.py
+    work:
+      - Reconcile current protocol v6 and current one-PR/auditor mode authority; do not bypass fixed-pool law or stale projections.
+      - Render a bounded remote execution route and receipt correlation from existing CTO task/brief surfaces; preserve Claude-only route byte/behavior compatibility where unaffected.
+      - CTO requests work, observes deterministic run/PR delta, sends exact-head audit request; no worker cross-session orchestration or merge authority.
+      - New bounded worker attempt for remediation and subsequent lane; terminate only after durable artifact preservation or authorized discard.
+      - Demonstrate full cloud CTO -> hosted PEC -> PR -> independent audit FAIL -> same-PR repair -> fresh audit PASS/CI -> sanctioned integration -> controller close sequence.
+    acceptance: [A34, A35, A36, A37, A38]
+  - id: P6
+    title: Recovery, scaling and economic acceptance
+    depends_on: [P5]
+    source_anchors:
+      - environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml
+      - environment/program-execution/peer_execution/README.md
+      - environment/program-execution/peer_execution/runtime_store.py
+      - ops/autonomy/cto_campaign.py
+    work:
+      - Exercise controller, host, CTO and worker failure and resume; recover current state and receipts without duplicate mutation.
+      - Prove terminal or fenced old execution before re-dispatch; independently confirm ambiguous publication outcome.
+      - Verify host-level resource and budget caps across actual processes; restore backup; verify cleanup and rollback.
+      - Compare equivalent completed lanes to Claude-only baseline; report provider cost, quality, throughput, retries and audit cost.
+      - Prove privacy drift or unreadable visibility fails closed at admission and stops/fences/reconciles active jobs; no alternate host, workstation relay, dispatch repository or public rollback.
+      - Do not increase concurrency, enable standing grants or add further hosts/providers without separate approval.
+    acceptance: [A39, A40, A41, A42, A43, A44, A45, A46, A47, A48, A52]
+release_condition: >-
+  D07 independently proven before host deployment; all applicable acceptance criteria independently proven on the exact final revision,
+  authorized real-host proof and recovery demonstrated, required CI and audit current,
+  unresolved material authority or security gaps remain blocked. A prototype or successful
+  single API call does not establish release readiness.
