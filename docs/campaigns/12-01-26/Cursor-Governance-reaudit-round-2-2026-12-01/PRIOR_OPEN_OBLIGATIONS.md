@@ -8,15 +8,28 @@ Append to `tests/ops/autonomy/test_stack_safe_merge_queue_mqa.py` (existing modu
 
 ```python
 def test_merged_observation_of_different_head_cannot_certify_granted_head(monkeypatch):
-    monkeypatch.setattr(stack_safe_merge, 'queue_state', lambda *_: {
-        'merged': True, 'head': B, 'queued': False, 'armed': False,
-    })
-    monkeypatch.setattr(stack_safe_merge, 'merged_state', lambda *_: {
-        'merged': True, 'merge_commit_sha': 'c' * 40, 'merged_by': 'operator',
-    })
+    monkeypatch.setattr(
+        stack_safe_merge,
+        "queue_state",
+        lambda *_: {
+            "merged": True,
+            "head": B,
+            "queued": False,
+            "armed": False,
+        },
+    )
+    monkeypatch.setattr(
+        stack_safe_merge,
+        "merged_state",
+        lambda *_: {
+            "merged": True,
+            "merge_commit_sha": "c" * 40,
+            "merged_by": "operator",
+        },
+    )
     result = stack_safe_merge.watch_step(REPO, PR, A)
     assert result is not None
-    assert result['status'] != 'MERGED'
+    assert result["status"] != "MERGED"
 ```
 
 Repeat with absent head, readback exception, readback `merged=False`, invalid/missing merge SHA. Positive A->A valid SHA should remain MERGED. Assert result exit mapping and no false proof. Compare base first: wrong-head order predates #1332. Preserve all nonqueue regression fixtures, including #1337 classic-protection-disabled case and 403/other 404 distinction.
@@ -26,16 +39,35 @@ Repeat with absent head, readback exception, readback `merged=False`, invalid/mi
 Append to `tests/ops/autonomy/test_cto_land.py` using its existing `Runner`, `Gate`, `_land`, REPO, SHA, MERGE_SHA.
 
 ```python
-@pytest.mark.parametrize('record', [
-    {'status':'MERGED','repo':REPO,'pr':7,'merge_commit_sha':MERGE_SHA},
-    {'status':'MERGED','repo':'other/repo','pr':8,'head_sha':SHA,'merge_commit_sha':MERGE_SHA},
-    {'status':'MERGED','repo':REPO,'pr':7,'head_sha':SHA},
-    {'repo':REPO,'queue':[{'status':'MERGED','pr':7,'granted_head':'c'*40,'merge_commit_sha':MERGE_SHA}]},
-])
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"status": "MERGED", "repo": REPO, "pr": 7, "merge_commit_sha": MERGE_SHA},
+        {
+            "status": "MERGED",
+            "repo": "other/repo",
+            "pr": 8,
+            "head_sha": SHA,
+            "merge_commit_sha": MERGE_SHA,
+        },
+        {"status": "MERGED", "repo": REPO, "pr": 7, "head_sha": SHA},
+        {
+            "repo": REPO,
+            "queue": [
+                {
+                    "status": "MERGED",
+                    "pr": 7,
+                    "granted_head": "c" * 40,
+                    "merge_commit_sha": MERGE_SHA,
+                }
+            ],
+        },
+    ],
+)
 def test_land_never_invents_or_rebinds_executor_identity(record):
     rc, out = _land(gate=Gate(), runner=Runner(stdout=json.dumps(record)))
     assert rc == cto_land.MERGE_UNVERIFIED_EXIT
-    assert out['status'] == 'MERGE_UNVERIFIED'
+    assert out["status"] == "MERGE_UNVERIFIED"
 ```
 
 Add valid queue `granted_head=SHA`, wrong outer repo, duplicate matching records, invalid SHA; enforce no proof unless every identity matches. Assert valid direct behavior preserved. Do not weaken existing Gate-denial/no-side-effect tests.
@@ -55,12 +87,16 @@ Extend `tests/ops/scripts/test_open_pr_after_gate_queue.py` existing local bare-
 Use native `cto_mode.judge_brief` plus full launch CLI harness in `tests/ops/autonomy/test_cto_mode_launch_spec_acceptance.py`.
 
 ```python
-@pytest.mark.parametrize('brief', [
-    'Brief-Kind: auditor\nBrief-Kind: builder\n## WRITE PATHS\n- ops/autonomy/example.py',
-    'Brief-Kind: docs\n## WRITE PATHS\n- docs/../ops/autonomy/example.py',
-])
+@pytest.mark.parametrize(
+    "brief",
+    [
+        "Brief-Kind: auditor\nBrief-Kind: builder\n## WRITE PATHS\n- ops/autonomy/example.py",
+        "Brief-Kind: docs\n## WRITE PATHS\n- docs/../ops/autonomy/example.py",
+    ],
+)
 def test_exemption_cannot_hide_contradictory_or_non_documentation_scope(brief):
     from cto_mode import judge_brief
+
     reason, _ = judge_brief(brief)
     assert reason is not None
 ```
@@ -73,16 +109,16 @@ Append to `tests/ops/autonomy/test_lane_graph.py`:
 
 ```python
 def test_before_creates_reverse_dependency():
-    lanes = lane_graph.parse_matrix('''| Lane | Depends on |
+    lanes = lane_graph.parse_matrix("""| Lane | Depends on |
 |---|---|
 | G28 | before G26 |
 | G26 | none |
-''')
-    by_id = {lane['id']: lane for lane in lanes}
-    assert 'G28' in by_id['G26']['depends_on']
+""")
+    by_id = {lane["id"]: lane for lane in lanes}
+    assert "G28" in by_id["G26"]["depends_on"]
     graph = lane_graph.build(lanes, pool=[], observations={}, repo=GH)
-    assert 'G26' in graph['blocked']
-    assert 'G26' not in graph['ready']
+    assert "G26" in graph["blocked"]
+    assert "G26" not in graph["ready"]
 ```
 
 Then positive merged G28 using observed merged PR and holder; G26 ready. Apply to real matrix and require G28 edge even with external gate satisfaction. Explicitly model unknown external/admission decisions or mark graph non-actionable until verified; do not add a scheduler.

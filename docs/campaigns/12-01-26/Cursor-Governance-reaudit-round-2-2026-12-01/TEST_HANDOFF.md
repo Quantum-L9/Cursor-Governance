@@ -8,15 +8,27 @@ In `tests/ops/autonomy/test_stack_safe_merge_queue_mqa.py`, use the existing `ss
 
 ```python
 def test_final_merge_readback_must_bind_the_granted_head(monkeypatch):
-    monkeypatch.setattr(ssm, "queue_state", lambda *_: {
-        "merged": True, "head": A, "queued": False, "armed": False,
-    })
+    monkeypatch.setattr(
+        ssm,
+        "queue_state",
+        lambda *_: {
+            "merged": True,
+            "head": A,
+            "queued": False,
+            "armed": False,
+        },
+    )
     monkeypatch.setattr(ssm, "_probe_file_entry", lambda *_: None)
-    monkeypatch.setattr(ssm, "_gh_rest_json", lambda *_: {
-        "merged": True, "head": {"sha": B},
-        "merge_commit_sha": MERGE_COMMIT,
-        "merged_by": {"login": "operator"},
-    })
+    monkeypatch.setattr(
+        ssm,
+        "_gh_rest_json",
+        lambda *_: {
+            "merged": True,
+            "head": {"sha": B},
+            "merge_commit_sha": MERGE_COMMIT,
+            "merged_by": {"login": "operator"},
+        },
+    )
     assert ssm.watch_step(REPO, PR, A)["status"] != "MERGED"
 ```
 
