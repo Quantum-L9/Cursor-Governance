@@ -42,6 +42,8 @@ def _isolated_operator_instruction_store(
 
 #: MQ-a queue suites whose fakes present a live merge queue on this repository's main.
 _LIVE_QUEUE_SUITES = frozenset({"test_stack_safe_merge_queue", "test_stack_safe_merge_queue_mqa"})
+#: Merge-authority switch suites that model a base without a merge queue (MQ-d activation).
+_NON_QUEUE_SUITES = frozenset({"test_merge_authority_switch", "test_merge_gate_swarm_child"})
 
 
 @pytest.fixture(autouse=True)
@@ -59,6 +61,16 @@ def _declared_queue_for_live_queue_suites(
     module reads the shipped file.
     """
     module = getattr(request.module, "__name__", "").rpartition(".")[2]
+    if module in _NON_QUEUE_SUITES:
+        # These suites prove the merge-authority switch on a base WITHOUT a merge queue.
+        # Since MQ-d activation the shipped file lists Quantum-L9/Cursor-Governance@main, and
+        # §6.2.17 denies the CLI merge there whatever the switch says. Their subject is the
+        # switch, not the queue, so they read an empty queue list (the non-queue state they
+        # model); the queue-base denial is proven by test_merge_gate_enqueue.py.
+        empty = tmp_path_factory.mktemp("merge-queue-none") / "merge-queue.json"
+        empty.write_text('{"schema": "l9.merge-queue.v1", "queues": []}\n', encoding="utf-8")
+        monkeypatch.setenv("L9_MERGE_QUEUE_FILE", str(empty))
+        return
     if module not in _LIVE_QUEUE_SUITES:
         return
     path = tmp_path_factory.mktemp("merge-queue") / "merge-queue.json"
