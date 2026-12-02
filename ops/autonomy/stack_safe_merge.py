@@ -646,20 +646,31 @@ def merged_state(repo: str, pr: str) -> dict[str, Any]:
     if entry is not None:
         merged = bool(entry.get("merged"))
         sha = str(entry.get("merge_commit_sha") or "").strip().lower()
-        return {
+        record: dict[str, Any] = {
             "merged": merged,
             "merge_commit_sha": sha or None,
             "merged_by": str(entry.get("merged_by") or "") or None,
         }
+        if "head" in entry:
+            probe_head = str(entry.get("head") or "").strip().lower()
+            record["head"] = probe_head if _FULL_SHA.match(probe_head) else None
+        return record
     view = _gh_rest_json(f"repos/{repo}/pulls/{pr}")
     if not isinstance(view, dict):
         raise RuntimeError("pull request payload was not an object")
     sha = str(view.get("merge_commit_sha") or "").strip().lower()
+    head_obj = view.get("head")
+    observed_head = (
+        str(head_obj.get("sha") or "").strip().lower() if isinstance(head_obj, dict) else ""
+    )
     return {
         "merged": bool(view.get("merged")),
         "merge_commit_sha": sha if _FULL_SHA.match(sha) else None,
         "merged_by": str((view.get("merged_by") or {}).get("login") or "") or None,
         "state": view.get("state"),
+        # Read from the same response as ``merged`` and ``merge_commit_sha`` so a
+        # caller can bind all three to one observation (R01). None when absent.
+        "head": observed_head if _FULL_SHA.match(observed_head) else None,
     }
 
 
@@ -677,6 +688,24 @@ def _merged_record(repo: str, pr: str, head: str) -> dict[str, Any]:
             "readback_error": str(exc),
             "reason": "merge readback failed; not certified",
         }
+    if "head" in observed:
+        # R01: the readback that reports the merge must also report the granted
+        # head. A missing or different head in that same response is
+        # contradictory evidence, never a certification.
+        readback_head = str(observed.get("head") or "").strip().lower()
+        if readback_head != str(head).strip().lower():
+            return {
+                **base,
+                "status": "UNBOUND_QUEUE_ENTRY",
+                "merge_commit_sha": None,
+                "merged_by": observed.get("merged_by"),
+                "observed_head": readback_head or None,
+                "reason": (
+                    "merge readback reports a different head; not certified"
+                    if readback_head
+                    else "merge readback reports no head; not certified"
+                ),
+            }
     sha = str(observed.get("merge_commit_sha") or "").strip().lower()
     if not observed.get("merged") or not _FULL_SHA.match(sha):
         return {
