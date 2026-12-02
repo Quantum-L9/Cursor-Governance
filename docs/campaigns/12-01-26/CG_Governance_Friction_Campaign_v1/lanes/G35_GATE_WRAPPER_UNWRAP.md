@@ -104,3 +104,35 @@ failing tests are added to this PR. `tests/ops/autonomy/test_gate_full_pytest.py
 Every Claude PreToolUse and Cursor beforeShellExecution call goes through this parser: a wrapped command that was
 silently allowed becomes refused, and an unparseable wrapper is refused outright. Override unchanged
 (`L9_FULL_PYTEST_AUTHORIZED`, human/ops only, for the catalog check).
+
+## Residual (2026-12-02)
+
+Assigned by the master's ruling of 2026-12-02 14:17Z, after #1367 merged in train E (#1369). One PR from `origin/main`
+`3b01d0c9`; the builder codes first and the auditor then adds failing tests for further class-B members.
+
+**Defect.** `parallel ::: 'make test'` is allowed. `parallel` runs its `:::` arguments as commands: a class-B member
+the #1367 verdict recorded as residual. The command line is one argument word, so the unknown-head scan (which reads
+each later word as a command *start*) never sees `make`.
+
+**Rule (class B, structural).** For an unknown head, every argument word that contains whitespace is also read as a
+command string and split again. Any launcher whose arguments become commands is covered this way, whatever its name
+or option syntax (`parallel ::: '…'`, `parallel '…' ::: x`, `foo --run '…'`). Data-only heads are not scanned, so
+`grep -rn "make test" docs` and `git commit -m "run make test later"` stay allowed.
+
+**Rule (run-time command words, fail closed).** A command word assembled at run time cannot be read by this gate, so
+it fails closed for the denied-command checks: when the word in command position (after launchers, groups and
+assignments are peeled) has a final path component containing `$(`, a backtick or `${` (`$(echo make) test`,
+`` `echo make` test ``, `${CMD} test`), the command is unparseable (`GATE_WRAPPER_UNPARSEABLE`). This replaces the
+residual "command words built at run time" recorded above.
+
+False positives stay honest:
+
+- a substitution in an argument position (`echo $(date)`, `git log --since=$(date +%F)`) is allowed; its body is
+  still read as a command;
+- a command word whose final path component is static is allowed, because that component names the command
+  (`"${HOME}/.venv/bin/python" x.py`, `"$(git rev-parse --show-toplevel)/ops/scripts/x.sh"`);
+- a plain `$NAME` word is outside the ruled set and unchanged (`"$GOV_PY" script.py`);
+- the speculative candidates of the unknown-head scan are argument positions, so they are not judged as command words.
+
+Files: `ops/autonomy/command_parse.py`, `ops/autonomy/local_execution_gate.py` (if a call site needs it), this spec,
+and new test files.
