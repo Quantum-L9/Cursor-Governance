@@ -193,7 +193,17 @@ def test_merged_record_is_reported_with_merge_commit() -> None:
 
 def test_queue_merge_record_is_reported() -> None:
     queued = json.dumps(
-        {"repo": REPO, "queue": [{"status": "MERGED", "pr": "7", "merge_commit_sha": MERGE_SHA}]}
+        {
+            "repo": REPO,
+            "queue": [
+                {
+                    "status": "MERGED",
+                    "pr": "7",
+                    "granted_head": SHA,
+                    "merge_commit_sha": MERGE_SHA,
+                }
+            ],
+        }
     )
     code, record = _land(gate=Gate(), runner=Runner(stdout=queued))
     assert code == 0
@@ -257,3 +267,104 @@ def test_module_never_calls_a_merge_transport_itself() -> None:
     assert " ".join(("gh", "pr", "merge")) not in text
     assert "/merge" not in text
     assert "auto_merge" not in text
+
+
+# --- identity is observed, never invented -----------------------------------
+
+
+def _unverified(record: dict[str, Any]) -> None:
+    rc, out = _land(gate=Gate(), runner=Runner(stdout=json.dumps(record)))
+    assert rc == cto_land.MERGE_UNVERIFIED_EXIT
+    assert out["status"] == "MERGE_UNVERIFIED"
+    assert out["head_sha"] == SHA
+    assert out["merge_commit_sha"] is None
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"status": "MERGED", "repo": REPO, "pr": 7, "merge_commit_sha": MERGE_SHA},
+        {
+            "status": "MERGED",
+            "repo": "other/repo",
+            "pr": 8,
+            "head_sha": SHA,
+            "merge_commit_sha": MERGE_SHA,
+        },
+        {"status": "MERGED", "repo": REPO, "pr": 7, "head_sha": SHA},
+        {
+            "repo": REPO,
+            "queue": [
+                {
+                    "status": "MERGED",
+                    "pr": 7,
+                    "granted_head": "c" * 40,
+                    "merge_commit_sha": MERGE_SHA,
+                }
+            ],
+        },
+    ],
+)
+def test_land_never_invents_or_rebinds_executor_identity(record: dict[str, Any]) -> None:
+    _unverified(record)
+
+
+def test_valid_queue_granted_head_is_merged() -> None:
+    record = {
+        "repo": REPO,
+        "queue": [
+            {
+                "status": "MERGED",
+                "repo": REPO,
+                "pr": 7,
+                "granted_head": SHA,
+                "merge_commit_sha": MERGE_SHA,
+                "merged_by": "operator",
+            }
+        ],
+    }
+    rc, out = _land(gate=Gate(), runner=Runner(stdout=json.dumps(record)))
+    assert rc == 0
+    assert out["status"] == "MERGED"
+    assert out["head_sha"] == SHA
+    assert out["merge_commit_sha"] == MERGE_SHA
+
+
+def test_queue_envelope_for_another_repo_is_not_merged() -> None:
+    _unverified(
+        {
+            "repo": "other/repo",
+            "queue": [
+                {
+                    "status": "MERGED",
+                    "repo": REPO,
+                    "pr": 7,
+                    "granted_head": SHA,
+                    "merge_commit_sha": MERGE_SHA,
+                }
+            ],
+        }
+    )
+
+
+def test_duplicate_matching_queue_rows_are_not_merged() -> None:
+    row = {
+        "status": "MERGED",
+        "repo": REPO,
+        "pr": 7,
+        "granted_head": SHA,
+        "merge_commit_sha": MERGE_SHA,
+    }
+    _unverified({"repo": REPO, "queue": [row, dict(row)]})
+
+
+def test_invalid_merge_sha_is_not_merged() -> None:
+    _unverified(
+        {
+            "status": "MERGED",
+            "repo": REPO,
+            "pr": 7,
+            "head_sha": SHA,
+            "merge_commit_sha": "not-a-sha",
+        }
+    )

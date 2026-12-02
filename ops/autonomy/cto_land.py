@@ -126,19 +126,51 @@ def _last_json(text: str) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
-def _merged_outcome(executor_record: dict[str, Any] | None, pr: str) -> dict[str, Any] | None:
-    """The MERGED entry for ``pr`` from a direct or a queue record, else None."""
-    if not executor_record:
+def _observed_sha(value: Any) -> str | None:
+    sha = str(value or "").strip().lower()
+    return sha if _FULL_SHA.match(sha) else None
+
+
+def _bound_row(
+    outcome: dict[str, Any], repo: str, pr: str, head_sha: str, *, require_repo: bool
+) -> str | None:
+    """The merge SHA when this MERGED row is exactly the requested landing."""
+    if outcome.get("status") != "MERGED" or str(outcome.get("pr")) != str(pr):
         return None
+    observed_repo = outcome.get("repo")
+    if require_repo:
+        if observed_repo is None or str(observed_repo) != repo:
+            return None
+    elif observed_repo is not None and str(observed_repo) != repo:
+        return None
+    observed_head = outcome.get("granted_head")
+    if observed_head is None:
+        observed_head = outcome.get("head_sha")
+    if str(observed_head or "") != head_sha:
+        return None
+    return _observed_sha(outcome.get("merge_commit_sha"))
+
+
+def _certified_merge(
+    executor_record: dict[str, Any] | None, repo: str, pr: str, head_sha: str
+) -> str | None:
+    """Merge SHA iff every identity on the executor record matches the request."""
+    if not isinstance(executor_record, dict):
+        return None
+    queue = executor_record.get("queue")
+    if isinstance(queue, list):
+        outer = executor_record.get("repo")
+        if outer is not None and str(outer) != repo:
+            return None
+        shas = [
+            sha
+            for outcome in queue
+            if isinstance(outcome, dict)
+            and (sha := _bound_row(outcome, repo, pr, head_sha, require_repo=False))
+        ]
+        return shas[0] if len(shas) == 1 else None
     if executor_record.get("status") == "MERGED":
-        return executor_record
-    for outcome in executor_record.get("queue") or []:
-        if (
-            isinstance(outcome, dict)
-            and str(outcome.get("pr")) == str(pr)
-            and outcome.get("status") == "MERGED"
-        ):
-            return outcome
+        return _bound_row(executor_record, repo, pr, head_sha, require_repo=True)
     return None
 
 
@@ -209,9 +241,8 @@ def land(
         "command": command,
     }
     if rc == 0:
-        merged = _merged_outcome(executor_record, pr)
-        bound = str((merged or {}).get("head_sha") or head_sha)
-        if merged is None or bound != head_sha:
+        sha = _certified_merge(executor_record, repo, pr, head_sha)
+        if sha is None:
             return MERGE_UNVERIFIED_EXIT, _record(
                 repo,
                 pr,
@@ -220,7 +251,6 @@ def land(
                 reason="the executor exited 0 without a MERGED record for this head",
                 **common,
             )
-        sha = str(merged.get("merge_commit_sha") or "").strip().lower() or None
         return 0, _record(repo, pr, head_sha, "MERGED", **{**common, "merge_commit_sha": sha})
     status = _STATUS_BY_RC.get(rc, "FAIL")
     reason = str((executor_record or {}).get("reason") or "") or f"executor exited {rc}"
