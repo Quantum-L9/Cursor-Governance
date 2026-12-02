@@ -1154,6 +1154,14 @@ def _event_cwd(event: dict[str, Any]) -> Path | None:
     return None
 
 
+def _word_split_form(segment: str) -> str:
+    """``segment`` as ``unwrap_command`` lists its word-split form, or itself."""
+    try:
+        return shlex.join(shlex.split(segment))
+    except ValueError:
+        return segment
+
+
 def _first_command_word(text: str) -> str:
     """The command word of a segment, past grouping (`(`, `{`) and `NAME=val` prefixes."""
     words = text.split()
@@ -1179,11 +1187,13 @@ def _shell_cwd(command: str, event: dict[str, Any]) -> Path | None:
     # The first command word is read past `(`/`{` and leading `NAME=val` assignments:
     # `X=1 cd /x` changes directory as surely as `cd /x` (#1367 review 4768911337).
     outer = split_segments(strip_heredoc_bodies(command))
+    # A top-level segment in its word-split form (`cd "/x"` -> `cd /x`) is still top level.
+    top_level = {*outer, *(_word_split_form(segment) for segment in outer)}
     unwrapped = unwrap_command(command)
     if unwrapped.unparseable or any(
         _first_command_word(text) in _DIR_CHANGERS
         for text in unwrapped.commands
-        if text not in outer
+        if text not in top_level
     ):
         return None
     movers = [

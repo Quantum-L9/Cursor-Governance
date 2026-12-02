@@ -227,12 +227,169 @@ UNWRAP_MAX_DEPTH = 8
 #: Bound on the words peeled off one command, so a hostile argv cannot stall the gate.
 _UNWRAP_MAX_PEELS = 64
 
-_SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh"})
+_SHELLS = frozenset(
+    {"bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "yash", "posh", "fish", "tcsh", "csh"}
+)
 #: Shell options that consume the next word (``bash -o pipefail -c …``).
 _SHELL_VALUED = frozenset({"-o", "+o", "-O", "+O", "--rcfile", "--init-file"})
 _BUNDLED_C = re.compile(r"-[A-Za-z]*c[A-Za-z]*")
 #: Shell keywords that precede the command they run (``if make test; then …``).
 _SHELL_KEYWORDS = frozenset({"!", "if", "then", "elif", "else", "while", "until", "do", "{"})
+
+
+#: Commands that never run their arguments as a command. Every other head that is not a
+#: known launcher or shell has each later word read as a possible command start (class B/C
+#: of the G35 audit: ``taskset -c 0 make test``, ``f(){ make test; }``, ``coproc …``).
+#: Interpreters are here on purpose: a script they run is outside what this parser reads.
+_DATA_HEADS = frozenset(
+    {
+        "echo",
+        "printf",
+        "grep",
+        "egrep",
+        "fgrep",
+        "rg",
+        "ag",
+        "ack",
+        "cat",
+        "bat",
+        "less",
+        "more",
+        "head",
+        "tail",
+        "ls",
+        "tree",
+        "wc",
+        "sort",
+        "uniq",
+        "cut",
+        "tr",
+        "paste",
+        "column",
+        "diff",
+        "cmp",
+        "comm",
+        "file",
+        "stat",
+        "which",
+        "whereis",
+        "type",
+        "realpath",
+        "readlink",
+        "basename",
+        "dirname",
+        "pwd",
+        "touch",
+        "mkdir",
+        "rmdir",
+        "rm",
+        "cp",
+        "mv",
+        "ln",
+        "chmod",
+        "chown",
+        "du",
+        "df",
+        "true",
+        "false",
+        "test",
+        "[",
+        "[[",
+        "git",
+        "gh",
+        "pip",
+        "pip3",
+        "pipx",
+        "ruff",
+        "mypy",
+        "black",
+        "isort",
+        "pyright",
+        "jq",
+        "yq",
+        "tee",
+        "date",
+        "sleep",
+        "kill",
+        "pgrep",
+        "pkill",
+        "ps",
+        "id",
+        "whoami",
+        "uname",
+        "hostname",
+        "sed",
+        "awk",
+        "gawk",
+        "tar",
+        "zip",
+        "unzip",
+        "gzip",
+        "gunzip",
+        "curl",
+        "wget",
+        "make",
+        "pytest",
+        "cd",
+        "pushd",
+        "popd",
+        "export",
+        "unset",
+        "set",
+        "source",
+        ".",
+        "read",
+        "local",
+        "declare",
+        "readonly",
+        "shift",
+        "exit",
+        "return",
+        "wait",
+        "trap",
+        "alias",
+        "unalias",
+        "hash",
+        "ulimit",
+        "umask",
+        "shopt",
+        "python",
+        "python3",
+        "node",
+        "ruby",
+        "perl",
+        "ssh",
+        "scp",
+        "rsync",
+        "docker",
+        "kubectl",
+        "openssl",
+        "base64",
+        "sha256sum",
+        "md5sum",
+        "xxd",
+        "od",
+        "hexdump",
+        "shellcheck",
+        "shfmt",
+        "biome",
+        "prettier",
+        "sqlite3",
+        "psql",
+        "npm",
+        "yarn",
+        "pnpm",
+        "fi",
+        "esac",
+        "done",
+        "}",
+    }
+)
+_INTERPRETER = re.compile(r"(?:python|pypy)[0-9.]*")
+#: ``<tool> run <command>`` runners; their other subcommands are data (``uv pip install``).
+_RUNNERS = frozenset({"uv", "poetry", "pdm", "hatch", "pipenv"})
+#: ``find`` actions that run the words up to ``;`` / ``+`` as a command.
+_FIND_EXEC = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
 
 
 class _Launcher:
@@ -497,6 +654,7 @@ def _unwrap_text(
     if depth > max_depth:
         problems.append(f"wrapper nesting deeper than {max_depth}")
         return
+    bodies = _heredoc_bodies(text)
     for segment in split_segments(strip_heredoc_bodies(text)):
         out.append(segment)
         for inner in _substitutions(segment):
@@ -507,7 +665,34 @@ def _unwrap_text(
             if carried or _looks_wrapped(segment):
                 problems.append(f"unterminated quote in `{segment[:80]}`")
             continue
-        _peel(words, depth, max_depth, out, problems)
+        if words:
+            # The shell runs `'make' test` and `\make test` as `make test` (class D).
+            out.append(shlex.join(words))
+        opener = _HEREDOC_OPEN_RE.search(segment)
+        stdin = bodies.pop(opener.group(2), None) if opener else None
+        _peel(words, depth, max_depth, out, problems, stdin=stdin)
+
+
+def _heredoc_bodies(text: str) -> dict[str, str]:
+    """Closed heredoc bodies by delimiter (first occurrence), for a shell that reads one."""
+    lines = text.splitlines()
+    bodies: dict[str, str] = {}
+    index = 0
+    while index < len(lines):
+        delimiter = _heredoc_delimiter(lines[index])
+        if delimiter is None:
+            index += 1
+            continue
+        end = next(
+            (later for later in range(index + 1, len(lines)) if lines[later].strip() == delimiter),
+            None,
+        )
+        if end is None:
+            index += 1
+            continue
+        bodies.setdefault(delimiter, "\n".join(lines[index + 1 : end]))
+        index = end + 1
+    return bodies
 
 
 def _looks_wrapped(segment: str) -> bool:
@@ -526,9 +711,21 @@ def _looks_wrapped(segment: str) -> bool:
 
 
 def _peel(
-    words: list[str], depth: int, max_depth: int, out: list[str], problems: list[str]
+    words: list[str],
+    depth: int,
+    max_depth: int,
+    out: list[str],
+    problems: list[str],
+    *,
+    stdin: str | None = None,
+    scan: bool = True,
 ) -> None:
-    """Peel one argv down to the command it runs; append it when anything was peeled."""
+    """Peel one argv down to the command it runs; append it when anything was peeled.
+
+    ``stdin`` is a heredoc body the segment feeds its command. ``scan`` reads every later
+    word of an unknown head as a possible command start; it is off for those candidates
+    themselves, so the work stays linear in the argv.
+    """
     assigns: list[str] = []
     peeled = False
     for _ in range(_UNWRAP_MAX_PEELS):
@@ -547,7 +744,7 @@ def _peel(
             continue
         name = PurePosixPath(head).name
         if name in _SHELLS or name == "eval":
-            strings, problem = _carried_strings(words)
+            strings, problem = _carried_strings(words, stdin=stdin)
             if problem:
                 problems.append(problem)
             for string in strings:
@@ -564,6 +761,18 @@ def _peel(
             continue
         launcher = _LAUNCHERS.get(name)
         if launcher is None:
+            if name in _RUNNERS or name == "uvx":
+                runs = name == "uvx" or words[1:2] == ["run"] or words[1:3] == ["tool", "run"]
+                if runs and scan:
+                    _scan_words(words, depth, max_depth, out, problems)
+                break
+            if name == "find":
+                for argv in _find_exec_argvs(words):
+                    out.append(shlex.join(argv))
+                    _peel(argv, depth, max_depth, out, problems, scan=False)
+                break
+            if scan and name not in _DATA_HEADS and not _INTERPRETER.fullmatch(name):
+                _scan_words(words, depth, max_depth, out, problems)
             break
         rest, strings, problem = _peel_launcher(name, launcher, words[1:])
         if problem:
@@ -585,6 +794,43 @@ def _peel(
         out.append(shlex.join([*assigns, *words]))
 
 
+def _scan_words(
+    words: list[str], depth: int, max_depth: int, out: list[str], problems: list[str]
+) -> None:
+    """Read every later word of an unknown head as a possible command start (fail closed).
+
+    A word after a ``-c``-style option (``su -c``, ``script -qc``) is read as a command
+    string. Each other non-option word starts a candidate command, which is peeled (a
+    launcher or shell inside it is read) but not scanned again.
+    """
+    for index in range(1, len(words)):
+        word = words[index]
+        if (word == "--command" or _BUNDLED_C.fullmatch(word)) and index + 1 < len(words):
+            _unwrap_text(words[index + 1], depth + 1, max_depth, out, problems, carried=False)
+        if word.startswith("-"):
+            continue
+        candidate = words[index:]
+        out.append(shlex.join(candidate))
+        _peel(candidate, depth, max_depth, out, problems, scan=False)
+
+
+def _find_exec_argvs(words: list[str]) -> list[list[str]]:
+    """The commands ``find -exec … ;`` (and ``-execdir``, ``-ok``, ``-okdir``) runs."""
+    found: list[list[str]] = []
+    index = 0
+    while index < len(words):
+        if words[index] in _FIND_EXEC:
+            end = index + 1
+            while end < len(words) and words[end] not in (";", "+"):
+                end += 1
+            argv = [word for word in words[index + 1 : end] if word != "{}"]
+            if argv:
+                found.append(argv)
+            index = end
+        index += 1
+    return found
+
+
 def _strip_grouping(words: list[str]) -> list[str]:
     """Drop ``(`` / ``{`` openers, unmatched ``)`` closers, and a trailing ``}``."""
     words = list(words)
@@ -604,14 +850,18 @@ def _strip_grouping(words: list[str]) -> list[str]:
     return words
 
 
-def _carried_strings(words: list[str], *, legacy: bool = False) -> tuple[list[str], str | None]:
+def _carried_strings(
+    words: list[str], *, legacy: bool = False, stdin: str | None = None
+) -> tuple[list[str], str | None]:
     """The command strings a shell (or ``eval`` / ``xargs``) carries, and any problem.
 
     ``legacy`` is ``wrapper_subcommands``' reading, unchanged: every ``-c`` /
     ``--command`` word's successor, and for ``xargs`` the rest of the line. Otherwise a
     shell's options are read the way the shell reads them: ``-c`` may be bundled
     (``-lc``), the string is the first non-option word after it, and ``-c`` with no
-    string is a problem. Without ``-c`` a shell runs a script or stdin: nothing carried.
+    string is a problem. Without ``-c`` a shell runs a script file (nothing carried), or
+    reads stdin: a here-string or the heredoc body ``stdin`` is carried, and stdin from a
+    pipe or a terminal is a problem, because this parser cannot see it (class A).
     """
     if legacy:
         found = [
@@ -627,6 +877,7 @@ def _carried_strings(words: list[str], *, legacy: bool = False) -> tuple[list[st
     if name == "eval":
         return ([" ".join(words[1:])] if len(words) > 1 else []), None
     carries = False
+    reads_stdin = False
     index = 1
     while index < len(words):
         word = words[index]
@@ -641,11 +892,24 @@ def _carried_strings(words: list[str], *, legacy: bool = False) -> tuple[list[st
             index += 1
             continue
         if word.startswith(("-", "+")) and len(word) > 1:
+            reads_stdin = reads_stdin or (word.startswith("-") and "s" in word[1:])
             index += 1
             continue
         break
     if not carries:
-        return [], None
+        for position, word in enumerate(words):
+            if word == "<<<":
+                if position + 1 < len(words):
+                    return [words[position + 1]], None
+                return [], f"`{name} <<<` without a string"
+            if word.startswith("<<<"):
+                return [word[3:]], None
+        script = words[index] if index < len(words) else None
+        if script is not None and not reads_stdin and not script.startswith("<"):
+            return [], None
+        if stdin is not None:
+            return [stdin], None
+        return [], f"`{name}` reads its commands from stdin (a pipe or the terminal)"
     if index >= len(words):
         return [], f"`{name} -c` without a command string"
     return [words[index]], None
@@ -890,10 +1154,19 @@ def extract_named_roots(command: str) -> list[str]:
     braces, or ``~`` are ignored (dynamic targets never widen a gate).
     Heredoc bodies are stripped first — data inside them is not a command.
     Every command the line runs is read, wrappers peeled (``unwrap_command``, G35),
-    so ``bash -c 'git -C /x push'`` names ``/x``. Only the execution gate uses this.
+    so ``bash -c 'git -C /x push'`` names ``/x``; a root counts once per top-level
+    segment, however many of its forms name it. Only the execution gate uses this.
     """
     roots: list[str] = []
-    for segment in unwrap_command(command).commands:
+    for top in split_segments(strip_heredoc_bodies(command)):
+        roots.extend(dict.fromkeys(_segment_named_roots(top)))
+    return roots
+
+
+def _segment_named_roots(top: str) -> list[str]:
+    """Roots named by one top-level segment and every command it wraps (each once there)."""
+    roots: list[str] = []
+    for segment in unwrap_command(top).commands:
         make_ws = make_workspace_raw(segment)
         skip_make_dash_c = False
         if make_ws and not any(ch in make_ws for ch in "$`()*?[]{}~"):
