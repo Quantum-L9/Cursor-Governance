@@ -149,7 +149,9 @@ def route_event(payload: dict[str, Any], plane: types.SimpleNamespace) -> dict[s
         generation_id, identity = registry.generation_id, registry.identity()
         if not prompt.strip():
             return emit("no_route", reason="empty prompt")
-        decision = plane.route_prompt.route_prompt(prompt, registry.data)
+        # G24: score only what the user typed (relayed envelopes, hand-backs,
+        # fenced code and pastes stripped); nothing left means no route.
+        decision = plane.route_prompt.route_user_prompt(prompt, registry.data)
         if decision is None:
             return emit("no_route", reason="no recommendation")
         materialized = plane.materialize.materialize_route(decision, registry)

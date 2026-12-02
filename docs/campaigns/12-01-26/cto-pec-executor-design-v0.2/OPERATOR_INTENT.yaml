@@ -1,0 +1,52 @@
+artifact: operator_intent_candidate
+version: '0.2'
+status: operator_intent_recorded_design_candidate
+source: current_operator_conversation
+objective: >-
+  Increase verified software delivery throughput and reduce premium-model token
+  consumption by allowing Claude Code Web CTOs to delegate bounded implementation
+  and repair work to remotely hosted Program Execution workers using Claude Code
+  CLI with DeepSeek reasoning, retaining independent Claude audit and existing
+  governed publication and integration.
+explicit_operator_intent:
+  - Keep Claude Code CTOs as the orchestration and decision layer.
+  - Use existing Program Execution and PEC for targeted implementation and fixes.
+  - Have PEC publish the lane PR; a Claude Code auditor independently audits it.
+  - Send an audit-finding fix contract to the economical execution worker.
+  - Close completed work, then bootstrap a fresh agent for the next bounded task.
+  - Hetzner is the locked and sole execution-host platform for this initiative; use a dedicated Linux executor.
+  - Skip the workstation/IDE execution path entirely; no workstation pilot, relay, fallback, migration step, or dependency.
+  - Cursor-Governance will become private after the current deployment sprint and before deployment to any host. Verify actual private visibility before host deployment, runner registration, hosted credentials, confidential dispatch or execution.
+  - Keep the execution system in Cursor-Governance; the selected design places its trusted dispatch workflow in that same repository once private, rather than creating an ingress-only repository.
+  - State is not currently usable; do not make it a prerequisite.
+operator_reported_existing_capability:
+  - Operator reports that Program Execution campaigns already run with DeepSeek-backed Claude Code in a local development environment. This is prior evidence, not a rollout dependency or proof of Linux hosting.
+not_inferred_as_approval:
+  - Host platform and privacy timing are decided; specific Hetzner purchase, account, region, SKU, installation, hosted activation and credential grants are not authorized by this pack.
+  - Repository visibility mutation, workflow installation, runner registration, and modification of any repository are separate real-world acts; the operator will perform or explicitly authorize them after the sprint.
+  - A new dispatch repository is out of scope, not a pending approval.
+  - Standing CTO authority to invoke arbitrary new campaigns without operator scope.
+  - Transfer of private source, secrets or regulated data to any inference provider.
+  - New worker identity, new canonical law, projection admission or policy change.
+  - Merge, release, deploy or unbounded token spend.
+proposed_success_measures:
+  primary: cost_per_independently_accepted_and_merged_lane
+  secondary:
+    - time_from_approved_lane_to_verified_merge
+    - premium_model_tokens_per_merged_lane
+    - repair_rounds_per_lane_and_audit_failure_rate
+    - verified_lanes_per_operator_hour
+    - controller_restart_and_CTO_handoff_recovery
+    - unauthorized_effects_zero
+    - lost_commits_or_unaccounted_dispatches_zero
+  measurement_rule: >-
+    Compare equivalent bounded lanes against the current Claude-only baseline.
+    Count hosting, model usage, compiler calls, retries, auditor and CTO tokens,
+    CI and elapsed time. Do not infer savings from token unit price alone.
+non_goals:
+  - Reimplement PEC, Program Controller, GitHub CI, publisher, Memory or State.
+  - Any workstation, IDE, workstation relay, or local-to-cloud migration as part of implementation or operations.
+  - Run local model inference, GPU services, new autonomous agents or new orchestration plane.
+  - Replace the existing audit and integration authority model.
+  - Activate other providers, non-Hetzner execution hosts, or multi-host scheduling in the first pilot.
+  - Make all organization repositories accessible to the executor.

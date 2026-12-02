@@ -80,16 +80,41 @@ def _edit_distance(left: str, right: str) -> int:
     return prev[-1]
 
 
+def _tokens(text: str) -> list[str]:
+    """Whole-token view of a normalized string (G24).
+
+    A trailing sentence period is not part of a token ("review pr." ends in
+    "pr"); every other kept character is, so a path such as
+    ``ops/autonomy/pr_board.py`` stays one token and never contains ``/pr``.
+    """
+    out: list[str] = []
+    for tok in text.split():
+        tok = tok.rstrip(".")
+        if tok:
+            out.append(tok)
+    return out
+
+
 def phrase_hit(prompt: str, phrase: str) -> bool:
-    norm_phrase = normalize(phrase)
-    if not norm_phrase:
+    """Whether ``phrase`` occurs in ``prompt`` on whole-token boundaries.
+
+    Matching is a contiguous token window, never a raw substring (G24): a
+    slash phrase such as ``/ff`` matches only as its own token, so it is never
+    found inside ``diff/ffmpeg`` or a path, and ``review pr`` is not found
+    inside ``preview pr``. Long word tokens keep edit-distance typo tolerance;
+    tokens carrying a ``/`` never do.
+    """
+    phrase_tokens = _tokens(normalize(phrase))
+    if not phrase_tokens:
         return False
-    if norm_phrase in prompt:
-        return True
-    phrase_tokens = norm_phrase.split()
-    prompt_tokens = prompt.split()
+    prompt_tokens = _tokens(prompt)
     n = len(phrase_tokens)
-    if n < 2 or len(prompt_tokens) < n:
+    if len(prompt_tokens) < n:
+        return False
+    for start in range(len(prompt_tokens) - n + 1):
+        if prompt_tokens[start : start + n] == phrase_tokens:
+            return True
+    if n < 2:
         return False
     # Contiguous window only — bag-of-words matching is too loose for short phrases
     # like "review pr". Edit-distance applies to long tokens (typo tolerance).
@@ -99,12 +124,55 @@ def phrase_hit(prompt: str, phrase: str) -> bool:
         for got, want in zip(window, phrase_tokens):
             if got == want:
                 continue
-            if len(want) >= 6 and _edit_distance(got, want) <= 2:
+            if (
+                len(want) >= 6
+                and "/" not in want
+                and "/" not in got
+                and _edit_distance(got, want) <= 2
+            ):
                 continue
             matched = False
             break
         if matched:
             return True
+    return False
+
+
+#: Words that make the next token an invocation rather than a mention (G24).
+_IMPERATIVE_VERBS = frozenset(
+    "please use run invoke load read apply follow start call execute trigger open attach".split()
+)
+
+
+def _is_slash(phrase: str) -> bool:
+    return normalize(phrase).startswith("/") and " " not in normalize(phrase)
+
+
+def _names_token(tokens: list[str], name: str) -> bool:
+    """Whether ``name`` appears as a whole token, bare or as ``/name``."""
+    return name in tokens or f"/{name}" in tokens
+
+
+def _invoked(normalized: str, names: set[str]) -> bool:
+    """Whether one of ``names`` is invoked, not merely mentioned (G24).
+
+    An invocation is the name (one or more tokens) at the start of the prompt,
+    or directly after an imperative verb ("run /l9-idea-execute", "use the
+    l9-repo-birth"). A name inside a sentence, a report or a path is a mention.
+    """
+    tokens = _tokens(normalized)
+    for name in names:
+        want = _tokens(normalize(name))
+        n = len(want)
+        if not n:
+            continue
+        for index in range(len(tokens) - n + 1):
+            if tokens[index : index + n] != want:
+                continue
+            if index == 0 or tokens[index - 1] in _IMPERATIVE_VERBS:
+                return True
+            if index >= 2 and tokens[index - 1] == "the" and tokens[index - 2] in _IMPERATIVE_VERBS:
+                return True
     return False
 
 
@@ -140,44 +208,84 @@ def score_description_match(prompt: str, skill: dict[str, Any]) -> int:
     if not corpus_tokens:
         return 0
     score = 0
+    trigrams = bigrams = 0
     for size in (3, 2):
         for phrase in _ngrams(corpus_tokens, size):
             if phrase_hit(prompt, phrase):
                 score += 5 if size == 3 else 3
-    prompt_tokens = _significant_tokens(prompt)
-    overlap = prompt_tokens & set(corpus_tokens)
-    # Cap unigram contribution BELOW the force threshold (8): generic words
-    # alone ("agent", "check", "secret", "values") must never force a skill;
-    # a phrase or name hit has to be present too.
-    score += min(len(overlap), 3) * 2
+                if size == 3:
+                    trigrams += 1
+                else:
+                    bigrams += 1
     name = str(skill.get("name", ""))
-    if name and name in prompt:
+    named = False
+    if name and _names_token(_tokens(prompt), name):
         score += 12
+        named = True
     slug = name.removeprefix("l9-").replace("-", " ")
     if " " in slug and phrase_hit(prompt, slug):
         score += 12
+        named = True
     elif len(slug) >= 10 and phrase_hit(prompt, slug):
         score += 12
+        named = True
+    # Cap unigram contribution BELOW the force threshold (8): generic words
+    # alone ("agent", "check", "secret", "values") must never force a skill.
+    # G24: one generic bigram is not phrase evidence either ("claude code" in a
+    # bootstrap prompt routed l9-claude-code-deepseek at 3 + 6) — unigram
+    # overlap counts only beside a name, a trigram, or two distinct bigrams.
+    if named or trigrams or bigrams >= 2:
+        prompt_tokens = _significant_tokens(prompt)
+        overlap = prompt_tokens & set(corpus_tokens)
+        score += min(len(overlap), 3) * 2
     return score
 
 
-def _score_route(normalized: str, route: dict[str, Any], primary: str) -> int:
+def _score_route(
+    normalized: str, route: dict[str, Any], primary: str, *, explicit_hint: bool = False
+) -> int:
+    required = route.get("required_any", [])
+    required_hit = not required or any(phrase_hit(normalized, phrase) for phrase in required)
+    weight = int(route.get("signal_weight", 4))
+    slug = primary.removeprefix("l9-").replace("-", " ")
+    if explicit_hint:
+        # G24: a slash token cannot satisfy both required_any and a positive,
+        # and a name, slug or slash command scores only when it is invoked.
+        # Invoking the skill by its own name satisfies required_any.
+        own_names = {primary, f"/{primary}"}
+        if not required_hit and not _invoked(normalized, own_names):
+            return 0
+        required_slash = {normalize(phrase) for phrase in required if _is_slash(phrase)}
+        positives = [
+            phrase
+            for phrase in route.get("positive_signals", [])
+            if normalize(phrase) not in required_slash and phrase_hit(normalized, phrase)
+        ]
+        score = len(positives) * weight
+        invocations = own_names | {f"/{primary.removeprefix('l9-')}"}
+        if " " in slug or len(slug) >= 10:
+            invocations.add(slug)
+        invocations |= {
+            normalize(phrase)
+            for phrase in [*route.get("positive_signals", []), *required]
+            if _is_slash(phrase)
+        }
+        if _invoked(normalized, invocations):
+            score += 20
+        return score
+    if not required_hit:
+        return 0
     positives = [
         phrase for phrase in route.get("positive_signals", []) if phrase_hit(normalized, phrase)
     ]
-    weight = int(route.get("signal_weight", 4))
     score = len(positives) * weight
-    slug = primary.removeprefix("l9-").replace("-", " ")
-    if primary in normalized:
+    if _names_token(_tokens(normalized), primary):
         score += 20
     elif " " in slug and phrase_hit(normalized, slug):
         # Multi-word slugs only (avoid "plan" matching "architecture plan").
         score += 20
     elif len(slug) >= 10 and phrase_hit(normalized, slug):
         score += 20
-    required = route.get("required_any", [])
-    if required and not any(phrase_hit(normalized, phrase) for phrase in required):
-        return 0
     return score
 
 
@@ -257,9 +365,10 @@ def rank_candidates(
         if any(phrase_hit(normalized, phrase) for phrase in route.get("negative_signals", [])):
             blocked_primaries.add(primary)
             continue
-        score = _score_route(normalized, route, primary)
+        explicit_hint = primary in explicit and hint_allowed
+        score = _score_route(normalized, route, primary, explicit_hint=explicit_hint)
         source = "route"
-        if primary in explicit and hint_allowed:
+        if explicit_hint:
             score = _hint_gate(route, score)
             source = "explicit_hint"
         rank = _route_rank(score, route)
@@ -267,6 +376,18 @@ def rank_candidates(
             best = (score, route, source)
             best_rank = rank
     return best, blocked_primaries
+
+
+def route_user_prompt(prompt: str, registry: dict[str, Any]) -> dict[str, Any] | None:
+    """Route only the user-authored part of a prompt-submit payload (G24).
+
+    Harness envelopes, relayed hand-backs, fenced code and pastes are removed
+    by ``user_text.user_authored_text``; nothing left means no route.
+    """
+    text = _sibling("user_text").user_authored_text(prompt)
+    if not text.strip():
+        return None
+    return route_prompt(text, registry)
 
 
 def route_prompt(prompt: str, registry: dict[str, Any]) -> dict[str, Any] | None:

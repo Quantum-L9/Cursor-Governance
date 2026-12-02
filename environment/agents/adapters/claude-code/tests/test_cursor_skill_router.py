@@ -86,6 +86,36 @@ class CursorSkillRouterHook(unittest.TestCase):
             receipt = json.loads((state / key / "current.json").read_text(encoding="utf-8"))
             self.assertEqual(receipt["status"], "no_route")
 
+    def _receipt_for(self, conversation: str, prompt: str) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            state = home / "routes"
+            proc = _run({"conversation_id": conversation, "prompt": prompt}, home, state)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(json.loads(proc.stdout.strip().splitlines()[-1]), {"continue": True})
+            key = hashlib.sha256(conversation.encode()).hexdigest()[:32]
+            return json.loads((state / key / "current.json").read_text(encoding="utf-8"))
+
+    def test_task_notification_is_not_routed(self) -> None:
+        receipt = self._receipt_for(
+            "conv-notification",
+            "<task-notification>agent finished: PR #812 ready to merge, no merge blockers; "
+            "l9-pr-remediation verdict from ops/autonomy/pr_board.py</task-notification>",
+        )
+        self.assertEqual(receipt["status"], "no_route")
+
+    def test_handback_is_not_routed(self) -> None:
+        receipt = self._receipt_for(
+            "conv-handback",
+            '<agent-message from="af2a6dd73a0fd9aee">\n[Subagent hand-back] /autonomy bounded '
+            "autonomy campaign finished; review pr 812 is ready to merge.\n</agent-message>",
+        )
+        self.assertEqual(receipt["status"], "no_route")
+
+    def test_path_mention_is_not_routed(self) -> None:
+        receipt = self._receipt_for("conv-path", "See ops/autonomy/pr_board.py line 40")
+        self.assertEqual(receipt["status"], "no_route")
+
 
 if __name__ == "__main__":
     unittest.main()
