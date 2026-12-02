@@ -738,8 +738,9 @@ def test_audit_runs_alongside_ci_and_ready_is_reported_on_arrival() -> None:
     assert "never\n" not in audit
     assert "never launches a review subagent" in " ".join(audit.split())
     assert "fans out" not in audit
-    assert "never launch a subagent or another session to review for you" in (
-        protocol["child_system_prompt"]
+    assert (
+        "never launch a subagent or another session to review for you"
+        in (protocol["child_system_prompt"])
     )
     # A pure merge of the base carries the verdict only when the trees prove it.
     assert "git merge-tree --write-tree B A" in audit
