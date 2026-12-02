@@ -1317,11 +1317,11 @@ def test_launch_spec_child_prompt_keeps_the_one_bootstrap_path() -> None:
 # same pr" and "Make this workflow permanent have it added to Cursor-Governance into the
 # swarm protocol somewhere optimal and upstream".
 
-#: D-ONEPR (HANDOFF.md, the owner-approved MODE.yaml sentence) as amended under CTO rulings
-#: Q-1334-RED: A and Q-1334-ENFORCE: A (2026-12-02): when no lane PR exists the builder publishes
-#: the spec first, green, and a red-test branch is never a first publication. The amended
-#: sentence is PENDING OWNER APPROVAL; until it is approved it is not operator text.
-_D_ONEPR_PENDING_OWNER_APPROVAL = (
+#: D-ONEPR, the owner-approved MODE.yaml sentence, as amended by D-ONEPR-2 (owner, verbatim
+#: 2026-12-02: "D-ONEPR-2: A"; rulings Q-1334-RED: A, Q-1334-ENFORCE: A): when no lane PR exists
+#: the builder publishes the spec first, green, and a red-test branch is never a first
+#: publication. This is the approved operator text, pinned exactly.
+_D_ONEPR_APPROVED = (
     "An auditor's failing tests are committed to the lane's single pull request, not a separate "
     "one: onto the lane PR's branch once it is open; when no lane PR exists, the builder first "
     "publishes a green commit carrying only the lane's spec, with no product code, through make "
@@ -1338,7 +1338,7 @@ _ONE_PR_PER_LANE_PROTOCOL = (
     "auditor-authored test file at the audited head. Enforcement is procedural: this protocol "
     "and the audit verdict; no mechanical check exists yet."
 )
-_ONE_PR_PER_LANE = f"{_D_ONEPR_PENDING_OWNER_APPROVAL} {_ONE_PR_PER_LANE_PROTOCOL}"
+_ONE_PR_PER_LANE = f"{_D_ONEPR_APPROVED} {_ONE_PR_PER_LANE_PROTOCOL}"
 _BUILDER_SENTENCE = "never edit, move or delete a test the auditor committed to your PR"
 _AUDITOR_SENTENCE = (
     "commit your failing tests to the lane's PR branch, never to a PR of your own, and record "
@@ -1355,11 +1355,11 @@ def test_operating_protocol_is_version_seven() -> None:
     assert cto_mode.load_contract()["operating_protocol"]["version"] == 7
 
 
-def test_one_pr_per_lane_invariant_is_the_pending_d_onepr_sentence_then_the_protocol() -> None:
+def test_one_pr_per_lane_invariant_is_the_approved_d_onepr_sentence_then_the_protocol() -> None:
     invariants = cto_mode.load_contract()["operating_protocol"]["invariants"]
     assert "one_pr_per_lane" in invariants
     assert invariants["one_pr_per_lane"] == _ONE_PR_PER_LANE
-    assert invariants["one_pr_per_lane"].startswith(_D_ONEPR_PENDING_OWNER_APPROVAL)
+    assert invariants["one_pr_per_lane"].startswith(_D_ONEPR_APPROVED)
 
 
 def test_no_red_test_branch_is_a_first_publication() -> None:
