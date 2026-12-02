@@ -330,3 +330,21 @@ def test_docs_brief_prose_around_documentation_paths_stays_exempt() -> None:
         "### notes\n1. docs/campaigns/x/NOTES.md\n"
     )
     assert cto_mode.judge_brief(text) == (None, "docs")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "## **Write paths**\n- Makefile\n",
+        "## WRITE PATHS\n- docs/campaigns/x/SPEC.md the spec\n",
+        "## WRITE PATHS\n- `docs/campaigns/x/SPEC.md`\n## WRITE PATHS:\n- `pyproject.toml`\n",
+    ],
+    ids=["bold-heading", "unquoted-prose-is-paths", "second-colon-section"],
+)
+def test_docs_brief_section_and_bare_words_fail_closed(body: str) -> None:
+    import cto_mode
+
+    assert cto_mode.judge_brief("Brief-Kind: docs\n" + body) == (
+        "BRIEF_DOCS_KIND_WRITES_CODE",
+        "docs",
+    )

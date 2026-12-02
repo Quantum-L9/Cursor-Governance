@@ -9,17 +9,20 @@ Commands: on | off | status | child-prompt | launch-spec. launch-spec prints the
 create_session arguments and the child's add_repo list (CTO mode only).
 Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch refused.
 
-launch-spec takes the child's brief (``--brief <path>``, lane E3). A coding-agent launch
-is refused unless the brief is complete: a builder brief carries a non-placeholder
-``## AUDITOR ACCEPTANCE`` list and a ``## PUBLISH`` step naming ``PR_REMEDIATE=0 make pr``
-(or ``l9 pr``). ``Brief-Kind: auditor`` is exempt; ``Brief-Kind: docs`` is exempt while
-every write path named in ``## WRITE PATHS`` is documentation: every path on every line of
-the section, whatever the list marker (``-``, ``*``, ``+``, ``1.``), several to a line, and
-under its ``###`` sub-headings, with none at all refused. An absent kind is ``builder`` (fail
-closed). The brief is judged after argparse's usage errors and before the stub-revision
-preflight, so ``--allow-stub-drift`` never overrides a refusal. An admitted spec carries
-``"brief": {"path", "sha256", "kind"}``. ``--role cto`` needs no brief. The library
-``projection_mode.build_launch_spec`` takes no brief.
+launch-spec takes the child's brief (``--brief <path>``, lane E3). A coding-agent launch is
+refused unless the brief is complete: a builder brief carries a non-placeholder ``## AUDITOR
+ACCEPTANCE`` list and a ``## PUBLISH`` step naming ``PR_REMEDIATE=0 make pr`` (or ``l9
+pr``). ``Brief-Kind: auditor`` is exempt; ``Brief-Kind: docs`` is exempt while every write
+path named in ``## WRITE PATHS`` is documentation: every path on every line of the section,
+whatever the list marker (``-``, ``*``, ``+``, ``1.``), several to a line, and under its
+``###`` sub-headings, with none at all refused. The section is every ``## WRITE PATHS``
+heading however decorated (``## WRITE PATHS:``, ``## **Write paths**``). On a line with code
+spans the spans and the path-shaped bare tokens are paths; on a list item or line without
+code spans every word is a path, so an extension-less ``Makefile`` cannot pass as prose. An
+absent kind is ``builder`` (fail closed). The brief is judged after argparse's usage errors
+and before the stub-revision preflight, so ``--allow-stub-drift`` never overrides a refusal.
+An admitted spec carries ``"brief": {"path", "sha256", "kind"}``. ``--role cto`` needs no
+brief. The library ``projection_mode.build_launch_spec`` takes no brief.
 """
 
 from __future__ import annotations
@@ -78,14 +81,19 @@ def _sections(text: str) -> dict[str, list[str]]:
     return sections
 
 
+def _heading_name(heading: str) -> str:
+    """A heading's words, upper-cased, without decoration: ``**Write paths:**`` is WRITE PATHS."""
+    return " ".join(re.sub(r"[^A-Za-z0-9]+", " ", heading).split()).upper()
+
+
 def _section_with_subsections(text: str, name: str) -> list[str]:
-    """Every line of ``## <name>``, its ``###``-and-deeper sub-headings included."""
+    """Every line of every ``## <name>`` section, ``###``-and-deeper sub-headings included."""
     lines: list[str] = []
     inside = False
     for line in text.splitlines():
         heading = _SECTION.match(line)
         if heading:
-            inside = heading.group(1).strip().upper() == name
+            inside = _heading_name(heading.group(1)) == name
         elif re.match(r"^#(?:[ \t]|$)", line):
             inside = False
         elif inside:
@@ -94,19 +102,27 @@ def _section_with_subsections(text: str, name: str) -> list[str]:
 
 
 def _write_paths(lines: list[str]) -> list[str]:
-    """Every path named on the lines, fail closed: code spans and path-shaped bare tokens.
+    """Every path named on the lines, fail closed.
 
     Any list marker is accepted and a line may name several paths, so a code path cannot hide
-    beside a documentation path, behind a ``*`` or numbered marker, or under a sub-heading.
+    beside a documentation path, behind a ``*`` or numbered marker, or under a sub-heading. A
+    line that quotes its paths in code spans may carry prose around them, and only its
+    path-shaped bare tokens (a ``/`` or an extension) are paths besides the spans. A line with no
+    code span carries paths only, so every word on it is a path: an extension-less file such as
+    ``Makefile`` is judged, never mistaken for prose. Sub-heading text is a label, so only its
+    code spans and path-shaped tokens are paths.
     """
     paths: list[str] = []
     for line in lines:
-        stripped = line.strip().lstrip("#").strip()
-        stripped = _LIST_MARKER.sub("", stripped, count=1)
-        paths.extend(span.strip() for span in _CODE_SPAN.findall(stripped) if span.strip())
+        stripped = line.strip()
+        is_heading = stripped.startswith("#")
+        stripped = _LIST_MARKER.sub("", stripped.lstrip("#").strip(), count=1)
+        spans = [span.strip() for span in _CODE_SPAN.findall(stripped) if span.strip()]
+        paths.extend(spans)
+        every_word = not spans and not is_heading
         for token in _CODE_SPAN.sub(" ", stripped).split():
             token = token.strip("([{\"'").rstrip(".,;:)]}\"'")
-            if token and _PATH_SHAPE.search(token):
+            if token and (every_word or _PATH_SHAPE.search(token)):
                 paths.append(token)
     return paths
 
