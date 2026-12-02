@@ -17,13 +17,23 @@ from helpers import (
     run_cli,
 )
 
+#: One literal query per snapshotted table, in snapshot order: a table name
+#: cannot be bound as a SQL parameter, so the statement is never formatted.
+_SNAPSHOT_QUERIES = (
+    ("tasks", "SELECT * FROM tasks"),
+    ("leases", "SELECT * FROM leases"),
+    ("gates", "SELECT * FROM gates"),
+    ("execution_attempts", "SELECT * FROM execution_attempts"),
+    ("decisions", "SELECT * FROM decisions"),
+    ("unknowns", "SELECT * FROM unknowns"),
+)
+
 
 def _snapshot(workspace: Path) -> dict[str, Any]:
     conn = sqlite3.connect(workspace / "runtime" / "state.sqlite")
     conn.row_factory = sqlite3.Row
     try:
-        tables = ("tasks", "leases", "gates", "execution_attempts", "decisions", "unknowns")
-        rows = {t: [dict(r) for r in conn.execute(f"SELECT * FROM {t}")] for t in tables}  # nosec
+        rows = {t: [dict(r) for r in conn.execute(query)] for t, query in _SNAPSHOT_QUERIES}
     finally:
         conn.close()
     status_path = workspace / "runtime" / "campaign-status.json"

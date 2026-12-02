@@ -1,0 +1,791 @@
+{
+  "decisions": [
+    {
+      "answer": "STANDING",
+      "answered_at": "2026-12-01T16:22:00Z",
+      "asked_at": "2026-12-01T16:21:15Z",
+      "id": "M1",
+      "note": "operator replied \"1\" in chat 2026-12-01",
+      "options": [
+        {
+          "key": "STANDING",
+          "text": "Master merges each PR through stack_safe_merge.py as soon as its CTO reports ready-to-merge with required checks green and an auditor PASS bound to that exact head (docs-only PRs exempt from audit); held lanes and Dependabot PRs excluded"
+        },
+        {
+          "key": "BATCH",
+          "text": "Master collects ready lines and asks you to approve each batch before merging"
+        }
+      ],
+      "question": "Merge authority for this resumed campaign (EIE, CEG, Gate, Gate_SDK, l9-ci-core): how do ready PRs merge?",
+      "recommended": "STANDING",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-01T16:37:11Z",
+      "asked_at": "2026-12-01T16:31:19Z",
+      "id": "M2",
+      "note": "operator: \"Use recommended\" 2026-12-01",
+      "options": [
+        {
+          "key": "A",
+          "text": "Core admits Gate as a deep nightly entry point and one Gate PR retires the dead caller in the same change set (adds post-merge whole-suite and deep analysis)"
+        },
+        {
+          "key": "B",
+          "text": "One Gate PR retires the dead caller; coverage stays make test-fast on push/PR, integration tests and the whole suite stay uncovered"
+        }
+      ],
+      "question": "Constellation.Gate nightly (with l9-ci-core D8): l9-nightly.yml has run 87 times with 0 jobs since its Core callee was deleted 2026-10-22. What replaces it?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "SDK",
+      "answered_at": "2026-12-01T16:37:17Z",
+      "asked_at": "2026-12-01T16:31:26Z",
+      "id": "M3",
+      "note": "operator: \"Use recommended\" 2026-12-01",
+      "options": [
+        {
+          "key": "SDK",
+          "text": "Add l9-ci-sdk under the l9-ci-core CTO for one lane that narrows the four routing/transport rules; decide waivers for the remaining 32 afterwards"
+        },
+        {
+          "key": "WAIVE",
+          "text": "Leave the SDK alone; release a Core lane with 32 scoped expiring waivers now, 59 stay as findings"
+        },
+        {
+          "key": "HOLD",
+          "text": "Do nothing this campaign"
+        }
+      ],
+      "question": "CEG's 91 central Semgrep false positives: 59 come from four rule bodies in Quantum-L9/l9-ci-sdk (not in this campaign's scope). Add l9-ci-sdk to the swarm to narrow those rules?",
+      "recommended": "SDK",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "YES",
+      "answered_at": "2026-12-01T16:56:08Z",
+      "asked_at": "2026-12-01T16:56:03Z",
+      "id": "S1",
+      "note": "operator: \"Use recommended for S1-S6\" 2026-12-01",
+      "options": [
+        {
+          "key": "YES",
+          "text": "Yes, effective once memory export (M7) exists; dual-write until then"
+        },
+        {
+          "key": "NO",
+          "text": "not adopted"
+        }
+      ],
+      "question": "MEM-STATE-01: amend the pack ruling so campaign state may live in memory",
+      "recommended": "YES",
+      "state": "superseded",
+      "superseded_by": "R1",
+      "supersedes": null
+    },
+    {
+      "answer": "YES",
+      "answered_at": "2026-12-01T16:56:19Z",
+      "asked_at": "2026-12-01T16:56:13Z",
+      "id": "S2",
+      "note": "operator: \"Use recommended for S1-S6\" 2026-12-01",
+      "options": [
+        {
+          "key": "YES",
+          "text": "campaign/{campaign_id} namespace (M5); cursor-governance namespace until then"
+        },
+        {
+          "key": "NO",
+          "text": "not adopted"
+        }
+      ],
+      "question": "MEM-STATE-01: home for cross-repo facts",
+      "recommended": "YES",
+      "state": "superseded",
+      "superseded_by": "R2",
+      "supersedes": null
+    },
+    {
+      "answer": "YES",
+      "answered_at": "2026-12-01T16:56:28Z",
+      "asked_at": "2026-12-01T16:56:24Z",
+      "id": "S3",
+      "note": "operator: \"Use recommended for S1-S6\" 2026-12-01",
+      "options": [
+        {
+          "key": "YES",
+          "text": "its author only (M1); maintainers for anything else"
+        },
+        {
+          "key": "NO",
+          "text": "not adopted"
+        }
+      ],
+      "question": "MEM-STATE-01: who may supersede a memory record",
+      "recommended": "YES",
+      "state": "superseded",
+      "superseded_by": "R3",
+      "supersedes": null
+    },
+    {
+      "answer": "YES",
+      "answered_at": "2026-12-01T16:56:39Z",
+      "asked_at": "2026-12-01T16:56:34Z",
+      "id": "S4",
+      "note": "operator: \"Use recommended for S1-S6\" 2026-12-01",
+      "options": [
+        {
+          "key": "YES",
+          "text": "keep a GitHub record permanently as the authority; memory is the searchable copy"
+        },
+        {
+          "key": "NO",
+          "text": "not adopted"
+        }
+      ],
+      "question": "MEM-STATE-01: operator decisions",
+      "recommended": "YES",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "YES",
+      "answered_at": "2026-12-01T16:56:49Z",
+      "asked_at": "2026-12-01T16:56:44Z",
+      "id": "S5",
+      "note": "operator: \"Use recommended for S1-S6\" 2026-12-01",
+      "options": [
+        {
+          "key": "YES",
+          "text": "Yes, as a declared, unattested field"
+        },
+        {
+          "key": "NO",
+          "text": "not adopted"
+        }
+      ],
+      "question": "MEM-STATE-01: record the model name on memory writes",
+      "recommended": "YES",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "YES",
+      "answered_at": "2026-12-01T16:56:59Z",
+      "asked_at": "2026-12-01T16:56:54Z",
+      "id": "S6",
+      "note": "operator: \"Use recommended for S1-S6\" 2026-12-01",
+      "options": [
+        {
+          "key": "YES",
+          "text": "the memory campaign's CTO after its v3.1.0 tag; this campaign does not adopt that repository"
+        },
+        {
+          "key": "NO",
+          "text": "not adopted"
+        }
+      ],
+      "question": "MEM-STATE-01: who builds the memory-repo lanes",
+      "recommended": "YES",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "YES",
+      "answered_at": "2026-12-01T16:58:42Z",
+      "asked_at": "2026-12-01T16:58:36Z",
+      "id": "S7",
+      "note": "operator verbatim 2026-12-01: \"The memory campaign being planned must also replace endSession briefs which were a bandaid\"",
+      "options": [
+        {
+          "key": "YES",
+          "text": "Retire end-session briefs (handoff.json, governance-handoff.json, rendered reports, CTO close briefs); hand-off becomes a memory query"
+        },
+        {
+          "key": "NO",
+          "text": "keep briefs beside memory"
+        }
+      ],
+      "question": "MEM-STATE-01: must the design also replace end-session briefs?",
+      "recommended": "YES",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "YES",
+      "answered_at": "2026-12-01T17:01:24Z",
+      "asked_at": "2026-12-01T17:01:18Z",
+      "id": "S8",
+      "note": "operator verbatim 2026-12-01: \"Session start in both cursor and Claude Code bootstrap must be upgraded and aligned with the final memory for max strategic value\"",
+      "options": [
+        {
+          "key": "YES",
+          "text": "One shared bounded memory brief at SessionStart on both hosts; health-only becomes the fallback; never a precondition; CANONICAL_LAW 8.9 items 1 and 4 superseded by a dated section"
+        },
+        {
+          "key": "NO",
+          "text": "keep health-only"
+        }
+      ],
+      "question": "MEM-STATE-01: must SessionStart on Cursor and Claude Code be rebuilt around the final memory?",
+      "recommended": "YES",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "YES",
+      "answered_at": "2026-12-01T17:13:41Z",
+      "asked_at": "2026-12-01T17:13:35Z",
+      "id": "S9",
+      "note": "operator verbatim 2026-12-01: \"Yes add those 8\"",
+      "options": [
+        {
+          "key": "YES",
+          "text": "add all eight as amendment 3; A1-A4 in phase P1"
+        },
+        {
+          "key": "NO",
+          "text": "not added"
+        }
+      ],
+      "question": "MEM-STATE-01: add the eight additions (backfill, trust tiers, curation, injection and secrets, outage and recovery, operator view, just-in-time rules, resume benchmark)?",
+      "recommended": "YES",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "MERGE",
+      "answered_at": "2026-12-01T17:32:13Z",
+      "asked_at": "2026-12-01T17:17:39Z",
+      "id": "M4",
+      "note": "operator 2026-12-01: \"Use recommended for M4 and M5\"",
+      "options": [
+        {
+          "key": "MERGE",
+          "text": "Merge now; watch the first required-check run on Constellation.Gate and any other consumer outside the canary; roll back by the recorded two-step order if any verdict changes"
+        },
+        {
+          "key": "WIDEN",
+          "text": "First add Constellation.Gate to the canary matrix and re-run, then decide"
+        },
+        {
+          "key": "HOLD",
+          "text": "Keep it open as evidence only"
+        }
+      ],
+      "question": "l9-ci-core #384 (pin advance 7657bbf -> 626a744, activates the budgeted-full-suite change): merge it?",
+      "recommended": "MERGE",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-01T17:32:19Z",
+      "asked_at": "2026-12-01T17:20:39Z",
+      "id": "M5",
+      "note": "operator 2026-12-01: \"Use recommended for M4 and M5\"; operator intends to make EIE and CEG private, so the workflow must use an existing org secret",
+      "options": [
+        {
+          "key": "A",
+          "text": "Live seam only, nightly, in a separate Gate workflow (EIE and CEG at main, Neo4j and Postgres service containers); no new secret; proves the 19 live seam tests"
+        },
+        {
+          "key": "B",
+          "text": "Seam plus docker rail nightly; needs a build lane first for three runner blockers; adds image-registry and Neo4j licence exposure"
+        },
+        {
+          "key": "C",
+          "text": "B, weekly; sibling breakage found up to 7 days late"
+        }
+      ],
+      "question": "Constellation.Gate lane 4i: should the nightly exercise the live cross-repo rails, and how?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "AUTHORITY",
+      "answered_at": "2026-12-01T17:39:47Z",
+      "asked_at": "2026-12-01T17:28:33Z",
+      "id": "R3",
+      "note": "operator 2026-12-01: \"Use recommended for R3 and R2\"",
+      "options": [
+        {
+          "key": "AUTHORITY",
+          "text": "Keep authority-based retirement: agents write a correction record referencing the old one; deterministic maintenance retires it"
+        },
+        {
+          "key": "GRANT",
+          "text": "Add a maintain grant on the OAuth door for named principals"
+        },
+        {
+          "key": "AUTHOR",
+          "text": "Reverse the 2026-11-22 decision and allow author-scoped supersession"
+        }
+      ],
+      "question": "MEM-STATE-01 correction rights. S3 (author may supersede its own record) contradicts your 2026-11-22 decision in memory ADR-007 (retirement by authority, not authorship), and on the hosted door every Claude Code session is the same author. Which?",
+      "recommended": "AUTHORITY",
+      "state": "answered",
+      "supersedes": "S3"
+    },
+    {
+      "answer": "TAGS",
+      "answered_at": "2026-12-01T17:39:53Z",
+      "asked_at": "2026-12-01T17:28:39Z",
+      "id": "R2",
+      "note": "operator 2026-12-01: \"Use recommended for R3 and R2\"",
+      "options": [
+        {
+          "key": "TAGS",
+          "text": "No campaign namespace: write each cross-repo fact once per affected repo namespace with one campaign tag; read across namespaces"
+        },
+        {
+          "key": "AMEND",
+          "text": "Amend rule 96 and the write contract to add campaign namespaces"
+        }
+      ],
+      "question": "MEM-STATE-01 home for cross-repo facts. S2 (campaign/{id} namespace) conflicts with the law that a namespace is repository identity. Which?",
+      "recommended": "TAGS",
+      "state": "answered",
+      "supersedes": "S2"
+    },
+    {
+      "answer": "CONDITIONAL",
+      "answered_at": "2026-12-01T17:32:31Z",
+      "asked_at": "2026-12-01T17:28:44Z",
+      "id": "R1",
+      "note": "operator verbatim 2026-12-01: \"Org invariants bind from https://github.com/Quantum-L9/.github\"",
+      "options": [
+        {
+          "key": "CONDITIONAL",
+          "text": "Keep S1, conditional on establishing which invariant binds, with a .github change if needed"
+        },
+        {
+          "key": "DECISIONS-IN-GIT",
+          "text": "Keep packs for decisions permanently; move only status and hand-off to memory"
+        }
+      ],
+      "question": "MEM-STATE-01 moving state out of packs. The pack rule rests on org invariants L9-PROV-001, L9-COORD-001, L9-ORG-004; whether your ruling in this repo suffices is unknown. Which?",
+      "recommended": "CONDITIONAL",
+      "state": "answered",
+      "supersedes": "S1"
+    },
+    {
+      "answer": "POINTERS",
+      "answered_at": "2026-12-01T17:32:25Z",
+      "asked_at": "2026-12-01T17:28:49Z",
+      "id": "R4",
+      "note": "operator verbatim 2026-12-01: \"Just in time is an improvement\" - A7 is kept, not dropped; design to be made lawful (see pack revision)",
+      "options": [
+        {
+          "key": "DROP",
+          "text": "Drop it"
+        },
+        {
+          "key": "POINTERS",
+          "text": "Keep the always-loaded rules unchanged; the brief adds pointers only (no token saving)"
+        }
+      ],
+      "question": "MEM-STATE-01 just-in-time rules (addition 7). Delivering rules through the brief makes memory an indirect precondition for rules that gate writes, and builds the summary layer rule 01 forbids. Which?",
+      "recommended": "DROP",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "LAUNCH",
+      "answered_at": "2026-12-01T17:53:59Z",
+      "asked_at": "2026-12-01T17:53:53Z",
+      "id": "M6",
+      "note": "operator verbatim 2026-12-01: \"Launch x1\"",
+      "options": [
+        {
+          "key": "LAUNCH",
+          "text": "Launch X1 as one bounded lane in Quantum-L9/.github; sessions sourced from .github under the same recorded exception as the 2026-12-01 auditor-profile lane, because add_repo refuses dot-named repositories"
+        },
+        {
+          "key": "HOLD",
+          "text": "leave .github red"
+        }
+      ],
+      "question": "Release X1 (the .github declaration that makes its required check pass)?",
+      "recommended": "LAUNCH",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "FINISH",
+      "answered_at": "2026-12-01T18:04:06Z",
+      "asked_at": "2026-12-01T18:04:00Z",
+      "id": "M7",
+      "note": "operator verbatim 2026-12-01: \"Make sure the coding agent in https://github.com/Quantum-L9/.github fully registers the auditor projections and finishes the work from yesterday along that lane\"",
+      "options": [
+        {
+          "key": "FINISH",
+          "text": "The .github coding agent fully registers the auditor projections and finishes auditor-profile-01 (PR #286, law L9-AUDIT-001, independent-audit@1, auditor-execution@1, contracts-conformance@2, ADR-043, v3.46.0)"
+        },
+        {
+          "key": "HOLD",
+          "text": "X1 only"
+        }
+      ],
+      "question": "Extend the .github lane to finish yesterday's auditor-profile work (auditor projections fully registered)?",
+      "recommended": "FINISH",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "SAME-CTO",
+      "answered_at": "2026-12-01T18:04:39Z",
+      "asked_at": "2026-12-01T18:04:33Z",
+      "id": "M8",
+      "note": "operator verbatim 2026-12-01: \"If the lane touches https://github.com/Quantum-L9/l9-semantic-compiler-engine let same cto assign it\"",
+      "options": [
+        {
+          "key": "SAME-CTO",
+          "text": "The .github sub-CTO assigns and coordinates lanes in l9-semantic-compiler-engine as part of the same lane set"
+        },
+        {
+          "key": "ESCALATE",
+          "text": "each such change comes to the operator first"
+        }
+      ],
+      "question": "If the auditor-profile lane needs changes in Quantum-L9/l9-semantic-compiler-engine, who assigns them?",
+      "recommended": "SAME-CTO",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "DEPLOY",
+      "answered_at": "2026-12-01T19:43:38Z",
+      "asked_at": "2026-12-01T18:31:14Z",
+      "id": "M9",
+      "note": "operator 2026-12-01: use recommended",
+      "options": [
+        {
+          "key": "DEPLOY",
+          "text": "Keep engine defaults off; the production deployment sets the flags and the writer map (odoo-plasticos-sync -> observed, enrichment-engine -> enriched); CEG ships a deploy checklist and a startup refusal for half-configurations"
+        },
+        {
+          "key": "DEFAULT-ON",
+          "text": "Change CEG's engine defaults to on, which needs a ruling on how an unmapped writer is treated when the writer map is empty"
+        }
+      ],
+      "question": "CEG ships the two-writer provenance path OFF by default (sync_provenance_precedence_enabled and sync_writer_scoped_line_delete_enabled False; writer map empty), so no deployment config turns it on today. How should it become live for PlasticOS?",
+      "recommended": "DEPLOY",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "CONFIRMED",
+      "answered_at": "2026-12-01T18:34:24Z",
+      "asked_at": "2026-12-01T18:34:18Z",
+      "id": "M10",
+      "note": "operator verbatim 2026-12-01: \"MQ: confirmed\"",
+      "options": [
+        {
+          "key": "CONFIRMED",
+          "text": "all three stand; release the readiness lanes"
+        },
+        {
+          "key": "NO",
+          "text": "hold"
+        }
+      ],
+      "question": "Confirm the three Cursor-Governance merge-queue decisions relayed by the memory master (MQ1 merge method MERGE; MQ2 operator deletes the orphan queue ref; MQ3 stack_safe_merge.py --queue/--run is the sole sanctioned enqueue, by a law carve-out; operator activates the queue last)?",
+      "recommended": "CONFIRMED",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "PROCEED",
+      "answered_at": "2026-12-01T19:43:44Z",
+      "asked_at": "2026-12-01T19:32:08Z",
+      "id": "M11",
+      "note": "operator 2026-12-01: use recommended",
+      "options": [
+        {
+          "key": "PROCEED",
+          "text": "merge L9a, build L9b for evidence, L9b merge comes back as its own decision"
+        },
+        {
+          "key": "HOLD",
+          "text": "keep the old pin; CEG keeps its 59 false positives"
+        }
+      ],
+      "question": "Advance the central SDK pin 4a887396 -> 7de738e9: merge l9-ci-core#395 (L9a, inert for consumers), then build L9b (the step that reaches consumers) for evidence?",
+      "recommended": "PROCEED",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "CLOSE",
+      "answered_at": "2026-12-01T19:43:49Z",
+      "asked_at": "2026-12-01T19:32:17Z",
+      "id": "M12",
+      "note": "operator 2026-12-01: use recommended",
+      "options": [
+        {
+          "key": "CLOSE",
+          "text": "close it with a superseded-by-#297 comment"
+        },
+        {
+          "key": "LEAVE",
+          "text": "leave it open"
+        }
+      ],
+      "question": "Close Quantum-L9/.github#285 as superseded by #297?",
+      "recommended": "CLOSE",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "APPROVED",
+      "answered_at": "2026-12-01T19:48:52Z",
+      "asked_at": "2026-12-01T19:48:46Z",
+      "id": "MQ-d",
+      "note": "operator 2026-12-01: approved with the item-4 clause. Constraint: must NOT break merging without a queue; queue is repo-specific, enabled on Cursor-Governance ONLY to start and test; other repos stay as they are.",
+      "options": [
+        {
+          "key": "APPROVED",
+          "text": "with the item-4 bypass clause"
+        },
+        {
+          "key": "NO-CLAUSE",
+          "text": "without the item-4 clause"
+        }
+      ],
+      "question": "Approve CANONICAL_LAW 6.2.17 and the rule 48 sentence as corrected?",
+      "recommended": "APPROVED",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "FLOAT-UPSTREAM-GATE",
+      "answered_at": "2026-12-01T20:10:09Z",
+      "asked_at": "2026-12-01T20:10:02Z",
+      "id": "M13",
+      "note": "operator 2026-12-01: likes float with gate moved upstream; do single-source first; allow a narrow auto-merge for pin-only PRs; order agreed: L9b finish, simplify (single source then two-phase proof), automate. Law text for the auto-merge exception and any section-16/sha-pins change still needs operator approval of the wording.",
+      "options": [
+        {
+          "key": "FLOAT-UPSTREAM-GATE",
+          "text": "single source per pin first; internal CI tooling floats with the consumer canary as a required check on the upstream PR; narrow auto-merge for pin-only PRs; finish L9b first, then simplify (single source, then one-phase), then automate"
+        },
+        {
+          "key": "KEEP",
+          "text": "keep manual pins"
+        }
+      ],
+      "question": "Internal pin strategy org-wide",
+      "recommended": "FLOAT-UPSTREAM-GATE",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "SELF-REF",
+      "answered_at": "2026-12-01T20:29:02Z",
+      "asked_at": "2026-12-01T20:21:21Z",
+      "id": "M14",
+      "note": "operator 2026-12-01",
+      "options": [
+        {
+          "key": "SELF-REF",
+          "text": "use GitHub's documented self-repository reference; amend Core AGENTS 8/16 and the sha-pins rule to accept it"
+        },
+        {
+          "key": "KEEP-TWO-PHASE",
+          "text": "keep SHA self-pins; one tool opens both PRs"
+        }
+      ],
+      "question": "How should Core's own five actions follow the workflow revision, removing the second pin PR?",
+      "recommended": "SELF-REF",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "APPROVED",
+      "answered_at": "2026-12-01T20:29:18Z",
+      "asked_at": "2026-12-01T20:29:12Z",
+      "id": "PIN-LAW",
+      "note": "operator 2026-12-01, verbatim: PIN-LAW: approved",
+      "options": [
+        {
+          "key": "APPROVED",
+          "text": "as corrected"
+        },
+        {
+          "key": "EDIT",
+          "text": "changes needed"
+        }
+      ],
+      "question": "Approve CANONICAL_LAW 6.2.18 (pin-only PRs may merge by automation through the merge tool) and the rule 48 sentence, as corrected by the master?",
+      "recommended": "APPROVED",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "ADMIT-ON-MASTER-REVIEW",
+      "answered_at": "2026-12-01T20:29:34Z",
+      "asked_at": "2026-12-01T20:29:28Z",
+      "id": "M15",
+      "note": "operator 2026-12-01, verbatim: 'Once you review and bless it as safe to merge - I APPROVE Admission! i want the auditor agent bound to its projection just like coding agents and cto's are to their respective projection views'",
+      "options": [
+        {
+          "key": "ADMIT-ON-MASTER-REVIEW",
+          "text": "admission approved once the master CTO has reviewed the candidate PR and judged it safe to merge"
+        },
+        {
+          "key": "HOLD",
+          "text": "no admission"
+        }
+      ],
+      "question": "Admit Semantic Foundation v3.46.0 (auditor profile; subject sha256:5a1d6909...)?",
+      "recommended": "ADMIT-ON-MASTER-REVIEW",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "BOTH",
+      "answered_at": "2026-12-01T21:18:59Z",
+      "asked_at": "2026-12-01T21:02:12Z",
+      "id": "M16",
+      "note": "operator 2026-12-01: 'yes BOTH, with CEG's new flag on by default'. Also stated: 'Odoo-to-graph sync was never turned on in production' (so the EIE overwrite/delete on a flags-off CEG is a future risk, not a live defect) and intends CEG flags set before Odoo starts publishing.",
+      "options": [
+        {
+          "key": "BOTH",
+          "text": "EIE sends no shared field for a tenant until CEG proves the two-writer contract live, plus a CEG-side refusal as mirror"
+        },
+        {
+          "key": "EIE-ONLY",
+          "text": "EIE guard only"
+        },
+        {
+          "key": "CEG-ONLY",
+          "text": "CEG refusal only; legacy EIE rows still delete on a flags-off CEG"
+        },
+        {
+          "key": "ORDER-ONLY",
+          "text": "no code; deploy discipline (CEG flags before EIE and before Odoo goes live)"
+        }
+      ],
+      "question": "A flags-off CEG silently lets EIE rows overwrite Odoo values and delete Odoo lines. Which control?",
+      "recommended": "BOTH",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "DRAFT",
+      "answered_at": "2026-12-01T21:07:34Z",
+      "asked_at": "2026-12-01T21:07:28Z",
+      "id": "S12",
+      "note": "operator 2026-12-01, verbatim: 'yes you are to amend CANONICAL_LAW section 12, the mandatory local pre-PR gate - it duplicates what ci does already wasting time and compute - ci sucked when this was implemented now it works better so the old architecture can be safely retired'",
+      "options": [
+        {
+          "key": "DRAFT",
+          "text": "draft the dated amendment; operator approves the wording; then run_pr_gate.sh and make pr follow with tests"
+        },
+        {
+          "key": "KEEP",
+          "text": "keep section 12 as is"
+        }
+      ],
+      "question": "Amend CANONICAL_LAW section 12 (mandatory local pre-PR gate) so checks CI already runs are no longer duplicated locally?",
+      "recommended": "DRAFT",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "APPROVED",
+      "answered_at": "2026-12-01T21:19:09Z",
+      "asked_at": "2026-12-01T21:19:04Z",
+      "id": "M17",
+      "note": "operator 2026-12-01, verbatim: 'Docker file changes approved' (in reply to the 4m compose question; scoped by the master to Gate lane 4m's test-only file)",
+      "options": [
+        {
+          "key": "APPROVED",
+          "text": "test-only additive compose file in Constellation.Gate tests/e2e/docker"
+        },
+        {
+          "key": "HOLD",
+          "text": "not approved"
+        }
+      ],
+      "question": "Approve the test-only additive compose override file for Gate lane 4m (tests/e2e/docker)?",
+      "recommended": "APPROVED",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": null,
+      "answered_at": null,
+      "asked_at": "2026-12-01T22:18:07Z",
+      "id": "M18",
+      "options": [
+        {
+          "key": "KEEP-LOOSE",
+          "text": "keep the live ruleset non-strict; change the file to match and record why; strictness comes per repository from a merge queue"
+        },
+        {
+          "key": "APPLY-STRICT",
+          "text": "run the apply so every consumer requires up-to-date before merge"
+        }
+      ],
+      "question": "The org CI ruleset is recorded in .github as strict (PR must be up to date with its base) but the live org ruleset is non-strict; the apply was never run. Which is the intended policy?",
+      "recommended": "KEEP-LOOSE",
+      "state": "pending",
+      "supersedes": null
+    },
+    {
+      "answer": null,
+      "answered_at": null,
+      "asked_at": "2026-12-01T22:57:12Z",
+      "id": "M19",
+      "options": [
+        {
+          "key": "APPROVED",
+          "text": "one more additive test-only override file; compose.yml and compose.two-writer.yml stay byte-unchanged"
+        },
+        {
+          "key": "NO-FILE",
+          "text": "no new Docker file; the rail proves only the enriched writer through Gate"
+        }
+      ],
+      "question": "Gate lane 4m-2 needs a second test-only compose override (tests/e2e/docker/compose.two-writer-callers.yml) adding one test caller identity to the Gate service. Approve?",
+      "recommended": "APPROVED",
+      "state": "pending",
+      "supersedes": null
+    },
+    {
+      "answer": "RAISE",
+      "answered_at": "2026-12-01T23:25:59Z",
+      "asked_at": "2026-12-01T23:23:32Z",
+      "id": "M20",
+      "note": "Operator 2026-12-01 ~23:26Z: 'Ok add the 2'. Scope as answered: +2 coders only for Cursor-Governance (6 coders + 2 auditors) until both trains merge. The +1 auditor in option RAISE was NOT approved.",
+      "options": [
+        {
+          "key": "RAISE",
+          "text": "+2 coders and +1 auditor for Cursor-Governance until both trains merge, then back to 4+2; friction train ready ~01:30Z"
+        },
+        {
+          "key": "AUDITOR-ONLY",
+          "text": "+1 auditor only; friction builds start ~00:30Z, train ready ~02:00Z"
+        },
+        {
+          "key": "KEEP",
+          "text": "no change; friction train past 02:30Z"
+        }
+      ],
+      "question": "Raise the Cursor-Governance pool tonight so the friction/efficiency train lands with the merge-queue train? Today: 4 coders + 2 auditors, all on the queue train until ~00:30Z; friction train has no builder and 3.4 audit-hours queued (lands past 02:30Z).",
+      "recommended": "RAISE",
+      "state": "answered",
+      "supersedes": null
+    }
+  ],
+  "grants_permission": false,
+  "schema": "l9.cto-decisions/v1"
+}

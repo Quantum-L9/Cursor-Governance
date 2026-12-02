@@ -205,7 +205,7 @@ files:
 - path: scripts/tests/test_recovery.py
   sha256: ca574cbd806aed91a8647e2d73616914265d959126e55fb5cc486a1183a32b08
 - path: scripts/tests/test_recovery_authority.py
-  sha256: f88ac1a5e073c7f37d333f23237b0a1ae27e0f8f6806e17bb8be56a7f23ff7b3
+  sha256: ec0bbb3e5f5533ba3dd720a3727755f0ec4d9f4e3de101f6ce54c7c41bb19723
 - path: scripts/tests/test_relock_semantic_delta.py
   sha256: ec5a11ed426ccc7a90a7d9b292c3938b0d05ca1a337e70542d66e3daa8d30cab
 - path: scripts/tests/test_resume_admission.py
@@ -225,7 +225,7 @@ files:
 - path: scripts/tests/test_task_readiness_semantics.py
   sha256: 8f77d1c3ab760f4b54c77af2dec1747f72a2fc8ec942f9b1b6f7aa213b65fa69
 - path: scripts/tests/test_terminal_authority.py
-  sha256: 644b6051fb06fd3aa03d23c4b380bd80ca92422d32a430acf44f041064a8ea4a
+  sha256: 9dfeef8a08d2af580913186e05ecf7e22ef934c0846e634d2611a159844f70ad
 - path: scripts/tests/test_unified_loop_seams.py
   sha256: 86c162c17093ea52f24681d8c0447aad3c270b7ecf1e4615d65e81a3f6baa2cf
 - path: scripts/tests/test_v3_hardening_repairs.py

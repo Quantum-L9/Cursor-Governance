@@ -43,7 +43,11 @@ class FakeGitHub:
         monkeypatch.setattr(
             ssm,
             "queue_rule",
-            lambda repo, base, pr="": {"type": "merge_queue"} if self.queue_base else None,
+            lambda repo, base, pr="": (
+                {"type": "merge_queue", "parameters": {"merge_method": "MERGE"}}
+                if self.queue_base
+                else None
+            ),
         )
         monkeypatch.setattr(ssm, "authorization_status", self._auth)
         monkeypatch.setattr(ssm, "board_verdict", lambda repo, pr: {"board": self.prs[pr]["board"]})
@@ -52,6 +56,7 @@ class FakeGitHub:
         monkeypatch.setattr(ssm, "disarm_call", self._disarm)
         monkeypatch.setattr(ssm, "dequeue_call", self._dequeue)
         monkeypatch.setattr(ssm, "queue_state", self._state)
+        monkeypatch.setattr(ssm, "merged_state", self._merged)
         ledger = tmp_path / ssm.UNBOUND_LEDGER_NAME
         monkeypatch.setattr(ssm, "_unbound_ledger_path", lambda: ledger)
 
@@ -83,6 +88,16 @@ class FakeGitHub:
             raise RuntimeError("dequeue refused")
         self.prs[pr]["queued"] = False
         self.prs[pr]["armed"] = False
+
+    def _merged(self, repo: str, pr: str) -> dict[str, Any]:
+        pr_state = self.prs[pr]
+        if pr_state.get("merged") and pr_state.get("head"):
+            return {
+                "merged": True,
+                "merge_commit_sha": pr_state.get("merge_commit_sha") or ("d" * 40),
+                "merged_by": "operator",
+            }
+        return {"merged": False, "merge_commit_sha": None, "merged_by": None}
 
     def _state(self, repo: str, pr: str) -> dict[str, Any]:
         pr_state = self.prs[pr]
@@ -257,6 +272,7 @@ def test_a_failed_dequeue_is_an_unbound_entry_that_stops_the_repository(
 ) -> None:
     fake = FakeGitHub({"5": _green(A, sticky=True, script=[{"head": B}]), "6": _green(C)})
     fake.install(monkeypatch, tmp_path)
+    monkeypatch.setattr(ssm, "_rest_only", lambda: False)  # the GraphQL surface this asserts
     [outcome] = _run(fake, [("5", A)])
     assert outcome["status"] == "UNBOUND_QUEUE_ENTRY"
     assert (outcome["granted_head"], outcome["moved_head"]) == (A, B)
@@ -316,6 +332,7 @@ def test_a_watcher_timeout_withdraws_the_entry_or_records_it_unbound(
     """Codex P1: no queue entry outlives its watcher."""
     fake = FakeGitHub({"5": _green(A, sticky=sticky)})
     fake.install(monkeypatch, tmp_path)
+    monkeypatch.setattr(ssm, "_rest_only", lambda: False)  # the GraphQL surface this asserts
     ticks = iter([0.0, 0.0, 120.0, 120.0])
     [outcome] = ssm.run_queue(
         REPO, [("5", A)], poll=0, timeout=60, sleep=lambda _: None, clock=lambda: next(ticks)
@@ -415,8 +432,10 @@ def test_rest_membership_without_a_queue_event_stays_unknown(
     pulls = {"head": {"sha": A}, "merged": False, "auto_merge": {"enabled_by": {}}}
 
     def rest(path: str) -> Any:
-        if path.endswith("/timeline?per_page=100"):
-            return timeline
+        if "/timeline" in path:
+            # Page 1 is the fixture's timeline; any later page is empty (the list has ended).
+            query = dict(p.split("=", 1) for p in path.partition("?")[2].split("&") if "=" in p)
+            return timeline if query.get("page", "1") == "1" else []
         return pulls
 
     monkeypatch.setattr(ssm, "_gh_rest_json", rest)
