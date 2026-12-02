@@ -29,12 +29,19 @@ _spec.loader.exec_module(_harness)
     "body",
     [
         "## WRITE PATHS\n- docs/campaigns/x/SPEC.md\n- Makefile\n",
-        "## WRITE PATHS\n- docs/campaigns/x/SPEC.md\n- `Dockerfile`\n",
-        "## WRITE PATHS:\n- ops/autonomy/cto_mode.py\n\n## WRITE PATHS\n- docs/campaigns/x/SPEC.md\n",
+        "## WRITE PATHS\n- docs/campaigns/x/SPEC.md\n- Dockerfile\n",
+        "## WRITE PATHS:\n- ops/autonomy/cto_mode.py\n\n"
+        "## WRITE PATHS\n- docs/campaigns/x/SPEC.md\n",
     ],
-    ids=["bare-makefile", "dockerfile-code-span", "colon-heading"],
+    ids=["bare-makefile", "bare-dockerfile", "colon-heading"],
 )
 def test_docs_brief_naming_code_is_refused(tmp_path: Path, body: str) -> None:
     text = "# Docs lane\nBrief-Kind: docs\n\n" + body
+    result = _harness._launch(tmp_path, brief=_harness._brief(tmp_path, text))
+    _harness._refused(result, "BRIEF_DOCS_KIND_WRITES_CODE")
+
+
+def test_a_code_span_extensionless_file_is_already_refused(tmp_path: Path) -> None:  # control
+    text = "# Docs lane\nBrief-Kind: docs\n\n## WRITE PATHS\n- docs/x/SPEC.md\n- `Dockerfile`\n"
     result = _harness._launch(tmp_path, brief=_harness._brief(tmp_path, text))
     _harness._refused(result, "BRIEF_DOCS_KIND_WRITES_CODE")
