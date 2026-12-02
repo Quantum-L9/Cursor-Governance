@@ -959,7 +959,7 @@ def queued_push_verdict(command: str, *, root: Path | None) -> str | None:
     """
     if not command or not re.search(r"\bpush\b", command):
         return None
-    from first_publication_gate import _bind_root, publication_forms  # noqa: PLC0415
+    from first_publication_gate import _bind_root, _git_out, publication_forms  # noqa: PLC0415
     from l4_local import current_branch  # noqa: PLC0415
     from merge_gate import QueueConfigError, load_merge_queues  # noqa: PLC0415
     from open_pr_probe import _HTTP_REMOTE, _SSH_REMOTE, repo_slug  # noqa: PLC0415
@@ -985,21 +985,38 @@ def queued_push_verdict(command: str, *, root: Path | None) -> str | None:
             return f"BLOCKED ({what}): merge-queue file unreadable ({exc})."
         if slug.lower() not in listed:
             continue  # no queue base in this repository: no network read
-        branch = form.get("branch") or ""
-        if not branch or branch == "HEAD":
-            branch = current_branch(push_root) or ""
-        if not branch or branch == "HEAD":
+        explicit = form.get("branch")
+        current = current_branch(push_root) or ""
+        if explicit and explicit != "HEAD":
+            branches = [explicit]
+        elif not current or current == "HEAD":
             continue  # a detached HEAD advances no PR branch
-        code, line = _queue_membership(slug, branch)
-        if code == 0:
-            continue
-        if code == 20:
-            return (
-                f"BLOCKED (git push onto a queued PR): {line}. No one pushes to a PR while it "
-                "is enqueued: dequeue it through stack_safe_merge.py first, then push, then "
-                "re-audit at the new head (MQ-E-LIVE)."
-            )
-        return f"BLOCKED ({what}): {line} (exit {code}); unknown is never 'not queued'."
+        elif explicit == "HEAD":
+            branches = [current]  # `HEAD` names the current branch on the remote
+        else:
+            # No refspec: git's push config picks the remote branch, which need not share
+            # the local name (push.default=upstream, remote.<name>.push).
+            if _git_out(push_root, "config", "--get-all", f"remote.{remote}.push"):
+                return (
+                    f"BLOCKED ({what}): remote.{remote}.push is configured, so the branch a "
+                    "refspec-less push updates is not determinable here; name it explicitly."
+                )
+            branches = [current]
+            upstream = _git_out(push_root, "config", "--get", f"branch.{current}.merge") or ""
+            upstream = upstream.removeprefix("refs/heads/")
+            if upstream and upstream not in branches:
+                branches.append(upstream)
+        for branch in branches:
+            code, line = _queue_membership(slug, branch)
+            if code == 0:
+                continue
+            if code == 20:
+                return (
+                    f"BLOCKED (git push onto a queued PR): {line}. No one pushes to a PR while it "
+                    "is enqueued: dequeue it through stack_safe_merge.py first, then push, then "
+                    "re-audit at the new head (MQ-E-LIVE)."
+                )
+            return f"BLOCKED ({what}): {line} (exit {code}); unknown is never 'not queued'."
     return None
 
 

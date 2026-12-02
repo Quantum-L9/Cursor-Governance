@@ -274,3 +274,110 @@ def test_membership_with_an_unreadable_queue_file_has_its_own_code(tmp_path, mon
     _rest(monkeypatch, {})
     code = queue_membership.main(["--repo", SLUG, "--pr", "7", "--base", "main"])
     assert code == ssm.MEMBERSHIP_QUEUE_FILE_UNREADABLE
+
+
+# --- review 4772530796: a refspec-less push may update a differently named branch -----------
+
+
+def _git_config(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(repo), "config", *args], check=True, capture_output=True)
+
+
+def test_a_refspec_less_push_checks_the_upstream_branch_too(tmp_path, monkeypatch, repo) -> None:
+    _queues(tmp_path, monkeypatch, [SLUG])
+    _git_config(repo, f"branch.{BRANCH}.remote", "origin")
+    _git_config(repo, f"branch.{BRANCH}.merge", "refs/heads/queued-pr")
+    _git_config(repo, "push.default", "upstream")
+    calls: list[tuple[str, str]] = []
+
+    def _run(slug: str, branch: str) -> tuple[int, str]:
+        calls.append((slug, branch))
+        return (20, "o/r#9 on main: in the merge queue") if branch == "queued-pr" else (0, "no PR")
+
+    monkeypatch.setattr(gate, "_queue_membership", _run)
+    reason = gate.queued_push_verdict("git push", root=repo)
+    assert reason is not None and "o/r#9" in reason
+    assert calls == [(SLUG, BRANCH), (SLUG, "queued-pr")]
+
+
+def test_an_explicit_branch_is_not_widened_by_the_upstream(tmp_path, monkeypatch, repo) -> None:
+    _queues(tmp_path, monkeypatch, [SLUG])
+    _git_config(repo, f"branch.{BRANCH}.merge", "refs/heads/queued-pr")
+    calls = _membership(monkeypatch, 0, "not queued")
+    assert gate.queued_push_verdict(f"git push origin {BRANCH}", root=repo) is None
+    assert calls == [(SLUG, BRANCH)]
+
+
+def test_a_configured_remote_push_mapping_fails_closed_for_a_refspec_less_push(
+    tmp_path, monkeypatch, repo
+) -> None:
+    _queues(tmp_path, monkeypatch, [SLUG])
+    _git_config(repo, "remote.origin.push", "refs/heads/*:refs/heads/mirror/*")
+    calls = _membership(monkeypatch, 0)
+    reason = gate.queued_push_verdict("git push", root=repo)
+    assert reason is not None and "remote.origin.push" in reason
+    assert calls == []
+
+
+# --- review 4772530806: every open PR on the pushed branch is checked ----------------------
+
+
+def _open_prs(*bases: str) -> list[dict[str, Any]]:
+    return [{"number": 7 + i, "base": {"ref": base}} for i, base in enumerate(bases)]
+
+
+def test_a_branch_with_a_queued_pr_on_a_second_base_is_queued(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    path = tmp_path / "merge-queue.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema": "l9.merge-queue.v1",
+                "queues": [{"repo": SLUG, "base": "main"}, {"repo": SLUG, "base": "release"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("L9_MERGE_QUEUE_FILE", str(path))
+    rule = [{"type": "merge_queue", "parameters": {}}]
+    ref = "refs/heads/gh-readonly-queue/release/pr-8-" + "c" * 40
+    _rest(
+        monkeypatch,
+        {
+            f"repos/{SLUG}/pulls?head=o:{BRANCH}": _open_prs("main", "release"),
+            f"repos/{SLUG}/rules/branches/": rule,
+            f"repos/{SLUG}/git/matching-refs/heads/gh-readonly-queue/main/pr-7-": [],
+            f"repos/{SLUG}/git/matching-refs/heads/gh-readonly-queue/release/pr-8-": [{"ref": ref}],
+            f"repos/{SLUG}/issues/7/timeline": [],
+        },
+    )
+    assert queue_membership.main(["--repo", SLUG, "--branch", BRANCH]) == ssm.MEMBERSHIP_QUEUED
+    assert "#8" in capsys.readouterr().out
+
+
+def test_a_branch_with_one_unreadable_pr_is_unreadable(tmp_path, monkeypatch) -> None:
+    _queues(tmp_path, monkeypatch, [SLUG])
+    _rest(
+        monkeypatch,
+        {
+            f"repos/{SLUG}/pulls?head=o:{BRANCH}": _open_prs("main", "main"),
+            f"repos/{SLUG}/rules/branches/main": RuntimeError("HTTP 502"),
+        },
+    )
+    code = queue_membership.main(["--repo", SLUG, "--branch", BRANCH])
+    assert code == ssm.MEMBERSHIP_RULE_UNREADABLE
+
+
+def test_every_page_of_open_prs_is_read(tmp_path, monkeypatch) -> None:
+    _queues(tmp_path, monkeypatch, ["other/repo"])
+    first = [{"number": n, "base": {"ref": "dev"}} for n in range(1, 101)]
+    seen = _rest(
+        monkeypatch,
+        {
+            f"repos/{SLUG}/pulls?head=o:{BRANCH}&state=open&per_page=100&page=1": first,
+            f"repos/{SLUG}/pulls?head=o:{BRANCH}&state=open&per_page=100&page=2": [],
+        },
+    )
+    assert queue_membership.main(["--repo", SLUG, "--branch", BRANCH]) == 0
+    assert any("page=2" in path for path in seen)

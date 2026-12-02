@@ -1172,21 +1172,34 @@ def _latest_queue_event(repo: str, pr: str) -> str | None:
     raise RuntimeError(f"more than {_TIMELINE_MAX_PAGES} timeline pages")
 
 
-def _open_pr_for_branch(repo: str, branch: str) -> tuple[str, str] | None:
-    """(number, base) of the open PR whose head is ``branch``, or None when there is none."""
+def _open_prs_for_branch(repo: str, branch: str) -> list[tuple[str, str]]:
+    """Every open PR whose head is ``branch``, as (number, base). RuntimeError on a failed read.
+
+    A head branch can have open PRs against several bases; a push updates all of them, so the
+    membership check must see every one.
+    """
     owner = repo.split("/", 1)[0]
     head = urllib.parse.quote(f"{owner}:{branch}", safe=":/")
-    pulls = _gh_rest_json(f"repos/{repo}/pulls?head={head}&state=open&per_page=1")
-    if not isinstance(pulls, list):
-        raise RuntimeError(f"pulls?head={owner}:{branch} returned {type(pulls).__name__}")
-    if not pulls:
-        return None
-    first = pulls[0] if isinstance(pulls[0], dict) else {}
-    number = first.get("number")
-    base = str((first.get("base") or {}).get("ref") or "")
-    if not isinstance(number, int) or not base:
-        raise RuntimeError(f"the open PR for {owner}:{branch} has no number or base")
-    return str(number), base
+    found: list[tuple[str, str]] = []
+    for page in range(1, 11):
+        pulls = _gh_rest_json(
+            f"repos/{repo}/pulls?head={head}&state=open&per_page={_PAGE_SIZE}&page={page}"
+        )
+        if not isinstance(pulls, list):
+            raise RuntimeError(f"pulls?head={owner}:{branch} returned {type(pulls).__name__}")
+        for item in pulls:
+            number = item.get("number") if isinstance(item, dict) else None
+            base = (
+                str(((item or {}).get("base") or {}).get("ref") or "")
+                if isinstance(item, dict)
+                else ""
+            )
+            if not isinstance(number, int) or not base:
+                raise RuntimeError(f"an open PR for {owner}:{branch} has no number or base")
+            found.append((str(number), base))
+        if len(pulls) < _PAGE_SIZE:
+            return found
+    raise RuntimeError(f"more than 10 pages of open PRs for {owner}:{branch}")
 
 
 def queue_membership(
@@ -1211,13 +1224,23 @@ def queue_membership(
     """
     if not pr:
         try:
-            found = _open_pr_for_branch(repo, branch)
+            open_prs = _open_prs_for_branch(repo, branch)
         except RuntimeError as exc:
-            return MEMBERSHIP_PR_UNREADABLE, f"the open PR for {branch!r} could not be read ({exc})"
-        if found is None:
+            return (
+                MEMBERSHIP_PR_UNREADABLE,
+                f"the open PRs for {branch!r} could not be read ({exc})",
+            )
+        if not open_prs:
             return MEMBERSHIP_NOT_QUEUED, f"no open PR for {repo}:{branch}"
-        pr, found_base = found
-        base = base or found_base
+        # A push updates every open PR on this head: any queued one or any unreadable one stops it.
+        verdicts = [queue_membership(repo, pr=n, base=b) for n, b in open_prs]
+        for code, line in verdicts:
+            if code == MEMBERSHIP_QUEUED:
+                return code, line
+        for code, line in verdicts:
+            if code != MEMBERSHIP_NOT_QUEUED:
+                return code, line
+        return MEMBERSHIP_NOT_QUEUED, "; ".join(line for _code, line in verdicts)
     if not base:
         try:
             base = pr_base(repo, pr)
