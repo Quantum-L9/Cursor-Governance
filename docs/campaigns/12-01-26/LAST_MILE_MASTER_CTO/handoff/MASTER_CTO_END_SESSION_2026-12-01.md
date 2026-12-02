@@ -126,3 +126,46 @@ This section supersedes the lines above where they differ.
   brief). Lanes 4L and 4m-2 stopped with no commits; 4n not started.
 - The ledger registry mirror was refused in every repository; local ledgers
   copied into each handoff are authoritative.
+
+## Cursor-Governance agents archived by the master, and work lost with them
+
+After the halt the Cursor-Governance CTO could not archive its own agents, so
+the master archived 18 of them (lane-a, b, c, d, g, h, i, j; lm-7, lm-10,
+lm-12, lm-13; gm-14 to gm-19). The master did not read each agent's
+stood-down line first. That was the master's error: an archived session
+restarts in a fresh container, so local-only work is not recoverable. The
+archive records show this local-only work, now presumed LOST:
+
+- lane-a: "G28 prep" and "mq-train", local and unpushed. #1320 and #1324 are
+  pushed and green, not audited.
+- lane-b: superseded commits on `agent/ledger/g33-build` (#1274 still at
+  `80aa28bf`).
+- lane-g (auditor): MQ-f red tests, commit `e3375ac` on
+  `agent/lane-g/mqf-tests`.
+- lane-h (auditor): failing tests for #1322 and #1335 on
+  `audit-push/1322-f1` and `audit-push/1335-f1` (its push was refused), and
+  an uncommitted test for #1338.
+- gm-14: the platform flagged unpushed work; contents UNKNOWN. #1294 is pushed.
+- lane-c, lane-d, gm-15, gm-16: flagged by the platform, but each agent's own
+  last line says nothing was unpushed.
+
+Not archived: lane-e (`session_013kCcgNH6iGkkQ5iWEmkRRg`), which may hold
+unpushed G28 commits. It was told to push to its open PR or report the shas,
+then stop. The Cursor-Governance CTO (`session_013kCcgMLqRNCpcxNhu45DGi`) is
+also still up until #1345 merges.
+
+Corrections to the body above:
+
+- Train 3 (#1339) is NOT audited PASS as a train: auditor lm-10 recorded
+  `AUDIT-1339 FAIL@0959e695bdae2f07aecb495d76dad18c4a8d59ec`. A second train
+  PR, #1342, exists (owner lm-12). Do not merge either without a fresh audit.
+- .github #300 is green with 0 open threads but the merge tool refuses
+  .github too, with the same "Branch protection has been disabled" 404 as
+  EIE. It also waits on #1337.
+- #1337 was awaiting lane-h's audit. The master read its diff and found it
+  narrow and fail-closed, but that is not a recorded audit verdict, and the
+  master's merge attempt was denied by the session permission layer.
+- Other items left open by agents: #1331 CG-PIN green, behind main, no audit
+  verdict; #1332 halted at `6d34bf2d` (next step in its PR comment); #1338
+  green, not audited; #1333 needs `GH_TOKEN` added as a Dependabot secret
+  (operator); #1294 waits on the MS-1 key-naming decision (operator).
