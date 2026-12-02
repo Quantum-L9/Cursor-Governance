@@ -367,6 +367,169 @@ The registry mirror refused every write (archived CTO sessions still own the cla
       "recommended": "A",
       "state": "answered",
       "supersedes": "INFRA-WIDE"
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-02T02:52:59Z",
+      "asked_at": "2026-12-02T02:52:55Z",
+      "id": "EIE-VERSION",
+      "note": "master CTO under OP-DELEGATE 2026-12-02: breaking under docs/contracts/VERSIONING.md:17-19: Gate-only ingress 403, startup refusals, 400->404 and 403 status changes, approve body shape, degraded replacing failed, stricter ack parser, wire row changes, plus pending 473 and 455. openapi.yaml 2.5.0 was bumped on its own track against VERSIONING.md:35-38 and realigns to 3.0.0. The tag itself is cut last, on the master GATE.",
+      "options": [
+        {
+          "key": "A",
+          "text": "3.0.0"
+        },
+        {
+          "key": "B",
+          "text": "2.4.0"
+        }
+      ],
+      "question": "EIE release version?",
+      "recommended": null,
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "1",
+      "answered_at": "2026-12-02T02:53:05Z",
+      "asked_at": "2026-12-02T02:53:02Z",
+      "id": "L5-GUARD-C",
+      "note": "master CTO under OP-DELEGATE 2026-12-02: one atomic rule covering inline and recovery claims, no production-dead parameter; the auditor edits only the setup of its own helpers, assertions unchanged; the builder test that asserted the defect is corrected as a test defect. Added conditions: dropping the oldest deferred version at the bound must release the hold (no deadlock), and held newer versions are visible in the deferred observability.",
+      "options": [
+        {
+          "key": "1",
+          "text": "store-level hold: a deferred older version blocks newer claims of the subject"
+        },
+        {
+          "key": "2",
+          "text": "split with a wait_behind_deferred keyword"
+        },
+        {
+          "key": "3",
+          "text": "send-time hold in the coordinator"
+        },
+        {
+          "key": "4",
+          "text": "accept as residual risk"
+        }
+      ],
+      "question": "EIE 473: fix for a newer version sent ahead of an older deferred one (admitted values lost)?",
+      "recommended": null,
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "1",
+      "answered_at": "2026-12-02T02:53:12Z",
+      "asked_at": "2026-12-02T02:53:09Z",
+      "id": "L5-C-F1",
+      "note": "master CTO under OP-DELEGATE 2026-12-02: no Odoo value is lost and no row refused on the EIE/CEG step; the zombie-line risk matters only once Odoo deletes are expected to win. Goes into the order-A runbook as a gate before step 3.",
+      "options": [
+        {
+          "key": "1",
+          "text": "not for EIE merge or deploy (455 + 473); required before Odoo sync goes live"
+        },
+        {
+          "key": "2",
+          "text": "prerequisite for the 455 deploy"
+        },
+        {
+          "key": "3",
+          "text": "not a prerequisite"
+        }
+      ],
+      "question": "Is EIE L5-C-F1 (echo admission) a deploy prerequisite of 455?",
+      "recommended": null,
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-02T02:53:19Z",
+      "asked_at": "2026-12-02T02:53:15Z",
+      "id": "EIE-HELD",
+      "note": "master CTO under OP-DELEGATE 2026-12-02: H1=A hash_api_key helper, auditor chassis review as the gate, alert stays open and reported, no dismissal; H4 close as answered by D1; H5 defer past release; H6 keep accept-and-ignore, close; H7 after release; H8 before release after order 1-3; H9 defer (CEG on hold); H10 close as not this campaign; H12 confirmed OFF (owner ruling 2026-12-01); H13 spec after release, low priority. Gate G11=A runbook corrected, profile untouched; G12=A after EIE 473/455 merge, M17=A confirmed; lane 3d one tag v1.2.0, bump at the final GATE.",
+      "options": [
+        {
+          "key": "A",
+          "text": "as recommended by the repo CTOs, see note"
+        },
+        {
+          "key": "B",
+          "text": "other"
+        }
+      ],
+      "question": "EIE held items H1,H4-H10,H12,H13 and Gate G11,G12,3d?",
+      "recommended": null,
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "1",
+      "answered_at": "2026-12-02T02:59:33Z",
+      "asked_at": "2026-12-02T02:55:22Z",
+      "id": "EIE-DEPLOY-PROFILE",
+      "note": "owner 2026-12-02, verbatim: \"1\", in reply to the master listing EIE-DEPLOY-PROFILE with options 1-3 as the open numbered question. Approves: the comment-only names edit in .l9/deployment.yaml lines 43-47; l9-release.yml building Dockerfile.prod; one clarifying line appended to EIE AGENTS.md; migrations stay expand-only while automatic rollback is on. File edits, not a deploy.",
+      "options": [
+        {
+          "key": "1",
+          "text": "the l9-deploy pre-start migration is the one sanctioned path: release builds Dockerfile.prod (no migrate-on-start), one clarifying line appended to AGENTS.md, migrations stay expand-only while automatic rollback is on; plus the comment edit"
+        },
+        {
+          "key": "2",
+          "text": "migration becomes an operator step before each rollout; profile migrations off; release Dockerfile.prod; plus the comment edit"
+        },
+        {
+          "key": "3",
+          "text": "leave as is"
+        }
+      ],
+      "question": "EIE production deploy profile: (1) comment-only edit in .l9/deployment.yaml lines 43-47 naming every variable Infisical must hold (names only); (2) migration policy: the profile runs alembic as an l9-deploy pre-start step after a verified backup, the released image also migrates on start, and AGENTS.md:305 forbids agents running it in production.",
+      "recommended": "1",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-02T03:00:35Z",
+      "asked_at": "2026-12-02T03:00:31Z",
+      "id": "HX-PREPILOT",
+      "note": "owner 2026-12-02, verbatim: \"Yes try the pre pilot using Claude Code cli inside docker\". Earlier: \"What about deep seek? It is already configured and working in Claude Code cli on my cursor\". Master reading: the Yes answers the data question for this pre-pilot; scope is one low-risk lane, stopped at local commits, nothing published by the worker.",
+      "options": [
+        {
+          "key": "A",
+          "text": "yes, run it with the Claude Code CLI inside Docker"
+        },
+        {
+          "key": "B",
+          "text": "no"
+        }
+      ],
+      "question": "Run the DeepSeek pre-pilot (Program Execution worker = Claude Code CLI backed by DeepSeek), and may Cursor-Governance source go to DeepSeek for it?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-02T03:13:19Z",
+      "asked_at": "2026-12-02T03:13:15Z",
+      "id": "CLI-BOOTSTRAP",
+      "note": "owner 2026-12-02, verbatim: \"I think it is not just headless cli I think it is Claude Code cli. It never worked perfectly. It needs to use as much of the Claude Code Web bootstrap existing code. But be a coding agent by default. With projections bound for coding agent like Claude Code web coding agents\". Earlier: \"Claude Code cli bootstrap and projection binding may need repair.\" Master note: coding-agent mode is opt-in today (governance/coding-agent-mode/MODE.yaml default false, always_enabled false); making it the CLI default is a contract change the owner has now directed; it still lands by an audited PR.",
+      "options": [
+        {
+          "key": "A",
+          "text": "yes: the CLI reuses as much of the Claude Code Web bootstrap code as possible, is a coding agent by default, and has the coding-agent projections bound the way Claude Code Web coding agents do"
+        },
+        {
+          "key": "B",
+          "text": "headless-only fix"
+        }
+      ],
+      "question": "Repair the Claude Code CLI surface (not only headless use)?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
     }
   ],
   "grants_permission": false,
@@ -381,8 +544,8 @@ The registry mirror refused every write (archived CTO sessions still own the cla
   "campaign": "LAST-MILE-MATCHING-2026-11-30",
   "checkin": {
     "cadence_min": 20,
-    "last_digest": null,
-    "last_tick_at": null
+    "last_digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "last_tick_at": "2026-12-02T03:15:03Z"
   },
   "cto_session": "session_0144YsS5THiynBxq3ho8BE6b",
   "grants_permission": false,
@@ -417,6 +580,6 @@ The registry mirror refused every write (archived CTO sessions still own the cla
   ],
   "schema": "l9.cto-campaign/v1",
   "train": null,
-  "updated_at": "2026-12-02T02:35:21Z"
+  "updated_at": "2026-12-02T03:15:03Z"
 }
 ```

@@ -2,6 +2,22 @@
 
 Session `session_0144YsS5THiynBxq3ho8BE6b`, 2026-12-02. Rendered from the master's `cto_campaign.py decide` ledger; the verbatim ledger is in [LEDGER.md](LEDGER.md). The owner's words are quoted in each note. Entries are append-only: a change is a new entry that supersedes the old one.
 
+## Merges performed by the master (stack_safe_merge.py, read back from GitHub)
+
+| Repository | PR | Head | Merge commit | Audit |
+| --- | --- | --- | --- | --- |
+| Constellation.Gate | 104 | `0424b49c` | `2b9c4ddbacbcec1fa298a2637dbe22639f636490` | exempt (docs) |
+| Constellation.Gate | 103 | `9295ce16` | `c96c2d13878b317b8518d38baff2b1757dccd0a2` | exempt (docs) |
+| Constellation.Gate | 107 | `2046d0ce` | `f31628ce04bcfb99867794261e7216add51c9acb` | exempt (docs) |
+| Cursor-Governance | 1346 | `6a2332ba` | `3208766c9643753e8106476286cefb5b1451858f` | exempt (docs) |
+| Enrichment.Inference.Engine | 480 | `60f96af0` | `7702425f2327712edd23412f7efa6a91f1ec87e5` | PASS, issuecomment-7333294780 |
+| Constellation.Gate | 105 | `4eba7d07` | `354d515e018ada58a58c15bfc061d1bf52cb1dea` | PASS, issuecomment-7333619248 |
+
+The repo CTOs' sessions are refused the merge command by their permission layer, so they send ready lines and the
+master merges. A non-docs pull request is merged only on an audit verdict posted on the pull request for the exact head.
+
+## Decisions
+
 ### FW-OWN
 
 - **Question:** Where does the freight/weight commercial viability policy live?
@@ -113,3 +129,52 @@ Session `session_0144YsS5THiynBxq3ho8BE6b`, 2026-12-02. Rendered from the master
 - **Answer:** A: approved, that one line only; the Kubernetes overlays, Helm values and version lines stay deferred (K8S-DEFER)
 - **Decided by:** owner, 2026-12-02T02:51:11Z
 - **Note:** owner 2026-12-02, verbatim: "approve the .l9/deployment.yaml change". Supersedes INFRA-WIDE, whose option 3 was recorded in error for this narrower approval. Implements DG4a; applies to every environment that profile deploys. A file edit, not a deploy.
+
+### EIE-VERSION
+
+- **Question:** EIE release version?
+- **Answer:** A: 3.0.0
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T02:52:59Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: breaking under docs/contracts/VERSIONING.md:17-19: Gate-only ingress 403, startup refusals, 400->404 and 403 status changes, approve body shape, degraded replacing failed, stricter ack parser, wire row changes, plus pending 473 and 455. openapi.yaml 2.5.0 was bumped on its own track against VERSIONING.md:35-38 and realigns to 3.0.0. The tag itself is cut last, on the master GATE.
+
+### L5-GUARD-C
+
+- **Question:** EIE 473: fix for a newer version sent ahead of an older deferred one (admitted values lost)?
+- **Answer:** 1: store-level hold: a deferred older version blocks newer claims of the subject
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T02:53:05Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: one atomic rule covering inline and recovery claims, no production-dead parameter; the auditor edits only the setup of its own helpers, assertions unchanged; the builder test that asserted the defect is corrected as a test defect. Added conditions: dropping the oldest deferred version at the bound must release the hold (no deadlock), and held newer versions are visible in the deferred observability.
+
+### L5-C-F1
+
+- **Question:** Is EIE L5-C-F1 (echo admission) a deploy prerequisite of 455?
+- **Answer:** 1: not for EIE merge or deploy (455 + 473); required before Odoo sync goes live
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T02:53:12Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: no Odoo value is lost and no row refused on the EIE/CEG step; the zombie-line risk matters only once Odoo deletes are expected to win. Goes into the order-A runbook as a gate before step 3.
+
+### EIE-HELD
+
+- **Question:** EIE held items H1,H4-H10,H12,H13 and Gate G11,G12,3d?
+- **Answer:** A: as recommended by the repo CTOs, see note
+- **Decided by:** master CTO under OP-DELEGATE, 2026-12-02T02:53:19Z
+- **Note:** master CTO under OP-DELEGATE 2026-12-02: H1=A hash_api_key helper, auditor chassis review as the gate, alert stays open and reported, no dismissal; H4 close as answered by D1; H5 defer past release; H6 keep accept-and-ignore, close; H7 after release; H8 before release after order 1-3; H9 defer (CEG on hold); H10 close as not this campaign; H12 confirmed OFF (owner ruling 2026-12-01); H13 spec after release, low priority. Gate G11=A runbook corrected, profile untouched; G12=A after EIE 473/455 merge, M17=A confirmed; lane 3d one tag v1.2.0, bump at the final GATE.
+
+### EIE-DEPLOY-PROFILE
+
+- **Question:** EIE production deploy profile: (1) comment-only edit in .l9/deployment.yaml lines 43-47 naming every variable Infisical must hold (names only); (2) migration policy: the profile runs alembic as an l9-deploy pre-start step after a verified backup, the released image also migrates on start, and AGENTS.md:305 forbids agents running it in production.
+- **Answer:** 1: the l9-deploy pre-start migration is the one sanctioned path: release builds Dockerfile.prod (no migrate-on-start), one clarifying line appended to AGENTS.md, migrations stay expand-only while automatic rollback is on; plus the comment edit
+- **Decided by:** owner, 2026-12-02T02:59:33Z
+- **Note:** owner 2026-12-02, verbatim: "1", in reply to the master listing EIE-DEPLOY-PROFILE with options 1-3 as the open numbered question. Approves: the comment-only names edit in .l9/deployment.yaml lines 43-47; l9-release.yml building Dockerfile.prod; one clarifying line appended to EIE AGENTS.md; migrations stay expand-only while automatic rollback is on. File edits, not a deploy.
+
+### HX-PREPILOT
+
+- **Question:** Run the DeepSeek pre-pilot (Program Execution worker = Claude Code CLI backed by DeepSeek), and may Cursor-Governance source go to DeepSeek for it?
+- **Answer:** A: yes, run it with the Claude Code CLI inside Docker
+- **Decided by:** owner, 2026-12-02T03:00:35Z
+- **Note:** owner 2026-12-02, verbatim: "Yes try the pre pilot using Claude Code cli inside docker". Earlier: "What about deep seek? It is already configured and working in Claude Code cli on my cursor". Master reading: the Yes answers the data question for this pre-pilot; scope is one low-risk lane, stopped at local commits, nothing published by the worker.
+
+### CLI-BOOTSTRAP
+
+- **Question:** Repair the Claude Code CLI surface (not only headless use)?
+- **Answer:** A: yes: the CLI reuses as much of the Claude Code Web bootstrap code as possible, is a coding agent by default, and has the coding-agent projections bound the way Claude Code Web coding agents do
+- **Decided by:** owner, 2026-12-02T03:13:19Z
+- **Note:** owner 2026-12-02, verbatim: "I think it is not just headless cli I think it is Claude Code cli. It never worked perfectly. It needs to use as much of the Claude Code Web bootstrap existing code. But be a coding agent by default. With projections bound for coding agent like Claude Code web coding agents". Earlier: "Claude Code cli bootstrap and projection binding may need repair." Master note: coding-agent mode is opt-in today (governance/coding-agent-mode/MODE.yaml default false, always_enabled false); making it the CLI default is a contract change the owner has now directed; it still lands by an audited PR.
