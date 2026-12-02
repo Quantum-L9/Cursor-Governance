@@ -338,7 +338,10 @@ PY
   _queue_membership() {
     local py="python3" out rc=0
     [ -x "${GOV_ROOT:-}/.venv/bin/python" ] && py="${GOV_ROOT}/.venv/bin/python"
-    out="$("$py" "${GOV_ROOT:-}/ops/autonomy/queue_membership.py" --repo "${owner:-}/${name:-}" \
+    # The command from this script's own tree, so the guard and its read stay in lockstep
+    # (a PR that changes them is published by its own copy, not by an older SSOT's).
+    out="$("$py" "${SCRIPT_DIR:-${GOV_ROOT:-}/ops/scripts}/../autonomy/queue_membership.py" \
+      --repo "${owner:-}/${name:-}" \
       --pr "${pr_number:-}" --base "${BASE_REF:-}" 2>&1)" || rc=$?
     printf '%s\t%s\n' "$rc" "${out##*$'\n'}"
   }
