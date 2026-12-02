@@ -1117,6 +1117,60 @@ def queue_drift(repo: str, base: str, live_queue: bool) -> tuple[str, str] | Non
     return None
 
 
+def queue_ref_prefix(base: str, pr: str) -> str:
+    """``heads/gh-readonly-queue/<base>/pr-<n>-``: GitHub's merge-group ref prefix for one PR."""
+    return f"heads/gh-readonly-queue/{base}/pr-{int(pr)}-"
+
+
+def queue_refs(repo: str, base: str, pr: str) -> list[str]:
+    """This PR's live merge-group refs (``refs/heads/gh-readonly-queue/<base>/pr-<n>-<sha>``).
+
+    Read over REST ``git/matching-refs``. Only refs naming exactly this PR count: ``pr-12-`` is
+    not ``pr-123-``. Raises RuntimeError when the read fails.
+    """
+    prefix = queue_ref_prefix(base, pr)
+    listing = _gh_rest_json(f"repos/{repo}/git/matching-refs/{urllib.parse.quote(prefix)}")
+    if not isinstance(listing, list):
+        raise RuntimeError(f"git/matching-refs/{prefix} returned {type(listing).__name__}")
+    exact = re.compile(rf"^refs/{re.escape(prefix)}[0-9a-f]+$")
+    return [
+        str(item.get("ref"))
+        for item in listing
+        if isinstance(item, dict) and exact.match(str(item.get("ref") or ""))
+    ]
+
+
+def push_guard(repo: str, base: str, pr: str) -> tuple[str, str]:
+    """``make pr``'s live queue evidence for an open PR on a base the queue file lists (MQ-E-LIVE).
+
+    Returns ``(verdict, detail)``:
+
+    - ``("refuse", why)``: a read failed, or this PR's merge-group ref exists (it is queued);
+    - ``("allow", warning)``: GitHub reports no live ``merge_queue`` rule, so the PR cannot be
+      queued; ``warning`` is the merge tool's own drift text (empty when there is none);
+    - ``("timeline", "")``: a live rule and no ref for this PR; the caller decides from the
+      PR's issue timeline (queued iff its latest merge-queue event is an add).
+
+    The rule is read by ``queue_rule``, the merge tool's own read. Unknown is never allowed.
+    """
+    try:
+        rule = queue_rule(repo, base)
+    except RuntimeError as exc:
+        return "refuse", f"the live merge_queue rule on {repo}:{base} could not be read ({exc})"
+    if rule is None:
+        drift = queue_drift(repo, base, False)
+        if drift is not None and drift[0] == "refuse":
+            return "refuse", drift[1]
+        return "allow", drift[1] if drift is not None else ""
+    try:
+        refs = queue_refs(repo, base, pr)
+    except RuntimeError as exc:
+        return "refuse", f"the merge-group refs of {repo}#{pr} could not be read ({exc})"
+    if refs:
+        return "refuse", f"{repo}#{pr} is in the merge queue on {base} ({refs[0]})"
+    return "timeline", ""
+
+
 #: Exit status for "a queued entry is no longer bound to its granted head".
 UNBOUND_QUEUE_EXIT = 5
 UNBOUND_LEDGER_NAME = "merge-queue-unbound.json"

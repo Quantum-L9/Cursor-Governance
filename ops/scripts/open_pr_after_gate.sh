@@ -329,12 +329,35 @@ print("queue" if (repo.lower(), base) in queues else "plain")
 PY
   }
 
+  # MQ-E-LIVE: the live evidence for an open PR on a base the queue file lists.
+  # One Python entry, stack_safe_merge.push_guard, which reads the base's live
+  # merge_queue rule with the merge tool's own queue_rule and this PR's
+  # gh-readonly-queue/<base>/pr-<n>- refs. Prints "<verdict>\t<detail>":
+  # refuse | allow | timeline. A failure to run it is a refusal.
+  _live_queue_guard() {
+    local py="python3"
+    [ -x "${GOV_ROOT:-}/.venv/bin/python" ] && py="${GOV_ROOT}/.venv/bin/python"
+    "$py" - "${GOV_ROOT:-}/ops/autonomy" "${owner:-}/${name:-}" "${BASE_REF:-}" "${pr_number:-}" <<'PY'
+import sys
+
+autonomy, repo, base, pr = sys.argv[1:5]
+sys.path.insert(0, autonomy)
+try:
+    import stack_safe_merge
+except Exception as exc:  # the shared read is unavailable: fail closed for this publish
+    print(f"refuse\tcannot import stack_safe_merge from {autonomy}: {exc}"[:400])
+    raise SystemExit(0) from None
+verdict, detail = stack_safe_merge.push_guard(repo, base, pr)
+print(f"{verdict}\t{' '.join(detail.split())}"[:600])
+PY
+  }
+
   # MQ-e item 1: queued | not_queued | unknown, read before the push from the REST
   # issue timeline (paginated; the last added/removed_from_merge_queue wins).
   # GraphQL's mergeQueueEntry is refused on some surfaces; the PR object has no
-  # queue field. A timeline with no merge-queue event proves nothing, so it is
-  # unknown, never not_queued (R10-NOEVENTS). Non-zero when the timeline cannot
-  # be read.
+  # queue field. A timeline with no merge-queue event is unknown here; under a
+  # live rule with no merge-group ref for the PR it does not mean queued
+  # (MQ-E-LIVE supersedes R10-NOEVENTS). Non-zero when the timeline cannot be read.
   _pr_merge_queue_state() {
     local page=1 row count last state="unknown"
     while [ "$page" -le 50 ]; do
@@ -383,12 +406,28 @@ PY
         return 1
         ;;
     esac
+    # MQ-E-LIVE: decide by positive, live evidence; any failed read refuses.
+    local live verdict detail
+    live="$(_live_queue_guard)" || live=""
+    verdict="${live%%$'\t'*}"
+    detail="${live#*$'\t'}"
+    case "$verdict" in
+      allow)
+        [ -n "$detail" ] && echo "WARN: $detail" >&2
+        return 0
+        ;;
+      timeline) ;;
+      refuse)
+        echo "FAIL: ${detail}; refusing to push onto a possibly queued PR. Nothing pushed." >&2
+        return 1
+        ;;
+      *)
+        echo "FAIL: the live merge-queue evidence for PR #${pr_number} on ${owner}/${name}:${BASE_REF} could not be read; refusing to push onto a possibly queued PR. Nothing pushed." >&2
+        return 1
+        ;;
+    esac
     if ! state="$(_pr_merge_queue_state)"; then
       echo "FAIL: ${owner}/${name}:${BASE_REF} is a merge-queue base and the merge-queue membership of PR #${pr_number} could not be read (REST issue timeline); refusing to push onto a possibly queued PR. Nothing pushed." >&2
-      return 1
-    fi
-    if [ "$state" = unknown ]; then
-      echo "FAIL: ${owner}/${name}:${BASE_REF} is a merge-queue base and the REST issue timeline of PR #${pr_number} has no merge-queue event, so its queue membership is unknown; refusing to push onto a possibly queued PR. Nothing pushed." >&2
       return 1
     fi
     if [ "$state" = queued ]; then
