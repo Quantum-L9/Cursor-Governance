@@ -7,21 +7,22 @@
 # status: active
 # --- /L9_META ---
 #
-# Thin caller -> the org-wide reusable CodeQL workflow. Analysis for pull
-# requests and pushes to main uses the default suite (see codeql-config.yml).
-# security-extended is codeql-nightly.yml and does not run on pull requests.
+# Thin caller -> the org-wide reusable CodeQL workflow. Analysis for pushes to
+# main uses the default suite (see codeql-config.yml) and uploads SARIF, so
+# code-scanning alerts on main keep flowing. security-extended is
+# codeql-nightly.yml.
+#
+# No pull_request trigger (CI-DEDUP-CG, docs/ci/CI-DEDUP-CG.md): CodeQL on pull
+# requests and merge groups is owned by Core's required org-ci (l9-ci-core
+# .github/workflows/org-ci.yml, job `codeql`: actions + python + javascript,
+# security-extended, new results block). This caller ran the default suite,
+# python only, unrequired, on the same heads.
 
 name: "CodeQL (security + code quality)"
 
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
-    paths-ignore:            # skip docs-only PRs (save CI; see rollout handoff)
-      - "**/*.md"
-      - "docs/**"
-      - "**/*.mdc"
   workflow_dispatch: {}
 
 # Cancel a superseded run of the same PR (saves CI minutes on rapid pushes).

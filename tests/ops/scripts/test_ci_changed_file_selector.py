@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -33,8 +34,18 @@ SURFACE = ROOT / "ops" / "autonomy" / "surface_profile.yaml"
 REMEDIATOR_SKILL = ROOT / "skills" / "l9-pr-remediation" / "SKILL.md"
 
 
-BOUNDED_IF = "github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'"
+STACKED = "github.event.pull_request.base.ref != github.event.repository.default_branch"
+BOUNDED_IF = (
+    "github.event_name != 'merge_group' && (github.event_name == 'push'"
+    f" || (github.event_name == 'pull_request' && {STACKED}))"
+)
 FULL_IF = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
+# CI-DEDUP-CG: on pull_request and merge_group Core's required "Analyze (central
+# Core)" owns `make test-fast`; Test Suite runs the stdlib contract check there.
+PR_IF = "github.event_name == 'pull_request' || github.event_name == 'merge_group'"
+NOT_PR_IF = (
+    f"github.event_name != 'merge_group' && (github.event_name != 'pull_request' || {STACKED})"
+)
 
 
 def _test_suite_steps() -> dict[str, dict]:
@@ -48,9 +59,13 @@ def _test_suite_steps() -> dict[str, dict]:
 
 def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     """Issue #1162: Core's required expense judge reads every pull_request,
-    merge_group and push step. Those run `make test-fast` (a literal, BOUNDED
-    selection); the runtime-selected registry suite runs only on schedule and
-    workflow_dispatch, so the whole suite still runs nightly."""
+    merge_group and push step. Push, and a pull request whose base is not the
+    default branch (a stacked PR: Core's ruleset does not run there), run `make
+    test-fast` (a literal, BOUNDED selection); a default-branch pull_request and
+    merge_group run no pytest, because Core's required check owns test-fast there
+    (CI-DEDUP-CG); the runtime-selected
+    registry suite runs only on schedule and workflow_dispatch, so the whole
+    suite still runs nightly."""
     import yaml
 
     text = WORKFLOW.read_text(encoding="utf-8")
@@ -68,6 +83,10 @@ def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     assert full["run"].strip() == (
         ".venv/bin/python ops/scripts/run_python_test_suites.py --profile ci"
     )
+    topology = steps["Test topology contract (pull_request and merge_group)"]
+    assert topology["if"] == PR_IF
+    assert topology["run"].strip() == "python3 ops/scripts/validate_python_contract.py"
+    assert steps["Install test tools"]["if"] == NOT_PR_IF
     for name, step in steps.items():
         run = str(step.get("run", ""))
         assert 'gh api "repos/' not in run, name
@@ -300,3 +319,103 @@ def test_suite_env_strips_inherited_ceremony_knobs(monkeypatch) -> None:
     assert "PR_OVERLAP" not in env
     assert "PR_STACK" not in env
     assert "PR_REMEDIATE" not in env
+
+
+# --- Audit of PR #1358 (master ruling G30-CORE-OWNER = A+C) -------------------
+#
+# Core's required "Analyze (central Core)" runs only where org ruleset 21895545
+# applies: pull requests into the default branch (and their merge group). A
+# pull request into another base (2 of this repository's last 100 target
+# `agent/lm-7/cg-codex-gemini`) gets no Core run. Ruling A+C: Test Suite keeps
+# `make test-fast` only when the base is not the default branch, so every head
+# runs the bounded selection exactly once on every base: Core on the default
+# base and its merge group, Test Suite everywhere else.
+
+_TOKEN = re.compile(r"\s*(?:(?P<s>'[^']*')|(?P<op>==|!=|&&|\|\||\(|\))|(?P<ctx>[A-Za-z_][\w.\-]*))")
+
+
+def _evaluate(condition: str, context: dict[str, str]) -> bool:
+    """A narrow GitHub-expression evaluator: ==, !=, &&, ||, () over contexts.
+
+    An unknown context or token raises, so a condition this model cannot read
+    fails the test instead of passing it.
+    """
+    text = condition.strip()
+    if text.startswith("${{") and text.endswith("}}"):
+        text = text[3:-2]
+    tokens: list[tuple[str, str]] = []
+    position = 0
+    while position < len(text.rstrip()):
+        match = _TOKEN.match(text, position)
+        assert match and match.end() > position, f"unreadable condition: {condition!r}"
+        kind = match.lastgroup or ""
+        tokens.append((kind, match.group(kind)))
+        position = match.end()
+
+    def value(index: int) -> tuple[object, int]:
+        kind, token = tokens[index]
+        if token == "(":
+            result, index = disjunction(index + 1)
+            assert tokens[index][1] == ")", condition
+            return result, index + 1
+        if kind == "s":
+            return token[1:-1], index + 1
+        assert kind == "ctx" and token in context, f"unknown context {token!r}"
+        return context[token], index + 1
+
+    def comparison(index: int) -> tuple[object, int]:
+        left, index = value(index)
+        if index < len(tokens) and tokens[index][1] in ("==", "!="):
+            operator = tokens[index][1]
+            right, index = value(index + 1)
+            return (left == right) == (operator == "=="), index
+        return left, index
+
+    def conjunction(index: int) -> tuple[object, int]:
+        result, index = comparison(index)
+        while index < len(tokens) and tokens[index][1] == "&&":
+            right, index = comparison(index + 1)
+            result = bool(result) and bool(right)
+        return result, index
+
+    def disjunction(index: int) -> tuple[object, int]:
+        result, index = conjunction(index)
+        while index < len(tokens) and tokens[index][1] == "||":
+            right, index = conjunction(index + 1)
+            result = bool(result) or bool(right)
+        return result, index
+
+    result, index = disjunction(0)
+    assert index == len(tokens), f"trailing tokens in {condition!r}"
+    return bool(result)
+
+
+def _context(event: str, base: str = "") -> dict[str, str]:
+    return {
+        "github.event_name": event,
+        "github.base_ref": base,
+        "github.event.pull_request.base.ref": base,
+        "github.event.repository.default_branch": "main",
+    }
+
+
+def _bounded_step_runs(event: str, base: str = "") -> bool:
+    step = _test_suite_steps()["pytest bounded selection (make test-fast)"]
+    assert "make" in step["run"] and "test-fast" in step["run"]
+    return _evaluate(
+        str(step.get("if", "github.event_name == github.event_name")), _context(event, base)
+    )
+
+
+def test_test_suite_runs_test_fast_on_a_pull_request_into_a_non_default_base() -> None:
+    """Ruling A+C condition 3: Core does not run there, so Test Suite must."""
+    for base in ("agent/lm-7/cg-codex-gemini", "lane/stacked-parent"):
+        assert _bounded_step_runs("pull_request", base), base
+
+
+def test_test_fast_runs_exactly_once_per_head_on_every_base() -> None:
+    """Ruling A+C condition 4: Core alone on the default base, Test Suite elsewhere."""
+    assert not _bounded_step_runs("pull_request", "main")
+    assert not _bounded_step_runs("merge_group", "main")
+    assert _bounded_step_runs("pull_request", "agent/lm-7/cg-codex-gemini")
+    assert _bounded_step_runs("push", "")
