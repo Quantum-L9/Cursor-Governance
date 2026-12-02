@@ -294,6 +294,16 @@ def verify(
         sequence = ", ".join(f"{r.verdict} (comment {r.comment_id})" for r in at_head)
         return Refusal(VERDICT_CONTRADICTED, f"verdicts at {head_sha} disagree: {sequence}")
     latest = at_head[-1]
+    # Re-read the head after the comments: a push while they were read must not let an old
+    # verdict through as if its sha were still live.
+    try:
+        live_again = client.pull_head(repo, pr)
+    except Exception as exc:  # noqa: BLE001 - any read failure is unreadable, never PASS
+        return Refusal(HEAD_UNREADABLE, f"cannot re-read {repo}#{pr}'s head: {exc}")
+    if live_again != head_sha:
+        return Refusal(
+            HEAD_NOT_LIVE, f"{repo}#{pr}'s head moved to {live_again} while verdicts were read"
+        )
     if require_pass and not latest.passed:
         return Refusal(
             VERDICT_FAIL, f"the verdict at {head_sha} is FAIL (comment {latest.comment_id})"

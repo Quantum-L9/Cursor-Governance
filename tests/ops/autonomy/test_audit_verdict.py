@@ -335,3 +335,34 @@ def test_the_rest_client_pages_explicitly_and_reads_the_head() -> None:
 def test_the_rest_client_fails_closed_on_a_missing_head() -> None:
     client = av.GhRestClient(run=lambda args: json.dumps({"head": {}}))
     _refused(av.verify(GH, PR, HEAD, client), "HEAD_UNREADABLE")
+
+
+class MovingHeadClient(FakeClient):
+    """The head moves after the first read, as if a push landed while comments were read."""
+
+    def __init__(self, heads: Sequence[str], comments: Sequence[Mapping[str, Any]]) -> None:
+        super().__init__(head=heads[0], comments=comments)
+        self.heads = list(heads)
+
+    def pull_head(self, repo: str, pr: int) -> str:
+        return self.heads.pop(0) if len(self.heads) > 1 else self.heads[0]
+
+
+def test_a_head_that_moves_while_comments_are_read_is_refused() -> None:
+    # Review 4768400492 on #1364: the live head is re-read after the comments.
+    client = MovingHeadClient([HEAD, OTHER], [_comment(_verdict())])
+    _refused(av.verify(GH, PR, HEAD, client), "HEAD_NOT_LIVE")
+
+
+def test_a_head_reread_failure_is_a_refusal() -> None:
+    class FailsSecondRead(FakeClient):
+        reads = 0
+
+        def pull_head(self, repo: str, pr: int) -> str:
+            self.reads += 1
+            if self.reads > 1:
+                raise RuntimeError("HTTP 502")
+            return HEAD
+
+    client = FailsSecondRead(comments=[_comment(_verdict())])
+    _refused(av.verify(GH, PR, HEAD, client), "HEAD_UNREADABLE")
