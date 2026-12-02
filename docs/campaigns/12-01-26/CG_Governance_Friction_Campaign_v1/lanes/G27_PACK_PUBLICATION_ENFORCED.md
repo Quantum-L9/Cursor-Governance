@@ -65,6 +65,13 @@ not touched.
 - `ops/autonomy/projection_mode.py` (launch-spec field only, after G03a)
 - `ops/autonomy/audit_verdict.py` (spec field only, after G20)
 - `governance/cto-mode/MODE.yaml and commands/lcto.md` (one sentence, after G03b)
+- `governance/cto-mode/schemas/campaign.schema.json` (CTO ANSWER G27-B): an optional `spec`
+  (repo, path, commit) on a pool entry. The schema forbids unknown fields, so without it
+  `pool set` could not record which published spec a lane was registered against.
+- `governance/cto-mode/schemas/audit_verdict.schema.json` (CTO ANSWER G27-B): the record's
+  `lane_spec` field, for the same reason.
+- Fixtures only, in `tests/ops/autonomy/test_cto_campaign.py`, `tests/ops/autonomy/test_lane_graph.py`
+  and `tests/ops/autonomy/test_audit_verdict.py` (CTO ANSWER G27-A; see FIXTURE UPDATES).
 
 ## TESTS
 
@@ -76,6 +83,30 @@ not touched.
   `path@commit` ⇒ refused
 - deferred (not in this PR): launch-spec output carries path@commit; close with unpublished pack
   content ⇒ refused
+
+## FIXTURE UPDATES (CTO ANSWER G27-A)
+
+Each entry is a fixture updated for G27 (spec reference now required). The published spec comes
+from a synthesised committed spec and a fake origin client; no assertion was removed or loosened.
+
+- `tests/ops/autonomy/test_cto_campaign.py`: the `ws` fixture (now a checkout holding a published
+  spec, with the origin client faked), helpers `_publish_lane_spec`, `_head`, `_PublishedOrigin`
+  (new) and `_tracked`; `test_pool_set_upserts_and_lane_set_updates` (passes `--spec`; its exact
+  pool-entry expectation now also names the recorded `spec`, which tightens it),
+  `test_tick_unchanged_state_prints_nothing`, `test_emitted_checkin_line_runs_through_the_real_parser`,
+  `test_lane_record_carries_decision_ids_and_brief_follows_the_lane`,
+  `test_campaign_schema_accepts_entries_without_decision_ids`,
+  `test_decide_brief_trailer_names_the_lane_decisions` (each passes `--spec`). Every other test
+  that uses the `ws` fixture runs unchanged on the new fixture.
+- `tests/ops/autonomy/test_lane_graph.py`: the `ws` fixture (publishes a spec and passes
+  `--spec`), with the same helpers.
+- `tests/ops/autonomy/test_audit_verdict.py`: `_verdict()` (every body now carries a `Lane spec:`
+  line), `FakeClient` (also answers as the origin holding that spec), and
+  `test_a_pass_line_parses_into_a_schema_valid_record` (its exact record expectation now also
+  names `lane_spec`, which tightens it).
+- Auditor-authored tests: none of the above. The G20 auditor's tests
+  (`test_audit_verdict_malformed_fail_audit.py`, `test_audit_verdict_head_named_line_audit.py`)
+  and the lane-graph auditor's `test_lane_graph_r13_sequencing.py` are untouched and pass.
 
 ## DECISION
 
