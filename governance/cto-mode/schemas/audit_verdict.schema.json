@@ -31,10 +31,7 @@
       "$ref": "#/$defs/sha"
     },
     "verdict": {
-      "enum": [
-        "PASS",
-        "FAIL"
-      ]
+      "enum": ["PASS", "FAIL"]
     },
     "auditor": {
       "description": "The declared auditor session id or agent id from the comment body's 'Auditor:' line.",
@@ -56,11 +53,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "repo",
-          "pr",
-          "head_sha"
-        ],
+        "required": ["repo", "pr", "head_sha"],
         "properties": {
           "repo": {
             "$ref": "#/$defs/repo"
@@ -83,11 +76,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "sha",
-            "passed",
-            "total"
-          ],
+          "required": ["sha", "passed", "total"],
           "properties": {
             "sha": {
               "$ref": "#/$defs/sha"
