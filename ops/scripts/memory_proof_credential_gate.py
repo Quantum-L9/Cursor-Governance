@@ -17,28 +17,36 @@ Decisions (one of exactly three):
 
 ``run``
     ``GH_TOKEN`` is present. The proof runs, whoever the actor is.
-``not_run``
+``not_run`` (exit 1)
     The one declared exception. ALL of: the token is absent, the actor is
     ``dependabot[bot]``, and the event is ``pull_request``. The proof does NOT
-    run. This is announced as a warning annotation, a step-summary section
-    headed "NOT RUN", and a ``cursor.memory-cross-repo-proof-not-run/v1``
-    record in the proof artifact. It is never reported as a proof.
+    run, and the job FAILS with the named state
+    ``NOT_RUN: Dependabot run lacks GH_TOKEN`` (fail closed: NOT RUN is never
+    PASS, so no merge tool reading the check conclusion can count it as a
+    proof). The state is announced as an error annotation, a step-summary
+    section headed "NOT RUN", and a
+    ``cursor.memory-cross-repo-proof-not-run/v1`` record in the proof
+    artifact naming the authority, the owner and the removal trigger. What
+    distinguishes it from ``fail`` is the declaration, not the conclusion.
 fail (exit 1)
     The token is absent under any other condition, or an input is malformed.
     The job fails closed, exactly as the empty-token checkout did before.
+
+Authority: ruling Q-1333-NEUTRAL (master CTO, 2026-12-02) — answer A, fail
+closed with the named state above. Owner: the repository owner.
 
 Why a fixture is not appropriate: the proof exists to bind this head to the
 real, admitted memory wheel built from the private source; a fixture runtime
 would prove nothing about that binding.
 
-Residual risk: a Dependabot PR merges without this proof. The ``push`` run on
-``main`` (Actions secret store, token present) runs the full proof on the
-merged head, so a regression surfaces there.
+Consequence: a Dependabot PR's proof check is red until the owner provisions
+the credential; the declaration only names why, so a reviewer is not sent
+chasing a defect in the change under test.
 
-Removal trigger: once ``GH_TOKEN`` (read access to
-``Quantum-L9/l9-graphiti-memory``) is stored as a Dependabot secret of this
-repository, every Dependabot run takes ``run`` and ``not_run`` is dead code.
-Delete this exception then.
+Removal trigger: the repository owner provisions ``GH_TOKEN`` (read access to
+``Quantum-L9/l9-graphiti-memory``) as a Dependabot secret of this repository.
+Every Dependabot run then takes ``run`` and ``not_run`` is dead code. Delete
+this exception then.
 """
 
 from __future__ import annotations
@@ -52,9 +60,14 @@ from pathlib import Path
 DEPENDABOT_ACTOR = "dependabot[bot]"
 NOT_RUN_EVENT = "pull_request"
 NOT_RUN_SCHEMA = "cursor.memory-cross-repo-proof-not-run/v1"
+NOT_RUN_STATE = "NOT_RUN: Dependabot run lacks GH_TOKEN"
+NOT_RUN_EXIT = 1
+AUTHORITY = "ruling Q-1333-NEUTRAL (master CTO, 2026-12-02): fail closed; NOT RUN is never PASS"
+OWNER = "the repository owner of Quantum-L9/Cursor-Governance"
 REMOVAL_TRIGGER = (
-    "GH_TOKEN with read access to Quantum-L9/l9-graphiti-memory is stored as a "
-    "Dependabot secret of Quantum-L9/Cursor-Governance"
+    "the repository owner provisions GH_TOKEN with read access to "
+    "Quantum-L9/l9-graphiti-memory as a Dependabot secret of "
+    "Quantum-L9/Cursor-Governance"
 )
 
 
@@ -65,7 +78,8 @@ class GateInputError(ValueError):
 def decide(has_token: str, actor: str, event_name: str) -> tuple[str, str]:
     """Return ``(decision, reason)``; raise ``GateInputError`` on bad input.
 
-    ``decision`` is ``run``, ``not_run`` or ``fail``.
+    ``decision`` is ``run``, ``not_run`` or ``fail``. Only ``run`` lets the
+    job succeed; ``not_run`` and ``fail`` both fail it.
     """
     if has_token not in ("true", "false"):
         raise GateInputError(f"HAS_GH_TOKEN must be 'true' or 'false', got {has_token!r}")
@@ -115,29 +129,32 @@ def main(env: Mapping[str, str] | None = None) -> int:
         return 0
 
     message = (
-        f"Exact-head memory lifecycle proof did NOT run: {reason}. "
-        f"This is not a proof. Removal trigger: {REMOVAL_TRIGGER}."
+        f"{NOT_RUN_STATE}. Exact-head memory lifecycle proof did NOT run: {reason}. "
+        f"This is not a proof and the job fails. Authority: {AUTHORITY}. "
+        f"Owner: {OWNER}. Removal trigger: {REMOVAL_TRIGGER}."
     )
-    print(f"::warning title=Memory lifecycle proof NOT RUN::{message}")
+    print(f"::error title={NOT_RUN_STATE}::{message}")
     _append(
         env.get("GITHUB_STEP_SUMMARY"),
-        "## Memory cross-repo proof — NOT RUN\n\n"
-        f"{message}\n\n"
-        "The push run on `main` runs the full proof on the merged head.\n\n",
+        f"## Memory cross-repo proof — NOT RUN (job fails)\n\n**{NOT_RUN_STATE}**\n\n{message}\n\n",
     )
     record_path = env.get("NOT_RUN_RECORD")
     if record_path:
         record = {
             "schema": NOT_RUN_SCHEMA,
             "proof": "not_run",
+            "state": NOT_RUN_STATE,
+            "conclusion": "failure",
             "actor": env.get("ACTOR"),
             "event_name": env.get("EVENT_NAME"),
             "cursor_sha": env.get("CURSOR_SHA"),
             "reason": reason,
+            "authority": AUTHORITY,
+            "owner": OWNER,
             "removal_trigger": REMOVAL_TRIGGER,
         }
         Path(record_path).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    return 0
+    return NOT_RUN_EXIT
 
 
 if __name__ == "__main__":
