@@ -33,8 +33,12 @@ SURFACE = ROOT / "ops" / "autonomy" / "surface_profile.yaml"
 REMEDIATOR_SKILL = ROOT / "skills" / "l9-pr-remediation" / "SKILL.md"
 
 
-BOUNDED_IF = "github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'"
+BOUNDED_IF = "github.event_name == 'push'"
 FULL_IF = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
+# CI-DEDUP-CG: on pull_request and merge_group Core's required "Analyze (central
+# Core)" owns `make test-fast`; Test Suite runs the stdlib contract check there.
+PR_IF = "github.event_name == 'pull_request' || github.event_name == 'merge_group'"
+NOT_PR_IF = "github.event_name != 'pull_request' && github.event_name != 'merge_group'"
 
 
 def _test_suite_steps() -> dict[str, dict]:
@@ -48,9 +52,11 @@ def _test_suite_steps() -> dict[str, dict]:
 
 def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     """Issue #1162: Core's required expense judge reads every pull_request,
-    merge_group and push step. Those run `make test-fast` (a literal, BOUNDED
-    selection); the runtime-selected registry suite runs only on schedule and
-    workflow_dispatch, so the whole suite still runs nightly."""
+    merge_group and push step. Push runs `make test-fast` (a literal, BOUNDED
+    selection); pull_request and merge_group run no pytest at all, because Core's
+    required check owns test-fast there (CI-DEDUP-CG); the runtime-selected
+    registry suite runs only on schedule and workflow_dispatch, so the whole
+    suite still runs nightly."""
     import yaml
 
     text = WORKFLOW.read_text(encoding="utf-8")
@@ -68,6 +74,10 @@ def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     assert full["run"].strip() == (
         ".venv/bin/python ops/scripts/run_python_test_suites.py --profile ci"
     )
+    topology = steps["Test topology contract (pull_request and merge_group)"]
+    assert topology["if"] == PR_IF
+    assert topology["run"].strip() == "python3 ops/scripts/validate_python_contract.py"
+    assert steps["Install test tools"]["if"] == NOT_PR_IF
     for name, step in steps.items():
         run = str(step.get("run", ""))
         assert 'gh api "repos/' not in run, name
