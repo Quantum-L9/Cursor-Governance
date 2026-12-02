@@ -78,3 +78,24 @@ evidence available.
 - live rule + last event `added_to_merge_queue`: refused;
 - each read failing (rule, refs, timeline): refused, one case per read;
 - a ref for a different PR number (including the `pr-1140` shape) does not refuse this PR.
+
+## R10-NOEVENTS superseded
+
+The auditor amended its own tests to this contract by patch relay (commit `ddb0bc73`, trailer
+`L9-Session-Role: auditor`, applied unchanged here; file hashes verified):
+
+- `tests/ops/scripts/test_open_pr_after_gate_queue.py`: the shared harness stub now also serves the live branch
+  rules (`rules/branches/main`, a `merge_queue` rule by default) and the PR's `gh-readonly-queue` matching refs
+  (none by default), and can fail any named read. The test functions are unchanged; with the live reads served,
+  `test_push_to_a_queued_pr_is_refused_before_pushing`, `test_a_dequeued_pr_pushes`,
+  `test_github_queued_refusal_fails_fast_with_that_reason` and
+  `test_membership_that_appears_before_the_retry_refuses_the_second_push` pass as written.
+- `tests/ops/scripts/test_open_pr_after_gate_queue_r10_ruled.py`: the two no-events tests
+  (`test_r10_empty_timeline_on_a_queue_base_is_unknown_and_not_pushed`,
+  `test_r10_timeline_without_queue_events_is_unknown_and_not_pushed`) are rewritten, not deleted:
+  `test_r10_live_rule_with_no_ref_and_no_queue_event_pushes` (empty timeline; timeline without queue events),
+  `test_r10_no_live_rule_pushes_with_the_drift_warning`, and
+  `test_r10_live_rule_and_a_failing_read_is_not_pushed` (rule, refs and timeline reads).
+
+The refusal cases still hold: a live rule with positive evidence (this PR's ref, or a latest add) refuses, and every
+failed read refuses.
