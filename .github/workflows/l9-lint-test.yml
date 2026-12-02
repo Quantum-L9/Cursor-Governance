@@ -179,7 +179,10 @@ jobs:
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         run: python3 ops/scripts/validate_python_contract.py
       - name: Install test tools
-        if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
+        if: >-
+          github.event_name != 'merge_group'
+          && (github.event_name != 'pull_request'
+          || github.event.pull_request.base.ref != github.event.repository.default_branch)
         run: |
           set -euo pipefail
           # [tool.uv] package = false — this repo is not an installable package, so
@@ -202,12 +205,19 @@ jobs:
           # unrelated parallel tests failed together. In CI the wrapper keeps the
           # actions/setup-python interpreter (no --managed-python).
           bash ops/scripts/ensure_gov_python.sh "$PWD"
-      # push to main runs the bounded selection: `make test-fast` -> Repo.mk
-      # repo-test-fast, a literal list of test paths that Core's required expense
-      # judge proves BOUNDED (issue #1162). On pull_request and merge_group Core's
-      # repository verification is the single owner of that selection.
+      # push to main, and a pull request whose base is not the default branch (a
+      # stacked PR, where Core's organization ruleset does not run), run the
+      # bounded selection: `make test-fast` -> Repo.mk repo-test-fast, a literal
+      # list of test paths that Core's required expense judge proves BOUNDED
+      # (issue #1162). On a default-branch pull_request and on merge_group Core's
+      # repository verification is the single owner of that selection. A
+      # step-level if only: the required job itself always runs and concludes.
       - name: pytest bounded selection (make test-fast)
-        if: github.event_name == 'push'
+        if: >-
+          github.event_name != 'merge_group'
+          && (github.event_name == 'push'
+          || (github.event_name == 'pull_request'
+          && github.event.pull_request.base.ref != github.event.repository.default_branch))
         env:
           TESTING: "true"
         run: make --no-print-directory test-fast

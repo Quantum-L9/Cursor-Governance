@@ -27,7 +27,9 @@ numbers cite l9-ci-core `main` @ `c1f964d9`.
   delegation, CI runner invocation, dev pins, requirements mirror, import map, `uv.lock`). It
   needs only the stdlib and runs in no other pull-request job: before this change it ran only
   inside the nightly full suite.
-- `Test Suite` on `push` to main still runs `make test-fast`; on `schedule` and
+- `Test Suite` on `push` to main, and on a pull request whose base is not the default branch (a
+  stacked PR: Core's organization ruleset does not run there), still runs `make test-fast` (a
+  step-level `if:`; the job never has one); on `schedule` and
   `workflow_dispatch` the whole registry suite with coverage runs unchanged.
 - `governance-self-check`: every non-pytest step, the Cursor skill projection validator and the
   Claude Code adapter suite (not in test-fast) are unchanged. The skill plane suites still run on
@@ -66,5 +68,11 @@ step not on those events, full suite only nightly/on demand. Every other asserti
 some pull-request job or is on the shrink-only baseline) counted only this repository's
 workflows as pull-request jobs. It now also counts Core's required check, derived from the
 make-v2 phases declared in `.l9/repo-workflow.json` (`test-fast` in place of `test`) and the
-same Makefile graph, with the check name read through `ops/scripts/core_contract.py`. The
-guard, the baseline and its shrink-only rule are unchanged.
+same Makefile graph, with the check name read through `ops/scripts/core_contract.py`. It fails
+closed (G30 red) when the sha-verified vendored Core contract is unreadable or no longer binds
+the required check to both `pull_request` and `merge_group` (`entrypoint.ruleset_events`), or when
+`.l9/repo-workflow.json` no longer declares make-v2 with `test-fast`. The guard, the baseline and
+its shrink-only rule are unchanged (master ruling G30-CORE-OWNER, A+C).
+
+Per head, every collected test file in `REPO_TEST_FAST_PATHS` runs once: on a default-branch PR
+and on `merge_group` in Core's required check only; on a stacked PR in Test Suite only.

@@ -33,12 +33,18 @@ SURFACE = ROOT / "ops" / "autonomy" / "surface_profile.yaml"
 REMEDIATOR_SKILL = ROOT / "skills" / "l9-pr-remediation" / "SKILL.md"
 
 
-BOUNDED_IF = "github.event_name == 'push'"
+STACKED = "github.event.pull_request.base.ref != github.event.repository.default_branch"
+BOUNDED_IF = (
+    "github.event_name != 'merge_group' && (github.event_name == 'push'"
+    f" || (github.event_name == 'pull_request' && {STACKED}))"
+)
 FULL_IF = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
 # CI-DEDUP-CG: on pull_request and merge_group Core's required "Analyze (central
 # Core)" owns `make test-fast`; Test Suite runs the stdlib contract check there.
 PR_IF = "github.event_name == 'pull_request' || github.event_name == 'merge_group'"
-NOT_PR_IF = "github.event_name != 'pull_request' && github.event_name != 'merge_group'"
+NOT_PR_IF = (
+    f"github.event_name != 'merge_group' && (github.event_name != 'pull_request' || {STACKED})"
+)
 
 
 def _test_suite_steps() -> dict[str, dict]:
@@ -52,9 +58,11 @@ def _test_suite_steps() -> dict[str, dict]:
 
 def test_test_suite_is_bounded_on_judged_events_and_full_only_nightly() -> None:
     """Issue #1162: Core's required expense judge reads every pull_request,
-    merge_group and push step. Push runs `make test-fast` (a literal, BOUNDED
-    selection); pull_request and merge_group run no pytest at all, because Core's
-    required check owns test-fast there (CI-DEDUP-CG); the runtime-selected
+    merge_group and push step. Push, and a pull request whose base is not the
+    default branch (a stacked PR: Core's ruleset does not run there), run `make
+    test-fast` (a literal, BOUNDED selection); a default-branch pull_request and
+    merge_group run no pytest, because Core's required check owns test-fast there
+    (CI-DEDUP-CG); the runtime-selected
     registry suite runs only on schedule and workflow_dispatch, so the whole
     suite still runs nightly."""
     import yaml
