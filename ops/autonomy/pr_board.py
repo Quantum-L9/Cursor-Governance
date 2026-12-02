@@ -839,17 +839,12 @@ def decide(
         verdict["reason"] = f"required workflow job(s) failing: {detail}"
         return verdict
 
-    if merge_state == "BEHIND" and merge_queue:
-        # MQ-e item 3: the queue rebuilds the merge group on the current base;
-        # catching the head up by hand only churns the branch.
-        verdict["board"] = WAIT
-        verdict["reason"] = (
-            "head is behind the base under a merge queue; the queue rebuilds the merge "
-            "group, do not catch up by hand"
-        )
-        return verdict
+    # MQ-e item 3: under a merge queue, BEHIND alone is not fixable (the queue rebuilds the
+    # merge group on the current base), so it waits -- but only once every fixable blocker
+    # below has had its say (audit D1). Without a queue the order is unchanged.
+    queue_behind = merge_state == "BEHIND" and bool(merge_queue)
 
-    if merge_state == "BEHIND":
+    if merge_state == "BEHIND" and not queue_behind:
         verdict["board"] = FIX
         verdict["reason"] = (
             "strict required-status-checks policy: head is behind the base; catch up "
@@ -879,6 +874,18 @@ def decide(
         verdict["reason"] = "; ".join(
             f"cannot resolve required workflow: {path}: {why}"
             for path, why in unresolvable_workflows.items()
+        )
+        return verdict
+
+    if queue_behind:
+        if view.get("isDraft"):
+            verdict["board"] = FIX
+            verdict["reason"] = "pull request is a draft; mark it ready for review"
+            return verdict
+        verdict["board"] = WAIT
+        verdict["reason"] = (
+            "head is behind the base under a merge queue; the queue rebuilds the merge "
+            "group, do not catch up by hand"
         )
         return verdict
 
