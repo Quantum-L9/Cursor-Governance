@@ -356,10 +356,19 @@ PY
 
   # MQ-e item 1: refuse, before any push, to update a PR that sits in a merge queue
   # (a push ejects the entry). Only an open PR on a queue base is read; a plain base
-  # and a first publication make no GitHub call and behave as before.
+  # and a confirmed first publication make no GitHub call and behave as before.
+  # An unknown open-PR identity (every lookup failed, pr_identity=unknown) is not a
+  # first publication: it refuses on every base (rule 96 E6; #1359 review 4765286854).
   _refuse_push_to_queued_pr() {
     local kind state
-    [ -n "${pr_number:-}" ] || return 0
+    if [ -z "${pr_number:-}" ]; then
+      if [ "${pr_identity:-}" = unknown ]; then
+        echo "FAIL: PR_IDENTITY_UNKNOWN: the open pull request for ${owner:-?}/${name:-?}:${branch:-?} could not be looked up (GraphQL and the REST pulls?head= fallback both failed), so whether this push updates a possibly queued PR is unknown; nothing pushed." >&2
+        echo "Re-run make pr once GitHub answers; a confirmed lookup with no open PR publishes as a first publication." >&2
+        return 1
+      fi
+      return 0
+    fi
     kind="$(_merge_queue_base_kind)"
     case "$kind" in
       plain) return 0 ;;
@@ -534,14 +543,39 @@ repo="$(resolve_repo_slug)"
 owner="${repo%/*}"
 name="${repo#*/}"
 
-pr_url="$(gh_graphql pr view --json url -q .url || true)"
-pr_number="$(gh_graphql pr view --json number -q .number || true)"
-
-if [[ -z "$pr_url" && -n "$owner" && -n "$name" ]]; then
-  _existing="$(gh api "repos/${owner}/${name}/pulls?head=${owner}:${branch}&state=open" 2>/dev/null || true)"
-  pr_url="$(printf '%s' "$_existing" | _pr_field html_url)"
-  pr_number="$(printf '%s' "$_existing" | _pr_field number)"
-fi
+# The open PR for this branch, and how sure we are of it. Sets pr_url, pr_number and
+# pr_identity: open (a PR was found), none (the REST lookup answered with an empty
+# list: a confirmed first publication) or unknown (every lookup failed). GraphQL's
+# `pr view` exits non-zero both for "no PR" and for a refused call, so only the REST
+# answer can confirm none. Unknown fails closed at the push (#1359 review 4765286854).
+_resolve_open_pr() {
+  local existing
+  pr_url="$(gh_graphql pr view --json url -q .url || true)"
+  pr_number="$(gh_graphql pr view --json number -q .number || true)"
+  pr_identity=unknown
+  if [[ -n "$pr_url" && -n "$pr_number" ]]; then
+    pr_identity=open
+    return 0
+  fi
+  [[ -n "$owner" && -n "$name" ]] || return 0
+  if ! existing="$(gh api "repos/${owner}/${name}/pulls?head=${owner}:${branch}&state=open" 2>/dev/null)"; then
+    return 0
+  fi
+  if ! printf '%s' "$existing" |
+    python3 -c 'import json, sys; sys.exit(0 if isinstance(json.load(sys.stdin), list) else 1)' 2>/dev/null; then
+    return 0
+  fi
+  pr_url="$(printf '%s' "$existing" | _pr_field html_url)"
+  pr_number="$(printf '%s' "$existing" | _pr_field number)"
+  if [[ -n "$pr_url" && -n "$pr_number" ]]; then
+    pr_identity=open
+  else
+    pr_url=""
+    pr_number=""
+    pr_identity=none
+  fi
+}
+_resolve_open_pr
 
 # The head-branch lookup above can surface a PR that already landed: once a
 # PR is MERGED (or CLOSED) it can never carry new branch commits, so treating
@@ -569,6 +603,7 @@ if [[ -n "$pr_url" && -n "$pr_number" && -n "$owner" && -n "$name" ]]; then
         echo "NOTE: PR #${pr_number} for this branch is ${pr_state} (closed, not merged) — opening a new PR"
         pr_url=""
         pr_number=""
+        pr_identity=none
       fi
       ;;
   esac
