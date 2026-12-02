@@ -396,5 +396,74 @@ class DuplicateDispatchListTests(unittest.TestCase):
         self.assertIn("current run id is unknown", result.stdout)
 
 
+# --- SONAR-DEEP-CONTRACT: the admission step accepts the producer's identity ---
+# l9-ci-core's nightly planner dispatches deep_contract=cursor-governance-deep/v1
+# (.github/nightly/deep-entrypoints.json). The generic token regex rejects '/',
+# so the admission matches the contract identity exactly instead.
+
+_ADMIT_SHA = "a" * 40
+_ADMITTED_CONTRACT = "cursor-governance-deep/v1"
+
+
+def _admit_script() -> str:
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    steps = next(iter(doc["jobs"].values()))["steps"]
+    return next(
+        step["run"] for step in steps if step["name"] == "Admit dispatch before any heavy step"
+    )
+
+
+def _run_admit(**overrides: str) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {
+            "EVENT_NAME": "workflow_dispatch",
+            "REPOSITORY": "Quantum-L9/Cursor-Governance",
+            "REF": "refs/heads/main",
+            "SHA": _ADMIT_SHA,
+            "EXPECTED_SHA": _ADMIT_SHA,
+            "UTC_SLOT": "2026-12-02",
+            "DEEP_CONTRACT": _ADMITTED_CONTRACT,
+            "DISPATCH_KEY": "nd1-872dfe5efc33da8d19a2d5fa7e2480736d2f6964",
+            "MODE": "plan",
+            "GITHUB_OUTPUT": str(Path(tmp) / "output"),
+        }
+        env.update(overrides)
+        return _bash(_admit_script(), env)
+
+
+class DeepContractAdmissionTests(unittest.TestCase):
+    def test_the_producers_contract_identity_is_admitted(self) -> None:
+        for mode in ("plan", "apply"):
+            result = _run_admit(MODE=mode)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f"Admitted mode={mode}", result.stdout)
+
+    def test_another_contract_is_refused(self) -> None:
+        for value in ("cursor-governance-deep/v2", "other-deep/v1", "cursor-governance-deep", ""):
+            result = _run_admit(DEEP_CONTRACT=value)
+            self.assertEqual(result.returncode, 1, value)
+            self.assertIn("not this entrypoint's admitted contract", result.stdout)
+
+    def test_an_injection_shaped_contract_is_refused(self) -> None:
+        for value in (
+            _ADMITTED_CONTRACT + "\nmode=apply",
+            _ADMITTED_CONTRACT + " ",
+            _ADMITTED_CONTRACT + ";true",
+        ):
+            result = _run_admit(DEEP_CONTRACT=value)
+            self.assertEqual(result.returncode, 1, repr(value))
+
+    def test_the_other_inputs_keep_the_token_regex(self) -> None:
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("^[A-Za-z0-9._:-]{1,200}$", workflow)
+        self.assertIn('token_ok utc_slot "${UTC_SLOT}"', workflow)
+        self.assertIn('token_ok dispatch_key "${DISPATCH_KEY}"', workflow)
+        self.assertNotIn("token_ok deep_contract", workflow)
+        for name, value in (("UTC_SLOT", "2026/12/02"), ("DISPATCH_KEY", "nd1/x")):
+            result = _run_admit(**{name: value})
+            self.assertEqual(result.returncode, 1, name)
+            self.assertIn("not a canonical token", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
