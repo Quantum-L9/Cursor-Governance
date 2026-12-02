@@ -67,8 +67,18 @@ Any deviation from this baseline = something is wrong.
 
 **To verify baseline:**
 ```bash
-ssh -i ~/.ssh/Hetzner-C1-nopass root@46.62.243.82 "docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'"
+ssh c1 "docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'"
 ```
+
+The 2026-01-31 container table is a historical snapshot. Access is below.
+
+## C1 SSH access (2026-12-02)
+
+`ssh c1` is the access command. `~/.ssh/config` Host `c1` is `root` at `46.62.243.82`, identity `~/.ssh/Hetzner-C1.pub`, through the 1Password SSH agent. The 1Password item is `Hetzner-C1` in vault B.O.S. The private key stays in 1Password.
+
+Do not use `~/.ssh/Hetzner-C1-nopass`. That key is not authorized. Do not log in as `actions` with this key. Do not copy the key or its passphrase into `.env`, `.env.local`, or `C1_SSH`. Do not pass `IdentityAgent` on the command line; the socket path contains a space and the config file already sets it.
+
+This section is authentication only. It does not authorize Docker, deploy, git, or file changes on C1.
 
 ---
 
