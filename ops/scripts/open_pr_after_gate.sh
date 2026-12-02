@@ -296,46 +296,47 @@ _push_with_bounded_recover() {
   # MQ-e item 1 helpers are defined here, not at top level, so the push site
   # stays one self-contained function.
   # MQ-e item 1: is this repository's base a merge-queue base? Prints
-  # queue | plain | error:<why>. The list is committed (ops/config/merge-queue.json,
-  # the source the MQ-c gate reads); L9_MERGE_QUEUE_FILE overrides it. No list
-  # means no queue anywhere: plain, with no GitHub read.
+  # queue | plain | missing:<file> | error:<why>. One parser, one verdict (R10):
+  # the list is read by merge_gate.load_merge_queues, the loader the MQ-c gate
+  # uses, so a list the gate rejects is rejected here too and the verdict cannot
+  # diverge. ops/config/merge-queue.json ships with an empty list; a missing
+  # file is a broken install, not "no queue" (R10-MISSING).
+  # L9_MERGE_QUEUE_FILE overrides the path, as it does for the gate.
   _merge_queue_base_kind() {
     local file="${L9_MERGE_QUEUE_FILE:-${GOV_ROOT:-}/ops/config/merge-queue.json}"
-    [ -f "$file" ] || { echo plain; return 0; }
-    python3 - "$file" "${owner:-}/${name:-}" "${BASE_REF:-}" <<'PY'
-import json, sys
-path, repo, base = sys.argv[1:4]
+    local py="python3"
+    [ -x "${GOV_ROOT:-}/.venv/bin/python" ] && py="${GOV_ROOT}/.venv/bin/python"
+    "$py" - "${GOV_ROOT:-}/ops/autonomy" "$file" "${owner:-}/${name:-}" "${BASE_REF:-}" <<'PY'
+import sys
+from pathlib import Path
+
+autonomy, path, repo, base = sys.argv[1:5]
+sys.path.insert(0, autonomy)
 try:
-    data = json.loads(open(path, encoding="utf-8").read())
-    queues = data["queues"]
-    if not isinstance(queues, list):
-        raise ValueError("queues is not a list")
-    found = set()
-    for entry in queues:
-        if not isinstance(entry, dict):
-            raise ValueError("queue entry is not an object")
-        listed_repo = str(entry.get("repo") or "")
-        listed_base = str(entry.get("base") or "")
-        if "/" not in listed_repo or not listed_base or any(ch.isspace() for ch in listed_base):
-            raise ValueError("queue entry is not owner/name and one branch")
-        key = (listed_repo.lower(), listed_base)
-        if key in found:
-            raise ValueError(f"duplicate {listed_repo}@{listed_base}")
-        found.add(key)
-    hit = (repo.lower(), base) in found
-except Exception as exc:  # unreadable list: fail closed for this publish only
-    print(f"error:{path}: {exc}"[:300])
+    import merge_gate
+except Exception as exc:  # the loader itself is unavailable: fail closed for this publish
+    print(f"error:cannot import merge_gate from {autonomy}: {exc}"[:300])
+    raise SystemExit(0) from None
+if not Path(path).is_file():
+    print(f"missing:{path}")
     raise SystemExit(0)
-print("queue" if hit else "plain")
+try:
+    queues = merge_gate.load_merge_queues(Path(path))
+except merge_gate.QueueConfigError as exc:
+    print(f"error:{path}: {exc}"[:300])
+    raise SystemExit(0) from None
+print("queue" if (repo.lower(), base) in queues else "plain")
 PY
   }
 
-  # MQ-e item 1: queued | not_queued, read before the push from the REST issue
-  # timeline (paginated; the last added/removed_from_merge_queue wins). GraphQL's
-  # mergeQueueEntry is refused on some surfaces; the PR object has no queue field.
-  # Non-zero when the timeline cannot be read.
+  # MQ-e item 1: queued | not_queued | unknown, read before the push from the REST
+  # issue timeline (paginated; the last added/removed_from_merge_queue wins).
+  # GraphQL's mergeQueueEntry is refused on some surfaces; the PR object has no
+  # queue field. A timeline with no merge-queue event proves nothing, so it is
+  # unknown, never not_queued (R10-NOEVENTS). Non-zero when the timeline cannot
+  # be read.
   _pr_merge_queue_state() {
-    local page=1 row count last state="not_queued"
+    local page=1 row count last state="unknown"
     while [ "$page" -le 50 ]; do
       row="$(gh api "repos/${owner}/${name}/issues/${pr_number}/timeline?per_page=100&page=${page}" \
         --jq '"\(length) \([.[] | .event | select(. == "added_to_merge_queue" or . == "removed_from_merge_queue")] | last // "-")"')" ||
@@ -363,6 +364,11 @@ PY
     case "$kind" in
       plain) return 0 ;;
       queue) ;;
+      missing:*)
+        echo "FAIL: the merge-queue list ${kind#missing:} is missing, so whether ${owner:-}/${name:-}:${BASE_REF:-} is a merge-queue base is unknown; nothing pushed." >&2
+        echo "ops/config/merge-queue.json ships with the governance checkout (an empty list means no queue). Restore it: git -C \"${GOV_ROOT:-<governance checkout>}\" checkout origin/main -- ops/config/merge-queue.json (or point L9_MERGE_QUEUE_FILE at a valid list), then re-run make pr." >&2
+        return 1
+        ;;
       *)
         echo "FAIL: cannot tell whether ${owner}/${name}:${BASE_REF} is a merge-queue base (${kind#error:}); nothing pushed." >&2
         return 1
@@ -370,6 +376,10 @@ PY
     esac
     if ! state="$(_pr_merge_queue_state)"; then
       echo "FAIL: ${owner}/${name}:${BASE_REF} is a merge-queue base and the merge-queue membership of PR #${pr_number} could not be read (REST issue timeline); refusing to push onto a possibly queued PR. Nothing pushed." >&2
+      return 1
+    fi
+    if [ "$state" = unknown ]; then
+      echo "FAIL: ${owner}/${name}:${BASE_REF} is a merge-queue base and the REST issue timeline of PR #${pr_number} has no merge-queue event, so its queue membership is unknown; refusing to push onto a possibly queued PR. Nothing pushed." >&2
       return 1
     fi
     if [ "$state" = queued ]; then
