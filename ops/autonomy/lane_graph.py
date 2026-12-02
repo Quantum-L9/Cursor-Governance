@@ -146,6 +146,19 @@ def parse_matrix(text: str) -> list[dict[str, Any]]:
         lane["depends_text"] = row["depends on"]
         del lane["change"]
         lanes.append(lane)
+    by_id = {lane["id"]: lane for lane in lanes}
+    for lane in lanes:
+        for match in _BEFORE_RE.finditer(lane["depends_text"]):
+            for target in _TOKEN_RE.findall(match.group(0)):
+                if target == lane["id"]:
+                    raise LaneGraphError(f"{lane['id']} says before itself")
+                other = by_id.get(target)
+                if other is None:
+                    raise LaneGraphError(
+                        f"{lane['id']} says before {target}, which is not a lane in this matrix"
+                    )
+                if lane["id"] not in other["depends_on"]:
+                    other["depends_on"] = sorted([*other["depends_on"], lane["id"]])
     return lanes
 
 

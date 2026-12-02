@@ -109,7 +109,64 @@ def test_the_campaign_lane_matrix_parses() -> None:
     assert lanes["G22"]["depends_on"] == ["G02", "G10", "G11", "G19"]
     assert lanes["G24"]["depends_on"] == []
     assert lanes["G26"]["external_depends_on"] == ["XG1"]
+    assert "G28" in lanes["G26"]["depends_on"]
     assert "ops/autonomy/first_publication_gate.py" in lanes["G01"]["write_paths"]
+
+
+def test_before_creates_reverse_dependency() -> None:
+    lanes = lane_graph.parse_matrix(
+        """| Lane | Depends on |
+|---|---|
+| G28 | before G26 |
+| G26 | none |
+"""
+    )
+    by_id = {lane["id"]: lane for lane in lanes}
+    assert "G28" in by_id["G26"]["depends_on"]
+    blocked = lane_graph.build(lanes, pool=[], observations={}, repo=GH)
+    assert "G26" in blocked["blocked"]
+    assert "G26" not in blocked["ready"]
+    pool = _pool(("a", "G28", "working", [28]))
+    ready = lane_graph.build(
+        lanes,
+        pool=pool,
+        observations={f"{GH}#28": _obs(28, "merged")},
+        repo=GH,
+    )
+    assert "G28" in ready["done"]
+    assert "G26" in ready["ready"]
+
+
+def test_before_an_unknown_lane_is_rejected() -> None:
+    text = """| Lane | Depends on |
+|---|---|
+| G28 | before G99 |
+| G26 | none |
+"""
+    with pytest.raises(lane_graph.LaneGraphError, match="G99"):
+        lane_graph.parse_matrix(text)
+
+
+def test_before_self_is_rejected() -> None:
+    text = """| Lane | Depends on |
+|---|---|
+| G26 | before G26 |
+"""
+    with pytest.raises(lane_graph.LaneGraphError, match="itself"):
+        lane_graph.parse_matrix(text)
+
+
+def test_external_admission_does_not_make_g26_ready_ahead_of_g28() -> None:
+    lanes = lane_graph.parse_matrix(MATRIX.read_text())
+    pool = _pool(("a", "G28", "working", [28]), ("b", "G26", "working", [26]))
+    graph = lane_graph.build(
+        lanes,
+        pool=pool,
+        observations={f"{GH}#28": _obs(28, "merged"), f"{GH}#26": _obs(26, "open")},
+        repo=GH,
+    )
+    assert "G26" in graph["blocked"]
+    assert any("external" in reason or "G28" in reason for reason in graph["blocked"]["G26"])
 
 
 # ---------------------------------------------------------------- graph
