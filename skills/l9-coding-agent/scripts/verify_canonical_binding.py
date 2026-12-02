@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.abc
+import importlib.util
 import json
 import os
 import re
@@ -906,6 +908,20 @@ class SelectorEvaluator(NamedTuple):
 _EVALUATORS: dict[tuple[str, str], SelectorEvaluator] = {}
 
 
+class _PinnedSourceLoader(importlib.abc.SourceLoader):
+    """Import a module from bytes already read and hash-checked through ``PinnedTree``."""
+
+    def __init__(self, raw: bytes, path: str) -> None:
+        self._raw = raw
+        self._path = path
+
+    def get_filename(self, fullname: str) -> str:
+        return self._path
+
+    def get_data(self, path: str | bytes) -> bytes:
+        return self._raw
+
+
 def load_selector_evaluator(root: Path, revision: str) -> SelectorEvaluator:
     """`.github`'s selector evaluator at *revision*, read through ``PinnedTree``; else BLOCKED."""
     key = (str(root), revision)
@@ -913,10 +929,16 @@ def load_selector_evaluator(root: Path, revision: str) -> SelectorEvaluator:
         return _EVALUATORS[key]
     try:
         raw = PinnedTree(root, revision).read(SELECTOR_EVALUATOR_PATH, "SELECTOR_EVALUATOR")
-        namespace: dict[str, Any] = {"__name__": "l9_selector_evaluator"}
-        # The authority's own evaluator, from hash-verified commit objects at the pinned revision.
-        exec(compile(raw, SELECTOR_EVALUATOR_PATH, "exec"), namespace)  # noqa: S102
-        api = [namespace.get(name) for name in _SELECTOR_EVALUATOR_API]
+        # The authority's own evaluator module, imported from the hash-verified commit objects
+        # at the pinned revision (never from a working tree), the way this repository imports
+        # every sibling verifier module.
+        loader = _PinnedSourceLoader(raw, SELECTOR_EVALUATOR_PATH)
+        spec = importlib.util.spec_from_loader(
+            f"l9_selector_evaluator_{revision}", loader, origin=SELECTOR_EVALUATOR_PATH
+        )
+        module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+        loader.exec_module(module)
+        api = [getattr(module, name, None) for name in _SELECTOR_EVALUATOR_API]
     except Outcome as exc:
         raise Outcome(
             "BLOCKED",

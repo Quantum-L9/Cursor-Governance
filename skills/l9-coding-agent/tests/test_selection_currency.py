@@ -126,10 +126,12 @@ def outcome(fn) -> verifier.Outcome:
 
 
 def _evaluator_from(raw: bytes) -> Any:
-    namespace: dict[str, Any] = {"__name__": "parity_probe"}
-    exec(compile(raw, "check_admission_closure.py", "exec"), namespace)  # noqa: S102
+    loader = verifier._PinnedSourceLoader(raw, "check_admission_closure.py")
+    spec = importlib.util.spec_from_loader("parity_probe", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
     return verifier.SelectorEvaluator(
-        namespace["parse_selector"], namespace["select_payload"], namespace["SelectorError"], "x"
+        module.parse_selector, module.select_payload, module.SelectorError, "x"
     )
 
 
