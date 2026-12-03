@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 import shlex
+import shutil
 from pathlib import Path, PurePosixPath
 
 # Opener only — no repeating optional-quantifier group. CodeQL 410/412 flagged
@@ -951,6 +952,50 @@ def _peel(
         out.append(shlex.join([*assigns, *words]))
 
 
+#: Keywords that may open a command string; what follows them is the command.
+_OPENING_KEYWORDS = frozenset({"!", "if", "while", "until", "{", "time"})
+#: Keywords that cannot open one (``do x`` alone is a bash syntax error).
+_CLOSING_KEYWORDS = frozenset({"then", "elif", "else", "do", "done", "fi", "esac", "}", "in"})
+
+
+def _could_run(text: str) -> bool:
+    """True when ``text``, run as a command string, could execute something (fail closed).
+
+    False only for text whose first word no shell could execute: a keyword that cannot
+    start a command, or a bare word that is neither a known command, a path, a word built
+    at run time, an assignment, nor an executable on ``PATH``. Every segment of the text is
+    asked, so ``note; git push`` still reads as a command. Text that cannot be split is
+    treated as runnable.
+    """
+    for segment in split_segments(text):
+        try:
+            words = shlex.split(segment)
+        except ValueError:
+            return True
+        while words and words[0] in _OPENING_KEYWORDS:
+            words = words[1:]
+        if not words:
+            continue
+        head = words[0]
+        if head in _CLOSING_KEYWORDS:
+            continue
+        name = PurePosixPath(head).name
+        if (
+            "/" in head
+            or head.startswith(("$", "`", "(", "{", "~"))
+            or ENV_ASSIGN_RE.match(head)
+            or name in _SHELLS
+            or name in _LAUNCHERS
+            or name in _DATA_HEADS
+            or name in _RUNNERS
+            or name in {"env", "eval", "exec", "command", "builtin", "uvx", "xargs", "sudo"}
+            or _INTERPRETER.fullmatch(name)
+            or shutil.which(head) is not None
+        ):
+            return True
+    return False
+
+
 def _scan_words(
     words: list[str], depth: int, max_depth: int, out: list[str], problems: list[str]
 ) -> None:
@@ -962,6 +1007,10 @@ def _scan_words(
     commands is covered whatever its name (G35 residual). Each other non-option word starts
     a candidate command, which is peeled (a launcher or shell inside it is read) but not
     scanned again.
+
+    A whitespace word is read as a command string only when its first word could run
+    (``_could_run``). Prose passed as an argument (``--detail "never git push --force"``)
+    starts with a word no shell would execute, so it is data, not a push (G7c, #1477).
     """
     for index in range(1, len(words)):
         word = words[index]
@@ -969,7 +1018,8 @@ def _scan_words(
             _unwrap_text(words[index + 1], depth + 1, max_depth, out, problems, carried=False)
         if any(ch.isspace() for ch in word):
             text = word.split("=", 1)[1] if word.startswith("-") and "=" in word else word
-            _unwrap_text(text, depth + 1, max_depth, out, problems, carried=False)
+            if _could_run(text):
+                _unwrap_text(text, depth + 1, max_depth, out, problems, carried=False)
         if word.startswith("-"):
             continue
         candidate = words[index:]
