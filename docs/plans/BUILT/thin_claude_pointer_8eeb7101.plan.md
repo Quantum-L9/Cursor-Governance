@@ -61,4 +61,3 @@ After the rewrite, run `python3 -m pytest tests/test_agent_rule_alignment.py -q`
 - todos at build time:
 - `rewrite-claude`: completed
 - `check-claude`: completed
-

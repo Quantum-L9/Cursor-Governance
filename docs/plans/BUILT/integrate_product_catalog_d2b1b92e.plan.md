@@ -276,4 +276,3 @@ The check reads the two CSVs. It does not write a report file.
 - `phrase-brief`: completed
 - `sort-dedupe`: completed
 - `validate-lines`: completed
-

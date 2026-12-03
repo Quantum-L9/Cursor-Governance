@@ -71,4 +71,3 @@ VanillaSoft address linking is out of scope. No new model and no new field.
 - todos at build time:
 - `fold-arap-groups`: completed
 - `tests-and-docs`: completed
-

@@ -64,4 +64,3 @@ Finish line, once, after the campaign's local commits, from the governance check
 - todos at build time:
 - `emit-plan`: completed
 - `stamp-kernel`: completed
-

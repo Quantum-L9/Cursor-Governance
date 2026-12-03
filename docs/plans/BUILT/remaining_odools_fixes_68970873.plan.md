@@ -124,4 +124,3 @@ Editing this checkout does not change diagnostics on the other folder. Close tho
 - `sale-domain`: completed
 - `optional-attrs`: completed
 - `bump`: completed
-

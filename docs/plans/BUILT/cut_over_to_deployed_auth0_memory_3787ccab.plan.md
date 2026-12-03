@@ -666,4 +666,3 @@ todos:
 - `T1`: completed
 - `T2`: completed
 - `T3`: cancelled
-

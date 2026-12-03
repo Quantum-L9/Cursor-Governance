@@ -131,4 +131,3 @@ tests/test_erp_profile_images.py
 - `picture-pass`: completed
 - `prove`: completed
 - `checklist`: completed
-

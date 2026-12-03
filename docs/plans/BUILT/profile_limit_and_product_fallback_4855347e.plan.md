@@ -69,4 +69,3 @@ Append a dated correction to [`AGENTS.md`](AGENTS.md). Update the command commen
 - `product-fallback`: completed
 - `limit-flag`: completed
 - `tests-docs`: completed
-

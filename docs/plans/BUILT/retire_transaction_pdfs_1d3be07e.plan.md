@@ -76,4 +76,3 @@ Also run the existing [tests/test_erp_profile_images.py](tests/test_erp_profile_
 - `supersede-docs`: completed
 - `remove-extractors`: completed
 - `fence`: completed
-

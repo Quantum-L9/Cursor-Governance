@@ -15,4 +15,3 @@ A pe-campaign render of fixtures/plan_pass.json contains Worker leash (binding),
 ## Authority assignment
 
 Reference `AUTHORITY_REGISTRY.yaml`.
-
