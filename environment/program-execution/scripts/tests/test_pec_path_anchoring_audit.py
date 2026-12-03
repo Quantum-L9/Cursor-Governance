@@ -39,10 +39,13 @@ def _source_with_scope(paths: list[str]) -> dict:
     return source
 
 
-def _check_input(paths: list[str]) -> tuple[int, str]:
+def _check_input(paths: list[str], mutate=None) -> tuple[int, str]:
+    source = _source_with_scope(paths)
+    if mutate is not None:
+        mutate(source)
     with tempfile.TemporaryDirectory() as raw:
         path = Path(raw) / "CAMPAIGN_SOURCE.yaml"
-        path.write_text(yaml.safe_dump(_source_with_scope(paths), sort_keys=False), "utf-8")
+        path.write_text(yaml.safe_dump(source, sort_keys=False), "utf-8")
         proc = subprocess.run(
             [sys.executable, str(RUN_CAMPAIGN), "--check-input", str(path)],
             capture_output=True,
@@ -75,6 +78,41 @@ class RunCampaignCheckInputTests(unittest.TestCase):
     def test_exact_file_scope_is_accepted(self) -> None:
         code, output = _check_input(["tests/ops/scripts/test_x.py"])
         self.assertEqual(code, 0, output)
+
+    def test_slash_less_extensionless_file_is_accepted(self) -> None:
+        """The other direction of the directory refusal: `Makefile` is a file in
+        the target tree, so the exact path is a valid scope."""
+        self.assertTrue((REPO_ROOT / "Makefile").is_file())
+        code, output = _check_input(["Makefile"])
+        self.assertEqual(code, 0, output)
+
+    def test_pinned_revision_the_checkout_lacks_is_refused(self) -> None:
+        """Fail closed: when the revision that decides the entry is unreadable,
+        the slash-less entry is not let through as if it named nothing."""
+
+        def pin(source: dict) -> None:
+            for target in source["targets"]:
+                target["expected_revision"] = "0" * 40
+
+        code, output = _check_input(["tests"], pin)
+        self.assertNotEqual(code, 0, output)
+
+    def test_undecidable_slash_less_entry_is_not_a_silent_pass(self) -> None:
+        """No readable target tree (another repository, no --target-checkout):
+        whether `tests` is a directory cannot be decided. Validation must not
+        report SUPPORTED as if the entry were checked
+        (l9.contract/validation-and-correctness@1: partial coverage is never
+        reported as complete). It either refuses, or names the undecided
+        entry in its output."""
+
+        def other_repo(source: dict) -> None:
+            for target in source["targets"]:
+                target["repository_id"] = "Quantum-L9/Some-Other-Repo"
+            source.setdefault("metadata", {})["intended_host"] = "Quantum-L9/Some-Other-Repo"
+
+        code, output = _check_input(["tests"], other_repo)
+        if code == 0:
+            self.assertIn("'tests'", output)
 
 
 class DoNotBuildBothDirections(unittest.TestCase):
