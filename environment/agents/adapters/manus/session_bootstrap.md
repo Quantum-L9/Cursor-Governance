@@ -88,6 +88,26 @@ are refused by the server. Report a refused write as a gap; do not reroute it.
 Live proof is `UNKNOWN`. A public client ID or canonical registration is not
 authentication.
 
+### Agent-driven lifecycle (Manus has no session hook)
+
+Manus fires no SessionStart or Stop hook, so no hook envelope or hook principal
+runs for it. The session's Memory lifecycle is driven by the agent on the agent
+lane (CANONICAL_LAW §8.6, ADR-0031, ADR-0033), through the hosted connector:
+
+1. **Start.** Report connector health only; read no records. Hydrate
+   (`memory.hydrate`) only later, on demand, when the task needs prior context.
+   Never make hydration a precondition of coding or repository writes.
+2. **Close.** Write each durable outcome as one atomic `episodic` fact with
+   `memory.write_agent`, building the arguments with
+   `python -m ops.memory.agent_write build`. Independent facts are separate
+   writes. Do not call `memory.close`, run a distill, or write a
+   `session_continuation` capsule: those are hook-lane operations.
+3. **Unbound actor.** While the Manus actor is not bound on the Memory server,
+   the server refuses the write. Report the refusal as a gap; do not reroute it.
+
+The same flow is machine-readable as `agent_lane_flow()` in
+`memory_lifecycle.py`.
+
 Default governance inventory has no Memory lifecycle tools. If an explicitly
 bearer-protected service exposes the retained lifecycle names, they report the
 connector status only. Start/close resolve no workspace, hydrate no records,

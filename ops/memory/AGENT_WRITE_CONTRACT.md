@@ -164,9 +164,9 @@ Any other value is refused. Those three actors, plus `cursor` and
   write is refused as drift.
 - **At spawn**, `ops/memory/run_memory_mcp.sh`:
   1. derives the identity;
-  2. reads the local key maps in `~/.config/l9-memory` (on a hosted container
-     it mints them first if they are missing), or `L9_MEMORY_AGENT_AUTHORITY_JSON`
-     when a launcher deliberately supplies one;
+  2. reads the local key maps in `~/.config/l9-memory` on a workstation, or
+     `L9_MEMORY_AGENT_AUTHORITY_JSON` when a launcher deliberately supplies one
+     (a hosted container mints nothing: it runs no stdio server);
   3. passes on only that identity's key, never the human door;
   4. derives the grants from `environment/agents/agent_registry.yaml`;
   5. mints the signed assertion.
@@ -187,14 +187,13 @@ assertion against the door and keys handed to that same process
 (`l9_graphite_memory/server.py`). So a key minted where the server runs is
 exactly as valid as one minted anywhere else.
 
-1. **Claude Code Mobile (hosted): nothing to do.** The container mints its own
-   authority into `~/.config/l9-memory` (directory 0700, files 0600). This
-   happens at environment setup (`web/setup.sh`) and, if that did not run, at
-   MCP spawn (`run_memory_mcp.sh`):
-   `python -m ops.memory.materialize_agent_authority --provision-hosted --governance ~/.cursor-governance`.
-   The hosted identities come from `ops/memory/agent_identity.py`, and the
-   grants from `agent_registry.yaml`. It only ever adds: an existing key is
-   never replaced. SessionStart reports `signed-agent door: PROVISIONED`.
+1. **Claude Code Web / Mobile (hosted): no signed door.** The hosted stdio
+   server and its container-minted door are retired (ADR-100): hosted agent
+   memory goes through the claude.ai account connector (OAuth, CANONICAL_LAW
+   §8.10), and the service admits a write only when the OAuth (subject, client)
+   pair is bound to an actor. Nothing is minted in the container and nothing is
+   provisioned at setup or spawn. SessionStart reports any leftover
+   `~/.config/l9-memory` material as unused.
 2. **Claude Code Desktop (workstation): once.** Existing keys are kept and no
    values are printed:
    `python -m ops.memory.materialize_agent_authority --add-keys-to ~/.config/l9-memory/agent_tokens.local.json --agent-id claude-code`

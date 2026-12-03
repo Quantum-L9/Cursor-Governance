@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Spawn wrapper for Claude Code's l9-graphite-memory stdio server.
+# Spawn wrapper for the local (workstation) l9-graphite-memory stdio server.
 #
 # Claude Code expands ${HOME} in the projected .mcp.json, then launches this
 # script. The wrapper bind-proves the interpreter so a Dock-started desktop
@@ -10,10 +10,11 @@
 # Every memory this server admits must name the agent that wrote it (ADR-0031):
 # the server therefore starts only with the signed agent door. The door is
 # minted HERE, at spawn, from the local maps export_agent_assertion_env.sh
-# reads (~/.config/l9-memory). A hosted container mints those maps itself — at
-# environment setup (web/setup.sh) and, failing that, here — so nothing secret
-# is ever pasted into the account environment settings. A workstation adds its
-# key once. A launcher that deliberately supplies one scoped secret,
+# reads (~/.config/l9-memory) on a workstation, which adds its key once. A
+# hosted Claude Code container runs no stdio server and has no signed door: its
+# memory is the claude.ai account connector (OAuth, CANONICAL_LAW §8.10), so
+# nothing is minted there and nothing secret goes in the account environment
+# settings. A launcher that deliberately supplies one scoped secret,
 # L9_MEMORY_AGENT_AUTHORITY_JSON = {"agents_door_secret": …,
 # "agent_signing_keys": {"<agent-id>": …}}, still takes precedence. Grants come from the
 # canonical registry, never from the secret. Without a door the server does
@@ -107,16 +108,6 @@ if [[ -n "${L9_MEMORY_AGENT_AUTHORITY_JSON:-}" ]]; then
   fi
   export L9_MEMORY_SECRET_MAP="$_authority_dir/agent_tokens.local.json"
   export L9_MEMORY_GRANTS_MAP="$_authority_dir/agent_grants.json"
-elif [[ "$(printf '%s' "${CLAUDE_CODE_REMOTE:-}" | tr '[:upper:]' '[:lower:]')" == "true" ]]; then
-  # A hosted container with no authority in its environment: mint (or reuse)
-  # the container-local authority the exporter below reads. The server verifies
-  # against keys handed to this very process, so an in-container key is as
-  # valid as a workstation one, and no secret ever goes in the plaintext,
-  # model-readable environment settings. Additive and idempotent; web/setup.sh
-  # normally did this already. stdout is the MCP channel: report on stderr.
-  PYTHONPATH="$GOV${PYTHONPATH:+:$PYTHONPATH}" "$PY" -m ops.memory.materialize_agent_authority \
-    --provision-hosted --governance "$GOV" --agent-id "$L9_MEMORY_AGENT_ID" >&2 \
-    || echo "run_memory_mcp: hosted authority provisioning FAILED for ${L9_MEMORY_AGENT_ID}" >&2
 fi
 unset L9_MEMORY_AGENT_AUTHORITY_JSON L9_MEMORY_HUMAN_DOOR_SECRET
 _exporter="$GOV/ops/memory/export_agent_assertion_env.sh"
@@ -129,9 +120,30 @@ fi
 _door_names=(L9_MEMORY_AGENTS_DOOR_SECRET L9_MEMORY_AGENT_ASSERTION
   L9_MEMORY_AGENT_SIGNING_KEYS_JSON L9_MEMORY_AGENT_GRANTS_JSON
   L9_MEMORY_IDENTITY_ASSERTION_JSON L9_MEMORY_IDENTITY_ASSERTION_HMAC)
+# A hosted Claude Code surface (claude-code-web: web and mobile) runs no stdio
+# server. Leftover workstation maps in ~/.config/l9-memory stay unused unless
+# the launcher supplied L9_MEMORY_AGENT_AUTHORITY_JSON, already materialized
+# into _authority_dir. The surface id comes from the one resolver so this
+# file does not name the remote host marker. Inherited door values are
+# dropped so a container cannot exec on credentials that merely look complete.
+_hosted_stdio=0
+if [[ -z "${_authority_dir:-}" ]]; then
+  _hosted_stdio="$(
+    PYTHONPATH="$GOV${PYTHONPATH:+:$PYTHONPATH}" "$PY" -c \
+      'from ops.memory.agent_identity import CLAUDE_WEB_SURFACE, resolve_surface_id; print("1" if resolve_surface_id() == CLAUDE_WEB_SURFACE else "0")'
+  )" || {
+    echo "run_memory_mcp: could not resolve the surface — refuse to launch" >&2
+    exit 1
+  }
+fi
 L9_ASSERTION_EXPORT_STATUS=""
-# shellcheck source=/dev/null
-source "$_exporter"
+if [[ "${_hosted_stdio}" == "1" ]]; then
+  unset "${_door_names[@]}"
+  echo "run_memory_mcp: hosted surface leaves leftover local keys unused" >&2
+else
+  # shellcheck source=/dev/null
+  source "$_exporter"
+fi
 if [[ -n "${_authority_dir:-}" ]]; then
   rm -rf "$_authority_dir"
   trap - EXIT
@@ -150,9 +162,35 @@ if [[ "${#_door_missing[@]}" -ne 0 ]]; then
   if [[ "${L9_MEMORY_ALLOW_LOCAL_OPERATOR:-0}" == "1" ]]; then
     echo "run_memory_mcp: WARNING signed agent door absent (${_door_missing[*]}); L9_MEMORY_ALLOW_LOCAL_OPERATOR=1 — writes carry NO agent identity" >&2
   else
-    echo "run_memory_mcp: signed agent door unavailable for ${L9_MEMORY_AGENT_ID} (missing ${_door_missing[*]}) — refuse to launch: a memory must name the agent that wrote it. A hosted container mints it itself (materialize_agent_authority --provision-hosted); a workstation adds its key once with --add-keys-to (ops/memory/AGENT_WRITE_CONTRACT.md)." >&2
+    echo "run_memory_mcp: signed agent door unavailable for ${L9_MEMORY_AGENT_ID} (missing ${_door_missing[*]}) — refuse to launch: a memory must name the agent that wrote it. A workstation adds its key once with --add-keys-to (ops/memory/AGENT_WRITE_CONTRACT.md); a hosted container uses the account connector, not this server." >&2
     exit 1
   fi
+fi
+
+# 3.4 refuses a canonical identity assertion unless this process carries the
+# operator-pinned projection. The receipt is the committed projection, not a
+# credential. A caller who already set it keeps that value. A fixture tree
+# with no projection file keeps the previous launch behavior.
+_receipt="$GOV/generated/governance/canonical_identity.receipt.yaml"
+if [[ -z "${L9_MEMORY_IDENTITY_AUTHORITY_RECEIPT_JSON:-}" && -f "$_receipt" ]]; then
+  if ! L9_MEMORY_IDENTITY_AUTHORITY_RECEIPT_JSON="$(
+    PYTHONPATH="$GOV${PYTHONPATH:+:$PYTHONPATH}" "$PY" -c '
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+payload = yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8"))
+if not isinstance(payload, dict):
+    raise SystemExit("identity authority receipt is not a mapping")
+print(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+' "$_receipt"
+  )"; then
+    echo "run_memory_mcp: identity authority receipt could not be read — refuse to launch" >&2
+    exit 1
+  fi
+  export L9_MEMORY_IDENTITY_AUTHORITY_RECEIPT_JSON
 fi
 
 _ready_rc=0

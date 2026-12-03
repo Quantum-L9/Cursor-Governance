@@ -21,6 +21,8 @@ Commands:
   lane set                  update one lane's state and PRs
   tick [--json]             observe every campaign PR over REST and print the delta
   tick --checkin-text       print the fixed check-in prompt (no network)
+  tick --lane-matrix PATH   also report the LANE_MATRIX lane graph: ready / blocked
+                            lanes (lane_graph.py; outside the PR delta digest)
   decide ask|answer|pending|brief|show
 
 Everything here is advisory. It never merges, pushes or publishes, holds no
@@ -51,6 +53,8 @@ _HERE = Path(__file__).resolve().parent
 _ROOT = _HERE.parent.parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
+
+import lane_graph  # noqa: E402 - sibling module, pure stdlib
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
 DECISIONS_SCHEMA = "l9.cto-decisions/v1"
@@ -811,8 +815,11 @@ def tick(
     *,
     observer: Callable[[str, int], dict[str, Any]] | None = None,
     all_open: bool = False,
+    lane_matrix: Path | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
+    # Parsed before anything is observed or written: a bad matrix changes no state.
+    lanes = _read_lane_matrix(lane_matrix) if lane_matrix is not None else None
     train, train_path = load_train(workspace, campaign)
     targets = campaign_prs(campaign, train)
     observe_fn = observer or observe
@@ -862,7 +869,23 @@ def tick(
     if all_open:
         # Reported every time it is asked for; it is not part of the delta digest.
         result["foreign"] = foreign_open_prs(campaign, targets)
+    if lanes is not None:
+        # Reported in full every time it is asked for; never part of the delta digest.
+        single = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
+        graph = lane_graph.build(
+            lanes, pool=campaign["pool"], observations=observations, repo=single
+        )
+        result["lane_graph"] = graph
+        result["lane_lines"] = lane_graph.render_lines(graph)
     return result
+
+
+def _read_lane_matrix(path: Path) -> list[dict[str, Any]]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise lane_graph.LaneGraphError(f"cannot read lane matrix {path}: {exc}") from exc
+    return lane_graph.parse_matrix(text)
 
 
 # --------------------------------------------------------------------------
@@ -1218,6 +1241,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_tick.add_argument(
         "--all-open", action="store_true", help="also list open PRs on the base not in the campaign"
     )
+    p_tick.add_argument(
+        "--lane-matrix",
+        type=Path,
+        default=None,
+        help="LANE_MATRIX.md to report as a lane graph (ready / blocked lanes)",
+    )
 
     p_close = sub.add_parser("close", help="close the campaign when no tracked PR is left unowned")
     p_close.add_argument(
@@ -1337,7 +1366,7 @@ def run(args: argparse.Namespace) -> int:
             else:
                 print(text)
             return 0
-        result = tick(workspace, all_open=args.all_open)
+        result = tick(workspace, all_open=args.all_open, lane_matrix=args.lane_matrix)
         if json_out:
             _emit(result)
             return 0
@@ -1346,6 +1375,8 @@ def run(args: argparse.Namespace) -> int:
             print(result["reminder"])
         if result.get("foreign"):
             print("\n".join(result["foreign"]))
+        if result.get("lane_lines"):
+            print("\n".join(result["lane_lines"]))
         return 0
     if args.command == "close":
         outcome = close_campaign(workspace, owners=args.owners)
@@ -1484,7 +1515,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except MirrorError as exc:
         print(f"cto_campaign: {exc}", file=sys.stderr)
         return 4
-    except CampaignError as exc:
+    except (CampaignError, lane_graph.LaneGraphError) as exc:
         print(f"cto_campaign: {exc}", file=sys.stderr)
         return 1
 
