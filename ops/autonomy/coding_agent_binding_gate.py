@@ -591,6 +591,17 @@ _PREFIX_LAUNCHERS = frozenset(
     }
 )
 _DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
+#: Launcher options that take the next word as their value.
+_LAUNCHER_VALUED: dict[str, frozenset[str]] = {
+    "xargs": frozenset({"-I", "-n", "-P", "-L", "-s", "-d", "-E", "-a", "-e", "-l"}),
+    "sudo": frozenset({"-u", "-g", "-U", "-C", "-h", "-p", "-r", "-t", "-D", "-R"}),
+    "doas": frozenset({"-u", "-C"}),
+    "env": frozenset({"-u", "-C", "-S", "--unset", "--chdir", "--split-string"}),
+    "timeout": frozenset({"-s", "-k", "--signal", "--kill-after"}),
+    "nice": frozenset({"-n", "--adjustment"}),
+    "ionice": frozenset({"-c", "-n", "-p", "-P", "-u"}),
+    "stdbuf": frozenset({"-i", "-o", "-e"}),
+}
 
 
 def _peel_launchers(words: list[str]) -> list[str]:
@@ -599,9 +610,13 @@ def _peel_launchers(words: list[str]) -> list[str]:
     for _ in range(16):
         if not words or Path(words[0]).name not in _PREFIX_LAUNCHERS:
             return words
+        valued = _LAUNCHER_VALUED.get(Path(words[0]).name, frozenset())
         rest = words[1:]
         while rest and (rest[0].startswith("-") or "=" in rest[0] or _DURATION.fullmatch(rest[0])):
+            option = rest[0]
             rest = rest[1:]
+            if option in valued and rest:
+                rest = rest[1:]  # `xargs -I Z`, `sudo -u user`: the option's value
         words = rest
     return words
 
@@ -995,13 +1010,26 @@ def _executed_segments(command: str, depth: int = 0) -> list[tuple[str, str | No
         judged.append((segment, stdin))
         for inner in parse.substitutions(segment):
             judged.extend(_executed_segments(inner, depth + 1))
+        if stdin is not None and parse.heredoc_expands(segment):
+            # An unquoted heredoc body runs its $( … ) and backticks before the command
+            # reads it. Single quotes are literal there, so they hide nothing.
+            for inner in parse.substitutions(stdin.replace("'", '"')):
+                judged.extend(_executed_segments(inner, depth + 1))
         try:
-            words = _command_words(shlex.split(segment, comments=True))
+            words = _peel_launchers(shlex.split(segment, comments=True))
         except ValueError:
             continue
         strings, _problem = parse.shell_command_strings(words, stdin=stdin)
         for string in strings:
             judged.extend(_executed_segments(string, depth + 1))
+    if depth == 0:
+        # Every command the shared parser finds behind a wrapper (`find -exec`, `su -c`,
+        # `parallel :::`, `watch`, `env -S`, …) is judged too.
+        seen = {segment for segment, _stdin in judged}
+        for inner in parse.unwrap_command(command).commands:
+            if inner not in seen:
+                seen.add(inner)
+                judged.append((inner, None))
     return judged
 
 

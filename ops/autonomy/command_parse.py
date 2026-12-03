@@ -131,6 +131,10 @@ def _at_word_start(buf: list[str]) -> bool:
     """True when the next character begins a word (``#`` there opens a comment)."""
     if not buf:
         return True
+    if len(buf[-1]) == 2 and buf[-1][0] == "\\":
+        # An escaped character (`foo\ #bar`) stays inside the current word: bash reads
+        # that `#` as text, not as the start of a comment.
+        return False
     last = buf[-1][-1:]
     return last.isspace() or last in ";&|()"
 
@@ -333,6 +337,19 @@ def heredoc_delimiter_in(segment: str) -> str | None:
     """The delimiter of the heredoc a segment opens, or None."""
     match = _HEREDOC_OPEN_RE.search(segment)
     return match.group(2) if match else None
+
+
+def heredoc_expands(segment: str) -> bool:
+    """True when the heredoc a segment opens has an unquoted delimiter (``<<EOF``).
+
+    Bash runs ``$( … )`` and backticks in such a body before the command reads it, so
+    the body is not only data. A quoted delimiter (``<<'EOF'``, ``<<"EOF"``) or an
+    escaped one (``<<\\EOF``) leaves the body literal.
+    """
+    match = _HEREDOC_OPEN_RE.search(segment)
+    if match is None or match.group(1):
+        return False
+    return not segment[: match.start()].endswith("\\")
 
 
 def substitutions(segment: str) -> list[str]:

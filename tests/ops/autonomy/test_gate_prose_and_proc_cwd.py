@@ -557,3 +557,65 @@ def test_the_preflight_runs_before_the_reader_wave() -> None:
     assert "_gate_latch_receipt" in text[on_exit : text.index("trap '_gate_on_exit' EXIT")]
     own_base = text.index("conflicts with its own base (red tree")
     assert "_gate_red_cause=" in text[own_base - 200 : own_base]
+
+
+# -- review findings on #1488 (Codex, 2026-12-03): the relaxations open no way around -------
+
+
+def test_escaped_space_does_not_open_a_comment_that_hides_a_push() -> None:
+    command = "echo foo\\ #bar; git push --force origin main"
+    assert command_parse.split_segments(command) == [
+        "echo foo\\ #bar",
+        "git push --force origin main",
+    ]
+    import git_guardrails
+
+    assert git_guardrails.evaluate_command(command).outcome.value == "DENY_REQUIRES_HUMAN"
+    # A real comment still ends at its line.
+    assert command_parse.split_segments("echo foo #; git push\nls") == ["echo foo", "ls"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"cat <<EOF\n$(rm {AUDIT})\nEOF",
+        f"cat <<EOF\nit's `rm {AUDIT}`\nEOF",
+        f"cat > notes.md <<EOF\nsee $(rm -f {AUDIT})\nEOF",
+    ],
+)
+def test_substitution_in_an_unquoted_heredoc_is_judged(repo: Path, command: str) -> None:
+    assert not _decide(command, repo).allow, command
+
+
+def test_substitution_text_in_a_quoted_heredoc_is_data(repo: Path) -> None:
+    assert _decide(f"cat > notes.md <<'EOF'\n$(rm {AUDIT})\nEOF", repo).allow
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"echo x | xargs -I Z sh -c 'rm {AUDIT}'",
+        f"sudo -u root bash -c 'rm {AUDIT}'",
+        f"env -u HOME sh -c 'rm {AUDIT}'",
+        f"find . -name '*.py' -exec sh -c 'rm {AUDIT}' \\;",
+        f"timeout -s KILL 5 bash -c 'rm {AUDIT}'",
+    ],
+)
+def test_a_shell_behind_a_launcher_is_judged(repo: Path, command: str) -> None:
+    assert not _decide(command, repo).allow, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f'for f in {AUDIT}; do rm "$f"; done',
+        "for f in tests/*_audit.py; do rm $f; done",
+        f"for f in {AUDIT}; do sed -i 's/a/b/' \"$f\"; done",
+    ],
+)
+def test_a_loop_variable_carries_its_paths_into_the_body(repo: Path, command: str) -> None:
+    assert not _decide(command, repo).allow, command
+
+
+def test_a_loop_that_only_reads_stays_allowed(repo: Path) -> None:
+    assert _decide(f'for f in {AUDIT}; do cat "$f"; done', repo).allow
