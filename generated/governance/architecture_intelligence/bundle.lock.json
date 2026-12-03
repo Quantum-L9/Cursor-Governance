@@ -221,6 +221,16 @@
       "source_ref": "l9.source/semantic-dependency-model@1"
     }
   ],
+  "composed": {
+    "composition_digest": "sha256:e0d776663bd2f0bdb55060c02e9dc37f55117caf5efce0f255deb013ceb52485",
+    "path": "composed.json",
+    "receipt": "receipts/composed.receipt.json",
+    "sha256": "sha256:950480c69f505800240740532a70b285a9506f9e9f001642687c3532ec2235a9"
+  },
+  "composition_profile": {
+    "digest": "sha256:7b40fe358e3f1496a19389742874de622040fe124cb5139b8343680108df09c1",
+    "ref": "l9.compose/architecture-intelligence@1"
+  },
   "generated_by": "tools/authority/produce_projection_bundle.py",
   "producer": {
     "compiler": "l9-semantic-compiler",

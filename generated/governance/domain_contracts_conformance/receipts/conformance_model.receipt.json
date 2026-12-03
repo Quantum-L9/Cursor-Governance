@@ -67,7 +67,7 @@
     "digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
     "ref": "l9.projection/contracts-conformance@2"
   },
-  "receipt_digest": "sha256:9cf3adf8a1387edfde178379f623bfad72bae59487480c0daf99a54dcf5528d0",
+  "receipt_digest": "sha256:89026208935df704bb028017e8aa9319a86a7e1860cbaaf1d5d4627b9cf63ffd",
   "receipt_identity": "l9.receipt-instance/5aa13b1b0257ec9dbabb4462c76baddc7a15eec7a7c88fb6a50de8ac67dbe870",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
