@@ -1111,6 +1111,12 @@ def _bare_directory_name_error(location: str, *, checkout: Path, revision: str) 
     )
 
 
+def _is_exact_scope_entry(location: str) -> bool:
+    """A slash-less, glob-less entry: only a target tree says file or directory."""
+    text = location.strip().replace("\\", "/")
+    return bool(text) and not text.endswith("/") and not any(ch in text for ch in _GLOB_CHARS)
+
+
 def _task_target_tree(
     task: dict[str, Any],
     targets: dict[str, dict[str, Any]],
@@ -1141,6 +1147,11 @@ def preflight_campaign_source_document(
     local checkout of it. When a task's target has one, a slash-less scope entry
     that names a directory in that tree (at the target's ``expected_revision``,
     or ``HEAD`` when unpinned) is refused. The checkout is only read.
+
+    ``None`` means the caller did not ask for the target-tree check (a direct
+    compile). A mapping, empty or not, means it did: every slash-less, glob-less
+    entry whose target has no tree in it is then named in a warning, because
+    the check could not decide it and silence would read as a pass.
 
     This is the single authority `campaign-check-input` and `run_campaign`
     both call, so a source cannot pass the check and then fail the run.
@@ -1199,12 +1210,23 @@ def preflight_campaign_source_document(
                 "repository paths the worker may modify"
             )
         tree = _task_target_tree(task, targets, trees)
+        undecided: list[str] = []
         for location in _declared_writable_locations(task):
             reason = _bare_directory_scope_error(location)
             if reason is None and tree is not None:
                 reason = _bare_directory_name_error(location, checkout=tree[0], revision=tree[1])
+            elif reason is None and _is_exact_scope_entry(location):
+                undecided.append(location)
             if reason is not None:
                 raise CompileError(f"task {task_id!r} {reason}")
+        if undecided and target_trees is not None:
+            warnings.append(
+                f"task {task_id!r} writable scope {undecided!r} was not checked against "
+                "a target tree (no readable checkout of its target repository), so an "
+                "entry naming a directory would pass here and fail the scope gate at "
+                "write time. Re-run with --target-checkout or TARGET_CHECKOUT, or declare "
+                "'<dir>/**' for directory contents"
+            )
         # The exact ledger the Task Card will carry, so preflight cannot skip a
         # command that lowering will execute.
         for entry in normalize_task_validation(task, task_id.split("-")[-1]):
