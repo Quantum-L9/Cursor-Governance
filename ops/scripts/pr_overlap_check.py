@@ -45,6 +45,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -138,49 +139,106 @@ DECLARED_GENERATED_DRIVER = "l9-generated"
 _ATTR_FAILURES_REPORTED: set[tuple[str, str]] = set()
 
 
+def _resolve_base_commit(repo: Path, base: str) -> tuple[str | None, str]:
+    result = git(repo, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+    sha = result.stdout.strip()
+    if result.returncode != 0 or not sha:
+        return None, f"base ref {base!r} does not resolve to a commit"
+    return sha, ""
+
+
+def _objects_dir(repo: Path) -> tuple[str | None, str]:
+    result = git(repo, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+    path = result.stdout.strip()
+    if result.returncode != 0 or not path or not Path(path).is_dir():
+        return None, "cannot locate the repository object store"
+    return path, ""
+
+
 def declared_generated_paths(repo: Path, base: str, paths: list[str] | set[str]) -> set[str]:
     """Paths the repository itself declares ``merge=l9-generated`` AT ``base``.
 
     A consumer repository that regenerates a file on every change declares it in
     its own ``.gitattributes`` with the same keep-ours driver Cursor-Governance
-    uses for ``GENERATED_PATH_PREFIXES`` (lane GV2-03). The attributes are read
-    from the fetched base tree (``git check-attr --source=<base>``), never from
-    HEAD or the working tree, so a branch cannot exempt its own conflicts by
-    adding the attribute in the same PR. User-global and system attribute files
-    are excluded so only repository-declared attributes count.
+    uses for ``GENERATED_PATH_PREFIXES`` (lane GV2-03). The declaration must
+    come from the fetched base tree alone, so a branch cannot exempt its own
+    conflicts:
 
-    Fail closed: when the read fails (bad ref, git without ``--source``,
-    malformed output) no path is exempted and the failure is named once.
+    * never HEAD or the working tree;
+    * never ``$GIT_DIR/info/attributes`` -- it is local, outranks every
+      ``.gitattributes``, and ``ensure_git_merge_drivers.sh`` mirrors the
+      WORKING TREE's ``merge=l9-generated`` lines into it each session;
+    * never user-global or system attribute files.
+
+    ``git check-attr --source=<base commit>`` therefore runs against a throwaway
+    git directory that borrows this repository's object store through
+    ``objects/info/alternates`` and has no ``info/attributes`` of its own, so
+    git's own matcher (nested ``.gitattributes``, globs, macros) sees the base
+    tree and nothing else.
+
+    Fail closed: when the read fails (unresolvable base, missing object store,
+    git without ``--source``, malformed output) no path is exempted and the
+    failure is named once.
     """
     unique = sorted({path for path in paths if path})
     if not unique:
         return set()
-    env = dict(os.environ)
-    env["GIT_ATTR_NOSYSTEM"] = "1"
-    cmd = [
-        "git",
-        "-C",
-        str(repo),
-        "-c",
-        f"core.attributesFile={os.devnull}",
-        "check-attr",
-        "-z",
-        "--stdin",
-        f"--source={base}",
-        "merge",
-    ]
-    try:
-        result = subprocess.run(
-            cmd,
-            input="\0".join(unique) + "\0",
-            capture_output=True,
-            text=True,
-            env=env,
-            check=False,
-        )
-    except (FileNotFoundError, OSError) as exc:
-        _report_attr_failure(repo, base, str(exc))
+    sha, why = _resolve_base_commit(repo, base)
+    if sha is None:
+        _report_attr_failure(repo, base, why)
         return set()
+    objects, why = _objects_dir(repo)
+    if objects is None:
+        _report_attr_failure(repo, base, why)
+        return set()
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith("GIT_") or key in ("GIT_EXEC_PATH",)
+    }
+    env["GIT_ATTR_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    with tempfile.TemporaryDirectory(prefix="l9-overlap-attr-") as scratch:
+        isolated = Path(scratch) / "attr.git"
+        try:
+            init = subprocess.run(
+                ["git", "init", "-q", "--bare", str(isolated)],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            if init.returncode != 0:
+                _report_attr_failure(repo, base, "cannot create an isolated attribute reader")
+                return set()
+            alternates = isolated / "objects" / "info" / "alternates"
+            alternates.parent.mkdir(parents=True, exist_ok=True)
+            alternates.write_text(objects + "\n", encoding="utf-8")
+            info_attributes = isolated / "info" / "attributes"
+            if info_attributes.exists():
+                info_attributes.unlink()
+            result = subprocess.run(
+                [
+                    "git",
+                    f"--git-dir={isolated}",
+                    "-c",
+                    f"core.attributesFile={os.devnull}",
+                    "check-attr",
+                    "-z",
+                    "--stdin",
+                    f"--source={sha}",
+                    "merge",
+                ],
+                input="\0".join(unique) + "\0",
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+        except (FileNotFoundError, OSError) as exc:
+            _report_attr_failure(repo, base, str(exc))
+            return set()
     if result.returncode != 0:
         detail = (result.stderr or result.stdout).strip().splitlines()
         _report_attr_failure(
@@ -225,7 +283,8 @@ def generated_paths(repo: Path, base: str, paths: list[str] | set[str]) -> set[s
     for path in sorted(declared):
         print(
             f"NOTE: {path} exempt as generated "
-            f"(merge={DECLARED_GENERATED_DRIVER} declared in {base}:.gitattributes)"
+            f"(merge={DECLARED_GENERATED_DRIVER} declared by .gitattributes in the base "
+            f"tree {base}; local info/attributes, HEAD and the working tree are not read)"
         )
     return prefixed | declared
 
