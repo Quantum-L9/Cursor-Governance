@@ -16,6 +16,9 @@ hook never blocks: the single request for both handoffs is made by
 ``memory_writeback.py`` (concurrent ``decision: block`` outputs have no
 documented merge). So the first Stop after a publication with no governance
 brief only ARMS this hook's ledger; the next Stop writes whatever exists.
+Since GV2-06 the publish itself writes the brief for the PR it opened
+(``open_pr_after_gate.sh`` runs ``session_debt.py handoff``), so the brief is
+normally present and current on the first Stop.
 
 What it adds without authoring anything: an ``observed`` block copied verbatim
 from receipts — the bootstrap receipt when it is not READY, the SessionStart
