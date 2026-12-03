@@ -78,6 +78,7 @@ Waves: wave 2 follows L1-P1A/L2-P1C; wave 3 follows wave 2.
 | G7c | gate-prose-as-command | #1477 | P-G7 (wave 2) | — | open |
 | G7d | heredoc-gate-misparse | #1390 | P-G7 (wave 2) | — | open |
 | G7e | stop-hook-vs-first-publication | #1398 | P-G7 (wave 2) | — | open |
+| G7f | run_pr_gate.sh latches a missing required tool as a STOP LOOPING red-tree receipt with empty fields | #1483 | P-G7 | — | assigned |
 | G8 | subcto-agent-exits-while-waiting | #1396 | L4-P0 checks whether P0 makes it impossible; close with evidence or fix | — | assigned |
 
 Out of PEC scope (master's ruling, not tracked here): gitleaks-egress, pr-stack-auto-sibling-chains,
