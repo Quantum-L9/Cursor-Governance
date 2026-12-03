@@ -156,7 +156,9 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import audit_verdict  # noqa: E402
 import merge_authority_switch  # noqa: E402
+import merge_policy  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
 from github_merge_authorization import authorization_line, authorize_for_merge  # noqa: E402
 from merge_gate import (  # noqa: E402
@@ -1086,6 +1088,59 @@ def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | 
 # ---------------------------------------------------------------------------
 
 
+class LiveRequiredChecks:
+    """``merge_policy.ChecksClient`` over the REST reads G34 makes (rules, classic, statuses)."""
+
+    def required_contexts(self, repo: str, pr: int) -> list[str]:
+        base = pr_base(repo, str(pr))
+        if not base:
+            raise RuntimeError("base branch is unknown")
+        rules = _rest_pages(f"repos/{repo}/rules/branches/{urllib.parse.quote(base, safe='')}")
+        return list(required_rules(rules, _classic_protection(repo, base))["contexts"])
+
+    def context_states(self, repo: str, sha: str) -> dict[str, str]:
+        return _context_states(repo, sha)
+
+
+def _verdict_client() -> Any:
+    return audit_verdict.GhRestClient()
+
+
+def _checks_client() -> Any:
+    return LiveRequiredChecks()
+
+
+def merge_precondition(repo: str, pr: str, head: str) -> dict[str, Any] | None:
+    """D10: evaluate the merge precondition at ``head`` in the repository's policy mode.
+
+    ``off`` evaluates nothing. ``report`` prints every reason it would refuse to stderr and
+    returns None, so the merge proceeds as before. ``enforce`` returns a MERGE_PENDING record
+    when any condition is unmet. The policy is ``ops/config/merge-policy.json``.
+    """
+    mode, note = merge_policy.mode_for(repo)
+    if mode == "off":
+        return None
+    result = merge_policy.evaluate(
+        repo,
+        int(pr),
+        head,
+        verdict_client=_verdict_client(),
+        checks_client=_checks_client(),
+    )
+    for line in merge_policy.report_lines(result, mode, note):
+        print(line, file=sys.stderr)
+    if mode == "enforce" and not result.met:
+        return _pending(
+            repo,
+            pr,
+            head,
+            "merge precondition not met: "
+            + "; ".join(f"{f.code}: {f.detail}" for f in result.findings),
+            precondition=result.to_dict(),
+        )
+    return None
+
+
 def queue_drift(repo: str, base: str, live_queue: bool) -> tuple[str, str] | None:
     """Compare the live queue read with the committed queue file for ``repo``/``base``.
 
@@ -1115,6 +1170,179 @@ def queue_drift(repo: str, base: str, live_queue: bool) -> tuple[str, str] | Non
             "does not report; continuing as a base without a queue",
         )
     return None
+
+
+def queue_ref_prefix(base: str, pr: str) -> str:
+    """``heads/gh-readonly-queue/<base>/pr-<n>-``: GitHub's merge-group ref prefix for one PR."""
+    return f"heads/gh-readonly-queue/{base}/pr-{int(pr)}-"
+
+
+def queue_refs(repo: str, base: str, pr: str) -> list[str]:
+    """This PR's live merge-group refs (``refs/heads/gh-readonly-queue/<base>/pr-<n>-<sha>``).
+
+    Read over REST ``git/matching-refs``. Only refs naming exactly this PR count: ``pr-12-`` is
+    not ``pr-123-``. Raises RuntimeError when the read fails.
+    """
+    prefix = queue_ref_prefix(base, pr)
+    listing = _gh_rest_json(f"repos/{repo}/git/matching-refs/{urllib.parse.quote(prefix)}")
+    if not isinstance(listing, list):
+        raise RuntimeError(f"git/matching-refs/{prefix} returned {type(listing).__name__}")
+    exact = re.compile(rf"^refs/{re.escape(prefix)}[0-9a-f]+$")
+    return [
+        str(item.get("ref"))
+        for item in listing
+        if isinstance(item, dict) and exact.match(str(item.get("ref") or ""))
+    ]
+
+
+#: ``--queue-membership`` exit codes (MQ-E-LIVE): one command, distinct reasons.
+MEMBERSHIP_NOT_QUEUED = 0
+MEMBERSHIP_QUEUED = 20
+MEMBERSHIP_PR_UNREADABLE = 21
+MEMBERSHIP_QUEUE_FILE_UNREADABLE = 22
+MEMBERSHIP_RULE_UNREADABLE = 23
+MEMBERSHIP_REFS_UNREADABLE = 24
+MEMBERSHIP_TIMELINE_UNREADABLE = 25
+_TIMELINE_MAX_PAGES = 50
+#: GitHub REST's default ``per_page`` for ``pulls``.
+_PULLS_DEFAULT_PAGE = 30
+
+
+def _latest_queue_event(repo: str, pr: str) -> str | None:
+    """The PR's latest ``added_to_merge_queue`` / ``removed_from_merge_queue`` event, or None.
+
+    Reads every page of the REST issue timeline. Raises RuntimeError when a page cannot be read.
+    """
+    latest: str | None = None
+    for page in range(1, _TIMELINE_MAX_PAGES + 1):
+        events = _gh_rest_json(
+            f"repos/{repo}/issues/{int(pr)}/timeline?per_page={_PAGE_SIZE}&page={page}"
+        )
+        if not isinstance(events, list):
+            raise RuntimeError(f"timeline page {page} returned {type(events).__name__}")
+        for event in events:
+            name = event.get("event") if isinstance(event, dict) else None
+            if name in ("added_to_merge_queue", "removed_from_merge_queue"):
+                latest = name
+        if len(events) < _PAGE_SIZE:
+            return latest
+    raise RuntimeError(f"more than {_TIMELINE_MAX_PAGES} timeline pages")
+
+
+def _open_prs_for_branch(repo: str, branch: str) -> list[tuple[str, str]]:
+    """Every open PR whose head is ``branch``, as (number, base). RuntimeError on a failed read.
+
+    A head branch can have open PRs against several bases; a push updates all of them, so the
+    membership check must see every one.
+    """
+    owner = repo.split("/", 1)[0]
+    head = urllib.parse.quote(f"{owner}:{branch}", safe=":/")
+    found: list[tuple[str, str]] = []
+    for page in range(1, 11):
+        # GitHub's default page size (30): every page is read until a short one.
+        pulls = _gh_rest_json(f"repos/{repo}/pulls?head={head}&state=open&page={page}")
+        if not isinstance(pulls, list):
+            raise RuntimeError(f"pulls?head={owner}:{branch} returned {type(pulls).__name__}")
+        for item in pulls:
+            number = item.get("number") if isinstance(item, dict) else None
+            base = (
+                str(((item or {}).get("base") or {}).get("ref") or "")
+                if isinstance(item, dict)
+                else ""
+            )
+            if not isinstance(number, int) or not base:
+                raise RuntimeError(f"an open PR for {owner}:{branch} has no number or base")
+            found.append((str(number), base))
+        if len(pulls) < _PULLS_DEFAULT_PAGE:
+            return found
+    raise RuntimeError(f"more than 10 pages of open PRs for {owner}:{branch}")
+
+
+def queue_membership(
+    repo: str, *, pr: str = "", branch: str = "", base: str = ""
+) -> tuple[int, str]:
+    """Whether an open PR is in its base's merge queue, from live evidence (MQ-E-LIVE).
+
+    The one implementation behind ``ops/autonomy/queue_membership.py``: ``make pr``'s push
+    guard, the execution gate and the auditor all run that command. Returns
+    ``(exit code, one-line reason)``:
+
+    - ``MEMBERSHIP_NOT_QUEUED`` (0): no open PR for ``branch``; the base is not a queue base
+      in ``ops/config/merge-queue.json``; GitHub reports no live ``merge_queue`` rule (the
+      reason is then the merge tool's drift warning, prefixed ``WARN:``); or, under a live
+      rule, both this PR's merge-group refs and its timeline were read and neither shows it
+      queued.
+    - ``MEMBERSHIP_QUEUED`` (20): a live rule and either a ref
+      ``refs/heads/gh-readonly-queue/<base>/pr-<n>-<sha>`` or a latest timeline event
+      ``added_to_merge_queue``.
+    - 21-25: a read failed (the PR, the queue file, the live rule, the refs, the timeline).
+      Unknown is never "not queued".
+    """
+    if not pr:
+        try:
+            open_prs = _open_prs_for_branch(repo, branch)
+        except RuntimeError as exc:
+            return (
+                MEMBERSHIP_PR_UNREADABLE,
+                f"the open PRs for {branch!r} could not be read ({exc})",
+            )
+        if not open_prs:
+            return MEMBERSHIP_NOT_QUEUED, f"no open PR for {repo}:{branch}"
+        # A push updates every open PR on this head: any queued one or any unreadable one stops it.
+        verdicts = [queue_membership(repo, pr=n, base=b) for n, b in open_prs]
+        for code, line in verdicts:
+            if code == MEMBERSHIP_QUEUED:
+                return code, line
+        for code, line in verdicts:
+            if code != MEMBERSHIP_NOT_QUEUED:
+                return code, line
+        return MEMBERSHIP_NOT_QUEUED, "; ".join(line for _code, line in verdicts)
+    if not base:
+        try:
+            base = pr_base(repo, pr)
+        except RuntimeError as exc:
+            return MEMBERSHIP_PR_UNREADABLE, f"the base of {repo}#{pr} could not be read ({exc})"
+        if not base:
+            return MEMBERSHIP_PR_UNREADABLE, f"{repo}#{pr} has no base branch"
+    target = f"{repo}#{pr} on {base}"
+    try:
+        listed = (repo.lower(), base) in load_merge_queues()
+    except QueueConfigError as exc:
+        return MEMBERSHIP_QUEUE_FILE_UNREADABLE, f"merge-queue file {merge_queue_file()} {exc}"
+    if not listed:
+        return MEMBERSHIP_NOT_QUEUED, f"{target}: not a merge-queue base"
+    try:
+        rule = queue_rule(repo, base)
+    except RuntimeError as exc:
+        return (
+            MEMBERSHIP_RULE_UNREADABLE,
+            f"{target}: the live merge_queue rule is unreadable ({exc})",
+        )
+    if rule is None:
+        drift = queue_drift(repo, base, False)
+        return MEMBERSHIP_NOT_QUEUED, (
+            f"WARN: {drift[1]}" if drift is not None else f"{target}: no live merge_queue rule"
+        )
+    try:
+        refs = queue_refs(repo, base, pr)
+    except RuntimeError as exc:
+        return MEMBERSHIP_REFS_UNREADABLE, f"{target}: the merge-group refs are unreadable ({exc})"
+    if refs:
+        return MEMBERSHIP_QUEUED, f"{target}: in the merge queue ({refs[0]})"
+    try:
+        latest = _latest_queue_event(repo, pr)
+    except RuntimeError as exc:
+        return (
+            MEMBERSHIP_TIMELINE_UNREADABLE,
+            f"{target}: the REST issue timeline is unreadable ({exc})",
+        )
+    if latest == "added_to_merge_queue":
+        return MEMBERSHIP_QUEUED, f"{target}: in the merge queue (latest timeline event: added)"
+    return (
+        MEMBERSHIP_NOT_QUEUED,
+        f"{target}: not in the merge queue (no merge-group ref; "
+        f"timeline: {latest or 'no queue event'})",
+    )
 
 
 #: Exit status for "a queued entry is no longer bound to its granted head".
@@ -1179,7 +1407,10 @@ def queue_rule(repo: str, base: str, pr: str = "") -> dict[str, Any] | None:
         raise RuntimeError("base branch is unknown")
     branch = urllib.parse.quote(base, safe="")
     listing = _gh_rest_json(f"repos/{repo}/rules/branches/{branch}")
-    for item in listing or []:
+    if not isinstance(listing, list):
+        # Anything but a list (null, an object) is not "no rules": it is unreadable.
+        raise RuntimeError(f"rules/branches/{base} returned {type(listing).__name__}")
+    for item in listing:
         if isinstance(item, dict) and item.get("type") == "merge_queue":
             return item
     return None
@@ -1780,6 +2011,23 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"FAIL: {exc}", file=sys.stderr)
             return 2
+        refused = [
+            refusal
+            for refusal in (merge_precondition(args.repo, pr, head) for pr, head in items)
+            if refusal is not None
+        ]
+        if refused:
+            # enforce: a set is enqueued whole or not at all, in its given order.
+            named = {str(r["pr"]) for r in refused}
+            outcomes = [
+                next(r for r in refused if str(r["pr"]) == pr)
+                if pr in named
+                else _pending(
+                    args.repo, pr, head, "not enqueued: another item failed the merge precondition"
+                )
+                for pr, head in items
+            ]
+            return _report_queue(args.repo, outcomes)
         outcomes = run_queue(args.repo, items)
         return _report_queue(args.repo, outcomes)
     if not args.pr:
@@ -1832,6 +2080,18 @@ def main(argv: list[str] | None = None) -> int:
         # A queue-protected base refuses a direct merge: hand the PR to the queue.
         # An unreadable rule keeps today's direct merge, which GitHub itself
         # refuses on a queue base, so nothing merges around the queue.
+        precondition = merge_precondition(args.repo, args.pr, bound_sha)
+        if precondition is not None:
+            print(
+                json.dumps(
+                    {**precondition, "method": selection["method"]}, indent=2, sort_keys=True
+                )
+            )
+            print(
+                f"MERGE_PENDING: {args.repo}#{args.pr} not merged — {precondition['reason']}",
+                file=sys.stderr,
+            )
+            return MERGE_PENDING_EXIT
         live_read = False
         try:
             run_base = pr_base(args.repo, args.pr)

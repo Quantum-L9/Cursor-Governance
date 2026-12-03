@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.merge-policy.v1",
+  "title": "Merge precondition policy (D10)",
+  "description": "ops/config/merge-policy.json: the mode in which ops/autonomy/stack_safe_merge.py evaluates its merge precondition (an audit verdict at the live head, and the live required checks re-read by the tool) per repository. off: not evaluated. report: evaluated and printed; the merge proceeds as before. enforce: any unmet condition refuses the merge with MERGE_PENDING. Read only by ops/autonomy/merge_policy.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "default", "repos"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema": { "const": "l9.merge-policy.v1" },
+    "default": {
+      "description": "Mode for every repository not listed in repos.",
+      "enum": ["off", "report", "enforce"]
+    },
+    "repos": {
+      "description": "owner/name of exactly one repository -> mode. Names compare case-insensitively.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+      "additionalProperties": { "enum": ["off", "report", "enforce"] }
+    }
+  }
+}

@@ -386,6 +386,21 @@ _DATA_HEADS = frozenset(
     }
 )
 _INTERPRETER = re.compile(r"(?:python|pypy)[0-9.]*")
+#: A command word assembled at run time: ``$(…)``, backticks or ``${…}`` in its final path
+#: component (G35 residual). A plain ``$NAME`` is outside the ruled set.
+_RUNTIME_WORD = re.compile(r"\$\(|`|\$\{")
+
+
+def _built_at_run_time(name: str) -> bool:
+    """True when a command word's final path component opens or holds a substitution.
+
+    Word splitting cuts ``x=`make test``` into ``x=`make`` and ``test```; a fragment
+    whose only backticks close it (``test```) is the tail of an argument, not a command
+    word assembled at run time.
+    """
+    return bool(_RUNTIME_WORD.search(name.rstrip("`")))
+
+
 #: ``<tool> run <command>`` runners; their other subcommands are data (``uv pip install``).
 _RUNNERS = frozenset({"uv", "poetry", "pdm", "hatch", "pipenv"})
 #: ``find`` actions that run the words up to ``;`` / ``+`` as a command.
@@ -655,7 +670,8 @@ def _unwrap_text(
         problems.append(f"wrapper nesting deeper than {max_depth}")
         return
     bodies = _heredoc_bodies(text)
-    for segment in split_segments(strip_heredoc_bodies(text)):
+    segments = list(split_segments(strip_heredoc_bodies(text)))
+    for index, segment in enumerate(segments):
         out.append(segment)
         for inner in _substitutions(segment):
             _unwrap_text(inner, depth + 1, max_depth, out, problems, carried=True)
@@ -670,6 +686,10 @@ def _unwrap_text(
             out.append(shlex.join(words))
         opener = _HEREDOC_OPEN_RE.search(segment)
         stdin = bodies.pop(opener.group(2), None) if opener else None
+        if words and PurePosixPath(words[0]).name == "at" and index:
+            piped = _data_payload(segments[index - 1])
+            if piped:
+                _unwrap_text(piped, depth + 1, max_depth, out, problems, carried=True)
         _peel(words, depth, max_depth, out, problems, stdin=stdin)
 
 
@@ -743,6 +763,11 @@ def _peel(
             words, peeled = words[1:], True
             continue
         name = PurePosixPath(head).name
+        if scan and _built_at_run_time(name):
+            # G35 residual: the command is assembled at run time, so this gate cannot
+            # read it; fail closed. An argument-position substitution is not judged here.
+            problems.append(f"command word `{head}` is built at run time")
+            return
         if name in _SHELLS or name == "eval":
             strings, problem = _carried_strings(words, stdin=stdin)
             if problem:
@@ -770,6 +795,14 @@ def _peel(
                 for argv in _find_exec_argvs(words):
                     out.append(shlex.join(argv))
                     _peel(argv, depth, max_depth, out, problems, scan=False)
+                break
+            inner = _command_behind_data_head(name, words)
+            if inner:
+                out.append(shlex.join(inner))
+                _peel(inner, depth, max_depth, out, problems, scan=False)
+                break
+            if name == "at" and stdin:
+                _unwrap_text(stdin, depth + 1, max_depth, out, problems, carried=True)
                 break
             if scan and name not in _DATA_HEADS and not _INTERPRETER.fullmatch(name):
                 _scan_words(words, depth, max_depth, out, problems)
@@ -800,18 +833,63 @@ def _scan_words(
     """Read every later word of an unknown head as a possible command start (fail closed).
 
     A word after a ``-c``-style option (``su -c``, ``script -qc``) is read as a command
-    string. Each other non-option word starts a candidate command, which is peeled (a
-    launcher or shell inside it is read) but not scanned again.
+    string, and so is every argument word that contains whitespace (``parallel ::: 'make
+    test'``; ``--run='make test'`` reads its value): any launcher whose arguments become
+    commands is covered whatever its name (G35 residual). Each other non-option word starts
+    a candidate command, which is peeled (a launcher or shell inside it is read) but not
+    scanned again.
     """
     for index in range(1, len(words)):
         word = words[index]
         if (word == "--command" or _BUNDLED_C.fullmatch(word)) and index + 1 < len(words):
             _unwrap_text(words[index + 1], depth + 1, max_depth, out, problems, carried=False)
+        if any(ch.isspace() for ch in word):
+            text = word.split("=", 1)[1] if word.startswith("-") and "=" in word else word
+            _unwrap_text(text, depth + 1, max_depth, out, problems, carried=False)
         if word.startswith("-"):
             continue
         candidate = words[index:]
         out.append(shlex.join(candidate))
         _peel(candidate, depth, max_depth, out, problems, scan=False)
+
+
+def _data_payload(segment: str) -> str | None:
+    """The text ``printf`` or ``echo`` would write, when a later ``at`` runs it."""
+    try:
+        words = shlex.split(segment)
+    except ValueError:
+        return None
+    if not words or PurePosixPath(words[0]).name not in {"printf", "echo"}:
+        return None
+    args = [word for word in words[1:] if not word.startswith("-")]
+    if not args:
+        return None
+    text = args[0] if PurePosixPath(words[0]).name == "printf" else " ".join(args)
+    return text.replace("\\n", "\n").strip()
+
+
+def _command_behind_data_head(name: str, words: list[str]) -> list[str] | None:
+    """The command a data head runs, for the forms the G35 residual audit names.
+
+    ``git`` and the package managers stay data heads for every other subcommand.
+    """
+    if name == "git":
+        rest = [word for word in words[1:] if not word.startswith("-")]
+        if rest[:2] == ["bisect", "run"] and len(rest) > 2:
+            return rest[2:]
+        if rest[:2] == ["submodule", "foreach"] and len(rest) > 2:
+            payload = rest[2] if len(rest) == 3 else shlex.join(rest[2:])
+            try:
+                return shlex.split(payload)
+            except ValueError:
+                return rest[2:]
+        return None
+    if name in {"npm", "pnpm", "yarn"} and len(words) > 2 and words[1] == "exec":
+        rest = words[2:]
+        if rest[:1] == ["--"]:
+            rest = rest[1:]
+        return rest or None
+    return None
 
 
 def _find_exec_argvs(words: list[str]) -> list[list[str]]:

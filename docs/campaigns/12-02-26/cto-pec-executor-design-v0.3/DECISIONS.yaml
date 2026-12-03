@@ -1,0 +1,80 @@
+artifact: hosted_program_execution_decisions
+version: "0.3"
+status: design_not_frozen_no_grant
+supersedes_in_part: docs/campaigns/12-01-26/cto-pec-executor-design-v0.2/DECISIONS.yaml
+ledger: docs/campaigns/12-02-26/MASTER_CTO/DECISIONS.md
+rule: >-
+  The owner's words are quoted in full from the ledger. An "effect" line says what this design takes from them and
+  is the master's reading unless it says otherwise. Nothing here is approved or granted by appearing here.
+
+carried_from_v0_2:
+  - {id: D04, status: owner_locked, decision: "Dedicated Hetzner Linux executor is the sole execution host; no workstation path."}
+  - {id: D07, status: owner_locked, decision: "Cursor-Governance becomes private before the Hetzner host receives the governance runtime, a runner or credentials.", note: "Unchanged. Only OPERATOR_INTENT's wider sentence (before any host) is overtaken by the C1 deployment the owner reports."}
+  - {id: D08, status: unchanged, decision: "claude-code-direct stays the provider; DeepSeek is a backend setting."}
+  - {id: D09, status: proposed_in_v0_2_unchanged, decision: "The pilot uses an exact, independently verified owner-approved campaign grant."}
+  - {id: D13, status: proposed_in_v0_2_unchanged, decision: "Workers hold no publishing, production or personal credential."}
+  - {id: D05, status: open, decision: "Host size.", see: HX5}
+  - {id: D17, status: open, decision: "Spend ceilings, API rate ceiling, region, retention, access identity, provider model version.", see: HX5}
+
+owner_said_2026_12_02:
+  - id: OP-DELEGATE
+    words: "Yes. All that reports to operator will report to master cto."
+    effect: "Recorded as the split in ../MASTER_CTO/OPERATOR_DELEGATION.md. It is not in CANONICAL_LAW or MODE.yaml, and this pack relies on it for nothing that a gate does not already allow."
+  - id: HX-PREPILOT
+    words: "Yes try the pre pilot using Claude Code cli inside docker"
+    effect: "Master's reading: go-ahead for that one pre-pilot run, including sending that lane's Cursor-Governance source to DeepSeek. Not a standing approval (HX2)."
+  - id: CLI-BOOTSTRAP
+    words: "I think it's not just headless cli I think it's Claude Code cli. It never worked perfectly. It needs to use as much of the Claude Code Web bootstrap existing code. But be a coding agent by default. With projections bound for coding agent like Claude Code web coding agents"
+    effect: "Lane CLI-BOOTSTRAP. Coding-agent mode as the CLI default is a mode-contract change still to be designed (HX8)."
+  - id: BOOTSTRAP-SEPARATE
+    words: "No. Claude Code cli and Manius have separate bootstraps Because Mani's works and Claude Code cli doesn't."
+    effect: "Nothing under environment/agents/adapters/manus/ is shared, refactored or edited."
+  - id: AUDIT-FLOW
+    words: "Do u mean the workflow becomes coding agent pushes a spec. Auditor writes tests. Coding agent writes code? That sounds incredibly inefficient. Coding agent codes to spec from cto. Auditor audits code in pr and adds tests plural to open pr instead of audit findings. Coding agent fixes pr so tests pass."
+    effect: "The lane flow; this design applies it to hosted workers too (master's proposal)."
+  - id: SPEC-IN-PR
+    words: "Coding agent should include the spec with the code so auditor has both"
+    effect: "The plan or spec rides the pull request that carries the code."
+  - id: LAW-PR-SPRAWL
+    words: "I'm disappointed you made auditors increase pr sprawl that had to get fixed after. I hope it's fixed. Update canonical law that pr sprawl is to be avoided and prevented so merging takes less time and compute"
+    effect: "A law section is being drafted in its own lane. Master's proposal for this design: a hosted lane is one pull request and none exists only to carry tests, a spec or a record."
+  - id: MEMORY-HANDS-OFF
+    words: "Manus is working on memory. Don't touch that lane"
+    effect: "No hosted lane touches the memory pull requests or l9-graphiti-memory."
+
+proposed_by_master:
+  - {id: C1, proposal: "Pull-based queue of approved plan files drained by the host's own runner."}
+  - {id: C4, proposal: "Repair-round cap per lane (two), then escalation to a Claude builder with the cost recorded."}
+  - {id: C5, proposal: "Same-pull-request repair built before the queue."}
+  - {id: C6, proposal: "Pinned governance checkout separate from the target worktree; gates, law files and the executor outside hosted write scope.", see: HX3}
+  - {id: C7, proposal: "Queue, decisions and receipts in git."}
+  - {id: C8, proposal: "Per-lane and daily spend ceilings, a kill switch, cost per audited merged lane as the metric.", see: HX5}
+  - {id: C12, proposal: "A live rail run is an acceptance gate where one exists."}
+  - {id: HX4, proposal: "Run the pre-pilot again in a clean container once CLI-BOOTSTRAP lands.", needs: "The owner's start sentence for the invocation gate, which is also the go-ahead to send that lane's source to DeepSeek."}
+  - {id: HX6, proposal: "Run v0.2's read-only discovery (P0) after the Cursor-Governance queue and protocol pull requests merge."}
+
+open:
+  - id: HX1
+    question: "Is approving the pull request that adds a plan file an acceptable standing grant, in place of the operator's own words per run?"
+    decides: owner
+    note: "A law change at the existing admission seam (campaign_authority.py)."
+  - id: HX2
+    question: "May Cursor-Governance and the engines' source go to DeepSeek's API for standing hosted execution, beyond one pre-pilot run?"
+    decides: owner
+  - id: HX3
+    question: "Which paths are off-limits to hosted workers? Proposed: ops/autonomy gates, CANONICAL_LAW.md, AGENTS.md, governance/*/MODE.yaml, environment/program-execution, the Manus adapter, the memory lane."
+    decides: owner
+  - id: HX5
+    question: "Host size; per-lane and daily spend ceilings; API rate ceiling; region; retention; access identity; provider model (deepseek-v4-pro[1m] or deepseek-flash[1m])."
+    decides: owner
+  - id: HX7
+    question: "What is deployed on C1 for Manus (commit or tag), how was it deployed (by hand or l9-deploy), and how is the endpoint secured?"
+    decides: owner_supplies_facts
+  - id: HX8
+    question: "How does a CTO or architect session on the CLI opt out of coding-agent-by-default, and how does the binding fail closed when the authority checkout is missing or stale?"
+    decides: owner
+    note: "Design owed by the Cursor-Governance CTO as one question before that part of CLI-BOOTSTRAP is built."
+  - id: HX9
+    question: "If plan approval is the grant (HX1), does a master CTO's approval inside an owner-set budget count, or only the owner's?"
+    decides: owner
+    note: "It defines the master's own authority."
