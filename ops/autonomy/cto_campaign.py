@@ -25,6 +25,10 @@ Commands:
   tick --lane-matrix PATH   also report the LANE_MATRIX lane graph: ready / blocked
                             lanes (lane_graph.py; outside the PR delta digest)
   decide ask|answer|pending|brief|show
+  adopt --from S --cto-session N
+                            record a CTO handoff: campaign.json's cto_session moves
+                            from S to N and adopted_from records S, so N can then
+                            take each registry claim over with `cto_claims.py adopt`
 
 Everything here is advisory. It never merges, pushes or publishes, holds no
 lock (rules/96 E7/E8/E10), and every JSON output carries
@@ -196,6 +200,32 @@ def save_decisions(workspace: Path, document: dict[str, Any]) -> None:
 
 # --------------------------------------------------------------------------
 # campaign + pool
+
+
+def adopt_campaign(workspace: Path, *, from_session: str, cto_session: str) -> dict[str, Any]:
+    """Record that ``cto_session`` takes this campaign over from ``from_session``.
+
+    ``from_session`` must be the campaign's current CTO. Re-running the same
+    adoption is a no-op; adopting from anyone else is refused. Only the local
+    record changes: each registry claim moves with ``cto_claims.py adopt``.
+    """
+    if not from_session.strip() or not cto_session.strip():
+        raise CampaignError("adopt needs --from and --cto-session")
+    if from_session == cto_session:
+        raise CampaignError(f"adopt --from {from_session} names the new CTO session itself")
+    document = load_campaign(workspace)
+    current = document["cto_session"]
+    if current == cto_session and document.get("adopted_from") == from_session:
+        return document
+    if current != from_session:
+        raise CampaignError(
+            f"campaign {document['campaign']} is run by {current}, not {from_session}; "
+            "a CTO adopts a campaign only from its current CTO"
+        )
+    document["cto_session"] = cto_session
+    document["adopted_from"] = from_session
+    save_campaign(workspace, document)
+    return document
 
 
 def init_campaign(
@@ -395,8 +425,10 @@ class MirrorError(CampaignError):
 def push_ledger(workspace: Path, rest: Any | None = None) -> list[str]:
     """Mirror decisions.json into the campaign's registry record on every repo.
 
-    Raises MirrorError naming every repository whose mirror failed; the local
-    ledger is never rolled back, so the operator's answer is never lost.
+    A repository with no record for the campaign gets one, owned by this CTO
+    session with no lanes, so the first decision is mirrored before any lane is
+    registered. Raises MirrorError naming every repository whose mirror failed;
+    the local ledger is never rolled back, so the operator's answer is never lost.
     """
     campaign = load_campaign(workspace)
     decisions = load_decisions(workspace)["decisions"]
@@ -412,6 +444,7 @@ def push_ledger(workspace: Path, rest: Any | None = None) -> list[str]:
                 campaign=campaign["campaign"],
                 session=campaign["cto_session"],
                 decisions=decisions,
+                create=True,
             )
             done.append(repo)
         except claims.ClaimsError as exc:
@@ -1364,6 +1397,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_go = sub.add_parser("release", help="GO: release the HOLD under an answered decision")
     p_go.add_argument("--decision", required=True, dest="decision_id")
     p_go.add_argument("--json", action="store_true")
+
+    p_adopt = sub.add_parser("adopt", help="record a handoff of this campaign to a new CTO")
+    p_adopt.add_argument("--from", required=True, dest="from_session")
+    p_adopt.add_argument("--cto-session", required=True, help="the adopting (new) CTO session")
+    p_adopt.add_argument("--json", action="store_true")
     return parser
 
 
@@ -1557,6 +1595,21 @@ def run(args: argparse.Namespace) -> int:
                 print("\n".join(lines) if lines else "local ledger matches the registry mirror")
             return 5 if lines else 0
         _emit(load_decisions(workspace))
+        return 0
+    if args.command == "adopt":
+        document = adopt_campaign(
+            workspace, from_session=args.from_session, cto_session=args.cto_session
+        )
+        if json_out:
+            _emit({"campaign": document})
+        else:
+            print(
+                f"campaign {document['campaign']} adopted by {document['cto_session']} "
+                f"from {document['adopted_from']}; move each claim with "
+                "`cto_claims.py adopt --repo <r> --campaign "
+                f"{document['campaign']} --cto-session {document['cto_session']} "
+                f"--from {document['adopted_from']}`"
+            )
         return 0
     if args.command in ("hold", "release"):
         held = args.command == "hold"

@@ -1079,7 +1079,12 @@ def test_restore_never_overwrites_a_local_ledger(ws: Path, registry: Any) -> Non
 def test_mirror_failure_keeps_the_local_answer_and_exits_4(
     ws: Path, registry: Any, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _init(ws)  # no claim registered: the registry has no record to mirror into
+    _init(ws)
+
+    def refuse_writes(method: str, path: str, body: dict[str, Any]) -> Any:
+        raise cto_claims.ClaimsError(f"gh api {path}: HTTP 403 (write refused)")
+
+    registry.send = refuse_writes  # the registry is readable but refuses every write
     capsys.readouterr()
     assert _ask(ws, "D1") == 4
     assert "decide push" in capsys.readouterr().err
