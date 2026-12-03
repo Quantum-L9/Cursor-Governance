@@ -43,9 +43,9 @@
       "selected_realization_does_not_become_semantic_owner"
     ]
   },
-  "projection_digest": "sha256:bde31acf332b0266eedcff8c7e2206c3ef77f1bd6f41d9d1dfd87737e08397d9",
-  "projection_profile_digest": "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312",
-  "projection_profile_ref": "l9.projection/contracts-conformance@1",
+  "projection_digest": "sha256:159b04d26bdfe86d6c5b99b382cf3f6c094001d567115602c2fdcb9f989a14b2",
+  "projection_profile_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
+  "projection_profile_ref": "l9.projection/contracts-conformance@2",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:3c0636b0eaca00789d6ced5425fb1c3a314319dd00525dd5f811f38f81c365fc",
   "source_ref": "l9.source/resolution-model@1"

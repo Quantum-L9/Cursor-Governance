@@ -3,7 +3,7 @@
 ## MANIFEST
 
 - Campaign `CG-GOV-FRICTION-2026-12-03-v2`, lane `GV2-05`, priority P1.
-- Write: `Quantum-L9/Cursor-Governance` only, the WRITE PATHS below. Base: fetched `origin/main`.
+- Write: `Quantum-L9/Cursor-Governance` only, the WRITE PATHS below. Base: `origin/campaign/CG-GOV-FRICTION-2026-12-03-v2` (V2-BASE; not `origin/main`).
 
 ## OBJECTIVE
 
@@ -28,11 +28,23 @@ the successor could not edit. Make both cases work without loosening who may edi
 
 1. A decisions mirror for a campaign with no claim on a repository creates the campaign's record
    there (owned by the calling CTO session, empty path set), then writes the decisions.
-2. `cto_claims.py adopt --repo <r> --campaign <c> --from <old session>` transfers a claim to the
-   calling CTO session only when the campaign's local `campaign.json` records that handoff
-   (`cto_campaign.py` gains the field, e.g. `adopted_from: <old session>`, set by a command such as
-   `cto_campaign.py adopt --from <session>`), and the `--from` value equals the claim's current
-   `cto_session`. The claim keeps an append-only transfer history (from, to, time).
+2. Ownership stays with the session named on the remote claim. Successor B becomes owner only with
+   evidence A authorized. A field B writes locally is not that evidence.
+   - Owner A records the successor with `cto_claims.py handoff --repo <r> --campaign <c> --to <B>`.
+     That command goes through `_require_owner` (A must be the claim's `cto_session`) and sets
+     `handoff_to: B` on the remote comment. B cannot call `handoff` for A's claim.
+   - B's `cto_claims.py adopt --repo <r> --campaign <c> --from <A>` transfers the claim only when the
+     remote comment's `cto_session` is A, its `handoff_to` is B, and `--from` is A. The comment's
+     `cto_session` becomes B and its transfer history gains one entry (`from`, `to`, `time`,
+     `evidence: remote-handoff`).
+   - Archived A, who can no longer call `handoff`: `adopt` also succeeds when a handoff line naming
+     this campaign, this repo, A, and B is already in a file on the fetched base branch (the campaign
+     `DECISIONS.md`, or another file at that base blob) and `--from` equals the claim's `cto_session`.
+     The check reads that base blob, not the worktree and not gitignored state. The transfer entry's
+     evidence is `base-record`.
+   - `campaign.json` (gitignored) is never authorization. `cto_campaign.py` may mirror a completed
+     transfer after `adopt` succeeds. A local `adopted_from` value, including one the successor just
+     wrote, does not transfer a claim.
 3. Edits by any other non-owner stay refused, unchanged.
 
 ## WRITE PATHS
@@ -47,16 +59,20 @@ the successor could not edit. Make both cases work without loosening who may edi
 ## ACCEPTANCE
 
 - With a fake REST client and no existing claim, `decide ask` followed by the mirror creates the record and `push_ledger` returns every repository, raising nothing.
-- A claim owned by session A, a campaign.json recording `adopted_from: A`, and CTO session B: `adopt --from A` succeeds, the comment's `cto_session` becomes B, its transfer history gains one entry, and B's next mirror succeeds.
-- `adopt --from A` when campaign.json records no adoption, or records a different session, or the claim is owned by C, is refused and the comment is unchanged.
+- A claim owned by session A whose remote comment already has `handoff_to: B` (written by A's `handoff --to B`): B's `adopt --from A` succeeds, `cto_session` becomes B, transfer history gains one `remote-handoff` entry, and B's next mirror succeeds.
+- The same claim with no `handoff_to`, plus a base-branch file that already records the A-to-B handoff for that campaign and repo: B's `adopt --from A` succeeds with evidence `base-record`.
+- B's local `campaign.json` recording `adopted_from: A`, with no remote `handoff_to` and no base-branch handoff record, is refused and the comment is unchanged. A handoff line that exists only in B's uncommitted worktree is refused.
+- `adopt --from A` when the claim is owned by C, when `handoff_to` names a session other than B, or when the base record names a different successor, is refused and the comment is unchanged.
 - A non-owner write without adoption is refused with the existing message.
-- `claims.schema.json` validates a record carrying the transfer history and rejects a history entry missing from, to or time.
+- `handoff --to B` called as session B against A's claim is refused by `_require_owner` and the comment is unchanged.
+- `claims.schema.json` validates a record carrying `handoff_to` and the transfer history, and rejects a history entry missing `from`, `to`, `time`, or `evidence`.
 - Existing `tests/ops/autonomy/test_cto_claims.py` and `tests/ops/autonomy/test_cto_campaign.py` pass unchanged.
 
 ## NON-GOALS
 
 - No GitHub permission, ruleset or credential change. No change to the ledger's local-first rule (a mirror failure never loses a decision).
+- No adoption authorized by a gitignored `campaign.json` field.
 
 ## PUBLISH
 
-`PR_REMEDIATE=0 make pr`; one PR; own it to ready-to-merge.
+`PR_BASE=origin/campaign/CG-GOV-FRICTION-2026-12-03-v2 PR_STACK= PR_REMEDIATE=0 make pr`; one PR against the campaign integration branch, not `main`; own it to ready-to-merge.
