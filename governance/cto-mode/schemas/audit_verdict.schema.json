@@ -15,7 +15,8 @@
     "comment_id",
     "issued_at",
     "members",
-    "required_ci"
+    "required_ci",
+    "lane_spec"
   ],
   "properties": {
     "schema": {
@@ -88,6 +89,31 @@
             "total": {
               "type": "integer",
               "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "lane_spec": {
+      "description": "The lane spec the verdict was audited against, from its 'Lane spec: <owner>/<repo>:<path>@<40-hex commit>' line (G27); null when the comment carries none. verify() refuses a verdict whose lane spec is missing or not published on origin at that commit.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repo", "path", "commit"],
+          "properties": {
+            "repo": {
+              "$ref": "#/$defs/repo"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "commit": {
+              "$ref": "#/$defs/sha"
             }
           }
         }

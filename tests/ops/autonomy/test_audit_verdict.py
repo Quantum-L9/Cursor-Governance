@@ -26,6 +26,11 @@ HEAD = "a" * 40
 OLD = "b" * 40
 OTHER = "c" * 40
 AUDITOR = "session_auditorEXAMPLE01"
+# G27: every verdict cites its lane spec, published on origin at a commit (fixture updated for
+# G27, spec reference now required). FakeClient below answers as that origin.
+LANE_SPEC_PATH = "docs/lanes/EXAMPLE.md"
+LANE_SPEC_SHA = "f" * 40
+LANE_SPEC_LINE = f"Lane spec: {GH}:{LANE_SPEC_PATH}@{LANE_SPEC_SHA}"
 
 
 def _comment(
@@ -54,7 +59,10 @@ def _verdict(
 ) -> str:
     """A verdict body. ``ci=""`` states required CI 6/6 green at ``sha``; ``None`` omits it."""
     ci_line = f"Required CI at {sha}: 6/6 success\n" if ci == "" else (f"{ci}\n" if ci else "")
-    return f"AUDIT {verdict} {repo}#{pr}@{sha}\n\nAuditor: {AUDITOR}\n{ci_line}{extra}"
+    return (
+        f"AUDIT {verdict} {repo}#{pr}@{sha}\n\nAuditor: {AUDITOR}\n{LANE_SPEC_LINE}\n"
+        f"{ci_line}{extra}"
+    )
 
 
 class FakeClient:
@@ -81,6 +89,13 @@ class FakeClient:
             raise self.comments_error
         return self.comments
 
+    # G27: the fixture origin holds the fixture lane spec (fixture updated for G27).
+    def has_commit(self, repo: str, sha: str) -> bool:
+        return repo == GH and sha == LANE_SPEC_SHA
+
+    def has_path(self, repo: str, path: str, sha: str) -> bool:
+        return self.has_commit(repo, sha) and path == LANE_SPEC_PATH
+
 
 def _refused(result: object, reason: str) -> None:
     assert isinstance(result, av.Refusal), result
@@ -104,6 +119,8 @@ def test_a_pass_line_parses_into_a_schema_valid_record() -> None:
         "issued_at": "2030-01-01T00:00:00Z",
         "members": [],
         "required_ci": {"sha": HEAD, "passed": 6, "total": 6},
+        # G27: the record carries the cited lane spec.
+        "lane_spec": {"repo": GH, "path": LANE_SPEC_PATH, "commit": LANE_SPEC_SHA},
     }
     av.validate_record(record.to_dict())
 

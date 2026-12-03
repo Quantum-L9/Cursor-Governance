@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import shlex
+import subprocess
 import sys
 import textwrap
 from pathlib import Path
@@ -39,8 +40,49 @@ SHA_B = "b" * 40
 
 
 @pytest.fixture
-def ws(tmp_path: Path) -> Path:
+def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    _publish_lane_spec(tmp_path, monkeypatch)  # fixture updated for G27
     return tmp_path
+
+
+# G27: registering or launching a lane needs its pack spec published on origin. The fixture
+# checkout commits a synthesised spec and the origin client is a fake that holds it.
+LANE_SPEC = "docs/lanes/EXAMPLE.md"
+
+
+class _PublishedOrigin:
+    def __init__(self, sha: str) -> None:
+        self.sha = sha
+
+    def has_commit(self, repo: str, sha: str) -> bool:
+        return sha == self.sha
+
+    def has_path(self, repo: str, path: str, sha: str) -> bool:
+        return sha == self.sha and path == LANE_SPEC
+
+
+def _head(root: Path) -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _publish_lane_spec(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=root, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    git("init", "-q")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "user.name", "fixture")
+    git("remote", "add", "origin", f"https://github.com/{GH}.git")
+    (root / LANE_SPEC).parent.mkdir(parents=True, exist_ok=True)
+    (root / LANE_SPEC).write_text("# Lane\n\n## Acceptance\n- example\n", encoding="utf-8")
+    git("add", LANE_SPEC)
+    git("commit", "-q", "-m", "lane spec")
+    sha = git("rev-parse", "HEAD")
+    monkeypatch.setattr(cto_campaign.campaign_pack, "GhRestOrigin", lambda: _PublishedOrigin(sha))
 
 
 def _init(ws: Path, *, repos: tuple[str, ...] = (GH,), train: str | None = None) -> None:
@@ -143,7 +185,22 @@ def test_pool_set_upserts_and_lane_set_updates(
     ws: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _init(ws)
-    assert _cli(ws, "pool", "set", "--agent", "agent-e", "--session", "s-e", "--lane", "E") == 0
+    assert (
+        _cli(
+            ws,
+            "pool",
+            "set",
+            "--agent",
+            "agent-e",
+            "--session",
+            "s-e",
+            "--lane",
+            "E",
+            "--spec",
+            LANE_SPEC,
+        )
+        == 0
+    )
     assert _cli(ws, "pool", "set", "--agent", "agent-e", "--state", "working") == 0
     assert _cli(ws, "lane", "set", "--lane", "E", "--add-pr", "12", "--add-pr", "12") == 0
     assert (
@@ -160,8 +217,63 @@ def test_pool_set_upserts_and_lane_set_updates(
             "lane": "E",
             "state": "ready-to-merge",
             "prs": [12, 13],
+            # G27: the entry records the published spec it was registered against.
+            "spec": {"repo": GH, "path": LANE_SPEC, "commit": _head(ws)},
         }
     ]
+
+
+def test_clearing_the_lane_of_a_launched_entry_is_refused(
+    ws: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init(ws)
+    assert (
+        _cli(
+            ws,
+            "pool",
+            "set",
+            "--agent",
+            "agent-e",
+            "--session",
+            "s-e",
+            "--lane",
+            "E",
+            "--spec",
+            LANE_SPEC,
+        )
+        == 0
+    )
+    assert _cli(ws, "pool", "set", "--agent", "agent-e", "--state", "working") == 0
+    saved = cto_campaign.campaign_path(ws).read_text(encoding="utf-8")
+    assert _cli(ws, "pool", "set", "--agent", "agent-e", "--lane", "") == 1
+    assert "launches a lane" in capsys.readouterr().err
+    assert cto_campaign.campaign_path(ws).read_text(encoding="utf-8") == saved
+
+
+def test_clearing_the_lane_while_leaving_the_launch_state_is_allowed(ws: Path) -> None:
+    _init(ws)
+    assert (
+        _cli(
+            ws,
+            "pool",
+            "set",
+            "--agent",
+            "agent-e",
+            "--session",
+            "s-e",
+            "--lane",
+            "E",
+            "--spec",
+            LANE_SPEC,
+        )
+        == 0
+    )
+    assert _cli(ws, "pool", "set", "--agent", "agent-e", "--state", "working") == 0
+    assert _cli(ws, "pool", "set", "--agent", "agent-e", "--lane", "", "--state", "idle") == 0
+    entry = json.loads(cto_campaign.campaign_path(ws).read_text(encoding="utf-8"))["pool"][0]
+    assert entry["lane"] is None
+    assert entry["state"] == "idle"
+    assert "spec" not in entry
 
 
 def test_new_pool_agent_needs_a_session(ws: Path) -> None:
@@ -226,7 +338,21 @@ def test_tick_unchanged_state_prints_nothing(
     ws: Path, gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _init(ws)
-    _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--lane", "E", "--pr", "7")
+    _cli(
+        ws,
+        "pool",
+        "set",
+        "--agent",
+        "a",
+        "--session",
+        "s",
+        "--lane",
+        "E",
+        "--spec",
+        LANE_SPEC,
+        "--pr",
+        "7",
+    )
     gh.open(7)
     first = _tick_text(ws, capsys)
     assert f"NEW {GH}#7 open head aaaaaaa" in first
@@ -414,12 +540,30 @@ def _checkin_argv(text: str) -> list[str]:
 
 
 def test_emitted_checkin_line_runs_through_the_real_parser(
-    tmp_path: Path, gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    gh: FakeGitHub,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ws = tmp_path / "work space"  # a space proves the path is quoted, not split
     ws.mkdir()
+    _publish_lane_spec(ws, monkeypatch)  # fixture updated for G27
     _init(ws)
-    _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--lane", "E", "--pr", "7")
+    _cli(
+        ws,
+        "pool",
+        "set",
+        "--agent",
+        "a",
+        "--session",
+        "s",
+        "--lane",
+        "E",
+        "--spec",
+        LANE_SPEC,
+        "--pr",
+        "7",
+    )
     gh.open(7)
     argv = _checkin_argv(cto_campaign.checkin_text(ws.resolve()))
     assert argv == ["--workspace", str(ws.resolve()), "tick"]
@@ -676,7 +820,22 @@ def test_lane_record_carries_decision_ids_and_brief_follows_the_lane(
     for decision_id in ("D1", "D2", "D6"):
         assert _ask(ws, decision_id) == 0
         assert _answer(ws, decision_id) == 0
-    assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--lane", "G04a") == 0
+    assert (
+        _cli(
+            ws,
+            "pool",
+            "set",
+            "--agent",
+            "a",
+            "--session",
+            "s",
+            "--lane",
+            "G04a",
+            "--spec",
+            LANE_SPEC,
+        )
+        == 0
+    )
     assert _cli(ws, "lane", "set", "--lane", "G04a", "--decision", "D6", "--decision", "D1") == 0
     entry = cto_campaign.load_campaign(ws)["pool"][0]
     assert entry["decisions"] == ["D6", "D1"]
@@ -689,13 +848,18 @@ def test_lane_record_carries_decision_ids_and_brief_follows_the_lane(
 
 def test_campaign_schema_accepts_entries_without_decision_ids(ws: Path) -> None:
     _init(ws)
-    assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--lane", "E") == 0
+    assert (
+        _cli(
+            ws, "pool", "set", "--agent", "a", "--session", "s", "--lane", "E", "--spec", LANE_SPEC
+        )
+        == 0
+    )
     assert "decisions" not in cto_campaign.load_campaign(ws)["pool"][0]
 
 
 def _tracked(ws: Path, *prs: int) -> None:
     _init(ws)
-    argv = ["pool", "set", "--agent", "a", "--session", "s", "--lane", "E"]
+    argv = ["pool", "set", "--agent", "a", "--session", "s", "--lane", "E", "--spec", LANE_SPEC]
     for pr in prs:
         argv += ["--pr", str(pr)]
     assert _cli(ws, *argv) == 0
@@ -1015,7 +1179,22 @@ def test_decide_brief_trailer_names_the_lane_decisions(
     for decision_id in ("D1", "D6"):
         assert _ask(ws, decision_id) == 0
         assert _answer(ws, decision_id) == 0
-    assert _cli(ws, "pool", "set", "--agent", "a", "--session", "s", "--lane", "G04a") == 0
+    assert (
+        _cli(
+            ws,
+            "pool",
+            "set",
+            "--agent",
+            "a",
+            "--session",
+            "s",
+            "--lane",
+            "G04a",
+            "--spec",
+            LANE_SPEC,
+        )
+        == 0
+    )
     assert _cli(ws, "lane", "set", "--lane", "G04a", "--decision", "D1,D6") == 0
     capsys.readouterr()
     assert _cli(ws, "decide", "brief", "--lane", "G04a", "--trailer") == 0
