@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.0.0
-#   updated: 2026-11-12
+#   version: 2.0.0
+#   updated: 2026-12-03
 # Same shape as skills/l9-global-architect/integrations/ARCHITECTURE_INTELLIGENCE_BINDING.yaml and
 # verified by the same binding-parameterized adapter over the one shared consumer verifier.
 integration:
@@ -24,14 +24,14 @@ input:
   name: domain_contracts_conformance
   authority:
     repository: Quantum-L9/.github
-    projection_profile_ref: l9.projection/contracts-conformance@1
-    projection_profile_digest: sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312
+    projection_profile_ref: l9.projection/contracts-conformance@2
+    projection_profile_digest: sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df
     projection_profile_class: domain
     projection_profile_consumer: semantic_domain.contracts_conformance
-    composition_profile_ref: l9.compose/contracts-conformance@1
-    composition_profile_digest: sha256:2335519ed06fb37316baad61e7b57b80c38728c983711a1cafc48f6dd4a17056
-    projection_payload_schema: l9.projection.domain.contracts-conformance/v1
-    composed_payload_schema: l9.composed-projection.domain.contracts-conformance/v1
+    composition_profile_ref: l9.compose/contracts-conformance@2
+    composition_profile_digest: sha256:a7f9598045a7e04e053f33bdf6f312f0ec46afe382ed5f72860cf70d588387ce
+    projection_payload_schema: l9.projection.domain.contracts-conformance/v2
+    composed_payload_schema: l9.composed-projection.domain.contracts-conformance/v2
     expected_source_classes:
       - conformance_model
       - requirement_model
@@ -56,20 +56,20 @@ admission:
   authority_main_ref: refs/remotes/origin/main
   effect_when_absent: ADMISSION_UNRESOLVED (ADMISSION_DECISION_RECORD_ABSENT); integration is never admission.
   decisions:
-    - candidate_ref: l9.projection/contracts-conformance@1
-      candidate_digest: sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312
+    - candidate_ref: l9.projection/contracts-conformance@2
+      candidate_digest: sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df
       decision: admit
-      admitted_revision: dcd9d0092740756c19ac681d399bd438409bdc52
-      decided_at: "2026-11-11"
+      admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+      decided_at: "2026-12-02"
       authority_ref: >-
-        Quantum-L9/.github ADR-033, admitted by the repository owner on 2026-11-11 in governed session session_017xwbxxt7rGKHw3NhwSXSP4 (Quantum-L9/.github#239, Semantic Foundation v3.36.0); bound for architect mode by the owner's instruction of 2026-11-12 in governed session session_017xwbxw3RduoWFP29VkobHR: "Make an architect mode so I don't need the /l9-global-architect skill ... Select the optimal combination of profiles and add architect_mode.py and wire it up."
-    - candidate_ref: l9.compose/contracts-conformance@1
-      candidate_digest: sha256:2335519ed06fb37316baad61e7b57b80c38728c983711a1cafc48f6dd4a17056
+        Quantum-L9/.github ADR-043, admitted by the repository owner on 2026-12-02 in governed session session_013kCcgKZEFHPYF58bB9JC5X (Quantum-L9/.github#299, Semantic Foundation v3.46.0, semantics tree aeb9ed2a9070e91f1fe4b1eae6546a91ca4af143, merged as acbd296); bound for architect mode and CTO mode as the successor of l9.projection/contracts-conformance@1 under ADR-043 decision D12 (@1 is non-producible after v3.46.0; consumers re-bind at admission), Cursor-Governance lane G28.
+    - candidate_ref: l9.compose/contracts-conformance@2
+      candidate_digest: sha256:a7f9598045a7e04e053f33bdf6f312f0ec46afe382ed5f72860cf70d588387ce
       decision: admit
-      admitted_revision: dcd9d0092740756c19ac681d399bd438409bdc52
-      decided_at: "2026-11-11"
+      admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+      decided_at: "2026-12-02"
       authority_ref: >-
-        Quantum-L9/.github ADR-033, admitted by the repository owner on 2026-11-11 in governed session session_017xwbxxt7rGKHw3NhwSXSP4 (Quantum-L9/.github#239, Semantic Foundation v3.36.0); bound for architect mode by the owner's instruction of 2026-11-12 in governed session session_017xwbxw3RduoWFP29VkobHR: "Make an architect mode so I don't need the /l9-global-architect skill ... Select the optimal combination of profiles and add architect_mode.py and wire it up."
+        Quantum-L9/.github ADR-043, admitted by the repository owner on 2026-12-02 in governed session session_013kCcgKZEFHPYF58bB9JC5X (Quantum-L9/.github#299, Semantic Foundation v3.46.0, semantics tree aeb9ed2a9070e91f1fe4b1eae6546a91ca4af143, merged as acbd296); bound for architect mode and CTO mode as the successor of l9.projection/contracts-conformance@1 under ADR-043 decision D12 (@1 is non-producible after v3.46.0; consumers re-bind at admission), Cursor-Governance lane G28.
 load_condition:
   when:
     - cursor_host_default

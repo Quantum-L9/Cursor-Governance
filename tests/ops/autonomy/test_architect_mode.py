@@ -31,7 +31,10 @@ GAR_REQUIRED = [
     "capabilities-dependencies",
 ]
 PLANNER_ADDED = ["strategic-value", "signals"]
-SELECTED = [f"l9.projection/{n}@1" for n in GAR_REQUIRED + PLANNER_ADDED]
+# Profile versions where a domain moved to an admitted successor: contracts-conformance@1 is
+# non-producible after .github v3.46.0 (ADR-043 D12); consumers re-bind to @2 at admission.
+VERSION = {"contracts-conformance": 2}
+SELECTED = [f"l9.projection/{n}@{VERSION.get(n, 1)}" for n in GAR_REQUIRED + PLANNER_ADDED]
 
 
 @pytest.fixture(autouse=True)
@@ -95,9 +98,9 @@ def test_bundles_are_registered_with_the_producer() -> None:
     import produce_projection_bundle as producer
 
     for ref in SELECTED:
-        name = ref.split("/")[1].split("@")[0]
+        name, version = ref.split("/")[1].split("@")
         assert producer.BUNDLES[ref] == {
-            "composition_profile": f"l9.compose/{name}@1",
+            "composition_profile": f"l9.compose/{name}@{version}",
             "output": Path(f"generated/governance/domain_{name.replace('-', '_')}"),
         }
 

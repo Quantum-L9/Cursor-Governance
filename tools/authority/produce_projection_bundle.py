@@ -78,8 +78,8 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "composition_profile": "l9.compose/evidence-provenance@1",
         "output": Path("generated/governance/domain_evidence_provenance"),
     },
-    "l9.projection/contracts-conformance@1": {
-        "composition_profile": "l9.compose/contracts-conformance@1",
+    "l9.projection/contracts-conformance@2": {
+        "composition_profile": "l9.compose/contracts-conformance@2",
         "output": Path("generated/governance/domain_contracts_conformance"),
     },
     "l9.projection/capabilities-dependencies@1": {
