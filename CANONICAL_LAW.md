@@ -2259,6 +2259,40 @@ SSOT: this section; `docs/decisions/ADR-0055-hosted-hook-carrier.md`
 `environment/agents/adapters/claude-code/hooks/memory_writeback.py`;
 `tests/ops/memory/test_hook_token_issuance.py`.
 
+<!-- MEMORY_RELEASE_310_V1 -->
+## 8.16 Memory release 3.1.0 (2026-12-01) — supersedes the 3.0.1 consumer pin in §8.14
+
+Append-only. §8.14 stays the historical record. This section is the live
+package pin. It does not retag `v3.1.0`, does not publish a release, and does
+not redeploy the hosted service. §8.11, §8.12 and §8.15 ("Bounded hook-token
+issuance", #1287) stay.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `e9ce2ef4d278d90f2693b43e02a0cc929d24c510`. Annotated tag `v3.1.0`, tag
+   object `3a5f1f1df0dd447b43981ac48035419076bcdb11`. Package
+   `l9-graphite-memory==3.1.0`, published by memory publish run
+   `46739298347`.
+2. **Artifacts.** Official PyPI wheel
+   `l9_graphite_memory-3.1.0-py3-none-any.whl`, sha256
+   `577d9acb5ef66419933de4bb7655857c6be19fd45b5ea60e0b7a825da1ca5850`;
+   sdist `l9_graphite_memory-3.1.0.tar.gz`, sha256
+   `d0b109e6666f7ee69d8c4b7e8e066543455d884b73ca703138504c12ed62bafa`.
+   `pyproject.toml` / `uv.lock` pin that registry wheel with no path override.
+   `scripts/build_release_artifacts.sh` at `SOURCE_DATE_EPOCH=1784592000`
+   reproduces both digests byte for byte. `build_backend_constraint` stays
+   `setuptools==84.2.1`, the 3.1.0 `[build-system]` pin. The cross-repo proof
+   runs the release recipe and refuses any other bytes.
+3. **Identity authority.** 3.1.0 verifies an identity assertion's
+   `global_identity_authority_revision` against
+   `d0d292721046cc5e6e5083ee798aa652728d9af1`. The canonical identity
+   projection (`generated/governance/canonical_identity.yaml` and its receipt)
+   is therefore bound at `Quantum-L9/.github` `d0d29272` in the same change,
+   taken unchanged from the regeneration at that revision. Neither file is
+   hand-edited.
+4. **Contract.** `memory-control-plane/v1` is unchanged.
+   `installed_record_digest` stays unpinned.
+
 <!-- MERGE_QUEUE_SOLE_ENQUEUE_V1 -->
 ## 6.2.17 The merge tool is the sole sanctioned enqueue (2026-12-02) — amends 6.2.12 item 4's last sentence and the "auto-merge enablement stay(s) denied" clauses of 6.2.13, 6.2.14, 6.2.15 and 6.2.16 item 3, and adds "enqueue outside the tool" to 6.2.16 item 3's never-waive set, for branches with a GitHub merge queue only
 
@@ -2301,3 +2335,34 @@ small as the work allows.
 7. **Count at every check-in.** A coordinator reports the open count at every
    check-in. A rising count is a finding, reported with its cause, never a
    normal state.
+
+<!-- MEMORY_RELEASE_340_V1 -->
+## 8.17 Memory release 3.4.0 (2026-12-02) — supersedes the 3.1.0 consumer pin in §8.16
+
+Append-only. §8.16 stays the historical record of the 3.1.0 pin. This section
+is the live package pin. It does not retag `v3.4.0`, does not republish the
+wheel, and does not put a database connection string in git. §8.16 item 3
+(identity authority `d0d29272`) stays.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `22935d08cb1a242092d0a2d91abf766e9db786dd`. Annotated tag `v3.4.0`, tag
+   object `ad20e71ae73939526841d6f8f0d821138424bbe7`. Package
+   `l9-graphite-memory==3.4.0`, including the `postgres` extra at the same pin.
+2. **Wheel.** Official published artifact
+   `l9_graphite_memory-3.4.0-py3-none-any.whl`, sha256
+   `bbe66a263c4d22f94322c10a8454c5873b497f72ac191b2a9c890079d02a5697`.
+   Sdist `l9_graphite_memory-3.4.0.tar.gz`, sha256
+   `070cae0a40d93880f6468c55ebba23665f44fc16d309fa481ac7db407a61879e`.
+   Publish run `46982432627`. `pyproject.toml` / `uv.lock` pin that registry
+   wheel. There is no path override. `scripts/build_release_artifacts.sh` at
+   `SOURCE_DATE_EPOCH=1784592000` reproduces this digest.
+   `build_backend_constraint` is `setuptools==84.2.1`.
+3. **Contract.** `memory-control-plane/v1` and memory schema `2.2.0` are
+   unchanged. `installed_record_digest` stays unpinned.
+4. **Store.** Cursor reaches the hosted Memory resource at
+   `https://memory.quantumaipartners.com/mcp`. The shared PostgreSQL store
+   stays on the host: container `l9-graphiti-memory-postgres`, database
+   `l9_memory`, no published port. No launcher in this repository carries a
+   DSN. This pin does not migrate a ledger and does not publish a database
+   port.
