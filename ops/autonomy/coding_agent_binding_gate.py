@@ -77,6 +77,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -151,6 +152,17 @@ _READ_PROGRAMS = frozenset(
 _GIT_READS = frozenset(
     {"diff", "log", "show", "status", "blame", "ls-files", "cat-file", "rev-parse"}
 )
+#: git subcommands that change refs or objects but never a working-tree file. They name
+#: remotes and refs, not paths, so they are judged like reads. ``merge``, ``pull``,
+#: ``checkout``, ``switch``, ``reset``, ``restore``, ``rebase``, ``stash``, ``am``, ``apply``
+#: and ``cherry-pick`` can rewrite tracked files and stay write segments (lane spec
+#: BINDING-GATE-CD, decision D1).
+_GIT_NO_WORKTREE_WRITE = frozenset({"fetch", "ls-remote", "merge-base", "rev-list"})
+#: Shell builtins that change the directory and write nothing.
+_NAVIGATION = frozenset({"cd", "pushd", "popd"})
+#: Wall-clock budget for the whole Bash auditor decision, well under the hook's 12 s
+#: timeout so the gate decides (and fails closed) itself instead of the host timing it out.
+BASH_DECISION_BUDGET_S = 4.0
 _SEGMENT_SPLIT = re.compile(r"\|\||&&|;|\||\n")
 
 
@@ -441,11 +453,11 @@ def _segment_reads(words: list[str]) -> bool:
     if not words:
         return True
     program = Path(words[0]).name
-    if program in _READ_PROGRAMS:
+    if program in _READ_PROGRAMS or program in _NAVIGATION:
         return True
     if program == "git":
         rest = [w for w in words[1:] if not w.startswith("-")]
-        return bool(rest) and rest[0] in _GIT_READS
+        return bool(rest) and (rest[0] in _GIT_READS or rest[0] in _GIT_NO_WORKTREE_WRITE)
     if program.startswith("python") and words[1:3] == ["-m", "pytest"]:
         return True
     return False
@@ -562,9 +574,74 @@ def _patch_writes_auditor_files(cwd: Path, words: list[str], roles: Any) -> list
     return changed
 
 
-def _named_test_paths(segment: str, words: list[str], cwd: Path, roles: Any) -> list[Path]:
-    """Test paths a segment names, including a parent directory, a quoted string, or a patch."""
+class _BudgetSpent(Exception):
+    """The Bash decision ran out of BASH_DECISION_BUDGET_S while judging ``subject``."""
+
+    def __init__(self, subject: str, detail: str) -> None:
+        super().__init__(detail)
+        self.subject = subject
+        self.detail = detail
+
+
+_FALLBACK_REDIRECT = re.compile(r"[&\d]?>>?[|&]?\s*([^\s;&|<>]+)")
+
+
+def _redirect_targets(segment: str) -> list[str]:
+    """Files a segment's output redirections write (``>``, ``>>``, ``>|``, ``&>``, ``2>``,
+    ``>&file``; never ``>&N``), wherever the operator sits.
+
+    Tokenized with shell punctuation split out, so ``/dev/null>tests/x.py`` yields the
+    target even with no whitespace before ``>``. A quoted ``">"`` also reads as an operator:
+    that over-protects (the next word is judged), never under-protects. A segment the lexer
+    cannot read falls back to a regex over the raw text, with the same bias."""
+    lexer = shlex.shlex(segment, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = "#"
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return [match.group(1) for match in _FALLBACK_REDIRECT.finditer(segment)]
+    targets: list[str] = []
+    for index, token in enumerate(tokens):
+        if ">" not in token or set(token) - set("<>&|"):
+            continue
+        if index + 1 >= len(tokens):
+            continue
+        target = tokens[index + 1]
+        if token.endswith("&") and (target.isdigit() or target == "-"):
+            continue  # >&2, >&- duplicate or close a descriptor; no file is written
+        targets.append(target)
+    return targets
+
+
+def _redirected_test_paths(segment: str, cwd: Path, roles: Any) -> list[Path]:
+    """The test paths a read or navigation segment writes: only its redirection targets."""
     named: list[Path] = []
+    for token in _redirect_targets(segment):
+        candidate = Path(token)
+        if not candidate.is_absolute():
+            candidate = cwd / candidate
+        if roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
+            named.append(candidate)
+    return named
+
+
+def _named_test_paths(
+    segment: str,
+    words: list[str],
+    cwd: Path,
+    roles: Any,
+    deadline: float = float("inf"),
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[list[Path], list[Path]]:
+    """(test paths a write segment names, auditor-authored files under a directory it names).
+
+    The first list holds paths named directly, inside a quoted string, or by a patch; their
+    authorship is still to be decided. The second is already decided: a named directory is
+    resolved in bulk (``session_role.auditor_authored_under``: one ``git ls-files`` and one
+    ``git log`` per repository) within ``deadline``; running out raises _BudgetSpent."""
+    named: list[Path] = []
+    under_directories: list[Path] = []
     seen: set[str] = set()
 
     def add(path: Path) -> None:
@@ -581,52 +658,98 @@ def _named_test_paths(segment: str, words: list[str], cwd: Path, roles: Any) -> 
         candidate = Path(token)
         if not candidate.is_absolute():
             candidate = cwd / candidate
-        if roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
+        if candidate.is_dir():
+            # Checked first: ``tests/`` is test-shaped but names a directory, and judging it
+            # as one path let ``rm -r tests/`` through.
+            try:
+                protected = roles.auditor_authored_under(candidate, deadline=deadline, clock=clock)
+            except roles.AuthorshipBudgetExceeded as exc:
+                raise _BudgetSpent(str(candidate), str(exc)) from exc
+            under_directories.extend(protected)
+        elif roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
             add(candidate)
-        elif candidate.is_dir():
-            for child in candidate.rglob("*"):
-                if child.is_file() and roles.is_test_path(roles.scope_path(child)):
-                    add(child)
     for match in _EMBEDDED_TEST_PATH.finditer(segment):
         token = match.group(0)
         if roles.is_test_path(token):
             add(cwd / token)
     for path in _patch_writes_auditor_files(cwd, words, roles):
         add(path)
-    return named
+    return named, under_directories
 
 
-def bash_auditor_decision(command: str, cwd: Path, role: str | None, roles: Any) -> Decision:
-    """Refuse a non-auditor Bash segment that names an auditor-authored file and writes."""
+def _budget_denial(subject: str, detail: str, budget_s: float) -> Decision:
+    return Decision(
+        False,
+        f"deciding whether this command writes an auditor-authored test under {subject} did "
+        f"not finish within the {budget_s:g}s decision budget ({detail}); it is refused "
+        f"fail-closed. Name the files instead of the directory. {ROLE_LAW}.",
+    )
+
+
+def bash_auditor_decision(
+    command: str,
+    cwd: Path,
+    role: str | None,
+    roles: Any,
+    *,
+    budget_s: float = BASH_DECISION_BUDGET_S,
+    clock: Callable[[], float] = time.monotonic,
+) -> Decision:
+    """Refuse a non-auditor Bash segment that names an auditor-authored file and writes.
+
+    Each segment is classified before anything is named. A read or navigation segment
+    (``cd``, ``cat``, ``git log``, ``git fetch``...) writes only its redirection targets, so
+    only those are judged: no directory is expanded and no per-file git runs. A write segment
+    is judged on every path, directory, quoted string and patch it names. The whole decision
+    runs within ``budget_s``; running out refuses with a reason naming the budget.
+    """
     if role == roles.ROLE_AUDITOR or not command.strip():
         return Decision(True, "no auditor-authored write in this command")
+    deadline = clock() + budget_s
     for segment in _SEGMENT_SPLIT.split(command):
         try:
             words = shlex.split(segment, comments=True)
         except ValueError:
             words = segment.split()
-        named = _named_test_paths(segment, words, cwd, roles)
-        if not named:
-            continue
-        if ">" not in segment and _segment_reads(words) and _patch_argument(words) is None:
-            continue
-        for path in named:
+        under_directories: list[Path] = []
+        if _segment_reads(words) and _patch_argument(words) is None:
+            named = _redirected_test_paths(segment, cwd, roles)
+        else:
             try:
-                protected = roles.auditor_authored(path)
+                named, under_directories = _named_test_paths(
+                    segment, words, cwd, roles, deadline, clock
+                )
+            except _BudgetSpent as exc:
+                return _budget_denial(exc.subject, exc.detail, budget_s)
             except roles.AuthorshipUnknown as exc:
                 return Decision(
                     False,
-                    f"cannot tell whether {path} is auditor-authored ({exc}); this command "
-                    f"writes near it and is refused. {ROLE_LAW}.",
+                    f"cannot tell whether a directory this command names holds auditor-authored "
+                    f"tests ({exc}); this command writes there and is refused. {ROLE_LAW}.",
                 )
-            if protected:
+        protected_paths = list(under_directories)
+        if named and not protected_paths:
+            subject = ", ".join(str(path) for path in named[:3])
+            try:
+                protected_paths = roles.auditor_authored_paths(
+                    named, deadline=deadline, clock=clock
+                )
+            except roles.AuthorshipBudgetExceeded as exc:
+                return _budget_denial(subject, str(exc), budget_s)
+            except roles.AuthorshipUnknown as exc:
                 return Decision(
                     False,
-                    f"{path} is auditor-authored; this command changes it "
-                    f"({segment.strip()[:120]!r}). A builder never edits, moves or deletes the "
-                    f"auditor's tests; reads "
-                    f"(cat, pytest, git diff/log/show) are allowed. {ROLE_LAW}.",
+                    f"cannot tell whether {subject} is auditor-authored ({exc}); this command "
+                    f"writes near it and is refused. {ROLE_LAW}.",
                 )
+        if protected_paths:
+            return Decision(
+                False,
+                f"{protected_paths[0]} is auditor-authored; this command changes it "
+                f"({segment.strip()[:120]!r}). A builder never edits, moves or deletes the "
+                f"auditor's tests; reads "
+                f"(cat, pytest, git diff/log/show) are allowed. {ROLE_LAW}.",
+            )
     return Decision(True, "no auditor-authored write in this command")
 
 
