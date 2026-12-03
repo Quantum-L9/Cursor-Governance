@@ -52,6 +52,32 @@ labelled `container-local` and names that HEAD. It does not stand for the
 published PR head until it is re-run, or CI runs, at a commit origin carries.
 Rule 1 then applies to the SHA it cites.
 
+## Standard task clause (ledger C6)
+
+A campaign source includes this block verbatim in a PEC task objective, in
+place of hand-written "PROCESS RULES" boilerplate. It is the whole rule; the
+sections above explain it.
+
+```text
+EVIDENCE CLAUSE (l9.evidence-clause/v1)
+- Every commit you cite must be reachable from origin. A commit that is not
+  must carry the word container-local on the same line, and no claim may rest
+  on it. Check with: python3 ops/scripts/validate_cited_commits.py <files>
+  (exit 0 = pass; 1 = unreachable or ambiguous citation; 2 = not evaluated,
+  which is not a pass).
+- Every test count states: the exact command, the selection rule (which tests
+  and why), and the full SHA of the commit it ran at.
+- A count from a worktree carrying commits not on origin is labelled
+  container-local with that HEAD, and does not stand for the published head
+  until re-run (or CI runs) at a commit origin carries.
+```
+
+## Ledger
+
+- C2: `ops/scripts/validate_cited_commits.py` is the permanent home of the
+  cited-commit check (formerly `sha_origin.py`).
+- C6: the standard task clause above.
+
 ## Not in scope
 
 No gate or hook enforces these rules yet. Wiring the validator into a gate is
