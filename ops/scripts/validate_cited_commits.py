@@ -7,8 +7,9 @@ could check them. This validator makes that visible.
 
 For every 7-40 hex token in the named files:
 
-* the token is resolved against the repository's object database
-  (``git cat-file --batch-check``); an abbreviated SHA is resolved to full;
+* the token is resolved as an object-id prefix against the repository's object
+  database (``git rev-parse --disambiguate``), never as a branch or tag name; an
+  abbreviated SHA is resolved to full;
 * a token that is not a commit object (other hex, a tree or blob id, an object
   this clone does not have) is skipped and never fails the run;
 * a commit must be reachable from some ``refs/remotes/origin/*`` ref, or from
@@ -44,7 +45,10 @@ from pathlib import Path
 #: A hex run of 7-40 characters that is not part of a longer word. The
 #: boundaries keep 64-hex digests and identifiers such as ``abc1234_x`` out.
 TOKEN = re.compile(r"(?<![0-9A-Za-z_])[0-9a-fA-F]{7,40}(?![0-9A-Za-z_])")
-CONTAINER_LOCAL = re.compile(r"container-local", re.IGNORECASE)
+CONTAINER_LOCAL = re.compile(r"(?<![\w-])container-local(?![\w-])", re.IGNORECASE)
+NEGATED_CONTAINER_LOCAL = re.compile(
+    r"\b(?:not|non|no|never|isn't|is\s+not)[\s-]+container-local", re.IGNORECASE
+)
 ORIGIN_PREFIX = "refs/remotes/origin/"
 
 
@@ -101,46 +105,39 @@ class Resolver:
         self.shallow = shallow.stdout.strip() == "true"
 
     def classify(self, tokens: set[str]) -> None:
-        """Fill the cache: token -> (kind, commit shas)."""
-        todo = sorted(t for t in tokens if t not in self._kind)
-        if not todo:
-            return
-        out = _git(self.repo, "cat-file", "--batch-check", stdin="".join(f"{t}\n" for t in todo))
-        if out.returncode != 0:
-            raise EvaluationError(f"git cat-file failed: {out.stderr.strip()}")
-        lines = out.stdout.splitlines()
-        if len(lines) != len(todo):
-            raise EvaluationError("git cat-file returned an unexpected number of lines")
-        for token, line in zip(todo, lines, strict=True):
-            parts = line.split()
-            if len(parts) >= 2 and parts[-1] == "ambiguous":
-                self._kind[token] = self._disambiguate(token)
-            elif len(parts) >= 2 and parts[-1] == "missing":
-                self._kind[token] = ("unknown", [])
-            elif len(parts) == 3:
-                sha, kind = parts[0], parts[1]
-                self._kind[token] = ("commit", [sha]) if kind == "commit" else (kind, [])
-            else:
-                raise EvaluationError(f"unparseable git cat-file line: {line!r}")
+        """Fill the cache: token -> (kind, commit shas).
 
-    def _disambiguate(self, token: str) -> tuple[str, list[str]]:
+        A token is resolved as an object-id prefix only, never as a refname: a branch or
+        tag spelled like a short SHA (``cafe123``) must not stand in for, or hide, the
+        object it is not. ``git rev-parse --disambiguate`` lists the objects whose id
+        starts with the token and consults no ref.
+        """
+        for token in sorted(t for t in tokens if t not in self._kind):
+            self._kind[token] = self._objects(token)
+
+    def _objects(self, token: str) -> tuple[str, list[str]]:
         out = _git(self.repo, "rev-parse", f"--disambiguate={token}")
+        if out.returncode != 0:
+            raise EvaluationError(
+                f"git rev-parse --disambiguate={token} failed: {out.stderr.strip()}"
+            )
         candidates = [c for c in out.stdout.split() if c]
         if not candidates:
-            raise EvaluationError(f"git reports {token} ambiguous but lists no candidate")
+            return ("unknown", [])
         check = _git(
             self.repo, "cat-file", "--batch-check", stdin="".join(f"{c}\n" for c in candidates)
         )
         if check.returncode != 0:
             raise EvaluationError(f"git cat-file failed: {check.stderr.strip()}")
-        commits = [
-            ln.split()[0] for ln in check.stdout.splitlines() if ln.split()[1:2] == ["commit"]
-        ]
+        rows = [line.split() for line in check.stdout.split("\n") if line.strip()]
+        if len(rows) != len(candidates) or any(len(row) != 3 for row in rows):
+            raise EvaluationError(f"git cat-file gave an unexpected answer for {token}")
+        commits = sorted(row[0] for row in rows if row[1] == "commit")
         if not commits:
             return ("non-commit", [])
         if len(commits) == 1:
             return ("commit", commits)
-        return ("ambiguous", sorted(commits))
+        return ("ambiguous", commits)
 
     def kind(self, token: str) -> tuple[str, list[str]]:
         return self._kind[token]
@@ -176,10 +173,26 @@ class Resolver:
 
 
 def _read(path: Path) -> list[str]:
+    """The file's lines, numbered the way an editor and ``grep -n`` number them.
+
+    Split on ``\\n`` only (a trailing ``\\r`` is dropped): ``str.splitlines`` also breaks
+    on ``\\f``, ``\\v``, ``\\x1c``-``\\x1e``, NEL and U+2028/9, which would shift every
+    later line number.
+    """
     try:
-        return path.read_text(encoding="utf-8").splitlines()
+        text = path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise EvaluationError(f"cannot read {path}: {exc}") from exc
+    return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
+
+
+def _container_local(text: str) -> bool:
+    """True when the line marks its commits container-local, and does not negate it.
+
+    ``NOT container-local``, ``non-container-local`` and ``never container-local``
+    state the opposite, so they exempt nothing (fail closed).
+    """
+    return bool(CONTAINER_LOCAL.search(text)) and not NEGATED_CONTAINER_LOCAL.search(text)
 
 
 def scan(
@@ -194,7 +207,7 @@ def scan(
             tokens = [m.group(0).lower() for m in TOKEN.finditer(text)]
             if not tokens:
                 continue
-            if CONTAINER_LOCAL.search(text):
+            if _container_local(text):
                 exempt += len(tokens)
                 continue
             occurrences.extend((str(path), number, t) for t in tokens)

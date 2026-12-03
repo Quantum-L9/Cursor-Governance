@@ -241,3 +241,39 @@ def test_full_clone_reports_not_shallow(repo: Path, tmp_path: Path) -> None:
     code, out = run(repo, doc(tmp_path, "x\n"))
     assert code == 0
     assert out["stats"]["shallow"] == 0
+
+
+def test_hex_branch_name_is_not_an_object_id(repo: Path, tmp_path: Path) -> None:
+    """A branch spelled like a short SHA must neither hide nor stand in for a commit."""
+    hidden = unpublished(repo)
+    git(repo, "branch", "cafe123", hidden)
+    code, out = run(repo, doc(tmp_path, "evidence at cafe123\n"))
+    assert code == 0, out
+    assert out["stats"]["commits"] == 0
+    prefix = published(repo)[:9]
+    git(repo, "branch", prefix, hidden)
+    code, out = run(repo, doc(tmp_path, f"merged at {prefix}\n"))
+    assert code == 0, out
+    assert out["stats"]["commits"] == 1
+
+
+def test_line_numbers_count_newlines_only(repo: Path, tmp_path: Path) -> None:
+    sha = unpublished(repo)
+    path = tmp_path / "evidence.md"
+    path.write_bytes(f"a\fb\x0bc\x1cd e\u0085f\r\nsee {sha}\n".encode())
+    code, out = run(repo, path)
+    assert code == 1
+    assert out["findings"][0]["line"] == 2
+
+
+def test_negated_container_local_does_not_exempt(repo: Path, tmp_path: Path) -> None:
+    sha = unpublished(repo)
+    for line in (
+        f"{sha} is NOT container-local",
+        f"{sha} non-container-local",
+        f"{sha} never container-local",
+    ):
+        code, _ = run(repo, doc(tmp_path, line + "\n"))
+        assert code == 1, line
+    code, out = run(repo, doc(tmp_path, f"{sha} (container-local)\n"))
+    assert code == 0, out
