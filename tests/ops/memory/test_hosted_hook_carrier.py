@@ -357,11 +357,8 @@ def test_write_is_sent_as_the_hook_principal_and_reports_ok(
     assert not relay.relay_dir(tmp_path).exists()
     (params,) = endpoint.tool_calls
     assert params["name"] == "memory.ingest"
-    assert params["arguments"]["tags"] == [
-        "topic:memory",
-        "carrier:hosted",
-        "hook-surface:cursor-session-end",
-    ]
+    # No hook-surface: tag: the memory server stamps it (l9-graphite-memory 3.2.0).
+    assert params["arguments"]["tags"] == ["topic:memory", "carrier:hosted"]
     assert params["arguments"]["idempotency_key"] == "k-1"
     # client-credentials grant against the Memory audience, form-encoded
     (token_call,) = [c for c in endpoint.calls if c[1] == TOKEN_ENDPOINT]

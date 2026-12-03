@@ -341,7 +341,8 @@ def test_a_batched_record_is_queued_with_its_reason_and_carrier(
     assert entry["reason"] == hht.BATCH_REASON
     assert entry["tool"] == "memory.write_agent"
     assert "carrier:hosted" in entry["arguments"]["tags"]
-    assert "hook-surface:pr-publish" in entry["arguments"]["tags"]
+    # The server stamps the hook surface (l9-graphite-memory 3.2.0); the client sends none.
+    assert not any(t.startswith("hook-surface:") for t in entry["arguments"]["tags"])
 
 
 @pytest.mark.usefixtures("hosted")
