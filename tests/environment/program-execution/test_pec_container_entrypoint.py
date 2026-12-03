@@ -304,14 +304,22 @@ def test_blocked_run_never_calls_docker(setup, monkeypatch) -> None:
     assert receipt["status"] == "blocked"
 
 
-@pytest.mark.parametrize(("wait", "status", "code"), [("0", "succeeded", 0), ("3", "blocked", 3)])
-def test_run_records_container_id_and_status(setup, monkeypatch, wait, status, code) -> None:
+@pytest.mark.parametrize(
+    ("wait", "status", "code", "authority"),
+    [
+        ("0", "succeeded", 0, "AUTHORITY: PROVISIONED path=x main=abc"),
+        ("3", "blocked", 3, "AUTHORITY: READY path=x head=abc main=abc fetched"),
+    ],
+)
+def test_run_records_container_id_and_status(
+    setup, monkeypatch, wait, status, code, authority
+) -> None:
     calls: list[list[str]] = []
 
     def fake_run(argv, **_k):
         calls.append(argv)
         if argv[0] == "bash":
-            out = "AUTHORITY: READY path=x head=abc main=abc fetched\n"
+            out = authority + "\n"
         elif argv[0] == "git":
             out = ""
         elif argv[:2] == ["docker", "run"]:

@@ -586,7 +586,9 @@ def provision(plan: Plan, config: dict[str, Any]) -> str | None:
     )
     line = next((x for x in proc.stdout.splitlines() if x.startswith("AUTHORITY:")), "")
     print(line or "AUTHORITY: (no report)", file=sys.stderr)
-    if not line.startswith("AUTHORITY: READY"):
+    # ensure_authority_checkout.sh: PROVISIONED on a first checkout (every fresh
+    # run directory), READY when one is already present. Anything else is not.
+    if not line.startswith(("AUTHORITY: PROVISIONED", "AUTHORITY: READY")):
         return f"authority checkout not provisioned: {line or proc.stderr.strip()[-300:]}"
     governance = home / ".cursor-governance"
     if not governance.exists():
