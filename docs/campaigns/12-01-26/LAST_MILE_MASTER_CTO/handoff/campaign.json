@@ -1,0 +1,65 @@
+{
+  "campaign": "LAST-MILE-MATCHING-2026-11-30",
+  "checkin": {
+    "cadence_min": 10,
+    "last_digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "last_tick_at": "2026-12-01T23:34:53Z"
+  },
+  "cto_session": "session_013kCcgLQDJ5e32dDYgTPMLB",
+  "grants_permission": false,
+  "pool": [
+    {
+      "agent": "cto-eie",
+      "lane": "eie",
+      "prs": [],
+      "session": "session_013kCcgMPzvCf8kfAwN9P4Ah",
+      "state": "unassigned"
+    },
+    {
+      "agent": "cto-ceg",
+      "lane": "ceg",
+      "prs": [],
+      "session": "session_013kCcgPNSU367e6rbpkdiEM",
+      "state": "unassigned"
+    },
+    {
+      "agent": "cto-gate",
+      "lane": "gate",
+      "prs": [],
+      "session": "session_013kCcgNrpVp4d21sTZnN3J9",
+      "state": "unassigned"
+    },
+    {
+      "agent": "cto-core",
+      "lane": "core",
+      "prs": [],
+      "session": "session_013kCcgMJhgAbGdAQ3qtoDwH",
+      "state": "unassigned"
+    },
+    {
+      "agent": "cto-governance",
+      "lane": "governance",
+      "prs": [],
+      "session": "session_013kCcgMLqRNCpcxNhu45DGi",
+      "state": "unassigned"
+    },
+    {
+      "agent": "cto-dot-github-x1",
+      "lane": "x1",
+      "prs": [],
+      "session": "session_013kCcgL6oYXWxm6KFJcEUBU",
+      "state": "unassigned"
+    }
+  ],
+  "repos": [
+    "Quantum-L9/Enrichment.Inference.Engine",
+    "Quantum-L9/Cognitive.Engine.Graphs",
+    "Quantum-L9/Constellation.Gate",
+    "Quantum-L9/Gate_SDK",
+    "Quantum-L9/l9-ci-core",
+    "Quantum-L9/Cursor-Governance"
+  ],
+  "schema": "l9.cto-campaign/v1",
+  "train": null,
+  "updated_at": "2026-12-01T23:34:53Z"
+}

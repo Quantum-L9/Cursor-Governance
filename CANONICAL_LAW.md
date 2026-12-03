@@ -2258,3 +2258,111 @@ SSOT: this section; `docs/decisions/ADR-0055-hosted-hook-carrier.md`
 `ops/memory/control_plane_client.py`,
 `environment/agents/adapters/claude-code/hooks/memory_writeback.py`;
 `tests/ops/memory/test_hook_token_issuance.py`.
+
+<!-- MEMORY_RELEASE_310_V1 -->
+## 8.16 Memory release 3.1.0 (2026-12-01) — supersedes the 3.0.1 consumer pin in §8.14
+
+Append-only. §8.14 stays the historical record. This section is the live
+package pin. It does not retag `v3.1.0`, does not publish a release, and does
+not redeploy the hosted service. §8.11, §8.12 and §8.15 ("Bounded hook-token
+issuance", #1287) stay.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `e9ce2ef4d278d90f2693b43e02a0cc929d24c510`. Annotated tag `v3.1.0`, tag
+   object `3a5f1f1df0dd447b43981ac48035419076bcdb11`. Package
+   `l9-graphite-memory==3.1.0`, published by memory publish run
+   `46739298347`.
+2. **Artifacts.** Official PyPI wheel
+   `l9_graphite_memory-3.1.0-py3-none-any.whl`, sha256
+   `577d9acb5ef66419933de4bb7655857c6be19fd45b5ea60e0b7a825da1ca5850`;
+   sdist `l9_graphite_memory-3.1.0.tar.gz`, sha256
+   `d0b109e6666f7ee69d8c4b7e8e066543455d884b73ca703138504c12ed62bafa`.
+   `pyproject.toml` / `uv.lock` pin that registry wheel with no path override.
+   `scripts/build_release_artifacts.sh` at `SOURCE_DATE_EPOCH=1784592000`
+   reproduces both digests byte for byte. `build_backend_constraint` stays
+   `setuptools==84.2.1`, the 3.1.0 `[build-system]` pin. The cross-repo proof
+   runs the release recipe and refuses any other bytes.
+3. **Identity authority.** 3.1.0 verifies an identity assertion's
+   `global_identity_authority_revision` against
+   `d0d292721046cc5e6e5083ee798aa652728d9af1`. The canonical identity
+   projection (`generated/governance/canonical_identity.yaml` and its receipt)
+   is therefore bound at `Quantum-L9/.github` `d0d29272` in the same change,
+   taken unchanged from the regeneration at that revision. Neither file is
+   hand-edited.
+4. **Contract.** `memory-control-plane/v1` is unchanged.
+   `installed_record_digest` stays unpinned.
+
+<!-- MERGE_QUEUE_SOLE_ENQUEUE_V1 -->
+## 6.2.17 The merge tool is the sole sanctioned enqueue (2026-12-02) — amends 6.2.12 item 4's last sentence and the "auto-merge enablement stay(s) denied" clauses of 6.2.13, 6.2.14, 6.2.15 and 6.2.16 item 3, and adds "enqueue outside the tool" to 6.2.16 item 3's never-waive set, for branches with a GitHub merge queue only
+
+Operator decision M10 (2026-12-01, "MQ: confirmed"): Cursor-Governance `main` may run a GitHub merge queue, merge method MERGE, activated by the operator after the supporting code has merged.
+
+1. **One enqueue route.** On a branch with a merge queue, `ops/autonomy/stack_safe_merge.py --queue` (and `--run`, which enqueues there) is the only sanctioned way to put a pull request into the queue. It rechecks the live head, applies the stack-safe method selection, refuses what a non-bypassing actor could not merge under the branch's rules, and reads the result back.
+2. **Every other enqueue stays denied.** `merge_gate.py` denies GraphQL `enqueuePullRequest`, `gh pr merge` on a queue base, and raw `PUT /pulls/{n}/ccr/auto_merge` outside the tool, in every enforcement mode of 6.2.16. Auto-merge enablement on a branch without a merge queue stays denied as before. On a branch with a merge queue, enqueue outside the tool joins 6.2.16 item 3's never-waive set: it stays denied while the switch is `disabled`.
+3. **Why 6.2.12 item 4's objection does not apply.** That item denied auto-merge because it "merges at a future head that no grant can bind". A merge queue merges the head it was given, tested again in a merge group on top of the current base. The tool enqueues only the head it rechecked, and a head that moves leaves the queue.
+4. **Unchanged.** Merge authority (6.2.12–6.2.16 and the switch), `--admin`, force-push, hard reset and forced clean stay as written. `make pr` and campaigns never merge or enqueue. GitHub's required checks, the merge group's checks and thread resolution remain GitHub's refusal and are never bypassed by the tool, whatever bypass right its credential holds.
+5. **Reversal.** Turning the queue off removes this exception: 6.2.12 item 4 and the denials above apply again unchanged.
+
+## 6.2.20 Pull-request sprawl is avoided and prevented (2026-12-02)
+
+Operator decision LAW-PR-SPRAWL. Every open pull request costs CI compute and
+audit time and, under an up-to-date rule or a merge queue, a fresh test run
+each time the base moves. The number of open pull requests is therefore kept as
+small as the work allows.
+
+1. **One lane, one pull request.** An auditor's tests, a fix for a review or
+   audit finding, and a catch-up merge go onto the lane's existing pull
+   request. A second pull request for the same lane is opened only when a gate
+   refuses the first route, and its body quotes that refusal.
+2. **No carrier-only pull requests.** No pull request exists only to carry
+   tests, an acceptance list, a spec for a lane that is already open, or a
+   record of work done. A record rides the pull request of its work, or at most
+   one batched docs pull request per check-in.
+3. **Batch related small changes.** Pull requests that are audited and green
+   at the same time merge as one train with one CI run, not one by one.
+   Docs-only pull requests merge as one docs train after that cycle's code
+   train.
+4. **Finish before start.** An agent with an open pull request it can bring to
+   a ready line does that before opening another. A coordinator does not
+   dispatch a lane whose pull request would wait behind one it could finish
+   instead.
+5. **Close what is carried.** A pull request whose content is wholly carried by
+   another is closed at once, naming the carrier and the proof.
+6. **A replacement closes its original.** A replacement pull request (for
+   example, one that drops a secret-scanner hit from history) closes the pull
+   request it replaces in the same step.
+7. **Count at every check-in.** A coordinator reports the open count at every
+   check-in. A rising count is a finding, reported with its cause, never a
+   normal state.
+
+<!-- MEMORY_RELEASE_340_V1 -->
+## 8.17 Memory release 3.4.0 (2026-12-02) — supersedes the 3.1.0 consumer pin in §8.16
+
+Append-only. §8.16 stays the historical record of the 3.1.0 pin. This section
+is the live package pin. It does not retag `v3.4.0`, does not republish the
+wheel, and does not put a database connection string in git. §8.16 item 3
+(identity authority `d0d29272`) stays.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `22935d08cb1a242092d0a2d91abf766e9db786dd`. Annotated tag `v3.4.0`, tag
+   object `ad20e71ae73939526841d6f8f0d821138424bbe7`. Package
+   `l9-graphite-memory==3.4.0`, including the `postgres` extra at the same pin.
+2. **Wheel.** Official published artifact
+   `l9_graphite_memory-3.4.0-py3-none-any.whl`, sha256
+   `bbe66a263c4d22f94322c10a8454c5873b497f72ac191b2a9c890079d02a5697`.
+   Sdist `l9_graphite_memory-3.4.0.tar.gz`, sha256
+   `070cae0a40d93880f6468c55ebba23665f44fc16d309fa481ac7db407a61879e`.
+   Publish run `46982432627`. `pyproject.toml` / `uv.lock` pin that registry
+   wheel. There is no path override. `scripts/build_release_artifacts.sh` at
+   `SOURCE_DATE_EPOCH=1784592000` reproduces this digest.
+   `build_backend_constraint` is `setuptools==84.2.1`.
+3. **Contract.** `memory-control-plane/v1` and memory schema `2.2.0` are
+   unchanged. `installed_record_digest` stays unpinned.
+4. **Store.** Cursor reaches the hosted Memory resource at
+   `https://memory.quantumaipartners.com/mcp`. The shared PostgreSQL store
+   stays on the host: container `l9-graphiti-memory-postgres`, database
+   `l9_memory`, no published port. No launcher in this repository carries a
+   DSN. This pin does not migrate a ledger and does not publish a database
+   port.

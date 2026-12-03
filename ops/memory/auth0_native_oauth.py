@@ -126,6 +126,13 @@ def load_onboarding(path: Path | None = None) -> dict[str, Any]:
     return loaded
 
 
+def _section(parent: Mapping[str, Any], key: str) -> dict[str, Any]:
+    """The mapping at ``parent[key]``, or an empty mapping when absent or not a mapping."""
+
+    value = parent.get(key)
+    return value if isinstance(value, dict) else {}
+
+
 def _blank(value: object) -> bool:
     return value is None or value == "" or value == []
 
@@ -233,10 +240,10 @@ def _loopback_shape(name: str, client: Mapping[str, Any], spec: Mapping[str, Any
 def pending_registrations(document: Mapping[str, Any]) -> list[str]:
     """Declared clients whose Auth0 application is not created yet."""
 
-    clients = document.get("clients") if isinstance(document.get("clients"), dict) else {}
+    clients = _section(document, "clients")
     pending: list[str] = []
     for name in PENDING_REGISTRATIONS:
-        client = clients.get(name) if isinstance(clients.get(name), dict) else {}
+        client = _section(clients, name)
         if _blank(client.get("client_id")):
             pending.append(name)
     return pending
@@ -246,15 +253,15 @@ def binding_gaps(document: Mapping[str, Any]) -> list[str]:
     """Tenant facts this repository must not invent."""
 
     gaps: list[str] = []
-    issuer = document.get("issuer") if isinstance(document.get("issuer"), dict) else {}
-    resource = document.get("resource") if isinstance(document.get("resource"), dict) else {}
-    clients = document.get("clients") if isinstance(document.get("clients"), dict) else {}
+    issuer = _section(document, "issuer")
+    resource = _section(document, "resource")
+    clients = _section(document, "clients")
     if _blank(issuer.get("domain")):
         gaps.append("issuer.domain")
     if _blank(resource.get("identifier")):
         gaps.append("resource.identifier")
     for name in REGISTRATIONS:
-        client = clients.get(name) if isinstance(clients.get(name), dict) else {}
+        client = _section(clients, name)
         if _blank(client.get("client_id")):
             gaps.append(f"clients.{name}.client_id")
     return gaps
@@ -379,7 +386,7 @@ def authorize_cursor_package_entry(
             "wrote": False,
             "install": False,
         }
-    auth = config.get("auth") if isinstance(config.get("auth"), dict) else {}
+    auth = _section(config, "auth")
     if tuple(auth.get("scopes") or ()) != SCOPES:
         return {
             "status": "malformed",
@@ -417,7 +424,7 @@ def authorize_cursor_package_entry(
 def _issuer_install_block(onboarding: Mapping[str, Any], gaps: list[str]) -> dict[str, Any] | None:
     """A resource and client id do not prove the Auth0 tenant."""
 
-    issuer = onboarding.get("issuer") if isinstance(onboarding.get("issuer"), dict) else {}
+    issuer = _section(onboarding, "issuer")
     if "issuer.domain" in gaps or _blank(issuer.get("domain")):
         return {
             "status": "unbound_issuer",

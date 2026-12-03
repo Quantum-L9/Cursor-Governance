@@ -145,6 +145,7 @@ import argparse
 import json
 import os
 import pwd
+import re
 import subprocess
 import sys
 import urllib.parse
@@ -161,11 +162,14 @@ from github_merge_authorization import authorization_line, authorize_for_merge  
 from merge_gate import (  # noqa: E402
     _FULL_SHA,
     GRANT_FILE_NAME,
+    QueueConfigError,
     _gh_rest_json,
     _probe_file_entry,
     _stacked_children,
     find_grant,
     live_head_sha,
+    load_merge_queues,
+    merge_queue_file,
 )
 
 ANCESTRY_SAFE = "merge"
@@ -646,15 +650,80 @@ def merged_state(repo: str, pr: str) -> dict[str, Any]:
     if entry is not None:
         merged = bool(entry.get("merged"))
         sha = str(entry.get("merge_commit_sha") or "").strip().lower()
-        return {"merged": merged, "merge_commit_sha": sha or None}
+        record: dict[str, Any] = {
+            "merged": merged,
+            "merge_commit_sha": sha or None,
+            "merged_by": str(entry.get("merged_by") or "") or None,
+        }
+        if "head" in entry:
+            probe_head = str(entry.get("head") or "").strip().lower()
+            record["head"] = probe_head if _FULL_SHA.match(probe_head) else None
+        return record
     view = _gh_rest_json(f"repos/{repo}/pulls/{pr}")
     if not isinstance(view, dict):
         raise RuntimeError("pull request payload was not an object")
     sha = str(view.get("merge_commit_sha") or "").strip().lower()
+    head_obj = view.get("head")
+    observed_head = (
+        str(head_obj.get("sha") or "").strip().lower() if isinstance(head_obj, dict) else ""
+    )
     return {
         "merged": bool(view.get("merged")),
         "merge_commit_sha": sha if _FULL_SHA.match(sha) else None,
+        "merged_by": str((view.get("merged_by") or {}).get("login") or "") or None,
         "state": view.get("state"),
+        # Read from the same response as ``merged`` and ``merge_commit_sha`` so a
+        # caller can bind all three to one observation (R01). None when absent.
+        "head": observed_head if _FULL_SHA.match(observed_head) else None,
+    }
+
+
+def _merged_record(repo: str, pr: str, head: str) -> dict[str, Any]:
+    """A queue-path MERGED record only when readback confirms this granted head."""
+    base: dict[str, Any] = {"repo": repo, "pr": int(pr), "granted_head": head}
+    try:
+        observed = merged_state(repo, pr)
+    except RuntimeError as exc:
+        return {
+            **base,
+            "status": "UNBOUND_QUEUE_ENTRY",
+            "merge_commit_sha": None,
+            "merged_by": None,
+            "readback_error": str(exc),
+            "reason": "merge readback failed; not certified",
+        }
+    if "head" in observed:
+        # R01: the readback that reports the merge must also report the granted
+        # head. A missing or different head in that same response is
+        # contradictory evidence, never a certification.
+        readback_head = str(observed.get("head") or "").strip().lower()
+        if readback_head != str(head).strip().lower():
+            return {
+                **base,
+                "status": "UNBOUND_QUEUE_ENTRY",
+                "merge_commit_sha": None,
+                "merged_by": observed.get("merged_by"),
+                "observed_head": readback_head or None,
+                "reason": (
+                    "merge readback reports a different head; not certified"
+                    if readback_head
+                    else "merge readback reports no head; not certified"
+                ),
+            }
+    sha = str(observed.get("merge_commit_sha") or "").strip().lower()
+    if not observed.get("merged") or not _FULL_SHA.match(sha):
+        return {
+            **base,
+            "status": "UNBOUND_QUEUE_ENTRY",
+            "merge_commit_sha": None,
+            "merged_by": observed.get("merged_by"),
+            "reason": "merge readback did not confirm a merged commit for the granted head",
+        }
+    return {
+        **base,
+        "status": "MERGED",
+        "merge_commit_sha": sha,
+        "merged_by": observed.get("merged_by"),
     }
 
 
@@ -759,13 +828,40 @@ def _rest_pages(path: str, key: str | None = None) -> list[Any]:
         page += 1
 
 
+#: GitHub's HTTP 404 messages for "this branch has no classic protection". Only an
+#: exact one of these, on a 404, reads as None; any other answer is unreadable.
+NO_CLASSIC_PROTECTION_MESSAGES = frozenset(
+    {
+        "Branch not protected",
+        "Branch protection has been disabled on this repository.",
+    }
+)
+_GH_HTTP_ERROR = re.compile(r"^gh: (?P<message>.*) \(HTTP (?P<status>\d{3})\)$")
+
+
+def _no_classic_protection(detail: str) -> bool:
+    """True when ``detail`` is gh's error line for a 404 that means "no classic protection"."""
+    match = _GH_HTTP_ERROR.match(detail.strip())
+    return bool(
+        match
+        and match.group("status") == "404"
+        and match.group("message") in NO_CLASSIC_PROTECTION_MESSAGES
+    )
+
+
 def _classic_protection(repo: str, base: str) -> dict[str, Any] | None:
-    """Classic branch protection, or None for ``404 Branch not protected``. Fails closed."""
+    """Classic branch protection, or None when GitHub's 404 says there is none. Fails closed.
+
+    None for exactly ``404 Branch not protected`` or ``404 Branch protection has
+    been disabled on this repository.`` (Enrichment.Inference.Engine answers the
+    latter). Every other 404, either text on another status, a 403 and a 5xx
+    raise ``RulesUnreadable``.
+    """
     branch = urllib.parse.quote(base, safe="")
     try:
         view = _gh_rest_json(f"repos/{repo}/branches/{branch}/protection")
     except RuntimeError as exc:
-        if "branch not protected" in str(exc).lower():
+        if _no_classic_protection(str(exc)):
             return None
         raise RulesUnreadable(f"classic protection on '{base}': {exc}") from exc
     if not isinstance(view, dict):
@@ -989,6 +1085,38 @@ def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | 
 # merge queue
 # ---------------------------------------------------------------------------
 
+
+def queue_drift(repo: str, base: str, live_queue: bool) -> tuple[str, str] | None:
+    """Compare the live queue read with the committed queue file for ``repo``/``base``.
+
+    The file is read only through ``merge_gate.load_merge_queues`` (MQ-c), the one
+    parser of ``ops/config/merge-queue.json`` (``L9_MERGE_QUEUE_FILE`` overrides it).
+
+    ``("refuse", reason)``: GitHub has a queue the file is silent about, the unsafe
+    state the activation order (file first, ruleset second) and the rollback order
+    (ruleset first, file second) exist to avoid; or the file cannot be read, which
+    fails closed for this one merge. ``("warn", reason)``: the file declares a queue
+    GitHub does not report. None: they agree.
+    """
+    try:
+        declared = (repo.lower(), base) in load_merge_queues()
+    except QueueConfigError as exc:
+        return ("refuse", f"merge-queue file {merge_queue_file()} {exc}; not merged")
+    if live_queue and not declared:
+        return (
+            "refuse",
+            f"base '{base}' has a live merge queue that {merge_queue_file().name} does not "
+            f"declare for {repo}; add the file entry first (activation order); not enqueued",
+        )
+    if declared and not live_queue:
+        return (
+            "warn",
+            f"{merge_queue_file().name} declares a merge queue on {repo}@{base} that GitHub "
+            "does not report; continuing as a base without a queue",
+        )
+    return None
+
+
 #: Exit status for "a queued entry is no longer bound to its granted head".
 UNBOUND_QUEUE_EXIT = 5
 UNBOUND_LEDGER_NAME = "merge-queue-unbound.json"
@@ -1038,11 +1166,15 @@ def pr_base(repo: str, pr: str) -> str:
 def queue_rule(repo: str, base: str, pr: str = "") -> dict[str, Any] | None:
     """The base branch's ``merge_queue`` rule, or None. Raises RuntimeError when unreadable.
 
-    ``L9_STACK_PROBE_FILE`` entries may carry ``merge_queue`` (bool) so tests stay offline.
+    ``L9_STACK_PROBE_FILE`` entries may carry ``merge_queue`` (bool) and
+    ``merge_queue_method`` (default ``MERGE``) so tests stay offline.
     """
     entry = _probe_file_entry(repo, str(pr)) if pr else None
     if entry is not None:
-        return {"type": "merge_queue"} if entry.get("merge_queue") else None
+        if not entry.get("merge_queue"):
+            return None
+        method = str(entry.get("merge_queue_method") or "MERGE")
+        return {"type": "merge_queue", "parameters": {"merge_method": method}}
     if not base:
         raise RuntimeError("base branch is unknown")
     branch = urllib.parse.quote(base, safe="")
@@ -1057,8 +1189,9 @@ def queue_state(repo: str, pr: str) -> dict[str, Any]:
     """``{"queued": True|False|None, "head": sha, "merged": bool}``. ``None`` is unobservable.
 
     GraphQL reads the documented ``isInMergeQueue`` and the entry's head commit.
-    REST has no documented membership signal; the issue timeline's last
-    ``added_to_merge_queue`` / ``removed_from_merge_queue`` event is read and an
+    REST has no documented membership signal; the whole issue timeline (every
+    page) is read, then read again, and the re-read's last
+    ``added_to_merge_queue`` / ``removed_from_merge_queue`` event decides; an
     absence of both stays None (UNKNOWN iii in the module docstring).
     """
     if not _rest_only():
@@ -1080,18 +1213,10 @@ def queue_state(repo: str, pr: str) -> dict[str, Any]:
             "merged": bool(node.get("merged")),
             "armed": node.get("autoMergeRequest") is not None,
         }
-    view = _pull(repo, pr)
-    queued: bool | None = None
-    try:
-        events = _gh_rest_json(f"repos/{repo}/issues/{pr}/timeline?per_page=100")
-    except RuntimeError:
-        events = None
-    for event in events or []:
-        kind = event.get("event") if isinstance(event, dict) else None
-        if kind == "added_to_merge_queue":
-            queued = True
-        elif kind == "removed_from_merge_queue":
-            queued = False
+    # One full read, then a re-read that the decision is taken on: a timeline
+    # read while an entry is moving can be stale by the time it is acted on.
+    _rest_queue_read(repo, pr)
+    view, queued = _rest_queue_read(repo, pr)
     return {
         "queued": queued,
         "head": str((view.get("head") or {}).get("sha") or "").lower(),
@@ -1099,6 +1224,36 @@ def queue_state(repo: str, pr: str) -> dict[str, Any]:
         "merged": bool(view.get("merged")),
         "armed": view.get("auto_merge") is not None,
     }
+
+
+def _timeline_events(repo: str, pr: str) -> list[Any] | None:
+    """Every issue-timeline event, paged until an empty page. None when unreadable."""
+    events: list[Any] = []
+    page = 1
+    while True:
+        try:
+            chunk = _gh_rest_json(f"repos/{repo}/issues/{pr}/timeline?per_page=100&page={page}")
+        except RuntimeError:
+            return None
+        if not isinstance(chunk, list):
+            return None
+        if not chunk:
+            return events
+        events.extend(chunk)
+        page += 1
+
+
+def _rest_queue_read(repo: str, pr: str) -> tuple[dict[str, Any], bool | None]:
+    """The pull request and its queue membership from the last queue event of the full timeline."""
+    view = _pull(repo, pr)
+    queued: bool | None = None
+    for event in _timeline_events(repo, pr) or []:
+        kind = event.get("event") if isinstance(event, dict) else None
+        if kind == "added_to_merge_queue":
+            queued = True
+        elif kind == "removed_from_merge_queue":
+            queued = False
+    return view, queued
 
 
 def _node_id(repo: str, pr: str) -> str:
@@ -1221,6 +1376,69 @@ def _pending(repo: str, pr: str, head: str, reason: str, **extra: Any) -> dict[s
     }
 
 
+def _queue_method_refusal(
+    repo: str, pr: str, head: str, rule: dict[str, Any]
+) -> dict[str, Any] | None:
+    """MERGE_PENDING when the queue's merge method would break what --run would keep.
+
+    The queue merges with its rule's ``merge_method``, not ours, so admission
+    asks ``select_merge_method`` the same question the direct path does: a PR
+    that needs a merge commit (stack parent, contained head, long-lived head,
+    unreadable containment) is refused by a SQUASH or REBASE queue.
+
+    A rule that declares no method is UNKNOWN, never a guessed default: GitHub's
+    REST schema (docs.github.com/en/rest/repos/rules, the ``merge_queue`` rule)
+    reads "merge_method: required, string, enum: MERGE, SQUASH, REBASE" and gives
+    no default, and neither "Managing a merge queue" ("Merge method: Select which
+    method to use when merging queued pull requests: merge, rebase, or squash.")
+    nor "Available rules for rulesets" states one. With the method unknown, a PR
+    that has a stacked child is refused (the one case where the method decides
+    ancestry); any other PR is admitted.
+    """
+    method = str(((rule.get("parameters") or {}).get("merge_method")) or "").upper()
+    if not method:
+        try:
+            _, children = _stacked_children(repo, str(pr))
+        except RuntimeError as exc:
+            return _pending(
+                repo,
+                pr,
+                head,
+                f"merge-queue rule declares no merge_method and the stack probe is "
+                f"unavailable ({exc}); not enqueued",
+            )
+        if children:
+            return _pending(
+                repo,
+                pr,
+                head,
+                "merge-queue rule declares no merge_method (UNKNOWN), and #"
+                + str(pr)
+                + " is the base of open PR(s) "
+                + ", ".join(f"#{c}" for c in children)
+                + ": a squash or rebase queue would orphan them; not enqueued",
+                queue_method=None,
+            )
+        return None
+    if method == "MERGE":
+        return None
+    try:
+        selection = select_merge_method(repo, pr)
+    except RuntimeError as exc:
+        return _pending(repo, pr, head, f"stack probe unavailable ({exc}); not enqueued")
+    if selection["method"] == ANCESTRY_SAFE:
+        return _pending(
+            repo,
+            pr,
+            head,
+            f"the queue's merge method is {method}: it would {method.lower()} #{pr}, which "
+            f"needs a merge commit ({selection['reason']}); not enqueued",
+            method=selection["method"],
+            queue_method=method,
+        )
+    return None
+
+
 def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
     """None when ``repo#pr`` may be enqueued at ``head``; otherwise its MERGE_PENDING record."""
     try:
@@ -1228,6 +1446,11 @@ def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
         rule = queue_rule(repo, base, pr)
     except RuntimeError as exc:
         return _pending(repo, pr, head, f"merge-queue rule unreadable ({exc}); not enqueued")
+    drift = queue_drift(repo, base, rule is not None)
+    if drift is not None and drift[0] == "warn":
+        print(f"WARN: {drift[1]}", file=sys.stderr)
+    if drift is not None and drift[0] == "refuse" and rule is None:
+        return _pending(repo, pr, head, drift[1], queue_drift="file-unreadable")
     if rule is None:
         return _pending(
             repo,
@@ -1236,6 +1459,13 @@ def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
             f"base '{base}' has no merge_queue rule; auto-merge is never used outside a queue "
             "-- merge with --run instead",
         )
+    if drift is not None and drift[0] == "refuse":
+        return _pending(
+            repo, pr, head, drift[1], queue_drift="live-queue-file-silent-or-unreadable"
+        )
+    refusal = _queue_method_refusal(repo, pr, head, rule)
+    if refusal is not None:
+        return refusal
     auth = authorization_status(repo, pr, head)
     if auth.get("status") != "AUTHORIZED":
         return _pending(repo, pr, head, str(auth.get("reason")), authorization=auth)
@@ -1276,14 +1506,11 @@ def enqueue_one(repo: str, pr: str, head: str) -> dict[str, Any]:
 def _withdrawn(state: dict[str, Any]) -> bool:
     """True only when the PR is observably neither queued nor armed.
 
-    REST has no documented membership signal (UNKNOWN iii), so there a null
-    ``auto_merge`` with no queue event is the only evidence of removal.
+    Unknown membership (``queued`` None) is never withdrawn: ``pulls/{n}.auto_merge``
+    is null while a PR sits in a merge queue, so a null ``auto_merge`` says nothing
+    about the queue.
     """
-    queued = state.get("queued")
-    armed = state.get("armed")
-    if queued is False:
-        return armed is not True
-    return queued is None and armed is False
+    return state.get("queued") is False and state.get("armed") is not True
 
 
 def withdraw(
@@ -1306,7 +1533,7 @@ def withdraw(
     except RuntimeError as exc:
         after = {"queued": None, "armed": None, "error": str(exc)}
     if after.get("merged") and (after.get("head") or "") == head:
-        return {"status": "MERGED", "repo": repo, "pr": int(pr), "granted_head": head}
+        return _merged_record(repo, pr, head)
     if after.get("merged"):
         return _unbound(
             repo,
@@ -1316,6 +1543,26 @@ def withdraw(
             reason=f"{reason}; it merged before it could be withdrawn",
             merged=True,
         )
+    if after.get("queued") is True and _rest_only():
+        # The REST dequeue (DELETE ccr/auto_merge) returned, yet the re-read shows
+        # the PR still queued: this surface cannot dequeue. Never report success.
+        entry = {
+            "status": "DEQUEUE_UNSUPPORTED",
+            "repo": repo,
+            "pr": int(pr),
+            "granted_head": head,
+            "moved_head": observed_head or after.get("head") or None,
+            "reason": f"{reason}; the REST dequeue left the pull request in the queue",
+            "errors": errors,
+        }
+        record_unbound(entry)
+        print(
+            f"DEQUEUE_UNSUPPORTED: {repo}#{pr} is still in the merge queue after the REST "
+            f"dequeue ({reason}); remove it from the queue on GitHub. No further enqueue "
+            f"for {repo} until it has left the queue.",
+            file=sys.stderr,
+        )
+        return entry
     if _withdrawn(after):
         return _pending(
             repo,
@@ -1363,7 +1610,21 @@ def watch_step(repo: str, pr: str, head: str) -> dict[str, Any] | None:
     except RuntimeError:
         return None
     if state.get("merged"):
-        return {"status": "MERGED", "repo": repo, "pr": int(pr), "granted_head": head}
+        observed_head = str(state.get("head") or "")
+        if observed_head != head:
+            return {
+                "status": "UNBOUND_QUEUE_ENTRY",
+                "repo": repo,
+                "pr": int(pr),
+                "granted_head": head,
+                "observed_head": observed_head or None,
+                "reason": (
+                    "merged observation is not the granted head"
+                    if observed_head
+                    else "merged observation has no head; not certified"
+                ),
+            }
+        return _merged_record(repo, pr, head)
     moved = state.get("head") or ""
     if state.get("queued") is not False and moved and moved != head:
         return withdraw(repo, pr, head, f"head moved to {moved} while queued", observed_head=moved)
@@ -1428,7 +1689,7 @@ def run_queue(
         results[pr] = outcome
         if outcome["status"] == "QUEUED":
             watching.append((pr, head))
-        elif outcome["status"] == "UNBOUND_QUEUE_ENTRY":
+        elif outcome["status"] in ("UNBOUND_QUEUE_ENTRY", "DEQUEUE_UNSUPPORTED"):
             stopped = True
     deadline = clock() + timeout
     while watching:
@@ -1446,6 +1707,38 @@ def run_queue(
             break
         sleep(poll)
     return [results[pr] for pr, _ in items]
+
+
+def queue_status_line(outcomes: list[dict[str, Any]]) -> str:
+    """The one top-level status line of a queue run: what happened to the set.
+
+    ``DEQUEUE_UNSUPPORTED`` when any entry is still queued after a dequeue that
+    did not dequeue; ``REFUSED <reason>`` for the first entry that neither
+    merged nor is queued (an unbound entry included); ``QUEUED`` while any is
+    still queued; ``MERGED`` when every entry merged.
+    """
+    statuses = [str(o.get("status")) for o in outcomes]
+    if "DEQUEUE_UNSUPPORTED" in statuses:
+        return "DEQUEUE_UNSUPPORTED"
+    for outcome in outcomes:
+        status = str(outcome.get("status"))
+        if status in ("MERGED", "QUEUED"):
+            continue
+        reason = " ".join(str(outcome.get("reason") or status.lower()).split())
+        if len(outcomes) > 1:
+            reason = f"#{outcome.get('pr')}: {reason}"
+        return f"REFUSED {reason}"
+    return "QUEUED" if "QUEUED" in statuses else "MERGED"
+
+
+def _report_queue(repo: str, outcomes: list[dict[str, Any]]) -> int:
+    """Print a queue run's records, then its one status line last; return the exit status."""
+    print(json.dumps({"repo": repo, "queue": outcomes}, indent=2, sort_keys=True))
+    print(queue_status_line(outcomes))
+    statuses = {str(o.get("status")) for o in outcomes}
+    if statuses & {"UNBOUND_QUEUE_ENTRY", "DEQUEUE_UNSUPPORTED"}:
+        return UNBOUND_QUEUE_EXIT
+    return 0 if statuses == {"MERGED"} else MERGE_PENDING_EXIT
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1488,11 +1781,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"FAIL: {exc}", file=sys.stderr)
             return 2
         outcomes = run_queue(args.repo, items)
-        print(json.dumps({"repo": args.repo, "queue": outcomes}, indent=2, sort_keys=True))
-        statuses = {o["status"] for o in outcomes}
-        if "UNBOUND_QUEUE_ENTRY" in statuses:
-            return UNBOUND_QUEUE_EXIT
-        return 0 if statuses == {"MERGED"} else MERGE_PENDING_EXIT
+        return _report_queue(args.repo, outcomes)
     if not args.pr:
         parser.error("--pr is required unless --queue is given")
 
@@ -1543,17 +1832,35 @@ def main(argv: list[str] | None = None) -> int:
         # A queue-protected base refuses a direct merge: hand the PR to the queue.
         # An unreadable rule keeps today's direct merge, which GitHub itself
         # refuses on a queue base, so nothing merges around the queue.
+        live_read = False
         try:
-            on_queue = queue_rule(args.repo, pr_base(args.repo, args.pr), args.pr) is not None
+            run_base = pr_base(args.repo, args.pr)
+            on_queue = queue_rule(args.repo, run_base, args.pr) is not None
+            live_read = True
         except RuntimeError:
             on_queue = False
+        if live_read and not on_queue:
+            # Queue-file drift on a base GitHub reports without a queue (MQ-f): warn,
+            # or refuse this one merge when the file cannot be read. A live queue is
+            # judged in admit_for_queue.
+            drift = queue_drift(args.repo, run_base, False)
+            if drift is not None and drift[0] == "refuse":
+                refusal = {
+                    **_pending(args.repo, args.pr, bound_sha, drift[1]),
+                    "method": selection["method"],
+                    "queue_drift": "file-unreadable",
+                }
+                print(json.dumps(refusal, indent=2, sort_keys=True))
+                print(
+                    f"MERGE_PENDING: {args.repo}#{args.pr} not merged — {drift[1]}",
+                    file=sys.stderr,
+                )
+                return MERGE_PENDING_EXIT
+            if drift is not None:
+                print(f"WARN: {drift[1]}", file=sys.stderr)
         if on_queue:
             outcomes = run_queue(args.repo, [(str(args.pr), bound_sha)])
-            print(json.dumps({"repo": args.repo, "queue": outcomes}, indent=2, sort_keys=True))
-            status = outcomes[0]["status"]
-            if status == "UNBOUND_QUEUE_ENTRY":
-                return UNBOUND_QUEUE_EXIT
-            return 0 if status == "MERGED" else MERGE_PENDING_EXIT
+            return _report_queue(args.repo, outcomes)
 
     command = merge_argv(
         args.repo,
@@ -1603,6 +1910,7 @@ def main(argv: list[str] | None = None) -> int:
                     "pr": int(args.pr) if str(args.pr).isdigit() else args.pr,
                     "head_sha": bound_sha,
                     "merge_commit_sha": observed.get("merge_commit_sha"),
+                    "merged_by": observed.get("merged_by"),
                     "method": selection["method"],
                     "authorization": selection["authorization"],
                 },

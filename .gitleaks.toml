@@ -14,3 +14,9 @@ paths = [
   '''(?i)(^|/)node_modules/''',
   '''(?i)(^|/)reports/''',
 ]
+
+# Extend gitleaks' built-in default rules (GITLEAKS-RULES, 2026-12-02). Without this the
+# file above defines zero rules and the local scan detects nothing. Verified
+# key for the pinned gitleaks 8.24.3: [extend] useDefault = true.
+[extend]
+useDefault = true

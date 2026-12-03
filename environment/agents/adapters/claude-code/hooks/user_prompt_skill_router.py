@@ -76,7 +76,9 @@ def main() -> int:
         routing = load_routing(root)
         root = routing.resolve_root(Path(__file__))
         registry = routing.load_registry(root)
-        recommendation = routing.route_prompt(prompt, registry)
+        # G24: score only what the user typed — relayed envelopes, hand-backs,
+        # fenced code and pastes are stripped; nothing left means no route.
+        recommendation = routing.route_user_prompt(prompt, registry)
         if recommendation is None:
             return 0
         supporting = recommendation["supporting"]

@@ -33,12 +33,22 @@ from helpers import (
 sys.path.insert(0, str(SCRIPTS))
 from pec import controller as pec_controller  # noqa: E402
 
+#: One literal query per table the tests read: a table name cannot be bound as a
+#: SQL parameter, so the statement is chosen, never built by formatting.
+_SELECT_ALL = {
+    "attempts": "SELECT * FROM attempts",
+    "evidence": "SELECT * FROM evidence",
+    "execution_attempts": "SELECT * FROM execution_attempts",
+    "leases": "SELECT * FROM leases",
+}
+
 
 def _rows(workspace: Path, table: str) -> list[dict[str, Any]]:
+    query = _SELECT_ALL[table]
     conn = sqlite3.connect(workspace / "runtime" / "state.sqlite")
     conn.row_factory = sqlite3.Row
     try:
-        return [dict(r) for r in conn.execute(f"SELECT * FROM {table}")]  # nosec B608 - test
+        return [dict(r) for r in conn.execute(query)]
     finally:
         conn.close()
 

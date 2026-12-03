@@ -203,7 +203,10 @@ def test_l9_ci_tracks_core_sdk_compatibility_default_revision(
     loaded = manifest.load()
     sdk = loaded.tools["l9-ci"]
     assert sdk.track and sdk.ci_ref["path"] == ".l9/sdk-compatibility.yaml"
-    assert sdk.ci_ref["contains"] == f"revision: {sdk.version}"
+    # The reviewed hand pin, not ``version``: ``manifest.load()`` overlays the
+    # revision install.py recorded from Core on this machine, which moves with
+    # Core's SDK bumps; ``contains`` is reviewed against the hand pin.
+    assert sdk.ci_ref["contains"] == f"revision: {sdk.fallback_version}"
     default, rollback = "a" * 40, "b" * 40
     text = _SDK_COMPAT.format(default=default, rollback=rollback)
     assert manifest.tracked_version(sdk, text) == default
