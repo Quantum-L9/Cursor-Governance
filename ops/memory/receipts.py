@@ -421,6 +421,12 @@ class DistillationReceipt:
     rejected_items: tuple[str, ...] = ()
     record_ids: tuple[str, ...] = ()
     write_receipt_ids: tuple[str, ...] = ()
+    #: Since 3.1.0 ``written_count`` counts only committing writes (admitted or
+    #: superseded); a candidate memory already holds is ``duplicate_count`` and
+    #: one it parked is ``quarantined_count``. A 3.0.x receipt has neither field,
+    #: so both read 0 and nothing is accounted for that the receipt did not say.
+    duplicate_count: int = 0
+    quarantined_count: int = 0
 
     @classmethod
     def parse(cls, raw: dict[str, Any]) -> DistillationReceipt:
@@ -438,6 +444,8 @@ class DistillationReceipt:
             rejected_items=tuple(str(item) for item in raw.get("rejected_items") or ()),
             record_ids=tuple(str(w["record_id"]) for w in writes if w.get("record_id")),
             write_receipt_ids=tuple(str(w["receipt_id"]) for w in writes if w.get("receipt_id")),
+            duplicate_count=int(raw.get("duplicate_count") or 0),
+            quarantined_count=int(raw.get("quarantined_count") or 0),
         )
 
     @property
@@ -447,6 +455,23 @@ class DistillationReceipt:
     @property
     def wrote_something(self) -> bool:
         return self.written_count > 0
+
+    @property
+    def all_already_held(self) -> bool:
+        """A complete pass that wrote nothing new because memory held it all.
+
+        True only when the receipt is ``complete``, wrote no record, and every
+        candidate is accounted for as a duplicate or a quarantine. Counts that
+        do not add up are never this: that receipt contradicts itself.
+        """
+        return (
+            self.status == "complete"
+            and self.candidate_count > 0
+            and self.written_count == 0
+            and self.duplicate_count >= 0
+            and self.quarantined_count >= 0
+            and self.duplicate_count + self.quarantined_count == self.candidate_count
+        )
 
 
 @dataclass(frozen=True)
