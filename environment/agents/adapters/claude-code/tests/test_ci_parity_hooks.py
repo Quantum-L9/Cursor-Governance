@@ -279,3 +279,99 @@ def test_deps_hook_self_heals_and_fingerprints_package_lock_json() -> None:
     assert "package-lock.json" in deps and "package-lock.yaml" not in deps
     setup = (HOOKS.parent / "web" / "setup.sh").read_text()
     assert "ops/ci_parity/install.py" in setup and "SessionStart retries" in setup
+
+
+# --- per-worktree commit marker (CIP-LIFECYCLE) -------------------------------
+
+
+def _g(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+            *args,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _commit(repo: Path, name: str) -> str:
+    (repo / name).write_text(name + "\n")
+    _g(repo, "add", name)
+    _g(repo, "commit", "-q", "-m", name)
+    return _g(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def two_worktrees(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+    """One repository, two worktrees at different HEADs, and a recorded detach."""
+    post = _load("ci_parity_posttool")
+    main = tmp_path / "main"
+    main.mkdir()
+    _g(main, "init", "-q", "-b", "main")
+    _g(main, "remote", "add", "origin", "https://github.com/acme/widget.git")
+    _commit(main, "one.txt")
+    other = tmp_path / "other"
+    _g(main, "worktree", "add", "-q", "-b", "side", str(other))
+    _commit(other, "two.txt")
+    cache = tmp_path / "cache"
+    import manifest  # the hook put ops/ci_parity on sys.path  # noqa: PLC0415
+
+    monkeypatch.setattr(manifest, "load", lambda *_a, **_k: type("M", (), {"cache_root": cache})())
+    started: list[list[str]] = []
+    monkeypatch.setattr(post, "_detach", lambda argv, _log: started.append(argv))
+    monkeypatch.setattr(post, "_emit", lambda _text: None)
+    return {"post": post, "main": main, "other": other, "cache": cache, "started": started}
+
+
+def _bash(world: dict, where: Path) -> None:
+    world["post"].on_bash({"cwd": str(where), "tool_input": {"command": "ls"}})
+
+
+def test_alternating_worktrees_start_no_scan(two_worktrees: dict) -> None:
+    w = two_worktrees
+    for _ in range(3):
+        _bash(w, w["main"])
+        _bash(w, w["other"])
+    assert w["started"] == []  # each worktree's first HEAD is a baseline, never a scan
+    slug_dir = w["cache"] / "acme__widget"
+    markers = sorted((slug_dir / "worktrees").glob("*/last-head"))
+    assert len(markers) == 2
+    assert not (slug_dir / "last-head").exists()
+
+
+def test_a_commit_in_one_worktree_scans_once(two_worktrees: dict) -> None:
+    w = two_worktrees
+    _bash(w, w["main"])
+    _bash(w, w["other"])
+    head = _commit(w["main"], "three.txt")
+    _bash(w, w["main"])
+    for _ in range(3):
+        _bash(w, w["other"])
+        _bash(w, w["main"])
+    assert [argv[argv.index("--commit") + 1] for argv in w["started"]] == [head]
+
+
+def test_no_scan_when_receipts_for_the_head_exist(two_worktrees: dict) -> None:
+    w = two_worktrees
+    _bash(w, w["main"])
+    head = _commit(w["main"], "three.txt")
+    base = _g(w["main"], "rev-parse", "HEAD^")
+    import run  # noqa: PLC0415
+
+    receipts = run.receipt_dir(w["cache"] / "acme__widget", head, base)
+    receipts.mkdir(parents=True)
+    (receipts / "semgrep-l9.json").write_text("{}")
+    _bash(w, w["main"])
+    assert w["started"] == []
+    marker = w["post"].worktree_marker(w["cache"] / "acme__widget", str(w["main"]))
+    assert marker.read_text().strip() == head  # the HEAD still counts as seen

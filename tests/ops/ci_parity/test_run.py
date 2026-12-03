@@ -352,3 +352,231 @@ def test_manifest_bytes_change_the_runner_digest(monkeypatch: pytest.MonkeyPatch
     lane = manifest.load().lanes["codeql"]
     tool = manifest.load().tools[lane.tool]
     assert run.lane_digest(lane, tool)
+
+
+# --- scanner process lifecycle (CIP-LIFECYCLE) --------------------------------
+
+#: A grandchild that ignores SIGTERM, as semgrep-core outlived its parent: only
+#: a SIGKILL to its process group ends it. It writes its pid once it is armed.
+STUBBORN = (
+    "import os, signal, sys, time\n"
+    "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+    "with open(sys.argv[1], 'w') as fh:\n"
+    "    fh.write(str(os.getpid()))\n"
+    "time.sleep(300)\n"
+)
+
+#: A scanner that starts the stubborn grandchild and then never finishes.
+SLOW_SCANNER = f"""#!{sys.executable}
+import os, subprocess, sys, time
+subprocess.Popen([sys.executable, "-c", {STUBBORN!r}, os.environ["GRANDCHILD_PID"]])
+time.sleep(300)
+"""
+
+
+def _dead(pid: int) -> bool:
+    """Gone, or a zombie waiting for its (new) parent to reap it."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    stat = Path(f"/proc/{pid}/stat")
+    try:
+        return stat.read_text().rsplit(")", 1)[1].split()[0] == "Z"
+    except (OSError, IndexError):
+        return False
+
+
+def _wait_dead(pid: int, timeout: float) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _dead(pid):
+            return True
+        time.sleep(0.05)
+    return _dead(pid)
+
+
+def _wait_pid_file(path: Path, timeout: float = 30) -> int:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if path.is_file() and path.read_text().strip():
+            return int(path.read_text())
+        time.sleep(0.05)
+    raise AssertionError(f"{path} was never written")
+
+
+@pytest.fixture
+def slow_world(tmp_path: Path) -> dict:
+    """A commit whose only lane runs SLOW_SCANNER; returns paths for a driver."""
+    scanner = tmp_path / "slow-shellcheck"
+    scanner.write_text(SLOW_SCANNER)
+    scanner.chmod(0o755)
+    (tmp_path / "inst").mkdir()
+    (tmp_path / "inst" / "state.json").write_text(
+        json.dumps({"shellcheck": {"version": "1", "path": str(scanner)}})
+    )
+    yml = tmp_path / "tools.yaml"
+    yml.write_text(
+        "schema: l9.ci-parity.tools.v1\n"
+        f"install_root: {tmp_path / 'inst'}\n"
+        f"bin_dir: {tmp_path / 'bin'}\n"
+        f"cache_root: {tmp_path / 'cache'}\n"
+        "tools:\n  shellcheck:\n    version: '1'\n    method: release_binary\n"
+        "    url: https://example.invalid/sc\n    sha256: '" + "0" * 64 + "'\n"
+        "    binary: shellcheck\n    version_cmd: [--version]\n    expect: '1'\n"
+        "lanes:\n  shellcheck:\n    tool: shellcheck\n    tier: fast\n    globs: ['*.sh']\n"
+        "    block: [error]\n    weight: 1\n"
+    )
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "a.sh").write_text("ok\n")
+    _git(repo, "add", "a.sh")
+    _git(repo, "commit", "-q", "-m", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / "a.sh").write_text("ok\nchanged\n")
+    _git(repo, "commit", "-q", "-am", "change")
+    loaded = manifest.load(yml)
+    cache = run.cache_dir(loaded, run.repo_slug(repo))
+    return {"yml": yml, "repo": repo, "base": base, "cache": cache, "tmp": tmp_path}
+
+
+def _start_commit_run(world: dict, grace: float = 1.0) -> tuple[subprocess.Popen, int]:
+    """`run.py --commit` as the hook's background child: its own session.
+
+    Returns the run and the pid of its scanner's stubborn grandchild, once armed.
+    """
+    pid_file = world["tmp"] / "grandchild.pid"
+    driver = (
+        "import sys\n"
+        f"sys.path.insert(0, {str(PKG)!r})\n"
+        "from pathlib import Path\n"
+        "import manifest, run\n"
+        f"run.KILL_GRACE = {grace!r}\n"
+        f"loaded = manifest.load(Path({str(world['yml'])!r}))\n"
+        f"sys.exit(run.mode_commit(loaded, Path({str(world['repo'])!r}), 'HEAD', "
+        f"{world['base']!r}, False))\n"
+    )
+    env = dict(os.environ, GRANDCHILD_PID=str(pid_file))
+    proc = subprocess.Popen(
+        [sys.executable, "-c", driver],
+        env=env,
+        start_new_session=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        grandchild = _wait_pid_file(pid_file)
+    except AssertionError:
+        os.killpg(proc.pid, signal.SIGKILL)
+        raise
+    return proc, grandchild
+
+
+def _scrub(proc: subprocess.Popen, grandchild: int) -> None:
+    for target in (proc.pid, grandchild):
+        try:
+            os.killpg(os.getpgid(target), signal.SIGKILL)
+        except OSError:
+            pass
+    proc.wait(timeout=10)
+
+
+def test_cancelling_a_commit_run_leaves_no_scanner_alive(slow_world: dict) -> None:
+    proc, grandchild = _start_commit_run(slow_world)
+    try:
+        assert run.read_inflight(slow_world["cache"])["pgid"] == proc.pid
+        assert run.recorded_groups(slow_world["cache"])  # the scanner group is on record
+        run.cancel_older(slow_world["cache"], "a-newer-commit", grace=1.0)
+        assert proc.wait(timeout=15) != 0
+        assert _wait_dead(grandchild, 15), "the scanner's grandchild outlived the cancelled run"
+        assert not run.recorded_groups(slow_world["cache"])
+    finally:
+        _scrub(proc, grandchild)
+
+
+def test_sigterm_of_the_commit_run_takes_its_scanners_down(slow_world: dict) -> None:
+    proc, grandchild = _start_commit_run(slow_world)
+    try:
+        os.kill(proc.pid, signal.SIGTERM)  # the run alone, not its group
+        proc.wait(timeout=15)
+        assert _wait_dead(grandchild, 15), "SIGTERM of the run left a scanner running"
+        assert run.read_inflight(slow_world["cache"]) is None
+    finally:
+        _scrub(proc, grandchild)
+
+
+def test_a_sigkilled_run_s_scanners_are_reaped_by_the_next_run(slow_world: dict) -> None:
+    proc, grandchild = _start_commit_run(slow_world)
+    try:
+        os.kill(proc.pid, signal.SIGKILL)  # no handler runs: the scanner is orphaned
+        proc.wait(timeout=10)
+        assert not _dead(grandchild)
+        reaped = run.reap_orphans(slow_world["cache"], grace=1.0)
+        assert reaped
+        assert _wait_dead(grandchild, 15)
+        assert not run.recorded_groups(slow_world["cache"])
+    finally:
+        _scrub(proc, grandchild)
+
+
+def test_a_lane_timeout_kills_the_scanner_s_whole_group(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "KILL_GRACE", 1.0)
+    pid_file = tmp_path / "grandchild.pid"
+    monkeypatch.setenv("GRANDCHILD_PID", str(pid_file))
+    scanner = tmp_path / "scanner.py"
+    scanner.write_text(SLOW_SCANNER.split("\n", 1)[1])
+    ctx = type("Ctx", (), {"cache": tmp_path / "cache", "timeout": 2, "nice": False})()
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        run._run([sys.executable, str(scanner)], tmp_path, ctx)  # type: ignore[arg-type]
+    assert time.monotonic() - started < 15
+    grandchild = _wait_pid_file(pid_file)
+    try:
+        assert _wait_dead(grandchild, 10), "a timed-out lane left its scanner's child running"
+        assert not run.recorded_groups(ctx.cache)
+        assert not run._LIVE_GROUPS
+    finally:
+        try:
+            os.kill(grandchild, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def test_a_finished_scanner_s_leftover_children_are_killed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pid_file = tmp_path / "grandchild.pid"
+    script = (
+        "import subprocess, sys, time\n"
+        f"subprocess.Popen([sys.executable, '-c', {STUBBORN!r}, {str(pid_file)!r}],\n"
+        "                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+        f"while not __import__('os').path.exists({str(pid_file)!r}): time.sleep(0.02)\n"
+        "print('done')\n"
+    )
+    ctx = type("Ctx", (), {"cache": tmp_path / "cache", "timeout": 30, "nice": False})()
+    proc = run._run([sys.executable, "-c", script], tmp_path, ctx)  # type: ignore[arg-type]
+    grandchild = int(pid_file.read_text())
+    assert proc.returncode == 0 and proc.stdout.strip() == "done"
+    assert _wait_dead(grandchild, 10), "a scanner's daemonized child outlived it"
+
+
+def test_a_foreground_commit_run_never_records_its_caller_s_group(
+    slow_world: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a run that leads its own group may have that group signalled by a newer run."""
+    loaded = manifest.load(slow_world["yml"])
+    ctx = run.build_context(loaded, slow_world["repo"], "HEAD", slow_world["base"], nice=False)
+    assert ctx is not None
+    seen: dict = {}
+
+    def capture(_ctx: object, wait: float) -> list:
+        seen.update(run.read_inflight(slow_world["cache"]) or {})
+        return []
+
+    monkeypatch.setattr(run, "scan_commit", capture)
+    run._commit_run(ctx)
+    expected = os.getpid() if os.getpgid(0) == os.getpid() else None
+    assert seen["pgid"] == expected

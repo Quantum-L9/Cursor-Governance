@@ -26,6 +26,7 @@ priority. L9_CI_PARITY=0 disables everything.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import io
@@ -40,7 +41,7 @@ import tarfile
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -180,21 +181,215 @@ def cache_dir(loaded: manifest.Manifest, slug: str) -> Path:
 # --- process helpers ---------------------------------------------------------
 
 
+#: Seconds a scanner's process group gets between SIGTERM and SIGKILL.
+KILL_GRACE = 5.0
+
+#: Process groups of the scanners this process started and has not reaped yet.
+_LIVE_GROUPS: set[int] = set()
+_GROUPS_LOCK = threading.Lock()
+
+
+def _scanners_dir(cache: Path) -> Path:
+    """One file per live scanner group, named by pgid, holding its owner's pid.
+
+    The record lets a newer run (`cancel_older`) or a later one (`reap_orphans`)
+    find a scanner whose owning run died before it could clean up.
+    """
+    return cache / "scanners"
+
+
+def _group_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # exists, owned by someone else: never ours to signal
+    return True
+
+
+def _signal_target(target: tuple[str, int], sig: int) -> None:
+    kind, ident = target
+    try:
+        if kind == "pg":
+            os.killpg(ident, sig)
+        else:
+            os.kill(ident, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def _target_alive(target: tuple[str, int]) -> bool:
+    kind, ident = target
+    if kind == "pg":
+        return _group_alive(ident)
+    return _alive(ident)
+
+
+def terminate(targets: Sequence[tuple[str, int]], grace: float | None = None) -> None:
+    """SIGTERM every target, then SIGKILL whatever is still alive after `grace`.
+
+    A target is ``("pg", pgid)`` for a whole process group or ``("pid", pid)``
+    for one process. All targets share one grace period, so cancelling several
+    scanners costs one grace, not one per scanner.
+    """
+    live = [t for t in targets if _target_alive(t)]
+    for target in live:
+        _signal_target(target, signal.SIGTERM)
+    deadline = time.monotonic() + (KILL_GRACE if grace is None else grace)
+    while live and time.monotonic() < deadline:
+        time.sleep(0.05)
+        live = [t for t in live if _target_alive(t)]
+    for target in live:
+        _signal_target(target, signal.SIGKILL)
+
+
+def _register_group(cache: Path, pgid: int) -> Path | None:
+    with _GROUPS_LOCK:
+        _LIVE_GROUPS.add(pgid)
+    record = _scanners_dir(cache) / str(pgid)
+    try:
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text(str(os.getpid()), encoding="utf-8")
+    except OSError:
+        return None  # in-process cleanup still covers it; only cross-run recovery is lost
+    return record
+
+
+def _unregister_group(pgid: int, record: Path | None) -> None:
+    with _GROUPS_LOCK:
+        _LIVE_GROUPS.discard(pgid)
+    if record is not None:
+        record.unlink(missing_ok=True)
+
+
+def recorded_groups(cache: Path) -> dict[int, int]:
+    """Recorded scanner groups: pgid -> owning run's pid."""
+    found: dict[int, int] = {}
+    directory = _scanners_dir(cache)
+    if not directory.is_dir():
+        return found
+    for path in directory.iterdir():
+        try:
+            found[int(path.name)] = int(path.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def _is_group_leader_alive(pgid: int) -> bool:
+    """The pgid's leader still exists and still leads its group.
+
+    Guards pid reuse: a recycled pid is a group leader only if it also started
+    its own session or group, so a reused number is not taken for a scanner.
+    """
+    try:
+        return os.getpgid(pgid) == pgid
+    except (ProcessLookupError, PermissionError):
+        return False
+
+
+def reap_orphans(cache: Path, grace: float | None = None) -> list[int]:
+    """Terminate recorded scanner groups whose owning run is gone.
+
+    A run killed with SIGKILL cannot clean up after itself; its scanners would
+    keep the CPU (and the next gate waiting) for as long as they like.
+    """
+    orphans: list[int] = []
+    for pgid, owner in recorded_groups(cache).items():
+        if _alive(owner):
+            continue
+        if _is_group_leader_alive(pgid):
+            orphans.append(pgid)
+        else:
+            (_scanners_dir(cache) / str(pgid)).unlink(missing_ok=True)
+    terminate([("pg", pgid) for pgid in orphans], grace)
+    for pgid in orphans:
+        (_scanners_dir(cache) / str(pgid)).unlink(missing_ok=True)
+    return orphans
+
+
+def terminate_live_groups(grace: float | None = None) -> None:
+    """Terminate every scanner group this process started (signal-handler safe)."""
+    with _GROUPS_LOCK:
+        groups = sorted(_LIVE_GROUPS)
+    terminate([("pg", pgid) for pgid in groups], grace)
+
+
+@contextlib.contextmanager
+def cleanup_on_signal(cache: Path) -> Iterator[None]:
+    """While active, SIGTERM/SIGINT take every scanner down with this run.
+
+    Each scanner runs in its own process group (so a lane timeout can kill the
+    scanner's whole tree without killing the run), which also means a signal to
+    the run's group no longer reaches it. The handler closes that gap: it
+    terminates every live scanner group (SIGTERM, then SIGKILL after
+    KILL_GRACE), clears this run's in-flight record, and - when this run leads
+    its own process group, as a background run does - SIGKILLs that group too,
+    taking any helper started outside `_run` with it. The previous handlers come
+    back on exit. Off the main thread, where Python cannot install a handler,
+    this is a no-op.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def handler(signum: int, _frame: object) -> None:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        terminate_live_groups()
+        current = read_inflight(cache)
+        if current and current.get("pid") == os.getpid():
+            _inflight_path(cache).unlink(missing_ok=True)
+        sys.stdout.flush()
+        if os.getpgid(0) == os.getpid():
+            os.killpg(os.getpid(), signal.SIGKILL)
+        os._exit(128 + signum)
+
+    previous = {sig: signal.signal(sig, handler) for sig in (signal.SIGTERM, signal.SIGINT)}
+    try:
+        yield
+    finally:
+        for sig, old in previous.items():
+            signal.signal(sig, old)
+
+
 def _run(
     argv: Sequence[str], cwd: Path, ctx: Context, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
+    """Run one scanner in its own process group; no descendant outlives it.
+
+    On a timeout the whole group gets SIGTERM, then SIGKILL after KILL_GRACE:
+    killing only the direct child (what `subprocess.run` does) left semgrep's
+    `semgrep-core` workers running, reparented, for minutes.
+    """
     child_env = dict(os.environ if env is None else env)
     child_env.pop("SEMGREP_APP_TOKEN", None)  # only capability_exec may place it
-    return subprocess.run(
+    proc = subprocess.Popen(
         list(argv),
         cwd=cwd,
         env=child_env,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=ctx.timeout,
+        start_new_session=True,
         preexec_fn=(lambda: os.nice(10)) if ctx.nice else None,
-        check=False,
     )
+    record = _register_group(ctx.cache, proc.pid)
+    try:
+        try:
+            stdout, stderr = proc.communicate(timeout=ctx.timeout)
+        except BaseException:
+            terminate([("pg", proc.pid)])
+            try:
+                proc.communicate(timeout=KILL_GRACE + 1)
+            except subprocess.TimeoutExpired:
+                pass  # a descendant escaped the group and holds the pipe: stop reading
+            raise
+        terminate([("pg", proc.pid)], grace=0.5)  # descendants the scanner left behind
+    finally:
+        _unregister_group(proc.pid, record)
+    return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
 
 
 class WeightedSemaphore:
@@ -1243,16 +1438,28 @@ def read_inflight(cache: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) and _alive(int(data.get("pid") or 0)) else None
 
 
-def cancel_older(cache: Path, sha: str) -> None:
-    """Latest-wins: a newer commit's run cancels an older commit's run."""
+def cancel_older(cache: Path, sha: str, grace: float | None = None) -> None:
+    """Latest-wins: a newer commit's run cancels an older commit's run.
+
+    The older run and every scanner group it recorded get SIGTERM, then SIGKILL
+    after `grace`. The run's own handler normally takes its scanners down; the
+    recorded groups cover a run that cannot (SIGKILLed, or wedged).
+    """
     current = read_inflight(cache)
-    if current and current.get("sha") != sha:
-        try:
-            os.killpg(int(current["pgid"]), signal.SIGTERM)
-        except (OSError, ValueError, KeyError):
-            # Already exited, or a malformed record: nothing left to cancel. The
-            # clone lock still serializes us behind anything that survives.
-            return
+    if not current or current.get("sha") == sha:
+        return
+    try:
+        pid = int(current["pid"])
+        pgid = current.get("pgid")
+        run_target = ("pg", int(pgid)) if pgid else ("pid", pid)
+    except (ValueError, KeyError, TypeError):
+        # A malformed record: nothing to cancel. The clone lock still
+        # serializes us behind anything that survives.
+        return
+    owned = [pg for pg, owner in recorded_groups(cache).items() if owner == pid]
+    terminate([run_target, *(("pg", pg) for pg in owned)], grace)
+    for pg in owned:
+        (_scanners_dir(cache) / str(pg)).unlink(missing_ok=True)
 
 
 class clone_lock:
@@ -1464,10 +1671,25 @@ def mode_commit(
         return 0
     if not applicable(ctx, ("fast", "heavy")):
         return 0
+    with cleanup_on_signal(ctx.cache):
+        return _commit_run(ctx)
+
+
+def _commit_run(ctx: Context) -> int:
+    reap_orphans(ctx.cache)
     cancel_older(ctx.cache, ctx.sha)
+    # The group is recorded only when this run leads it (a background run is a
+    # session leader): a foreground run shares its caller's group, which a
+    # newer run must never signal.
+    leader = os.getpgid(0) == os.getpid()
     _inflight_path(ctx.cache).write_text(
         json.dumps(
-            {"sha": ctx.sha, "pid": os.getpid(), "pgid": os.getpgid(0), "started": time.time()}
+            {
+                "sha": ctx.sha,
+                "pid": os.getpid(),
+                "pgid": os.getpid() if leader else None,
+                "started": time.time(),
+            }
         ),
         encoding="utf-8",
     )
@@ -1502,7 +1724,9 @@ def mode_gate(
         return 0
     wait = float(os.environ.get("L9_CI_PARITY_WAIT") or DEFAULT_WAIT)
     try:
-        records = scan_commit(ctx, wait=wait, only=only)
+        with cleanup_on_signal(ctx.cache):
+            reap_orphans(ctx.cache)
+            records = scan_commit(ctx, wait=wait, only=only)
     except TimeoutError:
         print(
             f"ci-parity gate {ctx.sha[:8]}: BLOCK incomplete — scan still running after "

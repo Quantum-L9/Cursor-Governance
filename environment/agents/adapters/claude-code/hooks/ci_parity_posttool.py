@@ -6,10 +6,11 @@ Registered `--class observer` on PostToolUse (Edit|Write|MultiEdit|NotebookEdit|
 * Edit / Write: runs the fast lanes (shellcheck, actionlint, zizmor, yamllint,
   biome, ruff) on the edited file and returns findings on the lines just
   changed as `additionalContext`, so they are fixed before anything is pushed.
-* Bash: when HEAD moved since the last call (a commit, amend, merge — however
-  it was spelled), starts the heavy lanes (CodeQL, Semgrep, osv-scanner) for
-  the new commit in the background. A security-relevant diff then tells the
-  agent to read that receipt before publish. make pr does not start CodeQL.
+* Bash: when HEAD moved since the last call in this worktree (a commit, amend,
+  merge — however it was spelled) and no receipt for that HEAD exists, starts
+  the heavy lanes (CodeQL, Semgrep, osv-scanner) for the new commit in the
+  background. A security-relevant diff then tells the agent to read that
+  receipt before publish. make pr does not start CodeQL.
   A `git push` also refreshes the SonarCloud PR read in the background.
 
 Never blocks, never writes inside the worktree. Silent on non-Claude surfaces
@@ -18,6 +19,7 @@ and when L9_CI_PARITY=0. See ops/ci_parity/README.md.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -117,25 +119,59 @@ def on_bash(event: dict[str, Any]) -> None:
 
     loaded = manifest.load()
     slug_dir = loaded.cache_root / _slug(Path(top)).replace("/", "__")
-    marker = slug_dir / "last-head"
+    marker = worktree_marker(slug_dir, top)
     try:
         seen = marker.read_text(encoding="utf-8").strip()
     except OSError:
         seen = ""
     if head != seen:
-        slug_dir.mkdir(parents=True, exist_ok=True)
+        marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(head + "\n", encoding="utf-8")
-        if seen:  # first sight of a repo is a baseline, not a commit
-            _detach(
-                [sys.executable, str(RUNNER), "--commit", head, "--background", "--workspace", top],
-                slug_dir / "commit.log",
-            )
+        if seen:  # first sight of a worktree is a baseline, not a commit
+            if not receipts_exist(slug_dir, head):
+                _detach(
+                    [
+                        sys.executable,
+                        str(RUNNER),
+                        "--commit",
+                        head,
+                        "--background",
+                        "--workspace",
+                        top,
+                    ],
+                    slug_dir / "commit.log",
+                )
             diff = _git(Path(top), "show", "--format=", "--unified=0", "HEAD")
             if diff_is_security_relevant(diff):
                 _emit(_RECEIPT_REMINDER)
     command = str((event.get("tool_input") or {}).get("command") or "")
     if _PUSH.search(command) and SONAR.is_file():
         _detach([sys.executable, str(SONAR), "--auto", "--workspace", top], slug_dir / "sonar.log")
+
+
+def worktree_marker(slug_dir: Path, top: str) -> Path:
+    """The last HEAD this hook saw in one worktree.
+
+    Keyed by the worktree's resolved top level, not the repository: worktrees of
+    one repository sit at different HEADs, and a repository-wide marker flipped
+    on every Bash call that changed worktree, starting a whole-tree scan each
+    time and taking the snapshot-clone lock `make pr`'s gate waits on.
+    """
+    key = hashlib.sha256(str(Path(top).resolve()).encode("utf-8")).hexdigest()[:16]
+    return slug_dir / "worktrees" / key / "last-head"
+
+
+def receipts_exist(slug_dir: Path, head: str) -> bool:
+    """Receipts for `head` are already on disk (against any merge base).
+
+    Mirrors `run.receipt_dir` (`receipts/<sha[:12]>__<base[:12]>/<lane>.json`)
+    without resolving a merge base, which the hook cannot afford per Bash call.
+    `run.py --status` and the gate still judge whether each receipt is reusable.
+    """
+    for directory in (slug_dir / "receipts").glob(f"{head[:12]}__*"):
+        if directory.is_dir() and any(directory.glob("*.json")):
+            return True
+    return False
 
 
 def _slug(repo: Path) -> str:

@@ -32,7 +32,7 @@ Paid-tier Semgrep runs through `ops/secrets/capability_exec.py` (entry
 | Moment | Trigger | Lanes | Where | Blocks |
 |---|---|---|---|---|
 | Edit | PostToolUse Edit/Write (`ci_parity_posttool.py`) | fast: ruff, shellcheck, actionlint, zizmor, yamllint, biome | the edited file, in the workspace | no — findings on the edited lines go back to the agent |
-| Commit | PostToolUse Bash when HEAD moved | every applicable lane | background, `~/.cache/l9-ci-parity/<repo>/clone` at the commit | no — writes receipts |
+| Commit | PostToolUse Bash when this worktree's HEAD moved and no receipt for it exists | every applicable lane | background, `~/.cache/l9-ci-parity/<repo>/clone` at the commit | no — writes receipts |
 | Publish | `make pr` reader wave (non-Cursor surfaces) | `biome`, `semgrep-l9` only: Analyze (central Core)'s two blocking checks | snapshot clones at HEAD and at the merge-base | yes — exit 2 (a new finding) or 3 (incomplete) fails the gate |
 | CI | GitHub | CodeQL and every other check | GitHub | CI |
 | After push | PostToolUse on `git push` | SonarCloud read | API | no |
@@ -185,6 +185,19 @@ stays on CI. `make pr` does not start it, and the push hook does not wait on it.
   dirtiness detector stays quiet).
 - One flock per repository serializes the snapshot clone; a newer commit
   cancels an older commit's run (latest wins).
+- No scanner outlives the run that started it (2026-12-03). Every scanner runs
+  in its own process group, recorded under `<cache>/scanners/<pgid>` with its
+  owner's pid. A lane timeout, a cancellation (`cancel_older`) and SIGTERM or
+  SIGINT of the run each end the scanner's whole group: SIGTERM, then SIGKILL
+  after `KILL_GRACE` (5 s). Descendants a finished scanner left behind are
+  killed too, and the next run reaps the recorded groups of a run that died
+  without cleaning up (SIGKILL). Before this, `semgrep-core` workers of a
+  cancelled run kept ~140% CPU each for minutes and starved the gate's own
+  `semgrep-l9` lane into a timeout.
+- The commit hook keeps its last-seen HEAD per worktree
+  (`<cache>/<repo>/worktrees/<sha256(toplevel)[:16]>/last-head`), so moving
+  between worktrees of one repository never starts a scan, and it starts none
+  for a HEAD whose receipts already exist.
 - Lanes share a weighted semaphore of nproc slots at nice 10, so `pytest -n auto`
   in `make pr` keeps priority.
 - Receipts are keyed by (commit, merge-base, lane config, tool version, runner
