@@ -34,3 +34,4 @@ One folder per closed campaign, named `YYYY-MM-DD-<campaign-slug>/`, holding:
 | 2026-11-30 | [Memory Layer 2 intelligence repair](2026-11-30-layer2-memory-intelligence-repair-v1/)           | Quantum-L9/l9-graphiti-memory              |
 | 2026-11-30 | [Memory Layer 3 agent-interaction repair](2026-11-30-layer3-memory-agent-interaction-repair-v1/) | Quantum-L9/l9-graphiti-memory              |
 | 2026-12-01 | [Website-Bot and SEO-Bot, Campaigns 8 and 9](2026-12-01-website-seo-bot-campaign-9/)             | Quantum-L9/Website-Bot, Quantum-L9/SEO-Bot |
+| 2026-12-03 | [Cursor-Governance friction, round 2](2026-12-03-cg-governance-friction-v2/)                     | Quantum-L9/Cursor-Governance               |

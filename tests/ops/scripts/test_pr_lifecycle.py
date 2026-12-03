@@ -107,7 +107,18 @@ def test_preflight_fails_without_l4(tmp_path: Path) -> None:
         },
     )
     assert proc.returncode == 1
-    assert "make improve" in proc.stderr
+    # GV2-02: the refusal names the release step as runnable Run: lines, one
+    # call each, in order; the stale make improve step is gone.
+    assert "authorize-release" in proc.stderr
+    run_lines = [
+        line.strip()[len("Run: ") :] for line in proc.stderr.splitlines() if "Run: " in line
+    ]
+    assert run_lines == [
+        "python3 ops/autonomy/l4_local.py begin",
+        "python3 ops/autonomy/l4_local.py authorize-release",
+        "PR_REMEDIATE=0 make pr",
+    ]
+    assert "make improve" not in proc.stderr
 
 
 def test_preflight_passes_after_authorize(tmp_path: Path) -> None:

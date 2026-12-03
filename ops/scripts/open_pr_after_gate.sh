@@ -72,11 +72,17 @@ fi
 
 branch="$(git rev-parse --abbrev-ref HEAD)"
 if [[ "$branch" == "HEAD" ]]; then
-  echo "FAIL: detached HEAD — check out a branch before opening a PR"
+  echo "FAIL: detached HEAD — create a feature branch at HEAD before opening a PR (run the line below as its own call):"
+  echo "  Run: git switch -c TASK_BRANCH"
   exit 1
 fi
 if [[ "$branch" == "main" || "$branch" == "master" ]]; then
-  echo "FAIL: on '$branch' — create/checkout a feature branch, commit, then re-run make pr"
+  echo "FAIL: on '$branch' — create a feature branch (git switch -c carries the commits and any dirty files),"
+  echo "      commit your work there, then publish; run each line below as its own call, in order:"
+  echo "  Run: git switch -c TASK_BRANCH"
+  echo "  Run: python3 ops/autonomy/l4_local.py begin"
+  echo "  Run: python3 ops/autonomy/l4_local.py authorize-release"
+  echo "  Run: PR_REMEDIATE=0 make pr"
   exit 1
 fi
 
@@ -208,12 +214,12 @@ PY
   if [[ "$_l4_reuse" -eq 0 ]]; then
     echo "--- L4 local autonomy remote check ---"
     if ! python3 "$L4_CLI" --workspace "$WS" check-remote; then
-      echo "FAIL: L4 blocks push/PR until kernels + authorize-release."
+      echo "FAIL: L4 blocks push/PR until authorize-release binds this tree."
       echo "      pr-preflight should have caught this — drift if you reached here via make pr."
-      echo "  1) make improve"
-      echo "  2) Apply kernels/Recursive Alignment.md then kernels/Validate & Repair.md"
-      echo "  3) make improve IMPROVE_RECORD=1"
-      echo "  4) make pr"
+      echo "      Run each line below as its own call, in order (begin only if no L4 phase exists):"
+      echo "  Run: python3 ops/autonomy/l4_local.py begin"
+      echo "  Run: python3 ops/autonomy/l4_local.py authorize-release"
+      echo "  Run: PR_REMEDIATE=0 make pr"
       exit 1
     fi
   fi
@@ -260,7 +266,7 @@ echo "--- open PR (branch=$branch base=$BASE_REF; $ahead commit(s) ahead) ---"
 #      attested sha is an ancestor of the new HEAD on the same branch;
 #   3. check-remote once more, exactly as the first attempt did.
 # Any step failing leaves the merge in the tree and pushes nothing: the operator
-# re-runs authorize-release + make pr on a tree they can now see.
+# re-runs authorize-release, then make pr, on a tree they can now see.
 _reattest_recovered_head() {
   local prior="$1" now
   now="$(git rev-parse HEAD)"
@@ -270,14 +276,18 @@ _reattest_recovered_head() {
   echo "--- re-attest recovered HEAD (${prior:0:12} -> ${now:0:12}) ---"
   if ! ( cd "$WS" && WS="$WS" PR_BASE="$PR_BASE" bash "$GOV_ROOT/ops/scripts/run_pr_gate.sh" ); then
     echo "FAIL: recovered tree failed the local PR gate; nothing pushed."
-    echo "      Fix what the gate reported, then: authorize-release + make pr"
+    echo "      Fix what the gate reported, then run each line below as its own call, in order:"
+    echo "  Run: python3 ops/autonomy/l4_local.py authorize-release"
+    echo "  Run: PR_REMEDIATE=0 make pr"
     return 1
   fi
   if [[ -f "$L4_CLI" && "${L9_L4_LOCAL_AUTONOMY:-1}" != "0" ]]; then
     if ! python3 "$L4_CLI" --workspace "$WS" extend-release \
         --from-head "$prior" --reason "push-recovery merge of origin/$BASE_REF"; then
       echo "FAIL: L4 receipt could not be extended to the recovered HEAD; nothing pushed."
-      echo "      Re-run: python3 ops/autonomy/l4_local.py authorize-release && make pr"
+      echo "      Run each line below as its own call, in order:"
+      echo "  Run: python3 ops/autonomy/l4_local.py authorize-release"
+      echo "  Run: PR_REMEDIATE=0 make pr"
       return 1
     fi
     if ! python3 "$L4_CLI" --workspace "$WS" check-remote; then
@@ -452,8 +462,12 @@ PY
       # and merging it imports already-merged history into a new PR.
       if [[ -z "${pr_number:-}" ]]; then
         echo "FAIL: origin/$branch exists but has no open PR — the branch name is spent (reused_after_merge); not merging it, never forcing." >&2
-        echo "Move the new commits to a fresh branch and publish from there:" >&2
-        echo "  git checkout -b ${branch}-followup && PR_REMEDIATE=0 make pr" >&2
+        echo "Move the new commits to a fresh branch and publish from there; run each line below as its own call, in order" >&2
+        echo "(git switch -c creates the branch at HEAD and carries the commits and any dirty files with it):" >&2
+        echo "  Run: git switch -c ${branch}-followup" >&2
+        echo "  Run: python3 ops/autonomy/l4_local.py begin" >&2
+        echo "  Run: python3 ops/autonomy/l4_local.py authorize-release" >&2
+        echo "  Run: PR_REMEDIATE=0 make pr" >&2
         return 1
       fi
       if ! git merge --no-edit "origin/$branch"; then
@@ -594,8 +608,12 @@ if [[ -n "$pr_url" && -n "$pr_number" && -n "$owner" && -n "$name" ]]; then
     *)
       if [[ -n "$pr_state" && -n "$pr_merged_at" ]]; then
         echo "FAIL: PR #${pr_number} for branch ${branch} is MERGED — a branch name is never reused after its PR merges (reused_after_merge)." >&2
-        echo "Move the new commits to a fresh branch and publish from there:" >&2
-        echo "  git checkout -b ${branch}-followup && PR_REMEDIATE=0 make pr" >&2
+        echo "Move the new commits to a fresh branch and publish from there; run each line below as its own call, in order" >&2
+        echo "(git switch -c creates the branch at HEAD and carries the commits and any dirty files with it):" >&2
+        echo "  Run: git switch -c ${branch}-followup" >&2
+        echo "  Run: python3 ops/autonomy/l4_local.py begin" >&2
+        echo "  Run: python3 ops/autonomy/l4_local.py authorize-release" >&2
+        echo "  Run: PR_REMEDIATE=0 make pr" >&2
         exit 1
       elif [[ -n "$pr_state" ]]; then
         echo "NOTE: PR #${pr_number} for this branch is ${pr_state} (closed, not merged) — opening a new PR"
@@ -1006,6 +1024,68 @@ if [[ -f "$_pr_summary_py" ]]; then
     --head-sha "$_pr_head_sha" ||
     echo "WARN: pr summary receipt not written (continuing)"
 fi
+
+# Write both post-publish handoffs (.l9/memory/handoff.json and
+# governance-handoff.json) here, at the one place that knows which PR was just
+# opened or updated. The Claude Stop hooks (memory_writeback.py,
+# governance_handoff_writeback.py) load each file with pr_number = the number in
+# pr-summary.json and reject any other number, so a handoff written for the
+# previous PR was demanded again after every publish. The generator is
+# session_debt.py handoff (rules/42); its contracts are unchanged. Objective and
+# status come from pr-intent.json (only when it names this HEAD) and
+# pr-summary.json. Never fails the publish: a handoff that cannot be written is
+# printed and the Stop hook asks for it as before.
+_publish_handoffs() {
+  local py="$1" ws="$2" number="$3"
+  local gen="$SCRIPT_DIR/../autonomy/session_debt.py"
+  local fields out
+  if [[ ! -f "$gen" ]]; then
+    echo "WARN: post-publish handoffs not written: generator missing at $gen"
+    return 0
+  fi
+  if ! fields="$("$py" - "$ws" "$number" 2>&1 <<'PY'
+import json, sys
+from pathlib import Path
+ws, number = Path(sys.argv[1]), int(sys.argv[2])
+summary = json.loads((ws / ".l9/pr/pr-summary.json").read_text(encoding="utf-8"))
+if int(summary["number"]) != number:
+    raise SystemExit(f"pr-summary.json names #{summary['number']}, not #{number}")
+head = str(summary.get("head_sha") or "")
+intent = {}
+try:
+    raw = json.loads((ws / ".l9/pr/pr-intent.json").read_text(encoding="utf-8"))
+    tag = str(raw.get("head") or "")
+    if len(tag) >= 7 and head.startswith(tag):
+        intent = raw
+except (OSError, ValueError, AttributeError):
+    pass
+def line(text):
+    return " ".join(str(text).split())[:400]
+label = f"{summary['repo']}#{number}"
+objective = intent.get("title") or summary.get("title") or f"Publish {label}"
+status = (
+    f"{label} published at {head[:12] or 'unknown head'} against "
+    f"{summary.get('base') or 'its base'}; next: CI and review on that head."
+)
+print(line(objective))
+print(line(status))
+PY
+)"; then
+    echo "WARN: post-publish handoffs not written: ${fields//$'\n'/ }"
+    return 0
+  fi
+  local objective status
+  objective="$(sed -n 1p <<<"$fields")"
+  status="$(sed -n 2p <<<"$fields")"
+  if out="$("$py" "$gen" --root "$ws" handoff --pr "$number" --workspace "$ws" \
+      --objective "$objective" --status "$status" 2>&1)"; then
+    echo "Handoffs written for PR #$number (.l9/memory/handoff.json, governance-handoff.json)"
+  else
+    echo "WARN: post-publish handoffs not written (continuing): ${out//$'\n'/ }"
+  fi
+  return 0
+}
+_publish_handoffs "${compose_python:-python3}" "$WS" "$pr_number"
 
 # A registered /lcto swarm child owns the PR it publishes until it is ready to merge
 # (governance/cto-mode/MODE.yaml OWN YOUR PR, protocol v2). It subscribes and remediates

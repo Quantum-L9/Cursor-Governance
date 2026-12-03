@@ -381,8 +381,9 @@ def begin(
         # that retargets it.
         raise RuntimeError(
             f"L4 begin refused on '{branch}' in {root} — "
-            "create/checkout a stacked feature branch first, "
+            "create a stacked feature branch first (run the line below as its own call), "
             "or did you mean --workspace <target repo>?"
+            "\n  Run: git switch -c TASK_BRANCH"
         )
     state = {
         "schema": SCHEMA,
@@ -403,7 +404,11 @@ def begin(
 def authorize_release(root: Path) -> dict[str, Any]:
     state = load_phase(root)
     if state is None:
-        raise RuntimeError("no L4 phase — run: python3 ops/autonomy/l4_local.py begin")
+        raise RuntimeError(
+            "no L4 phase — run each line below as its own call, in order:"
+            "\n  Run: python3 ops/autonomy/l4_local.py begin"
+            "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
+        )
     branch = current_branch(root)
     if branch != state.get("stacked_branch"):
         # Name the remedy (#957): a phase is bound to one branch, so work that
@@ -411,8 +416,10 @@ def authorize_release(root: Path) -> dict[str, Any]:
         raise RuntimeError(
             f"branch drift: phase started on {state.get('stacked_branch')!r}, "
             f"now on {branch!r}. If {branch!r} is the branch to publish, start its "
-            "phase here: python3 ops/autonomy/l4_local.py begin --contract-id <id>, "
-            "then re-run authorize-release; otherwise switch back to "
+            "phase here — run each line below as its own call, in order:"
+            "\n  Run: python3 ops/autonomy/l4_local.py begin"
+            "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
+            "\n  Otherwise publish from the worktree that holds "
             f"{state.get('stacked_branch')!r}."
         )
     head = current_head(root)
@@ -503,7 +510,8 @@ def extend_release(root: Path, *, from_head: str, reason: str) -> dict[str, Any]
     if ancestor.returncode != 0:
         raise RuntimeError(
             f"extend-release: attested {pinned[:12]} is not an ancestor of HEAD {head[:12]} — "
-            "history was rewritten; re-run authorize-release"
+            "history was rewritten; re-run authorize-release:"
+            "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
         )
     extended = dict(receipt)
     extended["schema"] = RECEIPT_SCHEMA
@@ -549,7 +557,10 @@ def _allow_from_receipt(
     if receipt.get("stacked_branch") and receipt["stacked_branch"] != branch:
         return False, (
             f"L4 receipt is for branch {receipt['stacked_branch']!r}, "
-            f"current is {branch!r} — begin a new L4 phase or switch branch"
+            f"current is {branch!r} — begin a new L4 phase for this branch; run each "
+            "line below as its own call, in order:"
+            "\n  Run: python3 ops/autonomy/l4_local.py begin"
+            "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
         )
     bound = str(receipt.get("tree_digest") or "").strip()
     if bound:
@@ -565,6 +576,7 @@ def _allow_from_receipt(
             f"L4 receipt stale: authorized tree {bound[:12]}, this worktree is "
             f"{live[:12]}. Re-run authorize-release (or extend-release after a "
             "governed push-recovery merge)."
+            "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
         )
     pinned = str(receipt.get("head_sha") or "").strip()
     head = current_head(root)
@@ -573,11 +585,13 @@ def _allow_from_receipt(
     if not pinned:
         return False, (
             "L4 receipt binds neither a tree digest nor a head_sha, so it cannot be shown "
-            "to authorize this tree — re-run: python3 ops/autonomy/l4_local.py authorize-release"
+            "to authorize this tree — re-run authorize-release:"
+            "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
         )
     return False, (
         f"L4 receipt stale: authorized {pinned[:12]}, HEAD is {head[:12] or 'unreadable'}. "
         "Re-run authorize-release (or extend-release after a governed push-recovery merge)."
+        "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
     )
 
 
@@ -586,8 +600,9 @@ def _allow_from_phase(state: dict[str, Any] | None) -> tuple[bool, str]:
         return False, (
             "L4 local autonomy: mid-execution remote denied. "
             "Commit locally on a stacked branch, finish the program/contract, "
-            "then: python3 ops/autonomy/l4_local.py begin && "
-            "python3 ops/autonomy/l4_local.py authorize-release."
+            "then run each line below as its own call, in order:"
+            "\n  Run: python3 ops/autonomy/l4_local.py begin"
+            "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
         )
     phase = state.get("phase")
     if phase == PHASE_RELEASE:
@@ -596,11 +611,13 @@ def _allow_from_phase(state: dict[str, Any] | None) -> tuple[bool, str]:
         # The phase word alone is not an attestation of any particular tree.
         return False, (
             "L4 phase says release_authorized but no release receipt binds a HEAD sha — "
-            "re-run: python3 ops/autonomy/l4_local.py authorize-release"
+            "re-run authorize-release:"
+            "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
         )
     return False, (
         f"L4 phase={phase}: no mid-execution push/PR. Finish locally, then "
-        "authorize-release before publication."
+        "authorize-release before publication:"
+        "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
     )
 
 
@@ -622,13 +639,16 @@ def _state_workspace_conflict(root: Path, doc: dict[str, Any] | None, kind: str)
         return (
             f"L4 {kind} carries no workspace stamp — it predates workspace-scoped "
             "state, when one directory was shared by every repository on the "
-            "machine. Re-run: python3 ops/autonomy/l4_local.py begin && "
-            "python3 ops/autonomy/l4_local.py authorize-release"
+            "machine. Re-run begin, then authorize-release, each as its own call:"
+            "\n  Run: python3 ops/autonomy/l4_local.py begin"
+            "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
         )
     return (
         f"L4 {kind} belongs to workspace {stamped!r}, current is {ours!r} — a "
         "release authorized in another checkout does not authorize this one. "
-        "Re-run begin + authorize-release here."
+        "Re-run begin, then authorize-release, here, each as its own call:"
+        "\n  Run: python3 ops/autonomy/l4_local.py begin"
+        "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
     )
 
 
