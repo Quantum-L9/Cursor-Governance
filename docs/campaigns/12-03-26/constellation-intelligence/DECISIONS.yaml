@@ -28,12 +28,12 @@ owner_said_2026_12_03:
       Accepted by its own commit after the master CTO reviews the worker draft; the owner sees the final text
       in the pull request before it merges.
   - id: VIEW-OWNER
-    words: "Who should own it ?"
-    answer_recommended: >-
+    words: "Topology"
+    question: "Who should own the typed blast-radius view? (master CTO recommended TOP)"
+    effect: >-
       TOP owns the blast-radius view (typed, resolution-aware impact in topology/impact.py over TOP's
       structured assertions); Memory serves stored records and graph readback and adds only what a typed query
       provably needs (for example returning the relation predicate). No new repository or service.
-    status: recommended_pending_owner_confirmation
   - id: P3-TARGET
     words: "2 now, 1 later"
     effect: >-
@@ -61,7 +61,6 @@ evidence_2026_12_03:
     impact: Any P6 CI work ships disabled by default behind a Core-held admission list.
 
 open:
-  - {id: VIEW-OWNER, decides: owner, note: "Confirm TOP as the blast-radius view owner."}
   - {id: C1-UPGRADE, decides: owner, note: "Approve and schedule the C1 upgrade to Memory 3.4 with the graph on."}
   - {id: CARRIER-POLICY, decides: owner, note: "Metadata carrier policy for headerless repositories (pack decision 2)."}
   - {id: RELEASE-SET, decides: owner, note: "Version and release set; Meta npm publication stays blocked by its own decision file."}
