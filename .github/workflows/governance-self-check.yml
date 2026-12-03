@@ -151,11 +151,16 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          if [ "${EVENT_NAME}" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "Claude Code adapter suite: ${EVENT_NAME}, runs whole"
-            exit 0
-          fi
+          # The pull_request SHAs above are empty under merge_group (and every
+          # other event), so only pull_request may scope; merge_group, push
+          # and schedule always run the whole suite before anything lands.
+          case "${EVENT_NAME}" in
+            pull_request) ;;
+            merge_group|*)
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              echo "Claude Code adapter suite: ${EVENT_NAME}, runs whole"
+              exit 0 ;;
+          esac
           pattern='^(environment/agents/|environment/generated/|environment/skill-adapters/|ops/scripts/|ops/autonomy/|ops/hooks/|ops/secrets/|ops/generated/|skills/|pyproject\.toml$|uv\.lock$|\.python-version$|\.github/workflows/governance-self-check\.yml$)'
           if ! changed="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"; then
             echo "::warning::cannot diff ${BASE_SHA}...${HEAD_SHA}; running the adapter suite"
