@@ -26,14 +26,9 @@ sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 import lane_graph  # noqa: E402
 
 GH = "Quantum-L9/Cursor-Governance"
-MATRIX = (
-    REPO
-    / "docs"
-    / "campaigns"
-    / "12-01-26"
-    / "CG_Governance_Friction_Campaign_v1"
-    / "LANE_MATRIX.md"
-)
+#: Frozen copy of the campaign matrix (header names its source SHA). Every behavioural and
+#: sequencing assertion reads this, so a docs edit to the live matrix is not a code change.
+MATRIX = REPO / "tests" / "ops" / "autonomy" / "fixtures" / "lane_matrix_cg_friction_v1.md"
 _GRAPH_KEYS = ("schema", "grants_permission", "lanes", "done", "ready", "blocked")
 
 

@@ -1,5 +1,5 @@
 {
   "$schema": "./merge-queue.schema.json",
   "schema": "l9.merge-queue.v1",
-  "queues": []
+  "queues": [{ "repo": "Quantum-L9/Cursor-Governance", "base": "main" }]
 }

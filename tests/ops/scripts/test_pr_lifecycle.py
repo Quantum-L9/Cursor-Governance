@@ -1107,7 +1107,7 @@ def _recover_harness(tmp_path: Path, *, pr_number: str, conflict: bool) -> tuple
     git("commit", "-qm", "new work")
     harness = (
         "set -u\n"
-        f'WS="{work}"; GOV_ROOT="{tmp_path}/nogov"; BASE_REF=main; branch=feat; '
+        f'WS="{work}"; GOV_ROOT="{ROOT}"; BASE_REF=main; branch=feat; '
         f'pr_number="{pr_number}"\n'
         'fetch_origin_branch() { git fetch -q origin "+refs/heads/$2:refs/remotes/origin/$2"; }\n'
         "_reattest_recovered_head() { return 0; }\n_prove_template() { return 0; }\n"

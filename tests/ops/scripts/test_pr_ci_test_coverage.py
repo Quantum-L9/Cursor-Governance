@@ -22,6 +22,13 @@ A step or job ``if:`` that only compares ``github.event_name`` is evaluated for
 counted as running, because such a job does run on the pull requests it is for.
 A job a ``workflow_dispatch``/``schedule``-only workflow owns never counts.
 
+The organization's required check is a pull-request job too (CI-DEDUP-CG, 2026-12-02): Core's
+"Analyze (central Core)" runs on every ``pull_request`` and ``merge_group`` and executes the
+make-v2 phases this repository declares in ``.l9/repo-workflow.json``, with ``test-fast`` in
+place of ``test`` on those events (AGENTS.md, § Root Makefile is the make-v2 facade). It is the
+single owner of ``make test-fast`` there, so its run is derived from that declaration and the
+same Makefile graph, never hand-listed.
+
 Baseline (G30 amendment, master decision (a)): the files that ran in no pull-request job when
 the baseline was taken (main @ 92d7ed71, 2026-12-01; re-taken by AMENDMENT 3) are pinned by
 explicit path in ``ops/config/pr-test-coverage-baseline.json``. The pinned list only shrinks:
@@ -39,6 +46,7 @@ import json
 import re
 import shlex
 import subprocess
+import sys
 import tomllib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -612,9 +620,55 @@ def _workflow_runs(root: Path, path: Path, document: dict[Any, Any], deriver: De
     return runs
 
 
+sys.path.insert(0, str(REPO / "ops" / "scripts"))
+import core_contract  # noqa: E402
+
+CORE_REQUIRED_CHECK = core_contract.required_check_name()
+REPO_WORKFLOW = PurePosixPath(".l9") / "repo-workflow.json"
+
+
+CORE_RULESET_EVENTS = frozenset({"pull_request", "merge_group"})
+
+
+class CoreOwnerError(AssertionError):
+    """Core's required check cannot be shown to run test-fast on pull requests."""
+
+
+def core_phases(root: Path = REPO) -> list[str]:
+    """The make phases Core's required check runs on pull_request and merge_group.
+
+    Fails closed (raises, so G30 is red) unless both resolved facts hold: the sha-verified
+    vendored Core contract binds the required check to both ruleset events, and this
+    repository declares the make-v2 facade with a ``test-fast`` phase, which Core runs in
+    place of ``test`` on those events.
+    """
+    try:
+        contract = core_contract.load(root)
+    except core_contract.CoreContractError as exc:
+        raise CoreOwnerError(f"vendored Core contract unreadable: {exc}") from exc
+    entry = contract.get("entrypoint")
+    events = entry.get("ruleset_events") if isinstance(entry, dict) else None
+    if not isinstance(events, list) or not CORE_RULESET_EVENTS <= set(events):
+        raise CoreOwnerError(
+            f"Core's required check no longer runs on both {sorted(CORE_RULESET_EVENTS)}: "
+            f"entrypoint.ruleset_events={events!r}"
+        )
+    path = root / REPO_WORKFLOW
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise CoreOwnerError(f"{REPO_WORKFLOW} unreadable: {exc}") from exc
+    phases = [str(p) for p in document.get("required_phases", [])]
+    if document.get("facade") != "make-v2" or "test-fast" not in phases:
+        raise CoreOwnerError(f"{REPO_WORKFLOW} does not declare make-v2 with test-fast")
+    return [p for p in phases if p != "test"]
+
+
 def pull_request_runs(root: Path = REPO) -> list[Run]:
     deriver = Deriver(root)
     runs: list[Run] = []
+    phases = core_phases(root)
+    runs += deriver.make_runs(".", phases, f"{CORE_REQUIRED_CHECK} [{REPO_WORKFLOW}]", set())
     for path in sorted((root / ".github" / "workflows").glob("*.y*ml")):
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
         if isinstance(document, dict) and triggers_on_pull_request(document):
@@ -977,6 +1031,60 @@ def test_make_test_fast_is_followed_to_its_literal_paths() -> None:
     assert runs, "the pull_request job's `make test-fast` was not followed to repo-test-fast"
     expected = set(load_make_graph(REPO / "Makefile").expand("$(REPO_TEST_FAST_PATHS)").split())
     assert expected and expected <= {p for r in runs for p in r.paths}
+
+
+def test_core_required_check_runs_the_declared_bounded_phases() -> None:
+    assert core_phases() == ["setup", "validate", "check", "test-fast"]
+    core = [r for r in pull_request_runs() if r.origin.startswith(CORE_REQUIRED_CHECK)]
+    assert any("-> make repo-test-fast" in r.origin for r in core)
+
+
+def _core_fixture(tmp_path: Path, events: list[str]) -> None:
+    import hashlib
+
+    body = yaml.safe_dump(
+        {"entrypoint": {"required_check": {"name": "x"}, "ruleset_events": events}}
+    ).encode()
+    (tmp_path / "ops" / "config").mkdir(parents=True)
+    (tmp_path / "v.yaml").write_bytes(body)
+    record = {
+        "schema": core_contract.SCHEMA,
+        "repository": "Quantum-L9/l9-ci-core",
+        "path": ".l9/org-runtime-contract.yaml",
+        "commit": "0" * 40,
+        "sha256": hashlib.sha256(body).hexdigest(),
+        "vendored_at": "v.yaml",
+    }
+    (tmp_path / "ops" / "config" / core_contract.SOURCE_RECORD.name).write_text(json.dumps(record))
+
+
+def test_core_owner_fails_closed_without_the_vendored_contract(tmp_path: Path) -> None:
+    with pytest.raises(CoreOwnerError, match="unreadable"):
+        core_phases(tmp_path)
+
+
+@pytest.mark.parametrize("events", [["pull_request"], ["merge_group"], []])
+def test_core_owner_fails_closed_unless_both_ruleset_events(
+    tmp_path: Path, events: list[str]
+) -> None:
+    _core_fixture(tmp_path, events)
+    with pytest.raises(CoreOwnerError, match="no longer runs on both"):
+        core_phases(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [None, {"facade": "make-v1", "required_phases": ["test"]}, {"facade": "make-v2"}],
+)
+def test_core_owner_fails_closed_without_make_v2_test_fast(
+    tmp_path: Path, declaration: dict[str, Any] | None
+) -> None:
+    _core_fixture(tmp_path, ["pull_request", "merge_group"])
+    if declaration is not None:
+        (tmp_path / ".l9").mkdir()
+        (tmp_path / ".l9" / "repo-workflow.json").write_text(json.dumps(declaration))
+    with pytest.raises(CoreOwnerError):
+        core_phases(tmp_path)
 
 
 def test_schedule_only_steps_and_workflows_do_not_count() -> None:
