@@ -119,11 +119,18 @@ enforcement:
   no_cloud_coding_agents: >-
     enforced at launch-spec and at swarm_role_gate
   mechanism: >-
-    cto_mode.py launch-spec refuses every launch requested from a session whose workspace
-    holds this mode's receipt (.l9/lcto-pec-mode/session.json) for that session, and refuses
-    --mode lcto-pec with --role coding-agent. ops/autonomy/swarm_role_gate.py (PreToolUse)
-    denies that session's create_session calls, read from the same receipt, never from
-    session_role.py; launch-spec stays as defense in depth.
+    `on --mode lcto-pec` records the restriction twice: a workspace receipt
+    (.l9/lcto-pec-mode/session.json) and a session-keyed record outside every workspace
+    (~/.l9/lcto-pec-mode/sessions/, by a digest of the session id), so a change of working
+    directory does not shed it. cto_mode.py launch-spec refuses every launch from that
+    session and refuses --mode lcto-pec with --role coding-agent;
+    ops/autonomy/swarm_role_gate.py (PreToolUse) denies its create_session calls. Both read
+    these records, never session_role.py; launch-spec stays as defense in depth. An
+    unreadable record refuses (fail closed). Another session is never bound by them.
+  self_release: >-
+    none. `off --mode lcto-pec` turns /lcto mode off but keeps the restriction: the
+    restricted session cannot widen its own authority (L9-AUTH-001). It ends with the
+    session.
 reporting:
   route: transcript CTO-STATUS / CTO-QUESTION / CTO-BLOCKER lines, exactly as a /lcto reporting CTO
   to: master_cto

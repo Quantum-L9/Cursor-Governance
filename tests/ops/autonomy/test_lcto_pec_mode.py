@@ -108,6 +108,12 @@ def _refused(result: subprocess.CompletedProcess[str], reason: str) -> None:
     assert "create_session" not in result.stdout
 
 
+@pytest.fixture(autouse=True)
+def _isolated_session_records(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Session-keyed /lcto-pec records go to this test's directory, never the real home."""
+    monkeypatch.setenv(cto_mode.LCTO_PEC_SESSION_DIR_ENV, str(tmp_path / "pec-sessions"))
+
+
 # --- contract -----------------------------------------------------------------------------
 
 
@@ -324,14 +330,60 @@ def test_unreadable_or_unresolved_receipt_fails_closed(tmp_path: Path, session: 
     )
 
 
-def test_off_removes_the_receipt(tmp_path: Path) -> None:
+def test_off_does_not_lift_the_restriction(tmp_path: Path) -> None:
+    """L9-AUTH-001: the restricted session cannot widen itself by switching the mode off."""
     _on(tmp_path, "sub-cto-1")
     env = _env(CLAUDE_CODE_SESSION_ID="sub-cto-1")
     off = _run("off", "--mode", "lcto-pec", "--workspace", str(_workspace(tmp_path)), env=env)
     report = json.loads(off.stdout)
-    assert report["mode"] == "OFF" and report["lcto_pec"]["receipt_removed"] is True
-    result = _launch(tmp_path, "--brief", str(_brief(tmp_path, BUILDER)), env=env)
-    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert report["mode"] == "OFF"
+    assert report["lcto_pec"]["receipt"]["session_id"] == "sub-cto-1"
+    _refused(
+        _launch(tmp_path, "--brief", str(_brief(tmp_path, BUILDER)), env=env),
+        "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION",
+    )
+    # Another session in the same workspace is never bound by it.
+    other = _launch(
+        tmp_path, "--brief", str(_brief(tmp_path, BUILDER)), env=_env(CLAUDE_CODE_SESSION_ID="o")
+    )
+    assert other.returncode == 0, (other.stdout, other.stderr)
+
+
+def test_restriction_follows_the_session_to_another_workspace(tmp_path: Path) -> None:
+    _on(tmp_path, "sub-cto-1")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    env = _env(CLAUDE_CODE_SESSION_ID="sub-cto-1")
+    result = _run(
+        "launch-spec",
+        "--cto-session",
+        MASTER,
+        "--lane-repo",
+        "acme/lane",
+        "--model",
+        MODEL,
+        "--workspace",
+        str(elsewhere),
+        "--brief",
+        str(_brief(tmp_path, BUILDER)),
+        env=env,
+    )
+    _refused(result, "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION")
+
+
+def test_unreadable_session_record_fails_closed(tmp_path: Path) -> None:
+    record = cto_mode.lcto_pec_session_path("sub-cto-9")
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text("{not json", encoding="utf-8")
+    _refused(
+        _launch(
+            tmp_path,
+            "--brief",
+            str(_brief(tmp_path, BUILDER)),
+            env=_env(CLAUDE_CODE_SESSION_ID="sub-cto-9"),
+        ),
+        "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION",
+    )
 
 
 # --- /lcto unchanged ------------------------------------------------------------------------
@@ -486,6 +538,23 @@ def _evaluate(swarm_role_gate, tool: str, event: dict) -> str | None:
 def test_gate_receipt_path_matches_the_mode(gate) -> None:
     swarm_role_gate, _ = gate
     assert swarm_role_gate.LCTO_PEC_RECEIPT_REL == cto_mode.LCTO_PEC_STATE_REL
+    assert swarm_role_gate.LCTO_PEC_SESSION_ENVS == projection_mode.SESSION_ENVS
+    for session in ("sub-cto-1", "session_01ABC", " padded "):
+        assert swarm_role_gate._lcto_pec_session_path(session) == (
+            cto_mode.lcto_pec_session_path(session)
+        )
+
+
+def test_gate_restriction_follows_the_session_out_of_its_workspace(gate, tmp_path: Path) -> None:
+    swarm_role_gate, _ = gate
+    home = _workspace(tmp_path)
+    _on(tmp_path, "sub-cto-1")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    prompt = projection_mode.render_child_prompt(cto_mode.load_contract(), "sub-cto-1")
+    for cwd in (home, elsewhere):
+        assert _evaluate(swarm_role_gate, *_gate_event(cwd, "sub-cto-1", prompt))
+    assert _evaluate(swarm_role_gate, *_gate_event(elsewhere, "other-cto", prompt)) is None
 
 
 @pytest.mark.parametrize("reporting", [False, True])

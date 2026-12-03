@@ -60,6 +60,7 @@ Contract: stdin is the Claude PreToolUse payload; a deny prints the standard
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -352,6 +353,32 @@ LCTO_PEC_REASON = (
 )
 
 
+def _lcto_pec_session_path(session_id: str) -> Path:
+    """Mirrors ``cto_mode.lcto_pec_session_path`` without importing it; a test pins the two."""
+    override = os.environ.get("L9_LCTO_PEC_SESSION_DIR", "").strip()
+    base = Path(override) if override else Path.home() / ".l9" / "lcto-pec-mode" / "sessions"
+    digest = hashlib.sha256(session_id.strip().encode("utf-8")).hexdigest()[:32]
+    return base / f"{digest}.json"
+
+
+#: Mirrors ``projection_mode.SESSION_ENVS`` (resolution order); a test pins the two.
+LCTO_PEC_SESSION_ENVS = (
+    "CURSOR_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_SESSION_ID",
+    "CURSOR_CONVERSATION_ID",
+    "CLAUDE_CODE_REMOTE_SESSION_ID",
+)
+
+
+def _resolved_session() -> str | None:
+    for name in LCTO_PEC_SESSION_ENVS:
+        value = os.environ.get(name, "").strip()
+        if value and value != "default":
+            return value
+    return None
+
+
 def _lcto_pec_reason(
     short: str, event: dict[str, Any] | None, session_id: str | None
 ) -> str | None:
@@ -367,15 +394,20 @@ def _lcto_pec_reason(
     cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     workspace = Path(cwd)
     receipt = workspace / LCTO_PEC_RECEIPT_REL
-    if not receipt.exists():
+    session = session_id or _resolved_session()
+    if not receipt.exists() and not (session and _lcto_pec_session_path(session).exists()):
         return None
     try:
-        import cto_mode  # noqa: PLC0415 - loaded only when a receipt exists
+        import cto_mode  # noqa: PLC0415 - loaded only when a receipt or record exists
 
+        # The session-keyed record follows the session wherever it runs (a ``cd`` does not
+        # shed the restriction); the workspace receipt covers an unresolved session.
         held = cto_mode.lcto_pec_receipt(workspace, session_id)
-    except Exception:  # noqa: BLE001 - an unreadable receipt refuses the launch
-        held = {"state": "UNREADABLE"}
-    return LCTO_PEC_REASON.format(receipt=receipt) if held is not None else None
+    except Exception:  # noqa: BLE001 - an unreadable restriction state refuses the launch
+        held = {"path": str(receipt), "state": "UNREADABLE"}
+    if held is None:
+        return None
+    return LCTO_PEC_REASON.format(receipt=held.get("path") or receipt)
 
 
 def is_cross_session_tool(tool_name: str) -> bool:

@@ -40,6 +40,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import posixpath
 import re
 import sys
@@ -542,13 +543,53 @@ def lcto_pec_state_path(workspace: Path) -> Path:
     return workspace / LCTO_PEC_STATE_REL
 
 
-def lcto_pec_receipt(workspace: Path, session_id: str | None = None) -> dict[str, Any] | None:
-    """This session's /lcto-pec receipt in ``workspace``, or None.
+#: Session-keyed records, outside every workspace, so a sub-CTO that changes directory is
+#: still recognized (L9-AUTH-001: the restricted session cannot widen itself). Override with
+#: ``L9_LCTO_PEC_SESSION_DIR`` (tests); default ``~/.l9/lcto-pec-mode/sessions``.
+LCTO_PEC_SESSION_DIR_ENV = "L9_LCTO_PEC_SESSION_DIR"
 
-    Fail closed: an unreadable receipt, or one whose session or the current session cannot
-    be resolved, counts as held. Only a readable receipt proven to belong to another session
-    is not this session's.
+
+def lcto_pec_session_dir() -> Path:
+    override = os.environ.get(LCTO_PEC_SESSION_DIR_ENV, "").strip()
+    return Path(override) if override else Path.home() / ".l9" / "lcto-pec-mode" / "sessions"
+
+
+def lcto_pec_session_path(session_id: str) -> Path:
+    digest = hashlib.sha256(session_id.strip().encode("utf-8")).hexdigest()[:32]
+    return lcto_pec_session_dir() / f"{digest}.json"
+
+
+def lcto_pec_session_record(session_id: str | None) -> dict[str, Any] | None:
+    """The session-keyed /lcto-pec record of ``session_id``, or None.
+
+    Fail closed: a record that exists but cannot be read counts as held."""
+    if not session_id or not session_id.strip():
+        return None
+    path = lcto_pec_session_path(session_id)
+    if not path.exists():
+        return None
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {"path": str(path), "state": "UNREADABLE"}
+    if not isinstance(state, dict):
+        return {"path": str(path), "state": "UNREADABLE"}
+    return {**state, "path": str(path)}
+
+
+def lcto_pec_receipt(workspace: Path, session_id: str | None = None) -> dict[str, Any] | None:
+    """This session's /lcto-pec restriction, or None.
+
+    Held when the session-keyed record of the current session exists (whatever the working
+    directory), or when ``workspace`` holds a receipt of this session. Fail closed: an
+    unreadable record or receipt, or a receipt whose session or the current session cannot be
+    resolved, counts as held. Only a readable receipt proven to belong to another session is
+    not this session's.
     """
+    current = resolve_session_id(session_id)
+    record = lcto_pec_session_record(current)
+    if record is not None:
+        return record
     path = lcto_pec_state_path(workspace)
     if not path.is_file():
         return None
@@ -559,7 +600,6 @@ def lcto_pec_receipt(workspace: Path, session_id: str | None = None) -> dict[str
     if not isinstance(state, dict):
         return {"path": str(path), "state": "UNREADABLE"}
     held = state.get("session_id")
-    current = resolve_session_id(session_id)
     if isinstance(held, str) and held and current and held != current:
         return None
     return {**state, "path": str(path)}
@@ -584,9 +624,12 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
         "enforcement": LCTO_PEC_ENFORCEMENT,
         "effect": "narrowing only: launch-spec refuses every session launch from this session",
     }
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    for target in (path, lcto_pec_session_path(current)):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        record = {**state, "workspace": str(workspace)} if target != path else state
+        tmp = target.with_suffix(".tmp")
+        tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        tmp.replace(target)
     _ensure_state_git_exclude(workspace)
     return path
 
@@ -727,12 +770,9 @@ class CtoMode(ProjectionMode):
         except ContractError as exc:
             print(json.dumps({"mode": "REJECTED", "reason": str(exc)}, sort_keys=True))
             return EXIT["REJECTED"]
-        receipt_removed = False
-        if args.command == "off":
-            path = lcto_pec_state_path(workspace)
-            if path.is_file():
-                path.unlink()
-                receipt_removed = True
+        # `off` turns /lcto off but never lifts the restriction: the restricted session
+        # cannot widen its own authority (L9-AUTH-001). Its records stay; the restriction
+        # ends with the session (another session is never bound by them).
         # The sub-CTO is a /lcto CTO: on, off and status are /lcto's, plus this mode's state.
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -743,7 +783,7 @@ class CtoMode(ProjectionMode):
             "mode": LCTO_PEC,
             "contract": str(LCTO_PEC_CONTRACT.relative_to(REPO)),
             "receipt": lcto_pec_receipt(workspace, args.session_id),
-            "receipt_removed": receipt_removed,
+            "restriction": "kept for this session's lifetime; off does not lift it",
             "enforcement": LCTO_PEC_ENFORCEMENT,
             "worker_ceiling": workers["worker_ceiling"],
             "worker_model": workers["model"]["worker"],
