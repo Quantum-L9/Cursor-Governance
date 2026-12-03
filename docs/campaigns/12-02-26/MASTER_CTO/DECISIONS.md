@@ -337,3 +337,24 @@ Cognitive.Engine.Graphs 589 and 590, l9-ci-core 386, Gate_SDK 95. The EIE CTO cl
 - **Answer:** A: no, it is out of scope; no lane, no file change
 - **Decided by:** owner, 2026-12-02T04:11:32Z
 - **Note:** owner 2026-12-02, verbatim: "Dependabot pause is out of scope." Supersedes DEPENDABOT-PAUSE of the same morning. All pause work is cancelled; Dependabot PRs already closed stay closed; nothing is changed in any dependabot.yml.
+
+### HX2
+
+- **Question:** May Cursor-Governance and the engines' source go to DeepSeek's API for standing hosted execution (not only the pre-pilot)?
+- **Answer:** yes
+- **Decided by:** owner, 2026-12-03
+- **Note:** owner 2026-12-03, verbatim: "HX2 yes, HX3 as proposed, HX5: 8 workers, why flash over pro for pec?". Recorded by hand by the master CTO of session `session_01FYrDGZqNxLcMEnYvoD6VhW`, not rendered from `cto_campaign.py decide`. Bounded by HX3's exclusions.
+
+### HX3
+
+- **Question:** Fence hosted workers from the code that governs them, as proposed in v0.3 DESIGN C6?
+- **Answer:** as proposed
+- **Decided by:** owner, 2026-12-03
+- **Note:** owner 2026-12-03, verbatim, in the same message as HX2: "HX3 as proposed". Off-limits to hosted workers: ops/autonomy gates, CANONICAL_LAW.md, AGENTS.md, governance/*/MODE.yaml, environment/program-execution, the Manus adapter, the Cursor-Governance memory lane.
+
+### HX5
+
+- **Question:** CTO container size, worker model and spend ceilings?
+- **Answer:** 8 workers; pro; no ceiling for now; flash only for read-only recon sub-agents
+- **Decided by:** owner, 2026-12-03
+- **Note:** owner 2026-12-03, verbatim: "HX5: 8 workers" (in the HX2 message) and "pro, no ceiling for now - coding agent can use flash for it's recon sub-agents and sub-agents that are read only etc... where reasoning isn't needed - otherwise coding agent should be PRO". Still open (HX5-REST): machine size, API rate ceiling, region, provider retention, access identity.
