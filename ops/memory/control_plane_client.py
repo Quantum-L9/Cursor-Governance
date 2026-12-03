@@ -352,12 +352,77 @@ class MemoryControlPlaneClient:
                 namespaces=namespaces,
             )
         if carrier == HOSTED:
-            return self._hosted(
+            if self._batches_hosted():
+                return self._batch(
+                    operation, workspace=workspace, arguments=arguments, namespaces=namespaces
+                )
+            outcome = self._hosted(
                 operation, workspace=workspace, arguments=arguments, namespaces=namespaces
             )
+            if operation == "close":
+                self._flush_hosted(workspace, at_close=True)
+            return outcome
         return self._enqueue(
             operation, workspace=workspace, arguments=arguments, namespaces=namespaces
         )
+
+    # ------------------------------------------------------------------
+    # Hosted batching (CTO HOOK-TOKEN option 1; CANONICAL_LAW §8.12 item 3
+    # keeps the token in-process, so issuance is bounded by when a process asks)
+    # ------------------------------------------------------------------
+    def _batches_hosted(self) -> bool:
+        """True for a hook surface that cannot close: its records wait for one.
+
+        The closing surfaces keep sending at once: ``close_session`` passes the
+        admitted candidate's ``record_id`` into ``close``, so that chain cannot
+        be deferred, and their close is the flush every batched record waits for.
+        """
+
+        return self.envelope is not None and "close" not in self.envelope.allowed_operations
+
+    def _batch(
+        self,
+        operation: str,
+        *,
+        workspace: str,
+        arguments: dict[str, Any],
+        namespaces: Sequence[str],
+    ) -> OperationOutcome:
+        """Queue a hosted record for the next flush; ``RELAYED`` (never ``OK``)."""
+
+        from ops.memory.hosted_hook_transport import BATCH_REASON
+
+        outcome = self._enqueue(
+            operation,
+            workspace=workspace,
+            arguments=arguments,
+            namespaces=namespaces,
+            carrier=HOSTED,
+            reason=BATCH_REASON,
+            batched=True,
+        )
+        if outcome.status is OutcomeStatus.RELAYED:
+            self._flush_hosted(workspace, at_close=False)
+        return outcome
+
+    def _flush_hosted(self, workspace: str, *, at_close: bool) -> dict[str, Any] | None:
+        """Carry the workspace's owed records through this client's transport.
+
+        At a close the flush always runs (the close already holds the token);
+        otherwise only when :func:`hosted_hook_transport.claim_flush` grants
+        this window. Never raises: a failed flush leaves every record owed.
+        """
+
+        try:
+            from ops.memory import hosted_hook_transport as hht
+
+            if not at_close and hht.claim_flush(workspace) is None:
+                return None
+            if self._hosted_transport is None:
+                self._hosted_transport = hht.HostedHookTransport(self._carrier_env)
+            return hht.drain(workspace, transport=self._hosted_transport)
+        except Exception:  # noqa: BLE001 - a flush never fails the record it follows
+            return None
 
     def _enqueue(
         self,
@@ -368,6 +433,7 @@ class MemoryControlPlaneClient:
         namespaces: Sequence[str],
         carrier: str | None = None,
         reason: str | None = None,
+        batched: bool = False,
     ) -> OperationOutcome:
         """Queue one record in the relay outbox; ``RELAYED`` (never ``OK``)."""
 
@@ -394,7 +460,9 @@ class MemoryControlPlaneClient:
             # against max_records exactly as a committed one would.
             self._records_committed += 1
         message = f"queued for {entry['tool']} as relay entry {entry['id']}"
-        if reason:
+        if batched:
+            message = f"{reason}; {message}"
+        elif reason:
             message = f"hosted transport unavailable ({reason}); {message}"
         return self._outcome(
             operation,
@@ -866,12 +934,13 @@ class MemoryControlPlaneClient:
         # The floor memory is asked to apply; None when the bound parser refuses
         # the selector and the floor is applied to the hits below instead.
         sent_after = recorded_after if cli not in _RECORDED_AFTER_REFUSED else None
+        # The wire value is the UTC second. 3.4 echoes that same second as
+        # ``...Z``; the identity check compares that instant, not the spelling.
+        if sent_after is not None:
+            sent_after = sent_after.astimezone(UTC).replace(microsecond=0)
         selector: list[str] = []
         if sent_after is not None:
-            selector = [
-                RECORDED_AFTER_OPTION,
-                sent_after.astimezone(UTC).replace(microsecond=0).isoformat(),
-            ]
+            selector = [RECORDED_AFTER_OPTION, sent_after.isoformat()]
         raw = self._invoke(argv + selector, cwd=workspace)
         if selector and _refused_option(raw, RECORDED_AFTER_OPTION):
             _RECORDED_AFTER_REFUSED.add(cli)
@@ -904,6 +973,7 @@ class MemoryControlPlaneClient:
                 namespaces=namespaces,
                 task_signature=task_signature,
             )
+        _align_recorded_after_echo(receipt, sent_after)
         identity = verify_request_identity(
             SearchRequest(
                 query=query,
@@ -1398,9 +1468,15 @@ class MemoryControlPlaneClient:
             status = OutcomeStatus.NOT_COMMITTED
         elif receipt.wrote_something:
             status = OutcomeStatus.OK
+        elif receipt.all_already_held:
+            # 3.1.0+: a complete pass whose every candidate memory already held
+            # (duplicate) or parked (quarantined). Nothing new to write is a
+            # success with zero committed records, not a contradiction.
+            status = OutcomeStatus.OK
         else:
-            # Candidates without a single record and no dry run: the receipt
-            # contradicts itself, and half the evidence is never a success.
+            # Candidates without a single record and no dry run, and not every
+            # candidate accounted for: the receipt contradicts itself, and half
+            # the evidence is never a success.
             status = OutcomeStatus.INVALID_RECEIPT
             detail = (
                 f"distill reported {receipt.candidate_count} candidates and status "
@@ -1605,6 +1681,37 @@ def _refused_option(raw: _Raw, option: str) -> bool:
     """True when the CLI's argument parser rejected ``option`` (argparse exit 2)."""
 
     return raw.exit_code == 2 and f"unrecognized arguments: {option}" in (raw.error_message or "")
+
+
+def _same_utc_instant(echoed: str, sent: datetime) -> bool:
+    """True when a receipt timestamp is the same UTC instant as ``sent``."""
+
+    text = echoed.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return False
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC) == sent.astimezone(UTC)
+
+
+def _align_recorded_after_echo(receipt: Any, sent_after: datetime | None) -> None:
+    """Rewrite a Zulu echo of the second we sent into the wire spelling.
+
+    A different instant is left untouched so the identity check still rejects it.
+    """
+
+    if sent_after is None:
+        return
+    raw = getattr(receipt, "raw", None)
+    if not isinstance(raw, dict):
+        return
+    echoed = raw.get("recorded_after")
+    if isinstance(echoed, str) and _same_utc_instant(echoed, sent_after):
+        raw["recorded_after"] = sent_after.isoformat()
 
 
 def _recorded_since(record: Any, floor: datetime) -> bool:

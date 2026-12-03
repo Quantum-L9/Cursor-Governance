@@ -1,5 +1,5 @@
 {
-  "generation_id": "0eb0a616e7dc0f0b53a1443a098bb23aa0a82d726347c665588b4150d22aece1",
+  "generation_id": "f2bf5b436d33026cc2ab9af580443dd8f8a3d50b4f1b27d25b05f96a35fb5328",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -39,7 +39,11 @@
           "merge the pr",
           "merge this pr",
           "remediate the pr",
-          "babysit the pr"
+          "babysit the pr",
+          "merge authority",
+          "agent report",
+          "hand-back",
+          "handback"
         ],
         "note": "hint_allowed \u2014 Read Diagnose path after l9-pr-digest; remediate-until-green routes via pr_remediation_until_green (below) under packet bounds.\n",
         "positive_signals": [
@@ -65,7 +69,10 @@
         "id": "pr_remediation_until_green",
         "negative_signals": [
           "admin merge",
-          "force push"
+          "force push",
+          "agent report",
+          "hand-back",
+          "handback"
         ],
         "note": "The operator typing /l9-pr-remediation is merge authority for the repo's open-PR snapshot, each PR once pr_board.py says merge at its live head (CANONICAL_LAW \u00a76.2.15); an agent's own Skill call is not. Only the parent agent transcribes (authorize_merge.py --operator-instruction); merge workers never do and run only stack_safe_merge.py. Converge otherwise stops at MERGE_PENDING unless human authorization covers that PR at its current head (CANONICAL_LAW \u00a76.2.13, \u00a76.2.14): the operator's merge instruction in their own words in this session's chat (recorded by the prompt hook, transcribed with authorize_merge.py --operator-instruction), an APPROVED review on that head, or the exact line authorize merge owner/name#n@sha, from a human with write access. The PR author may be that human, protected paths included. Never ask the operator to repeat a recorded chat instruction or to post a GitHub comment. The agent then runs stack_safe_merge.py and does not approve, post that line, or write a local grant. Subscribe/own every open PR through required checks; do not hand the watch back to the human. The per-PR board verdict comes from ops/autonomy/pr_board.py (required-check identity from branch protection plus rulesets, conflicted paths); an ownership class is the edit axis and never parks a PR; leftover requires --human-decision or --unfixable-check; above-paygrade leftovers open a GitHub issue and launch l9-issue-remediation \u2014 do not ask the human to unblock; mission is open_prs=0. Verify with make precommit-repo; publish with git push of the already-open PR branch. Do not run the campaign publication ceremony or its gate-only diagnosis. Campaigns/make pr stay no-merge. Force-push and admin-merge remain forbidden.\n",
         "positive_signals": [
@@ -1336,7 +1343,7 @@
       "path": "skills/l9-pr-remediation",
       "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
-      "skill_sha256": "360693f96479f083133b6e5316a04caa120c352b79721cb48f21c15ae62c0e07",
+      "skill_sha256": "8f005bfcdd96c4f3bc0ad7a464742c91290226cd81eeeb20dfb2a3f9330c4863",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1576,6 +1583,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "d61d098feea088dd47db3d298b75f0d09e8f9ce473a831b2a6df6dac836ad9c1",
-  "source_skill_corpus_sha256": "572e038a1882a1ed1a122a5bbe6342766ce41758da1ac0cf1462576adc011d8a"
+  "source_manifest_sha256": "e7ae181aef1e3f854747c18f1f373b6a209eaad5ce99db3e9c2a21467d67eba0",
+  "source_skill_corpus_sha256": "1162e9876e02235a7c198b81c76a6cf625a6dee6b272a31a632b54e679bb8efc"
 }

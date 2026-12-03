@@ -805,6 +805,62 @@ def test_client_distill_contradictory_receipt_is_invalid(fake_cli, bound) -> Non
     assert "wrote no record" in (outcome.error or "")
 
 
+def _held_distill(**counts: int | None) -> dict[str, Any]:
+    """A 3.1.0 zero-write distill receipt carrying the held-candidate counts.
+
+    ``None`` drops a field, which is how a 3.0.x receipt arrives.
+    """
+    payload = distill_payload(candidate_count=3, record_ids=())
+    payload.update({"duplicate_count": 2, "quarantined_count": 1})
+    for key, value in counts.items():
+        if value is None:
+            payload.pop(key, None)
+        else:
+            payload[key] = value
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("counts", "expected"),
+    [
+        # Every candidate held: duplicates and quarantines account for all 3.
+        ({}, OutcomeStatus.OK),
+        ({"duplicate_count": 3, "quarantined_count": 0}, OutcomeStatus.OK),
+        ({"duplicate_count": 0, "quarantined_count": 3}, OutcomeStatus.OK),
+        # Counts that do not add up stay a contradiction.
+        ({"duplicate_count": 1, "quarantined_count": 1}, OutcomeStatus.INVALID_RECEIPT),
+        ({"duplicate_count": 3, "quarantined_count": 1}, OutcomeStatus.INVALID_RECEIPT),
+        ({"duplicate_count": -1, "quarantined_count": 4}, OutcomeStatus.INVALID_RECEIPT),
+        # A 3.0.x receipt has neither field: nothing is accounted for.
+        ({"duplicate_count": None, "quarantined_count": None}, OutcomeStatus.INVALID_RECEIPT),
+    ],
+)
+def test_client_distill_zero_write_receipt_is_ok_only_when_every_candidate_is_held(
+    fake_cli, bound, counts: dict[str, int | None], expected: OutcomeStatus
+) -> None:
+    fake_cli.reply("distill", 0, _held_distill(**counts))
+    client = MemoryControlPlaneClient(bound, runner=fake_cli.run)
+    outcome = client.distill(
+        workspace="/w", namespace="cursor-governance", source_path="/w/.l9/x.md"
+    )
+    assert outcome.status is expected, outcome.error
+    if expected is OutcomeStatus.INVALID_RECEIPT:
+        assert "wrote no record" in (outcome.error or "")
+    else:
+        assert outcome.error is None
+        assert outcome.receipt.written_count == 0
+        assert not outcome.receipt.wrote_something
+
+
+def test_client_distill_partial_held_receipt_is_not_ok(fake_cli, bound) -> None:
+    fake_cli.reply("distill", 0, _held_distill(**{}) | {"status": "partial"})
+    client = MemoryControlPlaneClient(bound, runner=fake_cli.run)
+    outcome = client.distill(
+        workspace="/w", namespace="cursor-governance", source_path="/w/.l9/x.md"
+    )
+    assert outcome.status is OutcomeStatus.INVALID_RECEIPT
+
+
 def test_client_distill_timeout_is_unknown_not_success(fake_cli, bound) -> None:
     fake_cli.timeout_on.add("distill")
     client = MemoryControlPlaneClient(bound, runner=fake_cli.run)

@@ -2179,3 +2179,190 @@ hosted remote-mode cutover remains the carrier decision in §8.12.
    `[build-system]` pin. `setuptools==84.0.0` remains the 2.6.0 fact.
 3. **Contract.** `memory-control-plane/v1` and memory schema `2.2.0` are
    unchanged. `installed_record_digest` stays unpinned.
+
+<!-- MEMORY_HOOK_TOKEN_BOUNDED_V1 -->
+## 8.15 Bounded hook-token issuance (2026-12-01) — supersedes §8.12 item 3 and §8.12 item 4
+
+Append-only. Master-CTO decisions D3, D7 and D17 (memory-last-mile-v1), approved by the operator on 2026-12-01. §8.12
+items 3 and 4 stay on disk as the historical record and are superseded as
+stated here; every other item of §8.12 is unchanged. On 2026-12-01 the
+`l9-memory-hooks` client-credentials grant was refused because the M2M quota
+was "fully utilized for this calendar month". After that, every hosted hook
+record parked in the relay outbox. Issuance had grown with the number of
+turns: each hook process that carried a record requested its own token, and
+every ordinary Stop re-drained a stuck outbox with a fresh token. ADR-0055's
+2026-12-01 amendment carries the design.
+
+1. **Lazy hook-token issuance** (supersedes the token clause of §8.12 item 3).
+   - The hook principal's access token is requested only when a process sends
+     a record. It is cached in that process only: never on disk, in the
+     environment, in a receipt or in a log.
+   - A Stop or SessionStart with nothing to send requests no token, and an
+     empty outbox binds no credential.
+   - A token request the issuer refuses is remembered in that process only,
+     and is not repeated in the same process.
+2. **Bounded flush** (supersedes §8.12 item 3's "then sends it" for hook
+   surfaces that cannot close).
+   - A hosted record from a hook surface whose envelope does not admit
+     `close` (`pr-publish`, `claude-governance-handoff`, `pe-sgd-ingest`) is
+     queued in the relay outbox. It carries `carrier:hosted`.
+   - The queue is flushed through one token at the first of: (a) the session
+     close; (b) the oldest queued record reaching 15 minutes; (c) the queue
+     reaching 20 records.
+   - Closing surfaces still send at once. A hosted close then drains its
+     workspace with the token it already holds.
+   - Envelope admission and `max_records` apply to a queued record exactly as
+     to a sent one.
+3. **Batched records report `RELAYED`** (supersedes §8.12 item 3's "A
+   transport failure is not a verdict: the record goes to the relay outbox
+   with its reason and the outcome is `RELAYED`" as the only route into the
+   outbox).
+   - A batched record reports `RELAYED` until it is flushed. Its reason is
+     `batched until the session close (flushed at 15 min or 20 records)`.
+   - That reason is not a transport failure, and `RELAYED` is never `OK`.
+   - Once flushed, a record ends the way §8.12 item 3 states: acknowledged
+     with its hosted receipt, rejected with the service's refusal, or still
+     owed after a transport failure.
+4. **An ordinary Stop drains on `claim_flush`** (supersedes §8.12 item 4's
+   "On `hosted` it drains owed outbox entries through the hosted transport").
+   - The Claude Stop hook still never blocks a turn and never asks the agent.
+   - On `hosted`, an ordinary Stop drains owed entries only when `claim_flush`
+     (`ops/memory/hosted_hook_transport.py`) grants the flush. It grants one
+     when trigger (b) or (c) holds and no flush was attempted in the last 15
+     minutes. The check and the attempt record are taken under one
+     per-workspace file lock, so at most one process flushes per window. The
+     state file `.l9/memory/hosted-flush.json` holds a timestamp only.
+   - A flush that carried everything it tried clears the window. A flush
+     stopped by a transport failure holds the next attempt off for 15
+     minutes, so a failing entry costs at most one token per window, not one
+     per turn.
+   - The Stop that closes after a publication drains every relay root, the
+     governance clone included.
+   - On `relay`, §8.12 item 4 is unchanged.
+5. **Bounded loss window.**
+   - Records are never dropped, and a transport failure leaves every record
+     owed.
+   - What can be lost: the records queued since the last flush, if their
+     outbox is destroyed before any flush. The case is a cloud container
+     reclaimed before the session close.
+   - While the hosted service accepts flushes, the maximum is one window per session: fewer than 20 records. While every flush is refused (for example an exhausted token quota), the queue is not bounded and a reclaimed container can lose all of it; those records were never reported OK. The age
+     trigger is checked by the next hook process that writes or stops, so a
+     record left idle can be older than 15 minutes when lost. None older than
+     15 minutes outlives that next process while the hosted service is
+     reachable.
+   - Lost records were never reported `OK`, so they are never reported
+     committed.
+
+SSOT: this section; `docs/decisions/ADR-0055-hosted-hook-carrier.md`
+(amendment 2026-12-01); `ops/memory/hosted_hook_transport.py`,
+`ops/memory/control_plane_client.py`,
+`environment/agents/adapters/claude-code/hooks/memory_writeback.py`;
+`tests/ops/memory/test_hook_token_issuance.py`.
+
+<!-- MEMORY_RELEASE_310_V1 -->
+## 8.16 Memory release 3.1.0 (2026-12-01) — supersedes the 3.0.1 consumer pin in §8.14
+
+Append-only. §8.14 stays the historical record. This section is the live
+package pin. It does not retag `v3.1.0`, does not publish a release, and does
+not redeploy the hosted service. §8.11, §8.12 and §8.15 ("Bounded hook-token
+issuance", #1287) stay.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `e9ce2ef4d278d90f2693b43e02a0cc929d24c510`. Annotated tag `v3.1.0`, tag
+   object `3a5f1f1df0dd447b43981ac48035419076bcdb11`. Package
+   `l9-graphite-memory==3.1.0`, published by memory publish run
+   `46739298347`.
+2. **Artifacts.** Official PyPI wheel
+   `l9_graphite_memory-3.1.0-py3-none-any.whl`, sha256
+   `577d9acb5ef66419933de4bb7655857c6be19fd45b5ea60e0b7a825da1ca5850`;
+   sdist `l9_graphite_memory-3.1.0.tar.gz`, sha256
+   `d0b109e6666f7ee69d8c4b7e8e066543455d884b73ca703138504c12ed62bafa`.
+   `pyproject.toml` / `uv.lock` pin that registry wheel with no path override.
+   `scripts/build_release_artifacts.sh` at `SOURCE_DATE_EPOCH=1784592000`
+   reproduces both digests byte for byte. `build_backend_constraint` stays
+   `setuptools==84.2.1`, the 3.1.0 `[build-system]` pin. The cross-repo proof
+   runs the release recipe and refuses any other bytes.
+3. **Identity authority.** 3.1.0 verifies an identity assertion's
+   `global_identity_authority_revision` against
+   `d0d292721046cc5e6e5083ee798aa652728d9af1`. The canonical identity
+   projection (`generated/governance/canonical_identity.yaml` and its receipt)
+   is therefore bound at `Quantum-L9/.github` `d0d29272` in the same change,
+   taken unchanged from the regeneration at that revision. Neither file is
+   hand-edited.
+4. **Contract.** `memory-control-plane/v1` is unchanged.
+   `installed_record_digest` stays unpinned.
+
+<!-- MERGE_QUEUE_SOLE_ENQUEUE_V1 -->
+## 6.2.17 The merge tool is the sole sanctioned enqueue (2026-12-02) — amends 6.2.12 item 4's last sentence and the "auto-merge enablement stay(s) denied" clauses of 6.2.13, 6.2.14, 6.2.15 and 6.2.16 item 3, and adds "enqueue outside the tool" to 6.2.16 item 3's never-waive set, for branches with a GitHub merge queue only
+
+Operator decision M10 (2026-12-01, "MQ: confirmed"): Cursor-Governance `main` may run a GitHub merge queue, merge method MERGE, activated by the operator after the supporting code has merged.
+
+1. **One enqueue route.** On a branch with a merge queue, `ops/autonomy/stack_safe_merge.py --queue` (and `--run`, which enqueues there) is the only sanctioned way to put a pull request into the queue. It rechecks the live head, applies the stack-safe method selection, refuses what a non-bypassing actor could not merge under the branch's rules, and reads the result back.
+2. **Every other enqueue stays denied.** `merge_gate.py` denies GraphQL `enqueuePullRequest`, `gh pr merge` on a queue base, and raw `PUT /pulls/{n}/ccr/auto_merge` outside the tool, in every enforcement mode of 6.2.16. Auto-merge enablement on a branch without a merge queue stays denied as before. On a branch with a merge queue, enqueue outside the tool joins 6.2.16 item 3's never-waive set: it stays denied while the switch is `disabled`.
+3. **Why 6.2.12 item 4's objection does not apply.** That item denied auto-merge because it "merges at a future head that no grant can bind". A merge queue merges the head it was given, tested again in a merge group on top of the current base. The tool enqueues only the head it rechecked, and a head that moves leaves the queue.
+4. **Unchanged.** Merge authority (6.2.12–6.2.16 and the switch), `--admin`, force-push, hard reset and forced clean stay as written. `make pr` and campaigns never merge or enqueue. GitHub's required checks, the merge group's checks and thread resolution remain GitHub's refusal and are never bypassed by the tool, whatever bypass right its credential holds.
+5. **Reversal.** Turning the queue off removes this exception: 6.2.12 item 4 and the denials above apply again unchanged.
+
+## 6.2.20 Pull-request sprawl is avoided and prevented (2026-12-02)
+
+Operator decision LAW-PR-SPRAWL. Every open pull request costs CI compute and
+audit time and, under an up-to-date rule or a merge queue, a fresh test run
+each time the base moves. The number of open pull requests is therefore kept as
+small as the work allows.
+
+1. **One lane, one pull request.** An auditor's tests, a fix for a review or
+   audit finding, and a catch-up merge go onto the lane's existing pull
+   request. A second pull request for the same lane is opened only when a gate
+   refuses the first route, and its body quotes that refusal.
+2. **No carrier-only pull requests.** No pull request exists only to carry
+   tests, an acceptance list, a spec for a lane that is already open, or a
+   record of work done. A record rides the pull request of its work, or at most
+   one batched docs pull request per check-in.
+3. **Batch related small changes.** Pull requests that are audited and green
+   at the same time merge as one train with one CI run, not one by one.
+   Docs-only pull requests merge as one docs train after that cycle's code
+   train.
+4. **Finish before start.** An agent with an open pull request it can bring to
+   a ready line does that before opening another. A coordinator does not
+   dispatch a lane whose pull request would wait behind one it could finish
+   instead.
+5. **Close what is carried.** A pull request whose content is wholly carried by
+   another is closed at once, naming the carrier and the proof.
+6. **A replacement closes its original.** A replacement pull request (for
+   example, one that drops a secret-scanner hit from history) closes the pull
+   request it replaces in the same step.
+7. **Count at every check-in.** A coordinator reports the open count at every
+   check-in. A rising count is a finding, reported with its cause, never a
+   normal state.
+
+<!-- MEMORY_RELEASE_340_V1 -->
+## 8.17 Memory release 3.4.0 (2026-12-02) — supersedes the 3.1.0 consumer pin in §8.16
+
+Append-only. §8.16 stays the historical record of the 3.1.0 pin. This section
+is the live package pin. It does not retag `v3.4.0`, does not republish the
+wheel, and does not put a database connection string in git. §8.16 item 3
+(identity authority `d0d29272`) stays.
+
+1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `22935d08cb1a242092d0a2d91abf766e9db786dd`. Annotated tag `v3.4.0`, tag
+   object `ad20e71ae73939526841d6f8f0d821138424bbe7`. Package
+   `l9-graphite-memory==3.4.0`, including the `postgres` extra at the same pin.
+2. **Wheel.** Official published artifact
+   `l9_graphite_memory-3.4.0-py3-none-any.whl`, sha256
+   `bbe66a263c4d22f94322c10a8454c5873b497f72ac191b2a9c890079d02a5697`.
+   Sdist `l9_graphite_memory-3.4.0.tar.gz`, sha256
+   `070cae0a40d93880f6468c55ebba23665f44fc16d309fa481ac7db407a61879e`.
+   Publish run `46982432627`. `pyproject.toml` / `uv.lock` pin that registry
+   wheel. There is no path override. `scripts/build_release_artifacts.sh` at
+   `SOURCE_DATE_EPOCH=1784592000` reproduces this digest.
+   `build_backend_constraint` is `setuptools==84.2.1`.
+3. **Contract.** `memory-control-plane/v1` and memory schema `2.2.0` are
+   unchanged. `installed_record_digest` stays unpinned.
+4. **Store.** Cursor reaches the hosted Memory resource at
+   `https://memory.quantumaipartners.com/mcp`. The shared PostgreSQL store
+   stays on the host: container `l9-graphiti-memory-postgres`, database
+   `l9_memory`, no published port. No launcher in this repository carries a
+   DSN. This pin does not migrate a ledger and does not publish a database
+   port.
