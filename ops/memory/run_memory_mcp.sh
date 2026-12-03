@@ -155,6 +155,35 @@ if [[ "${#_door_missing[@]}" -ne 0 ]]; then
   fi
 fi
 
+# 3.4 refuses a canonical identity assertion unless this process carries the
+# operator-pinned projection. The receipt is the committed projection, not a
+# credential, and a caller who already set it keeps that value.
+if [[ -z "${L9_MEMORY_IDENTITY_AUTHORITY_RECEIPT_JSON:-}" ]]; then
+  _receipt="$GOV/generated/governance/canonical_identity.receipt.yaml"
+  if [[ ! -f "$_receipt" ]]; then
+    echo "run_memory_mcp: identity authority receipt missing at $_receipt — refuse to launch" >&2
+    exit 1
+  fi
+  if ! L9_MEMORY_IDENTITY_AUTHORITY_RECEIPT_JSON="$(
+    PYTHONPATH="$GOV${PYTHONPATH:+:$PYTHONPATH}" "$PY" -c '
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+payload = yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8"))
+if not isinstance(payload, dict):
+    raise SystemExit("identity authority receipt is not a mapping")
+print(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+' "$_receipt"
+  )"; then
+    echo "run_memory_mcp: identity authority receipt could not be read — refuse to launch" >&2
+    exit 1
+  fi
+  export L9_MEMORY_IDENTITY_AUTHORITY_RECEIPT_JSON
+fi
+
 _ready_rc=0
 venv_ready_confirm "$GOV" || _ready_rc=$?
 if [[ "$_ready_rc" -ne 0 ]]; then
