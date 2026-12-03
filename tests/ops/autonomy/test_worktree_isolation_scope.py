@@ -226,3 +226,44 @@ def test_other_rules_still_deny_inside_scratch(layout: dict[str, Path]) -> None:
     for command, needle in cases.items():
         reason = _deny(command, root=clone)
         assert reason is not None and needle in reason, command
+
+
+# --- auditor tests (GV2-04 audit) ---
+# Auditor tests for lane GV2-04 (PR #1406), judged against docs/campaigns/12-03-26/
+# CG_Governance_Friction_Campaign_v2/lanes/GV2-04_ISOLATION_SCOPE.md.
+#
+# ACCEPTANCE: "The same two commands targeting the governance clone, a workspace
+# under /home/user, or any path outside the temporary directory are still denied
+# with the existing message." CHANGE: "Anything unresolvable is not exempt."
+#
+# git takes the repository from the GIT_DIR / GIT_WORK_TREE environment as well
+# as from -C / --git-dir / --work-tree. A command run from a scratch cwd whose
+# env prefix names a repository outside the temporary directory acts on THAT
+# repository, yet the exemption judges only the cwd's top level and lifts the
+# rule. On main (before this PR) every case below is denied.
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "GIT_DIR={foreign}/.git",
+        "GIT_DIR={foreign}/.git GIT_WORK_TREE={foreign}",
+        "GIT_WORK_TREE={foreign} GIT_DIR={foreign}/.git",
+    ],
+)
+def test_env_named_repository_outside_scratch_is_not_exempt_for_switch(
+    layout: dict[str, Path], prefix: str
+) -> None:
+    clone, foreign = layout["clone"], layout["foreign"]
+    command = f"{prefix.format(foreign=foreign)} git switch other"
+    reason = _deny(command, root=clone)
+    assert reason is not None and _SWITCH_MSG in reason, command
+
+
+def test_env_named_repository_outside_scratch_is_not_exempt_for_worktree_add(
+    layout: dict[str, Path],
+) -> None:
+    clone, foreign, scratch = layout["clone"], layout["foreign"], layout["scratch"]
+    command = f"GIT_DIR={foreign}/.git git worktree add {scratch}/wt-env {layout['sha']}"
+    reason = _deny(command, root=clone)
+    assert reason is not None and _WT_MSG in reason, command
