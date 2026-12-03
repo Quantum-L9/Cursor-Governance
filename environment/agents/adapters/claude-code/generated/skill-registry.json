@@ -1,5 +1,5 @@
 {
-  "generation_id": "f2bf5b436d33026cc2ab9af580443dd8f8a3d50b4f1b27d25b05f96a35fb5328",
+  "generation_id": "ef357199df3af27b1b1b34af92fc32d3471be45fdfded0652ef85597598b647e",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -927,7 +927,7 @@
       "path": "skills/l9-claude-code-deepseek",
       "reason": "",
       "skill_md": "skills/l9-claude-code-deepseek/SKILL.md",
-      "skill_sha256": "4619d6b11cf533a319fb3f489934507f011e2c805f2a8c904ae07c5d426a2285",
+      "skill_sha256": "9dc4081c10ef682fe6e0abda94f3a3c1d1562e5f26bb7d9e5218e5b61a9c0dba",
       "user_invocable": true,
       "when_to_use": "a Claude Code CLI session should load through the shared installer Web already uses, and the DeepSeek route should be confirmed present without writing an env file or wrapper"
     },
@@ -1584,5 +1584,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "e7ae181aef1e3f854747c18f1f373b6a209eaad5ce99db3e9c2a21467d67eba0",
-  "source_skill_corpus_sha256": "1162e9876e02235a7c198b81c76a6cf625a6dee6b272a31a632b54e679bb8efc"
+  "source_skill_corpus_sha256": "62fe5140c9a78a96664f8b45759de605b502f965a75dc8830f1508f54dac553b"
 }

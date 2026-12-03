@@ -37,5 +37,5 @@ Execution in Cursor-Governance on a host (owner, 2026-12-02).
 
 ## Not converged
 
-This pack cannot be frozen until the owner answers HX1, HX2, HX3, HX5, HX7, HX8 and HX9 in
+This pack cannot be frozen until the owner answers HX1, HX2, HX3, HX5, HX7 and HX9 in
 [DECISIONS.yaml](DECISIONS.yaml).
