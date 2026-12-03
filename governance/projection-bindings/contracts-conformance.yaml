@@ -62,14 +62,14 @@ admission:
       admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
       decided_at: "2026-12-02"
       authority_ref: >-
-        Quantum-L9/.github ADR-043, admitted by the repository owner on 2026-12-02 in governed session session_013kCcgKZEFHPYF58bB9JC5X (Quantum-L9/.github#299, Semantic Foundation v3.46.0, semantics tree aeb9ed2a9070e91f1fe4b1eae6546a91ca4af143, merged as acbd296); bound for architect mode and CTO mode as the successor of l9.projection/contracts-conformance@1 under ADR-043 decision D12 (@1 is non-producible after v3.46.0; consumers re-bind at admission), Cursor-Governance lane G28.
+        Quantum-L9/.github ADR-043, admitted by the repository owner on 2026-12-02 in governed session session_013kCcgKZEFHPYF58bB9JC5X (Quantum-L9/.github#299, Semantic Foundation v3.46.0, semantics tree aeb9ed2a9070e91f1fe4b1eae6546a91ca4af143, merged as acbd296); bound for architect mode and CTO mode as the successor of the @1 profile under ADR-043 decision D12 (@1 is non-producible after v3.46.0; consumers re-bind at admission), Cursor-Governance lane G28.
     - candidate_ref: l9.compose/contracts-conformance@2
       candidate_digest: sha256:a7f9598045a7e04e053f33bdf6f312f0ec46afe382ed5f72860cf70d588387ce
       decision: admit
       admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
       decided_at: "2026-12-02"
       authority_ref: >-
-        Quantum-L9/.github ADR-043, admitted by the repository owner on 2026-12-02 in governed session session_013kCcgKZEFHPYF58bB9JC5X (Quantum-L9/.github#299, Semantic Foundation v3.46.0, semantics tree aeb9ed2a9070e91f1fe4b1eae6546a91ca4af143, merged as acbd296); bound for architect mode and CTO mode as the successor of l9.projection/contracts-conformance@1 under ADR-043 decision D12 (@1 is non-producible after v3.46.0; consumers re-bind at admission), Cursor-Governance lane G28.
+        Quantum-L9/.github ADR-043, admitted by the repository owner on 2026-12-02 in governed session session_013kCcgKZEFHPYF58bB9JC5X (Quantum-L9/.github#299, Semantic Foundation v3.46.0, semantics tree aeb9ed2a9070e91f1fe4b1eae6546a91ca4af143, merged as acbd296); bound for architect mode and CTO mode as the successor of the @1 profile under ADR-043 decision D12 (@1 is non-producible after v3.46.0; consumers re-bind at admission), Cursor-Governance lane G28.
 load_condition:
   when:
     - cursor_host_default

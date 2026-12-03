@@ -31,7 +31,7 @@ GAR_REQUIRED = [
     "capabilities-dependencies",
 ]
 PLANNER_ADDED = ["strategic-value", "signals"]
-# Profile versions where a domain moved to an admitted successor: contracts-conformance@1 is
+# Profile versions where a domain moved to an admitted successor: contracts-conformance's @1 is
 # non-producible after .github v3.46.0 (ADR-043 D12); consumers re-bind to @2 at admission.
 VERSION = {"contracts-conformance": 2}
 SELECTED = [f"l9.projection/{n}@{VERSION.get(n, 1)}" for n in GAR_REQUIRED + PLANNER_ADDED]
