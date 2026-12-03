@@ -39,6 +39,15 @@ under the protocol and the G13/G19/G20 gates. The full role hierarchy is in `HIE
   `CTO-STATUS:` lines like a coding agent, and by the verdict comment.
 - Weaken anything: it never edits product code, so it cannot fix what it found.
 
+## Before any push to a PR branch (MQ-E-LIVE)
+
+- Run `python3 ops/autonomy/queue_membership.py --repo <owner/name> --pr <n>` first. Exit 0: not queued,
+  push. Exit 20: the PR is in the merge queue, do not push. Exit 21-25: a read failed, do not push.
+- No one pushes to a PR while it is enqueued: a push ejects the entry. A finding after enqueue is handled by
+  dequeuing through `stack_safe_merge.py` first, then pushing, then re-auditing at the new head.
+- `make pr` and the execution gate (`ops/autonomy/local_execution_gate.py`, on every surface and for every
+  agent) run the same command, so a push onto an enqueued PR is refused mechanically as well.
+
 ## What it audits
 
 At the PR's exact head, `/l9-pr-audit` against: (1) the lane brief (scope contract: objective, write paths,

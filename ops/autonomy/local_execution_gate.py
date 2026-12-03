@@ -72,6 +72,7 @@ from command_parse import (  # noqa: E402
     extract_named_roots,
     make_workspace_raw,
     segment_head,
+    segment_words,
     split_segments,
     strip_heredoc_bodies,
     unwrap_command,
@@ -761,6 +762,9 @@ def _evaluate(tool_name: str, tool_input: dict[str, Any], *, root: Path) -> str 
         publication = first_publication_verdict(raw_command, root=root)
         if publication:
             return publication
+        queued = queued_push_verdict(raw_command, root=root)
+        if queued:
+            return queued
 
     if event_is_git_or_gh(tool_name, tool_input):
         return None
@@ -912,10 +916,209 @@ def _first_publication_from_payload(raw: str) -> str | None:
     except Exception:  # noqa: BLE001 - an unresolvable workspace is undeterminable state
         root = None
     try:
-        return first_publication_verdict(command, root=root)
+        return first_publication_verdict(command, root=root) or queued_push_verdict(
+            command, root=root
+        )
     except Exception as exc:  # noqa: BLE001 - security boundary: deny on any fault
         _fail_closed_note(exc)
         return INTERNAL_EVALUATION_ERROR
+
+
+def _queue_membership(slug: str, branch: str) -> tuple[int, str]:
+    """Run the one membership command (``ops/autonomy/queue_membership.py``). Never raises."""
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            [
+                sys.executable,
+                str(_HERE / "queue_membership.py"),
+                "--repo",
+                slug,
+                "--branch",
+                branch,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, f"queue_membership.py could not run ({exc})"
+    lines = (proc.stdout or proc.stderr or "").strip().splitlines()
+    return proc.returncode, lines[-1] if lines else f"queue_membership.py exited {proc.returncode}"
+
+
+#: ``git push`` flags that update every branch at once (a queued PR's head among them).
+_QUEUE_WHOLE_REPO_PUSH = frozenset({"--all", "--mirror", "--branches"})
+#: ``git push`` options that consume the next word when written without ``=``.
+_QUEUE_PUSH_OPTS_WITH_ARG = frozenset(
+    {"-o", "--push-option", "--receive-pack", "--exec", "--signed", "--recurse-submodules"}
+)
+
+
+def _queue_push_targets(args: list[str], remotes: set[str]) -> list[tuple[str, str | None]]:
+    """``(remote, branch)`` for every remote branch a ``git push`` argument list updates or deletes.
+
+    ``branch`` None means "the branch git's push config picks" (no refspec), and ``"*"`` means
+    every branch (``--all``/``--mirror``/``--branches``). Deletes count (``:<b>``, ``--delete``,
+    ``-d``): deleting a queued PR's head ejects it too. ``--repo=<remote>`` names the remote. A
+    dry run updates nothing.
+    """
+    positional: list[str] = []
+    repo_option = ""
+    whole = False
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        base, has_value, value = arg.partition("=")
+        if base in {"-n", "--dry-run"}:
+            return []
+        if base in _QUEUE_WHOLE_REPO_PUSH:
+            whole = True
+        elif base == "--repo":
+            if not has_value:
+                value = args[index + 1] if index + 1 < len(args) else ""
+                index += 1
+            repo_option = value
+        elif arg == "--":
+            positional.extend(args[index + 1 :])
+            break
+        elif arg.startswith("-"):
+            if base in _QUEUE_PUSH_OPTS_WITH_ARG and not has_value:
+                index += 1
+        else:
+            positional.append(arg)
+        index += 1
+    if repo_option and (not positional or positional[0] not in remotes):
+        # `--repo=<remote>` names the remote; every positional is then a refspec.
+        remote, refspecs = repo_option, positional
+    else:
+        remote = positional[0] if positional else "origin"
+        refspecs = positional[1:]
+    if whole:
+        return [(remote, "*")]
+    if not refspecs:
+        return [(remote, None)]
+    targets: list[tuple[str, str | None]] = []
+    for refspec in refspecs:
+        text = refspec[1:] if refspec.startswith("+") else refspec
+        dst = text.split(":", 1)[1] if ":" in text else text
+        dst = dst.removeprefix("refs/heads/")
+        if dst:
+            targets.append((remote, dst))
+    return targets
+
+
+def queued_push_verdict(command: str, *, root: Path | None) -> str | None:
+    """Deny a raw ``git push`` that updates or deletes the head branch of an enqueued open PR.
+
+    MQ-E-LIVE, GATE CHANGE owner-approved 2026-12-02: no one pushes to a PR while it is
+    enqueued (a push ejects the entry). Pushes are read two ways and both are judged: the
+    first-publication parser (``cd``, aliases, repository selectors) and every command the G35
+    unwrap peels (``time``/``env``/``nohup``/``timeout``/``bash -c`` …), whose ``git push``
+    arguments are read for updates, deletes, ``--repo`` and whole-repo flags. A repository with
+    no entry in ``ops/config/merge-queue.json`` is allowed with no network read. Otherwise the
+    one membership command answers for every branch the push touches: 0 allows; 20 (queued)
+    and every read failure deny. No override variable; every agent and surface.
+    """
+    if not command or not re.search(r"\bpush\b", command):
+        return None
+    from first_publication_gate import (  # noqa: PLC0415
+        _bind_root,
+        _git_invocation,
+        _git_out,
+        publication_forms,
+    )
+    from l4_local import current_branch  # noqa: PLC0415
+    from merge_gate import QueueConfigError, load_merge_queues  # noqa: PLC0415
+    from open_pr_probe import _HTTP_REMOTE, _SSH_REMOTE, repo_slug  # noqa: PLC0415
+
+    what = "git push onto a possibly queued PR"
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        return f"BLOCKED ({what}): the command could not be unwrapped ({unwrapped.unparseable[0]})."
+    # (push root, remote, branch | None | "*")
+    targets: list[tuple[Path | None, str, str | None]] = []
+    for form in publication_forms(command, root=root):
+        if form.get("form") != "git push" or form.get("undeterminable"):
+            continue
+        push_root, _ = _bind_root(form, root)
+        branch = "*" if form.get("whole_repo") else form.get("branch")
+        targets.append((push_root, str(form.get("remote") or "origin"), branch))
+    for segment in unwrapped.commands:
+        words = segment_words(segment)
+        start = 0
+        while start < len(words) and "=" in words[start] and not words[start].startswith("-"):
+            start += 1
+        if start >= len(words) or Path(words[start]).name != "git":
+            continue
+        args, context = _git_invocation(words)
+        if not args or args[0] != "push":
+            continue
+        push_root, _ = _bind_root(context, root)
+        listing = _git_out(push_root, "remote") if push_root is not None else None
+        remotes = set((listing or "").split())
+        for remote, branch in _queue_push_targets(args[1:], remotes):
+            targets.append((push_root, remote, branch))
+
+    checked: set[tuple[str, str]] = set()
+    try:
+        listed = {repo for repo, _base in load_merge_queues()}
+    except QueueConfigError as exc:
+        listed = None
+        queue_file_error = str(exc)
+    for push_root, remote, branch in dict.fromkeys(targets):
+        if push_root is None:
+            return f"BLOCKED ({what}): the repository the push targets is unresolved."
+        slug = repo_slug(push_root, remote)
+        if slug is None:
+            match = _SSH_REMOTE.match(remote) or _HTTP_REMOTE.match(remote)
+            slug = match.group("slug") if match else None
+        if slug is None:
+            continue  # not a GitHub repository: no merge queue can hold its branch
+        if listed is None:
+            return f"BLOCKED ({what}): merge-queue file unreadable ({queue_file_error})."
+        if slug.lower() not in listed:
+            continue  # no queue base in this repository: no network read
+        if branch == "*":
+            return (
+                f"BLOCKED ({what}): the push updates every branch of {slug}, which has a merge "
+                "queue base; push the branch by name."
+            )
+        current = current_branch(push_root) or ""
+        if branch and branch != "HEAD":
+            branches = [branch]
+        elif not current or current == "HEAD":
+            continue  # a detached HEAD advances no PR branch
+        elif branch == "HEAD":
+            branches = [current]  # `HEAD` names the current branch on the remote
+        else:
+            # No refspec: git's push config picks the remote branch, which need not share
+            # the local name (push.default=upstream, remote.<name>.push).
+            if _git_out(push_root, "config", "--get-all", f"remote.{remote}.push"):
+                return (
+                    f"BLOCKED ({what}): remote.{remote}.push is configured, so the branch a "
+                    "refspec-less push updates is not determinable here; name it explicitly."
+                )
+            branches = [current]
+            upstream = _git_out(push_root, "config", "--get", f"branch.{current}.merge") or ""
+            upstream = upstream.removeprefix("refs/heads/")
+            if upstream and upstream not in branches:
+                branches.append(upstream)
+        for name in branches:
+            if (slug, name) in checked:
+                continue
+            checked.add((slug, name))
+            code, line = _queue_membership(slug, name)
+            if code == 0:
+                continue
+            if code == 20:
+                return (
+                    f"BLOCKED (git push onto a queued PR): {line}. No one pushes to a PR while it "
+                    "is enqueued: dequeue it through stack_safe_merge.py first, then push, then "
+                    "re-audit at the new head (MQ-E-LIVE)."
+                )
+            return f"BLOCKED ({what}): {line} (exit {code}); unknown is never 'not queued'."
+    return None
 
 
 def _verification_bypass_from_payload(raw: str) -> str | None:

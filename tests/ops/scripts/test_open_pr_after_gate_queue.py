@@ -18,7 +18,11 @@ Queue bases come from the committed list ``ops/config/merge-queue.json``, read t
 defines is loaded, and ``_push_with_bounded_recover`` (the script's one push site, first push and
 retry alike) runs against a local bare origin whose pre-receive hook counts pushes.
 ``fetch_origin_branch``, ``_reattest_recovered_head`` and ``_prove_template`` are inert stand-ins.
-``gh`` is a stub that serves only the REST timeline and records every call.
+``gh`` is a stub that serves the REST timeline and records every call. Since MQ-E-LIVE (master
+ruling 2026-12-02 15:10Z, which superseded R10-NOEVENTS) it also serves the live branch rules
+(``rules/branches/main``: a ``merge_queue`` rule by default) and the queue's matching refs
+(``git/matching-refs/heads/gh-readonly-queue/main/pr-12-``: none by default), and can fail any
+read on request.
 """
 
 from __future__ import annotations
@@ -41,6 +45,10 @@ EMPTY_LIST: dict = {"queues": []}
 FILLER = [{"event": "labeled"}] * 100
 QUEUED = [{"event": "added_to_merge_queue"}]
 DEQUEUED = [{"event": "added_to_merge_queue"}, {"event": "removed_from_merge_queue"}]
+LIVE_RULE = [{"type": "merge_queue", "parameters": {"merge_method": "MERGE"}}]
+RULES_READ = "rules/branches/main"
+REFS_READ = "git/matching-refs/heads/gh-readonly-queue/main/pr-12-"
+TIMELINE_READ = "repos/o/r/issues/12/timeline"
 
 
 def _functions() -> str:
@@ -62,17 +70,24 @@ args = sys.argv[1:]
 joined = " ".join(args)
 open(CALLS, "a").write(joined + "\\n")
 events = json.loads(EVENTS)
-if events is None or "repos/o/r/issues/12/timeline" not in joined:
-    sys.exit("gh: HTTP 403: refused by the stub")
-if isinstance(events, list) and events and isinstance(events[0], list):
-    seen = sum(1 for line in open(CALLS) if "timeline" in line)
-    events = events[min(seen - 1, len(events) - 1)]
-if "--paginate" in args:
-    out = events
+if any(read in joined for read in json.loads(FAIL)):
+    sys.exit("gh: HTTP 502: failed by the stub")
+if "RULES_READ" in joined:
+    out = json.loads(RULES)
+elif "REFS_READ" in joined:
+    out = json.loads(REFS)
 else:
-    m = re.search(r"\\bpage=(\\d+)", joined)
-    page = int(m.group(1)) if m else 1
-    out = events[(page - 1) * 100 : page * 100]
+    if events is None or "TIMELINE_READ" not in joined:
+        sys.exit("gh: HTTP 403: refused by the stub")
+    if isinstance(events, list) and events and isinstance(events[0], list):
+        seen = sum(1 for line in open(CALLS) if "timeline" in line)
+        events = events[min(seen - 1, len(events) - 1)]
+    if "--paginate" in args:
+        out = events
+    else:
+        m = re.search(r"\\bpage=(\\d+)", joined)
+        page = int(m.group(1)) if m else 1
+        out = events[(page - 1) * 100 : page * 100]
 text = json.dumps(out)
 jq = next((args[i + 1] for i, a in enumerate(args) if a in ("--jq", "-q")), None)
 if jq:
@@ -83,13 +98,35 @@ print(text.rstrip("\\n"))
 """
 
 
-def _gh_stub(bin_dir: Path, events: list[dict] | None, calls: Path) -> None:
-    """Serve ``events`` as PR 12's timeline (``None``: every call fails).
+def _gh_stub(
+    bin_dir: Path,
+    events: list[dict] | None,
+    calls: Path,
+    *,
+    rules: list[dict] | None = None,
+    refs: list[dict] | None = None,
+    fail: tuple[str, ...] = (),
+) -> None:
+    """Serve ``events`` as PR 12's timeline (``None``: the timeline read fails).
 
-    Pages hold 100 events (``page=N``); ``--paginate`` returns every page.
+    Pages hold 100 events (``page=N``); ``--paginate`` returns every page. ``rules`` is the live
+    rule list for ``main`` (default: one ``merge_queue`` rule) and ``refs`` the queue's matching
+    refs for PR 12 (default: none). Any read whose path contains a string in ``fail`` fails.
     """
     stub = bin_dir / "gh"
-    body = STUB.replace("CALLS", repr(str(calls))).replace("EVENTS", repr(json.dumps(events)))
+    body = (
+        STUB.replace("CALLS", repr(str(calls)))
+        .replace("EVENTS", repr(json.dumps(events)))
+        .replace("RULES_READ", RULES_READ)
+        .replace("REFS_READ", REFS_READ)
+        .replace("TIMELINE_READ", TIMELINE_READ)
+        .replace(
+            "json.loads(RULES)",
+            f"json.loads({json.dumps(json.dumps(LIVE_RULE if rules is None else rules))})",
+        )
+        .replace("json.loads(REFS)", f"json.loads({json.dumps(json.dumps(refs or []))})")
+        .replace("json.loads(FAIL)", f"json.loads({json.dumps(json.dumps(list(fail)))})")
+    )
     stub.write_text(body, encoding="utf-8")
     stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
 
@@ -103,6 +140,9 @@ def _run(
     pr_number: str = PR,
     present: bool = True,
     raw: str | None = None,
+    rules: list[dict] | None = None,
+    refs: list[dict] | None = None,
+    fail: tuple[str, ...] = (),
 ) -> dict:
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
@@ -153,7 +193,7 @@ def _run(
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     calls = tmp_path / "gh-calls.txt"
-    _gh_stub(bin_dir, events, calls)
+    _gh_stub(bin_dir, events, calls, rules=rules, refs=refs, fail=fail)
 
     script = "\n".join(
         [

@@ -664,3 +664,68 @@ merges over REST (`PUT repos/{o}/{r}/pulls/{n}/merge`) first and refuses a moved
 Who may run it is merge authority, unchanged by this row: CANONICAL_LAW §6.2.13–§6.2.16,
 `ops/autonomy/merge_gate.py`, and, inside this campaign, decision D1 (only the master
 merges).
+
+## Memory rows, 2026-12-01 — the hosted OAuth memory door; supersedes the stdio rows of 2026-09-06 and the "Canonical memory" row of "What IS valid" above
+
+Campaign `memory-last-mile-v1`, lane CG-DOCS, written at `Quantum-L9/Cursor-Governance`
+`78cc374`. Dated counter-observation: the rows above stay as the record of what was true
+when they were written. The 2026-09-06 section's "stdio to the runtime this checkout binds",
+and the "Canonical memory (`ops.memory.cli` / MCP stdio)" row, no longer describe the agent
+lane. CANONICAL_LAW §8.10 makes the agent MCP transport native authenticated Streamable
+HTTP to the one C1 Memory 3.0 `MemoryService`; stdio and any local bridge are not that
+transport, and a package that only knows stdio is `UPSTREAM_BLOCKED`, never installed as a
+fallback. The operator CLI `python -m ops.memory.cli` is not the agent transport
+(§8.10 item 7). Unbound or failing is still `memory: UNAVAILABLE`, never a reason to paste a
+URL, bearer or client secret.
+
+The door is the resource `https://memory.quantumaipartners.com/mcp` (its own audience),
+issuer `https://quantum-ai-partners.us.auth0.com/`, PKCE S256, scopes `memory.read` and
+`memory.write` (`ops/config/memory-auth0-onboarding.yaml`). Every agent client below is a
+public client: no client secret exists for it, and none belongs in any file.
+
+### Agent lane, per actor
+
+**Source** distinguishes what this repository records on disk from what the campaign
+reported. "Bound" means the actor binding on the operator subject in
+`L9_MEMORY_OAUTH_ACTORS_JSON` (Infisical project `l9-graphite-memory`), written by
+`ops/secrets/provision_memory_operator_grants.py` (mapping `ACTOR_BINDINGS`,
+`OPERATOR_ANCHORS`). That binding was applied in production on 2026-12-01 at 18:06 UTC for
+all five actors below, all to **one** operator subject (decision D9). That is a campaign
+report, not a measurement from this container: no production read was made for this row.
+
+| Actor (`l9.actor-registry/global@1#…`) | Surface | Onboarding client | Client id recorded on disk | Binding | Source |
+|---|---|---|---|---|---|
+| `cursor` | `cursor-ide` | `cursor-native` | yes | operator anchor (identifies the subject) | onboarding file; D9 |
+| `claude-code` | `claude-code-web`, `claude-code-cli` | `claude-account-connector` (account-managed connector; `project_mcp_entry: false`) | yes | operator anchor | onboarding file; D9 |
+| `manus` | `manus-cloud` | `manus-native` (`app_type: spa`, `grant_subject_type: user`) | yes | bound | onboarding file; D9 |
+| `codex` | `codex-cli` only | `codex-native` (loopback `http://127.0.0.1:8788/callback`) | `null` on `main` @ `78cc374`; recorded by PR #1292 | bound | D9; D4C |
+| `gemini` | `gemini-cli` | `gemini-native` (loopback `http://localhost:8789/oauth/callback`) | `null` on `main` @ `78cc374`; recorded by PR #1292 | bound | D9 |
+
+A binding names the actor the service attributes a write to; it grants no namespace. Write
+grants are the actor's `assigned_groups` in `environment/agents/agent_registry.yaml`,
+whatever door is used (rule 03). From this date codex holds `cursor-governance`,
+`l9-graphiti-memory` and `l9-node-template` (decision D4C); gemini is unchanged.
+
+For codex and gemini the hosted OAuth door is canonical (decision D18). Their per-agent
+memory bearers `L9_MEMORY_TOKEN__CODEX` and `L9_MEMORY_TOKEN__GEMINI` are retired and no
+longer named in the registry (PR #1283 retires them in the adapters). Their `assigned_groups`
+remain the grants of the local signed-agent fallback door.
+
+### Limitation — codex cloud
+
+`codex-cloud` has **no** memory door. The codex scope is `codex-cli` only (decision D4C).
+The onboarding file declares no codex-cloud callback, because Codex cloud does not host the
+`codex-native` client (its remote MCP for ChatGPT web routes through plugins). A Codex cloud
+task is therefore memory-blind: it reports `memory: UNAVAILABLE` once and continues. It does
+not borrow the `codex-native` client, another actor's connector, or the operator CLI.
+The registry still lists `codex-cloud` among codex's `surface_refs`; that is an identity
+assignment and grants no door.
+
+### Hook lane — M2M quota exhaustion, 2026-12-01
+
+| Condition | Symptom | Confirm | Sanctioned action | Source |
+|---|---|---|---|---|
+| Auth0 machine-to-machine quota exhausted for the `l9-memory-hooks` client | The hosted hook carrier's token request is refused with `M2M quota has been fully utilized for this calendar month`; every hook record parks in `.l9/memory/relay/outbox.jsonl` with outcome `RELAYED` | `python -m ops.memory.relay status` lists owed entries whose reason is the token refusal | Nothing is asked of the agent and no record is dropped (CANONICAL_LAW §8.15, which supersedes §8.12 items 3 and 4; §8.15 items 4 and 5). The token stays cached **in-process only** (§8.15 item 1; decision D3: no disk cache). The mitigation is lazy issuance plus bounded batching, CANONICAL_LAW §8.15 (Master-CTO decisions D3, D7 and D17 (memory-last-mile-v1), approved by the operator on 2026-12-01; ADR-0055 amendment of 2026-12-01; PR #1287): a process asks for a token only when it sends a record, so an empty Stop or SessionStart asks for none, and a refused request is not repeated by that process; records from envelopes that do not admit `close` are queued and flushed through one token at the first of session close, the oldest record reaching 15 minutes, or 20 records. A failing flush holds the next attempt off 15 minutes. The quota itself is not raised and no `read:logs` / `read:stats` grant is added (D3). On `main` since #1287 (`810224e`); before it, §8.12 items 3 and 4 ran as written | Campaign `memory-last-mile-v1`, lane HOOK-TOKEN |
+
+A cloud container reclaimed before the session close loses the records queued since the last
+flush (CANONICAL_LAW §8.15 item 5). While the hosted service accepts flushes, the maximum is one window per session: fewer than 20 records. While every flush is refused (for example an exhausted token quota), the queue is not bounded and a reclaimed container can lose all of it; those records were never reported OK.
