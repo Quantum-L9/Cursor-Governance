@@ -594,7 +594,7 @@ def test_the_scanner_catches_an_in_place_edit(planted: str) -> None:
 @pytest.mark.parametrize(
     "planted",
     [
-        'subprocess.run(["git", "-C", gov, "config", "core.hooksPath", "/dev/null"])',
+        'subprocess.run(["git", "-C", gov, "config", "remote.origin.url", "https://example.invalid"])',
         'subprocess.run(["sed", "-i", "s/a/b/", "x.py"])',
         'subprocess.run(["git", "-C", gov, "apply", "fix.patch"])',
     ],
