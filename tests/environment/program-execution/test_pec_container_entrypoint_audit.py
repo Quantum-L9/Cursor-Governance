@@ -1,8 +1,10 @@
 """Auditor tests for lane L3-P2A (written by the campaign auditor; builders never edit this file).
 
-Spec: docs/campaigns/pec-hardening-2026-12/lanes/L3-P2A.md — "`make pec-container
-CAMPAIGN=... WS=...` is the one entrypoint" and "no secret value is in argv, the
-YAML, a file or the log". Both directions where a protection is involved.
+Spec: docs/campaigns/pec-hardening-2026-12/lanes/L3-P2A.md, as narrowed by the CTO
+DIRECTIVE answering Q11 (option B): the one entrypoint is `make -f
+ops/make/program-execution.mk pec-container CAMPAIGN= WS=`, never composed into the
+root graph; and "no secret value is in argv, the YAML, a file or the log". Both
+directions where a protection is involved.
 """
 
 from __future__ import annotations
@@ -30,13 +32,13 @@ def _campaign(tmp_path: Path) -> Path:
     return path
 
 
-def test_make_pec_container_resolves_from_the_repository_root(tmp_path: Path) -> None:
-    """The spec's entrypoint is `make pec-container`, not `make -f <fragment>`."""
-    proc = subprocess.run(
+def _make(tmp_path: Path, *head: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
         [
             "make",
             "-n",
             "--no-print-directory",
+            *head,
             "pec-container",
             f"CAMPAIGN={_campaign(tmp_path)}",
             f"WS={tmp_path}",
@@ -48,8 +50,22 @@ def test_make_pec_container_resolves_from_the_repository_root(tmp_path: Path) ->
         check=False,
         timeout=120,
     )
+
+
+def test_pec_container_runs_through_the_program_execution_fragment(tmp_path: Path) -> None:
+    """CTO DIRECTIVE (Q11, option B): the entrypoint is
+    `make -f ops/make/program-execution.mk pec-container CAMPAIGN= WS=`."""
+    proc = _make(tmp_path, "-f", "ops/make/program-execution.mk")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "pec_container.py" in proc.stdout
+    assert "--dry-run" in proc.stdout
+
+
+def test_pec_container_is_not_composed_into_the_root_graph(tmp_path: Path) -> None:
+    """Option B: no root registration; `make pec-container` at the root stays unknown."""
+    proc = _make(tmp_path)
+    assert proc.returncode != 0, proc.stdout + proc.stderr
+    assert "pec-container" in proc.stderr
 
 
 def test_dry_run_output_carries_no_secret_value(tmp_path: Path) -> None:
