@@ -223,6 +223,59 @@ def test_pool_set_upserts_and_lane_set_updates(
     ]
 
 
+def test_clearing_the_lane_of_a_launched_entry_is_refused(
+    ws: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _init(ws)
+    assert (
+        _cli(
+            ws,
+            "pool",
+            "set",
+            "--agent",
+            "agent-e",
+            "--session",
+            "s-e",
+            "--lane",
+            "E",
+            "--spec",
+            LANE_SPEC,
+        )
+        == 0
+    )
+    assert _cli(ws, "pool", "set", "--agent", "agent-e", "--state", "working") == 0
+    saved = cto_campaign.campaign_path(ws).read_text(encoding="utf-8")
+    assert _cli(ws, "pool", "set", "--agent", "agent-e", "--lane", "") == 1
+    assert "launches a lane" in capsys.readouterr().err
+    assert cto_campaign.campaign_path(ws).read_text(encoding="utf-8") == saved
+
+
+def test_clearing_the_lane_while_leaving_the_launch_state_is_allowed(ws: Path) -> None:
+    _init(ws)
+    assert (
+        _cli(
+            ws,
+            "pool",
+            "set",
+            "--agent",
+            "agent-e",
+            "--session",
+            "s-e",
+            "--lane",
+            "E",
+            "--spec",
+            LANE_SPEC,
+        )
+        == 0
+    )
+    assert _cli(ws, "pool", "set", "--agent", "agent-e", "--state", "working") == 0
+    assert _cli(ws, "pool", "set", "--agent", "agent-e", "--lane", "", "--state", "idle") == 0
+    entry = json.loads(cto_campaign.campaign_path(ws).read_text(encoding="utf-8"))["pool"][0]
+    assert entry["lane"] is None
+    assert entry["state"] == "idle"
+    assert "spec" not in entry
+
+
 def test_new_pool_agent_needs_a_session(ws: Path) -> None:
     _init(ws)
     assert _cli(ws, "pool", "set", "--agent", "agent-x", "--lane", "X") == 1

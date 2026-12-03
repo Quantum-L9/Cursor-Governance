@@ -254,6 +254,22 @@ def _require_spec(entry: dict[str, Any]) -> None:
         )
 
 
+def _require_resulting_lane(entry: dict[str, Any]) -> None:
+    """The entry after the edit, not the flags that were passed.
+
+    Clearing ``--lane`` on an entry that stays ``assigned`` or ``working`` used to skip
+    the check, because the flag is empty and no new state was supplied. A launched entry
+    must still hold a lane and that lane's published spec.
+    """
+    if entry.get("state") in LAUNCH_STATES and not entry.get("lane"):
+        raise CampaignError(
+            f"state {entry['state']!r} launches a lane, but the entry has none; "
+            "pass --lane with --spec, or leave the launch state before clearing the lane (G27)"
+        )
+    if entry.get("lane") or entry.get("state") in LAUNCH_STATES:
+        _require_spec(entry)
+
+
 def pool_set(
     workspace: Path,
     *,
@@ -290,8 +306,7 @@ def pool_set(
         entry["state"] = state
     if spec is not None:
         entry["spec"] = _published_spec(workspace, spec, origin)
-    if lane or (state in LAUNCH_STATES):
-        _require_spec(entry)
+    _require_resulting_lane(entry)
     if prs is not None:
         entry["prs"] = list(dict.fromkeys(prs))
     if repo is not None:
