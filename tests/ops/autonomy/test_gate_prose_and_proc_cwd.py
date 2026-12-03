@@ -619,3 +619,38 @@ def test_a_loop_variable_carries_its_paths_into_the_body(repo: Path, command: st
 
 def test_a_loop_that_only_reads_stays_allowed(repo: Path) -> None:
     assert _decide(f'for f in {AUDIT}; do cat "$f"; done', repo).allow
+
+
+# -- audit of 935a6c4: the effective cwd and xargs input files -----------------------------
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "cd {repo}/tests && rm {name}",
+        "cd tests; sed -i 's/a/b/' {name}",
+        "pushd tests && rm -f {name} && popd",
+        "cd src && cd ../tests && rm {name}",
+    ],
+)
+def test_a_relative_write_after_cd_is_judged_where_it_lands(repo: Path, template: str) -> None:
+    command = template.format(repo=repo, name=Path(AUDIT).name)
+    assert not _decide(command, repo).allow, command
+
+
+def test_a_relative_read_after_cd_stays_allowed(repo: Path) -> None:
+    assert _decide(f"cd tests && cat {Path(AUDIT).name} && ls", repo).allow
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["cat list.txt | xargs rm", "sort -u list.txt | xargs -n1 rm -f", "xargs rm -f < list.txt"],
+)
+def test_xargs_fed_a_list_naming_an_auditor_test_is_refused(repo: Path, command: str) -> None:
+    (repo / "list.txt").write_text(f"src/app.py\n{AUDIT}\n", encoding="utf-8")
+    assert not _decide(command, repo).allow, command
+
+
+def test_xargs_fed_a_list_of_other_files_stays_allowed(repo: Path) -> None:
+    (repo / "list.txt").write_text("src/app.py\nbuild/out.txt\n", encoding="utf-8")
+    assert _decide("xargs rm -f < list.txt", repo).allow

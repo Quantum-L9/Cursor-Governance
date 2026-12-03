@@ -1149,6 +1149,106 @@ def _budget_denial(subject: str, detail: str, budget_s: float) -> Decision:
     )
 
 
+#: Programs whose file arguments, upstream of `| xargs <writer>`, become that writer's paths.
+_LIST_SOURCES = frozenset({"cat", "head", "tail", "sort", "uniq", "tac"})
+#: Bytes read from one list file feeding `xargs`; a longer file is judged on its head.
+_LIST_READ_BYTES = 65536
+
+
+def _cd_targets(words: list[str], cwds: list[Path], variables: dict[str, list[str]]) -> list[Path]:
+    """Directories a ``cd`` / ``pushd`` segment can move to, from each known cwd."""
+    command = _command_words(list(words))
+    if not command or Path(command[0]).name not in {"cd", "pushd"}:
+        return []
+    args = [word for word in command[1:] if not word.startswith("-")]
+    if not args:
+        return [Path.home()]
+    targets: list[Path] = []
+    for token in _expand_word(os.path.expanduser(args[0]), variables, cwds[0]):
+        if not token:
+            continue
+        path = Path(token)
+        bases = [path] if path.is_absolute() else [base / path for base in cwds]
+        targets.extend(Path(os.path.normpath(base)) for base in bases)
+    return targets
+
+
+def _input_files(segment: str) -> list[str]:
+    """Files a segment reads on stdin through ``< file`` (not ``<<``, ``<<<`` or ``<(``)."""
+    lexer = shlex.shlex(segment, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = "#"
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return [m.group(1) for m in re.finditer(r"(?<![<\d])<\s*([^\s;&|<>()]+)", segment)]
+    return [
+        tokens[index + 1]
+        for index, token in enumerate(tokens[:-1])
+        if token == "<" and tokens[index + 1] not in {"(", "<"}
+    ]
+
+
+def _xargs_input_decision(
+    segment: str,
+    judged: list[tuple[str, str | None]],
+    here: Path,
+    roles: Any,
+    variables: dict[str, list[str]],
+    deadline: float,
+    clock: Callable[[], float],
+) -> Decision | None:
+    """Refuse `xargs <writer>` fed a list file that names an auditor-authored test.
+
+    The paths `xargs rm < list.txt` (or `cat list.txt | xargs rm`) deletes are the lines of
+    the file, which the command text never shows. Each such file is read (its first
+    ``_LIST_READ_BYTES``) and its test-shaped entries are judged as write targets.
+    """
+    sources = list(_input_files(segment))
+    for other, _stdin in judged:
+        try:
+            words = _command_words(shlex.split(other, comments=True))
+        except ValueError:
+            continue
+        if words and Path(words[0]).name in _LIST_SOURCES:
+            sources.extend(word for word in words[1:] if not word.startswith("-"))
+    named: list[Path] = []
+    for raw in sources:
+        for token in _expand_word(raw, variables, here):
+            if not token:
+                continue
+            path = Path(token) if Path(token).is_absolute() else here / token
+            try:
+                with path.open("rb") as handle:
+                    text = handle.read(_LIST_READ_BYTES).decode("utf-8", errors="replace")
+            except OSError:
+                continue
+            for entry in text.split():
+                if roles.is_test_path(entry):
+                    named.append(Path(entry) if Path(entry).is_absolute() else here / entry)
+    if not named:
+        return None
+    subject = ", ".join(str(path) for path in named[:3])
+    try:
+        protected = roles.auditor_authored_paths(named, deadline=deadline, clock=clock)
+    except roles.AuthorshipBudgetExceeded as exc:
+        return _budget_denial(subject, str(exc), BASH_DECISION_BUDGET_S)
+    except roles.AuthorshipUnknown as exc:
+        return Decision(
+            False,
+            f"cannot tell whether {subject}, which this command hands to xargs, is "
+            f"auditor-authored ({exc}); it is refused. {ROLE_LAW}.",
+        )
+    if protected:
+        return Decision(
+            False,
+            f"{protected[0]} is auditor-authored; this command hands it to xargs to change "
+            f"({segment.strip()[:120]!r}). A builder never edits, moves or deletes the "
+            f"auditor's tests. {ROLE_LAW}.",
+        )
+    return None
+
+
 def bash_auditor_decision(
     command: str,
     cwd: Path,
@@ -1181,15 +1281,13 @@ def bash_auditor_decision(
     # to a program that writes its arguments, every segment's paths are write targets.
     feeds_writer = any(_xargs_writes(segment) for segment, _stdin in judged)
     variables = _command_variables(judged, cwd)
-    for segment, stdin in judged:
-        loose = False
-        try:
-            words = shlex.split(segment, comments=True)
-        except ValueError:
-            # Quoting the shell parser could not close: judge every word and every
-            # test-shaped run of the raw text, as before this gate read quotes (fail closed).
-            words = segment.split()
-            loose = True
+    # Every directory the command `cd`s into before a segment: a relative path after
+    # `cd tests &&` names a file there. Judged against each (over-approximation, fail closed).
+    cwds: list[Path] = [cwd]
+
+    def judge(
+        segment: str, stdin: str | None, words: list[str], loose: bool, here: Path
+    ) -> Decision | None:
         under_directories: list[Path] = []
         if (
             not loose
@@ -1202,10 +1300,10 @@ def bash_auditor_decision(
         ):
             # Its arguments are not written: only redirections, and the program text an
             # interpreter runs, can name a write target (G7g, #1487).
-            named = _redirected_test_paths(segment, cwd, roles, variables)
+            named = _redirected_test_paths(segment, here, roles, variables)
             named.extend(
                 path
-                for path in _interpreter_test_paths(words, stdin, cwd, roles)
+                for path in _interpreter_test_paths(words, stdin, here, roles)
                 if path not in named
             )
         else:
@@ -1213,7 +1311,7 @@ def bash_auditor_decision(
                 named, under_directories = _named_test_paths(
                     segment,
                     words,
-                    cwd,
+                    here,
                     roles,
                     deadline,
                     clock,
@@ -1223,7 +1321,7 @@ def bash_auditor_decision(
                 )
                 named.extend(
                     path
-                    for path in _redirected_test_paths(segment, cwd, roles, variables)
+                    for path in _redirected_test_paths(segment, here, roles, variables)
                     if path not in named
                 )
             except _BudgetSpent as exc:
@@ -1257,6 +1355,28 @@ def bash_auditor_decision(
                 f"auditor's tests; reads "
                 f"(cat, pytest, git diff/log/show) are allowed. {ROLE_LAW}.",
             )
+        return None
+
+    for segment, stdin in judged:
+        loose = False
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            # Quoting the shell parser could not close: judge every word and every
+            # test-shaped run of the raw text, as before this gate read quotes (fail closed).
+            words = segment.split()
+            loose = True
+        for here in list(cwds):
+            verdict = judge(segment, stdin, words, loose, here)
+            if verdict is None and feeds_writer and _xargs_writes(segment):
+                verdict = _xargs_input_decision(
+                    segment, judged, here, roles, variables, deadline, clock
+                )
+            if verdict is not None:
+                return verdict
+        for target in _cd_targets(words, cwds, variables):
+            if target not in cwds:
+                cwds.append(target)
     return Decision(True, "no auditor-authored write in this command")
 
 
