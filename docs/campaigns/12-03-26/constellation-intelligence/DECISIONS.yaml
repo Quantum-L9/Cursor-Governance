@@ -48,6 +48,13 @@ owner_said_2026_12_03:
       C1 is not touched. C1 is upgraded to Memory 3.4 with the graph enabled later, as a separate production
       change under the owner's explicit approval.
 
+  - id: RELEASE-BEFORE-CI
+    words: "Both need new release and tags after development is done and architecture is frozen before they get promoted to Ci"
+    effect: >-
+      l9-meta-injector and l9-constellation-topology each get a new release and tag after their development is
+      done and their architecture is frozen, and before any CI promotion (pack R1 before P6). This fixes the
+      order only: version numbers, the release set, and each tag and publish step still need the owner's
+      explicit go when they are ready.
 evidence_2026_12_03:
   - id: U02-C1-SERVED
     observed: >-
@@ -70,4 +77,4 @@ evidence_2026_12_03:
 open:
   - {id: C1-UPGRADE, decides: owner, note: "Approve and schedule the C1 upgrade to Memory 3.4 with the graph on."}
   - {id: CARRIER-POLICY, decides: owner, note: "Metadata carrier policy for headerless repositories (pack decision 2)."}
-  - {id: RELEASE-SET, decides: owner, note: "Version and release set; Meta npm publication stays blocked by its own decision file."}
+  - {id: RELEASE-SET, decides: owner, note: "Version numbers and release set (order is fixed by RELEASE-BEFORE-CI); Meta npm publication stays blocked by its own decision file."}
