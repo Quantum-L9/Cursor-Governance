@@ -146,7 +146,7 @@ def test_contract_declares_the_mode() -> None:
     ):
         assert path in exclusions, path
     assert doc["enforcement"]["no_cloud_coding_agents"].strip() == (
-        "enforced at launch-spec; gate enforcement pending swarm_role_gate change"
+        "enforced at launch-spec and at swarm_role_gate"
     )
     assert "CTO-STATUS" in doc["reporting"]["route"]
     assert doc["merge"].startswith("only on a CTO DIRECTIVE from the master")
@@ -290,9 +290,7 @@ def test_on_records_the_receipt_and_launch_spec_refuses_the_sub_cto(tmp_path: Pa
     receipt = report["lcto_pec"]["receipt"]
     assert receipt["schema"] == "l9.lcto-pec-mode-session/v1"
     assert receipt["session_id"] == "sub-cto-1"
-    assert receipt["enforcement"] == (
-        "enforced at launch-spec; gate enforcement pending swarm_role_gate change"
-    )
+    assert receipt["enforcement"] == ("enforced at launch-spec and at swarm_role_gate")
     assert (_workspace(tmp_path) / ".l9" / "lcto-pec-mode" / "session.json").is_file()
     env = _env(CLAUDE_CODE_SESSION_ID="sub-cto-1")
     brief = _brief(tmp_path, BUILDER)
@@ -447,3 +445,91 @@ def test_lcto_pec_is_registered_beside_lcto() -> None:
         check=False,
     )
     assert validate.returncode == 0, validate.stdout + validate.stderr
+
+
+# --- swarm_role_gate: the same restriction at PreToolUse ------------------------------------
+
+CREATE = "mcp__claude-code-remote__create_session"
+
+
+@pytest.fixture
+def gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import session_role  # noqa: PLC0415
+    import swarm_role_gate  # noqa: PLC0415
+
+    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
+    monkeypatch.delenv("L9_UNBRIEFED_LAUNCH_AUTHORIZED", raising=False)
+    for name in projection_mode.SESSION_ENVS:
+        monkeypatch.delenv(name, raising=False)
+    return swarm_role_gate, session_role
+
+
+def _gate_event(workspace: Path, session: str, prompt: str, tool: str = CREATE) -> tuple:
+    return tool, {
+        "session_id": session,
+        "cwd": str(workspace),
+        "tool_input": {"append_system_prompt": prompt, "message": prompt, "session_id": "x"},
+    }
+
+
+def _receipt(workspace: Path, session: str | None, body: str | None = None) -> None:
+    path = workspace / ".l9" / "lcto-pec-mode" / "session.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    state = {"schema": cto_mode.LCTO_PEC_STATE_SCHEMA, "mode": "lcto-pec", "session_id": session}
+    path.write_text(body if body is not None else json.dumps(state), encoding="utf-8")
+
+
+def _evaluate(swarm_role_gate, tool: str, event: dict) -> str | None:
+    return swarm_role_gate.evaluate(tool, event, hold_reader=lambda _path: None)
+
+
+def test_gate_receipt_path_matches_the_mode(gate) -> None:
+    swarm_role_gate, _ = gate
+    assert swarm_role_gate.LCTO_PEC_RECEIPT_REL == cto_mode.LCTO_PEC_STATE_REL
+
+
+@pytest.mark.parametrize("reporting", [False, True])
+def test_gate_refuses_a_lcto_pec_sub_cto_launch(gate, tmp_path: Path, reporting: bool) -> None:
+    swarm_role_gate, session_role = gate
+    workspace = _workspace(tmp_path)
+    if reporting:
+        session_role.register_cto(MASTER, session_id="sub-cto-1")
+    _receipt(workspace, "sub-cto-1")
+    prompt = projection_mode.render_child_prompt(cto_mode.load_contract(), "sub-cto-1")
+    denied = _evaluate(swarm_role_gate, *_gate_event(workspace, "sub-cto-1", prompt))
+    assert denied and denied.startswith("denied: this session is a /lcto-pec sub-CTO")
+    auditor = prompt.replace("register-child", "register-auditor")
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, "sub-cto-1", auditor))
+
+
+@pytest.mark.parametrize("reporting", [False, True])
+def test_gate_is_unchanged_under_lcto(gate, tmp_path: Path, reporting: bool) -> None:
+    swarm_role_gate, session_role = gate
+    workspace = _workspace(tmp_path)
+    if reporting:
+        session_role.register_cto(MASTER, session_id="cto-1")
+    prompt = projection_mode.render_child_prompt(cto_mode.load_contract(), "cto-1")
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, "cto-1", prompt)) is None
+    # The receipt of another session is not this session's.
+    _receipt(workspace, "someone-else")
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, "cto-1", prompt)) is None
+    # /lcto's own refusals still hold: an unbriefed launch is denied as before.
+    unbriefed = _evaluate(swarm_role_gate, *_gate_event(workspace, "cto-1", "do things"))
+    assert unbriefed == swarm_role_gate.LAUNCH_REASON
+
+
+def test_gate_fails_closed_on_an_unreadable_receipt(gate, tmp_path: Path) -> None:
+    swarm_role_gate, _ = gate
+    workspace = _workspace(tmp_path)
+    _receipt(workspace, None, body="{not json")
+    prompt = projection_mode.render_child_prompt(cto_mode.load_contract(), "cto-1")
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, "cto-1", prompt))
+
+
+def test_gate_restriction_is_launch_only(gate, tmp_path: Path) -> None:
+    swarm_role_gate, _ = gate
+    workspace = _workspace(tmp_path)
+    _receipt(workspace, "sub-cto-1")
+    tool = "mcp__claude-code-remote__send_message"
+    event = _gate_event(workspace, "sub-cto-1", "CTO-STATUS: ready-to-merge 1 abc", tool)
+    assert _evaluate(swarm_role_gate, *event) is None

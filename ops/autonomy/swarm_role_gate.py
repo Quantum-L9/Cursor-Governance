@@ -49,6 +49,11 @@ G13 role gates (amendment 2026-12-02):
   campaign's registry record (G04b) says held, or when any repository's record cannot be
   read. A hold is released only by ``cto_campaign.py release --decision <answered id>``.
 
+/lcto-pec (governance/lcto-pec-mode/MODE.yaml): a session whose workspace holds its own
+``.l9/lcto-pec-mode/session.json`` receipt (``cto_mode.py on --mode lcto-pec``) is a sub-CTO
+whose workers are PEC container coding agents; its ``create_session`` is denied. The mode is
+read from that receipt, never from session_role; without a receipt nothing changes.
+
 Contract: stdin is the Claude PreToolUse payload; a deny prints the standard
 ``permissionDecision: deny`` document and exits 0; no decision exits 0 silently.
 """
@@ -336,6 +341,43 @@ def _hold_reason(short: str, event: dict[str, Any] | None, reader: HoldReader) -
     return None
 
 
+#: The /lcto-pec sub-CTO receipt (governance/lcto-pec-mode/MODE.yaml), written by
+#: ``cto_mode.py on --mode lcto-pec``. Mirrors ``cto_mode.LCTO_PEC_STATE_REL``; a test pins it.
+LCTO_PEC_RECEIPT_REL = Path(".l9") / "lcto-pec-mode" / "session.json"
+LCTO_PEC_REASON = (
+    "denied: this session is a /lcto-pec sub-CTO (receipt {receipt}). Its workers are "
+    "exclusively PEC coding agents in Docker containers started with make pec-container; it "
+    "launches no session (governance/lcto-pec-mode/MODE.yaml workers.cloud_coding_agents). "
+    "Ask the master CTO with a CTO-QUESTION line instead."
+)
+
+
+def _lcto_pec_reason(
+    short: str, event: dict[str, Any] | None, session_id: str | None
+) -> str | None:
+    """Mode-selected: a /lcto-pec sub-CTO launches no session; /lcto is untouched.
+
+    Read from the sub-CTO's own receipt in its workspace, never from session_role. No
+    receipt, no change. A receipt that cannot be read, or whose session cannot be told
+    apart from this one, refuses (fail closed); a readable receipt of another session does
+    not.
+    """
+    if short != "create_session":
+        return None
+    cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    workspace = Path(cwd)
+    receipt = workspace / LCTO_PEC_RECEIPT_REL
+    if not receipt.exists():
+        return None
+    try:
+        import cto_mode  # noqa: PLC0415 - loaded only when a receipt exists
+
+        held = cto_mode.lcto_pec_receipt(workspace, session_id)
+    except Exception:  # noqa: BLE001 - an unreadable receipt refuses the launch
+        held = {"state": "UNREADABLE"}
+    return LCTO_PEC_REASON.format(receipt=receipt) if held is not None else None
+
+
 def is_cross_session_tool(tool_name: str) -> bool:
     return tool_name.startswith(REMOTE_PREFIX) and (
         tool_name[len(REMOTE_PREFIX) :] in CROSS_SESSION_TOOLS
@@ -356,6 +398,9 @@ def evaluate(
     if role == session_role.ROLE_UNKNOWN:
         return UNKNOWN_ROLE_REASON
     short = tool_name[len(REMOTE_PREFIX) :]
+    denied = _lcto_pec_reason(short, event, session_id)
+    if denied:
+        return denied
     reporting = session_role.reporting_cto_record(session_id)
     master = str(reporting.get("cto_session") or "") if reporting else ""
     if reporting:

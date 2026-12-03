@@ -40,8 +40,8 @@ DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MO
 2. `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --mode lcto-pec --workspace "$PWD"`.
    It turns `/lcto` mode on for the session and records `.l9/lcto-pec-mode/session.json`.
    While that receipt is held, `cto_mode.py launch-spec` refuses every session launch from
-   this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`). Enforcement is at launch-spec;
-   gate enforcement is pending a `swarm_role_gate` change.
+   this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`), and the PreToolUse gate
+   `ops/autonomy/swarm_role_gate.py` denies its `create_session` calls.
 3. Read the JSON `mode` exactly as `/lcto`; `lcto_pec` carries this mode's state.
    `status --mode lcto-pec` and `off --mode lcto-pec` work the same way.
 

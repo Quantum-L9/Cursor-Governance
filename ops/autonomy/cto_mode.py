@@ -387,7 +387,7 @@ LCTO_PEC_CREDENTIAL_NAME = "DEEPSEEK_API_KEY"
 LCTO_PEC_RUNNER_TARGET = "pec-container"
 LCTO_PEC_RUNNER_CONFIG = "environment/program-execution/container/pec-container.yaml"
 LCTO_PEC_BUDGET_REGISTRY = "environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml"
-LCTO_PEC_ENFORCEMENT = "enforced at launch-spec; gate enforcement pending swarm_role_gate change"
+LCTO_PEC_ENFORCEMENT = "enforced at launch-spec and at swarm_role_gate"
 LCTO_PEC_PLACEHOLDER = "{cto_session}"
 #: Tokens the rendered sub-CTO prompt must carry: the reporting route, the mode activation,
 #: the container runner by make target and config path, the DeepSeek route by credential
