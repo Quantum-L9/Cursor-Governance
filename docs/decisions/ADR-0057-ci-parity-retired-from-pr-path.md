@@ -39,6 +39,25 @@ Two things changed under it:
 The operator decided, verbatim: "CI-parity is an older concept and must be
 either retired or renovated". The CTO chose to retire its PR-path role.
 
+## Options Considered
+
+1. Retire the PR-path role: no `make pr` job, no commit-time scan, no
+   whole-tree lane; keep only the edit-time file lanes that have a live caller.
+   This is the decision. It removes the failure source and the stale parity
+   claim together, and CI plus the nightly sink already cover every retired
+   check.
+2. Renovate: keep `semgrep-l9` in `make pr` but bound it, with an explicit
+   short run budget (a 180 s gate budget was built and measured in lane
+   CIP-SEMGREP-BUDGET), then a changed-files-only scan whose incomplete verdict
+   is a non-blocking notice. Rejected. It still mirrors a PR check that no
+   longer exists, still spends minutes per publish (one head plus merge-base
+   run took 221 s on a 4-core container), and keeps the snapshot clone, lock
+   and orphan-reaping machinery alive for an advisory result.
+3. Keep everything and only fix the lifecycle (orphaned scanners, per-worktree
+   commit marker; PR #1429, CIP-LIFECYCLE). Rejected: it repairs the
+   background scan's side effects but leaves the 300 s whole-tree timeout on
+   the publish path, which caused the four failed `make pr` runs.
+
 ## Decision
 
 1. **`make pr` runs no CI-parity job on any surface.** `run_pr_gate.sh` loses
