@@ -70,6 +70,7 @@ Operator breakglass (human/ops only, a reason, never a bare flag):
 from __future__ import annotations
 
 import fnmatch
+import glob
 import hashlib
 import json
 import os
@@ -873,15 +874,93 @@ def _redirect_targets(segment: str) -> list[str]:
     return targets
 
 
-def _redirected_test_paths(segment: str, cwd: Path, roles: Any) -> list[Path]:
+_VARIABLE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+_GLOB_CHARS = frozenset("*?[")
+#: Bounds on the expansions one word may produce, so a hostile command cannot stall the gate.
+_MAX_EXPANSIONS = 256
+_DECLARE_WORDS = frozenset({"export", "local", "declare", "readonly", "typeset"})
+_ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)", re.DOTALL)
+
+
+def _command_variables(judged: list[tuple[str, str | None]], cwd: Path) -> dict[str, list[str]]:
+    """Values the command itself gives its shell variables (``F=x``, ``export F=x``,
+    ``for F in a b``), so ``rm $F`` is judged on what ``$F`` holds."""
+    variables: dict[str, list[str]] = {}
+    for segment, _stdin in judged:
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            continue
+        if words and words[0] in _DECLARE_WORDS:
+            words = [word for word in words[1:] if not word.startswith("-")]
+        if words and all(_ASSIGNMENT.fullmatch(word) for word in words):
+            for word in words:
+                match = _ASSIGNMENT.fullmatch(word)
+                assert match is not None
+                values = _expand_word(match.group(2), variables, cwd)
+                variables.setdefault(match.group(1), [])
+                variables[match.group(1)].extend(values)
+            continue
+        if len(words) >= 3 and words[0] in {"for", "select"} and words[2] == "in":
+            values = [v for word in words[3:] for v in _expand_word(word, variables, cwd)]
+            variables.setdefault(words[1], []).extend(values)
+    return variables
+
+
+def _expand_word(word: str, variables: dict[str, list[str]], cwd: Path) -> list[str]:
+    """``word`` as the shell would expand it where the command shows enough to know.
+
+    A variable the command assigns is substituted (each value); one it does not is
+    dropped, so the static rest of the word (``tests/$X`` -> ``tests/``) is still judged.
+    A glob is matched against ``cwd``; the pattern itself is kept too (fail closed).
+    """
+    forms = [word]
+    if "$" in word:
+        expanded: list[str] = []
+        for form in forms:
+            pending = [form]
+            for match in _VARIABLE.finditer(form):
+                name = match.group(1) or match.group(2)
+                values = variables.get(name, [""])
+                pending = [
+                    candidate.replace(match.group(0), value, 1)
+                    for candidate in pending
+                    for value in values
+                ][:_MAX_EXPANSIONS]
+            expanded.extend(pending)
+        forms = expanded
+    result: list[str] = []
+    for form in forms:
+        result.append(form)
+        if _GLOB_CHARS.intersection(form):
+            pattern = form if Path(form).is_absolute() else str(cwd / form)
+            try:
+                matches = sorted(glob.glob(pattern))[:_MAX_EXPANSIONS]
+            except (OSError, re.error):
+                matches = []
+            for match in matches:
+                path = Path(match)
+                try:
+                    result.append(path.relative_to(cwd).as_posix())
+                except ValueError:
+                    result.append(path.as_posix())
+    return list(dict.fromkeys(result))[:_MAX_EXPANSIONS]
+
+
+def _redirected_test_paths(
+    segment: str, cwd: Path, roles: Any, variables: dict[str, list[str]] | None = None
+) -> list[Path]:
     """The test paths a read or navigation segment writes: only its redirection targets."""
     named: list[Path] = []
-    for token in _redirect_targets(segment):
-        candidate = Path(token)
-        if not candidate.is_absolute():
-            candidate = cwd / candidate
-        if roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
-            named.append(candidate)
+    for raw in _redirect_targets(segment):
+        for token in _expand_word(raw, variables or {}, cwd):
+            if not token:
+                continue
+            candidate = Path(token)
+            if not candidate.is_absolute():
+                candidate = cwd / candidate
+            if roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
+                named.append(candidate)
     return named
 
 
@@ -936,6 +1015,7 @@ def _named_test_paths(
     *,
     stdin: str | None = None,
     loose: bool = False,
+    variables: dict[str, list[str]] | None = None,
 ) -> tuple[list[Path], list[Path]]:
     """(test paths a write segment names, auditor-authored files under a directory it names).
 
@@ -979,27 +1059,35 @@ def _named_test_paths(
             continue
         else:
             texts = [word]
-        token = word.split("=", 1)[-1] if word.startswith("-") and "=" in word else word
-        token = token.lstrip(">")
-        if not token or token.startswith("-") or token in {"<", ">"}:
+        raw = word.split("=", 1)[-1] if word.startswith("-") and "=" in word else word
+        raw = raw.lstrip(">")
+        if not raw or raw.startswith("-") or raw in {"<", ">"}:
             continue
-        candidate = Path(token)
-        if not candidate.is_absolute():
-            candidate = cwd / candidate
-        if _is_directory(candidate):
-            # Checked first: ``tests/`` is test-shaped but names a directory, and judging it
-            # as one path let ``rm -r tests/`` through.
-            try:
-                protected = roles.auditor_authored_under(candidate, deadline=deadline, clock=clock)
-            except roles.AuthorshipBudgetExceeded as exc:
-                raise _BudgetSpent(str(candidate), str(exc)) from exc
-            except OSError as exc:
-                # The walk met a path it may not read (``/proc/1/cwd``): refuse, naming it,
-                # rather than crash the hook (G7a, #1416, #1422).
-                raise roles.AuthorshipUnknown(f"cannot read under {candidate}: {exc}") from exc
-            under_directories.extend(protected)
-        elif roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
-            add(candidate)
+        # `rm $F` and `rm tests/*_audit.py` write what the word expands to.
+        tokens = _expand_word(raw, variables or {}, cwd)
+        texts.extend(token for token in tokens if token != word)
+        for token in tokens:
+            if not token:
+                continue
+            candidate = Path(token)
+            if not candidate.is_absolute():
+                candidate = cwd / candidate
+            if _is_directory(candidate):
+                # Checked first: ``tests/`` is test-shaped but names a directory, and judging
+                # it as one path let ``rm -r tests/`` through.
+                try:
+                    protected = roles.auditor_authored_under(
+                        candidate, deadline=deadline, clock=clock
+                    )
+                except roles.AuthorshipBudgetExceeded as exc:
+                    raise _BudgetSpent(str(candidate), str(exc)) from exc
+                except OSError as exc:
+                    # The walk met a path it may not read (``/proc/1/cwd``): refuse, naming
+                    # it, rather than crash the hook (G7a, #1416, #1422).
+                    raise roles.AuthorshipUnknown(f"cannot read under {candidate}: {exc}") from exc
+                under_directories.extend(protected)
+            elif roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
+                add(candidate)
         for text in texts:
             for match in _EMBEDDED_TEST_PATH.finditer(text):
                 if roles.is_test_path(match.group(0)):
@@ -1064,6 +1152,7 @@ def bash_auditor_decision(
     # `… | xargs rm` writes paths another segment prints: when any segment hands its stdin
     # to a program that writes its arguments, every segment's paths are write targets.
     feeds_writer = any(_xargs_writes(segment) for segment, _stdin in judged)
+    variables = _command_variables(judged, cwd)
     for segment, stdin in judged:
         loose = False
         try:
@@ -1085,7 +1174,7 @@ def bash_auditor_decision(
         ):
             # Its arguments are not written: only redirections, and the program text an
             # interpreter runs, can name a write target (G7g, #1487).
-            named = _redirected_test_paths(segment, cwd, roles)
+            named = _redirected_test_paths(segment, cwd, roles, variables)
             named.extend(
                 path
                 for path in _interpreter_test_paths(words, stdin, cwd, roles)
@@ -1094,11 +1183,19 @@ def bash_auditor_decision(
         else:
             try:
                 named, under_directories = _named_test_paths(
-                    segment, words, cwd, roles, deadline, clock, stdin=stdin, loose=loose
+                    segment,
+                    words,
+                    cwd,
+                    roles,
+                    deadline,
+                    clock,
+                    stdin=stdin,
+                    loose=loose,
+                    variables=variables,
                 )
                 named.extend(
                     path
-                    for path in _redirected_test_paths(segment, cwd, roles)
+                    for path in _redirected_test_paths(segment, cwd, roles, variables)
                     if path not in named
                 )
             except _BudgetSpent as exc:
