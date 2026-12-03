@@ -1,45 +1,45 @@
 {
   "components": [
     {
-      "projection_digest": "sha256:f2fc2fe2c5c747a38d48783dfd6948d253fcfead35c5a71373d5b083ac10423c",
-      "projection_ref": "l9.projection/contracts-conformance@1#l9.source/conformance-model@1",
+      "projection_digest": "sha256:c0d79227dd58d5caf58ca5963c18f17b60b4088ac38b1a637aea26c70ee9acf5",
+      "projection_ref": "l9.projection/contracts-conformance@2#l9.source/conformance-model@1",
       "source_class": "conformance_model",
       "source_digest": "sha256:e777a3cb7b8d94e044934d4778045d697bcdd85ecb2ebe241e95fe60bd7141c5",
       "source_ref": "l9.source/conformance-model@1"
     },
     {
-      "projection_digest": "sha256:71e6ae42a94c6f6a0d081595f961cfbd952afbde0ae7e5c1c15538a1b19035fc",
-      "projection_ref": "l9.projection/contracts-conformance@1#l9.source/requirement-model@1",
+      "projection_digest": "sha256:e1254bb26b0c31eca188161a9de14238b30e082dd3188081afc7f2d863b52bba",
+      "projection_ref": "l9.projection/contracts-conformance@2#l9.source/requirement-model@1",
       "source_class": "requirement_model",
       "source_digest": "sha256:7865723e78b7f02817db9d5f54aedb1350cb08b45d42759c8bdafeba1320c7c2",
       "source_ref": "l9.source/requirement-model@1"
     },
     {
-      "projection_digest": "sha256:bde31acf332b0266eedcff8c7e2206c3ef77f1bd6f41d9d1dfd87737e08397d9",
-      "projection_ref": "l9.projection/contracts-conformance@1#l9.source/resolution-model@1",
+      "projection_digest": "sha256:159b04d26bdfe86d6c5b99b382cf3f6c094001d567115602c2fdcb9f989a14b2",
+      "projection_ref": "l9.projection/contracts-conformance@2#l9.source/resolution-model@1",
       "source_class": "resolution_model",
       "source_digest": "sha256:3c0636b0eaca00789d6ced5425fb1c3a314319dd00525dd5f811f38f81c365fc",
       "source_ref": "l9.source/resolution-model@1"
     },
     {
-      "projection_digest": "sha256:7e9d8f568755a97bf9c0dea75ee6aeca79d133813b5fd446cb01c8a2b6171384",
-      "projection_ref": "l9.projection/contracts-conformance@1#l9.source/invariants@1",
+      "projection_digest": "sha256:c66c42cd41bf792fff504014344ef8fb711314f13c47d22db6bbe46fcec07ef7",
+      "projection_ref": "l9.projection/contracts-conformance@2#l9.source/invariants@1",
       "source_class": "invariants",
-      "source_digest": "sha256:d3eb316ee57b4bd6c2093b2ebd60caf0d06a4bcbfe32ee26f488f8d4887d9f96",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:f7fb967d9ed5f86953a8a6b960dae9e6b7b5a65adfcfaff00706a3a9603e8c4c",
-      "projection_ref": "l9.projection/contracts-conformance@1#l9.source/contracts@1",
+      "projection_digest": "sha256:0e45051a51950b7be2a6393fc42017d561c81784c6ee104aad9febd1b4436f5d",
+      "projection_ref": "l9.projection/contracts-conformance@2#l9.source/contracts@1",
       "source_class": "contracts",
-      "source_digest": "sha256:e2c1defbba1f1ddc785e2fc6536a256fed0cdc8bd07df012b8cbc780fc5b0dc1",
+      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
       "source_ref": "l9.source/contracts@1"
     }
   ],
-  "composition_digest": "sha256:e499a076e3f406506a6bbe38208805aa9fea9f92dc22995331f34cc0a49a9ab1",
+  "composition_digest": "sha256:70a1dbcaf67db5f5740a5e26e0722e104736ba91679e76f1d3d3f9aab4dcf519",
   "composition_profile": {
-    "digest": "sha256:2335519ed06fb37316baad61e7b57b80c38728c983711a1cafc48f6dd4a17056",
-    "ref": "l9.compose/contracts-conformance@1"
+    "digest": "sha256:a7f9598045a7e04e053f33bdf6f312f0ec46afe382ed5f72860cf70d588387ce",
+    "ref": "l9.compose/contracts-conformance@2"
   },
   "payload": {
     "conformance_model": {
@@ -1694,6 +1694,70 @@
             "L9-EVIDENCE-001",
             "L9-UNKNOWN-001"
           ]
+        },
+        {
+          "applies_to": [
+            "auditors",
+            "audit_verdicts",
+            "audit_contributed_correctness_criteria",
+            "candidate_changes",
+            "producers_of_audited_changes",
+            "consumers_that_integrate_audited_changes"
+          ],
+          "forbidden": [
+            "self_audit_by_the_producer",
+            "audit_against_criteria_defined_by_the_candidate_or_its_production_path",
+            "audit_finding_without_an_executable_correctness_criterion",
+            "audit_contributed_criterion_placed_in_product_implementation",
+            "auditor_producing_product_implementation",
+            "auditor_merging_the_audited_change",
+            "producer_weakening_skipping_or_deleting_an_audit_contributed_criterion",
+            "verdict_reused_for_a_different_or_changed_subject",
+            "integration_with_a_missing_stale_or_unresolved_verdict",
+            "integration_with_a_rejected_verdict",
+            "integration_of_a_revision_other_than_the_one_the_verdict_covers",
+            "integration_through_an_undeclared_or_second_integration_path",
+            "authority_inference_from_an_audit_verdict"
+          ],
+          "guarantees": [
+            "audit_contributed_criteria_are_governing_criteria_contributed_by_the_auditor_never_product_implementation",
+            "audit_does_not_mutate_or_repair_the_candidate",
+            "a_finding_is_resolved_only_when_the_producer_changes_the_candidate_and_the_contributed_criterion_passes",
+            "a_verdict_is_evidence_bound_to_its_exact_subject",
+            "a_verdict_becomes_stale_when_its_subject_changes",
+            "a_missing_stale_or_unresolved_verdict_precludes_integration",
+            "a_rejected_verdict_precludes_integration",
+            "a_verdict_confers_no_merge_publication_admission_or_execution_authority"
+          ],
+          "id": "l9.contract/independent-audit@1",
+          "outcomes": {
+            "accepted": "current_verdict_for_the_exact_subject_and_every_audit_contributed_criterion_passes",
+            "rejected": "an_audit_contributed_criterion_fails_on_the_exact_subject",
+            "unresolved": "verdict_missing_stale_or_not_resolvable_for_the_exact_subject"
+          },
+          "owner": "Quantum-L9/.github",
+          "purpose": "Govern the audit of a candidate change so that it is performed by a party independent of the producer, against correctness criteria independent of the candidate, and bound to the exact subject; so that every finding becomes an executable correctness criterion that the producer must satisfy and may not weaken; and so that the resulting verdict is current, subject-bound evidence that conditions integration without conferring any authority. Audit-contributed criteria are governing criteria contributed by the auditor as its own contribution to the subject's verification criteria, never product implementation. The audit therefore does not mutate or repair the candidate, which keeps it consistent with l9.contract/validation-and-correctness@1 candidate_is_not_mutated_by_validation_or_conformance.",
+          "requires": [
+            "exact_audit_subject_identity_repository_change_and_exact_revision_or_head",
+            "auditor_is_not_the_producer_of_the_audited_change",
+            "correctness_criteria_independent_of_the_candidate_and_its_production_path",
+            "each_finding_is_an_executable_correctness_criterion_that_fails_on_the_audited_revision",
+            "audit_contributed_criteria_reside_in_the_subjects_verification_criteria_not_in_product_implementation",
+            "consumer_declares_exactly_one_integration_path_for_audited_changes",
+            "that_integration_path_checks_a_current_verdict_for_the_exact_head_before_integration",
+            "integration_proceeds_only_on_an_accepted_current_verdict_for_the_exact_revision_being_integrated",
+            "a_head_change_between_the_verdict_check_and_integration_invalidates_the_check"
+          ],
+          "scope": "global",
+          "source_invariants": [
+            "L9-AUDIT-001",
+            "L9-CORRECTNESS-001",
+            "L9-VALIDATION-001",
+            "L9-EVIDENCE-001",
+            "L9-ASSURANCE-001",
+            "L9-UNKNOWN-001",
+            "L9-AUTH-001"
+          ]
         }
       ]
     },
@@ -1896,6 +1960,12 @@
           "owner": "Quantum-L9/.github",
           "scope": "global",
           "statement": "For an assessment that asserts strategic interaction, model other actors' consequential responses as conditional on the focal action, their information available at each decision point, incentives and version-bound response assumptions, or preserve missing conditional behavior as Unknown. A passive-world approximation is only an explicit model assumption, never silently equivalent to adaptive response. This obligation does not by itself assert a quantified Strategic Value claim."
+        },
+        {
+          "id": "L9-AUDIT-001",
+          "owner": "Quantum-L9/.github",
+          "scope": "global",
+          "statement": "An audit of a candidate change is performed by a party that did not produce the change and never audits its own work, against correctness criteria whose authority is independent of the candidate, and is bound to the exact subject: the repository, the change, and its exact revision or head. Every audit finding is expressed as an executable correctness criterion (a test) contributed to the subject's verification criteria, never to its product implementation, that fails on the audited revision. The producer resolves a finding only by changing the candidate until that criterion passes and never weakens, skips, or deletes it. The auditor never produces product implementation and never merges the change. An audit verdict is evidence bound to its exact subject and becomes stale when the subject changes; a missing, stale, or unresolved verdict precludes integration of the audited change. A verdict confers no merge, publication, admission, or execution authority."
         }
       ]
     },

@@ -51,6 +51,11 @@ activations:
   always: loaded in every Cursor session once verified
   hosted_skill_requirement: loaded only while a hosted skill that requires it is running
   explicit_task_requirement: loaded only when the task explicitly calls for it
+# Acceptance reads this list. SessionStart binds `domains` below; the two name the
+# same contracts-conformance profile.
+projections:
+  - ref: l9.projection/contracts-conformance@2
+    binding: governance/projection-bindings/contracts-conformance.yaml
 domains:
   - ref: l9.projection/governance@1
     binding: governance/projection-bindings/governance.yaml
@@ -60,7 +65,7 @@ domains:
     binding: governance/projection-bindings/architecture.yaml
     activation: always
     purpose: Architectural correctness and semantic ownership
-  - ref: l9.projection/contracts-conformance@1
+  - ref: l9.projection/contracts-conformance@2
     binding: governance/projection-bindings/contracts-conformance.yaml
     activation: always
     purpose: Contract obligations, correctness and verification

@@ -72,7 +72,7 @@ CTO_SELECTION = [
     "l9.projection/architecture@1",
     "l9.projection/governance@1",
     "l9.projection/evidence-provenance@1",
-    "l9.projection/contracts-conformance@1",
+    "l9.projection/contracts-conformance@2",
     "l9.projection/capabilities-dependencies@1",
     "l9.projection/identity-attribution@1",
     "l9.projection/strategic-value@1",
