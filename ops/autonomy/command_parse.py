@@ -224,6 +224,11 @@ def _scan_segments(command: str) -> list[str] | None:
         if ch == "&" and index > 0 and command[index - 1] == "|":
             index += 1
             continue
+        if ch == "|" and index > 0 and command[index - 1] == ">":
+            # `>|` is the clobbering redirection, not a pipe: its target is a write.
+            buf.append(ch)
+            index += 1
+            continue
         if ch in _SEPARATOR_SINGLES or ch == "\n" or _is_background_ampersand(command, index):
             flush()
             index += 1

@@ -340,3 +340,54 @@ def test_wrapped_force_push_is_still_refused(tmp_path: Path) -> None:
         "Bash", {"command": 'bash -c "git push --force"'}, root=work
     )
     assert reason is not None and "force" in reason.lower()
+
+
+# -- G7g (#1487): a write target comes only from what the command writes --------------------
+
+
+def _g7g_invocations(workspace: Path) -> list[str]:
+    return [
+        f"python3 ops/autonomy/cto_mode.py launch-spec --workspace {workspace}",
+        f"python3 ops/scripts/validate_something.py {AUDIT}",
+        f"grep -n fnmatch {AUDIT} | head -5",
+        f"ops/scripts/tool.sh --workspace {workspace} --check {workspace}/tests",
+    ]
+
+
+def test_reported_invocations_are_admitted(repo: Path) -> None:
+    for command in _g7g_invocations(repo):
+        decision = _decide(command, repo)
+        assert decision.allow, (command, decision.reason)
+
+
+def test_verdict_does_not_depend_on_the_workspace(repo: Path, tmp_path: Path) -> None:
+    """The same command gets the same verdict whether or not the directory it names holds
+    auditor-authored tests."""
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    _git(empty, "init", "-q", "-b", "main")
+    for target in (repo, empty):
+        for cwd in (repo, empty):
+            command = f"python3 ops/autonomy/cto_mode.py launch-spec --workspace {target}"
+            assert _decide(command, cwd).allow, (target, cwd)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"sudo rm {AUDIT}",
+        f"timeout 30 rm {AUDIT}",
+        f"echo {AUDIT} | xargs rm",
+        f"env X=1 sed -i 's/a/b/' {AUDIT}",
+        f"perl -pi -e 's/a/b/' {AUDIT}",
+        "find tests -name '*.py' -delete",
+        f"touch {AUDIT}",
+        f"git restore {AUDIT}",
+        f"git -C . rm {AUDIT}",
+        f"cat src/app.py >|{AUDIT}",
+        f"python3 ops/scripts/tool.py > {AUDIT}",
+    ],
+)
+def test_a_program_that_writes_its_arguments_is_still_judged(repo: Path, command: str) -> None:
+    decision = _decide(command, repo)
+    assert not decision.allow, command

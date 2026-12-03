@@ -506,6 +506,150 @@ def _segment_reads(words: list[str]) -> bool:
     return False
 
 
+#: Programs that write, create, move or remove the paths they are given as arguments.
+_ARGUMENT_WRITERS = frozenset(
+    {
+        "rm",
+        "rmdir",
+        "unlink",
+        "shred",
+        "touch",
+        "truncate",
+        "tee",
+        "chmod",
+        "chown",
+        "chgrp",
+        "install",
+        "ln",
+        "cp",
+        "mv",
+        "rsync",
+        "scp",
+        "dd",
+        "mkdir",
+        "tar",
+        "unzip",
+        "gzip",
+        "gunzip",
+        "bzip2",
+        "bunzip2",
+        "xz",
+        "unxz",
+        "zip",
+        "split",
+        "csplit",
+        "patch",
+    }
+)
+#: Programs that write their file arguments only when edited in place (``sed -i``).
+_IN_PLACE_EDITORS = frozenset({"sed", "gsed", "perl", "ruby"})
+#: git subcommands that rewrite working-tree files.
+_GIT_WORKTREE_WRITERS = frozenset(
+    {
+        "checkout",
+        "restore",
+        "rm",
+        "mv",
+        "reset",
+        "stash",
+        "clean",
+        "apply",
+        "am",
+        "merge",
+        "pull",
+        "rebase",
+        "cherry-pick",
+        "revert",
+        "switch",
+        "worktree",
+        "submodule",
+        "read-tree",
+        "checkout-index",
+        "sparse-checkout",
+        "mergetool",
+        "bisect",
+    }
+)
+#: Words that run the command after them (``sudo rm x``, ``xargs rm``, ``timeout 9 rm x``).
+_PREFIX_LAUNCHERS = frozenset(
+    {
+        "sudo",
+        "doas",
+        "env",
+        "timeout",
+        "nice",
+        "ionice",
+        "nohup",
+        "time",
+        "command",
+        "exec",
+        "xargs",
+        "stdbuf",
+        "chronic",
+        "unbuffer",
+    }
+)
+_DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
+
+
+def _peel_launchers(words: list[str]) -> list[str]:
+    """``words`` without leading launchers, their options and a ``timeout`` duration."""
+    words = _command_words(list(words))
+    for _ in range(16):
+        if not words or Path(words[0]).name not in _PREFIX_LAUNCHERS:
+            return words
+        rest = words[1:]
+        while rest and (rest[0].startswith("-") or "=" in rest[0] or _DURATION.fullmatch(rest[0])):
+            rest = rest[1:]
+        words = rest
+    return words
+
+
+def _writes_arguments(words: list[str]) -> bool:
+    """True when the segment's program writes the paths it names as arguments.
+
+    The binding gate infers a write target only from what a command actually writes (G7g,
+    #1487): a redirection target, or an argument of a program that writes its arguments.
+    An argument of any other program (``cto_mode.py launch-spec --workspace <repo>``, a
+    validator given a test path to read) is not a write target, so the verdict never
+    depends on what a named directory happens to contain. A program that writes a file it
+    is not given (a script that rewrites a test) is outside what the command text shows;
+    the CTO's byte-identity proof at audit remains the backstop for it.
+    """
+    words = _peel_launchers(words)
+    if not words:
+        return False
+    program = Path(words[0]).name
+    if program in _ARGUMENT_WRITERS:
+        return True
+    if program in _IN_PLACE_EDITORS:
+        return any(
+            word == "--in-place"
+            or word.startswith("--in-place=")
+            or (word.startswith("-") and not word.startswith("--") and "i" in word[1:])
+            for word in words[1:]
+        )
+    if program == "find":
+        return any(word in {"-delete", "-exec", "-execdir", "-ok", "-okdir"} for word in words)
+    if program == "git":
+        return _git_verb(words) in _GIT_WORKTREE_WRITERS
+    return False
+
+
+def _xargs_writes(segment: str) -> bool:
+    """True when ``segment`` runs ``xargs`` (perhaps behind a launcher) on a writer."""
+    try:
+        words = _command_words(shlex.split(segment, comments=True))
+    except ValueError:
+        words = segment.split()
+    for index, word in enumerate(words):
+        if Path(word).name == "xargs":
+            return _writes_arguments(words[index:])
+        if Path(word).name not in _PREFIX_LAUNCHERS and not word.startswith("-"):
+            return False
+    return False
+
+
 def _applies_patch(words: list[str]) -> bool:
     """True for ``git apply`` / ``git am`` / ``patch`` (which may read the patch on stdin)."""
     words = _command_words(list(words))
@@ -540,6 +684,21 @@ def _interpreter_program(words: list[str]) -> tuple[str | None, int | None]:
         if words[index] in _PROGRAM_OPTIONS:
             return words[index + 1], index + 1
     return None, None
+
+
+def _interpreter_test_paths(
+    words: list[str], stdin: str | None, cwd: Path, roles: Any
+) -> list[Path]:
+    """Test paths the program text of an interpreter segment writes (``python -c``, stdin)."""
+    command = _peel_launchers(words)
+    if not command or not _command_parse().is_interpreter(command[0]):
+        return []
+    found: list[Path] = []
+    program, _index = _interpreter_program(command)
+    for text in (program, stdin):
+        if text is not None:
+            found.extend(_program_test_paths(text, cwd, roles))
+    return found
 
 
 def _program_test_paths(program: str, cwd: Path, roles: Any) -> list[Path]:
@@ -902,6 +1061,9 @@ def bash_auditor_decision(
             f"this command nests shell command strings deeper than {_MAX_COMMAND_DEPTH}; the "
             f"gate cannot tell what it writes and refuses it (fail closed). {ROLE_LAW}.",
         )
+    # `… | xargs rm` writes paths another segment prints: when any segment hands its stdin
+    # to a program that writes its arguments, every segment's paths are write targets.
+    feeds_writer = any(_xargs_writes(segment) for segment, _stdin in judged)
     for segment, stdin in judged:
         loose = False
         try:
@@ -914,11 +1076,21 @@ def bash_auditor_decision(
         under_directories: list[Path] = []
         if (
             not loose
-            and _segment_reads(words)
-            and _patch_argument(words) is None
+            and not feeds_writer
+            and (
+                _segment_reads(words)
+                or not (_writes_arguments(words) or _patch_argument(words) is not None)
+            )
             and not (stdin is not None and _applies_patch(words))
         ):
+            # Its arguments are not written: only redirections, and the program text an
+            # interpreter runs, can name a write target (G7g, #1487).
             named = _redirected_test_paths(segment, cwd, roles)
+            named.extend(
+                path
+                for path in _interpreter_test_paths(words, stdin, cwd, roles)
+                if path not in named
+            )
         else:
             try:
                 named, under_directories = _named_test_paths(
