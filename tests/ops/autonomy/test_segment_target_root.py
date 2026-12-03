@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,19 @@ def _repo(path: Path, *, dirty: bool = False) -> Path:
         (path / "a.txt").write_text("foreign edit\n", encoding="utf-8")
         (path / "foreign-notes.md").write_text("another chat's work\n", encoding="utf-8")
     return path.resolve()
+
+
+@pytest.fixture(autouse=True)
+def _scratch_root_elsewhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin the scratch root beside, not above, this test's repositories.
+
+    pytest's ``tmp_path`` lies inside ``tempfile.gettempdir()``, which GV2-04
+    treats as disposable scratch. These repositories stand in for a shared
+    clone, so the temporary directory is pinned to a sibling folder.
+    """
+    scratch = tmp_path / "_scratch_root"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
 
 
 @pytest.fixture(autouse=True)

@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,20 @@ SOURCES = (
 # A ``Run:`` line ends where its string literal ends: a closing quote in the
 # shell ``echo``, a quote or the next ``\n`` escape in a Python literal.
 _RUN = re.compile(r"Run: ([^\"\\]+)")
+
+
+@pytest.fixture(autouse=True)
+def _scratch_root_elsewhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin the scratch root beside, not above, this test's repositories.
+
+    pytest's ``tmp_path`` lies inside ``tempfile.gettempdir()``, which GV2-04
+    (#1406) treats as disposable scratch. These repositories stand in for a
+    shared clone, so the temporary directory is pinned to a sibling folder.
+    """
+    scratch = tmp_path / "_scratch_root"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+
 
 # Shell expansions a refusal interpolates, bound to the value the gate sees.
 _EXPANSIONS = {"${branch}": "feature-x"}

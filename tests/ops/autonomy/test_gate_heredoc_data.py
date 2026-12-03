@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,19 @@ sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
 from local_execution_gate import command_is_remote_mutation  # noqa: E402
 from worktree_isolation_gate import command_violates_worktree_isolation  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _scratch_root_elsewhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin the scratch root beside, not above, this test's repositories.
+
+    pytest's ``tmp_path`` lies inside ``tempfile.gettempdir()``, which GV2-04
+    treats as disposable scratch. These repositories stand in for a shared
+    clone, so the temporary directory is pinned to a sibling folder.
+    """
+    scratch = tmp_path / "_scratch_root"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
 
 
 def _dirty_repo(tmp_path: Path) -> Path:
