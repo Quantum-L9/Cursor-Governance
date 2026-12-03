@@ -583,24 +583,41 @@ class _BudgetSpent(Exception):
         self.detail = detail
 
 
-def _redirect_targets(words: list[str]) -> list[str]:
-    """Files a segment's output redirections write (``>``, ``>>``, ``2>``; never ``>&N``)."""
+_FALLBACK_REDIRECT = re.compile(r"[&\d]?>>?[|&]?\s*([^\s;&|<>]+)")
+
+
+def _redirect_targets(segment: str) -> list[str]:
+    """Files a segment's output redirections write (``>``, ``>>``, ``>|``, ``&>``, ``2>``,
+    ``>&file``; never ``>&N``), wherever the operator sits.
+
+    Tokenized with shell punctuation split out, so ``/dev/null>tests/x.py`` yields the
+    target even with no whitespace before ``>``. A quoted ``">"`` also reads as an operator:
+    that over-protects (the next word is judged), never under-protects. A segment the lexer
+    cannot read falls back to a regex over the raw text, with the same bias."""
+    lexer = shlex.shlex(segment, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = "#"
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return [match.group(1) for match in _FALLBACK_REDIRECT.finditer(segment)]
     targets: list[str] = []
-    for index, word in enumerate(words):
-        if word in {">", ">>", "&>", ">|"} or re.fullmatch(r"\d?>>?", word):
-            if index + 1 < len(words):
-                targets.append(words[index + 1])
+    for index, token in enumerate(tokens):
+        if ">" not in token or set(token) - set("<>&|"):
             continue
-        match = re.match(r"^(?:\d|&)?>>?\|?(.+)$", word)
-        if match:
-            targets.append(match.group(1))
-    return [target for target in targets if target and not target.startswith("&")]
+        if index + 1 >= len(tokens):
+            continue
+        target = tokens[index + 1]
+        if token.endswith("&") and (target.isdigit() or target == "-"):
+            continue  # >&2, >&- duplicate or close a descriptor; no file is written
+        targets.append(target)
+    return targets
 
 
-def _redirected_test_paths(words: list[str], cwd: Path, roles: Any) -> list[Path]:
+def _redirected_test_paths(segment: str, cwd: Path, roles: Any) -> list[Path]:
     """The test paths a read or navigation segment writes: only its redirection targets."""
     named: list[Path] = []
-    for token in _redirect_targets(words):
+    for token in _redirect_targets(segment):
         candidate = Path(token)
         if not candidate.is_absolute():
             candidate = cwd / candidate
@@ -696,7 +713,7 @@ def bash_auditor_decision(
             words = segment.split()
         under_directories: list[Path] = []
         if _segment_reads(words) and _patch_argument(words) is None:
-            named = _redirected_test_paths(words, cwd, roles)
+            named = _redirected_test_paths(segment, cwd, roles)
         else:
             try:
                 named, under_directories = _named_test_paths(

@@ -92,10 +92,34 @@ def test_cd_to_a_large_root_decides_fast(tmp_path: Path, command: str) -> None:
     assert elapsed < 0.5, elapsed
 
 
-def test_a_redirect_from_a_read_into_an_auditor_file_is_still_refused(big_repo: Path) -> None:
-    assert not _decide(f"cat src/x.py > {AUDIT}", big_repo).allow
-    assert not _decide(f"git show HEAD:src/x.py >>{AUDIT}", big_repo).allow
-    assert _decide(f"cat {AUDIT} > /dev/null", big_repo).allow
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"cat src/x.py > {AUDIT}",
+        f"git show HEAD:src/x.py >>{AUDIT}",
+        f"cat /dev/null>{AUDIT}",  # no whitespace before the operator (Codex, #1435)
+        f"cat src/x.py>>{AUDIT}",
+        f"ls 2>{AUDIT}",
+        f"cat src/x.py &>{AUDIT}",
+        f"cat src/x.py >|{AUDIT}",
+        f"cat src/x.py >& {AUDIT}",
+        f"cd src>{AUDIT}",
+    ],
+)
+def test_a_redirect_from_a_read_into_an_auditor_file_is_still_refused(
+    big_repo: Path, command: str
+) -> None:
+    assert not _decide(command, big_repo).allow
+
+
+@pytest.mark.parametrize(
+    "command",
+    [f"cat {AUDIT} > /dev/null", f"cat {AUDIT} 2>&1", f"cat {AUDIT}>&2", f"grep x {AUDIT}"],
+)
+def test_reads_of_the_auditor_file_with_harmless_redirects_stay_allowed(
+    big_repo: Path, command: str
+) -> None:
+    assert _decide(command, big_repo).allow
 
 
 @pytest.mark.parametrize("command", ["rm -r tests/", "rm -rf tests", f"mv {AUDIT} y.py"])

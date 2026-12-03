@@ -51,7 +51,10 @@ d. Auditor-protection semantics unchanged: a builder writing, moving or deleting
   only redirection targets (`>`, `>>`, `2>`, `&>`; never `>&N`) are judged, as direct
   paths, never expanded. Before, any `>` in a read segment (`cd x 2>/dev/null`) made every
   word judged, including the directory walk. `cat src/x.py > tests/a.py` over an
-  auditor file stays refused.
+  auditor file stays refused. Redirections are found with shell punctuation split out
+  of words (`shlex` with `punctuation_chars`), so `cat /dev/null>tests/x.py` with no
+  whitespace before `>` is judged too (Codex review on #1435); a quoted `">"` reads as
+  an operator, which over-protects and never under-protects.
 - **D4 — a directory word is a directory.** A word that is an existing directory is
   expanded even when it is test-shaped. Before, `tests/` matched the test-path rule, was
   judged as one path, relativised to `tests`, and was not a test path, so `rm -r tests/`
