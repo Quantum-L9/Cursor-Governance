@@ -285,6 +285,14 @@ _WORKTREE_ADD_VALUED = frozenset({"-b", "-B", "--reason"})
 #: git global options naming the repository through a separate value.
 _GIT_REPO_OPTIONS = frozenset({"--git-dir", "--work-tree"})
 _DYNAMIC_CHARS = frozenset("$`*?[]{}~")
+#: A git environment assignment anywhere in the command (prefix, ``export``,
+#: ``env``): git reads the repository from GIT_DIR / GIT_WORK_TREE /
+#: GIT_COMMON_DIR and friends, so a scratch cwd says nothing about the target.
+_GIT_ENV_ASSIGNMENT = re.compile(r"(?<![A-Za-z0-9_])GIT_[A-Za-z0-9_]*=")
+#: Inherited variables that relocate the repository git operates on.
+_GIT_REPO_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")
+#: ``-c`` keys that relocate the work tree.
+_GIT_REPO_CONFIG = re.compile(r"^core\.worktree=", re.I)
 
 
 def _scratch_root() -> Path | None:
@@ -374,11 +382,20 @@ def _segment_targets_scratch(segment: str, directory: Path | None) -> bool:
     scratch = _scratch_root()
     if scratch is None or directory is None:
         return False
+    # Every repository-locating input must be judged; ones this module does not
+    # resolve (environment, core.worktree) make the segment not exempt.
+    if _GIT_ENV_ASSIGNMENT.search(segment) or any(os.environ.get(k) for k in _GIT_REPO_ENV):
+        return False
     parsed = _git_words(segment)
     if parsed is None:
         return False
     words, subcommand = parsed
     if subcommand >= len(words):
+        return False
+    if any(
+        words[i] == "-c" and i + 1 < subcommand and _GIT_REPO_CONFIG.match(words[i + 1])
+        for i in range(subcommand)
+    ):
         return False
     try:
         base = Path(os.path.realpath(directory))
@@ -525,7 +542,11 @@ def command_violates_worktree_isolation(command: str, *, root: Path | None = Non
     # full-text check.
     def scratch_for(segment: str) -> bool:
         # GV2-04: every directory this text runs in must be a scratch clone.
-        # A segment with no resolved directory is never scratch.
+        # A segment with no resolved directory is never scratch, and a git
+        # environment assignment anywhere in the command (an earlier
+        # ``export GIT_DIR=...`` included) voids the exemption.
+        if _GIT_ENV_ASSIGNMENT.search(sanitized):
+            return False
         directories = targets.get(segment)
         if not directories:
             return False
