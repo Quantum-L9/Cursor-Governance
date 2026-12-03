@@ -52,6 +52,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -295,6 +297,192 @@ def auditor_authored(path: Path) -> bool:
         return bool(auditor_commits(path))
     except (OSError, subprocess.SubprocessError) as exc:
         raise AuthorshipUnknown(f"git did not run: {exc}") from exc
+
+
+class AuthorshipBudgetExceeded(AuthorshipUnknown):
+    """The batched authorship scan ran out of its time budget: callers fail closed."""
+
+
+#: Directories a directory scan never descends into: git's own store and a virtualenv.
+_SCAN_PRUNE = frozenset({".git", ".venv"})
+
+
+def _left(deadline: float, clock: Callable[[], float], what: str) -> float:
+    left = deadline - clock()
+    if left <= 0:
+        raise AuthorshipBudgetExceeded(f"budget spent before {what}")
+    return left
+
+
+def _git_bounded(
+    repo: Path, args: list[str], deadline: float, clock: Callable[[], float]
+) -> subprocess.CompletedProcess[bytes]:
+    """One git call whose timeout is what is left of the caller's budget."""
+    try:
+        return subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(repo), "-c", "core.quotepath=off", *args],  # noqa: S607
+            capture_output=True,
+            check=False,
+            timeout=_left(deadline, clock, f"git {args[0]}"),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise AuthorshipBudgetExceeded(f"git {args[0]} in {repo} ran past the budget") from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise AuthorshipUnknown(f"git did not run: {exc}") from exc
+
+
+def _auditor_touched(
+    top: Path, pathspecs: list[str], deadline: float, clock: Callable[[], float]
+) -> set[str]:
+    """Every path matching ``pathspecs`` that an auditor-trailer commit reachable from HEAD
+    touched, from ONE ``git log`` (the batched form of ``auditor_commits``)."""
+    head = _git_bounded(top, ["rev-parse", "--verify", "-q", "HEAD"], deadline, clock)
+    if head.returncode != 0:
+        return set()  # an unborn branch has no history to protect
+    proc = _git_bounded(
+        top,
+        ["log", "-m", "--format=%x01%H%x00%B%x02", "--name-only", "HEAD", "--", *pathspecs],
+        deadline,
+        clock,
+    )
+    if proc.returncode != 0:
+        raise AuthorshipUnknown(proc.stderr.decode(errors="replace").strip()[:300])
+    touched: set[str] = set()
+    for entry in proc.stdout.decode(errors="replace").split("\x01")[1:]:
+        _sha, _, rest = entry.partition("\x00")
+        body, _, names = rest.partition("\x02")
+        if not any(line.strip() == AUDITOR_TRAILER for line in body.splitlines()):
+            continue
+        for name in names.splitlines():
+            name = name.strip()
+            if not name:
+                continue
+            if name.startswith('"'):
+                # git quoted a name it would not print raw; it cannot be matched safely.
+                raise AuthorshipUnknown(f"auditor commit touches a quoted path {name[:120]}")
+            touched.add(name)
+    return touched
+
+
+def _scan_repository(
+    top: Path, directory: Path, deadline: float, clock: Callable[[], float]
+) -> list[Path]:
+    rel = directory.relative_to(top).as_posix() if directory != top else "."
+    proc = _git_bounded(
+        top,
+        ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", rel],
+        deadline,
+        clock,
+    )
+    if proc.returncode != 0:
+        raise AuthorshipUnknown(proc.stderr.decode(errors="replace").strip()[:300])
+    candidates: list[str] = []
+    found: list[Path] = []
+    for raw in proc.stdout.decode(errors="replace").split("\0"):
+        if not raw:
+            continue
+        path = top / raw.rstrip("/")
+        if raw.endswith("/") or (path.is_dir() and not path.is_symlink()):
+            found.extend(_scan(path, deadline, clock))  # a nested repository or submodule
+        elif is_test_path(raw) and path.is_file():
+            candidates.append(raw)
+    if not candidates:
+        return found
+    protected: set[str] = set()
+    for index, rel_path in enumerate(candidates):
+        if index % 64 == 0:
+            _left(deadline, clock, f"marker scan of {top}")
+        if _has_marker(top / rel_path):
+            protected.add(rel_path)
+    protected |= _auditor_touched(top, [rel], deadline, clock) & set(candidates)
+    return found + [top / rel_path for rel_path in sorted(protected)]
+
+
+def _scan(directory: Path, deadline: float, clock: Callable[[], float]) -> list[Path]:
+    proc = _git_bounded(directory, ["rev-parse", "--show-toplevel"], deadline, clock)
+    if proc.returncode == 0:
+        top = Path(proc.stdout.decode().strip()).resolve()
+        resolved = directory.resolve()
+        if resolved == top or top in resolved.parents:
+            return _scan_repository(top, resolved, deadline, clock)
+    # Outside any repository only the header marker can make a file auditor-authored.
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(directory):
+        _left(deadline, clock, f"walk of {directory}")
+        here = Path(dirpath)
+        if here != directory and (".git" in dirnames or ".git" in filenames):
+            dirnames[:] = []
+            found.extend(_scan(here, deadline, clock))
+            continue
+        dirnames[:] = [name for name in dirnames if name not in _SCAN_PRUNE]
+        for name in filenames:
+            path = here / name
+            if is_test_path(path.as_posix()) and _has_marker(path):
+                found.append(path)
+    return found
+
+
+def auditor_authored_under(
+    directory: Path,
+    *,
+    deadline: float,
+    clock: Callable[[], float] = time.monotonic,
+) -> list[Path]:
+    """Auditor-authored test files at or below ``directory``, decided in bulk.
+
+    Inside a repository: one ``git ls-files`` lists the candidates (tracked plus untracked
+    not ignored, never ``.git`` or an ignored ``.venv``), the header marker is read from each
+    test path, and one ``git log`` over the auditor-trailer commits answers authorship for
+    all of them. Outside a repository the directory is walked (``.git`` and ``.venv``
+    pruned; a nested repository is scanned as a repository) and only the marker counts,
+    exactly as ``auditor_authored`` judges such a path.
+
+    Raises AuthorshipBudgetExceeded when ``deadline`` (a ``clock`` value) passes first and
+    AuthorshipUnknown when git cannot answer; callers fail closed on both.
+    """
+    return _scan(directory, deadline, clock)
+
+
+def auditor_authored_paths(
+    paths: list[Path],
+    *,
+    deadline: float,
+    clock: Callable[[], float] = time.monotonic,
+) -> list[Path]:
+    """The members of ``paths`` that are auditor-authored, judged as ``auditor_authored``
+    judges each one, with one repository lookup per parent directory and one ``git log``
+    per repository, every git call bounded by what is left of ``deadline``.
+
+    Raises AuthorshipBudgetExceeded or AuthorshipUnknown; callers fail closed on both."""
+    tops: dict[Path, Path | None] = {}
+    pending: dict[Path, list[tuple[Path, str]]] = {}
+    found: list[Path] = []
+    for path in paths:
+        probe = path.parent
+        while not probe.exists() and probe != probe.parent:
+            probe = probe.parent
+        if probe not in tops:
+            proc = _git_bounded(probe, ["rev-parse", "--show-toplevel"], deadline, clock)
+            tops[probe] = (
+                Path(proc.stdout.decode().strip()).resolve() if proc.returncode == 0 else None
+            )
+        top = tops[probe]
+        rel: str | None = None
+        if top is not None:
+            try:
+                rel = path.resolve().relative_to(top).as_posix()
+            except ValueError:
+                rel = None
+        if not is_test_path(rel if rel is not None else path.as_posix()):
+            continue
+        if _has_marker(path):
+            found.append(path)
+        elif rel is not None and top is not None:
+            pending.setdefault(top, []).append((path, rel))
+    for top, items in pending.items():
+        touched = _auditor_touched(top, [rel for _path, rel in items], deadline, clock)
+        found.extend(path for path, rel in items if rel in touched)
+    return found
 
 
 def auditor_bytes(path: Path) -> bytes | None:
