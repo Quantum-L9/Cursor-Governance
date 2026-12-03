@@ -14,6 +14,9 @@ make -f ops/make/program-execution.mk PYTHON=.venv/bin/python pec-container \
 `ops/make/program-execution.mk` stays out of the root Make graph
 (CANONICAL_LAW `PROGRAM_EXECUTION_REGISTERED_STAGE_V1`), so the target is
 reached with `-f`, the same as every other `program-execution-*` target.
+The master CTO decided this on 2026-12-03 (Q11): registering the target in
+the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
+`-f` form.
 
 | File | Role |
 | --- | --- |
