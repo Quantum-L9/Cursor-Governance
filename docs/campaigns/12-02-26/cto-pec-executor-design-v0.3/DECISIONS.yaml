@@ -70,6 +70,25 @@ owner_said_2026_12_03:
   - id: AWS-CURSOR
     words: "AWS is old drift. Not needed Oh shit wait it is for cursor It has the infisical seed password"
     effect: "The AWS step stays for Cursor's Infisical seed. The CLI and container path skip it when the machine identity is in the environment."
+  - id: HX2
+    words: "HX2 yes"
+    effect: "Cursor-Governance and the engines' source may go to DeepSeek's API for standing hosted execution, within HX3's exclusions."
+  - id: HX3
+    words: "HX3 as proposed"
+    effect: >-
+      Off-limits to hosted workers: ops/autonomy gates, CANONICAL_LAW.md, AGENTS.md, governance/*/MODE.yaml,
+      environment/program-execution, the Manus adapter, the memory lane.
+  - id: HX5
+    words: "HX5: 8 workers ... pro, no ceiling for now - coding agent can use flash for it's recon sub-agents and sub-agents that are read only etc... where reasoning isn't needed - otherwise coding agent should be PRO"
+    effect: >-
+      Eight concurrent coding workers per CTO container. Worker model deepseek-v4-pro[1m]; deepseek-flash[1m] only for
+      a worker's read-only recon sub-agents. No spend ceiling for now (C8's ceilings stay proposed, not set).
+      Still open: API rate ceiling, region, retention, access identity.
+    constraint_found: >-
+      Eight editing workers on ONE target do not run in parallel today: the scheduler takes an exclusive
+      target-lineage write lock per target (run_campaign.py _plan_peer_task_batch, ResourceLock
+      target-lineage:<target>), and max_mutating_dispatches_per_target_lineage may only be 1. Raising
+      max_mutating_dispatches alone parallelizes writers only across distinct targets.
 
 proposed_by_master:
   - {id: C1, proposal: "Pull-based queue of approved plan files drained by the host's own runner."}
@@ -87,15 +106,6 @@ open:
     question: "Is approving the pull request that adds a plan file an acceptable standing grant, in place of the operator's own words per run?"
     decides: owner
     note: "A law change at the existing admission seam (campaign_authority.py)."
-  - id: HX2
-    question: "May Cursor-Governance and the engines' source go to DeepSeek's API for standing hosted execution, beyond one pre-pilot run?"
-    decides: owner
-  - id: HX3
-    question: "Which paths are off-limits to hosted workers? Proposed: ops/autonomy gates, CANONICAL_LAW.md, AGENTS.md, governance/*/MODE.yaml, environment/program-execution, the Manus adapter, the memory lane."
-    decides: owner
-  - id: HX5
-    question: "Host size; per-lane and daily spend ceilings; API rate ceiling; region; retention; access identity; provider model (deepseek-v4-pro[1m] or deepseek-flash[1m])."
-    decides: owner
   - id: HX7
     question: "What is deployed on C1 for Manus (commit or tag), how was it deployed (by hand or l9-deploy), and how is the endpoint secured?"
     decides: owner_supplies_facts
