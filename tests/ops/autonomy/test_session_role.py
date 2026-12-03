@@ -83,3 +83,32 @@ def test_child_prompt_tells_the_child_to_register_and_pins_no_remediation() -> N
     assert 'session_role.py" register-child --cto-session session_cto_z' in text
     assert "PR_REMEDIATE=0" in text
     assert text.index("ROLE REGISTRATION") < text.index("coding_agent_mode.py")
+
+
+# --- G13: auditor role -----------------------------------------------------
+
+
+def test_register_auditor_and_trailer(roles: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert session_role.main(["trailer"]) == 1
+    session_role.register_auditor("session_cto_1")
+    assert session_role.is_auditor() and session_role.role_of() == session_role.ROLE_AUDITOR
+    assert session_role.is_child() is False
+    capsys.readouterr()
+    assert session_role.main(["trailer"]) == 0
+    assert capsys.readouterr().out.strip() == session_role.AUDITOR_TRAILER
+    assert session_role.main(["status"]) == 0
+
+
+def test_role_of_distinguishes_absent_from_unreadable(roles: Path) -> None:
+    assert session_role.role_of() is None
+    path = session_role.record_path("local-child-1")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[]", encoding="utf-8")
+    assert session_role.role_of() == session_role.ROLE_UNKNOWN
+
+
+def test_test_path_scope() -> None:
+    for path in ("tests/ops/x.py", "pkg/tests/y.py", "ops/test_z.py", "test_a.py"):
+        assert session_role.is_test_path(path), path
+    for path in ("ops/x.py", "ops/autonomy/tests_helper.py", "docs/test.md"):
+        assert not session_role.is_test_path(path), path
