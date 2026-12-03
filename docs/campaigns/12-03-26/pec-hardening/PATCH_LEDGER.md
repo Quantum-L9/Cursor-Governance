@@ -41,7 +41,7 @@ CTO: session_01FYrDGZjJbJujMWivKHEk5R. Statuses: `open` (no lane yet), `assigned
 | E6 | Fail loudly when declared config cannot apply (replaces silent sed no-ops) | #1438, #1442 | L2-P1C, L3-P2A | — | assigned |
 | E7 | Preflight: authority checkout has every cited rev; expected_revision equals workspace HEAD | #1442 | L3-P2A | — | assigned |
 | E8 | Supported "retry campaign from base" command | #1452 | P2-B (wave 2) | — | open |
-| P0 | /lcto-pec mode contract and launch path | — | L4-P0 | — | assigned |
+| P0 | /lcto-pec mode contract and launch path | — | L4-P0 | #1478 | published |
 
 
 ## G. Session-debt frictions with no earlier row
@@ -82,6 +82,15 @@ Waves: wave 2 follows L1-P1A/L2-P1C; wave 3 follows wave 2.
 
 Out of PEC scope (master's ruling, not tracked here): gitleaks-egress, pr-stack-auto-sibling-chains,
 subcto-make-pr-classifier-denied.
+
+
+## H. Publish frictions found after the first ledger
+
+| ID | Item | Issue | Lane | PR | Status |
+| --- | --- | --- | --- | --- | --- |
+| H1 | Container lacks gh and gitleaks, so the make pr overlap and security gates fail closed; preflight names every tool make pr needs (compiler CTO P8+P9) | #1481 | L3-P2A | #1479 | assigned |
+| H2 | PEC publish entrypoint that resolves programs/<cid>/integration/campaign__<cid> itself | #1482 | P2-C (wave 2), with C3 | — | open |
+| T1 | test_live_provider_seams captures git argv, not the claude launch (test defect, isolation assertions kept, argv[0] guard) | #1480 | P-T1 (next idle agent) | — | open |
 
 ## Owner decisions
 
