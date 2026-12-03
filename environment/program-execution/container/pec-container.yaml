@@ -1,0 +1,80 @@
+# Program Execution container settings (lane L3-P2A).
+#
+# Read by pec_container.py, the one entrypoint behind
+#   make -f ops/make/program-execution.mk pec-container CAMPAIGN=<path> WS=<checkout>
+# Every value here is NON-SECRET. Credentials appear only as variable NAMES:
+# docker receives `-e NAME` (value read from the caller's environment by the
+# docker client), never `NAME=value`, so no secret is in argv, this file, the
+# receipt or the log. DEEPSEEK_API_KEY is never read on the host at all: the
+# worker binds it in-process inside the container (inference_route.py).
+# Schema: pec-container.schema.json (validated before anything runs).
+schema: l9.pec-container.config/v1
+
+image:
+  # An existing image. Empty ref = the governance docker sandbox's toolchain
+  # image (ops/scripts/docker_sandbox.py ensure), read from its receipt. No
+  # Dockerfile is built or edited by this runner.
+  ref: ""
+  sandbox_receipt: ~/.l9/docker-sandbox/receipt.json
+
+claude_cli:
+  # The host's Claude Code CLI, mounted read-only. Empty = `claude` on PATH.
+  host_path: ""
+  container_path: /usr/local/bin/claude
+
+proxy:
+  # Forwarded by name when set in the caller's environment.
+  env_names: [HTTPS_PROXY, HTTP_PROXY, NO_PROXY, https_proxy, http_proxy, no_proxy]
+
+ca_bundle:
+  # First of these set on the host names the trust bundle to mount read-only.
+  host_env_names: [SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, PIP_CERT]
+  container_path: /etc/l9/ca-bundle.crt
+  # Set inside the container to container_path.
+  container_env_names:
+    [SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, PIP_CERT, NODE_EXTRA_CA_CERTS, GIT_SSL_CAINFO]
+
+infisical:
+  # The machine identity, by name. Required: without it the worker cannot bind
+  # its inference credential, and the run is BLOCKED (never a fall-back).
+  identity_env_names: [L9_INFISICAL_CLIENT_ID, L9_INFISICAL_CLIENT_SECRET]
+
+inference_route:
+  # Host-local route file (l9.pe-inference-route.v1), mounted read-only.
+  host_path: ~/.l9/pe/inference-route.json
+  container_path: /etc/l9/pe-inference-route.json
+  # The provider whose route must exist and whose credential must bind.
+  provider: claude-code-direct
+
+operator:
+  # The operator's own words for this run, forwarded by name only
+  # (campaign_authority.py OPERATOR_INVOCATION_REQUIRED). Never synthesized.
+  invocation_env_name: L9_PE_OPERATOR_INVOCATION
+
+governance:
+  # What cli/bootstrap.sh clones inside the container (clone-if-absent).
+  remote: https://github.com/Quantum-L9/Cursor-Governance.git
+  branch: main
+
+runtime:
+  # "host" = the caller's uid:gid, so commits in WS stay owned by the caller.
+  user: host
+  home: /tmp/pec-home
+  surface: claude-code
+  entrypoint: cli
+
+workers:
+  # "policy" = registry/EXECUTION_CONCURRENCY_POLICY.yaml max_active_dispatches.
+  # The runner has no narrowing knob, so any other value is refused.
+  default: policy
+
+budget:
+  # Both are enforced: worker_timeout_s by the runner (L9_PE_WORKER_TIMEOUT_S),
+  # container_timeout_s by pec_container.py (docker stop on expiry).
+  profile: standard
+  worker_timeout_s: 1800
+  container_timeout_s: 7200
+
+campaign:
+  # Last stage. "execute" stops at verified local commits in WS.
+  until: execute
