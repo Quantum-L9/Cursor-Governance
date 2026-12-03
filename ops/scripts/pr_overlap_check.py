@@ -134,6 +134,102 @@ def is_generated_prefix_path(rel: str) -> bool:
     )
 
 
+DECLARED_GENERATED_DRIVER = "l9-generated"
+_ATTR_FAILURES_REPORTED: set[tuple[str, str]] = set()
+
+
+def declared_generated_paths(repo: Path, base: str, paths: list[str] | set[str]) -> set[str]:
+    """Paths the repository itself declares ``merge=l9-generated`` AT ``base``.
+
+    A consumer repository that regenerates a file on every change declares it in
+    its own ``.gitattributes`` with the same keep-ours driver Cursor-Governance
+    uses for ``GENERATED_PATH_PREFIXES`` (lane GV2-03). The attributes are read
+    from the fetched base tree (``git check-attr --source=<base>``), never from
+    HEAD or the working tree, so a branch cannot exempt its own conflicts by
+    adding the attribute in the same PR. User-global and system attribute files
+    are excluded so only repository-declared attributes count.
+
+    Fail closed: when the read fails (bad ref, git without ``--source``,
+    malformed output) no path is exempted and the failure is named once.
+    """
+    unique = sorted({path for path in paths if path})
+    if not unique:
+        return set()
+    env = dict(os.environ)
+    env["GIT_ATTR_NOSYSTEM"] = "1"
+    cmd = [
+        "git",
+        "-C",
+        str(repo),
+        "-c",
+        f"core.attributesFile={os.devnull}",
+        "check-attr",
+        "-z",
+        "--stdin",
+        f"--source={base}",
+        "merge",
+    ]
+    try:
+        result = subprocess.run(
+            cmd,
+            input="\0".join(unique) + "\0",
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+    except (FileNotFoundError, OSError) as exc:
+        _report_attr_failure(repo, base, str(exc))
+        return set()
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip().splitlines()
+        _report_attr_failure(
+            repo, base, detail[0] if detail else f"git check-attr exit {result.returncode}"
+        )
+        return set()
+    fields = result.stdout.split("\0")
+    if fields and fields[-1] == "":
+        fields.pop()
+    if len(fields) % 3:
+        _report_attr_failure(repo, base, "unparseable git check-attr output")
+        return set()
+    declared: set[str] = set()
+    for index in range(0, len(fields), 3):
+        path, attr, value = fields[index : index + 3]
+        if attr == "merge" and value == DECLARED_GENERATED_DRIVER and path in unique:
+            declared.add(path)
+    return declared
+
+
+def _report_attr_failure(repo: Path, base: str, detail: str) -> None:
+    key = (str(repo), base)
+    if key in _ATTR_FAILURES_REPORTED:
+        return
+    _ATTR_FAILURES_REPORTED.add(key)
+    print(
+        f"WARN: cannot read .gitattributes at base {base} ({detail}); "
+        "repository-declared merge=l9-generated paths are NOT exempted this run"
+    )
+
+
+def generated_paths(repo: Path, base: str, paths: list[str] | set[str]) -> set[str]:
+    """Subset of ``paths`` the overlap gate treats as generated.
+
+    Generated = a canonical ``GENERATED_PATH_PREFIXES`` path, or a path the
+    repository declares ``merge=l9-generated`` in ``.gitattributes`` at ``base``.
+    Declared exemptions are reported by name so the verdict stays auditable.
+    """
+    candidates = {path for path in paths if path}
+    prefixed = {path for path in candidates if is_generated_prefix_path(path)}
+    declared = declared_generated_paths(repo, base, candidates - prefixed)
+    for path in sorted(declared):
+        print(
+            f"NOTE: {path} exempt as generated "
+            f"(merge={DECLARED_GENERATED_DRIVER} declared in {base}:.gitattributes)"
+        )
+    return prefixed | declared
+
+
 def gh_available() -> bool:
     return gh("--version").returncode == 0
 
@@ -358,7 +454,8 @@ def base_conflicts(repo: Path, base: str) -> list[str] | None:
     conflicts = probe_ref_conflicts(repo, base)
     if conflicts is None:
         return None
-    return sorted({path for path in conflicts if not is_generated_prefix_path(path)})
+    generated = generated_paths(repo, base, conflicts)
+    return sorted({path for path in conflicts if path not in generated})
 
 
 OVERLAP_RECEIPT_SCHEMA = "l9.pr_overlap_receipt.v1"
@@ -544,7 +641,8 @@ def main() -> int:
                 return rc
             continue
         common = sorted(set(changed) & set(files))
-        common = [path for path in common if not is_generated_prefix_path(path)]
+        generated = generated_paths(repo, args.base, common)
+        common = [path for path in common if path not in generated]
         if common:
             overlap_by_pr[number] = {"pr": pr, "files": common}
 
@@ -568,13 +666,8 @@ def main() -> int:
         # an agent for a collision that is not its own -- the same
         # false-positive class as treating same-file overlap as a collision.
         changed_set = set(changed)
-        real = sorted(
-            {
-                path
-                for path in conflicts
-                if not is_generated_prefix_path(path) and path in changed_set
-            }
-        )
+        generated = generated_paths(repo, args.base, set(conflicts) & changed_set)
+        real = sorted({path for path in conflicts if path not in generated and path in changed_set})
         foreign = sorted(set(conflicts) - changed_set)
         if foreign and not real:
             print(
