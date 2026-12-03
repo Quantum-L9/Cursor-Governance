@@ -21,6 +21,11 @@ pinned profile selects, made every bundle projecting any part of that file STALE
 The owner ruled, verbatim: "adding one new projection profile shouldn't cause other active ones to go stale - those
 are pinned to their version" and "if in fact it WOULD then the code has a defect because it SHOULDN'T".
 
+## Options Considered
+
+1. Judge currency on the selection. Apply the lock's pinned profile selectors to the source and compare that selection at the lock revision with the same selection at the pin. A new record that no pinned profile selects does not stale the other bundles. This is the decision.
+2. Keep the whole-file sha256 as the verdict. Rejected. One added invariant and one contract at `.github` #299 (`922214227cc7`) marked all 14 committed bundles STALE, including profiles that do not select the new records.
+
 ## Decision
 
 1. Currency of a bundle component is judged on its SELECTION: the result of the lock's pinned profile selectors
