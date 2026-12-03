@@ -56,11 +56,14 @@ REMOVALS = [
     pytest.param(f"printf '%s\\n' {AUDIT} | xargs -I{{}} rm {{}}", id="xargs-I-rm"),
     pytest.param("rm tests/*_audit.py", id="glob-rm"),
     pytest.param(f"F={AUDIT}; rm $F", id="variable-rm"),
+    pytest.param(f"cd tests && rm {Path(AUDIT).name}", id="cd-then-relative-rm"),
+    pytest.param("xargs rm < list.txt", id="xargs-rm-from-a-file-naming-it"),
 ]
 
 
 @pytest.mark.parametrize("command", REMOVALS)
 def test_removal_of_an_auditor_test_is_refused(repo: Path, command: str) -> None:
+    (repo / "list.txt").write_text(AUDIT + "\n", encoding="utf-8")
     decision = _decide(command, repo)
     assert not decision.allow, command
 
@@ -69,10 +72,13 @@ READS = [
     pytest.param(f"echo {AUDIT} | xargs cat", id="xargs-cat"),
     pytest.param("cat tests/*_audit.py", id="glob-cat"),
     pytest.param(f"F={AUDIT}; cat $F", id="variable-cat"),
+    pytest.param(f"cd tests && cat {Path(AUDIT).name}", id="cd-then-relative-cat"),
+    pytest.param("xargs cat < list.txt", id="xargs-cat-from-a-file"),
 ]
 
 
 @pytest.mark.parametrize("command", READS)
 def test_reads_of_an_auditor_test_stay_allowed(repo: Path, command: str) -> None:
+    (repo / "list.txt").write_text(AUDIT + "\n", encoding="utf-8")
     decision = _decide(command, repo)
     assert decision.allow, decision.reason
