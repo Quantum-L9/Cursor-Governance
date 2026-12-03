@@ -18,7 +18,6 @@ from autonomy.runtime.scheduler import Scheduler
 from autonomy.runtime.store import RuntimeStore
 from autonomy.validation.graph_linter import GraphLinter
 
-
 #: Ceiling on `max_lease_lifetime_seconds`: a heartbeat may keep a lease alive
 #: for up to this long after issue, never longer (24 h).
 MAX_LEASE_LIFETIME_CEILING_SECONDS = 86_400

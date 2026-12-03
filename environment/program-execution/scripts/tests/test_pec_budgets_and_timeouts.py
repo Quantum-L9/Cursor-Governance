@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import os
 import sys
 import tempfile
 import unittest
@@ -92,9 +93,7 @@ def _request(dispatch_seconds: int = 1800) -> CanonicalExecutionRequest:
 
 
 class _Result:
-    def __init__(
-        self, *, stdout: str, exit_code: int, timed_out: bool, duration: float
-    ) -> None:
+    def __init__(self, *, stdout: str, exit_code: int, timed_out: bool, duration: float) -> None:
         self.stdout = stdout
         self.stderr = ""
         self.exit_code = exit_code
@@ -117,9 +116,7 @@ def _invoke(claude_result: _Result, dispatch_seconds: int = 1800) -> Any:
 
     workspace = Path(tempfile.mkdtemp())
     with patch.object(provider, "run_argv", _fake_run_argv):
-        return provider.ClaudeCodeProvider(workspace, workspace).invoke(
-            _request(dispatch_seconds)
-        )
+        return provider.ClaudeCodeProvider(workspace, workspace).invoke(_request(dispatch_seconds))
 
 
 class ClaudeDispatchTimeoutClassificationTests(unittest.TestCase):
@@ -265,6 +262,270 @@ class ValidationTimeoutSingleSourceTests(unittest.TestCase):
                         ast.Constant,
                         "VALIDATION_TIMEOUT_S must resolve from pec.exec_env, not a literal",
                     )
+
+
+TEMPLATE_SOURCE = PE_ROOT / "templates/campaign-source-v2/CAMPAIGN_SOURCE.yaml"
+SOURCE_SCHEMA = PE_ROOT / "core/shared/schemas/campaign-source.schema.json"
+INPUT_CHECKER = PE_ROOT / "scripts/campaign_input.py"
+PE_WORKER = PE_ROOT / "scripts/pe_worker.py"
+#: Values real campaigns had to sed in (PATCH_LEDGER A1, A2, A4).
+PATCH_LEDGER_VALUES = {
+    "task_budget_minutes": 90,
+    "validation_timeout_seconds": 1500,
+    "dispatch_seconds": 3600,
+}
+
+
+def _loader() -> Any:
+    from peer_execution.imports import pe_script
+
+    return pe_script("provider_loader")
+
+
+def _template() -> dict[str, Any]:
+    import yaml
+
+    return yaml.safe_load(TEMPLATE_SOURCE.read_text(encoding="utf-8"))
+
+
+def _check_input(document: dict[str, Any]) -> tuple[int, str]:
+    """Run the real `--check-input` entry on a temporary source document."""
+    import contextlib
+    import io
+
+    import yaml
+
+    module = _load(INPUT_CHECKER, "campaign_input_l2p1c_test")
+    with tempfile.TemporaryDirectory() as raw:
+        path = Path(raw) / "SOURCE.yaml"
+        path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = module.main([str(path)])
+    return code, buffer.getvalue()
+
+
+def _write_budgets(workspace: Path, campaign: dict[str, int], tasks: dict[str, Any]) -> None:
+    loader = _loader()
+    loader.write_resolved_budgets(
+        workspace,
+        {"schema": loader.RESOLVED_BUDGETS_SCHEMA, "campaign": campaign, "tasks": tasks},
+    )
+
+
+class BudgetCeilingTests(unittest.TestCase):
+    def test_ceilings_admit_the_values_campaigns_had_to_sed_in(self) -> None:
+        ceilings = _loader().budget_ceilings()
+        for key, value in PATCH_LEDGER_VALUES.items():
+            with self.subTest(budget=key):
+                self.assertGreaterEqual(ceilings[key], value)
+
+    def test_schema_maxima_are_the_registry_ceilings(self) -> None:
+        import json
+
+        schema = json.loads(SOURCE_SCHEMA.read_text(encoding="utf-8"))
+        properties = schema["$defs"]["budgets"]["properties"]
+        maxima = {key: spec["maximum"] for key, spec in properties.items()}
+        self.assertEqual(maxima, _loader().budget_ceilings())
+
+    def test_check_input_accepts_declared_budgets_within_the_ceiling(self) -> None:
+        document = _template()
+        document["program"]["budgets"] = dict(PATCH_LEDGER_VALUES)
+        document["tasks"][0]["budgets"] = {"dispatch_seconds": 3600}
+        code, output = _check_input(document)
+        self.assertEqual(code, 0, output)
+
+    def test_check_input_refuses_a_value_above_its_ceiling_naming_it(self) -> None:
+        for key, ceiling in _loader().budget_ceilings().items():
+            for scope in ("program", "task"):
+                with self.subTest(budget=key, scope=scope):
+                    document = _template()
+                    target = document["program"] if scope == "program" else document["tasks"][0]
+                    target["budgets"] = {key: ceiling + 1}
+                    code, output = _check_input(document)
+                    self.assertNotEqual(code, 0)
+                    self.assertIn(f"maximum of {ceiling}", output)
+                    self.assertIn(key, output)
+
+    def test_check_input_refuses_an_unknown_budget(self) -> None:
+        document = _template()
+        document["program"]["budgets"] = {"dispatch_minutes": 10}
+        code, output = _check_input(document)
+        self.assertNotEqual(code, 0)
+        self.assertIn("dispatch_minutes", output)
+
+    def test_absent_budgets_keep_todays_defaults(self) -> None:
+        run_campaign = _load(RUN_CAMPAIGN, "run_campaign_l2p1c_defaults")
+        resolved = _loader().resolve_campaign_budgets(
+            _template(), defaults=run_campaign.budget_defaults()
+        )
+        self.assertEqual(
+            resolved["campaign"], {"task_budget_minutes": 15, "validation_timeout_seconds": 300}
+        )
+        self.assertNotIn("dispatch_seconds", resolved["campaign"])
+
+    def test_task_value_overrides_campaign_value_overrides_default(self) -> None:
+        document = _template()
+        document["program"]["budgets"] = {"task_budget_minutes": 45}
+        task_id = document["tasks"][0]["id"]
+        document["tasks"][0]["budgets"] = {"task_budget_minutes": 90, "dispatch_seconds": 3600}
+        resolved = _loader().resolve_campaign_budgets(
+            document, defaults={"task_budget_minutes": 15, "validation_timeout_seconds": 300}
+        )
+        self.assertEqual(resolved["campaign"]["task_budget_minutes"], 45)
+        self.assertEqual(resolved["tasks"][task_id]["task_budget_minutes"], 90)
+        self.assertEqual(resolved["tasks"][task_id]["dispatch_seconds"], 3600)
+        self.assertEqual(resolved["tasks"][task_id]["validation_timeout_seconds"], 300)
+
+    def test_resolver_refuses_a_value_above_the_ceiling(self) -> None:
+        loader = _loader()
+        document = _template()
+        document["program"]["budgets"] = {"dispatch_seconds": 7201}
+        with self.assertRaisesRegex(loader.BudgetError, "governed ceiling 7200"):
+            loader.resolve_campaign_budgets(document, defaults={})
+
+    def test_runtime_refuses_rather_than_ignores_an_unappliable_budget(self) -> None:
+        """E6: a resolved file above the ceiling (e.g. edited by hand) fails loudly."""
+        loader = _loader()
+        with tempfile.TemporaryDirectory() as raw:
+            _write_budgets(Path(raw), {"dispatch_seconds": 99_999}, {})
+            with self.assertRaisesRegex(loader.BudgetError, "exceeds the governed ceiling"):
+                loader.task_budgets(Path(raw), "TASK-001")
+
+
+class DispatchCapAppliedTests(unittest.TestCase):
+    def _adapter(self, overrides: dict[str, Any]) -> Any:
+        from peer_execution.execution import PeerExecutionAdapter
+
+        adapter = PeerExecutionAdapter.__new__(PeerExecutionAdapter)
+        adapter.execution_profile = {
+            "timeout_budget": {"dispatch_seconds": 1800, "poll_seconds": 30}
+        }
+        adapter.dispatch_overrides = overrides
+        return adapter
+
+    def test_declared_cap_reaches_the_request_budget(self) -> None:
+        adapter = self._adapter({"campaign": 2400, "tasks": {"TASK-001": 3600}})
+        self.assertEqual(adapter.timeout_budget_for("TASK-001")["dispatch_seconds"], 3600)
+        self.assertEqual(adapter.timeout_budget_for("TASK-002")["dispatch_seconds"], 2400)
+        self.assertEqual(adapter.timeout_budget_for("TASK-002")["poll_seconds"], 30)
+
+    def test_no_declaration_keeps_the_profile_cap(self) -> None:
+        budget = self._adapter({}).timeout_budget_for("TASK-001")
+        self.assertEqual(budget["dispatch_seconds"], 1800)
+
+    def test_loader_hands_the_resolved_cap_to_the_adapter(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw)
+            _write_budgets(
+                workspace, {"task_budget_minutes": 15}, {"TASK-001": {"dispatch_seconds": 3600}}
+            )
+            overrides = _loader()._dispatch_overrides(workspace / "runtime" / "peer-execution")
+        self.assertEqual(overrides, {"tasks": {"TASK-001": 3600}})
+
+    def test_poller_uses_the_dispatched_request_cap(self) -> None:
+        from peer_execution import runner
+
+        class _Runtime:
+            def load(self, _dispatch_id: str) -> dict[str, Any]:
+                budget = {"dispatch_seconds": 3600, "poll_seconds": 30}
+                return {"canonical_execution_request": {"timeout_budget": budget}}
+
+        class _Adapter:
+            execution_profile = {"timeout_budget": {"dispatch_seconds": 1800, "poll_seconds": 30}}
+            runtime = _Runtime()
+
+        budget = runner._dispatched_timeout_budget(_Adapter(), "dispatch-3")
+        self.assertEqual(budget["dispatch_seconds"], 3600)
+
+
+class WorkerTimeoutTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.worker = _load(PE_WORKER, "pe_worker_l2p1c_test")
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.workspace = Path(self.tempdir.name)
+
+    def tearDown(self) -> None:
+        self.tempdir.cleanup()
+
+    def _env(self, value: str | None) -> Any:
+        env = {k: v for k, v in os.environ.items() if k != self.worker.WORKER_TIMEOUT_ENV}
+        if value is not None:
+            env[self.worker.WORKER_TIMEOUT_ENV] = value
+        return patch.dict("os.environ", env, clear=True)
+
+    def test_declared_dispatch_seconds_is_the_worker_cap(self) -> None:
+        _write_budgets(self.workspace, {}, {"TASK-001": {"dispatch_seconds": 3600}})
+        with self._env(None):
+            self.assertEqual(self.worker.worker_timeout_s(self.workspace, "TASK-001"), 3600)
+
+    def test_absent_declaration_keeps_the_default(self) -> None:
+        with self._env(None):
+            self.assertEqual(
+                self.worker.worker_timeout_s(self.workspace, "TASK-001"),
+                self.worker.DEFAULT_WORKER_TIMEOUT_S,
+            )
+
+    def test_environment_may_only_lower_the_cap(self) -> None:
+        _write_budgets(self.workspace, {}, {"TASK-001": {"dispatch_seconds": 3600}})
+        with self._env("600"):
+            self.assertEqual(self.worker.worker_timeout_s(self.workspace, "TASK-001"), 600)
+        with self._env("99999"):
+            self.assertEqual(self.worker.worker_timeout_s(self.workspace, "TASK-001"), 3600)
+        with self._env("soon"), self.assertRaises(self.worker.WorkerError):
+            self.worker.worker_timeout_s(self.workspace, "TASK-001")
+
+
+class ValidationBudgetCarriedToControllerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.exec_env = _load(EXEC_ENV, "pec.exec_env")
+
+    def _env(self, value: str | None) -> Any:
+        name = self.exec_env.VALIDATION_TIMEOUT_ENV
+        env = {k: v for k, v in os.environ.items() if k != name}
+        if value is not None:
+            env[name] = value
+        return patch.dict("os.environ", env, clear=True)
+
+    def test_controller_side_applies_the_declared_validation_budget(self) -> None:
+        with self._env("1500"):
+            self.assertEqual(self.exec_env.validation_timeout_s(), 1500)
+
+    def test_controller_side_default_without_a_declaration(self) -> None:
+        with self._env(None):
+            self.assertEqual(
+                self.exec_env.validation_timeout_s(), self.exec_env.DEFAULT_VALIDATION_TIMEOUT_S
+            )
+
+    def test_a_malformed_declaration_is_refused_not_ignored(self) -> None:
+        with self._env("-5"), self.assertRaises(ValueError):
+            self.exec_env.validation_timeout_s()
+
+    def test_pec_verify_receives_the_task_budget(self) -> None:
+        run_campaign = _load(RUN_CAMPAIGN, "run_campaign_l2p1c_verify")
+        captured: dict[str, Any] = {}
+
+        class _Done:
+            returncode = 0
+            stdout = "{}"
+            stderr = ""
+
+        def _fake_run_cmd(cmd, *, timeout, env=None, cwd=None):
+            captured.update(timeout=timeout, env=env)
+            return _Done()
+
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw)
+            _write_budgets(
+                workspace,
+                {"validation_timeout_seconds": 300},
+                {"TASK-001": {"validation_timeout_seconds": 1500}},
+            )
+            with patch.object(run_campaign, "run_cmd", _fake_run_cmd):
+                run_campaign.pec_cmd(workspace, "verify", "TASK-001")
+        self.assertEqual(captured["env"]["L9_PE_VALIDATION_TIMEOUT_S"], "1500")
+        # No rendered contract here, so the outer budget is the single-command one.
+        self.assertEqual(captured["timeout"], 1500)
 
 
 if __name__ == "__main__":  # pragma: no cover

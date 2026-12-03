@@ -93,6 +93,9 @@
         "contracts": {
           "type": "object",
           "additionalProperties": true
+        },
+        "budgets": {
+          "$ref": "#/$defs/budgets"
         }
       }
     },
@@ -271,6 +274,9 @@
           "nugget_id": {
             "type": "string",
             "minLength": 1
+          },
+          "budgets": {
+            "$ref": "#/$defs/budgets"
           }
         }
       }
@@ -450,6 +456,30 @@
               "type": "integer"
             }
           }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Execution budgets. Maxima mirror budget_ceilings in registry/EXECUTION_PROFILE_REGISTRY.yaml (the authority; a conformance test holds them equal). An absent key keeps the default.",
+      "properties": {
+        "dispatch_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7200
+        },
+        "task_budget_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 240
+        },
+        "validation_timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
         }
       }
     }

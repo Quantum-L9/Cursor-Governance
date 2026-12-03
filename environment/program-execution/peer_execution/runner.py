@@ -107,14 +107,30 @@ def _synchronous_dispatch_timeout(adapter: Any, dispatch_id: str) -> dict[str, A
     }
 
 
+def _dispatched_timeout_budget(adapter: Any, dispatch_id: str) -> dict[str, Any]:
+    profile_budget = dict(adapter.execution_profile.get("timeout_budget") or {})
+    runtime = getattr(adapter, "runtime", None)
+    load = getattr(runtime, "load", None)
+    if not callable(load):
+        return profile_budget
+    record = load(dispatch_id)
+    request = record.get("canonical_execution_request") if isinstance(record, dict) else None
+    budget = request.get("timeout_budget") if isinstance(request, dict) else None
+    return {**profile_budget, **budget} if isinstance(budget, dict) else profile_budget
+
+
 def run_to_terminal(
     adapter: Any,
     dispatch_id: str,
     initial_status: str,
 ) -> ProviderRunOutcome:
-    """Apply the canonical timeout/poll policy to one already-dispatched attempt."""
+    """Apply the canonical timeout/poll policy to one already-dispatched attempt.
 
-    timeout_budget = adapter.execution_profile.get("timeout_budget") or {}
+    The cap is the dispatched request's own `timeout_budget` (which carries a
+    campaign-declared `dispatch_seconds`), falling back to the profile's.
+    """
+
+    timeout_budget = _dispatched_timeout_budget(adapter, dispatch_id)
     dispatch_seconds = int(timeout_budget.get("dispatch_seconds") or 1800)
     poll_seconds = int(timeout_budget.get("poll_seconds") or 30)
     if dispatch_seconds <= 0 or poll_seconds <= 0:
