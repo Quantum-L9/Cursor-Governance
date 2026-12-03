@@ -1,0 +1,97 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/auditor-mode/MODE.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: active
+#   version: 1.0.0
+#   updated: 2026-12-03
+# Consumer-local contract for the opt-in auditor mode. It selects meaning; it is not
+# authority to admit a profile and it grants no permission.
+schema: l9.cursor-governance.auditor-mode/v1
+artifact_id: l9.cursor-governance/auditor-mode@1
+canonical: true
+organization_policy:
+  binding: governance/authority-bindings/org-invariants.yaml
+  role: auditor
+  separate_from: l9.projection/cursor-governance-operating-plane@2
+  # The governing law and contract of an independent audit, as Quantum-L9/.github v3.46.0
+  # (ADR-043) admitted them. Both arrive through l9.projection/auditor-execution@1; this
+  # contract names them and authors neither.
+  governing_law: L9-AUDIT-001
+  governing_contract: l9.contract/independent-audit@1
+authority:
+  owner: Quantum-L9/Cursor-Governance
+  scope: auditor_mode_consumer_contract
+  authority_class: local_canonical_binding
+intended_consumer:
+  hosts: [claude-code, cursor]
+  role: independent_audit_of_a_candidate_change
+  decided: >-
+    2026-12-01, operator ruling (campaign CG-GOV-FRICTION-2026-12-01-v1, lane G26): the auditor
+    is a first-class agent with its own projection profile, bound "just like coding agents and
+    cto's are to their respective projection views". Quantum-L9/.github ADR-043 admitted that
+    profile on 2026-12-02 (merged as acbd296).
+  depends_on_skill: false
+  not: >-
+    the default operating plane (l9.projection/cursor-governance-operating-plane@2), which
+    SessionStart already binds in every session, and not coding-agent mode: an auditor does
+    not produce the change it audits
+activation:
+  default: false
+  always_enabled: false
+  entrypoint: commands/auditor.md
+  control: ops/autonomy/auditor_mode.py
+  implementation: ops/autonomy/projection_mode.py
+  interpreter: $HOME/.cursor-governance/.venv/bin/python
+  state: <workspace>/.l9/auditor-mode/session.json
+  state_schema: l9.auditor-mode-session/v1
+  session_bound: true
+  repository_presence_alone_activates: false
+  skill_presence_alone_activates: false
+  off: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/auditor_mode.py off --workspace <workspace>
+selection:
+  owner: repository owner
+  status: complete
+  basis:
+    - Quantum-L9/.github ADR-043 (l9.projection/auditor-execution@1, consumer Cursor-Governance)
+  projections:
+    - ref: l9.projection/auditor-execution@1
+      binding: governance/authority-bindings/auditor-execution.yaml
+      required: true
+      basis: Quantum-L9/.github ADR-043
+      purpose: >-
+        Invariants, contracts and the authority model governing an independent audit
+        (L9-AUDIT-001, l9.contract/independent-audit@1)
+    - ref: l9.projection/pr-audit@1
+      binding: skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml
+      required: true
+      basis: existing admitted pr-audit bundle (generated/governance/pr_audit)
+      purpose: The admitted global law a pull-request audit cites
+role_activation:
+  activate_only_when:
+    - mode_requested_in_this_session
+    - every_required_projection_status_is_ADMITTED_AND_CURRENT
+  missing_or_stale_required_projection: block_role_activation
+  blocked_effect: >-
+    No claim may cite the auditor execution or PR-audit projection, and the session reports the
+    exact blocker. There is no fallback to memory, a skill pack or repository reads.
+behavioral_scope:
+  may:
+    - audit_a_candidate_against_correctness_criteria_independent_of_it
+    - express_findings_as_executable_correctness_criteria
+    - cite_each_claim_by_source_class_and_bundle_revision
+  must_not:
+    - audit_a_change_this_session_produced
+    - treat_a_projection_as_authority_to_act
+    - edit_product_implementation_of_the_audited_candidate
+    - reconstruct_a_blocked_projection_from_memory
+    - admit_publish_or_merge_without_specific_authorization
+constraints:
+  - Activation changes what this session reads, never what it may do. Publication, merge,
+    push and deploy authority stay with CANONICAL_LAW.md and ops/autonomy/surface_profile.yaml.
+  - A projection is read only after its binding's verifier reports it ADMITTED_AND_CURRENT at
+    main and its admission decision admits the exact profile digest.
+  - The bundles are produced by tools/authority/produce_projection_bundle.py with the canonical
+    compiler and verified in CI; this mode never produces or edits them.

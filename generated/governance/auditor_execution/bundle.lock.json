@@ -1,0 +1,48 @@
+{
+  "authority": {
+    "repository": "Quantum-L9/.github",
+    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+  },
+  "components": [
+    {
+      "path": "projections/invariants.projection.json",
+      "projection_digest": "sha256:e2861c23d7550e15c7b27a21aa49008e43cad24d194a318d10cafa7fb9bc74cd",
+      "receipt": "receipts/invariants.receipt.json",
+      "sha256": "sha256:f30066e14f1cfc3ffec28f3369571a4e1d11bb802e613fafadf1f3fad1448bea",
+      "source_class": "invariants",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
+      "source_ref": "l9.source/invariants@1"
+    },
+    {
+      "path": "projections/contracts.projection.json",
+      "projection_digest": "sha256:18c63583d8f27e8fa35836b02821aec12d906e7921b7955db795a2536d677411",
+      "receipt": "receipts/contracts.receipt.json",
+      "sha256": "sha256:4c066cbaa1db586f1213e5c02c05628a348e2400a1eb27d4611d5ea364ca0269",
+      "source_class": "contracts",
+      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
+      "source_ref": "l9.source/contracts@1"
+    },
+    {
+      "path": "projections/authority_model.projection.json",
+      "projection_digest": "sha256:25ccc5d48930ebade8db69688b10d18db1398df7abc4eef1c834f4f9897f447c",
+      "receipt": "receipts/authority_model.receipt.json",
+      "sha256": "sha256:1886843775970f12af2bb4bfaa7eabbee87a2a8b399d05dca9d64581f4c19237",
+      "source_class": "authority_model",
+      "source_digest": "sha256:9303ee5910f3db2b10abe71bdcb5e360128ee77e7e4bd3ebe9e05dba77018620",
+      "source_ref": "l9.source/authority-model@1"
+    }
+  ],
+  "generated_by": "tools/authority/produce_projection_bundle.py",
+  "producer": {
+    "compiler": "l9-semantic-compiler",
+    "repository": "Quantum-L9/l9-semantic-compiler-engine",
+    "revision": "eeac5d28f9f1a44e72287190b9087d06aeb4d574",
+    "revision_basis": "caller_asserted",
+    "version": "0.10.0"
+  },
+  "projection_profile": {
+    "digest": "sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937",
+    "ref": "l9.projection/auditor-execution@1"
+  },
+  "schema": "l9.projection-bundle/v1"
+}

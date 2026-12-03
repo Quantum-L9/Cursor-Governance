@@ -34,6 +34,7 @@ on:
       - "generated/governance/coding_agent_execution/**"
       - "generated/governance/operating_plane_v2/**"
       - "generated/governance/pr_audit/**"
+      - "generated/governance/auditor_execution/**"
       - "generated/governance/domain_*/**"
       - "generated/governance/technical_coordination/**"
       - "generated/governance/strategic_planning_context/**"
@@ -45,6 +46,7 @@ on:
       - "generated/governance/coding_agent_execution/**"
       - "generated/governance/operating_plane_v2/**"
       - "generated/governance/pr_audit/**"
+      - "generated/governance/auditor_execution/**"
       - "generated/governance/domain_*/**"
       - "generated/governance/technical_coordination/**"
       - "generated/governance/strategic_planning_context/**"
@@ -79,6 +81,8 @@ jobs:
             profile: l9.projection/cursor-governance-operating-plane@2
           - bundle: pr_audit
             profile: l9.projection/pr-audit@1
+          - bundle: auditor_execution
+            profile: l9.projection/auditor-execution@1
           - bundle: domain_architecture
             profile: l9.projection/architecture@1
           - bundle: domain_governance
