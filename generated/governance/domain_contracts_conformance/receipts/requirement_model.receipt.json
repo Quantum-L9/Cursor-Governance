@@ -143,7 +143,6 @@
       },
       "successor_of": {
         "breaking_major": false,
-        "predecessor": "l9.projection/contracts-conformance@1",
         "predecessor_digest": "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312",
         "removed_selections": [],
         "rule": "PROJECTION-014",
