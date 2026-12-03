@@ -36,7 +36,13 @@ fail() { printf 'L9 cli-bootstrap BLOCKED: %s\n' "$*" >&2; exit 1; }
 WS=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --workspace) WS="${2:-}"; shift 2 ;;
+    --workspace)
+      if [ $# -lt 2 ] || [ -z "${2:-}" ]; then
+        fail "--workspace requires a directory"
+      fi
+      WS="$2"
+      shift 2
+      ;;
     -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) fail "unknown argument: $1" ;;
   esac

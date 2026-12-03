@@ -123,6 +123,19 @@ class CliBootstrapTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("adapter install exited 3", result.stderr)
 
+    def test_workspace_flag_without_a_value_exits_instead_of_looping(self) -> None:
+        result = subprocess.run(
+            ["bash", str(SCRIPT), "--workspace"],
+            env={"HOME": str(self.home), "PATH": os.environ["PATH"]},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("--workspace requires a directory", result.stderr)
+        self.assertEqual(self._calls(), [])
+
     def test_cloud_session_defers_to_the_web_setup_script(self) -> None:
         env = {"HOME": str(self.home), "PATH": os.environ["PATH"], "CLAUDE_CODE_REMOTE": "true"}
         result = subprocess.run(
