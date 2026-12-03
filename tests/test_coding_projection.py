@@ -67,6 +67,7 @@ def make_authority(tmp_path: Path) -> Path:
     for name, doc in pack.SEMANTICS.items():
         pack.write_semantics(root, name, doc)
     (root / "README.md").write_text("fixture\n")
+    pack.install_selector_evaluator(root)
     adr = root / "docs/adr"
     adr.mkdir(parents=True)
     (adr / "ADR-033-domain-projection-architecture-v1.md").write_text(
@@ -142,12 +143,29 @@ def test_bound_when_main_moves_without_material_change(tmp_path: Path) -> None:
 def test_stale_when_a_bundled_source_changes_on_main(tmp_path: Path) -> None:
     authority = make_authority(tmp_path)
     repo = make_workspace(tmp_path, authority, pack.build_bundle(authority, tmp_path / "bundle"))
+    # ADR-0056: the SELECTED contract changes; the detail names the class and the entry id.
+    edited = [dict(c) for c in pack.CONTRACTS["contracts"]]
+    edited[0]["purpose"] = "fixture contract, revised"
+    pack.write_semantics(authority, "contracts.yaml", {"contracts": edited})
+    pack.commit_all(authority, "contracts changed")
+    result = classify(repo, authority)
+    assert result["status"] == "STALE", result
+    assert (
+        "contracts: SOURCE_DIGEST_NOT_CURRENT: l9.contract/fixture@1 changed under"
+        in (result["detail"])
+    ), result
+
+
+def test_current_when_only_an_unselected_record_changes_on_main(tmp_path: Path) -> None:
+    """Owner ruling (ADR-0056): removing a contract no pinned selector selects is not staleness."""
+    authority = make_authority(tmp_path)
+    repo = make_workspace(tmp_path, authority, pack.build_bundle(authority, tmp_path / "bundle"))
     pack.write_semantics(
         authority, "contracts.yaml", {"contracts": pack.CONTRACTS["contracts"][:1]}
     )
-    pack.commit_all(authority, "contracts changed")
+    pack.commit_all(authority, "an unselected contract is removed")
     result = classify(repo, authority)
-    assert result["status"] == "STALE" and "['contracts']" in result["detail"], result
+    assert result["status"] != "STALE", result
 
 
 def test_stale_when_the_pinned_profile_changes_on_main(tmp_path: Path) -> None:

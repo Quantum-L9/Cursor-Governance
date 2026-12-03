@@ -325,68 +325,10 @@ def verify_currentness(
 def verify_content_at(
     root: Path, expect_revision: str, lock: dict[str, Any], binding: dict[str, Any]
 ) -> None:
-    """Every source and profile the bundle was produced from is byte-identical at *expect_revision*,
-    and the binding's expected source classes are exactly that profile's sources. Law bytes are
-    read from hash-checked commit objects (the shared ``PinnedTree``)."""
-    tree = core.PinnedTree(root, expect_revision)
-    registry = tree.load(core.SOURCES_PATH, "SOURCE_REGISTRY")
-    paths = {s["id"]: s["path"] for s in (registry or {}).get("sources", []) if isinstance(s, dict)}
-    for component in lock["components"]:
-        path = paths.get(component["source_ref"])
-        if path is None:
-            raise Outcome("STALE", "SOURCE_UNREGISTERED", source_ref=component["source_ref"])
-        current = bytes_digest(tree.read(path, "CANONICAL_SOURCE"))
-        if current != component["source_digest"]:
-            raise Outcome(
-                "STALE",
-                "SOURCE_DIGEST_NOT_CURRENT",
-                source_ref=component["source_ref"],
-                bundle=component["source_digest"],
-                current=current,
-            )
-    pins = binding["input"]["authority"]
-    for catalog_path, collection, ref, pinned in (
-        (
-            PROFILES_PATH,
-            "projection_profiles",
-            pins["projection_profile_ref"],
-            pins["projection_profile_digest"],
-        ),
-        (
-            COMPOSITIONS_PATH,
-            "profiles",
-            pins["composition_profile_ref"],
-            pins["composition_profile_digest"],
-        ),
-    ):
-        catalog = tree.load(catalog_path, "PROFILE_CATALOG")
-        entries = [
-            p
-            for p in (catalog or {}).get(collection, [])
-            if isinstance(p, dict) and p.get("id") == ref
-        ]
-        if len(entries) != 1:
-            raise Outcome("STALE", "PROFILE_NOT_RESOLVABLE", ref=ref, matches=len(entries))
-        if collection == "projection_profiles":
-            # Source-set closure: the binding's expected classes are derived facts of this exact
-            # canonical profile, never a second declaration that may drift from it.
-            canonical = list((entries[0].get("sources") or {}).keys())
-            expected = list(pins["expected_source_classes"])
-            if canonical != expected:
-                raise Outcome(
-                    "REJECTED",
-                    "EXPECTED_SOURCE_SET_MISMATCH",
-                    ref=ref,
-                    revision=expect_revision,
-                    missing_from_binding=[c for c in canonical if c not in expected],
-                    absent_from_profile=[c for c in expected if c not in canonical],
-                    order_differs=sorted(canonical) == sorted(expected),
-                )
-        current = content_digest(entries[0])
-        if current != pinned:
-            raise Outcome(
-                "STALE", "PROFILE_DIGEST_NOT_CURRENT", ref=ref, pinned=pinned, current=current
-            )
+    """Selection-level currency at *expect_revision* (ADR-0056): one core implementation."""
+    core.verify_content_at(
+        root, expect_revision, lock, binding, compositions_path=COMPOSITIONS_PATH
+    )
 
 
 def resolve_admission(

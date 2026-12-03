@@ -205,6 +205,11 @@ def classify(
 
     try:
         changed = material_change(root, main, lock)
+    except Unobserved as exc:
+        # An unloadable selector evaluator is a named status. material_change
+        # raises Unobserved (BLOCKED SELECTOR_EVALUATOR_UNAVAILABLE); catching
+        # only Rejected let that escape as a classifier error.
+        return done("BLOCKED", str(exc))
     except Rejected as exc:
         return done("STALE", f"{exc}")
     if changed:
