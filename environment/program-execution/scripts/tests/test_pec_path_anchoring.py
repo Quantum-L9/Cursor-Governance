@@ -86,6 +86,22 @@ class ControllerGateShapeTests(unittest.TestCase):
     def test_false_dnb_hit_is_gone(self) -> None:
         self.assertFalse(self._dnb_hit(["authority/admitted/.github/x.yml"], [".github/**"]))
 
+    def test_one_root_dnb_entry_replaces_the_six_split_workaround_entries(self) -> None:
+        """Ledger E2: DNB-001a..f were split from `.github/**` only to dodge the
+        suffix match. One root-anchored entry refuses all six and nothing nested."""
+        prohibited = [".github/**"]
+        for path in (
+            ".github/workflows/x.yml",
+            ".github/ISSUE_TEMPLATE/a.md",
+            ".github/PULL_REQUEST_TEMPLATE/b.md",
+            ".github/ci.yml",
+            ".github/README.md",
+            ".github/CODEOWNERS",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(self._dnb_hit([path], prohibited))
+        self.assertFalse(self._dnb_hit(["authority/admitted/.github/x.yml"], prohibited))
+
     def test_scope_gate_rejects_a_nested_match_of_a_root_scope(self) -> None:
         patterns = ["docs/*.md"]
         self.assertTrue(all(path_allowed(p, patterns) for p in ["docs/a.md"]))
