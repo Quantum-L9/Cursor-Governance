@@ -1,7 +1,7 @@
 {
   "authority": {
     "repository": "Quantum-L9/.github",
-    "revision": "f585547ca027eaf7e1e7f7faab34457dda7a0f7b"
+    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
   },
   "components": [
     {
@@ -15,11 +15,11 @@
     },
     {
       "path": "projections/capabilities.projection.json",
-      "projection_digest": "sha256:d0b64fd8aba979a1775f561268bf0ac5f256b14da94b897210420e8938614f21",
+      "projection_digest": "sha256:b3edd5a8bd6eabcd8125ca6c90c07fc30c459389f721bae9846881943146682f",
       "receipt": "receipts/capabilities.receipt.json",
-      "sha256": "sha256:56dc5ca5c6d20766266991da424385239d301b7f68800beb74564fd1675cf510",
+      "sha256": "sha256:d6ef14e4708e7712fbf99b262b68aef9e04743316f01c34c8988011d08e9eb5f",
       "source_class": "capabilities",
-      "source_digest": "sha256:086652d2b67d65a13ff3e263611a821145da500c29e61dcc9cc322a6dd4c56d8",
+      "source_digest": "sha256:9c790f706c79ede4d525806f68ff971ad3df20a988740f0c147ce95cdd381bf1",
       "source_ref": "l9.source/capabilities@1"
     },
     {
@@ -33,29 +33,29 @@
     },
     {
       "path": "projections/lifecycle.projection.json",
-      "projection_digest": "sha256:5475d3bd2bba985558054694a3d4dee4fe467f4a39193f79b448fdcd25740755",
+      "projection_digest": "sha256:bb6330419bc089c67f8f4429204ba9207950066a633e9e5d746b31e37b95144e",
       "receipt": "receipts/lifecycle.receipt.json",
-      "sha256": "sha256:2a06a729aca07f11fcee0c5596d0a41694d548441b4578c63843877325075377",
+      "sha256": "sha256:8875605aa399d53ef835918b93cbb737e42ccb2f61d549fcef4b003f8f292fcd",
       "source_class": "lifecycle",
-      "source_digest": "sha256:bb288184aff9b35269b756672af48369bfc55a280bac8ab3bc4c91ef5ba27a14",
+      "source_digest": "sha256:5693c6c87d1d7530ace6d1e628a31920d7b2cc93937a5093312b3d1eb75190d2",
       "source_ref": "l9.source/lifecycle@1"
     },
     {
       "path": "projections/invariants.projection.json",
-      "projection_digest": "sha256:fcb89d9148cef1ba3d164ad696070de9f0e1148847ca4383b69878e9ec879008",
+      "projection_digest": "sha256:83c25694dfef9922258223566416c57384728d1e95339ad71e27a7f0fba5a0b3",
       "receipt": "receipts/invariants.receipt.json",
-      "sha256": "sha256:5c60bfdc0ac809593cbae207586f2324d6e1fb62e5080b0b84407af7aee77ae6",
+      "sha256": "sha256:b9702bb3446490955e7bac242293dbdfe05827216f1b99f5a89cb822b69aed4d",
       "source_class": "invariants",
-      "source_digest": "sha256:d3eb316ee57b4bd6c2093b2ebd60caf0d06a4bcbfe32ee26f488f8d4887d9f96",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
       "source_ref": "l9.source/invariants@1"
     },
     {
       "path": "projections/contracts.projection.json",
-      "projection_digest": "sha256:cc4b74e09061489959d2979aada5df79be3fd0fa4b573848e09af0a94c0f8b11",
+      "projection_digest": "sha256:f80db3f66d054cd741e67bcdb5aabc9b7324ac65617ded1626686ba4ece00b16",
       "receipt": "receipts/contracts.receipt.json",
-      "sha256": "sha256:6842512f1f11f6b02f749913e2803780dae858d14d4c50db08a90f924fc001d0",
+      "sha256": "sha256:fd1f5eecb5c07ec162d26e013df06925538ddd28979f94cb5d3df681f751f3e9",
       "source_class": "contracts",
-      "source_digest": "sha256:e2c1defbba1f1ddc785e2fc6536a256fed0cdc8bd07df012b8cbc780fc5b0dc1",
+      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
       "source_ref": "l9.source/contracts@1"
     },
     {
@@ -69,11 +69,11 @@
     },
     {
       "path": "projections/receipt_catalog.projection.json",
-      "projection_digest": "sha256:5f949d06f138ad19227fefc08b283b0256d39f70b4643665b7b8cdac93eeadb0",
+      "projection_digest": "sha256:372914c392254823aa5833af800233185411e500fb45a1405f3c88398191a4b9",
       "receipt": "receipts/receipt_catalog.receipt.json",
-      "sha256": "sha256:919603d27bff6a1a961e80a09bda826370ed834a9e094b6a5c47bbf686eae5bc",
+      "sha256": "sha256:a4d40afe08109577e8db74a9408d14befd5a0290b5103997a1880fcfd1d09e0f",
       "source_class": "receipt_catalog",
-      "source_digest": "sha256:23df7e9faa58f487569ef18a0656a9f65af669f5d3be8903d4fc35972fc4b9f8",
+      "source_digest": "sha256:2b8c38f739f99199ab74086249dec792ddbdda023d883d60b2de56e261c017b6",
       "source_ref": "l9.source/receipt-catalog@1"
     }
   ],

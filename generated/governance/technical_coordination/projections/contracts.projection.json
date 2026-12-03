@@ -214,10 +214,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:54e3e936bd79359068bbe6024ba19f52ed8dc1c2cc1fa592deedac0bb35d61a1",
+  "projection_digest": "sha256:2b9b7f29f9d4ad8e83417ba7d379e6b3a73a8df45b6d335eae7c248cf8bdf581",
   "projection_profile_digest": "sha256:68c2727e15edebb7b60bf30bb15e6aa1b00e0ef3967a5e194f37842741d5c036",
   "projection_profile_ref": "l9.projection/technical-coordination@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:e2c1defbba1f1ddc785e2fc6536a256fed0cdc8bd07df012b8cbc780fc5b0dc1",
+  "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
   "source_ref": "l9.source/contracts@1"
 }

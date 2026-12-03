@@ -3,8 +3,7 @@
 ## MANIFEST
 
 - Campaign `CG-GOV-FRICTION-2026-12-03-v2`, lane `GV2-06`, priority P2, wave 2.
-- Write: `Quantum-L9/Cursor-Governance` only, the WRITE PATHS below. Base: fetched `origin/main`
-  after GV2-02 merges (both edit `ops/scripts/open_pr_after_gate.sh`).
+- Write: `Quantum-L9/Cursor-Governance` only, the WRITE PATHS below. Base: `origin/campaign/CG-GOV-FRICTION-2026-12-03-v2` after GV2-02 has merged into that branch (both edit `ops/scripts/open_pr_after_gate.sh`; V2-BASE, not `origin/main`).
 
 ## OBJECTIVE
 
@@ -53,4 +52,4 @@ cannot write is reported and never blocks the publish.
 
 ## PUBLISH
 
-`PR_REMEDIATE=0 make pr`; one PR; own it to ready-to-merge.
+`PR_BASE=origin/campaign/CG-GOV-FRICTION-2026-12-03-v2 PR_STACK= PR_REMEDIATE=0 make pr`; one PR against the campaign integration branch, not `main`; own it to ready-to-merge.

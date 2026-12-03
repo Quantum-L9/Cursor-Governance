@@ -675,10 +675,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:63870e63604ef8bfdfac51696ae71240e5726a1d86f1cd1dc48ccca6bb8caa78",
+  "projection_digest": "sha256:6b74998651eabef69c40a806eb7702dfdf7bdedd154f0eae529ea450cf6903f9",
   "projection_profile_digest": "sha256:f38e47275f08cfe0d14af80d470a7e90af645d9e4612860062c16cbc57812941",
   "projection_profile_ref": "l9.projection/pr-audit@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:e2c1defbba1f1ddc785e2fc6536a256fed0cdc8bd07df012b8cbc780fc5b0dc1",
+  "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
   "source_ref": "l9.source/contracts@1"
 }

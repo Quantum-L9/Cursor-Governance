@@ -152,6 +152,23 @@ def binding_profile(doc: dict[str, Any]) -> tuple[str | None, str | None]:
     return (pins.get("authority") or {}).get("projection_profile_ref"), pins.get("verifier")
 
 
+def resolve_verifier(binding: Path, verifier: str) -> Path:
+    """Where a binding's declared verifier lives.
+
+    A binding under ``skills/<name>/integrations/`` declares its verifier relative to that
+    skill's root (``scripts/...``), the way the skill itself runs it; every other binding
+    declares it relative to the repository root.
+    """
+    try:
+        rel = binding.resolve().relative_to(REPO.resolve())
+    except ValueError:
+        return REPO / verifier
+    parts = rel.parts
+    if len(parts) >= 4 and parts[0] == "skills" and parts[2] == "integrations":
+        return REPO / parts[0] / parts[1] / verifier
+    return REPO / verifier
+
+
 def binding_views(doc: dict[str, Any]) -> list[Path]:
     """The files a session reads once the binding verified."""
     if doc.get("schema") == CODING_BINDING_SCHEMA:
@@ -597,7 +614,7 @@ def run_verifier(binding: Path, authority_root: Path | None) -> dict[str, Any]:
     coding = doc.get("schema") == CODING_BINDING_SCHEMA
     _ref, verifier = binding_profile(doc)
     with authority_main_checkout(authority_root) as pinned:
-        cmd = [sys.executable, str(REPO / str(verifier))]
+        cmd = [sys.executable, str(resolve_verifier(binding, str(verifier)))]
         if coding:
             # The shared coding-projection classifier: the same verdict SessionStart reports.
             cmd += ["--format", "json"]
@@ -710,7 +727,7 @@ class ProjectionMode:
             )
             if ref != entry["ref"]:
                 raise ContractError(f"BINDING_REF_MISMATCH: {entry['binding']}")
-            if not isinstance(verifier, str) or not (REPO / verifier).is_file():
+            if not isinstance(verifier, str) or not resolve_verifier(binding, verifier).is_file():
                 raise ContractError(f"BINDING_VERIFIER_UNDECLARED: {entry['binding']}")
         if "operating_protocol" in doc:
             check_operating_protocol(doc["operating_protocol"])

@@ -1612,6 +1612,70 @@
           "L9-EVIDENCE-001",
           "L9-UNKNOWN-001"
         ]
+      },
+      {
+        "applies_to": [
+          "auditors",
+          "audit_verdicts",
+          "audit_contributed_correctness_criteria",
+          "candidate_changes",
+          "producers_of_audited_changes",
+          "consumers_that_integrate_audited_changes"
+        ],
+        "forbidden": [
+          "self_audit_by_the_producer",
+          "audit_against_criteria_defined_by_the_candidate_or_its_production_path",
+          "audit_finding_without_an_executable_correctness_criterion",
+          "audit_contributed_criterion_placed_in_product_implementation",
+          "auditor_producing_product_implementation",
+          "auditor_merging_the_audited_change",
+          "producer_weakening_skipping_or_deleting_an_audit_contributed_criterion",
+          "verdict_reused_for_a_different_or_changed_subject",
+          "integration_with_a_missing_stale_or_unresolved_verdict",
+          "integration_with_a_rejected_verdict",
+          "integration_of_a_revision_other_than_the_one_the_verdict_covers",
+          "integration_through_an_undeclared_or_second_integration_path",
+          "authority_inference_from_an_audit_verdict"
+        ],
+        "guarantees": [
+          "audit_contributed_criteria_are_governing_criteria_contributed_by_the_auditor_never_product_implementation",
+          "audit_does_not_mutate_or_repair_the_candidate",
+          "a_finding_is_resolved_only_when_the_producer_changes_the_candidate_and_the_contributed_criterion_passes",
+          "a_verdict_is_evidence_bound_to_its_exact_subject",
+          "a_verdict_becomes_stale_when_its_subject_changes",
+          "a_missing_stale_or_unresolved_verdict_precludes_integration",
+          "a_rejected_verdict_precludes_integration",
+          "a_verdict_confers_no_merge_publication_admission_or_execution_authority"
+        ],
+        "id": "l9.contract/independent-audit@1",
+        "outcomes": {
+          "accepted": "current_verdict_for_the_exact_subject_and_every_audit_contributed_criterion_passes",
+          "rejected": "an_audit_contributed_criterion_fails_on_the_exact_subject",
+          "unresolved": "verdict_missing_stale_or_not_resolvable_for_the_exact_subject"
+        },
+        "owner": "Quantum-L9/.github",
+        "purpose": "Govern the audit of a candidate change so that it is performed by a party independent of the producer, against correctness criteria independent of the candidate, and bound to the exact subject; so that every finding becomes an executable correctness criterion that the producer must satisfy and may not weaken; and so that the resulting verdict is current, subject-bound evidence that conditions integration without conferring any authority. Audit-contributed criteria are governing criteria contributed by the auditor as its own contribution to the subject's verification criteria, never product implementation. The audit therefore does not mutate or repair the candidate, which keeps it consistent with l9.contract/validation-and-correctness@1 candidate_is_not_mutated_by_validation_or_conformance.",
+        "requires": [
+          "exact_audit_subject_identity_repository_change_and_exact_revision_or_head",
+          "auditor_is_not_the_producer_of_the_audited_change",
+          "correctness_criteria_independent_of_the_candidate_and_its_production_path",
+          "each_finding_is_an_executable_correctness_criterion_that_fails_on_the_audited_revision",
+          "audit_contributed_criteria_reside_in_the_subjects_verification_criteria_not_in_product_implementation",
+          "consumer_declares_exactly_one_integration_path_for_audited_changes",
+          "that_integration_path_checks_a_current_verdict_for_the_exact_head_before_integration",
+          "integration_proceeds_only_on_an_accepted_current_verdict_for_the_exact_revision_being_integrated",
+          "a_head_change_between_the_verdict_check_and_integration_invalidates_the_check"
+        ],
+        "scope": "global",
+        "source_invariants": [
+          "L9-AUDIT-001",
+          "L9-CORRECTNESS-001",
+          "L9-VALIDATION-001",
+          "L9-EVIDENCE-001",
+          "L9-ASSURANCE-001",
+          "L9-UNKNOWN-001",
+          "L9-AUTH-001"
+        ]
       }
     ],
     "outcome_semantics": {
@@ -1620,10 +1684,10 @@
       "scope": "contract_local"
     }
   },
-  "projection_digest": "sha256:cc4b74e09061489959d2979aada5df79be3fd0fa4b573848e09af0a94c0f8b11",
+  "projection_digest": "sha256:f80db3f66d054cd741e67bcdb5aabc9b7324ac65617ded1626686ba4ece00b16",
   "projection_profile_digest": "sha256:eeb6ccea032035aaf48436abf8e76b6adeeac2f4c281dba9fbf549ab4aa387c8",
   "projection_profile_ref": "l9.projection/cursor-governance-operating-plane@2",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:e2c1defbba1f1ddc785e2fc6536a256fed0cdc8bd07df012b8cbc780fc5b0dc1",
+  "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
   "source_ref": "l9.source/contracts@1"
 }

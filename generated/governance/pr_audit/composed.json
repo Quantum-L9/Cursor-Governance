@@ -8,17 +8,17 @@
       "source_ref": "l9.source/vocabulary@1"
     },
     {
-      "projection_digest": "sha256:ed0c386814427faadb0e4462715c07f522cc1fc8d316a47583d7a3cfd8350afd",
+      "projection_digest": "sha256:799c6a0315ac6959abdfec5ff4f04846045a2431238c0f14d2dda9a85cd494e8",
       "projection_ref": "l9.projection/pr-audit@1#l9.source/invariants@1",
       "source_class": "invariants",
-      "source_digest": "sha256:d3eb316ee57b4bd6c2093b2ebd60caf0d06a4bcbfe32ee26f488f8d4887d9f96",
+      "source_digest": "sha256:a2d454c13e0eada529490f2c1584f79e4d90da4a30155b2ee35cc28e388274e4",
       "source_ref": "l9.source/invariants@1"
     },
     {
-      "projection_digest": "sha256:63870e63604ef8bfdfac51696ae71240e5726a1d86f1cd1dc48ccca6bb8caa78",
+      "projection_digest": "sha256:6b74998651eabef69c40a806eb7702dfdf7bdedd154f0eae529ea450cf6903f9",
       "projection_ref": "l9.projection/pr-audit@1#l9.source/contracts@1",
       "source_class": "contracts",
-      "source_digest": "sha256:e2c1defbba1f1ddc785e2fc6536a256fed0cdc8bd07df012b8cbc780fc5b0dc1",
+      "source_digest": "sha256:6c3b72233ff41e9919bb186d2f1bd3efdabdb81cabd638956452b623bec8c700",
       "source_ref": "l9.source/contracts@1"
     },
     {
@@ -50,10 +50,10 @@
       "source_ref": "l9.source/architecture-patterns@1"
     },
     {
-      "projection_digest": "sha256:c1f27eddc14605c2048af0914b2b537d19c0f4561a9d1ce796ed814bf02cd6ca",
+      "projection_digest": "sha256:940f62e2995d44069b93750afc61d8d359a2ff61a91e00c3c4bca61213696526",
       "projection_ref": "l9.projection/pr-audit@1#l9.source/capabilities@1",
       "source_class": "capabilities",
-      "source_digest": "sha256:086652d2b67d65a13ff3e263611a821145da500c29e61dcc9cc322a6dd4c56d8",
+      "source_digest": "sha256:9c790f706c79ede4d525806f68ff971ad3df20a988740f0c147ce95cdd381bf1",
       "source_ref": "l9.source/capabilities@1"
     },
     {
@@ -64,17 +64,17 @@
       "source_ref": "l9.source/conformance-model@1"
     },
     {
-      "projection_digest": "sha256:ffd866d8a536194ec46ce415d0929ec2e86c337da3f94dd534c2e58d1e12502b",
+      "projection_digest": "sha256:e566a73b34a64bcf522c18b54cadb30bc5ba249668eeb7c19a32eaeed1e9837e",
       "projection_ref": "l9.projection/pr-audit@1#l9.source/receipt-catalog@1",
       "source_class": "receipt_catalog",
-      "source_digest": "sha256:23df7e9faa58f487569ef18a0656a9f65af669f5d3be8903d4fc35972fc4b9f8",
+      "source_digest": "sha256:2b8c38f739f99199ab74086249dec792ddbdda023d883d60b2de56e261c017b6",
       "source_ref": "l9.source/receipt-catalog@1"
     },
     {
-      "projection_digest": "sha256:c4518eec912ff54111e50971464115568db6a43821db756ea3a0610f4a0e556f",
+      "projection_digest": "sha256:5061ed72eb0cd943f96d582db7daff8687968ffb11ac7ba6288c8a40c23958f8",
       "projection_ref": "l9.projection/pr-audit@1#l9.source/lifecycle@1",
       "source_class": "lifecycle",
-      "source_digest": "sha256:bb288184aff9b35269b756672af48369bfc55a280bac8ab3bc4c91ef5ba27a14",
+      "source_digest": "sha256:5693c6c87d1d7530ace6d1e628a31920d7b2cc93937a5093312b3d1eb75190d2",
       "source_ref": "l9.source/lifecycle@1"
     },
     {
@@ -92,7 +92,7 @@
       "source_ref": "l9.source/error-taxonomy@1"
     }
   ],
-  "composition_digest": "sha256:4d585c7402e07032397d39823658ace1862af9efa21b1368986c6258ea555bee",
+  "composition_digest": "sha256:a99e34502b982aacc0011f1e31e781bdabfb06715f361a39f810d3c4e7138bc0",
   "composition_profile": {
     "digest": "sha256:b5807ebc8cc2d4ddd918a42f527738fe16aff4eda9cfb1d46998a2a50297bb90",
     "ref": "l9.compose/pr-audit@1"
