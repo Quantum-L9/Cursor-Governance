@@ -7,6 +7,7 @@ not authors. A configured L9_MEMORY_AGENT_ID can never relabel a write.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,8 @@ from ops.memory import agent_identity as ai
 CLAUDE = {"CLAUDECODE": "1"}
 MOBILE = {**CLAUDE, "CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_ENTRYPOINT": "remote_mobile"}
 WEB = {**CLAUDE, "CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_ENTRYPOINT": "remote_desktop"}
-REGISTRY = Path(__file__).resolve().parents[3] / "environment/agents/agent_registry.yaml"
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+REGISTRY = _REPO_ROOT / "environment/agents/agent_registry.yaml"
 
 
 @pytest.mark.parametrize(
@@ -214,12 +216,34 @@ def test_codex_has_no_surface_marker_so_its_surface_stays_unknown() -> None:
     assert ai.resolve_agent_id({"CODEX_THREAD_ID": "t"}) == ""
 
 
-def test_dependency_dimensions_keep_runtime_unasserted() -> None:
-    """Runtime is not asserted until the deployment publishes a runtime ref."""
+def test_dependency_dimensions_follow_the_hosted_service_exception() -> None:
+    """memory-hosted-service@1 makes runtime applicable; it still resolves unknown."""
 
-    assert "runtime_identity" not in ai.DEPENDENCY_IDENTITY_DIMENSIONS
+    assert ai.DEPENDENCY_IDENTITY_DIMENSIONS == (
+        "product_identity",
+        "release_identity",
+        "runtime_identity",
+    )
+    assert "constellation_identity" not in ai.DEPENDENCY_IDENTITY_DIMENSIONS
     coords = ai.resolve_identity_coordinates({"GEMINI_CLI": "1"})
     assert coords["runtime_identity"] == "unknown"
+
+
+def test_bound_memory_pin_is_at_or_above_the_exception_floor() -> None:
+    """The three-dimension list holds only while the pin is >= applies_from_release."""
+
+    binding = json.loads(
+        (_REPO_ROOT / "ops" / "config" / "memory-binding.json").read_text(encoding="utf-8")
+    )
+
+    def _release(value: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in value.split("."))
+
+    pin = binding["expected_package_version"]
+    assert _release(pin) >= _release(ai.HOSTED_SERVICE_EXCEPTION_APPLIES_FROM), (
+        f"memory pin {pin} is below the hosted-service exception floor "
+        f"{ai.HOSTED_SERVICE_EXCEPTION_APPLIES_FROM}; runtime_identity would not apply"
+    )
 
 
 def test_the_derived_authors_are_the_actors() -> None:

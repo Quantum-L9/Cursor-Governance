@@ -5,7 +5,7 @@ path: environment/agents/adapters/gemini/README.md
 layer: adapter
 owner: governance-control-plane
 status: active
-version: 2.0.0
+version: 2.1.0
 updated: 2026-12-01
 /L9_META -->
 
@@ -55,12 +55,33 @@ Gemini CLI sets `GEMINI_CLI=1` on every shell subprocess (gemini-cli
 as actor `gemini` on surface `gemini-cli`. The adapter's
 `L9_MEMORY_AGENT_ID=gemini` alone still proves the actor but no surface.
 
-## Hooks
+## Memory lifecycle (agent-driven)
 
 Gemini CLI has a hook system (`SessionStart`, `SessionEnd`, `BeforeTool`, …;
-gemini-cli `docs/hooks/index.md`). No L9 memory hook is wired for Gemini, so
-`ops/config/memory-hook-envelopes.json` declares no Gemini surface: Gemini uses
-the agent lane (MCP tools) only.
+geminicli.com/docs/hooks, enabled by default since v0.26.0). The memory
+lifecycle is still the agent's own, on the agent lane (CANONICAL_LAW §8.6
+items 1–3):
+
+| Point | Who | How |
+|---|---|---|
+| Start | hook (reminder only) | [`settings.template.json`](settings.template.json) `hooks.SessionStart` prints fixed context naming the memory door; startup stays health-only (CANONICAL_LAW §8.9) |
+| On demand | agent | hydrate or search with the memory tools when the task needs prior context; never a precondition of work |
+| During | agent | `memory.write_agent`, one atomic fact per call, immediately visible |
+| Close | agent | durable facts written with `memory.write_agent` before the final reply |
+
+The hook does no memory, network or credential I/O, so
+`ops/config/memory-hook-envelopes.json` declares no Gemini surface. Evidence
+against a hook-lane close:
+
+- For `SessionEnd`, "The CLI does not wait for this hook"
+  (geminicli.com/docs/hooks/reference), so a close write can be cut off.
+- Hook environments drop `/TOKEN/i`, `/SECRET/i` and `/KEY/i` names under
+  redaction or on GitHub (gemini-cli
+  `packages/core/src/services/environmentSanitization.ts`), so the hosted hook
+  carrier's credentials are not assured (§8.12 item 2).
+
+`tests/ops/memory/test_hook_envelope.py` pins both properties: no `gemini-*`
+surface, and a `SessionStart`-only hook with no memory I/O.
 
 ## Autonomy
 

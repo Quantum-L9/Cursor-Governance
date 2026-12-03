@@ -128,14 +128,17 @@ ACTOR_REGISTRY_PREFIX: Final = "l9.actor-registry/global@1#"
 SURFACE_REGISTRY_PREFIX: Final = "l9.surface-registry/global@1#"
 UNKNOWN_IDENTITY: Final = "unknown"
 MEMORY_PRODUCT_REF: Final = "l9-graphiti-memory:product/l9-graphite-memory"
-#: Identity dimensions this resolver asserts for the memory product: product
-#: and release. Constellation is never one, so the key is omitted. The
-#: hosted-service exception (Quantum-L9/.github semantics/product_kinds.yaml)
-#: adds runtime_identity from release 3.0.0, and the binding now pins 3.0.1
-#: (ops/config/memory-binding.json). Runtime stays out of this list until the
-#: memory deployment publishes a runtime ref this resolver can read; until
-#: then ``runtime_identity`` is asserted as ``unknown``, never minted here.
-DEPENDENCY_IDENTITY_DIMENSIONS: Final = ("product_identity", "release_identity")
+#: Identity dimensions that apply to the memory product. The hosted-service
+#: exception l9.product-kind-exception/memory-hosted-service@1
+#: (Quantum-L9/.github semantics/product_kinds.yaml, kind_exceptions) is admitted
+#: from release 3.0.0 and departs from the dependency kind's
+#: [product_identity, release_identity] by adding runtime_identity. The binding
+#: pins 3.0.1 (ops/config/memory-binding.json), at or above that floor, so the
+#: exception applies. Constellation is never a dimension, so the key is omitted.
+#: Applicable is not resolved: ``runtime_identity`` resolves to ``unknown`` until
+#: the memory deployment publishes a runtime ref this resolver can read, and is
+#: never minted here.
+DEPENDENCY_IDENTITY_DIMENSIONS: Final = ("product_identity", "release_identity", "runtime_identity")
 HOSTED_SERVICE_EXCEPTION_REF: Final = "l9.product-kind-exception/memory-hosted-service@1"
 HOSTED_SERVICE_EXCEPTION_APPLIES_FROM: Final = "3.0.0"
 #: Public OAuth client identifiers are not actors. They never select cursor

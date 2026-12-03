@@ -1,9 +1,9 @@
 {
   "$schema": "l9.cursor-rules-manifest/v2",
-  "generated_utc": "2026-12-01T17:00:53Z",
+  "generated_utc": "2026-12-02T04:55:10Z",
   "generator": "ops/scripts/generate_rules_manifest.py",
   "rules_directory": "rules",
-  "source_tree_digest": "sha256:d13fc8507d3d6c324c8793b28f42767447f558bfff96a23622d16fbfd9339d54",
+  "source_tree_digest": "sha256:0f06478aca473a96d548445879199f8e58771764d9d28d591b4e3557441736ea",
   "summary": {
     "total_mdc_files": 68,
     "always_apply_true": 36,
@@ -609,7 +609,7 @@
       "first_heading": "make pr → green merge-ready; /l9-pr-remediation → merge under human authorization, else MERGE_PENDING",
       "has_yaml_frontmatter": true,
       "line_count": 230,
-      "content_digest": "sha256:3ddc77477caf2f067423e14e7687661fd296cb021c0367a7a2b359d3bde04ff0",
+      "content_digest": "sha256:1ec8c61c2f36a241f851d9157cf96c1314f1fd48feb29847c257b2dfdd4dd252",
       "authority": "canonical_global",
       "context_cost": "moderate",
       "deprecated": false,

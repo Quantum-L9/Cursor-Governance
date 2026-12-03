@@ -94,12 +94,29 @@ def test_read_only_surfaces_carry_no_write_capability() -> None:
         "cursor-session-start",
         "claude-session-start",
         "manus-session-start",
+        "manus-session-end",
         "plan-prefetch",
     ):
         envelope = envelope_for(name)
         assert not (envelope.allowed_operations & writes)
         assert envelope.max_records == 0 and envelope.max_bytes == 0
         assert not envelope.record_classes
+
+
+def test_manus_session_end_envelope_grants_no_write_or_close() -> None:
+    """The manus-session-end hook-lane envelope is read-only.
+
+    Manus memory is carried by its hosted connector, not by this hook lane. An
+    envelope granting close / distill / ingest here would be a standing write
+    capability with no hook-lane caller, and would contradict CANONICAL_LAW
+    §8.10 item 7 (no admin-distill emulation) and ADR-0055. The Manus adapter's
+    own status values are its lane's and are deliberately not asserted here.
+    """
+
+    envelope = envelope_for("manus-session-end")
+    assert envelope.allowed_operations == frozenset({"resolve", "health", "capabilities"})
+    assert envelope.max_records == 0 and envelope.max_bytes == 0
+    assert not envelope.record_classes
 
 
 def test_write_surfaces_admit_only_classes_the_bound_release_accepts() -> None:
@@ -706,3 +723,70 @@ def test_surfaces_without_a_namespace_list_stay_unrestricted() -> None:
         )
         is None
     )
+
+
+# ---------------------------------------------------------------------------
+# Codex / Gemini: agent-driven lifecycle, context-only SessionStart hook
+# ---------------------------------------------------------------------------
+
+#: Hook templates the Codex and Gemini adapters ship. Each declares a
+#: SessionStart hook that only prints fixed context; the memory lifecycle is
+#: agent-driven on the hosted MCP door (CANONICAL_LAW §8.6 items 1-3).
+HOST_HOOK_TEMPLATES = {
+    "codex": "environment/agents/adapters/codex/hooks.json.example",
+    "gemini": "environment/agents/adapters/gemini/settings.template.json",
+}
+
+#: Anything that would make a host hook a memory caller, a network client or a
+#: credential consumer. A hook that needs one of these is a hook-lane surface
+#: and needs a declared envelope and a placed caller module instead.
+_HOST_HOOK_FORBIDDEN = (
+    "ops.memory",
+    "ops/memory",
+    "ops.graphiti",
+    "ops/graphiti",
+    "MemoryControlPlaneClient",
+    "close_session",
+    "l9-memory ",
+    "python",
+    "curl",
+    "wget",
+    "http://",
+    "https://",
+    "TOKEN",
+    "SECRET",
+    "Authorization",
+)
+
+
+def _host_hook_commands(document: dict) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for event, groups in document["hooks"].items():
+        for group in groups:
+            for hook in group["hooks"]:
+                assert hook["type"] == "command"
+                out.setdefault(event, []).append(hook["command"])
+    return out
+
+
+def test_codex_and_gemini_declare_no_hook_lane_surface() -> None:
+    for surface in hook_surfaces():
+        assert not surface.startswith(("codex", "gemini")), (
+            f"{surface}: Codex / Gemini memory is agent-driven; a hook-lane surface "
+            "needs proven hook evidence and a placed caller module first"
+        )
+
+
+@pytest.mark.parametrize("host", sorted(HOST_HOOK_TEMPLATES))
+def test_host_session_start_hook_is_context_only(host: str) -> None:
+    rel = HOST_HOOK_TEMPLATES[host]
+    document = json.loads((ROOT / rel).read_text(encoding="utf-8"))
+    commands = _host_hook_commands(document)
+    # Start only: SessionEnd fires after the model stops (Codex) or is not
+    # awaited (Gemini), so the close is the agent's own write, never a hook.
+    assert set(commands) == {"SessionStart"}, f"{rel}: {sorted(commands)}"
+    for command in commands["SessionStart"]:
+        for token in _HOST_HOOK_FORBIDDEN:
+            assert token not in command, f"{rel}: SessionStart hook contains {token!r}"
+        assert "ops/config/memory-auth0-onboarding.yaml" in command
+        assert "memory.write_agent" in command

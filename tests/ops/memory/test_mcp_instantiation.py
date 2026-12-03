@@ -480,6 +480,16 @@ def test_real_configurator_installs_and_verifies_into_the_rendered_file(
     # lets the script bind the checkout that contains it.
     monkeypatch.setenv("CURSOR_AGENT", "1")
     monkeypatch.delenv("L9_GOVERNANCE_DIR", raising=False)
+    # Bind the checkout that contains this test, as the premise says: an
+    # inherited interpreter (a workstation session env names the live
+    # governance clone's) outranks the checkout in the binding order.
+    monkeypatch.delenv("L9_MEMORY_INTERPRETER", raising=False)
+    # Make the "no ~/.cursor-governance" premise true on a workstation too: a
+    # machine's live governance clone pins whatever its own main pins, which is
+    # not the binding of the tree under test.
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
     data = tmp_path / "data"
     state = tmp_path / "state"
     data.mkdir()
@@ -507,10 +517,26 @@ def test_real_configurator_installs_and_verifies_into_the_rendered_file(
     target = tmp_path / "mcp.json"
     receipt = inst.instantiate(path=target, master_path=master_path, verify=True)
     assert receipt["binding_status"] in {"exact", "development_checkout"}, receipt
-    assert receipt["memory"]["status"] == "upstream_blocked", receipt["memory"]
+    memory = receipt["memory"]
+    # Since 3.1.0 the package's Cursor entry is native Streamable HTTP (§8.10):
+    # it is classified native_http and installed by the package configurator.
+    assert memory["exit_code"] == 0, memory
+    assert memory["install"]["transport"] == "http", memory
+    assert memory["install"]["command_argv"] == [], memory
+    # Its OAuth authorization and connection are host-managed by Cursor, so no
+    # local probe proves them: the honest state is installed_unverified, never
+    # verified.
+    assert memory["status"] == "installed_unverified", memory
+    assert memory["verify_exit_code"] != 0, memory
+    assert memory["verify"]["status"] == "blocked", memory
     servers = json.loads(target.read_text(encoding="utf-8"))["mcpServers"]
-    assert "l9-graphite-memory" not in servers
+    entry = servers["l9-graphite-memory"]
+    assert inst.classify_managed_config(entry) == "native_http", entry
+    assert entry["url"] == memory["install"]["server_url"]
+    assert "command" not in entry and "env" not in entry and "headers" not in entry, entry
     assert servers["Playwright"] == {"command": "npx"}
-    again = inst.instantiate(path=target, master_path=master_path, check=True, skip_memory=True)
-    assert again["status"] == "unchanged"
+    # A re-render that inspects the package trusts its exact entry: no drift.
+    again = inst.instantiate(path=target, master_path=master_path, check=True)
+    assert again["status"] == "unchanged", again
+    assert again["dropped"] == {}, again
     assert again["preserved_unmanaged"] == []

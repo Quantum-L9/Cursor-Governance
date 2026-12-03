@@ -48,10 +48,14 @@ This host (Cursor-Governance / Makefile capability graph):
 - fleet: `ops/autonomy/pr_fleet.py plan --repo {owner}/{repo} --board --json` (read-only; writes `.l9/pr/fleet.json`; never edits or merges) — waves, assignments, acceptance: [fleet-waves.md](fleet-waves.md)
 - board: `ops/autonomy/pr_board.py --repo {owner}/{repo} --pr {n} --json` (read-only advice; writes `.l9/pr/board-{n}.json`; never merges)
 - merge: `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --pr {n} --head-sha {sha} --run` (absolute: lanes may run in a consumer worktree) (method chosen in code; oldest `createdAt` first; only under human authorization (a grant the parent transcribed, or a GitHub record) for that head, else MERGE_PENDING)
+- merge under a merge queue (base rules carry `merge_queue`, read live per base): `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --queue {n}@{head} ...` once, in `merge_order`; the last output line is `QUEUED`, `MERGED`, `REFUSED <reason>` or `DEQUEUE_UNSUPPORTED` (non-zero; a dequeue GitHub does not confirm is never reported as success). A base without the rule keeps `--run`, unchanged.
 - interpreter: `$PWD/.venv/bin/python` (Makefile `$(PYTHON)`). Not Homebrew / system / miniconda base.
 - read-only git: allowed
 
 Forbidden during Converge (this skill):
+
+- Any push to a queued PR's branch (it ejects the queue entry; `make pr` refuses it)
+- Catching up a `BEHIND` PR on a merge-queue base (`board=wait`; the queue rebuilds the merge group)
 
 - In-place `git push` to an open PR branch of a fix that touches a file outside the PR diff (ADR-0052)
 - In-place mutation of an open PR branch beyond the planned in-scope commit
