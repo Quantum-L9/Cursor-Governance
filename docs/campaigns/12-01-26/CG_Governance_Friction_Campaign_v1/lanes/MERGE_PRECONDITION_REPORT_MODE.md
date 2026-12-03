@@ -21,9 +21,10 @@ The auditor's statement is not the evidence; the tool's own reads are.
 (a) On `--run` and `--queue`, `stack_safe_merge.py` calls `audit_verdict.verify(repo, pr, live_head)`.
 `audit_verdict.py` is not edited (owned by G27).
 
-(b) Whatever the mode, the tool re-reads required checks at the live head: the required contexts from the base
-branch's rules and rulesets over REST (classic protection included, as G34 reads them), then check runs and commit
-statuses at the live sha. It compares that count with the verdict's `Required CI at <sha>: <n>/<m> success` line.
+(b) In `report` and `enforce`, the tool re-reads required checks at the live head: the required contexts from the
+base branch's rules and rulesets over REST (classic protection included, as G34 reads them), then check runs and
+commit statuses at the live sha. It compares that count with the verdict's `Required CI at <sha>: <n>/<m> success`
+line. `off` makes no call (see (d)).
 
 (c) New `ops/autonomy/merge_policy.py` and `ops/config/merge-policy.json` (schema
 `ops/config/merge-policy.schema.json`): a mode per repository, `off | report | enforce`. Shipped: `report` for

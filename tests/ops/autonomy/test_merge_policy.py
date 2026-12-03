@@ -18,16 +18,21 @@ import jsonschema
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "ops" / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
 
+import core_contract  # noqa: E402
 import merge_policy  # noqa: E402
 import stack_safe_merge as ssm  # noqa: E402
+
+# The org-required Core check, read from Core's contract (never a literal here).
+CORE_CHECK = core_contract.required_check_name()
 
 REPO = "Quantum-L9/Cursor-Governance"
 PR = 71
 LIVE = "a" * 40
 EARLIER = "b" * 40
-CONTEXTS = ["Analyze (central Core)", "Lint and Type Check", "Test Suite"]
+CONTEXTS = [CORE_CHECK, "Lint and Type Check", "Test Suite"]
 
 
 def _verdict(
@@ -197,7 +202,7 @@ def test_the_tool_reads_live_checks_itself_and_compares_them_with_the_verdict_li
 
 
 def test_a_live_required_context_absent_at_the_head_is_reported() -> None:
-    states = {"Analyze (central Core)": "success", "Lint and Type Check": "success"}
+    states = {CORE_CHECK: "success", "Lint and Type Check": "success"}
     result = _evaluate(FakeVerdicts([_verdict(LIVE, ci="2/3")]), FakeChecks(states))
     assert merge_policy.LIVE_CHECKS_NOT_GREEN in _codes(result)
     assert "Test Suite: absent" in result.findings[-1].detail
