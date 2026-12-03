@@ -189,6 +189,18 @@ def test_unstatable_word_is_not_expanded_and_does_not_raise(
     assert decision.allow, decision.reason
 
 
+def test_a_word_too_long_for_a_file_name_does_not_raise(repo: Path) -> None:
+    """#1390: `File name too long` from stat-ing a long word crashed the hook."""
+    long_word = "x" * 300
+    for command in (
+        f"sed -i 's|a|b|' {long_word}",
+        f"rm {long_word}",
+        f"sed -i 's|{'y' * 300}|z|' notes.py",
+    ):
+        decision = _decide(command, repo)
+        assert decision.allow, (command[:40], decision.reason)
+
+
 def test_unreadable_walk_refuses_with_its_reason(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
