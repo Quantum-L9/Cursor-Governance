@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -207,3 +208,24 @@ def test_gate_still_allows_a_plain_lcto_cto_elsewhere(gate, tmp_path: Path) -> N
             )
             is None
         )
+
+
+# --- the container invocation the sub-CTO is told to run ------------------------------------
+
+#: CTO DIRECTIVE (Q11 answered, option B): the PEC container entrypoint is the uncomposed
+#: fragment; `make pec-container` at the repository root is not a target.
+PEC_INVOCATION = "make -f ops/make/program-execution.mk pec-container CAMPAIGN="
+BARE_ROOT_FORM = re.compile(r"(?<!\S)make pec-container\b")
+
+
+def test_sub_cto_prompt_names_the_program_execution_fragment_invocation() -> None:
+    prompt = cto_mode.render_lcto_pec_prompt(cto_mode.load_lcto_pec_contract(), MASTER)
+    assert PEC_INVOCATION in prompt
+    assert not BARE_ROOT_FORM.search(prompt), BARE_ROOT_FORM.search(prompt)
+
+
+def test_contract_and_command_name_only_the_fragment_invocation() -> None:
+    for path in (cto_mode.LCTO_PEC_CONTRACT, REPO / "commands" / "lcto-pec.md"):
+        text = path.read_text(encoding="utf-8")
+        assert PEC_INVOCATION in text, path
+        assert not BARE_ROOT_FORM.search(text), (path, BARE_ROOT_FORM.search(text))
