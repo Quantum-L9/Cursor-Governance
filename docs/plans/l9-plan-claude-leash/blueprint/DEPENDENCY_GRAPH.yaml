@@ -1,0 +1,12 @@
+schema: program-execution-blueprint.dependency-graph.v2
+schema_version: 2.0.0
+direction: predecessor_to_successor
+nodes:
+- id: TASK-001
+  entity_type: task
+  owner: AUTH-001
+edges: []
+critical_path:
+- TASK-001
+parallelizable_groups: []
+hard_rule: No successor may bypass a predecessor by reproducing its output.

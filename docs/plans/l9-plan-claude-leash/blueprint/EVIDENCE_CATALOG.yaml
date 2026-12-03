@@ -1,0 +1,20 @@
+schema: program-execution-blueprint.evidence-catalog.v2
+schema_version: 2.0.0
+evidence:
+- id: EVID-001
+  type: inspection
+  source: Quantum-L9/Cursor-Governance
+  revision: UNKNOWN
+  digest: null
+  method: read_only_inspection
+  environment: planning
+  producer: controller
+  produced_at: '2026-11-22T01:08:03+00:00'
+  expires_at: null
+  result: INFORMATIONAL
+  status: planned
+  supports:
+  - GATE-001
+  contradicts: []
+  notes: The target repository identity and pre-execution revision are recorded.
+  freshness: collect_at_admission
