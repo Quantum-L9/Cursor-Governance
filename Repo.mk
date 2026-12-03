@@ -224,6 +224,7 @@ REPO_TEST_FAST_PATHS := \
 REPO_TEST_FAST_PATHS += \
 	tests/test_coding_projection_evaluator_unavailable_audit.py \
 	skills/l9-coding-agent/tests/test_selection_currency.py
+REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
