@@ -221,12 +221,16 @@ def _produced() -> dict[str, Path]:
     return {p: REPO / str(cfg["output"]) for p, cfg in _driver().BUNDLES.items()}
 
 
-def test_all_fourteen_bundles_are_produced_none_excluded() -> None:
-    """Master ruling (2026-12-01): G28 re-produces all 14, architecture_intelligence included."""
+def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
+    """Master ruling (2026-12-01): G28 re-produces every bundle, architecture_intelligence included.
+
+    Fourteen at authoring; #1419 added auditor-execution@1, which G28 requires.
+    """
     driver = _driver()
     assert not getattr(driver, "EXCLUDED", None), "no bundle may stay STALE by exclusion"
     produced = _produced()
-    assert len(produced) == 14, sorted(produced)
+    assert len(produced) == 15, sorted(produced)
+    assert "l9.projection/auditor-execution@1" in produced
     assert EXCLUDED_PROFILE in produced
     on_disk = {p.parent.name for p in (REPO / "generated/governance").glob("*/bundle.lock.json")}
     assert on_disk == {d.name for d in produced.values()}, sorted(on_disk)
