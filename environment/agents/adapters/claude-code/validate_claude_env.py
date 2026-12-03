@@ -671,7 +671,8 @@ def check_memory_identity_distinct(failures: list[str]) -> None:
 
     Nor L9_MEMORY_AGENT_AUTHORITY_JSON: it is a signing credential, the template
     is pasted into a plaintext model-readable field that carries none, and a
-    hosted container mints its own (materialize_agent_authority --provision-hosted).
+    hosted container has no signed door: its memory is the account connector
+    (OAuth, CANONICAL_LAW §8.10).
     """
     path = HERE / "web" / "environment.env.example"
     if not path.is_file():
@@ -686,7 +687,8 @@ def check_memory_identity_distinct(failures: list[str]) -> None:
     if "L9_MEMORY_AGENT_AUTHORITY_JSON" in assigned:
         _fail(
             "environment.env.example must not set L9_MEMORY_AGENT_AUTHORITY_JSON: it is a "
-            "credential, and a hosted container mints its own memory authority",
+            "credential, and a hosted container uses the account connector (OAuth), "
+            "not a signed door",
             failures,
         )
     if configured:
