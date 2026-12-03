@@ -72,13 +72,18 @@ def main() -> int:
 
     branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     if not branch or branch == "HEAD":
-        return _fail("detached HEAD — publication requires a named task branch (E2)")
+        return _fail(
+            "detached HEAD — publication requires a named task branch (E2). "
+            "Create one at HEAD (run the line below as its own call):"
+            "\n  Run: git switch -c TASK_BRANCH"
+        )
 
     # E3 — never publish main itself.
     if branch in PROTECTED_BRANCHES:
         return _fail(
             f"on '{branch}' — agents must not push an integration branch directly (E3). "
-            "Start a task with ops/scripts/agent_worktree_start.sh."
+            "Start a task in its own worktree (run the line below as its own call):"
+            "\n  Run: bash ops/scripts/agent_worktree_start.sh --agent-id AGENT --task-id TASK"
         )
 
     # E4 — ordinary PRs target main. A non-main base is allowed only when the
@@ -94,7 +99,11 @@ def main() -> int:
             return _fail(
                 f"PR base is '{base}', not origin/main (E4). Ordinary main-bound execution "
                 "targets main. Stacking on an open PR head requires PR_STACK=auto; any other "
-                "base requires L9_TASK_BASE_AUTHORIZED=<reason>."
+                "base requires L9_TASK_BASE_AUTHORIZED=<reason>. "
+                "Run one of the lines below as its own call — publish against main, "
+                "or stack on the open PR head:"
+                "\n  Run: PR_BASE=origin/main PR_REMEDIATE=0 make pr"
+                "\n  Run: PR_STACK=auto PR_REMEDIATE=0 make pr"
             )
         why = (
             base_authorized
