@@ -3,7 +3,7 @@
 ## MANIFEST
 
 - Campaign `CG-GOV-FRICTION-2026-12-03-v2`, lane `GV2-02`, priority P1.
-- Write: `Quantum-L9/Cursor-Governance` only, the WRITE PATHS below. Base: fetched `origin/main`.
+- Write: `Quantum-L9/Cursor-Governance` only, the WRITE PATHS below. Base: `origin/campaign/CG-GOV-FRICTION-2026-12-03-v2` (V2-BASE; not `origin/main`).
 - Sequenced before GV2-06 (both touch `ops/scripts/open_pr_after_gate.sh`).
 
 ## OBJECTIVE
@@ -55,4 +55,4 @@ lines). Remove the stale kernel steps. The refusal conditions themselves do not 
 
 ## PUBLISH
 
-`PR_REMEDIATE=0 make pr`; one PR; own it to ready-to-merge.
+`PR_BASE=origin/campaign/CG-GOV-FRICTION-2026-12-03-v2 PR_STACK= PR_REMEDIATE=0 make pr`; one PR against the campaign integration branch, not `main`; own it to ready-to-merge.
