@@ -1,6 +1,6 @@
 # Cursor governance rules manifest
 
-Generated: `2026-12-02T04:55:10Z`. Source: `rules/*.mdc`.
+Generated: `2026-12-03T00:25:31Z`. Source: `rules/*.mdc`.
 
 ## Counts
 
@@ -79,7 +79,7 @@ Generated: `2026-12-02T04:55:10Z`. Source: `rules/*.mdc`.
 | `90-protected-core.mdc` | `l9.rule.90.protected.core` | global | governance | always | 106 | `0e67f1cc2c17` |
 | `91-existing-code-source-of-truth.mdc` | `l9.rule.91.existing.code.source.of.truth` | global | general | always | 70 | `5043e3374dca` |
 | `92-learned-lessons.mdc` | `l9.rule.learned.lessons` | global | general | always | 30 | `a90cefaa4b6d` |
-| `93-c1-server-protection.mdc` | `l9.rule.93.c1.server.protection` | global | git | always | 88 | `a89e589b42cb` |
+| `93-c1-server-protection.mdc` | `l9.rule.93.c1.server.protection` | global | git | always | 106 | `8cc017d2a4d8` |
 | `94-deployment-prohibition.mdc` | `l9.rule.94.deployment.prohibition` | global | deployment | always | 23 | `95043be2ba11` |
 | `95-test-fix-policy.mdc` | `l9.rule.testing.integrity` | global | testing | always | 57 | `cbf9a0e89a3d` |
 | `96-multi-agent-main-bound-execution.mdc` | `l9.rule.96.multi.agent.main.bound.execution` | global | git | always | 129 | `4c3da47effd7` |

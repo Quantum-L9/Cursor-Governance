@@ -1,9 +1,9 @@
 {
   "$schema": "l9.cursor-rules-manifest/v2",
-  "generated_utc": "2026-12-02T04:55:10Z",
+  "generated_utc": "2026-12-03T00:25:31Z",
   "generator": "ops/scripts/generate_rules_manifest.py",
   "rules_directory": "rules",
-  "source_tree_digest": "sha256:0f06478aca473a96d548445879199f8e58771764d9d28d591b4e3557441736ea",
+  "source_tree_digest": "sha256:b9f2288b253e853bcda6b148a4b05e417319c2e4c3ef84061e746f9f245c472e",
   "summary": {
     "total_mdc_files": 68,
     "always_apply_true": 36,
@@ -1595,8 +1595,8 @@
       "globs": null,
       "first_heading": "C1 Server Protection Rules",
       "has_yaml_frontmatter": true,
-      "line_count": 88,
-      "content_digest": "sha256:a89e589b42cb168531ffc51d35a2c34240aed66657742c8f466f660f4d2ad820",
+      "line_count": 106,
+      "content_digest": "sha256:8cc017d2a4d8671f0ba4d50982b8e2ba8f93c375879dbed7c026e208c2e6c4a9",
       "authority": "canonical_global",
       "context_cost": "moderate",
       "deprecated": false,
