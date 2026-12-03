@@ -21,9 +21,13 @@ Every lane branches from origin/main. A lane stacks only where it shares a file 
 
 | Order | PR | Lane | Base | Why stacked |
 | --- | --- | --- | --- | --- |
-| 1 | #1455 | L1-P1A | main | — |
-| 2 | L2-P1C (pending) | L2-P1C | #1455 if it needs `compile_campaign_source.py`, else main | shared file |
-| — | #1453, #1454, #1478, #1479 | L5-P2D, ledger, L4-P0, L3-P2A | main | independent |
+| 0 | P-CI (pending) | P-CI | main | bottom: required CI must collect the PEC test roots before any PEC lane head can prove its tests |
+| 1 | #1455 | L1-P1A | P-CI | tests collected only once P-CI is in |
+| 2 | #1486 | L2-P1C | #1455 if it needs `compile_campaign_source.py`, else P-CI | shared file / test collection |
+| 3 | #1479 | L3-P2A | P-CI | test collection (absorbs its single Repo.mk line) |
+| — | #1453, #1454, #1478, #1488 | L5-P2D, ledger, L4-P0, P-G7 | main | independent (their tests are under tests/ops/*, already collected) |
+
+Every PR is kept current by merging its base (main, or its stack parent) into its branch, never by rebasing.
 
 | ID | Item | Issue | Lane | PR | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -110,7 +114,8 @@ subcto-make-pr-classifier-denied.
 | H1 | Container lacks gh and gitleaks, so the make pr overlap and security gates fail closed; preflight names every tool make pr needs (compiler CTO P8+P9) | #1481 | L3-P2A | #1479 | assigned |
 | H2 | PEC publish entrypoint that resolves programs/<cid>/integration/campaign__<cid> itself | #1482 | P2-C (wave 2), with C3 | — | open |
 | H3 | Campaign stacked on an open PR head: declared base_ref (pull/N/head or SHA) or STACK_ON=<pr>, base SHA recorded, disjointness re-checked there, publish against that PR's branch; an expected_revision that disagrees with the isolation base fails closed at check-input (compiler CTO P11: today it binds evidence to origin/main silently) | #1485 | P2-C (wave 2), with C3 and H2 | — | open |
-| T1 | test_live_provider_seams captures git argv, not the claude launch (test defect, isolation assertions kept, argv[0] guard) | #1480 | P-T1 (next idle agent) | — | open |
+| T1 | test_live_provider_seams captures git argv, not the claude launch (test defect, isolation assertions kept, argv[0] guard) | #1480 | P-CI | — | open |
+| CI1 | Required CI collects no PEC test root (environment/program-execution/{scripts/tests,tests,conformance}, autonomy/tests, tests/environment); guard test against new uncollected roots | #1489 | P-CI | — | assigned |
 
 ## Owner decisions
 
