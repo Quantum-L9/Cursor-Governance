@@ -4,9 +4,26 @@ Owner directive (2026-12-03, verbatim via the master CTO): "all the fixes made t
 way must become part of pec in https://github.com/Quantum-L9/Cursor-Governance - permenant fixes not patches that get
 lost when your subagent dies".
 
-Every row ends `landed` (with its merged PR) or `rejected` (with the reason). Campaign close requires no other state.
-CTO: session_01FYrDGZjJbJujMWivKHEk5R. Statuses: `open` (no lane yet), `assigned` (lane running), `published` (PR open),
-`landed`, `rejected`.
+Every row ends `ready` or `rejected` (with the reason). Owner decision D3 (2026-12-03 ~22:45Z, relayed by master CTO
+session_01FYrDGZqNxLcMEnYvoD6VhW), verbatim: "make sure your agents leave all pr's in
+https://github.com/Quantum-L9/Cursor-Governance GREEN and Mergeable and OPEN so i can use a merge que later and merge
+the entire lot together - do NOT merge https://github.com/Quantum-L9/Cursor-Governance pr's". So no campaign PR is
+merged. `ready` means: the PR is open, required CI is green on its live head, it is mergeable (not behind or blocked),
+it has 0 unresolved threads, audit PASS is recorded at that head, and the head is written in the row. A PR is kept
+current by merging main into its branch, never by rebasing. Campaign close requires every row `ready` or `rejected`,
+plus a combined-head proof of all the PRs together (`cto_integrate.py --purpose campaign_close`).
+CTO: session_01FYrDGZjJbJujMWivKHEk5R. Statuses: `open` (no lane yet), `assigned` (lane running), `published` (PR open,
+not yet ready), `ready`, `rejected`.
+
+## Stack order (bottom-up, for the owner's merge queue)
+
+Every lane branches from origin/main. A lane stacks only where it shares a file with another open PR (PR_STACK=auto).
+
+| Order | PR | Lane | Base | Why stacked |
+| --- | --- | --- | --- | --- |
+| 1 | #1455 | L1-P1A | main | — |
+| 2 | L2-P1C (pending) | L2-P1C | #1455 if it needs `compile_campaign_source.py`, else main | shared file |
+| — | #1453, #1454, #1478, #1479 | L5-P2D, ledger, L4-P0, L3-P2A | main | independent |
 
 | ID | Item | Issue | Lane | PR | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -101,6 +118,7 @@ Relayed by master CTO session_01FYrDGZqNxLcMEnYvoD6VhW, 2026-12-03 ~22:20Z. Owne
 | --- | --- | --- |
 | D1 (P1-e) | How are owner decisions recorded so a PEC task with required_decision_ids can be claimed? | C: relayed and direct sources both count, each labelled; a relayed acceptance is visible on every task it unblocks; agents set pending or rejected, never accepted; `set-decision --actor operator` needs host prompt-hook receipt corroboration. |
 | D2 (P1-d) | Scope-disjoint parallel mutation on one target lineage? | A: opt-in `scope_disjoint_mutation` with N ≤ 8; recorded disjointness proof at the base tree; fail-closed fallback to the lineage lock; glob-aware per-scope locks; combined-head re-validation after each batch; default 1 unchanged. |
+| D3 (merge) | Do campaign PRs merge during the campaign? | A: no merges. Every PR stays open, green, mergeable, thread-clean and audited at its live head; kept current by merging main in; stacks recorded bottom-up; close = every row ready or rejected plus a campaign_close combined-head proof. Owner verbatim in the header above (~22:45Z). |
 
 ## Other friction found while running this campaign
 
