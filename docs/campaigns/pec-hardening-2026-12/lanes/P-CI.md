@@ -1,6 +1,7 @@
 # Lane P-CI — required CI collects every test root
 
-Campaign `pec-hardening-2026-12`. Spec section of the lane brief, committed verbatim. Refs #1480.
+Campaign `pec-hardening-2026-12`. Spec section of the lane brief, committed verbatim.
+Friction issue: #1489. Fixes #1480 (T1, test defect in `test_live_provider_seams.py`).
 
 ## SPEC
 Spec file: `docs/campaigns/pec-hardening-2026-12/lanes/P-CI.md`
