@@ -115,7 +115,8 @@ subcto-make-pr-classifier-denied.
 | H2 | PEC publish entrypoint that resolves programs/<cid>/integration/campaign__<cid> itself | #1482 | P2-C (wave 2), with C3 | — | open |
 | H3 | Campaign stacked on an open PR head: declared base_ref (pull/N/head or SHA) or STACK_ON=<pr>, base SHA recorded, disjointness re-checked there, publish against that PR's branch; an expected_revision that disagrees with the isolation base fails closed at check-input (compiler CTO P11: today it binds evidence to origin/main silently) | #1485 | P2-C (wave 2), with C3 and H2 | — | open |
 | T1 | test_live_provider_seams captures git argv, not the claude launch (test defect, isolation assertions kept, argv[0] guard) | #1480 | P-CI | — | open |
-| CI1 | Required CI collects no PEC test root (environment/program-execution/{scripts/tests,tests,conformance}, autonomy/tests, tests/environment); guard test against new uncollected roots | #1489 | P-CI | — | assigned |
+| CI1 | Required CI collects no PEC test root (environment/program-execution/{scripts/tests,tests,conformance}, autonomy/tests, tests/environment); guard test against new uncollected roots | #1489 | P-CI | #1490 | published (law-pending: Q12, CANONICAL_LAW "Program Execution eviction withdrawn" item 3; owner decision) |
+| CI2 | 46 existing test directories (137 files) run in no PR job; listed in a shrink-only allowlist the guard enforces (master Q13 = c); follow-up lane widens collection once Q12 settles | (filed per group from P-CI's list) | P-CI (guard), follow-up lane (b) | — | open |
 
 ## Owner decisions
 
