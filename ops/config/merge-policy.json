@@ -1,0 +1,8 @@
+{
+  "$schema": "./merge-policy.schema.json",
+  "schema": "l9.merge-policy.v1",
+  "default": "off",
+  "repos": {
+    "Quantum-L9/Cursor-Governance": "report"
+  }
+}
