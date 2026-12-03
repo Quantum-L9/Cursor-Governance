@@ -49,6 +49,11 @@
       }
     },
     "updated_at": { "type": "string", "minLength": 1 },
+    "adopted_from": {
+      "description": "Set by `adopt`: the CTO session this campaign was handed over from (MODE.yaml handoff). `cto_claims.py adopt --from` transfers a registry claim only when --from equals this value and the claim's current cto_session.",
+      "type": "string",
+      "minLength": 1
+    },
     "closed": {
       "description": "Set by `close` once no tracked PR is left open without an owner. handoffs maps owner/name#N to the session that takes over that still-open PR.",
       "type": "object",
