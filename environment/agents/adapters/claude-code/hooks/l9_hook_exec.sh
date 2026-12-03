@@ -99,6 +99,180 @@ if [ -n "$_L9_REQUIRED" ] && [ "$_L9_REQUIRED" != "$HOOK_CLASS" ]; then
 fi
 unset _L9_REQUIRED
 
+# ---------------------------------------------------------------------------
+# HOOK TIMING LEDGER (lane HOOK-TIMING-LEDGER, 2026-12-03).
+#
+# When a hook outlives its registered `timeout`, Claude Code kills it, lets the
+# action run unchecked, and prints "A hook didn't answer in time" WITHOUT the
+# hook's name. This launcher is the one process every hook runs through, so it
+# is the one place that can attribute the timeout. Each run appends
+#
+#   {"kind":"start", ts, ts_ms, run, hook, class, event, tool, tool_use_id, session, pid}
+#   {"kind":"end",   ...the same..., elapsed_ms, exit, outcome}
+#
+# to ~/.l9/claude/hook-timings.jsonl (L9_HOOK_TIMING_LOG). outcome is "exit"
+# for a normal end and "killed" when TERM/INT/HUP arrived first. A SIGKILL
+# leaves the start record with no end, which is itself the evidence.
+#
+# The ledger observes the launcher; it never takes part in a verdict:
+#   * the payload is read once and handed to the hook byte for byte;
+#   * nothing is written to stdout, and every ledger write is silenced and
+#     cannot fail the launcher, so an unwritable ledger changes neither the
+#     hook's output nor its exit code;
+#   * the hook runs as a child this process waits on (that is what makes an
+#     end record possible); its exit code is the launcher's exit code, and a
+#     signal sent to the launcher is forwarded to it.
+# Readers: ops/scripts/hook_timings.py (`make hook-timings`) and the PostToolUse
+# observer hook_timeout_posttool.py. L9_HOOK_TIMING=0 restores plain exec.
+# ---------------------------------------------------------------------------
+_L9_T_ON=0
+_L9_T_CHILD=""
+_L9_T_DONE=0
+_L9_T_PAYLOAD=""
+_L9_T_HAVE_STDIN=0
+
+# Milliseconds since the epoch, and the matching UTC ISO-8601 string, into
+# _L9_T_MS / _L9_T_ISO. Fork-free on bash >= 5 (EPOCHREALTIME, printf %()T);
+# older bash (macOS /bin/bash 3.2) pays one `date` per record.
+_l9_t_clock() {
+  local t="${EPOCHREALTIME:-}" s f
+  if [ -n "$t" ]; then
+    s="${t%[.,]*}"
+    f="${t#*[.,]}000"
+    f="${f:0:3}"
+    _L9_T_MS="$s$f"
+    TZ=UTC printf -v _L9_T_ISO '%(%Y-%m-%dT%H:%M:%S)T' "$s" 2>/dev/null || _L9_T_ISO=""
+    _L9_T_ISO="$_L9_T_ISO.${f}Z"
+  else
+    s="$(date -u +%s 2>/dev/null || echo 0)"
+    _L9_T_MS="${s}000"
+    _L9_T_ISO="$(date -u +%Y-%m-%dT%H:%M:%S 2>/dev/null || echo unknown).000Z"
+  fi
+}
+
+# First `"key": "value"` in $2 whose value has no quote or backslash, into
+# _L9_T_VAL (empty otherwise). Ids, event names and tool names never carry
+# either. Pure parameter expansion: a bash regex over the same text cost about
+# four times as much.
+_l9_t_field() {
+  local rest="${2#*\""$1"\"}"
+  _L9_T_VAL=""
+  [ "$rest" != "$2" ] || return 0
+  rest="${rest#"${rest%%[!:[:space:]]*}"}"
+  case "$rest" in \"*) ;; *) return 0 ;; esac
+  rest="${rest#\"}"
+  _L9_T_VAL="${rest%%[\"\\]*}"
+  if [ "${rest:${#_L9_T_VAL}:1}" != '"' ] || [ "${#_L9_T_VAL}" -gt 200 ]; then
+    _L9_T_VAL=""
+  fi
+}
+
+_l9_t_append() {
+  { printf '%s\n' "$1" >> "$_L9_T_LOG"; } 2>/dev/null || :
+}
+
+# One ledger record: $1 kind, $2 extra JSON members (leading comma) or empty.
+_l9_t_record() {
+  _l9_t_append "{\"kind\":\"$1\",\"ts\":\"$_L9_T_ISO\",\"ts_ms\":$_L9_T_MS,\"run\":\"$_L9_T_RUN\",\"hook\":\"$_L9_T_HOOK\",\"class\":\"$HOOK_CLASS\",\"event\":\"$_L9_T_EVENT\",\"tool\":\"$_L9_T_TOOL\",\"tool_use_id\":\"$_L9_T_TUID\",\"session\":\"$_L9_T_SESSION\",\"pid\":$$$2}"
+}
+
+# Bound the ledger: past L9_HOOK_TIMING_MAX_BYTES (5 MB) the file becomes
+# <ledger>.1, replacing the previous one. Sampled (1 in
+# L9_HOOK_TIMING_ROTATE_EVERY end records) because the size probe forks.
+_l9_t_maybe_rotate() {
+  local every="${L9_HOOK_TIMING_ROTATE_EVERY:-64}" max="${L9_HOOK_TIMING_MAX_BYTES:-5242880}" size
+  case "$every" in '' | *[!0-9]* | 0) every=64 ;; esac
+  case "$max" in '' | *[!0-9]*) max=5242880 ;; esac
+  [ $((RANDOM % every)) -eq 0 ] || return 0
+  size="$(wc -c < "$_L9_T_LOG" 2>/dev/null | tr -d ' ')"
+  case "$size" in '' | *[!0-9]*) return 0 ;; esac
+  [ "$size" -gt "$max" ] || return 0
+  mv -f "$_L9_T_LOG" "$_L9_T_LOG.1" 2>/dev/null || :
+}
+
+_l9_t_end() {
+  local rc="$1" outcome="$2"
+  [ "$_L9_T_ON" = 1 ] && [ "$_L9_T_DONE" = 0 ] || return 0
+  _L9_T_DONE=1
+  _l9_t_clock
+  _l9_t_record end ",\"elapsed_ms\":$((_L9_T_MS - _L9_T_START_MS)),\"exit\":$rc,\"outcome\":\"$outcome\""
+  _l9_t_maybe_rotate
+}
+
+# A host timeout arrives as a signal to this process. Forward it to the hook,
+# record the kill, and exit with the conventional 128+n.
+_l9_t_signal() {
+  if [ -n "$_L9_T_CHILD" ]; then kill -"$1" "$_L9_T_CHILD" 2>/dev/null || :; fi
+  _l9_t_end "$2" killed
+  exit "$2"
+}
+
+if [ "${L9_HOOK_TIMING:-1}" != "0" ]; then
+  _L9_T_ON=1
+  _L9_T_LOG="${L9_HOOK_TIMING_LOG:-$HOME/.l9/claude/hook-timings.jsonl}"
+  [ -d "${_L9_T_LOG%/*}" ] || mkdir -p "${_L9_T_LOG%/*}" 2>/dev/null || :
+  # Read the payload once; the hook receives these exact bytes through a pipe.
+  # A terminal is not a payload: leave it attached and record no fields.
+  if [ ! -t 0 ]; then
+    _L9_T_HAVE_STDIN=1
+    IFS= read -r -d '' _L9_T_PAYLOAD || :
+  fi
+  # The host writes session_id, hook_event_name and tool_name ahead of
+  # tool_input, and tool_use_id after it. Scanning only a 1 KB head and a
+  # 512 B tail keeps the regex cost flat whatever the payload size (a scan of
+  # 8 KB cost about 0.5 ms each).
+  _L9_T_HEAD="${_L9_T_PAYLOAD:0:1024}"
+  _l9_t_field session_id "$_L9_T_HEAD"
+  _L9_T_SESSION="$_L9_T_VAL"
+  _l9_t_field hook_event_name "$_L9_T_HEAD"
+  _L9_T_EVENT="$_L9_T_VAL"
+  _l9_t_field tool_name "$_L9_T_HEAD"
+  _L9_T_TOOL="$_L9_T_VAL"
+  _L9_T_VAL=""
+  case "$_L9_T_PAYLOAD" in
+    *'"tool_use_id"'*)
+      _l9_t_field tool_use_id "${_L9_T_PAYLOAD: -512}"
+      [ -n "$_L9_T_VAL" ] || _l9_t_field tool_use_id "$_L9_T_HEAD"
+      ;;
+  esac
+  _L9_T_TUID="$_L9_T_VAL"
+  unset _L9_T_HEAD
+  _L9_T_HOOK="${HOOK_NAME//[\"\\]/}"
+  _l9_t_clock
+  _L9_T_START_MS="$_L9_T_MS"
+  _L9_T_RUN="$$-$_L9_T_MS-$RANDOM"
+  _l9_t_record start ""
+  # Every exit of this process (a skip, a fail-closed gate, the hook's own
+  # exit) writes the end record exactly once.
+  trap '_l9_t_end "$?" exit' EXIT
+  trap '_l9_t_signal TERM 143' TERM
+  trap '_l9_t_signal INT 130' INT
+  trap '_l9_t_signal HUP 129' HUP
+fi
+
+# Run "$@" as the hook. Without the ledger this is the former `exec`. With it,
+# the hook is a child fed the captured payload, and this process waits so the
+# end record can be written; the child's exit code is returned unchanged.
+l9_dispatch() {
+  if [ "$_L9_T_ON" != 1 ]; then
+    if declare -F "$1" >/dev/null 2>&1; then
+      "$@"
+      exit $?
+    fi
+    exec "$@"
+  fi
+  local rc=0
+  if [ "$_L9_T_HAVE_STDIN" = 1 ]; then
+    printf '%s' "$_L9_T_PAYLOAD" | "$@" &
+  else
+    exec 3<&0
+    "$@" <&3 3<&- &
+  fi
+  _L9_T_CHILD=$!
+  wait "$_L9_T_CHILD" || rc=$?
+  exit "$rc"
+}
+
 # INV-1c: the governance tree this launcher dispatches out of is $HOME/.cursor-governance
 # and nothing else. SESSION_START_SPEC hard constraint 2 states it for the
 # SessionStart hook; it holds a fortiori for every gate, because what the
@@ -556,7 +730,7 @@ HOOK_PATH="$GOV_DIR/environment/agents/adapters/claude-code/hooks/$HOOK_NAME"
 # before the interpreter check — demanding a .venv from a bash hook would fail
 # it closed for a reason that does not apply to it.
 case "$HOOK_NAME" in
-  *.sh) exec bash "$HOOK_PATH" ;;
+  *.sh) l9_dispatch bash "$HOOK_PATH" ;;
 esac
 
 # The locked interpreter, never the sandbox's system python3. The gate modules
@@ -576,6 +750,9 @@ if [ ! -f "$GOV_DIR/ops/scripts/lib/venv_ready.sh" ]; then
 fi
 # shellcheck source=/dev/null
 . "$GOV_DIR/ops/scripts/lib/venv_ready.sh"
-_ready_rc=0
-venv_ready_exec "$GOV_DIR" "$PY" "$HOOK_PATH" || _ready_rc=$?
-cannot_run "governance venv is not safe to execute (venv_ready rc=${_ready_rc})"
+l9_run_python_hook() {
+  local _ready_rc=0
+  venv_ready_exec "$GOV_DIR" "$PY" "$HOOK_PATH" || _ready_rc=$?
+  cannot_run "governance venv is not safe to execute (venv_ready rc=${_ready_rc})"
+}
+l9_dispatch l9_run_python_hook
