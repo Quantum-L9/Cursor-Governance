@@ -120,9 +120,30 @@ fi
 _door_names=(L9_MEMORY_AGENTS_DOOR_SECRET L9_MEMORY_AGENT_ASSERTION
   L9_MEMORY_AGENT_SIGNING_KEYS_JSON L9_MEMORY_AGENT_GRANTS_JSON
   L9_MEMORY_IDENTITY_ASSERTION_JSON L9_MEMORY_IDENTITY_ASSERTION_HMAC)
+# A hosted Claude Code surface (claude-code-web: web and mobile) runs no stdio
+# server. Leftover workstation maps in ~/.config/l9-memory stay unused unless
+# the launcher supplied L9_MEMORY_AGENT_AUTHORITY_JSON, already materialized
+# into _authority_dir. The surface id comes from the one resolver so this
+# file does not name the remote host marker. Inherited door values are
+# dropped so a container cannot exec on credentials that merely look complete.
+_hosted_stdio=0
+if [[ -z "${_authority_dir:-}" ]]; then
+  _hosted_stdio="$(
+    PYTHONPATH="$GOV${PYTHONPATH:+:$PYTHONPATH}" "$PY" -c \
+      'from ops.memory.agent_identity import CLAUDE_WEB_SURFACE, resolve_surface_id; print("1" if resolve_surface_id() == CLAUDE_WEB_SURFACE else "0")'
+  )" || {
+    echo "run_memory_mcp: could not resolve the surface — refuse to launch" >&2
+    exit 1
+  }
+fi
 L9_ASSERTION_EXPORT_STATUS=""
-# shellcheck source=/dev/null
-source "$_exporter"
+if [[ "${_hosted_stdio}" == "1" ]]; then
+  unset "${_door_names[@]}"
+  echo "run_memory_mcp: hosted surface leaves leftover local keys unused" >&2
+else
+  # shellcheck source=/dev/null
+  source "$_exporter"
+fi
 if [[ -n "${_authority_dir:-}" ]]; then
   rm -rf "$_authority_dir"
   trap - EXIT
