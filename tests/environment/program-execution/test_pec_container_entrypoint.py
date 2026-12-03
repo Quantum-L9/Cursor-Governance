@@ -468,11 +468,10 @@ def test_preflight_passes_a_bound_key_without_printing_it(
 # --- make target ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("missing", ["CAMPAIGN", "WS"])
-def test_make_target_requires_campaign_and_workspace(missing: str, tmp_path: Path) -> None:
-    args = {"CAMPAIGN": str(tmp_path / "c.md"), "WS": str(tmp_path)}
-    args.pop(missing)
-    proc = subprocess.run(
+def _make(tmp_path: Path, args: dict[str, str], ambient: dict[str, str]):
+    env = {k: v for k, v in os.environ.items() if k not in ("CAMPAIGN", "WS", "MAKEFLAGS")}
+    env.update(ambient)
+    return subprocess.run(
         [
             "make",
             "-s",
@@ -483,9 +482,39 @@ def test_make_target_requires_campaign_and_workspace(missing: str, tmp_path: Pat
             *(f"{k}={v}" for k, v in args.items()),
         ],
         cwd=REPO,
+        env=env,
         capture_output=True,
         text=True,
         check=False,
     )
+
+
+@pytest.mark.parametrize("missing", ["CAMPAIGN", "WS"])
+def test_make_target_requires_campaign_and_workspace(missing: str, tmp_path: Path) -> None:
+    args = {"CAMPAIGN": str(tmp_path / "c.md"), "WS": str(tmp_path)}
+    args.pop(missing)
+    proc = _make(tmp_path, args, {})
     assert proc.returncode == 2
     assert f"{missing}= " in proc.stderr
+
+
+@pytest.mark.parametrize("missing", ["CAMPAIGN", "WS"])
+def test_make_target_ignores_an_exported_campaign_or_workspace(
+    missing: str, tmp_path: Path
+) -> None:
+    """An ambient WS (make pr exports one) must not choose the container's checkout."""
+    args = {"CAMPAIGN": str(tmp_path / "c.md"), "WS": str(tmp_path)}
+    ambient = {missing: args.pop(missing)}
+    proc = _make(tmp_path, args, ambient)
+    assert proc.returncode == 2
+    assert f"{missing}= " in proc.stderr
+
+
+def test_make_target_reaches_the_runner_with_command_line_values(tmp_path: Path) -> None:
+    proc = _make(
+        tmp_path,
+        {"CAMPAIGN": str(tmp_path / "absent.md"), "WS": str(tmp_path), "DRY_RUN": "1"},
+        {},
+    )
+    assert "CAMPAIGN_MISSING" in proc.stdout
+    assert "docker run --detach" in proc.stdout

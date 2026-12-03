@@ -187,13 +187,15 @@ program-execution-controller-tests:
 #   make -f ops/make/program-execution.mk PYTHON=.venv/bin/python pec-container \
 #     CAMPAIGN=<campaign source> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]
 # ---------------------------------------------------------------------------
+# CAMPAIGN and WS count only when given on the command line: an exported WS
+# (make pr exports one) must never pick the checkout a container writes into.
 pec-container:
-	@test -n "$(CAMPAIGN)" || ( \
-		echo "CAMPAIGN= path to the campaign source is required" >&2; \
+	@test -n "$(if $(filter command line,$(origin CAMPAIGN)),$(CAMPAIGN))" || ( \
+		echo "CAMPAIGN= path to the campaign source is required on the command line" >&2; \
 		exit 2 \
 	)
-	@test -n "$(WS)" || ( \
-		echo "WS= path to the target repository checkout is required" >&2; \
+	@test -n "$(if $(filter command line,$(origin WS)),$(WS))" || ( \
+		echo "WS= path to the target repository checkout is required on the command line" >&2; \
 		exit 2 \
 	)
 	$(or $(PYTHON),.venv/bin/python) $(PE_ROOT)/container/pec_container.py run \
