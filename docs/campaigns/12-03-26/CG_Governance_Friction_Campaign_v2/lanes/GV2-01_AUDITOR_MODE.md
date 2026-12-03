@@ -5,8 +5,11 @@
 - Campaign `CG-GOV-FRICTION-2026-12-03-v2`, lane `GV2-01`, priority P1. Builds v1 lane G26
   (`docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/lanes/G26_AUDITOR_MODE_CONSUMER.md`,
   with its amendments); that spec's PROPOSED FIX and WRITE PATHS stand except where this file differs.
-- Write: `Quantum-L9/Cursor-Governance` only, the WRITE PATHS below. Base: fetched `origin/main`
-  after Cursor-Governance #1402 (G28) merged.
+- Write: `Quantum-L9/Cursor-Governance` only, the WRITE PATHS below. Base: stacked on
+  Cursor-Governance #1402 (v1 G28, branch `claude/determined-pascal-tqnjoh`), which is green and awaits
+  the operator's merge: start the worktree with `PR_STACK=auto` (`agent_worktree_start.sh` then starts
+  from the unique open-PR stack tip) and publish with `PR_STACK=auto PR_REMEDIATE=0 make pr`. When #1402
+  merges first, the base is fetched `origin/main` and `PR_STACK` stays empty.
 - Read-only: `Quantum-L9/.github` (the authority checkout SessionStart provisions), and
   `Quantum-L9/l9-semantic-compiler-engine` (read, to run the pinned compiler).
 
@@ -75,4 +78,4 @@ runs `auditor_mode.py on` and reports ACTIVE before any audit.
 
 ## PUBLISH
 
-`PR_REMEDIATE=0 make pr` from the lane worktree; one PR; then own it to ready-to-merge.
+`PR_STACK=auto PR_REMEDIATE=0 make pr` while #1402 is open (plain `PR_REMEDIATE=0 make pr` once it merged); one PR; then own it to ready-to-merge.
