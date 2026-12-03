@@ -1,9 +1,10 @@
 """Declared expect-fail fixtures (ops/ci_parity/fixtures.py).
 
-The four required outcomes run end to end through ``run.mode_gate`` with a
-stand-in scanner (the same pattern as test_run.py): a named rule that fires
-passes, a named rule that does not fire fails, an unnamed finding on a fixture
-path blocks, and a finding outside every declared root blocks. Bandit's path
+The four required outcomes run through the edit-time runner's ``run.run_lane``
+with a stand-in scanner (the same pattern as test_run.py): a named rule that
+fires passes, a named rule that does not fire fails, an unnamed finding on a
+fixture path blocks, and a finding outside every declared root blocks. (The
+make pr gate mode these once ran through is retired, 2026-12-03.) Bandit's path
 through the same manifest is exercised with the CLI the security gate calls.
 """
 
@@ -119,8 +120,26 @@ def _commit(world: dict, files: dict[str, str]) -> None:
 
 
 def _gate(world: dict, capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
-    code = run.mode_gate(world["loaded"], world["repo"], "HEAD", world["base"])
-    return code, capsys.readouterr().out
+    """Every lane on the files of the last commit, whole files in range.
+
+    Returns (2 when anything blocks else 0, the BLOCK/expect lines and counts).
+    """
+    repo = world["repo"]
+    changed = _git(repo, "diff", "--name-only", "HEAD~1", "HEAD").splitlines()
+    ctx = run.Context(
+        loaded=world["loaded"],
+        scan_dir=repo,
+        slug=run.repo_slug(repo),
+        changed=changed,
+        ranges={rel: [run.fnd.WHOLE_FILE] for rel in changed},
+    )
+    records = run.run_lanes(ctx, run.applicable(ctx))
+    blocking = [f for r in records for f in r["blocking"]]
+    expected = [f for r in records for f in r["expected"]]
+    lines = [f"blocking={len(blocking)} expected={len(expected)}"]
+    lines += ["BLOCK " + run.fnd.Finding.from_dict(f).render() for f in blocking]
+    lines += ["expect " + run.fnd.Finding.from_dict(f).render() for f in expected]
+    return (2 if blocking else 0), "\n".join(lines)
 
 
 def test_a_named_rule_that_fires_passes_and_is_reported(
@@ -225,13 +244,6 @@ def test_the_committed_manifest_parses() -> None:
     assert ceg is not None
     assert ceg.covers("tests/canary/central_rule_witness.py")
     assert not ceg.covers("engine/handlers.py")
-
-
-def test_manifest_bytes_change_the_runner_digest(world: dict) -> None:
-    world["manifest"].write_text(json.dumps(_manifest({BAD: {"shellcheck": ["SC2086"]}})))
-    before = run._runner_digest()
-    world["manifest"].write_text(json.dumps(_manifest({BAD: {"shellcheck": ["SC1000"]}})))
-    assert run._runner_digest() != before
 
 
 # --- Bandit, through the CLI ops/scripts/run_pr_security.sh calls ------------

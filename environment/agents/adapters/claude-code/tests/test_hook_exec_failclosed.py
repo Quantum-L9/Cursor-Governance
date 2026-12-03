@@ -58,9 +58,6 @@ OBSERVERS = (
     "memory_prefetch.py",
     "memory_writeback.py",
     "ci_parity_posttool.py",
-    # Kept registered but scans nothing (its main() returns 0; CI is the
-    # authority): see the ci_parity_push_gate.py docstring.
-    "ci_parity_push_gate.py",
 )
 
 

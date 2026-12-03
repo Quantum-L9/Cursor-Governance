@@ -158,20 +158,3 @@ def test_native_parsers(tmp_path: Path) -> None:
         tmp_path,
     )
     assert rf[0].path == "s.sh" and rf[0].line == 2
-
-
-def test_osv_vulnerabilities_are_keyed_by_lockfile_package_and_id() -> None:
-    data = {
-        "results": [
-            {
-                "source": {"path": "/x/uv.lock"},
-                "packages": [
-                    {
-                        "package": {"name": "p", "version": "1"},
-                        "vulnerabilities": [{"id": "GHSA-1"}],
-                    }
-                ],
-            }
-        ]
-    }
-    assert fnd.osv_vulnerabilities(data) == {("uv.lock", "p@1", "GHSA-1")}

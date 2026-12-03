@@ -1,4 +1,10 @@
-# CI-parity tool pins and lanes for hosted Claude Code sessions.
+# Edit-time scanner pins and lanes for hosted Claude Code sessions.
+#
+# CI-parity no longer runs on the PR path (2026-12-03,
+# docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md): no make pr job,
+# no commit-time background scan, no whole-tree lane. What is left here: the fast lanes
+# `run.py --file` runs on an edited file, and the `semgrep` pin the make pr
+# security wave resolves through `install.py --resolve semgrep`.
 #
 # The single place these versions live. install.py installs exactly these;
 # run.py refuses a tool whose installed version differs. `ci_ref` records the
@@ -14,8 +20,8 @@
 # no re-pin here. `version` stays the reviewed fallback for when the CI file is
 # unreadable, and `contains` stays the exact evidence of that fallback.
 #
-# Cursor never reads this file: the runner is wired only from Claude hooks and
-# a Claude-guarded make pr wave entry (see README.md).
+# Cursor never reads this file: the runner is wired only from the Claude
+# PostToolUse hook (see README.md).
 schema: l9.ci-parity.tools.v1
 install_root: ~/.local/share/l9-ci-parity
 bin_dir: ~/.local/bin
@@ -38,14 +44,6 @@ tools:
     binary: shellcheck-v0.11.0/shellcheck
     version_cmd: [--version]
     expect: "version: 0.11.0"
-  osv-scanner:
-    version: 2.6.0
-    method: release_binary
-    url: https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64
-    sha256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
-    binary: osv-scanner
-    version_cmd: [--version]
-    expect: 2.6.0
   biome:
     version: 2.5.8
     method: release_binary
@@ -75,37 +73,10 @@ tools:
       path: .github/actions/install-consumer-ci/toolchain-lock.json
       contains: '"semgrep": "1.186.0"'
       observed: >-
-        Analyze (central Core) installs exactly this version from Core's
-        hash-locked install-semgrep/locks/semgrep-1.186.0.txt, activated
-        org-wide by l9-ci-core #339 (acb73463, 2026-11-21).
-  l9-ci:
-    # The CI SDK Core runs for its Semgrep gate. Kept in its own tool
-    # environment: l9-ci pins jsonschema==4.26.0 and semgrep 1.186.0 needs
-    # <4.26, so the two cannot share one (Core installs them separately too).
-    # The version is the SDK commit; uv installs exactly that revision. It
-    # tracks the revision Core provisions (track: ci_ref), so Core's SDK
-    # bumps reach make pr without a re-pin; this hand pin is the fallback.
-    version: 4a887396990a59ffb4a7108790b2fa1005c7865d
-    track: ci_ref
-    method: uv_tool
-    package: git+https://github.com/Quantum-L9/l9-ci-sdk
-    binary: l9-ci
-    version_cmd: [gate, evaluate, --help]
-    expect: --strict-unresolved
-    ci_ref:
-      repo: Quantum-L9/l9-ci-core
-      ref: main
-      # Core's SDK source of truth since org-ci.yml stopped carrying the
-      # revision; .github/actions/provision-sdk/action.yml mirrors it.
-      path: .l9/sdk-compatibility.yaml
-      contains: "revision: 4a887396990a59ffb4a7108790b2fa1005c7865d"
-      # `default.revision` only: the `supported:` list also names revisions
-      # (the default again plus a tested rollback), so the match is anchored
-      # to the top-level `default:` block.
-      extract: '(?m)^default:\n(?:[ \t]+[^\n]*\n)*?[ \t]+revision:[ \t]*(?P<version>[0-9a-f]{40})'
-      observed: >-
-        .l9/sdk-compatibility.yaml default.revision provisions the SDK for
-        Analyze (central Core), read at l9-ci-core main 3d1288f, 2026-11-23.
+        Core's hash-locked install-semgrep/locks/semgrep-1.186.0.txt, activated
+        org-wide by l9-ci-core #339 (acb73463, 2026-11-21). No lane runs it
+        since 2026-12-03; the make pr security wave runs this pinned binary on
+        the PR's changed files (run_pr_security.sh, install.py --resolve).
   zizmor:
     version: 1.30.1
     method: uv_tool
@@ -133,9 +104,8 @@ tools:
       contains: ruff==0.16.1
       observed: Lint and Type Check installs the uv.lock pin
   pip-audit:
-    # Installed for manual use and parity; it has no lane because the make pr
-    # security wave already runs this exact pin when dependency files change,
-    # and osv-scanner covers lockfiles at commit time.
+    # Installed for manual use; it has no lane because the make pr security
+    # wave already runs this exact pin when dependency files change.
     version: 2.9.0
     method: uv_tool
     package: pip-audit
@@ -152,13 +122,12 @@ tools:
         2026-11-20); requirements.txt mirrors it and the make pr security wave
         reads it from there (run_pr_security.sh).
 
-# Lanes: when a tool runs, over which changed files, and what blocks.
-#   tier fast  — single-file, edit-time (seconds) and in every commit/gate run
-#   tier heavy — commit-time in the background snapshot clone, reused by the gate
-#   block      — severities that block when the finding is NEW on a changed line
-#                (empty = advisory: reported, never blocks)
-#   scope      — optional: `changed-files` keeps every finding in a changed file,
-#                `whole-tree` keeps every finding, for checks CI judges that way
+# Lanes: which edited files a tool runs on at edit time, and how a finding is
+# labelled. Edit-time output never blocks anything; `block` only sorts it.
+#   tier       — `fast` (single-file, seconds); the only tier left
+#   block      — severities shown as blocking (empty = advisory)
+#   scope      — optional: `changed-files` keeps every finding in the edited
+#                file; default keeps findings on the edited lines only
 #   weight     — CPU slots taken from the nproc budget while the lane runs
 lanes:
   ruff:
@@ -202,50 +171,14 @@ lanes:
     globs: ["*.json", "*.js", "*.jsx", "*.ts", "*.tsx", "*.mjs", "*.cjs"]
     # Analyze (central Core) runs `biome ci` blocking only when the checkout
     # root has biome.json or biome.jsonc (org-ci.yml hashFiles at 68ed994;
-    # otherwise not_applicable). Any finding in a changed file fails it, not
-    # only one on a changed line (a whole-file format diagnostic anchors
-    # wherever Biome puts it).
+    # otherwise not_applicable), and any finding in a changed file fails it
+    # (a whole-file format diagnostic anchors wherever Biome puts it). The
+    # edit-time lane mirrors that predicate and scope; CI is the verdict.
     requires_any_file: [biome.json, biome.jsonc]
     block: [error]
     scope: changed-files
     weight: 1
-  # No codeql lane (operator, 2026-12-03): CI's head-only CodeQL check is the
-  # one CodeQL verdict; a full-repository database per commit stalled make pr.
-  semgrep-l9:
-    # Analyze (central Core)'s SDK Semgrep gate, not a re-implementation of its
-    # rules: `l9-ci semgrep run` then `l9-ci gate evaluate`, with the SDK
-    # source at .l9/runtime/sdk/source and Core's own bundled governance for
-    # `core_profile` (strictness, requiredness, policy, identity maps) read
-    # from l9-ci-core at `core_ref` and staged where org-ci stages it. Core
-    # judges the whole tree, so this lane does too: a rule or policy change can
-    # make untouched lines block (it did on #829).
-    # The governance is resolved by Core's own actions at `core_ref`
-    # (resolve-consumer-metadata, then resolve-governance with its
-    # `product-kind`), so a repository that does not declare `product_kind:
-    # node` in .l9/ci.json gets Core's constellation-scoped policy: the Gate
-    # routing rules run and are reported but cannot block (Core #237).
-    tool: l9-ci
-    provider: semgrep
-    core_profile: pr_fast
-    core_event: pull_request
-    core_ref: main
-    tier: heavy
-    globs: ["*.py", "*.pyi", "*.js", "*.jsx", "*.ts", "*.tsx"]
-    block: [error]
-    scope: whole-tree
-    weight: 2
-  semgrep-pro:
-    tool: semgrep
-    tier: heavy
-    globs: ["*.py", "*.js", "*.jsx", "*.ts", "*.tsx", "*.sh", "*.yml", "*.yaml", "*.json"]
-    capability: semgrep-pro
-    # Advisory until probe U1 proves dry-run parity with semgrep-cloud-platform/scan.
-    block: []
-    weight: 1
-  osv-scanner:
-    tool: osv-scanner
-    tier: heavy
-    globs: ["uv.lock", "requirements*.txt", "package-lock.json", "pnpm-lock.yaml", "poetry.lock", "Pipfile.lock"]
-    # Advisory: no required CI check names this scanner. F-662-002.
-    block: []
-    weight: 1
+  # Retired 2026-12-03 (docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md):
+  # codeql, semgrep-l9, semgrep-pro and osv-scanner. CodeQL and Semgrep run in Core's
+  # nightly sink; Semgrep also runs on changed files in the make pr security
+  # wave.

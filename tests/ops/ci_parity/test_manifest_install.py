@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
+import io
 import json
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -21,14 +24,9 @@ import validate_manifest  # noqa: E402
 
 def test_repository_manifest_loads_and_pins_every_release_by_sha256() -> None:
     loaded = manifest.load()
-    assert "codeql" not in loaded.lanes  # CI's head-only check owns CodeQL
-    assert set(loaded.lanes) >= {
-        "semgrep-l9",
-        "semgrep-pro",
-        "shellcheck",
-        "actionlint",
-        "zizmor",
-    }
+    # Edit-time fast lanes only (docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md).
+    assert set(loaded.lanes) == {"ruff", "shellcheck", "actionlint", "zizmor", "yamllint", "biome"}
+    assert {"codeql", "l9-ci", "osv-scanner"}.isdisjoint(loaded.tools)
     for tool in loaded.tools.values():
         if tool.method.startswith("release_"):
             assert tool.url.startswith("https://")
@@ -57,7 +55,7 @@ def test_lane_glob_matches_basename_and_path_patterns() -> None:
     assert lanes["shellcheck"].matches("ops/scripts/x.sh")
     assert lanes["actionlint"].matches(".github/workflows/ci.yml")
     assert not lanes["actionlint"].matches("docs/ci.yml")
-    assert lanes["osv-scanner"].matches("uv.lock")
+    assert lanes["biome"].matches("web/app.ts")
 
 
 def test_kill_switch() -> None:
@@ -122,32 +120,29 @@ def test_install_never_clobbers_a_foreign_file_on_path(tmp_path: Path) -> None:
 
 def test_unpinned_scanners_are_advisory() -> None:
     lanes = manifest.load().lanes
-    for name in ("shellcheck", "actionlint", "zizmor", "yamllint", "osv-scanner"):
+    for name in ("shellcheck", "actionlint", "zizmor", "yamllint", "ruff"):
         assert lanes[name].block == (), name
-    assert lanes["semgrep-l9"].block
 
 
-def test_core_blocking_checks_block_at_exact_core_pins() -> None:
-    """Analyze (central Core) blocks on Biome and its SDK Semgrep gate, at exact pins."""
+def test_biome_mirrors_core_at_its_exact_pin() -> None:
+    """Analyze (central Core) blocks on Biome at an exact pin; the edit-time lane
+    labels its findings the same way and keeps Core's root-config predicate."""
     loaded = manifest.load()
-    for name in ("biome", "semgrep-l9"):
-        lane = loaded.lanes[name]
-        assert lane.block == ("error",), name
-        contains = loaded.tools[lane.tool].ci_ref["contains"]
-        assert contains and not validate_manifest._RANGE.search(contains), name
-    sdk = loaded.lanes["semgrep-l9"]
-    assert sdk.tool == "l9-ci" and sdk.extra["provider"] == "semgrep"
-    assert sdk.extra["scope"] == "whole-tree"
-    assert loaded.lanes["biome"].extra["scope"] == "changed-files"
-    assert loaded.tools["l9-ci"].package.startswith("git+https://")
-    assert len(loaded.tools["l9-ci"].version) == 40
+    lane = loaded.lanes["biome"]
+    assert lane.block == ("error",)
+    assert lane.extra["scope"] == "changed-files"
+    assert lane.extra["requires_any_file"] == ["biome.json", "biome.jsonc"]
+    contains = loaded.tools["biome"].ci_ref["contains"]
+    assert contains and not validate_manifest._RANGE.search(contains)
 
 
 def test_uv_tool_spec_pins_pypi_by_version_and_git_by_commit() -> None:
     loaded = manifest.load()
     assert install.uv_tool_spec(loaded.tools["semgrep"]) == "semgrep==1.186.0"
-    sdk = loaded.tools["l9-ci"]
-    assert install.uv_tool_spec(sdk) == f"{sdk.package}@{sdk.version}"
+    sdk = dataclasses.replace(
+        loaded.tools["semgrep"], package="git+https://github.com/o/r", version="a" * 40
+    )
+    assert install.uv_tool_spec(sdk) == f"git+https://github.com/o/r@{'a' * 40}"
 
 
 def _remote_manifest(tmp_path: Path) -> Path:
@@ -176,54 +171,6 @@ def test_remote_ci_ref_fails_when_core_moved(
     assert len(problems) == 1 and "Quantum-L9/l9-ci-core@main:org-ci.yml" in problems[0]
     monkeypatch.setattr(validate_manifest, "_remote_text", lambda ref: "x || 'abc' }}")
     assert validate_manifest.check(tmp_path, yml, remote=True) == []
-
-
-#: Shape of l9-ci-core's .l9/sdk-compatibility.yaml: `supported:` repeats the
-#: default and adds a rollback revision, so only `default.revision` may match.
-_SDK_COMPAT = (
-    "schema: l9.sdk-compatibility/v1\n"
-    "default:\n"
-    "  source: git\n"
-    "  repository: https://github.com/Quantum-L9/l9-ci-sdk.git\n"
-    "  revision: {default}\n"
-    "supported:\n"
-    "  # the default from PIN-ADVANCE-3\n"
-    "  - source: git\n"
-    "    revision: {default}\n"
-    "  - source: git\n"
-    "    revision: {rollback}\n"
-)
-
-
-def test_l9_ci_tracks_core_sdk_compatibility_default_revision(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    loaded = manifest.load()
-    sdk = loaded.tools["l9-ci"]
-    assert sdk.track and sdk.ci_ref["path"] == ".l9/sdk-compatibility.yaml"
-    # The reviewed hand pin, not ``version``: ``manifest.load()`` overlays the
-    # revision install.py recorded from Core on this machine, which moves with
-    # Core's SDK bumps; ``contains`` is reviewed against the hand pin.
-    assert sdk.ci_ref["contains"] == f"revision: {sdk.fallback_version}"
-    default, rollback = "a" * 40, "b" * 40
-    text = _SDK_COMPAT.format(default=default, rollback=rollback)
-    assert manifest.tracked_version(sdk, text) == default
-    # The rollback in `supported:` never wins, even listed before the default.
-    assert (
-        manifest.tracked_version(sdk, text.replace("supported:", "x:\n  revision: c\nsupported:"))
-        == default
-    )
-    # No top-level default block is a changed shape, not a guess.
-    assert manifest.tracked_version(sdk, text.replace("default:", "defaults:")) is None
-    notes: list[str] = []
-    # Only l9-ci's ci_ref is served the sample; every other remote ref is served
-    # its own recorded evidence so this test isolates the l9-ci extract.
-    monkeypatch.setattr(
-        validate_manifest,
-        "_remote_text",
-        lambda ref: text if ref["path"] == ".l9/sdk-compatibility.yaml" else ref["contains"],
-    )
-    assert validate_manifest.check(remote=True, notes=notes) == []
 
 
 def test_unreadable_remote_ci_ref_is_a_problem(
@@ -430,36 +377,6 @@ def test_drift_of_a_tracked_tool_is_a_note_not_a_failure(
     assert len(problems) == 1 and "ci_ref.extract" in problems[0]
 
 
-def test_repository_l9_ci_tracks_core_and_its_extract_agrees_with_its_fallback() -> None:
-    sdk = manifest.load().tools["l9-ci"]
-    assert sdk.track == "ci_ref"
-    pin = sdk.ci_ref["contains"].removeprefix("revision: ")
-    text = _SDK_COMPAT.format(default=pin, rollback="b" * 40)
-    assert manifest.tracked_version(sdk, text) == pin == sdk.fallback_version
-
-
-#: Verbatim excerpt of Quantum-L9/l9-ci-core main b210ed8 (2026-11-28)
-#: .github/workflows/org-ci.yml. Since docs/semgrep-runs-nightly.md
-#: (2026-11-21) its sdk-revision input defaults to '' and is unused there.
-CORE_B210ED8_ORG_CI = (
-    "      sdk-revision:\n"
-    "        description: Optional allowlisted full SDK SHA for canary testing\n"
-    "        required: false\n"
-    "        type: string\n"
-    '        default: ""\n'
-    "          INPUT_SDK_REVISION: ${{ inputs.sdk-revision || '' }}\n"
-    '          sdk_revision = os.environ.get("INPUT_SDK_REVISION", "").strip()\n'
-    '              "sdk-revision": sdk_revision,\n'
-)
-
-
-def test_org_ci_without_a_default_sdk_revision_names_no_revision() -> None:
-    # Fail closed: org-ci.yml's empty sdk-revision default (indented `default:`,
-    # no top-level block) is never read as the SDK pin.
-    sdk = manifest.load().tools["l9-ci"]
-    assert manifest.tracked_version(sdk, CORE_B210ED8_ORG_CI) is None
-
-
 # --- uv tool installs: one environment per <tool>/<version> -----------------
 
 # A stand-in for `uv tool install [--force] <pkg>==<ver>` with uv's layout: the
@@ -596,3 +513,54 @@ def test_a_broken_same_version_install_is_repaired_inside_its_own_environment(
     # The repair stayed inside 2.0.0's environment.
     old_env = old.install_root / "fake" / "1.0.0" / "uv-tools" / "fake"
     assert (old_env / "version").read_text().strip() == "1.0.0"
+
+
+# --- release archives: extraction stays inside the destination -------------
+
+
+def _tar_bytes(members: list[tuple[str, bytes]]) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        for name, payload in members:
+            info = tarfile.TarInfo(name)
+            info.size = len(payload)
+            tar.addfile(info, io.BytesIO(payload))
+    return buf.getvalue()
+
+
+def test_extract_tar_inside_writes_only_members_that_stay_inside(tmp_path: Path) -> None:
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    raw = _tar_bytes([("nested/ok.txt", b"ok\n")])
+    with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
+        install.extract_tar_inside(tar, dest)
+    assert (dest / "nested" / "ok.txt").read_bytes() == b"ok\n"
+
+
+def test_extract_tar_inside_refuses_a_member_that_escapes(tmp_path: Path) -> None:
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    outside = tmp_path / "outside.txt"
+    raw = _tar_bytes([("ok.txt", b"ok\n"), ("../outside.txt", b"no\n")])
+    with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
+        with pytest.raises(tarfile.TarError, match="outside destination"):
+            install.extract_tar_inside(tar, dest)
+    assert not outside.exists()
+    assert not (dest / "ok.txt").exists()
+
+
+def test_extract_tar_inside_refuses_a_link_that_points_outside(tmp_path: Path) -> None:
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        info = tarfile.TarInfo("link")
+        info.type = tarfile.SYMTYPE
+        info.linkname = "../outside.txt"
+        tar.addfile(info)
+    buf.seek(0)
+    with tarfile.open(fileobj=buf) as tar:
+        with pytest.raises(tarfile.TarError):
+            install.extract_tar_inside(tar, dest)
+    assert not (tmp_path / "outside.txt").exists()
+    assert not (dest / "link").exists()

@@ -135,13 +135,6 @@ _GATE_CODE_FILES=(
   "ops/scripts/lib/fetch_receipt.sh"
   "ops/scripts/lib/resolve_pr_stack.sh"
   "ops/scripts/resolve_stack_tip.py"
-  # CI-parity wave (Claude surfaces): a change to how findings are judged or
-  # which versions run can flip the verdict.
-  "ops/ci_parity/run.py"
-  "ops/ci_parity/findings.py"
-  "ops/ci_parity/manifest.py"
-  "ops/ci_parity/tools.yaml"
-  "ops/ci_parity/lanes/yamllint.yaml"
 )
 _gate_code_digest() {
   local rel present=()
@@ -989,74 +982,10 @@ _gate_run_security() {
   PR_CHANGED_FILE="$changed_file" bash "$SCRIPT_DIR/run_pr_security.sh" --mode gate "$WS"
 }
 
-# Analyze (central Core) blocks on two checks the rest of this gate never ran:
-# Biome, and the SDK Semgrep gate (#829 met both only in CI). Publication runs
-# exactly those two ops/ci_parity lanes, at Core's pins from tools.yaml; CodeQL
-# and the other lanes stay with CI and the commit-time hooks. Cursor is
-# unchanged by construction (CI_PARITY_HOSTED_CLAUDE_V1). An absent tool or a
-# gate that cannot be staged is reported as skipped, never as a pass.
-_gate_run_ci_parity() {
-  # The check name comes from Core's contract (ops/scripts/core_contract.py),
-  # never a literal here, so a Core rename needs no edit in this file.
-  local core_check core_py="${GOV_TOOLCHAIN_ROOT:-$GOV_ROOT}/.venv/bin/python"
-  [[ -x "$core_py" ]] || core_py=python3
-  # A reader failure (altered vendored bytes, missing key, bad YAML) does not
-  # change this lane's verdict, but it is printed, never discarded.
-  local core_err
-  core_err="$(mktemp)"
-  if ! core_check="$("$core_py" "$SCRIPT_DIR/core_contract.py" required-check-name 2>"$core_err")"; then
-    echo "WARN: core_contract.py could not read Core's required check name: $(tr '\n' ' ' <"$core_err")"
-    core_check="the org-required Core check"
-  fi
-  rm -f -- "$core_err"
-  echo "--- ci-parity ($core_check: biome, semgrep-l9) ---"
-  if is_cursor_host_surface; then
-    echo "OK: skip ci-parity (Cursor surface; $core_check runs in CI)"
-    return 0
-  fi
-  if [[ "${L9_CI_PARITY:-1}" == "0" ]]; then
-    echo "OK: skip ci-parity (L9_CI_PARITY=0)"
-    return 0
-  fi
-  local py="${GOV_TOOLCHAIN_ROOT:-$GOV_ROOT}/.venv/bin/python"
-  local pkg="$GOV_ROOT/ops/ci_parity"
-  if [[ ! -x "$py" || ! -f "$pkg/run.py" ]]; then
-    echo "OK: skip ci-parity (no governance venv or ops/ci_parity at $GOV_ROOT)"
-    return 0
-  fi
-  if ! "$py" "$pkg/validate_manifest.py" --remote; then
-    echo "WARN: Core's pins moved past ops/ci_parity/tools.yaml; the lanes below ran" \
-         "at the pinned versions — re-pin tools.yaml"
-  fi
-  "$py" "$pkg/install.py" --tool biome --tool semgrep --tool l9-ci \
-    || echo "WARN: ci-parity install incomplete; a lane without its tool is skipped"
-  local rc=0
-  "$py" "$pkg/run.py" --gate HEAD --workspace "$WS" --lanes biome,semgrep-l9 || rc=$?
-  # Only what the change introduces blocks; findings already at the merge-base
-  # print as WARN (operator decision 2026-11-21). Exit 3 is an incomplete
-  # verdict (base unresolved, base scan failed, a lane did not finish): unknown
-  # never passes.
-  if [[ "$rc" -eq 2 ]]; then
-    echo "FAIL: ci-parity — $core_check would block these NEW findings (see BLOCK above)"
-    return 1
-  fi
-  if [[ "$rc" -eq 3 ]]; then
-    echo "FAIL: ci-parity — incomplete verdict (see BLOCK/INCOMPLETE above); unknown never passes"
-    # Incomplete is not a red tree: a lane that did not finish (a Semgrep
-    # timeout under load, an unresolved base) says nothing the diff failed, so
-    # the STOP LOOPING receipt must not pin this tree (see _gate_env_block).
-    # A NEW finding (exit 2) or a runner error still writes it.
-    : >"${_wave_dir:?}/ci-parity.env-block"
-    return 1
-  fi
-  if [[ "$rc" -ne 0 ]]; then
-    echo "FAIL: ci-parity runner exited $rc"
-    return 1
-  fi
-}
-
-# Claude and Cursor share this script. The edit-time --file hook is not this
-# ceremony.
+# No ci-parity job (2026-12-03,
+# docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md): CI's required
+# Analyze (central Core) check runs Biome, and Core's nightly sink runs Semgrep
+# and CodeQL. The security wave above runs Semgrep on the changed files.
 
 _gate_run_readers() {
   echo "--- pre-commit readers (once) ---"
@@ -1113,17 +1042,12 @@ _wave_start skill-activation _gate_run_skill_activation
 _wave_start projection _gate_run_projection_check
 _wave_start wiring _gate_run_wiring
 _wave_start security _gate_run_security
-_wave_start ci-parity _gate_run_ci_parity
 _wave_rc=0
 _wave_i=0
-#: 1 while every failed job so far left an `<name>.env-block` marker: the wave
-#: then failed on environment, not on the tree, and writes no STOP LOOPING.
-_wave_env_only=1
 while [ "$_wave_i" -lt "${#_wave_pids[@]}" ]; do
   if ! wait "${_wave_pids[$_wave_i]}"; then
     echo "FAIL: reader wave job ${_wave_names[$_wave_i]}"
     _wave_rc=1
-    [[ -f "$_wave_dir/${_wave_names[$_wave_i]}.env-block" ]] || _wave_env_only=0
   fi
   _elapsed=0
   if [[ -f "$_wave_dir/${_wave_names[$_wave_i]}.ms" ]]; then
@@ -1142,9 +1066,6 @@ done
 rm -rf "$_wave_dir"
 if [[ "$_wave_rc" -ne 0 ]]; then
   echo "FAIL: reader wave had a failing job"
-  if [[ "$_wave_env_only" = "1" ]]; then
-    _gate_env_block=1
-  fi
   exit 1
 fi
 
