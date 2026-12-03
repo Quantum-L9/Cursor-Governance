@@ -319,6 +319,52 @@ def segment_head(segment: str) -> str | None:
     return words[index] if index < len(words) else None
 
 
+def heredoc_bodies(text: str) -> dict[str, str]:
+    """Closed heredoc bodies of ``text`` by delimiter (first occurrence)."""
+    return _heredoc_bodies(text)
+
+
+def heredoc_delimiter_in(segment: str) -> str | None:
+    """The delimiter of the heredoc a segment opens, or None."""
+    match = _HEREDOC_OPEN_RE.search(segment)
+    return match.group(2) if match else None
+
+
+def substitutions(segment: str) -> list[str]:
+    """The command texts a segment's ``$( … )``, ``<( … )``, ``>( … )`` and backticks run."""
+    return _substitutions(segment)
+
+
+def shell_command_strings(
+    words: list[str], *, stdin: str | None = None
+) -> tuple[list[str], str | None]:
+    """(command strings a shell or ``eval`` argv runs, a problem when they cannot be read).
+
+    ``bash -c '<string>'``, ``eval <words>``, ``bash <<<'<string>'`` and a shell fed the
+    heredoc body ``stdin``. A shell reading a pipe or the terminal is a problem.
+    """
+    if not words:
+        return [], None
+    name = PurePosixPath(words[0]).name
+    if name not in _SHELLS and name != "eval":
+        return [], None
+    return _carried_strings(words, stdin=stdin)
+
+
+def is_shell(word: str) -> bool:
+    return PurePosixPath(word).name in _SHELLS
+
+
+def is_interpreter(word: str) -> bool:
+    """A language runtime whose program text this parser does not read as shell."""
+    name = PurePosixPath(word).name
+    return bool(_INTERPRETER.fullmatch(name)) or name in _PROGRAM_RUNTIMES
+
+
+#: Runtimes that run a program string given with ``-e`` / ``-c`` or on stdin.
+_PROGRAM_RUNTIMES = frozenset({"node", "ruby", "perl", "php", "deno", "bun"})
+
+
 _WRAPPERS = ("bash", "sh", "zsh", "sudo", "xargs")
 
 

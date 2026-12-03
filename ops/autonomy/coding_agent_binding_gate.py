@@ -446,21 +446,111 @@ def role_scope_decision(path: Path, role: str | None, roles: Any, cwd: Path) -> 
     return None
 
 
+#: Programs that print; they write only through their redirections.
+_PRINT_PROGRAMS = frozenset({"echo", "printf", "true", "false", ":"})
+#: Words that open a compound command; the words after them (a loop list, a case word) are
+#: not written by it. The commands in its body are separate segments, judged there.
+_LIST_KEYWORDS = frozenset({"for", "select", "case"})
+#: Keywords that precede the command they run (``do rm x`` runs ``rm x``).
+_LEADING_KEYWORDS = frozenset(
+    {"!", "if", "then", "elif", "else", "while", "until", "do", "{", "time"}
+)
+#: git options that take the next word as their value (``git -C <dir> log``).
+_GIT_VALUED = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
+#: Nesting bound for command strings a shell runs (``bash -c "bash -c '…'"``).
+_MAX_COMMAND_DEPTH = 8
+
+
+def _command_words(words: list[str]) -> list[str]:
+    """``words`` without leading keywords and ``VAR=value`` assignments."""
+    while words and (
+        words[0] in _LEADING_KEYWORDS or ("=" in words[0] and not words[0].startswith("-"))
+    ):
+        words = words[1:]
+    return words
+
+
+def _git_verb(words: list[str]) -> str | None:
+    """git's subcommand, past global options and their values (``-C <dir>``, ``-c k=v``)."""
+    index = 1
+    while index < len(words):
+        word = words[index]
+        if word in _GIT_VALUED:
+            index += 2
+            continue
+        if word.startswith("-"):
+            index += 1
+            continue
+        return word
+    return None
+
+
 def _segment_reads(words: list[str]) -> bool:
     """True when a command segment only reads what it names."""
-    while words and "=" in words[0] and not words[0].startswith("-"):
-        words = words[1:]  # leading VAR=value assignments
+    words = _command_words(list(words))
     if not words:
         return True
     program = Path(words[0]).name
-    if program in _READ_PROGRAMS or program in _NAVIGATION:
+    if (
+        program in _READ_PROGRAMS
+        or program in _NAVIGATION
+        or program in _PRINT_PROGRAMS
+        or program in _LIST_KEYWORDS
+    ):
         return True
     if program == "git":
-        rest = [w for w in words[1:] if not w.startswith("-")]
-        return bool(rest) and (rest[0] in _GIT_READS or rest[0] in _GIT_NO_WORKTREE_WRITE)
+        verb = _git_verb(words)
+        return verb is not None and (verb in _GIT_READS or verb in _GIT_NO_WORKTREE_WRITE)
     if program.startswith("python") and words[1:3] == ["-m", "pytest"]:
         return True
     return False
+
+
+def _applies_patch(words: list[str]) -> bool:
+    """True for ``git apply`` / ``git am`` / ``patch`` (which may read the patch on stdin)."""
+    words = _command_words(list(words))
+    if not words:
+        return False
+    program = Path(words[0]).name
+    if program == "patch":
+        return True
+    return program == "git" and _git_verb(words) in {"apply", "am"}
+
+
+#: A program text that changes a file: a write-mode open, a path method that writes,
+#: removes or renames, a filesystem module call, or a process launch (which could do
+#: any of them). Used only for interpreter programs (``python -c``, ``node -e``, a
+#: heredoc fed to an interpreter): a test path such a program merely mentions is read
+#: as data; one it names next to any of these is judged as a write (fail closed).
+_PROGRAM_WRITES = re.compile(
+    r"""open\([^)]*['"][rbt]*[wax+]|\.write_(?:text|bytes)\(|\.(?:unlink|rename|replace|"""
+    r"""touch|rmdir|mkdir|chmod|symlink_to|hardlink_to)\(|\bos\.(?:remove|unlink|rename|"""
+    r"""replace|truncate|system|popen|exec\w*|spawn\w*)|\bshutil\.|\bsubprocess\b|Popen|"""
+    r"""rmtree|writeFile|appendFile|unlink(?:Sync)?|rename(?:Sync)?|rmSync|copyFile|"""
+    r"""\bsystem\(|\bexec\(|\bFile\.(?:write|delete|rename|open)|`|\bsed\b|>\s*\S""",
+    re.IGNORECASE,
+)
+#: Options after which an interpreter's next word is its program text.
+_PROGRAM_OPTIONS = frozenset({"-c", "-e", "-E", "--eval", "-r", "-p", "--print"})
+
+
+def _interpreter_program(words: list[str]) -> tuple[str | None, int | None]:
+    """(program text an interpreter argv carries, its index in ``words``)."""
+    for index in range(1, len(words) - 1):
+        if words[index] in _PROGRAM_OPTIONS:
+            return words[index + 1], index + 1
+    return None, None
+
+
+def _program_test_paths(program: str, cwd: Path, roles: Any) -> list[Path]:
+    """Test paths an interpreter program writes: named there next to a write operation."""
+    if not _PROGRAM_WRITES.search(program):
+        return []
+    return [
+        cwd / match.group(0)
+        for match in _EMBEDDED_TEST_PATH.finditer(program)
+        if roles.is_test_path(match.group(0))
+    ]
 
 
 _EMBEDDED_TEST_PATH = re.compile(r"(?:[\w.-]+/)*tests(?:/[\w./-]*)?|(?:[\w.-]+/)*test_[\w.-]*\.py")
@@ -538,17 +628,25 @@ def _post_image(original: str, section: str) -> str | None:
     return "".join(produced)
 
 
-def _patch_writes_auditor_files(cwd: Path, words: list[str], roles: Any) -> list[Path]:
-    """Auditor-authored paths a patch would change away from the auditor's bytes."""
+def _patch_writes_auditor_files(
+    cwd: Path, words: list[str], roles: Any, stdin: str | None = None
+) -> list[Path]:
+    """Auditor-authored paths a patch would change away from the auditor's bytes.
+
+    The patch is the file the segment names, or, when it names none, the heredoc body it
+    reads on stdin (``git apply <<'EOF'``)."""
     argument = _patch_argument(words)
-    if not argument:
-        return []
-    patch = Path(argument)
-    if not patch.is_absolute():
-        patch = cwd / patch
-    try:
-        text = patch.read_text(encoding="utf-8", errors="replace")
-    except OSError:
+    if argument:
+        patch = Path(argument)
+        if not patch.is_absolute():
+            patch = cwd / patch
+        try:
+            text = patch.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return []
+    elif stdin is not None and _applies_patch(words):
+        text = stdin
+    else:
         return []
     changed: list[Path] = []
     for section in _DIFF_GIT.split(text)[1:]:
@@ -626,6 +724,47 @@ def _redirected_test_paths(segment: str, cwd: Path, roles: Any) -> list[Path]:
     return named
 
 
+class _TooDeep(Exception):
+    """Shell command strings nest deeper than _MAX_COMMAND_DEPTH."""
+
+
+def _command_parse() -> Any:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import command_parse
+
+    return command_parse
+
+
+def _executed_segments(command: str, depth: int = 0) -> list[tuple[str, str | None]]:
+    """Every command segment ``command`` runs, with the heredoc body it reads on stdin.
+
+    Segments are split the way bash splits them (``command_parse.split_segments``), after
+    heredoc bodies are set aside: a body is the stdin of the segment that opens it, never
+    a command line of its own (G7b, #1476). Text that runs is followed: a ``$( … )`` or
+    backtick substitution, and the command string a shell or ``eval`` runs (``bash -c``,
+    a heredoc fed to ``bash``). Nesting past _MAX_COMMAND_DEPTH raises _TooDeep.
+    """
+    if depth > _MAX_COMMAND_DEPTH:
+        raise _TooDeep
+    parse = _command_parse()
+    bodies = parse.heredoc_bodies(command)
+    judged: list[tuple[str, str | None]] = []
+    for segment in parse.split_segments(parse.strip_heredoc_bodies(command)):
+        delimiter = parse.heredoc_delimiter_in(segment)
+        stdin = bodies.get(delimiter) if delimiter else None
+        judged.append((segment, stdin))
+        for inner in parse.substitutions(segment):
+            judged.extend(_executed_segments(inner, depth + 1))
+        try:
+            words = _command_words(shlex.split(segment, comments=True))
+        except ValueError:
+            continue
+        strings, _problem = parse.shell_command_strings(words, stdin=stdin)
+        for string in strings:
+            judged.extend(_executed_segments(string, depth + 1))
+    return judged
+
+
 def _named_test_paths(
     segment: str,
     words: list[str],
@@ -633,6 +772,9 @@ def _named_test_paths(
     roles: Any,
     deadline: float = float("inf"),
     clock: Callable[[], float] = time.monotonic,
+    *,
+    stdin: str | None = None,
+    loose: bool = False,
 ) -> tuple[list[Path], list[Path]]:
     """(test paths a write segment names, auditor-authored files under a directory it names).
 
@@ -650,7 +792,32 @@ def _named_test_paths(
             seen.add(key)
             named.append(path)
 
-    for word in words:
+    command = _command_words(list(words))
+    program_index: int | None = None
+    if command and _command_parse().is_interpreter(command[0]):
+        program, program_index = _interpreter_program(command)
+        if program is not None:
+            for path in _program_test_paths(program, cwd, roles):
+                add(path)
+        if stdin is not None:
+            for path in _program_test_paths(stdin, cwd, roles):
+                add(path)
+    elif command and _command_parse().is_shell(command[0]):
+        # The command string a shell runs is judged as its own command (bash_auditor_decision
+        # recurses into it), never as a path.
+        program, program_index = _interpreter_program(command)
+    offset = len(words) - len(command)
+    for position, word in enumerate(words):
+        if program_index is not None and position == offset + program_index:
+            continue
+        if loose:
+            texts = [word]
+        elif any(ch.isspace() for ch in word):
+            # Prose in a quoted argument (a commit message, a JSON body, a brief) is data, not
+            # a path this segment writes (G7b, #1476).
+            continue
+        else:
+            texts = [word]
         token = word.split("=", 1)[-1] if word.startswith("-") and "=" in word else word
         token = token.lstrip(">")
         if not token or token.startswith("-") or token in {"<", ">"}:
@@ -658,23 +825,42 @@ def _named_test_paths(
         candidate = Path(token)
         if not candidate.is_absolute():
             candidate = cwd / candidate
-        if candidate.is_dir():
+        if _is_directory(candidate):
             # Checked first: ``tests/`` is test-shaped but names a directory, and judging it
             # as one path let ``rm -r tests/`` through.
             try:
                 protected = roles.auditor_authored_under(candidate, deadline=deadline, clock=clock)
             except roles.AuthorshipBudgetExceeded as exc:
                 raise _BudgetSpent(str(candidate), str(exc)) from exc
+            except OSError as exc:
+                # The walk met a path it may not read (``/proc/1/cwd``): refuse, naming it,
+                # rather than crash the hook (G7a, #1416, #1422).
+                raise roles.AuthorshipUnknown(f"cannot read under {candidate}: {exc}") from exc
             under_directories.extend(protected)
         elif roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
             add(candidate)
-    for match in _EMBEDDED_TEST_PATH.finditer(segment):
-        token = match.group(0)
-        if roles.is_test_path(token):
-            add(cwd / token)
-    for path in _patch_writes_auditor_files(cwd, words, roles):
+        for text in texts:
+            for match in _EMBEDDED_TEST_PATH.finditer(text):
+                if roles.is_test_path(match.group(0)):
+                    add(cwd / match.group(0))
+    if loose:
+        for match in _EMBEDDED_TEST_PATH.finditer(segment):
+            if roles.is_test_path(match.group(0)):
+                add(cwd / match.group(0))
+    for path in _patch_writes_auditor_files(cwd, words, roles, stdin):
         add(path)
     return named, under_directories
+
+
+def _is_directory(path: Path) -> bool:
+    """``path.is_dir()``, where a path the hook may not stat is not a directory it expands.
+
+    ``Path.is_dir`` raises PermissionError on Python < 3.14 for a link such as
+    ``/proc/1/cwd``; the word is then still judged as a path name."""
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
 
 
 def _budget_denial(subject: str, detail: str, budget_s: float) -> Decision:
@@ -706,18 +892,40 @@ def bash_auditor_decision(
     if role == roles.ROLE_AUDITOR or not command.strip():
         return Decision(True, "no auditor-authored write in this command")
     deadline = clock() + budget_s
-    for segment in _SEGMENT_SPLIT.split(command):
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        return Decision(
+            False,
+            f"this command nests shell command strings deeper than {_MAX_COMMAND_DEPTH}; the "
+            f"gate cannot tell what it writes and refuses it (fail closed). {ROLE_LAW}.",
+        )
+    for segment, stdin in judged:
+        loose = False
         try:
             words = shlex.split(segment, comments=True)
         except ValueError:
+            # Quoting the shell parser could not close: judge every word and every
+            # test-shaped run of the raw text, as before this gate read quotes (fail closed).
             words = segment.split()
+            loose = True
         under_directories: list[Path] = []
-        if _segment_reads(words) and _patch_argument(words) is None:
+        if (
+            not loose
+            and _segment_reads(words)
+            and _patch_argument(words) is None
+            and not (stdin is not None and _applies_patch(words))
+        ):
             named = _redirected_test_paths(segment, cwd, roles)
         else:
             try:
                 named, under_directories = _named_test_paths(
-                    segment, words, cwd, roles, deadline, clock
+                    segment, words, cwd, roles, deadline, clock, stdin=stdin, loose=loose
+                )
+                named.extend(
+                    path
+                    for path in _redirected_test_paths(segment, cwd, roles)
+                    if path not in named
                 )
             except _BudgetSpent as exc:
                 return _budget_denial(exc.subject, exc.detail, budget_s)
