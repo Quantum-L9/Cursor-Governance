@@ -12,13 +12,12 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import uuid
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 RUNNER = REPO / "environment" / "program-execution" / "container" / "pec_container.py"
-#: Credential variables the runner must forward by NAME only. Their values are minted per
-#: run, so no literal value in this file looks like a credential to a secret scanner.
+#: Credential variables the runner must forward by NAME only. Each gets an inert,
+#: low-entropy marker that no secret scanner reads as a credential (CTO DIRECTIVE).
 CREDENTIAL_NAMES = (
     "GH_TOKEN",
     "GITHUB_TOKEN",
@@ -27,7 +26,10 @@ CREDENTIAL_NAMES = (
     "DEEPSEEK_API_KEY",
     "ANTHROPIC_API_KEY",
 )
-SENTINELS = {name: f"audit-sentinel-{uuid.uuid4().hex}" for name in CREDENTIAL_NAMES}
+SENTINELS = {
+    name: f"L9_TEST_SENTINEL_NOT_A_SECRET_{index}"
+    for index, name in enumerate(CREDENTIAL_NAMES, start=1)
+}
 
 
 def _campaign(tmp_path: Path) -> Path:
