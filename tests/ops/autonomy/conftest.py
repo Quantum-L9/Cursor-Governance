@@ -80,3 +80,21 @@ def _declared_queue_for_live_queue_suites(
         encoding="utf-8",
     )
     monkeypatch.setenv("L9_MERGE_QUEUE_FILE", str(path))
+
+
+@pytest.fixture(autouse=True)
+def _merge_policy_off(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Evaluate no merge precondition (D10) unless a test chooses a mode.
+
+    The shipped ``ops/config/merge-policy.json`` puts Cursor-Governance in ``report`` mode, which
+    reads the PR's verdict and live checks from GitHub. Merge-path tests model GitHub with their
+    own fakes, so they run with every repository ``off``; the precondition's own tests set
+    ``L9_MERGE_POLICY_FILE`` themselves. Subprocesses inherit the variable.
+    """
+    path = tmp_path_factory.mktemp("merge-policy") / "merge-policy.json"
+    path.write_text(
+        '{"schema": "l9.merge-policy.v1", "default": "off", "repos": {}}\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("L9_MERGE_POLICY_FILE", str(path))

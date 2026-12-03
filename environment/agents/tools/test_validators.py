@@ -22,11 +22,14 @@ Every secret in the fixtures is a dummy built at runtime, never a literal.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+import yaml
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
@@ -60,7 +63,7 @@ def mutated_pack(mutate) -> Path:
     reg = dst / "agent_registry.yaml"
     before = reg.read_text(encoding="utf-8")
     after = mutate(before)
-    if after == before and mutate is not IDENTITY:
+    if after == before and mutate is not IDENTITY and not getattr(mutate, "states_result", False):
         # An anchor that no longer exists makes a negative case inert (the old
         # T6 mutated `source: codex`, which registry v2 removed). Fail loudly.
         shutil.rmtree(tmp)
@@ -321,6 +324,129 @@ def check_a4_cases() -> None:
             cleanup_pack(p)
 
 
+def keyed_bindings(pack: Path) -> list[str]:
+    """Agents whose binding declares a signing-key env field (they need a key, D23)."""
+    agents = yaml.safe_load((pack / "agent_registry.yaml").read_text(encoding="utf-8"))["agents"]
+    return sorted(
+        k for k, b in agents.items() if any(f in b for f in ("signing_key_env", "token_env"))
+    )
+
+
+def with_key_envs(keyed: dict[str, str]):
+    """Set exactly which bindings declare token_env, and to what (D23 fixtures).
+
+    Built from the registry under test rather than edited in place, so a case
+    means the same thing before and after #1294 drops codex/gemini token_env.
+    The result is parsed and checked, which is stronger than "something changed":
+    every binding in ``keyed`` declares that value and no other binding declares
+    a key field.
+    """
+
+    def mutate(text: str) -> str:
+        lines = [
+            ln
+            for ln in text.splitlines(keepends=True)
+            if not re.match(r"^    (token_env|signing_key_env):", ln)
+        ]
+        out: list[str] = []
+        current = None
+        for ln in lines:
+            m = re.match(r"^  ([a-z0-9-]+):\s*$", ln)
+            if m:
+                current = m.group(1)
+            out.append(ln)
+            if current in keyed and re.match(r"^    principal_id:", ln):
+                out.append(f"    token_env: {keyed[current]}\n")
+        result = "".join(out)
+        agents = yaml.safe_load(result)["agents"]
+        for name, binding in agents.items():
+            declared = {f: binding[f] for f in ("token_env", "signing_key_env") if f in binding}
+            want = {"token_env": yaml.safe_load(keyed[name])} if name in keyed else {}
+            if declared != want:
+                raise ValueError(f"with_key_envs: {name} declares {declared}, wanted {want}")
+        return result
+
+    mutate.states_result = True
+    return mutate
+
+
+def env_name(agent: str) -> str:
+    return "L9_MEMORY_TOKEN__" + agent.upper().replace("-", "_")
+
+
+KEYED_THREE = {a: env_name(a) for a in ("cursor", "claude-code", "manus")}
+
+
+def check_keyless_bindings() -> None:
+    """T8 (D23): keyless bindings render grants; a declared key still fails closed."""
+    keyed_three = {a: f"dummy-signing-{a}-" + "k" * 24 for a in ("cursor", "claude-code", "manus")}
+    cases = (
+        # (name, mutation, signing keys in the map, expect_ok, expected stderr / keyed ids)
+        (
+            "T8a keyless codex renders grants, absent from signing_key_agent_ids",
+            with_key_envs({**KEYED_THREE, "gemini": env_name("gemini")}),
+            {**keyed_three, "gemini": "dummy-signing-gemini-" + "k" * 24},
+            True,
+            ["claude-code", "cursor", "gemini", "manus"],
+        ),
+        (
+            "T8b #1294 shape: keyless codex + gemini render without their keys",
+            with_key_envs(KEYED_THREE),
+            keyed_three,
+            True,
+            ["claude-code", "cursor", "manus"],
+        ),
+        (
+            "T8c declared token_env with no key in the map still fails",
+            with_key_envs({**KEYED_THREE, "codex": env_name("codex")}),
+            keyed_three,
+            False,
+            "agent codex: signing key missing",
+        ),
+        (
+            "T8d declared empty token_env fails, never treated as keyless",
+            with_key_envs({**KEYED_THREE, "codex": '""'}),
+            keyed_three,
+            False,
+            "agent codex: token_env must be an environment-variable name",
+        ),
+        (
+            "T8e declared non-env-var token_env fails",
+            with_key_envs({**KEYED_THREE, "gemini": "not-an-env-var"}),
+            keyed_three,
+            False,
+            "agent gemini: token_env must be an environment-variable name",
+        ),
+        (
+            "T8f keyless binding cannot borrow a shared key: duplicate keys still fail",
+            with_key_envs(KEYED_THREE),
+            {a: "dummy-shared-signing-" + "s" * 24 for a in ("cursor", "claude-code", "manus")},
+            False,
+            "share a signing key",
+        ),
+    )
+    for name, mutate, keys, expect_ok, expect in cases:
+        p = mutated_pack(mutate)
+        try:
+            (p / "tok.json").write_text(json.dumps(door_fixture(keys)))
+            r = render(p, p)
+            if expect_ok:
+                ok = r.returncode == 0
+                if ok:
+                    d = json.loads((p / "agent_grants.json").read_text())
+                    ok = (
+                        sorted(d["grants"]) == sorted(AGENTS)
+                        and d["signing_key_agent_ids"] == expect
+                        and d["grants"]["codex"]["write_namespaces"]
+                        and "dummy-" not in (p / "agent_grants.json").read_text()
+                    )
+            else:
+                ok = r.returncode != 0 and expect in r.stderr
+            case(name, ok, r.stderr.strip())
+        finally:
+            cleanup_pack(p)
+
+
 def check_binding_status() -> None:
     """T2b: binding_status drives rendering (v2); a non-canonical actor_ref fails."""
 
@@ -431,7 +557,7 @@ def main() -> int:
                 and all(
                     len(p["user_id"]) and p["user_id"].endswith("_agent") for p in grants.values()
                 )
-                and d["signing_key_agent_ids"] == ids
+                and d["signing_key_agent_ids"] == keyed_bindings(ROOT)
                 and "dummy-" not in out.read_text()
             )
             detail = f"agents={ids}"
@@ -491,6 +617,7 @@ def main() -> int:
         )
 
     check_binding_status()
+    check_keyless_bindings()
 
     # T4 negative: duplicate user_id
     p = mutated_pack(lambda t: t.replace("user_id: manus_agent", "user_id: cursor_agent"))

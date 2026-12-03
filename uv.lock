@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -535,8 +535,8 @@ requires-dist = [
     { name = "claude-agent-sdk", marker = "extra == 'agent-sdk'", specifier = "==0.2.182" },
     { name = "cryptography", specifier = ">=42,<51" },
     { name = "jsonschema", specifier = ">=4.22,<5" },
-    { name = "l9-graphite-memory", specifier = "==3.0.1" },
-    { name = "l9-graphite-memory", extras = ["postgres"], specifier = "==3.0.1" },
+    { name = "l9-graphite-memory", specifier = "==3.4.0" },
+    { name = "l9-graphite-memory", extras = ["postgres"], specifier = "==3.4.0" },
     { name = "langgraph", specifier = ">=0.2" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=2.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = "==2.3.0" },
@@ -845,15 +845,15 @@ wheels = [
 
 [[package]]
 name = "l9-graphite-memory"
-version = "3.0.1"
+version = "3.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/85/e8/e994a8c7fa40ac18ff9023da5b3b53a0bdaf7d6aabf6858588d0600fb78a/l9_graphite_memory-3.0.1.tar.gz", hash = "sha256:5df8e58c567f98ecc90bfe70fba34a39a2c67ba34fd7fcfd676db4d1ecff6bed", size = 1299863, upload-time = "2026-11-18T20:19:46.434Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8c/3e/f427dfb26420212d27b8e85d2cc3d9d365385741f1e529fb20f2004337d2/l9_graphite_memory-3.4.0.tar.gz", hash = "sha256:070cae0a40d93880f6468c55ebba23665f44fc16d309fa481ac7db407a61879e", size = 1872868, upload-time = "2026-12-02T22:21:03.113Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bf/5c/18ee122e22fd4e10d6bc60e14d05e78abd8035f21c3c1cb806cbee346a1e/l9_graphite_memory-3.0.1-py3-none-any.whl", hash = "sha256:4822b889dc8d590cedc0194d1d802e20b173d385ad377f80f4a0852502b1c957", size = 460851, upload-time = "2026-11-18T20:19:44.837Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/ef/89c532dafaeb8cad7b866bb148369406eb19bc38b632ca461964576f75e8/l9_graphite_memory-3.4.0-py3-none-any.whl", hash = "sha256:bbe66a263c4d22f94322c10a8454c5873b497f72ac191b2a9c890079d02a5697", size = 568735, upload-time = "2026-12-02T22:21:01.405Z" },
 ]
 
 [package.optional-dependencies]

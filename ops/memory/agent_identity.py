@@ -15,6 +15,11 @@ where the code is actually running:
                                 MANUS_GROUP_ENABLED, or RUNTIME_API_HOST on
                                 manus.im). Manus is hosted: every such session
                                 is the ``manus-cloud`` surface.
+    gemini        Gemini CLI    GEMINI_CLI is set. Gemini CLI documents that it
+                                sets ``GEMINI_CLI=1`` on every subprocess of its
+                                shell tool and shell mode (gemini-cli
+                                docs/tools/shell.md, docs/reference/commands.md),
+                                so it proves the ``gemini-cli`` surface.
 
 On a Cursor or Claude Code surface a static ``L9_MEMORY_AGENT_ID`` is IGNORED:
 the host's own markers are the only evidence, so a pasted surface author
@@ -25,8 +30,15 @@ Agents with no host markers of their own are identified by the
 ``L9_MEMORY_AGENT_ID`` their ADAPTER sets (never an operator's pasted value),
 and only when it names one of ``manus``, ``codex``, or ``gemini``. Surface
 stays unknown: an adapter id is actor evidence, not surface evidence. The
-``manus`` adapter id alone therefore still yields no surface; only the host's
-own markers do, and they yield ``manus-cloud``.
+``manus`` or ``gemini`` adapter id alone therefore still yields no surface;
+only the host's own markers do.
+
+Codex has no surface marker here. Codex sets ``CODEX_THREAD_ID`` and
+``CODEX_SESSION_ID`` on the commands it runs (openai/codex
+codex-rs/core/src/tools/runtimes/mod.rs, codex-rs/exec-server/README.md), but
+it sets the same names on the CLI and on a cloud task, and no documented
+marker tells ``codex-cli`` from ``codex-cloud``. Picking one would be a guess,
+so Codex resolves only through its adapter id and its surface stays unknown.
 
 ``perplexity``, ``perplexity-computer``, ``l-cto``, and ``igorbot`` are not
 actors in the canonical registry. ``human`` is canonical and has no agent
@@ -61,8 +73,9 @@ from typing import Any, Final
 CURSOR: Final = "cursor"
 CLAUDE_ACTOR: Final = "claude-code"
 MANUS: Final = "manus"
+GEMINI: Final = "gemini"
 #: Every identity this resolver derives from host markers.
-DERIVED_IDENTITIES: Final = frozenset({CURSOR, CLAUDE_ACTOR, MANUS})
+DERIVED_IDENTITIES: Final = frozenset({CURSOR, CLAUDE_ACTOR, MANUS, GEMINI})
 CLAUDE_IDENTITIES: Final = frozenset({CLAUDE_ACTOR})
 #: Adapter actors this plane resolves from ``L9_MEMORY_AGENT_ID`` when no host
 #: marker is present. Surface stays unknown. ``human`` is canonical and unbound.
@@ -90,6 +103,10 @@ MANUS_MARKERS: Final = (
     "MANUS_GROUP_ENABLED",
 )
 MANUS_RUNTIME_HOST: Final = "RUNTIME_API_HOST"
+#: Gemini CLI's only canonical surface. Gemini CLI sets ``GEMINI_CLI=1`` on
+#: every shell subprocess it runs (gemini-cli docs/tools/shell.md).
+GEMINI_SURFACE: Final = "gemini-cli"
+GEMINI_MARKER: Final = "GEMINI_CLI"
 MANUS_APEX_DOMAIN: Final = "manus.im"
 #: ``claude-vscode`` is the host marker for the CLI process inside an IDE.
 #: It selects ``claude-code-cli``; there is no separate IDE surface.
@@ -111,10 +128,17 @@ ACTOR_REGISTRY_PREFIX: Final = "l9.actor-registry/global@1#"
 SURFACE_REGISTRY_PREFIX: Final = "l9.surface-registry/global@1#"
 UNKNOWN_IDENTITY: Final = "unknown"
 MEMORY_PRODUCT_REF: Final = "l9-graphiti-memory:product/l9-graphite-memory"
-#: Dependency-kind dimensions for the bound l9-graphite-memory 2.6.0 consumer.
-#: The hosted-service exception adds runtime only from release 3.0.0 and does
-#: not apply here. Constellation is outside both lists, so the key is omitted.
-DEPENDENCY_IDENTITY_DIMENSIONS: Final = ("product_identity", "release_identity")
+#: Identity dimensions that apply to the memory product. The hosted-service
+#: exception l9.product-kind-exception/memory-hosted-service@1
+#: (Quantum-L9/.github semantics/product_kinds.yaml, kind_exceptions) is admitted
+#: from release 3.0.0 and departs from the dependency kind's
+#: [product_identity, release_identity] by adding runtime_identity. The binding
+#: pins 3.0.1 (ops/config/memory-binding.json), at or above that floor, so the
+#: exception applies. Constellation is never a dimension, so the key is omitted.
+#: Applicable is not resolved: ``runtime_identity`` resolves to ``unknown`` until
+#: the memory deployment publishes a runtime ref this resolver can read, and is
+#: never minted here.
+DEPENDENCY_IDENTITY_DIMENSIONS: Final = ("product_identity", "release_identity", "runtime_identity")
 HOSTED_SERVICE_EXCEPTION_REF: Final = "l9.product-kind-exception/memory-hosted-service@1"
 HOSTED_SERVICE_EXCEPTION_APPLIES_FROM: Final = "3.0.0"
 #: Public OAuth client identifiers are not actors. They never select cursor
@@ -191,6 +215,12 @@ def _is_manus(env: Mapping[str, str]) -> bool:
     if any(_flag(env, name) for name in MANUS_MARKERS):
         return True
     return bool(_manus_api_host(env))
+
+
+def _is_gemini(env: Mapping[str, str]) -> bool:
+    """True when Gemini CLI itself marked this process (``GEMINI_CLI``)."""
+
+    return bool(_flag(env, GEMINI_MARKER))
 
 
 def _claude_identity(env: Mapping[str, str]) -> str:
@@ -277,6 +307,8 @@ def resolve_agent_id(env: Mapping[str, str] | None = None) -> str:
     # adapter's L9_MEMORY_AGENT_ID because they are host evidence, not a label.
     if _is_manus(source):
         return MANUS
+    if _is_gemini(source):
+        return GEMINI
     # A public OAuth client id is not an actor. It neither selects one nor
     # denies a registered adapter whose marker happens to equal that string.
     explicit = _flag(source, "L9_MEMORY_AGENT_ID")
@@ -293,6 +325,8 @@ def resolve_surface_id(env: Mapping[str, str] | None = None) -> str:
     # adapter id is not surface evidence and still returns "" below.
     if not claude and _is_manus(source):
         return MANUS_SURFACE
+    if not claude and _is_gemini(source):
+        return GEMINI_SURFACE
     if not claude:
         return ""
     entry = _flag(source, "CLAUDE_CODE_ENTRYPOINT").lower()
@@ -305,7 +339,9 @@ def static_drift(env: Mapping[str, str] | None = None) -> str:
     """A configured L9_MEMORY_AGENT_ID that disagrees with the derived identity, or ""."""
     source = os.environ if env is None else env
     explicit = _flag(source, "L9_MEMORY_AGENT_ID")
-    if not explicit or not (_is_cursor(source) or _is_claude(source) or _is_manus(source)):
+    if not explicit or not (
+        _is_cursor(source) or _is_claude(source) or _is_manus(source) or _is_gemini(source)
+    ):
         return ""
     return explicit if explicit != resolve_agent_id(source) else ""
 
@@ -326,7 +362,10 @@ def unresolved_reason(env: Mapping[str, str] | None = None) -> str:
     if explicit:
         known = ", ".join(sorted(ALL_IDENTITIES))
         return f"L9_MEMORY_AGENT_ID={explicit} is not a registered memory identity (known: {known})"
-    return "no host markers (CURSOR_AGENT / Claude Code / Manus) and no L9_MEMORY_AGENT_ID"
+    return (
+        "no host markers (CURSOR_AGENT / Claude Code / Manus / GEMINI_CLI) "
+        "and no L9_MEMORY_AGENT_ID"
+    )
 
 
 def normalized_runtime_evidence(env: Mapping[str, str] | None = None) -> dict[str, Any]:
@@ -341,12 +380,14 @@ def normalized_runtime_evidence(env: Mapping[str, str] | None = None) -> dict[st
     cursor_present = _is_cursor(source)
     claude_present = _is_claude(source)
     manus_present = _is_manus(source)
+    gemini_present = _is_gemini(source)
     explicit = _flag(source, "L9_MEMORY_AGENT_ID")
     adapter_id = ""
     if (
         not cursor_present
         and not claude_present
         and not manus_present
+        and not gemini_present
         and explicit in ADAPTER_IDENTITIES
     ):
         adapter_id = explicit
@@ -355,6 +396,7 @@ def normalized_runtime_evidence(env: Mapping[str, str] | None = None) -> dict[st
         "claude_markers_present": claude_present,
         "manus_markers_present": manus_present,
         "manus_runtime_api_host": _manus_api_host(source),
+        "gemini_markers_present": gemini_present,
         "CLAUDE_CODE_REMOTE": _flag(source, "CLAUDE_CODE_REMOTE").lower() == "true",
         "CLAUDE_CODE_ENTRYPOINT": _flag(source, "CLAUDE_CODE_ENTRYPOINT").lower(),
         "CLAUDE_CODE_SESSION_ID_present": bool(_flag(source, "CLAUDE_CODE_SESSION_ID")),

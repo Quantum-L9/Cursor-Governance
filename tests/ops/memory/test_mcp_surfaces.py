@@ -127,14 +127,31 @@ def test_committed_projection_is_current_for_an_unbound_environment() -> None:
 
 
 def test_template_argv_equals_the_packages_managed_entry() -> None:
+    """The bound package's managed entry, read from its own client_config.
+
+    Since 3.1.0 the default managed entry is the native Streamable HTTP entry
+    for the hosted resource (CANONICAL_LAW §8.10): no command, no argv. Its URL,
+    client id and scopes are the package's constants, never a literal copied
+    here. The explicit stdio entry keeps the server argv the template wrapper
+    launches.
+    """
     checkout = os.environ.get("L9_MEMORY_DEV_CHECKOUT", "").strip()
     interpreter = str(Path(checkout) / ".venv" / "bin" / "python") if checkout else sys.executable
     script = "\n".join(
         [
             "import json",
-            "from l9_graphite_memory.client_config.cursor import managed_server_entry",
-            "e = managed_server_entry('/x/python')",
-            "print(json.dumps({'key': e.key, 'args': list(e.args)}))",
+            "from l9_graphite_memory.client_config import cursor as c",
+            "def shape(e):",
+            "    return {'key': e.key, 'transport': e.transport.value,",
+            "            'command': e.command, 'args': list(e.args), 'url': e.url,",
+            "            'client_id': e.client_id, 'scopes': list(e.scopes)}",
+            "print(json.dumps({",
+            "    'default': shape(c.managed_server_entry('/x/python')),",
+            "    'stdio': shape(c.managed_server_entry('/x/python', transport='stdio')),",
+            "    'resource': c.MEMORY_RESOURCE_IDENTIFIER,",
+            "    'client_id': c.CURSOR_NATIVE_CLIENT_ID,",
+            "    'scopes': list(c.MEMORY_OAUTH_SCOPES),",
+            "}))",
         ]
     )
     out = subprocess.run(
@@ -143,9 +160,21 @@ def test_template_argv_equals_the_packages_managed_entry() -> None:
         text=True,
         check=True,
     )
-    shape = json.loads(out.stdout)
-    assert shape["key"] == "l9-graphite-memory"
-    assert shape["args"] == MEMORY_ARGS
+    package = json.loads(out.stdout)
+    native = package["default"]
+    assert native["key"] == "l9-graphite-memory"
+    assert native["transport"] == "http"
+    assert native["command"] is None
+    assert native["args"] == []
+    assert native["url"] == package["resource"]
+    assert native["url"].startswith("https://")
+    assert native["client_id"] == package["client_id"]
+    assert native["scopes"] == package["scopes"]
+    stdio = package["stdio"]
+    assert stdio["key"] == "l9-graphite-memory"
+    assert stdio["transport"] == "stdio"
+    assert stdio["args"] == MEMORY_ARGS
+    assert stdio["url"] is None
     template = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     assert "l9-graphite-memory" not in template["mcpServers"]
 

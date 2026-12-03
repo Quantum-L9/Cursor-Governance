@@ -118,7 +118,10 @@ transcript or receipt and do not emulate admin distill.
 
 Startup policy is **health-only**, retrieval is **explicit/on-demand** through
 the hosted connector, and Memory is **not a repository-write precondition**
-(§8.9). The bounded hook/operator lanes remain distinct; they are not a
+(§8.9). Manus has no session hook, so start and close are agent-driven on the
+agent lane: hydrate on demand, and at close write atomic `episodic` facts with
+`memory.write_agent`. No `memory.close`, distill or continuation capsule runs for
+Manus. `agent_lane_flow()` in `memory_lifecycle.py` is the machine form. The bounded hook/operator lanes remain distinct; they are not a
 substitute agent MCP transport. No stdio/HMAC/static-bearer/provider/HTTP bridge
 fallback, borrowed Cursor or Claude registration, or guessed Manus field name is
 permitted.
