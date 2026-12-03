@@ -60,6 +60,16 @@ owner_said_2026_12_03:
       non-secret route file named by L9_PE_INFERENCE_ROUTE (peer_execution/inference_route.py, ADR-0020) selects the
       backend; DEEPSEEK_API_KEY is bound in-process from Infisical and placed only in that worker's environment.
       Never settings.template.json, a file, the shell or argv. Unbound is BLOCKED, never a fall-back to Anthropic.
+  - id: SCALE-VISION
+    words: "Youre the one who's gonna run it inside a docker container. I'll run it in cursor if at all. It's meant to be a tool to enable scaling production. A master cto can run a handful of CTO's each with a docker container with 5-10 coding agents running concurrently using Deepseek PEC. That's my vision. Keep Claude Code usage down. Pay Pennie's for Deepseek then add CTO's keep scaling"
+    effect: >-
+      Direction, not a grant. The unit is one CTO container: cli/bootstrap.sh + a DeepSeek route file + PE at
+      CAMPAIGN_UNTIL=execute (EVIDENCE.md section 7). 5-10 concurrent editing workers per container exceeds
+      EXECUTION_CONCURRENCY_POLICY.yaml (4 active, 2 mutating, 1 per lineage) and needs that policy changed;
+      standing DeepSeek use still needs HX2; container size is HX5.
+  - id: AWS-CURSOR
+    words: "AWS is old drift. Not needed Oh shit wait it is for cursor It has the infisical seed password"
+    effect: "The AWS step stays for Cursor's Infisical seed. The CLI and container path skip it when the machine identity is in the environment."
 
 proposed_by_master:
   - {id: C1, proposal: "Pull-based queue of approved plan files drained by the host's own runner."}

@@ -70,3 +70,32 @@ by the owner or reported by another session and not checked by the master).
   and l9-ci-core CTOs); RUN: the master's own merges and closes succeeded.
 - A successor CTO cannot adopt an archived CTO's registry claim (the Gate, l9-ci-core and Cursor-Governance CTOs
   reported the refusal; the EIE handoff records the same).
+
+## 7. The pre-pilot re-run through the governed path (RUN, 2026-12-03 02:19-02:28Z)
+
+Container: `l9-ci-toolchain:core-cf4c06c3152a`, Claude Code CLI mounted read-only, Infisical machine identity passed
+by name only (`-e L9_INFISICAL_CLIENT_ID -e L9_INFISICAL_CLIENT_SECRET`). No wrapper, no key file, no bare `claude`.
+
+- **Bootstrap:** the single file `environment/agents/adapters/claude-code/cli/bootstrap.sh` cloned governance (pinned
+  to the branch under test), ran the shared `install.sh` and provisioned the authority checkout
+  (`AUTHORITY: PROVISIONED … main=d58d004`): rc=0 in 42 s. Launcher `hooks/l9_hook_exec.sh` and `.venv` present.
+  Receipt `DEGRADED` for one component only: the gitleaks download is blocked by the sandbox egress (reported, not
+  hidden). `settings`, `skills`, `rules`, `capabilities`, `memory`, `mcp` READY.
+- **Probe:** `claude-code-direct` PASS with `route_host: api.deepseek.com`, `route_model: deepseek-v4-pro[1m]`,
+  `route_credential: DEEPSEEK_API_KEY` bound from Infisical.
+- **Lane:** `make campaign INTENT=<one-task activate seed> CAMPAIGN_UNTIL=execute`, coding-agent mode ACTIVE, the
+  operator invocation set to the owner's HX-PREPILOT words. Stages `activate → blueprint → admit → bootstrap → arm →
+  execute`, tasks 1/1 completed, 0 failed, 73 s end to end. Nothing published (`host_pr` empty).
+- **Worker:** 6 turns, 51 s, 19,997 input + 74,880 cache-read + 2,185 output tokens (1,412 thinking), exit 0,
+  validation `git diff --check` PASS. It changed only the declared path
+  (`environment/program-execution/peer_execution/README.md`): a 16-line section on the worker environment
+  fingerprint whose every claim matches `subprocess_runner.py` (master read it against the source). No `l9-gate`
+  refusal; the 2026-12-02 `launcher missing` failure did not recur.
+- **Local commit:** `commit_host_emit` ran (0.4 s). The commit SHA is UNKNOWN: the container was removed with the
+  run, and only the program state directory was kept.
+- **Pilot-only adjustment:** with governance pinned to a non-main branch, the clone had no `origin/main`, so the
+  first attempt refused at `git worktree add … origin/main`. Governance lanes always base on `origin/main`
+  (`run_campaign.py:838`); the re-run pointed the clone's origin at GitHub and fetched `main`, as a production
+  clone of `main` already has. No code change.
+- **Limits:** one docs lane; nothing here says a worker passes audit on code. Cost is not computed (DeepSeek's
+  per-token price was not read).
