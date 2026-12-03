@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -189,6 +190,103 @@ class CheckInputBareDirectoryTests(unittest.TestCase):
         rendered = validate_source_contract(contract, task)
         self.assertEqual(rendered["writable_paths"], ["tests"])
         self.assertFalse(path_allowed("tests/test_x.py", rendered["writable_paths"]))
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _target_repo(root: Path) -> tuple[Path, str]:
+    """A throwaway target tree: `tests/` is a directory, `Makefile` a file."""
+    repo = root / "target"
+    (repo / "tests").mkdir(parents=True)
+    (repo / "tests" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "Makefile").write_text("all:\n", encoding="utf-8")
+    _git(repo, "init", "-q")
+    _git(repo, "add", "tests/test_a.py", "Makefile")
+    _git(
+        repo,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "seed",
+    )
+    return repo, _git(repo, "rev-parse", "HEAD")
+
+
+class SlashlessDirectoryScopeTests(unittest.TestCase):
+    """`tests` (no slash, no glob) naming a directory in the target tree is refused."""
+
+    def setUp(self) -> None:
+        self.front_door = _load("campaign_input_slashless", PE_ROOT / "scripts/campaign_input.py")
+        self.runner = _load("run_campaign_slashless", PE_ROOT / "scripts/run_campaign.py")
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.repo, self.head = _target_repo(self.root)
+
+    def _check(self, paths: list[str], *, revision: str = "UNKNOWN", via_runner=False):
+        source = _source_with_scope(paths)
+        for target in source["targets"]:
+            target["expected_revision"] = revision
+        path = self.root / "CAMPAIGN_SOURCE.yaml"
+        path.write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            if via_runner:
+                code = self.runner.main(
+                    ["--check-input", str(path), "--target-checkout", str(self.repo)]
+                )
+            else:
+                code = self.front_door.main([str(path), "--target-checkout", str(self.repo)])
+        return code, out.getvalue()
+
+    def test_directory_name_is_refused_with_the_glob_fix(self) -> None:
+        code, output = self._check(["tests"])
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("'tests/**'", output)
+
+    def test_runner_check_input_passes_the_target_checkout_through(self) -> None:
+        code, output = self._check(["tests"], via_runner=True)
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("'tests/**'", output)
+
+    def test_existing_file_name_stays_accepted(self) -> None:
+        code, output = self._check(["Makefile"])
+        self.assertEqual(code, 0, output)
+
+    def test_name_that_exists_nowhere_stays_accepted(self) -> None:
+        code, output = self._check(["docs/new-file.md"])
+        self.assertEqual(code, 0, output)
+
+    def test_decision_reads_the_pinned_revision_not_the_worktree(self) -> None:
+        # `tests` is a directory at the pinned commit; the worktree no longer has it.
+        _git(self.repo, "rm", "-q", "-r", "tests")
+        code, output = self._check(["tests"], revision=self.head)
+        self.assertNotEqual(code, 0, output)
+        self.assertIn(self.head, output)
+
+    def test_pinned_revision_missing_from_the_checkout_fails_closed(self) -> None:
+        code, output = self._check(["Makefile"], revision="0" * 40)
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("has no commit", output)
+
+    def test_without_a_tree_for_the_target_nothing_changes(self) -> None:
+        source = _source_with_scope(["tests"])
+        compiler = _load(
+            "compile_campaign_source_slashless", PE_ROOT / "scripts/compile_campaign_source.py"
+        )
+        self.assertIsInstance(compiler.preflight_campaign_source_document(source), list)
+        other = {"quantum-l9/some-other-repo": self.repo}
+        self.assertIsInstance(
+            compiler.preflight_campaign_source_document(source, target_trees=other), list
+        )
 
 
 if __name__ == "__main__":

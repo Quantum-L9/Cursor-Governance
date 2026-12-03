@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1045,17 +1046,109 @@ def _bare_directory_scope_error(location: str) -> str | None:
     )
 
 
-def preflight_campaign_source_document(src: dict[str, Any]) -> list[str]:
+_GLOB_CHARS = frozenset("*?[")
+_UNPINNED_REVISIONS = frozenset({"", "UNKNOWN"})
+
+
+def _target_tree_entry_kind(checkout: Path, revision: str, path: str) -> str:
+    """What ``path`` names in ``checkout`` at ``revision``: tree, blob or absent.
+
+    Read-only: one ``git cat-file`` against the object database. Nothing is
+    fetched, checked out, or written. An unpinned revision reads ``HEAD``, the
+    revision the checkout holds. A pinned revision that this checkout does not
+    have is not "absent": the tree that would decide the entry cannot be read,
+    so it raises rather than letting the entry through as if it named nothing.
+    """
+    rev = "HEAD" if revision in _UNPINNED_REVISIONS else revision
+    probe = subprocess.run(
+        ["git", "-C", str(checkout), "cat-file", "-t", f"{rev}:{path}"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if probe.returncode == 0:
+        return probe.stdout.strip()
+    has_rev = subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if has_rev.returncode != 0:
+        raise CompileError(
+            f"target checkout {str(checkout)!r} has no commit {rev!r}, so writable scope "
+            f"{path!r} cannot be checked against the target tree at that revision. Fetch "
+            "that revision into the checkout, or name a checkout that holds it"
+        )
+    return "absent"
+
+
+def _bare_directory_name_error(location: str, *, checkout: Path, revision: str) -> str | None:
+    """Refuse a slash-less, glob-less scope entry that names a directory.
+
+    ``tests`` is the exact-path twin of ``tests/``: the scope gate matches it
+    against the file ``tests`` only, so every write under the directory fails.
+    Only the target tree can tell a directory from an extensionless file such as
+    ``Makefile``, so the decision reads that tree at the checked revision. A file
+    stays accepted; a name that exists nowhere stays accepted (a new file).
+    """
+    text = location.strip().replace("\\", "/")
+    if text.endswith("/") or any(ch in text for ch in _GLOB_CHARS):
+        return None
+    path = "/".join(part for part in text.split("/") if part not in {"", "."})
+    if not path:
+        return None
+    if _target_tree_entry_kind(checkout, revision, path) != "tree":
+        return None
+    rev = "HEAD" if revision in _UNPINNED_REVISIONS else revision
+    return (
+        f"declares writable scope {location!r}, which is a directory in the target tree "
+        f"at {rev} ({str(checkout)!r}). An exact path matches only a file of that name, "
+        "so every file written under it would fail the scope gate. Declare "
+        f"{path + '/**'!r} for the directory's contents, or list the exact files"
+    )
+
+
+def _task_target_tree(
+    task: dict[str, Any],
+    targets: dict[str, dict[str, Any]],
+    target_trees: dict[str, Path],
+) -> tuple[Path, str] | None:
+    """The (checkout, revision) a task's writable scope is checked against, if any."""
+    target = targets.get(str(task.get("target_id") or ""))
+    if target is None:
+        return None
+    repository = str(target.get("repository_id") or "").strip().lower()
+    checkout = target_trees.get(repository)
+    if checkout is None:
+        return None
+    return checkout, str(target.get("expected_revision") or "").strip()
+
+
+def preflight_campaign_source_document(
+    src: dict[str, Any], *, target_trees: dict[str, Path] | None = None
+) -> list[str]:
     """Deterministic source defects, found before anything is created.
 
-    Pure and read-only: no worktree, no PEC state, no mutation authority, no
+    Read-only: no worktree, no PEC state, no mutation authority, no
     provider execution, no remote call, and the source document is never
     modified. Returns compile warnings; raises CompileError on a defect that
     has no valid compiled representation.
 
+    ``target_trees`` maps a lower-cased target ``repository_id`` to an existing
+    local checkout of it. When a task's target has one, a slash-less scope entry
+    that names a directory in that tree (at the target's ``expected_revision``,
+    or ``HEAD`` when unpinned) is refused. The checkout is only read.
+
     This is the single authority `campaign-check-input` and `run_campaign`
     both call, so a source cannot pass the check and then fail the run.
     """
+    trees = {key.strip().lower(): Path(value) for key, value in (target_trees or {}).items()}
+    targets = {
+        str(item.get("id")): item for item in src.get("targets") or [] if isinstance(item, dict)
+    }
     errors = validate_campaign_source(src)
     if errors:
         raise CompileError(
@@ -1105,8 +1198,11 @@ def preflight_campaign_source_document(src: dict[str, Any]) -> list[str]:
                 "or paths[]; refuse to fabricate writable scope. Declare the exact "
                 "repository paths the worker may modify"
             )
+        tree = _task_target_tree(task, targets, trees)
         for location in _declared_writable_locations(task):
             reason = _bare_directory_scope_error(location)
+            if reason is None and tree is not None:
+                reason = _bare_directory_name_error(location, checkout=tree[0], revision=tree[1])
             if reason is not None:
                 raise CompileError(f"task {task_id!r} {reason}")
         # The exact ledger the Task Card will carry, so preflight cannot skip a
