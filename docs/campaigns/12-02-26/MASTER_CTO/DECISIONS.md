@@ -358,4 +358,3 @@ Cognitive.Engine.Graphs 589 and 590, l9-ci-core 386, Gate_SDK 95. The EIE CTO cl
 - **Answer:** 8 workers; pro; no ceiling for now; flash only for read-only recon sub-agents
 - **Decided by:** owner, 2026-12-03
 - **Note:** owner 2026-12-03, verbatim: "HX5: 8 workers" (in the HX2 message) and "pro, no ceiling for now - coding agent can use flash for it's recon sub-agents and sub-agents that are read only etc... where reasoning isn't needed - otherwise coding agent should be PRO". Still open (HX5-REST): machine size, API rate ceiling, region, provider retention, access identity.
-
