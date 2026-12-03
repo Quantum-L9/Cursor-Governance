@@ -82,7 +82,7 @@ Waves: wave 2 follows L1-P1A/L2-P1C; wave 3 follows wave 2.
 | G3d | pec-worker-path-under-dot-l9-biome-ignored | #1468 | P-G3 (wave 3) | — | open |
 | G4a | pec-resume-needs-compiled-shape | #1393 | P2-B (wave 2) | — | open |
 | G4b | pec-no-retry-after-env-fix | #1392 | P2-B (wave 2); covered with E5 (#1451) and E8 (#1452) | — | open |
-| G4c | pec-capability-probe-completed-status | #1394 | P2-B (wave 2) | — | open |
+| G4c | pec-capability-probe-completed-status | #1394 | P2-B (wave 2): a BLOCKED worker result maps to BLOCKED, not a probe failure (seen again in P11) | — | open |
 | G4d | pec-integration-branch-tracks-source | #1469 | P2-C (wave 2), with C3 | — | open |
 | G5a | pec-specimen-currency | #1470 | P-G5 evidence currency (wave 3) | — | open |
 | G5b | pec-worktree-test-counts | #1471 | covered by C6, L5-P2D | — | assigned |
@@ -109,7 +109,7 @@ subcto-make-pr-classifier-denied.
 | --- | --- | --- | --- | --- | --- |
 | H1 | Container lacks gh and gitleaks, so the make pr overlap and security gates fail closed; preflight names every tool make pr needs (compiler CTO P8+P9) | #1481 | L3-P2A | #1479 | assigned |
 | H2 | PEC publish entrypoint that resolves programs/<cid>/integration/campaign__<cid> itself | #1482 | P2-C (wave 2), with C3 | — | open |
-| H3 | Campaign stacked on an open PR head: declared base_ref (pull/N/head or SHA) or STACK_ON=<pr>, base SHA recorded, disjointness re-checked there, publish against that PR's branch (compiler CTO P11) | #1485 | P2-C (wave 2), with C3 and H2 | — | open |
+| H3 | Campaign stacked on an open PR head: declared base_ref (pull/N/head or SHA) or STACK_ON=<pr>, base SHA recorded, disjointness re-checked there, publish against that PR's branch; an expected_revision that disagrees with the isolation base fails closed at check-input (compiler CTO P11: today it binds evidence to origin/main silently) | #1485 | P2-C (wave 2), with C3 and H2 | — | open |
 | T1 | test_live_provider_seams captures git argv, not the claude launch (test defect, isolation assertions kept, argv[0] guard) | #1480 | P-T1 (next idle agent) | — | open |
 
 ## Owner decisions
