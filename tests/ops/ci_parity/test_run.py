@@ -1,7 +1,7 @@
 """run.py, edit-time only: the fast lanes on edited files, on the edited lines.
 
 The gate, commit and status modes, receipts, snapshot clones and whole-tree
-lanes are retired (2026-12-03, docs/decisions/ci-parity-retired.md).
+lanes are retired (2026-12-03, docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md).
 """
 
 from __future__ import annotations

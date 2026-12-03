@@ -982,9 +982,10 @@ _gate_run_security() {
   PR_CHANGED_FILE="$changed_file" bash "$SCRIPT_DIR/run_pr_security.sh" --mode gate "$WS"
 }
 
-# No ci-parity job (2026-12-03, docs/decisions/ci-parity-retired.md): CI's
-# required Analyze (central Core) check runs Biome, and Core's nightly sink runs
-# Semgrep and CodeQL. The security wave above runs Semgrep on the changed files.
+# No ci-parity job (2026-12-03,
+# docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md): CI's required
+# Analyze (central Core) check runs Biome, and Core's nightly sink runs Semgrep
+# and CodeQL. The security wave above runs Semgrep on the changed files.
 
 _gate_run_readers() {
   echo "--- pre-commit readers (once) ---"

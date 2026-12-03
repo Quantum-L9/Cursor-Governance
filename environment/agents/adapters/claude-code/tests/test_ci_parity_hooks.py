@@ -1,7 +1,7 @@
 """The CI-parity Claude hook: edit-time feedback only, Cursor invariance, retirement.
 
 CI-parity's PR-path role is retired (2026-12-03,
-docs/decisions/ci-parity-retired.md): no push gate, no commit-triggered scan,
+docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md): no push gate, no commit-triggered scan,
 no make pr job, no whole-tree lane.
 """
 

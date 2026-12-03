@@ -1,8 +1,8 @@
 # Edit-time scanner pins and lanes for hosted Claude Code sessions.
 #
 # CI-parity no longer runs on the PR path (2026-12-03,
-# docs/decisions/ci-parity-retired.md): no make pr job, no commit-time
-# background scan, no whole-tree lane. What is left here: the fast lanes
+# docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md): no make pr job,
+# no commit-time background scan, no whole-tree lane. What is left here: the fast lanes
 # `run.py --file` runs on an edited file, and the `semgrep` pin the make pr
 # security wave resolves through `install.py --resolve semgrep`.
 #
@@ -178,7 +178,7 @@ lanes:
     block: [error]
     scope: changed-files
     weight: 1
-  # Retired 2026-12-03 (docs/decisions/ci-parity-retired.md): codeql,
-  # semgrep-l9, semgrep-pro and osv-scanner. CodeQL and Semgrep run in Core's
+  # Retired 2026-12-03 (docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md):
+  # codeql, semgrep-l9, semgrep-pro and osv-scanner. CodeQL and Semgrep run in Core's
   # nightly sink; Semgrep also runs on changed files in the make pr security
   # wave.

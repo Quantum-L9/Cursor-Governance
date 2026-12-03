@@ -66,6 +66,7 @@ may share a number only when the filename slug is the same decision.
 | ADR-0054 | Accepted | Relay hook carrier for the shared Memory 3.0 store | `docs/decisions/ADR-0054-relay-hook-carrier.md` |
 | ADR-0055 | Accepted | Hosted hook carrier; relay becomes the fallback | `docs/decisions/ADR-0055-hosted-hook-carrier.md` |
 | ADR-0056 | Proposed | A projection bundle is current when its selections are current | `docs/decisions/ADR-0056-selection-level-projection-currency.md` |
+| ADR-0057 | Accepted | CI-parity is retired from the PR path; edit-time file lanes stay | `docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md` |
 
 <!-- END L9 ADR INDEX -->
 

@@ -223,7 +223,7 @@ def test_receipt_suppression_is_confined_to_fetch_resolution_and_overlap() -> No
     resolve_end = gate.index('elif [[ "$_resolve_rc" -ne 0 ]]; then', resolve_at)
     assert gate[resolve_at:resolve_end].count("_gate_env_block=1") == 1
     # 2026-12-03: the post-wave env-only suppression the ci-parity job needed
-    # is gone with that job (docs/decisions/ci-parity-retired.md). No stage
+    # is gone with that job (docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md). No stage
     # after the reader wave may suppress the receipt again.
     assert all(i < wave_at for i in sets)
     assert all(overlap_at <= i < wave_at or resolve_at <= i < resolve_end for i in sets), (
@@ -235,7 +235,9 @@ def test_receipt_suppression_is_confined_to_fetch_resolution_and_overlap() -> No
 
 
 def test_make_pr_runs_no_ci_parity_job() -> None:
-    """CI-parity is retired from the PR path (docs/decisions/ci-parity-retired.md).
+    """CI-parity is retired from the PR path.
+
+    docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md
 
     make pr starts no ci-parity wave job, calls no ops/ci_parity runner or
     installer, and keys no ci_parity file into its gate-code digest. Biome is

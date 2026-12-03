@@ -8,7 +8,7 @@
                                `scope: changed-files`)
 
 This is the one mode left. CI-parity no longer runs on the PR path
-(docs/decisions/ci-parity-retired.md, 2026-12-03): `make pr` runs no CI-parity
+(docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md, 2026-12-03): `make pr` runs no CI-parity
 job, and the commit-time background scan, its snapshot clone, lock and
 receipts, and the whole-tree lanes (semgrep-l9, semgrep-pro, osv-scanner) are
 retired. The Claude PostToolUse observer `ci_parity_posttool.py` is the caller;

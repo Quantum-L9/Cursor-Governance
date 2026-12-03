@@ -10,7 +10,7 @@ Registered `--class observer` on PostToolUse (Edit|Write|MultiEdit|NotebookEdit|
 
 The commit-time background scan this hook used to start when HEAD moved is
 retired with the rest of CI-parity's PR-path role (2026-12-03,
-docs/decisions/ci-parity-retired.md): no whole-tree lane runs locally.
+docs/decisions/ADR-0057-ci-parity-retired-from-pr-path.md): no whole-tree lane runs locally.
 
 Never blocks, never writes inside the worktree. Silent on non-Claude surfaces
 and when L9_CI_PARITY=0. See ops/ci_parity/README.md.
