@@ -349,6 +349,6 @@ def test_manifest_bytes_change_the_runner_digest(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(Path, "read_bytes", wrapped)
     changed = run._runner_digest()
     assert changed != original
-    lane = manifest.load().lanes["codeql"]
+    lane = manifest.load().lanes["semgrep-l9"]
     tool = manifest.load().tools[lane.tool]
     assert run.lane_digest(lane, tool)

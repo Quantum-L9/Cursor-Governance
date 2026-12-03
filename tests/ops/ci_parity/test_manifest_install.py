@@ -21,8 +21,8 @@ import validate_manifest  # noqa: E402
 
 def test_repository_manifest_loads_and_pins_every_release_by_sha256() -> None:
     loaded = manifest.load()
+    assert "codeql" not in loaded.lanes  # CI's head-only check owns CodeQL
     assert set(loaded.lanes) >= {
-        "codeql",
         "semgrep-l9",
         "semgrep-pro",
         "shellcheck",
@@ -42,16 +42,14 @@ def test_repository_ci_pins_are_current() -> None:
 
 
 def test_drift_validator_fails_when_ci_moves_without_a_repin(tmp_path: Path) -> None:
-    workflow = tmp_path / ".github" / "workflows"
-    workflow.mkdir(parents=True)
-    (workflow / "codeql.yml").write_text("uses: org/repo/.github/workflows/x.yml@0000000\n")
+    # Biome moved in CI (2.5.9) without a re-pin here; everything else matches.
     (tmp_path / "biome.json").write_text(
-        '{"$schema": "https://biomejs.dev/schemas/2.5.8/schema.json"}\n'
+        '{"$schema": "https://biomejs.dev/schemas/2.5.9/schema.json"}\n'
     )
     (tmp_path / "requirements.txt").write_text("pip-audit==2.10.1\n")
     (tmp_path / "pyproject.toml").write_text('"ruff==0.16.1"\n')
     problems = validate_manifest.check(tmp_path)
-    assert len(problems) == 1 and problems[0].startswith("codeql:")
+    assert len(problems) == 1 and problems[0].startswith("biome:"), problems
 
 
 def test_lane_glob_matches_basename_and_path_patterns() -> None:
@@ -126,7 +124,7 @@ def test_unpinned_scanners_are_advisory() -> None:
     lanes = manifest.load().lanes
     for name in ("shellcheck", "actionlint", "zizmor", "yamllint", "osv-scanner"):
         assert lanes[name].block == (), name
-    assert lanes["codeql"].block
+    assert lanes["semgrep-l9"].block
 
 
 def test_core_blocking_checks_block_at_exact_core_pins() -> None:

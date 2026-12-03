@@ -241,23 +241,24 @@ def test_make_pr_runs_only_the_core_blocking_lanes() -> None:
     assert body.index("is_cursor_host_surface") < body.index('"$pkg/run.py"')
 
 
-def test_receipt_reminder_matches_sinks_and_does_not_start_a_scan() -> None:
+def test_codeql_is_not_a_local_lane_and_no_commit_waits_on_it() -> None:
+    """Operator, 2026-12-03: a full-repository CodeQL database per commit held
+    the snapshot lock past make pr's gate wait. CI's head-only CodeQL check is
+    the one CodeQL verdict, so CI-parity has no codeql tool, lane or reminder."""
     post = _load("ci_parity_posttool")
-    assert post.diff_is_security_relevant("+ logging.info(token)\n")
-    assert post.diff_is_security_relevant("+ subprocess.run(cmd)\n")
-    assert post.diff_is_security_relevant("+ os.path.join(root, name)\n")
-    assert post.diff_is_security_relevant("+ from pathlib import Path\n")
-    assert post.diff_is_security_relevant("+ import requests\n")
-    assert post.diff_is_security_relevant("+ import httpx\n")
-    assert not post.diff_is_security_relevant("+ value = 1\n")
-    reminder = post._RECEIPT_REMINDER
-    assert "python3 ops/ci_parity/run.py --status" in reminder
-    assert "database create failed" in reminder
-    assert "second scan" in reminder
-    assert "codeql database" not in reminder
+    assert not hasattr(post, "_RECEIPT_REMINDER")
+    assert not hasattr(post, "diff_is_security_relevant")
+    sys.path.insert(0, str(REPO_ROOT / "ops" / "ci_parity"))
+    import manifest  # noqa: PLC0415
+
+    loaded = manifest.load()
+    assert "codeql" not in loaded.lanes
+    assert "codeql" not in loaded.tools
+    run_py = (REPO_ROOT / "ops" / "ci_parity" / "run.py").read_text()
+    assert "_lane_codeql" not in run_py
 
 
-def test_receipt_reminder_is_not_emitted_off_claude(
+def test_a_commit_hook_off_claude_emits_nothing(
     cursor: None,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
