@@ -92,9 +92,25 @@ def test_steering_outside_the_pool_is_denied(env: Path) -> None:
     session_role.add_pool_member("cto-1", "session_b1", session_role.ROLE_CHILD)
     assert _call("send_message", session_id="session_b1", message="GATE") is None
     assert _call("interrupt_session", session_id="session_b1") is None
-    denied = _call("send_message", session_id="session_other", message="hi")
-    assert denied and denied.startswith("denied: the target is not in this CTO's pool")
-    assert _call("archive_session", session_id="session_other").startswith("denied: the target")
+    for short in ("interrupt_session", "archive_session", "unarchive_session"):
+        denied = _call(short, session_id="session_other")
+        assert denied and denied.startswith("denied: the target is not in this CTO's pool"), short
+
+
+def test_cto_may_message_any_session(env: Path) -> None:
+    """Operator ruling 2026-12-03: messaging is not pool-scoped (D6 messaging retired)."""
+    session_role.add_pool_member("cto-1", "session_b1", session_role.ROLE_CHILD)
+    assert _call("send_message", session_id="session_other_cto", message="handoff") is None
+    path = session_role.pool_path("cto-1")
+    path.write_text("garbage", encoding="utf-8")
+    assert _call("send_message", session_id="session_other_cto", message="handoff") is None
+
+
+def test_children_and_auditors_still_never_message(env: Path) -> None:
+    session_role.register_child("cto-1", session_id="child-1")
+    session_role.register_auditor("cto-1", session_id="aud-1")
+    assert _call("send_message", session="child-1", session_id="x") == swarm_role_gate.REASON
+    assert _call("send_message", session="aud-1", session_id="x") == swarm_role_gate.AUDITOR_REASON
 
 
 def test_master_stays_reachable_with_a_pool(env: Path) -> None:
@@ -111,7 +127,7 @@ def test_unreadable_pool_refuses_steering(env: Path) -> None:
     path = session_role.pool_path("cto-1")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("garbage", encoding="utf-8")
-    denied = _call("send_message", session_id="session_b1", message="x")
+    denied = _call("interrupt_session", session_id="session_b1")
     assert denied and "pool record cannot be read" in denied
 
 
