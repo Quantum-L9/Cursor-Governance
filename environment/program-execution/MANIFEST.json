@@ -1915,7 +1915,7 @@
     },
     {
       "path": "peer_execution/runner.py",
-      "sha256": "322ba09cd4ba187a7abfc6915746e56e709df11186583650dc2a1847ad0c28bc"
+      "sha256": "86f90da5e4d4944db3452f1ea6d861bb878975852ea9c7fe8398141fc343e227"
     },
     {
       "path": "peer_execution/runtime_store.py",
@@ -2263,7 +2263,7 @@
     },
     {
       "path": "scripts/tests/test_pec_budgets_and_timeouts_audit.py",
-      "sha256": "08a568ef326d9c41308864c91ace516f0b19c96ae07980d06c9219426b0adcad"
+      "sha256": "e467bab49d72aefe9a602d04c9c771987166d956ebb921dab7ad616a30f55874"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",

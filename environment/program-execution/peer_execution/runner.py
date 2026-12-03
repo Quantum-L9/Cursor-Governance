@@ -97,13 +97,15 @@ def _synchronous_dispatch_timeout(adapter: Any, dispatch_id: str) -> dict[str, A
     for item in record.get("evidence") or []:
         if isinstance(item, dict) and isinstance(item.get("dispatch_timeout"), dict):
             return dict(item["dispatch_timeout"])
-    budget = adapter.execution_profile.get("timeout_budget") or {}
+    # No provider evidence: name the cap the dispatched request carried (a
+    # campaign-declared dispatch_seconds), not the profile default.
+    cap = int(_dispatched_timeout_budget(adapter, dispatch_id).get("dispatch_seconds") or 0)
     return {
         "type": "dispatch_timeout",
         "code": DISPATCH_TIMEOUT,
-        "dispatch_seconds": int(budget.get("dispatch_seconds") or 0),
+        "dispatch_seconds": cap,
         "elapsed_seconds": None,
-        "message": f"{DISPATCH_TIMEOUT}: worker killed by its dispatch cap",
+        "message": f"{DISPATCH_TIMEOUT}: worker killed by its dispatch cap of {cap}s",
     }
 
 
