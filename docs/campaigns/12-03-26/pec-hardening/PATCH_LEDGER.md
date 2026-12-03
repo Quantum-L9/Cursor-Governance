@@ -23,18 +23,18 @@ CTO: session_01FYrDGZjJbJujMWivKHEk5R. Statuses: `open` (no lane yet), `assigned
 | B5 | Surface environment and coding-agent mode in the worker | #1442 | L3-P2A | — | assigned |
 | B6 | Declared evidence refs (pull/N/head) as a campaign-source field | #1448 | P2-B (wave 2) | — | open |
 | C1 | scope_disjoint.py: campaign scope disjointness at a base tree | #1439 | P1-D (owner D2=A) | — | open |
-| C2 | sha_origin.py: cited commits must be on origin | #1445 | L5-P2D | — | assigned |
+| C2 | sha_origin.py: cited commits must be on origin | #1445 | L5-P2D | #1453 | published |
 | C3 | pubtask2.sh / campaign_pub_sync.sh: publish one task from its campaign_sha | #1444 | P2-C (wave 2) | — | open |
-| C4 | Intake refusal of bare-directory scopes, plus the right-anchored matcher | #1436 | L1-P1A | — | assigned |
+| C4 | Intake refusal of bare-directory scopes, plus the right-anchored matcher | #1436 | L1-P1A | #1455 | published |
 | C5 | blob_match.py: byte-copied file equals git blob at rev:path | #1450 | P1-B (wave 2) | — | open |
-| C6 | Count rule as a standard task clause or a validation | #1445 | L5-P2D | — | assigned |
+| C6 | Count rule as a standard task clause or a validation | #1445 | L5-P2D | #1453 | published |
 | D1 | Required-decision deadlock | #1440 | P1-E (owner D1=C) | — | open |
 | D2 | Unmediated byte-exact writes, including helper-written-then-run | #1437 | P1-B (wave 2) | — | open |
 | D3 | Worker permission ceiling refuses declared needs | #1441 | P1-F (wave 2) | — | open |
 | D4 | Lineage lock serializes disjoint scopes | #1439 | P1-D (owner D2=A) | — | open |
 | D5 | Golden byte-identity declared as a task invariant, checked before the full suite | #1449 | P1-B (wave 2) | — | open |
 | E1 | blob_match generalized as a PEC validation kind | #1450 | P1-B (wave 2) | — | open |
-| E2 | DNB-001a..f fence replaced by one root-anchored `.github/**` | #1436 | L1-P1A | — | assigned |
+| E2 | DNB-001a..f fence replaced by one root-anchored `.github/**` | #1436 | L1-P1A | #1455 | published |
 | E3 | Owner-accepted source decision imported as accepted with verbatim evidence | #1440 | P1-E (owner D1=C) | — | open |
 | E4 | Worker contract carries the mediated-write rule; refusal names the writing process | #1437 | P1-B (wave 2) | — | open |
 | E5 | Retry carries the prior attempt's failing validation evidence | #1451 | P2-B (wave 2) | — | open |
@@ -73,11 +73,11 @@ Waves: wave 2 follows L1-P1A/L2-P1C; wave 3 follows wave 2.
 | G5d | reply-cited-unpublished-commit | #1473 | P-G5 (wave 3): extend C2 to review replies | — | open |
 | G6a | campaign-scope-omits-manifest | #1474 | P-G6 scope (wave 2, after L1-P1A) | — | open |
 | G6b | parallel-lane-adr-number-collision | #1475 | P1-D (wave 2); ships before scope-disjoint parallelism | — | open |
-| G7a | coding-agent binding gate on /proc cwd | #1416, #1422 | P-G7 gates (wave 2, sequenced after PR #1435) | — | open |
-| G7b | binding-gate-prose-as-path | #1476 | P-G7 (wave 2, after #1435) | — | open |
-| G7c | gate-prose-as-command | #1477 | P-G7 (wave 2) | — | open |
-| G7d | heredoc-gate-misparse | #1390 | P-G7 (wave 2) | — | open |
-| G7e | stop-hook-vs-first-publication | #1398 | P-G7 (wave 2) | — | open |
+| G7a | coding-agent binding gate on /proc cwd | #1416, #1422 | P-G7 (assigned; PR #1435 already merged) | — | assigned |
+| G7b | binding-gate-prose-as-path | #1476 | P-G7 (assigned) | — | assigned |
+| G7c | gate-prose-as-command | #1477 | P-G7 | — | assigned |
+| G7d | heredoc-gate-misparse | #1390 | P-G7 | — | assigned |
+| G7e | stop-hook-vs-first-publication | #1398 | P-G7 | — | assigned |
 | G7f | run_pr_gate.sh latches a missing required tool as a STOP LOOPING red-tree receipt with empty fields | #1483 | P-G7 | — | assigned |
 | G8 | subcto-agent-exits-while-waiting | #1396 | L4-P0 checks whether P0 makes it impossible; close with evidence or fix | — | assigned |
 
@@ -107,4 +107,5 @@ Relayed by master CTO session_01FYrDGZqNxLcMEnYvoD6VhW, 2026-12-03 ~22:20Z. Owne
 | ID | Item | Issue | Status |
 | --- | --- | --- | --- |
 | F1 | `cto_campaign.py pool set` requires a published spec, but under SPEC-IN-PR the spec rides the lane PR | #1446 | open |
+| F3 | Auditor tests refused by the file-scope push gate (one_pr_per_lane vs ADR-0052); interim placeholder-first | #1484 | open |
 | F2 | `cto_paths` honoured by the CTO write gate but rejected by the campaign.json schema | #1456 | open |
