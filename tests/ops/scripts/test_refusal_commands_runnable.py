@@ -32,6 +32,7 @@ SOURCES = (
     ROOT / "ops" / "scripts" / "open_pr_after_gate.sh",
     ROOT / "ops" / "autonomy" / "l4_local.py",
     ROOT / "ops" / "scripts" / "main_bound_check.py",
+    ROOT / "ops" / "scripts" / "pr_preflight.sh",
 )
 
 # A ``Run:`` line ends where its string literal ends: a closing quote in the
