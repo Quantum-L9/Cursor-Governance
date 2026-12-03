@@ -17,7 +17,8 @@ Files (under <workspace>/.l9/cto-mode/, gitignored local state):
 Commands:
 
   init                      create campaign.json
-  pool set | pool show      record / show the agent pool
+  pool set | pool show      record / show the agent pool; registering or launching a lane
+                            needs --spec, the lane's pack spec published on origin (G27)
   lane set                  update one lane's state and PRs
   tick [--json]             observe every campaign PR over REST and print the delta
   tick --checkin-text       print the fixed check-in prompt (no network)
@@ -54,6 +55,7 @@ _ROOT = _HERE.parent.parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import campaign_pack  # noqa: E402 - sibling module (G27)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
@@ -224,6 +226,50 @@ def init_campaign(
     return document
 
 
+#: Pool states that launch a lane: entering one needs the lane's published spec (G27).
+LAUNCH_STATES = frozenset({"assigned", "working"})
+
+
+def _published_spec(
+    workspace: Path, spec: str, origin: campaign_pack.OriginClient | None
+) -> dict[str, str]:
+    """The spec's published ``repo/path/commit``, or CampaignError naming why it is not."""
+    result = campaign_pack.resolve(
+        spec, workspace=workspace, client=origin or campaign_pack.GhRestOrigin()
+    )
+    if isinstance(result, campaign_pack.Unpublished):
+        raise CampaignError(
+            f"lane spec {spec!r} is not published on origin ({result.reason}: {result.detail}); "
+            "commit and push the pack spec before registering or launching the lane (G27)"
+        )
+    return result.to_dict()
+
+
+def _require_spec(entry: dict[str, Any]) -> None:
+    """A lane is registered or launched only against a published spec (G27)."""
+    if entry.get("lane") and not entry.get("spec"):
+        raise CampaignError(
+            f"lane {entry['lane']!r} has no published pack spec; pass --spec <path> with the "
+            "lane's spec committed and pushed (G27)"
+        )
+
+
+def _require_resulting_lane(entry: dict[str, Any]) -> None:
+    """The entry after the edit, not the flags that were passed.
+
+    Clearing ``--lane`` on an entry that stays ``assigned`` or ``working`` used to skip
+    the check, because the flag is empty and no new state was supplied. A launched entry
+    must still hold a lane and that lane's published spec.
+    """
+    if entry.get("state") in LAUNCH_STATES and not entry.get("lane"):
+        raise CampaignError(
+            f"state {entry['state']!r} launches a lane, but the entry has none; "
+            "pass --lane with --spec, or leave the launch state before clearing the lane (G27)"
+        )
+    if entry.get("lane") or entry.get("state") in LAUNCH_STATES:
+        _require_spec(entry)
+
+
 def pool_set(
     workspace: Path,
     *,
@@ -234,8 +280,15 @@ def pool_set(
     prs: Sequence[int] | None,
     repo: str | None,
     decisions: Sequence[str] | None = None,
+    spec: str | None = None,
+    origin: campaign_pack.OriginClient | None = None,
 ) -> dict[str, Any]:
-    """Upsert one pool entry by agent; fields not given keep their value."""
+    """Upsert one pool entry by agent; fields not given keep their value.
+
+    Registering a lane (``lane``) or launching it (a ``LAUNCH_STATES`` state) needs the lane's
+    pack spec published on origin: ``spec`` names it and is resolved here, or the entry already
+    records one for the same lane. A lane change drops a spec recorded for the old lane.
+    """
     document = load_campaign(workspace)
     entry = next((e for e in document["pool"] if e["agent"] == agent), None)
     if entry is None:
@@ -246,9 +299,14 @@ def pool_set(
     if session:
         entry["session"] = session
     if lane is not None:
+        if (lane or None) != entry["lane"]:
+            entry.pop("spec", None)
         entry["lane"] = lane or None
     if state is not None:
         entry["state"] = state
+    if spec is not None:
+        entry["spec"] = _published_spec(workspace, spec, origin)
+    _require_resulting_lane(entry)
     if prs is not None:
         entry["prs"] = list(dict.fromkeys(prs))
     if repo is not None:
@@ -272,6 +330,8 @@ def lane_set(
     entry = lane_entry(document, lane)
     if state is not None:
         entry["state"] = state
+        if state in LAUNCH_STATES:
+            _require_spec(entry)
     if prs is not None:
         entry["prs"] = list(dict.fromkeys(prs))
     if add_prs:
@@ -1214,6 +1274,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_pset.add_argument(
         "--decision", action="append", dest="decisions", help="ledger decision id (repeatable)"
     )
+    p_pset.add_argument(
+        "--spec",
+        help="the lane's pack spec (path in this checkout); must be committed and pushed (G27)",
+    )
     p_pset.add_argument("--json", action="store_true")
     p_pshow = pool_sub.add_parser("show", help="print the pool")
     p_pshow.add_argument("--json", action="store_true")
@@ -1332,6 +1396,7 @@ def run(args: argparse.Namespace) -> int:
                 prs=args.prs,
                 repo=args.repo,
                 decisions=args.decisions,
+                spec=args.spec,
             )
             if json_out:
                 _emit({"pool_entry": entry})

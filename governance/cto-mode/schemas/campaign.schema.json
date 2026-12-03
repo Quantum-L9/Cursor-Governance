@@ -103,6 +103,17 @@
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "string", "minLength": 1 }
+        },
+        "spec": {
+          "description": "The lane's pack spec as published on origin when the lane was registered (G27, ops/autonomy/campaign_pack.py). Registering or launching a lane needs it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repo", "path", "commit"],
+          "properties": {
+            "repo": { "$ref": "#/$defs/repo" },
+            "path": { "type": "string", "minLength": 1 },
+            "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+          }
         }
       }
     }

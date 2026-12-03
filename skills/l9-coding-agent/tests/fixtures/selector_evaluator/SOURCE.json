@@ -1,0 +1,10 @@
+{
+  "schema": "l9.cg.vendored-fixture/v1",
+  "repository": "Quantum-L9/.github",
+  "path": ".claude/skills/l9-projection-admission/scripts/check_admission_closure.py",
+  "revision": "d58d0042ff1e4cc2960e3d603b613ad0813b4b47",
+  "blob": "9f9691e1d9cdc962196fbf5efc158fd750bf0029",
+  "also_identical_at": ["922214227cc7a3cc28d93fa5b6258d81543e079f"],
+  "use": "Test fixture only: installed under its .github path into fixture authority repositories so the verifier can load the evaluator from them. Stored with a .fixture suffix so this repository's formatter and linters never rewrite it: it must stay byte-identical to the blob above. At runtime the verifier always loads the evaluator from the real pinned authority, never from this copy.",
+  "fixture_file": "check_admission_closure.py.fixture"
+}
