@@ -1042,6 +1042,11 @@ _gate_run_ci_parity() {
   fi
   if [[ "$rc" -eq 3 ]]; then
     echo "FAIL: ci-parity — incomplete verdict (see BLOCK/INCOMPLETE above); unknown never passes"
+    # Incomplete is not a red tree: a lane that did not finish (a Semgrep
+    # timeout under load, an unresolved base) says nothing the diff failed, so
+    # the STOP LOOPING receipt must not pin this tree (see _gate_env_block).
+    # A NEW finding (exit 2) or a runner error still writes it.
+    : >"${_wave_dir:?}/ci-parity.env-block"
     return 1
   fi
   if [[ "$rc" -ne 0 ]]; then
@@ -1111,10 +1116,14 @@ _wave_start security _gate_run_security
 _wave_start ci-parity _gate_run_ci_parity
 _wave_rc=0
 _wave_i=0
+#: 1 while every failed job so far left an `<name>.env-block` marker: the wave
+#: then failed on environment, not on the tree, and writes no STOP LOOPING.
+_wave_env_only=1
 while [ "$_wave_i" -lt "${#_wave_pids[@]}" ]; do
   if ! wait "${_wave_pids[$_wave_i]}"; then
     echo "FAIL: reader wave job ${_wave_names[$_wave_i]}"
     _wave_rc=1
+    [[ -f "$_wave_dir/${_wave_names[$_wave_i]}.env-block" ]] || _wave_env_only=0
   fi
   _elapsed=0
   if [[ -f "$_wave_dir/${_wave_names[$_wave_i]}.ms" ]]; then
@@ -1133,6 +1142,9 @@ done
 rm -rf "$_wave_dir"
 if [[ "$_wave_rc" -ne 0 ]]; then
   echo "FAIL: reader wave had a failing job"
+  if [[ "$_wave_env_only" = "1" ]]; then
+    _gate_env_block=1
+  fi
   exit 1
 fi
 
