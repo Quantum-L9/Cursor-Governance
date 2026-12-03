@@ -1022,6 +1022,29 @@ def _declared_writable_locations(item: dict[str, Any]) -> list[str]:
     return found
 
 
+def _bare_directory_scope_error(location: str) -> str | None:
+    """Refuse a writable-scope entry that names a directory with a trailing slash.
+
+    The Source Contract normalizes every writable path, which strips a trailing
+    ``/``, so ``tests/`` reaches the Controller's scope gate as the exact path
+    ``tests``, and every file the worker writes under it fails scope. Intake
+    accepted the entry and the run refused the write. Deciding it here makes it
+    a source defect with a named fix, found before anything is created.
+
+    Root-anchored globs such as ``tests/**`` are unaffected.
+    """
+    text = location.strip().replace("\\", "/")
+    if not text.endswith("/"):
+        return None
+    stem = text.rstrip("/")
+    return (
+        f"declares writable scope {location!r}, a bare directory. The Source Contract "
+        "normalizes it to the exact path "
+        f"{stem!r}, so every file written under it would fail the scope gate. Declare "
+        f"{stem + '/**'!r} for the directory's contents, or list the exact files"
+    )
+
+
 def preflight_campaign_source_document(src: dict[str, Any]) -> list[str]:
     """Deterministic source defects, found before anything is created.
 
@@ -1082,6 +1105,10 @@ def preflight_campaign_source_document(src: dict[str, Any]) -> list[str]:
                 "or paths[]; refuse to fabricate writable scope. Declare the exact "
                 "repository paths the worker may modify"
             )
+        for location in _declared_writable_locations(task):
+            reason = _bare_directory_scope_error(location)
+            if reason is not None:
+                raise CompileError(f"task {task_id!r} {reason}")
         # The exact ledger the Task Card will carry, so preflight cannot skip a
         # command that lowering will execute.
         for entry in normalize_task_validation(task, task_id.split("-")[-1]):

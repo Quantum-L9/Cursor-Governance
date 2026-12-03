@@ -1,0 +1,179 @@
+"""PEC scope and do_not_build patterns are anchored at the repository root.
+
+Lane L1-P1A (campaign pec-hardening-2026-12). Two defects:
+
+* ``path_allowed`` fell back to ``PurePosixPath.match``, which is right-anchored,
+  so the do_not_build pattern ``.github/**`` also matched
+  ``authority/admitted/.github/x.yml``. The fallback is gone; these tests prove
+  the false match is gone and that every true match and true refusal survives.
+* A bare-directory writable scope (``tests/``) passed ``--check-input`` and was
+  refused at write time, because the Source Contract normalizes it to the exact
+  path ``tests``. It is now refused at intake with the fix ``tests/**``.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+PE_ROOT = Path(__file__).resolve().parents[2]
+PEC_SCRIPTS = PE_ROOT / "core/program-execution-controller-template/scripts"
+FIXTURE_SOURCE = PE_ROOT / "campaigns/bounded-replanning-v1/CAMPAIGN_SOURCE.yaml"
+
+if str(PEC_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(PEC_SCRIPTS))
+from pec.contracts import path_allowed, validate_source_contract  # noqa: E402
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class RootAnchoredMatchTests(unittest.TestCase):
+    def test_dnb_pattern_does_not_match_a_nested_same_named_directory(self) -> None:
+        self.assertFalse(path_allowed("authority/admitted/.github/x.yml", [".github/**"]))
+
+    def test_dnb_pattern_still_matches_at_the_root(self) -> None:
+        self.assertTrue(path_allowed(".github/workflows/x.yml", [".github/**"]))
+        self.assertTrue(path_allowed(".github/x.yml", [".github/**"]))
+
+    def test_single_star_pattern_is_root_anchored(self) -> None:
+        self.assertFalse(path_allowed("a/docs/x.md", ["docs/*.md"]))
+        self.assertTrue(path_allowed("docs/x.md", ["docs/*.md"]))
+
+    def test_exact_file_pattern_matches_only_that_file(self) -> None:
+        self.assertTrue(path_allowed("Makefile", ["Makefile"]))
+        self.assertFalse(path_allowed("sub/Makefile", ["Makefile"]))
+        self.assertTrue(path_allowed("docs/a.md", ["docs/a.md"]))
+        self.assertFalse(path_allowed("x/docs/a.md", ["docs/a.md"]))
+        self.assertFalse(path_allowed("docs/a.md.bak", ["docs/a.md"]))
+
+    def test_double_star_semantics_unchanged_for_root_anchored_paths(self) -> None:
+        self.assertTrue(path_allowed("a/b/c.py", ["a/**"]))
+        self.assertTrue(path_allowed("a/b/x.py", ["a/**/x.py"]))
+        self.assertTrue(path_allowed("a/b/c/x.py", ["a/**/x.py"]))
+        # Leading ** is the explicit way to match at any depth; it still works.
+        self.assertTrue(path_allowed("x/c", ["**/c"]))
+        self.assertTrue(path_allowed("authority/admitted/.github/x.yml", ["**/.github/**"]))
+
+    def test_trailing_slash_directory_pattern_still_matches_its_contents(self) -> None:
+        scope = ["environment/program-execution/"]
+        self.assertTrue(path_allowed("environment/program-execution/x.py", scope))
+        self.assertFalse(path_allowed("other/environment/program-execution/x.py", scope))
+
+
+class ControllerGateShapeTests(unittest.TestCase):
+    """The two controller gates call path_allowed exactly this way."""
+
+    def _dnb_hit(self, changed: list[str], prohibited: list[str]) -> bool:
+        return any(path_allowed(path, [pattern]) for path in changed for pattern in prohibited)
+
+    def test_true_dnb_hit_is_still_refused(self) -> None:
+        self.assertTrue(self._dnb_hit([".github/workflows/ci.yml"], [".github/**"]))
+
+    def test_false_dnb_hit_is_gone(self) -> None:
+        self.assertFalse(self._dnb_hit(["authority/admitted/.github/x.yml"], [".github/**"]))
+
+    def test_scope_gate_rejects_a_nested_match_of_a_root_scope(self) -> None:
+        patterns = ["docs/*.md"]
+        self.assertTrue(all(path_allowed(p, patterns) for p in ["docs/a.md"]))
+        self.assertFalse(all(path_allowed(p, patterns) for p in ["docs/a.md", "x/docs/b.md"]))
+
+
+def _source_with_scope(paths: list[str]) -> dict:
+    source = yaml.safe_load(FIXTURE_SOURCE.read_text(encoding="utf-8"))
+    for index, task in enumerate(source.get("tasks") or [], start=1):
+        if not task.get("paths") and not task.get("outputs"):
+            task["paths"] = [f"docs/program-execution/notes/task-{index:03d}.md"]
+    source["tasks"][0]["paths"] = list(paths)
+    return source
+
+
+class CheckInputBareDirectoryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.compiler = _load(
+            "compile_campaign_source_path_anchoring",
+            PE_ROOT / "scripts/compile_campaign_source.py",
+        )
+        self.front_door = _load(
+            "campaign_input_path_anchoring", PE_ROOT / "scripts/campaign_input.py"
+        )
+
+    def _check_input(self, source: dict) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "CAMPAIGN_SOURCE.yaml"
+            path.write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = self.front_door.main([str(path)])
+        return code, out.getvalue()
+
+    def test_bare_directory_scope_is_refused_at_check_input(self) -> None:
+        code, output = self._check_input(_source_with_scope(["tests/"]))
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("'tests/'", output)
+        self.assertIn("'tests/**'", output)
+
+    def test_bare_directory_output_location_is_refused(self) -> None:
+        source = _source_with_scope(["docs/a.md"])
+        source["tasks"][0]["outputs"] = [{"location": "migrations/versions/"}]
+        with self.assertRaises(self.compiler.CompileError) as ctx:
+            self.compiler.preflight_campaign_source_document(source)
+        self.assertIn("'migrations/versions/**'", str(ctx.exception))
+
+    def test_glob_scope_is_accepted_at_check_input(self) -> None:
+        code, output = self._check_input(_source_with_scope(["tests/**"]))
+        self.assertEqual(code, 0, output)
+
+    def test_exact_file_scope_is_accepted_at_check_input(self) -> None:
+        code, output = self._check_input(_source_with_scope(["tests/test_x.py"]))
+        self.assertEqual(code, 0, output)
+
+    def test_refusal_matches_what_write_time_would_do(self) -> None:
+        """The defect being moved to intake: `tests/` normalizes to `tests`."""
+        task = {
+            "id": "TASK-001",
+            "target_id": "T",
+            "repository_id": "R",
+            "execution_kind": "repo_local",
+            "authorization_ceiling": {"local_write": True},
+            "risk_tier": "T1",
+            "verification_mechanisms": [],
+        }
+        contract = {
+            "schema": "program-execution-controller.source-contract.v2",
+            "task_id": "TASK-001",
+            "target_id": "T",
+            "repository_id": "R",
+            "objective": "o",
+            "requested_actions": ["local_write"],
+            "acceptance_obligation_ids": [],
+            "writable_paths": ["tests/"],
+            "verification_mechanisms": [],
+            "validation_commands": [],
+            "required_gate_ids": [],
+            "required_evidence_ids": [],
+            "risk_tier": "T1",
+            "remote_mutation": "denied",
+            "stop_conditions": ["scope violation"],
+            "rollback": "revert the local commit",
+        }
+        rendered = validate_source_contract(contract, task)
+        self.assertEqual(rendered["writable_paths"], ["tests"])
+        self.assertFalse(path_allowed("tests/test_x.py", rendered["writable_paths"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
