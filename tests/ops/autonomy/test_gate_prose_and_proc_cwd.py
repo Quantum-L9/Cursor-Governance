@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -391,3 +392,156 @@ def test_verdict_does_not_depend_on_the_workspace(repo: Path, tmp_path: Path) ->
 def test_a_program_that_writes_its_arguments_is_still_judged(repo: Path, command: str) -> None:
     decision = _decide(command, repo)
     assert not decision.allow, command
+
+
+# -- G7f (#1483): a missing required tool is the environment, never a latched red tree -----
+
+GATE = REPO / "ops" / "scripts" / "run_pr_gate.sh"
+GATE_FAILURE_PY = REPO / "ops" / "scripts" / "pr_gate_failure.py"
+
+
+def _latch_block() -> str:
+    text = GATE.read_text(encoding="utf-8")
+    start = text.index("# >>> gate-receipt-latch")
+    end = text.index("# <<< gate-receipt-latch")
+    return text[start:end]
+
+
+def _run_latch(
+    tmp_path: Path, script: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run the gate's own receipt-latch block with the real receipt writer."""
+    prelude = "\n".join(
+        [
+            "set -euo pipefail",
+            f'_GATE_FAILURE_PY="{GATE_FAILURE_PY}"',
+            f'_GATE_FAILURE="{tmp_path}/gate-failure.json"',
+            f'_GATE_LOG="{tmp_path}/last-gate.log"',
+            f'GOV_ROOT="{REPO}"',
+            "_gate_state_digest() { echo 'paths content origin/main'; }",
+            "_gate_head_sha() { echo 0123456789abcdef0123456789abcdef01234567; }",
+            _latch_block(),
+        ]
+    )
+    return subprocess.run(
+        ["bash", "-c", prelude + "\n" + script],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+
+
+def _refuses(tmp_path: Path) -> int:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(GATE_FAILURE_PY),
+            "refuse",
+            str(tmp_path / "gate-failure.json"),
+            "paths content origin/main",
+            "--head-sha",
+            "0123456789abcdef0123456789abcdef01234567",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).returncode
+
+
+def _bare_path(tmp_path: Path, *tools: str) -> dict[str, str]:
+    """An environment whose PATH holds bash, python3 and coreutils plus ``tools`` only."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    for name in ("bash", "python3", "dirname", "mkdir", "rm", "cat", "grep", "printf"):
+        found = shutil.which(name)
+        if found:
+            (bindir / name).symlink_to(found)
+    for name in tools:
+        tool = bindir / name
+        tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        tool.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    return {"PATH": str(bindir), "HOME": str(home)}
+
+
+def test_missing_scanner_is_an_environment_block_with_no_latch(tmp_path: Path) -> None:
+    env = _bare_path(tmp_path, "uv")
+    probe = _run_latch(tmp_path, "_gate_missing_scanners", env)
+    assert probe.returncode == 0, probe.stderr
+    assert probe.stdout.startswith("gitleaks"), probe.stdout
+    # The gate sets _gate_env_block for it; the exit trap then latches nothing.
+    out = _run_latch(tmp_path, "_gate_env_block=1; _gate_failed=1; _gate_latch_receipt", env)
+    assert out.returncode == 0, out.stderr
+    assert not (tmp_path / "gate-failure.json").exists()
+    assert _refuses(tmp_path) == 0  # nothing latched: the next run evaluates the tree
+
+
+def test_installed_scanners_block_nothing(tmp_path: Path) -> None:
+    env = _bare_path(tmp_path, "gitleaks", "uvx")
+    probe = _run_latch(tmp_path, "_gate_missing_scanners", env)
+    assert probe.returncode == 0 and probe.stdout == "", probe.stdout
+
+
+def test_missing_uv_is_named(tmp_path: Path) -> None:
+    env = _bare_path(tmp_path, "gitleaks")
+    probe = _run_latch(tmp_path, "_gate_missing_scanners", env)
+    assert probe.stdout.startswith("uv/uvx"), probe.stdout
+
+
+def test_advisory_security_does_not_block_on_a_missing_scanner(tmp_path: Path) -> None:
+    env = {**_bare_path(tmp_path), "PR_SECURITY_ADVISORY": "1"}
+    probe = _run_latch(tmp_path, "_gate_missing_scanners", env)
+    assert probe.stdout == ""
+
+
+def test_an_empty_red_tree_receipt_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "last-gate.log").write_text("FAIL: reader wave had a failing job\n")
+    out = _run_latch(tmp_path, "_gate_env_block=0; _gate_failed=1; _gate_latch_receipt")
+    assert out.returncode == 0, out.stderr
+    assert not (tmp_path / "gate-failure.json").exists()
+    assert "refused" in out.stdout
+    assert _refuses(tmp_path) == 0
+
+
+def test_a_red_tree_the_gate_named_still_latches(tmp_path: Path) -> None:
+    """An own-base conflict names nothing in those fields but is a red tree whose fix
+    changes the tree: the gate records its cause and the receipt stays."""
+    (tmp_path / "last-gate.log").write_text("FAIL: early overlap blocked publish\n")
+    out = _run_latch(
+        tmp_path,
+        "_gate_env_block=0; _gate_failed=1; _gate_red_cause='own-base conflict'; "
+        "_gate_latch_receipt",
+    )
+    assert out.returncode == 0, out.stderr
+    assert (tmp_path / "gate-failure.json").is_file()
+    assert _refuses(tmp_path) == 2
+
+
+def test_a_genuine_hook_failure_still_latches_and_stops_the_loop(tmp_path: Path) -> None:
+    (tmp_path / "last-gate.log").write_text(
+        "ruff.....................................................................Failed\n"
+        "- hook id: ruff\n- exit code: 1\n\nFAILED tests/test_x.py::test_y - assert 1 == 2\n",
+        encoding="utf-8",
+    )
+    out = _run_latch(tmp_path, "_gate_env_block=0; _gate_failed=1; _gate_latch_receipt")
+    assert out.returncode == 0, out.stderr
+    receipt = json.loads((tmp_path / "gate-failure.json").read_text(encoding="utf-8"))
+    assert receipt["failed_hooks"] == ["ruff"]
+    assert receipt["failed_nodes"] == ["tests/test_x.py::test_y"]
+    assert receipt["recheck_command"]
+    assert _refuses(tmp_path) == 2  # STOP LOOPING still holds for a red tree
+
+
+def test_the_preflight_runs_before_the_reader_wave() -> None:
+    """The scanner preflight blocks before the wave judges the tree, so no stage after
+    the wave suppresses a receipt (ADR-0057), and the trap goes through the latch."""
+    text = GATE.read_text(encoding="utf-8")
+    preflight = text.index('_missing_scanners="$(_gate_missing_scanners)"')
+    assert text.index("--- early overlap") < preflight < text.index("=== reader wave")
+    assert "_gate_env_block=1" in text[preflight : text.index("=== reader wave")]
+    on_exit = text.index("_gate_on_exit() {")
+    assert "_gate_latch_receipt" in text[on_exit : text.index("trap '_gate_on_exit' EXIT")]
+    own_base = text.index("conflicts with its own base (red tree")
+    assert "_gate_red_cause=" in text[own_base - 200 : own_base]
