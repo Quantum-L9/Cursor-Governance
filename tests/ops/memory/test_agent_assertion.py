@@ -236,8 +236,10 @@ def test_print_helper_skip_message_names_no_path(
     assert str(tmp_path) not in captured.err
 
 
-_PROJECTION_DIGEST = "sha256:8874ac71da756a78bfd0ecbc0966bbcd80b86c9f52fb10ce3b14ca945d86de9f"
-_AUTHORITY = "9b27869dd893fcd28f76f99c9184a90435542c76"
+_PROJECTION_DIGEST = "sha256:39e727f9a734d452e7bdf97728046470142f9dc7d9bad0ca69a09eb8d0984f29"
+_AUTHORITY = "d0d292721046cc5e6e5083ee798aa652728d9af1"
+#: The golden vector below keeps the authority revision it was minted with.
+_GOLDEN_AUTHORITY = "9b27869dd893fcd28f76f99c9184a90435542c76"
 GOLDEN_KEY = "golden-identity-hmac-key"
 #: The golden vector freezes wire format, not the live projection: its body keeps
 #: the projection digest it was minted with.
@@ -275,7 +277,7 @@ def _golden_body() -> dict:
                 "sha256:34fbe4abc246e21c28401941025317be52c109c88335577616a2648cc93c6f6f"
             ),
             "agent_bindings_ref": "l9.cursor-governance/agent-bindings@2",
-            "global_identity_authority_revision": _AUTHORITY,
+            "global_identity_authority_revision": _GOLDEN_AUTHORITY,
             "identity_binding_ref": "l9.cursor-governance/identity-binding@1",
             "identity_projection_digest": _GOLDEN_PROJECTION_DIGEST,
             "identity_projection_ref": "l9.projection/cursor-governance-identity@1",
@@ -327,29 +329,39 @@ def test_claude_cli_resolves_actor_and_surface() -> None:
 def test_the_store_admits_the_assertion_the_bootstrap_builds_for_mobile() -> None:
     """End to end against the installed store's own verifier, not a copy of it.
 
-    The store compares the governing coordinates to constants it pins
-    (GLOBAL_IDENTITY_AUTHORITY_REVISION and the projection, binding and
-    resolver refs) and never fetches .github. Re-projecting the identity
-    authority here without the store bumping its pin would make every Claude
-    Code memory write fail at the door; this test fails first.
+    The store compares the governing coordinates to the operator-pinned
+    projection receipt and never fetches .github. A bootstrap assertion that
+    does not match that receipt fails at the door; this test fails first.
     """
+    import yaml
     from l9_graphite_memory.authz.signed_assertion import (
+        IdentityAuthorityReceipt,
         identity_assertion_hmac,
         verify_canonical_identity_assertion,
     )
-    from l9_graphite_memory.contracts.identity import GLOBAL_IDENTITY_AUTHORITY_REVISION
 
+    receipt = IdentityAuthorityReceipt.from_receipt(
+        yaml.safe_load(
+            (helper._ROOT / "generated/governance/canonical_identity.receipt.yaml").read_text(
+                encoding="utf-8"
+            )
+        )
+    )
     assertion = helper.build_runtime_identity_assertion(
         {"CLAUDECODE": "1", "CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_ENTRYPOINT": "remote_mobile"}
     )
     coordinates = assertion["governing_coordinates"]
-    assert coordinates["global_identity_authority_revision"] == GLOBAL_IDENTITY_AUTHORITY_REVISION
+    assert (
+        coordinates["global_identity_authority_revision"]
+        == receipt.global_identity_authority_revision
+    )
     key = "test-only-signing-key"
     parsed = verify_canonical_identity_assertion(
         assertion,
         supplied_hmac=identity_assertion_hmac(assertion["assertion_digest"], key),
         agent_id="claude-code",
         signing_key=key,
+        authority_receipt=receipt,
     )
     assert parsed.resolved_dimensions.surface_identity == (
         "l9.surface-registry/global@1#claude-code-web"
@@ -605,7 +617,7 @@ def _assert_release_and_runtime_stay_unknown(assertion: dict) -> None:
     assert coords["product_kind_exception_applies_from_release"] == "3.0.0"
     pin = assertion["provenance"]["examined_consumer_pin"]
     assert pin["role"] == "not_a_release_identity"
-    assert pin["expected_package_version"] == "3.0.1"
+    assert pin["expected_package_version"] == "3.4.0"
     assert assertion["result"] == "resolved"
 
 

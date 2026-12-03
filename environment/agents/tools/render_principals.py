@@ -36,6 +36,14 @@ Signing keys MUST be unique per agent (spoof prevention). The shared door
 secret is shared across agents by design (ADR-0031). Human door secret must
 never equal the agents door secret or any signing key.
 
+Which bindings need a signing key (decision D23 = A): a binding that declares
+``signing_key_env`` or ``token_env`` (the field is present, whatever its
+value) uses the signed-agent door; the value must be an environment-variable
+name and the map must hold that agent's own key, or rendering fails. A binding
+that declares neither has no local key (the hosted OAuth door carries none,
+D18): its grants still render as local-fallback grants, no key is required,
+and it is left out of ``signing_key_agent_ids``.
+
 CLI contract (Sonar LLM/CLI path-escape):
   * ``--root`` and ``--out-dir`` are the only trusted directory roots.
   * ``--registry``, ``--tokens``, and ``--out`` MUST be basenames only
@@ -52,6 +60,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -62,6 +71,8 @@ except ModuleNotFoundError:  # pragma: no cover
     sys.exit(2)
 
 WRITING_ROLES = {"orchestrator", "implementer", "researcher-builder", "reviewer"}
+KEY_ENV_FIELDS = ("signing_key_env", "token_env")
+ENV_VAR_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 ACTOR_PREFIX = "l9.actor-registry/global@1#"
 BINDING_STATUSES = {"active", "planned", "retired"}
 
@@ -157,6 +168,21 @@ def grants_for(
     if role in WRITING_ROLES and not write_ns:
         fail(f"agent {actor_id_of(agent)} has writing role '{role}' but no grants")
     return read_ns, sorted(set(write_ns)), promote_ns
+
+
+def declares_signing_key(agent_id: str, agent: dict) -> bool:
+    """Whether the binding uses the signed-agent door (D23).
+
+    Present-but-unusable is not the same as absent: a declared key field whose
+    value is empty or not an environment-variable name fails closed, it never
+    falls through to the keyless path.
+    """
+    declared = [f for f in KEY_ENV_FIELDS if f in agent]
+    for fld in declared:
+        value = agent.get(fld)
+        if not isinstance(value, str) or not ENV_VAR_NAME.match(value):
+            fail(f"agent {agent_id}: {fld} must be an environment-variable name, got {value!r}")
+    return bool(declared)
 
 
 def require_unique(value: str, seen_ids: set[str]) -> None:
@@ -268,8 +294,7 @@ def process_agent(
     for fld in ("user_id", "principal_id"):
         if not agent.get(fld):
             fail(f"agent {agent_id}: missing field '{fld}'")
-    if not agent.get("signing_key_env") and not agent.get("token_env"):
-        fail(f"agent {agent_id}: missing signing_key_env (or legacy token_env)")
+    keyed = declares_signing_key(agent_id, agent)
     for uniq in (agent_id, agent["user_id"], agent["principal_id"]):
         require_unique(uniq, seen_ids)
     # Human private entrance uses human_door_secret, not an agent signing key
@@ -281,7 +306,8 @@ def process_agent(
             organization=organization,
             workspace=workspace,
         )
-    require_signing_key(agent_id, signing_keys, tokens_path, seen_keys)
+    if keyed:
+        require_signing_key(agent_id, signing_keys, tokens_path, seen_keys)
     principal = build_principal(
         agent,
         roles[role],
@@ -394,16 +420,15 @@ def main() -> int:
         out_name = "agent_grants.json"
     # The grants file is secret-free by construction: principals plus the ids of
     # the granted agents whose signing key was validated above. Ids are taken
-    # from the rendered grants, never from the secret store's key material.
+    # from the rendered grants, never from the secret store's key material. A
+    # keyless binding (D23) and the private entrance validated no key, so they
+    # are not listed.
+    validated = set(seen_keys.values())
     payload = {
         "schema_version": 1,
         "auth_scheme": "shared-door-plus-signed-assertion",
         "grants": grants,
-        "signing_key_agent_ids": sorted(
-            agent_id
-            for agent_id in grants
-            if not (agents.get(agent_id) or {}).get("private_entrance")
-        ),
+        "signing_key_agent_ids": sorted(agent_id for agent_id in grants if agent_id in validated),
     }
     out_path = write_under_root(
         out_dir, out_name, json.dumps(payload, indent=2) + "\n", label="--out"

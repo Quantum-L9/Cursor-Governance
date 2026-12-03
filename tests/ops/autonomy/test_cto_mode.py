@@ -554,7 +554,7 @@ def test_swarm_uses_the_coding_agent_mode_and_projection_never_the_skill() -> No
 
 def test_publisher_owns_its_pr_and_the_cto_never_remediates() -> None:
     protocol = cto_mode.load_contract()["operating_protocol"]
-    assert protocol["version"] == 7
+    assert protocol["version"] == 8
     invariants = protocol["invariants"]
     owner = invariants["publisher_owns_its_pr"]
     assert "ready to merge" in owner
@@ -732,7 +732,16 @@ def test_audit_runs_alongside_ci_and_ready_is_reported_on_arrival() -> None:
     assert "at most seven minutes" in audit
     assert "CTO AUDIT <pr> <head>" in audit
     assert "over REST" in audit
-    assert "one review subagent per relayed head" in audit
+    # The auditor is the independent reviewer: it audits itself and delegates nothing
+    # (operator ruling 2026-12-02).
+    assert "audits every relayed head itself, in its own session" in audit
+    assert "never\n" not in audit
+    assert "never launches a review subagent" in " ".join(audit.split())
+    assert "fans out" not in audit
+    assert (
+        "never launch a subagent or another session to review for you"
+        in (protocol["child_system_prompt"])
+    )
     # A pure merge of the base carries the verdict only when the trees prove it.
     assert "git merge-tree --write-tree B A" in audit
     assert "without re-auditing" in audit
@@ -1376,7 +1385,7 @@ _SPEC_AND_CODE_SENTENCES = (
 
 
 def test_operating_protocol_is_version_seven() -> None:
-    assert cto_mode.load_contract()["operating_protocol"]["version"] == 7
+    assert cto_mode.load_contract()["operating_protocol"]["version"] == 8
 
 
 def test_one_pr_per_lane_invariant_is_the_approved_sentence_then_the_protocol() -> None:
