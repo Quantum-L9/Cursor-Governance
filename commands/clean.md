@@ -30,9 +30,40 @@ make -C "$HOME/.cursor-governance" clean WS="$(pwd)"
 
 Uses skill `l9-git-work-preserve` inventory rules: no `git add -A`, no force-push, no checkout on a dirty shared clone, no delete of unique work.
 
+## CLOSE-OUT PRUNE
+
+`make clean` ships work; it does not clear the two close-out leftovers below.
+Do not delete either by hand (raw `rm`, `git branch -D`, `git worktree remove
+--force`). Use `ops/scripts/closeout_prune.py`. It is a dry run unless
+`CLOSEOUT_APPLY=1` / `--apply`, and every applied action is appended to
+`.l9/pr/closeout-ledger.jsonl`.
+
+```bash
+# A STOP LOOPING receipt (.l9/pr/gate-failure.json) recording no failed node,
+# hook or dirty path: an environment/routing block. Removed as is.
+make -C "$HOME/.cursor-governance" closeout-prune-receipt WS="$(pwd)" CLOSEOUT_APPLY=1
+# A red or unreadable receipt is kept unless a reason is given; the reason and
+# the receipt's sha256 go to the ledger.
+make -C "$HOME/.cursor-governance" closeout-prune-receipt WS="$(pwd)" CLOSEOUT_APPLY=1 \
+  CLOSEOUT_REASON="test fixed in <sha>; receipt describes a superseded tree"
+
+# Merged branches: tip an ancestor of the fetched origin default branch, or a
+# merged PR at exactly that tip (REST gh api). Clean worktrees on them are
+# removed, then `git branch -d` (never -D).
+make -C "$HOME/.cursor-governance" closeout-prune-branches WS="$(pwd)"            # preview
+make -C "$HOME/.cursor-governance" closeout-prune-branches WS="$(pwd)" CLOSEOUT_APPLY=1
+```
+
+Always kept, with the reason printed: unmerged branches, the default branch,
+the current branch, a branch in the main worktree, a branch with a dirty or
+locked worktree, a branch `git branch -d` would refuse, and any branch whose
+merge state is UNKNOWN (gh api failed). The CLI adds `--pattern <glob>`,
+`--github-repo OWNER/NAME`, `--no-pr-lookup`, `--no-fetch` and `--json`.
+
 ## FORBIDDEN
 
 - Committing `.env.local` / secrets / `.cursor-commands` / IDE residue
 - Pushing to `main` / `master`
 - Touching a branch checked out in another agent's worktree
 - Guessing a destination when a path matches zero or many repos
+- Hand-deleting a gate receipt, a merged branch or its worktree instead of `closeout_prune.py`
