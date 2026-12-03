@@ -11,6 +11,7 @@ and whose body declares, on lines of their own::
     Member: [<owner>/<repo>]#<n>@<40-hex sha>          (train verdicts; repeatable)
     Members: #<n>@<sha>, <owner>/<repo>#<n>@<sha>      (the same, comma-separated)
     Required CI at <40-hex sha>: <n>/<m> success       (required on a PASS)
+    Lane spec: <owner>/<repo>:<path>@<40-hex commit>   (required; G27, published on origin)
 
 ``parse_comment`` turns one REST issue-comment object into a ``VerdictRecord``
 (schema ``l9.audit-verdict/v1``, governance/cto-mode/schemas/audit_verdict.schema.json)
@@ -35,10 +36,17 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
+
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+import campaign_pack  # noqa: E402 - sibling module (G27)
 
 SCHEMA = "l9.audit-verdict/v1"
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -62,6 +70,9 @@ REQUIRED_CI_MALFORMED = "REQUIRED_CI_MALFORMED"
 REQUIRED_CI_MISSING = "REQUIRED_CI_MISSING"
 REQUIRED_CI_SHA_MISMATCH = "REQUIRED_CI_SHA_MISMATCH"
 REQUIRED_CI_NOT_GREEN = "REQUIRED_CI_NOT_GREEN"
+LANE_SPEC_MALFORMED = "LANE_SPEC_MALFORMED"
+LANE_SPEC_MISSING = "LANE_SPEC_MISSING"
+LANE_SPEC_UNPUBLISHED = "LANE_SPEC_UNPUBLISHED"
 VERDICT_FAIL = "VERDICT_FAIL"
 
 _REPO = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
@@ -123,6 +134,18 @@ class RequiredCi:
 
 
 @dataclass(frozen=True)
+class LaneSpec:
+    """The lane spec a verdict was audited against: ``repo:path@commit`` (G27)."""
+
+    repo: str
+    path: str
+    commit: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {"repo": self.repo, "path": self.path, "commit": self.commit}
+
+
+@dataclass(frozen=True)
 class VerdictRecord:
     """One verdict, schema ``l9.audit-verdict/v1``."""
 
@@ -135,6 +158,7 @@ class VerdictRecord:
     issued_at: str
     members: tuple[Member, ...] = field(default=())
     required_ci: RequiredCi | None = None
+    lane_spec: LaneSpec | None = None
 
     @property
     def passed(self) -> bool:
@@ -152,6 +176,7 @@ class VerdictRecord:
             "issued_at": self.issued_at,
             "members": [member.to_dict() for member in self.members],
             "required_ci": self.required_ci.to_dict() if self.required_ci else None,
+            "lane_spec": self.lane_spec.to_dict() if self.lane_spec else None,
         }
 
 
@@ -201,6 +226,25 @@ def _members(body: str, default_repo: str) -> list[Member] | Refusal:
                 Member(match.group("repo") or default_repo, int(match.group("pr")), match["sha"])
             )
     return members
+
+
+_LANE_SPEC_LEAD = re.compile(r"^[ \t]*lane[ \t]+spec[ \t]*:", re.I)
+
+
+def _lane_spec(body: str) -> LaneSpec | Refusal | None:
+    lines = [line for line in body.splitlines() if _LANE_SPEC_LEAD.match(line)]
+    if not lines:
+        return None
+    if len(lines) > 1:
+        return Refusal(LANE_SPEC_MALFORMED, "more than one 'Lane spec' line")
+    value = lines[0].split(":", 1)[1].strip().strip("`").strip()
+    parsed = campaign_pack.parse_ref(value)
+    if parsed is None:
+        return Refusal(
+            LANE_SPEC_MALFORMED,
+            f"{value[:120]!r} is not '<owner>/<repo>:<path>@<40-hex commit>'",
+        )
+    return LaneSpec(*parsed)
 
 
 def _required_ci(body: str) -> RequiredCi | Refusal | None:
@@ -268,6 +312,9 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
     required_ci = _required_ci(body)
     if isinstance(required_ci, Refusal):
         return required_ci
+    lane_spec = _lane_spec(body)
+    if isinstance(lane_spec, Refusal):
+        return lane_spec
 
     comment_id = comment.get("id")
     issued_at = comment.get("created_at")
@@ -286,6 +333,7 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
         issued_at=issued_at,
         members=tuple(members),
         required_ci=required_ci,
+        lane_spec=lane_spec,
     )
     import jsonschema  # noqa: PLC0415 - governance venv dependency
 
@@ -317,6 +365,19 @@ def _order(comment: Mapping[str, Any]) -> tuple[str, int]:
     return str(comment.get("created_at") or ""), comment_id if isinstance(comment_id, int) else 0
 
 
+def _origin_for(
+    client: VerdictClient, origin: campaign_pack.OriginClient | None
+) -> campaign_pack.OriginClient:
+    """The origin client: the one given, else ``client`` when it can answer, else REST."""
+    if origin is not None:
+        return origin
+    if callable(getattr(client, "has_commit", None)) and callable(
+        getattr(client, "has_path", None)
+    ):
+        return client  # type: ignore[return-value]
+    return campaign_pack.GhRestOrigin()
+
+
 def verify(
     repo: str,
     pr: int,
@@ -324,6 +385,7 @@ def verify(
     client: VerdictClient,
     *,
     require_pass: bool = True,
+    origin: campaign_pack.OriginClient | None = None,
 ) -> VerdictRecord | Refusal:
     """The verdict recorded for ``repo#pr`` at ``head_sha``, or why there is none.
 
@@ -331,7 +393,9 @@ def verify(
     that exact head count; two of them that disagree are a contradiction. A verdict line naming
     that exact head whose body does not parse is an unknown verdict at the head: beside a
     well-formed verdict it is refused ``VERDICT_MALFORMED_AT_HEAD``, never dropped; alone, there
-    is no verdict (``VERDICT_MISSING``). With ``require_pass``
+    is no verdict (``VERDICT_MISSING``). The verdict must cite its lane spec on a ``Lane spec:``
+    line that resolves to a published ``path@commit`` on origin (G27): ``origin`` answers that,
+    else ``client`` when it has ``has_commit``/``has_path``, else GitHub REST. With ``require_pass``
     (the default) a FAIL verdict is refused ``VERDICT_FAIL``; otherwise its record is returned.
     """
     if not _FULL_SHA.match(head_sha or ""):
@@ -375,6 +439,19 @@ def verify(
         sequence = ", ".join(f"{r.verdict} (comment {r.comment_id})" for r in at_head)
         return Refusal(VERDICT_CONTRADICTED, f"verdicts at {head_sha} disagree: {sequence}")
     latest = at_head[-1]
+    spec = latest.lane_spec
+    if spec is None:
+        return Refusal(
+            LANE_SPEC_MISSING,
+            f"the verdict at {head_sha} (comment {latest.comment_id}) cites no lane spec",
+        )
+    published = campaign_pack.check(spec.repo, spec.path, spec.commit, _origin_for(client, origin))
+    if isinstance(published, campaign_pack.Unpublished):
+        return Refusal(
+            LANE_SPEC_UNPUBLISHED,
+            f"the verdict's lane spec {spec.repo}:{spec.path}@{spec.commit} is not published: "
+            f"{published.reason} ({published.detail})",
+        )
     if latest.passed:
         ci = latest.required_ci
         if ci is None:

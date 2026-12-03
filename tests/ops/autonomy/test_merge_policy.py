@@ -21,6 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "ops" / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
 
+import campaign_pack  # noqa: E402
 import core_contract  # noqa: E402
 import merge_policy  # noqa: E402
 import stack_safe_merge as ssm  # noqa: E402
@@ -35,6 +36,19 @@ EARLIER = "b" * 40
 CONTEXTS = [CORE_CHECK, "Lint and Type Check", "Test Suite"]
 
 
+# G27: a verdict names a published lane spec. These fakes publish whatever they cite.
+LANE_SPEC = f"{REPO}:docs/lanes/MERGE_PRECONDITION_REPORT_MODE.md@{LIVE}"
+
+
+@pytest.fixture(autouse=True)
+def _lane_spec_is_published(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        campaign_pack,
+        "check",
+        lambda repo, path, commit, client: campaign_pack.PackSpec(repo, path, commit),
+    )
+
+
 def _verdict(
     head: str,
     *,
@@ -43,7 +57,12 @@ def _verdict(
     comment_id: int = 10,
     ci_sha: str | None = None,
 ) -> dict[str, Any]:
-    lines = [f"AUDIT {verdict} {REPO}#{PR}@{head}", "", "Auditor: auditor-1"]
+    lines = [
+        f"AUDIT {verdict} {REPO}#{PR}@{head}",
+        "",
+        "Auditor: auditor-1",
+        f"Lane spec: {LANE_SPEC}",
+    ]
     if ci is not None:
         lines.append(f"Required CI at {ci_sha or head}: {ci} success")
     return {

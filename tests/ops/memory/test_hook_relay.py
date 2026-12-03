@@ -97,7 +97,8 @@ def test_write_is_queued_for_write_agent_and_spawns_nothing(bound, fake_cli, tmp
         "namespace": NS,
         "content": "Hook lane writes reach the shared store through the relay.",
         "memory_class": "decision",
-        "tags": ["topic:memory", "carrier:relay", "hook-surface:operator"],
+        # No hook-surface: tag: the memory server stamps it (l9-graphite-memory 3.2.0).
+        "tags": ["topic:memory", "carrier:relay"],
         "idempotency_key": "k-1",
         "source_id": "PR#1",
     }

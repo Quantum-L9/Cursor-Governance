@@ -425,3 +425,52 @@ def test_a_dry_run_gets_the_same_namespace_verdict_as_the_real_write(bound, fake
     assert outcome.status is OutcomeStatus.REJECTED
     assert "may write only to cursor-governance" in (outcome.error or "")
     assert fake_cli.calls == []
+
+
+# ---------------------------------------------------------------------------
+# Caller-reserved provenance (l9-graphite-memory 3.2.0): the server stamps the
+# hook surface; the client sends no hook-surface:/surface:/actor:/claimed-* tag
+# on either remote carrier.
+# ---------------------------------------------------------------------------
+
+_RESERVED = ("surface:", "hook-surface:", "actor:", "claimed-")
+
+
+@pytest.mark.parametrize("carrier", ["hosted", "relay"])
+@pytest.mark.parametrize(
+    ("surface", "memory_class"),
+    # Each hook envelope admits its own classes (ops/config/memory-hook-envelopes.json).
+    [(None, "decision"), ("cursor-session-end", "decision"), ("pr-publish", "episodic")],
+)
+def test_no_carrier_sends_a_caller_reserved_provenance_tag(
+    bound, fake_cli, monkeypatch, carrier: str, surface: str | None, memory_class: str
+) -> None:
+    from ops.memory.hook_carrier import CARRIER_ENV  # noqa: PLC0415
+
+    monkeypatch.setenv(CARRIER_ENV, carrier)
+    sent: list[tuple[str, dict]] = []
+    sentinel = object()
+
+    def capture(operation: str, *, arguments: dict, **_: object) -> object:
+        sent.append((operation, arguments))
+        return sentinel
+
+    c = MemoryControlPlaneClient(bound, runner=fake_cli.run, session_id="s", surface=surface)
+    monkeypatch.setattr(c, "_batches_hosted", lambda: False)
+    monkeypatch.setattr(c, "_hosted", capture)
+    monkeypatch.setattr(c, "_enqueue", capture)
+    outcome = c.write(
+        "Hook lane writes carry no caller-reserved provenance tag.",
+        workspace=WS,
+        namespace="cursor-governance",
+        memory_class=memory_class,
+        tags=("topic:memory",),
+        idempotency_key="k-1",
+        source_id="PR#1",
+    )
+    assert outcome is sentinel
+    assert fake_cli.calls == [], "a remote carrier never spawns the local runtime"
+    ((operation, arguments),) = sent
+    assert operation == "write"
+    assert arguments["tags"] == ["topic:memory", f"carrier:{carrier}"]
+    assert not any(t.startswith(_RESERVED) for t in arguments["tags"])
