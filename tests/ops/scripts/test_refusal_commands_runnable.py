@@ -187,3 +187,102 @@ def test_runtime_refusals_print_the_collected_lines(tmp_path: Path, gate_env: No
         "python3 ops/autonomy/l4_local.py begin",
         "python3 ops/autonomy/l4_local.py authorize-release",
     ]
+
+
+# --- auditor tests (GV2-02 audit) ---
+# Auditor tests for lane GV2-02 (PR #1405), judged against
+# docs/campaigns/12-03-26/CG_Governance_Friction_Campaign_v2/lanes/GV2-02_RUNNABLE_REFUSALS.md.
+#
+# CHANGE: "Rewrite each refusal so that every command it suggests is one the
+# execution gate accepts as a single tool call, printed one per line". The
+# evidence names, as a defect, "a branch switch the shared-worktree gate refuses
+# on a dirty tree".
+#
+# ``ops/scripts/main_bound_check.py`` now answers detached HEAD with
+# ``Run: git switch -c TASK_BRANCH``. The two twin refusals at the top of
+# ``ops/scripts/open_pr_after_gate.sh`` (detached HEAD; on main/master) still
+# tell the agent to "check out a branch" / "create/checkout a feature branch" in
+# prose, with no ``Run:`` line, so the PR's collector never judges them. Checking
+# out an existing branch on a dirty tree is exactly what the shared-worktree gate
+# refuses (negative control below).
+OPEN_PR = ROOT / "ops" / "scripts" / "open_pr_after_gate.sh"
+_AUDIT_RUN = re.compile(r"Run: ([^\"\\]+)")
+
+
+def _audit_branch_refusal_blocks() -> dict[str, str]:
+    """The detached-HEAD and on-main refusal blocks, from their condition to ``exit 1``."""
+    text = OPEN_PR.read_text(encoding="utf-8")
+    blocks: dict[str, str] = {}
+    for key, condition in (
+        ("detached", 'if [[ "$branch" == "HEAD" ]]; then'),
+        ("on_main", 'if [[ "$branch" == "main" || "$branch" == "master" ]]; then'),
+    ):
+        start = text.find(condition)
+        assert start >= 0, f"{key}: refusal condition not found in {OPEN_PR.name}"
+        end = text.find("exit 1", start)
+        assert end > start, f"{key}: refusal has no exit 1"
+        blocks[key] = text[start:end]
+    return blocks
+
+
+def _audit_dirty_repo(tmp_path: Path) -> Path:
+    root = tmp_path / "ws"
+    root.mkdir()
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "auditor@example.com")
+    git("config", "user.name", "auditor")
+    (root / "README.md").write_text("x\n", encoding="utf-8")
+    git("add", "README.md")
+    git("commit", "-q", "-m", "init")
+    git("branch", "-M", "main")
+    git("branch", "feature-existing")
+    (root / "README.md").write_text("x\ny\n", encoding="utf-8")
+    (root / "scratch.txt").write_text("unique work\n", encoding="utf-8")
+    return root
+
+
+@pytest.fixture
+def audit_gate_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "L9_LOCAL_PUSH_AUTHORIZED",
+        "L9_WORKTREE_ISOLATION",
+        "L9_GIT_SWITCH_AUTHORIZED",
+        "L9_GIT_DESTRUCTIVE_AUTHORIZED",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("L9_L4_LOCAL_AUTONOMY", "1")
+
+
+def test_negative_control_checking_out_a_branch_is_refused_on_a_dirty_tree(
+    tmp_path: Path, audit_gate_env: None
+) -> None:
+    root = _audit_dirty_repo(tmp_path)
+    assert command_violates_worktree_isolation("git checkout feature-existing", root=root)
+
+
+@pytest.mark.parametrize("key", ["detached", "on_main"])
+def test_branch_refusal_does_not_suggest_a_checkout(key: str) -> None:
+    block = _audit_branch_refusal_blocks()[key]
+    assert not re.search(r"check ?out", block, re.IGNORECASE), (
+        f"{OPEN_PR.name} {key} refusal still suggests a branch checkout the shared-worktree "
+        f"gate refuses on a dirty tree: {block.strip()!r}"
+    )
+
+
+@pytest.mark.parametrize("key", ["detached", "on_main"])
+def test_branch_refusal_names_a_run_line_the_gates_accept_dirty(
+    key: str, tmp_path: Path, audit_gate_env: None
+) -> None:
+    block = _audit_branch_refusal_blocks()[key]
+    lines = [m.group(1).strip() for m in _AUDIT_RUN.finditer(block)]
+    assert lines, f"{OPEN_PR.name} {key} refusal names no Run: line"
+    root = _audit_dirty_repo(tmp_path)
+    for command in lines:
+        if re.search(r"\bmake\s+pr\b|\bl9\s+pr\b", command):
+            continue  # judged after a release by the PR's own collector test
+        assert evaluate("Bash", {"command": command}, root=root) is None, command
+        assert command_violates_worktree_isolation(command, root=root) is None, command
