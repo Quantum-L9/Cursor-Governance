@@ -2262,6 +2262,10 @@
       "sha256": "1354e3c5491bb77a025343bcd683d972c79b2dd115e6c53024884c8a0aa90d9a"
     },
     {
+      "path": "scripts/tests/test_pec_budgets_and_timeouts_audit.py",
+      "sha256": "bba3b3355141cc0df76d9449ce20d37000448013d61ff3d2f0a1caf0b0e65b07"
+    },
+    {
       "path": "scripts/tests/test_pre_birth_workspace.py",
       "sha256": "1f6c9d6f186ed6a616b49f28e62ae9545394c8c9143279dbad5785b9cf9cc160"
     },
