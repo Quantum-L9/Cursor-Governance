@@ -33,6 +33,8 @@ ca_bundle:
   # Set inside the container to container_path.
   container_env_names:
     [SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, PIP_CERT, NODE_EXTRA_CA_CERTS, GIT_SSL_CAINFO]
+  # Set to "1" inside the container so uv trusts the system/mounted bundle.
+  native_tls_env_names: [UV_NATIVE_TLS]
 
 infisical:
   # The machine identity, by name. Required: without it the worker cannot bind
@@ -59,9 +61,43 @@ governance:
 runtime:
   # "host" = the caller's uid:gid, so commits in WS stay owned by the caller.
   user: host
-  home: /tmp/pec-home
+  # HOME inside the container is a host directory, so the governance clone,
+  # the authority checkout and Program Execution worktrees outlive the
+  # container. One directory per run under run_root.
+  home: /pec/home
+  run_root: ~/.l9/pec-container/runs
+  network: host
   surface: claude-code
   entrypoint: cli
+  # Program Execution's canonical runtime binding (run_campaign._peer_identity).
+  pe_agent_ref: claude-code
+  pe_surface: claude-code-cli
+  # Tools the in-container preflight requires on PATH; a missing one is BLOCKED.
+  required_commands: [bash, git, make, zip]
+
+git:
+  # Commit identity for worker commits, set through GIT_* variables; no git
+  # config file is written. safe_directory goes through GIT_CONFIG_COUNT.
+  user_name: L9 Program Execution
+  user_email: pec@quantum-l9.invalid
+  safe_directory: "*"
+
+toolchain:
+  # The validation venv the worker's tasks run with (L9_PE_PYTHON). Built in
+  # the container before the campaign, because workers cannot pip install.
+  venv: /pec/home/.l9/pec-toolchain
+  # Host Node install mounted read-only for TypeScript targets. Empty = the
+  # directory above `node` on the caller's PATH.
+  node_host_dir: ""
+  node_container_dir: /opt/l9-node
+
+targets:
+  # Selected by the WS checkout's origin (owner/name); `default` otherwise.
+  default:
+    python_packages: [jsonschema, PyYAML]
+    requirements_files: [requirements-ci.txt]
+    validation_command: ""
+    node: false
 
 workers:
   # "policy" = registry/EXECUTION_CONCURRENCY_POLICY.yaml max_active_dispatches.

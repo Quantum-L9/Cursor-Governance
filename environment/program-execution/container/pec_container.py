@@ -29,6 +29,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -49,6 +50,32 @@ CONCURRENCY_POLICY = (
     GOV_ROOT / "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml"
 )
 CLI_BOOTSTRAP = GOV_ROOT / "environment/agents/adapters/claude-code/cli/bootstrap.sh"
+AUTHORITY_PROVISIONER = GOV_ROOT / "ops/scripts/ensure_authority_checkout.sh"
+# Host-side session variables (ops/autonomy/projection_mode.SESSION_ENVS order).
+SESSION_ENVS = (
+    "CURSOR_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_SESSION_ID",
+    "CURSOR_CONVERSATION_ID",
+    "CLAUDE_CODE_REMOTE_SESSION_ID",
+)
+CONTAINER_SESSION_ENV = "CLAUDE_CODE_SESSION_ID"
+
+# Host steps of a real run, before the container starts. GitHub credentials stay
+# on the host: the container never receives one, so the model-driven worker
+# inside it cannot read one from its environment.
+HOST_STEPS: tuple[tuple[str, str], ...] = (
+    (
+        "H1 authority",
+        "L9_AUTHORITY_MANAGED_ROOT=<run_dir>/.l9/authority/.github "
+        "ops/scripts/ensure_authority_checkout.sh (full checkout, host credentials)",
+    ),
+    (
+        "H2 governance",
+        "git clone --depth 1 --branch <governance.branch> <governance.remote> "
+        "<run_dir>/.cursor-governance (host credentials)",
+    ),
+)
 
 RECEIPT_SCHEMA = "l9.pec-container.receipt/v1"
 RECEIPT_RELATIVE = Path(".l9/pec-container/receipt.json")
@@ -61,24 +88,35 @@ C_CAMPAIGN_DIR = "/pec/campaign"
 
 # Ordered in-container steps; inner.sh prints `PEC-STEP <n> <name>` for each.
 IN_CONTAINER_STEPS: tuple[tuple[str, str], ...] = (
+    ("1 tools", "every runtime.required_commands entry is on PATH (Node too for a node target)"),
     (
-        "1 bootstrap",
+        "2 bootstrap",
         "bash cli/bootstrap.sh --workspace /workspace: governance clone-if-absent, "
         "shared installer, authority checkout",
     ),
     (
-        "2 coding-agent",
-        "coding_agent_mode.py on --workspace /workspace "
-        "--authority-root $HOME/.l9/authority/.github; must report ACTIVE",
+        "3 authority",
+        "L9_AUTHORITY_ROOT=$HOME/.l9/authority/.github; campaign_preflight.py (E7): "
+        "non-shallow, every cited rev present, expected_revision == workspace HEAD",
     ),
     (
-        "3 route",
+        "4 coding-agent",
+        "coding_agent_mode.py on --workspace /workspace "
+        "--authority-root $L9_AUTHORITY_ROOT; must report ACTIVE",
+    ),
+    (
+        "5 route",
         "route_preflight.py: L9_PE_INFERENCE_ROUTE names a route for the provider "
         "and its credential binds via Infisical; else BLOCKED",
     ),
-    ("4 toolchain", "L9_PE_PYTHON=$HOME/.cursor-governance/.venv/bin/python"),
     (
-        "5 campaign",
+        "6 toolchain",
+        "venv at toolchain.venv with the target's python_packages and requirements_files; "
+        "L9_PE_PYTHON=<venv>/bin/python",
+    ),
+    ("7 baseline", "the target's validation_command in /workspace, logged; not a gate"),
+    (
+        "8 campaign",
         "make -C $HOME/.cursor-governance campaign INTENT=<campaign> WS=/workspace "
         "CAMPAIGN_UNTIL=<until>",
     ),
@@ -99,6 +137,10 @@ class Plan:
     forwarded_env_names: list[str] = field(default_factory=list)
     container_env: dict[str, str] = field(default_factory=dict)
     mounts: list[dict[str, Any]] = field(default_factory=list)
+    target: str = "default"
+    run_dir: str | None = None
+    session_id: str | None = None
+    session_source: str | None = None
 
     def block(self, code: str, detail: str) -> None:
         self.blockers.append({"code": code, "detail": detail})
@@ -150,6 +192,63 @@ def resolve_image(config: dict[str, Any], override: str | None) -> str | None:
     except (OSError, ValueError):
         return None
     return tag or None
+
+
+def _git_config(workspace: Path) -> Path | None:
+    """The checkout's shared git config, read as a file (no git process)."""
+    dot = workspace / ".git"
+    if dot.is_dir():
+        return dot / "config"
+    try:
+        gitdir = Path(dot.read_text(encoding="utf-8").split("gitdir:", 1)[1].strip())
+    except (OSError, IndexError):
+        return None
+    gitdir = gitdir if gitdir.is_absolute() else (workspace / gitdir)
+    common = gitdir / "commondir"
+    if common.is_file():
+        gitdir = (gitdir / common.read_text(encoding="utf-8").strip()).resolve()
+    return gitdir / "config"
+
+
+def origin_repository(workspace: Path) -> str | None:
+    """owner/name of the checkout's origin remote, or None."""
+    config = _git_config(workspace)
+    try:
+        text = config.read_text(encoding="utf-8") if config else ""
+    except OSError:
+        return None
+    match = re.search(r'\[remote "origin"\][^\[]*?\burl\s*=\s*(\S+)', text)
+    if not match:
+        return None
+    path = re.sub(r"\.git$", "", match.group(1).rstrip("/"))
+    parts = re.split(r"[/:]", path)
+    return "/".join(parts[-2:]) if len(parts) >= 2 else None
+
+
+def linked_git_dirs(workspace: Path) -> list[Path]:
+    """Host git directories a linked worktree's `.git` file points into."""
+    dot = workspace / ".git"
+    if not dot.is_file():
+        return []
+    config = _git_config(workspace)
+    if config is None:
+        return []
+    common = config.parent
+    try:
+        gitdir = Path(dot.read_text(encoding="utf-8").split("gitdir:", 1)[1].strip())
+    except (OSError, IndexError):
+        return [common]
+    gitdir = gitdir if gitdir.is_absolute() else (workspace / gitdir).resolve()
+    return [common] if gitdir.is_relative_to(common) else [common, gitdir]
+
+
+def select_target(config: dict[str, Any], workspace: Path) -> tuple[str, dict[str, Any]]:
+    repository = origin_repository(workspace)
+    if repository:
+        for key, value in config["targets"].items():
+            if key != "default" and key.lower() == repository.lower():
+                return key, value
+    return "default", config["targets"]["default"]
 
 
 def _container_name(campaign: Path) -> str:
@@ -251,6 +350,7 @@ def build_plan(
         (campaign, campaign_in, True),
         (HERE / "inner.sh", f"{C_TOOLS}/inner.sh", True),
         (HERE / "route_preflight.py", f"{C_TOOLS}/route_preflight.py", True),
+        (HERE / "campaign_preflight.py", f"{C_TOOLS}/campaign_preflight.py", True),
         (CLI_BOOTSTRAP, f"{C_TOOLS}/cli-bootstrap.sh", True),
         (route_host, config["inference_route"]["container_path"], True),
     ]
@@ -258,10 +358,41 @@ def build_plan(
         mounts.append((cli_path, config["claude_cli"]["container_path"], True))
     if ca_path is not None:
         mounts.append((ca_path, config["ca_bundle"]["container_path"], True))
+
+    runtime = config["runtime"]
+    run_dir = _expand(runtime["run_root"]) / plan.container_name
+    plan.run_dir = str(run_dir)
+    mounts.append((run_dir, runtime["home"], False))
+    # A linked worktree's `.git` file names an absolute host path; mount that
+    # metadata at the same path so git inside the container resolves it.
+    for gitdir in linked_git_dirs(workspace):
+        if not gitdir.is_dir():
+            plan.block("WORKSPACE_GIT_METADATA_MISSING", f"{gitdir} is not a directory")
+        mounts.append((gitdir, str(gitdir), False))
+
+    caller_session = next(((n, environ[n]) for n in SESSION_ENVS if environ.get(n)), None)
+    if caller_session:
+        plan.session_source, plan.session_id = caller_session
+    else:
+        plan.session_source, plan.session_id = "container_name", plan.container_name
+
+    plan.target, target = select_target(config, workspace)
+    toolchain = config["toolchain"]
+    node_bin = ""
+    if target["node"]:
+        node_host = toolchain["node_host_dir"]
+        if not node_host:
+            found = shutil.which("node", path=environ.get("PATH"))
+            node_host = str(Path(found).resolve().parent.parent) if found else ""
+        if not node_host or not (Path(node_host) / "bin" / "node").is_file():
+            plan.block("NODE_MISSING", f"target {plan.target} needs Node; none found on the host")
+        else:
+            mounts.append((Path(node_host), toolchain["node_container_dir"], True))
+            node_bin = f"{toolchain['node_container_dir']}/bin"
     plan.mounts = [{"host": str(h), "container": c, "read_only": ro} for h, c, ro in mounts]
 
     # -- non-secret container environment, every value from settings --------------
-    runtime = config["runtime"]
+    git = config["git"]
     env: dict[str, str] = {
         "HOME": runtime["home"],
         "L9_GOVERNANCE_SURFACE": runtime["surface"],
@@ -276,7 +407,28 @@ def build_plan(
         "PEC_UNTIL": config["campaign"]["until"],
         "PEC_BOOTSTRAP": f"{C_TOOLS}/cli-bootstrap.sh",
         "PEC_ROUTE_PREFLIGHT": f"{C_TOOLS}/route_preflight.py",
+        "PEC_CAMPAIGN_PREFLIGHT": f"{C_TOOLS}/campaign_preflight.py",
+        "PEC_AUTHORITY_ROOT": f"{runtime['home']}/.l9/authority/.github",
+        "PEC_REQUIRED_COMMANDS": " ".join(runtime["required_commands"]),
+        "L9_PE_AGENT_REF": runtime["pe_agent_ref"],
+        "L9_PE_SURFACE": runtime["pe_surface"],
+        "GIT_AUTHOR_NAME": git["user_name"],
+        "GIT_AUTHOR_EMAIL": git["user_email"],
+        "GIT_COMMITTER_NAME": git["user_name"],
+        "GIT_COMMITTER_EMAIL": git["user_email"],
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "safe.directory",
+        "GIT_CONFIG_VALUE_0": git["safe_directory"],
+        "PEC_TARGET": plan.target,
+        "PEC_TOOLCHAIN_VENV": toolchain["venv"],
+        "PEC_PYTHON_PACKAGES": " ".join(target["python_packages"]),
+        "PEC_REQUIREMENTS_FILES": " ".join(target["requirements_files"]),
+        "PEC_VALIDATION_COMMAND": target["validation_command"],
+        "PEC_NODE_BIN": node_bin,
+        CONTAINER_SESSION_ENV: plan.session_id,
     }
+    for name in config["ca_bundle"]["native_tls_env_names"]:
+        env[name] = "1"
     if ca_path is not None:
         for name in config["ca_bundle"]["container_env_names"]:
             env[name] = config["ca_bundle"]["container_path"]
@@ -287,7 +439,7 @@ def build_plan(
         user = f"{os.getuid()}:{os.getgid()}"
 
     argv = ["docker", "run", "--detach", "--init", "--name", plan.container_name]
-    argv += ["--user", user, "--workdir", C_WORKSPACE]
+    argv += ["--user", user, "--workdir", C_WORKSPACE, "--network", runtime["network"]]
     for item in plan.mounts:
         spec = f"{item['host']}:{item['container']}" + (":ro" if item["read_only"] else "")
         argv += ["--volume", spec]
@@ -330,6 +482,9 @@ def _receipt(
         "workspace": str(workspace),
         "image": plan.image,
         "workers": plan.workers,
+        "target": plan.target,
+        "run_dir": plan.run_dir,
+        "session": {"id": plan.session_id, "source": plan.session_source},
         "budget": dict(config["budget"]),
         "until": config["campaign"]["until"],
         "config": {"path": str(config_path), "sha256": _sha256(config_path)},
@@ -343,11 +498,54 @@ def _receipt(
 
 def render_dry_run(plan: Plan) -> str:
     lines = ["# docker command (not run)", shlex.join(plan.argv), ""]
-    lines += ["# in-container steps (inner.sh)"]
+    lines += ["# host steps (before the container)"]
+    lines += [f"PEC-HOST-STEP {name}: {what}" for name, what in HOST_STEPS]
+    lines += ["", "# in-container steps (inner.sh)"]
     lines += [f"PEC-STEP {name}: {what}" for name, what in IN_CONTAINER_STEPS]
     lines += ["", "# blockers"]
     lines += [f"BLOCKED {b['code']}: {b['detail']}" for b in plan.blockers] or ["none"]
     return "\n".join(lines)
+
+
+def provision(plan: Plan, config: dict[str, Any]) -> str | None:
+    """Host steps H1/H2 into the run directory. Returns a blocker detail or None."""
+    home = Path(plan.run_dir or "")
+    authority = home / ".l9" / "authority" / ".github"
+    env = {**os.environ, "L9_AUTHORITY_MANAGED_ROOT": str(authority)}
+    env.pop("L9_AUTHORITY_ROOT", None)
+    proc = subprocess.run(
+        ["bash", str(AUTHORITY_PROVISIONER)], env=env, capture_output=True, text=True, check=False
+    )
+    line = next((x for x in proc.stdout.splitlines() if x.startswith("AUTHORITY:")), "")
+    print(line or "AUTHORITY: (no report)", file=sys.stderr)
+    if not line.startswith("AUTHORITY: READY"):
+        return f"authority checkout not provisioned: {line or proc.stderr.strip()[-300:]}"
+    governance = home / ".cursor-governance"
+    if not governance.exists():
+        auth = []
+        if shutil.which("gh"):
+            auth = ["-c", "credential.helper=!gh auth git-credential"]
+        cloned = subprocess.run(
+            [
+                "git",
+                *auth,
+                "clone",
+                "--quiet",
+                "--depth",
+                "1",
+                "--branch",
+                config["governance"]["branch"],
+                config["governance"]["remote"],
+                str(governance),
+            ],
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if cloned.returncode != 0:
+            return f"governance clone failed: {cloned.stderr.strip()[-300:]}"
+    return None
 
 
 def _start(plan: Plan) -> tuple[str, str | None, int | None]:
@@ -435,6 +633,13 @@ def main(argv: list[str] | None = None) -> int:
             write_receipt(workspace, _receipt(plan, status="blocked", **common))
         return EXIT_BLOCKED
 
+    Path(plan.run_dir).mkdir(parents=True, exist_ok=True)
+    problem = provision(plan, config)
+    if problem:
+        plan.block("HOST_PROVISION_FAILED", problem)
+        print(f"PEC BLOCKED HOST_PROVISION_FAILED: {problem}", file=sys.stderr)
+        write_receipt(workspace, _receipt(plan, status="blocked", **common))
+        return EXIT_BLOCKED
     started = _now()
     status, container_id, code = _start(plan)
     write_receipt(

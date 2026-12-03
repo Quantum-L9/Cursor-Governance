@@ -20,8 +20,46 @@ reached with `-f`, the same as every other `program-execution-*` target.
 | `pec-container.yaml` | Every setting. All values are non-secret. Credentials appear only as variable names. |
 | `pec-container.schema.json` | Its schema. An unknown key or a wrong type refuses the run. |
 | `pec_container.py` | Host side: validates settings, collects blockers, renders one `docker run`, follows it and writes the receipt. |
-| `inner.sh` | In-container steps, fixed: `cli/bootstrap.sh` → coding-agent mode `on` (must be ACTIVE) → route preflight → `L9_PE_PYTHON` → `make campaign`. |
+| `inner.sh` | The fixed in-container steps. See the next section. |
 | `route_preflight.py` | Checks that the provider's route exists and its credential binds. Otherwise BLOCKED. |
+| `campaign_preflight.py` | The E7 check: the authority checkout is non-shallow and holds every revision the campaign cites, and each commit-id `expected_revision` equals the workspace HEAD. Otherwise BLOCKED. |
+
+## In-container steps
+
+1. **Tools.** Every `runtime.required_commands` entry is on PATH (for example
+   `zip`), plus Node when the target needs it.
+2. **Bootstrap.** `cli/bootstrap.sh`: governance clone-if-absent, the shared
+   installer, and the authority checkout.
+3. **Authority.** `L9_AUTHORITY_ROOT` is exported only after bootstrap,
+   because the provisioner skips when it is already set. Then
+   `campaign_preflight.py` runs (E7).
+4. **Coding-agent.** `coding_agent_mode.py on` must report ACTIVE.
+5. **Route.** `route_preflight.py`.
+6. **Toolchain (B1).** A validation venv at `toolchain.venv`, with the
+   target's `python_packages` and every `requirements_files` entry present in
+   WS. `L9_PE_PYTHON` points at it, because workers cannot `pip install`.
+7. **Baseline (B3).** The target's `validation_command` runs once and is
+   logged to `$HOME/pec-baseline-validation.log`. It is recorded, not a gate.
+8. **Campaign.** `make campaign`.
+
+## Settings by ledger item
+
+- **Targets (B1, B3).** `targets` is chosen by the WS checkout's origin
+  (`owner/name`), with `default` otherwise. Each target sets its Python
+  packages, requirements files, validation command, and whether it needs
+  Node. The host's Node install is mounted read-only when it does.
+- **Plumbing (B4).**
+  - `--network host`; proxy and CA variables, including `UV_NATIVE_TLS=1`.
+  - The Claude binary is mounted read-only.
+  - HOME is a host directory under `runtime.run_root`, so worktrees outlive
+    the container.
+  - The git identity and `safe.directory` are set through `GIT_*` variables;
+    no git config file is written.
+- **Surface (B5).** `L9_GOVERNANCE_SURFACE=claude-code`,
+  `L9_PE_AGENT_REF=claude-code`, `L9_PE_SURFACE=claude-code-cli`,
+  `CLAUDE_CODE_ENTRYPOINT=cli`, and `L9_PE_INFERENCE_ROUTE`.
+  `L9_PE_OPERATOR_INVOCATION` is forwarded by name, so the caller supplies it
+  per run.
 
 ## Secrets
 

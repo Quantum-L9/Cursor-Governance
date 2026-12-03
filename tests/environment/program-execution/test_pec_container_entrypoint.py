@@ -69,6 +69,7 @@ def setup(tmp_path: Path):
     config["inference_route"]["host_path"] = str(route)
     config["claude_cli"]["host_path"] = str(cli)
     config["image"]["ref"] = "l9-ci-toolchain:core-test"
+    config["runtime"]["run_root"] = str(tmp_path / "runs")
     config_path = tmp_path / "pec-container.yaml"
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
     environ = {
@@ -82,7 +83,13 @@ def setup(tmp_path: Path):
         "ANTHROPIC_API_KEY": ANTHROPIC,
     }
     return SimpleNamespace(
-        ws=ws, campaign=campaign, route=route, config=config, config_path=config_path, env=environ
+        ws=ws,
+        campaign=campaign,
+        route=route,
+        config=config,
+        config_path=config_path,
+        env=environ,
+        run_root=tmp_path / "runs",
     )
 
 
@@ -293,7 +300,14 @@ def test_run_records_container_id_and_status(setup, monkeypatch, wait, status, c
 
     def fake_run(argv, **_k):
         calls.append(argv)
-        out = "c0ffee123\n" if argv[:2] == ["docker", "run"] else f"{wait}\n"
+        if argv[0] == "bash":
+            out = "AUTHORITY: READY path=x head=abc main=abc fetched\n"
+        elif argv[0] == "git":
+            out = ""
+        elif argv[:2] == ["docker", "run"]:
+            out = "c0ffee123\n"
+        else:
+            out = f"{wait}\n"
         return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
 
     class FakeLogs:
@@ -313,7 +327,66 @@ def test_run_records_container_id_and_status(setup, monkeypatch, wait, status, c
     receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
     assert receipt["container_id"] == "c0ffee123"
     assert receipt["status"] == status
-    assert calls[0][:3] == ["docker", "run", "--detach"]
+    # Host provisioning (H1, H2) runs before the container starts.
+    assert calls[0][0] == "bash" and calls[0][1].endswith("ensure_authority_checkout.sh")
+    assert calls[1][0] == "git" and "clone" in calls[1]
+    assert calls[2][:3] == ["docker", "run", "--detach"]
+    assert receipt["run_dir"].startswith(str(setup.run_root))
+
+
+def test_host_provisioning_failure_blocks_before_docker(setup, monkeypatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv, **_k):
+        calls.append(argv)
+        out = "AUTHORITY: UNAVAILABLE first fetch failed (no credential)\n"
+        return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(pec.subprocess, "run", fake_run)
+    monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
+    assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
+    assert not any(argv[0] == "docker" for argv in calls)
+    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    assert receipt["status"] == "blocked"
+    assert receipt["blockers"][-1]["code"] == "HOST_PROVISION_FAILED"
+
+
+def test_no_github_credential_enters_the_container(setup) -> None:
+    environ = {**setup.env, "GH_TOKEN": "SENTINEL-GH-1", "GITHUB_TOKEN": "SENTINEL-GH-2"}
+    plan = _plan(setup, environ=environ)
+    rendered = json.dumps({"argv": plan.argv, "env": plan.container_env})
+    assert "SENTINEL-GH" not in rendered
+    assert "GH_TOKEN" not in rendered and "GITHUB_TOKEN" not in rendered
+
+
+def test_session_identity_is_the_callers_or_the_runs_own(setup) -> None:
+    plan = _plan(setup)
+    assert plan.session_source == "container_name"
+    assert plan.container_env["CLAUDE_CODE_SESSION_ID"] == plan.container_name
+    plan = _plan(setup, environ={**setup.env, "CLAUDE_CODE_SESSION_ID": "session_abc"})
+    assert (plan.session_source, plan.session_id) == ("CLAUDE_CODE_SESSION_ID", "session_abc")
+    assert plan.container_env["CLAUDE_CODE_SESSION_ID"] == "session_abc"
+
+
+def test_a_linked_worktree_mounts_its_git_metadata(setup, tmp_path) -> None:
+    common = tmp_path / "primary" / ".git"
+    (common / "worktrees" / "lane").mkdir(parents=True)
+    (common / "config").write_text("[core]\n", encoding="utf-8")
+    (common / "worktrees" / "lane" / "commondir").write_text("../..\n", encoding="utf-8")
+    linked = tmp_path / "linked"
+    linked.mkdir()
+    (linked / ".git").write_text(f"gitdir: {common / 'worktrees' / 'lane'}\n", encoding="utf-8")
+    plan = pec.build_plan(
+        setup.config, campaign=setup.campaign, workspace=linked, workers=None, environ=setup.env
+    )
+    assert "WORKSPACE_NOT_A_CHECKOUT" not in _codes(plan)
+    assert {
+        "host": str(common.resolve()),
+        "container": str(common.resolve()),
+        "read_only": False,
+    } in plan.mounts
+    # A primary checkout needs no metadata mount.
+    assert not any(m["host"] == m["container"] for m in _plan(setup).mounts)
 
 
 # --- nothing patches governance at run time ---------------------------------------
@@ -329,22 +402,52 @@ GOVERNANCE_EDIT = re.compile(
 )
 
 
-def _entry_sources() -> dict[str, str]:
-    paths = [
-        CONTAINER / "inner.sh",
-        CONTAINER / "pec_container.py",
-        CONTAINER / "route_preflight.py",
-    ]
-    sources = {p.name: p.read_text(encoding="utf-8") for p in paths}
-    fragment = FRAGMENT.read_text(encoding="utf-8")
-    sources["pec-container target"] = fragment[fragment.index("\npec-container:") :]
-    return sources
+SHELL_SOURCES = (CONTAINER / "inner.sh",)
+PYTHON_SOURCES = (
+    CONTAINER / "pec_container.py",
+    CONTAINER / "route_preflight.py",
+    CONTAINER / "campaign_preflight.py",
+)
+EDITING_GIT = {"apply", "am", "config", "commit", "reset", "checkout"}
+
+
+def _shell_code(text: str) -> str:
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
+def _python_command_edits(text: str) -> list[str]:
+    """Commands a Python source can run: literal argv lists passed to a call."""
+    import ast
+
+    hits = []
+    for node in ast.walk(ast.parse(text)):
+        if not isinstance(node, ast.Call):
+            continue
+        for arg in node.args:
+            if not isinstance(arg, ast.List):
+                continue
+            words = [e.value for e in arg.elts if isinstance(e, ast.Constant)]
+            if not words:
+                continue
+            argv = " ".join(str(w) for w in words)
+            if words[0] in ("sed", "perl", "patch") or GOVERNANCE_EDIT.search(argv):
+                hits.append(argv)
+            if words[0] == "git" and EDITING_GIT & set(map(str, words[1:])):
+                hits.append(argv)
+    return hits
 
 
 def test_entry_scripts_edit_no_governance_file() -> None:
-    for name, text in _entry_sources().items():
-        hits = [m.group(0) for m in GOVERNANCE_EDIT.finditer(text)]
-        assert hits == [], f"{name} edits governance in place: {hits}"
+    for path in SHELL_SOURCES:
+        code = _shell_code(path.read_text(encoding="utf-8"))
+        hits = [m.group(0) for m in GOVERNANCE_EDIT.finditer(code)]
+        assert hits == [], f"{path.name} edits governance in place: {hits}"
+    fragment = FRAGMENT.read_text(encoding="utf-8")
+    target = _shell_code(fragment[fragment.index("\npec-container:") :])
+    assert not GOVERNANCE_EDIT.search(target)
+    for path in PYTHON_SOURCES:
+        hits = _python_command_edits(path.read_text(encoding="utf-8"))
+        assert hits == [], f"{path.name} runs an editing command: {hits}"
 
 
 @pytest.mark.parametrize(
@@ -357,7 +460,19 @@ def test_entry_scripts_edit_no_governance_file() -> None:
     ],
 )
 def test_the_scanner_catches_an_in_place_edit(planted: str) -> None:
-    assert GOVERNANCE_EDIT.search(planted)
+    assert GOVERNANCE_EDIT.search(_shell_code(planted))
+
+
+@pytest.mark.parametrize(
+    "planted",
+    [
+        'subprocess.run(["git", "-C", gov, "config", "core.hooksPath", "/dev/null"])',
+        'subprocess.run(["sed", "-i", "s/a/b/", "x.py"])',
+        'subprocess.run(["git", "-C", gov, "apply", "fix.patch"])',
+    ],
+)
+def test_the_python_scanner_catches_an_editing_command(planted: str) -> None:
+    assert _python_command_edits(planted)
 
 
 def test_the_python_runner_writes_only_its_receipt() -> None:
@@ -395,26 +510,263 @@ def test_inner_script_blocks_without_runner_variables(tmp_path: Path) -> None:
     assert "PEC BLOCKED" in proc.stderr
 
 
-def test_inner_script_blocks_when_bootstrap_fails(tmp_path: Path) -> None:
-    bootstrap = tmp_path / "bootstrap.sh"
-    bootstrap.write_text("exit 1\n", encoding="utf-8")
+def _inner_env(tmp_path: Path, **over: str) -> dict[str, str]:
     env = {
         "PATH": os.environ["PATH"],
         "HOME": str(tmp_path / "home"),
         "PEC_CAMPAIGN": "/x",
         "PEC_WORKSPACE": str(tmp_path),
         "PEC_UNTIL": "execute",
-        "PEC_BOOTSTRAP": str(bootstrap),
+        "PEC_BOOTSTRAP": "/x",
         "PEC_ROUTE_PREFLIGHT": "/x",
+        "PEC_CAMPAIGN_PREFLIGHT": "/x",
         "PEC_ROUTE_PROVIDER": "claude-code-direct",
+        "PEC_AUTHORITY_ROOT": "/x",
+        "PEC_TOOLCHAIN_VENV": str(tmp_path / "venv"),
         "L9_PE_INFERENCE_ROUTE": "/x",
+        "PEC_REQUIRED_COMMANDS": "bash git",
     }
-    proc = subprocess.run(
+    env.update(over)
+    return env
+
+
+def _inner(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
         ["bash", str(CONTAINER / "inner.sh")], env=env, capture_output=True, text=True, check=False
     )
+
+
+def test_inner_script_blocks_when_bootstrap_fails(tmp_path: Path) -> None:
+    bootstrap = tmp_path / "bootstrap.sh"
+    bootstrap.write_text("exit 1\n", encoding="utf-8")
+    proc = _inner(_inner_env(tmp_path, PEC_BOOTSTRAP=str(bootstrap)))
     assert proc.returncode == pec.EXIT_BLOCKED
-    assert "PEC-STEP 1 bootstrap" in proc.stdout
-    assert "PEC-STEP 5" not in proc.stdout
+    assert "PEC-STEP 2 bootstrap" in proc.stdout
+    assert "PEC-STEP 8" not in proc.stdout
+
+
+def test_inner_script_blocks_on_a_missing_required_command(tmp_path: Path) -> None:
+    proc = _inner(_inner_env(tmp_path, PEC_REQUIRED_COMMANDS="bash pec-no-such-tool"))
+    assert proc.returncode == pec.EXIT_BLOCKED
+    assert "pec-no-such-tool" in proc.stderr
+    assert "PEC-STEP 2" not in proc.stdout
+
+
+# --- B1 / B3 / B4 / B5: everything the hand-built inner.sh did ----------------------
+
+
+def _with_origin(ws: Path, url: str) -> None:
+    (ws / ".git" / "config").write_text(f'[remote "origin"]\n\turl = {url}\n', encoding="utf-8")
+
+
+def test_container_plumbing_and_surface_come_from_settings(setup) -> None:
+    plan = _plan(setup)
+    env = plan.container_env
+    argv = plan.argv
+    assert argv[argv.index("--network") + 1] == "host"
+    assert env["L9_GOVERNANCE_SURFACE"] == "claude-code"
+    assert env["L9_PE_AGENT_REF"] == "claude-code"
+    assert env["L9_PE_SURFACE"] == "claude-code-cli"
+    assert env["CLAUDE_CODE_ENTRYPOINT"] == "cli"
+    assert env["PEC_AUTHORITY_ROOT"] == f"{setup.config['runtime']['home']}/.l9/authority/.github"
+    assert env["UV_NATIVE_TLS"] == "1"
+    assert env["GIT_AUTHOR_NAME"] == setup.config["git"]["user_name"]
+    assert env["GIT_COMMITTER_EMAIL"] == setup.config["git"]["user_email"]
+    assert (env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]) == ("safe.directory", "*")
+    # L9_AUTHORITY_ROOT is exported by inner.sh only after bootstrap provisions it.
+    assert "L9_AUTHORITY_ROOT" not in env
+    home = [m for m in plan.mounts if m["container"] == setup.config["runtime"]["home"]]
+    assert len(home) == 1 and home[0]["read_only"] is False
+    assert home[0]["host"].endswith(plan.container_name)
+
+
+def test_target_settings_are_selected_by_workspace_origin(setup) -> None:
+    config = json.loads(json.dumps(setup.config))
+    config["targets"]["Example-Org/Typed-App"] = {
+        "python_packages": ["jsonschema"],
+        "requirements_files": ["requirements-dev.txt"],
+        "validation_command": "uv run --frozen --extra dev pytest",
+        "node": False,
+    }
+    assert _plan(setup, config=config).target == "default"
+    _with_origin(setup.ws, "https://github.com/example-org/typed-app.git")
+    plan = _plan(setup, config=config)
+    assert plan.target == "Example-Org/Typed-App"
+    assert plan.container_env["PEC_VALIDATION_COMMAND"] == "uv run --frozen --extra dev pytest"
+    assert plan.container_env["PEC_REQUIREMENTS_FILES"] == "requirements-dev.txt"
+    _with_origin(setup.ws, "git@github.com:Example-Org/Typed-App.git")
+    assert _plan(setup, config=config).target == "Example-Org/Typed-App"
+
+
+def test_a_node_target_mounts_node_or_is_blocked(setup, tmp_path) -> None:
+    config = json.loads(json.dumps(setup.config))
+    config["targets"]["default"]["node"] = True
+    config["toolchain"]["node_host_dir"] = str(tmp_path / "no-node")
+    assert "NODE_MISSING" in _codes(_plan(setup, config=config))
+    node = tmp_path / "node22"
+    (node / "bin").mkdir(parents=True)
+    (node / "bin" / "node").write_text("#!/bin/sh\n", encoding="utf-8")
+    config["toolchain"]["node_host_dir"] = str(node)
+    plan = _plan(setup, config=config)
+    assert "NODE_MISSING" not in _codes(plan)
+    assert plan.container_env["PEC_NODE_BIN"] == f"{config['toolchain']['node_container_dir']}/bin"
+    assert {
+        "host": str(node),
+        "container": config["toolchain"]["node_container_dir"],
+        "read_only": True,
+    } in plan.mounts
+
+
+def test_the_toolchain_step_installs_target_requirements(tmp_path: Path) -> None:
+    """B1 against a real venv: a local wheel stands in for the package index."""
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    wheel = tmp_path / "pec_probe_pkg-0-py3-none-any.whl"
+    import zipfile
+
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("pec_probe_pkg/__init__.py", "VALUE = 7\n")
+        info = "pec_probe_pkg-0.dist-info"
+        archive.writestr(
+            f"{info}/METADATA", "Metadata-Version: 2.1\nName: pec-probe-pkg\nVersion: 0\n"
+        )
+        archive.writestr(
+            f"{info}/WHEEL",
+            "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+        )
+        archive.writestr(f"{info}/RECORD", "")
+    script = CONTAINER / "inner.sh"
+    text = script.read_text(encoding="utf-8")
+    start = text.index('step "6 toolchain"')
+    end = text.index('step "7 baseline"')
+    fragment = tmp_path / "toolchain.sh"
+    fragment.write_text(
+        'set -uo pipefail\nblocked() { echo BLOCKED "$*" >&2; exit 3; }\n'
+        "step() { echo STEP; }\n" + text[start:end] + 'echo "PE_PYTHON=$L9_PE_PYTHON"\n',
+        encoding="utf-8",
+    )
+    (ws / "requirements-ci.txt").write_text(f"{wheel}\n", encoding="utf-8")
+    env = {
+        "PATH": os.environ["PATH"],
+        "PY": sys.executable,
+        "PEC_TOOLCHAIN_VENV": str(tmp_path / "venv"),
+        "PEC_PYTHON_PACKAGES": "",
+        "PEC_REQUIREMENTS_FILES": "requirements-ci.txt absent-requirements.txt",
+        "PEC_WORKSPACE": str(ws),
+        "PIP_NO_INDEX": "1",
+    }
+    proc = subprocess.run(
+        ["bash", "-c", f'PY="{sys.executable}"; source "{fragment}"'],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=300,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "absent-requirements.txt not in the target; skipped" in proc.stdout
+    venv_py = tmp_path / "venv" / "bin" / "python"
+    assert f"PE_PYTHON={venv_py}" in proc.stdout
+    probe = subprocess.run(
+        [str(venv_py), "-c", "import pec_probe_pkg; print(pec_probe_pkg.VALUE)"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert probe.stdout.strip() == "7"
+
+
+# --- E7: campaign preflight ------------------------------------------------------------
+
+
+campaign_preflight = _load("pec_campaign_preflight_under_test", CONTAINER / "campaign_preflight.py")
+
+
+def _git(*args: str, cwd: Path) -> str:
+    return subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=True,
+        env={
+            **os.environ,
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
+        },
+    ).stdout.strip()
+
+
+@pytest.fixture
+def repos(tmp_path: Path):
+    authority = tmp_path / "authority"
+    authority.mkdir()
+    _git("init", "-q", cwd=authority)
+    _git("commit", "-q", "--allow-empty", "-m", "one", cwd=authority)
+    first = _git("rev-parse", "HEAD", cwd=authority)
+    _git("commit", "-q", "--allow-empty", "-m", "two", cwd=authority)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    _git("init", "-q", cwd=ws)
+    _git("commit", "-q", "--allow-empty", "-m", "base", cwd=ws)
+    return SimpleNamespace(
+        authority=authority, first=first, ws=ws, head=_git("rev-parse", "HEAD", cwd=ws)
+    )
+
+
+def test_e7_passes_when_cited_revs_exist_and_head_matches(repos) -> None:
+    text = (
+        f"authority: Quantum-L9/.github@{repos.first}\n"
+        f"targets:\n  - expected_revision: {repos.head}\n  - expected_revision: UNKNOWN\n"
+    )
+    problems, report = campaign_preflight.check(text, repos.authority, repos.ws)
+    assert problems == []
+    assert report["expected_revisions"][1] == {"value": "UNKNOWN", "compared": False}
+
+
+def test_e7_refuses_an_absent_authority_revision(repos) -> None:
+    problems, _ = campaign_preflight.check(
+        "authority_revision: " + "a" * 40 + "\n", repos.authority, repos.ws
+    )
+    assert any(p.startswith("AUTHORITY_REVISION_ABSENT") for p in problems)
+
+
+def test_e7_refuses_a_workspace_that_is_not_the_expected_revision(repos) -> None:
+    problems, _ = campaign_preflight.check(
+        "expected_revision: " + "b" * 40 + "\n", repos.authority, repos.ws
+    )
+    assert any(p.startswith("EXPECTED_REVISION_MISMATCH") for p in problems)
+
+
+def test_e7_refuses_a_shallow_authority_checkout(repos, tmp_path) -> None:
+    shallow = tmp_path / "shallow"
+    _git("clone", "-q", "--depth", "1", f"file://{repos.authority}", str(shallow), cwd=tmp_path)
+    problems, _ = campaign_preflight.check("", shallow, repos.ws)
+    assert any(p.startswith("AUTHORITY_CHECKOUT_SHALLOW") for p in problems)
+
+
+def test_e7_refuses_a_missing_authority_checkout(repos, tmp_path) -> None:
+    problems, _ = campaign_preflight.check("", tmp_path / "absent", repos.ws)
+    assert any(p.startswith("AUTHORITY_CHECKOUT_MISSING") for p in problems)
+
+
+def test_e7_cli_exits_blocked_loudly(repos, tmp_path, capsys) -> None:
+    campaign = tmp_path / "c.yaml"
+    campaign.write_text("expected_revision: " + "c" * 40 + "\n", encoding="utf-8")
+    code = campaign_preflight.main(
+        [
+            "--campaign",
+            str(campaign),
+            "--authority",
+            str(repos.authority),
+            "--workspace",
+            str(repos.ws),
+        ]
+    )
+    assert code == 3
+    assert "PEC campaign BLOCKED: EXPECTED_REVISION_MISMATCH" in capsys.readouterr().err
 
 
 @pytest.fixture
