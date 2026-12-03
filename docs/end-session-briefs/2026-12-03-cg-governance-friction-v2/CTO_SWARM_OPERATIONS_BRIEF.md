@@ -10,7 +10,7 @@ approval, zero merges (F2 of the friction brief).
 |---|---|
 | 04:10 | `/lcto` BLOCKED (`contracts-conformance@1` STALE at `.github` `acbd296`) |
 | 04:35 | #1402 (G28 re-bind) published after the operator approved the compiler install |
-| 05:03-05:06 | Pack #1403 published; pool launched (5 builders, 1 auditor); CTO mode ACTIVE from the #1402 worktree |
+| 05:03-05:06 | Pack #1403 published; pool launched (5 builders, 1 auditor); CTO mode ACTIVE from the #1402 worktree. **Protocol violation:** six agents exceeded the five-agent pool cap (`commands/lcto.md`); the auditor is a pool role, not a separate slot, and no authority exempted it. Not a precedent. |
 | 05:22-05:46 | 7 CTO-QUESTIONs answered; first audits: 3 FAIL, 1 PASS |
 | 06:05 | All re-audits PASS; GV2-06 assigned to the freed GV2-05 agent |
 | 06:39 | Last lane (#1409) audit PASS; campaign idle on merges |

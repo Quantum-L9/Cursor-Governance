@@ -58,9 +58,10 @@ do not cover the amended text:
 ## Open items and exact next steps
 
 1. **GV2-01 (#1408)**, branch `agent/gv2-b1/GV2-01`:
-   1. Produce `generated/governance/auditor_execution/**` with `tools/authority/produce_projection_bundle.py --profile
-      l9.projection/auditor-execution@1 --authority-revision acbd296b0714d83000e4262c737e4aa34ace32d3` and compiler
-      `l9-semantic-compiler-engine@eeac5d28` (0.10.0); re-run with `--check`.
+   1. Produce `generated/governance/auditor_execution/**` (compiler `l9-semantic-compiler-engine` 0.10.0) with
+      `tools/authority/produce_projection_bundle.py --profile l9.projection/auditor-execution@1 --authority-root
+      <Quantum-L9/.github checkout> --authority-revision acbd296b0714d83000e4262c737e4aa34ace32d3
+      --compiler-revision eeac5d28f9f1a44e72287190b9087d06aeb4d574`, then re-run the same command with `--check`.
    2. Write `governance/authority-bindings/auditor-execution.yaml` (profile digest from the compiler; ADR-043
       admission at `acbd296`).
    3. Stop the coding-agent verdict leaking into a second runtime binding: `ops/scripts/coding_projection_status.py:62`
