@@ -241,6 +241,29 @@ def test_make_pr_runs_only_the_core_blocking_lanes() -> None:
     assert body.index("is_cursor_host_surface") < body.index('"$pkg/run.py"')
 
 
+def test_an_incomplete_ci_parity_verdict_is_an_environment_block_not_a_red_tree() -> None:
+    """A lane that did not finish (2026-12-03: semgrep-l9 timed out under load)
+    says nothing the diff failed. It must not write the STOP LOOPING receipt,
+    which would pin a green tree; a NEW finding (exit 2) still does."""
+    text = (REPO_ROOT / "ops" / "scripts" / "run_pr_gate.sh").read_text()
+    body = text.split("_gate_run_ci_parity() {", 1)[1].split("\n}\n", 1)[0]
+    incomplete = body.split('if [[ "$rc" -eq 3 ]]; then', 1)[1].split("\n  fi\n", 1)[0]
+    assert 'ci-parity.env-block"' in incomplete
+    blocking = body.split('if [[ "$rc" -eq 2 ]]; then', 1)[1].split("\n  fi\n", 1)[0]
+    assert "env-block" not in blocking
+    wave = text.split("_wave_env_only=1", 1)[1].split('rm -rf "$_wave_dir"', 1)[0]
+    assert '.env-block" ]] || _wave_env_only=0' in wave
+    after = text.split('echo "FAIL: reader wave had a failing job"', 1)[1].split("exit 1", 1)[0]
+    assert '"$_wave_env_only" = "1"' in after and "_gate_env_block=1" in after
+    proc = subprocess.run(
+        ["bash", "-n", str(REPO_ROOT / "ops" / "scripts" / "run_pr_gate.sh")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
 def test_codeql_is_not_a_local_lane_and_no_commit_waits_on_it() -> None:
     """Operator, 2026-12-03: a full-repository CodeQL database per commit held
     the snapshot lock past make pr's gate wait. CI's head-only CodeQL check is
