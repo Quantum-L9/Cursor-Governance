@@ -108,6 +108,7 @@ subcto-make-pr-classifier-denied.
 | --- | --- | --- | --- | --- | --- |
 | H1 | Container lacks gh and gitleaks, so the make pr overlap and security gates fail closed; preflight names every tool make pr needs (compiler CTO P8+P9) | #1481 | L3-P2A | #1479 | assigned |
 | H2 | PEC publish entrypoint that resolves programs/<cid>/integration/campaign__<cid> itself | #1482 | P2-C (wave 2), with C3 | — | open |
+| H3 | Campaign stacked on an open PR head: declared base_ref (pull/N/head or SHA) or STACK_ON=<pr>, base SHA recorded, disjointness re-checked there, publish against that PR's branch (compiler CTO P11) | #1485 | P2-C (wave 2), with C3 and H2 | — | open |
 | T1 | test_live_provider_seams captures git argv, not the claude launch (test defect, isolation assertions kept, argv[0] guard) | #1480 | P-T1 (next idle agent) | — | open |
 
 ## Owner decisions
