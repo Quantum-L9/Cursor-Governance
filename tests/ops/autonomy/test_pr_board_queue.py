@@ -37,9 +37,7 @@ ORG_WORKFLOW_REPO = "Quantum-L9/l9-ci-core"
 # ruleset's id against the PR's own repository and Core's, then reads the
 # workflow through `repos/{owner}/{name}/...`.
 WORKFLOW_LOOKUP = f"repos/{ORG_WORKFLOW_REPO}/actions/workflows/org-ci.yml"
-NUMERIC_WORKFLOW_LOOKUP = (
-    f"repositories/{ORG_WORKFLOW_REPO_ID}/actions/workflows/org-ci.yml"
-)
+NUMERIC_WORKFLOW_LOOKUP = f"repositories/{ORG_WORKFLOW_REPO_ID}/actions/workflows/org-ci.yml"
 PROXY_REFUSAL = "gh: Resource not accessible by integration (HTTP 403)"
 PR = "7"
 
