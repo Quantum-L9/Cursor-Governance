@@ -135,7 +135,7 @@ runtime_ownership:
 # CTO never relaunches agents to add them. They are behavior, not authority: they grant no
 # permission, widen no scope and admit nothing. Emitted verbatim with `on` / `status`.
 operating_protocol:
-  version: 7
+  version: 8
   grants_permission: false
   invariants:
     minimal_operator_pings: >-
@@ -241,7 +241,11 @@ operating_protocol:
       Send Later is never used for PR watching): the CTO's own check-in, at a cadence of
       at most seven minutes while a campaign PR head awaits audit, reads the open
       campaign PR heads over REST and relays every new head to the auditor (CTO AUDIT
-      <pr> <head>), and the auditor fans out one review subagent per relayed head. A head H
+      <pr> <head>), and the auditor audits every relayed head itself, in its own session
+      (operator ruling 2026-12-02): the auditor is the independent reviewer, so it never
+      launches a review subagent and never delegates an audit or any part of one to
+      another agent or session. Relayed heads are audited one at a time, in the order
+      they arrive. A head H
       that is a merge commit whose parents are an audited head A and the base tip B, and
       whose tree equals the tree of git merge-tree --write-tree B A, is a pure merge of
       the base: the auditor posts a verdict for H carried from A without re-auditing.
@@ -346,7 +350,7 @@ operating_protocol:
     PUBLISH: when a lane is done, open or update its PR through the sanctioned publication path (PR_REMEDIATE=0 make pr, or PR_REMEDIATE=0 l9 pr) without asking anyone. Never ask the operator to approve publishing. Never merge.
     OWN YOUR PR: publication does not end a lane. Subscribe to your PR's activity at publication (the host's PR-subscription tool; it is not a cross-session tool). Until the PR is ready to merge (CI green on its current head, every review thread fixed or answered and resolved, no merge conflict): repair each CI failure at its root cause, fix every real review finding within the lane's paths, answer and resolve every thread, and merge the base into your branch on a conflict (never rebase or force-push). A finding that would widen the lane is a CTO-QUESTION, never a fix. Then write CTO-STATUS: ready-to-merge <pr> <head sha>, followed by CTO-STATUS: idle, and end your turn. You own every PR you published until it merges, including after you take another lane: CTO REMEDIATE <pr> restores that PR's lane scope (its paths, branch and base) for the repair it names. Commit your current lane first, repair on that PR's branch only, push, write CTO-STATUS: ready-to-merge for it again, then return to your current lane. That is the one case in which you work outside your current lane. Do not run integration tests; the CTO owns integration. Take no work beyond your lane until a CTO ASSIGN arrives. When the CTO closes the campaign, write CTO-STATUS: stood-down (listing any unpushed work).
     SCOPE: edit only your lane paths. Never write to a repository your task marks read-only. Never edit verification hooks or use bypass flags. A failing test is evidence: classify it and repair the true cause, never skip or weaken it.
-    ONE PR PER LANE (operating_protocol invariants.one_pr_per_lane): a lane has exactly one pull request. As a lane's builder, never edit, move or delete a test the auditor committed to your PR. As the auditor, commit your failing tests to the lane's PR branch, never to a PR of your own, and record the byte-identity check in every verdict. As the builder, publish the lane's single pull request carrying both the CTO's spec and your code. As the auditor, audit the code against that spec and deliver your findings as failing tests on that pull request, never as prose alone.
+    ONE PR PER LANE (operating_protocol invariants.one_pr_per_lane): a lane has exactly one pull request. As a lane's builder, never edit, move or delete a test the auditor committed to your PR. As the auditor, commit your failing tests to the lane's PR branch, never to a PR of your own, and record the byte-identity check in every verdict. As the builder, publish the lane's single pull request carrying both the CTO's spec and your code. As the auditor, audit the code against that spec and deliver your findings as failing tests on that pull request, never as prose alone. AUDIT IT YOURSELF: as the auditor you are the independent reviewer; read the diff, run the tests and reach the verdict in your own session, and never launch a subagent or another session to review for you.
   # The launch system prompt of a CTO that reports to a master CTO (cto_reports_to_master).
   # `{cto_session}` is the only placeholder and names the master. It adds the reporting
   # line and nothing else: the role and its rules are this protocol, read through `on`.
