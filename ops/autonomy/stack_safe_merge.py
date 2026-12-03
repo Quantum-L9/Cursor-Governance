@@ -1042,12 +1042,23 @@ def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | 
     passed at the exact head, and (c) no unresolved review thread under the
     thread-resolution rule. Every unreadable input refuses. Bypass rights are
     never read, so the answer is the same for every credential.
+
+    (a) does not apply on a base whose rules carry a ``merge_queue`` rule: the
+    queue builds each merge group on the latest base and runs the required
+    checks there, so a head behind its base is the queue's normal input, not a
+    refusal (2026-12-03: every green Cursor-Governance PR behind main was
+    refused here). (b) and (c) still apply there; every base without the rule
+    is judged exactly as before.
     """
     unmet: list[str] = []
     try:
         inputs = _rules_inputs(repo, pr, head_sha)
         need = required_rules(inputs["rules"], inputs["classic"])
-        if need["strict"]:
+        queue_base = any(
+            isinstance(rule, dict) and rule.get("type") == "merge_queue"
+            for rule in inputs["rules"] or []
+        )
+        if need["strict"] and not queue_base:
             behind = (
                 inputs["behind"]
                 if inputs["probe"]

@@ -208,10 +208,33 @@ def test_behind_with_strict_off_is_not_refused_on_a_queue_base(probe) -> None:
     assert ssm.branch_rules_refusal(REPO, PR, HEAD) is None
 
 
-def test_behind_with_strict_on_still_refuses_on_a_queue_base(probe) -> None:
+def test_behind_with_strict_on_is_not_refused_on_a_queue_base(probe) -> None:
+    # Corrected 2026-12-03. This test asserted a refusal, assuming the ruleset's
+    # strict policy would be turned off when the queue rule was added; on
+    # Cursor-Governance it was not, and every green PR behind main was refused
+    # while GitHub itself accepted the same PRs into the queue (the operator
+    # enqueued #1405-#1413, all behind, from the web UI). The queue builds each
+    # merge group on the latest base, so behind is its normal input.
     probe(mergeable_state="behind", branch_rules=_rules(strict=True))
+    assert ssm.branch_rules_refusal(REPO, PR, HEAD) is None
+
+
+def test_strict_behind_still_refuses_where_the_base_has_no_queue(probe) -> None:
+    rules = [r for r in _rules(strict=True) if r["type"] != "merge_queue"]
+    probe(mergeable_state="behind", branch_rules=rules, merge_queue=False)
     record = ssm.branch_rules_refusal(REPO, PR, HEAD)
     assert record is not None and "behind" in record["reason"]
+
+
+def test_a_queue_base_still_refuses_a_failed_required_check_when_behind(probe) -> None:
+    probe(
+        mergeable_state="behind",
+        branch_rules=_rules(strict=True),
+        required_statuses={"Lint and Type Check": "success", "Test Suite": "failure"},
+    )
+    record = ssm.branch_rules_refusal(REPO, PR, HEAD)
+    assert record is not None and "Test Suite" in record["reason"]
+    assert "behind" not in record["reason"]
 
 
 @pytest.mark.parametrize(

@@ -32,7 +32,14 @@ CORE_CHECK = core_contract.required_check_name()
 ORG_WORKFLOW_PATH = ".github/workflows/org-ci.yml"
 ORG_WORKFLOW_REPO_ID = 1285564308
 ORG_WORKFLOW_NAME = "Organization CI (Core)"
-WORKFLOW_LOOKUP = f"repositories/{ORG_WORKFLOW_REPO_ID}/actions/workflows/org-ci.yml"
+ORG_WORKFLOW_REPO = "Quantum-L9/l9-ci-core"
+# The session proxy refuses `repositories/{id}/...`; the board matches the
+# ruleset's id against the PR's own repository and Core's, then reads the
+# workflow through `repos/{owner}/{name}/...`.
+WORKFLOW_LOOKUP = f"repos/{ORG_WORKFLOW_REPO}/actions/workflows/org-ci.yml"
+NUMERIC_WORKFLOW_LOOKUP = (
+    f"repositories/{ORG_WORKFLOW_REPO_ID}/actions/workflows/org-ci.yml"
+)
 PROXY_REFUSAL = "gh: Resource not accessible by integration (HTTP 403)"
 PR = "7"
 
@@ -241,6 +248,10 @@ def _install(
             return copy.deepcopy(rules)
         if args == ["api", f"repos/{repo}/branches/main/protection"]:
             raise RuntimeError("HTTP 404: Branch not protected")
+        if args == ["api", f"repos/{ORG_WORKFLOW_REPO}"]:
+            return {"id": ORG_WORKFLOW_REPO_ID, "full_name": ORG_WORKFLOW_REPO}
+        if args == ["api", f"repos/{repo}"]:
+            return {"id": ORG_WORKFLOW_REPO_ID + 1, "full_name": repo}
         if args == ["api", WORKFLOW_LOOKUP]:
             if workflow_lookup_fails:
                 raise RuntimeError(PROXY_REFUSAL)
@@ -530,3 +541,78 @@ def test_unresolvable_workflow_under_a_queue_base_refuses_with_the_reason(
     verdict = board_for(repo, PR)
     assert verdict["board"] != MERGE, verdict
     assert NAMED_STATE in verdict["reason"], verdict["reason"]
+
+
+# --- the ruleset's numeric repository id is read over repos/{owner}/{name} -----------
+#
+# 2026-12-03: every enqueue from a cloud session was refused because the board read
+# the required workflow at `repositories/{id}/...`, which the session proxy refuses
+# while it serves `repos/{owner}/{name}/...` (and refuses an organization listing).
+
+
+def _scripted(monkeypatch: pytest.MonkeyPatch, answers: dict[str, object]) -> list[str]:
+    calls: list[str] = []
+
+    def fake_gh(args: list[str]):
+        endpoint = args[1]
+        calls.append(endpoint)
+        answer = answers.get(endpoint)
+        if answer is None:
+            raise RuntimeError(PROXY_REFUSAL)
+        return answer
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake_gh)
+    return calls
+
+
+def test_a_core_required_workflow_is_read_through_core_by_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _scripted(
+        monkeypatch,
+        {
+            "repos/Quantum-L9/Cursor-Governance": {"id": 1},
+            f"repos/{ORG_WORKFLOW_REPO}": {"id": ORG_WORKFLOW_REPO_ID},
+            WORKFLOW_LOOKUP: {"name": ORG_WORKFLOW_NAME},
+        },
+    )
+    names, unresolved = pr_board.resolve_workflow_names(
+        "Quantum-L9/Cursor-Governance",
+        [{"path": ORG_WORKFLOW_PATH, "repository_id": str(ORG_WORKFLOW_REPO_ID)}],
+    )
+    assert names == {ORG_WORKFLOW_PATH: ORG_WORKFLOW_NAME}
+    assert unresolved == {}
+    assert NUMERIC_WORKFLOW_LOOKUP not in calls
+
+
+def test_an_id_matching_no_known_repository_keeps_the_numeric_route_and_its_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _scripted(
+        monkeypatch,
+        {
+            "repos/Quantum-L9/Cursor-Governance": {"id": 1},
+            f"repos/{ORG_WORKFLOW_REPO}": {"id": 2},
+        },
+    )
+    names, unresolved = pr_board.resolve_workflow_names(
+        "Quantum-L9/Cursor-Governance",
+        [{"path": ORG_WORKFLOW_PATH, "repository_id": str(ORG_WORKFLOW_REPO_ID)}],
+    )
+    assert names == {}
+    assert unresolved[ORG_WORKFLOW_PATH].startswith(NUMERIC_WORKFLOW_LOOKUP)
+    assert "403" in unresolved[ORG_WORKFLOW_PATH]
+
+
+def test_a_workflow_in_the_pull_requests_own_repository_needs_no_id_probe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _scripted(
+        monkeypatch,
+        {"repos/Quantum-L9/x/actions/workflows/ci.yml": {"name": "CI"}},
+    )
+    names, _ = pr_board.resolve_workflow_names(
+        "Quantum-L9/x", [{"path": ".github/workflows/ci.yml", "repository_id": ""}]
+    )
+    assert names == {".github/workflows/ci.yml": "CI"}
+    assert calls == ["repos/Quantum-L9/x/actions/workflows/ci.yml"]
