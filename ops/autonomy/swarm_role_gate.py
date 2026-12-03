@@ -30,6 +30,21 @@ transcript stays the record. Its launches are an allowlist, never a denylist: th
 a launch carrying ``register-cto`` or the ``role:cto`` tag is denied whatever its prompt
 says. The unbriefed-launch breakglass does not lift this rule.
 
+G13 role gates (amendment 2026-12-02):
+
+* A session registered as ``auditor`` is denied every cross-session tool, like a child;
+  a session whose role record exists but cannot be read is denied them too (fail closed).
+* An auditor launch (``register-auditor`` in ``append_system_prompt``, with the REPORTING
+  rule and no ``register-cto``) is admitted for any CTO, a reporting CTO included; a
+  second one is refused while the CTO's pool records an auditor.
+* Pool (D6): when the calling CTO has a pool record (``session_role.read_pool``), steering
+  (``send_message``, interrupt, archive, unarchive, retitle, retag) a target outside the
+  pool and the CTO's master is refused; an unreadable pool record refuses steering.
+* HOLD: while ``.l9/cto-mode/campaign.json`` exists in the session's workspace,
+  ``create_session`` and a ``send_message`` carrying ``CTO ASSIGN`` are refused when the
+  campaign's registry record (G04b) says held, or when any repository's record cannot be
+  read. A hold is released only by ``cto_campaign.py release --decision <answered id>``.
+
 Contract: stdin is the Claude PreToolUse payload; a deny prints the standard
 ``permissionDecision: deny`` document and exits 0; no decision exits 0 silently.
 """
@@ -116,6 +131,40 @@ CTO_TIER_REASON = (
     "master launches CTOs "
     "(governance/cto-mode/MODE.yaml invariants.cto_reports_to_master)."
 )
+AUDITOR_REGISTRATION_MARKER = "register-auditor"
+AUDITOR_REASON = (
+    "denied: this session is a registered /lcto auditor (ops/autonomy/session_role.py). "
+    "An auditor never calls cross-session tools; it reports with CTO-STATUS:, CTO-QUESTION: "
+    "or CTO-BLOCKER: lines in its own reply."
+)
+UNKNOWN_ROLE_REASON = (
+    "denied: this session's role record exists but cannot be read "
+    "(ops/autonomy/session_role.py), so its authority is Unknown; cross-session tools fail "
+    "closed. Re-register (register-child / register-cto / register-auditor) and retry."
+)
+SECOND_AUDITOR_REASON = (
+    "denied: this CTO's pool already records an auditor; a pool holds exactly one live "
+    "auditor (G13). Archive the old auditor first (its pool entry is removed on archive)."
+)
+POOL_REASON = (
+    "denied: the target is not in this CTO's pool or its master (G13, D6). A CTO steers only "
+    "the sessions it launched (pool record {pool}); report anything else to the master."
+)
+POOL_UNREADABLE_REASON = (
+    "denied: this CTO's pool record cannot be read ({detail}); steering fails closed (G13)."
+)
+HOLD_REASON = (
+    "denied: campaign {campaign} is on HOLD in its registry record (G04b) on {repo}. No "
+    "launch or CTO ASSIGN until the operator's answered decision releases it "
+    "(cto_campaign.py release --decision <id>)."
+)
+HOLD_UNREADABLE_REASON = (
+    "denied: a campaign record exists in this workspace but its HOLD state cannot be read "
+    "({detail}); launches and CTO ASSIGN fail closed (G13)."
+)
+CTO_ASSIGN_MARKER = "CTO ASSIGN"
+#: Steering for the pool rule: everything that acts on one other session.
+POOL_STEERING_TOOLS = frozenset({"send_message", *STEERING_TOOLS})
 _BREAKGLASS_ENV = "L9_UNBRIEFED_LAUNCH_AUTHORIZED"
 _NOT_A_REASON = frozenset({"", "1", "0", "true", "false", "yes", "no", "on", "off"})
 
@@ -164,8 +213,18 @@ def _is_canonical_child_prompt(prompt: str) -> bool:
     return prompt == expected
 
 
+def _is_auditor_launch(tool_input: Any) -> bool:
+    prompt = tool_input.get("append_system_prompt") if isinstance(tool_input, dict) else None
+    return (
+        isinstance(prompt, str)
+        and AUDITOR_REGISTRATION_MARKER in prompt
+        and CHILD_REPORTING_SENTINEL in prompt
+        and CTO_REGISTRATION_MARKER not in prompt
+    )
+
+
 def _reporting_cto_launch_reason(tool_input: Any) -> str | None:
-    """A reporting CTO launches coding agents only: admit the canonical child prompt."""
+    """A reporting CTO launches coding agents and its auditor only."""
     if not isinstance(tool_input, dict):
         return CTO_TIER_REASON
     tags = tool_input.get("tags")
@@ -177,6 +236,8 @@ def _reporting_cto_launch_reason(tool_input: Any) -> str | None:
         return LAUNCH_REASON
     if CTO_REGISTRATION_MARKER in prompt:
         return CTO_TIER_REASON
+    if _is_auditor_launch(tool_input):
+        return None
     if _is_canonical_child_prompt(prompt):
         return None
     # Without the REPORTING rule this is an unbriefed launch; with it, a non-canonical
@@ -196,24 +257,114 @@ def _reporting_cto_reason(tool_name: str, event: dict[str, Any] | None, master: 
     return None
 
 
+def _pool_reason(
+    short: str, event: dict[str, Any] | None, session_id: str | None, master: str
+) -> str | None:
+    """One auditor per pool, and steering only inside the pool (or toward the master)."""
+    tool_input = (event or {}).get("tool_input")
+    try:
+        pool = session_role.read_pool(session_id or "")
+    except session_role.PoolUnreadable as exc:
+        if short == "create_session" or short in POOL_STEERING_TOOLS:
+            return POOL_UNREADABLE_REASON.format(detail=exc)
+        return None
+    if pool is None:
+        return None
+    if short == "create_session":
+        if _is_auditor_launch(tool_input) and session_role.pool_has_auditor(pool):
+            return SECOND_AUDITOR_REASON
+        return None
+    if short in POOL_STEERING_TOOLS:
+        allowed = session_role.pool_member_ids(pool) | ({master} if master else set())
+        outside = _targets(tool_input) - allowed
+        if outside:
+            return POOL_REASON.format(pool=session_role.pool_path(session_id or ""))
+    return None
+
+
+HoldReader = Any
+
+
+def read_hold(workspace: Path) -> tuple[str, str] | None:
+    """None when no campaign is recorded here; else ("held"|"unknown"|"clear", detail)."""
+    if not (workspace / ".l9" / "cto-mode" / "campaign.json").exists():
+        return None
+    try:
+        import cto_campaign  # noqa: PLC0415 - loaded only when a campaign exists
+        import cto_claims  # noqa: PLC0415
+
+        campaign = cto_campaign.load_campaign(workspace)
+        client = cto_claims.GhRest()
+        for repo in campaign["repos"]:
+            record = cto_claims.read_records(client, repo=repo, campaign=campaign["campaign"])
+            status = record.get("status")
+            if status == "absent":
+                continue
+            if status != "ok":
+                return "unknown", f"{repo}: {status} {record.get('reason') or ''}".strip()
+            hold = record.get("hold") or {}
+            if hold.get("held"):
+                return "held", f"{campaign['campaign']}|{repo}"
+    except Exception as exc:  # noqa: BLE001 - an unreadable hold is a held launch
+        return "unknown", f"{type(exc).__name__}: {exc}"[:300]
+    return "clear", ""
+
+
+def _hold_reason(short: str, event: dict[str, Any] | None, reader: HoldReader) -> str | None:
+    tool_input = (event or {}).get("tool_input")
+    if short == "send_message":
+        message = tool_input.get("message") if isinstance(tool_input, dict) else None
+        if not (isinstance(message, str) and CTO_ASSIGN_MARKER in message):
+            return None
+    elif short != "create_session":
+        return None
+    cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    state = reader(Path(cwd))
+    if state is None:
+        return None
+    verdict, detail = state
+    if verdict == "held":
+        campaign, _, repo = detail.partition("|")
+        return HOLD_REASON.format(campaign=campaign, repo=repo)
+    if verdict == "unknown":
+        return HOLD_UNREADABLE_REASON.format(detail=detail)
+    return None
+
+
 def is_cross_session_tool(tool_name: str) -> bool:
     return tool_name.startswith(REMOTE_PREFIX) and (
         tool_name[len(REMOTE_PREFIX) :] in CROSS_SESSION_TOOLS
     )
 
 
-def evaluate(tool_name: str, event: dict[str, Any] | None = None) -> str | None:
+def evaluate(
+    tool_name: str, event: dict[str, Any] | None = None, *, hold_reader: HoldReader = None
+) -> str | None:
     if not is_cross_session_tool(tool_name):
         return None
     session_id = str((event or {}).get("session_id") or "") or None
-    if session_role.is_child(session_id):
+    role = session_role.role_of(session_id)
+    if role == session_role.ROLE_CHILD:
         return REASON
+    if role == session_role.ROLE_AUDITOR:
+        return AUDITOR_REASON
+    if role == session_role.ROLE_UNKNOWN:
+        return UNKNOWN_ROLE_REASON
+    short = tool_name[len(REMOTE_PREFIX) :]
     reporting = session_role.reporting_cto_record(session_id)
+    master = str(reporting.get("cto_session") or "") if reporting else ""
     if reporting:
-        master = str(reporting.get("cto_session") or "")
         denied = _reporting_cto_reason(tool_name, event, master)
         if denied:
             return denied
+    denied = _pool_reason(short, event, session_id, master)
+    if denied:
+        return denied
+    denied = _hold_reason(short, event, hold_reader or read_hold)
+    if denied:
+        return denied
+    if _is_auditor_launch((event or {}).get("tool_input")):
+        return None
     return _launch_reason(tool_name, event)
 
 

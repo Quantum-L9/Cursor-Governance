@@ -24,9 +24,23 @@ with ``register-cto --reports-to <master id>``. It runs its own swarm, so it kee
 cross-session tools a child loses; the record still only narrows: no call toward the
 master (it reports by transcript) and no launch of another CTO.
 
+An auditor (G13) is a swarm member that audits a lane's code and commits failing tests to
+the lane's pull request. It registers with ``register-auditor --cto-session <id>``, which
+narrows it like a child (no cross-session tools) and confines its file writes to test
+paths. Its test commits carry ``L9-Session-Role: auditor`` (``trailer`` prints it), and
+any path such a commit touched is auditor-authored: no other session may write it except
+as a byte-identical apply (:func:`auditor_authored`, ``coding_agent_binding_gate.py``).
+
+Pools (G13, D6): a CTO's pool record ``$HOME/.l9/cto/pools/<CTO session id>.json``
+(``l9.cto-pool/v1``) lists the sessions it launched, written by the PostToolUse observer
+``swarm_pool_posttool.py``. ``swarm_role_gate.py`` refuses steering outside it.
+
 CLI: ``register-child --cto-session ID [--session-id ID]`` |
-``register-cto --reports-to ID [--session-id ID]`` | ``status [--session-id ID]`` |
-``clear [--session-id ID]``. ``status`` exits 0 for a child or a reporting CTO, 1 otherwise.
+``register-cto --reports-to ID [--session-id ID]`` |
+``register-auditor --cto-session ID [--session-id ID]`` | ``trailer [--session-id ID]`` |
+``status [--session-id ID]`` | ``clear [--session-id ID]``. ``status`` exits 0 for a
+registered child, auditor or reporting CTO, 1 otherwise; ``trailer`` exits 1 for any
+session that is not a registered auditor.
 """
 
 from __future__ import annotations
@@ -36,6 +50,7 @@ import datetime as _dt
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -43,13 +58,26 @@ from typing import Any
 SCHEMA = "l9.session-role/v1"
 ROLE_CHILD = "swarm_child"
 ROLE_CTO = "cto"
+ROLE_AUDITOR = "auditor"
+#: A role record exists but cannot be read: the gates treat it as no authority at all.
+ROLE_UNKNOWN = "unknown"
 _EFFECTS = {
     ROLE_CHILD: "narrowing only: no merge, no cross-session messaging, no handoff duty",
     ROLE_CTO: (
         "narrowing only: a CTO that reports to a master CTO; no call toward the master, "
         "no launch of another CTO"
     ),
+    ROLE_AUDITOR: (
+        "narrowing only: no cross-session messaging; file writes confined to test paths"
+    ),
 }
+#: Trailer an auditor adds to every test commit; a path such a commit touched is
+#: auditor-authored. Only narrows: a builder that adds it protects the file from itself.
+AUDITOR_TRAILER = "L9-Session-Role: auditor"
+#: Header marker (first lines of a file) that also makes a file auditor-authored.
+AUDITOR_MARKER = "l9-auditor-authored"
+_MARKER_LINES = 10
+POOL_SCHEMA = "l9.cto-pool/v1"
 #: Same order as ops/autonomy/projection_mode.py SESSION_ENVS. The Claude hook
 #: payload's ``session_id`` equals CLAUDE_CODE_SESSION_ID. Cursor agent shells
 #: and Claude cloud fall through to CURSOR_CONVERSATION_ID and
@@ -135,6 +163,240 @@ def reporting_cto_record(session_id: str | None = None, home: Path | None = None
     return record if record and record.get("role") == ROLE_CTO else {}
 
 
+def role_of(session_id: str | None = None, home: Path | None = None) -> str | None:
+    """``swarm_child`` | ``cto`` | ``auditor``, ``None`` when unregistered, ``unknown``
+    when a record file exists but cannot be read as this session's record. Never raises."""
+    try:
+        sid = current_session_id(session_id)
+        if not sid:
+            return None
+        path = record_path(sid, home)
+        if not path.exists():
+            return None
+        record = read_role(sid, home)
+    except Exception:  # noqa: BLE001 - a role probe never breaks a hook
+        return ROLE_UNKNOWN
+    if not record:
+        return ROLE_UNKNOWN
+    role = record.get("role")
+    return role if role in _EFFECTS else ROLE_UNKNOWN
+
+
+def is_auditor(session_id: str | None = None, home: Path | None = None) -> bool:
+    return role_of(session_id, home) == ROLE_AUDITOR
+
+
+def register_auditor(
+    cto_session: str, session_id: str | None = None, home: Path | None = None
+) -> Path:
+    """Record this session as its CTO's auditor (narrowing only)."""
+    return _register(ROLE_AUDITOR, cto_session, session_id, home)
+
+
+# --------------------------------------------------------------------------
+# auditor-authored test files (G13 amendment 2026-12-02)
+
+_TEST_DIR = re.compile(r"(^|/)tests/")
+_TEST_FILE = re.compile(r"(^|/)test_[^/]*\.py$")
+
+
+def is_test_path(path: str | Path) -> bool:
+    """The auditor's write scope: ``tests/**``, ``**/tests/**``, ``**/test_*.py``."""
+    text = str(path).replace("\\", "/")
+    return bool(_TEST_DIR.search(text) or _TEST_FILE.search(text))
+
+
+class AuthorshipUnknown(Exception):
+    """git could not answer inside a repository: callers fail closed."""
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(  # noqa: S603 - fixed argv, no shell
+        ["git", "-C", str(repo), *args],  # noqa: S607
+        capture_output=True,
+        check=False,
+        timeout=20,
+    )
+
+
+def _repo_of(path: Path) -> tuple[Path, str] | None:
+    """(repository top level, path relative to it), or None outside any repository."""
+    probe = path.parent
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    try:
+        proc = _git(probe, "rev-parse", "--show-toplevel")
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise AuthorshipUnknown(f"git did not run: {exc}") from exc
+    if proc.returncode != 0:
+        return None
+    top = Path(proc.stdout.decode().strip()).resolve()
+    try:
+        rel = path.resolve().relative_to(top)
+    except ValueError:
+        return None
+    return top, rel.as_posix()
+
+
+def auditor_commits(path: Path) -> list[str]:
+    """Commits reachable from HEAD that touch ``path`` and carry the auditor trailer,
+    newest first. Raises AuthorshipUnknown when git fails inside a repository."""
+    located = _repo_of(path)
+    if located is None:
+        return []
+    top, rel = located
+    head = _git(top, "rev-parse", "--verify", "-q", "HEAD")
+    if head.returncode != 0:
+        return []  # an unborn branch has no history to protect
+    proc = _git(top, "log", "--format=%H%x00%B%x01", "HEAD", "--", rel)
+    if proc.returncode != 0:
+        raise AuthorshipUnknown(proc.stderr.decode(errors="replace").strip()[:300])
+    found: list[str] = []
+    for entry in proc.stdout.decode(errors="replace").split("\x01"):
+        sha, _, body = entry.strip("\n").partition("\x00")
+        if sha and any(line.strip() == AUDITOR_TRAILER for line in body.splitlines()):
+            found.append(sha.strip())
+    return found
+
+
+def _has_marker(path: Path) -> bool:
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            for _ in range(_MARKER_LINES):
+                line = handle.readline()
+                if not line:
+                    break
+                if AUDITOR_MARKER in line:
+                    return True
+    except OSError:
+        return False
+    return False
+
+
+def scope_path(path: Path) -> str:
+    """The path as the test-path rule judges it: relative to its repository when it is in
+    one (a parent directory named ``tests`` outside the repository does not count)."""
+    try:
+        located = _repo_of(path)
+    except AuthorshipUnknown:
+        located = None
+    return located[1] if located else path.as_posix()
+
+
+def auditor_authored(path: Path) -> bool:
+    """True for a test path an auditor commit touched or that carries the marker.
+
+    Raises AuthorshipUnknown when that cannot be determined (callers fail closed)."""
+    try:
+        if not is_test_path(scope_path(path)):
+            return False
+        if _has_marker(path):
+            return True
+        return bool(auditor_commits(path))
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise AuthorshipUnknown(f"git did not run: {exc}") from exc
+
+
+def auditor_bytes(path: Path) -> bytes | None:
+    """The path's bytes at the newest auditor commit, or None (deleted there / none)."""
+    commits = auditor_commits(path)
+    located = _repo_of(path)
+    if not commits or located is None:
+        return None
+    top, rel = located
+    proc = _git(top, "show", f"{commits[0]}:{rel}")
+    return proc.stdout if proc.returncode == 0 else None
+
+
+# --------------------------------------------------------------------------
+# pools (G13 item 4, D6)
+
+
+def pools_dir(home: Path | None = None) -> Path:
+    override = os.environ.get("L9_CTO_POOL_DIR", "").strip()
+    if override:
+        return Path(override)
+    return (home or Path.home()) / ".l9" / "cto" / "pools"
+
+
+def pool_path(cto_session: str, home: Path | None = None) -> Path:
+    return pools_dir(home) / f"{_SAFE.sub('_', cto_session)[:160]}.json"
+
+
+class PoolUnreadable(Exception):
+    """A pool record exists but cannot be read: steering fails closed."""
+
+
+def read_pool(cto_session: str, home: Path | None = None) -> dict[str, Any] | None:
+    """The CTO's pool record, None when there is none, PoolUnreadable when it is broken."""
+    if not cto_session:
+        return None
+    path = pool_path(cto_session, home)
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise PoolUnreadable(f"{path}: {exc}") from exc
+    if (
+        not isinstance(data, dict)
+        or data.get("schema") != POOL_SCHEMA
+        or not isinstance(data.get("members"), list)
+    ):
+        raise PoolUnreadable(f"{path} is not {POOL_SCHEMA}")
+    return data
+
+
+def pool_member_ids(pool: dict[str, Any]) -> set[str]:
+    return {
+        str(m.get("session_id"))
+        for m in pool.get("members", [])
+        if isinstance(m, dict) and m.get("session_id")
+    }
+
+
+def pool_has_auditor(pool: dict[str, Any]) -> bool:
+    return any(
+        isinstance(m, dict) and m.get("role") == ROLE_AUDITOR for m in pool.get("members", [])
+    )
+
+
+def _write_pool(cto_session: str, members: list[dict[str, Any]], home: Path | None) -> Path:
+    path = pool_path(cto_session, home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    document = {"schema": POOL_SCHEMA, "cto_session": cto_session, "members": members}
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
+def add_pool_member(cto_session: str, member: str, role: str, home: Path | None = None) -> Path:
+    pool = read_pool(cto_session, home) or {"members": []}
+    members = [m for m in pool["members"] if isinstance(m, dict) and m.get("session_id") != member]
+    members.append(
+        {
+            "session_id": member,
+            "role": role,
+            "added_at": _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+    )
+    return _write_pool(cto_session, members, home)
+
+
+def remove_pool_member(cto_session: str, member: str, home: Path | None = None) -> bool:
+    pool = read_pool(cto_session, home)
+    if pool is None:
+        return False
+    members = [
+        m for m in pool["members"] if not (isinstance(m, dict) and m.get("session_id") == member)
+    ]
+    if len(members) == len(pool["members"]):
+        return False
+    _write_pool(cto_session, members, home)
+    return True
+
+
 def register_child(
     cto_session: str, session_id: str | None = None, home: Path | None = None
 ) -> Path:
@@ -173,12 +435,26 @@ def _register(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("register-child", "register-cto", "status", "clear"))
+    parser.add_argument(
+        "command",
+        choices=(
+            "register-child",
+            "register-cto",
+            "register-auditor",
+            "trailer",
+            "status",
+            "clear",
+        ),
+    )
     parser.add_argument("--cto-session", "--reports-to", dest="cto_session", default="")
     parser.add_argument("--session-id", default=None)
     args = parser.parse_args(argv)
-    if args.command in ("register-child", "register-cto"):
-        role = ROLE_CHILD if args.command == "register-child" else ROLE_CTO
+    if args.command in ("register-child", "register-cto", "register-auditor"):
+        role = {
+            "register-child": ROLE_CHILD,
+            "register-cto": ROLE_CTO,
+            "register-auditor": ROLE_AUDITOR,
+        }[args.command]
         try:
             path = _register(role, args.cto_session, args.session_id)
         except ValueError as exc:
@@ -187,6 +463,12 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"role": role, "record": str(path)}))
         return 0
     sid = current_session_id(args.session_id)
+    if args.command == "trailer":
+        if not is_auditor(sid):
+            print("not a registered auditor; no trailer", file=sys.stderr)
+            return 1
+        print(AUDITOR_TRAILER)
+        return 0
     if args.command == "clear":
         try:
             record_path(sid).unlink()
@@ -196,6 +478,9 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"session_id": sid, "removed": removed}))
         return 0
     record = child_record(sid) or reporting_cto_record(sid)
+    if not record:
+        auditor = read_role(sid) if is_auditor(sid) else None
+        record = auditor or {}
     print(
         json.dumps(
             {"session_id": sid, "role": record.get("role") or "solo", **record}, sort_keys=True
