@@ -15,6 +15,20 @@ disappears silently. Any design that assumes a host callback is wrong.
 | `governance_session_start` MCP tool | when a session calls it first | The **session** holds a receipt with timestamp, binding status and authority SHA. |
 | `make manus-session-start` | operator or CI | Same code path as the tool, for a terminal or pipeline. |
 
+## Memory lifecycle
+
+With no host hook, Memory start and close are agent-driven on the agent lane,
+never a hook envelope:
+
+| Moment | Action | Never |
+|---|---|---|
+| Start | connector health only | hydrate at startup, or gate coding on Memory |
+| During work | `memory.hydrate`, on demand | an operator-CLI or bridge transport |
+| Close | atomic `episodic` facts via `memory.write_agent` | `memory.close`, distill, a continuation capsule |
+
+An unbound Manus actor gets its writes refused by the server: report the gap.
+Machine form: `agent_lane_flow()` in `../memory_lifecycle.py`.
+
 ## Receipt
 
 ```json
