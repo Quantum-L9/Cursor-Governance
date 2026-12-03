@@ -246,8 +246,8 @@ GOLDEN_KEY = "golden-identity-hmac-key"
 _GOLDEN_PROJECTION_DIGEST = (
     "sha256:9d7491d507b7204caeaa9892019ab39a5e459cf507c59fa192fa238e3a953c5c"
 )
-GOLDEN_DIGEST = "sha256:48179465ef52b40d1a40259b222887aea08e13ce5cdd0b7115c78ab0af07b5b8"
-GOLDEN_HMAC = "3cfb0db2175cc0ac22b0a9de28c0dcdab1df9e16ea8ee16585dcfaca164c0244"
+GOLDEN_DIGEST = "sha256:2ce17219cedcfb6c44815aa2127cffe934bf227960fe6209f1abb692a73b45f5"
+GOLDEN_HMAC = "43c5f32632404d45d006c2e3a2d1e440771f47c4d71bbbc3c3f37f067759bf67"
 
 
 def _golden_body() -> dict:
@@ -284,7 +284,11 @@ def _golden_body() -> dict:
             "surface_registry_digest": (
                 "sha256:d7200409ff02141a274ff8c9221d31429f6a6fae27539e6d9c8d20f1a6eba988"
             ),
-            "applicable_identity_dimensions": ["product_identity", "release_identity"],
+            "applicable_identity_dimensions": [
+                "product_identity",
+                "release_identity",
+                "runtime_identity",
+            ],
             "product_kind_exception_ref": "l9.product-kind-exception/memory-hosted-service@1",
             "product_kind_exception_applies_from_release": "3.0.0",
         },
@@ -610,7 +614,11 @@ def _assert_release_and_runtime_stay_unknown(assertion: dict) -> None:
     assert dims["release_identity"] == "unknown"
     assert dims["runtime_identity"] == "unknown"
     coords = assertion["governing_coordinates"]
-    assert coords["applicable_identity_dimensions"] == ["product_identity", "release_identity"]
+    assert coords["applicable_identity_dimensions"] == [
+        "product_identity",
+        "release_identity",
+        "runtime_identity",
+    ]
     assert (
         coords["product_kind_exception_ref"] == "l9.product-kind-exception/memory-hosted-service@1"
     )
