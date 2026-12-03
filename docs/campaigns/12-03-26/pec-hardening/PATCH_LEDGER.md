@@ -43,6 +43,46 @@ CTO: session_01FYrDGZjJbJujMWivKHEk5R. Statuses: `open` (no lane yet), `assigned
 | E8 | Supported "retry campaign from base" command | #1452 | P2-B (wave 2) | — | open |
 | P0 | /lcto-pec mode contract and launch path | — | L4-P0 | — | assigned |
 
+
+## G. Session-debt frictions with no earlier row
+
+Added on the master CTO's ledger-coverage check (2026-12-03 ~22:23Z). All lanes are Claude cloud agents (HX3).
+Waves: wave 2 follows L1-P1A/L2-P1C; wave 3 follows wave 2.
+
+| ID | Item | Issue | Lane | PR | Status |
+| --- | --- | --- | --- | --- | --- |
+| G1a | campaign-validation-misses-repo-governance-tests | #1457 | P-G1 validation parity (wave 3) | — | open |
+| G1b | campaign-validation-misses-generated-check | #1458 | P-G1 (wave 3) | — | open |
+| G1c | pec-campaign-validation-skips-lint | #1459 | P-G1 (wave 3) | — | open |
+| G1d | pec-campaign-validation-skips-typecheck | #1460 | P-G1 (wave 3) | — | open |
+| G1e | pec-campaign-pr-codeql-blind | #1461 | P-G1 (wave 3) | — | open |
+| G1f | pec-task-validation-misses-golden-and-consumer | #1462 | P-G1 (wave 3); golden part shared with D5 | — | open |
+| G2a | pec-validation-no-composite-commands | #1463 | P1-F (wave 2), with D3 | — | open |
+| G2b | pec-worker-cannot-rebuild-dist | #1464 | P1-F (wave 2), outputs attributed via P1-B | — | open |
+| G3a | pec-worker-fabricates-external-pins | #1465 | P-G3 worker hygiene (wave 3) | — | open |
+| G3b | pec-worker-git-exclude-leak (provider.py:74) | #1466 | P1-F (wave 2), same file | — | open |
+| G3c | pec-worker-commits-scratch-named-module | #1467 | P-G3 (wave 3) | — | open |
+| G3d | pec-worker-path-under-dot-l9-biome-ignored | #1468 | P-G3 (wave 3) | — | open |
+| G4a | pec-resume-needs-compiled-shape | #1393 | P2-B (wave 2) | — | open |
+| G4b | pec-no-retry-after-env-fix | #1392 | P2-B (wave 2); covered with E5 (#1451) and E8 (#1452) | — | open |
+| G4c | pec-capability-probe-completed-status | #1394 | P2-B (wave 2) | — | open |
+| G4d | pec-integration-branch-tracks-source | #1469 | P2-C (wave 2), with C3 | — | open |
+| G5a | pec-specimen-currency | #1470 | P-G5 evidence currency (wave 3) | — | open |
+| G5b | pec-worktree-test-counts | #1471 | covered by C6, L5-P2D | — | assigned |
+| G5c | pec-missing-local-ref | #1472 | covered by B6 (#1448, P2-B) and E7 (L3-P2A) | — | open |
+| G5d | reply-cited-unpublished-commit | #1473 | P-G5 (wave 3): extend C2 to review replies | — | open |
+| G6a | campaign-scope-omits-manifest | #1474 | P-G6 scope (wave 2, after L1-P1A) | — | open |
+| G6b | parallel-lane-adr-number-collision | #1475 | P1-D (wave 2); ships before scope-disjoint parallelism | — | open |
+| G7a | coding-agent binding gate on /proc cwd | #1416, #1422 | P-G7 gates (wave 2, sequenced after PR #1435) | — | open |
+| G7b | binding-gate-prose-as-path | #1476 | P-G7 (wave 2, after #1435) | — | open |
+| G7c | gate-prose-as-command | #1477 | P-G7 (wave 2) | — | open |
+| G7d | heredoc-gate-misparse | #1390 | P-G7 (wave 2) | — | open |
+| G7e | stop-hook-vs-first-publication | #1398 | P-G7 (wave 2) | — | open |
+| G8 | subcto-agent-exits-while-waiting | #1396 | L4-P0 checks whether P0 makes it impossible; close with evidence or fix | — | assigned |
+
+Out of PEC scope (master's ruling, not tracked here): gitleaks-egress, pr-stack-auto-sibling-chains,
+subcto-make-pr-classifier-denied.
+
 ## Owner decisions
 
 Relayed by master CTO session_01FYrDGZqNxLcMEnYvoD6VhW, 2026-12-03 ~22:20Z. Owner verbatim: "1C 2A".
