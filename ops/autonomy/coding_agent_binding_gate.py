@@ -451,6 +451,151 @@ def _segment_reads(words: list[str]) -> bool:
     return False
 
 
+_EMBEDDED_TEST_PATH = re.compile(r"(?:[\w.-]+/)*tests(?:/[\w./-]*)?|(?:[\w.-]+/)*test_[\w.-]*\.py")
+_DIFF_GIT = re.compile(r"(?m)^diff --git ")
+_PLUS_PATH = re.compile(r"(?m)^\+\+\+ b/(.+)$")
+
+
+def _patch_argument(words: list[str]) -> str | None:
+    """The patch file a ``git apply`` / ``git am`` / ``patch`` segment names."""
+    if not words:
+        return None
+    program = Path(words[0]).name
+    if program == "git":
+        verbs = [word for word in words[1:] if not word.startswith("-")]
+        if not verbs or verbs[0] not in {"apply", "am"}:
+            return None
+        tails = [
+            word for word in words if word not in {"git", verbs[0]} and not word.startswith("-")
+        ]
+        return tails[-1] if tails else None
+    if program != "patch":
+        return None
+    if "-i" in words:
+        index = words.index("-i")
+        return words[index + 1] if index + 1 < len(words) else None
+    if "<" in words:
+        index = words.index("<")
+        return words[index + 1] if index + 1 < len(words) else None
+    tails = [word for word in words[1:] if not word.startswith("-")]
+    return tails[-1] if tails else None
+
+
+def _post_image(original: str, section: str) -> str | None:
+    """The file a unified-diff section would write, or None when it cannot be read."""
+    if "--- /dev/null" in section or "new file mode" in section:
+        body = [
+            line[1:]
+            for line in section.splitlines()
+            if line.startswith("+") and not line.startswith("+++")
+        ]
+        text = "\n".join(body)
+        return text + ("\n" if text and not text.endswith("\n") else "")
+    lines = original.splitlines(keepends=True)
+    cursor = 0
+    produced: list[str] = []
+    hunks = list(re.finditer(r"^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@", section, re.MULTILINE))
+    if not hunks:
+        return None
+    for match in hunks:
+        start = max(int(match.group(1)) - 1, 0)
+        if start < cursor:
+            return None
+        produced.extend(lines[cursor:start])
+        cursor = start
+        for raw in section[match.end() :].splitlines(keepends=True):
+            if raw.startswith("@@"):
+                break
+            if raw.startswith("\\"):
+                continue
+            if raw in {"\n", "\r\n"}:
+                continue
+            marker, payload = raw[:1], raw[1:]
+            if marker == " ":
+                if cursor >= len(lines):
+                    return None
+                produced.append(lines[cursor])
+                cursor += 1
+            elif marker == "-":
+                cursor += 1
+            elif marker == "+":
+                produced.append(payload if payload.endswith("\n") else payload + "\n")
+            else:
+                break
+    produced.extend(lines[cursor:])
+    return "".join(produced)
+
+
+def _patch_writes_auditor_files(cwd: Path, words: list[str], roles: Any) -> list[Path]:
+    """Auditor-authored paths a patch would change away from the auditor's bytes."""
+    argument = _patch_argument(words)
+    if not argument:
+        return []
+    patch = Path(argument)
+    if not patch.is_absolute():
+        patch = cwd / patch
+    try:
+        text = patch.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    changed: list[Path] = []
+    for section in _DIFF_GIT.split(text)[1:]:
+        plus = _PLUS_PATH.search(section)
+        if plus is None:
+            continue
+        rel = plus.group(1).strip()
+        if rel == "/dev/null" or not roles.is_test_path(rel):
+            continue
+        path = cwd / rel
+        try:
+            protected = roles.auditor_authored(path)
+        except roles.AuthorshipUnknown:
+            changed.append(path)
+            continue
+        if not protected:
+            continue
+        current = path.read_text(encoding="utf-8") if path.is_file() else ""
+        post = _post_image(current, section)
+        allowed = roles.auditor_bytes(path)
+        if post is None or allowed is None or post.encode() != allowed:
+            changed.append(path)
+    return changed
+
+
+def _named_test_paths(segment: str, words: list[str], cwd: Path, roles: Any) -> list[Path]:
+    """Test paths a segment names, including a parent directory, a quoted string, or a patch."""
+    named: list[Path] = []
+    seen: set[str] = set()
+
+    def add(path: Path) -> None:
+        key = path.as_posix()
+        if key not in seen:
+            seen.add(key)
+            named.append(path)
+
+    for word in words:
+        token = word.split("=", 1)[-1] if word.startswith("-") and "=" in word else word
+        token = token.lstrip(">")
+        if not token or token.startswith("-") or token in {"<", ">"}:
+            continue
+        candidate = Path(token)
+        if not candidate.is_absolute():
+            candidate = cwd / candidate
+        if roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
+            add(candidate)
+        elif candidate.is_dir():
+            for child in candidate.rglob("*"):
+                if child.is_file() and roles.is_test_path(roles.scope_path(child)):
+                    add(child)
+    for match in _EMBEDDED_TEST_PATH.finditer(segment):
+        token = match.group(0)
+        if roles.is_test_path(token):
+            add(cwd / token)
+    for path in _patch_writes_auditor_files(cwd, words, roles):
+        add(path)
+    return named
+
+
 def bash_auditor_decision(command: str, cwd: Path, role: str | None, roles: Any) -> Decision:
     """Refuse a non-auditor Bash segment that names an auditor-authored file and writes."""
     if role == roles.ROLE_AUDITOR or not command.strip():
@@ -460,20 +605,10 @@ def bash_auditor_decision(command: str, cwd: Path, role: str | None, roles: Any)
             words = shlex.split(segment, comments=True)
         except ValueError:
             words = segment.split()
-        named: list[Path] = []
-        for word in words:
-            token = word.split("=", 1)[-1] if word.startswith("-") and "=" in word else word
-            token = token.lstrip(">")
-            if not token or token.startswith("-"):
-                continue
-            candidate = Path(token)
-            if not candidate.is_absolute():
-                candidate = cwd / candidate
-            if roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
-                named.append(candidate)
+        named = _named_test_paths(segment, words, cwd, roles)
         if not named:
             continue
-        if ">" not in segment and _segment_reads(words):
+        if ">" not in segment and _segment_reads(words) and _patch_argument(words) is None:
             continue
         for path in named:
             try:
