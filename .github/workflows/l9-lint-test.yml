@@ -18,7 +18,7 @@ on:
   pull_request:
   # Merge queue: "Lint and Type Check" and "Test Suite" are required contexts and
   # must report on the queued merge commit (github.sha). There Test Suite runs the
-  # same bounded selection as on pull_request and push (`make test-fast`).
+  # same cheap test-topology contract check as on pull_request (CI-DEDUP-CG).
   merge_group:
     types: [checks_requested]
   push:
@@ -167,7 +167,22 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+      # CI-DEDUP-CG (docs/ci/CI-DEDUP-CG.md): on pull_request and merge_group the
+      # bounded selection (`make test-fast`) is owned by Core's required check
+      # "Analyze (central Core)" (l9-ci-core org-ci.yml, step "Run repository
+      # verification contract"), which ran the byte-identical pytest line on the
+      # same head. This job keeps its required name and always runs and concludes
+      # (never skipped, never pending: #136); on those events it runs the
+      # fail-closed test-topology drift validator, which no pull-request job
+      # runs otherwise and which needs only the stdlib.
+      - name: Test topology contract (pull_request and merge_group)
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        run: python3 ops/scripts/validate_python_contract.py
       - name: Install test tools
+        if: >-
+          github.event_name != 'merge_group'
+          && (github.event_name != 'pull_request'
+          || github.event.pull_request.base.ref != github.event.repository.default_branch)
         run: |
           set -euo pipefail
           # [tool.uv] package = false — this repo is not an installable package, so
@@ -190,12 +205,19 @@ jobs:
           # unrelated parallel tests failed together. In CI the wrapper keeps the
           # actions/setup-python interpreter (no --managed-python).
           bash ops/scripts/ensure_gov_python.sh "$PWD"
-      # pull_request, merge_group and push run the bounded selection: `make
-      # test-fast` -> Repo.mk repo-test-fast, a literal list of test paths that
-      # Core's required expense judge proves BOUNDED (issue #1162). It is the same
-      # selection Core's repository verification runs on those events.
+      # push to main, and a pull request whose base is not the default branch (a
+      # stacked PR, where Core's organization ruleset does not run), run the
+      # bounded selection: `make test-fast` -> Repo.mk repo-test-fast, a literal
+      # list of test paths that Core's required expense judge proves BOUNDED
+      # (issue #1162). On a default-branch pull_request and on merge_group Core's
+      # repository verification is the single owner of that selection. A
+      # step-level if only: the required job itself always runs and concludes.
       - name: pytest bounded selection (make test-fast)
-        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+        if: >-
+          github.event_name != 'merge_group'
+          && (github.event_name == 'push'
+          || (github.event_name == 'pull_request'
+          && github.event.pull_request.base.ref != github.event.repository.default_branch))
         env:
           TESTING: "true"
         run: make --no-print-directory test-fast

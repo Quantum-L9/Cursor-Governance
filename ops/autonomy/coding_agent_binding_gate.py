@@ -49,15 +49,32 @@ child forgetting the mode, not a proof against a child that forges its own state
 role is self-declared and only ever narrows (L9-MONOTONIC-001). Solo sessions are
 unaffected.
 
+Role gates (G13, amendment 2026-12-02):
+
+* Auditor-authored test files. A test path that an ``L9-Session-Role: auditor`` commit
+  touched, or whose first lines carry ``l9-auditor-authored``
+  (``session_role.auditor_authored``), is written only by a session registered as
+  ``auditor``. Every other session (builder, CTO, solo, or a role that cannot be read) is
+  refused ``Write``/``Edit``/``MultiEdit``/``NotebookEdit`` and any ``Bash`` segment that
+  names the path and is not a read, unless the write is a byte-identical apply of the
+  newest auditor commit's bytes. A path whose authorship git cannot answer is refused.
+  The Bash check reads the command text only; a write that names the file indirectly is
+  not seen, and the CTO's byte-identity proof at audit remains the backstop.
+* An ``auditor`` writes only test paths (``tests/**``, ``**/tests/**``, ``**/test_*.py``).
+* A registered ``cto`` writes only ``.l9/**`` and the campaign's declared ``cto_paths``.
+
 Operator breakglass (human/ops only, a reason, never a bare flag):
 ``L9_CODING_BINDING_AUTHORIZED=<reason>``.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import os
+import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Callable
@@ -105,6 +122,36 @@ CHILD_HINT = (
 )
 
 Reverify = Callable[..., dict[str, Any]]
+
+ROLE_LAW = (
+    "G13 role gates (docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/lanes/"
+    "G13_ROLE_GATES_AUDITOR_POOL_HOLD.md; governance/cto-mode/MODE.yaml "
+    "invariants.one_pr_per_lane)"
+)
+#: Bash programs that only read the files they name.
+_READ_PROGRAMS = frozenset(
+    {
+        "cat",
+        "head",
+        "tail",
+        "less",
+        "wc",
+        "grep",
+        "rg",
+        "diff",
+        "cmp",
+        "sha256sum",
+        "ls",
+        "stat",
+        "pytest",
+        "file",
+        "md5sum",
+    }
+)
+_GIT_READS = frozenset(
+    {"diff", "log", "show", "status", "blame", "ls-files", "cat-file", "rev-parse"}
+)
+_SEGMENT_SPLIT = re.compile(r"\|\||&&|;|\||\n")
 
 
 @dataclass(frozen=True)
@@ -278,6 +325,311 @@ def child_mode_decision(anchor: Path, target: Path | None, session_id: str | Non
     return Decision(True, f"swarm child: coding-agent mode ACTIVE ({state_path})")
 
 
+def _apply_edit(current: str, edit: dict[str, Any]) -> str | None:
+    old = edit.get("old_string")
+    new = edit.get("new_string")
+    if not isinstance(old, str) or not isinstance(new, str) or old not in current:
+        return None
+    return current.replace(old, new) if edit.get("replace_all") else current.replace(old, new, 1)
+
+
+def _resulting_bytes(tool_name: str, tool_input: Any, path: Path) -> bytes | None:
+    """What the file would hold after this call, or None when it cannot be computed."""
+    if not isinstance(tool_input, dict):
+        return None
+    if tool_name == "Write":
+        content = tool_input.get("content")
+        return content.encode("utf-8") if isinstance(content, str) else None
+    if tool_name not in {"Edit", "MultiEdit"}:
+        return None
+    try:
+        text: str | None = path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+    edits = tool_input.get("edits") if tool_name == "MultiEdit" else [tool_input]
+    if not isinstance(edits, list):
+        return None
+    for edit in edits:
+        if text is None or not isinstance(edit, dict):
+            return None
+        text = _apply_edit(text, edit)
+    return text.encode("utf-8") if text is not None else None
+
+
+def auditor_file_decision(
+    tool_name: str, tool_input: Any, path: Path, role: str | None, roles: Any
+) -> Decision | None:
+    """Refuse a non-auditor's write to an auditor-authored test file (None = no ruling)."""
+    if role == roles.ROLE_AUDITOR:
+        return None
+    try:
+        protected = roles.auditor_authored(path)
+    except roles.AuthorshipUnknown as exc:
+        return Decision(
+            False,
+            f"cannot tell whether {path} is auditor-authored ({exc}); a non-auditor write to a "
+            f"test path whose authorship is Unknown is refused. {ROLE_LAW}.",
+        )
+    if not protected:
+        return None
+    try:
+        expected = roles.auditor_bytes(path)
+    except roles.AuthorshipUnknown:
+        expected = None
+    result = _resulting_bytes(tool_name, tool_input, path)
+    if expected is not None and result is not None and result == expected:
+        return Decision(True, f"byte-identical apply of the auditor's {path}")
+    who = role or "an unregistered session"
+    return Decision(
+        False,
+        f"{path} is auditor-authored ({roles.AUDITOR_TRAILER} commit or "
+        f"{roles.AUDITOR_MARKER} marker); {who} may not change it. A builder never edits, "
+        f"moves or deletes the auditor's tests: fix the code until they pass, or raise a "
+        f"CTO-QUESTION if a test is wrong. Only a byte-identical apply of the newest auditor "
+        f"commit is allowed. {ROLE_LAW}.",
+    )
+
+
+def _campaign_cto_paths(workspace: Path) -> list[str]:
+    try:
+        data = json.loads(
+            (workspace / ".l9" / "cto-mode" / "campaign.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return []
+    paths = data.get("cto_paths") if isinstance(data, dict) else None
+    return [p for p in paths if isinstance(p, str) and p.strip()] if isinstance(paths, list) else []
+
+
+def role_scope_decision(path: Path, role: str | None, roles: Any, cwd: Path) -> Decision | None:
+    """Where an auditor or a registered CTO may write at all (None = no ruling)."""
+    if role == roles.ROLE_AUDITOR:
+        rel = roles.scope_path(path)
+        if roles.is_test_path(rel):
+            return None
+        return Decision(
+            False,
+            f"an auditor writes only test paths (tests/**, **/tests/**, **/test_*.py); "
+            f"{rel} is not one. {ROLE_LAW}.",
+        )
+    if role == roles.ROLE_CTO:
+        rel = roles.scope_path(path)
+        if rel == ".l9" or rel.startswith(".l9/") or "/.l9/" in f"/{rel}":
+            return None
+        workspace = cwd
+        try:
+            located = roles._repo_of(path)
+        except roles.AuthorshipUnknown:
+            located = None
+        if located:
+            workspace = located[0]
+        for pattern in _campaign_cto_paths(workspace):
+            if fnmatch.fnmatch(rel, pattern) or rel.startswith(pattern.rstrip("/") + "/"):
+                return None
+        return Decision(
+            False,
+            f"a CTO does not code: it writes only .l9/** and the campaign's declared cto_paths; "
+            f"{rel} is neither. Dispatch a builder lane. {ROLE_LAW}.",
+        )
+    return None
+
+
+def _segment_reads(words: list[str]) -> bool:
+    """True when a command segment only reads what it names."""
+    while words and "=" in words[0] and not words[0].startswith("-"):
+        words = words[1:]  # leading VAR=value assignments
+    if not words:
+        return True
+    program = Path(words[0]).name
+    if program in _READ_PROGRAMS:
+        return True
+    if program == "git":
+        rest = [w for w in words[1:] if not w.startswith("-")]
+        return bool(rest) and rest[0] in _GIT_READS
+    if program.startswith("python") and words[1:3] == ["-m", "pytest"]:
+        return True
+    return False
+
+
+_EMBEDDED_TEST_PATH = re.compile(r"(?:[\w.-]+/)*tests(?:/[\w./-]*)?|(?:[\w.-]+/)*test_[\w.-]*\.py")
+_DIFF_GIT = re.compile(r"(?m)^diff --git ")
+_PLUS_PATH = re.compile(r"(?m)^\+\+\+ b/(.+)$")
+
+
+def _patch_argument(words: list[str]) -> str | None:
+    """The patch file a ``git apply`` / ``git am`` / ``patch`` segment names."""
+    if not words:
+        return None
+    program = Path(words[0]).name
+    if program == "git":
+        verbs = [word for word in words[1:] if not word.startswith("-")]
+        if not verbs or verbs[0] not in {"apply", "am"}:
+            return None
+        tails = [
+            word for word in words if word not in {"git", verbs[0]} and not word.startswith("-")
+        ]
+        return tails[-1] if tails else None
+    if program != "patch":
+        return None
+    if "-i" in words:
+        index = words.index("-i")
+        return words[index + 1] if index + 1 < len(words) else None
+    if "<" in words:
+        index = words.index("<")
+        return words[index + 1] if index + 1 < len(words) else None
+    tails = [word for word in words[1:] if not word.startswith("-")]
+    return tails[-1] if tails else None
+
+
+def _post_image(original: str, section: str) -> str | None:
+    """The file a unified-diff section would write, or None when it cannot be read."""
+    if "--- /dev/null" in section or "new file mode" in section:
+        body = [
+            line[1:]
+            for line in section.splitlines()
+            if line.startswith("+") and not line.startswith("+++")
+        ]
+        text = "\n".join(body)
+        return text + ("\n" if text and not text.endswith("\n") else "")
+    lines = original.splitlines(keepends=True)
+    cursor = 0
+    produced: list[str] = []
+    hunks = list(re.finditer(r"^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@", section, re.MULTILINE))
+    if not hunks:
+        return None
+    for match in hunks:
+        start = max(int(match.group(1)) - 1, 0)
+        if start < cursor:
+            return None
+        produced.extend(lines[cursor:start])
+        cursor = start
+        for raw in section[match.end() :].splitlines(keepends=True):
+            if raw.startswith("@@"):
+                break
+            if raw.startswith("\\"):
+                continue
+            if raw in {"\n", "\r\n"}:
+                continue
+            marker, payload = raw[:1], raw[1:]
+            if marker == " ":
+                if cursor >= len(lines):
+                    return None
+                produced.append(lines[cursor])
+                cursor += 1
+            elif marker == "-":
+                cursor += 1
+            elif marker == "+":
+                produced.append(payload if payload.endswith("\n") else payload + "\n")
+            else:
+                break
+    produced.extend(lines[cursor:])
+    return "".join(produced)
+
+
+def _patch_writes_auditor_files(cwd: Path, words: list[str], roles: Any) -> list[Path]:
+    """Auditor-authored paths a patch would change away from the auditor's bytes."""
+    argument = _patch_argument(words)
+    if not argument:
+        return []
+    patch = Path(argument)
+    if not patch.is_absolute():
+        patch = cwd / patch
+    try:
+        text = patch.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    changed: list[Path] = []
+    for section in _DIFF_GIT.split(text)[1:]:
+        plus = _PLUS_PATH.search(section)
+        if plus is None:
+            continue
+        rel = plus.group(1).strip()
+        if rel == "/dev/null" or not roles.is_test_path(rel):
+            continue
+        path = cwd / rel
+        try:
+            protected = roles.auditor_authored(path)
+        except roles.AuthorshipUnknown:
+            changed.append(path)
+            continue
+        if not protected:
+            continue
+        current = path.read_text(encoding="utf-8") if path.is_file() else ""
+        post = _post_image(current, section)
+        allowed = roles.auditor_bytes(path)
+        if post is None or allowed is None or post.encode() != allowed:
+            changed.append(path)
+    return changed
+
+
+def _named_test_paths(segment: str, words: list[str], cwd: Path, roles: Any) -> list[Path]:
+    """Test paths a segment names, including a parent directory, a quoted string, or a patch."""
+    named: list[Path] = []
+    seen: set[str] = set()
+
+    def add(path: Path) -> None:
+        key = path.as_posix()
+        if key not in seen:
+            seen.add(key)
+            named.append(path)
+
+    for word in words:
+        token = word.split("=", 1)[-1] if word.startswith("-") and "=" in word else word
+        token = token.lstrip(">")
+        if not token or token.startswith("-") or token in {"<", ">"}:
+            continue
+        candidate = Path(token)
+        if not candidate.is_absolute():
+            candidate = cwd / candidate
+        if roles.is_test_path(token) or roles.is_test_path(candidate.as_posix()):
+            add(candidate)
+        elif candidate.is_dir():
+            for child in candidate.rglob("*"):
+                if child.is_file() and roles.is_test_path(roles.scope_path(child)):
+                    add(child)
+    for match in _EMBEDDED_TEST_PATH.finditer(segment):
+        token = match.group(0)
+        if roles.is_test_path(token):
+            add(cwd / token)
+    for path in _patch_writes_auditor_files(cwd, words, roles):
+        add(path)
+    return named
+
+
+def bash_auditor_decision(command: str, cwd: Path, role: str | None, roles: Any) -> Decision:
+    """Refuse a non-auditor Bash segment that names an auditor-authored file and writes."""
+    if role == roles.ROLE_AUDITOR or not command.strip():
+        return Decision(True, "no auditor-authored write in this command")
+    for segment in _SEGMENT_SPLIT.split(command):
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            words = segment.split()
+        named = _named_test_paths(segment, words, cwd, roles)
+        if not named:
+            continue
+        if ">" not in segment and _segment_reads(words) and _patch_argument(words) is None:
+            continue
+        for path in named:
+            try:
+                protected = roles.auditor_authored(path)
+            except roles.AuthorshipUnknown as exc:
+                return Decision(
+                    False,
+                    f"cannot tell whether {path} is auditor-authored ({exc}); this command "
+                    f"writes near it and is refused. {ROLE_LAW}.",
+                )
+            if protected:
+                return Decision(
+                    False,
+                    f"{path} is auditor-authored; this command changes it "
+                    f"({segment.strip()[:120]!r}). A builder never edits, moves or deletes the "
+                    f"auditor's tests; reads "
+                    f"(cat, pytest, git diff/log/show) are allowed. {ROLE_LAW}.",
+                )
+    return Decision(True, "no auditor-authored write in this command")
+
+
 def evaluate(
     tool_name: str,
     tool_input: Any,
@@ -287,19 +639,32 @@ def evaluate(
     reverify_fn: Reverify = reverify,
     session_id: str | None = None,
     is_child: Callable[[str | None], bool] | None = None,
+    role_of: Callable[[str | None], str | None] | None = None,
 ) -> Decision:
     env = os.environ if env is None else env
-    if tool_name not in MUTATING_TOOLS:
+    if tool_name not in MUTATING_TOOLS and tool_name != "Bash":
         return Decision(True, "not a file mutation")
     breakglass = _meaningful(env.get(BREAKGLASS_ENV))
     if breakglass:
         return Decision(True, f"operator breakglass: {breakglass}")
+    roles = _session_role()
+    role = (role_of or roles.role_of)(session_id)
+
+    if tool_name == "Bash":
+        command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        return bash_auditor_decision(str(command or ""), cwd, role, roles)
 
     target = mutated_path(tool_name, tool_input)
     anchor = target if target is not None else cwd
     if not anchor.is_absolute():
         anchor = cwd / anchor
-    child_probe = is_child if is_child is not None else _session_role().is_child
+    if target is not None:
+        ruling = role_scope_decision(anchor, role, roles, cwd) or auditor_file_decision(
+            tool_name, tool_input, anchor, role, roles
+        )
+        if ruling is not None and not ruling.allow:
+            return ruling
+    child_probe = is_child if is_child is not None else roles.is_child
     if child_probe(session_id):
         child = child_mode_decision(anchor, target, session_id)
         if not child.allow:

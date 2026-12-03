@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Quantum-L9/Cursor-Governance/governance/cto-mode/schemas/audit_verdict.schema.json",
+  "title": "l9.audit-verdict/v1",
+  "description": "One auditor verdict on one pull request head, parsed by ops/autonomy/audit_verdict.py from a PR issue comment whose first line is 'AUDIT PASS|FAIL <owner>/<repo>#<n>@<40-hex sha>'. The auditor is the identity the comment body declares on its 'Auditor:' line, never the comment's GitHub author (on this surface every session posts as the operator). A train verdict names its members. A record is evidence for a later gate (D10); it grants no permission by itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "repo",
+    "pr",
+    "head_sha",
+    "verdict",
+    "auditor",
+    "comment_id",
+    "issued_at",
+    "members",
+    "required_ci",
+    "lane_spec"
+  ],
+  "properties": {
+    "schema": {
+      "const": "l9.audit-verdict/v1"
+    },
+    "repo": {
+      "$ref": "#/$defs/repo"
+    },
+    "pr": {
+      "$ref": "#/$defs/pr"
+    },
+    "head_sha": {
+      "$ref": "#/$defs/sha"
+    },
+    "verdict": {
+      "enum": ["PASS", "FAIL"]
+    },
+    "auditor": {
+      "description": "The declared auditor session id or agent id from the comment body's 'Auditor:' line.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "comment_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "issued_at": {
+      "description": "The comment's created_at, as GitHub reports it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "members": {
+      "description": "A train verdict's member PRs and heads, in the order the comment names them; empty for a single-PR verdict.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "pr", "head_sha"],
+        "properties": {
+          "repo": {
+            "$ref": "#/$defs/repo"
+          },
+          "pr": {
+            "$ref": "#/$defs/pr"
+          },
+          "head_sha": {
+            "$ref": "#/$defs/sha"
+          }
+        }
+      }
+    },
+    "required_ci": {
+      "description": "The required-check result the verdict states at a sha, from its 'Required CI at <40-hex sha>: <n>/<m> success' line; null when the comment carries none. verify() refuses a PASS whose required_ci is null, names a sha other than head_sha, or is not all successful (passed == total, total > 0). A FAIL may carry any CI state.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sha", "passed", "total"],
+          "properties": {
+            "sha": {
+              "$ref": "#/$defs/sha"
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "lane_spec": {
+      "description": "The lane spec the verdict was audited against, from its 'Lane spec: <owner>/<repo>:<path>@<40-hex commit>' line (G27); null when the comment carries none. verify() refuses a verdict whose lane spec is missing or not published on origin at that commit.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repo", "path", "commit"],
+          "properties": {
+            "repo": {
+              "$ref": "#/$defs/repo"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "commit": {
+              "$ref": "#/$defs/sha"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "pr": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    }
+  }
+}

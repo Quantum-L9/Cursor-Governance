@@ -67,7 +67,7 @@ selection:
       binding: governance/projection-bindings/evidence-provenance.yaml
       required: true
       basis: l9.domain-consumer-binding/gar@1 requires
-    - ref: l9.projection/contracts-conformance@1
+    - ref: l9.projection/contracts-conformance@2
       binding: governance/projection-bindings/contracts-conformance.yaml
       required: true
       basis: l9.domain-consumer-binding/gar@1 requires

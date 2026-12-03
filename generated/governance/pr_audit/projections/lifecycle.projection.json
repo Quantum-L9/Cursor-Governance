@@ -66,10 +66,10 @@
       "unresolved": "required semantics_authority_or_evidence_cannot_be_resolved"
     }
   },
-  "projection_digest": "sha256:c4518eec912ff54111e50971464115568db6a43821db756ea3a0610f4a0e556f",
+  "projection_digest": "sha256:5061ed72eb0cd943f96d582db7daff8687968ffb11ac7ba6288c8a40c23958f8",
   "projection_profile_digest": "sha256:f38e47275f08cfe0d14af80d470a7e90af645d9e4612860062c16cbc57812941",
   "projection_profile_ref": "l9.projection/pr-audit@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:bb288184aff9b35269b756672af48369bfc55a280bac8ab3bc4c91ef5ba27a14",
+  "source_digest": "sha256:5693c6c87d1d7530ace6d1e628a31920d7b2cc93937a5093312b3d1eb75190d2",
   "source_ref": "l9.source/lifecycle@1"
 }

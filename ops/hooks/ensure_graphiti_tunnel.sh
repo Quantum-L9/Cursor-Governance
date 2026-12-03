@@ -24,36 +24,14 @@ resolve_ssh_key_file() {
     fi
     rm -f "$tmp"
   fi
-  for candidate in "$HOME/.ssh/Hetzner-C1-nopass" "$HOME/.cursor/c1_ssh_key"; do
+  # The agent-backed key. The passphrase-less nopass file and a key copied out of
+  # .env.local are forbidden (rules/93-c1-server-protection.mdc).
+  for candidate in "$HOME/.ssh/Hetzner-C1" "$HOME/.cursor/c1_ssh_key"; do
     if [ -f "$candidate" ]; then
       SSH_KEY_FILE="$candidate"
       return 0
     fi
   done
-  # Last resort: repo .env.local C1_SSH (inline key)
-  local repo="${CURSOR_PROJECT_DIR:-}"
-  local env_local="$repo/.env.local"
-  if [ -f "$env_local" ]; then
-    local out="$HOME/.ssh/Hetzner-C1-nopass"
-    mkdir -p "$HOME/.ssh"
-    if python3 - "$env_local" "$out" <<'PY'
-import re, sys
-from pathlib import Path
-text = Path(sys.argv[1]).read_text(encoding="utf-8")
-m = re.search(r"C1_SSH=(-----BEGIN OPENSSH PRIVATE KEY-----.*?-----END OPENSSH PRIVATE KEY-----)", text, re.DOTALL)
-if not m:
-    sys.exit(1)
-key = m.group(1).replace("\\n", "\n")
-if "\\n" not in m.group(1) and "-----END" in key:
-    pass
-Path(sys.argv[2]).write_text(key.strip() + "\n", encoding="utf-8")
-PY
-    then
-      chmod 600 "$out"
-      SSH_KEY_FILE="$out"
-      return 0
-    fi
-  fi
   return 1
 }
 
@@ -139,7 +117,7 @@ if tunnel_running; then
 fi
 
 if ! resolve_ssh_key_file; then
-  echo "tunnel: no SSH key (set GRAPHITI_SSH_KEY, keychain, or C1_SSH in .env.local)"
+  echo "tunnel: no SSH key (set GRAPHITI_SSH_KEY, or unlock ~/.ssh/Hetzner-C1 in the Apple agent)"
   exit 0
 fi
 

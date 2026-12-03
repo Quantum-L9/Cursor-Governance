@@ -38,3 +38,63 @@ def _isolated_operator_instruction_store(
     monkeypatch.setattr(operator_merge_instruction, "account_store_path", lambda: store)
     monkeypatch.setattr(authorize_merge, "account_instruction_path", lambda: store)
     return store
+
+
+#: MQ-a queue suites whose fakes present a live merge queue on this repository's main.
+_LIVE_QUEUE_SUITES = frozenset({"test_stack_safe_merge_queue", "test_stack_safe_merge_queue_mqa"})
+#: Merge-authority switch suites that model a base without a merge queue (MQ-d activation).
+_NON_QUEUE_SUITES = frozenset({"test_merge_authority_switch", "test_merge_gate_swarm_child"})
+
+
+@pytest.fixture(autouse=True)
+def _declared_queue_for_live_queue_suites(
+    request: pytest.FixtureRequest,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Declare Quantum-L9/Cursor-Governance@main in the committed queue file for the MQ-a suites.
+
+    MQ-f refuses a live queue the committed ``ops/config/merge-queue.json`` is silent about,
+    because the activation order puts the file entry before the ruleset rule. The MQ-a suites
+    fake a live queue on that base, so the state they model includes the file entry. This
+    supplies it through ``L9_MERGE_QUEUE_FILE`` without changing those test files. Every other
+    module reads the shipped file.
+    """
+    module = getattr(request.module, "__name__", "").rpartition(".")[2]
+    if module in _NON_QUEUE_SUITES:
+        # These suites prove the merge-authority switch on a base WITHOUT a merge queue.
+        # Since MQ-d activation the shipped file lists Quantum-L9/Cursor-Governance@main, and
+        # §6.2.17 denies the CLI merge there whatever the switch says. Their subject is the
+        # switch, not the queue, so they read an empty queue list (the non-queue state they
+        # model); the queue-base denial is proven by test_merge_gate_enqueue.py.
+        empty = tmp_path_factory.mktemp("merge-queue-none") / "merge-queue.json"
+        empty.write_text('{"schema": "l9.merge-queue.v1", "queues": []}\n', encoding="utf-8")
+        monkeypatch.setenv("L9_MERGE_QUEUE_FILE", str(empty))
+        return
+    if module not in _LIVE_QUEUE_SUITES:
+        return
+    path = tmp_path_factory.mktemp("merge-queue") / "merge-queue.json"
+    path.write_text(
+        '{"schema": "l9.merge-queue.v1", '
+        '"queues": [{"repo": "Quantum-L9/Cursor-Governance", "base": "main"}]}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("L9_MERGE_QUEUE_FILE", str(path))
+
+
+@pytest.fixture(autouse=True)
+def _merge_policy_off(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Evaluate no merge precondition (D10) unless a test chooses a mode.
+
+    The shipped ``ops/config/merge-policy.json`` puts Cursor-Governance in ``report`` mode, which
+    reads the PR's verdict and live checks from GitHub. Merge-path tests model GitHub with their
+    own fakes, so they run with every repository ``off``; the precondition's own tests set
+    ``L9_MERGE_POLICY_FILE`` themselves. Subprocesses inherit the variable.
+    """
+    path = tmp_path_factory.mktemp("merge-policy") / "merge-policy.json"
+    path.write_text(
+        '{"schema": "l9.merge-policy.v1", "default": "off", "repos": {}}\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("L9_MERGE_POLICY_FILE", str(path))

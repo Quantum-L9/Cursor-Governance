@@ -106,7 +106,7 @@ human authorization for that repo, PR and exact head (or the human session
 breakglass `L9_MERGE_AUTHORIZED`). It allows `authorize_merge.py` only as
 `--operator-instruction` backed by a live recorded instruction for that
 repo and PR. A standing environment boolean is not an authority. Force-push,
-hard-reset, `--admin`, and auto-merge enablement stay denied.
+hard-reset and `--admin` stay denied. Auto-merge enablement stays denied, except that on a branch with a merge queue `stack_safe_merge.py --queue/--run` is the sole sanctioned enqueue (CANONICAL_LAW 6.2.17); every other enqueue route is denied.
 
 **`stack_safe_merge.py --run` is the one merge tool.** The gate recognises
 every merge transport (the `gh` merge subcommand, the REST merge endpoint and

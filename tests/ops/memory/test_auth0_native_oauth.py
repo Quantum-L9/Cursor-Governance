@@ -341,3 +341,32 @@ def test_shipped_cursor_native_declares_every_live_callback() -> None:
         ]
     )
     assert document["clients"]["manus-native"]["app_type"] == "spa"
+
+
+def test_non_mapping_sections_read_as_empty_and_fail_closed() -> None:
+    """A section that is not a mapping is treated as absent: every fact is a gap."""
+
+    document: dict[str, Any] = {
+        "issuer": "tenant.example.invalid",
+        "resource": [RESOURCE],
+        "clients": {"cursor-native": "id", "codex-native": None},
+    }
+    assert oauth.binding_gaps(document) == [
+        "issuer.domain",
+        "resource.identifier",
+        *(f"clients.{name}.client_id" for name in oauth.REGISTRATIONS),
+    ]
+    assert oauth.pending_registrations(document) == list(oauth.PENDING_REGISTRATIONS)
+    assert oauth.pending_registrations({"clients": "not-a-mapping"}) == list(
+        oauth.PENDING_REGISTRATIONS
+    )
+    block = oauth._issuer_install_block(document, [])
+    assert block is not None and block["status"] == "unbound_issuer"
+
+
+def test_non_mapping_auth_block_is_not_the_exact_scope_set() -> None:
+    entry = _entry()
+    entry["auth"] = ["scopes"]
+    result = oauth.authorize_cursor_package_entry(entry, _bound())
+    assert result["status"] == "malformed"
+    assert result["install"] is False

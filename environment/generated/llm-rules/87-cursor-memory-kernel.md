@@ -18,6 +18,8 @@ description: Cursor Memory Kernel enforcement — authoritative source for memor
 
 **Updated: 2026-09-24** — Agent memory write contract `l9.agent_memory_write.v1` (`ops/memory/AGENT_WRITE_CONTRACT.md`, schema `ops/memory/schemas/l9.agent_memory_write.v1.schema.json`): a model-authored fact is never freehand. Build its arguments with `python -m ops.memory.agent_write build` (one atomic one-line fact, any class except `identity`, exactly one `agent:<id>` tag plus a topic tag, content-derived `idempotency_key`) and pass them unchanged to `memory_write_agent` (or `memory_write_governed` with `task_signature`). The agent keeps this contract itself; nothing sits in front of the tool, and `MemoryService` still decides grants and admission. The agent lane accepts every class except `identity`. `lesson` is an operator-CLI spelling of `procedural`, not a seventh class and not a refusal.
 
+**Updated: 2026-12-01** — Agent memory write contract `l9.agent_memory_write.v2` (`ops/memory/schemas/l9.agent_memory_write.v2.schema.json`; v1 kept because memory still accepts it): no caller sends provenance tags. From `l9-graphite-memory` 3.2.0 the server stamps them: a caller `surface:`/`hook-surface:` equal to its stamp is dropped, any other is rewritten to `claimed-surface:`/`claimed-hook-surface:` with a receipt warning, and caller `claimed-*` and `actor:` are refused; a later release refuses all of them. The builder stamps only `agent:<id>` and refuses `surface:`, `hook-surface:`, `actor:` and `claimed-*`; `MemoryControlPlaneClient` stamps `carrier:<carrier>` and never `hook-surface:` on either remote carrier. The SurfaceIdentity travels in the signed assertion, not as a payload tag.
+
 **Updated: 2026-10-13** — SessionStart is memory **health-only** (CANONICAL_LAW §8.9): Claude `memory_prefetch.py` and Cursor `session_start_memory_orchestrator.sh` make one bounded `health` call and inject no resume content; resume is on demand via `python -m ops.memory.cli hydrate "<task>" --workspace <repo>`. No governed repository write requires a memory receipt.
 
 **Updated: 2026-09-15** — ADR-0033 / CANONICAL_LAW §8.6 (two lanes, one `MemoryService`; INV-03b). The agent lane is direct: `memory.write_agent` is the ordinary write and is not gated by any Cursor-Governance receipt, phase, session close or PR step; `phase_lock` → `write_governed` is optional. The hook lane (`SessionStart` / `sessionEnd` / prefetch / PR publish / PE-SGD ingest) is `MemoryControlPlaneClient(surface=…)` bounded by `ops/config/memory-hook-envelopes.json` and stamped `principal.type=hook`. "Sole front door through `ops/memory`" above describes the hook lane and the operator CLI, not a toll booth on agent writes. `graphiti_memory_client.py` is deleted at C15; local Phase B distill / promotion is gone — sessionEnd calls `l9-memory distill`.
@@ -55,7 +57,7 @@ memcli() { (cd "$GOV" && PYTHONPATH="$GOV" "$GRAPHITI_PY" -m ops.memory.cli "$@"
 ```
 
 Interactive write (model-initiated, MCP `l9-graphite-memory`), arguments built by
-`python -m ops.memory.agent_write build` (contract `l9.agent_memory_write.v1`):
+`python -m ops.memory.agent_write build` (contract `l9.agent_memory_write.v2`):
 
 ```text
 # ordinary / cold (ADR-0031)
@@ -109,7 +111,7 @@ When hitting an error during execution:
 ## Memory Write Format (MUST FOLLOW)
 
 **Atomic writes only.** One fact per memory write. No prose blobs. For the MCP
-writes the machine form of these rules is `l9.agent_memory_write.v1`
+writes the machine form of these rules is `l9.agent_memory_write.v2`
 (`ops/memory/AGENT_WRITE_CONTRACT.md`): build the arguments with
 `python -m ops.memory.agent_write build` and pass them unchanged. The format
 rules below apply identically to the MCP writes (`write_agent` / `write_governed`:
@@ -162,7 +164,7 @@ memcli write \
 2. **Terse.** No "SESSION: 2026-02-16. WORK: ..." preamble. Just the fact.
 3. **Pre-classify.** Use the correct `--kind` (lesson, insight, note, rule, pattern, preference, decision, observation, pickup_context) — see the canonical list above. Not `error`.
 4. **No prose summaries.** The distiller exists to convert prose into facts — don't make it redo work you can do at write time.
-5. **Stamp identity.** The identity is DERIVED from host markers by `ops/memory/agent_identity.py`, never configured: Cursor actor `l9.actor-registry/global@1#cursor` on surface `l9.surface-registry/global@1#cursor-ide`; Claude Code actor `l9.actor-registry/global@1#claude-code`, with exactly two surfaces (operator decision 2026-11-20): `claude-code-cli` for `CLAUDE_CODE_ENTRYPOINT=cli` and for `CLAUDE_CODE_ENTRYPOINT=claude-vscode`, and `claude-code-web` for `CLAUDE_CODE_REMOTE=true` plus a hosted entrypoint (`remote_desktop` or `remote_mobile`). `claude-code-desktop`, `claude-code-ide` and `claude-code-mobile` are never assigned. A live Claude runtime wins over an inherited `CURSOR_AGENT`. Any other entrypoint leaves the surface unknown and omits the surface tag. Manus actor `l9.actor-registry/global@1#manus` on surface `l9.surface-registry/global@1#manus-cloud` (its only surface; Manus is hosted) comes from the Manus host's own markers: `MANUS_ADDON_RUNTIME_SPEC_PATH`, `MANUS_ADDON_REGISTRY_ENABLED`, `MANUS_GROUP_ENABLED`, or `RUNTIME_API_HOST` on a `manus.im` host. Adapter actors `codex`, `gemini`, and `manus` resolve from `L9_MEMORY_AGENT_ID` only when no host markers are present, and their surface stays unknown: an adapter id is actor evidence, not surface evidence. `perplexity`, `perplexity-computer`, `l-cto`, and `igorbot` are not actors. The agent-write builder stamps it and refuses a different `--agent-id` as drift; the operator CLI takes `--agent-id`.
+5. **Stamp identity.** The identity is DERIVED from host markers by `ops/memory/agent_identity.py`, never configured: Cursor actor `l9.actor-registry/global@1#cursor` on surface `l9.surface-registry/global@1#cursor-ide`; Claude Code actor `l9.actor-registry/global@1#claude-code`, with exactly two surfaces (operator decision 2026-11-20): `claude-code-cli` for `CLAUDE_CODE_ENTRYPOINT=cli` and for `CLAUDE_CODE_ENTRYPOINT=claude-vscode`, and `claude-code-web` for `CLAUDE_CODE_REMOTE=true` plus a hosted entrypoint (`remote_desktop` or `remote_mobile`). `claude-code-desktop`, `claude-code-ide` and `claude-code-mobile` are never assigned. A live Claude runtime wins over an inherited `CURSOR_AGENT`. Any other entrypoint leaves the surface unknown and omits the surface. The surface is never a payload tag: the memory server stamps provenance (contract v2). Manus actor `l9.actor-registry/global@1#manus` on surface `l9.surface-registry/global@1#manus-cloud` (its only surface; Manus is hosted) comes from the Manus host's own markers: `MANUS_ADDON_RUNTIME_SPEC_PATH`, `MANUS_ADDON_REGISTRY_ENABLED`, `MANUS_GROUP_ENABLED`, or `RUNTIME_API_HOST` on a `manus.im` host. Adapter actors `codex`, `gemini`, and `manus` resolve from `L9_MEMORY_AGENT_ID` only when no host markers are present, and their surface stays unknown: an adapter id is actor evidence, not surface evidence. `perplexity`, `perplexity-computer`, `l-cto`, and `igorbot` are not actors. The agent-write builder stamps it and refuses a different `--agent-id` as drift; the operator CLI takes `--agent-id`.
 
 ### Anti-pattern (NEVER do this)
 
@@ -209,7 +211,7 @@ Before committing, verify:
 
 - [ ] Memory writes request the resolved repo namespace (not `main` / `default` / the shared workspace)
 - [ ] Every write carries exactly one `agent:<id>` tag (MCP) or `--agent-id` (CLI); the MCP tool has no `source_description` field
-- [ ] Every MCP write's arguments conform to `l9.agent_memory_write.v1` (`python -m ops.memory.agent_write validate`)
+- [ ] Every MCP write's arguments conform to `l9.agent_memory_write.v2` (`python -m ops.memory.agent_write validate`)
 - [ ] Ordinary model-authored facts went `memory.write_agent`; conflict-sensitive facts went `memory.phase_lock` → `memory.write_governed` (no generic ingest, no CLI `write` as a bypass)
 - [ ] No memory phase-lock was treated as permission to edit, commit, push or publish
 - [ ] No fake `--scope` flag on `write`

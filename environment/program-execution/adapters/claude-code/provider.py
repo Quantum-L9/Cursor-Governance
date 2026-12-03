@@ -8,6 +8,12 @@ import sys
 from pathlib import Path
 
 from peer_execution.imports import load_module
+from peer_execution.inference_route import (
+    InferenceRouteError,
+    credential_bound,
+    load_route,
+    worker_environment,
+)
 from peer_execution.provider import (
     CanonicalExecutionRequest,
     CanonicalProviderResult,
@@ -98,6 +104,18 @@ class ClaudeCodeProvider:
         ]
         missing = [str(path) for path in required if not path.is_file()]
         metadata = self._provider_metadata()
+        route_blocked = self._route_blocked_reason()
+        if route_blocked is not None:
+            return ProviderProbe(
+                status="BLOCKED",
+                blocked_reason=route_blocked,
+                evidence=(
+                    {"type": "executable", "path": executable},
+                    {"type": "inference_route", "bound": False},
+                    {"type": "provider_metadata", **metadata},
+                ),
+                observed_capabilities=("inspect", "local_write", "artifact_production"),
+            )
         if executable is None:
             return ProviderProbe(
                 status="BLOCKED",
@@ -122,18 +140,35 @@ class ClaudeCodeProvider:
             observed_capabilities=("inspect", "local_write", "artifact_production"),
         )
 
-    @staticmethod
-    def _provider_metadata() -> dict[str, object]:
-        model = os.environ.get("ANTHROPIC_MODEL") or os.environ.get("CLAUDE_MODEL")
-        return {
+    def _route_blocked_reason(self) -> str | None:
+        """Why the host's inference route cannot serve a worker, or None."""
+        try:
+            route = load_route(self.provider_id)
+        except InferenceRouteError as exc:
+            return f"inference route is invalid: {exc}"
+        if route is not None and not credential_bound(route):
+            return f"inference route credential {route.credential_name} is not bound"
+        return None
+
+    def _provider_metadata(self) -> dict[str, object]:
+        try:
+            route = load_route(self.provider_id)
+        except InferenceRouteError:
+            route = None
+        env = {**os.environ, **(route.env if route is not None else {})}
+        model = env.get("ANTHROPIC_MODEL") or env.get("CLAUDE_MODEL")
+        metadata: dict[str, object] = {
             "provider_surface": "claude-code-cli",
             "backend_mode": (
                 "custom_anthropic_compatible"
-                if os.environ.get("ANTHROPIC_BASE_URL")
+                if env.get("ANTHROPIC_BASE_URL")
                 else "anthropic_default"
             ),
             "model_hint": model,
         }
+        if route is not None:
+            metadata.update(route.metadata())
+        return metadata
 
     def _authority_environment(self, request: CanonicalExecutionRequest) -> dict[str, str]:
         """Task-scoped root authority for the worker window, or fail closed.
@@ -292,7 +327,11 @@ class ClaudeCodeProvider:
         authority_environment = self._authority_environment(request)
         if authority_environment:
             argv.extend(["--settings", self._worker_settings()])
+        route = load_route(self.provider_id)
         environment = {
+            # Host-local backend (ADR-0020); its credential lives only in this
+            # dict and the worker it is handed to. Unbound raises, never falls back.
+            **(worker_environment(route) if route is not None else {}),
             "L9_AUTONOMY_REQUIRED": "1",
             "L9_PE_WORKER": "1",
             "L9_PROGRAM_LOCK_DIGEST": request.program_lock_digest,

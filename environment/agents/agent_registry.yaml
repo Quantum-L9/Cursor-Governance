@@ -156,9 +156,16 @@ agents:
       - l9.surface-registry/global@1#codex-cli
     user_id: codex_agent
     principal_id: codex-memory-client
-    token_env: L9_MEMORY_TOKEN__CODEX
+    # Operator decision D18 (2026-12-01): the hosted OAuth door is canonical
+    # for codex; L9_MEMORY_TOKEN__CODEX is retired (no per-agent memory bearer).
     role: implementer
+    # Operator decision D4C (2026-12-01, campaign memory-last-mile-v1): codex
+    # writes to these three namespaces. The hosted memory door serves codex-cli
+    # only; codex-cloud has no door (docs/DEGRADED_MODE_CONTRACT.md, memory
+    # rows 2026-12-01).
     assigned_groups:
+      - cursor-governance
+      - l9-graphiti-memory
       - l9-node-template
     adapter: codex
     binding_status: active
@@ -168,7 +175,8 @@ agents:
       - l9.surface-registry/global@1#gemini-cli
     user_id: gemini_agent
     principal_id: gemini-memory-client
-    token_env: L9_MEMORY_TOKEN__GEMINI
+    # Operator decision D18 (2026-12-01): the hosted OAuth door is canonical
+    # for gemini; L9_MEMORY_TOKEN__GEMINI is retired (no per-agent memory bearer).
     role: reviewer
     assigned_groups:
       - cursor-governance

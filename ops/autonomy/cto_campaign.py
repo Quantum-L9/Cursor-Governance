@@ -17,10 +17,13 @@ Files (under <workspace>/.l9/cto-mode/, gitignored local state):
 Commands:
 
   init                      create campaign.json
-  pool set | pool show      record / show the agent pool
+  pool set | pool show      record / show the agent pool; registering or launching a lane
+                            needs --spec, the lane's pack spec published on origin (G27)
   lane set                  update one lane's state and PRs
   tick [--json]             observe every campaign PR over REST and print the delta
   tick --checkin-text       print the fixed check-in prompt (no network)
+  tick --lane-matrix PATH   also report the LANE_MATRIX lane graph: ready / blocked
+                            lanes (lane_graph.py; outside the PR delta digest)
   decide ask|answer|pending|brief|show
 
 Everything here is advisory. It never merges, pushes or publishes, holds no
@@ -51,6 +54,9 @@ _HERE = Path(__file__).resolve().parent
 _ROOT = _HERE.parent.parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
+
+import campaign_pack  # noqa: E402 - sibling module (G27)
+import lane_graph  # noqa: E402 - sibling module, pure stdlib
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
 DECISIONS_SCHEMA = "l9.cto-decisions/v1"
@@ -220,6 +226,50 @@ def init_campaign(
     return document
 
 
+#: Pool states that launch a lane: entering one needs the lane's published spec (G27).
+LAUNCH_STATES = frozenset({"assigned", "working"})
+
+
+def _published_spec(
+    workspace: Path, spec: str, origin: campaign_pack.OriginClient | None
+) -> dict[str, str]:
+    """The spec's published ``repo/path/commit``, or CampaignError naming why it is not."""
+    result = campaign_pack.resolve(
+        spec, workspace=workspace, client=origin or campaign_pack.GhRestOrigin()
+    )
+    if isinstance(result, campaign_pack.Unpublished):
+        raise CampaignError(
+            f"lane spec {spec!r} is not published on origin ({result.reason}: {result.detail}); "
+            "commit and push the pack spec before registering or launching the lane (G27)"
+        )
+    return result.to_dict()
+
+
+def _require_spec(entry: dict[str, Any]) -> None:
+    """A lane is registered or launched only against a published spec (G27)."""
+    if entry.get("lane") and not entry.get("spec"):
+        raise CampaignError(
+            f"lane {entry['lane']!r} has no published pack spec; pass --spec <path> with the "
+            "lane's spec committed and pushed (G27)"
+        )
+
+
+def _require_resulting_lane(entry: dict[str, Any]) -> None:
+    """The entry after the edit, not the flags that were passed.
+
+    Clearing ``--lane`` on an entry that stays ``assigned`` or ``working`` used to skip
+    the check, because the flag is empty and no new state was supplied. A launched entry
+    must still hold a lane and that lane's published spec.
+    """
+    if entry.get("state") in LAUNCH_STATES and not entry.get("lane"):
+        raise CampaignError(
+            f"state {entry['state']!r} launches a lane, but the entry has none; "
+            "pass --lane with --spec, or leave the launch state before clearing the lane (G27)"
+        )
+    if entry.get("lane") or entry.get("state") in LAUNCH_STATES:
+        _require_spec(entry)
+
+
 def pool_set(
     workspace: Path,
     *,
@@ -230,8 +280,15 @@ def pool_set(
     prs: Sequence[int] | None,
     repo: str | None,
     decisions: Sequence[str] | None = None,
+    spec: str | None = None,
+    origin: campaign_pack.OriginClient | None = None,
 ) -> dict[str, Any]:
-    """Upsert one pool entry by agent; fields not given keep their value."""
+    """Upsert one pool entry by agent; fields not given keep their value.
+
+    Registering a lane (``lane``) or launching it (a ``LAUNCH_STATES`` state) needs the lane's
+    pack spec published on origin: ``spec`` names it and is resolved here, or the entry already
+    records one for the same lane. A lane change drops a spec recorded for the old lane.
+    """
     document = load_campaign(workspace)
     entry = next((e for e in document["pool"] if e["agent"] == agent), None)
     if entry is None:
@@ -242,9 +299,14 @@ def pool_set(
     if session:
         entry["session"] = session
     if lane is not None:
+        if (lane or None) != entry["lane"]:
+            entry.pop("spec", None)
         entry["lane"] = lane or None
     if state is not None:
         entry["state"] = state
+    if spec is not None:
+        entry["spec"] = _published_spec(workspace, spec, origin)
+    _require_resulting_lane(entry)
     if prs is not None:
         entry["prs"] = list(dict.fromkeys(prs))
     if repo is not None:
@@ -268,6 +330,8 @@ def lane_set(
     entry = lane_entry(document, lane)
     if state is not None:
         entry["state"] = state
+        if state in LAUNCH_STATES:
+            _require_spec(entry)
     if prs is not None:
         entry["prs"] = list(dict.fromkeys(prs))
     if add_prs:
@@ -811,8 +875,11 @@ def tick(
     *,
     observer: Callable[[str, int], dict[str, Any]] | None = None,
     all_open: bool = False,
+    lane_matrix: Path | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
+    # Parsed before anything is observed or written: a bad matrix changes no state.
+    lanes = _read_lane_matrix(lane_matrix) if lane_matrix is not None else None
     train, train_path = load_train(workspace, campaign)
     targets = campaign_prs(campaign, train)
     observe_fn = observer or observe
@@ -862,7 +929,23 @@ def tick(
     if all_open:
         # Reported every time it is asked for; it is not part of the delta digest.
         result["foreign"] = foreign_open_prs(campaign, targets)
+    if lanes is not None:
+        # Reported in full every time it is asked for; never part of the delta digest.
+        single = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
+        graph = lane_graph.build(
+            lanes, pool=campaign["pool"], observations=observations, repo=single
+        )
+        result["lane_graph"] = graph
+        result["lane_lines"] = lane_graph.render_lines(graph)
     return result
+
+
+def _read_lane_matrix(path: Path) -> list[dict[str, Any]]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise lane_graph.LaneGraphError(f"cannot read lane matrix {path}: {exc}") from exc
+    return lane_graph.parse_matrix(text)
 
 
 # --------------------------------------------------------------------------
@@ -1191,6 +1274,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_pset.add_argument(
         "--decision", action="append", dest="decisions", help="ledger decision id (repeatable)"
     )
+    p_pset.add_argument(
+        "--spec",
+        help="the lane's pack spec (path in this checkout); must be committed and pushed (G27)",
+    )
     p_pset.add_argument("--json", action="store_true")
     p_pshow = pool_sub.add_parser("show", help="print the pool")
     p_pshow.add_argument("--json", action="store_true")
@@ -1217,6 +1304,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_tick.add_argument(
         "--all-open", action="store_true", help="also list open PRs on the base not in the campaign"
+    )
+    p_tick.add_argument(
+        "--lane-matrix",
+        type=Path,
+        default=None,
+        help="LANE_MATRIX.md to report as a lane graph (ready / blocked lanes)",
     )
 
     p_close = sub.add_parser("close", help="close the campaign when no tracked PR is left unowned")
@@ -1303,6 +1396,7 @@ def run(args: argparse.Namespace) -> int:
                 prs=args.prs,
                 repo=args.repo,
                 decisions=args.decisions,
+                spec=args.spec,
             )
             if json_out:
                 _emit({"pool_entry": entry})
@@ -1337,7 +1431,7 @@ def run(args: argparse.Namespace) -> int:
             else:
                 print(text)
             return 0
-        result = tick(workspace, all_open=args.all_open)
+        result = tick(workspace, all_open=args.all_open, lane_matrix=args.lane_matrix)
         if json_out:
             _emit(result)
             return 0
@@ -1346,6 +1440,8 @@ def run(args: argparse.Namespace) -> int:
             print(result["reminder"])
         if result.get("foreign"):
             print("\n".join(result["foreign"]))
+        if result.get("lane_lines"):
+            print("\n".join(result["lane_lines"]))
         return 0
     if args.command == "close":
         outcome = close_campaign(workspace, owners=args.owners)
@@ -1484,7 +1580,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except MirrorError as exc:
         print(f"cto_campaign: {exc}", file=sys.stderr)
         return 4
-    except CampaignError as exc:
+    except (CampaignError, lane_graph.LaneGraphError) as exc:
         print(f"cto_campaign: {exc}", file=sys.stderr)
         return 1
 

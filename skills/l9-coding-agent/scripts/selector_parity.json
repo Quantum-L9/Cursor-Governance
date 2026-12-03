@@ -1,0 +1,129 @@
+{
+  "schema": "l9.cg.selector-parity/v1",
+  "purpose": "Pins the behaviour of Quantum-L9/.github's selector evaluator (select_payload, l9.selector/v1) over the six selector forms the pinned projection profiles use. The verifier runs these cases on every evaluator it loads; any difference is BLOCKED SELECTOR_EVALUATOR_PARITY_MISMATCH (ADR-0056).",
+  "document": {
+    "top": "t",
+    "a": {
+      "b": {
+        "x": 1
+      },
+      "c": 2
+    },
+    "k": [
+      {
+        "id": "A",
+        "f": "v",
+        "g": 1
+      },
+      {
+        "id": "B",
+        "f": "w",
+        "g": 2
+      }
+    ]
+  },
+  "cases": [
+    {
+      "form": "root",
+      "selector": "$",
+      "expected": {
+        "top": "t",
+        "a": {
+          "b": {
+            "x": 1
+          },
+          "c": 2
+        },
+        "k": [
+          {
+            "id": "A",
+            "f": "v",
+            "g": 1
+          },
+          {
+            "id": "B",
+            "f": "w",
+            "g": 2
+          }
+        ]
+      }
+    },
+    {
+      "form": "field",
+      "selector": "$.top",
+      "expected": {
+        "top": "t"
+      }
+    },
+    {
+      "form": "nested_field",
+      "selector": "$.a.b",
+      "expected": {
+        "a": {
+          "b": {
+            "x": 1
+          }
+        }
+      }
+    },
+    {
+      "form": "all_items",
+      "selector": "$.k[*]",
+      "expected": {
+        "k": [
+          {
+            "id": "A",
+            "f": "v",
+            "g": 1
+          },
+          {
+            "id": "B",
+            "f": "w",
+            "g": 2
+          }
+        ]
+      }
+    },
+    {
+      "form": "item_field",
+      "selector": "$.k[*].g",
+      "expected": {
+        "k": [
+          {
+            "g": 1
+          },
+          {
+            "g": 2
+          }
+        ]
+      }
+    },
+    {
+      "form": "equality_filter",
+      "selector": "$.k[?(@.f==\"v\")]",
+      "expected": {
+        "k": [
+          {
+            "id": "A",
+            "f": "v",
+            "g": 1
+          }
+        ]
+      }
+    }
+  ],
+  "errors": [
+    {
+      "form": "unresolved_filter",
+      "selector": "$.k[?(@.id==\"Z\")]"
+    },
+    {
+      "form": "outside_grammar",
+      "selector": "$..k"
+    },
+    {
+      "form": "index_not_in_grammar",
+      "selector": "$.k[0]"
+    }
+  ]
+}

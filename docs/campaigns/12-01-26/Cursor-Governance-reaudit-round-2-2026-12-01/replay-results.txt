@@ -1,0 +1,21 @@
+PASS CONTROL #1332 valid readback
+FAIL R01 #1332 contradictory final REST head rejected
+PASS CONTROL #1332 invalid SHA refused
+PASS CONTROL #1338 valid envelope
+FAIL R02 #1338 both repository identities missing
+FAIL R03 #1338 contradictory aliases
+FAIL R04 #1338 matching row plus conflicting same-PR row
+PASS CONTROL #1335 valid envelope
+FAIL R05 #1335 missing head
+FAIL R06 #1335 contradictory row status
+FAIL R07 #1335 missing final readback SHA
+FAIL R08 #1335 wrong final head
+FAIL R09 #1335 invalid merge SHA
+PASS CONTROL #1322 repo case folded
+FAIL R10 #1322 wrong schema rejected
+FAIL R11 #1322 wildcard branch rejected
+FAIL R12 #1322 malformed repo rejected
+PASS CONTROL #1341 reverse edge added
+FAIL R13 #1341 actual internal dependency subset is acyclic
+Cycle witness: G03a -> G26 -> G28 -> G03a
+Desired-behavior red checks: 13/13 failed; positive controls: 6/6 passed

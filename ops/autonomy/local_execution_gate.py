@@ -72,9 +72,10 @@ from command_parse import (  # noqa: E402
     extract_named_roots,
     make_workspace_raw,
     segment_head,
+    segment_words,
     split_segments,
     strip_heredoc_bodies,
-    wrapper_subcommands,
+    unwrap_command,
 )
 from first_publication_gate import first_publication_verdict  # noqa: E402
 from git_execution_exemption import (  # noqa: E402
@@ -210,13 +211,9 @@ def _resolve_named_workspace(raw: str, root: Path) -> Path | None:
 
 def command_make_workspace(command: str, root: Path) -> Path | None:
     """Workspace named by a make ``WS=`` / ``L9_L4_WORKSPACE=``, if valid."""
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        raw = make_workspace_raw(segment)
-        if raw is None:
-            for wrapped in wrapper_subcommands(segment):
-                raw = make_workspace_raw(wrapped)
-                if raw is not None:
-                    break
+    # Every command the line runs, wrappers peeled (G35): `time make pr WS=…` names WS too.
+    for text in unwrap_command(command).commands:
+        raw = make_workspace_raw(text)
         if raw is None:
             continue
         resolved = _resolve_named_workspace(raw, root)
@@ -263,21 +260,20 @@ def command_make_directory(command: str, root: Path) -> Path | None:
     actually touch; authorization is unchanged, because the L4 receipt must
     still exist at the resolved root and bind its head SHA.
     """
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        for text in (segment, *wrapper_subcommands(segment)):
-            raw = _make_directory_raw(text)
-            if raw is None:
+    for text in unwrap_command(command).commands:
+        raw = _make_directory_raw(text)
+        if raw is None:
+            continue
+        if raw.startswith("~"):
+            # The shell expands this before make sees it; a tilde is always
+            # $HOME, unlike $VAR, whose value this gate cannot know.
+            try:
+                raw = str(Path(raw).expanduser())
+            except RuntimeError:
                 continue
-            if raw.startswith("~"):
-                # The shell expands this before make sees it; a tilde is always
-                # $HOME, unlike $VAR, whose value this gate cannot know.
-                try:
-                    raw = str(Path(raw).expanduser())
-                except RuntimeError:
-                    continue
-            resolved = _resolve_named_workspace(raw, root)
-            if resolved is not None:
-                return resolved
+        resolved = _resolve_named_workspace(raw, root)
+        if resolved is not None:
+            return resolved
     return None
 
 
@@ -390,6 +386,18 @@ def _publish_deny_reason(what: str) -> str:
     )
 
 
+#: What a check reports for a wrapper it cannot read (G35): never "clean".
+UNPARSEABLE_WRAPPER_LABEL = "unparseable command wrapper"
+
+
+def _unparseable_wrapper_reason(problems: tuple[str, ...]) -> str:
+    return (
+        "GATE_WRAPPER_UNPARSEABLE: this command wraps another in a form the execution gate "
+        f"cannot read ({'; '.join(problems)}), so it cannot tell what would run and refuses "
+        "(fail closed). Run the wrapped command directly, or fix the quoting."
+    )
+
+
 def command_bypasses_publish_path(command: str) -> str | None:
     """Return the offending command form when it reaches GitHub outside `make pr`.
 
@@ -398,11 +406,11 @@ def command_bypasses_publish_path(command: str) -> str | None:
     ``echo 'git push'`` is data, not a push. A segment containing `make pr` is
     the sanctioned path and is never reported.
     """
-    segments: list[str] = []
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        segments.append(segment)
-        segments.extend(wrapper_subcommands(segment))
-    for segment in segments:
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        # Fail closed (G35): a wrapper this gate cannot read may carry a raw publish.
+        return UNPARSEABLE_WRAPPER_LABEL
+    for segment in unwrapped.commands:
         if is_make_pr(segment):
             continue
         head = segment_head(segment)
@@ -423,12 +431,14 @@ def command_bypasses_publish_path(command: str) -> str | None:
 
 
 def command_has_make_remote(command: str) -> bool:
-    """True when any segment invokes a Makefile remote goal (`pr` or `push`)."""
-    segments: list[str] = []
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        segments.append(segment)
-        segments.extend(wrapper_subcommands(segment))
-    for segment in segments:
+    """True when any segment invokes a Makefile remote goal (`pr` or `push`).
+
+    Wrappers are peeled (G35); an unparseable wrapper counts as remote (fail closed).
+    """
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        return True
+    for segment in unwrapped.commands:
         goals = MAKE_REMOTE_GOALS.intersection(make_goals(segment))
         if "push" in goals:
             return True
@@ -553,9 +563,16 @@ def command_runs_unscoped_pytest(command: str) -> str | None:
 
     Unscoped means: no positional target at all, or the target is the repository
     root (`.` / `./`). Either collects every test in the tree.
+
+    Every command the line runs is read, with its wrappers peeled (G35):
+    `(time make test)`, `env FOO=1 make test`, `bash -c "make test"`. A wrapper this
+    gate cannot read is treated as running the catalog (fail closed).
     """
 
-    for segment in split_segments(strip_heredoc_bodies(command)):
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        return f"{UNPARSEABLE_WRAPPER_LABEL} ({unwrapped.unparseable[0]})"
+    for segment in unwrapped.commands:
         text = segment.strip()
         if not text:
             continue
@@ -592,19 +609,32 @@ _LEADING_ASSIGN = re.compile(r"\A(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(\S+)\s+
 def remediator_env_active(command: str = "") -> bool:
     if os.environ.get(REMEDIATOR_ENV, "").strip().lower() in _REMEDIATOR_TRUE:
         return True
-    rest = command.lstrip()
-    while True:
-        match = _LEADING_ASSIGN.match(rest)
-        if match is None:
-            return False
-        if match.group(1) == REMEDIATOR_ENV and match.group(2).strip().lower() in _REMEDIATOR_TRUE:
-            return True
-        rest = rest[match.end() :]
+    # The whole line, then every command it runs with wrappers peeled (G35):
+    # `env L9_REMEDIATOR=1 make pr` sets it as surely as a leading assignment.
+    for text in (command, *unwrap_command(command).commands):
+        rest = text.lstrip()
+        while True:
+            match = _LEADING_ASSIGN.match(rest)
+            if match is None:
+                break
+            if (
+                match.group(1) == REMEDIATOR_ENV
+                and match.group(2).strip("'\"").lower() in _REMEDIATOR_TRUE
+            ):
+                return True
+            rest = rest[match.end() :]
+    return False
 
 
 def command_runs_reader_wave(command: str) -> str | None:
-    """Return the ceremony form when a command would start ``run_pr_gate.sh``."""
-    for segment in split_segments(strip_heredoc_bodies(command)):
+    """Return the ceremony form when a command would start ``run_pr_gate.sh``.
+
+    Wrappers are peeled (G35); an unparseable wrapper is treated as starting it.
+    """
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        return UNPARSEABLE_WRAPPER_LABEL
+    for segment in unwrapped.commands:
         goals = make_goals(segment)
         hit = MAKE_CEREMONY_WAVE_GOALS.intersection(goals)
         if hit:
@@ -634,12 +664,14 @@ def command_is_remote_mutation(command: str) -> bool:
     A `make` segment is classified by its goals, not by a regex over the text.
     Exact token parsing prevents unrelated Make goals from being treated as
     the sanctioned `pr` publication goal.
+
+    Every command the line runs is read with its wrappers peeled (G35); an
+    unparseable wrapper counts as remote mutation (fail closed).
     """
-    segments: list[str] = []
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        segments.append(segment)
-        segments.extend(wrapper_subcommands(segment))
-    for segment in segments:
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        return True
+    for segment in unwrapped.commands:
         head = segment_head(segment)
         if head is None:
             continue
@@ -730,6 +762,9 @@ def _evaluate(tool_name: str, tool_input: dict[str, Any], *, root: Path) -> str 
         publication = first_publication_verdict(raw_command, root=root)
         if publication:
             return publication
+        queued = queued_push_verdict(raw_command, root=root)
+        if queued:
+            return queued
 
     if event_is_git_or_gh(tool_name, tool_input):
         return None
@@ -747,6 +782,9 @@ def _evaluate(tool_name: str, tool_input: dict[str, Any], *, root: Path) -> str 
         iso = command_violates_worktree_isolation(command, root=root)
         if iso:
             return iso
+        unparseable = unwrap_command(command).unparseable
+        if unparseable:
+            return _unparseable_wrapper_reason(unparseable)
         deny = publish_path_workflow_deny(command)
         if deny:
             return deny
@@ -878,10 +916,209 @@ def _first_publication_from_payload(raw: str) -> str | None:
     except Exception:  # noqa: BLE001 - an unresolvable workspace is undeterminable state
         root = None
     try:
-        return first_publication_verdict(command, root=root)
+        return first_publication_verdict(command, root=root) or queued_push_verdict(
+            command, root=root
+        )
     except Exception as exc:  # noqa: BLE001 - security boundary: deny on any fault
         _fail_closed_note(exc)
         return INTERNAL_EVALUATION_ERROR
+
+
+def _queue_membership(slug: str, branch: str) -> tuple[int, str]:
+    """Run the one membership command (``ops/autonomy/queue_membership.py``). Never raises."""
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            [
+                sys.executable,
+                str(_HERE / "queue_membership.py"),
+                "--repo",
+                slug,
+                "--branch",
+                branch,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, f"queue_membership.py could not run ({exc})"
+    lines = (proc.stdout or proc.stderr or "").strip().splitlines()
+    return proc.returncode, lines[-1] if lines else f"queue_membership.py exited {proc.returncode}"
+
+
+#: ``git push`` flags that update every branch at once (a queued PR's head among them).
+_QUEUE_WHOLE_REPO_PUSH = frozenset({"--all", "--mirror", "--branches"})
+#: ``git push`` options that consume the next word when written without ``=``.
+_QUEUE_PUSH_OPTS_WITH_ARG = frozenset(
+    {"-o", "--push-option", "--receive-pack", "--exec", "--signed", "--recurse-submodules"}
+)
+
+
+def _queue_push_targets(args: list[str], remotes: set[str]) -> list[tuple[str, str | None]]:
+    """``(remote, branch)`` for every remote branch a ``git push`` argument list updates or deletes.
+
+    ``branch`` None means "the branch git's push config picks" (no refspec), and ``"*"`` means
+    every branch (``--all``/``--mirror``/``--branches``). Deletes count (``:<b>``, ``--delete``,
+    ``-d``): deleting a queued PR's head ejects it too. ``--repo=<remote>`` names the remote. A
+    dry run updates nothing.
+    """
+    positional: list[str] = []
+    repo_option = ""
+    whole = False
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        base, has_value, value = arg.partition("=")
+        if base in {"-n", "--dry-run"}:
+            return []
+        if base in _QUEUE_WHOLE_REPO_PUSH:
+            whole = True
+        elif base == "--repo":
+            if not has_value:
+                value = args[index + 1] if index + 1 < len(args) else ""
+                index += 1
+            repo_option = value
+        elif arg == "--":
+            positional.extend(args[index + 1 :])
+            break
+        elif arg.startswith("-"):
+            if base in _QUEUE_PUSH_OPTS_WITH_ARG and not has_value:
+                index += 1
+        else:
+            positional.append(arg)
+        index += 1
+    if repo_option and (not positional or positional[0] not in remotes):
+        # `--repo=<remote>` names the remote; every positional is then a refspec.
+        remote, refspecs = repo_option, positional
+    else:
+        remote = positional[0] if positional else "origin"
+        refspecs = positional[1:]
+    if whole:
+        return [(remote, "*")]
+    if not refspecs:
+        return [(remote, None)]
+    targets: list[tuple[str, str | None]] = []
+    for refspec in refspecs:
+        text = refspec[1:] if refspec.startswith("+") else refspec
+        dst = text.split(":", 1)[1] if ":" in text else text
+        dst = dst.removeprefix("refs/heads/")
+        if dst:
+            targets.append((remote, dst))
+    return targets
+
+
+def queued_push_verdict(command: str, *, root: Path | None) -> str | None:
+    """Deny a raw ``git push`` that updates or deletes the head branch of an enqueued open PR.
+
+    MQ-E-LIVE, GATE CHANGE owner-approved 2026-12-02: no one pushes to a PR while it is
+    enqueued (a push ejects the entry). Pushes are read two ways and both are judged: the
+    first-publication parser (``cd``, aliases, repository selectors) and every command the G35
+    unwrap peels (``time``/``env``/``nohup``/``timeout``/``bash -c`` …), whose ``git push``
+    arguments are read for updates, deletes, ``--repo`` and whole-repo flags. A repository with
+    no entry in ``ops/config/merge-queue.json`` is allowed with no network read. Otherwise the
+    one membership command answers for every branch the push touches: 0 allows; 20 (queued)
+    and every read failure deny. No override variable; every agent and surface.
+    """
+    if not command or not re.search(r"\bpush\b", command):
+        return None
+    from first_publication_gate import (  # noqa: PLC0415
+        _bind_root,
+        _git_invocation,
+        _git_out,
+        publication_forms,
+    )
+    from l4_local import current_branch  # noqa: PLC0415
+    from merge_gate import QueueConfigError, load_merge_queues  # noqa: PLC0415
+    from open_pr_probe import _HTTP_REMOTE, _SSH_REMOTE, repo_slug  # noqa: PLC0415
+
+    what = "git push onto a possibly queued PR"
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable:
+        return f"BLOCKED ({what}): the command could not be unwrapped ({unwrapped.unparseable[0]})."
+    # (push root, remote, branch | None | "*")
+    targets: list[tuple[Path | None, str, str | None]] = []
+    for form in publication_forms(command, root=root):
+        if form.get("form") != "git push" or form.get("undeterminable"):
+            continue
+        push_root, _ = _bind_root(form, root)
+        branch = "*" if form.get("whole_repo") else form.get("branch")
+        targets.append((push_root, str(form.get("remote") or "origin"), branch))
+    for segment in unwrapped.commands:
+        words = segment_words(segment)
+        start = 0
+        while start < len(words) and "=" in words[start] and not words[start].startswith("-"):
+            start += 1
+        if start >= len(words) or Path(words[start]).name != "git":
+            continue
+        args, context = _git_invocation(words)
+        if not args or args[0] != "push":
+            continue
+        push_root, _ = _bind_root(context, root)
+        listing = _git_out(push_root, "remote") if push_root is not None else None
+        remotes = set((listing or "").split())
+        for remote, branch in _queue_push_targets(args[1:], remotes):
+            targets.append((push_root, remote, branch))
+
+    checked: set[tuple[str, str]] = set()
+    try:
+        listed = {repo for repo, _base in load_merge_queues()}
+    except QueueConfigError as exc:
+        listed = None
+        queue_file_error = str(exc)
+    for push_root, remote, branch in dict.fromkeys(targets):
+        if push_root is None:
+            return f"BLOCKED ({what}): the repository the push targets is unresolved."
+        slug = repo_slug(push_root, remote)
+        if slug is None:
+            match = _SSH_REMOTE.match(remote) or _HTTP_REMOTE.match(remote)
+            slug = match.group("slug") if match else None
+        if slug is None:
+            continue  # not a GitHub repository: no merge queue can hold its branch
+        if listed is None:
+            return f"BLOCKED ({what}): merge-queue file unreadable ({queue_file_error})."
+        if slug.lower() not in listed:
+            continue  # no queue base in this repository: no network read
+        if branch == "*":
+            return (
+                f"BLOCKED ({what}): the push updates every branch of {slug}, which has a merge "
+                "queue base; push the branch by name."
+            )
+        current = current_branch(push_root) or ""
+        if branch and branch != "HEAD":
+            branches = [branch]
+        elif not current or current == "HEAD":
+            continue  # a detached HEAD advances no PR branch
+        elif branch == "HEAD":
+            branches = [current]  # `HEAD` names the current branch on the remote
+        else:
+            # No refspec: git's push config picks the remote branch, which need not share
+            # the local name (push.default=upstream, remote.<name>.push).
+            if _git_out(push_root, "config", "--get-all", f"remote.{remote}.push"):
+                return (
+                    f"BLOCKED ({what}): remote.{remote}.push is configured, so the branch a "
+                    "refspec-less push updates is not determinable here; name it explicitly."
+                )
+            branches = [current]
+            upstream = _git_out(push_root, "config", "--get", f"branch.{current}.merge") or ""
+            upstream = upstream.removeprefix("refs/heads/")
+            if upstream and upstream not in branches:
+                branches.append(upstream)
+        for name in branches:
+            if (slug, name) in checked:
+                continue
+            checked.add((slug, name))
+            code, line = _queue_membership(slug, name)
+            if code == 0:
+                continue
+            if code == 20:
+                return (
+                    f"BLOCKED (git push onto a queued PR): {line}. No one pushes to a PR while it "
+                    "is enqueued: dequeue it through stack_safe_merge.py first, then push, then "
+                    "re-audit at the new head (MQ-E-LIVE)."
+                )
+            return f"BLOCKED ({what}): {line} (exit {code}); unknown is never 'not queued'."
+    return None
 
 
 def _verification_bypass_from_payload(raw: str) -> str | None:
@@ -1120,6 +1357,27 @@ def _event_cwd(event: dict[str, Any]) -> Path | None:
     return None
 
 
+def _word_split_form(segment: str) -> str:
+    """``segment`` as ``unwrap_command`` lists its word-split form, or itself."""
+    try:
+        return shlex.join(shlex.split(segment))
+    except ValueError:
+        return segment
+
+
+def _first_command_word(text: str) -> str:
+    """The command word of a segment, past grouping (`(`, `{`) and `NAME=val` prefixes."""
+    words = text.split()
+    index = 0
+    while index < len(words):
+        word = words[index].lstrip("({")
+        if not word or ENV_ASSIGN_RE.match(word):
+            index += 1
+            continue
+        return word
+    return ""
+
+
 def _shell_cwd(command: str, event: dict[str, Any]) -> Path | None:
     """Where `$PWD` points when the command's make segment runs, or None.
 
@@ -1127,10 +1385,24 @@ def _shell_cwd(command: str, event: dict[str, Any]) -> Path | None:
     `pushd`, `popd`, a subshell `cd`) makes `$PWD` unknowable here.
     """
     base = _event_cwd(event) or workspace_from_event(event)
+    # A directory change inside a wrapper (`(cd x && …)`, `bash -c 'cd x; …'`) moves a
+    # shell this gate cannot follow, so $PWD is unknown there (G35, fail closed).
+    # The first command word is read past `(`/`{` and leading `NAME=val` assignments:
+    # `X=1 cd /x` changes directory as surely as `cd /x` (#1367 review 4768911337).
+    outer = split_segments(strip_heredoc_bodies(command))
+    # A top-level segment in its word-split form (`cd "/x"` -> `cd /x`) is still top level.
+    top_level = {*outer, *(_word_split_form(segment) for segment in outer)}
+    unwrapped = unwrap_command(command)
+    if unwrapped.unparseable or any(
+        _first_command_word(text) in _DIR_CHANGERS
+        for text in unwrapped.commands
+        if text not in top_level
+    ):
+        return None
     movers = [
         index
-        for index, segment in enumerate(split_segments(strip_heredoc_bodies(command)))
-        if (segment.split() or [""])[0].lstrip("({") in _DIR_CHANGERS
+        for index, segment in enumerate(outer)
+        if _first_command_word(segment) in _DIR_CHANGERS
     ]
     if not movers:
         return base
@@ -1165,14 +1437,13 @@ def unresolved_publish_workspace(command: str) -> str | None:
     -C directory or the session root would consult some other checkout's
     receipt, so the caller refuses instead.
     """
-    for segment in split_segments(strip_heredoc_bodies(command)):
-        for text in (segment, *wrapper_subcommands(segment)):
-            goals = make_goals(text)
-            if "push" not in goals and ("pr" not in goals or _make_gate_only(text)):
-                continue
-            raw = make_workspace_raw(text)
-            if raw is not None and any(ch in raw for ch in _DYNAMIC_PATH_CHARS):
-                return raw
+    for text in unwrap_command(command).commands:
+        goals = make_goals(text)
+        if "push" not in goals and ("pr" not in goals or _make_gate_only(text)):
+            continue
+        raw = make_workspace_raw(text)
+        if raw is not None and any(ch in raw for ch in _DYNAMIC_PATH_CHARS):
+            return raw
     return None
 
 

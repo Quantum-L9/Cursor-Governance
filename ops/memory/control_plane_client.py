@@ -319,8 +319,11 @@ class MemoryControlPlaneClient:
         Runs after ``_guard`` (the envelope still bounds what may be queued or
         sent) and before any process: neither remote carrier opens a local
         store, not even for a dry run, because that store is not the authority.
-        ``carrier_tags`` stamps ``carrier:<carrier>`` and ``hook-surface:<surface>``
-        onto the record's tags.
+        ``carrier_tags`` stamps ``carrier:<carrier>`` onto the record's tags. It
+        never stamps ``hook-surface:<surface>``: that is provenance the memory
+        server stamps itself (l9-graphite-memory 3.2.0 rewrites a caller value it
+        cannot confirm to ``claimed-hook-surface:`` with a receipt warning, and a
+        later release refuses it), so the client sends none on either carrier.
         """
 
         try:
@@ -337,11 +340,7 @@ class MemoryControlPlaneClient:
         if carrier_tags:
             arguments = {
                 **arguments,
-                "tags": [
-                    *arguments.get("tags", ()),
-                    f"carrier:{carrier}",
-                    f"hook-surface:{self.surface or 'operator'}",
-                ],
+                "tags": [*arguments.get("tags", ()), f"carrier:{carrier}"],
             }
         if dry_run:
             verb = "sent" if carrier == HOSTED else "queued"
@@ -934,12 +933,13 @@ class MemoryControlPlaneClient:
         # The floor memory is asked to apply; None when the bound parser refuses
         # the selector and the floor is applied to the hits below instead.
         sent_after = recorded_after if cli not in _RECORDED_AFTER_REFUSED else None
+        # The wire value is the UTC second. 3.4 echoes that same second as
+        # ``...Z``; the identity check compares that instant, not the spelling.
+        if sent_after is not None:
+            sent_after = sent_after.astimezone(UTC).replace(microsecond=0)
         selector: list[str] = []
         if sent_after is not None:
-            selector = [
-                RECORDED_AFTER_OPTION,
-                sent_after.astimezone(UTC).replace(microsecond=0).isoformat(),
-            ]
+            selector = [RECORDED_AFTER_OPTION, sent_after.isoformat()]
         raw = self._invoke(argv + selector, cwd=workspace)
         if selector and _refused_option(raw, RECORDED_AFTER_OPTION):
             _RECORDED_AFTER_REFUSED.add(cli)
@@ -972,6 +972,7 @@ class MemoryControlPlaneClient:
                 namespaces=namespaces,
                 task_signature=task_signature,
             )
+        _align_recorded_after_echo(receipt, sent_after)
         identity = verify_request_identity(
             SearchRequest(
                 query=query,
@@ -1466,9 +1467,15 @@ class MemoryControlPlaneClient:
             status = OutcomeStatus.NOT_COMMITTED
         elif receipt.wrote_something:
             status = OutcomeStatus.OK
+        elif receipt.all_already_held:
+            # 3.1.0+: a complete pass whose every candidate memory already held
+            # (duplicate) or parked (quarantined). Nothing new to write is a
+            # success with zero committed records, not a contradiction.
+            status = OutcomeStatus.OK
         else:
-            # Candidates without a single record and no dry run: the receipt
-            # contradicts itself, and half the evidence is never a success.
+            # Candidates without a single record and no dry run, and not every
+            # candidate accounted for: the receipt contradicts itself, and half
+            # the evidence is never a success.
             status = OutcomeStatus.INVALID_RECEIPT
             detail = (
                 f"distill reported {receipt.candidate_count} candidates and status "
@@ -1673,6 +1680,37 @@ def _refused_option(raw: _Raw, option: str) -> bool:
     """True when the CLI's argument parser rejected ``option`` (argparse exit 2)."""
 
     return raw.exit_code == 2 and f"unrecognized arguments: {option}" in (raw.error_message or "")
+
+
+def _same_utc_instant(echoed: str, sent: datetime) -> bool:
+    """True when a receipt timestamp is the same UTC instant as ``sent``."""
+
+    text = echoed.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return False
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC) == sent.astimezone(UTC)
+
+
+def _align_recorded_after_echo(receipt: Any, sent_after: datetime | None) -> None:
+    """Rewrite a Zulu echo of the second we sent into the wire spelling.
+
+    A different instant is left untouched so the identity check still rejects it.
+    """
+
+    if sent_after is None:
+        return
+    raw = getattr(receipt, "raw", None)
+    if not isinstance(raw, dict):
+        return
+    echoed = raw.get("recorded_after")
+    if isinstance(echoed, str) and _same_utc_instant(echoed, sent_after):
+        raw["recorded_after"] = sent_after.isoformat()
 
 
 def _recorded_since(record: Any, floor: datetime) -> bool:

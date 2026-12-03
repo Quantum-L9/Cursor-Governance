@@ -2724,3 +2724,25 @@ describes the tree.
   only when the active credential is a claude.ai subscription login. The route,
   the exclusions and the tool prefixes are in
   `environment/agents/adapters/claude-code/account/README.md`.
+
+## One owner per pull-request test and scan (2026-12-02, CI-DEDUP-CG) — supersedes the "`l9-lint-test.yml` "Test Suite" runs `make test-fast` on `pull_request`, `merge_group` and `push`" bullet in § Root Makefile is the make-v2 facade; PR tests are the bounded `test-fast`
+
+Append-only correction. That bullet (AGENTS.md lines 2679-2682) no longer
+describes the tree. Owner direction 2026-12-02 ("No duplicate tests."); the
+spec, the proving pairs of runs and the saving are in `docs/ci/CI-DEDUP-CG.md`.
+
+- On `pull_request` and `merge_group`, `make test-fast` has one owner: Core's
+  required "Analyze (central Core)" check, which runs `setup validate check
+  test-fast` on those events. "Test Suite" keeps its required name and always
+  runs and concludes (#136); on those events it runs only
+  `ops/scripts/validate_python_contract.py`, the stdlib test-topology drift
+  validator. It still runs `make test-fast` on `push` to main, and the registry
+  runner `--profile ci` on `schedule` and `workflow_dispatch`.
+- `governance-self-check.yml` runs the skill-plane suites
+  (`ops/skill_routing/tests`, `environment/agents/adapters/cursor/tests`, the
+  `make skill-plane-test` gate) only on `workflow_dispatch`. On every other
+  event both paths run inside `make test-fast` (`REPO_TEST_FAST_PATHS`).
+- CodeQL on pull requests and merge groups has one owner: Core's org-ci
+  `codeql` job (security-extended, blocking). `codeql.yml` no longer triggers
+  on `pull_request`; it still runs on `push` to main (SARIF upload) and on
+  `workflow_dispatch`. `codeql-nightly.yml` is unchanged.

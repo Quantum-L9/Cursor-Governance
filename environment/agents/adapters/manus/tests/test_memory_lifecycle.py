@@ -102,6 +102,60 @@ class ManusMemoryLifecycleTests(unittest.TestCase):
         self.assertNotIn("tempfile.", text)
         self.assertNotIn("subprocess.", text)
 
+    def test_agent_lane_flow_is_hookless_agent_driven(self) -> None:
+        flow = lifecycle.agent_lane_flow()
+        self.assertFalse(flow["host_hooks"])
+        self.assertEqual(flow["driver"], "agent")
+        self.assertEqual(flow["lane"], "agent")
+        self.assertIsNone(flow["hook_envelope"])
+        self.assertEqual(flow["start"]["steps"][0], "memory_lifecycle_status")
+        self.assertFalse(flow["start"]["precondition_for_repository_writes"])
+        self.assertIn("on demand", flow["start"]["hydrate"])
+
+    def test_agent_lane_close_writes_only_episodic_atomic_facts(self) -> None:
+        close = lifecycle.agent_lane_flow()["close"]
+        self.assertEqual(close["tool"], "memory.write_agent")
+        self.assertEqual(close["memory_class"], "episodic")
+        self.assertEqual(close["requires_actor_admission"], "BOUND")
+        for forbidden in ("memory.close", "distill", "session_continuation capsule"):
+            self.assertIn(forbidden, close["forbidden_operations"])
+        text = repr(lifecycle.agent_lane_flow())
+        self.assertNotIn("ingest_candidate", text)
+        self.assertNotIn(lifecycle.END_SURFACE, text)
+
+    def test_close_class_is_an_agent_writable_class(self) -> None:
+        from ops.memory.agent_write import _vocabulary
+
+        _resolve, _writable, classes = _vocabulary()
+        writable = {getattr(item, "value", item) for item in classes}
+        self.assertIn(lifecycle.AGENT_LANE_CLOSE_CLASS, writable)
+
+    def test_agent_lane_flow_is_a_copy(self) -> None:
+        flow = lifecycle.agent_lane_flow()
+        flow["close"]["tool"] = "memory.close"
+        self.assertEqual(lifecycle.agent_lane_flow()["close"]["tool"], "memory.write_agent")
+
+    def test_status_and_stubs_carry_the_flow_without_io(self) -> None:
+        self.assertEqual(
+            lifecycle.native_memory_status({})["lifecycle"], lifecycle.agent_lane_flow()
+        )
+        with mock.patch("builtins.open", side_effect=AssertionError("no file I/O")):
+            close = lifecycle.close_session_from_manus(
+                workspace=None, session_id=None, summary=None, next_action=None
+            )
+        self.assertEqual(close["lifecycle"]["close"]["tool"], "memory.write_agent")
+        self.assertIn("memory.write_agent", close["detail"])
+        self.assertNotIn("closes through", close["detail"])
+
+    def test_session_docs_state_the_agent_driven_flow(self) -> None:
+        bootstrap = (ADAPTER / "session_bootstrap.md").read_text(encoding="utf-8")
+        contract = (ADAPTER / "session" / "session_contract.md").read_text(encoding="utf-8")
+        for text in (bootstrap, contract):
+            self.assertIn("memory.write_agent", text)
+            self.assertIn("episodic", text)
+            self.assertIn("memory.close", text)
+        self.assertIn("Never make hydration a precondition", bootstrap)
+
     def test_session_identifier_compatibility_is_bounded(self) -> None:
         self.assertEqual(lifecycle.validate_session_id("manus_42.1"), "manus_42.1")
         for value in ("../unexpected", "x" * 121, "", None):

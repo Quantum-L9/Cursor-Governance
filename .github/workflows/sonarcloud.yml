@@ -107,7 +107,15 @@ jobs:
             }
           }
           token_ok utc_slot "${UTC_SLOT}"
-          token_ok deep_contract "${DEEP_CONTRACT}"
+          # The deep-contract identity is owned by l9-ci-core's nightly planner
+          # (.github/nightly/deep-entrypoints.json); it contains '/', so it is
+          # matched exactly rather than by the generic token regex.
+          if [ "${DEEP_CONTRACT}" != "cursor-governance-deep/v1" ]; then
+            # The rejected value is never echoed: a newline in it would start a
+            # second workflow command in the log.
+            echo "::error::deep_contract is not this entrypoint's admitted contract cursor-governance-deep/v1"
+            exit 1
+          fi
           token_ok dispatch_key "${DISPATCH_KEY}"
           case "${MODE}" in
             plan)

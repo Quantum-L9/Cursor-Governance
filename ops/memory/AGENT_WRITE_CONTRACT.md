@@ -1,4 +1,4 @@
-# Agent memory write contract — `l9.agent_memory_write.v1`
+# Agent memory write contract — `l9.agent_memory_write.v2`
 
 A model never writes memory freehand. Every model-authored durable fact is **one
 atomic fact in a fixed shape**: the arguments of one call to
@@ -8,7 +8,7 @@ the tool unchanged.
 
 | | |
 |---|---|
-| Schema | [`schemas/l9.agent_memory_write.v1.schema.json`](schemas/l9.agent_memory_write.v1.schema.json) |
+| Schema | [`schemas/l9.agent_memory_write.v2.schema.json`](schemas/l9.agent_memory_write.v2.schema.json) (v1, [`schemas/l9.agent_memory_write.v1.schema.json`](schemas/l9.agent_memory_write.v1.schema.json), is kept: see [Versions](#versions)) |
 | Builder / checker | `ops/memory/agent_write.py` (`python -m ops.memory.agent_write`) |
 | Parity test | `tests/ops/memory/test_agent_write_schema.py`: the code and the schema give the same verdict on every case |
 | Tool | `mcp__l9-graphite-memory__memory_write_agent`; `…__memory_write_governed` when `task_signature` is present |
@@ -26,8 +26,28 @@ python -m ops.memory.agent_write build \
 The command prints `{"tool": …, "arguments": {…}}`. Call that tool with those
 arguments, unchanged. A payload built some other way is checked with
 `python -m ops.memory.agent_write validate <file|->`. Both commands print
-`REFUSED (l9.agent_memory_write.v1): <why>` and exit 1 when the payload does not
+`REFUSED (l9.agent_memory_write.v2): <why>` and exit 1 when the payload does not
 conform.
+
+## Versions
+
+| Version | Change | Status |
+|---|---|---|
+| `l9.agent_memory_write.v2` | Sends no caller-reserved provenance tag. The builder stamps only `agent:<id>`; it no longer stamps `surface:<id>`, and the builder and checker refuse `surface:`, `hook-surface:`, `actor:` and `claimed-*` tags. Every other rule is unchanged. | **Current.** What the builder emits and the checker enforces. |
+| `l9.agent_memory_write.v1` | Allowed at most one builder-stamped `surface:<id>` tag. | Kept on disk: memory still accepts v1 payloads. Not emitted. |
+
+Why v2: from `l9-graphite-memory` 3.2.0 the server owns provenance. A caller
+`surface:` or `hook-surface:` tag equal to the server's own stamp is dropped as
+a duplicate; a different one, or one the server has no value for, is rewritten
+to `claimed-surface:<s>` / `claimed-hook-surface:<s>` with a receipt warning; a
+caller `claimed-*` or `actor:` tag is refused; `agent:<id>` is accepted. A later
+memory release refuses every caller-reserved tag, so the client stops sending
+them now. The hook lane follows the same rule: `MemoryControlPlaneClient` stamps
+`carrier:<carrier>` and never `hook-surface:` on either remote carrier.
+
+A change to the payload shape is a new version: a new schema file beside the
+old one, `SCHEMA_ID` in `ops/memory/agent_write.py`, and this table. The old
+schema stays while memory accepts it.
 
 ## The shape
 
@@ -36,7 +56,7 @@ conform.
 | `namespace` | **Required.** The repository namespace: the write hint from `python -m ops.memory.cli resolve`. It must be a lowercase slug. It must never be `main`, `master`, `default`, `test`, or the shared `l9-workspace`. |
 | `content` | **Required.** One fact on one line, 12–600 characters. No `SESSION:` / `WORK:`-style preamble, no prose summary, never a credential. |
 | `memory_class` | **Required.** A canonical class from the bound package's agent-lane allowlist (every class except `identity`), in canonical form. |
-| `tags` | **Required.** 2–12 unique lowercase tags. Exactly one is `agent:<id>` (`claude-code`, `cursor`, …); at least one is a topic tag. The builder also stamps at most one `surface:<id>` — the derived SurfaceIdentity (`cursor-ide`, `claude-code-cli`, `claude-code-mobile`), never chosen by the caller. An unknown surface omits the tag. |
+| `tags` | **Required.** 2–12 unique lowercase tags. Exactly one is `agent:<id>` (`claude-code`, `cursor`, …); at least one is a topic tag. No tag is caller-reserved provenance: `surface:<s>`, `hook-surface:<s>`, `actor:<a>` and `claimed-*` are the memory server's to stamp, and the builder and checker refuse them (v2). |
 | `idempotency_key` | **Required.** The builder's default is `agent:<namespace>:<sha256(class, normalized content)[:16]>`, so the same fact written twice is one record, not two. |
 | `source_id` | Evidence: a PR, commit, ADR or file path. |
 | `subject`, `predicate`, `object` | An assertion triple, all three given together or none. |
@@ -98,7 +118,7 @@ from the upstream registries pinned in `environment/agents/agent_registry.yaml`
 | `l9.actor-registry/global@1#cursor` | `l9.surface-registry/global@1#cursor-ide` | `CURSOR_AGENT` and no Claude runtime. |
 | `l9.actor-registry/global@1#claude-code` | `l9.surface-registry/global@1#claude-code-cli` | Claude markers and local `CLAUDE_CODE_ENTRYPOINT=cli`, or `CLAUDE_CODE_ENTRYPOINT=claude-vscode` for the CLI process inside Cursor. A live Claude runtime wins over an inherited `CURSOR_AGENT`. |
 | `l9.actor-registry/global@1#claude-code` | `l9.surface-registry/global@1#claude-code-mobile` | `CLAUDE_CODE_REMOTE=true` and `CLAUDE_CODE_ENTRYPOINT=remote_mobile` |
-| `l9.actor-registry/global@1#claude-code` | `unknown` | Claude markers with any other entrypoint, including empty, `remote_web`, and `remote_unknown`. The `surface:` tag is omitted. |
+| `l9.actor-registry/global@1#claude-code` | `unknown` | Claude markers with any other entrypoint, including empty, `remote_web`, and `remote_unknown`. |
 | `l9.actor-registry/global@1#codex` | `unknown` | `L9_MEMORY_AGENT_ID=codex` and no host markers |
 | `l9.actor-registry/global@1#gemini` | `unknown` | `L9_MEMORY_AGENT_ID=gemini` and no host markers |
 | `l9.actor-registry/global@1#manus` | `unknown` | `L9_MEMORY_AGENT_ID=manus` and no host markers |
@@ -124,7 +144,8 @@ Any other value is refused. Those three actors, plus `cursor` and
   adapters set. That id does not select a surface.
 - **No guessing.** Claude host markers prove the actor `claude-code`. The
   entrypoint proves a surface only for `cli` and `remote_mobile`. Every other
-  entrypoint leaves `surface_identity: unknown` and omits the `surface:` tag.
+  entrypoint leaves `surface_identity: unknown`. The SurfaceIdentity travels in
+  the signed assertion, never as a payload tag (v2).
   A process with no host markers and no admitted adapter identity has **no**
   actor, and every writer refuses to write and says why.
 - **Release and runtime stay unknown on this binding.** The consumer pin is
@@ -143,9 +164,9 @@ Any other value is refused. Those three actors, plus `cursor` and
   write is refused as drift.
 - **At spawn**, `ops/memory/run_memory_mcp.sh`:
   1. derives the identity;
-  2. reads the local key maps in `~/.config/l9-memory` (on a hosted container
-     it mints them first if they are missing), or `L9_MEMORY_AGENT_AUTHORITY_JSON`
-     when a launcher deliberately supplies one;
+  2. reads the local key maps in `~/.config/l9-memory` on a workstation, or
+     `L9_MEMORY_AGENT_AUTHORITY_JSON` when a launcher deliberately supplies one
+     (a hosted container mints nothing: it runs no stdio server);
   3. passes on only that identity's key, never the human door;
   4. derives the grants from `environment/agents/agent_registry.yaml`;
   5. mints the signed assertion.
@@ -166,14 +187,13 @@ assertion against the door and keys handed to that same process
 (`l9_graphite_memory/server.py`). So a key minted where the server runs is
 exactly as valid as one minted anywhere else.
 
-1. **Claude Code Mobile (hosted): nothing to do.** The container mints its own
-   authority into `~/.config/l9-memory` (directory 0700, files 0600). This
-   happens at environment setup (`web/setup.sh`) and, if that did not run, at
-   MCP spawn (`run_memory_mcp.sh`):
-   `python -m ops.memory.materialize_agent_authority --provision-hosted --governance ~/.cursor-governance`.
-   The hosted identities come from `ops/memory/agent_identity.py`, and the
-   grants from `agent_registry.yaml`. It only ever adds: an existing key is
-   never replaced. SessionStart reports `signed-agent door: PROVISIONED`.
+1. **Claude Code Web / Mobile (hosted): no signed door.** The hosted stdio
+   server and its container-minted door are retired (ADR-100): hosted agent
+   memory goes through the claude.ai account connector (OAuth, CANONICAL_LAW
+   §8.10), and the service admits a write only when the OAuth (subject, client)
+   pair is bound to an actor. Nothing is minted in the container and nothing is
+   provisioned at setup or spawn. SessionStart reports any leftover
+   `~/.config/l9-memory` material as unused.
 2. **Claude Code Desktop (workstation): once.** Existing keys are kept and no
    values are printed:
    `python -m ops.memory.materialize_agent_authority --add-keys-to ~/.config/l9-memory/agent_tokens.local.json --agent-id claude-code`
