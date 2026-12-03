@@ -138,12 +138,51 @@ jobs:
       # version-pinned, wheels-only uv, then ensure_gov_python.sh (locked sync
       # plus the readiness state the installer reads). The lock also supplies
       # jsonschema, so the contract-vs-schema test runs instead of skipping.
+      #
+      # Scoped (operator, 2026-12-03): on a pull request it runs only when the
+      # change touches what the suite exercises (the adapter, hooks and
+      # installer it drives, and the lock it builds from); a merge group, a
+      # push to main and a dispatch run it whole, so nothing lands untested.
+      - id: adapter_scope
+        name: Scope the Claude Code adapter suite
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # The pull_request SHAs above are empty under merge_group (and every
+          # other event), so only pull_request may scope; merge_group, push
+          # and schedule always run the whole suite before anything lands.
+          case "${EVENT_NAME}" in
+            pull_request) ;;
+            merge_group|*)
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              echo "Claude Code adapter suite: ${EVENT_NAME}, runs whole"
+              exit 0 ;;
+          esac
+          pattern='^(environment/agents/|environment/generated/|environment/skill-adapters/|ops/scripts/|ops/autonomy/|ops/hooks/|ops/secrets/|ops/generated/|skills/|pyproject\.toml$|uv\.lock$|\.python-version$|\.github/workflows/governance-self-check\.yml$)'
+          if ! changed="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"; then
+            echo "::warning::cannot diff ${BASE_SHA}...${HEAD_SHA}; running the adapter suite"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if grep -Eq "${pattern}" <<< "${changed}"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "Claude Code adapter suite: the change touches its paths, runs"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Claude Code adapter suite: the change touches none of its paths, skipped"
+          fi
+
       - name: Claude Code adapter suite
+        if: steps.adapter_scope.outputs.run == 'true'
         run: |
           set -euo pipefail
           command -v uv >/dev/null 2>&1 || python -m pip install --only-binary=:all: uv==0.13.8
           bash ops/scripts/ensure_gov_python.sh "$PWD"
-          .venv/bin/python -m pytest environment/agents/adapters/claude-code/tests -q -p no:cacheprovider
+          .venv/bin/python -m pytest environment/agents/adapters/claude-code/tests -q -p no:cacheprovider \
+            -n auto --dist=loadgroup
 
       - name: Workflow action pins (third-party = full SHA)
         run: |
