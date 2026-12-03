@@ -110,7 +110,6 @@ def fast_mode(explicit: bool | None = None) -> bool:
     return os.environ.get(PE_MODE_ENV, "").strip().lower() == "fast"
 
 
-VALIDATION_TIMEOUT_S = 300
 GIT_TIMEOUT_S = 45
 PEC_TIMEOUT_S = 30
 CLONE_TIMEOUT_S = 90
@@ -477,6 +476,13 @@ def load_pec_module(name: str) -> Any:
     sys.modules[module_name] = module
     spec.loader.exec_module(module)
     return module
+
+
+#: Per-command validation budget. One source: the controller's own default in
+#: `pec.exec_env`, which `pec verify` applies on the controller side. Two
+#: constants (300 here, 300 there) could drift so the campaign side killed a
+#: command the controller still allowed, or the reverse.
+VALIDATION_TIMEOUT_S: int = load_pec_module("exec_env").DEFAULT_VALIDATION_TIMEOUT_S
 
 
 def dump_yaml(path: Path, value: Any) -> None:

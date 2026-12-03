@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+#: The single source of the per-command validation budget. `run_campaign`
+#: reads this value instead of keeping its own constant.
 DEFAULT_VALIDATION_TIMEOUT_S = 300
 _ENV_OVERRIDE = "L9_PE_PYTHON"
 _EVIDENCE_TAIL = 2000
