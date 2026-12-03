@@ -3,7 +3,7 @@
 ## MANIFEST
 
 - Campaign `CG-GOV-FRICTION-2026-12-03-v2`, lane `GV2-04`, priority P2.
-- Write: `Quantum-L9/Cursor-Governance` only, the WRITE PATHS below. Base: fetched `origin/main`.
+- Write: `Quantum-L9/Cursor-Governance` only, the WRITE PATHS below. Base: `origin/campaign/CG-GOV-FRICTION-2026-12-03-v2` (V2-BASE; not `origin/main`).
 
 ## OBJECTIVE
 
@@ -26,8 +26,17 @@ session's temporary directory, where nothing is shared and the stated reason ("t
 Resolve the repository the command targets (`-C <dir>`, `--git-dir`, `--work-tree`, or the cwd)
 and, for the raw-worktree-add rule and the dirty branch-switch rule only, allow the command when that
 repository's top level AND (for worktree add) the new worktree path both resolve, after `realpath`,
-inside the system temporary directory (`tempfile.gettempdir()`, which holds the session scratchpad).
-Anything unresolvable is not exempt.
+inside one verified session scratch root. A verified root is a directory named by the existing
+scratch-root environment (`L9_SCRATCH_ROOT`, `CLAUDE_SCRATCHPAD`, or `CLAUDE_SCRATCHPAD_DIR`, the
+same set as `git_guardrails.SCRATCH_ROOT_ENV`) that:
+
+- resolves to a strict descendant of `tempfile.gettempdir()` (the temporary directory itself is never a root),
+- contains a direct child marker file `.l9-scratch-owner` whose single line equals the calling session id,
+- and is that session's own directory. A path that merely lives under the temporary directory is not enough.
+
+Anything unresolvable, any path under the temporary directory outside that marked root, a marker whose
+session id does not match the caller, and a symlink that realpaths outside the marked root are not
+exempt. Another session's clone or worktree under the temporary directory stays denied.
 
 ## WRITE PATHS
 
@@ -37,12 +46,14 @@ Anything unresolvable is not exempt.
 
 ## ACCEPTANCE
 
-- `git -C <tmp>/clone worktree add <tmp>/wt <sha>` where both resolve under the temporary directory is allowed.
-- A dirty branch switch inside a repository under the temporary directory is allowed.
-- The same two commands targeting the governance clone, a workspace under `/home/user`, or any path outside the temporary directory are still denied with the existing message.
-- A worktree add from a temporary-directory repository to a path outside it is denied.
-- A symlink inside the temporary directory that resolves outside it is not exempt.
-- `git revert`, dirty `git reset`, broad `git add` and the name-only-diff scoop stay denied everywhere, the temporary directory included.
+- `git -C <scratch>/clone worktree add <scratch>/wt <sha>` is allowed when `<scratch>` is that session's marked root (the env names it, the marker matches the caller, and the root is a strict child of the temporary directory).
+- A dirty branch switch inside a repository under that same marked root is allowed.
+- The same two commands targeting the governance clone, a workspace under `/home/user`, any path outside the marked root, or a path under `tempfile.gettempdir()` that is not under the marked root (including another session's directory) are still denied with the existing message.
+- A worktree add from a marked-root repository to a path outside that root is denied.
+- A symlink inside the marked root that resolves outside it is not exempt.
+- `tempfile.gettempdir()` itself, or an env value that resolves to it, is not a scratch root and grants no exemption.
+- A missing env value, a missing marker, or a marker naming a different session is not exempt.
+- `git revert`, dirty `git reset`, broad `git add` and the name-only-diff scoop stay denied everywhere, the marked root included.
 - An unresolvable target (missing `-C` directory, unparseable command) is denied.
 - Existing tests for this gate pass unchanged.
 
@@ -52,4 +63,4 @@ Anything unresolvable is not exempt.
 
 ## PUBLISH
 
-`PR_REMEDIATE=0 make pr`; one PR; own it to ready-to-merge.
+`PR_BASE=origin/campaign/CG-GOV-FRICTION-2026-12-03-v2 PR_STACK= PR_REMEDIATE=0 make pr`; one PR against the campaign integration branch, not `main`; own it to ready-to-merge.

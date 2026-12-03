@@ -5,6 +5,7 @@
 - Campaign `CG-GOV-FRICTION-2026-12-03-v2`, the pool's one auditor (owner POOL-CAP).
 - Write: only test files on a lane's open pull request, each commit carrying the
   `L9-Session-Role: auditor` trailer (`ops/autonomy/session_role.py trailer`).
+- Base: `origin/campaign/CG-GOV-FRICTION-2026-12-03-v2` (V2-BASE). You publish no new PR; test commits go onto the lane PR.
 - Read: every lane spec in `lanes/`, every lane PR.
 
 ## OBJECTIVE

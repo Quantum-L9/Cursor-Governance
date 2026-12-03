@@ -6,13 +6,26 @@ session briefs ... identify the next 5-10 highest leverage items to fix, build a
 launch coding agents making sure projections are working ... Don't ask me for anything ... just
 get it done".
 
-## Precondition (met before any launch)
+## Precondition
 
 CTO mode and the default projection binding were BLOCKED: `.github` v3.46.0 (ADR-043, merged as
 `acbd296`) made `contracts-conformance@1` non-producible and left `operating_plane_v2` STALE.
 Cursor-Governance #1402 (lane G28 of the v1 campaign) re-binds to `@2` and re-produces every
-producible bundle at `acbd296`. No child launches before #1402 merges and `cto_mode.py on`
-reports ACTIVE from the governance clone.
+producible bundle at `acbd296`. `cto_mode.py on` must report ACTIVE in the worktree that launches.
+
+Launch is two rules, not one (decision V2-BASE):
+
+- **GV2-01 may launch while #1402 is open.** It stacks on #1402 (`PR_STACK=auto`, branch
+  `claude/determined-pascal-tqnjoh`), so that worktree already contains the rebind. This is the
+  only pre-merge child. It does not open a pull request against `main`. If #1402 has already
+  merged, GV2-01 uses the campaign integration branch below instead of `origin/main`.
+- **Every other lane, and the auditor, wait until #1402 has merged** and `cto_mode.py on` reports
+  ACTIVE from the governance clone. The CTO then creates and pushes
+  `campaign/CG-GOV-FRICTION-2026-12-03-v2` from that fetched `origin/main` before any of those
+  launches. Their worktrees pass `L9_TASK_BASE_AUTHORIZED="campaign CG-GOV-FRICTION-2026-12-03-v2"`
+  and `--base origin/campaign/CG-GOV-FRICTION-2026-12-03-v2`. They publish with
+  `PR_BASE=origin/campaign/CG-GOV-FRICTION-2026-12-03-v2 PR_STACK= PR_REMEDIATE=0 make pr`.
+  They do not open pull requests against `main`.
 
 ## Sources read
 
