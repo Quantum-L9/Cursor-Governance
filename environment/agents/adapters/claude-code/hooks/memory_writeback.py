@@ -12,6 +12,12 @@ was not. The governance handoff is written by its own Stop hook,
 ``governance_handoff_writeback.py``, running in parallel with this one, to the
 cursor-governance namespace only.
 
+Since GV2-06 the publish writes both handoffs itself: after it opens or updates
+a PR, ``ops/scripts/open_pr_after_gate.sh`` runs ``session_debt.py handoff``
+for that PR, so each file names the pr_number this hook compares against
+``.l9/pr/pr-summary.json``. The ask below therefore fires only when that
+generation failed (the publish prints why) or a file still names another PR.
+
 Multi-repository by construction, because hydration is. A cloud container puts
 several repositories side by side and ``WORKSPACE`` then names the *container*,
 not a checkout. ``memory_prefetch.py`` learned that and fans out;

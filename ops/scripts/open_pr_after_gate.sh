@@ -1025,6 +1025,68 @@ if [[ -f "$_pr_summary_py" ]]; then
     echo "WARN: pr summary receipt not written (continuing)"
 fi
 
+# Write both post-publish handoffs (.l9/memory/handoff.json and
+# governance-handoff.json) here, at the one place that knows which PR was just
+# opened or updated. The Claude Stop hooks (memory_writeback.py,
+# governance_handoff_writeback.py) load each file with pr_number = the number in
+# pr-summary.json and reject any other number, so a handoff written for the
+# previous PR was demanded again after every publish. The generator is
+# session_debt.py handoff (rules/42); its contracts are unchanged. Objective and
+# status come from pr-intent.json (only when it names this HEAD) and
+# pr-summary.json. Never fails the publish: a handoff that cannot be written is
+# printed and the Stop hook asks for it as before.
+_publish_handoffs() {
+  local py="$1" ws="$2" number="$3"
+  local gen="$SCRIPT_DIR/../autonomy/session_debt.py"
+  local fields out
+  if [[ ! -f "$gen" ]]; then
+    echo "WARN: post-publish handoffs not written: generator missing at $gen"
+    return 0
+  fi
+  if ! fields="$("$py" - "$ws" "$number" 2>&1 <<'PY'
+import json, sys
+from pathlib import Path
+ws, number = Path(sys.argv[1]), int(sys.argv[2])
+summary = json.loads((ws / ".l9/pr/pr-summary.json").read_text(encoding="utf-8"))
+if int(summary["number"]) != number:
+    raise SystemExit(f"pr-summary.json names #{summary['number']}, not #{number}")
+head = str(summary.get("head_sha") or "")
+intent = {}
+try:
+    raw = json.loads((ws / ".l9/pr/pr-intent.json").read_text(encoding="utf-8"))
+    tag = str(raw.get("head") or "")
+    if len(tag) >= 7 and head.startswith(tag):
+        intent = raw
+except (OSError, ValueError, AttributeError):
+    pass
+def line(text):
+    return " ".join(str(text).split())[:400]
+label = f"{summary['repo']}#{number}"
+objective = intent.get("title") or summary.get("title") or f"Publish {label}"
+status = (
+    f"{label} published at {head[:12] or 'unknown head'} against "
+    f"{summary.get('base') or 'its base'}; next: CI and review on that head."
+)
+print(line(objective))
+print(line(status))
+PY
+)"; then
+    echo "WARN: post-publish handoffs not written: ${fields//$'\n'/ }"
+    return 0
+  fi
+  local objective status
+  objective="$(sed -n 1p <<<"$fields")"
+  status="$(sed -n 2p <<<"$fields")"
+  if out="$("$py" "$gen" --root "$ws" handoff --pr "$number" --workspace "$ws" \
+      --objective "$objective" --status "$status" 2>&1)"; then
+    echo "Handoffs written for PR #$number (.l9/memory/handoff.json, governance-handoff.json)"
+  else
+    echo "WARN: post-publish handoffs not written (continuing): ${out//$'\n'/ }"
+  fi
+  return 0
+}
+_publish_handoffs "${compose_python:-python3}" "$WS" "$pr_number"
+
 # A registered /lcto swarm child owns the PR it publishes until it is ready to merge
 # (governance/cto-mode/MODE.yaml OWN YOUR PR, protocol v2). It subscribes and remediates
 # in its own session, so no remediation handoff marker is written for a subagent to pick
