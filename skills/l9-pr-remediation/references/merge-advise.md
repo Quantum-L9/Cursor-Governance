@@ -128,7 +128,18 @@ Remediation publish is `git push` (in-scope) or `PR_STACK=auto PR_REMEDIATE=0 ma
 
 A queue-protected base refuses a direct merge, so the authorized set goes to
 GitHub's merge queue in one step. `stack_safe_merge.py --run` detects the rule
-itself and enqueues that one PR; for a whole set use `--queue`:
+itself and enqueues that one PR; for a whole set use `--queue`.
+
+**One command, every repository (2026-12-03).** Run the same
+`stack_safe_merge.py ... --run` everywhere; never pick a transport by hand.
+Today only Quantum-L9/Cursor-Governance's `main` carries a `merge_queue` rule
+(and the queue is still being proven there): on it `--run` enqueues; on every
+other repository's base it is the direct merge it always was, judged exactly
+as before. On a queue base a head behind its base is not refused (the queue
+builds each merge group on the latest base); a failed or absent required check
+and an unresolved thread still are. Do not run `pr_board.py` or the tool from
+anywhere but the governance clone, and do not hand-build `ccr/auto_merge`,
+`gh pr merge` or a GraphQL enqueue:
 
 ```bash
 # every merge_now PR at board=merge with a grant for its live head, in merge_order

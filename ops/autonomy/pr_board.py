@@ -402,16 +402,20 @@ def resolve_workflow_names(
     """
     names: dict[str, str] = {}
     unresolved: dict[str, str] = {}
+    owners: dict[str, str] = {}
     for workflow in workflows:
         path = workflow.get("path") or ""
         filename = path.rsplit("/", 1)[-1]
         if not filename:
             continue
         repo_id = workflow.get("repository_id") or ""
+        if repo_id and repo_id not in owners:
+            owners[repo_id] = _repository_for_id(repo, repo_id)
+        owner = owners.get(repo_id, "") if repo_id else repo
         endpoint = (
-            f"repositories/{repo_id}/actions/workflows/{filename}"
-            if repo_id
-            else f"repos/{repo}/actions/workflows/{filename}"
+            f"repos/{owner}/actions/workflows/{filename}"
+            if owner
+            else f"repositories/{repo_id}/actions/workflows/{filename}"
         )
         try:
             payload = _gh_json(["api", endpoint])
@@ -424,6 +428,38 @@ def resolve_workflow_names(
         else:
             unresolved[path] = f"{endpoint}: response carried no workflow name"
     return names, unresolved
+
+
+#: Names the central CI repository (Quantum-L9/l9-ci-core), whose org-ci.yml an
+#: organization ruleset requires by numeric repository id.
+CORE_SOURCE_RECORD = _ROOT / "ops" / "config" / "core-org-runtime-contract.source.json"
+
+
+def _core_repository() -> str:
+    try:
+        record = json.loads(CORE_SOURCE_RECORD.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str((record or {}).get("repository") or "").strip()
+
+
+def _repository_for_id(repo: str, repo_id: str) -> str:
+    """owner/name of the repository whose numeric id a ruleset names, or "".
+
+    A session's GitHub proxy refuses the numeric `repositories/{id}/...` route
+    but serves `repos/{owner}/{name}/...`, and it refuses an organization
+    listing. So the id is matched against the repositories a required workflow
+    can live in: the pull request's own and Core's. No match keeps the numeric
+    route, and its refusal stays the recorded reason.
+    """
+    for candidate in dict.fromkeys(c for c in (repo, _core_repository()) if c):
+        try:
+            payload = _gh_json(["api", f"repos/{candidate}"])
+        except RuntimeError:
+            continue
+        if str((payload or {}).get("id") or "") == repo_id:
+            return candidate
+    return ""
 
 
 def base_has_merge_queue(rules: list[Any]) -> bool:

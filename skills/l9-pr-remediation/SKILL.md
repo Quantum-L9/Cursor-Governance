@@ -23,6 +23,9 @@ metadata:
 > merges in chat, merge each ready PR (`pr_board.py` says `merge`, oldest-first,
 > parents before children) with
 > `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py" --repo {owner}/{repo} --pr {n} --head-sha {live} --run`.
+> That one command is the merge everywhere: on a base whose rules carry a
+> merge queue (only Cursor-Governance `main` today) it enqueues the PR; on every
+> other base it merges directly, unchanged ([merge queue](references/merge-advise.md#merge-queue-base-rules-carry-merge_queue)).
 > Skip `authorize_merge.py`, grants, receipts and MERGE_PENDING; any agent
 > (parent or merge worker) may run the merge. `--admin`, force-push and hard
 > reset stay denied, and GitHub's required checks and thread resolution still
