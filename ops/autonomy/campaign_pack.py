@@ -27,6 +27,7 @@ This module reads only; it pushes, publishes and merges nothing.
 
 from __future__ import annotations
 
+import json
 import posixpath
 import re
 import subprocess
@@ -225,7 +226,18 @@ class GhRestOrigin:
         return self._exists(f"repos/{repo}/commits/{sha}")
 
     def has_path(self, repo: str, path: str, sha: str) -> bool:
-        return self._exists(f"repos/{repo}/contents/{quote(path)}?ref={sha}")
+        """True only when origin's contents payload is a file, never a directory listing."""
+        api = f"repos/{repo}/contents/{quote(path)}?ref={sha}"
+        code, out, err = self.run(["api", api])
+        if code != 0:
+            if "HTTP 404" in err or "HTTP 422" in err:
+                return False
+            raise RuntimeError(f"gh api {api} failed: {err.strip()[:300]}")
+        try:
+            payload = json.loads(out) if out.strip() else None
+        except json.JSONDecodeError:
+            return False
+        return isinstance(payload, dict) and payload.get("type") == "file"
 
 
 def describe(result: PackSpec | Unpublished) -> dict[str, Any]:
