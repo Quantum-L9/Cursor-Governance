@@ -43,7 +43,7 @@ Bound projections (all required):
 | `l9.projection/architecture@1` | Architectural integrity, ownership boundaries, integration |
 | `l9.projection/governance@1` | Authority, delegation, permissions, escalation |
 | `l9.projection/evidence-provenance@1` | Verified progress, receipts, truthful completion |
-| `l9.projection/contracts-conformance@1` | Acceptance criteria, verification, compatibility |
+| `l9.projection/contracts-conformance@2` | Acceptance criteria, verification, compatibility |
 | `l9.projection/capabilities-dependencies@1` | Assignable capabilities, readiness, dependencies |
 | `l9.projection/identity-attribution@1` | Actor identity, responsibility, accountability |
 | `l9.projection/strategic-value@1` | Portfolio prioritization, value tradeoffs |

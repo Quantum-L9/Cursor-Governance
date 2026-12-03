@@ -22,6 +22,9 @@ commands:
 - slash: /architect
   file: commands/architect.md
   enabled: true
+- slash: /auditor
+  file: commands/auditor.md
+  enabled: true
 - slash: /clean
   file: commands/clean.md
   enabled: true

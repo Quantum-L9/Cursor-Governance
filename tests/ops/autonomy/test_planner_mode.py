@@ -48,7 +48,7 @@ EXCLUDED = {
     "l9.projection/strategic-planner-value@1",
     "l9.projection/strategic-planner-interaction@1",
     "l9.projection/strategic-metacognition@2",
-    "l9.projection/contracts-conformance@1",
+    "l9.projection/contracts-conformance@2",
     "l9.projection/identity-attribution@1",
 }
 

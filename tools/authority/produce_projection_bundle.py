@@ -64,6 +64,12 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "composition_profile": "l9.compose/pr-audit@1",
         "output": Path("generated/governance/pr_audit"),
     },
+    # Auditor execution (Quantum-L9/.github v3.46.0, ADR-043), runtime class with no
+    # composition profile, bound by auditor mode (governance/auditor-mode/MODE.yaml).
+    "l9.projection/auditor-execution@1": {
+        "composition_profile": None,
+        "output": Path("generated/governance/auditor_execution"),
+    },
     # Domain projections (Quantum-L9/.github v3.36.0, ADR-033) bound by architect mode
     # (governance/architect-mode/MODE.yaml).
     "l9.projection/architecture@1": {
@@ -78,8 +84,8 @@ BUNDLES: dict[str, dict[str, Any]] = {
         "composition_profile": "l9.compose/evidence-provenance@1",
         "output": Path("generated/governance/domain_evidence_provenance"),
     },
-    "l9.projection/contracts-conformance@1": {
-        "composition_profile": "l9.compose/contracts-conformance@1",
+    "l9.projection/contracts-conformance@2": {
+        "composition_profile": "l9.compose/contracts-conformance@2",
         "output": Path("generated/governance/domain_contracts_conformance"),
     },
     "l9.projection/capabilities-dependencies@1": {

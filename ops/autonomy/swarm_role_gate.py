@@ -38,8 +38,12 @@ G13 role gates (amendment 2026-12-02):
   rule and no ``register-cto``) is admitted for any CTO, a reporting CTO included; a
   second one is refused while the CTO's pool records an auditor.
 * Pool (D6): when the calling CTO has a pool record (``session_role.read_pool``), steering
-  (``send_message``, interrupt, archive, unarchive, retitle, retag) a target outside the
-  pool and the CTO's master is refused; an unreadable pool record refuses steering.
+  (interrupt, archive, unarchive, retitle, retag) a target outside the pool and the CTO's
+  master is refused; an unreadable pool record refuses steering. Messaging is not
+  steering: a CTO may ``send_message`` to any session, for example another repository's
+  CTO (operator ruling 2026-12-03 retiring the D6 messaging restriction, which the
+  operator never asked for and which blocked a cross-campaign handoff). Swarm children
+  and auditors stay denied every cross-session tool, as above.
 * HOLD: while ``.l9/cto-mode/campaign.json`` exists in the session's workspace,
   ``create_session`` and a ``send_message`` carrying ``CTO ASSIGN`` are refused when the
   campaign's registry record (G04b) says held, or when any repository's record cannot be
@@ -163,8 +167,9 @@ HOLD_UNREADABLE_REASON = (
     "({detail}); launches and CTO ASSIGN fail closed (G13)."
 )
 CTO_ASSIGN_MARKER = "CTO ASSIGN"
-#: Steering for the pool rule: everything that acts on one other session.
-POOL_STEERING_TOOLS = frozenset({"send_message", *STEERING_TOOLS})
+#: Steering for the pool rule: everything that changes another session's state. Messaging
+#: (``send_message``) is deliberately absent (operator ruling 2026-12-03).
+POOL_STEERING_TOOLS = frozenset(STEERING_TOOLS)
 _BREAKGLASS_ENV = "L9_UNBRIEFED_LAUNCH_AUTHORIZED"
 _NOT_A_REASON = frozenset({"", "1", "0", "true", "false", "yes", "no", "on", "off"})
 

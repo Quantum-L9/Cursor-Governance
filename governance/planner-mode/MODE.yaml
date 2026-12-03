@@ -46,7 +46,7 @@ activation:
 # The domain selection is exactly the required domain set of the canonical consumer binding
 # l9.domain-consumer-binding/strategic-planner@1 in Quantum-L9/.github
 # semantics/domain_consumer_bindings.yaml (v3.36.0, ADR-033). Its conditional domains
-# (contracts-conformance@1, identity-attribution@1) are not selected: a mode selection has no
+# (contracts-conformance, @2 since v3.46.0, and identity-attribution@1) are not selected: a mode selection has no
 # conditional form yet. The Plan Keeper context role projection
 # l9.projection/strategic-planning-context@2 (v3.35.0, ADR-032) is added read-only; its declared
 # consumer is plan_keeper and it is the only admitted profile that carries the Plan model, the

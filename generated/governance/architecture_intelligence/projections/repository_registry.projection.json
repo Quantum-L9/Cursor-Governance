@@ -27,8 +27,11 @@
       "preserve_lifecycle_in_generated_views": true,
       "preserve_registry_id_in_generated_views": true,
       "preserve_repository_coordinate_in_generated_views": true,
+      "registry_is_organization_complete_from_v3_43_0": true,
+      "registry_membership_is_not_product_kind_or_node_admission": true,
       "reject_unadmitted_class_ref": true,
       "reject_unregistered_repository_as_implicit_l9_member": true,
+      "reproject_on_every_registry_release": true,
       "resolve_repository_class_against": "l9.repository-classes/global@1"
     },
     "global_rules": {
@@ -40,11 +43,14 @@
       "every_registered_repository_has_exactly_one_class_ref": true,
       "historical_repository_coordinates_must_be_preserved_as_aliases": true,
       "ingestion_state_is_not_recorded_here": true,
+      "membership_is_conferred_by_registry_entry_never_by_organization_hosting": true,
       "memory_state_is_not_recorded_here": true,
-      "organization_hosting_does_not_imply_l9_membership": true,
+      "organization_hosted_repositories_must_be_registered": true,
       "product_kind_does_not_imply_repository_class": true,
       "registry_classification_does_not_grant_execution_authority": true,
       "registry_classification_does_not_transfer_domain_semantic_ownership": true,
+      "registry_membership_does_not_imply_constellation_participation": true,
+      "registry_membership_does_not_imply_product_kind": true,
       "registry_names_repository_identity_and_classification_only": true,
       "removed_repository_entries_must_be_retained_with_retired_lifecycle": true,
       "repository_coordinate_is_case_sensitive": true,
@@ -59,7 +65,7 @@
       "unknown_or_ambiguous_repository_identity_fails_closed": true,
       "unregistered_repository_has_no_implied_l9_membership": true
     },
-    "purpose": "Name the canonical organization-level repository coordinates governed by Quantum-L9 and assign each registered repository exactly one RepositoryClass. This registry owns repository identity, lifecycle classification, and organization RepositoryClass assignment only. It does not own the domain semantics, implementation, runtime state, or repository-local authority of the registered repositories. Every entry is an explicit admission decision: a repository is a member because it is listed here with a class_ref, never because of its name, prefix, hosting organization, shape, ProductKind, or birth profile. An unlisted repository has no implied membership and no implied class.\n",
+    "purpose": "Name the canonical organization-level repository coordinates governed by Quantum-L9 and assign each registered repository exactly one RepositoryClass. This registry owns repository identity, lifecycle classification, and organization RepositoryClass assignment only. It does not own the domain semantics, implementation, runtime state, or repository-local authority of the registered repositories. Every entry is an explicit admission decision: a repository is a member because it is listed here with a class_ref, never because of its name, prefix, hosting organization, shape, ProductKind, or birth profile. An unlisted repository has no implied membership and no implied class. Since v3.43.0 (ADR-040) the registry is organization-complete: every repository the Quantum-L9 GitHub organization hosts, archived ones included, must be registered, and an unregistered hosted repository is a completeness violation, never an implied member. Membership is organization membership only. It does not imply a ProductKind, a Node, or participation in the constellation, which Constellation.Gate and Gate_SDK define.\n",
     "repositories": [
       {
         "class_ref": "l9.repository-class/l9@1",
@@ -392,6 +398,276 @@
         "lifecycle": "current"
       },
       {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "SplitWisely.ai"
+        },
+        "id": "splitwisely-ai",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "LLM-Router"
+        },
+        "id": "llm-router",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "Cognitive.Engine.Graphs"
+        },
+        "id": "cognitive-engine-graphs",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "Enrichment.Inference.Engine"
+        },
+        "id": "enrichment-inference-engine",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "Constellation.Gate"
+        },
+        "id": "constellation-gate",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "Gate_SDK"
+        },
+        "id": "gate-sdk",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "safehavenrr-site"
+        },
+        "id": "safehavenrr-site",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "Quantum-Website-Cursor"
+        },
+        "id": "quantum-website-cursor",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "odoo-enterprise"
+        },
+        "id": "odoo-enterprise",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "clawdbot"
+        },
+        "id": "clawdbot",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "IdeaOS"
+        },
+        "id": "ideaos",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "SM-MicroBidLocal"
+        },
+        "id": "sm-microbidlocal",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "Mack-5.0"
+        },
+        "id": "mack-5-0",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "quantum-dashboard"
+        },
+        "id": "quantum-dashboard",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "SustainabilitySolutions1"
+        },
+        "id": "sustainabilitysolutions1",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "infisical-config"
+        },
+        "id": "infisical-config",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "l9-cto"
+        },
+        "id": "l9-cto",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "platform-state-service"
+        },
+        "id": "platform-state-service",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "venture-forge-toolbox"
+        },
+        "id": "venture-forge-toolbox",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "openclaw"
+        },
+        "id": "openclaw",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "IB-IdentityOS"
+        },
+        "id": "ib-identityos",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "DeckhouseOdoo"
+        },
+        "id": "deckhouseodoo",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "emma_v1.0"
+        },
+        "id": "emma-v1-0",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "Governance-Active"
+        },
+        "id": "governance-active",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "golden-repo"
+        },
+        "id": "golden-repo",
+        "lifecycle": "retired"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "IB-Founderos-Runtime"
+        },
+        "id": "ib-founderos-runtime",
+        "lifecycle": "current"
+      },
+      {
+        "class_ref": "l9.repository-class/l9@1",
+        "coordinate": {
+          "organization": "Quantum-L9",
+          "provider": "github",
+          "repository": "Deckhouse"
+        },
+        "id": "deckhouse",
+        "lifecycle": "current"
+      },
+      {
         "birth_provenance": {
           "birth_profile": "org_seeded_self_governed",
           "born_at": "2026-11-15T16:14:16+00:00",
@@ -419,10 +695,10 @@
       "superseded": "Repository identity replaced by another canonical coordinate while retained for historical resolution.\n"
     }
   },
-  "projection_digest": "sha256:d87f514148a15c7c0e60c73de906f6a68798dce78f48635caf7a195b0e810f43",
+  "projection_digest": "sha256:f90c9ec5165ff4fe366e539133b09ab7c1587d869cd1893eda170cadf3b62ebd",
   "projection_profile_digest": "sha256:f4dfd0599742efb66de16d545a2c903a32fd3318d307c419ef51e89933fafec4",
   "projection_profile_ref": "l9.projection/architecture-intelligence@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:ef4a8d2a57fd12b9261582e977c27a074639a490b5e57e134f608493f67a09e8",
+  "source_digest": "sha256:ee2d03e6d4fc80184e5d428888db026fc4b12a013c44950e8752a129cf595afd",
   "source_ref": "l9.source/repository-registry@1"
 }

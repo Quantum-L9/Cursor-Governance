@@ -81,9 +81,9 @@
       ]
     }
   },
-  "projection_digest": "sha256:71e6ae42a94c6f6a0d081595f961cfbd952afbde0ae7e5c1c15538a1b19035fc",
-  "projection_profile_digest": "sha256:b94e40e8e76cc9b7db97d5a1c15e9e64d090d9ba7869638796a85cd954a5d312",
-  "projection_profile_ref": "l9.projection/contracts-conformance@1",
+  "projection_digest": "sha256:e1254bb26b0c31eca188161a9de14238b30e082dd3188081afc7f2d863b52bba",
+  "projection_profile_digest": "sha256:9d403d41c7dfabf9c29eb8e53a20c6056a565f54a8846c6aeef2c91b36ab38df",
+  "projection_profile_ref": "l9.projection/contracts-conformance@2",
   "schema": "l9.projection-artifact/v1",
   "source_digest": "sha256:7865723e78b7f02817db9d5f54aedb1350cb08b45d42759c8bdafeba1320c7c2",
   "source_ref": "l9.source/requirement-model@1"
