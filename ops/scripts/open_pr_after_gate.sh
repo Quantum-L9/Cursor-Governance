@@ -329,29 +329,21 @@ print("queue" if (repo.lower(), base) in queues else "plain")
 PY
   }
 
-  # MQ-e item 1: queued | not_queued | unknown, read before the push from the REST
-  # issue timeline (paginated; the last added/removed_from_merge_queue wins).
-  # GraphQL's mergeQueueEntry is refused on some surfaces; the PR object has no
-  # queue field. A timeline with no merge-queue event proves nothing, so it is
-  # unknown, never not_queued (R10-NOEVENTS). Non-zero when the timeline cannot
-  # be read.
-  _pr_merge_queue_state() {
-    local page=1 row count last state="unknown"
-    while [ "$page" -le 50 ]; do
-      row="$(gh api "repos/${owner}/${name}/issues/${pr_number}/timeline?per_page=100&page=${page}" \
-        --jq '"\(length) \([.[] | .event | select(. == "added_to_merge_queue" or . == "removed_from_merge_queue")] | last // "-")"')" ||
-        return 1
-      count="${row%% *}"
-      last="${row#* }"
-      case "$count" in '' | *[!0-9]*) return 1 ;; esac
-      case "$last" in
-        added_to_merge_queue) state="queued" ;;
-        removed_from_merge_queue) state="not_queued" ;;
-      esac
-      [ "$count" -lt 100 ] && { echo "$state"; return 0; }
-      page=$((page + 1))
-    done
-    return 1
+  # MQ-E-LIVE (supersedes R10-NOEVENTS): queue membership of an open PR from live
+  # evidence, by the one command every pusher runs (ops/autonomy/queue_membership.py,
+  # implemented by stack_safe_merge.queue_membership): the base's live merge_queue
+  # rule, this PR's gh-readonly-queue/<base>/pr-<n>- refs, then its REST timeline.
+  # Prints "<exit code>\t<one line>". Exit 0 not queued, 20 queued, 21-25 a read
+  # failed; a failure to run it is reported as 1.
+  _queue_membership() {
+    local py="python3" out rc=0
+    [ -x "${GOV_ROOT:-}/.venv/bin/python" ] && py="${GOV_ROOT}/.venv/bin/python"
+    # The command from this script's own tree, so the guard and its read stay in lockstep
+    # (a PR that changes them is published by its own copy, not by an older SSOT's).
+    out="$("$py" "${SCRIPT_DIR:-${GOV_ROOT:-}/ops/scripts}/../autonomy/queue_membership.py" \
+      --repo "${owner:-}/${name:-}" \
+      --pr "${pr_number:-}" --base "${BASE_REF:-}" 2>&1)" || rc=$?
+    printf '%s\t%s\n' "$rc" "${out##*$'\n'}"
   }
 
   # MQ-e item 1: refuse, before any push, to update a PR that sits in a merge queue
@@ -360,7 +352,7 @@ PY
   # An unknown open-PR identity (every lookup failed, pr_identity=unknown) is not a
   # first publication: it refuses on every base (rule 96 E6; #1359 review 4765286854).
   _refuse_push_to_queued_pr() {
-    local kind state
+    local kind
     if [ -z "${pr_number:-}" ]; then
       if [ "${pr_identity:-}" = unknown ]; then
         echo "FAIL: PR_IDENTITY_UNKNOWN: the open pull request for ${owner:-?}/${name:-?}:${branch:-?} could not be looked up (GraphQL and the REST pulls?head= fallback both failed), so whether this push updates a possibly queued PR is unknown; nothing pushed." >&2
@@ -383,20 +375,26 @@ PY
         return 1
         ;;
     esac
-    if ! state="$(_pr_merge_queue_state)"; then
-      echo "FAIL: ${owner}/${name}:${BASE_REF} is a merge-queue base and the merge-queue membership of PR #${pr_number} could not be read (REST issue timeline); refusing to push onto a possibly queued PR. Nothing pushed." >&2
-      return 1
-    fi
-    if [ "$state" = unknown ]; then
-      echo "FAIL: ${owner}/${name}:${BASE_REF} is a merge-queue base and the REST issue timeline of PR #${pr_number} has no merge-queue event, so its queue membership is unknown; refusing to push onto a possibly queued PR. Nothing pushed." >&2
-      return 1
-    fi
-    if [ "$state" = queued ]; then
-      echo "FAIL: PR #${pr_number} is in the merge queue for ${owner}/${name}:${BASE_REF}; a push would eject it. Nothing pushed." >&2
-      echo "Wait for the queue to merge or eject it, or dequeue it first; then re-run make pr." >&2
-      return 1
-    fi
-    return 0
+    # MQ-E-LIVE: decide by positive, live evidence; any failed read refuses.
+    local membership code detail
+    membership="$(_queue_membership)"
+    code="${membership%%$'\t'*}"
+    detail="${membership#*$'\t'}"
+    case "$code" in
+      0)
+        case "$detail" in WARN:*) echo "$detail" >&2 ;; esac
+        return 0
+        ;;
+      20)
+        echo "FAIL: PR #${pr_number} is in the merge queue for ${owner}/${name}:${BASE_REF} (${detail}); a push would eject it. Nothing pushed." >&2
+        echo "Dequeue it through stack_safe_merge.py first, then push, then re-audit at the new head." >&2
+        return 1
+        ;;
+      *)
+        echo "FAIL: ${detail:-the live merge-queue evidence could not be read}; refusing to push onto a possibly queued PR. Nothing pushed." >&2
+        return 1
+        ;;
+    esac
   }
   # Outside the workspace so the tree stays clean; removed on every return.
   push_err="$(mktemp "${TMPDIR:-/tmp}/l9-push-err.XXXXXX")" || return 1
