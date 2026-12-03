@@ -215,7 +215,6 @@ def test_receipt_suppression_is_confined_to_fetch_resolution_and_overlap() -> No
     wave_at = gate.index("=== reader wave")
     sets = [i for i in range(len(gate)) if gate.startswith("_gate_env_block=1", i)]
     assert sets
-    assert all(i < wave_at for i in sets)
     overlap_block = gate[overlap_at:wave_at]
     assert "_gate_env_block=1" in overlap_block
     # The resolution site suppresses only for exit 3 (undeterminable), never
@@ -223,8 +222,19 @@ def test_receipt_suppression_is_confined_to_fetch_resolution_and_overlap() -> No
     resolve_at = gate.index('if [[ "$_resolve_rc" -eq 3 ]]; then')
     resolve_end = gate.index('elif [[ "$_resolve_rc" -ne 0 ]]; then', resolve_at)
     assert gate[resolve_at:resolve_end].count("_gate_env_block=1") == 1
-    assert all(overlap_at <= i < wave_at or resolve_at <= i < resolve_end for i in sets), (
-        "a receipt suppression outside the fetch/overlap stage and the exit-3 branch"
-    )
+    # 2026-12-03: one more site, after the reader wave, and only when every
+    # failed wave job left an env-block marker. Only the ci-parity job leaves
+    # one, and only for exit 3 (a lane that did not finish); a NEW finding
+    # (exit 2), a pytest failure or any other failed job keeps the receipt.
+    wave_only_at = gate.index('if [[ "$_wave_env_only" = "1" ]]; then')
+    wave_only_end = gate.index("fi", wave_only_at)
+    assert gate[wave_only_at:wave_only_end].count("_gate_env_block=1") == 1
+    assert gate.count('.env-block"') == 2  # the one writer and the one reader
+    assert all(
+        overlap_at <= i < wave_at
+        or resolve_at <= i < resolve_end
+        or wave_only_at <= i < wave_only_end
+        for i in sets
+    ), "a receipt suppression outside fetch/overlap, the exit-3 branch and the env-only wave"
     assert '[[ "$_overlap_rc" -eq 3 ]] && _gate_env_block=1' not in gate
     assert 'python3 "$_GATE_FAILURE_PY" write "$_GATE_FAILURE"' in gate
