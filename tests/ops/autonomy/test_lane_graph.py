@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import textwrap
 from pathlib import Path
@@ -261,6 +262,40 @@ class _GH:
         return {"board": "wait", "reason": "r", "failing_required": [], "pending_required": []}
 
 
+# G27: registering or launching a lane needs its pack spec published on origin. The fixture
+# checkout commits a synthesised spec and the origin client is a fake that holds it.
+LANE_SPEC = "docs/lanes/EXAMPLE.md"
+
+
+class _PublishedOrigin:
+    def __init__(self, sha: str) -> None:
+        self.sha = sha
+
+    def has_commit(self, repo: str, sha: str) -> bool:
+        return sha == self.sha
+
+    def has_path(self, repo: str, path: str, sha: str) -> bool:
+        return sha == self.sha and path == LANE_SPEC
+
+
+def _publish_lane_spec(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=root, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    git("init", "-q")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "user.name", "fixture")
+    git("remote", "add", "origin", f"https://github.com/{GH}.git")
+    (root / LANE_SPEC).parent.mkdir(parents=True, exist_ok=True)
+    (root / LANE_SPEC).write_text("# Lane\n\n## Acceptance\n- example\n", encoding="utf-8")
+    git("add", LANE_SPEC)
+    git("commit", "-q", "-m", "lane spec")
+    sha = git("rev-parse", "HEAD")
+    monkeypatch.setattr(cto_campaign.campaign_pack, "GhRestOrigin", lambda: _PublishedOrigin(sha))
+
+
 @pytest.fixture
 def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     fake = _GH()
@@ -277,10 +312,12 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(cto_campaign, "campaign_notices", lambda campaign: ({}, []))
     workspace = tmp_path / "ws"
     workspace.mkdir()
+    _publish_lane_spec(workspace, monkeypatch)  # fixture updated for G27
     base = ["--workspace", str(workspace)]
     init = [*base, "init", "--campaign", "c1", "--cto-session", "s", "--repo", GH]
     assert cto_campaign.main(init) == 0
     argv = [*base, "pool", "set", "--agent", "a", "--session", "session_a", "--lane", "A1"]
+    argv += ["--spec", LANE_SPEC]
     assert cto_campaign.main([*argv, "--state", "ready-to-merge", "--pr", "1"]) == 0
     (tmp_path / "LANE_MATRIX.md").write_text(SYNTHETIC)
     return workspace

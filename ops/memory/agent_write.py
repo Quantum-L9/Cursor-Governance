@@ -1,4 +1,4 @@
-"""The agent memory write contract — ``l9.agent_memory_write.v1``.
+"""The agent memory write contract — ``l9.agent_memory_write.v2``.
 
 A model-authored durable fact is not freehand text. It is one atomic fact in a
 fixed shape: the ARGUMENTS of the MCP tool ``memory_write_agent`` (or
@@ -19,9 +19,12 @@ What this module is and is not (CANONICAL_LAW §8.6, ADR-0033, INV-03b):
 * ``MemoryService`` still decides identity, namespace grants, admission and
   quarantine; nothing here widens or narrows that.
 
-Machine form: ``ops/memory/schemas/l9.agent_memory_write.v1.schema.json``
+Machine form: ``ops/memory/schemas/l9.agent_memory_write.v2.schema.json``
 (held to this module by ``tests/ops/memory/test_agent_write_schema.py``).
-Contract: ``ops/memory/AGENT_WRITE_CONTRACT.md``.
+Contract: ``ops/memory/AGENT_WRITE_CONTRACT.md``. v2 sends no caller-reserved
+provenance tag (``surface:``, ``hook-surface:``, ``actor:``, ``claimed-*``):
+the memory server stamps provenance itself (l9-graphite-memory 3.2.0). The v1
+schema stays on disk because memory still accepts v1 payloads.
 """
 
 from __future__ import annotations
@@ -38,11 +41,10 @@ from typing import Any
 
 from ops.memory.agent_identity import (
     HISTORICAL_ACTOR_ALIASES,
-    IdentityResolutionError,
     resolve_agent_id,
 )
 
-SCHEMA_ID = "l9.agent_memory_write.v1"
+SCHEMA_ID = "l9.agent_memory_write.v2"
 WRITE_TOOL = "mcp__l9-graphite-memory__memory_write_agent"
 GOVERNED_TOOL = "mcp__l9-graphite-memory__memory_write_governed"
 
@@ -90,8 +92,12 @@ SECRET_RE = r"(ghp_|gho_|ghs_|github_pat_|xox[bap]-|sk-[A-Za-z0-9]{20}|AKIA[0-9A
 
 TAG_RE = r"^[a-z0-9][a-z0-9_.:/-]{0,79}$"
 AGENT_TAG_RE = r"^agent:[a-z0-9][a-z0-9-]{1,40}$"
-#: SurfaceIdentity of the writing process, stamped beside the ActorIdentity tag.
-SURFACE_TAG_RE = r"^surface:[a-z0-9][a-z0-9-]{1,40}$"
+#: Provenance tags the memory server stamps and a caller never sends (v2). From
+#: l9-graphite-memory 3.2.0 a caller surface:/hook-surface: equal to the server's
+#: stamp is dropped, any other is rewritten to claimed-surface:/claimed-hook-surface:
+#: with a receipt warning, and caller claimed-* and actor: are refused; a later
+#: release refuses all of them.
+RESERVED_TAG_PREFIXES = ("surface:", "hook-surface:", "actor:", "claimed-")
 MIN_TAGS, MAX_TAGS = 2, 12
 IDEMPOTENCY_RE = r"^[A-Za-z0-9._:/#@-]{8,200}$"
 MAX_TEXT_FIELD = 300
@@ -116,7 +122,7 @@ ASSERTION = ("subject", "predicate", "object")
 
 
 class AgentWriteError(ValueError):
-    """The payload does not satisfy l9.agent_memory_write.v1."""
+    """The payload does not satisfy l9.agent_memory_write.v2."""
 
 
 def _string(value: Any, field: str, *, max_len: int = MAX_TEXT_FIELD) -> str:
@@ -215,13 +221,14 @@ def validate(payload: Any) -> dict[str, Any]:
             f"agent:{author} is a historical ActorIdentity alias, readable but never a new "
             f"author; the builder stamps agent:{HISTORICAL_ACTOR_ALIASES[author]}"
         )
-    if not [t for t in tags if not t.startswith(("agent:", "surface:"))]:
-        raise AgentWriteError("tags must carry at least one topic tag besides agent:/surface:")
-    if len([t for t in tags if t.startswith("surface:")]) > 1:
-        raise AgentWriteError("tags carry at most one surface:<id> tag")
-    for tag in tags:
-        if tag.startswith("surface:") and not re.search(SURFACE_TAG_RE, tag):
-            raise AgentWriteError(f"tag {tag!r} is not a surface:<id> tag")
+    reserved = [t for t in tags if t.startswith(RESERVED_TAG_PREFIXES)]
+    if reserved:
+        raise AgentWriteError(
+            f"tag(s) {', '.join(reserved)} are provenance the memory server stamps; "
+            "a caller never sends surface:, hook-surface:, actor: or claimed-* tags"
+        )
+    if not [t for t in tags if not t.startswith("agent:")]:
+        raise AgentWriteError("tags must carry at least one topic tag besides agent:<id>")
 
     key = payload["idempotency_key"]
     if not isinstance(key, str) or not re.search(IDEMPOTENCY_RE, key):
@@ -265,7 +272,6 @@ def build(
     memory_class: str,
     content: str,
     agent_id: str,
-    surface_id: str = "",
     tags: list[str] | tuple[str, ...] = (),
     source_id: str | None = None,
     task_signature: str | None = None,
@@ -273,16 +279,19 @@ def build(
     idempotency_key: str | None = None,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Build a contract-conforming payload (aliases mapped, agent/surface tags and key added)."""
+    """Build a contract-conforming payload (aliases mapped, agent tag and key added).
+
+    The builder stamps only ``agent:<id>``; it never stamps a surface, and a
+    caller-reserved provenance tag among ``tags`` is refused, not stripped.
+    """
     _, writable, _allowed = _vocabulary()
     try:
         memory_class = writable(memory_class).value
     except ValueError as exc:
         raise AgentWriteError(str(exc)) from exc
     content = " ".join(str(content).split())
-    stamped = [f"agent:{agent_id}", *([f"surface:{surface_id}"] if surface_id else [])]
-    topics = [t for t in tags if t != f"agent:{agent_id}" and not t.startswith("surface:")]
-    all_tags = [*stamped, *topics]
+    topics = [t for t in tags if t != f"agent:{agent_id}"]
+    all_tags = [f"agent:{agent_id}", *topics]
     payload: dict[str, Any] = {
         "namespace": namespace,
         "content": content,
@@ -348,26 +357,11 @@ def main(argv: list[str] | None = None) -> int:
                 raise AgentWriteError(
                     "no memory identity for this process (ops/memory/agent_identity.py)"
                 )
-            from ops.memory.print_agent_assertion_env import (  # noqa: PLC0415
-                asserted_surface_fragment,
-            )
-
-            try:
-                surface = asserted_surface_fragment()
-            except IdentityResolutionError as exc:
-                raise AgentWriteError(str(exc)) from exc
-            chosen = [t for t in args.tag if t.startswith("surface:")]
-            if chosen and chosen != [f"surface:{surface}"]:
-                raise AgentWriteError(
-                    f"surface drift: {chosen!r} but this process is surface "
-                    f"{surface or 'unknown'!r}; the surface is derived, never chosen"
-                )
             payload = build(
                 namespace=args.namespace,
                 memory_class=args.memory_class,
                 content=args.content,
                 agent_id=args.agent_id,
-                surface_id=surface,
                 tags=args.tag,
                 source_id=args.source_id,
                 task_signature=args.task_signature,
@@ -391,6 +385,7 @@ __all__ = [
     "GOVERNED_TOOL",
     "KEYS",
     "REQUIRED",
+    "RESERVED_TAG_PREFIXES",
     "SCHEMA_ID",
     "WRITE_TOOL",
     "AgentWriteError",

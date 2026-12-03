@@ -49,6 +49,8 @@ node_modules/
 env.local
 # Claude Code machine-local DeepSeek token — never commit
 .claude/settings.local.json
+# Claude mobile setup paste — machine credentials, never commit
+docs/claude-mobile-setup/
 
 # Backup files
 *.backup

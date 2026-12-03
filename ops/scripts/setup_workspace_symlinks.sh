@@ -113,7 +113,7 @@ install_graphiti_tunnel_agent() {
     return 0
   fi
   local ssh_user="${GRAPHITI_SSH_USER:-root}"
-  local ssh_key="${GRAPHITI_SSH_KEY:-$HOME/.ssh/Hetzner-C1-nopass}"
+  local ssh_key="${GRAPHITI_SSH_KEY:-$HOME/.ssh/Hetzner-C1}"
   local local_port="${GRAPHITI_TUNNEL_LOCAL_PORT:-8100}"
   local remote_port="${GRAPHITI_TUNNEL_REMOTE_PORT:-8100}"
 

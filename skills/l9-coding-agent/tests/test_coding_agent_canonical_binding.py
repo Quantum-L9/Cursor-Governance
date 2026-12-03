@@ -164,6 +164,20 @@ def write_semantics(root: Path, name: str, doc: Any) -> None:
     (root / "semantics" / name).write_text(yaml.safe_dump(doc, sort_keys=False))
 
 
+# ADR-0056: the verifier loads .github's selector evaluator from the authority itself, so every
+# fixture authority carries the byte-identical copy (fixtures/selector_evaluator/SOURCE.json).
+SELECTOR_EVALUATOR = (
+    Path(__file__).resolve().parents[3]
+    / "skills/l9-coding-agent/tests/fixtures/selector_evaluator/check_admission_closure.py.fixture"
+)
+
+
+def install_selector_evaluator(root: Path) -> None:
+    dest = root / ".claude/skills/l9-projection-admission/scripts/check_admission_closure.py"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(SELECTOR_EVALUATOR.read_bytes())
+
+
 @pytest.fixture
 def authority(tmp_path: Path) -> Path:
     root = tmp_path / "authority"
@@ -171,6 +185,7 @@ def authority(tmp_path: Path) -> Path:
     for name, doc in SEMANTICS.items():
         write_semantics(root, name, doc)
     (root / "README.md").write_text("fixture\n")
+    install_selector_evaluator(root)
     git(root, "init", "-q")
     git(root, "remote", "add", "origin", ORIGIN)
     commit_all(root, "fixture law")
@@ -972,7 +987,10 @@ def test_bundle_goes_stale_when_a_non_invariant_source_changes(
     )
     prior = tmp_path / "binding.json"
     prior.write_text(json.dumps(bound))
-    write_semantics(authority, "contracts.yaml", {"contracts": CONTRACTS["contracts"][:1]})
+    # ADR-0056: the SELECTED contract changes, so the bundle is stale and the record names it.
+    edited = [dict(c) for c in CONTRACTS["contracts"]]
+    edited[0]["purpose"] = "fixture contract, revised"
+    write_semantics(authority, "contracts.yaml", {"contracts": edited})
     new = commit_all(authority, "contracts ledger changed")
     rc, record, _ = run(
         capsys,
@@ -981,6 +999,24 @@ def test_bundle_goes_stale_when_a_non_invariant_source_changes(
     )
     assert (rc, record["status"], record["reason"]) == (4, "STALE", "SOURCE_DIGEST_NOT_CURRENT")
     assert record["source_class"] == "contracts"
+    assert record["basis"] == "selection"
+    assert record["file_changed"] is True
+    assert record["changes"] == [
+        'l9.contract/fixture@1 changed under $.contracts[?(@.id=="l9.contract/fixture@1")]'
+    ]
+
+
+def test_bundle_stays_bound_when_only_an_unselected_record_changes(
+    authority, tmp_path, capsys, monkeypatch
+):
+    """Owner ruling (ADR-0056): a change the pinned profile does not select is not staleness."""
+    bundle = build_bundle(authority, tmp_path / "bundle")
+    write_semantics(authority, "contracts.yaml", {"contracts": CONTRACTS["contracts"][:1]})
+    new = commit_all(authority, "an unselected contract is removed")
+    rc, record, _ = run(
+        capsys, monkeypatch, *bundle_args(authority, bundle, "--expect-revision", new)
+    )
+    assert (rc, record["status"]) == (0, "BOUND"), record
 
 
 def _linear_history(root: Path, commits: int) -> list[str]:

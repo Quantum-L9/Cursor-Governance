@@ -1,4 +1,4 @@
-"""l9.agent_memory_write.v1 — the agent memory write contract.
+"""l9.agent_memory_write.v2 — the agent memory write contract.
 
 The JSON Schema is what an agent or operator reads; ops/memory/agent_write.py is
 what the builder enforces. Every case is judged by BOTH and must get the same
@@ -16,11 +16,11 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from ops.memory import agent_write as aw
 
-SCHEMA = json.loads(
-    (
-        Path(__file__).resolve().parents[3]
-        / "ops/memory/schemas/l9.agent_memory_write.v1.schema.json"
-    ).read_text(encoding="utf-8")
+SCHEMAS = Path(__file__).resolve().parents[3] / "ops/memory/schemas"
+SCHEMA = json.loads((SCHEMAS / "l9.agent_memory_write.v2.schema.json").read_text(encoding="utf-8"))
+#: Kept: memory still accepts v1 payloads, so v1 stays readable beside v2.
+SCHEMA_V1 = json.loads(
+    (SCHEMAS / "l9.agent_memory_write.v1.schema.json").read_text(encoding="utf-8")
 )
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
 ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
@@ -72,13 +72,21 @@ CASES: list[tuple[str, Any]] = [
     ("desktop historical alias", _ok(tags=["agent:claude-code-desktop", "hooks"])),
     ("mobile historical alias", _ok(tags=["agent:claude-code-mobile", "hooks"])),
     ("duplicate tags", _ok(tags=["agent:claude-code", "hooks", "hooks"])),
-    ("actor and surface", _ok(tags=["agent:claude-code", "surface:claude-code-desktop", "hooks"])),
+    ("caller surface", _ok(tags=["agent:claude-code", "surface:claude-code-desktop", "hooks"])),
     ("surface is not a topic", _ok(tags=["agent:claude-code", "surface:claude-code-cli"])),
     (
         "two surfaces",
         _ok(tags=["agent:claude-code", "surface:claude-code-cli", "surface:cursor-ide", "hooks"]),
     ),
     ("malformed surface", _ok(tags=["agent:claude-code", "surface:", "hooks"])),
+    ("caller hook-surface", _ok(tags=["agent:claude-code", "hook-surface:pr-publish", "hooks"])),
+    ("caller actor", _ok(tags=["agent:claude-code", "actor:claude-code", "hooks"])),
+    ("caller claimed-surface", _ok(tags=["agent:claude-code", "claimed-surface:x-y", "hooks"])),
+    (
+        "caller claimed-hook-surface",
+        _ok(tags=["agent:claude-code", "claimed-hook-surface:x-y", "hooks"]),
+    ),
+    ("topic that merely mentions surface", _ok(tags=["agent:claude-code", "surface-area"])),
     ("no idempotency key", _ok(idempotency_key=None)),
     ("short idempotency key", _ok(idempotency_key="k")),
     ("partial assertion", _ok(subject="hook")),
@@ -93,6 +101,20 @@ CASES: list[tuple[str, Any]] = [
 
 def test_the_schema_is_valid_draft_2020_12() -> None:
     Draft202012Validator.check_schema(SCHEMA)
+
+
+def test_v2_is_the_enforced_contract_and_v1_is_kept() -> None:
+    assert aw.SCHEMA_ID == "l9.agent_memory_write.v2"
+    assert SCHEMA["$id"].endswith("/l9.agent_memory_write.v2.schema.json")
+    assert "l9.agent_memory_write.v2" in SCHEMA["title"]
+    # v1 stays on disk and valid: memory still accepts v1 payloads.
+    Draft202012Validator.check_schema(SCHEMA_V1)
+    assert SCHEMA_V1["$id"].endswith("/l9.agent_memory_write.v1.schema.json")
+
+
+def test_no_example_carries_a_reserved_provenance_tag() -> None:
+    for example in SCHEMA["examples"]:
+        assert not any(t.startswith(aw.RESERVED_TAG_PREFIXES) for t in example["tags"])
 
 
 def test_schema_fields_and_limits_match_the_code() -> None:

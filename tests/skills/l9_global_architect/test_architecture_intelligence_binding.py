@@ -647,6 +647,20 @@ def _core():
     return module
 
 
+# ADR-0056: the verifier loads .github's selector evaluator from the authority itself, so every
+# fixture authority carries the byte-identical copy (fixtures/selector_evaluator/SOURCE.json).
+SELECTOR_EVALUATOR = (
+    Path(__file__).resolve().parents[3]
+    / "skills/l9-coding-agent/tests/fixtures/selector_evaluator/check_admission_closure.py.fixture"
+)
+
+
+def install_selector_evaluator(root: Path) -> None:
+    dest = root / ".claude/skills/l9-projection-admission/scripts/check_admission_closure.py"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(SELECTOR_EVALUATOR.read_bytes())
+
+
 class Authority:
     """A real git authority with canonical_sources, one source per class, and both profiles."""
 
@@ -658,6 +672,7 @@ class Authority:
         (root / "semantics").mkdir(parents=True)
         _git(root, "init", "-q", "-b", "trunk")
         self.write_sources(classes)
+        install_selector_evaluator(root)
         adr = root / "docs/adr"
         adr.mkdir(parents=True)
         (adr / "ADR-033-domain-projection-architecture-v1.md").write_text(
@@ -724,6 +739,7 @@ class Authority:
             ).stdout
             components.append(
                 {
+                    "source_class": source["id"].split("/", 1)[1].split("@", 1)[0],
                     "source_ref": source["id"],
                     "source_digest": "sha256:" + hashlib.sha256(raw).hexdigest(),
                 }
