@@ -65,7 +65,7 @@ selection:
       binding: governance/projection-bindings/evidence-provenance.yaml
       required: true
       purpose: Verified progress, receipts, truthful completion
-    - ref: l9.projection/contracts-conformance@1
+    - ref: l9.projection/contracts-conformance@2
       binding: governance/projection-bindings/contracts-conformance.yaml
       required: true
       purpose: Acceptance criteria, verification, compatibility

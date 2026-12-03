@@ -24,7 +24,7 @@ BASE = "l9.projection/cursor-governance-operating-plane@2"
 EXPECTED = {
     "l9.projection/governance@1": "always",
     "l9.projection/architecture@1": "always",
-    "l9.projection/contracts-conformance@1": "always",
+    "l9.projection/contracts-conformance@2": "always",
     "l9.projection/capabilities-dependencies@1": "always",
     "l9.projection/evidence-provenance@1": "hosted_skill_requirement",
     "l9.projection/identity-attribution@1": "hosted_skill_requirement",
