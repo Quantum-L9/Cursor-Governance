@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""CI-parity feedback at the two cheapest moments: after an edit, after a commit.
+"""Edit-time scanner feedback, and a SonarCloud refresh after a push.
 
 Registered `--class observer` on PostToolUse (Edit|Write|MultiEdit|NotebookEdit|Bash).
 
 * Edit / Write: runs the fast lanes (shellcheck, actionlint, zizmor, yamllint,
   biome, ruff) on the edited file and returns findings on the lines just
   changed as `additionalContext`, so they are fixed before anything is pushed.
-* Bash: when HEAD moved since the last call (a commit, amend, merge — however
-  it was spelled), starts the heavy lanes (Semgrep, osv-scanner) for the new
-  commit in the background. CodeQL is not a local lane (operator, 2026-12-03):
-  CI's head-only CodeQL check is the one CodeQL verdict.
-  A `git push` also refreshes the SonarCloud PR read in the background.
+* Bash: a `git push` refreshes the SonarCloud PR read in the background.
+
+The commit-time background scan this hook used to start when HEAD moved is
+retired with the rest of CI-parity's PR-path role (2026-12-03,
+docs/decisions/ci-parity-retired.md): no whole-tree lane runs locally.
 
 Never blocks, never writes inside the worktree. Silent on non-Claude surfaces
 and when L9_CI_PARITY=0. See ops/ci_parity/README.md.
@@ -92,33 +92,17 @@ def on_edit(tool_input: dict[str, Any]) -> None:
 
 
 def on_bash(event: dict[str, Any]) -> None:
+    command = str((event.get("tool_input") or {}).get("command") or "")
+    if not _PUSH.search(command) or not SONAR.is_file():
+        return
     cwd = Path(str(event.get("cwd") or os.getcwd()))
     top = _git(cwd, "rev-parse", "--show-toplevel")
     if not top:
         return
-    head = _git(Path(top), "rev-parse", "HEAD")
-    if not head:
-        return
     import manifest  # noqa: PLC0415
 
-    loaded = manifest.load()
-    slug_dir = loaded.cache_root / _slug(Path(top)).replace("/", "__")
-    marker = slug_dir / "last-head"
-    try:
-        seen = marker.read_text(encoding="utf-8").strip()
-    except OSError:
-        seen = ""
-    if head != seen:
-        slug_dir.mkdir(parents=True, exist_ok=True)
-        marker.write_text(head + "\n", encoding="utf-8")
-        if seen:  # first sight of a repo is a baseline, not a commit
-            _detach(
-                [sys.executable, str(RUNNER), "--commit", head, "--background", "--workspace", top],
-                slug_dir / "commit.log",
-            )
-    command = str((event.get("tool_input") or {}).get("command") or "")
-    if _PUSH.search(command) and SONAR.is_file():
-        _detach([sys.executable, str(SONAR), "--auto", "--workspace", top], slug_dir / "sonar.log")
+    slug_dir = manifest.load().cache_root / _slug(Path(top)).replace("/", "__")
+    _detach([sys.executable, str(SONAR), "--auto", "--workspace", top], slug_dir / "sonar.log")
 
 
 def _slug(repo: Path) -> str:

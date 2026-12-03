@@ -90,8 +90,9 @@ class UserScopeSettingsTests(unittest.TestCase):
         # (merge, local execution, memory, and the coding-agent binding gate on
         # the file tools); eighteen are observers. The two Stop observers,
         # memory_writeback.py and governance_handoff_writeback.py, run in
-        # parallel once per publication. ci_parity_push_gate.py and
-        # ci_parity_posttool.py are observers, so the gate count is unchanged.
+        # parallel once per publication. ci_parity_posttool.py is an observer;
+        # ci_parity_push_gate.py was unregistered and deleted with CI-parity's
+        # PR-path role (2026-12-03, docs/decisions/ci-parity-retired.md).
         # session_debt_wrap.py remains invocable but is not a Stop/bootstrap
         # registration.
         # bootstrap_capability_preflight is the first SessionStart observer so

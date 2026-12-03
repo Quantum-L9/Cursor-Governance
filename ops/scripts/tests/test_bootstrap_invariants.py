@@ -86,7 +86,9 @@ SWALLOW_BASELINE = {
     # run.py call that follows reports each lane whose tool is absent as
     # `skip` with the reason, and its own exit (2 = blocking) still decides the
     # gate. The swallow degrades provisioning, never a verdict.
-    "ops/scripts/run_pr_gate.sh": 21,
+    # 20 since 2026-12-03 (docs/decisions/ci-parity-retired.md): the ci-parity
+    # job and its install line are gone from make pr.
+    "ops/scripts/run_pr_gate.sh": 20,
     "ops/scripts/run_pr_security.sh": 3,
     "ops/scripts/bootstrap_agent_environment.sh": 3,
     "environment/agents/adapters/claude-code/install.sh": 3,

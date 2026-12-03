@@ -222,19 +222,33 @@ def test_receipt_suppression_is_confined_to_fetch_resolution_and_overlap() -> No
     resolve_at = gate.index('if [[ "$_resolve_rc" -eq 3 ]]; then')
     resolve_end = gate.index('elif [[ "$_resolve_rc" -ne 0 ]]; then', resolve_at)
     assert gate[resolve_at:resolve_end].count("_gate_env_block=1") == 1
-    # 2026-12-03: one more site, after the reader wave, and only when every
-    # failed wave job left an env-block marker. Only the ci-parity job leaves
-    # one, and only for exit 3 (a lane that did not finish); a NEW finding
-    # (exit 2), a pytest failure or any other failed job keeps the receipt.
-    wave_only_at = gate.index('if [[ "$_wave_env_only" = "1" ]]; then')
-    wave_only_end = gate.index("fi", wave_only_at)
-    assert gate[wave_only_at:wave_only_end].count("_gate_env_block=1") == 1
-    assert gate.count('.env-block"') == 2  # the one writer and the one reader
-    assert all(
-        overlap_at <= i < wave_at
-        or resolve_at <= i < resolve_end
-        or wave_only_at <= i < wave_only_end
-        for i in sets
-    ), "a receipt suppression outside fetch/overlap, the exit-3 branch and the env-only wave"
+    # 2026-12-03: the post-wave env-only suppression the ci-parity job needed
+    # is gone with that job (docs/decisions/ci-parity-retired.md). No stage
+    # after the reader wave may suppress the receipt again.
+    assert all(i < wave_at for i in sets)
+    assert all(overlap_at <= i < wave_at or resolve_at <= i < resolve_end for i in sets), (
+        "a receipt suppression outside the fetch/overlap stage and the exit-3 branch"
+    )
+    assert ".env-block" not in gate and "_wave_env_only" not in gate
     assert '[[ "$_overlap_rc" -eq 3 ]] && _gate_env_block=1' not in gate
     assert 'python3 "$_GATE_FAILURE_PY" write "$_GATE_FAILURE"' in gate
+
+
+def test_make_pr_runs_no_ci_parity_job() -> None:
+    """CI-parity is retired from the PR path (docs/decisions/ci-parity-retired.md).
+
+    make pr starts no ci-parity wave job, calls no ops/ci_parity runner or
+    installer, and keys no ci_parity file into its gate-code digest. Biome is
+    CI's required Analyze check; Semgrep and CodeQL run in Core's nightly sink.
+    """
+    gate = GATE.read_text(encoding="utf-8")
+    assert "_gate_run_ci_parity" not in gate
+    assert "_wave_start ci-parity" not in gate
+    assert "ops/ci_parity" not in gate
+    assert "run.py --gate" not in gate and "L9_CI_PARITY" not in gate
+    jobs = [
+        line.split()[1]
+        for line in gate.splitlines()
+        if line.startswith("_wave_start ") and len(line.split()) > 2
+    ]
+    assert jobs and not any("parity" in job for job in jobs), jobs

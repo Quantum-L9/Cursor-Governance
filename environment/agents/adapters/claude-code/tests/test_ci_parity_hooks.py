@@ -1,4 +1,9 @@
-"""CI-parity Claude hooks: push detection, gate verdicts, Cursor invariance."""
+"""The CI-parity Claude hook: edit-time feedback only, Cursor invariance, retirement.
+
+CI-parity's PR-path role is retired (2026-12-03,
+docs/decisions/ci-parity-retired.md): no push gate, no commit-triggered scan,
+no make pr job, no whole-tree lane.
+"""
 
 from __future__ import annotations
 
@@ -68,79 +73,6 @@ def _run_main(module: ModuleType, event: dict, monkeypatch: pytest.MonkeyPatch) 
     return module.main()
 
 
-@pytest.mark.parametrize(
-    "command, expected",
-    [
-        ("git push", "."),
-        ("git push -u origin feat/x", "."),
-        ("cd x && git -C sub push origin HEAD", "sub"),
-        ("VAR=1 git -c core.x=y push", "."),
-        ("git push --dry-run", None),
-        ("git push origin --delete old", None),
-        ("git status && echo push", None),
-        ("gitk push", None),
-        ("make pr", None),
-    ],
-)
-def test_push_target(command: str, expected: str | None, tmp_path: Path) -> None:
-    gate = _load("ci_parity_push_gate")
-    got = gate.push_target(command, tmp_path)
-    assert got == (
-        None
-        if expected is None
-        else (tmp_path / expected).resolve()
-        if expected != "."
-        else tmp_path
-    )
-
-
-def test_push_hook_does_not_scan(
-    claude: None,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    gate = _load("ci_parity_push_gate")
-    rc = _run_main(
-        gate,
-        {"tool_name": "Bash", "tool_input": {"command": "git push"}, "cwd": str(tmp_path)},
-        monkeypatch,
-    )
-    captured = capsys.readouterr()
-    assert rc == 0 and captured.err == "" and captured.out == ""
-    assert "--gate" not in (HOOKS / "ci_parity_push_gate.py").read_text()
-
-
-def test_gate_ignores_non_push_commands(
-    claude: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    gate = _load("ci_parity_push_gate")
-    rc = _run_main(
-        gate,
-        {"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}, "cwd": str(tmp_path)},
-        monkeypatch,
-    )
-    assert rc == 0
-
-
-@pytest.mark.parametrize(
-    "env", [{"CURSOR_AGENT": "1"}, {"L9_CI_PARITY": "0", "L9_GOVERNANCE_SURFACE": "claude-code"}]
-)
-def test_gate_is_silent_on_cursor_and_with_the_kill_switch(
-    env: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    for key, value in env.items():
-        monkeypatch.setenv(key, value)
-    gate = _load("ci_parity_push_gate")
-    rc = _run_main(
-        gate,
-        {"tool_name": "Bash", "tool_input": {"command": "git push"}, "cwd": str(tmp_path)},
-        monkeypatch,
-    )
-    captured = capsys.readouterr()
-    assert rc == 0 and captured.out == "" and captured.err == ""
-
-
 def test_posttool_edit_returns_findings_as_context(
     claude: None,
     tmp_path: Path,
@@ -183,91 +115,84 @@ def test_posttool_is_silent_on_cursor(
     assert capsys.readouterr().out == ""
 
 
-def test_push_gate_is_not_a_fail_closed_gate() -> None:
-    # A fail-closed gate on every Bash call blocked the whole shell when the
-    # governance clone lacked this file (observed while publishing this change).
-    launcher = (HOOKS / "l9_hook_exec.sh").read_text()
-    assert "ci_parity_push_gate.py" not in launcher
-
-
-def test_settings_register_both_hooks_through_the_launcher() -> None:
+def test_no_push_gate_exists_or_is_registered() -> None:
+    assert not (HOOKS / "ci_parity_push_gate.py").exists()
+    assert "ci_parity_push_gate" not in (HOOKS / "l9_hook_exec.sh").read_text()
     for path in (HOOKS.parent / "settings.template.json", REPO_ROOT / ".claude" / "settings.json"):
         hooks = json.loads(path.read_text())["hooks"]
-        pre = json.dumps(hooks["PreToolUse"])
+        assert "ci_parity_push_gate" not in json.dumps(hooks), path
         post = json.dumps(hooks["PostToolUse"])
-        assert "--class observer ci_parity_push_gate.py" in pre
-        assert "--class gate ci_parity_push_gate.py" not in pre
-        assert "--class observer ci_parity_posttool.py" in post
+        assert "--class observer ci_parity_posttool.py" in post, path
+        assert "--class gate ci_parity_posttool.py" not in json.dumps(hooks), path
 
 
-def test_absent_push_gate_fails_open_through_the_real_launcher(tmp_path: Path) -> None:
-    """The lockout regression: governance clone without the hook file → allow, not block."""
-    gov = tmp_path / ".cursor-governance"
-    hooks_dir = gov / "environment" / "agents" / "adapters" / "claude-code" / "hooks"
-    hooks_dir.mkdir(parents=True)
-    (gov / "CANONICAL_LAW.md").write_text("stub\n")
-    launcher = hooks_dir / "l9_hook_exec.sh"
-    launcher.write_text((HOOKS / "l9_hook_exec.sh").read_text())
-    env = {
-        "HOME": str(tmp_path),
-        "PATH": "/usr/bin:/bin",
-        "L9_GOVERNANCE_SURFACE": "claude-code",
-        "L9_HOOK_SKIP_LOG": str(tmp_path / "skips.log"),
-    }
-    proc = subprocess.run(
-        ["bash", str(launcher), "--class", "observer", "ci_parity_push_gate.py"],
-        input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "git push"}}),
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-
-
-def test_make_pr_runs_only_the_core_blocking_lanes() -> None:
-    """Publish never waits on a full CI scan (ae2a454e), but it does run the two
-    checks Analyze (central Core) blocks on, Biome and the SDK Semgrep gate
-    (CI_PARITY_CORE_GATE_AT_PUBLISH_V1). CodeQL and the other lanes stay with
-    CI and the commit-time hooks, and Cursor stays unchanged."""
+def test_make_pr_runs_no_ci_parity_job() -> None:
     text = (REPO_ROOT / "ops" / "scripts" / "run_pr_gate.sh").read_text()
-    assert "_gate_ci_parity_enabled" not in text
-    assert "_wave_start ci-parity _gate_run_ci_parity" in text
-    body = text.split("_gate_run_ci_parity() {", 1)[1].split("\n}\n", 1)[0]
-    runs = [line for line in body.splitlines() if line.strip().startswith('"$py" "$pkg/run.py"')]
-    assert len(runs) == 1 and "--gate HEAD" in runs[0]
-    assert "--lanes biome,semgrep-l9 " in runs[0]
-    assert "codeql" not in body
-    assert body.index("is_cursor_host_surface") < body.index('"$pkg/run.py"')
+    assert "_gate_run_ci_parity" not in text and "ops/ci_parity" not in text
+    assert "env-block" not in text
 
 
-def test_an_incomplete_ci_parity_verdict_is_an_environment_block_not_a_red_tree() -> None:
-    """A lane that did not finish (2026-12-03: semgrep-l9 timed out under load)
-    says nothing the diff failed. It must not write the STOP LOOPING receipt,
-    which would pin a green tree; a NEW finding (exit 2) still does."""
-    text = (REPO_ROOT / "ops" / "scripts" / "run_pr_gate.sh").read_text()
-    body = text.split("_gate_run_ci_parity() {", 1)[1].split("\n}\n", 1)[0]
-    incomplete = body.split('if [[ "$rc" -eq 3 ]]; then', 1)[1].split("\n  fi\n", 1)[0]
-    assert 'ci-parity.env-block"' in incomplete
-    blocking = body.split('if [[ "$rc" -eq 2 ]]; then', 1)[1].split("\n  fi\n", 1)[0]
-    assert "env-block" not in blocking
-    wave = text.split("_wave_env_only=1", 1)[1].split('rm -rf "$_wave_dir"', 1)[0]
-    assert '.env-block" ]] || _wave_env_only=0' in wave
-    after = text.split('echo "FAIL: reader wave had a failing job"', 1)[1].split("exit 1", 1)[0]
-    assert '"$_wave_env_only" = "1"' in after and "_gate_env_block=1" in after
-    proc = subprocess.run(
-        ["bash", "-n", str(REPO_ROOT / "ops" / "scripts" / "run_pr_gate.sh")],
-        capture_output=True,
-        text=True,
-        check=False,
+def test_a_commit_starts_no_background_scan(
+    claude: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HEAD moving used to start `run.py --commit --background`; nothing starts now."""
+    post = _load("ci_parity_posttool")
+    started: list[list[str]] = []
+    monkeypatch.setattr(post, "_detach", lambda argv, log: started.append(argv))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    for message in ("one", "two"):
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+            check=True,
+        )
+        rc = _run_main(
+            post,
+            {"tool_name": "Bash", "cwd": str(repo), "tool_input": {"command": "git commit"}},
+            monkeypatch,
+        )
+        assert rc == 0
+    assert started == []
+    text = (HOOKS / "ci_parity_posttool.py").read_text()
+    assert "--commit" not in text and "--background" not in text and "last-head" not in text
+
+
+def test_a_push_still_refreshes_sonarcloud(
+    claude: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    post = _load("ci_parity_posttool")
+    started: list[list[str]] = []
+    monkeypatch.setattr(post, "_detach", lambda argv, log: started.append(argv))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    _run_main(
+        post,
+        {"tool_name": "Bash", "cwd": str(repo), "tool_input": {"command": "git push -u origin x"}},
+        monkeypatch,
     )
-    assert proc.returncode == 0, proc.stderr
+    assert len(started) == 1 and str(post.SONAR) in started[0] and "--auto" in started[0]
 
 
-def test_codeql_is_not_a_local_lane_and_no_commit_waits_on_it() -> None:
-    """Operator, 2026-12-03: a full-repository CodeQL database per commit held
-    the snapshot lock past make pr's gate wait. CI's head-only CodeQL check is
-    the one CodeQL verdict, so CI-parity has no codeql tool, lane or reminder."""
+def test_no_whole_tree_or_codeql_lane_remains() -> None:
+    """Operator, 2026-12-03: CodeQL and the whole-tree lanes (semgrep-l9,
+    semgrep-pro, osv-scanner) are retired; only edit-time fast lanes remain."""
     post = _load("ci_parity_posttool")
     assert not hasattr(post, "_RECEIPT_REMINDER")
     assert not hasattr(post, "diff_is_security_relevant")
@@ -275,10 +200,13 @@ def test_codeql_is_not_a_local_lane_and_no_commit_waits_on_it() -> None:
     import manifest  # noqa: PLC0415
 
     loaded = manifest.load()
-    assert "codeql" not in loaded.lanes
-    assert "codeql" not in loaded.tools
+    for retired in ("codeql", "semgrep-l9", "semgrep-pro", "osv-scanner"):
+        assert retired not in loaded.lanes
+    assert {"codeql", "l9-ci", "osv-scanner"}.isdisjoint(loaded.tools)
+    assert {lane.tier for lane in loaded.lanes.values()} == {"fast"}
     run_py = (REPO_ROOT / "ops" / "ci_parity" / "run.py").read_text()
-    assert "_lane_codeql" not in run_py
+    for gone in ("_lane_codeql", "_lane_semgrep_l9", "_lane_osv", "def mode_commit"):
+        assert gone not in run_py
 
 
 def test_a_commit_hook_off_claude_emits_nothing(
