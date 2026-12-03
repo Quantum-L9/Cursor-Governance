@@ -15,6 +15,8 @@ more:
   notice    append a structured notice to this campaign's claim and print the
             ready-to-send ``CTO NOTICE`` texts; sending is the CTO's own act
   records   read this campaign's notices, decisions, verdicts and hold back
+  adopt     a successor CTO takes this campaign's claim over from the session its
+            campaign.json records as ``adopted_from`` (MODE.yaml handoff)
 
 The registry comment is the one remote, durable store a CTO can write and the
 master can read, so it also carries the campaign's operator decisions (a mirror
@@ -28,8 +30,11 @@ titled "L9 CTO lane registry", created on first register. Each campaign owns
 exactly one comment on it, holding one fenced JSON block of schema
 ``l9.cto-claims/v2`` (governance/cto-mode/schemas/claims.schema.json); a v1
 block still reads and is upgraded on the next write. A CTO
-edits only the comment whose ``cto_session`` is its own. Transport is REST
-(``gh api``); GraphQL is never used (rules/62).
+edits only the comment whose ``cto_session`` is its own. The one hand-over is
+``adopt``: it moves a claim to the calling session only when that session's own
+campaign.json records the handoff (``adopted_from``) and ``--from`` names the
+claim's current owner, and it appends the move to the claim's ``transfers``
+history. Transport is REST (``gh api``); GraphQL is never used (rules/62).
 
 Advisory, never authority (rule 96 E7/E8/E10; L9-AUTH-001/002): a claim is not
 a lock and grants no repository-write permission. Git, the PR gates and the
@@ -94,6 +99,9 @@ VERDICT_LINE = re.compile(
     r"(?P<verdict>PASS|FAIL) bundle=(?P<bundle>[0-9a-f]{64}) auditor=(?P<auditor>\S+)$"
 )
 OWNERSHIP_PATH = _ROOT / "governance" / "cto-mode" / "ownership.yaml"
+CAMPAIGN_SCHEMA_PATH = _ROOT / "governance" / "cto-mode" / "schemas" / "campaign.schema.json"
+#: cto_campaign.py's local state file, relative to its workspace.
+CAMPAIGN_REL = Path(".l9") / "cto-mode" / "campaign.json"
 
 _FENCE = re.compile(r"```json\s*\n(.*?)\n```", re.DOTALL)
 
@@ -766,6 +774,21 @@ def _own_doc(
     return issue, comment, json.loads(json.dumps(_require_owner(comment, session)))
 
 
+def _own_or_new_doc(
+    rest: Rest, repo: str, campaign: str, session: str, base: str, stamp: str
+) -> tuple[int, Comment | None, dict[str, Any]]:
+    """This campaign's record, or a new one owned by ``session`` with no lanes.
+
+    Only the absent case creates: an existing record still needs its owner, so
+    a non-owner is refused exactly as by ``_own_doc``.
+    """
+    issue = ensure_registry(rest, repo)
+    comment = _own_comment(load_comments(rest, repo, issue), campaign)
+    if comment is None:
+        return issue, None, _new_doc(campaign, session, repo, base, stamp)
+    return issue, comment, json.loads(json.dumps(_require_owner(comment, session)))
+
+
 def _validate_decisions(decisions: Sequence[dict[str, Any]]) -> None:
     import jsonschema  # noqa: PLC0415 - governance venv dependency
 
@@ -788,17 +811,120 @@ def put_decisions(
     campaign: str,
     session: str,
     decisions: Sequence[dict[str, Any]],
+    create: bool = False,
+    base: str = "main",
     now: Callable[[], str] = _now,
 ) -> dict[str, Any]:
-    """Replace the record's decisions with the ledger's, entry for entry."""
+    """Replace the record's decisions with the ledger's, entry for entry.
+
+    With ``create`` a campaign that has no record on ``repo`` gets one, owned
+    by ``session`` with an empty lane set, so the first decision of a campaign
+    is mirrored before any lane is registered. A record owned by another
+    session is still refused.
+    """
     entries = json.loads(json.dumps(list(decisions)))
     _validate_decisions(entries)
-    issue, comment, doc = _own_doc(rest, repo, campaign, session)
+    stamp = now()
+    if create:
+        issue, comment, doc = _own_or_new_doc(rest, repo, campaign, session, base, stamp)
+    else:
+        issue, comment, doc = _own_doc(rest, repo, campaign, session)
     doc["decisions"] = entries
-    doc["updated_at"] = now()
+    doc["updated_at"] = stamp
     comment_id = _write(rest, repo, issue, comment, doc)
     return _envelope(
         "decisions", repo, issue=issue, comment_id=comment_id, campaign=campaign, decisions=entries
+    )
+
+
+def load_campaign_record(workspace: Path) -> dict[str, Any]:
+    """The workspace's campaign.json (l9.cto-campaign/v1), schema-checked."""
+    import jsonschema  # noqa: PLC0415 - governance venv dependency
+
+    path = workspace / CAMPAIGN_REL
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise ClaimsError(
+            f"no campaign at {path}; adopt needs the successor's campaign.json"
+        ) from exc
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ClaimsError(f"unreadable campaign record {path}: {exc}") from exc
+    schema = json.loads(CAMPAIGN_SCHEMA_PATH.read_text(encoding="utf-8"))
+    try:
+        jsonschema.validate(document, schema)
+    except jsonschema.ValidationError as exc:
+        raise ClaimsError(f"{path} violates l9.cto-campaign/v1: {exc.message}") from exc
+    return document
+
+
+def adopt(
+    rest: Rest,
+    *,
+    repo: str,
+    campaign: str,
+    session: str,
+    from_session: str,
+    campaign_record: Mapping[str, Any],
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """Hand this campaign's claim on ``repo`` from ``from_session`` to ``session``.
+
+    Allowed only when the caller's own campaign record names this campaign,
+    names ``session`` as its CTO and records the handoff as
+    ``adopted_from == from_session``, and the claim's current owner is
+    ``from_session``. The authority is the recorded handoff, never the caller's
+    say-so (L9-AUTH-001); every other refusal leaves the comment untouched.
+    """
+    if not from_session.strip():
+        raise ClaimsError("adopt needs --from, the session the claim is handed over from")
+    if from_session == session:
+        raise ClaimsError(f"adopt --from {from_session} names the calling session itself")
+    if campaign_record.get("campaign") != campaign:
+        raise ClaimsError(
+            f"campaign record is for {campaign_record.get('campaign')!r}, not {campaign}"
+        )
+    if campaign_record.get("cto_session") != session:
+        raise ClaimsError(
+            f"campaign record names cto_session {campaign_record.get('cto_session')!r}, "
+            f"not the calling session {session}"
+        )
+    recorded = campaign_record.get("adopted_from")
+    if recorded is None:
+        raise ClaimsError(
+            f"campaign {campaign} records no adoption; run `cto_campaign.py adopt --from "
+            f"{from_session}` first"
+        )
+    if recorded != from_session:
+        raise ClaimsError(
+            f"campaign {campaign} records adopted_from {recorded}, not {from_session}"
+        )
+    issue = find_registry(rest, repo)
+    comment = None if issue is None else _own_comment(load_comments(rest, repo, issue), campaign)
+    if issue is None or comment is None:
+        raise ClaimsError(f"campaign {campaign} has no claim on {repo}; nothing to adopt")
+    assert comment.doc is not None
+    owner = comment.doc["cto_session"]
+    if owner != from_session:
+        raise ClaimsError(
+            f"registry comment {comment.id} for campaign {campaign} belongs to cto_session "
+            f"{owner}, not {from_session}; adopt takes a claim only from its current owner"
+        )
+    doc = json.loads(json.dumps(comment.doc))
+    stamp = now()
+    entry = {"from": from_session, "to": session, "time": stamp}
+    doc.setdefault("transfers", []).append(entry)
+    doc["cto_session"] = session
+    doc["updated_at"] = stamp
+    comment_id = _write(rest, repo, issue, comment, doc)
+    return _envelope(
+        "adopt",
+        repo,
+        issue=issue,
+        comment_id=comment_id,
+        campaign=campaign,
+        transfer=entry,
+        claim=doc,
     )
 
 
@@ -981,6 +1107,20 @@ def _parser() -> argparse.ArgumentParser:
     note.add_argument("--paths", nargs="+", required=True)
     note.add_argument("--text", required=True)
     note.add_argument("--base")
+
+    adp = sub.add_parser(
+        "adopt", help="take this campaign's claim over from the session campaign.json records"
+    )
+    adp.add_argument("--repo", required=True)
+    adp.add_argument("--campaign", required=True)
+    adp.add_argument("--cto-session", required=True, help="the calling (successor) CTO session")
+    adp.add_argument("--from", required=True, dest="from_session", help="the claim's current owner")
+    adp.add_argument(
+        "--workspace",
+        type=Path,
+        default=Path.cwd(),
+        help="workspace holding .l9/cto-mode/campaign.json (default: cwd)",
+    )
     return parser
 
 
@@ -1014,6 +1154,15 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
         elif args.command == "check":
             result = check(
                 client, repo=args.repo, paths=args.paths, campaign=args.campaign, role=args.role
+            )
+        elif args.command == "adopt":
+            result = adopt(
+                client,
+                repo=args.repo,
+                campaign=args.campaign,
+                session=args.cto_session,
+                from_session=args.from_session,
+                campaign_record=load_campaign_record(args.workspace.expanduser().resolve()),
             )
         elif args.command == "label":
             result = label(

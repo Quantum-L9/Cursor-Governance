@@ -189,6 +189,29 @@
         }
       }
     },
+    "transfers": {
+      "description": "Append-only history of the claim's hand-overs between CTO sessions, oldest first. `cto_claims.py adopt` appends one entry when a successor CTO takes the claim over from the session named in its campaign.json `adopted_from`; nothing removes or rewrites an entry.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "to", "time"],
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1
+          },
+          "time": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
     "updated_at": {
       "type": "string",
       "minLength": 1
