@@ -88,11 +88,19 @@ C_CAMPAIGN_DIR = "/pec/campaign"
 
 # Ordered in-container steps; inner.sh prints `PEC-STEP <n> <name>` for each.
 IN_CONTAINER_STEPS: tuple[tuple[str, str], ...] = (
-    ("1 tools", "every runtime.required_commands entry is on PATH (Node too for a node target)"),
+    (
+        "1 tools",
+        "required_commands, image_provided and the mounted tools (gh, gitleaks) are on PATH; "
+        "Node too for a node target",
+    ),
     (
         "2 bootstrap",
         "bash cli/bootstrap.sh --workspace /workspace: governance clone-if-absent, "
         "shared installer, authority checkout",
+    ),
+    (
+        "2b make-pr tools",
+        "every tools.make_pr_required entry is on PATH (uv arrives with bootstrap)",
     ),
     (
         "3 authority",
@@ -121,6 +129,22 @@ IN_CONTAINER_STEPS: tuple[tuple[str, str], ...] = (
         "CAMPAIGN_UNTIL=<until>",
     ),
 )
+
+
+TOOLS_BIN = "/opt/l9-tools/bin"
+_VERSION = re.compile(r"\b(\d+(?:\.\d+)+)\b")
+
+
+def host_tool_version(path: Path, args: list[str]) -> str | None:
+    """The first dotted version a host binary reports, or None."""
+    try:
+        proc = subprocess.run(
+            [str(path), *args], capture_output=True, text=True, timeout=20, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    match = _VERSION.search(proc.stdout + "\n" + proc.stderr)
+    return match.group(1) if match else None
 
 
 class PecContainerError(RuntimeError):
@@ -265,6 +289,7 @@ def build_plan(
     environ: dict[str, str],
     image_override: str | None = None,
     policy_path: Path = CONCURRENCY_POLICY,
+    version_of=None,
 ) -> Plan:
     """Render the docker command and collect every blocker. Runs nothing."""
     campaign = campaign.expanduser().absolute()
@@ -322,6 +347,16 @@ def build_plan(
         )
     forwarded = [*identity, invocation]
     forwarded += [name for name in config["proxy"]["env_names"] if environ.get(name)]
+    # GitHub credentials reach the container only for a run that publishes.
+    if config["campaign"]["until"] == "pr":
+        names = config["github"]["credential_env_names"]
+        forwarded += [name for name in names if environ.get(name)]
+        if not any(environ.get(name) for name in names):
+            plan.block(
+                "GITHUB_CREDENTIAL_UNSET",
+                f"campaign.until is pr but none of {', '.join(names)} is set; "
+                "make pr's overlap gate would fail closed",
+            )
     plan.forwarded_env_names = forwarded
 
     # -- mounts -------------------------------------------------------------------
@@ -389,6 +424,33 @@ def build_plan(
         else:
             mounts.append((Path(node_host), toolchain["node_container_dir"], True))
             node_bin = f"{toolchain['node_container_dir']}/bin"
+
+    # -- tools make pr needs inside the container (H1) -------------------------
+    tools = config["tools"]
+    for name, spec in tools["mounts"].items():
+        host = spec["host_path"] or shutil.which(name, path=environ.get("PATH")) or ""
+        host_path = Path(host).resolve() if host else None
+        if host_path is None or not host_path.is_file():
+            plan.block("TOOL_MISSING", f"{name}: not found on the host to mount read-only")
+            continue
+        found = (version_of or host_tool_version)(host_path, list(spec["version_args"]))
+        if found != spec["version"]:
+            plan.block(
+                "TOOL_VERSION_MISMATCH",
+                f"{name}: {host_path} reports {found or 'no version'}, pinned {spec['version']}",
+            )
+            continue
+        mounts.append((host_path, spec["container_path"], True))
+    provided = (
+        set(tools["mounts"]) | set(tools["image_provided"]) | set(tools["bootstrap_provided"])
+    )
+    for name in tools["make_pr_required"]:
+        if name not in provided:
+            plan.block(
+                "MAKE_PR_TOOL_UNPROVIDED",
+                f"{name}: make pr needs it in the container; no mount, image or bootstrap "
+                "provides it",
+            )
     plan.mounts = [{"host": str(h), "container": c, "read_only": ro} for h, c, ro in mounts]
 
     # -- non-secret container environment, every value from settings --------------
@@ -409,7 +471,13 @@ def build_plan(
         "PEC_ROUTE_PREFLIGHT": f"{C_TOOLS}/route_preflight.py",
         "PEC_CAMPAIGN_PREFLIGHT": f"{C_TOOLS}/campaign_preflight.py",
         "PEC_AUTHORITY_ROOT": f"{runtime['home']}/.l9/authority/.github",
-        "PEC_REQUIRED_COMMANDS": " ".join(runtime["required_commands"]),
+        "PEC_REQUIRED_COMMANDS": " ".join(
+            dict.fromkeys(
+                [*runtime["required_commands"], *tools["image_provided"], *tools["mounts"]]
+            )
+        ),
+        "PEC_MAKE_PR_TOOLS": " ".join(tools["make_pr_required"]),
+        "PEC_TOOLS_BIN": TOOLS_BIN,
         "L9_PE_AGENT_REF": runtime["pe_agent_ref"],
         "L9_PE_SURFACE": runtime["pe_surface"],
         "GIT_AUTHOR_NAME": git["user_name"],

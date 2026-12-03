@@ -99,6 +99,30 @@ targets:
     validation_command: ""
     node: false
 
+tools:
+  # Static binaries mounted read-only from the host at a pinned version (H1).
+  # The host binary's reported version must equal `version`, else BLOCKED
+  # before dispatch. Empty host_path = the tool on the caller's PATH.
+  # gitleaks: pinned by ops/scripts/bootstrap_agent_environment.sh GITLEAKS_PIN.
+  # gh: the repository declares no gh pin; this one is declared here.
+  mounts:
+    gh: {host_path: "", version: "2.89.0", version_args: ["--version"], container_path: /opt/l9-tools/bin/gh}
+    gitleaks: {host_path: "", version: "8.24.3", version_args: ["version"], container_path: /opt/l9-tools/bin/gitleaks}
+  # Every tool `make pr` calls inside the container. Source: ops/make/publish.mk
+  # target `pr` -> ops/scripts/pr_preflight.sh, run_pr_gate.sh (git, python3),
+  # open_pr_after_gate.sh (gh, git, python3, make), run_pr_security.sh
+  # (gitleaks, uv/uvx for semgrep, make); bash runs them all.
+  make_pr_required: [bash, git, make, python3, uv, gh, gitleaks]
+  # Tools the image itself carries, and those cli/bootstrap.sh installs.
+  # Each make_pr_required tool must be mounted, image- or bootstrap-provided.
+  image_provided: [bash, git, make, python3, zip]
+  bootstrap_provided: [uv]
+
+github:
+  # Forwarded by NAME only, and only when campaign.until is `pr` (the publish
+  # stage's gh calls need them). Never forwarded for an `execute` run.
+  credential_env_names: [GH_TOKEN, GITHUB_TOKEN]
+
 workers:
   # "policy" = registry/EXECUTION_CONCURRENCY_POLICY.yaml max_active_dispatches.
   # The runner has no narrowing knob, so any other value is refused.

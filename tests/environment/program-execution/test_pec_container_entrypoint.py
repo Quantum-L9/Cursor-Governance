@@ -54,7 +54,7 @@ preflight = _load("pec_route_preflight_under_test", CONTAINER / "route_preflight
 
 
 @pytest.fixture
-def setup(tmp_path: Path):
+def setup(tmp_path: Path, monkeypatch):
     ws = tmp_path / "ws"
     (ws / ".git").mkdir(parents=True)
     campaign = tmp_path / "lane.plan.md"
@@ -70,6 +70,16 @@ def setup(tmp_path: Path):
     config["claude_cli"]["host_path"] = str(cli)
     config["image"]["ref"] = "l9-ci-toolchain:core-test"
     config["runtime"]["run_root"] = str(tmp_path / "runs")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name, line in (("gh", "gh version 2.89.0 (2026-03-26)"), ("gitleaks", "8.24.3")):
+        tool = tools / name
+        tool.write_text(f"#!/bin/sh\necho '{line}'\n", encoding="utf-8")
+        tool.chmod(0o755)
+        config["tools"]["mounts"][name]["host_path"] = str(tool)
+    pinned = {name: spec["version"] for name, spec in config["tools"]["mounts"].items()}
+    # Probing runs a host binary; tests that fake subprocess keep the pin honest here.
+    monkeypatch.setattr(pec, "host_tool_version", lambda path, _args: pinned.get(path.name))
     config_path = tmp_path / "pec-container.yaml"
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
     environ = {
@@ -387,6 +397,124 @@ def test_a_linked_worktree_mounts_its_git_metadata(setup, tmp_path) -> None:
     } in plan.mounts
     # A primary checkout needs no metadata mount.
     assert not any(m["host"] == m["container"] for m in _plan(setup).mounts)
+
+
+# --- H1: tools make pr needs inside the container ---------------------------------
+
+
+def test_make_pr_tools_all_provided_passes_and_mounts_pinned_binaries(setup) -> None:
+    plan = _plan(setup)
+    assert plan.blockers == []
+    containers = {m["container"]: m for m in plan.mounts}
+    for name, spec in setup.config["tools"]["mounts"].items():
+        assert containers[spec["container_path"]]["read_only"] is True
+    assert plan.container_env["PEC_MAKE_PR_TOOLS"].split() == [
+        "bash",
+        "git",
+        "make",
+        "python3",
+        "uv",
+        "gh",
+        "gitleaks",
+    ]
+    assert plan.container_env["PEC_TOOLS_BIN"] == "/opt/l9-tools/bin"
+
+
+def test_a_missing_mounted_tool_blocks_before_any_docker_run(setup, monkeypatch, tmp_path) -> None:
+    config = json.loads(json.dumps(setup.config))
+    config["tools"]["mounts"]["gitleaks"]["host_path"] = str(tmp_path / "absent-gitleaks")
+    setup.config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    calls: list[list[str]] = []
+    monkeypatch.setattr(pec.subprocess, "run", lambda argv, **_k: calls.append(argv))
+    monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
+    assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
+    assert not any(argv and argv[0] in ("docker", "bash", "git") for argv in calls)
+    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    assert {
+        "code": "TOOL_MISSING",
+        "detail": "gitleaks: not found on the host to mount read-only",
+    } in receipt["blockers"]
+
+
+def test_host_tool_version_reads_the_binary(tmp_path: Path) -> None:
+    for name, line, want in (
+        ("gh", "gh version 2.89.0 (2026-03-26)", "2.89.0"),
+        ("gitleaks", "8.24.3", "8.24.3"),
+        ("silent", "", None),
+    ):
+        tool = tmp_path / name
+        tool.write_text(f"#!/bin/sh\necho '{line}'\n", encoding="utf-8")
+        tool.chmod(0o755)
+        assert pec.host_tool_version(tool, ["--version"]) == want
+
+
+def test_a_tool_at_the_wrong_version_is_blocked(setup) -> None:
+    plan = pec.build_plan(
+        setup.config,
+        campaign=setup.campaign,
+        workspace=setup.ws,
+        workers=None,
+        environ=setup.env,
+        version_of=lambda _p, _a: "8.0.0",
+    )
+    details = [b["detail"] for b in plan.blockers if b["code"] == "TOOL_VERSION_MISMATCH"]
+    assert len(details) == 2 and any("pinned 8.24.3" in d for d in details)
+
+
+def test_an_unprovided_make_pr_tool_is_named(setup) -> None:
+    config = json.loads(json.dumps(setup.config))
+    config["tools"]["make_pr_required"].append("jq")
+    config["tools"]["bootstrap_provided"] = []
+    codes = [(b["code"], b["detail"].split(":")[0]) for b in _plan(setup, config=config).blockers]
+    assert ("MAKE_PR_TOOL_UNPROVIDED", "jq") in codes
+    assert ("MAKE_PR_TOOL_UNPROVIDED", "uv") in codes
+
+
+def test_the_make_pr_tool_list_covers_what_the_gate_scripts_call() -> None:
+    config = pec.load_config(pec.DEFAULT_CONFIG)
+    required = set(config["tools"]["make_pr_required"])
+    scripts = {
+        name: (REPO / "ops" / "scripts" / name).read_text(encoding="utf-8")
+        for name in ("run_pr_gate.sh", "open_pr_after_gate.sh", "run_pr_security.sh")
+    }
+    assert "command -v gh" in scripts["open_pr_after_gate.sh"]
+    assert (
+        "gitleaks" in scripts["run_pr_security.sh"] and "have uv" in scripts["run_pr_security.sh"]
+    )
+    assert {"gh", "gitleaks", "git", "python3", "uv", "make", "bash"} <= required
+    pin = re.search(
+        r'^GITLEAKS_PIN="([^"]+)"',
+        (REPO / "ops/scripts/bootstrap_agent_environment.sh").read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert pin and config["tools"]["mounts"]["gitleaks"]["version"] == pin.group(1)
+
+
+def test_inner_script_blocks_when_a_make_pr_tool_is_absent(tmp_path: Path) -> None:
+    bootstrap = tmp_path / "bootstrap.sh"
+    bootstrap.write_text("exit 0\n", encoding="utf-8")
+    gov_py = tmp_path / "home" / ".cursor-governance" / ".venv" / "bin" / "python"
+    gov_py.parent.mkdir(parents=True)
+    gov_py.symlink_to(sys.executable)
+    proc = _inner(
+        _inner_env(tmp_path, PEC_BOOTSTRAP=str(bootstrap), PEC_MAKE_PR_TOOLS="bash pec-no-gh")
+    )
+    assert proc.returncode == pec.EXIT_BLOCKED
+    assert "PEC-STEP 2b make-pr tools" in proc.stdout
+    assert "pec-no-gh" in proc.stderr
+    assert "PEC-STEP 3" not in proc.stdout
+
+
+def test_github_credentials_reach_only_a_publishing_run_by_name(setup) -> None:
+    environ = {**setup.env, "GH_TOKEN": "SENTINEL-GH-1"}
+    assert "GH_TOKEN" not in _plan(setup, environ=environ).forwarded_env_names
+    config = json.loads(json.dumps(setup.config))
+    config["campaign"]["until"] = "pr"
+    plan = _plan(setup, config=config, environ=environ)
+    assert "GH_TOKEN" in plan.forwarded_env_names
+    assert "SENTINEL-GH-1" not in json.dumps({"argv": plan.argv, "env": plan.container_env})
+    assert plan.argv[plan.argv.index("GH_TOKEN") - 1] == "--env"
+    assert "GITHUB_CREDENTIAL_UNSET" in _codes(_plan(setup, config=config))
 
 
 # --- nothing patches governance at run time ---------------------------------------

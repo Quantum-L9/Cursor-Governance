@@ -29,7 +29,8 @@ reached with `-f`, the same as every other `program-execution-*` target.
 1. **Tools.** Every `runtime.required_commands` entry is on PATH (for example
    `zip`), plus Node when the target needs it.
 2. **Bootstrap.** `cli/bootstrap.sh`: governance clone-if-absent, the shared
-   installer, and the authority checkout.
+   installer, and the authority checkout. Step 2b then checks every tool
+   `make pr` needs.
 3. **Authority.** `L9_AUTHORITY_ROOT` is exported only after bootstrap,
    because the provisioner skips when it is already set. Then
    `campaign_preflight.py` runs (E7).
@@ -60,6 +61,17 @@ reached with `-f`, the same as every other `program-execution-*` target.
   `CLAUDE_CODE_ENTRYPOINT=cli`, and `L9_PE_INFERENCE_ROUTE`.
   `L9_PE_OPERATOR_INVOCATION` is forwarded by name, so the caller supplies it
   per run.
+
+- **Tools for `make pr` (H1).** `tools.make_pr_required` lists every tool
+  `make pr` calls inside the container: bash, git, make, python3, uv, gh and
+  gitleaks. The source is `ops/make/publish.mk` target `pr` and the scripts it
+  runs. Each must be mounted, image-provided or bootstrap-provided, else BLOCKED
+  before dispatch. gh and gitleaks are read-only mounts of host binaries whose
+  reported version must equal the pin. gitleaks 8.24.3 is the gate's pin
+  (`ops/scripts/bootstrap_agent_environment.sh`). The repository declares no
+  gh pin, so `2.89.0` is declared here. Inside the container, step 2b re-checks
+  every tool on PATH. `GH_TOKEN` and `GITHUB_TOKEN` are forwarded by name only,
+  and only when `campaign.until` is `pr`.
 
 ## Secrets
 

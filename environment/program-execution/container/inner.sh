@@ -6,9 +6,11 @@
 # as an environment variable the runner rendered from pec-container.yaml; this
 # file holds no setting of its own and edits no governance file. Steps:
 #
-#   1 tools         every runtime.required_commands entry is on PATH
+#   1 tools         required, image-provided and mounted tools (gh, gitleaks)
+#                   are on PATH
 #   2 bootstrap     environment/agents/adapters/claude-code/cli/bootstrap.sh
 #                   (governance clone-if-absent, shared installer, authority)
+#   2b make-pr tools  every tool make pr calls is on PATH (H1)
 #   3 authority     L9_AUTHORITY_ROOT; campaign_preflight.py (E7): non-shallow
 #                   authority holding every cited rev; expected_revision == HEAD
 #   4 coding-agent  ops/autonomy/coding_agent_mode.py on  -> must be ACTIVE
@@ -35,6 +37,9 @@ done
 
 mkdir -p "$HOME" || blocked "cannot create HOME $HOME"
 export PATH="$HOME/.local/bin:$PATH"
+if [ -n "${PEC_TOOLS_BIN:-}" ]; then
+  export PATH="$PEC_TOOLS_BIN:$PATH"
+fi
 if [ -n "${PEC_NODE_BIN:-}" ]; then
   export PATH="$PEC_NODE_BIN:$PATH"
 fi
@@ -53,6 +58,13 @@ bash "$PEC_BOOTSTRAP" --workspace "$PEC_WORKSPACE" \
   || blocked "cli bootstrap failed (see output above)"
 PY="$GOV/.venv/bin/python"
 [ -x "$PY" ] || blocked "governance toolchain interpreter missing at $PY"
+
+step "2b make-pr tools"
+missing=()
+for tool in ${PEC_MAKE_PR_TOOLS:-}; do
+  command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+done
+[ "${#missing[@]}" -eq 0 ] || blocked "make pr needs tools missing in the container: ${missing[*]}"
 
 step "3 authority"
 # Set only after bootstrap: ensure_authority_checkout.sh leaves the tree alone

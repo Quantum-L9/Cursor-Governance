@@ -20,7 +20,9 @@
     "campaign",
     "git",
     "toolchain",
-    "targets"
+    "targets",
+    "tools",
+    "github"
   ],
   "$defs": {
     "envName": {
@@ -377,6 +379,92 @@
       },
       "additionalProperties": {
         "$ref": "#/$defs/target"
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mounts",
+        "make_pr_required",
+        "image_provided",
+        "bootstrap_provided"
+      ],
+      "properties": {
+        "mounts": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._+-]+$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "host_path",
+              "version",
+              "version_args",
+              "container_path"
+            ],
+            "properties": {
+              "host_path": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]+)+$"
+              },
+              "version_args": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^-{0,2}[a-z]+$"
+                },
+                "maxItems": 2
+              },
+              "container_path": {
+                "type": "string",
+                "pattern": "^/opt/l9-tools/bin/[A-Za-z0-9._+-]+$"
+              }
+            }
+          }
+        },
+        "make_pr_required": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._+-]+$"
+          },
+          "uniqueItems": true
+        },
+        "image_provided": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._+-]+$"
+          },
+          "uniqueItems": true
+        },
+        "bootstrap_provided": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._+-]+$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "github": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "credential_env_names"
+      ],
+      "properties": {
+        "credential_env_names": {
+          "$ref": "#/$defs/envNames"
+        }
       }
     }
   }
