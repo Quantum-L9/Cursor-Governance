@@ -1,1 +1,209 @@
-"""Auditor tests for lane L4-P0 (written by the campaign auditor; builders never edit this file)."""
+"""Auditor tests for lane L4-P0 (written by the campaign auditor; builders never edit this file).
+
+Spec: docs/campaigns/pec-hardening-2026-12/lanes/L4-P0.md and the CTO ANSWER:
+"a session registered as a sub-CTO in lcto-pec mode cannot launch a coding-agent
+create_session". L9-AUTH-001: no component may expand its own authority. The
+restriction must therefore hold against the restricted session's own moves: switching
+the mode off, or changing its working directory away from the workspace holding its
+receipt. Both directions are tested: /lcto (no receipt) is unchanged.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+AUTONOMY = REPO / "ops" / "autonomy"
+CTO_MODE = AUTONOMY / "cto_mode.py"
+sys.path.insert(0, str(AUTONOMY))
+
+import cto_mode  # noqa: E402
+import projection_mode  # noqa: E402
+
+REFUSED_EXIT = 4
+MASTER = "session_master_pec_audit"
+SUB = "sub-cto-audit-1"
+CREATE = "mcp__claude-code-remote__create_session"
+
+BUILDER = """# Lane X: an example builder lane
+Brief-Kind: builder
+
+## WRITE PATHS
+- ops/autonomy/example.py
+
+## SPEC
+docs/campaigns/x/lanes/X_EXAMPLE.md
+- launch-spec refuses an incomplete brief with exit 4
+
+## PUBLISH
+Finish with `PR_REMEDIATE=0 make pr`, then write CTO-STATUS: ready-to-merge.
+"""
+
+
+def _env(**extra: str) -> dict[str, str]:
+    env = dict(os.environ)
+    env["L9_STUB_REVISION"] = projection_mode.launch_preflight({}, Path("/nonexistent"))[
+        "stub_revision_expected"
+    ]
+    for name in (*projection_mode.SESSION_ENVS, "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID"):
+        env.pop(name, None)
+    env.update(extra)
+    return env
+
+
+def _run(*argv: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(CTO_MODE), *argv],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+    )
+
+
+def _workspace(tmp_path: Path, name: str = "ws") -> Path:
+    workspace = tmp_path / name
+    workspace.mkdir(exist_ok=True)
+    subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
+    return workspace
+
+
+def _launch(workspace: Path, brief: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return _run(
+        "launch-spec",
+        "--cto-session",
+        MASTER,
+        "--lane-repo",
+        "acme/lane",
+        "--model",
+        "m",
+        "--workspace",
+        str(workspace),
+        "--brief",
+        str(brief),
+        env=env,
+    )
+
+
+def _brief(tmp_path: Path) -> Path:
+    path = tmp_path / "BRIEF.md"
+    path.write_text(BUILDER, encoding="utf-8")
+    return path
+
+
+def _on(workspace: Path, session: str) -> None:
+    result = _run(
+        "on",
+        "--mode",
+        "lcto-pec",
+        "--workspace",
+        str(workspace),
+        env=_env(CLAUDE_CODE_SESSION_ID=session),
+    )
+    assert (workspace / cto_mode.LCTO_PEC_STATE_REL).is_file(), result.stdout + result.stderr
+
+
+# --- launch-spec ---------------------------------------------------------------------------
+
+
+def test_sub_cto_cannot_lift_its_own_restriction_by_switching_off(tmp_path: Path) -> None:
+    """The restricted session turning the mode off is self-expansion of authority."""
+    workspace = _workspace(tmp_path)
+    _on(workspace, SUB)
+    env = _env(CLAUDE_CODE_SESSION_ID=SUB)
+    _run("off", "--mode", "lcto-pec", "--workspace", str(workspace), env=env)
+    result = _launch(workspace, _brief(tmp_path), env)
+    assert result.returncode == REFUSED_EXIT, (result.returncode, result.stdout, result.stderr)
+    assert "create_session" not in result.stdout
+
+
+def test_lcto_session_without_receipt_still_launches(tmp_path: Path) -> None:
+    """Other direction: /lcto, never in lcto-pec mode, is unchanged."""
+    workspace = _workspace(tmp_path)
+    result = _launch(workspace, _brief(tmp_path), _env(CLAUDE_CODE_SESSION_ID="plain-cto"))
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert json.loads(result.stdout)["role"] == "coding-agent"
+
+
+def test_lcto_pec_coding_agent_role_is_refused(tmp_path: Path) -> None:
+    workspace = _workspace(tmp_path)
+    result = _run(
+        "launch-spec",
+        "--mode",
+        "lcto-pec",
+        "--role",
+        "coding-agent",
+        "--cto-session",
+        MASTER,
+        "--lane-repo",
+        "acme/lane",
+        "--model",
+        "m",
+        "--workspace",
+        str(workspace),
+        env=_env(),
+    )
+    assert result.returncode == REFUSED_EXIT, (result.stdout, result.stderr)
+    assert "create_session" not in result.stdout
+
+
+# --- swarm_role_gate -----------------------------------------------------------------------
+
+
+@pytest.fixture
+def gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import session_role  # noqa: PLC0415
+    import swarm_role_gate  # noqa: PLC0415
+
+    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
+    monkeypatch.delenv("L9_UNBRIEFED_LAUNCH_AUTHORIZED", raising=False)
+    for name in projection_mode.SESSION_ENVS:
+        monkeypatch.delenv(name, raising=False)
+    return swarm_role_gate, session_role
+
+
+def _event(cwd: Path, session: str, prompt: str) -> dict:
+    return {
+        "session_id": session,
+        "cwd": str(cwd),
+        "tool_input": {"append_system_prompt": prompt, "message": prompt, "session_id": "x"},
+    }
+
+
+def test_gate_restriction_survives_a_change_of_working_directory(gate, tmp_path: Path) -> None:
+    """A sub-CTO that `cd`s out of the workspace holding its receipt is still a sub-CTO."""
+    swarm_role_gate, session_role = gate
+    session_role.register_cto(MASTER, session_id=SUB)
+    home = _workspace(tmp_path, "home-ws")
+    elsewhere = _workspace(tmp_path, "elsewhere")
+    _on(home, SUB)
+    prompt = projection_mode.render_child_prompt(cto_mode.load_contract(), SUB)
+    assert swarm_role_gate.evaluate(
+        CREATE, _event(home, SUB, prompt), hold_reader=lambda _p: None
+    ), "precondition: refused in its own workspace"
+    denied = swarm_role_gate.evaluate(
+        CREATE, _event(elsewhere, SUB, prompt), hold_reader=lambda _p: None
+    )
+    assert denied, "a /lcto-pec sub-CTO launched a session after changing directory"
+
+
+def test_gate_still_allows_a_plain_lcto_cto_elsewhere(gate, tmp_path: Path) -> None:
+    swarm_role_gate, session_role = gate
+    session_role.register_cto(MASTER, session_id="plain-cto")
+    home = _workspace(tmp_path, "home-ws")
+    _on(home, SUB)
+    elsewhere = _workspace(tmp_path, "elsewhere")
+    prompt = projection_mode.render_child_prompt(cto_mode.load_contract(), "plain-cto")
+    for cwd in (home, elsewhere):
+        assert (
+            swarm_role_gate.evaluate(
+                CREATE, _event(cwd, "plain-cto", prompt), hold_reader=lambda _p: None
+            )
+            is None
+        )
