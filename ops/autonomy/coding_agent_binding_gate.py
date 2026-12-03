@@ -560,6 +560,8 @@ _PLUS_PATH = re.compile(r"(?m)^\+\+\+ b/(.+)$")
 
 def _patch_argument(words: list[str]) -> str | None:
     """The patch file a ``git apply`` / ``git am`` / ``patch`` segment names."""
+    # A heredoc or here-string operator (``<<EOF``, ``<<<``) feeds stdin; it names no file.
+    words = [word for word in words if not word.startswith("<<")]
     if not words:
         return None
     program = Path(words[0]).name
