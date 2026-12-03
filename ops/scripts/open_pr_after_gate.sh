@@ -72,11 +72,17 @@ fi
 
 branch="$(git rev-parse --abbrev-ref HEAD)"
 if [[ "$branch" == "HEAD" ]]; then
-  echo "FAIL: detached HEAD — check out a branch before opening a PR"
+  echo "FAIL: detached HEAD — create a feature branch at HEAD before opening a PR (run the line below as its own call):"
+  echo "  Run: git switch -c TASK_BRANCH"
   exit 1
 fi
 if [[ "$branch" == "main" || "$branch" == "master" ]]; then
-  echo "FAIL: on '$branch' — create/checkout a feature branch, commit, then re-run make pr"
+  echo "FAIL: on '$branch' — create a feature branch (git switch -c carries the commits and any dirty files),"
+  echo "      commit your work there, then publish; run each line below as its own call, in order:"
+  echo "  Run: git switch -c TASK_BRANCH"
+  echo "  Run: python3 ops/autonomy/l4_local.py begin"
+  echo "  Run: python3 ops/autonomy/l4_local.py authorize-release"
+  echo "  Run: PR_REMEDIATE=0 make pr"
   exit 1
 fi
 
