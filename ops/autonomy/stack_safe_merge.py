@@ -156,7 +156,9 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import audit_verdict  # noqa: E402
 import merge_authority_switch  # noqa: E402
+import merge_policy  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
 from github_merge_authorization import authorization_line, authorize_for_merge  # noqa: E402
 from merge_gate import (  # noqa: E402
@@ -1086,6 +1088,59 @@ def branch_rules_refusal(repo: str, pr: str, head_sha: str) -> dict[str, Any] | 
 # ---------------------------------------------------------------------------
 
 
+class LiveRequiredChecks:
+    """``merge_policy.ChecksClient`` over the REST reads G34 makes (rules, classic, statuses)."""
+
+    def required_contexts(self, repo: str, pr: int) -> list[str]:
+        base = pr_base(repo, str(pr))
+        if not base:
+            raise RuntimeError("base branch is unknown")
+        rules = _rest_pages(f"repos/{repo}/rules/branches/{urllib.parse.quote(base, safe='')}")
+        return list(required_rules(rules, _classic_protection(repo, base))["contexts"])
+
+    def context_states(self, repo: str, sha: str) -> dict[str, str]:
+        return _context_states(repo, sha)
+
+
+def _verdict_client() -> Any:
+    return audit_verdict.GhRestClient()
+
+
+def _checks_client() -> Any:
+    return LiveRequiredChecks()
+
+
+def merge_precondition(repo: str, pr: str, head: str) -> dict[str, Any] | None:
+    """D10: evaluate the merge precondition at ``head`` in the repository's policy mode.
+
+    ``off`` evaluates nothing. ``report`` prints every reason it would refuse to stderr and
+    returns None, so the merge proceeds as before. ``enforce`` returns a MERGE_PENDING record
+    when any condition is unmet. The policy is ``ops/config/merge-policy.json``.
+    """
+    mode, note = merge_policy.mode_for(repo)
+    if mode == "off":
+        return None
+    result = merge_policy.evaluate(
+        repo,
+        int(pr),
+        head,
+        verdict_client=_verdict_client(),
+        checks_client=_checks_client(),
+    )
+    for line in merge_policy.report_lines(result, mode, note):
+        print(line, file=sys.stderr)
+    if mode == "enforce" and not result.met:
+        return _pending(
+            repo,
+            pr,
+            head,
+            "merge precondition not met: "
+            + "; ".join(f"{f.code}: {f.detail}" for f in result.findings),
+            precondition=result.to_dict(),
+        )
+    return None
+
+
 def queue_drift(repo: str, base: str, live_queue: bool) -> tuple[str, str] | None:
     """Compare the live queue read with the committed queue file for ``repo``/``base``.
 
@@ -1780,6 +1835,23 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"FAIL: {exc}", file=sys.stderr)
             return 2
+        refused = [
+            refusal
+            for refusal in (merge_precondition(args.repo, pr, head) for pr, head in items)
+            if refusal is not None
+        ]
+        if refused:
+            # enforce: a set is enqueued whole or not at all, in its given order.
+            named = {str(r["pr"]) for r in refused}
+            outcomes = [
+                next(r for r in refused if str(r["pr"]) == pr)
+                if pr in named
+                else _pending(
+                    args.repo, pr, head, "not enqueued: another item failed the merge precondition"
+                )
+                for pr, head in items
+            ]
+            return _report_queue(args.repo, outcomes)
         outcomes = run_queue(args.repo, items)
         return _report_queue(args.repo, outcomes)
     if not args.pr:
@@ -1832,6 +1904,18 @@ def main(argv: list[str] | None = None) -> int:
         # A queue-protected base refuses a direct merge: hand the PR to the queue.
         # An unreadable rule keeps today's direct merge, which GitHub itself
         # refuses on a queue base, so nothing merges around the queue.
+        precondition = merge_precondition(args.repo, args.pr, bound_sha)
+        if precondition is not None:
+            print(
+                json.dumps(
+                    {**precondition, "method": selection["method"]}, indent=2, sort_keys=True
+                )
+            )
+            print(
+                f"MERGE_PENDING: {args.repo}#{args.pr} not merged — {precondition['reason']}",
+                file=sys.stderr,
+            )
+            return MERGE_PENDING_EXIT
         live_read = False
         try:
             run_base = pr_base(args.repo, args.pr)
