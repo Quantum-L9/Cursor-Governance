@@ -215,7 +215,7 @@ def test_sub_cto_launch_spec_renders_the_lcto_pec_prompt(tmp_path: Path) -> None
     for token in (
         "make -f ops/make/program-execution.mk pec-container "
         "CAMPAIGN=<campaign source path> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]",
-        "never a bare make pec-container",
+        "pec-container is not a root Makefile target",
         "environment/program-execution/container/pec-container.yaml",
         "DEEPSEEK_API_KEY",
         "bound in-process from Infisical",
