@@ -42,6 +42,25 @@ owner_said_2026_12_02:
     words: "Manus is working on memory. Don't touch that lane"
     effect: "No hosted lane touches the memory pull requests or l9-graphiti-memory."
 
+owner_said_2026_12_03:
+  - id: HX8
+    words: "Match Web exactly"
+    effect: >-
+      Answers HX8 and narrows CLI-BOOTSTRAP: the CLI gets Web's read-only claude-code host binding
+      (governance/host-bindings/claude-code.yaml) and coding-agent mode stays opt-in. No mode or law change,
+      so no opt-out is needed; the owner chose "Skip" for the opt-out question. A missing authority checkout
+      already reads BLOCKED through the host binding, and the CLI bootstrap now provisions it.
+  - id: HX4-GO
+    words: "Yes, deepseek-v4-pro[1m]"
+    effect: "Go-ahead for the HX4 re-run on deepseek-v4-pro[1m]: one low-risk lane, stopped at local commits. Not a standing approval (HX2)."
+  - id: DEEPSEEK-KEY
+    words: "What's the best way? Not env template"
+    effect: >-
+      Master's choice under that constraint: the key reaches Program Execution workers only. A host-local,
+      non-secret route file named by L9_PE_INFERENCE_ROUTE (peer_execution/inference_route.py, ADR-0020) selects the
+      backend; DEEPSEEK_API_KEY is bound in-process from Infisical and placed only in that worker's environment.
+      Never settings.template.json, a file, the shell or argv. Unbound is BLOCKED, never a fall-back to Anthropic.
+
 proposed_by_master:
   - {id: C1, proposal: "Pull-based queue of approved plan files drained by the host's own runner."}
   - {id: C4, proposal: "Repair-round cap per lane (two), then escalation to a Claude builder with the cost recorded."}
@@ -70,10 +89,6 @@ open:
   - id: HX7
     question: "What is deployed on C1 for Manus (commit or tag), how was it deployed (by hand or l9-deploy), and how is the endpoint secured?"
     decides: owner_supplies_facts
-  - id: HX8
-    question: "How does a CTO or architect session on the CLI opt out of coding-agent-by-default, and how does the binding fail closed when the authority checkout is missing or stale?"
-    decides: owner
-    note: "Design owed by the Cursor-Governance CTO as one question before that part of CLI-BOOTSTRAP is built."
   - id: HX9
     question: "If plan approval is the grant (HX1), does a master CTO's approval inside an owner-set budget count, or only the owner's?"
     decides: owner

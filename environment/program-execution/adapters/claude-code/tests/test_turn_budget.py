@@ -118,13 +118,17 @@ class ClaudeArgvTurnBudgetTests(unittest.TestCase):
 
         class _Result:
             returncode = 0
+            exit_code = 0
             stdout = '{"result": "ok"}'
             stderr = ""
             timed_out = False
             duration_seconds = 0.0
 
         def _fake_run_argv(argv, **kwargs):
-            captured["argv"] = list(argv)
+            # The worker git-excludes probe runs through the same seam first;
+            # only the claude launch carries the turn budget.
+            if argv and argv[0] == "claude":
+                captured["argv"] = list(argv)
             return _Result()
 
         with patch.object(provider, "run_argv", _fake_run_argv):
