@@ -98,7 +98,7 @@ Waves: wave 2 follows L1-P1A/L2-P1C; wave 3 follows wave 2.
 | G7b | binding-gate-prose-as-path | #1476 | P-G7 (assigned) | — | assigned |
 | G7c | gate-prose-as-command | #1477 | P-G7 | — | assigned |
 | G7d | heredoc-gate-misparse | #1390 | P-G7 | — | assigned |
-| G7e | stop-hook-vs-first-publication | #1398 | P-G7 | — | assigned |
+| G7e | stop-hook-vs-first-publication | #1398 | — | — | rejected: the Stop hook demanding a push belongs to the Claude Code cloud host, outside this repository (P-G7 finding; master Q15); #1398 stays open as an upstream host issue |
 | G7f | run_pr_gate.sh latches a missing required tool as a STOP LOOPING red-tree receipt with empty fields | #1483 | P-G7 | — | assigned |
 | G7g | Binding gate refuses read-only `cto_mode.py launch-spec` as a write to an auditor test; verdict depends on workspace | #1487 | P-G7 | — | assigned |
 | G8 | subcto-agent-exits-while-waiting | #1396 | L4-P0 checks whether P0 makes it impossible; close with evidence or fix | — | assigned |
@@ -133,5 +133,5 @@ Relayed by master CTO session_01FYrDGZqNxLcMEnYvoD6VhW, 2026-12-03 ~22:20Z. Owne
 | ID | Item | Issue | Status |
 | --- | --- | --- | --- |
 | F1 | `cto_campaign.py pool set` requires a published spec, but under SPEC-IN-PR the spec rides the lane PR | #1446 | open |
-| F3 | Auditor tests refused by the file-scope push gate (one_pr_per_lane vs ADR-0052); interim placeholder-first | #1484 | open |
+| F3 | Auditor tests refused by the file-scope push gate (one_pr_per_lane vs ADR-0052); interim placeholder-first | #1484 | placeholder-first documented as the permanent path in AGENTS.md (master Q14 = B, this PR); gate admission (CANONICAL_LAW §6.2.10 item 2) is an owner option |
 | F2 | `cto_paths` honoured by the CTO write gate but rejected by the campaign.json schema | #1456 | open |
