@@ -32,6 +32,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path, PurePosixPath
 
 _HERE = Path(__file__).resolve().parent
@@ -277,7 +278,130 @@ def _without_git_globals(segment: str) -> str:
     return shlex.join([*words[: head + 1], *words[index:]])
 
 
-def _deny_shared_git(command: str, *, dirty: bool) -> str | None:
+# --- GV2-04: disposable scratch clones under the system temporary directory ---
+
+#: ``git worktree add`` options that consume the following word.
+_WORKTREE_ADD_VALUED = frozenset({"-b", "-B", "--reason"})
+#: git global options naming the repository through a separate value.
+_GIT_REPO_OPTIONS = frozenset({"--git-dir", "--work-tree"})
+_DYNAMIC_CHARS = frozenset("$`*?[]{}~")
+
+
+def _scratch_root() -> Path | None:
+    """``realpath`` of the system temporary directory, or None if unusable."""
+    try:
+        temp = Path(os.path.realpath(tempfile.gettempdir()))
+    except (OSError, ValueError):
+        return None
+    # A temporary directory of "/" would make every path scratch: fail closed.
+    if temp == Path(temp.anchor):
+        return None
+    return temp
+
+
+def _resolve_static(value: str, base: Path) -> Path | None:
+    """``realpath`` of a literal path word relative to *base*, else None."""
+    if not value or any(ch in _DYNAMIC_CHARS for ch in value):
+        return None
+    try:
+        return Path(os.path.realpath(base / value))
+    except (OSError, ValueError):
+        return None
+
+
+def _strictly_inside(path: Path | None, scratch: Path) -> bool:
+    return path is not None and path != scratch and scratch in path.parents
+
+
+def _git_words(segment: str) -> tuple[list[str], int] | None:
+    """Words of a git segment and the index of its subcommand, else None."""
+    words = segment_words(segment)
+    head = 0
+    while head < len(words) and "=" in words[head] and not words[head].startswith(("-", "/")):
+        head += 1
+    if head >= len(words) or PurePosixPath(words[head]).name != "git":
+        return None
+    index = head + 1
+    while index < len(words) and words[index].startswith("-"):
+        index += 2 if words[index] in _GIT_GLOBAL_WITH_ARG else 1
+    return words, index
+
+
+def _repo_option_paths(words: list[str], stop: int, base: Path) -> list[Path | None]:
+    """Resolved ``--git-dir`` / ``--work-tree`` values before the subcommand."""
+    found: list[Path | None] = []
+    index = 0
+    while index < stop:
+        word = words[index]
+        if word in _GIT_REPO_OPTIONS:
+            value = words[index + 1] if index + 1 < len(words) else ""
+            found.append(_resolve_static(value, base))
+            index += 2
+            continue
+        for option in _GIT_REPO_OPTIONS:
+            if word.startswith(option + "="):
+                found.append(_resolve_static(word.split("=", 1)[1], base))
+        index += 1
+    return found
+
+
+def _worktree_add_path(words: list[str], subcommand: int) -> str | None:
+    """The ``<path>`` operand of ``git ... worktree add``, else None."""
+    if words[subcommand : subcommand + 2] != ["worktree", "add"]:
+        return None
+    index = subcommand + 2
+    while index < len(words):
+        word = words[index]
+        if word == "--":
+            return words[index + 1] if index + 1 < len(words) else None
+        if word in _WORKTREE_ADD_VALUED:
+            index += 2
+            continue
+        if word.startswith("-"):
+            index += 1
+            continue
+        return word
+    return None
+
+
+def _segment_targets_scratch(segment: str, directory: Path | None) -> bool:
+    """True when *segment*, run in *directory*, only touches scratch clones.
+
+    The repository's top level (and any ``--git-dir`` / ``--work-tree``) must
+    resolve strictly inside the system temporary directory; for
+    ``worktree add`` the new path must too. Unknown means not exempt.
+    """
+    scratch = _scratch_root()
+    if scratch is None or directory is None:
+        return False
+    parsed = _git_words(segment)
+    if parsed is None:
+        return False
+    words, subcommand = parsed
+    if subcommand >= len(words):
+        return False
+    try:
+        base = Path(os.path.realpath(directory))
+    except (OSError, ValueError):
+        return False
+    if not base.is_dir():
+        return False
+    top = git_toplevel(base)
+    if top is None:
+        return False
+    candidates: list[Path | None] = [
+        Path(os.path.realpath(top)),
+        *_repo_option_paths(words, subcommand, base),
+    ]
+    if words[subcommand] == "worktree":
+        new_path = _worktree_add_path(words, subcommand)
+        if new_path is None:
+            return False
+        candidates.append(_resolve_static(new_path, base))
+    return all(_strictly_inside(path, scratch) for path in candidates)
+
+
+def _deny_shared_git(command: str, *, dirty: bool, scratch: bool = False) -> str | None:
     # Subcommand-position checks: only argv[1] can trigger revert/reset, so a
     # commit message like `git commit -m "mention git revert"` never matches.
     command = _without_git_globals(command)
@@ -297,7 +421,12 @@ def _deny_shared_git(command: str, *, dirty: bool) -> str | None:
             "dirty (wipes parallel agents dirty/untracked work). Use a git "
             "worktree, or set L9_GIT_RESET_AUTHORIZED=<reason>."
         )
-    if dirty and _is_branch_switch(command) and not _authorized("L9_GIT_SWITCH_AUTHORIZED"):
+    if (
+        dirty
+        and not scratch
+        and _is_branch_switch(command)
+        and not _authorized("L9_GIT_SWITCH_AUTHORIZED")
+    ):
         return (
             "shared-worktree isolation: branch checkout/switch denied while the "
             "worktree is dirty (2026-08-12 thrash wiped in-flight files). "
@@ -394,16 +523,32 @@ def command_violates_worktree_isolation(command: str, *, root: Path | None = Non
     # match per git segment so message text in unrelated segments can never trip
     # them. The diff-pipe scoop loop is inherently cross-segment and keeps the
     # full-text check.
+    def scratch_for(segment: str) -> bool:
+        # GV2-04: every directory this text runs in must be a scratch clone.
+        # A segment with no resolved directory is never scratch.
+        directories = targets.get(segment)
+        if not directories:
+            return False
+        return all(_segment_targets_scratch(segment, d) for d in directories)
+
+    exempt: set[str] = set()
     for segment in _git_command_segments(command):
-        reason = _deny_shared_git(segment, dirty=dirty_for(segment))
+        scratch = scratch_for(segment)
+        if scratch:
+            exempt.add(segment)
+        reason = _deny_shared_git(segment, dirty=dirty_for(segment), scratch=scratch)
         if reason:
             return reason
-        reason = _deny_raw_worktree_add(segment)
+        if not scratch:
+            reason = _deny_raw_worktree_add(segment)
+            if reason:
+                return reason
+    # The whole-text net reads only the leading segment; it is that segment.
+    leading = split_segments(sanitized)[:1]
+    if not (leading and leading[0] in exempt):
+        reason = _deny_raw_worktree_add(sanitized)
         if reason:
             return reason
-    reason = _deny_raw_worktree_add(sanitized)
-    if reason:
-        return reason
     if _is_diff_name_pipe_add(sanitized) and not _authorized("L9_GIT_BROAD_ADD_AUTHORIZED"):
         return (
             "shared-worktree isolation: piping name-only diff into staging "
