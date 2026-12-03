@@ -15,7 +15,7 @@ DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MO
 
 | Concern | Value |
 |---|---|
-| Workers | Only PEC coding agents, each in its own Docker container, started through `make pec-container CAMPAIGN=<campaign source path> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]` with config `environment/program-execution/container/pec-container.yaml` |
+| Workers | Only PEC coding agents, each in its own Docker container, started through `make -f ops/make/program-execution.mk pec-container CAMPAIGN=<campaign source path> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]` with config `environment/program-execution/container/pec-container.yaml` |
 | Cloud coding agents | None: the sub-CTO never calls `create_session` for a coding agent |
 | Worker ceiling | 8 per container (owner HX5); `EXECUTION_CONCURRENCY_POLICY.yaml` still governs how many mutate at once |
 | Worker model | `deepseek-v4-pro[1m]`; `deepseek-flash[1m]` only for read-only recon sub-agents |

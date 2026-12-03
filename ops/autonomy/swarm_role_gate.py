@@ -347,7 +347,8 @@ def _hold_reason(short: str, event: dict[str, Any] | None, reader: HoldReader) -
 LCTO_PEC_RECEIPT_REL = Path(".l9") / "lcto-pec-mode" / "session.json"
 LCTO_PEC_REASON = (
     "denied: this session is a /lcto-pec sub-CTO (receipt {receipt}). Its workers are "
-    "exclusively PEC coding agents in Docker containers started with make pec-container; it "
+    "exclusively PEC coding agents in Docker containers started with "
+    "make -f ops/make/program-execution.mk pec-container; it "
     "launches no session (governance/lcto-pec-mode/MODE.yaml workers.cloud_coding_agents). "
     "Ask the master CTO with a CTO-QUESTION line instead."
 )

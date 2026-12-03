@@ -182,7 +182,7 @@ def _mutated(tmp_path: Path, mutate) -> Path:
         (
             lambda d: d.__setitem__(
                 "sub_cto_system_prompt",
-                d["sub_cto_system_prompt"].replace("make pec-container CAMPAIGN=", "run workers"),
+                d["sub_cto_system_prompt"].replace(cto_mode.LCTO_PEC_RUNNER_ENTRY, "run workers"),
             ),
             "LCTO_PEC_PROMPT_INCOMPLETE",
         ),
@@ -213,7 +213,9 @@ def test_sub_cto_launch_spec_renders_the_lcto_pec_prompt(tmp_path: Path) -> None
     assert prompt == cto_mode.render_lcto_pec_prompt(cto_mode.load_lcto_pec_contract(), MASTER)
     assert "{cto_session}" not in prompt and MASTER in prompt
     for token in (
-        "make pec-container CAMPAIGN=",
+        "make -f ops/make/program-execution.mk pec-container "
+        "CAMPAIGN=<campaign source path> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]",
+        "never a bare make pec-container",
         "environment/program-execution/container/pec-container.yaml",
         "DEEPSEEK_API_KEY",
         "bound in-process from Infisical",

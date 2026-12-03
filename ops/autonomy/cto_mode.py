@@ -386,6 +386,13 @@ LCTO_PEC_WORKER_MODEL = "deepseek-v4-pro[1m]"
 LCTO_PEC_RECON_MODEL = "deepseek-flash[1m]"
 LCTO_PEC_CREDENTIAL_NAME = "DEEPSEEK_API_KEY"
 LCTO_PEC_RUNNER_TARGET = "pec-container"
+LCTO_PEC_RUNNER_MAKEFILE = "ops/make/program-execution.mk"
+#: The exact entrypoint the sub-CTO prompt names (CTO DIRECTIVE Q11): never a bare
+#: ``make pec-container``, which would need a root registration and a law change.
+LCTO_PEC_RUNNER_ENTRY = (
+    "make -f ops/make/program-execution.mk pec-container CAMPAIGN=<campaign source path> "
+    "WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]"
+)
 LCTO_PEC_RUNNER_CONFIG = "environment/program-execution/container/pec-container.yaml"
 LCTO_PEC_BUDGET_REGISTRY = "environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml"
 LCTO_PEC_ENFORCEMENT = "enforced at launch-spec and at swarm_role_gate"
@@ -403,7 +410,7 @@ LCTO_PEC_PROMPT_REQUIRED = (
     'session_role.py" register-cto --reports-to {cto_session}',
     'cto_mode.py" on --mode lcto-pec',
     "Never address the operator",
-    "make pec-container CAMPAIGN=",
+    LCTO_PEC_RUNNER_ENTRY,
     LCTO_PEC_RUNNER_CONFIG,
     "At most 8 workers per container",
     "Never call create_session for a coding agent",
@@ -463,6 +470,8 @@ def load_lcto_pec_contract(path: Path | None = None) -> dict[str, Any]:
         "workers.model.read_only_recon_subagents": model.get("read_only_recon_subagents")
         == LCTO_PEC_RECON_MODEL,
         "workers.runner.make_target": runner.get("make_target") == LCTO_PEC_RUNNER_TARGET,
+        "workers.runner.makefile": runner.get("makefile") == LCTO_PEC_RUNNER_MAKEFILE,
+        "workers.runner.invocation": runner.get("invocation") == LCTO_PEC_RUNNER_ENTRY,
         "workers.runner.config": runner.get("config") == LCTO_PEC_RUNNER_CONFIG,
         "workers.inference_route.credential_name": route.get("credential_name")
         == LCTO_PEC_CREDENTIAL_NAME,
