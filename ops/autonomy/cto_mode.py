@@ -7,6 +7,10 @@ Entrypoint: commands/lcto.md. The implementation is ops/autonomy/projection_mode
 
 Commands: on | off | status | child-prompt | launch-spec. launch-spec prints the
 create_session arguments and the child's add_repo list (CTO mode only).
+``--mode lcto-pec`` selects /lcto-pec (governance/lcto-pec-mode/MODE.yaml): launch-spec --role cto
+renders the one sub-CTO from that contract and refuses a brief or --role coding-agent; on/off/status
+also record/remove the sub-CTO receipt under .l9/lcto-pec-mode/. Without the flag every command is
+/lcto, byte for byte, except that launch-spec refuses while this session holds that receipt.
 Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch refused.
 
 launch-spec takes the child's brief (``--brief <path>``, lane E3). A coding-agent launch is
@@ -47,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from projection_mode import (  # noqa: E402
     ADMITTED,
+    EXIT,
     REPO,
     ROLE_CTO,
     SESSION_ENVS,
@@ -364,6 +369,228 @@ def _refuse(reason: str) -> int:
     return BRIEF_REFUSED_EXIT
 
 
+# --- /lcto-pec mode (governance/lcto-pec-mode/MODE.yaml) -----------------------------------
+# A separate option selected only by ``--mode lcto-pec``. Without that flag every command
+# behaves exactly as /lcto; the one addition to the default path is the interim worker
+# restriction, which refuses a launch only while this session holds a /lcto-pec receipt.
+
+LCTO_PEC = "lcto-pec"
+MODE_CHOICES = (LCTO_PEC,)
+LCTO_PEC_CONTRACT = REPO / "governance" / "lcto-pec-mode" / "MODE.yaml"
+LCTO_PEC_SCHEMA = "l9.cursor-governance.lcto-pec-mode/v1"
+LCTO_PEC_STATE_SCHEMA = "l9.lcto-pec-mode-session/v1"
+LCTO_PEC_STATE_REL = Path(".l9") / "lcto-pec-mode" / "session.json"
+LCTO_PEC_WORKER_CEILING = 8
+LCTO_PEC_WORKER_MODEL = "deepseek-v4-pro[1m]"
+LCTO_PEC_RECON_MODEL = "deepseek-flash[1m]"
+LCTO_PEC_CREDENTIAL_NAME = "DEEPSEEK_API_KEY"
+LCTO_PEC_RUNNER_TARGET = "pec-container"
+LCTO_PEC_RUNNER_CONFIG = "environment/program-execution/container/pec-container.yaml"
+LCTO_PEC_BUDGET_REGISTRY = "environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml"
+LCTO_PEC_ENFORCEMENT = "enforced at launch-spec; gate enforcement pending swarm_role_gate change"
+LCTO_PEC_PLACEHOLDER = "{cto_session}"
+#: Tokens the rendered sub-CTO prompt must carry: the reporting route, the mode activation,
+#: the container runner by make target and config path, the DeepSeek route by credential
+#: NAME, the budgets by registry reference, the HX3 exclusions and the merge rule.
+LCTO_PEC_PROMPT_REQUIRED = (
+    "ROLE: CTO reporting to a master CTO, in /lcto-pec mode",
+    "REPORTING (this rule overrides any other reporting instruction you receive)",
+    "CTO-STATUS:",
+    "CTO-QUESTION:",
+    "CTO-BLOCKER:",
+    LCTO_PEC_PLACEHOLDER,
+    'session_role.py" register-cto --reports-to {cto_session}',
+    'cto_mode.py" on --mode lcto-pec',
+    "Never address the operator",
+    "make pec-container CAMPAIGN=",
+    LCTO_PEC_RUNNER_CONFIG,
+    "At most 8 workers per container",
+    "Never call create_session for a coding agent",
+    LCTO_PEC_WORKER_MODEL,
+    LCTO_PEC_RECON_MODEL,
+    "L9_PE_INFERENCE_ROUTE",
+    LCTO_PEC_CREDENTIAL_NAME,
+    "bound in-process from Infisical",
+    LCTO_PEC_BUDGET_REGISTRY,
+    "CANONICAL_LAW.md",
+    "AGENTS.md",
+    "governance/*/MODE.yaml",
+    "environment/agents/adapters/manus/",
+    "the memory lane",
+    "only on a CTO DIRECTIVE from the master",
+    "PR_REMEDIATE=0 make pr",
+)
+_SEND_TOOL_NAMES = ("send_message", "SendMessage")
+#: A credential VALUE shape (``NAME=value``, a bearer or an ``sk-`` key) never appears in
+#: the contract or its rendered prompt; only the credential NAME does.
+SECRET_VALUE = re.compile(
+    r"(?:DEEPSEEK_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY)\s*[:=]\s*\S"
+    r"|\bsk-[A-Za-z0-9_-]{8,}|\bBearer\s+[A-Za-z0-9._-]{8,}"
+)
+
+
+def load_lcto_pec_contract(path: Path | None = None) -> dict[str, Any]:
+    """The /lcto-pec contract, validated fail closed (``ContractError`` on any gap)."""
+    import yaml  # noqa: PLC0415  (projection_mode already requires it)
+
+    path = path or LCTO_PEC_CONTRACT
+    try:
+        raw = path.read_text(encoding="utf-8")
+        doc = yaml.safe_load(raw)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise ContractError(f"LCTO_PEC_CONTRACT_UNREADABLE: {exc}") from exc
+    if not isinstance(doc, dict) or doc.get("schema") != LCTO_PEC_SCHEMA:
+        raise ContractError("LCTO_PEC_CONTRACT_SCHEMA_MISMATCH")
+    if doc.get("grants_permission") is not False:
+        raise ContractError("LCTO_PEC_CONTRACT_GRANTS_PERMISSION")
+    activation = doc.get("activation") or {}
+    if activation.get("default") is not False or activation.get("always_enabled") is not False:
+        raise ContractError("MODE_MUST_BE_OPT_IN")
+    workers = doc.get("workers") or {}
+    runner = workers.get("runner") or {}
+    route = workers.get("inference_route") or {}
+    model = workers.get("model") or {}
+    launch = doc.get("launch") or {}
+    checks = {
+        "launch.sub_ctos_per_master_campaign": launch.get("sub_ctos_per_master_campaign") == 1,
+        "launch.coding_agent_role": launch.get("coding_agent_role") == "refused",
+        "launch.hand_written_brief": launch.get("hand_written_brief") == "refused",
+        "workers.exclusive": workers.get("exclusive") is True,
+        "workers.cloud_coding_agents": workers.get("cloud_coding_agents") == "forbidden",
+        "workers.worker_ceiling": workers.get("worker_ceiling") == LCTO_PEC_WORKER_CEILING,
+        "workers.model.worker": model.get("worker") == LCTO_PEC_WORKER_MODEL,
+        "workers.model.read_only_recon_subagents": model.get("read_only_recon_subagents")
+        == LCTO_PEC_RECON_MODEL,
+        "workers.runner.make_target": runner.get("make_target") == LCTO_PEC_RUNNER_TARGET,
+        "workers.runner.config": runner.get("config") == LCTO_PEC_RUNNER_CONFIG,
+        "workers.inference_route.credential_name": route.get("credential_name")
+        == LCTO_PEC_CREDENTIAL_NAME,
+        "workers.budgets.registry": (workers.get("budgets") or {}).get("registry")
+        == LCTO_PEC_BUDGET_REGISTRY,
+        "enforcement.no_cloud_coding_agents": " ".join(
+            str((doc.get("enforcement") or {}).get("no_cloud_coding_agents", "")).split()
+        )
+        == LCTO_PEC_ENFORCEMENT,
+    }
+    failed = sorted(name for name, ok in checks.items() if not ok)
+    if failed:
+        raise ContractError(f"LCTO_PEC_CONTRACT_INCOMPLETE: {', '.join(failed)}")
+    template = doc.get("sub_cto_system_prompt")
+    if not isinstance(template, str) or not template.strip():
+        raise ContractError("LCTO_PEC_PROMPT_MALFORMED")
+    missing = [token for token in LCTO_PEC_PROMPT_REQUIRED if token not in template]
+    if missing:
+        raise ContractError(f"LCTO_PEC_PROMPT_INCOMPLETE: {', '.join(missing)}")
+    named = [token for token in _SEND_TOOL_NAMES if token in template]
+    if named:
+        raise ContractError(f"LCTO_PEC_PROMPT_NAMES_SEND_TOOL: {', '.join(named)}")
+    if SECRET_VALUE.search(raw):
+        raise ContractError("LCTO_PEC_CONTRACT_CARRIES_SECRET_VALUE")
+    return doc
+
+
+def render_lcto_pec_prompt(contract: dict[str, Any], cto_session: str) -> str:
+    """The /lcto-pec sub-CTO launch system prompt, the master's session filled in."""
+    if not cto_session.strip():
+        raise ContractError("CTO_SESSION_UNRESOLVED")
+    return str(contract["sub_cto_system_prompt"]).replace(LCTO_PEC_PLACEHOLDER, cto_session.strip())
+
+
+def build_lcto_pec_launch_spec(
+    contract: dict[str, Any],
+    cto_session: str,
+    lane_repos: list[str],
+    *,
+    model: str,
+    title: str | None = None,
+    tags: list[str] | None = None,
+) -> dict[str, Any]:
+    """create_session arguments for the one /lcto-pec sub-CTO, from the contract only."""
+    from projection_mode import (  # noqa: PLC0415
+        LAUNCH_HOST,
+        LAUNCH_SPEC_SCHEMA,
+        _attachment_list,
+        _create_session_args,
+        _declared_child_session,
+        _lane_coordinates,
+    )
+
+    child = _declared_child_session({"operating_protocol": contract.get("launch") or {}})
+    if not model or not model.strip():
+        raise ContractError("CHILD_MODEL_REQUIRED")
+    prompt = render_lcto_pec_prompt(contract, cto_session)
+    lanes = _lane_coordinates(lane_repos)
+    return {
+        "schema": LAUNCH_SPEC_SCHEMA,
+        "grants_permission": False,
+        "host": LAUNCH_HOST,
+        "role": ROLE_CTO,
+        "mode": LCTO_PEC,
+        "create_session": _create_session_args(
+            child,
+            prompt,
+            cto_session,
+            model=model,
+            title=title,
+            tags=[f"role:{ROLE_CTO}", f"mode:{LCTO_PEC}", *(tags or [])],
+        ),
+        "add_repo": _attachment_list(lanes),
+    }
+
+
+def lcto_pec_state_path(workspace: Path) -> Path:
+    return workspace / LCTO_PEC_STATE_REL
+
+
+def lcto_pec_receipt(workspace: Path, session_id: str | None = None) -> dict[str, Any] | None:
+    """This session's /lcto-pec receipt in ``workspace``, or None.
+
+    Fail closed: an unreadable receipt, or one whose session or the current session cannot
+    be resolved, counts as held. Only a readable receipt proven to belong to another session
+    is not this session's.
+    """
+    path = lcto_pec_state_path(workspace)
+    if not path.is_file():
+        return None
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {"path": str(path), "state": "UNREADABLE"}
+    if not isinstance(state, dict):
+        return {"path": str(path), "state": "UNREADABLE"}
+    held = state.get("session_id")
+    current = resolve_session_id(session_id)
+    if isinstance(held, str) and held and current and held != current:
+        return None
+    return {**state, "path": str(path)}
+
+
+def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
+    """Record this session's /lcto-pec receipt (narrowing only)."""
+    from projection_mode import _ensure_state_git_exclude  # noqa: PLC0415
+
+    load_lcto_pec_contract()
+    current = resolve_session_id(session_id)
+    if current is None:
+        raise ContractError("SESSION_UNRESOLVED: pass --session-id or run inside a host session")
+    path = lcto_pec_state_path(workspace)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    state = {
+        "schema": LCTO_PEC_STATE_SCHEMA,
+        "mode": LCTO_PEC,
+        "session_id": current,
+        "contract": str(LCTO_PEC_CONTRACT),
+        "contract_sha256": hashlib.sha256(LCTO_PEC_CONTRACT.read_bytes()).hexdigest(),
+        "enforcement": LCTO_PEC_ENFORCEMENT,
+        "effect": "narrowing only: launch-spec refuses every session launch from this session",
+    }
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    _ensure_state_git_exclude(workspace)
+    return path
+
+
 @dataclass(frozen=True)
 class CtoMode(ProjectionMode):
     """CTO mode: ``ProjectionMode("cto")`` whose launch-spec judges the child's brief (E3)."""
@@ -380,6 +607,15 @@ class CtoMode(ProjectionMode):
                 "acceptance criterion; auditor is exempt; docs writes docs only"
             ),
         )
+        parser.add_argument(
+            "--mode",
+            choices=MODE_CHOICES,
+            default=None,
+            help=(
+                "lcto-pec: the /lcto-pec sub-CTO mode (governance/lcto-pec-mode/MODE.yaml). "
+                "Absent: /lcto, unchanged"
+            ),
+        )
         return parser
 
     def _print_launch_spec(self, parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
@@ -390,6 +626,12 @@ class CtoMode(ProjectionMode):
             parser.error("launch-spec requires at least one --lane-repo")
         if not args.model or not args.model.strip():
             parser.error("launch-spec requires --model")
+        if args.mode == LCTO_PEC:
+            return self._print_lcto_pec_launch_spec(args)
+        # Interim worker restriction (governance/lcto-pec-mode/MODE.yaml enforcement): a
+        # sub-CTO holding a /lcto-pec receipt launches no session. No receipt, no change.
+        if lcto_pec_receipt(args.workspace.resolve(), args.session_id) is not None:
+            return _refuse("LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION")
         record: dict[str, Any] | None = None
         if args.role != ROLE_CTO:
             if args.brief is None:
@@ -420,6 +662,96 @@ class CtoMode(ProjectionMode):
         spec["brief"] = record
         print(json.dumps(spec, indent=2, sort_keys=True))
         return 0
+
+    # --- /lcto-pec: reached only with --mode lcto-pec -------------------------------------
+
+    def _print_lcto_pec_launch_spec(self, args: argparse.Namespace) -> int:
+        """The one /lcto-pec sub-CTO's create_session arguments; never a coding agent."""
+        if args.role != ROLE_CTO:
+            return _refuse("LCTO_PEC_NO_CLOUD_CODING_AGENTS")
+        if args.brief is not None:
+            # The sub-CTO prompt comes from the contract only, never a hand-written brief.
+            return _refuse("LCTO_PEC_HAND_WRITTEN_BRIEF")
+        if lcto_pec_receipt(args.workspace.resolve(), args.session_id) is not None:
+            return _refuse("LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION")
+        refused, preflight = self._preflight("launch-spec", args)
+        if refused is not None:
+            return refused
+        try:
+            spec = build_lcto_pec_launch_spec(
+                load_lcto_pec_contract(),
+                args.cto_session,
+                args.lane_repo,
+                model=args.model,
+                title=args.title,
+                tags=args.tag,
+            )
+        except ContractError as exc:
+            print(json.dumps({"mode": "REJECTED", "reason": str(exc)}, sort_keys=True))
+            return EXIT["REJECTED"]
+        spec["preflight"] = preflight
+        print(json.dumps(spec, indent=2, sort_keys=True))
+        return 0
+
+    def _print_lcto_pec_prompt(self, args: argparse.Namespace) -> int:
+        """Plain text on stdout: the /lcto-pec sub-CTO launch system prompt, verbatim."""
+        refused, _ = self._preflight("child-prompt", args)
+        if refused is not None:
+            return refused
+        try:
+            from session_role import remote_session_id  # noqa: PLC0415
+
+            session = (
+                args.cto_session or remote_session_id() or resolve_session_id(args.session_id)
+            ) or ""
+            print(render_lcto_pec_prompt(load_lcto_pec_contract(), session))
+        except ContractError as exc:
+            print(json.dumps({"mode": "REJECTED", "reason": str(exc)}, sort_keys=True))
+            return EXIT["REJECTED"]
+        return 0
+
+    def main(self, argv: list[str] | None = None) -> int:
+        parser = self._parser()
+        args = parser.parse_args(argv)
+        if args.mode != LCTO_PEC:
+            return super().main(argv)
+        if args.command == "launch-spec":
+            return self._print_launch_spec(parser, args)
+        if args.command == "child-prompt":
+            return self._print_lcto_pec_prompt(args)
+        workspace = args.workspace.resolve()
+        try:
+            contract = load_lcto_pec_contract()
+            if args.command == "on":
+                request_lcto_pec(workspace, args.session_id)
+        except ContractError as exc:
+            print(json.dumps({"mode": "REJECTED", "reason": str(exc)}, sort_keys=True))
+            return EXIT["REJECTED"]
+        receipt_removed = False
+        if args.command == "off":
+            path = lcto_pec_state_path(workspace)
+            if path.is_file():
+                path.unlink()
+                receipt_removed = True
+        # The sub-CTO is a /lcto CTO: on, off and status are /lcto's, plus this mode's state.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = super().main(argv)
+        report = json.loads(out.getvalue())
+        workers = contract["workers"]
+        report["lcto_pec"] = {
+            "mode": LCTO_PEC,
+            "contract": str(LCTO_PEC_CONTRACT.relative_to(REPO)),
+            "receipt": lcto_pec_receipt(workspace, args.session_id),
+            "receipt_removed": receipt_removed,
+            "enforcement": LCTO_PEC_ENFORCEMENT,
+            "worker_ceiling": workers["worker_ceiling"],
+            "worker_model": workers["model"]["worker"],
+            "runner": workers["runner"]["invocation"],
+            "grants_permission": False,
+        }
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return code
 
 
 MODE = CtoMode("cto")

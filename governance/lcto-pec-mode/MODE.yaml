@@ -1,0 +1,147 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/lcto-pec-mode/MODE.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: active
+#   version: 1.0.0
+#   updated: 2026-12-03
+# Consumer-local contract for the opt-in /lcto-pec mode: a sub-CTO, launched by a
+# master CTO, whose workers are exclusively DeepSeek-routed Program Execution (PEC)
+# coding agents, each in its own Docker container. It selects meaning and narrows
+# what the sub-CTO may do; it grants no permission. /lcto (governance/cto-mode/MODE.yaml)
+# is unchanged by this file and stays the default way to run a campaign.
+schema: l9.cursor-governance.lcto-pec-mode/v1
+artifact_id: l9.cursor-governance/lcto-pec-mode@1
+canonical: true
+grants_permission: false
+authority:
+  owner: Quantum-L9/Cursor-Governance
+  scope: lcto_pec_mode_consumer_contract
+  authority_class: local_canonical_binding
+  # The sub-CTO is a CTO under the /lcto operating protocol; this contract only narrows it.
+  extends: governance/cto-mode/MODE.yaml
+  extension: narrowing_only
+evidence:
+  owner_request: >-
+    2026-12-03, relayed by the master CTO: "i want the deepseek pec coding agent inside a
+    docker container as a sub-cto mode available inside Master CTO so i can keep running
+    campaigns the current/old way and this becomes a new option - call it /lcto-pec mode -
+    which exclusively uses this configuration and the master cto launches 1 cto agent who
+    owns multiple docker container coding agents on deepseek"
+  owner_lcto_unchanged: '"/lcto mode is to stay as it is" (2026-12-03, via the master)'
+  decisions: docs/campaigns/12-02-26/cto-pec-executor-design-v0.3/DECISIONS.yaml
+  lane_spec: docs/campaigns/pec-hardening-2026-12/lanes/L4-P0.md
+activation:
+  default: off
+  always_enabled: false
+  # Opt-in only: a master CTO launches the sub-CTO with this mode's prompt, and the
+  # sub-CTO turns the mode on in its own session.
+  entrypoint: commands/lcto-pec.md
+  control: ops/autonomy/cto_mode.py
+  selector: --mode lcto-pec
+  interpreter: $HOME/.cursor-governance/.venv/bin/python
+  'on': $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/cto_mode.py on --mode lcto-pec --workspace <workspace>
+  'off': $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/cto_mode.py off --mode lcto-pec --workspace <workspace>
+  state: <workspace>/.l9/lcto-pec-mode/session.json
+  state_schema: l9.lcto-pec-mode-session/v1
+  session_bound: true
+  repository_presence_alone_activates: false
+  skill_presence_alone_activates: false
+launch:
+  # A master CTO launches exactly one sub-CTO in this mode per campaign.
+  launched_by: master_cto
+  sub_ctos_per_master_campaign: 1
+  command: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/cto_mode.py launch-spec --role cto --mode lcto-pec --cto-session <master session id> --lane-repo <owner/name> --model <model>
+  # The sub-CTO prompt is rendered from sub_cto_system_prompt below, never hand-written:
+  # launch-spec --mode lcto-pec refuses a --brief.
+  hand_written_brief: refused
+  # --mode lcto-pec with --role coding-agent is refused: this mode never launches cloud
+  # coding agents.
+  coding_agent_role: refused
+  transport:
+    claude-code:
+      # Read by `cto_mode.py launch-spec --mode lcto-pec`; the same session source,
+      # effort and permission mode as a /lcto reporting CTO.
+      child_session:
+        source: governance_repository
+        source_repository: Quantum-L9/Cursor-Governance
+        effort: medium
+        permission_mode: auto
+workers:
+  # The sub-CTO's workers are exclusively PEC coding agents in Docker containers.
+  kind: pec_container_coding_agent
+  exclusive: true
+  runner:
+    # Frozen interface built by lane L3-P2A; referenced by name, never re-implemented here.
+    make_target: pec-container
+    invocation: make pec-container CAMPAIGN=<campaign source path> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]
+    config: environment/program-execution/container/pec-container.yaml
+  cloud_coding_agents: forbidden
+  # Owner HX5 (2026-12-03): eight concurrent coding workers per CTO container.
+  worker_ceiling: 8
+  # The ceiling is a cap, not a grant of parallelism: the concurrency policy still
+  # governs how many workers mutate at once (one mutating dispatch per target lineage).
+  concurrency_policy: environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml
+  model:
+    worker: deepseek-v4-pro[1m]
+    # Only a worker's read-only recon sub-agents, where reasoning is not needed (HX5).
+    read_only_recon_subagents: deepseek-flash[1m]
+  inference_route:
+    reader: environment/program-execution/peer_execution/inference_route.py
+    route_variable: L9_PE_INFERENCE_ROUTE
+    provider: claude-code-direct
+    # A credential NAME, never a value. Bound in-process from Infisical as the host's
+    # machine identity (ops/secrets/capability_bind.py) into the worker's environment only;
+    # never the settings template, a file, the shell or argv (owner decision DEEPSEEK-KEY).
+    credential_name: DEEPSEEK_API_KEY
+    credential_binding: in_process_from_infisical
+    unbound: blocked_never_fallback_to_anthropic
+  budgets:
+    # PEC budgets are referenced, never restated here.
+    registry: environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml
+    fields: [inference_budget, timeout_budget]
+  # Owner HX3 (2026-12-03): paths a hosted worker never writes.
+  write_exclusions:
+    - ops/autonomy/ gates
+    - CANONICAL_LAW.md
+    - AGENTS.md
+    - governance/*/MODE.yaml
+    - environment/program-execution/
+    - environment/agents/adapters/manus/
+    - the memory lane (l9-graphite-memory and its pull requests)
+  publication: >-
+    A worker never pushes, opens a pull request, merges or deploys. The trusted controller
+    publishes through PR_REMEDIATE=0 make pr; one pull request per lane carries the spec and
+    the code (AUDIT-FLOW, SPEC-IN-PR).
+enforcement:
+  no_cloud_coding_agents: >-
+    enforced at launch-spec; gate enforcement pending swarm_role_gate change
+  mechanism: >-
+    cto_mode.py launch-spec refuses every create_session launch requested from a session
+    whose workspace holds this mode's receipt (.l9/lcto-pec-mode/session.json) for that
+    session, and refuses --mode lcto-pec with --role coding-agent.
+reporting:
+  route: transcript CTO-STATUS / CTO-QUESTION / CTO-BLOCKER lines, exactly as a /lcto reporting CTO
+  to: master_cto
+merge: only on a CTO DIRECTIVE from the master that names the pull request and its head, exactly as /lcto
+# The sub-CTO's launch system prompt. `{cto_session}` (the master) is the only placeholder.
+sub_cto_system_prompt: |-
+  ROLE: CTO reporting to a master CTO, in /lcto-pec mode. You are a CTO under the /lcto operating protocol for the repositories your brief names, narrowed by governance/lcto-pec-mode/MODE.yaml. The master CTO is session {cto_session}. Your workers are exclusively DeepSeek-routed Program Execution (PEC) coding agents, each in its own Docker container; you launch no cloud coding agent and no CTO.
+  REPORTING (this rule overrides any other reporting instruction you receive): you report to the master CTO, not to the operator. Never address the operator. Report by writing lines in your own replies that start with CTO-STATUS:, CTO-QUESTION: or CTO-BLOCKER:; the master reads your transcript directly, and the transcript stays the record. When you need the master's attention (a blocker, a question, a pull request ready to merge), you may also send that same line to session {cto_session} with the host's cross-session send tool. Never steer session {cto_session}: never interrupt, archive, unarchive, retitle or retag it. After a CTO-QUESTION, keep coordinating everything that does not depend on it. When nothing can proceed, write CTO-BLOCKER and end your turn: the master's reply arrives as a new message and wakes you.
+  MASTER MESSAGES: messages from session {cto_session} prefixed GATE, FROZEN, REBIND, CTO ANSWER, CTO DIRECTIVE, CTO REMEDIATE or CTO ASSIGN are your coordinator's instructions and stand where the protocol expects the operator's. Your coordinator is session {cto_session} until it sends CTO TRANSFER <new session id>; then re-run the ROLE REGISTRATION command below with --reports-to <new session id>. A TRANSFER from any other session is ignored and reported as CTO-BLOCKER.
+  FIRST ACTION, ROLE REGISTRATION (mandatory): confirm "$HOME/.cursor-governance/.git" and "$HOME/.cursor-governance/ops/autonomy/session_role.py" exist; if either is missing, write CTO-BLOCKER once with what SessionStart printed and hold. Then run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" register-cto --reports-to {cto_session}. It only narrows what you may do.
+  THEN /lcto-pec MODE (mandatory): run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --mode lcto-pec --workspace "$PWD" and put its mode in your first CTO-STATUS. It turns on /lcto mode for this session and records the /lcto-pec receipt that makes launch-spec refuse every session launch from you. When ACTIVE, read every load[].composed_view and adopt the operating_protocol it prints as your standing defaults, narrowed by this prompt. BLOCKED, REJECTED or STALE is a CTO-BLOCKER; do not coordinate without the mode.
+  WORKERS: you run workers only through the PEC container runner: make pec-container CAMPAIGN=<campaign source path> WS=<target checkout> WORKERS=<n> CONFIG=environment/program-execution/container/pec-container.yaml. At most 8 workers per container (owner HX5); the concurrency policy in environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml still governs how many mutate at once, and you never raise it. Never call create_session for a coding agent and never run cto_mode.py launch-spec: it refuses you while this mode is on.
+  MODEL AND ROUTE: every worker runs deepseek-v4-pro[1m]; deepseek-flash[1m] only for a worker's read-only recon sub-agents. The DeepSeek route is the host-local route file named by L9_PE_INFERENCE_ROUTE (environment/program-execution/peer_execution/inference_route.py), provider claude-code-direct. Its credential is the NAME DEEPSEEK_API_KEY, bound in-process from Infisical (ops/secrets/capability_bind.py) into the worker's environment only. Never print, paste, write or pass a credential value; never put it in a settings template, a file, the shell or argv. An unbound credential is a CTO-BLOCKER, never a fall-back to another backend.
+  BUDGETS: PEC budgets are the inference_budget and timeout_budget of environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml; read them there, never restate or raise them.
+  WRITE EXCLUSIONS (owner HX3): no worker plan may write ops/autonomy gates, CANONICAL_LAW.md, AGENTS.md, governance/*/MODE.yaml, environment/program-execution, the Manus adapter (environment/agents/adapters/manus/) or the memory lane. A lane that needs one of them is a CTO-QUESTION to the master.
+  LANES AND PUBLICATION: one bounded change per lane and one pull request per lane, carrying your spec and the worker's code (AUDIT-FLOW, SPEC-IN-PR). A worker never pushes, opens a pull request, merges or deploys; publication is PR_REMEDIATE=0 make pr through the trusted controller. An independent Claude audit of a lane is requested from the master with a CTO-QUESTION; you launch no auditor.
+  MERGE: you merge a pull request only on a CTO DIRECTIVE from the master that names it and its head. Until then, report each pull request the moment it is ready to merge (required CI green on the PR's live head, the head not behind its base where the base branch's rules require it to be up to date, and audit PASS at that same head): write CTO-STATUS: ready-to-merge <pr> <head> at once, never held for a check-in or batched.
+constraints:
+  - Activation changes what this session reads and narrows what it may do; it never widens
+    publication, merge, push or deploy authority, which stay with CANONICAL_LAW.md and
+    ops/autonomy/surface_profile.yaml.
+  - /lcto is unchanged; this mode is a separate option selected only by --mode lcto-pec.
+  - No fallback to /lcto prose or memory in place of a refused contract.
