@@ -48,6 +48,7 @@ from ops.memory.control_plane_client import (
 from ops.memory.hook_envelope import REJECTED_PREFIX
 from ops.memory.hydration import canonical_hydrate
 from ops.memory.namespace_context import repository_state_digest, resolve_namespace_context
+from ops.memory.receipts import DistillationReceipt
 from ops.memory.runtime_binding import (
     ENV_DEV_CHECKOUT,
     ENV_INTERPRETER,
@@ -656,6 +657,116 @@ def test_hook_distill_record_bound_holds_against_the_exact_bound_cli(
         assert {a for a in argv[2:] if a.startswith("--")} <= parser_options
 
 
+def test_redistill_of_a_held_source_is_ok_with_no_new_writes(runtime, tmp_path: Path) -> None:
+    """3.1.0 distill: a source memory already holds is a success that writes nothing.
+
+    Since 3.1.0 ``written_count`` counts only committing writes; a candidate
+    memory already holds under the same source-digest idempotency key is a
+    ``duplicate_count``. Re-distilling the same source therefore returns a
+    complete receipt with written_count=0 and every candidate accounted for:
+    Cursor must classify it OK with zero committed records, never
+    INVALID_RECEIPT, and must not invent a record.
+    """
+    operator, _env = runtime
+    namespace = resolve_namespace_context(ROOT).write_namespace_hint
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
+    source = tmp_path / "held.md"
+    source.write_text(
+        "\n".join(f"Held fact {i} for redistill proof {stamp} is stable." for i in (1, 2)) + "\n",
+        encoding="utf-8",
+    )
+    first = operator.distill(workspace=str(ROOT), namespace=namespace, source_path=source)
+    assert first.status is OutcomeStatus.OK, first.error
+    assert first.receipt.candidate_count == first.receipt.written_count == 2
+    again = operator.distill(workspace=str(ROOT), namespace=namespace, source_path=source)
+    assert again.status is OutcomeStatus.OK, again.error
+    held = again.receipt
+    assert held.status == "complete"
+    assert held.candidate_count == 2
+    assert held.written_count == 0
+    assert held.duplicate_count == 2
+    assert held.quarantined_count == 0
+    assert held.all_already_held
+    assert not held.wrote_something
+    assert {w["status"] for w in held.raw["write_receipts"]} == {"duplicate"}
+
+
+def _held_receipt(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "status": "complete",
+        "source_id": "/w/.l9/memory/distill/s.md",
+        "source_digest": "f" * 64,
+        "namespace": "cursor-governance",
+        "extractor": "deterministic-atomic/v1",
+        "candidate_count": 3,
+        "written_count": 0,
+        "duplicate_count": 2,
+        "quarantined_count": 1,
+        "rejected_items": [],
+        "write_receipts": [],
+    }
+    payload.update(overrides)
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("overrides", "held"),
+    [
+        ({}, True),  # 2 duplicate + 1 quarantined == 3 candidates
+        ({"duplicate_count": 3, "quarantined_count": 0}, True),
+        ({"duplicate_count": 0, "quarantined_count": 3}, True),
+        # Counts that do not add up contradict themselves.
+        ({"duplicate_count": 1, "quarantined_count": 1}, False),
+        ({"duplicate_count": 3, "quarantined_count": 1}, False),
+        ({"duplicate_count": -1, "quarantined_count": 4}, False),
+        # A 3.0.x receipt carries neither field: nothing is accounted for.
+        ({"duplicate_count": None, "quarantined_count": None}, False),
+        # Only a complete pass qualifies.
+        ({"status": "partial"}, False),
+        ({"status": "failed"}, False),
+        # A pass that wrote is wrote_something, not all_already_held.
+        ({"written_count": 1, "duplicate_count": 2, "quarantined_count": 0}, False),
+        ({"candidate_count": 0, "duplicate_count": 0, "quarantined_count": 0}, False),
+    ],
+)
+def test_distill_receipt_accounts_for_every_held_candidate(
+    overrides: dict[str, object], held: bool
+) -> None:
+    payload = _held_receipt(**overrides)
+    for key in ("duplicate_count", "quarantined_count"):
+        if payload[key] is None:
+            payload.pop(key)
+    receipt = DistillationReceipt.parse(payload)
+    assert receipt.all_already_held is held
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({}, OutcomeStatus.OK),
+        ({"duplicate_count": 1, "quarantined_count": 1}, OutcomeStatus.INVALID_RECEIPT),
+        ({"duplicate_count": None, "quarantined_count": None}, OutcomeStatus.INVALID_RECEIPT),
+    ],
+)
+def test_client_classifies_a_held_distill_receipt_by_its_counts(
+    fake_cli, bound, overrides: dict[str, object], expected: OutcomeStatus
+) -> None:
+    payload = _held_receipt(**overrides)
+    for key in ("duplicate_count", "quarantined_count"):
+        if payload[key] is None:
+            payload.pop(key)
+    fake_cli.reply("distill", 0, payload)
+    client = MemoryControlPlaneClient(bound, runner=fake_cli.run)
+    outcome = client.distill(
+        workspace="/w", namespace="cursor-governance", source_path="/w/.l9/memory/distill/s.md"
+    )
+    assert outcome.status is expected, outcome.error
+    if expected is OutcomeStatus.INVALID_RECEIPT:
+        assert "wrote no record" in (outcome.error or "")
+    else:
+        assert outcome.error is None
+
+
 def _bound_search_options(client: MemoryControlPlaneClient) -> set[str]:
     """The options the exact bound ``l9-memory search`` parser defines (``--help``)."""
     assert client.binding.memory_cli is not None
@@ -1001,11 +1112,34 @@ def _git_head(path: Path) -> str:
     return result.stdout.strip()
 
 
+def _authority_receipt_env() -> dict[str, str]:
+    """The operator-pinned projection, as 3.4's server requires it.
+
+    3.4 refuses a canonical identity assertion when
+    ``L9_MEMORY_IDENTITY_AUTHORITY_RECEIPT_JSON`` is unset. The receipt is the
+    projection already committed beside this pin, not a credential.
+    """
+
+    import yaml
+
+    payload = yaml.safe_load(
+        (ROOT / "generated/governance/canonical_identity.receipt.yaml").read_text(encoding="utf-8")
+    )
+    if not isinstance(payload, dict):
+        raise AssertionError("canonical identity receipt is not a mapping")
+    return {
+        "L9_MEMORY_IDENTITY_AUTHORITY_RECEIPT_JSON": json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+    }
+
+
 def _door_env(assertion: dict, *, agent_id: str, signing_key: str) -> dict[str, str]:
     from ops.memory.agent_assertion import identity_assertion_hmac, mint_assertion
 
     digest = str(assertion["assertion_digest"])
     return {
+        **_authority_receipt_env(),
         "L9_MEMORY_AGENTS_DOOR_SECRET": "cross-repo-door-secret",
         "L9_MEMORY_AGENT_ID": agent_id,
         "L9_MEMORY_AGENT_ASSERTION": mint_assertion(agent_id, signing_key),
@@ -1187,20 +1321,23 @@ def _cursor_door(namespace: str) -> dict[str, str]:
     from ops.memory.agent_assertion import build_agent_mcp_env
     from ops.memory.print_agent_assertion_env import build_runtime_identity_assertion
 
-    return build_agent_mcp_env(
-        agent_id="cursor",
-        agents_door_secret="mcp-rebind-agents-door-secret",
-        signing_key="mcp-rebind-cursor-signing-key",
-        grants={
-            "cursor": {
-                "principal_id": "cursor",
-                "roles": ["orchestrator"],
-                "read_namespaces": [namespace],
-                "write_namespaces": [namespace],
-            }
-        },
-        identity_assertion=build_runtime_identity_assertion({"CURSOR_AGENT": "1"}),
-    )
+    return {
+        **_authority_receipt_env(),
+        **build_agent_mcp_env(
+            agent_id="cursor",
+            agents_door_secret="mcp-rebind-agents-door-secret",
+            signing_key="mcp-rebind-cursor-signing-key",
+            grants={
+                "cursor": {
+                    "principal_id": "cursor",
+                    "roles": ["orchestrator"],
+                    "read_namespaces": [namespace],
+                    "write_namespaces": [namespace],
+                }
+            },
+            identity_assertion=build_runtime_identity_assertion({"CURSOR_AGENT": "1"}),
+        ),
+    }
 
 
 def test_stdio_mcp_write_persists_across_restart(runtime, tmp_path: Path) -> None:
