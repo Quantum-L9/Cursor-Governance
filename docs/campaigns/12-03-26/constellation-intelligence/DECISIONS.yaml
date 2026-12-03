@@ -23,6 +23,9 @@ owner_said_2026_12_03:
       isolated target, never the production store.
   - id: ADR-ACCEPT
     words: "Accept"
+    question: >-
+      Master CTO, item 1 of "Decisions I'll need from you before wave 2": "Accept or amend the Proposed ADRs:
+      TOP 0040, Meta 096 and 097." (Owner reply in full: "Accept. Yes. Who should own it ?")
     effect: >-
       The owner accepts TOP ADR-0040 (successor to ADR-0027) and Meta ADR-096 and ADR-097. Each becomes
       Accepted by its own commit after the master CTO reviews the worker draft; the owner sees the final text
@@ -36,6 +39,10 @@ owner_said_2026_12_03:
       provably needs (for example returning the relation predicate). No new repository or service.
   - id: P3-TARGET
     words: "2 now, 1 later"
+    question: >-
+      Master CTO, asked because the owner's earlier "Yes" was ambiguous between two options: "1. Upgrade C1 to
+      Memory 3.4 with the graph enabled" (a production change) and "2. Run P3/P4 against an isolated
+      Neo4j/Graphiti test stack that I start locally from Memory's fixtures, leaving C1 untouched."
     effect: >-
       P3/P4 run now against an isolated Neo4j 5.26.31 / Graphiti stack started from Memory's own test fixtures;
       C1 is not touched. C1 is upgraded to Memory 3.4 with the graph enabled later, as a separate production
