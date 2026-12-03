@@ -6,10 +6,40 @@
     "layer": "adapter-config",
     "owner": "governance-control-plane",
     "status": "active",
-    "version": "2.0.0",
-    "updated": "2026-10-26",
-    "note": "Gemini does not author a Memory MCP server. Native Memory 3.0 is authenticated Streamable HTTP owned by the memory package. A stdio-only package is UPSTREAM_BLOCKED. No URL or secret is invented here."
+    "version": "3.1.0",
+    "updated": "2026-12-01",
+    "memory_resource_from": "ops/config/memory-auth0-onboarding.yaml#resource.identifier",
+    "note": "Merge mcpServers into ~/.gemini/settings.json, replacing REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER (httpUrl and audiences) with the value at memory_resource_from; this template does not repeat the host. Hosted memory over MCP Streamable HTTP (httpUrl), Auth0 OAuth with a public PKCE client and no secret. Shape verified against gemini-cli docs/tools/mcp-server.md (2026-12-01). issuer, authorizationUrl and tokenUrl are omitted so the CLI discovers them from the server's protected-resource metadata. redirectUri is the fixed loopback registered for the gemini-native client in ops/config/memory-auth0-onboarding.yaml (the CLI otherwise listens on a random port); clientId is REPLACE_WITH_GEMINI_NATIVE_CLIENT_ID: replace it with the public id at client_id_from (this template does not repeat it). No bearer header, token env var, clientSecret or stdio server belongs here.",
+    "client_id_from": "ops/config/memory-auth0-onboarding.yaml#clients.gemini-native.client_id",
+    "redirect_uri_from": "ops/config/memory-auth0-onboarding.yaml#clients.gemini-native.host_config.redirect_uri",
+    "hooks_note": "Merge hooks into ~/.gemini/settings.json too. Context-only SessionStart hook: prints one JSON object (hookSpecificOutput.additionalContext) and performs no memory, network or credential I/O. Gemini memory lifecycle is agent-driven (CANONICAL_LAW 8.6); no hook-lane envelope exists for Gemini, and SessionEnd is not awaited by the CLI. Shape: geminicli.com/docs/hooks/reference (2026-12-01); timeout is milliseconds."
   },
-  "_retired_servers": ["graphiti-memory", "l9-graphite-memory", "l9-shared-memory"],
-  "mcpServers": {}
+  "_retired_servers": ["graphiti-memory", "l9-shared-memory"],
+  "_retired_transports": ["stdio", "static-bearer"],
+  "mcpServers": {
+    "l9-graphite-memory": {
+      "httpUrl": "REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER",
+      "oauth": {
+        "enabled": true,
+        "clientId": "REPLACE_WITH_GEMINI_NATIVE_CLIENT_ID",
+        "redirectUri": "http://localhost:8789/oauth/callback",
+        "scopes": ["memory.read", "memory.write"],
+        "audiences": ["REPLACE_WITH_MEMORY_RESOURCE_IDENTIFIER"]
+      }
+    }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "name": "l9-memory-lifecycle",
+            "type": "command",
+            "command": "printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"L9 memory lifecycle (agent-driven; this hook does no memory I/O). Memory is the hosted l9-graphite-memory MCP server (its URL is resource.identifier in ops/config/memory-auth0-onboarding.yaml); it is available on demand: hydrate or search only when the task needs prior context, never as a precondition of work. Close: before your final reply, write each durable decision or lesson as one atomic memory.write_agent call under your own identity. A refused write is reported, never rerouted.\"}}'",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
 }
