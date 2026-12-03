@@ -1,0 +1,67 @@
+artifact: constellation_intelligence_campaign_decisions
+campaign: CONSTELLATION-INTELLIGENCE-CURRENTNESS
+pack: CTO-Constellation-Intelligence-Campaign v2 (operator-supplied ZIP, 2026-12-03)
+status: wave_1_running
+rule: >-
+  Owner words are quoted verbatim. An effect line says what the words authorize and nothing more; publication,
+  merge, release and deployment keep their own gates.
+
+owner_said_2026_12_03:
+  - id: CCI-LAUNCH
+    words: "Launch the second cross repo campaign"
+    effect: >-
+      Wave 1 runs as two Program Execution campaigns in parallel containers (DeepSeek workers):
+      cci-top-w1 on Quantum-L9/l9-constellation-topology and cci-meta-w1 on Quantum-L9/l9-meta-injector.
+      Scope is limited to work needing no owner decision: Proposed ADRs (TOP 0040, Meta 096 and 097), lineage
+      and impact fixes that keep effect identity unchanged, and regression tests. Local commits only.
+  - id: HX3-MEMORY-REPO
+    words: "Yes"
+    question: "May DeepSeek workers make code changes in l9-graphiti-memory?"
+    effect: >-
+      HX3's excluded "memory lane" means Cursor-Governance's own memory paths (ops/memory and the hook lane),
+      not the l9-graphiti-memory repository. Memory work still runs only on a demonstrated gap, against an
+      isolated target, never the production store.
+  - id: ADR-ACCEPT
+    words: "Accept"
+    effect: >-
+      The owner accepts TOP ADR-0040 (successor to ADR-0027) and Meta ADR-096 and ADR-097. Each becomes
+      Accepted by its own commit after the master CTO reviews the worker draft; the owner sees the final text
+      in the pull request before it merges.
+  - id: VIEW-OWNER
+    words: "Who should own it ?"
+    answer_recommended: >-
+      TOP owns the blast-radius view (typed, resolution-aware impact in topology/impact.py over TOP's
+      structured assertions); Memory serves stored records and graph readback and adds only what a typed query
+      provably needs (for example returning the relation predicate). No new repository or service.
+    status: recommended_pending_owner_confirmation
+  - id: P3-TARGET
+    words: "2 now, 1 later"
+    effect: >-
+      P3/P4 run now against an isolated Neo4j 5.26.31 / Graphiti stack started from Memory's own test fixtures;
+      C1 is not touched. C1 is upgraded to Memory 3.4 with the graph enabled later, as a separate production
+      change under the owner's explicit approval.
+
+evidence_2026_12_03:
+  - id: U02-C1-SERVED
+    observed: >-
+      GET https://memory.quantumaipartners.com/healthz and /readyz (public, no credential) at
+      2026-12-03T03:31Z: package_version 3.0.0, schema_version 2.2.0, store postgres healthy, projection none,
+      graph enabled false, full_capability false.
+    impact: >-
+      Contradicts the pack's O01 (Memory 3.4 deployed on C1). Blast radius over the hosted graph (P3/P4) cannot
+      run on C1 until it is upgraded; hence P3-TARGET.
+  - id: GRAPH-TYPING
+    observed: >-
+      l9-graphiti-memory stores every Graphiti relationship as RELATES_TO and its governed graph API filters only
+      by that physical label and does not return the relation name (adapters/neo4j_graph_templates.py).
+    impact: Typed blast radius comes from TOP's structured assertions, not generic graph connectivity (pack D04).
+  - id: CI-CORE-FLEET
+    observed: >-
+      l9-ci-core has no per-repository opt-in; every merge to Core main applies fleet-wide (docs/ACTIVATION.md).
+    impact: Any P6 CI work ships disabled by default behind a Core-held admission list.
+
+open:
+  - {id: VIEW-OWNER, decides: owner, note: "Confirm TOP as the blast-radius view owner."}
+  - {id: C1-UPGRADE, decides: owner, note: "Approve and schedule the C1 upgrade to Memory 3.4 with the graph on."}
+  - {id: CARRIER-POLICY, decides: owner, note: "Metadata carrier policy for headerless repositories (pack decision 2)."}
+  - {id: RELEASE-SET, decides: owner, note: "Version and release set; Meta npm publication stays blocked by its own decision file."}
