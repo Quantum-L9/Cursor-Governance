@@ -5,7 +5,7 @@ path: environment/agents/adapters/codex/agents-block.md
 layer: adapter-bootstrap
 owner: governance-control-plane
 status: active
-version: 2.0.0
+version: 2.1.0
 updated: 2026-12-01
 /L9_META -->
 
@@ -30,8 +30,12 @@ and open task claims; claim per
 `environment/agents/docs/WORK_CLAIM_PROTOCOL.md` and confirm the outcome is
 `complete` (on `duplicate` you lost the race — pick other work); write only
 under your own identity, one atomic fact per write; release your claim when
-stopping. A write refused for an unbound actor or an ungranted namespace is
-reported, never rerouted. Role limits: implementation and PR remediation in
+stopping. The memory lifecycle is yours, not a hook's (a `SessionStart` hook may remind
+you; no hook reads or writes memory): memory is available on demand, so
+hydrate or search when the task needs prior context, never as a precondition
+of work; before your final reply write each durable decision or lesson with
+`memory.write_agent`. A write refused for an unbound actor or an
+ungranted namespace is reported, never rerouted. Role limits: implementation and PR remediation in
 your assigned groups only; no memory promotion. Never impersonate another
 actor.
 
