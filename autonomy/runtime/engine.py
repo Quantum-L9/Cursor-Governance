@@ -19,6 +19,14 @@ from autonomy.runtime.store import RuntimeStore
 from autonomy.validation.graph_linter import GraphLinter
 
 
+#: Ceiling on `max_lease_lifetime_seconds`: a heartbeat may keep a lease alive
+#: for up to this long after issue, never longer (24 h).
+MAX_LEASE_LIFETIME_CEILING_SECONDS = 86_400
+#: Default renewal bound. Admits the 3600 s root lease real campaigns needed
+#: (PATCH_LEDGER A3) with margin, and matches the 240 min task-budget ceiling.
+DEFAULT_MAX_LEASE_LIFETIME_SECONDS = 14_400
+
+
 class AutonomyRuntime:
     def __init__(
         self,
@@ -32,7 +40,13 @@ class AutonomyRuntime:
         default_lease_ttl_seconds: int = 900,
         stale_after_seconds: int = 90,
         revoke_after_seconds: int = 180,
+        max_lease_lifetime_seconds: int = DEFAULT_MAX_LEASE_LIFETIME_SECONDS,
     ) -> None:
+        if not 0 < max_lease_lifetime_seconds <= MAX_LEASE_LIFETIME_CEILING_SECONDS:
+            raise ValueError(
+                "max_lease_lifetime_seconds must be in (0, "
+                f"{MAX_LEASE_LIFETIME_CEILING_SECONDS}]; got {max_lease_lifetime_seconds}"
+            )
         self.store = RuntimeStore(database_path)
         self.receipts = ReceiptChain(
             self.store,
@@ -46,6 +60,7 @@ class AutonomyRuntime:
             default_ttl_seconds=default_lease_ttl_seconds,
             stale_after_seconds=stale_after_seconds,
             revoke_after_seconds=revoke_after_seconds,
+            max_lifetime_seconds=max_lease_lifetime_seconds,
         )
         self.gateway = CapabilityGateway(
             self.store,
