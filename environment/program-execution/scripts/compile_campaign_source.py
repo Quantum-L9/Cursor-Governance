@@ -1220,12 +1220,16 @@ def preflight_campaign_source_document(
             if reason is not None:
                 raise CompileError(f"task {task_id!r} {reason}")
         if undecided and target_trees is not None:
+            fixes = ", ".join(
+                f"{entry!r} -> {entry.strip().rstrip('/') + '/**'!r}" for entry in undecided
+            )
             warnings.append(
-                f"task {task_id!r} writable scope {undecided!r} was not checked against "
-                "a target tree (no readable checkout of its target repository), so an "
-                "entry naming a directory would pass here and fail the scope gate at "
-                "write time. Re-run with --target-checkout or TARGET_CHECKOUT, or declare "
-                "'<dir>/**' for directory contents"
+                f"task {task_id!r} writable scope {undecided!r} could not be verified: no "
+                "readable checkout of its target repository, so intake cannot tell a "
+                "directory from a file. An entry naming a directory would pass here and "
+                "fail the scope gate at write time. If an entry is a directory, declare "
+                f"its contents instead ({fixes}); or re-run with --target-checkout or "
+                "TARGET_CHECKOUT"
             )
         # The exact ledger the Task Card will carry, so preflight cannot skip a
         # command that lowering will execute.
