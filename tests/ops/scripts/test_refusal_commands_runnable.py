@@ -53,6 +53,7 @@ def _scratch_root_elsewhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     scratch.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(scratch))
 
+
 # Shell expansions a refusal interpolates, bound to the value the gate sees.
 _EXPANSIONS = {"${branch}": "feature-x"}
 
