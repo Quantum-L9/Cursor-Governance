@@ -1112,11 +1112,34 @@ def _git_head(path: Path) -> str:
     return result.stdout.strip()
 
 
+def _authority_receipt_env() -> dict[str, str]:
+    """The operator-pinned projection, as 3.4's server requires it.
+
+    3.4 refuses a canonical identity assertion when
+    ``L9_MEMORY_IDENTITY_AUTHORITY_RECEIPT_JSON`` is unset. The receipt is the
+    projection already committed beside this pin, not a credential.
+    """
+
+    import yaml
+
+    payload = yaml.safe_load(
+        (ROOT / "generated/governance/canonical_identity.receipt.yaml").read_text(encoding="utf-8")
+    )
+    if not isinstance(payload, dict):
+        raise AssertionError("canonical identity receipt is not a mapping")
+    return {
+        "L9_MEMORY_IDENTITY_AUTHORITY_RECEIPT_JSON": json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+    }
+
+
 def _door_env(assertion: dict, *, agent_id: str, signing_key: str) -> dict[str, str]:
     from ops.memory.agent_assertion import identity_assertion_hmac, mint_assertion
 
     digest = str(assertion["assertion_digest"])
     return {
+        **_authority_receipt_env(),
         "L9_MEMORY_AGENTS_DOOR_SECRET": "cross-repo-door-secret",
         "L9_MEMORY_AGENT_ID": agent_id,
         "L9_MEMORY_AGENT_ASSERTION": mint_assertion(agent_id, signing_key),
@@ -1298,20 +1321,23 @@ def _cursor_door(namespace: str) -> dict[str, str]:
     from ops.memory.agent_assertion import build_agent_mcp_env
     from ops.memory.print_agent_assertion_env import build_runtime_identity_assertion
 
-    return build_agent_mcp_env(
-        agent_id="cursor",
-        agents_door_secret="mcp-rebind-agents-door-secret",
-        signing_key="mcp-rebind-cursor-signing-key",
-        grants={
-            "cursor": {
-                "principal_id": "cursor",
-                "roles": ["orchestrator"],
-                "read_namespaces": [namespace],
-                "write_namespaces": [namespace],
-            }
-        },
-        identity_assertion=build_runtime_identity_assertion({"CURSOR_AGENT": "1"}),
-    )
+    return {
+        **_authority_receipt_env(),
+        **build_agent_mcp_env(
+            agent_id="cursor",
+            agents_door_secret="mcp-rebind-agents-door-secret",
+            signing_key="mcp-rebind-cursor-signing-key",
+            grants={
+                "cursor": {
+                    "principal_id": "cursor",
+                    "roles": ["orchestrator"],
+                    "read_namespaces": [namespace],
+                    "write_namespaces": [namespace],
+                }
+            },
+            identity_assertion=build_runtime_identity_assertion({"CURSOR_AGENT": "1"}),
+        ),
+    }
 
 
 def test_stdio_mcp_write_persists_across_restart(runtime, tmp_path: Path) -> None:

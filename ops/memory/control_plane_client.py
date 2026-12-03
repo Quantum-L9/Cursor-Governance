@@ -934,12 +934,13 @@ class MemoryControlPlaneClient:
         # The floor memory is asked to apply; None when the bound parser refuses
         # the selector and the floor is applied to the hits below instead.
         sent_after = recorded_after if cli not in _RECORDED_AFTER_REFUSED else None
+        # The wire value is the UTC second. 3.4 echoes that same second as
+        # ``...Z``; the identity check compares that instant, not the spelling.
+        if sent_after is not None:
+            sent_after = sent_after.astimezone(UTC).replace(microsecond=0)
         selector: list[str] = []
         if sent_after is not None:
-            selector = [
-                RECORDED_AFTER_OPTION,
-                sent_after.astimezone(UTC).replace(microsecond=0).isoformat(),
-            ]
+            selector = [RECORDED_AFTER_OPTION, sent_after.isoformat()]
         raw = self._invoke(argv + selector, cwd=workspace)
         if selector and _refused_option(raw, RECORDED_AFTER_OPTION):
             _RECORDED_AFTER_REFUSED.add(cli)
@@ -972,6 +973,7 @@ class MemoryControlPlaneClient:
                 namespaces=namespaces,
                 task_signature=task_signature,
             )
+        _align_recorded_after_echo(receipt, sent_after)
         identity = verify_request_identity(
             SearchRequest(
                 query=query,
@@ -1679,6 +1681,37 @@ def _refused_option(raw: _Raw, option: str) -> bool:
     """True when the CLI's argument parser rejected ``option`` (argparse exit 2)."""
 
     return raw.exit_code == 2 and f"unrecognized arguments: {option}" in (raw.error_message or "")
+
+
+def _same_utc_instant(echoed: str, sent: datetime) -> bool:
+    """True when a receipt timestamp is the same UTC instant as ``sent``."""
+
+    text = echoed.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return False
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC) == sent.astimezone(UTC)
+
+
+def _align_recorded_after_echo(receipt: Any, sent_after: datetime | None) -> None:
+    """Rewrite a Zulu echo of the second we sent into the wire spelling.
+
+    A different instant is left untouched so the identity check still rejects it.
+    """
+
+    if sent_after is None:
+        return
+    raw = getattr(receipt, "raw", None)
+    if not isinstance(raw, dict):
+        return
+    echoed = raw.get("recorded_after")
+    if isinstance(echoed, str) and _same_utc_instant(echoed, sent_after):
+        raw["recorded_after"] = sent_after.isoformat()
 
 
 def _recorded_since(record: Any, floor: datetime) -> bool:
