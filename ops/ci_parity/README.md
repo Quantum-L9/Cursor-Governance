@@ -9,6 +9,13 @@ change touched.
 Doctrine: `AGENTS.md` → `CI_PARITY_HOSTED_CLAUDE_V1`. Cursor never invokes any
 of this (the hooks and the `make pr` wave entry are Claude-surface only).
 
+**2026-12-03 (operator): CodeQL is no longer a local lane.** Every commit built
+a full-repository CodeQL database in the background, holding the snapshot-clone
+lock past `make pr`'s gate wait (`DEFAULT_WAIT`, 600 s), so publishing failed
+with "scan still running". CI's org-wide CodeQL check now analyses only a pull
+request's head and judges only its changed lines (l9-ci-core AGENTS.md §60); it
+is the one CodeQL verdict. The CodeQL rows below are history.
+
 ## Files
 
 | File | Role |

@@ -469,47 +469,11 @@ def _lane_biome(
     return fnd.parse_sarif(data, "biome", ctx.scan_dir, files)
 
 
-def _lane_codeql(
-    ctx: Context, lane: manifest.Lane, binary: Path, files: list[str]
-) -> list[fnd.Finding]:
-    threads = str(max(1, lane.weight))
-    db = ctx.cache / "codeql-db"
-    sarif = ctx.cache / "codeql.sarif"
-    config = ctx.scan_dir / str(lane.extra.get("config") or "")
-    languages = ",".join(lane.extra.get("languages") or ["python"])
-    create = [
-        str(binary),
-        "database",
-        "create",
-        str(db),
-        f"--language={languages}",
-        "--build-mode=none",
-        f"--source-root={ctx.scan_dir}",
-        f"--threads={threads}",
-        "--overwrite",
-    ]
-    if config.is_file():
-        create.append(f"--codescanning-config={config}")
-    proc = _run(create, ctx.scan_dir, ctx)
-    if proc.returncode != 0:
-        ctx.notices.append("codeql: database create failed")
-        return []
-    analyze = [
-        str(binary),
-        "database",
-        "analyze",
-        str(db),
-        "--format=sarif-latest",
-        f"--output={sarif}",
-        f"--threads={threads}",
-    ]
-    proc = _run(analyze, ctx.scan_dir, ctx)
-    if proc.returncode != 0 or not sarif.is_file():
-        ctx.notices.append("codeql: analyze failed")
-        return []
-    return fnd.parse_sarif(
-        json.loads(sarif.read_text(encoding="utf-8")), "codeql", ctx.scan_dir, files
-    )
+#: CodeQL is not a lane (operator, 2026-12-03). A full-repository CodeQL
+#: database on every commit held the snapshot-clone lock for longer than
+#: make pr's gate waits (DEFAULT_WAIT), so publishing failed "scan still
+#: running"; CI's org-wide CodeQL check runs head-only on a pull request's
+#: changed lines (l9-ci-core AGENTS.md §60) and is the one CodeQL verdict.
 
 
 #: Languages the SDK's packaged Semgrep rulesets cover, by changed-file suffix.
@@ -1015,13 +979,12 @@ LANES: dict[str, LaneFn] = {
     "zizmor": _lane_zizmor,
     "yamllint": _lane_yamllint,
     "biome": _lane_biome,
-    "codeql": _lane_codeql,
     "semgrep-l9": _lane_semgrep_l9,
     "semgrep-pro": _lane_semgrep_pro,
     "osv-scanner": _lane_osv,
 }
 #: Lanes whose result already depends on the whole tree, not just matched files.
-WHOLE_TREE = frozenset({"codeql", "semgrep-l9", "semgrep-pro"})
+WHOLE_TREE = frozenset({"semgrep-l9", "semgrep-pro"})
 
 
 def _mapped_rules(ctx: Context, lane: manifest.Lane) -> frozenset[str]:
