@@ -112,7 +112,131 @@ def strip_heredoc_bodies(command: str) -> str:
 
 
 def split_segments(command: str) -> list[str]:
-    """Split on ``&&`` ``||`` ``;`` ``|`` background ``&`` newline, honoring quotes."""
+    """Split on ``&&`` ``||`` ``;`` ``|`` background ``&`` newline, the way bash does.
+
+    Quotes, backslash escapes, ``$( … )`` / ``<( … )`` / backtick substitutions and
+    ``#`` comments are read as bash reads them (``_scan_segments``), so a separator
+    inside any of them does not split. A command whose quoting or substitutions do
+    not close falls back to the older quote-only splitter, so a text bash itself would
+    refuse is still read the conservative way (fail closed), never skipped.
+    """
+    scanned = _scan_segments(command)
+    if scanned is not None:
+        return scanned
+    return _legacy_split_segments(command)
+
+
+def _at_word_start(buf: list[str]) -> bool:
+    """True when the next character begins a word (``#`` there opens a comment)."""
+    if not buf:
+        return True
+    last = buf[-1][-1:]
+    return last.isspace() or last in ";&|()"
+
+
+def _scan_segments(command: str) -> list[str] | None:
+    """Bash-faithful segmentation, or None when a quote or substitution never closes.
+
+    Inside single quotes nothing escapes (``'a\\'`` closes at the second quote). Outside
+    them a backslash escapes the next character, and a backslash-newline joins lines.
+    Separators split only at the top level: not inside quotes, ``$( … )`` (nested
+    parentheses counted), ``<( … )``, ``>( … )`` or backticks. An unquoted ``#`` that
+    starts a word comments out the rest of its line, as in bash.
+    """
+    segments: list[str] = []
+    buf: list[str] = []
+    stack: list[str] = []
+    index = 0
+    length = len(command)
+
+    def flush() -> None:
+        if buf:
+            segments.append("".join(buf))
+            buf.clear()
+
+    while index < length:
+        ch = command[index]
+        nxt = command[index + 1 : index + 2]
+        top = stack[-1] if stack else None
+        if top == "'":
+            buf.append(ch)
+            if ch == "'":
+                stack.pop()
+            index += 1
+            continue
+        if ch == "\\":
+            if nxt == "\n" and top is None:
+                buf.append(" ")
+            else:
+                buf.append(command[index : index + 2])
+            index += 2
+            continue
+        if top == '"':
+            buf.append(ch)
+            if ch == '"':
+                stack.pop()
+            elif ch == "$" and nxt == "(":
+                buf.append("(")
+                stack.append("(")
+                index += 2
+                continue
+            elif ch == "`":
+                stack.append("`")
+            index += 1
+            continue
+        if top == "`":
+            buf.append(ch)
+            if ch == "`":
+                stack.pop()
+            elif ch in "'\"":
+                stack.append(ch)
+            index += 1
+            continue
+        if top == "(":
+            buf.append(ch)
+            if ch == ")":
+                stack.pop()
+            elif ch == "(" or ch in "'\"`":
+                stack.append(ch)
+            index += 1
+            continue
+        # Top level.
+        if ch in "'\"`":
+            stack.append(ch)
+            buf.append(ch)
+            index += 1
+            continue
+        if ch in "$<>" and nxt == "(":
+            buf.append(ch + "(")
+            stack.append("(")
+            index += 2
+            continue
+        if ch == "#" and _at_word_start(buf):
+            end = command.find("\n", index)
+            index = length if end == -1 else end
+            continue
+        pair = command[index : index + 2]
+        if pair in _SEPARATOR_PAIRS:
+            flush()
+            index += 2
+            continue
+        if ch == "&" and index > 0 and command[index - 1] == "|":
+            index += 1
+            continue
+        if ch in _SEPARATOR_SINGLES or ch == "\n" or _is_background_ampersand(command, index):
+            flush()
+            index += 1
+            continue
+        buf.append(ch)
+        index += 1
+    if stack:
+        return None
+    flush()
+    return [segment.strip() for segment in segments if segment.strip()]
+
+
+def _legacy_split_segments(command: str) -> list[str]:
+    """The quote-only splitter ``split_segments`` falls back to on unbalanced input."""
     segments: list[str] = []
     buf: list[str] = []
     quote: str | None = None
@@ -1120,6 +1244,43 @@ def _peel_launcher(
     return rest, [], None
 
 
+def _substitution_end(segment: str, start: int) -> tuple[int, bool]:
+    """(index just past the ``)`` closing a substitution opened before ``start``, closed).
+
+    Parentheses are counted outside quotes only, so ``$(python3 -c "print(')')")`` closes
+    where bash closes it. Single quotes escape nothing; elsewhere a backslash escapes the
+    next character.
+    """
+    level = 1
+    quote: str | None = None
+    end = start
+    while end < len(segment):
+        ch = segment[end]
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            end += 1
+            continue
+        if ch == "\\":
+            end += 2
+            continue
+        if quote == '"':
+            if ch == '"':
+                quote = None
+            end += 1
+            continue
+        if ch in "'\"":
+            quote = ch
+        elif ch == "(":
+            level += 1
+        elif ch == ")":
+            level -= 1
+            if level == 0:
+                return end + 1, True
+        end += 1
+    return len(segment), False
+
+
 def _substitutions(segment: str) -> list[str]:
     """Bodies of ``$( … )``, ``<( … )``, ``>( … )`` and backtick substitutions outside
     single quotes. An unclosed one runs to the end of the segment (``split_segments`` may
@@ -1151,14 +1312,8 @@ def _substitutions(segment: str) -> list[str]:
                 # $(( … )) is arithmetic, not a command.
                 index = start + 1
                 continue
-            level, end = 1, start
-            while end < len(segment) and level:
-                if segment[end] == "(":
-                    level += 1
-                elif segment[end] == ")":
-                    level -= 1
-                end += 1
-            body = segment[start : end - 1] if level == 0 else segment[start:]
+            end, closed = _substitution_end(segment, start)
+            body = segment[start : end - 1] if closed else segment[start:]
             if body.strip():
                 found.append(body)
             index = end
