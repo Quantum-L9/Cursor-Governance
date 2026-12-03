@@ -391,5 +391,215 @@ class DeclaredGeneratedOverlapTests(unittest.TestCase):
             )
 
 
+# --- auditor tests (GV2-03 audit) ---
+# Auditor tests for lane GV2-03 (PR #1404), judged against docs/campaigns/12-03-26/
+# CG_Governance_Friction_Campaign_v2/lanes/GV2-03_OVERLAP_DECLARED_GENERATED.md.
+#
+# CHANGE: a path is generated when "the workspace repository's ``.gitattributes``
+# at the fetched base ref assigns it ``merge=l9-generated`` (... never the
+# working tree or HEAD)". ACCEPTANCE: "The same fixture with the attribute added
+# only on HEAD (not on the base) still blocks."
+#
+# ``git check-attr --source=<base>`` reads the base tree's ``.gitattributes`` but
+# ALSO ``$GIT_DIR/info/attributes``, which outranks every ``.gitattributes``.
+# That file is local, untracked, not part of the base, and governance itself
+# fills it: ``ops/scripts/ensure_git_merge_drivers.sh`` copies every
+# ``merge=l9-generated`` line of the WORKING TREE ``.gitattributes`` into it on
+# each session's wiring self-heal. A branch that adds the declaration on HEAD
+# therefore has it mirrored into ``info/attributes`` and exempts its own
+# conflict. These tests write ``info/attributes`` in exactly that form and
+# require the gate to keep blocking.
+#
+# Fixtures are throwaway repos with a local bare "origin" and a fake ``gh``.
+_AUDIT_BEGIN = "# BEGIN l9-versions (managed by ops/scripts/ensure_git_merge_drivers.sh)"
+_AUDIT_END = "# END l9-versions"
+
+
+def _audit_env(bindir: Path) -> dict[str, str]:
+    env = os.environ.copy()
+    env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
+    env.update(
+        {
+            "GIT_AUTHOR_NAME": "Auditor",
+            "GIT_AUTHOR_EMAIL": "a@example.com",
+            "GIT_COMMITTER_NAME": "Auditor",
+            "GIT_COMMITTER_EMAIL": "a@example.com",
+            "PR_OVERLAP": "block",
+            "FAKE_SLUG": "audit-o/audit-n",
+        }
+    )
+    env.pop("PR_STACK", None)
+    env.pop("PR_OVERLAP_TELEMETRY", None)
+    return env
+
+
+def _audit_git(repo: Path, env: dict[str, str], *args: str) -> str:
+    result = subprocess.run(
+        ["git", *args], cwd=repo, env=env, capture_output=True, text=True, check=False
+    )
+    if result.returncode != 0:
+        raise AssertionError(f"git {' '.join(args)} failed: {result.stderr}")
+    return result.stdout.strip()
+
+
+def _audit_write(repo: Path, rel: str, text: str) -> None:
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _audit_commit(repo: Path, env: dict[str, str], message: str) -> str:
+    _audit_git(repo, env, "add", "--", ".")
+    _audit_git(repo, env, "commit", "-q", "-m", message)
+    return _audit_git(repo, env, "rev-parse", "HEAD")
+
+
+def _audit_fake_gh(bindir: Path) -> None:
+    gh = bindir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env python3\nimport os, re, sys\n"
+        "args = sys.argv[1:]\n"
+        'if "--version" in args:\n    sys.exit(0)\n'
+        'if "repo" in args:\n    print(os.environ.get("FAKE_SLUG", "")); sys.exit(0)\n'
+        'if args[:1] == ["api"]:\n'
+        '    joined = " ".join(args)\n'
+        '    if "/compare/" in joined:\n        sys.exit(0)\n'
+        '    m = re.search(r"pulls/(\\d+)/files", joined)\n'
+        "    if m:\n"
+        '        print(os.environ.get("FAKE_FILES_%s" % m.group(1), "")); sys.exit(0)\n'
+        '    print(os.environ.get("FAKE_PULLS", "")); sys.exit(0)\n'
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+
+
+class _AuditWorld:
+    """Base declares NOTHING; ours adds the declaration on HEAD only."""
+
+    def __init__(self) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="l9-gv203-audit-"))
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        _audit_fake_gh(self.bin)
+        self.env = _audit_env(self.bin)
+        bare = self.root / "origin.git"
+        self.bare = bare
+        subprocess.run(
+            ["git", "init", "-q", "--bare", "-b", "main", str(bare)],
+            check=True,
+            capture_output=True,
+        )
+        self.work = self.root / "work"
+        subprocess.run(
+            ["git", "clone", "-q", str(bare), str(self.work)],
+            check=True,
+            capture_output=True,
+            env=self.env,
+        )
+        _audit_write(self.work, MANIFEST, '{"version": "base"}\n')
+        _audit_commit(self.work, self.env, "base")
+        _audit_git(self.work, self.env, "push", "-q", "-u", "origin", "main")
+
+    def manifest(self, tag: str) -> None:
+        _audit_write(self.work, MANIFEST, f'{{"version": "{tag}"}}\n')
+
+    def open_theirs(self) -> None:
+        _audit_git(self.work, self.env, "checkout", "-q", "-b", "feat-theirs", "main")
+        self.manifest("theirs")
+        sha = _audit_commit(self.work, self.env, "theirs")
+        _audit_git(self.work, self.env, "push", "-q", "-u", "origin", "feat-theirs")
+        subprocess.run(["git", "update-ref", "refs/pull/1/head", sha], cwd=self.bare, check=True)
+        self.env["FAKE_PULLS"] = "1\tfeat-theirs\tmain\n"
+        self.env["FAKE_FILES_1"] = f"{MANIFEST}\n"
+
+    def ours_declaring_on_head(self) -> None:
+        _audit_git(self.work, self.env, "checkout", "-q", "-b", "feat-ours", "main")
+        self.manifest("ours")
+        _audit_write(self.work, ".gitattributes", f"{MANIFEST} merge=l9-generated\n")
+        _audit_commit(self.work, self.env, "ours + head-only declaration")
+
+    def advance_main(self) -> None:
+        _audit_git(self.work, self.env, "checkout", "-q", "main")
+        self.manifest("main-moved")
+        _audit_commit(self.work, self.env, "main moves")
+        _audit_git(self.work, self.env, "push", "-q", "origin", "main")
+        _audit_git(self.work, self.env, "checkout", "-q", "feat-ours")
+        _audit_git(self.work, self.env, "fetch", "-q", "origin")
+
+    def mirror_working_tree_attributes(self) -> None:
+        """What ensure_git_merge_drivers.sh writes from the working-tree .gitattributes."""
+        info = Path(
+            _audit_git(
+                self.work,
+                self.env,
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "info/attributes",
+            )
+        )
+        info.parent.mkdir(parents=True, exist_ok=True)
+        info.write_text(
+            f"{_AUDIT_BEGIN}\n**/__manifest__.py merge=l9-versions\n"
+            "**/README.md merge=l9-versions\n**/tests/__init__.py merge=l9-versions\n"
+            f"{MANIFEST} merge=l9-generated\n{_AUDIT_END}\n",
+            encoding="utf-8",
+        )
+
+    def gate(self) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(GATE), "--workspace", str(self.work), "--base", "origin/main"],
+            cwd=self.work,
+            capture_output=True,
+            text=True,
+            env=self.env,
+            check=False,
+        )
+
+
+def _audit_load_gate():
+    spec = importlib.util.spec_from_file_location("pr_overlap_check_gv203_audit", GATE)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+class LocalInfoAttributesIsNotTheBase(unittest.TestCase):
+    def test_declared_read_ignores_git_dir_info_attributes(self) -> None:
+        world = _AuditWorld()
+        world.ours_declaring_on_head()
+        world.mirror_working_tree_attributes()
+        gate = _audit_load_gate()
+        with redirect_stdout(io.StringIO()):
+            declared = gate.declared_generated_paths(world.work, "origin/main", [MANIFEST])
+        self.assertEqual(
+            declared,
+            set(),
+            "origin/main declares nothing; $GIT_DIR/info/attributes is not the base",
+        )
+
+    def test_open_pr_probe_blocks_when_declaration_is_head_only_and_mirrored(self) -> None:
+        world = _AuditWorld()
+        world.open_theirs()
+        world.ours_declaring_on_head()
+        world.mirror_working_tree_attributes()
+        result = world.gate()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("BLOCK", result.stdout)
+        self.assertNotIn("exempt as generated", result.stdout)
+
+    def test_base_probe_blocks_when_declaration_is_head_only_and_mirrored(self) -> None:
+        world = _AuditWorld()
+        world.ours_declaring_on_head()
+        world.advance_main()
+        world.mirror_working_tree_attributes()
+        result = world.gate()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("conflicts with its own base", result.stdout)
+        self.assertNotIn("exempt as generated", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
