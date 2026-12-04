@@ -2366,34 +2366,3 @@ wheel, and does not put a database connection string in git. §8.16 item 3
    `l9_memory`, no published port. No launcher in this repository carries a
    DSN. This pin does not migrate a ledger and does not publish a database
    port.
-
-<!-- MEMORY_RELEASE_345_V1 -->
-## 8.18 Memory release 3.4.5 (2026-12-03) — supersedes the 3.4.0 consumer pin in §8.17
-
-Append-only. §8.17 stays the historical record of the 3.4.0 pin. This section
-is the live package pin. It does not retag `v3.4.5`, does not republish the
-wheel, and does not put a database connection string in git. §8.16 item 3
-(identity authority `d0d29272`) stays.
-
-1. **Bound head.** `ops/config/memory-binding.json` `source.ref` and
-   `release_evidence.memory_sha` are
-   `e2784039bdd65c998af249dea46c3f91cd7ee08f`. Annotated tag `v3.4.5`, tag
-   object `b53e0137e3e637233409714e033dcf1c2e21d19e`. Package
-   `l9-graphite-memory==3.4.5`, including the `postgres` extra at the same pin.
-2. **Wheel.** Official published artifact
-   `l9_graphite_memory-3.4.5-py3-none-any.whl`, sha256
-   `7fe9b36f1c3d980ce065d63c2af817d0f7c5e4c853e8d6e69150f6e4d09ee5fc`.
-   Sdist `l9_graphite_memory-3.4.5.tar.gz`, sha256
-   `7ecd82a67e7ea0b9be4fd0a9c55f914acdcdbe56a72cd8e0935050b19b5d260b`.
-   Publish run `47229926519`. PyPI and the GitHub release asset are the same
-   bytes. `pyproject.toml` / `uv.lock` pin that registry wheel. There is no
-   path override. `scripts/build_release_artifacts.sh` at
-   `SOURCE_DATE_EPOCH=1784592000` is the release recipe.
-   `build_backend_constraint` is `setuptools==84.2.1`.
-3. **Contract.** `memory-control-plane/v1`, memory schema `2.2.0`, and
-   admission policy `memory-admission/v4` are unchanged.
-   `installed_record_digest` stays unpinned.
-4. **Store.** Cursor reaches the hosted Memory resource at
-   `https://memory.quantumaipartners.com/mcp`. Host `/healthz` reports
-   package `3.4.5`. This pin does not migrate a ledger and does not publish a
-   database port.
