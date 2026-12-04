@@ -14,7 +14,7 @@
       "ref": "l9.compiler/generic@1"
     },
     "compiler_manifest": {
-      "digest": "sha256:4bc1b66fc5e0fc7084ff7be5e601f5390df32b87cbece63224832f3d9afb49e4",
+      "digest": "sha256:368007f1f78f0e8ec2c8ca2428262832e659221fce086f1b973aaa8e6fbb30a0",
       "path": "semantics/generic_compiler_manifest.yaml",
       "ref": "l9.generic-compiler/global@1"
     },
@@ -24,7 +24,7 @@
       "ref": "l9.compiler/projection-engine@1"
     },
     "profile_catalog": {
-      "digest": "sha256:5cf0522af4ffc2c10dc69828aed925f9b3023997586c80c0755fb4e8070788df",
+      "digest": "sha256:3bc65d186cb14f9c6045bf5fdde91011c7c9cc89230a08cb48117b5929260f58",
       "path": "semantics/projection_profiles.yaml",
       "ref": "l9.projection-profile-catalog/global@1"
     },
@@ -34,7 +34,7 @@
       "ref": "l9.schema/compiler-receipt@1"
     },
     "repository": "Quantum-L9/.github",
-    "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+    "revision": "7ed3ac561c24443b4d687511beab8be940ef527f",
     "selector_model": {
       "digest": "sha256:2c2e221c3e5455f3359723d0e1b4da2cdbd02542782b7cd4bb22bfb7cd5aad56",
       "path": "semantics/selector_model.yaml",
@@ -48,15 +48,15 @@
   },
   "inputs": [
     {
-      "digest": "sha256:761b6cb77396e98a4b1d0420d7e6cd24af21f5fdd7cd273ffae3903d85af2245",
+      "digest": "sha256:117cf95d4dbf0855932a271d81354b7265fb9e42fe1f11f69acaaea25bf443f9",
       "path": "semantics/surface_registry.yaml",
       "ref": "l9.source/surface-registry@1",
-      "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3"
+      "revision": "7ed3ac561c24443b4d687511beab8be940ef527f"
     }
   ],
   "operation": "projection",
   "output": {
-    "digest": "sha256:bd7982d1e3fb333e3baea6f51fdafc5cf5c4d46f2e22922ff42e2573b60d8b85",
+    "digest": "sha256:ffa743f9f3928ed2443a6dd0db892e98f24e5d0c6aa6dfdac1ab9622069a8eb3",
     "ref": "l9.projection/identity-attribution@1#l9.source/surface-registry@1"
   },
   "producer_identity": {
@@ -67,8 +67,8 @@
     "digest": "sha256:062a28729209c9857cf70f3068ea6d565bb1ce54c765ace52b92afaa5d09e5b6",
     "ref": "l9.projection/identity-attribution@1"
   },
-  "receipt_digest": "sha256:e55a112a11be6aa3a983b028ca614b10afada6de2775235a16c9ae36a49f126d",
-  "receipt_identity": "l9.receipt-instance/d4b64972b3280a766efb1c44c1faa051ab545d26071a2e16acb07e840258ae5d",
+  "receipt_digest": "sha256:43f3649bf7db723d33fba32f1fb02819dcabd4b0c0d9fa06d25a2957d6c71da0",
+  "receipt_identity": "l9.receipt-instance/45323c9e40bee6d7e6b249c144154ff0dfb38a72d04500519f3f6ee91cd2b094",
   "receipt_type": "l9.receipt/compilation@1",
   "result": "pass",
   "schema": "l9.compiler-receipt/v1",
@@ -91,7 +91,7 @@
         "status": "pass"
       },
       "delivered_bytes": {
-        "content_digest": "sha256:1903f7403f9400121b785d4d498eb3dafcae485ee1852312a16cd75ec1c9fa40",
+        "content_digest": "sha256:e3c278b011a27ee352f0ea4eb9d1e266fd9c3d4d34e4b5481b85a887c60e9168",
         "path": "l9.projection_identity-attribution_1/l9.source_surface-registry_1.projection.json",
         "status": "pass"
       },
@@ -123,7 +123,7 @@
         "status": "pass"
       },
       "projection_digest": {
-        "digest": "sha256:bd7982d1e3fb333e3baea6f51fdafc5cf5c4d46f2e22922ff42e2573b60d8b85",
+        "digest": "sha256:ffa743f9f3928ed2443a6dd0db892e98f24e5d0c6aa6dfdac1ab9622069a8eb3",
         "status": "pass"
       },
       "selection_equivalence": {
@@ -131,8 +131,8 @@
         "status": "pass"
       },
       "source_currentness": {
-        "digest": "sha256:761b6cb77396e98a4b1d0420d7e6cd24af21f5fdd7cd273ffae3903d85af2245",
-        "revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+        "digest": "sha256:117cf95d4dbf0855932a271d81354b7265fb9e42fe1f11f69acaaea25bf443f9",
+        "revision": "7ed3ac561c24443b4d687511beab8be940ef527f",
         "status": "pass"
       },
       "source_identity": {
