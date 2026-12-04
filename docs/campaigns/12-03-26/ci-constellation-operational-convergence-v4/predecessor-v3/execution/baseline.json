@@ -1,0 +1,298 @@
+{
+  "kind": "local-source-discovery-index",
+  "observed_on": "2026-12-03 evening ET",
+  "status": "OBSERVED_SOURCE_COORDINATES_NOT_EXECUTION_GRANT",
+  "repositories": {
+    ".github": {
+      "repository": "Quantum-L9/.github",
+      "revision": "95015fcb19fa5125073d38b1f706088676853598",
+      "ref": "main",
+      "blobs": {
+        "semantics/canonical_sources.yaml": "0567d2848aac6263c2d3a33832ea55cc482224fe",
+        "semantics/authority_model.yaml": "b0337e8912470d76ae64a7cbd0bd95752384f7b2",
+        "semantics/projection_profiles.yaml": "d1886eee830bb1be9ab2a19f701b1f5305389812",
+        "semantics/repository_registry.yaml": "5f00e5211dc8b10ef2e497733ad44fdc9d8003a9"
+      },
+      "absent_at_revision": []
+    },
+    "Cursor-Governance": {
+      "repository": "Quantum-L9/Cursor-Governance",
+      "revision": "e8c1bdcdfce333682e3a0b7db44d62fc462c495d",
+      "ref": "main",
+      "blobs": {
+        "Makefile": "a34f34ff37c272b065987d8701b9a84fd3d07e0c",
+        "Repo.mk": "ab939cbd3f4c0708d9f8a485b42e93ee28d5d049",
+        "ops/config/publish-authority.json": "7569c76c22a7cb8faf9e72b3434942ae3c63b5b6",
+        "ops/autonomy/publish_authority.py": "feccf6d76d55fc66e5c21b66639f3a9e18fcd8e4",
+        "ops/scripts/pr_preflight.sh": "92cbae010add752031be97ddb3818dfaf7440fb8",
+        "ops/scripts/run_pr_gate.sh": "05ce1be7163a851bf6c7bc4c88ec3163732aa70a",
+        "ops/scripts/open_pr_after_gate.sh": "525bcd0980ed2e39b1c4b99eec0f712a5e12b005",
+        "ops/scripts/run_native_publish.sh": "96f3d9b3cc29726e9a260bb7dc75221b1f2c82e2"
+      },
+      "absent_at_revision": []
+    },
+    "l9-semantic-compiler-engine": {
+      "repository": "Quantum-L9/l9-semantic-compiler-engine",
+      "revision": "10421e66b1f0b80b1a6a9250e6ae1b43d5c0f924",
+      "ref": "main",
+      "blobs": {
+        "README.md": "8bb1d9da52f53152e737db44688b87a1ac1bfab2",
+        "pyproject.toml": "4ebfe04422d044c1ddfb2f79d1e4b7df3178822c",
+        "src/l9_semantic_compiler/cli.py": "f7a079b743453d67c61dbd36a9dd9a5995dcd920"
+      },
+      "absent_at_revision": []
+    },
+    "l9-ci-core": {
+      "repository": "Quantum-L9/l9-ci-core",
+      "revision": "e59d14cb153bb84a08267ff907baf1a95772092d",
+      "ref": "main",
+      "blobs": {
+        "Makefile": "f092bae889673a05cdf6a16170822a652bdc90f2",
+        "Repo.mk": "2d6abfd627f95b36fd8c5fcfb874e5ce21ab3914",
+        ".l9/repo-workflow.json": "caabf7a7f9948f37423dc04462f5348a230202a2",
+        "tools/shadow_mismatch.py": "6e0898b9045eb2ba3d57844ce367a095d488d976",
+        ".github/workflows/control-plane-attestation.yml": "f24a806ca068eed490ab58d81b88c9af361228a6",
+        ".l9/release-plane.yaml": "501c87363766ff49930a64dd74d23f3f3dddd359"
+      },
+      "absent_at_revision": [],
+      "facade": "make-v1"
+    },
+    "l9-ci-sdk": {
+      "repository": "Quantum-L9/l9-ci-sdk",
+      "revision": "e9407b71054eca7d2c1c2fdef9e63e6dbf268a02",
+      "ref": "main",
+      "blobs": {
+        "Makefile": "a34f34ff37c272b065987d8701b9a84fd3d07e0c",
+        "Repo.mk": "449b25399f9617b0ae444cdadca0fd1b218c274e",
+        ".l9/repo-workflow.json": "efe98913f95a2fe758baf6fe9abf99b2e5de8ebd",
+        ".l9/public-api.yaml": "4ab486b68b9adc8ec1b81055768d24e46accf505",
+        "docs/architecture/public-api.md": "f05764d17e5cc5e08597a0a3686a8dbeedf850d2",
+        "docs/architecture/validation-contract.md": "e89e01376e0f387bffff5512dea3e19953972cd5",
+        "l9_ci/rulesets/semgrep/python/l9-routing.yml": "4d56f6223809be7c3386cee0bfb30c0c133cb5d0"
+      },
+      "absent_at_revision": [],
+      "facade": "make-v2"
+    },
+    "l9-ci-debt-intelligence": {
+      "repository": "Quantum-L9/l9-ci-debt-intelligence",
+      "revision": "3838b5a6f41a00a056aab55a220fc94041874282",
+      "ref": "main",
+      "blobs": {
+        "Makefile": "a34f34ff37c272b065987d8701b9a84fd3d07e0c",
+        "Repo.mk": "4bae212b870c748e74add884926c1ef9676ba57d",
+        ".l9/repo-workflow.json": "efe98913f95a2fe758baf6fe9abf99b2e5de8ebd",
+        "tests/architecture/test_publication_boundary.py": "b2567dd854726997c626d511e1cebb16772d48af"
+      },
+      "absent_at_revision": [],
+      "facade": "make-v2"
+    },
+    "l9-ci-debt-resolver": {
+      "repository": "Quantum-L9/l9-ci-debt-resolver",
+      "revision": "4da3302d8f2aa9fad35d47ac589c216fd9627ed5",
+      "ref": "main",
+      "blobs": {
+        "Makefile": "a34f34ff37c272b065987d8701b9a84fd3d07e0c",
+        "Repo.mk": "67bb682b292fc628df517d6e716870bba36afac1",
+        ".l9/repo-workflow.json": "efe98913f95a2fe758baf6fe9abf99b2e5de8ebd"
+      },
+      "absent_at_revision": [],
+      "facade": "make-v2"
+    },
+    "l9-ci-debt-lsp": {
+      "repository": "Quantum-L9/l9-ci-debt-lsp",
+      "revision": "2f912a7dee0cdeba27f2d5479c310eedcc05fecb",
+      "ref": "main",
+      "blobs": {
+        "Makefile": "a34f34ff37c272b065987d8701b9a84fd3d07e0c",
+        "Repo.mk": "0df30ca8f941ea392bfa1c15b3f8e59d33be04c5",
+        ".l9/repo-workflow.json": "efe98913f95a2fe758baf6fe9abf99b2e5de8ebd"
+      },
+      "absent_at_revision": [],
+      "facade": "make-v2"
+    },
+    "l9-assurance": {
+      "repository": "Quantum-L9/l9-assurance",
+      "revision": "42fd8d578601b1517d6449ad565f3ba4a336f321",
+      "ref": "main",
+      "blobs": {
+        "Makefile": "a34f34ff37c272b065987d8701b9a84fd3d07e0c",
+        "Repo.mk": "629bc5b18ca5d49e85492d0ee3ce9f85787ee39c",
+        ".l9/repo-workflow.json": "efe98913f95a2fe758baf6fe9abf99b2e5de8ebd"
+      },
+      "absent_at_revision": [],
+      "facade": "make-v2"
+    },
+    "l9-harness": {
+      "repository": "Quantum-L9/l9-harness",
+      "revision": "dcd461c26417020523cf0fa26b2a9ba119ee5360",
+      "ref": "main",
+      "blobs": {
+        "Makefile": "a34f34ff37c272b065987d8701b9a84fd3d07e0c",
+        "Repo.mk": "b962bebd63b373ef53ebe25174efbe0063768318",
+        ".l9/repo-workflow.json": "efe98913f95a2fe758baf6fe9abf99b2e5de8ebd"
+      },
+      "absent_at_revision": [],
+      "facade": "make-v2"
+    },
+    "l9-observability-core": {
+      "repository": "Quantum-L9/l9-observability-core",
+      "revision": "45d925fc10a2b75d7973879ca3e754f44dd61201",
+      "ref": "main",
+      "blobs": {
+        "Makefile": "a34f34ff37c272b065987d8701b9a84fd3d07e0c",
+        "Repo.mk": "4d1cf5c7b9a427eb4affb30dab49ab1e93d048d3",
+        ".l9/repo-workflow.json": "efe98913f95a2fe758baf6fe9abf99b2e5de8ebd"
+      },
+      "absent_at_revision": [],
+      "facade": "make-v2"
+    },
+    "l9-pr-repair": {
+      "repository": "Quantum-L9/l9-pr-repair",
+      "revision": "921b2fc48d8f7aad7b87c4a7fe99a6d2b41eae93",
+      "ref": "main",
+      "blobs": {
+        "Makefile": "8b3a81a7123622fed16c9fd4c86121795e893b70",
+        ".github/workflows/l9-nightly.yml": "7c98acd768a70f9fe285bb3c6b290cbffac5e44b"
+      },
+      "absent_at_revision": [
+        ".l9/repo-workflow.json",
+        "Repo.mk"
+      ],
+      "facade": "not_present_at_observed_revision"
+    }
+  },
+  "prs": [
+    {
+      "repo": "l9-ci-core",
+      "number": 418,
+      "head": "9bddb5ee67302315d1616d13da94aef965f0d6ba",
+      "observed_base": "e6cee1ee32eab6f3335a4ddeb5bdc86fbdbdfe01",
+      "state": "open",
+      "observation": "historical central/unit green; currentness review"
+    },
+    {
+      "repo": "l9-ci-core",
+      "number": 419,
+      "head": "91bf5d1282fbe043601375fc00315afe9e64d36d",
+      "observed_base": "e6cee1ee32eab6f3335a4ddeb5bdc86fbdbdfe01",
+      "state": "open",
+      "observation": "unit red: summary CR/LF injection; central green at old head/base"
+    },
+    {
+      "repo": "l9-ci-core",
+      "number": 420,
+      "head": "ad1f9e6df2d94ed3e3c10f4159cef479fa81373d",
+      "observed_base": "e8ffa4b4fe522d60e7f60553456544a83d8e025e",
+      "state": "open",
+      "observation": "historical central/unit green; currentness review"
+    },
+    {
+      "repo": "l9-ci-core",
+      "number": 424,
+      "head": "0419058f1f6ef5b1b040cfdbedfab3fb57b06eb8",
+      "observed_base": "f0b5539f67f30f5149379a8ee2746f8208ec3395",
+      "state": "merged",
+      "observation": "merge 6209f251d49b607f11ed08983f1ea17503274772"
+    },
+    {
+      "repo": "l9-ci-core",
+      "number": 425,
+      "head": "4f5aae94c9f1f300764086a0488a952321e71014",
+      "observed_base": "6209f251d49b607f11ed08983f1ea17503274772",
+      "state": "merged",
+      "observation": "merge e59d14cb153bb84a08267ff907baf1a95772092d"
+    },
+    {
+      "repo": "l9-ci-sdk",
+      "number": 154,
+      "head": "221da6edc0203461d9021ee154e8390082cb26b8",
+      "observed_base": "e9407b71054eca7d2c1c2fdef9e63e6dbf268a02",
+      "state": "open",
+      "observation": "central/native red: hidden test guard"
+    },
+    {
+      "repo": "l9-pr-repair",
+      "number": 102,
+      "head": "1b573bc6b57c1d94c97c1fa19de252b76576d6e8",
+      "observed_base": "921b2fc48d8f7aad7b87c4a7fe99a6d2b41eae93",
+      "state": "open",
+      "observation": "old central expense guard red; native tests green"
+    },
+    {
+      "repo": "l9-ci-debt-resolver",
+      "number": 74,
+      "head": "719fb916b482ef18da48b113a0578f81aa5931d1",
+      "observed_base": null,
+      "state": "open",
+      "observation": "existing governance restore/seed; overlap review, no readiness claim"
+    },
+    {
+      "repo": "l9-ci-debt-intelligence",
+      "number": 102,
+      "head": "c670272f634bbe88fd241dcfd74058858b77f573",
+      "observed_base": null,
+      "state": "open",
+      "observation": "existing governance restore/seed; overlap review, no readiness claim"
+    },
+    {
+      "repo": "l9-ci-debt-intelligence",
+      "number": 97,
+      "head": "a7f87cefae48b94e99c45bba64efb9292e87527b",
+      "observed_base": null,
+      "state": "open",
+      "observation": "existing governance restore/seed; overlap review, no readiness claim"
+    },
+    {
+      "repo": "l9-assurance",
+      "number": 56,
+      "head": "fecbdb84a4b89a8fe94f419cfe634dd66ca1ef35",
+      "observed_base": null,
+      "state": "open",
+      "observation": "existing governance restore/seed; overlap review, no readiness claim"
+    },
+    {
+      "repo": "l9-ci-debt-lsp",
+      "number": 79,
+      "head": "6bcab8f1fdd7053befd167c917df08165adc2062",
+      "observed_base": null,
+      "state": "open",
+      "observation": "existing governance restore/seed; overlap review, no readiness claim"
+    },
+    {
+      "repo": "l9-harness",
+      "number": 32,
+      "head": "339513e698c4781dc7f57710b0334d026750a3c7",
+      "observed_base": null,
+      "state": "open",
+      "observation": "existing governance restore/seed; overlap review, no readiness claim"
+    },
+    {
+      "repo": "l9-observability-core",
+      "number": 13,
+      "head": "3436565dea370776ac56cd71aef594c4356fc975",
+      "observed_base": null,
+      "state": "open",
+      "observation": "existing governance restore/seed; overlap review, no readiness claim"
+    },
+    {
+      "repo": "l9-pr-repair",
+      "number": 92,
+      "head": "c4c54e10e32cb36e8bdeabe54a0f0eb0d655a861",
+      "observed_base": null,
+      "state": "open",
+      "observation": "existing governance restore/seed; overlap review, no readiness claim"
+    }
+  ],
+  "historical_releases": {
+    "l9-ci-core": "v2.0.0",
+    "l9-ci-sdk": "v1.0.0",
+    "l9-ci-debt-lsp": "v1.0.0"
+  },
+  "authority_root_rechecked": "95015fcb19fa5125073d38b1f706088676853598",
+  "notes": [
+    "Git blobs are provider-returned Git object identities, not SHA-256 digests. Main revisions are observed, not tag targets or runtime identities.",
+    "Baseline is intentionally immutable; reconcile changed subjects rather than rewriting evidence or forcing stale checkout.",
+    "Actual current permissions, installed artifacts, release channels and live runtime are unresolved.",
+    "No raw logs or secret values included."
+  ]
+}

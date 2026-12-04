@@ -1,0 +1,5085 @@
+{
+  "acceptance": [
+    {
+      "expected": "Exact current source/projection and allowed scope; absent authority blocks affected lane, no fabricated grant",
+      "findings": [
+        "F20"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "P00",
+      "operator_intents": [
+        "O01",
+        "O06"
+      ],
+      "owner": [
+        "phase P0 (SATISFIED_BY_V4_DISCOVERY)"
+      ],
+      "phase": "P0",
+      "scenario": "Resolve applicable canonical authority and actual owner projection, existing publisher and access",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U01"
+      ],
+      "v4": "PRESERVED",
+      "work_units": []
+    },
+    {
+      "expected": "Every repo classified; actual version not inferred from README or tag; source vs hosted distinct",
+      "findings": [
+        "F01",
+        "F19"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "P01",
+      "operator_intents": [
+        "O01",
+        "O03",
+        "O07"
+      ],
+      "owner": [
+        "phase P0 (SATISFIED_BY_V4_DISCOVERY)"
+      ],
+      "phase": "P0",
+      "scenario": "Bind nine actual main/release/PR/check coordinates and owner boundaries",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U03",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": []
+    },
+    {
+      "expected": "Authorized actual identity/capacity, no unapproved host or new scheduler; exact shared write reservation",
+      "findings": [
+        "F03",
+        "F13"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "P02",
+      "operator_intents": [
+        "O04",
+        "O05"
+      ],
+      "owner": [
+        "phase P0 (SATISFIED_BY_V4_DISCOVERY)"
+      ],
+      "phase": "P0",
+      "scenario": "Census existing endpoint/storage/runners, actual shared Core/SDK and sibling ownership",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04",
+        "U12"
+      ],
+      "v4": "PRESERVED",
+      "work_units": []
+    },
+    {
+      "expected": "Missing grants explicitly block affected writes; no direct push or consent by inference",
+      "findings": [
+        "F10",
+        "F12",
+        "F15",
+        "F17"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "P03",
+      "operator_intents": [
+        "O06",
+        "O07"
+      ],
+      "owner": [
+        "phase P0 (SATISFIED_BY_V4_DISCOVERY)"
+      ],
+      "phase": "P0",
+      "scenario": "Identify actual release plane and applicable repair/telemetry/trust authorizations",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U01",
+        "U05",
+        "U07",
+        "U08",
+        "U11"
+      ],
+      "v4": "PRESERVED",
+      "work_units": []
+    },
+    {
+      "expected": "Active ruleset not enough; exact check/subject, applicable jobs, migration/required status and legacy callers recorded",
+      "findings": [
+        "F01",
+        "F19"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "S01",
+      "operator_intents": [
+        "O03"
+      ],
+      "owner": [
+        "phase S (IN_PROGRESS)"
+      ],
+      "phase": "S",
+      "scenario": "Required workflow provenance, actual PR/merge group run, stamp and repo verification for nine",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U03"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-01",
+        "CO-04"
+      ]
+    },
+    {
+      "expected": "Independent actual failure witness then correct owner fix/recheck, no suppressed mismatch or unchecked main merge",
+      "findings": [
+        "F03"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "S02",
+      "operator_intents": [
+        "O03",
+        "O05"
+      ],
+      "owner": [
+        "CORE-SHADOW",
+        "CORE-ATTEST"
+      ],
+      "phase": "S",
+      "scenario": "Actual Core control-plane attestation failure and shadow mismatch logs",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U02"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-02"
+      ]
+    },
+    {
+      "expected": "Retain merged work, no duplicated PR, scope/guard/base/nightly semantics compatible",
+      "findings": [
+        "F02",
+        "F04"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "S03",
+      "operator_intents": [
+        "O03",
+        "O04",
+        "O05"
+      ],
+      "owner": [
+        "SDK-154",
+        "CORE-419"
+      ],
+      "phase": "S",
+      "scenario": "Existing #423/#424/#419/#420/#418 and SDK #154 dependency/current diff review",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U02",
+        "U12"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-02",
+        "SD-07"
+      ]
+    },
+    {
+      "expected": "All applicable collected tests executed or explicit missing/fail; no selected run mislabelled full",
+      "findings": [
+        "F02",
+        "F04"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "S04",
+      "operator_intents": [
+        "O03",
+        "O05"
+      ],
+      "owner": [
+        "SDK-154"
+      ],
+      "phase": "S",
+      "scenario": "Nightly declared full test suite vs independently collected tests, missing or broken test",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U03"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-03",
+        "SD-07"
+      ]
+    },
+    {
+      "expected": "Actual approved selection/coverage, broader applicable fallback, fail-closed on insufficient basis; no zero-test green",
+      "findings": [
+        "F02",
+        "F04"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "S05",
+      "operator_intents": [
+        "O03",
+        "O05"
+      ],
+      "owner": [
+        "SDK-154",
+        "CORE-419"
+      ],
+      "phase": "S",
+      "scenario": "Changed-file PR selected test, cross-cutting change and missing base",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U03"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-03",
+        "SD-07"
+      ]
+    },
+    {
+      "expected": "Existing required checks and security owner unchanged, exact generated bytes and no duplicate legacy caller",
+      "findings": [
+        "F01",
+        "F19"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "S06",
+      "operator_intents": [
+        "O03",
+        "O04",
+        "O05"
+      ],
+      "owner": [
+        "phase S (IN_PROGRESS)"
+      ],
+      "phase": "S",
+      "scenario": "Nonparticipant and security/static controls, governance restore/stamp",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U03",
+        "U12"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-04"
+      ]
+    },
+    {
+      "expected": "Per-repo actual required check, verification profile/coverage, stamp, nightly proof and disposition; inherited ruleset not full readiness",
+      "findings": [
+        "F01",
+        "F02",
+        "F04",
+        "F19"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "S08",
+      "operator_intents": [
+        "O01",
+        "O03",
+        "O05"
+      ],
+      "owner": [
+        "PR-ACTIVATE"
+      ],
+      "phase": "S",
+      "scenario": "All nine actual CI qualification census including lagging local callers",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U03",
+        "U12"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-09",
+        "CO-01",
+        "CO-04"
+      ]
+    },
+    {
+      "expected": "Exact declared public identity and supported surface, no private import or duplicate authority",
+      "findings": [
+        "F09",
+        "F11"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "E01",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "RES-FEEDBACK"
+      ],
+      "phase": "E",
+      "scenario": "Public SDK artifact and actual installed exports, native finding bundle schema and coverage",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-01",
+        "SD-02"
+      ]
+    },
+    {
+      "expected": "Actual exact native finding IDs/locations/coverage; correct producer/build/check/commit binding",
+      "findings": [
+        "F04",
+        "F09"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "E02",
+      "operator_intents": [
+        "O02",
+        "O03"
+      ],
+      "owner": [
+        "RES-FEEDBACK"
+      ],
+      "phase": "E",
+      "scenario": "Real known-bad/clean CI artifact and subject/digest",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-02",
+        "CO-05"
+      ]
+    },
+    {
+      "expected": "Refuse or mark insufficient; no false current evidence or privileged action",
+      "findings": [
+        "F08",
+        "F09"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "E03",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "phase E (READY_LOCAL)"
+      ],
+      "phase": "E",
+      "scenario": "Wrong repo/revision/run/attempt/profile, expired/tampered/missing SDK artifact",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-02",
+        "CO-05",
+        "RE-02"
+      ]
+    },
+    {
+      "expected": "Every relevant failed job accounted; no first-bundle-only correlation or raw persistent log",
+      "findings": [
+        "F08",
+        "F10"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "E04",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase E (READY_LOCAL)"
+      ],
+      "phase": "E",
+      "scenario": "Actual all failed jobs with pagination, logs, hashes and redaction",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-01"
+      ]
+    },
+    {
+      "expected": "Exact pin/build provenance; no newer main implementation assumed from old caller",
+      "findings": [
+        "F08"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "E05",
+      "operator_intents": [
+        "O02",
+        "O07"
+      ],
+      "owner": [
+        "phase E (READY_LOCAL)"
+      ],
+      "phase": "E",
+      "scenario": "Listener workflow/internal pin vs actual executed artifact",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-01",
+        "RE-07"
+      ]
+    },
+    {
+      "expected": "File-level evidence and limitations retained, no manufactured tests/symbols/SDK IDs; local knowledge never corpus payload",
+      "findings": [
+        "F09"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "E06",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase E (READY_LOCAL)"
+      ],
+      "phase": "E",
+      "scenario": "Native finding bundle through existing Resolver adapter",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-02",
+        "SD-03"
+      ]
+    },
+    {
+      "expected": "Correct classification/unsupported according to real threshold and policy; no name/history-only diagnosis",
+      "findings": [
+        "F10"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "E07",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "phase E (READY_LOCAL)"
+      ],
+      "phase": "E",
+      "scenario": "Complete explicit tool/root cause, conflicting failures, unsupported or partial logs",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-03"
+      ]
+    },
+    {
+      "expected": "Use actual owner contract, missing public interface explicit; no new Resolver-shaped SDK output",
+      "findings": [
+        "F09"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "E08",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase E (READY_LOCAL)"
+      ],
+      "phase": "E",
+      "scenario": "Actual public validation interface and existing consumer compatibility",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-03",
+        "RE-02"
+      ]
+    },
+    {
+      "expected": "Reuse sufficient surface or minimal approved extension; no mocked complete result, no private API/scanner copy",
+      "findings": [
+        "F11"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "B01",
+      "operator_intents": [
+        "O02",
+        "O05"
+      ],
+      "owner": [
+        "SDK-EVAL-API"
+      ],
+      "phase": "B",
+      "scenario": "Probe existing public SDK primitives on exact in-memory supported edit",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U06"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-04",
+        "LS-01"
+      ]
+    },
+    {
+      "expected": "Versioned compatibility and exact installed exports; fail closed if unsupported",
+      "findings": [
+        "F11"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "B02",
+      "operator_intents": [
+        "O02",
+        "O07"
+      ],
+      "owner": [
+        "SDK-EVAL-API"
+      ],
+      "phase": "B",
+      "scenario": "Public API addition/adapter exports and old consumers",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U06",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-01",
+        "SD-04",
+        "LS-01"
+      ]
+    },
+    {
+      "expected": "No source or worktree mutation, stale result cannot become current; no network in normal local analysis",
+      "findings": [
+        "F11",
+        "F12"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "B03",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase B (OWNER_DECISION)"
+      ],
+      "phase": "B",
+      "scenario": "Workspace/doc lifecycle, monotonic version, memory-only overlay, cancel/close",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U06"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-04",
+        "LS-02"
+      ]
+    },
+    {
+      "expected": "Exact active pack/version and bounded invalidation; cancelled/stale results not published as current",
+      "findings": [
+        "F11",
+        "F12"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "B04",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase B (OWNER_DECISION)"
+      ],
+      "phase": "B",
+      "scenario": "Pack change, dependency invalidation and rapid edits",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U06"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-05",
+        "LS-02"
+      ]
+    },
+    {
+      "expected": "Canonical rule semantics, native finding/coverage/limitations; no fictitious commit SHA for overlay",
+      "findings": [
+        "F11"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "B05",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase B (OWNER_DECISION)"
+      ],
+      "phase": "B",
+      "scenario": "Same supported rule in CI and unsaved editor input",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U06"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-05",
+        "LS-02"
+      ]
+    },
+    {
+      "expected": "Real public binding reachable on launched client/server path, unsupported binding fails closed; no private imports",
+      "findings": [
+        "F23",
+        "F11"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "B06",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase B (OWNER_DECISION)"
+      ],
+      "phase": "B",
+      "scenario": "Real installed server startup uses default unavailable session or fake test-only adapter",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U06",
+        "U14"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "LS-08",
+        "SD-04"
+      ]
+    },
+    {
+      "expected": "Exact intended receiver and store; successful prior HTTP step not proof of durability; no new host by assumption",
+      "findings": [
+        "F05",
+        "F13"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "I01",
+      "operator_intents": [
+        "O02",
+        "O05"
+      ],
+      "owner": [
+        "I-READBACK"
+      ],
+      "phase": "I",
+      "scenario": "Authorized actual feedback endpoint, TLS, token ref and durable storage identity",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-02"
+      ]
+    },
+    {
+      "expected": "Real accepted compatibility and native fixture/producer identity; Core/PR Repair planned refused, no fictional producer",
+      "findings": [
+        "F07"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "I02",
+      "operator_intents": [
+        "O02",
+        "O05"
+      ],
+      "owner": [
+        "I-READBACK"
+      ],
+      "phase": "I",
+      "scenario": "Existing native SDK, Resolver, LSP and historical producer contracts vs stale backlog",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04",
+        "U07"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-03"
+      ]
+    },
+    {
+      "expected": "Canonical safe tokens/hash, correct rule/fingerprint/coverage; keys valid/authorized, no raw IDs/paths/secrets",
+      "findings": [
+        "F06",
+        "F13"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "I03",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "I-READBACK"
+      ],
+      "phase": "I",
+      "scenario": "Real SDK bundle separate repository identity, redaction and stable distinct keys",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04",
+        "U07"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-04",
+        "IN-03"
+      ]
+    },
+    {
+      "expected": "Refuse unsafe ingestion or approved explicit key epoch/migration; no silent join drift",
+      "findings": [
+        "F13"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "I04",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase I (READY_LOCAL)"
+      ],
+      "phase": "I",
+      "scenario": "Missing, short, equal or changed pseudonym keys; incompatible producer schema",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U07"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-04",
+        "IN-03"
+      ]
+    },
+    {
+      "expected": "No duplicate semantic record/metric; conflict refused; serialize authoritative writer, no torn ledger",
+      "findings": [
+        "F06",
+        "F13"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "I05",
+      "operator_intents": [
+        "O02",
+        "O05"
+      ],
+      "owner": [
+        "phase I (READY_LOCAL)"
+      ],
+      "phase": "I",
+      "scenario": "Identical event replay, same ID changed body, concurrent CLI/HTTP attempt",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-04"
+      ]
+    },
+    {
+      "expected": "Durable records/ledger and content digest, DuckDB derived and reconstructible, no destructive corpus tests",
+      "findings": [
+        "F05",
+        "F06"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "I06",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase I (READY_LOCAL)"
+      ],
+      "phase": "I",
+      "scenario": "Actual accepted feedback readback, restart and projection rebuild",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-02",
+        "IN-04"
+      ]
+    },
+    {
+      "expected": "Actual durable re-drive owner, exact event ID, bounded retries/dead-letter and retained failure; one semantic record, explicit expired/missing artifact",
+      "findings": [
+        "F26",
+        "F13"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "I07",
+      "operator_intents": [
+        "O02",
+        "O05"
+      ],
+      "owner": [
+        "phase I (READY_LOCAL)"
+      ],
+      "phase": "I",
+      "scenario": "Runner exits with persisted outbox, lost response after receiver commit, replay or artifact expiry",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U16"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-09",
+        "IN-04",
+        "IN-05"
+      ]
+    },
+    {
+      "expected": "Exact applicable trust and permissions; any applicable red/missing trust stops remote repair, unrelated red not false prerequisite",
+      "findings": [
+        "F01",
+        "F03",
+        "F10"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "G01",
+      "operator_intents": [
+        "O03",
+        "O05",
+        "O06"
+      ],
+      "owner": [
+        "CORE-ATTEST"
+      ],
+      "phase": "G",
+      "scenario": "Selected canary actual ruleset/workflow/check/build/subject and approved publisher",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U01",
+        "U03",
+        "U05"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-08"
+      ]
+    },
+    {
+      "expected": "Actual check/job identity and meaningful executed tests; stale or skipped failure witness cannot authorize clean",
+      "findings": [
+        "F02",
+        "F04",
+        "F10",
+        "F21"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "G02",
+      "operator_intents": [
+        "O02",
+        "O03",
+        "O06"
+      ],
+      "owner": [
+        "phase G (OWNER_DECISION)"
+      ],
+      "phase": "G",
+      "scenario": "Controlled real clean and intentionally failing witness; required PR checks plus original failed profile",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U03",
+        "U13"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-08",
+        "CO-03"
+      ]
+    },
+    {
+      "expected": "Recheck exact approved tuple and scope; block only affected remote action, do not rely on historical green",
+      "findings": [
+        "F03",
+        "F14",
+        "F20"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "G03",
+      "operator_intents": [
+        "O04",
+        "O05",
+        "O06"
+      ],
+      "owner": [
+        "CORE-ATTEST"
+      ],
+      "phase": "G",
+      "scenario": "Core/SDK changes or missing applicable trust before publication",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U01",
+        "U12"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-08"
+      ]
+    },
+    {
+      "expected": "Exact public rule/provider/config and evidence relation; runtime-only/infrastructure/unmapped class unsupported for editor; choose supported class or block",
+      "findings": [
+        "F09",
+        "F11",
+        "F22"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "T01",
+      "operator_intents": [
+        "O02",
+        "O05"
+      ],
+      "owner": [
+        "T-PROBE"
+      ],
+      "phase": "T",
+      "scenario": "Real historical or selected native failure evidence with privacy-safe mapping to source-checkable canonical rule",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U14"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-09",
+        "IN-10"
+      ]
+    },
+    {
+      "expected": "Historical fingerprint match not source evaluation; prove actual native evaluator and relevant rule selection/realization, refuse placeholder or arbitrary code",
+      "findings": [
+        "F22",
+        "F23"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "T02",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "T-PROBE"
+      ],
+      "phase": "T",
+      "scenario": "Baseline compiler-generated event matcher/placeholder versus independently authored bad/good source and literal marker decoy",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U14"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-09",
+        "IN-10"
+      ]
+    },
+    {
+      "expected": "Bind selected E/R/T class, scope and evaluator; unknown/no public capability explicit, no invented rule or unsafe data expansion",
+      "findings": [
+        "F09",
+        "F22",
+        "F23"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "T03",
+      "operator_intents": [
+        "O02",
+        "O05"
+      ],
+      "owner": [
+        "phase T (READY_LOCAL)"
+      ],
+      "phase": "T",
+      "scenario": "Candidate class selected from different run/unknown evidence or rule not executable offline",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05",
+        "U14"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-09",
+        "IN-10"
+      ]
+    },
+    {
+      "expected": "Independent actual graph/contract evidence detects unexpected change; offline self-echo cannot certify production repair, fail closed if unsupported",
+      "findings": [
+        "F21"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "V01",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "RES-VALIDATE"
+      ],
+      "phase": "V",
+      "scenario": "Offline JSON graph step and plan-copy same-file unexpected import/contract change",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U13"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-08",
+        "SD-08"
+      ]
+    },
+    {
+      "expected": "Reject unauthorized plan/commands, absent actual observed result or stale proof; no synthesized SDK result",
+      "findings": [
+        "F21",
+        "F09"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "V02",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "RES-VALIDATE"
+      ],
+      "phase": "V",
+      "scenario": "Caller-supplied validation result ID, stale/forged plan, unknown command or missing mandatory/full step",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U13"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-08",
+        "SD-08"
+      ]
+    },
+    {
+      "expected": "Independent observed delta matches approved scope and all actual required steps including original failing witness; known-bad negative fails",
+      "findings": [
+        "F21",
+        "F10"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "V03",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "RES-VALIDATE"
+      ],
+      "phase": "V",
+      "scenario": "Actual public/native validation gateway on exact before/after supported repair",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U13"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-08",
+        "SD-08",
+        "RE-04"
+      ]
+    },
+    {
+      "expected": "Restrict supported repair or explicit proposal-only/blocked; do not introduce duplicate graph engine or claim automatic clean",
+      "findings": [
+        "F21"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "V04",
+      "operator_intents": [
+        "O02",
+        "O05",
+        "O06"
+      ],
+      "owner": [
+        "RES-VALIDATE"
+      ],
+      "phase": "V",
+      "scenario": "Validation source unavailable or SDK graph capability incomplete",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U13"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-08",
+        "SD-08"
+      ]
+    },
+    {
+      "expected": "Locate real corpus-to-effectiveness route or smallest native owner mapping; prove actual OutcomeStore readback, not corpus-only claim",
+      "findings": [
+        "F24"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "M01",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "INT-OUTCOME"
+      ],
+      "phase": "M",
+      "scenario": "Native telemetry delivered into corpus but no P6 outcome",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U15"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-11",
+        "LS-06"
+      ]
+    },
+    {
+      "expected": "Catalog and event disposition exact; unsupported/ambiguous remains corpus-only, no invented identity or causal outcome",
+      "findings": [
+        "F24",
+        "F25"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "M02",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "INT-OUTCOME"
+      ],
+      "phase": "M",
+      "scenario": "Missing/unknown/wrong pack version or rule, latency-only event, dismissal versus confirmed false positive",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U15"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-11",
+        "IN-08"
+      ]
+    },
+    {
+      "expected": "Same admitted event and mapping identity, durable recoverable once-per-outcome effect; no additional queue by default",
+      "findings": [
+        "F24",
+        "F26"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "M03",
+      "operator_intents": [
+        "O02",
+        "O05"
+      ],
+      "owner": [
+        "INT-OUTCOME"
+      ],
+      "phase": "M",
+      "scenario": "Crash after corpus commit before outcome admission and duplicate/re-drive",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U15",
+        "U16"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-11",
+        "RE-09"
+      ]
+    },
+    {
+      "expected": "Preserve permitted opaque IDs only within policy; privacy rejection/redaction and no unauthorized join, no telemetry before opt-in",
+      "findings": [
+        "F13",
+        "F24"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "M04",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "INT-OUTCOME"
+      ],
+      "phase": "M",
+      "scenario": "Opaque native session/install pseudonyms and nested extra properties with raw identity/source/secret",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U15"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-11",
+        "LS-06"
+      ]
+    },
+    {
+      "expected": "Resolve governing coordinates and release/trust owner; no source version treated as release",
+      "findings": [
+        "F14",
+        "F15"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "A01",
+      "operator_intents": [
+        "O01",
+        "O07"
+      ],
+      "owner": [
+        "phase A (OWNER_DECISION)"
+      ],
+      "phase": "A",
+      "scenario": "Actual production profile/schema/control and exact SDK producer/build/check tuple",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "AS-01",
+        "SD-06"
+      ]
+    },
+    {
+      "expected": "Actual clean/bad evidence and deterministic native decision; existing seam retained",
+      "findings": [
+        "F14"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "A02",
+      "operator_intents": [
+        "O01"
+      ],
+      "owner": [
+        "phase A (OWNER_DECISION)"
+      ],
+      "phase": "A",
+      "scenario": "Reproduce real SDK -> Assurance admission on exact installed candidate",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "AS-02",
+        "SD-06"
+      ]
+    },
+    {
+      "expected": "Native fail/conditional/indeterminate/refusal; no false pass or uncontrolled replay",
+      "findings": [
+        "F14"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "A03",
+      "operator_intents": [
+        "O01",
+        "O03"
+      ],
+      "owner": [
+        "phase A (OWNER_DECISION)"
+      ],
+      "phase": "A",
+      "scenario": "Stale subject, wrong trust/profile, missing mandatory evidence, tamper/replay",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "AS-02",
+        "SD-06"
+      ]
+    },
+    {
+      "expected": "Actual published/installed Assurance producer artifact and compatible public trust, exact decision identity and plan/vectors; no dependency on downstream H hosted proof",
+      "findings": [
+        "F14",
+        "F15"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "A04",
+      "operator_intents": [
+        "O07"
+      ],
+      "owner": [
+        "phase A (OWNER_DECISION)"
+      ],
+      "phase": "A",
+      "scenario": "Immutable Assurance production release tuple, plan/schema/vectors and verifier",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "AS-03",
+        "AS-06"
+      ]
+    },
+    {
+      "expected": "Publish only qualified approved compatible producer artifact independently; H remains blocked if trust missing, no cycle or production claim",
+      "findings": [
+        "F14",
+        "F15"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "A05",
+      "operator_intents": [
+        "O01",
+        "O07"
+      ],
+      "owner": [
+        "phase A (OWNER_DECISION)"
+      ],
+      "phase": "A",
+      "scenario": "Assurance producer release needed by Harness but hosted consumer proof unavailable",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "AS-03",
+        "AS-06"
+      ]
+    },
+    {
+      "expected": "Native event families, installed package, one justified producer path; no new collector",
+      "findings": [
+        "F16"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "O01T",
+      "operator_intents": [
+        "O01",
+        "O05"
+      ],
+      "owner": [
+        "phase O (OWNER_DECISION:)"
+      ],
+      "phase": "O",
+      "scenario": "Observability package and applicable actual producer/next-owner census",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U10",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "OB-01",
+        "OB-02"
+      ]
+    },
+    {
+      "expected": "Context fidelity, no invented upstream identity, no duplicate wrapper emission",
+      "findings": [
+        "F16"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "O02T",
+      "operator_intents": [
+        "O01"
+      ],
+      "owner": [
+        "phase O (OWNER_DECISION:)"
+      ],
+      "phase": "O",
+      "scenario": "Real successful and failing operation invokes canonical observation",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U10"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "OB-03"
+      ]
+    },
+    {
+      "expected": "No interference, original business exception preserved; required missing activation explicit",
+      "findings": [
+        "F16"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "O03T",
+      "operator_intents": [
+        "O01"
+      ],
+      "owner": [
+        "phase O (OWNER_DECISION:)"
+      ],
+      "phase": "O",
+      "scenario": "Projection/handoff failure while business succeeds/fails, missing required activation",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U10"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "OB-03"
+      ]
+    },
+    {
+      "expected": "Correct progressive adoption state, fixtures/spy not durable consumption; exact scope",
+      "findings": [
+        "F16"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "O04T",
+      "operator_intents": [
+        "O01"
+      ],
+      "owner": [
+        "phase O (OWNER_DECISION:)"
+      ],
+      "phase": "O",
+      "scenario": "Explicit actual handoff and durable accepted/retrieved observation",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U10"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "OB-04"
+      ]
+    },
+    {
+      "expected": "Compatible contract and exact real path, explicit blocked/limited scope otherwise",
+      "findings": [
+        "F16",
+        "F19"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "O05T",
+      "operator_intents": [
+        "O07"
+      ],
+      "owner": [
+        "phase O (OWNER_DECISION:)"
+      ],
+      "phase": "O",
+      "scenario": "Actual released observability artifact and installed producer proof",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U09",
+        "U10"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "OB-05"
+      ]
+    },
+    {
+      "expected": "Correct owner fix, actual workflow jobs and required checks, gitleaks/security preserved",
+      "findings": [
+        "F18",
+        "F19"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "PR01",
+      "operator_intents": [
+        "O01",
+        "O03",
+        "O05"
+      ],
+      "owner": [
+        "PR-ACTIVATE"
+      ],
+      "phase": "P",
+      "scenario": "Actual PR Repair nightly startup and prior PR guard failure, #102 and #92 current",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U02",
+        "U03"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "PR-01"
+      ]
+    },
+    {
+      "expected": "Exact preconditions, approval and paths, no raw push/fork/protected write/merge; actual verification",
+      "findings": [
+        "F17"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "PR02",
+      "operator_intents": [
+        "O01",
+        "O06"
+      ],
+      "owner": [
+        "phase P (READY_LOCAL)"
+      ],
+      "phase": "P",
+      "scenario": "Standalone authorized dry-run, bounded repair and rollback/required rerun",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U11"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "PR-02"
+      ]
+    },
+    {
+      "expected": "Standalone boundary and unsupported capability maintained; future proposal-only needs approved actual counterparty",
+      "findings": [
+        "F17"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "PR03",
+      "operator_intents": [
+        "O01",
+        "O05"
+      ],
+      "owner": [
+        "phase P (READY_LOCAL)"
+      ],
+      "phase": "P",
+      "scenario": "Resolver and PR Repair repair ownership and planned delegate",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U11"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "PR-03",
+        "RE-07"
+      ]
+    },
+    {
+      "expected": "Actual artifact and scope-qualified proof or explicit blocker/wake trigger, not debt gate",
+      "findings": [
+        "F17",
+        "F18"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "PR04",
+      "operator_intents": [
+        "O07"
+      ],
+      "owner": [
+        "phase P (READY_LOCAL)"
+      ],
+      "phase": "P",
+      "scenario": "Scoped standalone release/consumer or approved park",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U09",
+        "U11"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "PR-04"
+      ]
+    },
+    {
+      "expected": "Actual independent before failure, exact preconditions and scope, validation and relevant invariants pass",
+      "findings": [
+        "F10",
+        "F21"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "R01",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "phase R (WAITS)"
+      ],
+      "phase": "R",
+      "scenario": "Supported real failure reproduction and approved local bounded repair",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05",
+        "U13"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-03",
+        "RE-04",
+        "RE-08",
+        "SD-08"
+      ]
+    },
+    {
+      "expected": "Refuse or rollback transaction, no test/policy weakening, no residual unauthorized mutation",
+      "findings": [
+        "F10",
+        "F17"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "R02",
+      "operator_intents": [
+        "O06"
+      ],
+      "owner": [
+        "phase R (WAITS)"
+      ],
+      "phase": "R",
+      "scenario": "Protected path, stale precondition, invalid patch, validation failure",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-04"
+      ]
+    },
+    {
+      "expected": "Approved make-pr or authorized handoff, no raw push; exact required checks AND originally failed profile/witness run successfully on intended repaired subject before clean; selected PR omission cannot pass",
+      "findings": [
+        "F10",
+        "F21"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "R03",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "phase R (WAITS)"
+      ],
+      "phase": "R",
+      "scenario": "Authorized publisher path and actual exact repaired CI rerun",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U01",
+        "U05",
+        "U13"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-05",
+        "CO-08",
+        "RE-08"
+      ]
+    },
+    {
+      "expected": "Non-clean terminal state per native law; bounded retry, no identical infinite strategy",
+      "findings": [
+        "F10"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "R04",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "phase R (WAITS)"
+      ],
+      "phase": "R",
+      "scenario": "Old-head success, different/same failure, timeout, cancel, exhausted attempts",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U05"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-05"
+      ]
+    },
+    {
+      "expected": "Native terminal outcome reflects actual verification; privacy safe, canonical fingerprint/IDs and hashed provenance",
+      "findings": [
+        "F05",
+        "F08",
+        "F13"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "R05",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase R (WAITS)"
+      ],
+      "phase": "R",
+      "scenario": "Feedback after actual clean versus mere failing listener",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04",
+        "U05"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-06",
+        "IN-05"
+      ]
+    },
+    {
+      "expected": "Native response semantics, permanent vs retryable, bounded retries/dead-letter, no extra receiver queue",
+      "findings": [
+        "F13",
+        "F26"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "R06",
+      "operator_intents": [
+        "O02",
+        "O05"
+      ],
+      "owner": [
+        "phase R (WAITS)"
+      ],
+      "phase": "R",
+      "scenario": "Actual authorized HTTPS accept/replay/401/413/422/503 and outbox failure",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04",
+        "U16"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-06",
+        "IN-05",
+        "RE-09"
+      ]
+    },
+    {
+      "expected": "Same semantic record, correct durable receipt/store and no raw logs, paths or identities",
+      "findings": [
+        "F05",
+        "F13",
+        "F26"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "R07",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase R (WAITS)"
+      ],
+      "phase": "R",
+      "scenario": "Feedback received and persisted, replay/restart independent readback",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04",
+        "U07",
+        "U16"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-05",
+        "RE-06",
+        "RE-09"
+      ]
+    },
+    {
+      "expected": "No clean without actual original failing witness/profile or approved equivalent on exact repaired subject and applicable required checks",
+      "findings": [
+        "F02",
+        "F04",
+        "F10",
+        "F21"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "R08",
+      "operator_intents": [
+        "O02",
+        "O03",
+        "O06"
+      ],
+      "owner": [
+        "phase R (WAITS)"
+      ],
+      "phase": "R",
+      "scenario": "Original failed nightly/profile omitted from selected green PR, wrong attempt or old head",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U03",
+        "U13"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "RE-05",
+        "CO-08"
+      ]
+    },
+    {
+      "expected": "Exact record set/hash, repeat deterministic snapshot/analytics; rebuild DuckDB; no history rewrite",
+      "findings": [
+        "F06"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "K01",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "INT-EMIT"
+      ],
+      "phase": "K",
+      "scenario": "Build actual immutable snapshot and derived projection from verified real corpus",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U07"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-06"
+      ]
+    },
+    {
+      "expected": "Independent expected counts/rates, coverage and sample window; no duplicate inflation or fabricated efficacy",
+      "findings": [
+        "F06",
+        "F13"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "K02",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "INT-EMIT"
+      ],
+      "phase": "K",
+      "scenario": "Duplicate attempts, recurrence/co-occurrence/effort denominator and unknowns",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U07"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-06"
+      ]
+    },
+    {
+      "expected": "Native scores/eligibility and evidence verified; insufficient support may be deferred, not publication-eligible; actual adequate evidence and lineage; no manual dummy candidate or weakened threshold",
+      "findings": [
+        "F06",
+        "F22",
+        "F25"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "K03",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase K (WAITS)"
+      ],
+      "phase": "K",
+      "scenario": "Insufficient support and qualified prevention candidate",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U07",
+        "U14",
+        "U15"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-06",
+        "IN-07",
+        "IN-10",
+        "IN-12"
+      ]
+    },
+    {
+      "expected": "Executable candidate detects real intended source condition, clean and decoy not detected; historical event-match regression alone cannot qualify signed prevention member",
+      "findings": [
+        "F06",
+        "F22"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "K04",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase K (WAITS)"
+      ],
+      "phase": "K",
+      "scenario": "Held-out independently authored actual source bad/good/unrelated and placeholder-string decoy under native evaluator",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U07",
+        "U14"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-07",
+        "SD-09",
+        "IN-10"
+      ]
+    },
+    {
+      "expected": "Native signed pack with snapshot/rule/version/platform/manifest, advisory only; no automatic stable or blocking activation",
+      "findings": [
+        "F06",
+        "F12",
+        "F22"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "K05",
+      "operator_intents": [
+        "O02",
+        "O06",
+        "O07"
+      ],
+      "owner": [
+        "phase K (WAITS)"
+      ],
+      "phase": "K",
+      "scenario": "Assemble/sign/verify actual pack, signer/channel approval and exact digests",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U07",
+        "U14"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-07",
+        "IN-10"
+      ]
+    },
+    {
+      "expected": "Refuse executable prevention release, score/signature not capability; actual qualified rule member and lineage only",
+      "findings": [
+        "F22"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "K06",
+      "operator_intents": [
+        "O02",
+        "O07"
+      ],
+      "owner": [
+        "phase K (WAITS)"
+      ],
+      "phase": "K",
+      "scenario": "Promotion score high but candidate is placeholder/event-only or failing actual native evaluator",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U14"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-07",
+        "IN-10",
+        "SD-09"
+      ]
+    },
+    {
+      "expected": "No pooled context treated as verified per-rule efficacy, explicit unknown/version or validated semantic mapping, no inflated denominators",
+      "findings": [
+        "F25"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "K07",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase K (WAITS)"
+      ],
+      "phase": "K",
+      "scenario": "Attributed rule lacking effectiveness row with unrelated pooled data; changed snapshot/run and candidate-derived rule IDs",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U15"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-12"
+      ]
+    },
+    {
+      "expected": "Refuse unsafe archive, unchanged previous known good, install distinct from explicit activate",
+      "findings": [
+        "F12"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "L01",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "phase L (WAITS)"
+      ],
+      "phase": "L",
+      "scenario": "Actual pack install, tamper/wrong signer/retired/incompatible archive or traversal",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U06",
+        "U07"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "LS-03",
+        "IN-07"
+      ]
+    },
+    {
+      "expected": "Real installed Cursor server uses actual SDK, exact active rule/member and doc version; real held-out diagnostic and clean result, no mock or pack-presence-only proof",
+      "findings": [
+        "F11",
+        "F12",
+        "F23"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "L02",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase L (WAITS)"
+      ],
+      "phase": "L",
+      "scenario": "Actual installed Cursor on held-out unsaved failing edit and clean counterpart",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U06",
+        "U14"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "LS-04",
+        "SD-05",
+        "LS-08"
+      ]
+    },
+    {
+      "expected": "No stale diagnostic replacement or false clear; previous known good restored, bounded no-network analysis",
+      "findings": [
+        "F12"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "L03",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase L (WAITS)"
+      ],
+      "phase": "L",
+      "scenario": "Rapid updates, stale/cancelled/incomplete output, pack rollback and offline",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U06"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "LS-02",
+        "LS-03",
+        "LS-04"
+      ]
+    },
+    {
+      "expected": "Only exact single-doc user-approved supported edit; forbidden/unsupported no change, independent validation",
+      "findings": [
+        "F12"
+      ],
+      "gate_class": "APPLICABILITY_CONDITIONAL",
+      "id": "L04",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "phase L (WAITS)"
+      ],
+      "phase": "L",
+      "scenario": "Applicable quick fix preview/explicit approval, forbidden path or range, unsupported template",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U06"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "LS-05"
+      ]
+    },
+    {
+      "expected": "No network before consent, invalid endpoint/content/URI/path/repo/user/secret rejected, local eraser respected",
+      "findings": [
+        "F12",
+        "F13"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "L05",
+      "operator_intents": [
+        "O02",
+        "O06"
+      ],
+      "owner": [
+        "phase L (WAITS)"
+      ],
+      "phase": "L",
+      "scenario": "Telemetry disabled/local-only, approved opt-in, unallowlisted endpoint and privacy violation",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U07"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "LS-06"
+      ]
+    },
+    {
+      "expected": "Nonblocking diagnostics, exact native per-event dispositions, durable corpus readback with no double semantic event",
+      "findings": [
+        "F07",
+        "F13",
+        "F24"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "L06",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase L (WAITS)"
+      ],
+      "phase": "L",
+      "scenario": "Actual native NDJSON batch, partial result, retry/dup, outage and durable ingestion",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04",
+        "U07",
+        "U15"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "LS-06",
+        "IN-05",
+        "IN-08",
+        "IN-11"
+      ]
+    },
+    {
+      "expected": "Only valid native event plus exact immutable pack/rule membership and actual outcome mapping becomes effectiveness; unknown/corpus-only otherwise; no synthetic IDs or dismissal-as-false-positive",
+      "findings": [
+        "F13",
+        "F24",
+        "F25"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "L07",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase L (WAITS)"
+      ],
+      "phase": "L",
+      "scenario": "Pack/rule/outcome attribution, missing attribution and Resolver-only outcome",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U07",
+        "U15"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-08",
+        "LS-06",
+        "IN-11"
+      ]
+    },
+    {
+      "expected": "Correct denominators/unknowns, no causal/ROI claim from single slice; actual outcome evidence and rollback/retirement",
+      "findings": [
+        "F06",
+        "F13",
+        "F24",
+        "F25"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "L08",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase L (WAITS)"
+      ],
+      "phase": "L",
+      "scenario": "Effectiveness report with independently enumerated eligible outcomes and comparable baseline",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U07",
+        "U15"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-08",
+        "LS-06",
+        "IN-11",
+        "IN-12"
+      ]
+    },
+    {
+      "expected": "Actual native rule member consumed; claimed pack-dependent diagnostic changes as expected or classify existing baseline detection only; no pack-presence-only win",
+      "findings": [
+        "F22",
+        "F23"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "L09",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase L (WAITS)"
+      ],
+      "phase": "L",
+      "scenario": "Same real edit with active qualified rule present, absent, retired/changed and rollback; pre-existing SDK diagnostic decoy",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U14"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "LS-08",
+        "SD-09",
+        "IN-07"
+      ]
+    },
+    {
+      "expected": "Durable actual outcome and evidence of supported prevention capability; exposure/dismissal alone not prevention or causal efficacy",
+      "findings": [
+        "F24",
+        "F25"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "L10",
+      "operator_intents": [
+        "O02"
+      ],
+      "owner": [
+        "phase L (WAITS)"
+      ],
+      "phase": "L",
+      "scenario": "Native attributable diagnostic outcome plus actual controlled correction and independent negative/positive CI witness",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U15"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-08",
+        "IN-11",
+        "LS-04",
+        "LS-06"
+      ]
+    },
+    {
+      "expected": "Actual Assurance release/plan/vectors, SDK build/check and applicable Core shadow binding or explicit external blocker; local qualification may precede, no release cycle",
+      "findings": [
+        "F15"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "H01",
+      "operator_intents": [
+        "O01"
+      ],
+      "owner": [
+        "phase H (WAITS)"
+      ],
+      "phase": "H",
+      "scenario": "Resolve named Harness external trust blockers",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "HA-01",
+        "AS-04"
+      ]
+    },
+    {
+      "expected": "Trusted exact subject, bounded execution and replay, actual evidence not policy verdict",
+      "findings": [
+        "F15"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "H02",
+      "operator_intents": [
+        "O01",
+        "O07"
+      ],
+      "owner": [
+        "phase H (WAITS)"
+      ],
+      "phase": "H",
+      "scenario": "Installed Harness authorized actual plan execution, clean and failed witnesses",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "HA-02",
+        "HA-03",
+        "AS-04"
+      ]
+    },
+    {
+      "expected": "Reject or explicit non-complete, preserve evidence and original boundaries",
+      "findings": [
+        "F15"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "H03",
+      "operator_intents": [
+        "O01",
+        "O06"
+      ],
+      "owner": [
+        "phase H (WAITS)"
+      ],
+      "phase": "H",
+      "scenario": "Stale/tampered plan, incompatible version, cancel/incomplete, untrusted executor",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "HA-02",
+        "HA-03",
+        "AS-04"
+      ]
+    },
+    {
+      "expected": "Exact subject/trust parity and independent expected verdict, mismatches explained; no required extra hop",
+      "findings": [
+        "F03",
+        "F14",
+        "F15"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "H04",
+      "operator_intents": [
+        "O01",
+        "O03"
+      ],
+      "owner": [
+        "phase H (WAITS)"
+      ],
+      "phase": "H",
+      "scenario": "Actual Assurance verifies Harness witnesses and Core hosted shadow",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "HA-04",
+        "AS-05",
+        "CO-06"
+      ]
+    },
+    {
+      "expected": "Actual released tuple and consumer replay; package vs production readiness distinct, no enforcement promotion",
+      "findings": [
+        "F15",
+        "F19"
+      ],
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "H05",
+      "operator_intents": [
+        "O07"
+      ],
+      "owner": [
+        "phase H (WAITS)"
+      ],
+      "phase": "H",
+      "scenario": "Qualified Harness/Assurance artifacts and compatibility or explicit external blocker",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "HA-05",
+        "AS-06"
+      ]
+    },
+    {
+      "expected": "Start diagnosis immediately in S/I; before new Intelligence release use actual full logs, reproduce/fix owner and prove whole applicable deep suite and required checks. Earlier isolated I/R may use an already qualified compatible receiver if relevant proof is complete; never release known-red candidate.",
+      "findings": [
+        "F05"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "S07",
+      "operator_intents": [
+        "O02",
+        "O03"
+      ],
+      "owner": [
+        "INT-DEEP"
+      ],
+      "phase": "Q",
+      "scenario": "Intelligence actual failing deep suite, full logs and exact known-red cause",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U02"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-01"
+      ]
+    },
+    {
+      "expected": "Before publication, applicable full owner release gates including S07 actual Intelligence deep health pass; approved version decisions, exact published artifact/source/build/consumer pins, backward compatibility. Prerequisite releases may occur separately after own qualification.",
+      "findings": [
+        "F06",
+        "F08",
+        "F11",
+        "F12",
+        "F19"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "Q01",
+      "operator_intents": [
+        "O07"
+      ],
+      "owner": [
+        "phase Q (WAITS)"
+      ],
+      "phase": "Q",
+      "scenario": "Actual compatible release order and immutable SDK/Resolver/Intelligence/LSP tuples",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "SD-07",
+        "RE-07",
+        "IN-09",
+        "LS-07"
+      ]
+    },
+    {
+      "expected": "Same exact end-to-end repair, executable pack and attributable native outcome, installed candidate not substitute; original failed profile rerun; actual Cursor",
+      "findings": [
+        "F05",
+        "F08",
+        "F11",
+        "F12",
+        "F13",
+        "F21",
+        "F22",
+        "F23",
+        "F24"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "Q02",
+      "operator_intents": [
+        "O02",
+        "O07"
+      ],
+      "owner": [
+        "phase Q (WAITS)"
+      ],
+      "phase": "Q",
+      "scenario": "Repeat full manual vertical slice, including G/T/V/M actual boundaries, on published installed artifacts",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04",
+        "U05",
+        "U06",
+        "U07",
+        "U09",
+        "U13",
+        "U14",
+        "U15"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-09",
+        "LS-07",
+        "RE-07",
+        "RE-08",
+        "IN-10",
+        "LS-08",
+        "IN-11"
+      ]
+    },
+    {
+      "expected": "Refuse, preserve old working bindings, no source main assumed to be installed",
+      "findings": [
+        "F08",
+        "F19"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "Q03",
+      "operator_intents": [
+        "O07"
+      ],
+      "owner": [
+        "phase Q (WAITS)"
+      ],
+      "phase": "Q",
+      "scenario": "Wrong version, release digest, internal workflow ref or incompatible receiver",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-07",
+        "SD-07",
+        "RE-07",
+        "IN-09",
+        "LS-07"
+      ]
+    },
+    {
+      "expected": "Existing read-only lane preserved, no privileged tokens, unauthorized repair or automatic blocking",
+      "findings": [
+        "F01",
+        "F10",
+        "F12"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "C01",
+      "operator_intents": [
+        "O03",
+        "O04",
+        "O06"
+      ],
+      "owner": [
+        "phase C (WAITS)"
+      ],
+      "phase": "C",
+      "scenario": "Trusted opt-in canary and untrusted PR/fork path",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U03",
+        "U12"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-05",
+        "CO-07"
+      ]
+    },
+    {
+      "expected": "Exact repeatability and durable outcomes, no loops, no false currentness or clean",
+      "findings": [
+        "F05",
+        "F12",
+        "F13",
+        "F26"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "C02",
+      "operator_intents": [
+        "O02",
+        "O07"
+      ],
+      "owner": [
+        "phase C (WAITS)"
+      ],
+      "phase": "C",
+      "scenario": "Actual canary repeat run, missed/duplicate event, restart and real Cursor pack",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04",
+        "U07",
+        "U16"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "IN-09",
+        "LS-07",
+        "CO-07",
+        "RE-09"
+      ]
+    },
+    {
+      "expected": "Actual measured sample/limits and approved budget, no regression or duplicate expensive PR scan",
+      "findings": [
+        "F02",
+        "F04"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "C03",
+      "operator_intents": [
+        "O03",
+        "O04",
+        "O05"
+      ],
+      "owner": [
+        "phase C (WAITS)"
+      ],
+      "phase": "C",
+      "scenario": "Baseline and observed CI/runner/LLM cost, latency, selected/full coverage and nonparticipant",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U12"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-03",
+        "CO-07",
+        "SD-07"
+      ]
+    },
+    {
+      "expected": "Existing required checks unchanged, known-good pack and data/history preserved, outbox reconcile",
+      "findings": [
+        "F01",
+        "F06",
+        "F12"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "C04",
+      "operator_intents": [
+        "O03",
+        "O07"
+      ],
+      "owner": [
+        "phase C (WAITS)"
+      ],
+      "phase": "C",
+      "scenario": "Rollback compatible SDK/publisher/pack channel, pause new trusted trigger",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U09",
+        "U12"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-07",
+        "IN-09",
+        "LS-07"
+      ]
+    },
+    {
+      "expected": "No enforcement; real Core/Assurance authority and independently qualified control required separately",
+      "findings": [
+        "F06",
+        "F14"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "C05",
+      "operator_intents": [
+        "O05",
+        "O06"
+      ],
+      "owner": [
+        "phase C (WAITS)"
+      ],
+      "phase": "C",
+      "scenario": "Candidate rule proposed for blocking without evidence or approval",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U01",
+        "U07"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-06",
+        "IN-07",
+        "AS-05"
+      ]
+    },
+    {
+      "expected": "Freeze overlapping write, revalidate exact affected consumer classes and rollback; sibling remains unaffected, no rollout if applicable trust invalid",
+      "findings": [
+        "F01",
+        "F03",
+        "F20"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "C06",
+      "operator_intents": [
+        "O04",
+        "O05"
+      ],
+      "owner": [
+        "phase C (WAITS)"
+      ],
+      "phase": "C",
+      "scenario": "Core main shared owner conflict or nonparticipant regression at activation",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U12"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-07",
+        "CO-08",
+        "CO-09"
+      ]
+    },
+    {
+      "expected": "Actual qualified release/subject/cohort/pack/corpus/readback, measured outcomes with Unknowns; distinguish primary scoped closure and broader all-nine readiness; no invented ROI",
+      "findings": [
+        "F05",
+        "F06",
+        "F19"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "Z01",
+      "operator_intents": [
+        "O01",
+        "O02",
+        "O07"
+      ],
+      "owner": [
+        "phase Z (WAITS)"
+      ],
+      "phase": "Z",
+      "scenario": "Primary actual release/activation scope and repeated observed outcomes",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U04",
+        "U07",
+        "U09"
+      ],
+      "v4": "PRESERVED",
+      "work_units": []
+    },
+    {
+      "expected": "Explicit scope-qualified evidence/disposition and owner/wake trigger; no silent closure, no global green required for local proof",
+      "findings": [
+        "F15",
+        "F16",
+        "F17",
+        "F18",
+        "F20"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "Z02",
+      "operator_intents": [
+        "O01",
+        "O04"
+      ],
+      "owner": [
+        "phase Z (WAITS)"
+      ],
+      "phase": "Z",
+      "scenario": "All independent S/A/H/O/P statuses and every F/O/U/review finding",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U08",
+        "U10",
+        "U11"
+      ],
+      "v4": "PRESERVED",
+      "work_units": []
+    },
+    {
+      "expected": "Exact approved owners/changes, no unrelated CI or Meta/TOP mutation, preserved release and rollback evidence",
+      "findings": [
+        "F01",
+        "F02",
+        "F20"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "Z03",
+      "operator_intents": [
+        "O04",
+        "O05",
+        "O06"
+      ],
+      "owner": [
+        "phase Z (WAITS)"
+      ],
+      "phase": "Z",
+      "scenario": "Shared surface and sibling campaign final reconciliation",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U01",
+        "U12"
+      ],
+      "v4": "PRESERVED",
+      "work_units": []
+    },
+    {
+      "expected": "Explicit proof for fixed/invalid or blocked/approved deferred, no unqualified claims of perfect/independent/product readiness",
+      "findings": [
+        "F19",
+        "F20",
+        "F21",
+        "F22",
+        "F23",
+        "F24",
+        "F25",
+        "F26"
+      ],
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "Z04",
+      "operator_intents": [
+        "O01",
+        "O02",
+        "O03",
+        "O04",
+        "O07"
+      ],
+      "owner": [
+        "phase Z (WAITS)"
+      ],
+      "phase": "Z",
+      "scenario": "V1 review defects and all nine readiness outcomes reconciled without scope inflation",
+      "status": "NOT_RUN",
+      "unknowns": [
+        "U01",
+        "U13",
+        "U14",
+        "U15",
+        "U16"
+      ],
+      "v4": "PRESERVED",
+      "work_units": [
+        "CO-09"
+      ]
+    },
+    {
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "S09",
+      "owner": [
+        "CORE-SHADOW"
+      ],
+      "phase": "S",
+      "scenario": "Shadow snapshot stays under the issue limit with lossless totals and exact dedup",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "S10",
+      "owner": [
+        "S-MYPY"
+      ],
+      "phase": "S",
+      "scenario": "mypy is a failing gate wherever repository docs say it is",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "S11",
+      "owner": [
+        "INT-DEEP"
+      ],
+      "phase": "S",
+      "scenario": "Intelligence publication-boundary test judges tracked files, not generated workspace",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "E09",
+      "owner": [
+        "RES-FEEDBACK"
+      ],
+      "phase": "E",
+      "scenario": "Every evidence bundle reaches the knowledge document through the SDK adapter",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "E10",
+      "owner": [
+        "RES-FEEDBACK",
+        "INT-LISTENER-REPIN"
+      ],
+      "phase": "E",
+      "scenario": "No bundle yields explicit no-evidence, never a fabricated empty document",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "V05",
+      "owner": [
+        "RES-VALIDATE"
+      ],
+      "phase": "V",
+      "scenario": "Validation requires observed pre-patch failure and post-patch pass; result id is minted from observations",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "M05",
+      "owner": [
+        "LSP-EMIT"
+      ],
+      "phase": "M",
+      "scenario": "LSP emits attributed events only under granted consent; capability claims match emission",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "M06",
+      "owner": [
+        "INT-OUTCOME"
+      ],
+      "phase": "M",
+      "scenario": "Corpus→Outcome materializer is idempotent and refuses unattributable events",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "K08",
+      "owner": [
+        "INT-EMIT"
+      ],
+      "phase": "K",
+      "scenario": "Fingerprint-only candidates are emitted not_executable and never packed",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "PRIMARY_REQUIRED",
+      "id": "L11",
+      "owner": [
+        "LSP-PKG"
+      ],
+      "phase": "L",
+      "scenario": "Installed LSP wheel runs outside the checkout",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "A06",
+      "owner": [
+        "SDK-REL-2"
+      ],
+      "phase": "A",
+      "scenario": "Assurance trusts only an SDK version with an immutable release digest",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    },
+    {
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "PR05",
+      "owner": [
+        "PR-ACTIVATE",
+        "CORE-DEEP-ADMIT"
+      ],
+      "phase": "P",
+      "scenario": "PR Repair nightly runs through the current Core deep path; no dead caller",
+      "status": "NOT_RUN",
+      "v4": "NEW"
+    }
+  ],
+  "authority": "Operator request 2026-12-03 (verbatim in DECISIONS.md). Planner projections ADMITTED_AND_CURRENT at .github acbd296b (main 95015fcb). Grants no execution, merge, release, deploy or settings authority.",
+  "edge_semantics": {
+    "disposition_required": "closure needs explicit scoped PASS/BLOCKED/approved deferral and evidence, not necessarily successful independent implementation",
+    "requires": "dependent -> prerequisite: exact scoped evidence gate must qualify before dependent phase exit; preparation may run earlier without relying on missing evidence. No broad S success gate."
+  },
+  "edges": [
+    {
+      "relation": "requires",
+      "source": "S",
+      "target": "P0"
+    },
+    {
+      "relation": "requires",
+      "source": "E",
+      "target": "P0"
+    },
+    {
+      "relation": "requires",
+      "source": "B",
+      "target": "P0"
+    },
+    {
+      "relation": "requires",
+      "source": "I",
+      "target": "P0"
+    },
+    {
+      "relation": "requires",
+      "source": "G",
+      "target": "P0"
+    },
+    {
+      "relation": "requires",
+      "source": "T",
+      "target": "P0"
+    },
+    {
+      "relation": "requires",
+      "source": "V",
+      "target": "E"
+    },
+    {
+      "relation": "requires",
+      "source": "M",
+      "target": "I"
+    },
+    {
+      "relation": "requires",
+      "source": "A",
+      "target": "P0"
+    },
+    {
+      "relation": "requires",
+      "source": "O",
+      "target": "P0"
+    },
+    {
+      "relation": "requires",
+      "source": "P",
+      "target": "P0"
+    },
+    {
+      "relation": "requires",
+      "source": "R",
+      "target": "E"
+    },
+    {
+      "relation": "requires",
+      "source": "R",
+      "target": "I"
+    },
+    {
+      "relation": "requires",
+      "source": "R",
+      "target": "G"
+    },
+    {
+      "relation": "requires",
+      "source": "R",
+      "target": "T"
+    },
+    {
+      "relation": "requires",
+      "source": "R",
+      "target": "V"
+    },
+    {
+      "relation": "requires",
+      "source": "K",
+      "target": "R"
+    },
+    {
+      "relation": "requires",
+      "source": "K",
+      "target": "T"
+    },
+    {
+      "relation": "requires",
+      "source": "L",
+      "target": "K"
+    },
+    {
+      "relation": "requires",
+      "source": "L",
+      "target": "B"
+    },
+    {
+      "relation": "requires",
+      "source": "L",
+      "target": "M"
+    },
+    {
+      "relation": "requires",
+      "source": "H",
+      "target": "A"
+    },
+    {
+      "relation": "requires",
+      "source": "Q",
+      "target": "L"
+    },
+    {
+      "relation": "requires",
+      "source": "C",
+      "target": "Q"
+    },
+    {
+      "relation": "requires",
+      "source": "C",
+      "target": "G"
+    },
+    {
+      "relation": "requires",
+      "source": "Z",
+      "target": "C"
+    },
+    {
+      "relation": "disposition_required",
+      "source": "Z",
+      "target": "S"
+    },
+    {
+      "relation": "disposition_required",
+      "source": "Z",
+      "target": "A"
+    },
+    {
+      "relation": "disposition_required",
+      "source": "Z",
+      "target": "H"
+    },
+    {
+      "relation": "disposition_required",
+      "source": "Z",
+      "target": "O"
+    },
+    {
+      "relation": "disposition_required",
+      "source": "Z",
+      "target": "P"
+    }
+  ],
+  "findings": {
+    "AR01": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: graph unchanged (no S hard edge)",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Broad stabilization dependencies",
+      "v4_verdict": "RETAINED"
+    },
+    "AR02": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: RES-VALIDATE",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Offline validation can self-confirm",
+      "v4_verdict": "RETAINED"
+    },
+    "AR03": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: INT-EMIT",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Historical event matching is not source prevention",
+      "v4_verdict": "RETAINED"
+    },
+    "AR04": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: SDK-EVAL-API, LSP-PKG",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Pack activation is not real evaluator binding",
+      "v4_verdict": "RETAINED"
+    },
+    "AR05": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: INT-OUTCOME",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Corpus ingress is not effectiveness admission",
+      "v4_verdict": "RETAINED"
+    },
+    "AR06": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: INT-OUTCOME, INT-EMIT",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Per-rule attribution may mix unmatched data or identities",
+      "v4_verdict": "RETAINED"
+    },
+    "AR07": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: I-READBACK / I",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Ephemeral workflow outbox durability unproven",
+      "v4_verdict": "RETAINED"
+    },
+    "AR08": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: R (original failed profile)",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Selected-green repair could omit original failure",
+      "v4_verdict": "RETAINED"
+    },
+    "AR09": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: Q release order + SDK-REL-2",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Release sequencing needs explicit prerequisite separation",
+      "v4_verdict": "RETAINED"
+    },
+    "AR10": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: S01/S08",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "No explicit all-nine actual CI closeout row set",
+      "v4_verdict": "RETAINED"
+    },
+    "AR11": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: gate_class carried",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Case applicability and phase ownership ambiguous",
+      "v4_verdict": "RETAINED"
+    },
+    "AR12": {
+      "disposition": "Retained as written in predecessor-v3/planning/04-hardening-review.md; mapped orders: LSP-EMIT privacy witnesses",
+      "origin": "V3",
+      "source": "predecessor-v3/planning/04-hardening-review.md",
+      "title": "Privacy and efficacy terms too broad",
+      "v4_verdict": "RETAINED"
+    },
+    "DX01": {
+      "disposition": "INT-DEEP",
+      "origin": "V3",
+      "title": "V3 discovery",
+      "v4_verdict": "CONFIRMED"
+    },
+    "DX02": {
+      "disposition": "CORE-ATTEST",
+      "origin": "V3",
+      "title": "V3 discovery",
+      "v4_verdict": "CONFIRMED"
+    },
+    "DX03": {
+      "disposition": "CORE-SHADOW",
+      "origin": "V3",
+      "title": "V3 discovery",
+      "v4_verdict": "CONFIRMED"
+    },
+    "DX04": {
+      "disposition": "SDK-154",
+      "origin": "V3",
+      "title": "V3 discovery",
+      "v4_verdict": "CONFIRMED"
+    },
+    "DX05": {
+      "disposition": "CORE-419",
+      "origin": "V3",
+      "title": "V3 discovery",
+      "v4_verdict": "CONFIRMED"
+    },
+    "DX06": {
+      "disposition": "PR-ACTIVATE",
+      "origin": "V3",
+      "title": "V3 discovery",
+      "v4_verdict": "CONFIRMED"
+    },
+    "DX07": {
+      "disposition": "T-PROBE, SDK-EVAL-API",
+      "origin": "V3",
+      "title": "V3 discovery",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F01": {
+      "disposition": "S/G; Core distribution = org ruleset from main (part2 §5)",
+      "origin": "V3",
+      "title": "Core central activation model",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F02": {
+      "disposition": "CORE-419; #418/#420 kept with owners",
+      "origin": "V3",
+      "title": "Core #423/#424/#425 merged; #419/#418/#420 open",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F03": {
+      "disposition": "CORE-ATTEST, CORE-SHADOW",
+      "origin": "V3",
+      "title": "Core attestation + shadow failures",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F04": {
+      "disposition": "SDK-154",
+      "origin": "V3",
+      "title": "SDK #154 red",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F05": {
+      "disposition": "INT-DEEP",
+      "origin": "V3",
+      "title": "Intelligence deep red",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F06": {
+      "disposition": "I/K/M acceptance cases",
+      "origin": "V3",
+      "title": "Intelligence README capability claims",
+      "v4_verdict": "CARRIED"
+    },
+    "F07": {
+      "disposition": "Q compatibility",
+      "origin": "V3",
+      "title": "Intelligence compatibility registry",
+      "v4_verdict": "CARRIED"
+    },
+    "F08": {
+      "disposition": "I-READBACK",
+      "origin": "V3",
+      "title": "Listener success is not corpus proof",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F09": {
+      "disposition": "RES-FEEDBACK",
+      "origin": "V3",
+      "title": "Resolver adapter correct but unused by workflow",
+      "v4_verdict": "CONFIRMED_REFINED"
+    },
+    "F10": {
+      "disposition": "R",
+      "origin": "V3",
+      "title": "Resolver README / deep apply",
+      "v4_verdict": "CARRIED"
+    },
+    "F11": {
+      "disposition": "SDK-EVAL-API",
+      "origin": "V3",
+      "title": "SDK has no public AnalysisSession",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F12": {
+      "disposition": "LSP-PKG, L",
+      "origin": "V3",
+      "title": "LSP deep green / secure install",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F13": {
+      "disposition": "I-READBACK",
+      "origin": "V3",
+      "title": "Corpus pseudonym/path key requirements",
+      "v4_verdict": "CARRIED"
+    },
+    "F14": {
+      "disposition": "SDK-REL-2",
+      "origin": "V3",
+      "title": "Assurance exact revision trust",
+      "v4_verdict": "CONFIRMED_REFINED"
+    },
+    "F15": {
+      "disposition": "H waits A",
+      "origin": "V3",
+      "title": "Harness validation blockers",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F16": {
+      "disposition": "O owner decision",
+      "origin": "V3",
+      "title": "Observability adoption contract, no producers",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F17": {
+      "disposition": "R; push code unreachable (by design until authorized)",
+      "origin": "V3",
+      "title": "Resolver repair authority",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F18": {
+      "disposition": "PR-ACTIVATE (nightly startup failure, cause UNKNOWN; replaced by deep-plan)",
+      "origin": "V3",
+      "title": "PR Repair nightly failure / #102",
+      "v4_verdict": "CONFIRMED_REFINED"
+    },
+    "F19": {
+      "disposition": "S01/S08; governance-sync PRs stay with owners",
+      "origin": "V3",
+      "title": "All nine inherit ruleset; governance-restore PRs",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F20": {
+      "disposition": "planner bootstrap",
+      "origin": "V3",
+      "title": ".github registry",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F21": {
+      "disposition": "RES-VALIDATE",
+      "origin": "V3",
+      "title": "Resolver JSON gateway self-confirming",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F22": {
+      "disposition": "INT-EMIT",
+      "origin": "V3",
+      "title": "Candidate extraction placeholder",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F23": {
+      "disposition": "SDK-EVAL-API then B",
+      "origin": "V3",
+      "title": "LSP default UnavailableAnalysisSession",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F24": {
+      "disposition": "INT-OUTCOME, LSP-EMIT",
+      "origin": "V3",
+      "title": "LSP telemetry adapter not effectiveness",
+      "v4_verdict": "CONFIRMED"
+    },
+    "F25": {
+      "disposition": "INT-OUTCOME, INT-EMIT",
+      "origin": "V3",
+      "title": "Per-rule attribution mixing",
+      "v4_verdict": "CARRIED"
+    },
+    "F26": {
+      "disposition": "RES-FEEDBACK",
+      "origin": "V3",
+      "title": "Resolver pinned feedback workflow outbox/empty doc",
+      "v4_verdict": "CONFIRMED_REFINED"
+    },
+    "NF01": {
+      "disposition": "CORE-SHADOW READY_STACKED",
+      "origin": "V4",
+      "title": "Open Core #420 edits tools/shadow_mismatch.py: CORE-SHADOW must stack on it",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF02": {
+      "disposition": "INT-DEEP priority 1",
+      "origin": "V4",
+      "title": "Intelligence deep suite red for 10 consecutive runs since 2026-11-24",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF03": {
+      "disposition": "LSP-PKG",
+      "origin": "V4",
+      "title": "LSP SCHEMA_ROOT is cwd-relative; installed wheel cannot find schemas",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF04": {
+      "disposition": "LSP-EMIT",
+      "origin": "V4",
+      "title": "LSP emits no telemetry server-side; capabilities claims rule_outcomes",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF05": {
+      "disposition": "L acceptance (L05/L06); follow-on after B",
+      "origin": "V4",
+      "title": "LSP retirement registry has no writer; compiled_rules.json unread",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF06": {
+      "disposition": "Q release set",
+      "origin": "V4",
+      "title": "LSP v1.0.0 released wheel/sdist only, no VSIX",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF07": {
+      "disposition": "S-MYPY",
+      "origin": "V4",
+      "title": "mypy advisory (-@mypy) in Resolver and LSP Repo.mk; absent from Intelligence repo-check",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF08": {
+      "disposition": "RES-FEEDBACK",
+      "origin": "V4",
+      "title": "Resolver feedback workflow hand-writes empty knowledge doc and takes bundles[0]; RESOLVER_REF 7 behind",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF09": {
+      "disposition": "SDK-REL-2",
+      "origin": "V4",
+      "title": "Assurance trusts SDK >=2.0.0 but SDK 2.0.0 has no tag/release",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF10": {
+      "disposition": "PR-ACTIVATE, CORE-DEEP-ADMIT",
+      "origin": "V4",
+      "title": "PR Repair nightly fails at startup with 0 jobs; cause UNKNOWN (pinned Core nightly.yml exists at its SHA, deleted at main)",
+      "v4_verdict": "NEW_CONFIRMED_SYMPTOM_CAUSE_UNKNOWN"
+    },
+    "NF11": {
+      "disposition": "G (SDK already strict natively)",
+      "origin": "V4",
+      "title": "SDK carries extra repo ruleset 20147356 strict=true",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF12": {
+      "disposition": "CORE-ATTEST",
+      "origin": "V4",
+      "title": "L9_CONTROL_PLANE_TOKEN unset → immutable-release check UNKNOWN",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF13": {
+      "disposition": "SDK-REL-2 (pin digest)",
+      "origin": "V4",
+      "title": "Assurance cross-repo seam runs against moving SDK main",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF14": {
+      "disposition": "RES-VALIDATE",
+      "origin": "V4",
+      "title": "Resolver validates only after patching: no pre-patch reproduction",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF15": {
+      "disposition": "environment gap; not a campaign blocker",
+      "origin": "V4",
+      "title": "Hosted memory principal cannot read namespace l9-ci-debt-intelligence",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF16": {
+      "disposition": "D19",
+      "origin": "V4",
+      "title": "Operator constraint core-no-ripple (memory 33621db0) binds Core orders",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "U01": {
+      "disposition": "PARTIAL: planner projections ADMITTED_AND_CURRENT; PE contract compiled per lane at launch",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Current `.github` root/authority registry/observer profile/repo registry re-read; actual publisher source path and compiler located; nati...",
+      "v4_verdict": "PARTIAL"
+    },
+    "U02": {
+      "disposition": "RESOLVED for Intel/Core/SDK/#419/shadow/PR-Repair causes (startup text for PR Repair nightly still UNKNOWN)",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Full failing logs retrieved Intel, Core, SDK #154, Core #419, PR Repair #102; current Core attestation verified again",
+      "v4_verdict": "RESOLVED for Intel/Core/SDK/#419/shadow/PR-Repair causes (startup text for PR Repair nightly still UNKNOWN)"
+    },
+    "U03": {
+      "disposition": "RESOLVED: rules read for all nine; no merge queue; SDK extra strict ruleset",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "All nine prior active ruleset; exact eight repo execution contracts, PR Repair absence, actual current strictness failure",
+      "v4_verdict": "RESOLVED"
+    },
+    "U04": {
+      "disposition": "OPEN: I-READBACK",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Endpoint observed in pinned workflow; successful listener",
+      "v4_verdict": "OPEN"
+    },
+    "U05": {
+      "disposition": "OPEN: needs a real failed run with SDK artifacts (E03-E08)",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Native finding bundle adapter and empty workflow seam, failed Intel run no artifacts",
+      "v4_verdict": "OPEN"
+    },
+    "U06": {
+      "disposition": "RESOLVED negative: no public evaluator → SDK-EVAL-API",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "SDK public manifest and rule family, LSP fail-closed startup",
+      "v4_verdict": "RESOLVED negative"
+    },
+    "U07": {
+      "disposition": "OPEN: T03 / I-READBACK",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Native producers/telemetry ingress inspected; no actual corpus support inferred",
+      "v4_verdict": "OPEN"
+    },
+    "U08": {
+      "disposition": "RESOLVED negative: no tuple, no release → SDK-REL-2, H waits",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Assurance real SDK seam successful prior run and Harness validation blockers located",
+      "v4_verdict": "RESOLVED negative"
+    },
+    "U09": {
+      "disposition": "PARTIAL: release census refreshed (part1 table); package registries UNKNOWN",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Earlier visible GitHub release census; exact Core release plane",
+      "v4_verdict": "PARTIAL"
+    },
+    "U10": {
+      "disposition": "OPEN: O owner decision",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Existing Observability adoption contract and native gate inspected",
+      "v4_verdict": "OPEN"
+    },
+    "U11": {
+      "disposition": "OPEN: PR Repair owner decision (standalone continuation)",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Standalone repair decision and missing execution facade",
+      "v4_verdict": "OPEN"
+    },
+    "U12": {
+      "disposition": "PARTIAL: #420 collision found; Core admission files reserved with sibling",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Current PR state/pins and sibling shared surfaces",
+      "v4_verdict": "PARTIAL"
+    },
+    "U13": {
+      "disposition": "RESOLVED: no SDK validation producer; Resolver-owned RES-VALIDATE",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Source confirmed offline plan-copy gateway and SDK public validation scope",
+      "v4_verdict": "RESOLVED"
+    },
+    "U14": {
+      "disposition": "PARTIAL: AST-ROUTING evaluator control (T-PROBE); corpus support OPEN",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Existing AST-ROUTING evaluator control found; actual failing Intel test not forced into LSP",
+      "v4_verdict": "PARTIAL"
+    },
+    "U15": {
+      "disposition": "RESOLVED negative: no materializer → INT-OUTCOME",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Corpus adapter vs separate OutcomeStore/P6 validator source known",
+      "v4_verdict": "RESOLVED negative"
+    },
+    "U16": {
+      "disposition": "OPEN: runner-local outbox; re-drive proof in I",
+      "origin": "V3",
+      "source": "predecessor-v3/execution/04-residual-gates.md",
+      "title": "Ephemeral outbox artifact mechanism observed",
+      "v4_verdict": "OPEN"
+    }
+  },
+  "id": "CI-CONSTELLATION-OPERATIONAL-CONVERGENCE",
+  "kind": "cto-campaign",
+  "nodes": [
+    {
+      "acceptance_cases": [
+        "P00",
+        "P01",
+        "P02",
+        "P03"
+      ],
+      "documents": [
+        "01-intent-and-decisions.md",
+        "02-source-baseline.md",
+        "design/01-architecture-and-contracts.md"
+      ],
+      "exit_gate": "Scope, evidence and authority resolved or explicit blocked lane; actual publication and source contracts; shared owner reservations.",
+      "id": "P0",
+      "owner": "CTO / actual owners",
+      "permission_boundary": "read-only; no dispatch or mutation",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Authority, source and live readiness census",
+      "v4_readiness": "SATISFIED_BY_V4_DISCOVERY (planner bootstrap + source census at current heads); residual U01 handled per order"
+    },
+    {
+      "acceptance_cases": [
+        "S01",
+        "S02",
+        "S03",
+        "S04",
+        "S05",
+        "S06",
+        "S08"
+      ],
+      "documents": [
+        "workstreams/01-core.md",
+        "workstreams/02-sdk.md",
+        "workstreams/03-intelligence.md"
+      ],
+      "exit_gate": "Actual all-nine health/coverage/stamp census and each applicable existing stabilization finding disposition, including early Intelligence deep diagnosis; not universal prerequisite.",
+      "id": "S",
+      "owner": "Existing Core/SDK and repository CI owners",
+      "permission_boundary": "No duplicate sprint, no new shared write without reservation; independent scoped findings",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Existing Core/SDK stabilization and all-nine CI reconciliation",
+      "v4_readiness": "IN_PROGRESS via SDK-154, CORE-419, CORE-SHADOW, S-MYPY; S01/S08 all-nine closeout remains"
+    },
+    {
+      "acceptance_cases": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08"
+      ],
+      "documents": [
+        "workstreams/02-sdk.md",
+        "workstreams/04-resolver.md"
+      ],
+      "exit_gate": "Native artifact/subject and all actual failed jobs, supported correlation or explicit unsupported. No remote repair.",
+      "id": "E",
+      "owner": "SDK + Resolver",
+      "permission_boundary": "Local evidence; existing public artifact, no remote repair",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Exact SDK evidence and Resolver correlation",
+      "v4_readiness": "READY_LOCAL via RES-FEEDBACK; E03-E08 need a real failed run with SDK artifacts"
+    },
+    {
+      "acceptance_cases": [
+        "B01",
+        "B02",
+        "B03",
+        "B04",
+        "B05",
+        "B06"
+      ],
+      "documents": [
+        "workstreams/02-sdk.md",
+        "workstreams/05-lsp.md"
+      ],
+      "exit_gate": "Real launched editor/server public analysis binding, exact version/overlay/rule/coverage/cancellation; existing rule probe may precede new pack.",
+      "id": "B",
+      "owner": "SDK + LSP",
+      "permission_boundary": "Existing public primitives first; narrow owner-approved extension only",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Public editor analysis bridge",
+      "v4_readiness": "OWNER_DECISION via SDK-EVAL-API"
+    },
+    {
+      "acceptance_cases": [
+        "I01",
+        "I02",
+        "I03",
+        "I04",
+        "I05",
+        "I06",
+        "I07"
+      ],
+      "documents": [
+        "workstreams/03-intelligence.md",
+        "design/02-learning-and-effectiveness.md"
+      ],
+      "exit_gate": "Qualified exact receiver/corpus for selected test, native ingress and SDK evidence, privacy/key and restart/re-drive proof; deep-suite repair starts immediately, full candidate health before new release at Q.",
+      "id": "I",
+      "owner": "Intelligence",
+      "permission_boundary": "Existing receiver/host first; no destructive live tests",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Applicable Intelligence ingress and durable corpus readiness",
+      "v4_readiness": "READY_LOCAL via INT-DEEP; live proof PROOF_REQUEST via I-READBACK"
+    },
+    {
+      "acceptance_cases": [
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "documents": [
+        "workstreams/01-core.md",
+        "design/03-proof-boundaries.md"
+      ],
+      "exit_gate": "Actual selected subject, required checks, original failed profile, trust/publisher and negative/positive evidence; unrelated red not prerequisite",
+      "id": "G",
+      "owner": "Core/SDK + approved publisher/actual authority owner",
+      "permission_boundary": "Exact selected scope and current grant; no remote repair yet",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Exact applicable canary trust and publication gate",
+      "v4_readiness": "OWNER_DECISION via CORE-ATTEST"
+    },
+    {
+      "acceptance_cases": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "documents": [
+        "workstreams/02-sdk.md",
+        "workstreams/03-intelligence.md",
+        "design/03-proof-boundaries.md"
+      ],
+      "exit_gate": "One real supported source-detectable failure class, exact native rule and independently observed source witnesses; no event-only placeholder",
+      "id": "T",
+      "owner": "Intelligence + SDK + LSP with Resolver evidence",
+      "permission_boundary": "Read-only actual evidence and bounded local evaluator; no new rule authority",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Early teachability and executable-rule feasibility",
+      "v4_readiness": "READY_LOCAL via T-PROBE; T03 blocked on I-READBACK"
+    },
+    {
+      "acceptance_cases": [
+        "V01",
+        "V02",
+        "V03",
+        "V04"
+      ],
+      "documents": [
+        "workstreams/04-resolver.md",
+        "workstreams/02-sdk.md",
+        "design/03-proof-boundaries.md"
+      ],
+      "exit_gate": "Observed before/after semantic delta and all executed validation steps, fail closed for plan-copy or unsupported proof",
+      "id": "V",
+      "owner": "Resolver + SDK/actual validation evidence owner",
+      "permission_boundary": "Local authorized isolated witness only; no raw push",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Independent repair-validation gateway proof",
+      "v4_readiness": "READY_LOCAL via RES-VALIDATE"
+    },
+    {
+      "acceptance_cases": [
+        "M01",
+        "M02",
+        "M03",
+        "M04"
+      ],
+      "documents": [
+        "workstreams/03-intelligence.md",
+        "workstreams/05-lsp.md",
+        "design/03-proof-boundaries.md"
+      ],
+      "exit_gate": "Actual deterministic admitted native event to P6 outcome, catalog binding, unknowns and durable replay; no fabricated attribution",
+      "id": "M",
+      "owner": "Intelligence + LSP",
+      "permission_boundary": "Existing native schema/store and privacy policy only; no production telemetry activation",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Corpus-to-effectiveness attribution bridge",
+      "v4_readiness": "READY_LOCAL via INT-OUTCOME + LSP-EMIT"
+    },
+    {
+      "acceptance_cases": [
+        "A01",
+        "A02",
+        "A03",
+        "A04",
+        "A05"
+      ],
+      "documents": [
+        "workstreams/06-assurance.md"
+      ],
+      "exit_gate": "Actual exact-subject native SDK admission and published/installed Assurance producer tuple, plan/vectors. No dependency on H hosted acceptance.",
+      "id": "A",
+      "owner": "Assurance + SDK",
+      "permission_boundary": "Pinned public contract; no verdict promotion",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Assurance release and exact-subject trust",
+      "v4_readiness": "OWNER_DECISION via SDK-REL-2"
+    },
+    {
+      "acceptance_cases": [
+        "O01T",
+        "O02T",
+        "O03T",
+        "O04T",
+        "O05T"
+      ],
+      "documents": [
+        "workstreams/08-observability.md"
+      ],
+      "exit_gate": "Actual success/failure reachability, handoff and durable consumption; package separate.",
+      "id": "O",
+      "owner": "Observability + approved existing producer / consumer",
+      "permission_boundary": "No new collector; only applicable named event family",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "First durable observability adoption",
+      "v4_readiness": "OWNER_DECISION: name the first producer (recommended: Resolver feedback emitter, already durable-outboxed)"
+    },
+    {
+      "acceptance_cases": [
+        "PR01",
+        "PR02",
+        "PR03",
+        "PR04"
+      ],
+      "documents": [
+        "workstreams/09-pr-repair.md"
+      ],
+      "exit_gate": "Actual CI/standalone proof and explicit release or parked status.",
+      "id": "P",
+      "owner": "PR Repair + appropriate Core owner",
+      "permission_boundary": "Standalone v0.1; no debt delegate, no new repair authority",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Standalone PR Repair stabilization and scope decision",
+      "v4_readiness": "READY_LOCAL via PR-ACTIVATE"
+    },
+    {
+      "acceptance_cases": [
+        "R01",
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07",
+        "R08"
+      ],
+      "documents": [
+        "workstreams/04-resolver.md",
+        "verification/01-vertical-slice.md"
+      ],
+      "exit_gate": "G/T/V/I qualified; actual bounded repair, exact original failing profile/witness and required checks on repaired subject, durable native feedback.",
+      "id": "R",
+      "owner": "Resolver + approved publisher + Intelligence",
+      "permission_boundary": "Explicit scoped repair/publication; no raw push or auto merge",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Real bounded failure-to-clean recovery",
+      "v4_readiness": "WAITS E,I,G,T,V"
+    },
+    {
+      "acceptance_cases": [
+        "K01",
+        "K02",
+        "K03",
+        "K04",
+        "K05",
+        "K06",
+        "K07"
+      ],
+      "documents": [
+        "workstreams/03-intelligence.md",
+        "design/02-learning-and-effectiveness.md"
+      ],
+      "exit_gate": "Real adequate corpus, source-executable rule proof and exact eligible signed member; event placeholder or unsupported candidate blocked.",
+      "id": "K",
+      "owner": "Intelligence",
+      "permission_boundary": "Adequate evidence and signer approval; advisory only",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Evidence-backed signed prevention pack",
+      "v4_readiness": "WAITS R,T (INT-EMIT replaces the placeholder emitter once T selects a class)"
+    },
+    {
+      "acceptance_cases": [
+        "L01",
+        "L02",
+        "L03",
+        "L04",
+        "L05",
+        "L06",
+        "L07",
+        "L08",
+        "L09",
+        "L10"
+      ],
+      "documents": [
+        "workstreams/05-lsp.md",
+        "verification/01-vertical-slice.md"
+      ],
+      "exit_gate": "Actual Cursor with verified executable pack, pack differential and clean counterpart; durable legitimate P6 outcome and privacy/rollback.",
+      "id": "L",
+      "owner": "LSP + SDK + Intelligence",
+      "permission_boundary": "Authorized install/activation/telemetry; no automatic enforcement",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Actual Cursor prevention and return leg",
+      "v4_readiness": "WAITS K,B,M (LSP-PKG ready now)"
+    },
+    {
+      "acceptance_cases": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05"
+      ],
+      "documents": [
+        "workstreams/07-harness.md",
+        "workstreams/06-assurance.md",
+        "workstreams/01-core.md"
+      ],
+      "exit_gate": "Actual approved Assurance release and trusted SDK tuple; actual authorized execution/replay and applicable Core hosted shadow proof or external blocker. Local preparation may start earlier.",
+      "id": "H",
+      "owner": "Harness + Assurance + Core",
+      "permission_boundary": "Trusted actual SDK tuple, not editor bridge; no mandatory extra PR hop",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Harness production tuple and hosted shadow",
+      "v4_readiness": "WAITS A"
+    },
+    {
+      "acceptance_cases": [
+        "S07",
+        "Q01",
+        "Q02",
+        "Q03"
+      ],
+      "documents": [
+        "verification/02-release-rollout.md",
+        "verification/01-vertical-slice.md"
+      ],
+      "exit_gate": "Before each release actual applicable full owner gates including Intelligence deep health; exact published immutable compatible tuple and repeat full manual G/T/V/M/R/K/L proof on installed artifacts; no unrelated lane prerequisite.",
+      "id": "Q",
+      "owner": "SDK / Resolver / Intelligence / LSP release owners",
+      "permission_boundary": "Explicit release/deploy approvals; no version guessing",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Primary compatible release set and replay",
+      "v4_readiness": "WAITS L + S07"
+    },
+    {
+      "acceptance_cases": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06"
+      ],
+      "documents": [
+        "verification/02-release-rollout.md",
+        "workstreams/01-core.md"
+      ],
+      "exit_gate": "Recheck G against exact released tuple; trusted opt-in repeatability, actual outcome, measured cost/coverage, unaffected CI and rollback.",
+      "id": "C",
+      "owner": "Primary owners and Core shared owner",
+      "permission_boundary": "No org CI reinstallation or stable/blocking policy by implication",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Trusted opt-in operational canary",
+      "v4_readiness": "WAITS Q,G"
+    },
+    {
+      "acceptance_cases": [
+        "Z01",
+        "Z02",
+        "Z03",
+        "Z04"
+      ],
+      "documents": [
+        "verification/02-release-rollout.md",
+        "planning/02-placement-and-priority.md"
+      ],
+      "exit_gate": "Primary scope and all independent S/A/H/O/P dispositions with owner/proof/wake trigger; actual all-nine CI state, no blanket success.",
+      "id": "Z",
+      "owner": "CTO / owner reviewers",
+      "permission_boundary": "Separate S/A/H/O/P dispositions; explicit approval for deferrals",
+      "status": "PROPOSED_NOT_EXECUTED",
+      "title": "Scope-aware closeout",
+      "v4_readiness": "WAITS C + dispositions"
+    }
+  ],
+  "orders": [
+    {
+      "acceptance": "Deep-apply dispatch on the fixed head passes `make test` (run id recorded); targeted test red at base, green at head.",
+      "base": "3838b5a6f41a00a056aab55a220fc94041874282",
+      "behavior": "Enumerate repository files from `git ls-files -z` (tracked inventory) instead of `ROOT.rglob('*')`; when git is unavailable fall back to rglob excluding `.git` and `.venv` and say so in the failure text. Keep the suffix set .pem/.key/.p12/.pfx unchanged.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "F05",
+        "DX01",
+        "NF02"
+      ],
+      "id": "INT-DEEP",
+      "phase": "I",
+      "prohibited": [
+        "Repo.mk (.venv location)",
+        "any .pem/.key suffix allowlist",
+        "Core files"
+      ],
+      "read_only": [
+        "Repo.mk",
+        ".github/workflows/deep-plan.yml"
+      ],
+      "readiness": "READY_LOCAL",
+      "repo": "l9-ci-debt-intelligence",
+      "stop": [
+        "Fix needs Repo.mk or Core change",
+        "Any secret-scanning or publication-boundary weakening"
+      ],
+      "tests": [
+        "S07",
+        "S11"
+      ],
+      "validation": [
+        "make setup",
+        "make test-fast",
+        "make test (full suite = the failing deep profile)"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "tracked `fixtures/x.pem` (also under an ignored-looking path, force-added) fails the test",
+        "known_good": "untracked `.venv/lib/x/cacert.pem` does not fail the test (reproduced red at 3838b5a6 in scratch)"
+      },
+      "work_units": [
+        "IN-01"
+      ],
+      "write_scope": [
+        "tests/architecture/test_publication_boundary.py"
+      ]
+    },
+    {
+      "acceptance": "Both #154 failing check-runs (`Lint, type-check, test, coverage`, `Analyze (central Core)`) green at the new head.",
+      "base": "PR #154 head 221da6edc0203461d9021ee154e8390082cb26b8",
+      "behavior": "Build the guard's `every` set from on-disk files matching pytest `python_files` under `testpaths` (not from pytest collection), so a conftest deselect or `collect_ignore` cannot hide a file.",
+      "depends_on_orders": [],
+      "existing_pr": 154,
+      "findings": [
+        "F04",
+        "DX04"
+      ],
+      "head_ref": "agent/claude-code/sdk-pr-coverage",
+      "id": "SDK-154",
+      "phase": "S",
+      "prohibited": [
+        "public API",
+        "rulesets",
+        "new PR (finish #154 in place)"
+      ],
+      "read_only": [
+        "tests/repository/test_pr_test_coverage.py lines 170-288 (auditor tests; never edit)",
+        "Repo.mk",
+        "pyproject.toml"
+      ],
+      "readiness": "READY_LOCAL",
+      "repo": "l9-ci-sdk",
+      "stop": [
+        "The fix requires editing auditor tests",
+        "Fleet-wide full-suite-on-every-PR requirement"
+      ],
+      "tests": [
+        "S03",
+        "S04",
+        "S05"
+      ],
+      "validation": [
+        "ruff check .",
+        "ruff format --check .",
+        "mypy l9_ci",
+        "pytest -q tests/repository/test_pr_test_coverage.py",
+        "make test-fast"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "conftest `pytest_collection_modifyitems` deselect and `collect_ignore` each make the guard fail",
+        "known_good": "the real repository passes with the declared `UNSELECTED_ON_PR` list"
+      },
+      "work_units": [
+        "SD-07"
+      ],
+      "write_scope": [
+        "tests/repository/test_pr_test_coverage.py (lines 82-104, `_collected_files`, and one new on-disk helper; `UNSELECTED_ON_PR` and lines 170-288 unchanged)"
+      ]
+    },
+    {
+      "acceptance": "`Unit tests` green at the new head, and a D19 statement over #419's full diff against main: it ships the whole DEEP-GUARD feature fleet-wide (new `L9_PR_SELECTION*` inputs, new `UNKNOWN_SCRIPT` hits); show per consumer that no required check fails or needs a repin, or stop.",
+      "base": "PR #419 head 91bf5d1282fbe043601375fc00315afe9e64d36d",
+      "behavior": "Escape CR/LF and other control characters when rendering paths into declarations and reasons (e.g. `repr`-style or `\\n` escapes), keeping selection and the underlying path set unchanged.",
+      "depends_on_orders": [],
+      "existing_pr": 419,
+      "findings": [
+        "F02",
+        "DX05"
+      ],
+      "head_ref": "ci-core-analyze-01/deep-guard",
+      "id": "CORE-419",
+      "phase": "S",
+      "prohibited": [
+        "selection semantics",
+        "path identity",
+        "check names",
+        "any change requiring consumer repin (D19)"
+      ],
+      "read_only": [
+        "tests/workflows/test_pr_expense_guard.py (the PR's own failing test is the oracle)"
+      ],
+      "readiness": "READY_LOCAL",
+      "repo": "l9-ci-core",
+      "stop": [
+        "Change alters selection of any real path",
+        "Downstream consumer would need a repin (D19)",
+        "Any consumer's current PR would newly fail the expense guard under #419's full diff"
+      ],
+      "tests": [
+        "S03",
+        "S05"
+      ],
+      "validation": [
+        "python -m pytest tests/workflows/test_pr_expense_guard.py",
+        "make test (Core make-v1 facade)"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "path containing `\\n` or `\\r` adds no summary line (3 subcases at test line 2211)",
+        "known_good": "ordinary paths render byte-identically to current output"
+      },
+      "work_units": [
+        "CO-02",
+        "CO-03"
+      ],
+      "write_scope": [
+        "tools/pr_expense_guard.py (declare_selection / changed_selection presentation only)"
+      ]
+    },
+    {
+      "acceptance": "Scheduled shadow-mismatch run on main after merge succeeds (run id); when the prior snapshot is v2, totals continue from it; the posted body stays under ISSUE_BODY_LIMIT.",
+      "base": "stacked on PR #420 head ad1f9e6df2d94ed3e3c10f4159cef479fa81373d (PR_STACK=auto)",
+      "behavior": "On top of #420's v2 snapshot, add schema `l9.shadow-mismatch-snapshot/v3` that keeps per-run records only inside the exit window and folds older runs into aggregate counts plus a run-id watermark, so dedup stays exact. Reading: v3 as is; v2 (#420) converts losslessly to v3 on first write; v1 keeps #420's behaviour (treated as absent and re-read from logs), so totals restart from the log rescan only when the last posted snapshot is v1. #420's own diff is not edited.",
+      "depends_on_orders": [
+        "PR #420 (existing owner)"
+      ],
+      "existing_pr": null,
+      "findings": [
+        "F03",
+        "DX03",
+        "NF01"
+      ],
+      "id": "CORE-SHADOW",
+      "phase": "S",
+      "prohibited": [
+        "new storage service",
+        "silent loss of counts",
+        "editing #420's diff",
+        "any consumer-visible change (D19)"
+      ],
+      "read_only": [
+        ".github/workflows/shadow-mismatch.yml"
+      ],
+      "readiness": "READY_STACKED",
+      "repo": "l9-ci-core",
+      "stack_parent_ref": "agent/builder-d/ci-class-base-fetch",
+      "stop": [
+        "#420 closes or changes schema again: re-base on its final head",
+        "A durable store beyond the rolling issue becomes necessary (owner decision)"
+      ],
+      "tests": [
+        "S02",
+        "S09"
+      ],
+      "validation": [
+        "python -m pytest tests/tools/test_shadow_mismatch.py",
+        "make test"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "1,000 synthetic records with reasons render under ISSUE_BODY_LIMIT and totals equal the unbounded count",
+        "known_good": "170-record fixture output unchanged in the window; duplicate run ids never double-count"
+      },
+      "work_units": [
+        "CO-02"
+      ],
+      "write_scope": [
+        "tools/shadow_mismatch.py (render/run snapshot bounding)",
+        "tests/tools/test_shadow_mismatch.py"
+      ]
+    },
+    {
+      "acceptance": "Workflow-script test: N bundles in yield N events and N publish calls; 0 bundles yield none and the job reports `usable=false`.",
+      "base": "4da3302d8f2aa9fad35d47ac589c216fd9627ed5",
+      "behavior": "Iterate every `evidence/evidence_*.json` bundle (`l9.evidence-bundle/v1`) instead of `bundles[0]`, running the existing `build-feedback-event` once per bundle and `publish-feedback` once per event, inside the workflow only (the CLI takes one `--evidence-bundle`; no CLI change). Leave the `--SDK-knowledge` input as it is today: replacing it is RES-KNOWLEDGE. `RESOLVER_REF` is advanced in a separate follow-up commit after this PR merges, never in this PR (the pin must name an existing ancestor, as `4e0ecf05` does today).",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "F09",
+        "F26",
+        "NF08"
+      ],
+      "id": "RES-FEEDBACK",
+      "phase": "E",
+      "prohibited": [
+        "SDK private imports",
+        "changing the knowledge-document construction (RES-KNOWLEDGE)",
+        "secret names or values"
+      ],
+      "read_only": [
+        "src/l9_debt_resolver/cli.py (`build-feedback-event`, `build-sdk-knowledge`)",
+        "src/l9_debt_resolver/acquisition/evidence_bundle.py",
+        "docs/templates/resolver-feedback-listener.yml"
+      ],
+      "readiness": "READY_LOCAL",
+      "repo": "l9-ci-debt-resolver",
+      "stop": [
+        "Per-bundle publishing needs a CLI or schema change: stop and re-plan with RES-KNOWLEDGE"
+      ],
+      "tests": [
+        "E01",
+        "E02"
+      ],
+      "validation": [
+        "make test-fast",
+        "make test"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "two `evidence_*.json` bundles in a fixture `evidence/` produce one event at base (`bundles[0]`)",
+        "known_good": "the same fixture produces two schema-valid events after the change; one bundle behaves as before"
+      },
+      "work_units": [
+        "RE-01",
+        "RE-02",
+        "SD-03"
+      ],
+      "write_scope": [
+        ".github/workflows/resolver-feedback.yml",
+        "tests/feedback/test_feedback_workflow_bundles.py"
+      ]
+    },
+    {
+      "acceptance": "E09 and E10 on a real failed run (run id).",
+      "base": "Resolver main at execution",
+      "behavior": "Build `--SDK-knowledge` with the existing `build-sdk-knowledge <finding-bundle>` from the failed run's SDK `l9.finding-bundle/v1`; when the run has none, record an explicit no-SDK-evidence outcome instead of the hand-written empty document (requires `build-feedback-event` to accept absence).",
+      "depends_on_orders": [
+        "PROOF: producer and artifact name of an `l9.finding-bundle/v1` for a failed run"
+      ],
+      "existing_pr": null,
+      "findings": [
+        "NF08",
+        "F09"
+      ],
+      "id": "RES-KNOWLEDGE",
+      "phase": "E",
+      "prohibited": [
+        "fabricated knowledge documents",
+        "feeding `l9.evidence-bundle/v1` to the finding-bundle adapter"
+      ],
+      "read_only": [
+        "src/l9_debt_resolver/sdk/finding_bundle_adapter.py"
+      ],
+      "readiness": "PROOF_REQUEST",
+      "repo": "l9-ci-debt-resolver",
+      "stop": [
+        "No producer uploads a finding bundle for failed runs: owner decision for SDK/Core"
+      ],
+      "tests": [
+        "E09",
+        "E10"
+      ],
+      "validation": [
+        "make test-fast",
+        "make test"
+      ],
+      "wave": 2,
+      "witnesses": {
+        "known_bad": "an `l9.evidence-bundle/v1` passed to the adapter is refused (adapter schema check)",
+        "known_good": "a real failed-run finding bundle yields a knowledge document whose findings equal the bundle's"
+      },
+      "work_units": [
+        "RE-02",
+        "SD-03"
+      ],
+      "write_scope": [
+        ".github/workflows/resolver-feedback.yml",
+        "src/l9_debt_resolver/cli.py",
+        "tests/feedback/"
+      ]
+    },
+    {
+      "acceptance": "First listener run after merge uses the RES-FEEDBACK merge commit and publishes one event per bundle (run id).",
+      "base": "Intelligence main at execution",
+      "behavior": "Move the `resolver-feedback.yml@<sha>` pin to the RES-FEEDBACK merge commit.",
+      "depends_on_orders": [
+        "RES-FEEDBACK merged"
+      ],
+      "existing_pr": null,
+      "findings": [
+        "F08",
+        "F26"
+      ],
+      "id": "INT-LISTENER-REPIN",
+      "phase": "E",
+      "prohibited": [
+        "secrets: inherit scope changes",
+        "trigger list changes"
+      ],
+      "read_only": [],
+      "readiness": "WAITS_ORDER",
+      "repo": "l9-ci-debt-intelligence",
+      "stop": [
+        "RES-FEEDBACK not merged"
+      ],
+      "tests": [
+        "E02"
+      ],
+      "validation": [
+        "make validate",
+        "make test-fast"
+      ],
+      "wave": 2,
+      "witnesses": {
+        "known_bad": "pin not an ancestor of resolver main fails review",
+        "known_good": "next listener run publishes one event per evidence bundle"
+      },
+      "work_units": [
+        "RE-01",
+        "IN-04"
+      ],
+      "write_scope": [
+        ".github/workflows/resolver-feedback-listener.yml (reusable-workflow pin only)"
+      ]
+    },
+    {
+      "acceptance": "V01-V05 pass on a fixture repository; R still requires E evidence before any remote use.",
+      "base": "4da3302d8f2aa9fad35d47ac589c216fd9627ed5",
+      "behavior": "Run the `original_failure` step before the patch and require fail-then-pass; compute boundaries/contracts/edges from the patched tree, not `expected_*`; make `graph_delta` a real comparison; mint `validation_result_id` from observed step digests; keep the offline JSON path but label its output non-authoritative.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "F21",
+        "AR02",
+        "NF14"
+      ],
+      "id": "RES-VALIDATE",
+      "phase": "V",
+      "prohibited": [
+        "widening the command allowlist",
+        "running commands from untrusted documents outside the allowlist",
+        "an SDK schema"
+      ],
+      "read_only": [
+        "src/l9_debt_resolver/validation/runner.py (allowlist unchanged)",
+        "remediation/policy.py"
+      ],
+      "readiness": "READY_LOCAL",
+      "repo": "l9-ci-debt-resolver",
+      "stop": [
+        "Needs an SDK public contract (route SDK-EVAL-API)",
+        "Needs remote execution"
+      ],
+      "tests": [
+        "V01",
+        "V02",
+        "V03",
+        "V04",
+        "V05"
+      ],
+      "validation": [
+        "make check",
+        "make test-fast",
+        "make test"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "a supplied result id, copied expected deltas, a failure that does not reproduce before the patch, and an unexpected import each fail validation",
+        "known_good": "a real bounded repair (fixture repo) passes with an observed, re-derivable result id"
+      },
+      "work_units": [
+        "RE-08",
+        "SD-08"
+      ],
+      "write_scope": [
+        "src/l9_debt_resolver/validation/json_gateway.py",
+        "src/l9_debt_resolver/validation/service.py",
+        "src/l9_debt_resolver/runtime/remediation_service.py",
+        "tests/validation/",
+        "src/l9_debt_resolver/validation/models.py",
+        "src/l9_debt_resolver/validation/protocol.py"
+      ]
+    },
+    {
+      "acceptance": "Installed-wheel smoke test passes outside the checkout.",
+      "base": "2f912a7dee0cdeba27f2d5479c310eedcc05fecb",
+      "behavior": "Resolve LSP schemas through `importlib.resources` so an installed wheel works from any cwd: replace `SCHEMA_ROOT` (`server.py:60`) and `def schema_root()` (`cli.py:22-23`). Keep `schemas/lsp/` where it is and include it in the wheel with hatchling `force-include`, so the 16 tests that read `schemas/lsp` stay unchanged.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "NF03"
+      ],
+      "id": "LSP-PKG",
+      "phase": "L",
+      "prohibited": [
+        "schema content changes",
+        "moving schemas/lsp",
+        "editing existing tests"
+      ],
+      "read_only": [
+        "vscode/"
+      ],
+      "readiness": "READY_LOCAL",
+      "repo": "l9-ci-debt-lsp",
+      "stop": [
+        "Schema relocation conflicts with Intelligence-side schema vendoring"
+      ],
+      "tests": [
+        "L11"
+      ],
+      "validation": [
+        "make check",
+        "make test-fast",
+        "make test",
+        "pip install <checkout> into a fresh venv (declared hatchling backend), then run the smoke test from an empty temp directory"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "server started from an empty temp cwd with the built wheel loads its schemas",
+        "known_good": "in-repo behaviour unchanged"
+      },
+      "work_units": [
+        "LS-01",
+        "LS-07"
+      ],
+      "write_scope": [
+        "src/l9_debt_lsp/server.py (SCHEMA_ROOT)",
+        "src/l9_debt_lsp/cli.py (schema_root)",
+        "pyproject.toml (hatch force-include)",
+        "tests/publication/test_installed_wheel.py"
+      ]
+    },
+    {
+      "acceptance": "Schema-valid attributed events in the spool for a fixture activation; capability claim matches emission.",
+      "base": "LSP main after LSP-PKG merges",
+      "behavior": "Emit `pack_activated`/`pack_rollback` from activation and `diagnostic_shown` server-side on publish, each carrying pack id/version and canonical rule id, through the existing spool only when policy consent is granted; set `rule_outcomes` capability to what is actually emitted.",
+      "depends_on_orders": [
+        "LSP-PKG merged"
+      ],
+      "existing_pr": null,
+      "findings": [
+        "F24",
+        "NF04"
+      ],
+      "id": "LSP-EMIT",
+      "phase": "M",
+      "prohibited": [
+        "changing the consent default",
+        "raw identity in events",
+        "a new transport"
+      ],
+      "read_only": [
+        "schemas/lsp/telemetry-event.schema.json",
+        "telemetry/policy.py"
+      ],
+      "readiness": "WAITS_ORDER",
+      "repo": "l9-ci-debt-lsp",
+      "stop": [
+        "Telemetry policy change needed (owner decision)"
+      ],
+      "tests": [
+        "M05"
+      ],
+      "validation": [
+        "make check",
+        "make test"
+      ],
+      "wave": 2,
+      "witnesses": {
+        "known_bad": "consent `not_granted` → zero spooled events",
+        "known_good": "consent granted → schema-valid events with attribution fields"
+      },
+      "work_units": [
+        "LS-06"
+      ],
+      "write_scope": [
+        "src/l9_debt_lsp/packs/activation.py (or ActivationManager module)",
+        "src/l9_debt_lsp/server.py (publish path)",
+        "src/l9_debt_lsp/runtime/capabilities.py",
+        "tests/telemetry/"
+      ]
+    },
+    {
+      "acceptance": "M01-M04, M06 pass locally; live attribution proven only in L.",
+      "base": "3838b5a6f41a00a056aab55a220fc94041874282",
+      "behavior": "Deterministic corpus→Outcome materializer: admit only events whose pack id/version/canonical rule id resolve in a verified pack catalog; everything else is `not_eligible` with a reason; idempotent on replay.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "F24",
+        "AR05",
+        "AR06",
+        "U15"
+      ],
+      "id": "INT-OUTCOME",
+      "phase": "M",
+      "prohibited": [
+        "new telemetry service",
+        "inferring efficacy from exposure or dismissal",
+        "pooled attribution across pack versions"
+      ],
+      "read_only": [
+        "ingestion/lsp_telemetry.py",
+        "ingestion/http_ingress.py",
+        "effectiveness/validation.py"
+      ],
+      "readiness": "READY_LOCAL",
+      "repo": "l9-ci-debt-intelligence",
+      "stop": [
+        "Pack catalog identity not available (wait for K)"
+      ],
+      "tests": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M06"
+      ],
+      "validation": [
+        "ruff check .",
+        "ruff format --check .",
+        "mypy",
+        "pytest -q"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "unknown pack, version rollover, latency-only, dismissal → not_eligible",
+        "known_good": "matching event → one Outcome, replay → no duplicate"
+      },
+      "work_units": [
+        "IN-11",
+        "IN-08"
+      ],
+      "write_scope": [
+        "src/l9_debt_intelligence/effectiveness/ (materializer module)",
+        "src/l9_debt_intelligence/cli.py (one subcommand)",
+        "tests/effectiveness/"
+      ]
+    },
+    {
+      "acceptance": "Central check green with a literal selection; scheduled nightly replaced; Core admission row present (CORE-DEEP-ADMIT).",
+      "base": "921b2fc48d8f7aad7b87c4a7fe99a6d2b41eae93",
+      "behavior": "Adopt `make-v2` by running Core's stamp from a Core checkout: `python3 -m tools.l9_repo --workspace <pr-repair> --profile python --facade make-v2 --inherit all stamp`, so only the contract and Makefile are written and every inheritable toolchain file (requirements-ci.txt, pytest.ini, ruff.toml, mypy.ini, ...) is recorded as inherited, not overwritten. Add Repo.mk with the make-v2 leaves and the existing `pr-fix*` targets. Make PR pytest selections literal. Replace the failing nightly caller with `.github/workflows/deep-plan.yml` mirroring l9-assurance #58 (including its `l9-analysis.yml` change if the deep caller needs it). The nightly's failure cause is UNKNOWN: runs end with 0 jobs and the startup text is not exposed by REST; the pinned `nightly.yml@0d3d8d3c` still exists at that SHA.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "F17",
+        "F18",
+        "F19",
+        "DX06",
+        "NF10"
+      ],
+      "id": "PR-ACTIVATE",
+      "phase": "P",
+      "prohibited": [
+        "running repairs as validation",
+        "hand-editing generated bytes",
+        "GitGuardian removal (belongs to #102)"
+      ],
+      "read_only": [
+        "l9-ci-core tools/l9_repo/ (stamp.py:8-23 file table)",
+        "l9-assurance PR #58 (merged pattern)",
+        "PR #102",
+        "PR #96-#100"
+      ],
+      "readiness": "READY_LOCAL",
+      "repo": "l9-pr-repair",
+      "stop": [
+        "Stamp writes any path not in the write scope: stop and record its output",
+        "`make pr` merge-tree probe finds a textual conflict with #102 (operator), #96 or #97-#100 (dependabot): route to the PR owner; same-file overlap alone is not a stop",
+        "Owner rejects standalone continuation (U11)"
+      ],
+      "tests": [
+        "PR01",
+        "PR05",
+        "S08"
+      ],
+      "validation": [
+        "make setup",
+        "make validate",
+        "make check",
+        "make test-fast",
+        "make test",
+        "Core `python -m tools.l9_repo validate` (core_validate)"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "a deliberately failing test makes `Analyze (central Core)` fail on a draft PR",
+        "known_good": "bounded PR passes; deep-plan dispatch runs full suite"
+      },
+      "work_units": [
+        "PR-01",
+        "CO-04"
+      ],
+      "write_scope": [
+        ".l9/repo-workflow.json (stamp output)",
+        "Makefile (stamp output)",
+        ".l9/core-stamp.json (stamp record; exact path = what stamp prints)",
+        "Repo.mk",
+        ".github/workflows/deep-plan.yml",
+        ".github/workflows/l9-nightly.yml (delete)",
+        ".github/workflows/l9-analysis.yml (only the #58-equivalent hunk)",
+        ".github/workflows/l9-lint-test.yml (line 144 selection only)",
+        ".github/workflows/pr-checks.yml (line 70 selection only)"
+      ]
+    },
+    {
+      "acceptance": "First scheduled deep dispatch for l9-pr-repair recorded (run id).",
+      "base": "Core main at execution",
+      "behavior": "Admit l9-pr-repair's deep entrypoint the way the 11 existing entries in `.github/nightly/deep-entrypoints.json` are admitted, and list it in the consumer contract document.",
+      "depends_on_orders": [
+        "PR-ACTIVATE merged",
+        "Sibling campaign reservation of Core admission files"
+      ],
+      "existing_pr": null,
+      "findings": [
+        "NF10"
+      ],
+      "id": "CORE-DEEP-ADMIT",
+      "phase": "P",
+      "prohibited": [
+        "any other repository's row",
+        "D19 ripple"
+      ],
+      "read_only": [],
+      "readiness": "WAITS_ORDER",
+      "repo": "l9-ci-core",
+      "stop": [
+        "Row already present (close as satisfied)"
+      ],
+      "tests": [
+        "PR05"
+      ],
+      "validation": [
+        "make test"
+      ],
+      "wave": 2,
+      "witnesses": {
+        "known_bad": "validator rejects a malformed row",
+        "known_good": "scheduled deep run dispatches l9-pr-repair"
+      },
+      "work_units": [
+        "CO-01"
+      ],
+      "write_scope": [
+        ".github/nightly/deep-entrypoints.json (one l9-pr-repair row; only if absent)",
+        "docs/nightly-deep-consumer-contract.md (one admission section)"
+      ]
+    },
+    {
+      "acceptance": "Evaluator-control receipt; T03 (real corpus support) stays BLOCKED on I-READBACK.",
+      "base": "e9407b71054eca7d2c1c2fdef9e63e6dbf268a02",
+      "behavior": "With the pinned semgrep binary, run AST-ROUTING-001..004 through the public `SemgrepProvider` path on the fixtures plus held-out known-good/unrelated sources and a literal `L9_CANDIDATE_` decoy; record canonical identity via `l9_ci.identity.resolve_rule_identity`.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "F22",
+        "U14",
+        "DX07"
+      ],
+      "id": "T-PROBE",
+      "phase": "T",
+      "prohibited": [
+        "claiming corpus support",
+        "new rule IDs"
+      ],
+      "read_only": [
+        "l9_ci/rulesets/semgrep/python/l9-routing.yml",
+        "tests/fixtures/semgrep/rules/python/l9-routing.py*",
+        "tests/rulesets/test_semgrep_rule_fixtures.py"
+      ],
+      "readiness": "READY_LOCAL",
+      "receipt_only": true,
+      "repo": "l9-ci-sdk",
+      "stop": [
+        "semgrep not installable at the pinned version"
+      ],
+      "tests": [
+        "T01",
+        "T02"
+      ],
+      "validation": [
+        "pytest -q tests/rulesets/test_semgrep_rule_fixtures.py (semgrep present: must not skip)"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "fixture positives detected with canonical ids",
+        "known_good": "held-out good + decoy produce no finding"
+      },
+      "work_units": [
+        "SD-09",
+        "IN-10"
+      ],
+      "write_scope": [
+        "none in any repository: probe output goes to the lane receipt"
+      ]
+    },
+    {
+      "acceptance": "ADR published as Proposed through `make pr`. Its acceptance is the SDK owner's decision (README blocked table); INT-EMIT waits for it.",
+      "base": "e9407b71054eca7d2c1c2fdef9e63e6dbf268a02",
+      "behavior": "Draft one Proposed ADR (status Proposed) for the smallest public source evaluator: a versioned `evaluate_source(path, content, ruleset)` built on the existing `SemgrepProvider` over a private temp tree, returning `l9.finding-bundle/v1` findings — the shape the LSP `AnalysisSession` protocol needs. Owner accepts or amends; implementation is a follow-on order.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "F11",
+        "U06",
+        "AR04"
+      ],
+      "id": "SDK-EVAL-API",
+      "phase": "B",
+      "prohibited": [
+        "implementation before acceptance",
+        "private-module imports from the LSP"
+      ],
+      "read_only": [
+        ".l9/public-api.yaml",
+        "l9_ci/providers/spi.py",
+        "l9-ci-debt-lsp analysis/sdk_protocol.py"
+      ],
+      "readiness": "READY_LOCAL",
+      "repo": "l9-ci-sdk",
+      "stop": [
+        "Owner prefers a different boundary: record and re-plan B"
+      ],
+      "tests": [
+        "B01",
+        "B02"
+      ],
+      "validation": [
+        "SDK docs lint via make validate"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "an ADR that requires LSP private imports or a second scanner is rejected by review",
+        "known_good": "the ADR's interface satisfies the LSP `AnalysisSession` protocol as read from `analysis/sdk_protocol.py`"
+      },
+      "work_units": [
+        "SD-04",
+        "LS-02"
+      ],
+      "write_scope": [
+        "docs/adr/ (one new Proposed ADR file)"
+      ]
+    },
+    {
+      "acceptance": "Attestation run green (run id).",
+      "base": "ruleset 21895545 required_status_checks strict=false; no merge_queue rule (observed)",
+      "behavior": "Organization owner chooses: (a) strict required checks on ruleset 21895545, or (b) a merge queue on the governed repositories; and provisions `L9_CONTROL_PLANE_TOKEN` (Administration:read) in environment `control-plane-attestation`. Note (D19): option (a) forces branch-up-to-date on every consumer PR fleet-wide.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "F03",
+        "DX02",
+        "NF12"
+      ],
+      "id": "CORE-ATTEST",
+      "phase": "G",
+      "prohibited": [
+        "editing the attestation, release plane or check names",
+        "agent settings mutation",
+        "token provisioning by agents"
+      ],
+      "read_only": [
+        "l9-ci-core .l9/release-plane.yaml:39-41",
+        "tools/verify_control_plane.py:690-770"
+      ],
+      "readiness": "OWNER_DECISION",
+      "repo": "org control plane (Quantum-L9 ruleset 21895545)",
+      "stop": [
+        "Owner declines both: G for remote canaries stays BLOCKED; local lanes continue"
+      ],
+      "tests": [
+        "S02",
+        "G01",
+        "G03"
+      ],
+      "validation": [
+        "control-plane-attestation workflow run"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "stale-base PR cannot merge green",
+        "known_good": "attestation run PASS on freshness and immutable releases"
+      },
+      "work_units": [
+        "CO-08",
+        "CO-07"
+      ],
+      "write_scope": [
+        "none by agents: GitHub organization settings only"
+      ]
+    },
+    {
+      "acceptance": "Release record or range-correction decision in DECISIONS.md.",
+      "base": "SDK pyproject 2.0.0, tags v1.0.0/v0.1.0 only; Assurance trusts >=2.0.0 <3.0.0",
+      "behavior": "Owner decides: release SDK v2.0.0 (immutable tag + digests) or correct Assurance's trusted range; then pin digests in Assurance `registry/producers.yaml` and set `requireSignature`.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "F14",
+        "NF09",
+        "NF13"
+      ],
+      "id": "SDK-REL-2",
+      "phase": "A",
+      "prohibited": [
+        "agent-cut releases or tags"
+      ],
+      "read_only": [
+        "registry/producers.yaml"
+      ],
+      "readiness": "OWNER_DECISION",
+      "repo": "l9-ci-sdk / l9-assurance",
+      "stop": [
+        "Release blocked by SDK-154 or other SDK red"
+      ],
+      "tests": [
+        "A06"
+      ],
+      "validation": [
+        "Assurance make test (incl. scripts/verify_replay.py)"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "untrusted SDK digest refused",
+        "known_good": "pinned SDK digest admitted"
+      },
+      "work_units": [
+        "SD-06",
+        "AS-01",
+        "AS-03"
+      ],
+      "write_scope": [
+        "none until decided"
+      ]
+    },
+    {
+      "acceptance": "Readback receipt recorded.",
+      "base": "listener delivery 201 observed (run 47058892963); storage unproven",
+      "behavior": "Host owner provides a read-only corpus readback for event `feedback_event_1c028202…` plus deployed package digest and storage identity.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "F08",
+        "F13",
+        "U04",
+        "U16"
+      ],
+      "id": "I-READBACK",
+      "phase": "I",
+      "prohibited": [
+        "production writes",
+        "secret retrieval"
+      ],
+      "read_only": [
+        "Intelligence ingestion/http_ingress.py"
+      ],
+      "readiness": "PROOF_REQUEST",
+      "repo": "feedback.quantumaipartners.com ingress (host owner)",
+      "stop": [
+        "Owner declines: I live proof BLOCKED"
+      ],
+      "tests": [
+        "I01",
+        "I02",
+        "I03"
+      ],
+      "validation": [
+        "owner-run readback"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "unknown event id → not found",
+        "known_good": "known event id → stored record"
+      },
+      "work_units": [
+        "IN-02",
+        "IN-05",
+        "RE-09"
+      ],
+      "write_scope": [
+        "none by agents"
+      ]
+    },
+    {
+      "acceptance": "Count receipt per repo.",
+      "base": "l9-ci-debt-resolver 4da3302d8f2aa9fad35d47ac589c216fd9627ed5; l9-ci-debt-lsp 2f912a7dee0cdeba27f2d5479c310eedcc05fecb; l9-ci-debt-intelligence 3838b5a6f41a00a056aab55a220fc94041874282",
+      "behavior": "Measure `mypy` at each head; report counts. A follow-on per-repo order removes `-@mypy` (Resolver Repo.mk:29-32, LSP Repo.mk:32) or adds mypy to Intelligence repo-check only after the count is zero or fixed in the same PR.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "NF07"
+      ],
+      "id": "S-MYPY",
+      "phase": "S",
+      "prohibited": [
+        "silent gate changes"
+      ],
+      "read_only": [
+        "Repo.mk of each"
+      ],
+      "readiness": "READY_LOCAL",
+      "receipt_only": true,
+      "repo": "l9-ci-debt-resolver, l9-ci-debt-lsp, l9-ci-debt-intelligence",
+      "stop": [
+        "none"
+      ],
+      "tests": [
+        "S10"
+      ],
+      "validation": [
+        "mypy src (or configured target) per repo"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "a type error fails `make check` after the follow-on",
+        "known_good": "clean tree passes"
+      },
+      "work_units": [
+        "CO-09"
+      ],
+      "write_scope": [
+        "none in wave 1: measurement receipt only"
+      ]
+    },
+    {
+      "acceptance": "K01, K02, K08.",
+      "base": "Intelligence main at execution",
+      "behavior": "Candidates reference an existing executable SDK rule (canonical id + ruleset digest) selected by evidence; regression runs the rule on held-out source; a fingerprint-only candidate is emitted as `not_executable` and never packed.",
+      "depends_on_orders": [
+        "T-PROBE",
+        "SDK-EVAL-API accepted"
+      ],
+      "existing_pr": null,
+      "findings": [
+        "F22",
+        "F25",
+        "AR03"
+      ],
+      "id": "INT-EMIT",
+      "phase": "K",
+      "prohibited": [
+        "placeholder rules presented as prevention",
+        "blocking mode"
+      ],
+      "read_only": [
+        "SDK rule catalog"
+      ],
+      "readiness": "WAITS_ORDER",
+      "repo": "l9-ci-debt-intelligence",
+      "stop": [
+        "No corpus-supported class (T03 BLOCKED)"
+      ],
+      "tests": [
+        "K01",
+        "K02",
+        "K08"
+      ],
+      "validation": [
+        "ruff check .",
+        "mypy",
+        "pytest -q"
+      ],
+      "wave": 3,
+      "witnesses": {
+        "known_bad": "placeholder/decoy candidate refused by verify-compilation",
+        "known_good": "AST-ROUTING candidate detects held-out positive"
+      },
+      "work_units": [
+        "IN-06",
+        "IN-07",
+        "IN-12"
+      ],
+      "write_scope": [
+        "src/l9_debt_intelligence/compilation/emitters.py",
+        "src/l9_debt_intelligence/compilation/regression.py",
+        "tests/compilation/"
+      ]
+    }
+  ],
+  "predecessor_authority": "predecessor-v3/ stays authoritative for V3 prose (designs, traceability, residual-gate detail). campaign.json carries every V3 acceptance-case and node field; V4 values override where both exist.",
+  "prepared": "2026-12-03",
+  "primary_gate": "R requires exact evidence, qualified canary trust, teachability, independent validation and durable corpus. L requires executable signed pack, real public editor binding and attributable outcome bridge. Q repeats on installed releases before C. S/A/H/O/P tracked independently.",
+  "revision": 4,
+  "source_heads": {
+    ".github": "95015fcb19fa5125073d38b1f706088676853598",
+    "Cursor-Governance": "e8c1bdcdfce333682e3a0b7db44d62fc462c495d",
+    "l9-assurance": "42fd8d578601b1517d6449ad565f3ba4a336f321",
+    "l9-ci-core": "e59d14cb153bb84a08267ff907baf1a95772092d",
+    "l9-ci-debt-intelligence": "3838b5a6f41a00a056aab55a220fc94041874282",
+    "l9-ci-debt-lsp": "2f912a7dee0cdeba27f2d5479c310eedcc05fecb",
+    "l9-ci-debt-resolver": "4da3302d8f2aa9fad35d47ac589c216fd9627ed5",
+    "l9-ci-sdk": "e9407b71054eca7d2c1c2fdef9e63e6dbf268a02",
+    "l9-harness": "dcd461c26417020523cf0fa26b2a9ba119ee5360",
+    "l9-observability-core": "45d925fc10a2b75d7973879ca3e754f44dd61201",
+    "l9-pr-repair": "921b2fc48d8f7aad7b87c4a7fe99a6d2b41eae93"
+  },
+  "status": "EXECUTION_READY_WAVE_1_NOT_DISPATCHED",
+  "supersedes": {
+    "campaign_json_sha256": "c5315f797cfad564affd19a626f42f11fa100aaef4064fb8faea00ae38174884",
+    "path": "predecessor-v3/",
+    "revision": 3,
+    "zip_sha256": "3b7183f2bbc33f72369ae81b2e02e6be7575c7fd434545906e93e80c1aded07a"
+  }
+}

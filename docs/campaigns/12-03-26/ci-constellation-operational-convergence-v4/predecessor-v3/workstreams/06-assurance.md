@@ -1,0 +1,17 @@
+# Assurance: exact-subject evidence and independent verdict
+
+**Owner:** `l9-assurance`. Main `42fd8d578601b1517d6449ad565f3ba4a336f321`; no visible GitHub release. Lane A. F14/F15/F19; U08/U09. Preserve separation of protocol, execution and Core publication. December 3 SDK seam success is valuable integrated evidence, not proof of released hosted enforcement.
+
+| Work unit | Work and acceptance |
+|---|---|
+| AS-01 | Resolve actual production profile/control/policy, schema and trust source, exact subject mapping, current public producer/consumer interfaces and owner release plane. Inventory fixtures, existing `.l9` governance, actual SDK observations. Distinguish package source version from immutable released artifact. |
+| AS-02 | Reproduce existing successful cross-repo SDK admission with exact pinned producer/build/check/artifact and installed candidate. Independently test known clean, real failure, incomplete/unsupported, stale revision, wrong profile, replay, tampering and missing trust. Reuse current schema/verdict semantics; no synthetic green. |
+| AS-03 | Qualify actual immutable Assurance package and trust tuple (artifact digest, version, compatible schemas, profile/vectors, public verification interfaces). Verify reproducible build/install, consumer conformance, exact decision identity and deterministic reduction; preserve pass/fail/conditional/indeterminate semantics. |
+| AS-04 | Supply real plan/decision and verification vectors to Harness, only for applicable authorized execution. Bind exact git subject, policy/profile, producer and check. Reject stale plan, altered vectors, untrusted executor and missing mandatory evidence. Assurance does not run tests/scanners or publish Core check. |
+| AS-05 | With Core owner, hosted shadow decision comparison on representative actual PR/merge-group and failure cases. Match expected independent evidence and current policy, record genuine disagreements, explain coverage and limitations. No blocking promotion until parity, negative controls, operator approval and rollback proven. |
+| AS-06 | Release actual approved artifact and record trusted installed consumer tuple; repeat integrated SDK/Assurance/Harness as applicable, Core verification readback and backward compatibility. Reconcile governance restore PR #56 at actual head if still applicable. |
+
+Do not infer conformance from historical release documentation or private API. A decision being issued is not authorization to enforce it. Core remains publisher and enforcement authority subject to actual canonical policy. This lane may proceed against immutable contracts while debt repair/learning is being qualified; if a trust dependency is missing, keep the affected hosted proof blocked rather than inserting Harness into every CI run.
+
+## Release dependency correction
+AS-03/A04 qualify and, with approval, publish an immutable compatible Assurance package and authoritative plan/vectors against the actual trusted SDK producer contract before H consumes it. AS-04/05/06 split producer release readiness from downstream integration. Harness's hosted proof cannot be a prerequisite to the very Assurance release it requires. Assurance consumer/hosted readiness remains unproven until H04 or a separately applicable Core-only proof. A red or unqualified exact applicable trust seam blocks only the affected G/R/H/C scope. Do not issue an Assurance PASS from selected or absent failed-profile evidence.
