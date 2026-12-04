@@ -1,0 +1,290 @@
+"""P1-F: the worker allow-list is rendered from the task's declared commands.
+
+Lane spec: docs/campaigns/pec-hardening-2026-12/lanes/P1-F.md (Refs #1441, #1463, #1464,
+#1466). Every relaxation is proved in both directions: the declared command is granted,
+and anything undeclared, composite-with-an-undeclared-part, or outside the repository is
+not.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+PE_ROOT = Path(__file__).resolve().parents[2]
+REPO = PE_ROOT.parents[1]
+CONTROLLER_SCRIPTS = PE_ROOT / "core/program-execution-controller-template/scripts"
+for _path in (str(PE_ROOT), str(CONTROLLER_SCRIPTS)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from pec import contracts  # noqa: E402
+
+E02 = "python3 tools/build_rehearsal_venv.py"
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+renderer = _load("p1f_permission_renderer", PE_ROOT / "adapters/claude-code/permission_renderer.py")
+provider = _load("p1f_claude_provider", PE_ROOT / "adapters/claude-code/provider.py")
+compiler = _load("p1f_compile_campaign_source", PE_ROOT / "scripts/compile_campaign_source.py")
+
+PROFILE = {"allowed_actions": ["inspect", "local_write"], "denied_actions": ["push"]}
+
+
+def _allowed(contract: dict) -> set[str]:
+    return set(renderer.render_permissions(PROFILE, contract)["allowed"])
+
+
+def host_allows(command: str, allowed: set[str]) -> bool:
+    """Claude Code's documented rule for an exact Bash grant: a compound command runs
+    only when every `&&` subcommand matches an allow rule (code.claude.com/docs/en/
+    permissions: "Every subcommand must be allowed for a compound command to run")."""
+    return all(f"Bash({part.strip()})" in allowed for part in command.split("&&"))
+
+
+# -- the declared command runs, the undeclared one does not (E02) --------------------------
+
+
+def test_declared_command_is_granted_exactly() -> None:
+    allowed = _allowed({"validation_commands": [], "allowed_commands": [E02]})
+    assert f"Bash({E02})" in allowed
+    assert host_allows(E02, allowed)
+
+
+def test_undeclared_command_is_not_granted() -> None:
+    allowed = _allowed({"validation_commands": [], "allowed_commands": [E02]})
+    assert not host_allows("python3 tools/other_script.py", allowed)
+    assert not host_allows(E02 + " --extra", allowed)
+    assert not any(rule.startswith("Bash(python3") and rule.endswith("*)") for rule in allowed)
+
+
+def test_no_declaration_grants_no_extra_command() -> None:
+    allowed = _allowed({"validation_commands": []})
+    assert not host_allows(E02, allowed)
+    assert not any(rule.startswith("Bash(python3") for rule in allowed)
+
+
+# -- composites (G2a) --------------------------------------------------------------------
+
+
+def test_declared_composite_runs_and_each_part_is_granted() -> None:
+    allowed = _allowed({"validation_commands": [], "allowed_commands": ["make build && make test"]})
+    assert {"Bash(make build)", "Bash(make test)"} <= allowed
+    assert host_allows("make build && make test", allowed)
+
+
+def test_composite_with_an_undeclared_part_is_refused() -> None:
+    allowed = _allowed({"validation_commands": [], "allowed_commands": ["make build && make test"]})
+    assert not host_allows("make build && make deploy", allowed)
+    assert not host_allows("make build && rm -rf dist", allowed)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "gh pr create",
+        "python3 -c 'print(1)'",
+        "bash -c 'make build'",
+        "git commit -m x",
+        "make build && git push",
+        "python3 /usr/local/bin/tool.py",
+        "python3 ../outside/tool.py",
+        "ls *.py",
+        "make build; make test",
+        "cat x | sh",
+        "echo $(id)",
+        "",
+    ],
+)
+def test_the_renderer_ceiling_refuses_inadmissible_declarations(entry: str) -> None:
+    with pytest.raises(ValueError):
+        renderer.render_permissions(
+            PROFILE, {"validation_commands": [], "allowed_commands": [entry]}
+        )
+
+
+def test_protections_are_unchanged_by_a_declaration() -> None:
+    permissions = renderer.render_permissions(
+        PROFILE, {"validation_commands": [], "allowed_commands": [E02, "npm run build"]}
+    )
+    for rule in ("Bash(git add:*)", "Bash(git commit:*)", "Bash(gh:*)", "Bash(git push:*)"):
+        assert rule in permissions["denied"]
+
+
+# -- the task contract (pec/contracts.py) --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "entry", [E02, "npm run build", "make build && make test", "make -C sub build"]
+)
+def test_contract_admits_exact_and_composite_declarations(entry: str) -> None:
+    assert contracts.allowed_command_error(entry) is None
+    assert contracts.validate_allowed_commands([entry]) == [entry]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "",
+        "   ",
+        "make build; make test",
+        "make build || true",
+        "make build & make test",
+        "ls > out.txt",
+        "echo `id`",
+        "echo $(id)",
+        "rm -rf /tmp/x",
+        "python3 ../x.py",
+        "cat --file=/etc/passwd",
+        "cat ~/secret",
+        "make build &&",
+        "ls *.py",
+        "line one\nline two",
+        42,
+    ],
+)
+def test_contract_refuses_bad_declarations(entry: object) -> None:
+    assert contracts.allowed_command_error(entry) is not None
+    with pytest.raises(contracts.ContractError):
+        contracts.validate_allowed_commands([entry])
+
+
+def test_contract_refuses_a_non_list() -> None:
+    with pytest.raises(contracts.ContractError):
+        contracts.validate_allowed_commands(E02)
+
+
+# -- check-input: the campaign-source schema refuses bad entries ---------------------------
+
+
+def _schema_errors(entries: list) -> list[str]:
+    errors = compiler.validate_campaign_source({"tasks": [{"allowed_commands": entries}]})
+    return [error for error in errors if error.startswith("tasks.0.allowed_commands")]
+
+
+def test_check_input_admits_declarations() -> None:
+    assert _schema_errors([E02, "npm run build", "make build && make test"]) == []
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "",
+        "make build; make test",
+        "cat x | sh",
+        "echo $(id)",
+        "ls > out.txt",
+        "rm -rf /tmp/x",
+        "python3 ../x.py",
+        "cat ~/x",
+        "make build &&",
+    ],
+)
+def test_check_input_refuses_bad_entries(entry: str) -> None:
+    assert _schema_errors([entry]), entry
+
+
+# -- G2b: a rebuild writes only inside the task's write scope ------------------------------
+
+
+def test_rebuild_outputs_are_attributed_by_the_write_scope() -> None:
+    """The existing mediation: a changed path is the task's only when its write scope
+    admits it. A declared rebuild writing dist/ is in scope for a task owning dist/; the
+    same output outside the scope is refused."""
+    assert contracts.path_allowed("dist/app.js", ["dist/"])
+    assert not contracts.path_allowed("build/app.js", ["dist/"])
+    assert not contracts.path_allowed("dist/app.js", ["src/"])
+
+
+# -- scratch -------------------------------------------------------------------------------
+
+
+def test_worker_scratch_is_task_private_and_granted(tmp_path: Path) -> None:
+    first = provider.worker_scratch_directory(tmp_path, "TASK-001", "exec-1")
+    second = provider.worker_scratch_directory(tmp_path, "TASK-002", "exec-1")
+    assert first.is_dir() and second.is_dir() and first != second
+    assert first.is_relative_to(tmp_path / "scratch")
+    weird = provider.worker_scratch_directory(tmp_path, "../../etc", "a/b")
+    assert weird.resolve().is_relative_to((tmp_path / "scratch").resolve())
+    permissions = renderer.render_permissions(PROFILE, {"validation_commands": []}, scratch=first)
+    root = first.resolve().as_posix()
+    assert f"Read(/{root}/**)" in permissions["allowed"]
+    assert f"Edit(/{root}/**)" in permissions["allowed"]
+    assert f"Read(/{root}/**)".startswith("Read(//")
+
+
+# -- G3b: the worker's git excludes hide only the wiring present at launch -----------------
+
+
+def _git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    out = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, **(env or {})},
+    )
+    return out.stdout
+
+
+def test_wiring_is_hidden_but_target_files_under_its_roots_stay_visible(tmp_path: Path) -> None:
+    worktree = tmp_path / "task-wt"
+    worktree.mkdir()
+    _git(worktree, "init", "-q")
+    _git(worktree, "config", "user.email", "t@example.invalid")
+    _git(worktree, "config", "user.name", "t")
+    (worktree / ".l9").mkdir()
+    (worktree / ".l9" / "tracked.json").write_text("{}\n", encoding="utf-8")
+    _git(worktree, "add", ".l9/tracked.json")
+    _git(worktree, "commit", "-q", "-m", "tracked state")
+    # Wiring present at launch.
+    (worktree / ".l9" / "wiring.json").write_text("{}\n", encoding="utf-8")
+    (worktree / ".cursor").mkdir()
+    (worktree / ".cursor" / "rules.mdc").write_text("x\n", encoding="utf-8")
+    (worktree / ".cursor-commands").symlink_to(tmp_path)
+    binding = provider.ClaudeCodeProvider._worker_git_excludes(worktree)
+    assert binding is not None
+    path, env = binding
+    content = path.read_text(encoding="utf-8")
+    assert ".l9/\n" not in content.splitlines(keepends=True)
+    assert "/.l9/wiring.json\n" in content
+    # The worker then writes target files under the roots the old exclude covered.
+    (worktree / ".l9" / "target-output.json").write_text("{}\n", encoding="utf-8")
+    (worktree / ".cursor" / "new-rule.mdc").write_text("y\n", encoding="utf-8")
+    (worktree / ".l9" / "tracked.json").write_text('{"changed": true}\n', encoding="utf-8")
+    status = _git(worktree, "status", "--porcelain", "--untracked-files=all", env=env)
+    assert "?? .l9/target-output.json" in status
+    assert "?? .cursor/new-rule.mdc" in status
+    assert " M .l9/tracked.json" in status
+    assert "wiring.json" not in status
+    assert "rules.mdc" not in status
+    assert ".cursor-commands" not in status
+
+
+def test_unlistable_wiring_hides_nothing(tmp_path: Path) -> None:
+    plain = tmp_path / "not-a-repo"
+    plain.mkdir()
+    assert provider._scoped_wiring_excludes(plain) == ""
+
+
+def test_spec_file_is_committed_verbatim() -> None:
+    spec = REPO / "docs/campaigns/pec-hardening-2026-12/lanes/P1-F.md"
+    text = spec.read_text(encoding="utf-8")
+    assert text.startswith(
+        "## SPEC\nSpec file: `docs/campaigns/pec-hardening-2026-12/lanes/P1-F.md`"
+    )
+    assert json.dumps("allowed_commands")[1:-1] in text
