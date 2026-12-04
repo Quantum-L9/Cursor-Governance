@@ -244,6 +244,71 @@ def allowed_command_error(command: Any) -> str | None:
                 return (
                     f"allowed_commands entry {value!r} names a path outside the repository: {token}"
                 )
+        ceiling = _declared_component_ceiling(tokens)
+        if ceiling is not None:
+            return f"allowed_commands entry {value!r}: {ceiling}"
+    return None
+
+
+#: The worker command ceiling, mirrored from `peer_execution.validation_command` so an
+#: inadmissible declaration fails at intake rather than at provider render. The
+#: controller template is self-contained and does not import peer_execution; the P1-F
+#: test asserts the two agree on every case it names.
+_CEILING_INLINE_SHELLS = frozenset({"bash", "dash", "fish", "sh", "zsh"})
+_CEILING_INLINE_INTERPRETERS = frozenset({"node", "perl", "python", "python3", "ruby"})
+_CEILING_GIT_PREFIX_FLAGS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
+_CEILING_SAFE_GIT = frozenset(
+    {
+        "cat-file",
+        "check-ignore",
+        "describe",
+        "diff",
+        "for-each-ref",
+        "grep",
+        "log",
+        "ls-files",
+        "merge-base",
+        "rev-parse",
+        "show",
+        "status",
+    }
+)
+
+
+def _declared_component_ceiling(tokens: list[str]) -> str | None:
+    """Why one declared component exceeds the worker command ceiling, or None."""
+    from pathlib import PurePosixPath  # local: the import block is shared with other lanes
+
+    index = 0
+    if tokens and PurePosixPath(tokens[0]).name == "env":
+        index = 1
+        while index < len(tokens) and "=" in tokens[index] and not tokens[index].startswith("-"):
+            index += 1
+    if index >= len(tokens):
+        return "must contain an executable"
+    executable = PurePosixPath(tokens[index]).name
+    tail = tokens[index + 1 :]
+    if executable == "gh":
+        return "conflicts with the peer permission ceiling (gh)"
+    if executable in _CEILING_INLINE_SHELLS and "-c" in tail:
+        return "must not execute an inline shell program"
+    if executable in _CEILING_INLINE_INTERPRETERS and any(flag in tail for flag in ("-c", "-e")):
+        return "must not execute inline code"
+    if executable == "git":
+        position = index + 1
+        subcommand = None
+        while position < len(tokens):
+            token = tokens[position]
+            if token in _CEILING_GIT_PREFIX_FLAGS:
+                position += 2
+                continue
+            if token.startswith("-"):
+                position += 1
+                continue
+            subcommand = token
+            break
+        if subcommand not in _CEILING_SAFE_GIT:
+            return "git command is not in the read-only allowlist"
     return None
 
 

@@ -348,3 +348,39 @@ def test_contract_schemas_admit_the_field_with_the_check_input_grammar(name: str
         schema["properties"]["allowed_commands"]["items"]
         == campaign["properties"]["tasks"]["items"]["properties"]["allowed_commands"]["items"]
     )
+
+
+# -- review finding (Codex, #1502): the command ceiling applies at intake -----------------
+
+CEILING_CASES = [
+    "python3 -c pass",
+    "python -e x",
+    "node -e x",
+    "bash -c true",
+    "sh -c 'make'",
+    "git commit -m x",
+    "git -C sub push",
+    "env A=1 gh pr list",
+    "gh api user",
+    "git status",
+    "git -C sub log",
+    "env A=1 make build",
+    E02,
+    "npm run build",
+]
+
+
+@pytest.mark.parametrize("component", CEILING_CASES)
+def test_intake_ceiling_agrees_with_the_render_ceiling(component: str) -> None:
+    """contracts.py mirrors peer_execution.validation_command: a declaration the renderer
+    would refuse is refused at intake, and one it would grant is admitted there."""
+    from peer_execution.validation_command import validation_command_error
+
+    rendered_refuses = validation_command_error(component) is not None
+    intake_refuses = contracts.allowed_command_error(component) is not None
+    assert intake_refuses == rendered_refuses, component
+
+
+def test_a_composite_with_one_inadmissible_component_is_refused_at_intake() -> None:
+    assert contracts.allowed_command_error("make build && git commit -m x") is not None
+    assert contracts.allowed_command_error("make build && make test") is None
