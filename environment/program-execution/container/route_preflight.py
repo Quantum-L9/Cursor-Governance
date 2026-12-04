@@ -59,7 +59,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--provider", required=True)
     args = parser.parse_args(argv)
     pe_root = args.governance / "environment" / "program-execution"
-    sys.path.insert(0, str(pe_root))
+    # Append, never prepend: `scripts` is defined by both Program Execution and the
+    # repository root, and a prepend would hand PE's the name for the process
+    # (test_pe_scripts_package_binding.SysPathHygieneTests).
+    if str(pe_root) not in sys.path:
+        sys.path.append(str(pe_root))
     from peer_execution import inference_route  # noqa: PLC0415
 
     return check(args.provider, inference_route)
