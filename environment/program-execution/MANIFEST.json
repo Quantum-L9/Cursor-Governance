@@ -135,7 +135,7 @@
     },
     {
       "path": "adapters/claude-code/provider.py",
-      "sha256": "5e06ad27f844cecefe89c03062fba022e46a8cdd8f0f4084fb1d9b1d4a14c2f2"
+      "sha256": "dd699b074eb4e0be84b675d7d7fa5473e21b4c30e479f1b141554d96f9558d21"
     },
     {
       "path": "adapters/claude-code/stream_parser.py",
@@ -1579,7 +1579,7 @@
     },
     {
       "path": "integrations/autonomy-control-plane/program_authority.py",
-      "sha256": "c96660fece9cb589f7eb7baa4faf8ce6c4d00f45d38d8b0d02a435d558d4bf90"
+      "sha256": "f7ac046f9a6908a8615aa853c65d055a05cff5d1f2ccc0c1bc0a01b0bd46ea5d"
     },
     {
       "path": "integrations/autonomy-control-plane/tests/test_bridge.py",
@@ -2242,6 +2242,10 @@
       "sha256": "7cd023b9f2e6c5cde96ccade7e3d9537b4bd18369165ff4d8dd9b5de875fcde3"
     },
     {
+      "path": "scripts/tests/test_declared_effects.py",
+      "sha256": "70ac81814302354a294a67539016cfe823b04273129cb4aeff72a40f42b5c381"
+    },
+    {
       "path": "scripts/tests/test_evidence_causality.py",
       "sha256": "05b47bd012121e2778a1ffc814870ad445d0186a462c90338b240738b376398e"
     },
@@ -2315,7 +2319,7 @@
     },
     {
       "path": "scripts/tests/test_pec_path_anchoring_audit.py",
-      "sha256": "fd06ac062960adbdf7625014fb341451c16c442b15a4e764ebed5a454d260821"
+      "sha256": "c62274617fb87502a7243f21f0a99d2d44be7cd4cbe605547b3f2ffcd3ce8529"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",
