@@ -124,7 +124,7 @@ def _plan(tmp_path: Path, blueprint: Path) -> Path:
     return plan
 
 
-def _dry_run(tmp_path: Path, campaign: Path) -> str:
+def _dry_run(tmp_path: Path, campaign: Path, env: dict[str, str] | None = None) -> str:
     workspace = tmp_path / "ws"
     workspace.mkdir(exist_ok=True)
     subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
@@ -141,6 +141,7 @@ def _dry_run(tmp_path: Path, campaign: Path) -> str:
         ],
         capture_output=True,
         text=True,
+        env=env,
         check=False,
         timeout=120,
     )
@@ -168,3 +169,47 @@ def test_plan_blueprint_directory_is_still_mounted_writable(tmp_path: Path) -> N
     blueprint.mkdir()
     output = _dry_run(tmp_path, _plan(tmp_path, blueprint))
     assert str(blueprint) in _writable_mounts(output), output
+
+
+#: The files the runner treats as identifying a governance tree (pec_container.py
+#: GOVERNANCE_IDENTITY); planted inert so the tree is recognisable.
+_GOVERNANCE_IDENTITY = (
+    "CANONICAL_LAW.md",
+    "skills/AUTONOMY_MANIFEST.yaml",
+    "rules/RULES-MANIFEST.yaml",
+    "ops/scripts/check_governance_wiring.sh",
+)
+
+
+def _plant_governance(root: Path) -> Path:
+    for name in _GOVERNANCE_IDENTITY:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("FAKE-NOT-A-SECRET-1\n", encoding="utf-8")
+    return root
+
+
+def test_blueprint_containing_any_governance_checkout_is_not_writable(tmp_path: Path) -> None:
+    """A Blueprint directory that contains a governance checkout opens every file in it.
+    The containment check must not depend on the checkout being one the runner knows by
+    location (its own, or $HOME/.cursor-governance): any governance tree below counts."""
+    blueprint = tmp_path / "workspaces"
+    _plant_governance(blueprint / "another-governance-clone")
+    output = _dry_run(tmp_path, _plan(tmp_path, blueprint))
+    assert str(blueprint) not in _writable_mounts(output), output
+
+
+def test_blueprint_naming_the_host_authority_checkout_is_not_writable(tmp_path: Path) -> None:
+    """The host's authority checkout ($HOME/.l9/authority/.github) binds every session's
+    coding-agent projection (L9-AUTH-001: no component expands its own authority). A worker
+    must never get it, or a directory holding it, writable."""
+    home = tmp_path / "home"
+    authority = home / ".l9" / "authority" / ".github"
+    authority.mkdir(parents=True)
+    subprocess.run(["git", "-C", str(authority), "init", "-q"], check=True)
+    env = {**os.environ, "HOME": str(home)}
+    env.pop("L9_AUTHORITY_ROOT", None)
+    env.pop("L9_AUTHORITY_MANAGED_ROOT", None)
+    for blueprint in (authority, home / ".l9"):
+        output = _dry_run(tmp_path, _plan(tmp_path, blueprint), env=env)
+        assert str(blueprint) not in _writable_mounts(output), (blueprint, output)
