@@ -11,19 +11,23 @@
 
 ## Required behaviour
 
-Adopt `make-v2` by running Core's stamp from a Core checkout: `python3 -m tools.l9_repo --workspace <pr-repair> --profile python --facade make-v2 --inherit all stamp`, so only the contract and Makefile are written and every inheritable toolchain file (requirements-ci.txt, pytest.ini, ruff.toml, mypy.ini, ...) is recorded as inherited, not overwritten. Add Repo.mk with the make-v2 leaves and the existing `pr-fix*` targets. Make PR pytest selections literal. Replace the failing nightly caller with `.github/workflows/deep-plan.yml` mirroring l9-assurance #58 (including its `l9-analysis.yml` change if the deep caller needs it). The nightly's failure cause is UNKNOWN: runs end with 0 jobs and the startup text is not exposed by REST; the pinned `nightly.yml@0d3d8d3c` still exists at that SHA.
+Adopt `make-v2` with Core's stamp run from a Core checkout at the Core pin: `python3 -m tools.l9_repo --workspace <pr-repair> --profile python --facade make-v2 --inherit all stamp`. At the pin it refuses (exit 2) while `requirements-ci.txt` and `.pre-commit-config.yaml` hold non-Core bytes, so delete both first (no workflow or Makefile in the repo reads them). The stamp then writes only `.l9/repo-workflow.json`, `Makefile` and `.l9/core-stamp.json` and records eight files as inherited (`.gitleaks.toml`, `.pre-commit-config.yaml`, `.python-version`, `mypy.ini`, `pytest.ini`, `requirements-ci.txt`, `ruff.toml`, `uv.toml`). Central CI then applies Core's `ruff.toml` and `pytest.ini`, which replace pr-repair's pyproject settings: at the pin Core's ruff preset reports 26 findings in `src/pr_repair/` (F403 x11, UP042 x7, F401 x5, I001 x3) and `pytest.ini` drops `pythonpath=["src"]`. Fix those lint findings without behaviour change. Add Repo.mk with the make-v2 leaves and the existing `pr-fix*` targets. Mirror l9-assurance #58: `.gitignore` gains `.l9/runtime/`, the l9-lint-test.yml pytest step runs `make test-fast` with `PYTEST_ADDOPTS`, and `deep-plan.yml` is a `workflow_dispatch` caller. `l9-analysis.yml` is Core-managed ("DO NOT EDIT"); apply only #58's hunks to it and stop if any hunk is not present in #58. The nightly's failure cause is UNKNOWN (0 jobs; the pinned `nightly.yml@0d3d8d3c` still exists at that SHA).
 
 ## Allowed write scope
 
 - .l9/repo-workflow.json (stamp output)
 - Makefile (stamp output)
-- .l9/core-stamp.json (stamp record; exact path = what stamp prints)
+- .l9/core-stamp.json (stamp output)
+- requirements-ci.txt (delete)
+- .pre-commit-config.yaml (delete)
 - Repo.mk (new)
+- .gitignore (one line: .l9/runtime/)
 - .github/workflows/deep-plan.yml (new)
 - .github/workflows/l9-nightly.yml (delete)
-- .github/workflows/l9-analysis.yml (only the #58-equivalent hunk)
-- .github/workflows/l9-lint-test.yml (line 144 selection only)
+- .github/workflows/l9-analysis.yml (only hunks present in l9-assurance #58)
+- .github/workflows/l9-lint-test.yml (pytest step only)
 - .github/workflows/pr-checks.yml (line 70 selection only)
+- src/pr_repair/ (lint-only fixes Core's ruff preset requires; no behaviour change)
 
 ## Read-only dependencies
 
@@ -40,8 +44,8 @@ Adopt `make-v2` by running Core's stamp from a Core checkout: `python3 -m tools.
 
 ## Witnesses
 
-- Known-bad: a deliberately failing test makes `Analyze (central Core)` fail on a draft PR
-- Known-good: bounded PR passes; deep-plan dispatch runs full suite
+- Known-bad: at the pin the order's stamp command exits 2 (`requirements-ci.txt: cannot be converted to inherited`); after the change a deliberately failing local test makes `make test-fast` fail (not committed)
+- Known-good: `python -m tools.l9_repo --workspace <pr-repair> validate` from Core passes; `make test-fast` passes; Core's ruff preset reports 0 findings
 
 ## Native validation (resolve from the target's Repo.mk before running)
 
@@ -54,12 +58,15 @@ Adopt `make-v2` by running Core's stamp from a Core checkout: `python3 -m tools.
 
 ## Acceptance
 
-Central check green with a literal selection; scheduled nightly replaced; Core admission row present (CORE-DEEP-ADMIT).
+Stamp validates, `Analyze (central Core)` is green on the lane PR with a literal selection, and the nightly caller is gone. The deep-plan dispatch proof belongs to CORE-DEEP-ADMIT.
 
 ## Stop conditions
 
-- Stamp writes any path not in the write scope: stop and record its output
-- `make pr` merge-tree probe finds a textual conflict with #102 (operator), #96 or #97-#100 (dependabot): route to the PR owner; same-file overlap alone is not a stop
+- Stamp exits non-zero after the two deletes: record its output
+- Stamp writes any path not in the write scope
+- Tests fail to import under Core's `pytest.ini` (no `pythonpath`): owner decision between a src layout fix and a Core override
+- A Core ruff finding needs a behaviour change to fix
+- `make pr` merge-tree probe finds a textual conflict with #102 (operator), #96 or #97-#100 (dependabot): route to the PR owner
 - Owner rejects standalone continuation (U11)
 
 ## Completion receipt

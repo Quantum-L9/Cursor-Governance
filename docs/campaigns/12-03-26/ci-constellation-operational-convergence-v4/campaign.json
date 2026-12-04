@@ -341,7 +341,8 @@
         "O03"
       ],
       "owner": [
-        "RES-FEEDBACK"
+        "RES-FEEDBACK",
+        "INT-LISTENER-REPIN"
       ],
       "phase": "E",
       "scenario": "Real known-bad/clean CI artifact and subject/digest",
@@ -2906,19 +2907,19 @@
       "gate_class": "PRIMARY_REQUIRED",
       "id": "E09",
       "owner": [
-        "RES-FEEDBACK"
+        "RES-KNOWLEDGE"
       ],
       "phase": "E",
       "scenario": "Every evidence bundle reaches the knowledge document through the SDK adapter",
       "status": "NOT_RUN",
-      "v4": "NEW"
+      "v4": "NEW",
+      "v4_note": "V4 reading: SDK `l9.finding-bundle/v1` findings reach the knowledge document; `l9.evidence-bundle/v1` is never fed to the finding-bundle adapter (RES-KNOWLEDGE)."
     },
     {
       "gate_class": "PRIMARY_REQUIRED",
       "id": "E10",
       "owner": [
-        "RES-FEEDBACK",
-        "INT-LISTENER-REPIN"
+        "RES-KNOWLEDGE"
       ],
       "phase": "E",
       "scenario": "No bundle yields explicit no-evidence, never a fabricated empty document",
@@ -3492,7 +3493,7 @@
       "v4_verdict": "NEW_CONFIRMED"
     },
     "NF08": {
-      "disposition": "RES-FEEDBACK",
+      "disposition": "RES-FEEDBACK (all bundles) + RES-KNOWLEDGE (knowledge document)",
       "origin": "V4",
       "title": "Resolver feedback workflow hand-writes empty knowledge doc and takes bundles[0]; RESOLVER_REF 7 behind",
       "v4_verdict": "NEW_CONFIRMED"
@@ -3845,7 +3846,7 @@
       "permission_boundary": "Existing native schema/store and privacy policy only; no production telemetry activation",
       "status": "PROPOSED_NOT_EXECUTED",
       "title": "Corpus-to-effectiveness attribution bridge",
-      "v4_readiness": "READY_LOCAL via INT-OUTCOME + LSP-EMIT"
+      "v4_readiness": "READY_LOCAL via INT-OUTCOME; LSP-EMIT waits for LSP-PKG"
     },
     {
       "acceptance_cases": [
@@ -4123,7 +4124,7 @@
         "new PR (finish #154 in place)"
       ],
       "read_only": [
-        "tests/repository/test_pr_test_coverage.py lines 170-288 (auditor tests; never edit)",
+        "tests/repository/test_pr_test_coverage.py lines 155-288 (auditor and helper tests; never edit)",
         "Repo.mk",
         "pyproject.toml"
       ],
@@ -4208,9 +4209,9 @@
       ]
     },
     {
-      "acceptance": "Scheduled shadow-mismatch run on main after merge succeeds (run id); when the prior snapshot is v2, totals continue from it; the posted body stays under ISSUE_BODY_LIMIT.",
+      "acceptance": "Lane tests prove the equality above at the stacked head. The scheduled-run proof on main follows a merge, which this campaign does not authorize (D24); it is recorded as follow-up evidence for S09.",
       "base": "stacked on PR #420 head ad1f9e6df2d94ed3e3c10f4159cef479fa81373d (PR_STACK=auto)",
-      "behavior": "On top of #420's v2 snapshot, add schema `l9.shadow-mismatch-snapshot/v3` that keeps per-run records only inside the exit window and folds older runs into aggregate counts plus a run-id watermark, so dedup stays exact. Reading: v3 as is; v2 (#420) converts losslessly to v3 on first write; v1 keeps #420's behaviour (treated as absent and re-read from logs), so totals restart from the log rescan only when the last posted snapshot is v1. #420's own diff is not edited.",
+      "behavior": "On top of #420's v2 snapshot add `l9.shadow-mismatch-snapshot/v3`. Keep per-run records for the newest runs inside a named retention constant (`RETAIN_DAYS`; distinct from `EXIT_HOURS`, which stays the minimum duration of the exit criterion). Fold older runs into an aggregate that keeps everything `tally()` needs: the set of PR keys (or a digest per key), per-verdict counts, `first`/`last` timestamps, and the set of folded `(run_id, attempt)` pairs or a watermark over both. `tally()` over aggregate plus window must equal `tally()` over the full history. Reading: v3 as is; v2 converts losslessly on first write; v1 keeps #420's behaviour (treated as absent, re-read from logs). #420's own diff is not edited.",
       "depends_on_orders": [
         "PR #420 (existing owner)"
       ],
@@ -4248,8 +4249,8 @@
       ],
       "wave": 1,
       "witnesses": {
-        "known_bad": "1,000 synthetic records with reasons render under ISSUE_BODY_LIMIT and totals equal the unbounded count",
-        "known_good": "170-record fixture output unchanged in the window; duplicate run ids never double-count"
+        "known_bad": "at #420's head, 1,000 synthetic records raise `CounterError` (snapshot no longer fits); a PR whose runs straddle the fold and a re-run attempt of a folded run each change the tally if the fold drops PR keys or attempts",
+        "known_good": "after the change: 1,000 records render under ISSUE_BODY_LIMIT; tally over aggregate + window equals tally over the full history for the straddling-PR and re-run fixtures; the 170-record fixture is unchanged"
       },
       "work_units": [
         "CO-02"
@@ -4262,7 +4263,7 @@
     {
       "acceptance": "Workflow-script test: N bundles in yield N events and N publish calls; 0 bundles yield none and the job reports `usable=false`.",
       "base": "4da3302d8f2aa9fad35d47ac589c216fd9627ed5",
-      "behavior": "Iterate every `evidence/evidence_*.json` bundle (`l9.evidence-bundle/v1`) instead of `bundles[0]`, running the existing `build-feedback-event` once per bundle and `publish-feedback` once per event, inside the workflow only (the CLI takes one `--evidence-bundle`; no CLI change). Leave the `--SDK-knowledge` input as it is today: replacing it is RES-KNOWLEDGE. `RESOLVER_REF` is advanced in a separate follow-up commit after this PR merges, never in this PR (the pin must name an existing ancestor, as `4e0ecf05` does today).",
+      "behavior": "Iterate every `evidence/evidence_*.json` bundle (`l9.evidence-bundle/v1`) instead of `bundles[0]`, running the existing `build-feedback-event` once per bundle and `publish-feedback` once per event, inside the workflow only (the CLI takes one `--evidence-bundle`; no CLI change). Leave the `--SDK-knowledge` input as it is today: replacing it is RES-KNOWLEDGE. `RESOLVER_REF` is advanced in a separate follow-up commit after this PR merges, never in this PR (the pin must name an existing ancestor, as `4e0ecf05` does today). `event_id` and `idempotency_key` derive from the failure fingerprint, not the bundle (`feedback/builder.py:76-87`), so two bundles with the same fingerprint intentionally collapse to one event at the ingress.",
       "depends_on_orders": [],
       "existing_pr": null,
       "findings": [
@@ -4285,7 +4286,8 @@
       "readiness": "READY_LOCAL",
       "repo": "l9-ci-debt-resolver",
       "stop": [
-        "Per-bundle publishing needs a CLI or schema change: stop and re-plan with RES-KNOWLEDGE"
+        "Per-bundle publishing needs a CLI or schema change: stop and re-plan with RES-KNOWLEDGE",
+        "A distinct event per same-fingerprint bundle is required (builder change: re-plan)"
       ],
       "tests": [
         "E01",
@@ -4297,8 +4299,8 @@
       ],
       "wave": 1,
       "witnesses": {
-        "known_bad": "two `evidence_*.json` bundles in a fixture `evidence/` produce one event at base (`bundles[0]`)",
-        "known_good": "the same fixture produces two schema-valid events after the change; one bundle behaves as before"
+        "known_bad": "at the pin, two `evidence_*.json` bundles with different failure fingerprints produce one event (`bundles[0]`)",
+        "known_good": "after the change the same fixture produces two schema-valid events with different `event_id`s; one bundle behaves as before"
       },
       "work_units": [
         "RE-01",
@@ -4313,8 +4315,9 @@
     {
       "acceptance": "E09 and E10 on a real failed run (run id).",
       "base": "Resolver main at execution",
-      "behavior": "Build `--SDK-knowledge` with the existing `build-sdk-knowledge <finding-bundle>` from the failed run's SDK `l9.finding-bundle/v1`; when the run has none, record an explicit no-SDK-evidence outcome instead of the hand-written empty document (requires `build-feedback-event` to accept absence).",
+      "behavior": "Build `--SDK-knowledge` with the existing `build-sdk-knowledge <finding-bundle>` from the failed run's SDK `l9.finding-bundle/v1`; when the run has none, record an explicit no-SDK-evidence outcome instead of the hand-written empty document (requires `build-feedback-event` to accept absence). Recording absence needs a field in the `l9.intelligence-feedback-event/v1` schema, which l9-ci-debt-intelligence ingests; that schema change and its Intelligence reader are cross-repository and are scoped when the proof arrives.",
       "depends_on_orders": [
+        "RES-FEEDBACK merged",
         "PROOF: producer and artifact name of an `l9.finding-bundle/v1` for a failed run"
       ],
       "existing_pr": null,
@@ -4334,7 +4337,8 @@
       "readiness": "PROOF_REQUEST",
       "repo": "l9-ci-debt-resolver",
       "stop": [
-        "No producer uploads a finding bundle for failed runs: owner decision for SDK/Core"
+        "No producer uploads a finding bundle for failed runs: owner decision for SDK/Core",
+        "The feedback-event schema change is refused by the Intelligence owner"
       ],
       "tests": [
         "E09",
@@ -4346,8 +4350,8 @@
       ],
       "wave": 2,
       "witnesses": {
-        "known_bad": "an `l9.evidence-bundle/v1` passed to the adapter is refused (adapter schema check)",
-        "known_good": "a real failed-run finding bundle yields a knowledge document whose findings equal the bundle's"
+        "known_bad": "at the pin, a failed run whose SDK finding bundle has findings yields a knowledge document with `findings: []` (the workflow hand-writes it)",
+        "known_good": "the same run yields a knowledge document whose findings equal the bundle's; a run with no finding bundle yields an explicit no-SDK-evidence outcome"
       },
       "work_units": [
         "RE-02",
@@ -4406,7 +4410,7 @@
     {
       "acceptance": "V01-V05 pass on a fixture repository; R still requires E evidence before any remote use.",
       "base": "4da3302d8f2aa9fad35d47ac589c216fd9627ed5",
-      "behavior": "Run the `original_failure` step before the patch and require fail-then-pass; compute boundaries/contracts/edges from the patched tree, not `expected_*`; make `graph_delta` a real comparison; mint `validation_result_id` from observed step digests; keep the offline JSON path but label its output non-authoritative.",
+      "behavior": "Run the `original_failure` step before the patch and require fail-then-pass; compute boundaries/contracts/edges from the patched tree, not `expected_*`; make `graph_delta` a real comparison; mint `validation_result_id` from observed step digests; keep the offline JSON path but label its output non-authoritative. `validation/graph.py` computes import edges as sorted `(importer_module, imported_module)` pairs from Python `ast` imports of the patched tree, and package boundaries as top-level package names; contract ids are out of scope (stop and route to SDK-EVAL-API if a plan requires them).",
       "depends_on_orders": [],
       "existing_pr": null,
       "findings": [
@@ -4423,13 +4427,15 @@
       ],
       "read_only": [
         "src/l9_debt_resolver/validation/runner.py (allowlist unchanged)",
-        "remediation/policy.py"
+        "src/l9_debt_resolver/remediation/policy.py",
+        "src/l9_debt_resolver/delegation/converter.py"
       ],
       "readiness": "READY_LOCAL",
       "repo": "l9-ci-debt-resolver",
       "stop": [
         "Needs an SDK public contract (route SDK-EVAL-API)",
-        "Needs remote execution"
+        "Needs remote execution",
+        "A plan's expected contracts need a contract-id analyzer"
       ],
       "tests": [
         "V01",
@@ -4458,13 +4464,14 @@
         "src/l9_debt_resolver/runtime/remediation_service.py",
         "tests/validation/",
         "src/l9_debt_resolver/validation/models.py",
-        "src/l9_debt_resolver/validation/protocol.py"
+        "src/l9_debt_resolver/validation/protocol.py",
+        "src/l9_debt_resolver/validation/graph.py (new)"
       ]
     },
     {
       "acceptance": "Installed-wheel smoke test passes outside the checkout.",
       "base": "2f912a7dee0cdeba27f2d5479c310eedcc05fecb",
-      "behavior": "Resolve LSP schemas through `importlib.resources` so an installed wheel works from any cwd: replace `SCHEMA_ROOT` (`server.py:60`) and `def schema_root()` (`cli.py:22-23`). Keep `schemas/lsp/` where it is and include it in the wheel with hatchling `force-include`, so the 16 tests that read `schemas/lsp` stay unchanged.",
+      "behavior": "Resolve LSP schemas so both install modes work: first the packaged resource (`importlib.resources.files('l9_debt_lsp') / 'schemas' / 'lsp'`) when it is a directory, else the repository `schemas/lsp` located from the package source path (never the cwd). Apply it to `SCHEMA_ROOT` (`server.py:60`) and `def schema_root()` (`cli.py:22-23`). Keep `schemas/lsp/` in place and include it in the wheel with hatchling `force-include`, so the 16 tests that read `schemas/lsp` stay unchanged.",
       "depends_on_orders": [],
       "existing_pr": null,
       "findings": [
@@ -4496,8 +4503,8 @@
       ],
       "wave": 1,
       "witnesses": {
-        "known_bad": "server started from an empty temp cwd with the built wheel loads its schemas",
-        "known_good": "in-repo behaviour unchanged"
+        "known_bad": "at the pin, `schema_root()` from an empty temp cwd returns a nonexistent directory (both for an installed wheel and an editable install)",
+        "known_good": "after the change: wheel install and `pip install -e .` (what `repo-setup` uses) both resolve 28 schema files from an empty temp cwd; in-repo runs unchanged"
       },
       "work_units": [
         "LS-01",
@@ -4563,7 +4570,7 @@
     {
       "acceptance": "M01-M04, M06 pass locally; live attribution proven only in L.",
       "base": "3838b5a6f41a00a056aab55a220fc94041874282",
-      "behavior": "Deterministic corpus→Outcome materializer: admit only events whose pack id/version/canonical rule id resolve in a verified pack catalog; everything else is `not_eligible` with a reason; idempotent on replay.",
+      "behavior": "Deterministic corpus→Outcome materializer: admit only events whose pack id/version/canonical rule id resolve in the catalog the pack assembler builds (`publication/assembler.py`); everything else is `not_eligible` with a reason; idempotent on replay.",
       "depends_on_orders": [],
       "existing_pr": null,
       "findings": [
@@ -4580,9 +4587,10 @@
         "pooled attribution across pack versions"
       ],
       "read_only": [
-        "ingestion/lsp_telemetry.py",
-        "ingestion/http_ingress.py",
-        "effectiveness/validation.py"
+        "src/l9_debt_intelligence/ingestion/lsp_telemetry.py",
+        "src/l9_debt_intelligence/ingestion/http_ingress.py",
+        "src/l9_debt_intelligence/effectiveness/validation.py",
+        "src/l9_debt_intelligence/publication/assembler.py"
       ],
       "readiness": "READY_LOCAL",
       "repo": "l9-ci-debt-intelligence",
@@ -4612,15 +4620,15 @@
         "IN-08"
       ],
       "write_scope": [
-        "src/l9_debt_intelligence/effectiveness/ (materializer module)",
+        "src/l9_debt_intelligence/effectiveness/outcomes.py (new)",
         "src/l9_debt_intelligence/cli.py (one subcommand)",
-        "tests/effectiveness/"
+        "tests/effectiveness/test_outcomes.py (new)"
       ]
     },
     {
-      "acceptance": "Central check green with a literal selection; scheduled nightly replaced; Core admission row present (CORE-DEEP-ADMIT).",
+      "acceptance": "Stamp validates, `Analyze (central Core)` is green on the lane PR with a literal selection, and the nightly caller is gone. The deep-plan dispatch proof belongs to CORE-DEEP-ADMIT.",
       "base": "921b2fc48d8f7aad7b87c4a7fe99a6d2b41eae93",
-      "behavior": "Adopt `make-v2` by running Core's stamp from a Core checkout: `python3 -m tools.l9_repo --workspace <pr-repair> --profile python --facade make-v2 --inherit all stamp`, so only the contract and Makefile are written and every inheritable toolchain file (requirements-ci.txt, pytest.ini, ruff.toml, mypy.ini, ...) is recorded as inherited, not overwritten. Add Repo.mk with the make-v2 leaves and the existing `pr-fix*` targets. Make PR pytest selections literal. Replace the failing nightly caller with `.github/workflows/deep-plan.yml` mirroring l9-assurance #58 (including its `l9-analysis.yml` change if the deep caller needs it). The nightly's failure cause is UNKNOWN: runs end with 0 jobs and the startup text is not exposed by REST; the pinned `nightly.yml@0d3d8d3c` still exists at that SHA.",
+      "behavior": "Adopt `make-v2` with Core's stamp run from a Core checkout at the Core pin: `python3 -m tools.l9_repo --workspace <pr-repair> --profile python --facade make-v2 --inherit all stamp`. At the pin it refuses (exit 2) while `requirements-ci.txt` and `.pre-commit-config.yaml` hold non-Core bytes, so delete both first (no workflow or Makefile in the repo reads them). The stamp then writes only `.l9/repo-workflow.json`, `Makefile` and `.l9/core-stamp.json` and records eight files as inherited (`.gitleaks.toml`, `.pre-commit-config.yaml`, `.python-version`, `mypy.ini`, `pytest.ini`, `requirements-ci.txt`, `ruff.toml`, `uv.toml`). Central CI then applies Core's `ruff.toml` and `pytest.ini`, which replace pr-repair's pyproject settings: at the pin Core's ruff preset reports 26 findings in `src/pr_repair/` (F403 x11, UP042 x7, F401 x5, I001 x3) and `pytest.ini` drops `pythonpath=[\"src\"]`. Fix those lint findings without behaviour change. Add Repo.mk with the make-v2 leaves and the existing `pr-fix*` targets. Mirror l9-assurance #58: `.gitignore` gains `.l9/runtime/`, the l9-lint-test.yml pytest step runs `make test-fast` with `PYTEST_ADDOPTS`, and `deep-plan.yml` is a `workflow_dispatch` caller. `l9-analysis.yml` is Core-managed (\"DO NOT EDIT\"); apply only #58's hunks to it and stop if any hunk is not present in #58. The nightly's failure cause is UNKNOWN (0 jobs; the pinned `nightly.yml@0d3d8d3c` still exists at that SHA).",
       "depends_on_orders": [],
       "existing_pr": null,
       "findings": [
@@ -4646,8 +4654,11 @@
       "readiness": "READY_LOCAL",
       "repo": "l9-pr-repair",
       "stop": [
-        "Stamp writes any path not in the write scope: stop and record its output",
-        "`make pr` merge-tree probe finds a textual conflict with #102 (operator), #96 or #97-#100 (dependabot): route to the PR owner; same-file overlap alone is not a stop",
+        "Stamp exits non-zero after the two deletes: record its output",
+        "Stamp writes any path not in the write scope",
+        "Tests fail to import under Core's `pytest.ini` (no `pythonpath`): owner decision between a src layout fix and a Core override",
+        "A Core ruff finding needs a behaviour change to fix",
+        "`make pr` merge-tree probe finds a textual conflict with #102 (operator), #96 or #97-#100 (dependabot): route to the PR owner",
         "Owner rejects standalone continuation (U11)"
       ],
       "tests": [
@@ -4665,8 +4676,8 @@
       ],
       "wave": 1,
       "witnesses": {
-        "known_bad": "a deliberately failing test makes `Analyze (central Core)` fail on a draft PR",
-        "known_good": "bounded PR passes; deep-plan dispatch runs full suite"
+        "known_bad": "at the pin the order's stamp command exits 2 (`requirements-ci.txt: cannot be converted to inherited`); after the change a deliberately failing local test makes `make test-fast` fail (not committed)",
+        "known_good": "`python -m tools.l9_repo --workspace <pr-repair> validate` from Core passes; `make test-fast` passes; Core's ruff preset reports 0 findings"
       },
       "work_units": [
         "PR-01",
@@ -4675,17 +4686,21 @@
       "write_scope": [
         ".l9/repo-workflow.json (stamp output)",
         "Makefile (stamp output)",
-        ".l9/core-stamp.json (stamp record; exact path = what stamp prints)",
+        ".l9/core-stamp.json (stamp output)",
+        "requirements-ci.txt (delete)",
+        ".pre-commit-config.yaml (delete)",
         "Repo.mk (new)",
+        ".gitignore (one line: .l9/runtime/)",
         ".github/workflows/deep-plan.yml (new)",
         ".github/workflows/l9-nightly.yml (delete)",
-        ".github/workflows/l9-analysis.yml (only the #58-equivalent hunk)",
-        ".github/workflows/l9-lint-test.yml (line 144 selection only)",
-        ".github/workflows/pr-checks.yml (line 70 selection only)"
+        ".github/workflows/l9-analysis.yml (only hunks present in l9-assurance #58)",
+        ".github/workflows/l9-lint-test.yml (pytest step only)",
+        ".github/workflows/pr-checks.yml (line 70 selection only)",
+        "src/pr_repair/ (lint-only fixes Core's ruff preset requires; no behaviour change)"
       ]
     },
     {
-      "acceptance": "First scheduled deep dispatch for l9-pr-repair recorded (run id).",
+      "acceptance": "After PR-ACTIVATE merges and this row lands: Core dispatches `deep-plan.yml` in l9-pr-repair and the full suite runs (run id) — PR05.",
       "base": "Core main at execution",
       "behavior": "Admit l9-pr-repair's deep entrypoint the way the 11 existing entries in `.github/nightly/deep-entrypoints.json` are admitted, and list it in the consumer contract document.",
       "depends_on_orders": [
@@ -4807,7 +4822,7 @@
         "B02"
       ],
       "validation": [
-        "SDK docs lint via make validate"
+        "make validate"
       ],
       "wave": 1,
       "witnesses": {
@@ -4819,7 +4834,9 @@
         "LS-02"
       ],
       "write_scope": [
-        "docs/adr/ (one new Proposed ADR file)"
+        "docs/adr/ (one new Proposed ADR file)",
+        "docs/adr/README.md (one ledger row)",
+        "MANIFEST.md (regenerated: `PYTHONPATH=$PWD python -m l9_ci manifest generate --repository-root . --output MANIFEST.md --tracked-only --exclude-dir memory-bank`)"
       ]
     },
     {
@@ -4981,15 +4998,22 @@
       ],
       "readiness": "READY_LOCAL",
       "receipt_only": true,
-      "repo": "l9-ci-debt-resolver, l9-ci-debt-lsp, l9-ci-debt-intelligence",
+      "repo": "l9-ci-debt-resolver",
+      "repos": [
+        "l9-ci-debt-resolver",
+        "l9-ci-debt-lsp",
+        "l9-ci-debt-intelligence"
+      ],
       "stop": [
-        "none"
+        "mypy cannot run at a repository pin without changing that repository (missing stubs or config): record the error, do not fix it in this lane",
+        "The mypy version differs from the Core toolchain lock: record both versions and stop"
       ],
       "tests": [
         "S10"
       ],
       "validation": [
-        "mypy src (or configured target) per repo"
+        "resolver and lsp: `mypy src --show-error-codes --pretty --install-types --non-interactive` (the Repo.mk `repo-check` line, run without its `-` prefix)",
+        "intelligence: `mypy` (pyproject `[tool.mypy]`: files=src, strict)"
       ],
       "wave": 1,
       "witnesses": {
@@ -5058,6 +5082,11 @@
       ]
     }
   ],
+  "pr_heads": {
+    "l9-ci-core#419": "91bf5d1282fbe043601375fc00315afe9e64d36d",
+    "l9-ci-core#420": "ad1f9e6df2d94ed3e3c10f4159cef479fa81373d",
+    "l9-ci-sdk#154": "221da6edc0203461d9021ee154e8390082cb26b8"
+  },
   "predecessor_authority": "predecessor-v3/ stays authoritative for V3 prose (designs, traceability, residual-gate detail). campaign.json carries every V3 acceptance-case and node field; V4 values override where both exist.",
   "prepared": "2026-12-03",
   "primary_gate": "R requires exact evidence, qualified canary trust, teachability, independent validation and durable corpus. L requires executable signed pack, real public editor binding and attributable outcome bridge. Q repeats on installed releases before C. S/A/H/O/P tracked independently.",

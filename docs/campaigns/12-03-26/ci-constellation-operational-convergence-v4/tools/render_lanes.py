@@ -70,9 +70,11 @@ def start(o: dict) -> str:
         )
     if o["readiness"] == "READY_STACKED":
         return (
-            f"Stacked: start from the parent PR head (branch `{o['stack_parent_ref']}`) with "
-            "`agent_worktree_start.sh` and `L9_TASK_BASE_AUTHORIZED=<campaign rev 4 D18 stack on "
-            "the parent PR>` (rule 96 §2).\n"
+            "Stacked: start from the parent PR head with `L9_TASK_BASE_AUTHORIZED=<campaign rev 4 "
+            "D18 stack on the parent PR>` (rule 96 §2) and `agent_worktree_start.sh --base "
+            f"origin/{o['stack_parent_ref']}`. Pass `--base` explicitly: without it, "
+            "`PR_STACK=auto` resolves the open-PR chain tip, which is ambiguous while several PRs "
+            "are open.\n"
         )
     return "Start a dedicated worktree with the governance `agent_worktree_start.sh`.\n"
 

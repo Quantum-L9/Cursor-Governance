@@ -12,13 +12,13 @@ for launchable orders: [`briefs/`](briefs/). Both are rendered by `tools/render_
 | CORE-419 | l9-ci-core | existing #419 | `tools/pr_expense_guard.py` (selection presentation) | S03, S05 |
 | CORE-SHADOW | l9-ci-core | stacked on #420 `ad1f9e6d` | `tools/shadow_mismatch.py`, `tests/tools/test_shadow_mismatch.py` | S02, S09 |
 | RES-FEEDBACK | l9-ci-debt-resolver | `4da3302d`, new | `.github/workflows/resolver-feedback.yml`, `tests/feedback/test_feedback_workflow_bundles.py` | E01, E02 |
-| RES-VALIDATE | l9-ci-debt-resolver | `4da3302d`, new | `validation/{json_gateway,service,models,protocol}.py`, `runtime/remediation_service.py`, `tests/validation/` | V01–V05 |
+| RES-VALIDATE | l9-ci-debt-resolver | `4da3302d`, new | `validation/{json_gateway,service,models,protocol}.py`, new `validation/graph.py`, `runtime/remediation_service.py`, `tests/validation/` | V01–V05 |
 | LSP-PKG | l9-ci-debt-lsp | `2f912a7d`, new | `server.py` `SCHEMA_ROOT`, `cli.py` `schema_root()`, `pyproject.toml` force-include, `tests/publication/test_installed_wheel.py` | L11 |
-| INT-OUTCOME | l9-ci-debt-intelligence | `3838b5a6`, new | `effectiveness/` materializer, one `cli.py` subcommand, `tests/effectiveness/` | M01–M04, M06 |
-| PR-ACTIVATE | l9-pr-repair | `921b2fc4`, new | stamp output (`--inherit all`), `Repo.mk`, `deep-plan.yml`, delete `l9-nightly.yml`, one hunk each in `l9-analysis.yml`, `l9-lint-test.yml`, `pr-checks.yml` | PR01, PR05, S08 |
+| INT-OUTCOME | l9-ci-debt-intelligence | `3838b5a6`, new | new `effectiveness/outcomes.py`, one `cli.py` subcommand, new `tests/effectiveness/test_outcomes.py` | M01–M04, M06 |
+| PR-ACTIVATE | l9-pr-repair | `921b2fc4`, new | stamp output (`--inherit all`; delete `requirements-ci.txt` and `.pre-commit-config.yaml` first), new `Repo.mk` and `deep-plan.yml`, delete `l9-nightly.yml`, `.gitignore` line, #58's `l9-analysis.yml` hunks, `l9-lint-test.yml` pytest step, `pr-checks.yml` line 70, lint-only fixes in `src/pr_repair/` | PR01, PR05, S08 |
 | T-PROBE | l9-ci-sdk (read-only) | `e9407b71` | none (receipt only) | T01, T02 |
 | S-MYPY | resolver, lsp, intelligence | heads above | none (measurement receipt) | S10 |
-| SDK-EVAL-API | l9-ci-sdk | `e9407b71`, new | one new Proposed ADR in `docs/adr/` | B01, B02 (on acceptance) |
+| SDK-EVAL-API | l9-ci-sdk | `e9407b71`, new | one new Proposed ADR in `docs/adr/`, a row in `docs/adr/README.md`, regenerated `MANIFEST.md` | B01, B02 (on acceptance) |
 
 PR-ACTIVATE shares files with open PRs it does not own: #102 (operator) and #96 (dependabot) on
 `pr-checks.yml`, #97–#100 (dependabot) on `l9-analysis.yml`. `make pr`'s merge-tree probe decides; a
@@ -32,7 +32,7 @@ have disjoint paths; the verifier proves it.
 | Order | Waits for | Write paths |
 |---|---|---|
 | INT-LISTENER-REPIN | RES-FEEDBACK merged | listener reusable-workflow pin only |
-| RES-KNOWLEDGE | finding-bundle producer (PROOF_REQUEST); after RES-FEEDBACK | `resolver-feedback.yml`, `cli.py`, `tests/feedback/` |
+| RES-KNOWLEDGE | RES-FEEDBACK merged + finding-bundle producer (PROOF_REQUEST); also needs an `l9.intelligence-feedback-event/v1` schema change in Intelligence | `resolver-feedback.yml`, `cli.py`, `tests/feedback/` |
 | LSP-EMIT | LSP-PKG merged (shares `server.py`) | activation, `server.py` publish path, `capabilities.py`, `tests/telemetry/` |
 | CORE-DEEP-ADMIT | PR-ACTIVATE merged + sibling reservation (D21) | one row in `.github/nightly/deep-entrypoints.json`, one section in `docs/nightly-deep-consumer-contract.md` |
 

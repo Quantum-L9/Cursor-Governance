@@ -6,7 +6,7 @@
 $ python3 tools/verify_campaign.py
 PASS (structural only): 19 phases, 31 edges, 20 orders, 77 dispositions, 116 acceptance cases (all NOT_RUN)
 $ python3 tools/verify_campaign.py --self-test
-16 negative controls, each REJECTED with its expected error; SELF-TEST PASS
+34 negative controls, each REJECTED with its expected error; SELF-TEST PASS
 $ python3 tools/render_lanes.py --check
 RENDER CHECK PASS
 ```
@@ -42,7 +42,7 @@ base; launchable orders do not collide; every finding has a disposition; every c
 $ python3 tools/verify_sources.py --repos /home/user
 SOURCE CHECK PASS (10 writing orders)
 $ python3 tools/verify_sources.py --repos /home/user --self-test
-6 negative controls, each REJECTED with its expected error; SOURCE SELF-TEST PASS
+8 negative controls (6 source, 2 live PR-head), each REJECTED with its expected error; SOURCE SELF-TEST PASS
 ```
 
 This check reads each repository at the order's pinned base. It uses `git show` locally, and the REST
@@ -126,6 +126,39 @@ Review evidence confirmed true:
 - the AST-ROUTING rules and the public `SemgrepProvider`
 - the INT-DEEP root cause
 - all 11 source heads
+
+## Second independent review (fresh agent; 2026-12-04)
+
+This review checked the R01–R17 fixes, looked for new defects in the 12 launchable orders, and tried 19
+mutations of its own against the verifier. Its verdicts on R01–R17: 9 FIXED, 7 PARTIAL, 1 NOT FIXED
+(R02). The verifier accepted all 19 mutations. Each item is dispositioned below.
+
+| # | Finding | Disposition |
+|---|---|---|
+| Q01 | Blocker. PR-ACTIVATE's stamp exits with code 2 at the pins: `requirements-ci.txt` and `.pre-commit-config.yaml` are not Core-owned bytes. Core's `ruff.toml` reports 26 findings in `src/pr_repair/`, and Core's `pytest.ini` drops `pythonpath`. The #58 mirror missed `.gitignore` and the full pytest step. The witnesses could not be reached before merge. | **Fixed.** The order deletes both files before stamping and lists exactly what the stamp writes and records as inherited. It allows lint-only fixes in `src/pr_repair/`, with stops for a pytest import failure and for any fix that changes behaviour. It applies only hunks present in #58 to the Core-managed `l9-analysis.yml`. The deep-dispatch proof moves to CORE-DEEP-ADMIT. The known-bad witness is now the stamp failing at the pin. |
+| Q02 | CORE-SHADOW's fold lost PR identity and re-run attempts. Its "exit window" was undefined, and its acceptance needed a merge. | **Fixed.** The aggregate keeps the PR-key set, per-verdict counts, first/last timestamps and the folded `(run_id, attempt)` pairs. `RETAIN_DAYS` is a constant separate from `EXIT_HOURS`. The invariant is that `tally` over aggregate plus window equals `tally` over the full history. New witnesses cover a PR whose runs straddle the fold and a re-run attempt. The scheduled-run proof is recorded as follow-up evidence. |
+| Q03 | LSP-PKG's `force-include` breaks the editable install that `repo-setup` uses. Witnesses were written as passing conditions. | **Fixed.** Resolution order: the packaged resource, else the repo `schemas/lsp` located from the package source path. The known-good witness covers both install modes. The known-bad witness is red at the pin. |
+| Q04 | SDK-EVAL-API: a new ADR makes `make validate` fail on a stale `MANIFEST.md`. The ADR ledger was unnamed. | **Fixed.** The scope adds `docs/adr/README.md` and `MANIFEST.md`, regenerated with the exact command from `Repo.mk:191`. |
+| Q05 | RES-FEEDBACK: two bundles with the same failure fingerprint share one `event_id` (`builder.py:76-87`). | **Fixed.** The order states that this collapse is intended. The witness uses bundles with distinct fingerprints. A new stop applies if a distinct event per same-fingerprint bundle is required. |
+| Q06 | RES-VALIDATE has no analyzer to compute deltas with. | **Fixed.** The scope adds a new `validation/graph.py`, with a defined edge and boundary format. Contract ids stop and route to SDK-EVAL-API. The `policy.py` path is corrected. |
+| Q07 | RES-KNOWLEDGE: owner drift on E09/E10, a missing RES-FEEDBACK dependency, an unscoped schema change, and a witness that was already true at base. | **Fixed.** Owners are recomputed from the orders, and the verifier now enforces agreement in both directions. The dependency is added. The cross-repository `l9.intelligence-feedback-event/v1` change is named. The known-bad witness is red at the pin. NF08's disposition names both orders. E09 carries a `v4_note`; the V3 scenario is kept. |
+| Q08 | INT-OUTCOME: the write and read-only scopes overlapped, and "verified pack catalog" named no artifact. | **Fixed.** The order now writes the new `effectiveness/outcomes.py` and `tests/effectiveness/test_outcomes.py`, reads with full paths, and names the catalog as `publication/assembler.py`. |
+| Q09 | S-MYPY's repository field was a comma-separated list, its command was vague, and its stop was `none` (the hardened verifier caught the stop). | **Fixed.** `repo` is now a single repository, plus a `repos` list. The commands are exact: the `Repo.mk` `repo-check` line, and pyproject `[tool.mypy]`. There are two real stop conditions. |
+| Q10 | CORE-SHADOW's brief did not pass `--base`, so `PR_STACK=auto` would resolve an ambiguous chain tip. | **Fixed.** The brief passes `--base origin/agent/builder-d/ci-class-base-fetch` with `L9_TASK_BASE_AUTHORIZED`. |
+| Q11 | Nits: SDK-154's read-only range, phase M's readiness text, E02's owner, and the README's "file-for-file" claim. | **Fixed.** The range is now 155–288. Phase M's text is corrected. Owners are recomputed. The README names the five digest-only members and the `SHA256SUMS.json` mismatch. |
+| Q12 | The verifier accepted all 19 mutations. | **Fixed.** 18 of them are now negative controls, each rejected with its own error. The 19th (unverified existing-PR heads) is covered two ways: recorded `pr_heads` in `campaign.json`, and a live REST comparison in `verify_sources.py`, with "PR head moved" and "PR closed" controls. |
+
+After these fixes:
+
+- `verify_campaign.py`: PASS, with 34 controls in its self-test.
+- `verify_sources.py`: PASS, with 8 controls in its self-test.
+- `render_lanes.py --check`: PASS.
+
+Not checked by either review:
+
+- native `make` runs in the target repositories;
+- whether Core's central gates block on the ruff findings in pr-repair;
+- whether `validate_repo_mk_text` accepts the extra `pr-fix*` targets. PR-ACTIVATE runs Core's `validate`; a refusal there is a stop.
 
 ## Publication gate note
 

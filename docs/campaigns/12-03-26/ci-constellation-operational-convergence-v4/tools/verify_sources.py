@@ -112,8 +112,40 @@ def facade_targets(reader: Reader, doc: dict, facade: str) -> set[str] | None:
     return set(TARGET.findall(t))
 
 
+def live_pr_head(repo: str, number: str) -> str | None:
+    r = subprocess.run(
+        [
+            "gh",
+            "api",
+            "--method",
+            "GET",
+            f"repos/{ORG}/{repo}/pulls/{number}",
+            "--jq",
+            '.state + " " + .head.sha',
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if r.returncode != 0:
+        return None
+    state, _, sha = r.stdout.strip().partition(" ")
+    return sha if state == "open" else f"{state}:{sha}"
+
+
+def check_pr_heads(doc: dict, live=live_pr_head) -> list[str]:
+    errs = []
+    for key, recorded in doc.get("pr_heads", {}).items():
+        repo, number = key.split("#")
+        got = live(repo, number)
+        if got is None:
+            errs.append(f"{key}: UNVERIFIABLE live head")
+        elif got != recorded:
+            errs.append(f"{key}: recorded head {recorded[:8]} but live is {got[:16]} (plan stale)")
+    return errs
+
+
 def check(doc: dict, reader: Reader) -> list[str]:
-    errs: list[str] = []
+    errs: list[str] = check_pr_heads(doc)
     for o in doc["orders"]:
         if o["readiness"] not in LAUNCHABLE or o.get("receipt_only"):
             continue
@@ -202,6 +234,19 @@ def self_test(doc: dict, reader: Reader) -> int:
         ("base at an unknown commit", "LSP-PKG", lambda o: o.update(base="f" * 40), "UNVERIFIABLE"),
     ]
     failed = 0
+    moved = check_pr_heads(doc, live=lambda repo, n: "c" * 40)
+    closed = check_pr_heads(doc, live=lambda repo, n: "closed:" + "d" * 40)
+    for name, errs, expect in (
+        ("PR head moved", moved, "plan stale"),
+        ("PR closed", closed, "plan stale"),
+    ):
+        ok = any(expect in e for e in errs)
+        failed += not ok
+        print(
+            ("REJECTED " if ok else "ACCEPTED (control failed) ")
+            + name
+            + (f": {errs[0]}" if ok else "")
+        )
     for name, oid, fn, expect in cases:
         d = copy.deepcopy(doc)
         fn(order(d, oid))

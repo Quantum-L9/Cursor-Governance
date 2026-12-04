@@ -47,16 +47,102 @@ SHA = re.compile(r"\b[0-9a-f]{40}\b")
 EXTERNAL_DEP = ("PR #", "Sibling", "PROOF:", "SDK-EVAL-API")
 
 
+ORDER_TOKEN = re.compile(r"\b[A-Z]{1,}(?:-[A-Z0-9]+)+\b")
+MULTI = (" + ", " and ", ",")
+
+
 def write_paths(entry: str) -> list[str]:
     """Normalize one write_scope entry to its repository path (notes and :line stripped)."""
     head = entry.split(" (", 1)[0].strip()
     if head.startswith("none"):
         return []
-    return [re.sub(r":\d+(-\d+)?$", "", head)]
+    head = re.sub(r":\d+(-\d+)?$", "", head)
+    while head.startswith("./"):
+        head = head[2:]
+    return [head]
 
 
 def overlaps(a: str, b: str) -> bool:
-    return a == b or (a.endswith("/") and b.startswith(a)) or (b.endswith("/") and a.startswith(b))
+    a, b = a.rstrip("/"), b.rstrip("/")
+    return a == b or b.startswith(a + "/") or a.startswith(b + "/")
+
+
+def check_integrity(doc: dict, v3c: dict) -> list[str]:
+    """Cross-field rules added after the second independent review (mutations M01-M19)."""
+    errs: list[str] = []
+    order_ids = {o["id"] for o in doc["orders"]}
+    node_ids = {n["id"] for n in doc["nodes"]}
+    heads = doc["source_heads"]
+    pr_heads = doc.get("pr_heads", {})
+
+    ids = [c["id"] for c in doc["acceptance"]]
+    for dup in sorted({i for i in ids if ids.count(i) > 1}):
+        errs.append(f"duplicate acceptance id {dup}")
+    owner_of = {c["id"]: c.get("owner", []) for c in doc["acceptance"]}
+    for cid, owners in owner_of.items():
+        for w in owners:
+            if w in order_ids:
+                tests = next(o["tests"] for o in doc["orders"] if o["id"] == w)
+                if cid not in tests:
+                    errs.append(f"acceptance {cid} owner {w} does not test it")
+            elif not (w.startswith("phase ") and w.split()[1] in node_ids):
+                errs.append(f"acceptance {cid} owner {w!r} is not an order or phase")
+    for o in doc["orders"]:
+        for t in o["tests"]:
+            if t in owner_of and o["id"] not in owner_of[t]:
+                errs.append(f"order {o['id']} tests {t} but is not among its owners")
+
+    v3n = {n["id"]: n for n in v3c["nodes"]}
+    for n in doc["nodes"]:
+        for k, val in v3n.get(n["id"], {}).items():
+            if n.get(k) != val:
+                errs.append(f"node {n['id']} V3 field {k} changed or dropped")
+
+    for fid, d in doc["findings"].items():
+        for tok in ORDER_TOKEN.findall(d.get("disposition", "")):
+            if tok not in order_ids and tok.split("-")[0] in {x.split("-")[0] for x in order_ids}:
+                errs.append(f"finding {fid} disposition names unknown order {tok}")
+
+    for o in doc["orders"]:
+        oid, ready = o["id"], o["readiness"]
+        deps = o.get("depends_on_orders") or []
+        for dep in deps:
+            if dep.startswith("PR #"):
+                n = dep[4:].split()[0]
+                if f"{o['repo']}#{n}" not in pr_heads:
+                    errs.append(f"order {oid} depends on unrecorded {dep.split(' (')[0]}")
+        if ready == "READY_LOCAL" and deps:
+            errs.append(f"order {oid} is READY_LOCAL but depends on {deps}")
+        if ready == "READY_STACKED" and any(not d.startswith("PR #") for d in deps):
+            errs.append(f"order {oid} is READY_STACKED on something other than an open PR")
+        if ready not in EXECUTABLE:
+            continue
+        if o["repo"] not in heads:
+            errs.append(f"order {oid} repo {o['repo']!r} is not a pinned source repository")
+        base = SHA.findall(o.get("base", ""))
+        if o.get("existing_pr"):
+            key = f"{o['repo']}#{o['existing_pr']}"
+            if not o.get("head_ref"):
+                errs.append(f"order {oid} finishes {key} but names no head_ref")
+            if key not in pr_heads or not base or base[0] != pr_heads[key]:
+                errs.append(f"order {oid} base is not the recorded head of {key}")
+        if ready == "READY_STACKED":
+            parents = [d for d in deps if d.startswith("PR #")]
+            keys = [f"{o['repo']}#{d[4:].split()[0]}" for d in parents]
+            if not keys or not base or base[0] != pr_heads.get(keys[0]):
+                errs.append(f"order {oid} stacked base is not the recorded parent PR head")
+        if not o.get("stop") or any(x.strip().lower() in ("", "none", "n/a") for x in o["stop"]):
+            errs.append(f"order {oid} has no real stop condition")
+        reads = {r for e in o.get("read_only", []) for r in write_paths(e)}
+        for entry in o["write_scope"]:
+            for path in write_paths(entry):
+                if path.startswith("/") or ".." in path.split("/"):
+                    errs.append(f"order {oid} write path escapes the repository: {path}")
+                if o.get("receipt_only"):
+                    errs.append(f"order {oid} is receipt-only but writes {path}")
+                if any(overlaps(path, r) for r in reads):
+                    errs.append(f"order {oid} lists {path} as both written and read-only")
+    return errs
 
 
 def load() -> tuple[dict, dict, dict]:
@@ -186,7 +272,7 @@ def check(doc: dict, v3c: dict, v3a: dict) -> list[str]:
             ):
                 errs.append(f"order {o['id']} base {shas[0][:8]} is not the pinned source head")
         for entry in o.get("write_scope", []):
-            if " + " in entry.split(" (", 1)[0] or " and " in entry.split(" (", 1)[0]:
+            if any(m in entry.split(" (", 1)[0] for m in MULTI):
                 errs.append(f"order {o['id']} write_scope entry names several paths: {entry!r}")
         if o.get("readiness") == "WAITS_ORDER" and not o.get("depends_on_orders"):
             errs.append(f"order {o['id']} WAITS_ORDER without a dependency")
@@ -222,7 +308,11 @@ def check(doc: dict, v3c: dict, v3a: dict) -> list[str]:
                             f"between {owner} and {o['id']}"
                         )
                 claims.append((o["repo"], path, o["id"]))
-    return errs
+    return errs + check_integrity(doc, v3c)
+
+
+def _o(d: dict, oid: str) -> dict:
+    return next(o for o in d["orders"] if o["id"] == oid)
 
 
 def self_test(doc: dict, v3c: dict, v3a: dict) -> int:
@@ -288,6 +378,100 @@ def self_test(doc: dict, v3c: dict, v3a: dict) -> int:
         "WAITS_ORDER without dependency",
         lambda d: d["orders"][0].update(readiness="WAITS_ORDER", depends_on_orders=[]),
         "without a dependency",
+    )
+    mutate(
+        "receipt-only order with unknown repo",
+        lambda d: _o(d, "T-PROBE").update(repo="no-such-repo"),
+        "not a pinned source repository",
+    )
+    mutate(
+        "existing-PR base moved",
+        lambda d: _o(d, "SDK-154").update(base="PR #154 head " + "a" * 40),
+        "recorded head",
+    )
+    mutate(
+        "stacked base moved",
+        lambda d: _o(d, "CORE-SHADOW").update(base="stacked on " + "b" * 40),
+        "recorded parent PR head",
+    )
+    mutate(
+        "acceptance owner unknown",
+        lambda d: d["acceptance"][3].update(owner=["NOPE-X"]),
+        "not an order or phase",
+    )
+    mutate(
+        "duplicate acceptance id",
+        lambda d: d["acceptance"].append(copy.deepcopy(d["acceptance"][0])),
+        "duplicate acceptance id",
+    )
+    mutate(
+        "READY_LOCAL with a dependency",
+        lambda d: _o(d, "INT-DEEP").update(depends_on_orders=["RES-FEEDBACK merged"]),
+        "READY_LOCAL but depends",
+    )
+    mutate(
+        "write path escapes repository",
+        lambda d: _o(d, "INT-DEEP")["write_scope"].append("../l9-ci-core/tools/x.py"),
+        "escapes the repository",
+    )
+    mutate(
+        "directory claim without slash",
+        lambda d: _o(d, "RES-VALIDATE")["write_scope"].append("tests/feedback"),
+        "write collision",
+    )
+    mutate(
+        "dot-slash hides exact collision",
+        lambda d: _o(d, "RES-VALIDATE")["write_scope"].append(
+            "./.github/workflows/resolver-feedback.yml"
+        ),
+        "write collision",
+    )
+    mutate(
+        "comma multi-path entry",
+        lambda d: _o(d, "INT-DEEP")["write_scope"].append("a.py, b.py"),
+        "several paths",
+    )
+    mutate(
+        "receipt-only order writes",
+        lambda d: _o(d, "T-PROBE")["write_scope"].append("tests/x.py"),
+        "receipt-only but writes",
+    )
+    mutate(
+        "V3 node field dropped",
+        lambda d: d["nodes"][2].pop("exit_gate"),
+        "V3 field exit_gate",
+    )
+    mutate(
+        "fake PR dependency",
+        lambda d: _o(d, "INT-DEEP").update(readiness="WAITS_ORDER", depends_on_orders=["PR #9999"]),
+        "unrecorded PR #9999",
+    )
+    mutate(
+        "path both written and read-only",
+        lambda d: _o(d, "INT-DEEP")["read_only"].append(
+            "tests/architecture/test_publication_boundary.py"
+        ),
+        "both written and read-only",
+    )
+    mutate(
+        "disposition names unknown order",
+        lambda d: d["findings"]["F05"].update(disposition="INT-NOPE"),
+        "unknown order INT-NOPE",
+    )
+    mutate(
+        "stop condition none",
+        lambda d: _o(d, "INT-DEEP").update(stop=["none"]),
+        "no real stop",
+    )
+    mutate(
+        "existing PR without head_ref",
+        lambda d: _o(d, "CORE-419").pop("head_ref"),
+        "names no head_ref",
+    )
+    mutate(
+        "order tests a case it does not own",
+        lambda d: _o(d, "INT-DEEP")["tests"].append("V01"),
+        "not among its owners",
     )
     tampered = copy.deepcopy(doc)
     tampered["supersedes"]["campaign_json_sha256"] = "0" * 64

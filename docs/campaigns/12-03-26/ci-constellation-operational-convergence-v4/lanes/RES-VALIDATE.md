@@ -11,7 +11,7 @@
 
 ## Required behaviour
 
-Run the `original_failure` step before the patch and require fail-then-pass; compute boundaries/contracts/edges from the patched tree, not `expected_*`; make `graph_delta` a real comparison; mint `validation_result_id` from observed step digests; keep the offline JSON path but label its output non-authoritative.
+Run the `original_failure` step before the patch and require fail-then-pass; compute boundaries/contracts/edges from the patched tree, not `expected_*`; make `graph_delta` a real comparison; mint `validation_result_id` from observed step digests; keep the offline JSON path but label its output non-authoritative. `validation/graph.py` computes import edges as sorted `(importer_module, imported_module)` pairs from Python `ast` imports of the patched tree, and package boundaries as top-level package names; contract ids are out of scope (stop and route to SDK-EVAL-API if a plan requires them).
 
 ## Allowed write scope
 
@@ -21,11 +21,13 @@ Run the `original_failure` step before the patch and require fail-then-pass; com
 - tests/validation/
 - src/l9_debt_resolver/validation/models.py
 - src/l9_debt_resolver/validation/protocol.py
+- src/l9_debt_resolver/validation/graph.py (new)
 
 ## Read-only dependencies
 
 - src/l9_debt_resolver/validation/runner.py (allowlist unchanged)
-- remediation/policy.py
+- src/l9_debt_resolver/remediation/policy.py
+- src/l9_debt_resolver/delegation/converter.py
 
 ## Prohibited
 
@@ -52,6 +54,7 @@ V01-V05 pass on a fixture repository; R still requires E evidence before any rem
 
 - Needs an SDK public contract (route SDK-EVAL-API)
 - Needs remote execution
+- A plan's expected contracts need a contract-id analyzer
 
 ## Completion receipt
 

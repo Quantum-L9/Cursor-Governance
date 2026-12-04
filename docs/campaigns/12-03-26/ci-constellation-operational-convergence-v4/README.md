@@ -1,6 +1,6 @@
 # CI Constellation Operational Convergence — revision 4
 
-**Status:** `EXECUTION_READY_WAVE_1_NOT_DISPATCHED`. **Supersedes:** revision 3, preserved file-for-file
+**Status:** `EXECUTION_READY_WAVE_1_NOT_DISPATCHED`. **Supersedes:** revision 3, preserved file-for-file except five members recorded digest-only (three scripts, `baseline.json`; see `PREDECESSOR_DIGESTS.txt`). V3's own `SHA256SUMS.json` no longer matches the two whitespace-normalized files; `PREDECESSOR_DIGESTS.txt` is the check,
 in [`predecessor-v3/`](predecessor-v3/) (ZIP sha256 `3b7183f2…1aded07a`, per-file digests in
 `predecessor-v3/PREDECESSOR_DIGESTS.txt`; two Markdown files lost one trailing space to the repository's whitespace hook, and both original and stored digests are recorded). Prepared 2026-12-03 from source heads read that day.
 

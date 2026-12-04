@@ -16,6 +16,8 @@ Draft one Proposed ADR (status Proposed) for the smallest public source evaluato
 ## Allowed write scope
 
 - docs/adr/ (one new Proposed ADR file)
+- docs/adr/README.md (one ledger row)
+- MANIFEST.md (regenerated: `PYTHONPATH=$PWD python -m l9_ci manifest generate --repository-root . --output MANIFEST.md --tracked-only --exclude-dir memory-bank`)
 
 ## Read-only dependencies
 
@@ -35,7 +37,7 @@ Draft one Proposed ADR (status Proposed) for the smallest public source evaluato
 
 ## Native validation (resolve from the target's Repo.mk before running)
 
-- SDK docs lint via make validate
+- make validate
 
 ## Acceptance
 

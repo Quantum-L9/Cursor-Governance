@@ -11,7 +11,7 @@
 
 ## Required behaviour
 
-Iterate every `evidence/evidence_*.json` bundle (`l9.evidence-bundle/v1`) instead of `bundles[0]`, running the existing `build-feedback-event` once per bundle and `publish-feedback` once per event, inside the workflow only (the CLI takes one `--evidence-bundle`; no CLI change). Leave the `--SDK-knowledge` input as it is today: replacing it is RES-KNOWLEDGE. `RESOLVER_REF` is advanced in a separate follow-up commit after this PR merges, never in this PR (the pin must name an existing ancestor, as `4e0ecf05` does today).
+Iterate every `evidence/evidence_*.json` bundle (`l9.evidence-bundle/v1`) instead of `bundles[0]`, running the existing `build-feedback-event` once per bundle and `publish-feedback` once per event, inside the workflow only (the CLI takes one `--evidence-bundle`; no CLI change). Leave the `--SDK-knowledge` input as it is today: replacing it is RES-KNOWLEDGE. `RESOLVER_REF` is advanced in a separate follow-up commit after this PR merges, never in this PR (the pin must name an existing ancestor, as `4e0ecf05` does today). `event_id` and `idempotency_key` derive from the failure fingerprint, not the bundle (`feedback/builder.py:76-87`), so two bundles with the same fingerprint intentionally collapse to one event at the ingress.
 
 ## Allowed write scope
 
@@ -32,8 +32,8 @@ Iterate every `evidence/evidence_*.json` bundle (`l9.evidence-bundle/v1`) instea
 
 ## Witnesses
 
-- Known-bad: two `evidence_*.json` bundles in a fixture `evidence/` produce one event at base (`bundles[0]`)
-- Known-good: the same fixture produces two schema-valid events after the change; one bundle behaves as before
+- Known-bad: at the pin, two `evidence_*.json` bundles with different failure fingerprints produce one event (`bundles[0]`)
+- Known-good: after the change the same fixture produces two schema-valid events with different `event_id`s; one bundle behaves as before
 
 ## Native validation (resolve from the target's Repo.mk before running)
 
@@ -47,6 +47,7 @@ Workflow-script test: N bundles in yield N events and N publish calls; 0 bundles
 ## Stop conditions
 
 - Per-bundle publishing needs a CLI or schema change: stop and re-plan with RES-KNOWLEDGE
+- A distinct event per same-fingerprint bundle is required (builder change: re-plan)
 
 ## Completion receipt
 

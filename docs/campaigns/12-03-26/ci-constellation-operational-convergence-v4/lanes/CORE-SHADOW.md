@@ -11,7 +11,7 @@
 
 ## Required behaviour
 
-On top of #420's v2 snapshot, add schema `l9.shadow-mismatch-snapshot/v3` that keeps per-run records only inside the exit window and folds older runs into aggregate counts plus a run-id watermark, so dedup stays exact. Reading: v3 as is; v2 (#420) converts losslessly to v3 on first write; v1 keeps #420's behaviour (treated as absent and re-read from logs), so totals restart from the log rescan only when the last posted snapshot is v1. #420's own diff is not edited.
+On top of #420's v2 snapshot add `l9.shadow-mismatch-snapshot/v3`. Keep per-run records for the newest runs inside a named retention constant (`RETAIN_DAYS`; distinct from `EXIT_HOURS`, which stays the minimum duration of the exit criterion). Fold older runs into an aggregate that keeps everything `tally()` needs: the set of PR keys (or a digest per key), per-verdict counts, `first`/`last` timestamps, and the set of folded `(run_id, attempt)` pairs or a watermark over both. `tally()` over aggregate plus window must equal `tally()` over the full history. Reading: v3 as is; v2 converts losslessly on first write; v1 keeps #420's behaviour (treated as absent, re-read from logs). #420's own diff is not edited.
 
 ## Allowed write scope
 
@@ -31,8 +31,8 @@ On top of #420's v2 snapshot, add schema `l9.shadow-mismatch-snapshot/v3` that k
 
 ## Witnesses
 
-- Known-bad: 1,000 synthetic records with reasons render under ISSUE_BODY_LIMIT and totals equal the unbounded count
-- Known-good: 170-record fixture output unchanged in the window; duplicate run ids never double-count
+- Known-bad: at #420's head, 1,000 synthetic records raise `CounterError` (snapshot no longer fits); a PR whose runs straddle the fold and a re-run attempt of a folded run each change the tally if the fold drops PR keys or attempts
+- Known-good: after the change: 1,000 records render under ISSUE_BODY_LIMIT; tally over aggregate + window equals tally over the full history for the straddling-PR and re-run fixtures; the 170-record fixture is unchanged
 
 ## Native validation (resolve from the target's Repo.mk before running)
 
@@ -41,7 +41,7 @@ On top of #420's v2 snapshot, add schema `l9.shadow-mismatch-snapshot/v3` that k
 
 ## Acceptance
 
-Scheduled shadow-mismatch run on main after merge succeeds (run id); when the prior snapshot is v2, totals continue from it; the posted body stays under ISSUE_BODY_LIMIT.
+Lane tests prove the equality above at the stacked head. The scheduled-run proof on main follows a merge, which this campaign does not authorize (D24); it is recorded as follow-up evidence for S09.
 
 ## Stop conditions
 

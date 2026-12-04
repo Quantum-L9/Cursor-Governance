@@ -8,7 +8,7 @@ Brief-Kind: builder
 - Campaign `CI-CONSTELLATION-OPERATIONAL-CONVERGENCE` revision 4. Pack `docs/campaigns/12-03-26/ci-constellation-operational-convergence-v4/` (README.md, DECISIONS.md, LANE_MATRIX.md).
 - REPOSITORIES: `l9-ci-core` (write, lane paths only); every other repository read-only.
 - Base: `stacked on PR #420 head ad1f9e6df2d94ed3e3c10f4159cef479fa81373d (PR_STACK=auto)`.
-- Stacked: start from the parent PR head (branch `agent/builder-d/ci-class-base-fetch`) with `agent_worktree_start.sh` and `L9_TASK_BASE_AUTHORIZED=<campaign rev 4 D18 stack on the parent PR>` (rule 96 §2).
+- Stacked: start from the parent PR head with `L9_TASK_BASE_AUTHORIZED=<campaign rev 4 D18 stack on the parent PR>` (rule 96 §2) and `agent_worktree_start.sh --base origin/agent/builder-d/ci-class-base-fetch`. Pass `--base` explicitly: without it, `PR_STACK=auto` resolves the open-PR chain tip, which is ambiguous while several PRs are open.
 - First action: `/coding-agent` mode on; no code change until it reports ACTIVE.
 
 ## DECISIONS

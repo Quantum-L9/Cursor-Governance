@@ -38,7 +38,7 @@ Admit l9-pr-repair's deep entrypoint the way the 11 existing entries in `.github
 
 ## Acceptance
 
-First scheduled deep dispatch for l9-pr-repair recorded (run id).
+After PR-ACTIVATE merges and this row lands: Core dispatches `deep-plan.yml` in l9-pr-repair and the full suite runs (run id) — PR05.
 
 ## Stop conditions
 

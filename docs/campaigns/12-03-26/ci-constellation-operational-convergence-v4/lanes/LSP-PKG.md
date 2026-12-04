@@ -11,7 +11,7 @@
 
 ## Required behaviour
 
-Resolve LSP schemas through `importlib.resources` so an installed wheel works from any cwd: replace `SCHEMA_ROOT` (`server.py:60`) and `def schema_root()` (`cli.py:22-23`). Keep `schemas/lsp/` where it is and include it in the wheel with hatchling `force-include`, so the 16 tests that read `schemas/lsp` stay unchanged.
+Resolve LSP schemas so both install modes work: first the packaged resource (`importlib.resources.files('l9_debt_lsp') / 'schemas' / 'lsp'`) when it is a directory, else the repository `schemas/lsp` located from the package source path (never the cwd). Apply it to `SCHEMA_ROOT` (`server.py:60`) and `def schema_root()` (`cli.py:22-23`). Keep `schemas/lsp/` in place and include it in the wheel with hatchling `force-include`, so the 16 tests that read `schemas/lsp` stay unchanged.
 
 ## Allowed write scope
 
@@ -32,8 +32,8 @@ Resolve LSP schemas through `importlib.resources` so an installed wheel works fr
 
 ## Witnesses
 
-- Known-bad: server started from an empty temp cwd with the built wheel loads its schemas
-- Known-good: in-repo behaviour unchanged
+- Known-bad: at the pin, `schema_root()` from an empty temp cwd returns a nonexistent directory (both for an installed wheel and an editable install)
+- Known-good: after the change: wheel install and `pip install -e .` (what `repo-setup` uses) both resolve 28 schema files from an empty temp cwd; in-repo runs unchanged
 
 ## Native validation (resolve from the target's Repo.mk before running)
 

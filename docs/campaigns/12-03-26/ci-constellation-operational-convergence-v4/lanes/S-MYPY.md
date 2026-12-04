@@ -1,7 +1,7 @@
 <!-- rendered from campaign.json by tools/render_lanes.py; edit campaign.json -->
 # S-MYPY — phase S, wave 1, READY_LOCAL
 
-- Repository: `l9-ci-debt-resolver, l9-ci-debt-lsp, l9-ci-debt-intelligence`
+- Repository: `l9-ci-debt-resolver`
 - Base: `l9-ci-debt-resolver 4da3302d8f2aa9fad35d47ac589c216fd9627ed5; l9-ci-debt-lsp 2f912a7dee0cdeba27f2d5479c310eedcc05fecb; l9-ci-debt-intelligence 3838b5a6f41a00a056aab55a220fc94041874282`
 - PR ownership: new branch
 - Order dependencies: none
@@ -32,7 +32,8 @@ Measure `mypy` at each head; report counts. A follow-on per-repo order removes `
 
 ## Native validation (resolve from the target's Repo.mk before running)
 
-- mypy src (or configured target) per repo
+- resolver and lsp: `mypy src --show-error-codes --pretty --install-types --non-interactive` (the Repo.mk `repo-check` line, run without its `-` prefix)
+- intelligence: `mypy` (pyproject `[tool.mypy]`: files=src, strict)
 
 ## Acceptance
 
@@ -40,7 +41,8 @@ Count receipt per repo.
 
 ## Stop conditions
 
-- none
+- mypy cannot run at a repository pin without changing that repository (missing stubs or config): record the error, do not fix it in this lane
+- The mypy version differs from the Core toolchain lock: record both versions and stop
 
 ## Completion receipt
 

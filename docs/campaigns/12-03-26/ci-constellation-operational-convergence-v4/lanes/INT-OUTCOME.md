@@ -11,19 +11,20 @@
 
 ## Required behaviour
 
-Deterministic corpus→Outcome materializer: admit only events whose pack id/version/canonical rule id resolve in a verified pack catalog; everything else is `not_eligible` with a reason; idempotent on replay.
+Deterministic corpus→Outcome materializer: admit only events whose pack id/version/canonical rule id resolve in the catalog the pack assembler builds (`publication/assembler.py`); everything else is `not_eligible` with a reason; idempotent on replay.
 
 ## Allowed write scope
 
-- src/l9_debt_intelligence/effectiveness/ (materializer module)
+- src/l9_debt_intelligence/effectiveness/outcomes.py (new)
 - src/l9_debt_intelligence/cli.py (one subcommand)
-- tests/effectiveness/
+- tests/effectiveness/test_outcomes.py (new)
 
 ## Read-only dependencies
 
-- ingestion/lsp_telemetry.py
-- ingestion/http_ingress.py
-- effectiveness/validation.py
+- src/l9_debt_intelligence/ingestion/lsp_telemetry.py
+- src/l9_debt_intelligence/ingestion/http_ingress.py
+- src/l9_debt_intelligence/effectiveness/validation.py
+- src/l9_debt_intelligence/publication/assembler.py
 
 ## Prohibited
 
