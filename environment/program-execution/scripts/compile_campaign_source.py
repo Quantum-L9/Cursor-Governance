@@ -1675,6 +1675,13 @@ def _compile_into(
                     "blocks": list(item.get("blocking_task_ids") or []),
                     "required_by": _decision_authority(item, src),
                     "supersedes": None,
+                    # The owner's own statement, carried verbatim to intake, which alone
+                    # decides whether it accepts the decision (lane P1-E, D1 = C).
+                    **(
+                        {"owner_evidence": dict(item["owner_evidence"])}
+                        if isinstance(item.get("owner_evidence"), dict)
+                        else {}
+                    ),
                 }
                 for item in src.get("decisions") or []
             ],
@@ -1989,6 +1996,13 @@ def _compile_into(
                 "execution_kind": item["execution_kind"],
                 "kernel_profile": _task_kernel_profile(item),
                 **({"projection_context": True} if item.get("projection_context") is True else {}),
+                # P1-F: the commands the worker may run beyond validation, carried to the
+                # program lock's task source; check-input already admitted their grammar.
+                **(
+                    {"allowed_commands": [str(entry) for entry in item["allowed_commands"]]}
+                    if item.get("allowed_commands")
+                    else {}
+                ),
                 "objective": str(item["objective"]).strip(),
                 "authority_basis_ids": item["authority_basis_ids"],
                 "required_decision_ids": item.get("required_decision_ids") or [],
