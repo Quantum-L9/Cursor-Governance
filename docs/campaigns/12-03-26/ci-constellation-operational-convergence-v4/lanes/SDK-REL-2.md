@@ -9,6 +9,14 @@
 - Acceptance cases: A06
 - Findings: F14, NF09, NF13
 
+## Frontier (amendment A1)
+
+- Rank: 6 (with CORE-ATTEST, SDK-REL-2)
+- Objective: Owner decisions on control-plane attestation and SDK 2.0.0 release
+- Unlocks: G and A phases
+- First real consumer: Assurance seam test
+- Remaining blocker: owner decisions (owner: Org admin; SDK + Assurance owners)
+
 ## Required behaviour
 
 Owner decides: release SDK v2.0.0 (immutable tag + digests) or correct Assurance's trusted range; then pin digests in Assurance `registry/producers.yaml` and set `requireSignature`.

@@ -9,6 +9,14 @@
 - Acceptance cases: S02, S09
 - Findings: F03, DX03, NF01
 
+## Frontier (amendment A1)
+
+- Rank: 4 (with CORE-419, CORE-SHADOW, SDK-154, S-MYPY)
+- Objective: Core/SDK stabilization, no consumer ripple (D19)
+- Unlocks: S03-S05, S09, S10
+- First real consumer: fleet PR checks
+- Remaining blocker: CORE-SHADOW stacks on #420 (existing owner) (owner: Core #420 owner)
+
 ## Required behaviour
 
 On top of #420's v2 snapshot add `l9.shadow-mismatch-snapshot/v3`. Keep per-run records for the newest runs inside a named retention constant (`RETAIN_DAYS`; distinct from `EXIT_HOURS`, which stays the minimum duration of the exit criterion). Fold older runs into an aggregate that keeps everything `tally()` needs: the set of PR keys (or a digest per key), per-verdict counts, `first`/`last` timestamps, and the set of folded `(run_id, attempt)` pairs or a watermark over both. `tally()` over aggregate plus window must equal `tally()` over the full history. Reading: v3 as is; v2 converts losslessly on first write; v1 keeps #420's behaviour (treated as absent, re-read from logs). #420's own diff is not edited.

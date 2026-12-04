@@ -9,6 +9,14 @@
 - Acceptance cases: E01, E02
 - Findings: F09, F26, NF08
 
+## Frontier (amendment A1)
+
+- Rank: 2 (with RES-FEEDBACK, RES-KNOWLEDGE)
+- Objective: Real SDK evidence in failed-run feedback (producer found, NF17)
+- Unlocks: E09/E10 on a real failed run; knowledge documents with real findings for Intelligence
+- First real consumer: Intelligence corpus via resolver-feedback-listener
+- Remaining blocker: feedback-event schema field for absence (Intelligence owner); a bundle with >=1 finding (owner: Intelligence owner)
+
 ## Required behaviour
 
 Iterate every `evidence/evidence_*.json` bundle (`l9.evidence-bundle/v1`) instead of `bundles[0]`, running the existing `build-feedback-event` once per bundle and `publish-feedback` once per event, inside the workflow only (the CLI takes one `--evidence-bundle`; no CLI change). Leave the `--SDK-knowledge` input as it is today: replacing it is RES-KNOWLEDGE. `RESOLVER_REF` is advanced in a separate follow-up commit after this PR merges, never in this PR (the pin must name an existing ancestor, as `4e0ecf05` does today). `event_id` and `idempotency_key` derive from the failure fingerprint, not the bundle (`feedback/builder.py:76-87`), so two bundles with the same fingerprint intentionally collapse to one event at the ingress.

@@ -9,6 +9,14 @@
 - Acceptance cases: L11
 - Findings: NF03
 
+## Frontier (amendment A1)
+
+- Rank: 4 (with INT-OUTCOME, LSP-PKG, INT-LISTENER-REPIN, LSP-EMIT)
+- Objective: Outcome attribution and packaging (independent of 1-3)
+- Unlocks: M01-M06, L11, LSP-EMIT
+- First real consumer: LSP installed wheel outside checkout
+- Remaining blocker: LSP-EMIT waits LSP-PKG merge; repin waits RES-FEEDBACK merge (owner: merge authority (operator))
+
 ## Required behaviour
 
 Resolve LSP schemas so both install modes work: first the packaged resource (`importlib.resources.files('l9_debt_lsp') / 'schemas' / 'lsp'`) when it is a directory, else the repository `schemas/lsp` located from the package source path (never the cwd). Apply it to `SCHEMA_ROOT` (`server.py:60`) and `def schema_root()` (`cli.py:22-23`). Keep `schemas/lsp/` in place and include it in the wheel with hatchling `force-include`, so the 16 tests that read `schemas/lsp` stay unchanged.

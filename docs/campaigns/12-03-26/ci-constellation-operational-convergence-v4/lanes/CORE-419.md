@@ -9,6 +9,14 @@
 - Acceptance cases: S03, S05
 - Findings: F02, DX05
 
+## Frontier (amendment A1)
+
+- Rank: 4 (with CORE-419, CORE-SHADOW, SDK-154, S-MYPY)
+- Objective: Core/SDK stabilization, no consumer ripple (D19)
+- Unlocks: S03-S05, S09, S10
+- First real consumer: fleet PR checks
+- Remaining blocker: CORE-SHADOW stacks on #420 (existing owner) (owner: Core #420 owner)
+
 ## Required behaviour
 
 Escape CR/LF and other control characters when rendering paths into declarations and reasons (e.g. `repr`-style or `\n` escapes), keeping selection and the underlying path set unchanged.

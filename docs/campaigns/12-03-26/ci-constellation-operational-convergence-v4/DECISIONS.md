@@ -78,3 +78,52 @@ including drafting the SDK-EVAL-API ADR with status Proposed; accepting it stays
 It authorizes no merge, release, tag, deploy, organization or repository setting change, secret
 provisioning, production access or Core change outside D19. Owner decisions and proof requests are
 listed in [README.md](README.md#blocked-work-owner-decisions-and-proof-requests).
+
+## D25 — Amendment A1: operational acceleration and flywheel commissioning (operator request 2026-12-04)
+
+The operator asked, on 2026-12-04, to continue this campaign rather than replace it, with sharper
+priorities: (1) trustworthy Intelligence deep-suite results and durable listener readback; (2) the
+SDK finding-bundle producer and failed-run correlation, investigating Core's existing nightly-sink,
+central-semgrep and artifact-handoff before proposing a producer; (3) T-PROBE on the public SDK path
+and an evidence-backed source-detectable failure class; (4) RES-VALIDATE with genuine
+fail-before/pass-after and independent validation; (5) SDK-EVAL-API through the owner decision
+boundary; (6) feedback, packaging, outcome attribution and stabilization lanes without false
+dependencies. The three Blue Sky analyses in Core PR #426 (`c532d5a6`) are the strategic destination,
+not an authority (they claim none).
+
+- `campaign.json` `frontier` is the ordered execution frontier; `FRONTIER.md` and the lane files are
+  rendered from it. Equal ranks run in parallel; an order's own dependencies still bind.
+- Reconciliation (`evidence/RECONCILE-2026-12-04.md` R1): every pinned head is unchanged and no order
+  was dispatched, so no order is restarted, re-based or replaced.
+- Report for every completed capability: evidence and revision, downstream capability unlocked, first
+  real consumer, measured benefit where available, remaining blocker and its owner. Structural
+  verification, merged code, a green fixture or publication is never operational acceptance (D23).
+
+## D26 — Advisory intelligence before the loop closes
+
+Useful advisory output starts now from capabilities that already run: the nightly-sink
+`l9.finding-bundle/v1` artifacts for the promotion-canary repositories (order ADV-DIGEST). Every
+advisory item names its run id, artifact, bundle revision and canonical rule id; it is advisory only
+(D06), never a gate, an issue or PR in a consumer repository, or an effectiveness claim. A rule id seen
+in two or more repositories is a *candidate* shared upstream cause until Meta/TOP read-only
+intelligence (NF22) or Intelligence evidence confirms it.
+
+## D27 — Dogfooding, Memory and future CEG consumption
+
+- Qualified decisions, verified lessons and campaign handoffs are written to operational Memory with
+  `memory.write_agent`, one atomic fact per record, only in namespaces the agent is granted. Until
+  NF15/NF20 are fixed that is `cursor-governance` and `l9-ci-core`; a refused namespace is reported as
+  a gap, never rerouted.
+- The Intelligence corpus stays the owner of native engineering evidence and its learning lifecycle;
+  Memory records point at corpus or run identities and never copy corpus records. CI must never depend
+  on Memory being up (Blue Sky 02:346).
+- Evidence identities and provenance (run id, head SHA, bundle revision, canonical rule id, event id)
+  are kept stable and recorded in receipts so a future CEG L9-domain consumer can bind them. No CEG
+  integration, new repository, new service or corpus migration is required for current success.
+
+## D28 — Blue Sky proposals that touch Core
+
+Topology-driven verification selection and downstream revalidation inside Core (Blue Sky 02:71,
+02:89–119; NF21) are not orders in this campaign. If adopted later, they ship disabled by default
+behind a Core-held admission list, tool-internal, after a joint reservation of the D21 admission files
+with the sibling campaign, and only if they satisfy D19.

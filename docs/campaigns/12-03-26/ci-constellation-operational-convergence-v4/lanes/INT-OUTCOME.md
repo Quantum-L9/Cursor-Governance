@@ -9,6 +9,14 @@
 - Acceptance cases: M01, M02, M03, M04, M06
 - Findings: F24, AR05, AR06, U15
 
+## Frontier (amendment A1)
+
+- Rank: 4 (with INT-OUTCOME, LSP-PKG, INT-LISTENER-REPIN, LSP-EMIT)
+- Objective: Outcome attribution and packaging (independent of 1-3)
+- Unlocks: M01-M06, L11, LSP-EMIT
+- First real consumer: LSP installed wheel outside checkout
+- Remaining blocker: LSP-EMIT waits LSP-PKG merge; repin waits RES-FEEDBACK merge (owner: merge authority (operator))
+
 ## Required behaviour
 
 Deterministic corpus→Outcome materializer: admit only events whose pack id/version/canonical rule id resolve in the catalog the pack assembler builds (`publication/assembler.py`); everything else is `not_eligible` with a reason; idempotent on replay.

@@ -9,6 +9,14 @@
 - Acceptance cases: B01, B02
 - Findings: F11, U06, AR04
 
+## Frontier (amendment A1)
+
+- Rank: 3 (with SDK-EVAL-API)
+- Objective: Proposed ADR for the public evaluator API; acceptance at the owner boundary
+- Unlocks: B01/B02, INT-EMIT, real LSP binding
+- First real consumer: INT-EMIT and LSP-EMIT
+- Remaining blocker: ADR acceptance (owner: SDK owner)
+
 ## Required behaviour
 
 Draft one Proposed ADR (status Proposed) for the smallest public source evaluator: a versioned `evaluate_source(path, content, ruleset)` built on the existing `SemgrepProvider` over a private temp tree, returning `l9.finding-bundle/v1` findings — the shape the LSP `AnalysisSession` protocol needs. Owner accepts or amends; implementation is a follow-on order.

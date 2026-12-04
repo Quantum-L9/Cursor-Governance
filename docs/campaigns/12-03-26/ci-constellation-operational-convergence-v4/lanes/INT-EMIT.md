@@ -9,6 +9,14 @@
 - Acceptance cases: K01, K02, K08
 - Findings: F22, F25, AR03
 
+## Frontier (amendment A1)
+
+- Rank: 5 (with INT-EMIT)
+- Objective: Executable, evidence-selected prevention candidates (never fingerprints, D22)
+- Unlocks: K01/K02/K08 -> signed pack -> LSP detection
+- First real consumer: LSP-EMIT
+- Remaining blocker: T-PROBE class acceptance + NF24 rule-gap decision + SDK-EVAL-API accepted + I-READBACK (owner: SDK owner / host owner)
+
 ## Required behaviour
 
 Candidates reference an existing executable SDK rule (canonical id + ruleset digest) selected by evidence; regression runs the rule on held-out source; a fingerprint-only candidate is emitted as `not_executable` and never packed.

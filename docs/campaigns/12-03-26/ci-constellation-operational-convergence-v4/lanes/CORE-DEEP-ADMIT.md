@@ -9,6 +9,14 @@
 - Acceptance cases: PR05
 - Findings: NF10
 
+## Frontier (amendment A1)
+
+- Rank: 4 (with PR-ACTIVATE, CORE-DEEP-ADMIT)
+- Objective: Standalone PR Repair CI (bounded proof)
+- Unlocks: PR01, PR05, S08; NF18 pr-repair L9 Analysis
+- First real consumer: pr-repair nightly
+- Remaining blocker: D21 sibling reservation; U11 owner decision (owner: PR Repair owner / sibling campaign)
+
 ## Required behaviour
 
 Admit l9-pr-repair's deep entrypoint the way the 11 existing entries in `.github/nightly/deep-entrypoints.json` are admitted, and list it in the consumer contract document.

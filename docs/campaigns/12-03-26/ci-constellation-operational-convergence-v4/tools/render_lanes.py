@@ -23,7 +23,22 @@ def bullets(items: list[str]) -> str:
     return "\n".join(f"- {i}" for i in items) if items else "- none"
 
 
-def lane(o: dict) -> str:
+def frontier_of(doc: dict) -> dict[str, dict]:
+    return {oid: e for e in doc.get("frontier", []) for oid in e["orders"]}
+
+
+def frontier_block(e: dict | None) -> str:
+    if not e:
+        return ""
+    return (
+        f"## Frontier (amendment A1)\n\n- Rank: {e['rank']} (with {', '.join(e['orders'])})\n"
+        + f"- Objective: {e['objective']}\n- Unlocks: {e['unlocks']}\n"
+        + f"- First real consumer: {e['first_consumer']}\n"
+        + f"- Remaining blocker: {e['blocker']} (owner: {e['blocker_owner']})\n\n"
+    )
+
+
+def lane(o: dict, e: dict | None = None) -> str:
     pr = "new branch"
     if o.get("existing_pr"):
         pr = f"existing PR #{o['existing_pr']} (finish in place)"
@@ -34,6 +49,7 @@ def lane(o: dict) -> str:
         + f"- Repository: `{o['repo']}`\n- Base: `{o['base']}`\n- PR ownership: {pr}\n"
         + f"- Order dependencies: {deps}\n- Work units (V3): {', '.join(o['work_units'])}\n"
         + f"- Acceptance cases: {', '.join(o['tests'])}\n- Findings: {', '.join(o['findings'])}\n\n"
+        + frontier_block(e)
         + f"## Required behaviour\n\n{o['behavior']}\n\n"
         + f"## Allowed write scope\n\n{bullets(o['write_scope'])}\n\n"
         + f"## Read-only dependencies\n\n{bullets(o['read_only'])}\n\n"
@@ -97,14 +113,14 @@ def brief(o: dict) -> str:
         BANNER
         + "Brief-Kind: builder\n\n"
         + f"# Launch brief: {o['id']}\n\n## CAMPAIGN\n\n"
-        + f"- Campaign `{CAMPAIGN}` revision 4. Pack `{PACK}/` "
-        + "(README.md, DECISIONS.md, LANE_MATRIX.md).\n"
+        + f"- Campaign `{CAMPAIGN}` revision 4, amendment A1. Pack `{PACK}/` "
+        + "(README.md, DECISIONS.md, LANE_MATRIX.md, FRONTIER.md).\n"
         + f"- REPOSITORIES: `{o['repo']}` ({access}); every other repository read-only.\n"
         + f"- Base: `{o['base']}`.\n"
         + "- "
         + start(o)
         + "- First action: `/coding-agent` mode on; no code change until it reports ACTIVE.\n\n"
-        + "## DECISIONS\n\nRead DECISIONS.md D18-D24 before any change. "
+        + "## DECISIONS\n\nRead DECISIONS.md D18-D28 before any change. "
         + "D19 (no Core change that forces a consumer CI failure or repin) "
         + "binds every Core lane.\n\n"
         + f"## SPEC\n\n`{PACK}/lanes/{o['id']}.md`.\n\n"
@@ -113,11 +129,35 @@ def brief(o: dict) -> str:
     )
 
 
+def frontier_md(doc: dict) -> str:
+    rows = "\n".join(
+        f"| {e['rank']} | {', '.join(e['orders'])} | {e['objective']} | {e['unlocks']} | "
+        f"{e['first_consumer']} | {e['blocker']} | {e['blocker_owner']} |"
+        for e in doc["frontier"]
+    )
+    readiness = {o["id"]: o["readiness"] for o in doc["orders"]}
+    ready = [o for e in doc["frontier"] for o in e["orders"] if readiness[o] in LAUNCHABLE]
+    return (
+        BANNER
+        + "# Execution frontier — revision 4, amendment A1\n\n"
+        + "Ordered by the operator's 2026-12-04 priorities (D25). Equal ranks run in parallel; "
+        + "an order's own dependencies still bind. Evidence: "
+        + f"[`{doc['amendments'][-1]['evidence']}`]({doc['amendments'][-1]['evidence']}).\n\n"
+        + "| Rank | Orders | Objective | Unlocks | First real consumer | Remaining blocker | "
+        + "Blocker owner |\n|---|---|---|---|---|---|---|\n"
+        + rows
+        + "\n\nLaunchable now, in frontier order: "
+        + ", ".join(ready)
+        + ".\n"
+    )
+
+
 def rendered() -> dict[pathlib.Path, str]:
     doc = json.loads((ROOT / "campaign.json").read_text())
-    out: dict[pathlib.Path, str] = {}
+    out: dict[pathlib.Path, str] = {ROOT / "FRONTIER.md": frontier_md(doc)}
+    where = frontier_of(doc)
     for o in doc["orders"]:
-        out[ROOT / "lanes" / f"{o['id']}.md"] = lane(o)
+        out[ROOT / "lanes" / f"{o['id']}.md"] = lane(o, where.get(o["id"]))
         if o["readiness"] in LAUNCHABLE:
             out[ROOT / "briefs" / f"{o['id']}.md"] = brief(o)
     return out

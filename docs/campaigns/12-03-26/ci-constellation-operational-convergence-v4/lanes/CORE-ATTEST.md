@@ -9,6 +9,14 @@
 - Acceptance cases: S02, G01, G03
 - Findings: F03, DX02, NF12
 
+## Frontier (amendment A1)
+
+- Rank: 6 (with CORE-ATTEST, SDK-REL-2)
+- Objective: Owner decisions on control-plane attestation and SDK 2.0.0 release
+- Unlocks: G and A phases
+- First real consumer: Assurance seam test
+- Remaining blocker: owner decisions (owner: Org admin; SDK + Assurance owners)
+
 ## Required behaviour
 
 Organization owner chooses: (a) strict required checks on ruleset 21895545, or (b) a merge queue on the governed repositories; and provisions `L9_CONTROL_PLANE_TOKEN` (Administration:read) in environment `control-plane-attestation`. Note (D19): option (a) forces branch-up-to-date on every consumer PR fleet-wide.

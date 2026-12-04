@@ -4,6 +4,15 @@
 in [`predecessor-v3/`](predecessor-v3/) (ZIP sha256 `3b7183f2…1aded07a`, per-file digests in
 `predecessor-v3/PREDECESSOR_DIGESTS.txt`; two Markdown files lost one trailing space to the repository's whitespace hook, and both original and stored digests are recorded). Prepared 2026-12-03 from source heads read that day.
 
+## Amendment A1 (2026-12-04) — operational acceleration
+
+The operator's 2026-12-04 request continues this revision (D25–D28); nothing is restarted. Live heads
+and PR heads still equal the V4 pins and no order was dispatched (`evidence/RECONCILE-2026-12-04.md`).
+The ordered execution frontier is [`FRONTIER.md`](FRONTIER.md), rendered from `campaign.json`
+`frontier`. Strategic destination: Blue Sky pack, Core PR #426 `c532d5a6` (destination, not authority).
+A1 resolves the RES-KNOWLEDGE proof request (NF17), concretizes I-READBACK (NF19), adds the
+receipt-only ADV-DIGEST order (D26) and findings NF17–NF22.
+
 ## Start here
 
 1. [`DECISIONS.md`](DECISIONS.md): the operator request, D01–D17 carried, and new D18–D24.
@@ -69,14 +78,15 @@ nightly certificate is the V3 false positive.
 | Item | Kind | Owner | What is needed |
 |---|---|---|---|
 | SDK-EVAL-API acceptance | OWNER_DECISION | SDK owner | Accept or reject the Proposed ADR the SDK-EVAL-API lane drafts; unblocks B, INT-EMIT and real LSP binding |
-| RES-KNOWLEDGE | PROOF_REQUEST | SDK / Core owners | Name the producer and artifact of an `l9.finding-bundle/v1` for a failed run; Core `org-ci.yml` uploads none today |
+| RES-KNOWLEDGE | WAITS_ORDER (A1) | Intelligence owner | Proof resolved by NF17 (consumer L9 Analysis bundle, `head_sha` correlation). Waits RES-FEEDBACK merge; the no-SDK-evidence field needs an `l9.intelligence-feedback-event/v1` change |
 | CORE-ATTEST | OWNER_DECISION | Org admin | Choose strict required checks or a merge queue on ruleset 21895545; provision `L9_CONTROL_PLANE_TOKEN` in environment `control-plane-attestation` |
 | SDK-REL-2 | OWNER_DECISION | SDK + Assurance owners | Tag and release SDK 2.0.0, or correct Assurance's `>=2.0.0` range; pin digests in the seam test |
-| I-READBACK | PROOF_REQUEST | Ingress host owner | Read back a corpus record accepted by the listener (feedback.quantumaipartners.com) |
+| I-READBACK | PROOF_REQUEST | Ingress host owner | No read endpoint exists (NF19): on the host run `l9-intelligence verify-store`, find event `feedback_event_14eb419d…` in the ledger with its record file, confirm an unknown id is absent |
 | O first producer | OWNER_DECISION | Observability owner | Name the first producer |
 | U11 PR Repair continuation | OWNER_DECISION | PR Repair owner | Confirm standalone continuation (V3 D04) |
 | E03–E08 | Evidence | none yet | A real failed CI run with SDK artifacts |
-| NF15 | Environment | Memory operator | The hosted memory principal cannot read namespace `l9-ci-debt-intelligence` |
+| NF15, NF20 | Environment | Memory operator | The hosted memory principal cannot read namespaces `l9-ci-debt-intelligence` and `l9-ci-sdk` |
+| NF18 | OWNER_DECISION | `l9-analysis.yml` template owner | Add `if: always()` to the finding-bundle upload so failed analysis runs keep their bundle |
 
 ## Validation
 
