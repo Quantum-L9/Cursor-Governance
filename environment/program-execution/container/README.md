@@ -57,6 +57,15 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
   - The Claude binary is mounted read-only.
   - HOME is a host directory under `runtime.run_root`, so worktrees outlive
     the container.
+  - The worker's write scope stops at its own work (HX3, design C6). Only
+    the target workspace and the run directory are writable. Inside the run
+    directory, the governance clone and the authority checkout are re-mounted
+    read-only. The one exception is the governance clone's `.venv`, which the
+    installer builds and which gets its own writable mount. Bytecode writes are
+    off (`PYTHONDONTWRITEBYTECODE=1`).
+  - A rendered plan's Blueprint is mounted writable only if it neither is,
+    sits inside, nor contains a governance tree (at any depth) or an authority
+    checkout. Otherwise the run is BLOCKED (`RENDERED_PLAN_ARTIFACT_UNSAFE`).
   - The git identity and `safe.directory` are set through `GIT_*` variables;
     no git config file is written.
 - **Surface (B5).** `L9_GOVERNANCE_SURFACE=claude-code`,

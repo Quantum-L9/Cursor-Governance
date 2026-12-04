@@ -132,6 +132,10 @@ IN_CONTAINER_STEPS: tuple[tuple[str, str], ...] = (
 
 
 TOOLS_BIN = "/opt/l9-tools/bin"
+# Inside the run directory (= the container's HOME).
+RUN_GOVERNANCE = ".cursor-governance"
+RUN_GOVERNANCE_VENV = ".pec-governance-venv"
+RUN_AUTHORITY = ".l9/authority/.github"
 _VERSION = re.compile(r"\b(\d+(?:\.\d+)+)\b")
 
 
@@ -289,26 +293,61 @@ def is_governance_tree(path: Path) -> bool:
     return all((path / name).is_file() for name in GOVERNANCE_IDENTITY)
 
 
-def touches_governance(path: Path) -> Path | None:
-    """A governance checkout the path is, sits inside, or contains; else None.
+# Directories pruned from the containment walk, and a ceiling on directories
+# visited: a tree too large to search is treated as unsafe (fail closed).
+_WALK_PRUNE = frozenset({".git", "node_modules", "__pycache__", ".venv"})
+_WALK_LIMIT = 50_000
 
-    A writable mount of any of these would open governance files to the worker.
-    Containment is checked against the checkouts this host is known to hold:
-    the runner's own and the operator's $HOME/.cursor-governance.
+
+def authority_roots(environ: dict[str, str]) -> list[Path]:
+    """The authority checkouts this host binds (coding_projection_status order)."""
+    roots = [environ.get("L9_AUTHORITY_ROOT"), environ.get("L9_AUTHORITY_MANAGED_ROOT")]
+    home = environ.get("HOME") or str(Path.home())
+    roots.append(str(Path(home) / ".l9" / "authority" / ".github"))
+    return [Path(r).expanduser().resolve() for r in roots if r]
+
+
+def _governance_below(root: Path) -> Path | None:
+    visited = 0
+    for current, dirs, _files in os.walk(root):
+        visited += 1
+        if visited > _WALK_LIMIT:
+            return root
+        here = Path(current)
+        if is_governance_tree(here):
+            return here
+        dirs[:] = [d for d in dirs if d not in _WALK_PRUNE]
+    return None
+
+
+def touches_governance(path: Path, environ: dict[str, str] | None = None) -> Path | None:
+    """A protected checkout the path is, sits inside, or contains; else None.
+
+    Protected: any governance tree (found by its identity files, at any depth
+    below the path) and every authority checkout this host binds. A writable
+    mount of any of them would hand the worker files outside its write scope
+    (design C6 / HX3).
     """
+    environ = dict(os.environ) if environ is None else environ
     resolved = path.resolve()
     for candidate in (resolved, *resolved.parents):
         if is_governance_tree(candidate):
             return candidate
-    for known in (GOV_ROOT, Path.home() / ".cursor-governance"):
+    for authority in authority_roots(environ):
+        if authority == resolved or authority.is_relative_to(resolved):
+            return authority
+        if resolved.is_relative_to(authority):
+            return authority
+    for known in (GOV_ROOT, Path(environ.get("HOME") or Path.home()) / ".cursor-governance"):
         known = known.resolve()
         if known.is_relative_to(resolved) and is_governance_tree(known):
             return known
-    return None
+    return _governance_below(resolved)
 
 
 def rendered_plan_artifacts(
     campaign: Path,
+    environ: dict[str, str] | None = None,
 ) -> tuple[list[tuple[Path, bool]], list[tuple[str, str]]]:
     """Absolute artifacts a rendered .plan.md names, and any problem with them.
 
@@ -335,7 +374,7 @@ def rendered_plan_artifacts(
         elif not (path.is_dir() if is_dir else path.is_file()):
             problems.append((MISSING, f"{key} {path} is not on disk"))
         else:
-            governance = touches_governance(path) if writable else None
+            governance = touches_governance(path, environ) if writable else None
             if governance is not None:
                 problems.append(
                     (
@@ -463,7 +502,7 @@ def build_plan(
         plan.block("CA_BUNDLE_MISSING", f"trust bundle {ca_path} is not a file")
 
     campaign_in = f"{C_CAMPAIGN_DIR}/{campaign.name}"
-    artifacts, artifact_problems = rendered_plan_artifacts(campaign)
+    artifacts, artifact_problems = rendered_plan_artifacts(campaign, environ)
     for code, problem in artifact_problems:
         plan.block(code, problem)
     mounts = [
@@ -487,6 +526,14 @@ def build_plan(
     run_dir = _expand(runtime["run_root"]) / plan.container_name
     plan.run_dir = str(run_dir)
     mounts.append((run_dir, runtime["home"], False))
+    # HX3 / design C6: the executor's own governance and the authority stay outside
+    # the worker's write scope. They live in the run directory (host-provisioned),
+    # so they are re-mounted read-only over it. The installer's one write into the
+    # governance clone, its .venv, gets a writable mount of its own.
+    home_c = runtime["home"]
+    mounts.append((run_dir / RUN_GOVERNANCE, f"{home_c}/{RUN_GOVERNANCE}", True))
+    mounts.append((run_dir / RUN_GOVERNANCE_VENV, f"{home_c}/{RUN_GOVERNANCE}/.venv", False))
+    mounts.append((run_dir / RUN_AUTHORITY, f"{home_c}/{RUN_AUTHORITY}", True))
     # A linked worktree's `.git` file names an absolute host path; mount that
     # metadata at the same path so git inside the container resolves it.
     for gitdir in linked_git_dirs(workspace):
@@ -582,6 +629,8 @@ def build_plan(
         "PEC_REQUIREMENTS_FILES": " ".join(target["requirements_files"]),
         "PEC_VALIDATION_COMMAND": target["validation_command"],
         "PEC_NODE_BIN": node_bin,
+        # The governance clone is read-only; no bytecode is written into it.
+        "PYTHONDONTWRITEBYTECODE": "1",
         CONTAINER_SESSION_ENV: plan.session_id,
     }
     for name in config["ca_bundle"]["native_tls_env_names"]:
@@ -679,7 +728,8 @@ def provision(plan: Plan, config: dict[str, Any]) -> str | None:
     # run directory), READY when one is already present. Anything else is not.
     if not line.startswith(("AUTHORITY: PROVISIONED", "AUTHORITY: READY")):
         return f"authority checkout not provisioned: {line or proc.stderr.strip()[-300:]}"
-    governance = home / ".cursor-governance"
+    governance = home / RUN_GOVERNANCE
+    (home / RUN_GOVERNANCE_VENV).mkdir(parents=True, exist_ok=True)
     if not governance.exists():
         auth = []
         if shutil.which("gh"):
@@ -704,6 +754,10 @@ def provision(plan: Plan, config: dict[str, Any]) -> str | None:
         )
         if cloned.returncode != 0:
             return f"governance clone failed: {cloned.stderr.strip()[-300:]}"
+    if not governance.is_dir():
+        return f"governance clone left no checkout at {governance}"
+    # Mount point for the writable venv inside the read-only governance mount.
+    (governance / ".venv").mkdir(exist_ok=True)
     return None
 
 

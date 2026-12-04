@@ -321,6 +321,7 @@ def test_run_records_container_id_and_status(
         if argv[0] == "bash":
             out = authority + "\n"
         elif argv[0] == "git":
+            Path(argv[-1]).mkdir(parents=True)  # a clone creates its target
             out = ""
         elif argv[:2] == ["docker", "run"]:
             out = "c0ffee123\n"
@@ -799,6 +800,41 @@ def test_container_plumbing_and_surface_come_from_settings(setup) -> None:
     home = [m for m in plan.mounts if m["container"] == setup.config["runtime"]["home"]]
     assert len(home) == 1 and home[0]["read_only"] is False
     assert home[0]["host"].endswith(plan.container_name)
+
+
+def test_the_runs_governance_and_authority_are_read_only_to_the_worker(setup) -> None:
+    """HX3 / design C6: only the workspace, the run directory and the venv are writable."""
+    plan = _plan(setup)
+    home = setup.config["runtime"]["home"]
+    by_container = {m["container"]: m for m in plan.mounts}
+    assert by_container[f"{home}/.cursor-governance"]["read_only"] is True
+    assert by_container[f"{home}/.l9/authority/.github"]["read_only"] is True
+    assert by_container[f"{home}/.cursor-governance/.venv"]["read_only"] is False
+    writable = {m["container"] for m in plan.mounts if not m["read_only"]}
+    assert writable == {"/workspace", home, f"{home}/.cursor-governance/.venv"}
+    assert plan.container_env["PYTHONDONTWRITEBYTECODE"] == "1"
+
+
+def test_a_blueprint_holding_a_deeper_governance_tree_or_the_authority_is_refused(
+    setup, tmp_path
+) -> None:
+    source = tmp_path / "CAMPAIGN_SOURCE.yaml"
+    source.write_text("schema: x\n", encoding="utf-8")
+    deep = tmp_path / "bp-deep"
+    _governance_checkout(deep / "a" / "b" / "gov")
+    authority = tmp_path / "home" / ".l9" / "authority" / ".github"
+    authority.mkdir(parents=True)
+    environ = {**setup.env, "HOME": str(tmp_path / "home")}
+    for blueprint in (deep, authority, tmp_path / "home" / ".l9"):
+        plan = pec.build_plan(
+            setup.config,
+            campaign=_rendered_plan(tmp_path, str(source), str(blueprint)),
+            workspace=setup.ws,
+            workers=None,
+            environ=environ,
+        )
+        assert "RENDERED_PLAN_ARTIFACT_UNSAFE" in _codes(plan), blueprint
+        assert not any(m["host"] == str(blueprint) for m in plan.mounts), blueprint
 
 
 def test_target_settings_are_selected_by_workspace_origin(setup) -> None:
