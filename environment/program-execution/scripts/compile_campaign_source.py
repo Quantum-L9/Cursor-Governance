@@ -1526,6 +1526,13 @@ def _compile_into(
                     "blocks": list(item.get("blocking_task_ids") or []),
                     "required_by": _decision_authority(item, src),
                     "supersedes": None,
+                    # The owner's own statement, carried verbatim to intake, which alone
+                    # decides whether it accepts the decision (lane P1-E, D1 = C).
+                    **(
+                        {"owner_evidence": dict(item["owner_evidence"])}
+                        if isinstance(item.get("owner_evidence"), dict)
+                        else {}
+                    ),
                 }
                 for item in src.get("decisions") or []
             ],

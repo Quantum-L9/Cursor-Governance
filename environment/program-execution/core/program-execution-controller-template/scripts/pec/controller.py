@@ -50,8 +50,10 @@ from .common import (
 )
 from .contracts import (
     LOCALLY_EXECUTABLE_ACTIONS,
+    OWNER_STATEMENT_KIND,
     RISK_ORDER,
     ContractError,
+    decision_provenance,
     path_allowed,
     validate_source_contract,
 )
@@ -1088,7 +1090,6 @@ OWNER_EVIDENCE_FIELDS = (
     "source_ref",
 )
 OWNER_EVIDENCE_SOURCES = frozenset({"relayed", "direct"})
-OWNER_STATEMENT_KIND = "owner_statement"
 OPERATOR_ACTOR = "operator"
 
 
@@ -1150,30 +1151,6 @@ def _intake_decision(
     }
     item["evidence_ids"] = [*list(item.get("evidence_ids") or []), record["id"]]
     return item, record, []
-
-
-def decision_provenance(db: StateDB, task: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """How each required decision of ``task`` was accepted, for its claim record."""
-    labels: list[dict[str, Any]] = []
-    for decision_id in task.get("required_decisions") or []:
-        decision = db.decision(decision_id)
-        if decision is None:
-            continue
-        for evidence_id in decision["evidence_ids"]:
-            item = db.evidence(evidence_id)
-            if not item or item.get("kind") != OWNER_STATEMENT_KIND:
-                continue
-            labels.append(
-                {
-                    "decision_id": decision_id,
-                    "source": item.get("source"),
-                    "source_ref": item.get("source_ref"),
-                    "said_at": item.get("said_at"),
-                    "recorded_by": item.get("recorded_by"),
-                    "evidence_id": evidence_id,
-                }
-            )
-    return labels
 
 
 def _operator_receipt_verdict(workspace: Path, decision_id: str) -> dict[str, Any]:
