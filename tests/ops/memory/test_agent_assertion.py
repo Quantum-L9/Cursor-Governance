@@ -236,8 +236,8 @@ def test_print_helper_skip_message_names_no_path(
     assert str(tmp_path) not in captured.err
 
 
-_PROJECTION_DIGEST = "sha256:39e727f9a734d452e7bdf97728046470142f9dc7d9bad0ca69a09eb8d0984f29"
-_AUTHORITY = "d0d292721046cc5e6e5083ee798aa652728d9af1"
+_PROJECTION_DIGEST = "sha256:cd1a3351fbc5754d2f61209d103cbf7a101648cfb3e97f4e324dc0a74c797200"
+_AUTHORITY = "7ed3ac561c24443b4d687511beab8be940ef527f"
 #: The golden vector below keeps the authority revision it was minted with.
 _GOLDEN_AUTHORITY = "9b27869dd893fcd28f76f99c9184a90435542c76"
 GOLDEN_KEY = "golden-identity-hmac-key"
