@@ -1244,6 +1244,76 @@ def verify_content_at(
             )
 
 
+_CHANGE_LINE = re.compile(r"^(?P<id>\S+) (?:added|removed|changed) under ")
+
+
+def _changed_entry_ids(changes: Any) -> list[str]:
+    """Entry ids named by ``_describe_change`` lines (same module, same format)."""
+    found = {
+        m.group("id")
+        for line in (changes if isinstance(changes, list) else [])
+        if isinstance(line, str) and (m := _CHANGE_LINE.match(line))
+    }
+    return sorted(found)
+
+
+def selection_partition(
+    root: Path,
+    revision: str,
+    lock: dict[str, Any],
+    binding: dict[str, Any],
+) -> dict[str, Any]:
+    """Every component of *binding*'s bundle, judged by ``selection_currency`` at *revision*.
+
+    Unlike ``verify_content_at`` it never stops at the first stale component: it returns the
+    complete partition. ``reused`` components carry the currency ``basis`` (``unchanged_source``
+    or ``selection``); ``affected`` components carry the refusal status, reason and the entry ids
+    the change touched (empty when the refusal names none). Observational only: the partition
+    is evidence of which projections a regeneration would touch and grants nothing.
+    """
+    lock_revision = lock["authority"]["revision"]
+    profile_ref = binding["input"]["authority"]["projection_profile_ref"]
+    reused: list[dict[str, Any]] = []
+    affected: list[dict[str, Any]] = []
+    for component in lock["components"]:
+        where = {
+            "source_class": component.get("source_class"),
+            "source_ref": component.get("source_ref"),
+        }
+        try:
+            result = selection_currency(
+                root,
+                lock_revision=lock_revision,
+                pin_revision=revision,
+                profile_ref=profile_ref,
+                source_class=component.get("source_class"),
+                source_ref=component["source_ref"],
+                pinned_source_digest=component["source_digest"],
+            )
+        except Outcome as outcome:
+            changes = outcome.detail.get("changes")
+            affected.append(
+                {
+                    **where,
+                    "status": outcome.status,
+                    "reason": outcome.reason,
+                    "basis": outcome.detail.get("basis"),
+                    "changed_entry_ids": _changed_entry_ids(changes),
+                    "changes": list(changes) if isinstance(changes, list) else [],
+                }
+            )
+            continue
+        reused.append({**where, "basis": result["basis"]})
+    return {
+        "profile_ref": profile_ref,
+        "lock_revision": lock_revision,
+        "pin_revision": revision,
+        "components": len(lock["components"]),
+        "reused": reused,
+        "affected": affected,
+    }
+
+
 def verify_component(
     bundle: Path,
     entry: dict[str, Any],
