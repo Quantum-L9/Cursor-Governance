@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from .common import digest_object, load_json, write_json
@@ -66,13 +66,27 @@ def normalize_repo_path(value: Any, *, allow_glob: bool = True) -> str:
 
 
 def path_allowed(path: str, patterns: list[str]) -> bool:
+    """Match a repository path against scope / do_not_build patterns.
+
+    Every pattern is anchored at the repository root: it must match the whole
+    normalized path. ``fnmatchcase`` compares the entire string, so
+    ``.github/**`` matches ``.github/workflows/x.yml`` and never
+    ``authority/admitted/.github/x.yml``.
+
+    ``PurePosixPath.match`` used to be a fallback here. It is right-anchored
+    (it matches a suffix of the path's segments), so a pattern also matched the
+    same name under any parent directory. For a root-anchored match it accepts
+    nothing ``fnmatchcase`` does not already accept, because ``*`` in
+    ``fnmatchcase`` also crosses ``/``; dropping it removes only the suffix
+    matches.
+    """
     normalized = normalize_repo_path(path, allow_glob=False)
     for raw in patterns:
         directory_scope = isinstance(raw, str) and raw.strip().replace("\\", "/").endswith("/")
         pattern = normalize_repo_path(raw, allow_glob=True)
         if directory_scope and (normalized == pattern or normalized.startswith(pattern + "/")):
             return True
-        if fnmatch.fnmatchcase(normalized, pattern) or PurePosixPath(normalized).match(pattern):
+        if fnmatch.fnmatchcase(normalized, pattern):
             return True
     return False
 

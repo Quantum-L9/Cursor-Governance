@@ -101,7 +101,7 @@ files:
 - path: scripts/pec/common.py
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
 - path: scripts/pec/contracts.py
-  sha256: bca3501a6828dd6cef7b9351fa424c964b02edc767db19fd966c0def8b84d380
+  sha256: ce631b7ebb857f609907a7558c9bb7c6a9d69317d9b66bffcd4e5603f83d0fc7
 - path: scripts/pec/controller.py
   sha256: 6f137b3cdf60eb62f67d52cdd068c5a8c05a5e2a2593b32babcd615f6c719ac3
 - path: scripts/pec/dispatch.py

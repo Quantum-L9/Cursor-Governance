@@ -6372,7 +6372,11 @@ def _stage_classify_and_prime(run: _CampaignRun) -> CampaignReport | None:
             # Same preflight authority as `campaign-check-input`, called here so a
             # deterministic source defect cannot reach `isolate worktree`. Not a
             # second copy of the rules: one function, two callers.
-            campaign_input_module().preflight(classification)
+            # The same target tree `--check-input` reads, so a slash-less scope
+            # entry naming a directory is decided identically by both callers.
+            campaign_input_module().preflight(
+                classification, target_checkout=existing_target_checkout(target_checkout)
+            )
             campaign_source_doc = classification.document
             resolved_intent = classification.path
             seed = campaign_input_module().seed_view(campaign_source_doc or {})
@@ -7710,7 +7714,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(raw)
     if args.check_input is not None:
-        return campaign_input_module().main([str(args.check_input)])
+        check_argv = [str(args.check_input)]
+        if args.target_checkout is not None:
+            check_argv += ["--target-checkout", str(args.target_checkout)]
+        return campaign_input_module().main(check_argv)
     if args.intent is None:
         parser.error("--intent is required (or use --check-input PATH)")
     module = campaign_input_module()
