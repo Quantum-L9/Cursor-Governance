@@ -261,15 +261,21 @@ def test_the_window_loads_no_operator_settings_and_no_mcp_server(
 ) -> None:
     module = _provider()
     launched: dict[str, Any] = {}
+    real_run_argv = module.run_argv
 
     def capture(argv: list[str], **kwargs: Any) -> Any:
-        launched["argv"] = list(argv)
+        # The provider runs git (worker excludes) before it launches the window.
+        # Only the first `claude` argv is the window; every other call runs.
+        if not argv or argv[0] != "claude":
+            return real_run_argv(argv, **kwargs)
+        launched.setdefault("argv", list(argv))
         raise RuntimeError("captured before launch")
 
     monkeypatch.setattr(module, "run_argv", capture)
     with pytest.raises(RuntimeError, match="captured before launch"):
         module.ClaudeCodeProvider(worktree, _REPO_ROOT).invoke(_inspect_request(worktree))
     argv = launched["argv"]
+    assert argv[0] == "claude"
     assert argv[argv.index("--setting-sources") + 1] == "project,local"
     assert "user" not in argv[argv.index("--setting-sources") + 1].split(",")
     assert "--strict-mcp-config" in argv

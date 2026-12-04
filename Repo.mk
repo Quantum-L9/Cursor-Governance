@@ -225,6 +225,18 @@ REPO_TEST_FAST_PATHS += \
 	tests/test_coding_projection_evaluator_unavailable_audit.py \
 	skills/l9-coding-agent/tests/test_selection_currency.py
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
+# P-CI (2026-12-03, campaign pec-hardening-2026-12): the Program Execution,
+# autonomy and environment test roots ran in no required pull-request check, so
+# a lane's tests and its auditor's tests never ran on its own head. Literal
+# directories only. Measured on 4 workers with the whole selection: 8716
+# passed, 2 skipped, 15 xfailed, 306 subtests in 367s (was 222s at G30);
+# coverage of `.` 77.70%, so the threshold below is unchanged.
+REPO_TEST_FAST_PATHS += \
+	environment/program-execution/scripts/tests \
+	environment/program-execution/tests \
+	environment/program-execution/conformance \
+	autonomy/tests \
+	tests/environment
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
