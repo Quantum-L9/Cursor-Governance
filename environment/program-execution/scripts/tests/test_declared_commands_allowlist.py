@@ -288,3 +288,63 @@ def test_spec_file_is_committed_verbatim() -> None:
         "## SPEC\nSpec file: `docs/campaigns/pec-hardening-2026-12/lanes/P1-F.md`"
     )
     assert json.dumps("allowed_commands")[1:-1] in text
+
+
+# -- the declaration travels: compiled task card, and both contract schemas ----------------
+
+
+def test_compiler_carries_allowed_commands_into_the_task_card(tmp_path: Path) -> None:
+    import yaml
+
+    fixture = PE_ROOT / "campaigns/bounded-replanning-v1/CAMPAIGN_SOURCE.yaml"
+    source = yaml.safe_load(fixture.read_text(encoding="utf-8"))
+    for index, task in enumerate(source.get("tasks") or [], start=1):
+        if not task.get("paths") and not task.get("outputs"):
+            task["paths"] = [f"docs/program-execution/notes/task-{index:03d}.md"]
+    source["tasks"][0]["allowed_commands"] = [E02, "make build && make test"]
+    source_path = tmp_path / "CAMPAIGN_SOURCE.yaml"
+    source_path.write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
+    target = tmp_path / "blueprint"
+    # Inert fixture receipt, the same shape test_compile_campaign_source.py uses.
+    proof = tmp_path / "stack-proof.json"
+    proof.write_text(
+        json.dumps(
+            {
+                "schema": "l9.program-execution.stack-proof.v1",
+                "campaign_id": source["program"]["id"],
+                "status": "pass",
+                "tools": [],
+                "fetched_at": "2026-08-16T00:00:00Z",
+                "validator": {"ok": True, "errors": []},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    compiler.compile_source(source_path, target, stack_proof=proof)
+    carried = [
+        path
+        for path in target.rglob("*")
+        if path.is_file() and E02 in path.read_text(encoding="utf-8", errors="replace")
+    ]
+    assert carried, "the compiled blueprint does not carry the declared command"
+    for path in carried:
+        assert "make build && make test" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["source-contract.schema.json", "task-contract.schema.json"])
+def test_contract_schemas_admit_the_field_with_the_check_input_grammar(name: str) -> None:
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads((CONTROLLER_SCRIPTS.parent / "schemas" / name).read_text(encoding="utf-8"))
+    field = Draft202012Validator(schema["properties"]["allowed_commands"])
+    assert field.is_valid([E02, "make build && make test"])
+    for bad in ([""], ["make a; make b"], ["rm -rf /tmp/x"], ["python3 ../x.py"], [E02, E02]):
+        assert not field.is_valid(bad), bad
+    campaign = json.loads(
+        (PE_ROOT / "core/shared/schemas/campaign-source.schema.json").read_text(encoding="utf-8")
+    )
+    assert (
+        schema["properties"]["allowed_commands"]["items"]
+        == campaign["properties"]["tasks"]["items"]["properties"]["allowed_commands"]["items"]
+    )
