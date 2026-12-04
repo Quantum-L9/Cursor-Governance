@@ -36,6 +36,11 @@ def _source_with_scope(paths: list[str]) -> dict:
         if not task.get("paths") and not task.get("outputs"):
             task["paths"] = [f"docs/program-execution/notes/task-{index:03d}.md"]
     source["tasks"][0]["paths"] = list(paths)
+    # Owner decision D1 = C (lane P1-E): check-input refuses an `accepted` decision without
+    # the owner's own statement. This fixture has none and no task here requires its
+    # decisions, so they are pending; the path assertions are unchanged.
+    for decision in source.get("decisions") or []:
+        decision["status"] = "pending"
     return source
 
 
