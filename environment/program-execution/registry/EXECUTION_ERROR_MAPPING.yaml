@@ -10,3 +10,7 @@ mappings:
   UNSUPPORTED_CAPABILITY: CAPABILITY_UNSUPPORTED
   MISSING_CREDENTIAL: CREDENTIAL_UNAVAILABLE
   MALFORMED_HOST_OUTPUT: VALIDATION_FAILURE
+  # A worker killed by its execution profile's dispatch_seconds cap. No canonical
+  # code means timeout; LEASE_EXPIRED is the existing time-budget-exhaustion code.
+  # Never VALIDATION_FAILURE: that is the mis-report this code replaces.
+  DISPATCH_TIMEOUT: LEASE_EXPIRED

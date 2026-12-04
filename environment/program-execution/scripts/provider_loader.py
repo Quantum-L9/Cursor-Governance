@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import inspect
+import json
+import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -9,7 +11,7 @@ import yaml
 from peer_execution.driver_execution import DriverExecutionAdapter
 from peer_execution.execution import PeerExecutionAdapter
 from peer_execution.imports import load_module
-from peer_execution.profiles import resolve_profile_for_provider
+from peer_execution.profiles import load_profile_registry, resolve_profile_for_provider
 from peer_execution.schema_registry import SchemaRegistry
 
 
@@ -157,6 +159,147 @@ def default_execution_profile_ref(adapter_id: str, entry: Mapping[str, Any]) -> 
     return ref
 
 
+#: Budgets a campaign source may declare in program.budgets / tasks[].budgets.
+BUDGET_KEYS = ("dispatch_seconds", "task_budget_minutes", "validation_timeout_seconds")
+#: Resolved, ceiling-checked budgets for one Program, written by run_campaign
+#: into the PEC workspace before execution and read by every execution side.
+RESOLVED_BUDGETS_SCHEMA = "l9.program-execution.resolved-budgets.v1"
+RESOLVED_BUDGETS_RELATIVE = Path("runtime") / "budgets.json"
+
+
+class BudgetError(ValueError):
+    """A declared budget cannot be applied: refused, never silently ignored (E6)."""
+
+
+def budget_ceilings() -> dict[str, int]:
+    """The governed ceilings, from registry/EXECUTION_PROFILE_REGISTRY.yaml (the authority)."""
+    ceilings = load_profile_registry(subsystem_root()).get("budget_ceilings")
+    if not isinstance(ceilings, Mapping) or set(ceilings) != set(BUDGET_KEYS):
+        raise BudgetError(
+            "EXECUTION_PROFILE_REGISTRY.yaml budget_ceilings is missing or incomplete"
+        )
+    return {key: int(ceilings[key]) for key in BUDGET_KEYS}
+
+
+def check_budgets(scope: str, values: object, ceilings: Mapping[str, int]) -> dict[str, int]:
+    """Validate one budgets mapping against the governed ceilings."""
+    if values is None:
+        return {}
+    if not isinstance(values, Mapping):
+        raise BudgetError(f"{scope}: budgets must be a mapping")
+    checked: dict[str, int] = {}
+    for key, value in values.items():
+        if key not in BUDGET_KEYS:
+            raise BudgetError(
+                f"{scope}: unknown budget {key!r}; declarable budgets are {', '.join(BUDGET_KEYS)}"
+            )
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise BudgetError(f"{scope}: {key} must be a positive integer, got {value!r}")
+        if value > ceilings[key]:
+            raise BudgetError(
+                f"{scope}: {key}={value} exceeds the governed ceiling {ceilings[key]} "
+                f"(registry/EXECUTION_PROFILE_REGISTRY.yaml budget_ceilings.{key})"
+            )
+        checked[str(key)] = int(value)
+    return checked
+
+
+def resolve_campaign_budgets(
+    source: Mapping[str, Any], *, defaults: Mapping[str, int]
+) -> dict[str, Any]:
+    """Per-task budgets: task value, else campaign value, else today's default.
+
+    `defaults` holds the code-owned defaults (task budget minutes, validation
+    timeout). `dispatch_seconds` has no campaign-wide default here: absent, the
+    execution profile's own value applies. Every declared value is checked
+    against the registry ceiling; a budget on a task without an id is refused
+    rather than dropped.
+    """
+    ceilings = budget_ceilings()
+    program = source.get("program")
+    program = program if isinstance(program, Mapping) else {}
+    campaign = {
+        **{key: int(value) for key, value in defaults.items()},
+        **check_budgets("program.budgets", program.get("budgets"), ceilings),
+    }
+    tasks: dict[str, dict[str, int]] = {}
+    for index, task in enumerate(source.get("tasks") or []):
+        if not isinstance(task, Mapping):
+            continue
+        task_id = str(task.get("id") or "")
+        if not task_id:
+            if task.get("budgets") is not None:
+                raise BudgetError(f"tasks[{index}].budgets: the task has no id to apply it to")
+            continue
+        declared = check_budgets(f"tasks[{task_id}].budgets", task.get("budgets"), ceilings)
+        tasks[task_id] = {**campaign, **declared}
+    return {
+        "schema": RESOLVED_BUDGETS_SCHEMA,
+        "ceilings": ceilings,
+        "campaign": campaign,
+        "tasks": tasks,
+    }
+
+
+def resolved_budgets_path(workspace: str | Path) -> Path:
+    return Path(workspace) / RESOLVED_BUDGETS_RELATIVE
+
+
+def write_resolved_budgets(workspace: str | Path, resolved: Mapping[str, Any]) -> Path:
+    path = resolved_budgets_path(workspace)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(dict(resolved), indent=2, sort_keys=True) + "\n", "utf-8")
+    os.replace(temporary, path)
+    return path
+
+
+def load_resolved_budgets(workspace: str | Path) -> dict[str, Any] | None:
+    """The resolved budgets, re-checked against the current ceilings; None when absent."""
+    path = resolved_budgets_path(workspace)
+    if not path.is_file():
+        return None
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, Mapping) or value.get("schema") != RESOLVED_BUDGETS_SCHEMA:
+        raise BudgetError(f"{path} is not a {RESOLVED_BUDGETS_SCHEMA} document")
+    ceilings = budget_ceilings()
+    check_budgets(f"{path}: campaign", value.get("campaign"), ceilings)
+    for task_id, budgets in (value.get("tasks") or {}).items():
+        check_budgets(f"{path}: tasks[{task_id}]", budgets, ceilings)
+    return dict(value)
+
+
+def task_budgets(workspace: str | Path, task_id: str) -> dict[str, int]:
+    """One task's resolved budgets; empty when no budgets were resolved."""
+    resolved = load_resolved_budgets(workspace)
+    if resolved is None:
+        return {}
+    tasks = resolved.get("tasks") or {}
+    return dict(tasks.get(str(task_id)) or resolved.get("campaign") or {})
+
+
+def _dispatch_overrides(runtime_root: str | Path) -> dict[str, Any]:
+    """Declared dispatch_seconds for the Program whose runtime this adapter serves.
+
+    The peer runtime lives at `<pec workspace>/runtime/peer-execution`, so the
+    resolved budgets sit beside it in `<pec workspace>/runtime/budgets.json`.
+    """
+    workspace = Path(runtime_root).resolve().parent.parent
+    resolved = load_resolved_budgets(workspace)
+    if resolved is None:
+        return {}
+    campaign = (resolved.get("campaign") or {}).get("dispatch_seconds")
+    tasks = {
+        str(task_id): int(budgets["dispatch_seconds"])
+        for task_id, budgets in (resolved.get("tasks") or {}).items()
+        if isinstance(budgets, Mapping) and "dispatch_seconds" in budgets
+    }
+    overrides: dict[str, Any] = {"tasks": tasks}
+    if campaign is not None:
+        overrides["campaign"] = int(campaign)
+    return overrides
+
+
 def instantiate(
     adapter_id: str,
     runtime_root: str | Path,
@@ -185,6 +328,7 @@ def instantiate(
             provider=component,
             execution_profile=profile,
             binding_context=binding_context,
+            dispatch_overrides=_dispatch_overrides(runtime_root),
         )
     if descriptor.get("adapter_kind") in {
         "verifier",

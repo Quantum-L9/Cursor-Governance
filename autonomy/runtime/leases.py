@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Iterable, Mapping
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from autonomy.errors import PolicyViolation
@@ -89,9 +89,14 @@ class LeaseManager:
         default_ttl_seconds: int = 900,
         stale_after_seconds: int = 90,
         revoke_after_seconds: int = 180,
+        max_lifetime_seconds: int | None = None,
     ) -> None:
         if default_ttl_seconds <= 0:
             raise ValueError("default_ttl_seconds must be positive")
+        if max_lifetime_seconds is None:
+            max_lifetime_seconds = default_ttl_seconds
+        if max_lifetime_seconds < default_ttl_seconds:
+            raise ValueError("max_lifetime_seconds must be >= default_ttl_seconds")
         if stale_after_seconds <= 0:
             raise ValueError("stale_after_seconds must be positive")
         if revoke_after_seconds < stale_after_seconds:
@@ -100,6 +105,8 @@ class LeaseManager:
         self.claims = claims
         self.receipts = receipts
         self.default_ttl_seconds = default_ttl_seconds
+        #: A heartbeat renews an active lease, never beyond issued_at + this.
+        self.max_lifetime_seconds = max_lifetime_seconds
         self.stale_after_seconds = stale_after_seconds
         self.revoke_after_seconds = revoke_after_seconds
 
@@ -376,11 +383,32 @@ class LeaseManager:
             connection.execute(
                 """
                 UPDATE leases
-                SET last_heartbeat_at = ?
+                SET last_heartbeat_at = ?, expires_at = ?
                 WHERE lease_id = ? AND status = 'ACTIVE'
                 """,
-                (now, lease_id),
+                (now, self.renewed_expiry(lease, now=parse_timestamp(now)), lease_id),
             )
+
+    def renewed_expiry(self, lease: Lease, *, now: datetime) -> str:
+        """The expiry a successful heartbeat moves an active lease to.
+
+        A heartbeat proves the holder is alive, so the lease is renewed to
+        `now + default_ttl`, bounded by `issued_at + max_lifetime` and, for a
+        subordinate (Program root) lease, by the parent expiry recorded when it
+        was granted, so a child never outlives its parent. A renewal never
+        shortens the lease. Only reached after `assert_active`: an expired or
+        released lease is still refused.
+        """
+        current = parse_timestamp(lease.expires_at)
+        candidates = [
+            now + timedelta(seconds=self.default_ttl_seconds),
+            parse_timestamp(lease.issued_at) + timedelta(seconds=self.max_lifetime_seconds),
+        ]
+        parent_expires = (lease.metadata or {}).get("program_parent_expires_at")
+        if parent_expires:
+            candidates.append(parse_timestamp(str(parent_expires)))
+        renewed = max(current, min(candidates))
+        return timestamp_text(renewed)
 
     def sweep(self) -> dict[str, list[str]]:
         now = utc_now()

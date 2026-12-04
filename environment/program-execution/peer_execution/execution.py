@@ -176,12 +176,17 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
         execution_profile: Mapping[str, Any],
         binding_context: Mapping[str, Any] | None = None,
         autonomy_authority: Mapping[str, Any] | None = None,
+        dispatch_overrides: Mapping[str, Any] | None = None,
     ) -> None:
         super().__init__(runtime_root)
         self.descriptor = dict(descriptor)
         self.provider = provider
         self.execution_profile = dict(execution_profile)
         self.binding_context = dict(binding_context or {})
+        #: Campaign-declared dispatch_seconds, already ceiling-checked by the
+        #: loader: {"campaign": int?, "tasks": {task_id: int}}. Absent means
+        #: the execution profile's own value.
+        self.dispatch_overrides = dict(dispatch_overrides or {})
         self.autonomy_authority: dict[str, Any] | None = (
             validate_autonomy_authority(autonomy_authority)
             if autonomy_authority is not None
@@ -228,6 +233,20 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
             capabilities.get("cancellation") or "unsupported",
         )
         self._provider_observed_capabilities: tuple[str, ...] = ()
+
+    def timeout_budget_for(self, task_id: str) -> dict[str, Any]:
+        """The profile's timeout budget with the campaign-declared dispatch cap applied.
+
+        Task value, else campaign value, else the profile's own. Both the
+        request this adapter builds and the drift check it runs on reload use
+        this, so a declared cap is applied rather than reported as drift.
+        """
+        budget = dict(self.execution_profile.get("timeout_budget") or {})
+        tasks = self.dispatch_overrides.get("tasks") or {}
+        declared = tasks.get(str(task_id), self.dispatch_overrides.get("campaign"))
+        if declared is not None:
+            budget["dispatch_seconds"] = int(declared)
+        return budget
 
     def bind_autonomy_authority(self, authority: Mapping[str, Any] | None) -> None:
         """Carry one task-scoped root authority sidecar beside the contract.
@@ -352,7 +371,7 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
             ),
             permission_profile=permission_profile,
             inference_budget=dict(profile.get("inference_budget") or {}),
-            timeout_budget=dict(profile.get("timeout_budget") or {}),
+            timeout_budget=self.timeout_budget_for(binding.task_id),
             requested_capabilities=delegated_actions(binding.requested_actions),
             telemetry_context={
                 "provider_ref": self.adapter_id,
@@ -413,7 +432,7 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
             self.execution_profile.get("inference_budget") or {}
         ):
             raise ValueError("canonical execution request inference_budget drift")
-        if dict(request.timeout_budget) != dict(self.execution_profile.get("timeout_budget") or {}):
+        if dict(request.timeout_budget) != self.timeout_budget_for(binding.task_id):
             raise ValueError("canonical execution request timeout_budget drift")
         expected_context = (
             self.runtime.root / "contexts" / f"{request.execution_id}.json"

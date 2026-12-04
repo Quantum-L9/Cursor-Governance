@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from enum import Enum
@@ -697,7 +699,66 @@ def compile_intent_ingress(path: Path) -> dict[str, Any]:
     }
 
 
-def preflight(classification: Classification) -> list[str]:
+_GITHUB_ORIGIN = re.compile(
+    r"^(?:(?:https?|ssh|git)://(?:[^@/]+@)?github\.com/|(?:ssh://)?git@github\.com[:/])"
+    r"(?P<repo>[^/\s]+/[^/\s]+?)(?:\.git)?/?$",
+    re.IGNORECASE,
+)
+
+
+def _git_output(cwd: Path, *args: str) -> str | None:
+    probe = subprocess.run(
+        ["git", "-C", str(cwd), *args],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    return probe.stdout.strip() if probe.returncode == 0 else None
+
+
+def _checkout_identity(checkout: Path) -> str | None:
+    """`owner/name` of a checkout's GitHub origin, lower-cased, or None."""
+    url = _git_output(checkout, "remote", "get-url", "origin")
+    match = _GITHUB_ORIGIN.match(url or "")
+    return match.group("repo").lower() if match else None
+
+
+def target_trees(document: dict[str, Any], target_checkout: Path | None) -> dict[str, Path]:
+    """Existing local checkouts the scope preflight may read, by target repository.
+
+    Read-only resolution, never a clone or a fetch. An operator-named checkout
+    (``--target-checkout`` / ``TARGET_CHECKOUT``, the same channel the campaign
+    runner reads) stands for every declared target. Without one, the checkout
+    this front door runs from stands for a target only when its own GitHub
+    origin *is* that target's ``repository_id``; any other target has no tree
+    here and its slash-less scope entries stay undecided, exactly as before.
+    """
+    repositories = {
+        str(item.get("repository_id") or "").strip().lower()
+        for item in document.get("targets") or []
+        if isinstance(item, dict) and str(item.get("repository_id") or "").strip()
+    }
+    raw = str(target_checkout or os.environ.get("TARGET_CHECKOUT") or "").strip()
+    if raw:
+        checkout = Path(raw).expanduser()
+        if not checkout.is_dir():
+            raise CampaignInputRejected(
+                detected=CampaignInputKind.CAMPAIGN_SOURCE_V2,
+                reason=f"target checkout {raw!r} is not an existing directory",
+                fix="Name an existing local clone of the target repository, or omit it.",
+            )
+        return {repository: checkout.resolve() for repository in repositories}
+    host = _git_output(Path(__file__).resolve().parent, "rev-parse", "--show-toplevel")
+    if not host:
+        return {}
+    identity = _checkout_identity(Path(host))
+    if identity is None or identity not in repositories:
+        return {}
+    return {identity: Path(host)}
+
+
+def preflight(classification: Classification, *, target_checkout: Path | None = None) -> list[str]:
     """Prove a direct campaign source is executable, not merely well-named.
 
     Classification answers "which route"; it does not answer "will this run".
@@ -723,8 +784,9 @@ def preflight(classification: Classification) -> list[str]:
     if not isinstance(document, dict):  # pragma: no cover - classify guarantees this
         return []
     module = _compile_module()
+    trees = target_trees(document, target_checkout)
     try:
-        return list(module.preflight_campaign_source_document(document))
+        return list(module.preflight_campaign_source_document(document, target_trees=trees))
     except Exception as exc:  # noqa: BLE001 - re-raised as the terminal refusal
         if isinstance(exc, CampaignInputRejected):
             raise
@@ -839,6 +901,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="classify a PE campaign input")
     parser.add_argument("path", type=Path)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--target-checkout",
+        type=Path,
+        default=None,
+        help=(
+            "Existing local clone of the target repository, read only to tell a "
+            "directory scope entry from a file (also TARGET_CHECKOUT=)"
+        ),
+    )
     args = parser.parse_args(argv)
     try:
         found = classify(args.path)
@@ -851,7 +922,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(exc.to_dict(), indent=2) if args.json else exc.render())
         return exc.exit_code
     try:
-        warnings = preflight(found)
+        warnings = preflight(found, target_checkout=args.target_checkout)
     except CampaignInputRejected as exc:
         print(json.dumps(exc.to_dict(), indent=2) if args.json else exc.render())
         return exc.exit_code
