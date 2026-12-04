@@ -73,6 +73,57 @@ MAX_ARGV_INSTRUCTION_BYTES = 100_000
 #: common-config mutation, no other checkout affected.
 WORKER_GIT_EXCLUDES_CONTENT = ".cursor-commands\n.cursor/\n.l9/\n"
 WORKER_GIT_EXCLUDES_NAME = "worker-git-excludes"
+#: G3b (P1-F): the roots that wiring lives under. The excludes file names only the
+#: untracked entries under them that exist when the window launches, each anchored to
+#: the worktree root -- never a whole root. A blanket `.l9/` hid every file a worker
+#: later wrote there from its own `git status`, so its changed-files claim and the
+#: target state diverged. (`WORKER_GIT_EXCLUDES_CONTENT` above names the same roots and
+#: is kept only as the legacy description; the file is written by
+#: `_scoped_wiring_excludes`.) Tracked files are never hidden by an excludes file.
+WORKER_WIRING_ROOTS = (".cursor-commands", ".cursor", ".l9")
+#: Bound on the wiring entries excluded, so a huge wiring tree cannot stall launch.
+MAX_WIRING_EXCLUDES = 4096
+#: Task-private scratch, under the provider's runtime root, instead of a shared /tmp.
+WORKER_SCRATCH_DIR = "scratch"
+
+
+def _gitignore_literal(path: str) -> str:
+    """``path`` as a gitignore line that matches exactly that path from the root."""
+    escaped = "".join("\\" + ch if ch in "*?[]\\!#" else ch for ch in path)
+    if escaped.endswith(" "):
+        escaped = escaped[:-1] + "\\ "
+    return "/" + escaped
+
+
+def _scoped_wiring_excludes(worktree: Path) -> str:
+    """The excludes file content: the untracked wiring present now, path by path."""
+    try:
+        listed = run_argv(
+            ["git", "-C", str(worktree), "ls-files", "--others", "-z", "--", *WORKER_WIRING_ROOTS],
+            cwd=worktree,
+            timeout_seconds=10,
+            environment={},
+        )
+    except (OSError, ValueError):
+        return ""
+    if listed.exit_code != 0:
+        # Unknown wiring: hide nothing rather than hide target files. The worker then
+        # claims the wiring, which the Controller's scope gate refuses visibly.
+        return ""
+    entries = sorted(entry for entry in (listed.stdout or "").split("\0") if entry)
+    return "".join(_gitignore_literal(entry) + "\n" for entry in entries[:MAX_WIRING_EXCLUDES])
+
+
+def worker_scratch_directory(runtime_root: Path, task_id: str, execution_id: str) -> Path:
+    """A task-private scratch directory under the provider's runtime root."""
+    safe = [
+        "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in part).strip(".") or "_"
+        for part in (task_id, execution_id)
+    ]
+    path = runtime_root / WORKER_SCRATCH_DIR / safe[0] / safe[1]
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
 
 #: Authority fields the live hook needs, and nothing else. The sidecar carries
 #: more (campaign/graph/action ids, capabilities, the peer binding); exporting
@@ -286,7 +337,7 @@ class ClaudeCodeProvider:
             if not gitdir.is_dir():
                 return None
             target = gitdir / WORKER_GIT_EXCLUDES_NAME
-            target.write_text(WORKER_GIT_EXCLUDES_CONTENT, encoding="utf-8")
+            target.write_text(_scoped_wiring_excludes(worktree), encoding="utf-8")
         except OSError:
             return None
         return (
@@ -304,9 +355,11 @@ class ClaudeCodeProvider:
             Path(__file__).with_name("permission_renderer.py"),
             "pes_claude_permission_renderer",
         )
+        scratch = worker_scratch_directory(self.runtime_root, request.task_id, request.execution_id)
         permissions = renderer.render_permissions(
             permission_profile,
             request.rendered_contract,
+            scratch=scratch,
         )
         argv = [
             "claude",
@@ -335,6 +388,11 @@ class ClaudeCodeProvider:
             "L9_AUTONOMY_REQUIRED": "1",
             "L9_PE_WORKER": "1",
             "L9_PROGRAM_LOCK_DIGEST": request.program_lock_digest,
+            # The task-private scratch directory, in place of a shared /tmp (P1-F).
+            "TMPDIR": str(scratch),
+            "TMP": str(scratch),
+            "TEMP": str(scratch),
+            "L9_PE_SCRATCH": str(scratch),
             **authority_environment,
         }
         excludes = self._worker_git_excludes(Path(request.worktree_ref).resolve())
