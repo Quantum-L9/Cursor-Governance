@@ -3612,6 +3612,18 @@
       "title": "Meta and TOP read-only intelligence is not reachable from this session (REST 403, Meta CLI not installed); upstream-vs-local attribution uses cross-repository rule identity until it is",
       "v4_verdict": "NEW_CONFIRMED"
     },
+    "NF23": {
+      "disposition": "SDK owner (candidate correction; not in any lane's write scope); whether the pipeline's required-scope check catches it is UNKNOWN",
+      "origin": "V4-A1",
+      "title": "SemgrepProvider.normalize reports coverage complete when semgrep silently skips an explicitly requested target (a .pyfixture file); _coverage_paths (l9_ci/providers/semgrep/provider.py:533-586) never compares against requested targets",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF24": {
+      "disposition": "SDK rule owner decides before INT-EMIT targets the class; any widening is an SDK ruleset change bound by D19's no-ripple rule for ratchets",
+      "origin": "V4-A1",
+      "title": "Rule l9.baseline.python.broad-except (L9-PYTHON-BROAD-EXCEPT) misses `except Exception as e:`, `except BaseException:` and tuples containing Exception (83 unseen handlers in Cognitive.Engine.Graphs); widening keeps the id but raises fleet ratchet counts",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
     "U01": {
       "disposition": "PARTIAL: planner projections ADMITTED_AND_CURRENT; PE contract compiled per lane at launch",
       "origin": "V3",
@@ -3764,11 +3776,11 @@
       "unlocks": "E09/E10 on a real failed run; knowledge documents with real findings for Intelligence"
     },
     {
-      "blocker": "none (receipt-only)",
-      "blocker_owner": "SDK lane (agent)",
+      "blocker": "independent repeat by a different agent (D23); owner acceptance of the class; NF23 SDK coverage, NF24 rule gap",
+      "blocker_owner": "SDK owner",
       "evidence": "evidence/RECONCILE-2026-12-04.md",
-      "first_consumer": "INT-EMIT",
-      "objective": "Evaluator-control receipt and evidence-backed failure-class selection",
+      "first_consumer": "INT-EMIT; CEG (run 47301120016 ratchet co-cause)",
+      "objective": "Evaluator-control receipt and evidence-backed failure-class selection (A1 receipt R7: 49/49 canonical, 0 on held-out and decoy; class L9-PYTHON-BROAD-EXCEPT)",
       "orders": [
         "T-PROBE"
       ],
@@ -3776,10 +3788,10 @@
       "unlocks": "INT-EMIT input; T03 once I-READBACK lands"
     },
     {
-      "blocker": "Meta/TOP attribution UNKNOWN (NF22)",
-      "blocker_owner": "sibling campaign",
+      "blocker": "Meta/TOP attribution UNKNOWN (NF22); CEG/EIE REST access refused in this session",
+      "blocker_owner": "sibling campaign / session repository grants",
       "evidence": "evidence/RECONCILE-2026-12-04.md",
-      "first_consumer": "CEG and EIE campaigns (promotion-canary members)",
+      "first_consumer": "CEG campaign (nightly run 47301120016: 38 L9-PYTHON-BROAD-EXCEPT, +4 from #659/#664/#665) and EIE (3 occurrences)",
       "objective": "Advisory intelligence before the loop closes (D26)",
       "orders": [
         "ADV-DIGEST"
@@ -3855,7 +3867,7 @@
       "unlocks": "PR01, PR05, S08; NF18 pr-repair L9 Analysis"
     },
     {
-      "blocker": "T-PROBE receipt + SDK-EVAL-API accepted + I-READBACK",
+      "blocker": "T-PROBE class acceptance + NF24 rule-gap decision + SDK-EVAL-API accepted + I-READBACK",
       "blocker_owner": "SDK owner / host owner",
       "evidence": "evidence/RECONCILE-2026-12-04.md",
       "first_consumer": "LSP-EMIT",
@@ -4966,7 +4978,7 @@
       ]
     },
     {
-      "acceptance": "Evaluator-control receipt; T03 (real corpus support) stays BLOCKED on I-READBACK.",
+      "acceptance": "Evaluator-control receipt; T03 (real corpus support) stays BLOCKED on I-READBACK. A1 receipt (evidence R7) is EVIDENCE_READY for T01 and half of T02; both stay NOT_RUN until a different agent repeats it and the owner accepts the selected class.",
       "base": "e9407b71054eca7d2c1c2fdef9e63e6dbf268a02",
       "behavior": "With the pinned semgrep binary, run AST-ROUTING-001..004 through the public `SemgrepProvider` path on the fixtures plus held-out known-good/unrelated sources and a literal `L9_CANDIDATE_` decoy; record canonical identity via `l9_ci.identity.resolve_rule_identity`.",
       "depends_on_orders": [],
@@ -4974,7 +4986,9 @@
       "findings": [
         "F22",
         "U14",
-        "DX07"
+        "DX07",
+        "NF23",
+        "NF24"
       ],
       "id": "T-PROBE",
       "phase": "T",

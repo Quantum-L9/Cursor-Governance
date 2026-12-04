@@ -95,3 +95,26 @@ in both repositories.
 - Sibling campaign `docs/campaigns/12-03-26/constellation-intelligence/DECISIONS.yaml`
   (`CONSTELLATION-INTELLIGENCE-CURRENTNESS`, `wave_1_running`): TOP owns the typed blast-radius view
   (33–39); CI-side Core work ships disabled behind a Core-held admission list (72–75).
+
+## R7 T-PROBE receipt (read-only lane; full receipt `T-PROBE-RECEIPT-2026-12-04.md`)
+
+- SDK `e9407b71`, pinned semgrep `1.186.0` (`l9-self-ci.yml`), separate semgrep venv as CI does.
+  Through the public `SemgrepProvider` `execute/normalize` and `resolve_rule_identity`: AST-ROUTING-001..004
+  detect 40/40 positives in `l9-routing.py` and 9/9 in `l9-routing.pyfixture` (renamed `.py`), all
+  `trusted_metadata`; held-out good routing, good ingress, unrelated source and the literal
+  `L9_CANDIDATE_` decoy produce 0. Two runs identical. `pytest -q tests/rulesets/test_semgrep_rule_fixtures.py`:
+  6 passed, 0 skipped.
+- **Selected failure class (proposal, owner acceptance pending): `L9-PYTHON-BROAD-EXCEPT`**
+  (`l9.baseline.python.broad-except`, existing id). Real failed run: Core "Nightly findings sink" run
+  `47301120016`, Cognitive.Engine.Graphs job `144932703045`, `ratchet failed` with `python` 36→40;
+  bundle counts for the rule 34, 34, 38 across runs `46845785547`, `47070983061`, `47301120016`;
+  introducing commits `8d9a6b56` (#659), `576b2df6` (#664), `7e7911e7` (#665); local reproduction at
+  `7e7911e7` matches all 38 path:line pairs. Co-cause only (`codeql-actions` 11→12 in the same run);
+  INFO severity, shadow mode. Enrichment.Inference.Engine shows 3 occurrences.
+- Routing classes: no in-scope occurrence and no failed run in the fleet; closest is AST-ROUTING-004/002
+  in an EIE test driver excluded by `.semgrepignore`.
+- New findings: NF23 (coverage reported complete when a requested target is silently skipped), NF24
+  (the broad-except rule misses `except Exception as e:` and related forms).
+- Status: T01 evidence ready, T02 half (evaluator control), T03 blocked on I-READBACK; all stay
+  `NOT_RUN` until a different agent repeats this (D23). CEG/EIE REST is refused in this session, so
+  attribution rests on artifact count diffs, not the alert API.

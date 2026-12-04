@@ -14,8 +14,8 @@
 - Rank: 2 (with ADV-DIGEST)
 - Objective: Advisory intelligence before the loop closes (D26)
 - Unlocks: first dogfooding signal into CEG, EIE, Governance and SDK/Core campaigns
-- First real consumer: CEG and EIE campaigns (promotion-canary members)
-- Remaining blocker: Meta/TOP attribution UNKNOWN (NF22) (owner: sibling campaign)
+- First real consumer: CEG campaign (nightly run 47301120016: 38 L9-PYTHON-BROAD-EXCEPT, +4 from #659/#664/#665) and EIE (3 occurrences)
+- Remaining blocker: Meta/TOP attribution UNKNOWN (NF22); CEG/EIE REST access refused in this session (owner: sibling campaign / session repository grants)
 
 ## Required behaviour
 

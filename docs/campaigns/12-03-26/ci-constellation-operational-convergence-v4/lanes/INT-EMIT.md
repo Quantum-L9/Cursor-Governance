@@ -15,7 +15,7 @@
 - Objective: Executable, evidence-selected prevention candidates (never fingerprints, D22)
 - Unlocks: K01/K02/K08 -> signed pack -> LSP detection
 - First real consumer: LSP-EMIT
-- Remaining blocker: T-PROBE receipt + SDK-EVAL-API accepted + I-READBACK (owner: SDK owner / host owner)
+- Remaining blocker: T-PROBE class acceptance + NF24 rule-gap decision + SDK-EVAL-API accepted + I-READBACK (owner: SDK owner / host owner)
 
 ## Required behaviour
 
