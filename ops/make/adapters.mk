@@ -12,6 +12,7 @@ L9_TARGETS += \
 	claude-install-check \
 	claude-env \
 	claude-diagnose \
+	hook-timings \
 	claude-readiness \
 	claude-deepseek \
 	claude-deepseek-verify \
@@ -109,6 +110,14 @@ claude-env:
 claude-diagnose:
 	@echo "capability broker experiment retired (never shipped); not probed"
 	$(PYTHON) ops/scripts/probe_network_posture.py
+# Name every Claude hook that was killed, never ended, or outran its registered
+# timeout (the host says only "A hook didn't answer in time"). SINCE=1h,
+# SESSION=<id>, JSON=1 narrow or reshape the report.
+hook-timings:
+	$(PYTHON) ops/scripts/hook_timings.py report \
+		$(if $(SINCE),--since "$(SINCE)",) \
+		$(if $(SESSION),--session "$(SESSION)",) \
+		$(if $(JSON),--json,)
 claude-readiness:
 	$(PYTHON) ops/scripts/emit_claude_readiness.py \
 		--root "$(CURDIR)" \
