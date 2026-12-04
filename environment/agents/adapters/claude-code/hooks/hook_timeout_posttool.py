@@ -102,8 +102,12 @@ def evaluate(payload: dict[str, Any], *, now_ms: int | None = None) -> str | Non
         return None
     ledger = ht.ledger_path()
     now = int(time.time() * 1000) if now_ms is None else now_ms
+    # Rotation can land between the timed-out run and this observer (in that
+    # hook's own end handler or another hook's), moving the run's records to
+    # "<ledger>.1"; read a bounded tail of both, older file first.
+    records = ht.read_tail(Path(f"{ledger}.1"), TAIL_BYTES) + ht.read_tail(ledger, TAIL_BYTES)
     runs = matching_runs(
-        ht.join_runs(ht.read_tail(ledger, TAIL_BYTES)),
+        ht.join_runs(records),
         session=session,
         tool=tool,
         tool_use_id=tool_use_id,

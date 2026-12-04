@@ -259,6 +259,19 @@ def test_observer_names_the_timed_out_hook_once(env: dict[str, str]) -> None:
     assert _observe(env) == ""  # already named
 
 
+def test_observer_still_names_a_timeout_after_the_ledger_rotates(env: dict[str, str]) -> None:
+    """Review finding on #1493: rotation between the timed-out run and the
+    observer moves its records to <ledger>.1; the observer must still see them."""
+    rotate = {"L9_HOOK_TIMING_MAX_BYTES": "10", "L9_HOOK_TIMING_ROTATE_EVERY": "1"}
+    _launch(env, _payload(), FAKE_SLEEP="1.3", **rotate)
+    ledger = Path(env["L9_HOOK_TIMING_LOG"])
+    assert Path(f"{ledger}.1").exists() and not ledger.exists()
+    out = _observe(env)
+    assert out, "the rotated timeout was not reported"
+    line = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    assert FAKE in line and "toolu_fix1" in line and "NOT checked" in line
+
+
 def test_observer_is_silent_for_a_normal_run(env: dict[str, str]) -> None:
     _launch(env, _payload("toolu_fast"))
     assert _observe(env, "toolu_fast") == ""
