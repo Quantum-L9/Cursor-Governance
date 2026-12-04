@@ -317,6 +317,18 @@ def test_validation_imports_the_target_without_pythonpath(exec_env: Any, consume
     assert toolchain.returncode != 0
 
 
+@pytest.mark.parametrize("name", ["PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE"])
+def test_an_inherited_import_path_injector_never_reaches_validation(
+    exec_env: Any, consumer: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """The controller's own environment may carry one; the validation environment never does."""
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    monkeypatch.setenv(name, str(tmp_path / "injected"))
+    for cwd in (consumer["worktree"], plain):
+        assert name not in exec_env.resolve_exec_env(cwd).env, cwd
+
+
 def test_toolchain_only_packages_stay_importable(exec_env: Any, consumer: dict) -> None:
     """The task venv keeps the TOOLCHAIN venv's packages, not the base interpreter's."""
     site = subprocess.run(

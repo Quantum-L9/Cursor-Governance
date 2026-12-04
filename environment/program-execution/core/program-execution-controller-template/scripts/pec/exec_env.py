@@ -300,6 +300,26 @@ def _project_table(cwd: Path) -> dict[str, Any]:
     return project if isinstance(project, dict) else {}
 
 
+_IMPORT_PATH_INJECTORS = ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE")
+
+
+def _clean_environ() -> dict[str, str]:
+    """This process's environment without the variables that steer Python's imports.
+
+    Import paths come from the resolved interpreter and its installs only. A
+    PYTHONPATH the controller inherited would shadow the target's editable
+    install with whatever copy it names (#1399); PYTHONHOME relocates the stdlib
+    (a wrong one stops every interpreter from starting), PYTHONSTARTUP runs code
+    and PYTHONUSERBASE moves the user site. The task venv's creation, its install
+    and every validation command run without them; a command that needs one sets
+    it itself, where the contract shows it.
+    """
+    env = dict(os.environ)
+    for name in _IMPORT_PATH_INJECTORS:
+        env.pop(name, None)
+    return env
+
+
 def _target_python(cwd: Path, base: Path) -> Path:
     """The task interpreter for a consumer worktree under an ``L9_PE_PYTHON`` toolchain.
 
@@ -328,6 +348,7 @@ def _target_python(cwd: Path, base: Path) -> Path:
         venv.parent.mkdir(parents=True, exist_ok=True)
         created = subprocess.run(
             [str(base), "-m", "venv", str(venv)],
+            env=_clean_environ(),
             text=True,
             capture_output=True,
             check=False,
@@ -345,6 +366,7 @@ def _target_python(cwd: Path, base: Path) -> Path:
     installed = subprocess.run(
         [str(python), "-m", "pip", "install", "--disable-pip-version-check", "-e", spec],
         cwd=str(root),
+        env=_clean_environ(),
         text=True,
         capture_output=True,
         check=False,
@@ -362,6 +384,7 @@ def _target_python(cwd: Path, base: Path) -> Path:
             "import importlib.metadata, sys; importlib.metadata.distribution(sys.argv[1])",
             name,
         ],
+        env=_clean_environ(),
         text=True,
         capture_output=True,
         check=False,
@@ -384,7 +407,12 @@ def _toolchain_paths(base: Path) -> list[str]:
     import json  # noqa: PLC0415
 
     probe = subprocess.run(
-        [str(base), "-c", _SITE_PATHS], text=True, capture_output=True, check=False, timeout=60
+        [str(base), "-c", _SITE_PATHS],
+        env=_clean_environ(),
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=60,
     )
     if probe.returncode != 0:
         raise ExecEnvError(
@@ -408,6 +436,7 @@ def _link_toolchain(python: Path, base: Path, name: str) -> None:
             "-c",
             "import json, sysconfig; print(json.dumps(sysconfig.get_paths()['purelib']))",
         ],
+        env=_clean_environ(),
         text=True,
         capture_output=True,
         check=False,
@@ -487,6 +516,7 @@ class ExecEnv:
     def python_version(self) -> str:
         completed = subprocess.run(
             [str(self.python), "-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))"],
+            env=self.env or _clean_environ(),
             text=True,
             capture_output=True,
             check=False,
@@ -498,7 +528,7 @@ class ExecEnv:
 def resolve_exec_env(cwd: Path | None = None) -> ExecEnv:
     """Resolve the single environment both validation sides must use."""
     python = _discover_python(cwd)
-    env = dict(os.environ)
+    env = _clean_environ()
     bin_dir = str(python.parent)
     path = env.get("PATH", os.defpath)
     if path.split(os.pathsep)[0] != bin_dir:
