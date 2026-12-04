@@ -2235,7 +2235,7 @@
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist.py",
-      "sha256": "2b2257123df34490882bd0f70c1f1d912e9f0797eb46da01b96747de39e7d8c8"
+      "sha256": "afa21cdb2e5328466abc4609082c397b535485d7193dd0f99336969efe92047b"
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist_audit.py",
