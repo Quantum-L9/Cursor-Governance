@@ -317,6 +317,29 @@ def test_validation_imports_the_target_without_pythonpath(exec_env: Any, consume
     assert toolchain.returncode != 0
 
 
+def test_toolchain_only_packages_stay_importable(exec_env: Any, consumer: dict) -> None:
+    """The task venv keeps the TOOLCHAIN venv's packages, not the base interpreter's."""
+    site = subprocess.run(
+        [
+            str(consumer["toolchain"] / "bin" / "python"),
+            "-c",
+            "import sysconfig; print(sysconfig.get_paths()['purelib'])",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    (Path(site) / "p2b1_toolchain_only.py").write_text("MARK = 'toolchain'\n", encoding="utf-8")
+    resolved = exec_env.resolve_exec_env(consumer["worktree"])
+    result = exec_env.run_validation_command(
+        "python -c 'import p2b1_toolchain_only, pec_b2_target; print(p2b1_toolchain_only.MARK)'",
+        consumer["worktree"],
+        exec_env=resolved,
+    )
+    assert result["status"] == "PASS", result
+    assert result["stdout"].strip() == "toolchain"
+
+
 def test_a_missing_package_still_fails_with_its_name(exec_env: Any, consumer: dict) -> None:
     resolved = exec_env.resolve_exec_env(consumer["worktree"])
     result = exec_env.run_validation_command(

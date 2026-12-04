@@ -303,9 +303,11 @@ def _project_table(cwd: Path) -> dict[str, Any]:
 def _target_python(cwd: Path, base: Path) -> Path:
     """The task interpreter for a consumer worktree under an ``L9_PE_PYTHON`` toolchain.
 
-    A venv of its own per task worktree, seeded from the toolchain interpreter
-    (``--system-site-packages``, so the toolchain's packages stay visible), with
-    the target repository installed editable into it. It lives in the exec-env
+    A venv of its own per task worktree, created from the toolchain interpreter,
+    with the target repository installed editable into it. The toolchain venv's
+    own site-packages are linked in through a ``.pth`` file (``_toolchain_paths``):
+    ``--system-site-packages`` would expose the BASE interpreter's packages, not
+    the toolchain venv's, and validation would lose pytest and the rest. It lives in the exec-env
     root beside the controller runtime, never inside the candidate tree, and is
     never the shared toolchain venv: concurrent workers would race its install.
 
@@ -325,7 +327,7 @@ def _target_python(cwd: Path, base: Path) -> Path:
     if python is None:
         venv.parent.mkdir(parents=True, exist_ok=True)
         created = subprocess.run(
-            [str(base), "-m", "venv", "--system-site-packages", str(venv)],
+            [str(base), "-m", "venv", str(venv)],
             text=True,
             capture_output=True,
             check=False,
@@ -337,6 +339,7 @@ def _target_python(cwd: Path, base: Path) -> Path:
                 f"could not create the task venv for target {name!r} from {base}: "
                 + _last_line(created)
             )
+    _link_toolchain(python, base, name)
     extras = project.get("optional-dependencies")
     spec = f"{cwd}[dev]" if isinstance(extras, dict) and "dev" in extras else str(cwd)
     installed = subprocess.run(
@@ -367,6 +370,55 @@ def _target_python(cwd: Path, base: Path) -> Path:
     if probe.returncode != 0:
         raise ExecEnvError(f"target package {name!r} is not installed in {venv}")
     return python
+
+
+_TOOLCHAIN_PTH = "_l9_pe_toolchain.pth"
+_SITE_PATHS = (
+    "import json, sysconfig; p = sysconfig.get_paths(); "
+    "print(json.dumps(sorted({p['purelib'], p['platlib']})))"
+)
+
+
+def _toolchain_paths(base: Path) -> list[str]:
+    """The site-packages directories of the toolchain interpreter's own environment."""
+    import json  # noqa: PLC0415
+
+    probe = subprocess.run(
+        [str(base), "-c", _SITE_PATHS], text=True, capture_output=True, check=False, timeout=60
+    )
+    if probe.returncode != 0:
+        raise ExecEnvError(
+            f"cannot read the toolchain's site-packages from {base}: " + _last_line(probe)
+        )
+    return [str(path) for path in json.loads(probe.stdout)]
+
+
+def _link_toolchain(python: Path, base: Path, name: str) -> None:
+    """Make the toolchain's packages importable after the task venv's own.
+
+    A ``.pth`` line is appended to ``sys.path`` after the venv's site-packages,
+    so the target's editable install and its dependencies win, and toolchain
+    packages (pytest and friends) remain available behind them.
+    """
+    import json  # noqa: PLC0415
+
+    probe = subprocess.run(
+        [
+            str(python),
+            "-c",
+            "import json, sysconfig; print(json.dumps(sysconfig.get_paths()['purelib']))",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    if probe.returncode != 0:
+        raise ExecEnvError(f"cannot locate the task venv's site-packages for {name!r}")
+    site = Path(json.loads(probe.stdout))
+    own = {str(site)}
+    lines = [path for path in _toolchain_paths(base) if path not in own]
+    (site / _TOOLCHAIN_PTH).write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
 
 
 def _last_line(completed: subprocess.CompletedProcess[str]) -> str:

@@ -366,8 +366,8 @@ files:
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
 - path: program-execution-controller-template/scripts/pec/exec_env.py
-  sha256: 7c3e96bb65c880c17d56fc49e494ae2d868afcee3cf10558de3a28fda54e0a52
-  bytes: 22568
+  sha256: 66de4ba6a6a64fb112838205e415b05a64b5b469dbc6a322541867cb6331a9cb
+  bytes: 24504
 - path: program-execution-controller-template/scripts/pec/gates.py
   sha256: 32a07cdb47b48ec3cd40ffa131561e9183a46201a97604b6c1aaeb2083cb29af
   bytes: 11760
@@ -673,4 +673,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 222
-  total_bytes: 1234687
+  total_bytes: 1236623
