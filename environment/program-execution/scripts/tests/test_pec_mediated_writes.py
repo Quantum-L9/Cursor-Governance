@@ -121,6 +121,25 @@ LARGE_AUTHORITY = "".join(
 )
 LOOSE_OBJECT = _loose_object(b"tree contents\r\n\x00\xff binary")
 
+# Codex review findings on #1503: a generator that writes another generator,
+# a generator that deletes, and a generator that prints to stdout.
+GENERATOR_CHAIN = (
+    "from pathlib import Path\n"
+    "Path('gen').mkdir(exist_ok=True)\n"
+    "Path('gen/next.py').write_text(\n"
+    "    \"from pathlib import Path\\nPath('gen/chained.txt').write_text('chained\\\\n')\\n\"\n"
+    ")\n"
+)
+GENERATOR_DELETE = "from pathlib import Path\nPath('gen/keep.txt').unlink()\n"
+GENERATOR_DELETE_OUT_OF_SCOPE = "from pathlib import Path\nPath('authority/spec.md').unlink()\n"
+STDOUT_MARKER = "generator-diagnostic-" + "".join(chr(ord("k") + i) for i in range(8))
+GENERATOR_LOUD = (
+    "from pathlib import Path\n"
+    "Path('gen').mkdir(exist_ok=True)\n"
+    "Path('gen/loud.txt').write_text('loud\\n')\n"
+    f"print({STDOUT_MARKER!r})\n"
+)
+
 
 @pytest.fixture
 def started(tmp_path: Path) -> dict[str, Any]:
@@ -138,6 +157,11 @@ def started(tmp_path: Path) -> dict[str, Any]:
             "tools/gen_goldens.py": GENERATOR_GOLDENS,
             "tools/gen_goldens_extra.py": GENERATOR_GOLDENS_EXTRA,
             "tools/gen_zlib.py": GENERATOR_ZLIB,
+            "tools/gen_chain.py": GENERATOR_CHAIN,
+            "tools/gen_delete.py": GENERATOR_DELETE,
+            "tools/gen_delete_out.py": GENERATOR_DELETE_OUT_OF_SCOPE,
+            "tools/gen_loud.py": GENERATOR_LOUD,
+            "gen/keep.txt": "tracked\n",
         },
     )
     workspace = tmp_path / "runtime"
@@ -160,6 +184,11 @@ def started(tmp_path: Path) -> dict[str, Any]:
         {"command": "python3 tools/gen_goldens.py", "outputs": ["goldens/**"]},
         {"command": "python3 tools/gen_goldens_extra.py", "outputs": ["goldens/**"]},
         {"command": "python3 tools/gen_zlib.py", "outputs": ["fixtures/gen/**"]},
+        {"command": "python3 tools/gen_chain.py", "outputs": ["gen/**"]},  # 5
+        {"command": "python3 gen/next.py", "outputs": ["gen/**"]},  # 6
+        {"command": "python3 tools/gen_delete.py", "outputs": ["gen/**"]},  # 7
+        {"command": "python3 tools/gen_delete_out.py", "outputs": ["gen/**"]},  # 8
+        {"command": "python3 tools/gen_loud.py", "outputs": ["gen/**"]},  # 9
     ]
     source = helpers.write_json(tmp_path / "source.json", contract)
     helpers.run_cli(
@@ -359,7 +388,7 @@ def test_generator_output_outside_its_patterns_is_refused_naming_the_command(
 
 def test_undeclared_generator_index_is_refused(started: dict[str, Any]) -> None:
     code, payload = pec(
-        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "7"
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "99"
     )
     assert code != 0 and payload["error"].startswith("GENERATOR_UNDECLARED")
 
@@ -767,3 +796,101 @@ def test_p15_plain_copies_of_each_shape_are_still_refused_by_the_gate(
         "goldens/c.golden.json",
         "vendor/copied/large.json",
     ]
+
+
+# ------------------------------------------------- Codex review findings (#1503)
+
+
+def test_a_rendered_contract_edited_on_disk_is_refused(started: dict[str, Any]) -> None:
+    """The digest is recomputed: keeping the old `contract_digest` field is not enough."""
+    path = Path(started["rendered"]["contract"])
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    contract["writable_paths"] = [*contract["writable_paths"], "elsewhere/**"]
+    path.write_text(json.dumps(contract), encoding="utf-8")
+    code, payload = pec(
+        "write-from-git",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--source",
+        f"git:repo-a@{started['base']}:authority/spec.md",
+        "--dest",
+        "elsewhere/spec.md",
+    )
+    assert code != 0 and payload["error"].startswith("MEDIATED_WRITE_CONTRACT_DRIFT"), payload
+    assert not (started["worktree"] / "elsewhere/spec.md").exists()
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "0"
+    )
+    assert code != 0 and payload["error"].startswith("MEDIATED_WRITE_CONTRACT_DRIFT"), payload
+
+
+def test_a_generated_generator_inherits_its_producers_mediation_needs(
+    started: dict[str, Any], campaign: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worktree = started["worktree"]
+    baseline = campaign.worktree_effect_baseline(worktree)
+    producer = worktree / "tools/gen_chain.py"
+    producer.write_text(GENERATOR_CHAIN + "# unmediated edit\n", encoding="utf-8")
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "5"
+    )
+    assert code == 0, record
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "6"
+    )
+    assert code == 0, record
+    assert record["script"]["provenance"] == "mediated_write"
+    assert record["script"]["requires_mediation"] == ["tools/gen_chain.py"]
+    # Restore the producer and remove the intermediate script: only the chained
+    # output is left, and it still depends on the unmediated producer edit.
+    producer.write_text(GENERATOR_CHAIN, encoding="utf-8")
+    (worktree / "gen/next.py").unlink()
+    _code, attributions = pec("attributions", TASK, "--workspace", str(started["workspace"]))
+    assert {
+        "path": "gen/chained.txt",
+        "writer": "python3 gen/next.py",
+        "requires_mediation": ["tools/gen_chain.py"],
+    } in attributions["attributed"]
+    stub = _StubGrants(hook_paths=set())
+    monkeypatch.setattr(campaign, "_grant_module", lambda: stub.module)
+    with pytest.raises(campaign.CampaignError) as refused:
+        campaign._require_mediated_effects(
+            _unit(campaign, started, baseline), trace=None, workspace=started["workspace"]
+        )
+    assert "gen/chained.txt" in str(refused.value)
+
+
+def test_a_generator_deleting_a_clean_tracked_file_is_attributed(
+    started: dict[str, Any],
+) -> None:
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "7"
+    )
+    assert code == 0, record
+    assert record["outputs"] == [{"path": "gen/keep.txt", "sha256": None}]
+    _code, attributions = pec("attributions", TASK, "--workspace", str(started["workspace"]))
+    assert [item["path"] for item in attributions["attributed"]] == ["gen/keep.txt"]
+
+
+def test_a_generator_deleting_outside_its_scope_is_refused(started: dict[str, Any]) -> None:
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "8"
+    )
+    assert code != 0 and payload["error"].startswith("GENERATOR_REFUSED"), payload
+    assert "python3 tools/gen_delete_out.py" in payload["error"]
+    assert "authority/spec.md" in payload["error"]
+
+
+def test_generator_stdout_never_enters_the_receipt_or_the_ledger(
+    started: dict[str, Any],
+) -> None:
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "9"
+    )
+    assert code == 0, record
+    assert [item["path"] for item in record["outputs"]] == ["gen/loud.txt"]
+    assert STDOUT_MARKER not in json.dumps(record)
+    ledger = started["workspace"] / "ledger" / "events.jsonl"
+    assert ledger.is_file()
+    assert STDOUT_MARKER not in ledger.read_text(encoding="utf-8")

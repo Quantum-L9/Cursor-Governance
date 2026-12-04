@@ -4705,7 +4705,15 @@ def _mediated_context(
             "MEDIATED_WRITE_NO_CONTRACT", f"{task_id} has no rendered contract to scope the write"
         )
     contract = load_json(Path(str(contract_path)))
-    if contract.get("contract_digest") != task.get("rendered_contract_digest"):
+    # Recompute, never trust the file's own claim: a contract edited on disk
+    # that kept its `contract_digest` field must not widen the write scope.
+    body = {key: value for key, value in contract.items() if key != "contract_digest"}
+    claimed = contract.get("contract_digest")
+    if (
+        not claimed
+        or digest_object(body) != claimed
+        or claimed != task.get("rendered_contract_digest")
+    ):
         raise _mediated_refusal(
             "MEDIATED_WRITE_CONTRACT_DRIFT",
             f"{task_id}: rendered contract digest does not match the registered one",
@@ -4869,6 +4877,10 @@ def write_from_git(
         db.close()
 
 
+#: A path missing from a worktree fingerprint: clean at that moment.
+_CLEAN = object()
+
+
 def _worktree_fingerprint(worktree: Path) -> dict[str, str | None]:
     """sha256 of every changed or untracked path (None when deleted)."""
     status = _git_bytes(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all")
@@ -4907,7 +4919,7 @@ def _script_provenance(
     worktree: Path,
     base_sha: str,
     script: str,
-    attributed: Mapping[str, str | None],
+    attributed: Mapping[str, tuple[str | None, list[str]]],
 ) -> dict[str, Any]:
     current = _current_sha256(worktree, script)
     if current is None:
@@ -4919,8 +4931,16 @@ def _script_provenance(
         base_content = _git_bytes(worktree, "cat-file", "blob", base_blob)
         if base_content.returncode == 0 and _bytes_sha256(base_content.stdout) == current:
             return {"path": script, "provenance": "base_tree", "sha256": current}
-    if attributed.get(script) == current:
-        return {"path": script, "provenance": "mediated_write", "sha256": current}
+    if script in attributed and attributed[script][0] == current:
+        # A script another declared generator produced inherits that
+        # producer's mediation dependencies: an unmediated edit upstream stays
+        # unmediated however many generators it passes through.
+        return {
+            "path": script,
+            "provenance": "mediated_write",
+            "sha256": current,
+            "requires_mediation": list(attributed[script][1]),
+        }
     # Written in this window. The campaign gate decides whether the effect hook
     # authorized it; an unmediated script makes its outputs unmediated too.
     return {"path": script, "provenance": "worktree_change", "sha256": current}
@@ -4973,10 +4993,13 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
             exit_code = None
             failure = str(exc)
         after = _worktree_fingerprint(worktree)
+        # A path absent from a fingerprint was clean then; a deleted path is
+        # present with None. Compare entries, not `.get()` values, so a
+        # generator that deletes a clean tracked file is seen as writing it.
         outputs = sorted(
             path
             for path in set(before) | set(after)
-            if before.get(path) != after.get(path) and not _is_wiring_path(path)
+            if before.get(path, _CLEAN) != after.get(path, _CLEAN) and not _is_wiring_path(path)
         )
         writable = list(contract.get("writable_paths") or [])
         refused = [
@@ -4993,7 +5016,9 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
             "command": command,
             "exit_code": exit_code,
             "script": provenance,
-            "outputs": [{"path": path, "sha256": after.get(path)} for path in outputs],
+            "outputs": [
+                {"path": path, "sha256": _current_sha256(worktree, path)} for path in outputs
+            ],
         }
         if exit_code != 0 or refused:
             reason = (
@@ -5009,7 +5034,6 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
                 "GENERATOR_REFUSED",
                 f"generator {command!r} {record['reason']}: {record['refused_paths']}",
             )
-        record["stdout_tail"] = (completed.stdout if completed else "")[-2000:]
         with db.controller_transaction():
             ledger.append(MEDIATED_WRITE_ATTRIBUTED_EVENT, "controller", record)
         return record
@@ -5027,24 +5051,36 @@ def _mediated_events(ledger: EventLedger, task_id: str, attempt_id: str) -> list
     ]
 
 
+def _generator_needs(payload: Mapping[str, Any]) -> list[str]:
+    """Scripts that must be hook-mediated for a generator run's outputs to count."""
+    script = payload.get("script") or {}
+    needs = [str(script["path"])] if script.get("provenance") == "worktree_change" else []
+    for item in script.get("requires_mediation") or []:
+        if str(item) not in needs:
+            needs.append(str(item))
+    return needs
+
+
 def _attributed_now(
     ledger: EventLedger, worktree: Path, task_id: str, attempt_id: str
-) -> dict[str, str | None]:
-    """Path -> recorded sha256 of attributed writes that still match the tree."""
-    found: dict[str, str | None] = {}
+) -> dict[str, tuple[str | None, list[str]]]:
+    """Path -> (recorded sha256, mediation needs) of attributed writes matching the tree."""
+    found: dict[str, tuple[str | None, list[str]]] = {}
     for event in _mediated_events(ledger, task_id, attempt_id):
         if event.get("type") != MEDIATED_WRITE_ATTRIBUTED_EVENT:
             continue
         payload = event["payload"]
         if payload.get("operation") == "write-from-git":
+            needs: list[str] = []
             pairs = [(payload.get("dest"), payload.get("dest_sha256"))]
         else:
+            needs = _generator_needs(payload)
             pairs = [
                 (item.get("path"), item.get("sha256")) for item in payload.get("outputs") or []
             ]
         for path, digest in pairs:
             if path and _current_sha256(worktree, str(path)) == digest:
-                found[str(path)] = digest
+                found[str(path)] = (digest, needs)
     return found
 
 
@@ -5117,8 +5153,10 @@ def mediated_write_attributions(workspace: Path, task_id: str) -> dict[str, Any]
                 attributed.append({"path": path, "writer": writer, "requires_mediation": []})
                 continue
             script = payload.get("script") or {}
-            needs = [script["path"]] if script.get("provenance") == "worktree_change" else []
-            if needs and _current_sha256(worktree, str(script["path"])) != script.get("sha256"):
+            needs = _generator_needs(payload)
+            if script.get("provenance") == "worktree_change" and _current_sha256(
+                worktree, str(script["path"])
+            ) != script.get("sha256"):
                 for item in payload.get("outputs") or []:
                     stale.append(
                         {

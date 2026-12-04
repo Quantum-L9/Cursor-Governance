@@ -2171,7 +2171,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "6805002254e5818fb7cd0ba88fd75694301d03b3fc49fe2099a7a20deec404df"
+      "sha256": "689a2c2cf7e23b60b0fc8d0b0f90ac1330cd06ef627f3cb7bffe538b2eb68391"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2315,7 +2315,7 @@
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes.py",
-      "sha256": "cd92369aaff529265af066c0aa672cb9b8ed80463ef955ad6fc327de6cc8f9fb"
+      "sha256": "193213be2cbfea74168d123038b8e2028cf780c76ed7f3175b92c75a33de58a9"
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes_audit.py",
@@ -2339,11 +2339,11 @@
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel.py",
-      "sha256": "0373cd0b3094feef586e9962e4eb960a7990c242d6f99f57ce68cdb2709ef2bd"
+      "sha256": "043fa3b6dcff6b45b03d74877da50d25dafda06b54ed261f7b577f9c417d3ad5"
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel_audit.py",
-      "sha256": "c87585ce946ee885e2bd96395f03e2c668213851bae0b96953165f8d1b5649cb"
+      "sha256": "5bad65f8cc5bce55f4038e63319d350069a0017de3d8771e84a5a0c35db99491"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",
