@@ -273,6 +273,15 @@ def test_shipped_onboarding_binds_codex_and_gemini_public_clients() -> None:
     assert verdict["errors"] == []
     assert verdict["binding_gaps"] == []
     assert verdict["pending_registrations"] == []
+    chatgpt = document["clients"]["chatgpt-account-connector"]
+    assert chatgpt["client_id"] == "blXp9TIz5jaCxAWKFtKsLn9f0fDWYnA8"
+    assert chatgpt["client_type"] == "public"
+    assert chatgpt["app_type"] == "native"
+    assert chatgpt["token_endpoint_auth_method"] == "none"
+    assert chatgpt["pkce"] == "S256"
+    assert chatgpt["client_secret"] == "forbidden"
+    assert chatgpt["grant_subject_type"] == "user"
+    assert chatgpt["redirect_uris"] == ["https://chatgpt.com/connector_platform_oauth_redirect"]
     assert document["clients"]["codex-native"]["client_id"] == "tI2dDg828EDKuPBfM04HkzyQENJobXvq"
     assert document["clients"]["gemini-native"]["client_id"] == "DZOerXde4V7RP9KMQkeJKEAwN069emRd"
     codex = document["clients"]["codex-native"]
