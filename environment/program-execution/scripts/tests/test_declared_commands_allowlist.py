@@ -384,3 +384,25 @@ def test_intake_ceiling_agrees_with_the_render_ceiling(component: str) -> None:
 def test_a_composite_with_one_inadmissible_component_is_refused_at_intake() -> None:
     assert contracts.allowed_command_error("make build && git commit -m x") is not None
     assert contracts.allowed_command_error("make build && make test") is None
+
+
+ASSIGNMENT_CASES = [
+    ("make build PREFIX=build/out", True),
+    ("BUILD_DIR=build make build", True),
+    ("make install DESTDIR=/etc", False),
+    ("FOO=/etc/passwd make build", False),
+    ("make build PREFIX=../outside", False),
+    ("make build --prefix=/usr/local", False),
+]
+
+
+@pytest.mark.parametrize(("entry", "admitted"), ASSIGNMENT_CASES)
+def test_assignment_values_are_held_to_the_repository_path_rule(entry: str, admitted: bool) -> None:
+    """A path handed over in an assignment's value is checked like any other path,
+    at intake and at render alike; one that stays in the repository is still admitted."""
+    assert (contracts.allowed_command_error(entry) is None) is admitted
+    if admitted:
+        assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]
+    else:
+        with pytest.raises(ValueError):
+            renderer.declared_command_grants(entry)

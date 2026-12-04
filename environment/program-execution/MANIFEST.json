@@ -131,7 +131,7 @@
     },
     {
       "path": "adapters/claude-code/permission_renderer.py",
-      "sha256": "b399e1268442357dd69bd44c4e5ef2089bfe460aa677d5a49d976f28b6c9a5be"
+      "sha256": "b848e656289401417f560a41a20f9b8a0995530bbb43cfe329ae13f21a94888d"
     },
     {
       "path": "adapters/claude-code/provider.py",
@@ -2091,7 +2091,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "20075d0333146458a26f23a9c7590772d7fa4727995cb0b70f955c7b8d7c3d6d"
+      "sha256": "49784513c1f0a1a8dc3e93ffda28d8002a658b3f23ac61d5e10d29702991eab1"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2235,11 +2235,11 @@
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist.py",
-      "sha256": "5e263c0a88a532bdc8163dab46cd3e19ae604116c44a70d262def4d5b9614c41"
+      "sha256": "2b2257123df34490882bd0f70c1f1d912e9f0797eb46da01b96747de39e7d8c8"
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist_audit.py",
-      "sha256": "7cd023b9f2e6c5cde96ccade7e3d9537b4bd18369165ff4d8dd9b5de875fcde3"
+      "sha256": "d1f269f10b0daa7374fc1193a54c6a24ad137efc3b7a8b58cf2817e07866f455"
     },
     {
       "path": "scripts/tests/test_declared_effects.py",
