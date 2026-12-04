@@ -311,7 +311,15 @@ def check(doc: dict, v3c: dict, v3a: dict) -> list[str]:
     return errs + check_integrity(doc, v3c) + check_frontier(doc)
 
 
-FRONTIER_FIELDS = ("rank", "orders", "objective", "unlocks", "first_consumer", "blocker", "blocker_owner")
+FRONTIER_FIELDS = (
+    "rank",
+    "orders",
+    "objective",
+    "unlocks",
+    "first_consumer",
+    "blocker",
+    "blocker_owner",
+)
 
 
 def check_frontier(doc: dict) -> list[str]:
@@ -510,7 +518,11 @@ def self_test(doc: dict, v3c: dict, v3a: dict) -> int:
         lambda d: d["frontier"][0]["orders"].append("NO-SUCH-ORDER"),
         "unknown order NO-SUCH-ORDER",
     )
-    mutate("order missing from the frontier", lambda d: d["frontier"].pop(0), "absent from the frontier")
+    mutate(
+        "order missing from the frontier",
+        lambda d: d["frontier"].pop(0),
+        "absent from the frontier",
+    )
     tampered = copy.deepcopy(doc)
     tampered["supersedes"]["campaign_json_sha256"] = "0" * 64
     controls.append(("tamper the predecessor digest", check_predecessor(tampered)))
