@@ -49,12 +49,18 @@ G13 role gates (amendment 2026-12-02):
   campaign's registry record (G04b) says held, or when any repository's record cannot be
   read. A hold is released only by ``cto_campaign.py release --decision <answered id>``.
 
+/lcto-pec (governance/lcto-pec-mode/MODE.yaml): a session whose workspace holds its own
+``.l9/lcto-pec-mode/session.json`` receipt (``cto_mode.py on --mode lcto-pec``) is a sub-CTO
+whose workers are PEC container coding agents; its ``create_session`` is denied. The mode is
+read from that receipt, never from session_role; without a receipt nothing changes.
+
 Contract: stdin is the Claude PreToolUse payload; a deny prints the standard
 ``permissionDecision: deny`` document and exits 0; no decision exits 0 silently.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -336,6 +342,75 @@ def _hold_reason(short: str, event: dict[str, Any] | None, reader: HoldReader) -
     return None
 
 
+#: The /lcto-pec sub-CTO receipt (governance/lcto-pec-mode/MODE.yaml), written by
+#: ``cto_mode.py on --mode lcto-pec``. Mirrors ``cto_mode.LCTO_PEC_STATE_REL``; a test pins it.
+LCTO_PEC_RECEIPT_REL = Path(".l9") / "lcto-pec-mode" / "session.json"
+LCTO_PEC_REASON = (
+    "denied: this session is a /lcto-pec sub-CTO (receipt {receipt}). Its workers are "
+    "exclusively PEC coding agents in Docker containers started with "
+    "make -f ops/make/program-execution.mk pec-container; it "
+    "launches no session (governance/lcto-pec-mode/MODE.yaml workers.cloud_coding_agents). "
+    "Ask the master CTO with a CTO-QUESTION line instead."
+)
+
+
+def _lcto_pec_session_path(session_id: str) -> Path:
+    """Mirrors ``cto_mode.lcto_pec_session_path`` without importing it; a test pins the two."""
+    override = os.environ.get("L9_LCTO_PEC_SESSION_DIR", "").strip()
+    base = Path(override) if override else Path.home() / ".l9" / "lcto-pec-mode" / "sessions"
+    digest = hashlib.sha256(session_id.strip().encode("utf-8")).hexdigest()[:32]
+    return base / f"{digest}.json"
+
+
+#: Mirrors ``projection_mode.SESSION_ENVS`` (resolution order); a test pins the two.
+LCTO_PEC_SESSION_ENVS = (
+    "CURSOR_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_SESSION_ID",
+    "CURSOR_CONVERSATION_ID",
+    "CLAUDE_CODE_REMOTE_SESSION_ID",
+)
+
+
+def _resolved_session() -> str | None:
+    for name in LCTO_PEC_SESSION_ENVS:
+        value = os.environ.get(name, "").strip()
+        if value and value != "default":
+            return value
+    return None
+
+
+def _lcto_pec_reason(
+    short: str, event: dict[str, Any] | None, session_id: str | None
+) -> str | None:
+    """Mode-selected: a /lcto-pec sub-CTO launches no session; /lcto is untouched.
+
+    Read from the sub-CTO's own receipt in its workspace, never from session_role. No
+    receipt, no change. A receipt that cannot be read, or whose session cannot be told
+    apart from this one, refuses (fail closed); a readable receipt of another session does
+    not.
+    """
+    if short != "create_session":
+        return None
+    cwd = str((event or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    workspace = Path(cwd)
+    receipt = workspace / LCTO_PEC_RECEIPT_REL
+    session = session_id or _resolved_session()
+    if not receipt.exists() and not (session and _lcto_pec_session_path(session).exists()):
+        return None
+    try:
+        import cto_mode  # noqa: PLC0415 - loaded only when a receipt or record exists
+
+        # The session-keyed record follows the session wherever it runs (a ``cd`` does not
+        # shed the restriction); the workspace receipt covers an unresolved session.
+        held = cto_mode.lcto_pec_receipt(workspace, session_id)
+    except Exception:  # noqa: BLE001 - an unreadable restriction state refuses the launch
+        held = {"path": str(receipt), "state": "UNREADABLE"}
+    if held is None:
+        return None
+    return LCTO_PEC_REASON.format(receipt=held.get("path") or receipt)
+
+
 def is_cross_session_tool(tool_name: str) -> bool:
     return tool_name.startswith(REMOTE_PREFIX) and (
         tool_name[len(REMOTE_PREFIX) :] in CROSS_SESSION_TOOLS
@@ -356,6 +431,9 @@ def evaluate(
     if role == session_role.ROLE_UNKNOWN:
         return UNKNOWN_ROLE_REASON
     short = tool_name[len(REMOTE_PREFIX) :]
+    denied = _lcto_pec_reason(short, event, session_id)
+    if denied:
+        return denied
     reporting = session_role.reporting_cto_record(session_id)
     master = str(reporting.get("cto_session") or "") if reporting else ""
     if reporting:

@@ -1,0 +1,53 @@
+---
+name: lcto-pec
+version: "1.0.0"
+description: "L CTO PEC mode — sub-CTO whose workers are DeepSeek PEC coding agents in Docker containers"
+---
+
+# /lcto-pec — L CTO PEC Mode
+
+A separate option beside `/lcto`, which is unchanged. A master CTO launches **exactly one**
+sub-CTO in this mode; that sub-CTO owns several Docker-container coding agents that run on
+DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MODE.yaml`
+(`l9.cursor-governance.lcto-pec-mode/v1`). It narrows a `/lcto` CTO; it grants no permission.
+
+## What the mode fixes
+
+| Concern | Value |
+|---|---|
+| Workers | Only PEC coding agents, each in its own Docker container, started through `make -f ops/make/program-execution.mk pec-container CAMPAIGN=<campaign source path> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]` with config `environment/program-execution/container/pec-container.yaml` |
+| Cloud coding agents | None: the sub-CTO never calls `create_session` for a coding agent |
+| Worker ceiling | 8 per container (owner HX5); `EXECUTION_CONCURRENCY_POLICY.yaml` still governs how many mutate at once |
+| Worker model | `deepseek-v4-pro[1m]`; `deepseek-flash[1m]` only for read-only recon sub-agents |
+| DeepSeek route | `L9_PE_INFERENCE_ROUTE` route file; credential **name** `DEEPSEEK_API_KEY`, bound in-process from Infisical, never a value |
+| Budgets | By reference: `environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml` |
+| Worker write exclusions (HX3) | `ops/autonomy` gates, `CANONICAL_LAW.md`, `AGENTS.md`, `governance/*/MODE.yaml`, `environment/program-execution`, the Manus adapter, the memory lane |
+| Reporting | Transcript `CTO-STATUS:` / `CTO-QUESTION:` / `CTO-BLOCKER:` lines to the master, exactly as `/lcto` |
+| Merge | Only on the master's `CTO DIRECTIVE` naming the PR and head, exactly as `/lcto` |
+
+## Execution
+
+**Master CTO** (in `/lcto` mode) launches the sub-CTO:
+
+1. `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" launch-spec --role cto --mode lcto-pec --cto-session <master session id> --lane-repo <owner/name> --model <model>`
+2. Call `create_session` with the printed `create_session` fields, then `add_repo` per the
+   printed list. Never hand-write the prompt: `--brief` is refused with this mode, and so is
+   `--role coding-agent` (`LCTO_PEC_NO_CLOUD_CODING_AGENTS`).
+
+**Sub-CTO** (its launch prompt says this too):
+
+1. `session_role.py register-cto --reports-to <master session id>`.
+2. `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --mode lcto-pec --workspace "$PWD"`.
+   It turns `/lcto` mode on for the session and records the restriction in
+   `.l9/lcto-pec-mode/session.json` and in a session-keyed record under
+   `~/.l9/lcto-pec-mode/sessions/`. From then on `cto_mode.py launch-spec` refuses every
+   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`), and the
+   PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its `create_session` calls,
+   in any working directory.
+3. Read the JSON `mode` exactly as `/lcto`; `lcto_pec` carries this mode's state.
+   `status --mode lcto-pec` works the same way. `off --mode lcto-pec` turns `/lcto` mode
+   off but keeps the restriction: the session cannot lift it (L9-AUTH-001).
+
+`child-prompt --mode lcto-pec` prints the sub-CTO launch prompt alone.
+
+--- End Command ---
