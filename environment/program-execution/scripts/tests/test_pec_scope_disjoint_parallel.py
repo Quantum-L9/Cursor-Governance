@@ -66,12 +66,18 @@ def _repo(root: Path, files: list[str]) -> Path:
     return repo
 
 
-def _task(task_id: str, *paths: str, read_only: bool = False) -> dict[str, Any]:
+def _task(
+    task_id: str,
+    *paths: str,
+    read_only: bool = False,
+    validation: tuple[str, ...] = ("true",),
+) -> dict[str, Any]:
     return {
         "id": task_id,
         "title": task_id,
         "target_id": "TARGET-001",
         "execution_kind": "read_only" if read_only else "repo_local",
+        "required_validation_commands": list(validation),
         "source": {"outputs": [{"location": path} for path in paths]},
     }
 
@@ -152,6 +158,13 @@ class ScopeDisjointBatchTests(_Planner):
         plan = self._plan(tasks, policy=_policy(True, 2), repo=self.repo)
         self.assertEqual(len(plan.selected), 1)
         self.assertFalse((self.workspace / "receipts/scope-disjointness").exists())
+
+    def test_a_task_with_no_validation_command_never_shares_a_lineage(self) -> None:
+        """Audit P1-D: fan-in would have nothing to re-run, so it keeps the exclusive lock."""
+        tasks = [_task("TASK-001", "docs/a.md", validation=()), _task("TASK-002", "src/x.py")]
+        plan = self._plan(tasks, policy=_policy(True, 2), repo=self.repo)
+        self.assertEqual(len(plan.selected), 1)
+        self.assertEqual(plan.groups, {})
 
     def test_group_is_capped_at_the_declared_limit(self) -> None:
         tasks = [_task(f"TASK-00{n}", f"docs/{n}.md") for n in range(1, 5)]
@@ -454,6 +467,53 @@ class FanInBarrierTests(_Planner):
         with self.assertRaises(self.mod.CampaignError) as raised:
             self._enforce(done)
         self.assertEqual(raised.exception.error_code, "COMBINED_HEAD_VALIDATION_FAILED")
+
+    def test_a_failed_barrier_is_not_rerun_without_a_recorded_retry(self) -> None:
+        """Audit judgement: a pass after a failure is never silent."""
+        self._record("test -f fixed.txt")
+        done = {"TASK-001": "COMPLETED", "TASK-002": "COMPLETED"}
+        with self.assertRaises(self.mod.CampaignError):
+            self._enforce(done)
+        # The cause goes away, yet a plain resume still refuses: no silent re-run.
+        _git(self.repo, "checkout", "-q", f"campaign/{CAMPAIGN}")
+        (self.repo / "fixed.txt").write_text("ok\n", encoding="utf-8")
+        _git(self.repo, "add", "fixed.txt")
+        _git(self.repo, "commit", "-q", "-m", "fix")
+        _git(self.repo, "checkout", "-q", "main")
+        with self.assertRaises(self.mod.CampaignError):
+            self._enforce(done)
+        self.assertEqual(self._status(), "failed")
+        # A retry with no actor or reason is refused.
+        for actor, reason in (("", "flaky"), ("operator", " ")):
+            with self.assertRaises(self.mod.CampaignError):
+                self.mod.request_fan_in_retry(self.workspace, actor=actor, reason=reason)
+        # The explicit retry re-runs it, and the pass is recorded against it.
+        self.mod.request_fan_in_retry(
+            self.workspace, actor="operator", reason="fixed.txt landed on the campaign branch"
+        )
+        self.assertEqual(self._enforce(done), set())
+        barrier = json.loads((self.workspace / "runtime/fan-in-barrier.json").read_text())
+        entry = barrier["entries"][0]
+        self.assertEqual(entry["status"], "passed")
+        self.assertEqual(entry["retries"][0]["actor"], "operator")
+        self.assertEqual(entry["retries"][0]["outcome"], "PASS")
+
+    def test_a_retry_that_fails_again_is_recorded_and_still_blocks(self) -> None:
+        self._record("false")
+        done = {"TASK-001": "COMPLETED", "TASK-002": "COMPLETED"}
+        with self.assertRaises(self.mod.CampaignError):
+            self._enforce(done)
+        self.mod.request_fan_in_retry(self.workspace, actor="operator", reason="suspected flake")
+        with self.assertRaises(self.mod.CampaignError):
+            self._enforce(done)
+        barrier = json.loads((self.workspace / "runtime/fan-in-barrier.json").read_text())
+        entry = barrier["entries"][0]
+        self.assertEqual(entry["status"], "failed")
+        self.assertTrue(entry["retries"][0]["outcome"].startswith("FAIL"))
+
+    def test_a_retry_needs_a_failed_barrier(self) -> None:
+        with self.assertRaises(self.mod.CampaignError):
+            self.mod.request_fan_in_retry(self.workspace, actor="operator", reason="nothing")
 
     def test_no_barrier_under_the_default(self) -> None:
         self.mod.record_fan_in_barrier(
