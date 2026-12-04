@@ -247,7 +247,14 @@ run_gitleaks() {
     note "WARN: gitleaks $ver at $gitleaks_bin (expected $GITLEAKS_PIN, pinned in bootstrap_agent_environment.sh)"
   fi
   local cfg_args=()
-  [[ -f "$GITLEAKS_CONFIG" ]] && cfg_args=(-c "$GITLEAKS_CONFIG")
+  # Absolute: the scan below runs from inside the temp tree.
+  [[ -f "$GITLEAKS_CONFIG" ]] && cfg_args=(-c "$(cd "$(dirname "$GITLEAKS_CONFIG")" && pwd)/$(basename "$GITLEAKS_CONFIG")")
+  # The workspace's reviewed false positives. gitleaks fingerprints a dir-mode
+  # finding as <path as scanned>:<rule>:<line>, so the tree is scanned as "."
+  # from inside it: paths stay workspace-relative and the reviewed
+  # .gitleaksignore entries match. Without one, nothing is ignored.
+  local ignore_args=()
+  [[ -f "$WS/.gitleaksignore" ]] && ignore_args=(--gitleaks-ignore-path "$WS/.gitleaksignore")
   _scan_tmp="$(mktemp -d "${TMPDIR:-/tmp}/l9-gitleaks-changed.XXXXXX")"
   local f dest
   for f in "${CHANGED[@]}"; do
@@ -261,12 +268,13 @@ run_gitleaks() {
   local -a extra=(--redact --exit-code=1)
   extra+=(--no-banner)
   extra+=("${cfg_args[@]}")
+  extra+=("${ignore_args[@]}")
   if "$gitleaks_bin" dir --help >/dev/null 2>&1; then
-    if ! "$gitleaks_bin" dir "${extra[@]}" "$_scan_tmp"; then
+    if ! (cd "$_scan_tmp" && "$gitleaks_bin" dir "${extra[@]}" .); then
       status=1
     fi
   else
-    if ! "$gitleaks_bin" detect --no-git "${extra[@]}" --source "$_scan_tmp"; then
+    if ! (cd "$_scan_tmp" && "$gitleaks_bin" detect --no-git "${extra[@]}" --source .); then
       status=1
     fi
   fi
