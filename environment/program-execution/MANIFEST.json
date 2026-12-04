@@ -1506,6 +1506,34 @@
       "sha256": "2e68259f8d289770c09a3de53d1be1b7c78d5c6d19a7515a865897b073bcf902"
     },
     {
+      "path": "container/README.md",
+      "sha256": "ad589017ac6995dbdb6d92ff5f69e00555c4f738694204821c19066cf767386c"
+    },
+    {
+      "path": "container/campaign_preflight.py",
+      "sha256": "2bc0e5f9fb9936f1fbfe155ca216f650dee5ab02ed7f18b3a5fc14b18148d51d"
+    },
+    {
+      "path": "container/inner.sh",
+      "sha256": "4efc11a9226458bf3306f51e4337e42e22518c970ab2e1bbcb44cb2142405e77"
+    },
+    {
+      "path": "container/pec-container.schema.json",
+      "sha256": "1100455956ecd3f5a0a5d4e28ac21803323c9317902585aa84c9b6b4a0f674e6"
+    },
+    {
+      "path": "container/pec-container.yaml",
+      "sha256": "40032620d3c93217db4959d7dd181c799fdf0a94267a56294165ace8659b317b"
+    },
+    {
+      "path": "container/pec_container.py",
+      "sha256": "945b654a343e431f8c8164db7e981baaf418b854a8268a58d99e7b0677bce721"
+    },
+    {
+      "path": "container/route_preflight.py",
+      "sha256": "497deb6556d2157cedf1da4bf504b22714c76275ac282feb95c3d56e021e6ce0"
+    },
+    {
       "path": "environment/program-execution/campaigns/pe-v3-hardening/integrity/BASELINE_INTEGRITY_REPORT.md",
       "sha256": "65ec18a796244ac298b7459bfaf100b9cf67c2e41dc08c6a1dcdb62ec7f3c8b7"
     },
@@ -1778,6 +1806,10 @@
       "sha256": "954f0e4497107c94f86821d49b0e213d1d672548cfc62b9b6fd41eca2d335671"
     },
     {
+      "path": "peer_execution/autonomy/sequence_allocator.py",
+      "sha256": "5f10a0ef01481f99e9c2cd30614d051b8f58515d363f4099e55021243b4e72b4"
+    },
+    {
       "path": "peer_execution/autonomy/state_dir.py",
       "sha256": "bf8990ae69de3c7eaca8417c20988f07d5cbe059d552cea2130e806205bdef71"
     },
@@ -1827,7 +1859,7 @@
     },
     {
       "path": "peer_execution/autonomy/validate_autonomy.py",
-      "sha256": "74c243da321c738e0f214213571ba0e24117aabed38b81c4226f2a6d388cce1c"
+      "sha256": "2a5e751f9da62267889e370240c89b732ad32baa2ae4e0f64cfda7db92142ab0"
     },
     {
       "path": "peer_execution/autonomy/worker_lane.py",
@@ -2139,7 +2171,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "81d3696849f24180cf4d0b1ca2d98ae1d6f45e2e98fc26742a3171e6d3796e77"
+      "sha256": "5e048838f7a263fb85ca52aeb4938808f25bbc515ba4176a8ba8ad4409716243"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2279,7 +2311,7 @@
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel.py",
-      "sha256": "2416dd5b6fff119004d29c397d5c2a9575869c43f8f305ad0e126340ccf7ecd7"
+      "sha256": "c73096f2e1282af22e62c4ea74354d713d653840862432a546d4892b84547786"
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel_audit.py",
