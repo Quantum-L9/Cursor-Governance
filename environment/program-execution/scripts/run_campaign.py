@@ -110,7 +110,6 @@ def fast_mode(explicit: bool | None = None) -> bool:
     return os.environ.get(PE_MODE_ENV, "").strip().lower() == "fast"
 
 
-VALIDATION_TIMEOUT_S = 300
 GIT_TIMEOUT_S = 45
 PEC_TIMEOUT_S = 30
 CLONE_TIMEOUT_S = 90
@@ -477,6 +476,13 @@ def load_pec_module(name: str) -> Any:
     sys.modules[module_name] = module
     spec.loader.exec_module(module)
     return module
+
+
+#: Per-command validation budget. One source: the controller's own default in
+#: `pec.exec_env`, which `pec verify` applies on the controller side. Two
+#: constants (300 here, 300 there) could drift so the campaign side killed a
+#: command the controller still allowed, or the reverse.
+VALIDATION_TIMEOUT_S: int = load_pec_module("exec_env").DEFAULT_VALIDATION_TIMEOUT_S
 
 
 def dump_yaml(path: Path, value: Any) -> None:
@@ -1972,7 +1978,7 @@ def _claim_first_task(workspace: Path) -> dict[str, Any]:
         "--holder",
         "make-campaign",
         "--ttl-minutes",
-        str(TASK_BUDGET_MINUTES),
+        str(task_budget(workspace, FIRST_TASK_ID, "task_budget_minutes")),
     )
 
 
@@ -2584,39 +2590,106 @@ def should_run(until: str, stage: str) -> bool:
     return STAGE_INDEX[stage] <= STAGE_INDEX[until]
 
 
+def _budgets() -> Any:
+    """`provider_loader`: the one owner of campaign budget resolution."""
+    if str(PE_ROOT) not in sys.path:
+        sys.path.append(str(PE_ROOT))
+    from peer_execution.imports import pe_script  # noqa: PLC0415
+
+    return pe_script("provider_loader")
+
+
+def _budget_refused(exc: Exception) -> CampaignError:
+    return CampaignError(f"campaign budgets refused: {exc}", error_code="BUDGET_REFUSED")
+
+
+def budget_defaults() -> dict[str, int]:
+    """Today's defaults, kept where they always lived (one source each)."""
+    return {
+        "task_budget_minutes": TASK_BUDGET_MINUTES,
+        "validation_timeout_seconds": VALIDATION_TIMEOUT_S,
+    }
+
+
+def prepare_campaign_budgets(workspace: Path, source: Path) -> dict[str, Any]:
+    """Resolve the source's declared budgets and record them for every execution side.
+
+    Written before execution into `<workspace>/runtime/budgets.json`, which the
+    claim, the validation runs on both sides and the peer adapter's dispatch
+    cap all read. A budget that cannot be applied is refused here (E6), never
+    dropped: a value above its registry ceiling, an unknown key, a budget on a
+    task without an id.
+    """
+    module = _budgets()
+    document = load_yaml(source) if source.is_file() else {}
+    if not isinstance(document, dict):
+        raise CampaignError(f"campaign source is not a mapping: {source}")
+    try:
+        resolved = module.resolve_campaign_budgets(document, defaults=budget_defaults())
+    except module.BudgetError as exc:
+        raise _budget_refused(exc) from exc
+    module.write_resolved_budgets(workspace, resolved)
+    return resolved
+
+
+def task_budget(workspace: Path, task_id: str | None, key: str) -> int:
+    """One task's resolved budget, else today's default."""
+    default = budget_defaults()[key]
+    if not task_id:
+        return default
+    module = _budgets()
+    try:
+        values = module.task_budgets(workspace, task_id)
+    except module.BudgetError as exc:
+        raise _budget_refused(exc) from exc
+    return int(values.get(key, default))
+
+
 def pec_verify_timeout(workspace: Path, task_id: str | None) -> int:
     """The outer budget for `pec verify`: every command's own budget, plus RPC.
 
-    The controller runs each validation command under its own
-    VALIDATION_TIMEOUT_S. One outer budget of the same size meant a contract
+    The controller runs each validation command under the task's validation
+    budget. One outer budget of the same size meant a contract
     with N commands was killed by the caller before the controller's own
     per-command timeout could report which command overran -- a false
     FAIL that named nothing. The budget is now N x per-command, from the
     rendered contract, plus the controller's RPC allowance; a task whose
     contract cannot be read gets the single-command budget.
     """
+    per_command = task_budget(workspace, task_id, "validation_timeout_seconds")
     if not task_id:
-        return VALIDATION_TIMEOUT_S
+        return per_command
     rendered = workspace / "contracts" / "rendered" / f"{task_id}.json"
     try:
         contract = json.loads(rendered.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return VALIDATION_TIMEOUT_S
+        return per_command
     commands = contract.get("validation_commands") if isinstance(contract, dict) else None
     count = len(commands) if isinstance(commands, list) and commands else 1
-    return VALIDATION_TIMEOUT_S * count + PEC_TIMEOUT_S
+    return per_command * count + PEC_TIMEOUT_S
 
 
 def pec_cmd(workspace: Path, command: str, *rest: str) -> dict[str, Any]:
     cmd = [sys.executable, str(PEC), command, *rest, "--workspace", str(workspace)]
+    env: dict[str, str] | None = None
     # verify re-runs contract validation_commands. Those may be pytest suites
     # that legitimately exceed the short controller RPC budget.
     if command == "verify":
         task_id = next((item for item in rest if not item.startswith("-")), None)
         timeout = pec_verify_timeout(workspace, task_id)
+        # The controller applies the same per-command budget this side used.
+        env = {
+            **os.environ,
+            load_pec_module("exec_env").VALIDATION_TIMEOUT_ENV: str(
+                task_budget(workspace, task_id, "validation_timeout_seconds")
+            ),
+        }
     else:
         timeout = PEC_TIMEOUT_S
-    result = run_cmd(cmd, timeout=timeout)
+    if env is None:
+        result = run_cmd(cmd, timeout=timeout)
+    else:
+        result = run_cmd(cmd, timeout=timeout, env=env)
     payload: dict[str, Any] = {}
     text = (result.stdout or "").strip()
     if text:
@@ -2980,6 +3053,7 @@ def run_declared_validations(
     trace: pe_trace.ExecutionTrace | None = None,
     task_id: str | None = None,
     attempt_number: int | None = None,
+    workspace: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Run the contract's validation commands and report what actually happened.
 
@@ -2994,6 +3068,12 @@ def run_declared_validations(
     results: list[dict[str, Any]] = []
     exec_env_mod = load_pec_module("exec_env")
     resolved = exec_env_mod.resolve_exec_env(worktree)
+    # The task's declared validation budget, the same value `pec verify` applies.
+    per_command = (
+        task_budget(workspace, task_id, "validation_timeout_seconds")
+        if workspace is not None
+        else VALIDATION_TIMEOUT_S
+    )
     for index, command in enumerate(commands, start=1):
         with traced(
             trace,
@@ -3009,7 +3089,7 @@ def run_declared_validations(
         ) as span:
             attempt_result = exec_env_mod.to_attempt_result(
                 exec_env_mod.run_validation_command(
-                    command, worktree, exec_env=resolved, timeout=VALIDATION_TIMEOUT_S
+                    command, worktree, exec_env=resolved, timeout=per_command
                 )
             )
             span["exit_code"] = attempt_result["exit_code"]
@@ -4373,7 +4453,7 @@ def _prepare_peer_unit(
                     "--holder",
                     "make-campaign",
                     "--ttl-minutes",
-                    str(TASK_BUDGET_MINUTES),
+                    str(task_budget(workspace, task_id, "task_budget_minutes")),
                 )
             state = "LEASED"
         emit(trace, "TASK_SELECTED", "task", "task_selected", task_id=task_id)
@@ -5286,7 +5366,7 @@ def _default_execute_legacy(
                         "--holder",
                         "make-campaign",
                         "--ttl-minutes",
-                        str(TASK_BUDGET_MINUTES),
+                        str(task_budget(workspace, task_id, "task_budget_minutes")),
                     )
                 state = "LEASED"
             emit(trace, "TASK_SELECTED", "task", "task_selected", task_id=task_id)
@@ -5375,7 +5455,11 @@ def _default_execute_legacy(
             )
             with timer.stage("task_validation", task_id=task_id):
                 validation_results = run_declared_validations(
-                    worktree, declared_commands, trace=trace, task_id=task_id
+                    worktree,
+                    declared_commands,
+                    trace=trace,
+                    task_id=task_id,
+                    workspace=workspace,
                 )
             emit(
                 trace,
@@ -6168,6 +6252,7 @@ def resume_live_campaign(
             if hooks.execute is not None:
                 hooks.execute(pec_workspace, campaign_id)
             elif (pec_workspace / "runtime" / "program-lock.json").is_file():
+                prepare_campaign_budgets(pec_workspace, resume_source)
                 default_execute(
                     pec_workspace,
                     campaign_id,
@@ -7002,6 +7087,10 @@ def _stage_runtime(run: _CampaignRun) -> CampaignReport:
                 hooks.arm(Path(report.pec_workspace), campaign_id)
             else:
                 ensure_target_checkout_once()
+                # Before the first claim: its lease TTL is the declared budget.
+                prepare_campaign_budgets(
+                    Path(report.pec_workspace), campaign_source_path(run.write_root, campaign_id)
+                )
                 default_arm(
                     Path(report.pec_workspace),
                     campaign_id,
@@ -7054,6 +7143,9 @@ def _stage_runtime(run: _CampaignRun) -> CampaignReport:
             if hooks.execute is not None:
                 hooks.execute(pec_workspace, campaign_id)
             elif (pec_workspace / "runtime" / "program-lock.json").is_file():
+                prepare_campaign_budgets(
+                    pec_workspace, campaign_source_path(run.write_root, campaign_id)
+                )
                 default_execute(
                     pec_workspace,
                     campaign_id,
