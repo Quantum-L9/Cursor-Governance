@@ -1,0 +1,393 @@
+"""Run-scoped verdict reuse in projection_mode (lane W4-DOG-REUSE, CTO directives D8/D9).
+
+Acceptance, one block per item:
+
+1. a cold run verifies;
+2. reuse happens only on the exact-input key (component content digests, verifier code
+   identity, authority revision, mode); a match on composition digest alone is never reused;
+3. a relevant change invalidates;
+4. a corrupted or tampered stored verdict is refused and verification re-runs;
+5. authorization decisions are byte-identical with reuse on and off, across the CTO, architect
+   and planner contracts.
+
+The underlying verifier is a deterministic fake that counts calls; the memo, the key and
+``ProjectionMode.evaluate`` are the real code. Fixture repositories are bound by pointing
+``projection_mode.REPO`` at them, the way the mode resolves bindings and verifiers.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT / "ops" / "autonomy") not in sys.path:
+    sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+import projection_mode as pm  # noqa: E402
+
+ADMITTED = "ADMITTED_AND_CURRENT"
+MODES = ("cto", "architect", "planner")
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def advance(authority: Path, message: str) -> str:
+    (authority / "law.txt").write_text(message)
+    git(authority, "add", "-A")
+    git(authority, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", message)
+    git(authority, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return git(authority, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def authority(tmp_path: Path) -> Path:
+    root = tmp_path / "authority"
+    root.mkdir()
+    git(root, "init", "-q")
+    advance(root, "law v1")
+    return root
+
+
+class CountingVerify:
+    """Deterministic stand-in for ``run_verifier``: the verdict is a function of the binding."""
+
+    def __init__(self, blocked: frozenset[str] = frozenset()) -> None:
+        self.calls: list[str] = []
+        self.blocked = blocked
+
+    def __call__(self, binding: Path, authority_root: Path | None) -> dict[str, Any]:
+        self.calls.append(binding.stem)
+        if binding.stem in self.blocked:
+            return {"status": "BLOCKED", "reason": f"fixture {binding.stem}"}
+        return {"status": ADMITTED, "reason": f"fixture {binding.stem}"}
+
+
+def _bundle(root: Path, name: str, composition: str) -> None:
+    bundle = root / f"generated/governance/{name}"
+    (bundle / "projections").mkdir(parents=True)
+    lock = {"composed": {"composition_digest": composition}, "components": []}
+    (bundle / "bundle.lock.json").write_text(json.dumps(lock))
+    (bundle / "composed.json").write_text('{"composed": true}')
+    (bundle / "projections/a.projection.json").write_text(json.dumps({"payload": name}))
+    binding = {
+        "input": {
+            "authority": {"projection_profile_ref": f"l9.projection/{name}@1"},
+            "bundle": {"path": f"generated/governance/{name}", "lock": "bundle.lock.json"},
+            "verifier": "skills/v/scripts/verify.py",
+            "shared_verifier": "skills/core/scripts/shared.py",
+        }
+    }
+    path = root / f"governance/projection-bindings/{name}.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(binding))
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A repository with two bindings whose locks carry the SAME composition digest."""
+    root = tmp_path / "repo"
+    for rel in ("skills/v/scripts/verify.py", "skills/core/scripts/shared.py"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text("# verifier v1\n")
+    _bundle(root, "x", "sha256:shared-composition")
+    _bundle(root, "y", "sha256:shared-composition")
+    monkeypatch.setattr(pm, "REPO", root)
+    return root
+
+
+def binding(repo: Path, name: str = "x") -> Path:
+    return repo / f"governance/projection-bindings/{name}.yaml"
+
+
+# --- 1. a cold run verifies --------------------------------------------------------------
+
+
+def test_1_cold_run_verifies(repo: Path, authority: Path) -> None:
+    fake = CountingVerify()
+    memo = pm.VerdictMemo()
+    verdict = memo.wrap("cto", fake)(binding(repo), authority)
+    assert verdict == {"status": ADMITTED, "reason": "fixture x"}
+    assert fake.calls == ["x"]
+    assert memo.tally() == {"cold": 1}
+
+
+# --- 2. reuse only on the exact-input key ------------------------------------------------
+
+
+def test_2_identical_inputs_in_the_same_mode_are_reused(repo: Path, authority: Path) -> None:
+    fake = CountingVerify()
+    memo = pm.VerdictMemo()
+    verify = memo.wrap("cto", fake)
+    first, second = verify(binding(repo), authority), verify(binding(repo), authority)
+    assert first == second
+    assert fake.calls == ["x"]
+    assert memo.tally() == {"cold": 1, "reused": 1}
+
+
+def test_2_a_composition_digest_match_alone_is_never_reused(repo: Path, authority: Path) -> None:
+    lock = "generated/governance/{}/bundle.lock.json"
+    digest = [
+        json.loads((repo / lock.format(n)).read_text())["composed"]["composition_digest"]
+        for n in ("x", "y")
+    ]
+    assert digest[0] == digest[1]  # same composition digest, different component content
+    fake = CountingVerify()
+    memo = pm.VerdictMemo()
+    verify = memo.wrap("cto", fake)
+    verify(binding(repo, "x"), authority)
+    verify(binding(repo, "y"), authority)
+    assert fake.calls == ["x", "y"]
+    assert memo.tally() == {"cold": 2}
+
+
+def test_2_a_changed_component_under_an_unchanged_lock_is_not_reused(
+    repo: Path, authority: Path
+) -> None:
+    fake = CountingVerify()
+    memo = pm.VerdictMemo()
+    verify = memo.wrap("cto", fake)
+    verify(binding(repo), authority)
+    (repo / "generated/governance/x/projections/a.projection.json").write_text('{"p": 2}')
+    verify(binding(repo), authority)
+    assert fake.calls == ["x", "x"]
+
+
+def test_2_another_mode_is_not_reused(repo: Path, authority: Path) -> None:
+    fake = CountingVerify()
+    memo = pm.VerdictMemo()
+    memo.wrap("cto", fake)(binding(repo), authority)
+    memo.wrap("architect", fake)(binding(repo), authority)
+    assert fake.calls == ["x", "x"]
+
+
+def test_2_another_verifier_callable_is_not_reused(repo: Path, authority: Path) -> None:
+    one, two = CountingVerify(), CountingVerify(blocked=frozenset({"x"}))
+    memo = pm.VerdictMemo()
+    memo.wrap("cto", one)(binding(repo), authority)
+    assert memo.wrap("cto", two)(binding(repo), authority)["status"] == "BLOCKED"
+    assert two.calls == ["x"]
+
+
+def test_2_the_key_names_every_exact_input(repo: Path, authority: Path) -> None:
+    key = pm.reuse_key(binding(repo), authority, "planner", CountingVerify())
+    assert key is not None
+    assert key["mode"] == "planner"
+    assert key["authority_revision"] == git(authority, "rev-parse", "refs/remotes/origin/main")
+    assert set(key["binding"]) == {"governance/projection-bindings/x.yaml"}
+    assert set(key["bundle"]) == {
+        "generated/governance/x/bundle.lock.json",
+        "generated/governance/x/composed.json",
+        "generated/governance/x/projections/a.projection.json",
+    }
+    assert set(key["verifier_code"]) == {
+        "skills/v/scripts/verify.py",
+        "skills/core/scripts/shared.py",
+    }
+    assert "composition_digest" not in json.dumps(sorted(key))
+
+
+# --- 3. a relevant change invalidates ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "component",
+        "lock",
+        "composed_view",
+        "added_file",
+        "verifier",
+        "shared_verifier",
+        "binding",
+        "authority_revision",
+    ],
+)
+def test_3_a_relevant_change_invalidates(repo: Path, authority: Path, change: str) -> None:
+    fake = CountingVerify()
+    memo = pm.VerdictMemo()
+    verify = memo.wrap("cto", fake)
+    verify(binding(repo), authority)
+    bundle = repo / "generated/governance/x"
+    edits = {
+        "component": lambda: (bundle / "projections/a.projection.json").write_text("{}"),
+        "lock": lambda: (bundle / "bundle.lock.json").write_text("{}"),
+        "composed_view": lambda: (bundle / "composed.json").write_text("{}"),
+        "added_file": lambda: (bundle / "projections/b.projection.json").write_text("{}"),
+        "verifier": lambda: (repo / "skills/v/scripts/verify.py").write_text("# v2\n"),
+        "shared_verifier": lambda: (repo / "skills/core/scripts/shared.py").write_text("# v2\n"),
+        "binding": lambda: binding(repo).write_text(binding(repo).read_text() + "\n# edit\n"),
+        "authority_revision": lambda: advance(authority, "law v2"),
+    }
+    edits[change]()
+    verify(binding(repo), authority)
+    assert fake.calls == ["x", "x"]
+    assert memo.tally() == {"cold": 2}
+
+
+def test_3_a_non_admitted_verdict_is_never_reused(repo: Path, authority: Path) -> None:
+    fake = CountingVerify(blocked=frozenset({"x"}))
+    memo = pm.VerdictMemo()
+    verify = memo.wrap("cto", fake)
+    verify(binding(repo), authority)
+    verify(binding(repo), authority)
+    assert fake.calls == ["x", "x"]
+    assert memo.tally() == {"cold_not_stored": 2}
+
+
+def test_3_no_authority_revision_means_no_reuse(repo: Path) -> None:
+    fake = CountingVerify()
+    memo = pm.VerdictMemo()
+    verify = memo.wrap("cto", fake)
+    verify(binding(repo), None)
+    verify(binding(repo), None)
+    assert fake.calls == ["x", "x"]
+    assert memo.tally() == {"unkeyed": 2}
+
+
+def test_3_inputs_moving_during_verification_are_not_stored(repo: Path, authority: Path) -> None:
+    component = repo / "generated/governance/x/projections/a.projection.json"
+
+    class MovingVerify(CountingVerify):
+        def __call__(self, binding: Path, authority_root: Path | None) -> dict[str, Any]:
+            component.write_text(json.dumps({"call": len(self.calls)}))
+            return super().__call__(binding, authority_root)
+
+    fake = MovingVerify()
+    memo = pm.VerdictMemo()
+    verify = memo.wrap("cto", fake)
+    verify(binding(repo), authority)
+    verify(binding(repo), authority)
+    assert fake.calls == ["x", "x"]
+    assert memo.tally() == {"cold_not_stored": 2}
+
+
+# --- 4. a corrupted or tampered stored verdict is refused --------------------------------
+
+
+@pytest.mark.parametrize("tamper", ["verdict", "seal", "key", "corrupted"])
+def test_4_a_tampered_entry_is_refused_and_verification_reruns(
+    repo: Path, authority: Path, tamper: str
+) -> None:
+    fake = CountingVerify()
+    memo = pm.VerdictMemo()
+    verify = memo.wrap("cto", fake)
+    verify(binding(repo), authority)
+    [digest] = list(memo._entries)
+    entry = memo._entries[digest]
+    if tamper == "verdict":
+        entry["verdict"]["status"] = "FORGED"
+    elif tamper == "seal":
+        entry["seal"] = "0" * 64
+    elif tamper == "key":
+        entry["key"]["mode"] = "architect"
+    else:
+        memo._entries[digest] = "corrupted"
+    assert verify(binding(repo), authority) == {"status": ADMITTED, "reason": "fixture x"}
+    assert fake.calls == ["x", "x"]
+    assert memo.tally() == {"cold": 2, "refused_tampered": 1}
+
+
+def test_4_a_verdict_resealed_without_this_runs_secret_is_refused(
+    repo: Path, authority: Path
+) -> None:
+    fake = CountingVerify()
+    memo = pm.VerdictMemo()
+    verify = memo.wrap("cto", fake)
+    verify(binding(repo), authority)
+    [digest] = list(memo._entries)
+    forged = {"status": ADMITTED, "reason": "forged"}
+    memo._entries[digest]["verdict"] = forged
+    memo._entries[digest]["seal"] = pm.VerdictMemo()._seal(digest, forged)
+    assert verify(binding(repo), authority)["reason"] == "fixture x"
+    assert memo.tally() == {"cold": 2, "refused_tampered": 1}
+
+
+def test_4_a_reused_verdict_is_a_copy(repo: Path, authority: Path) -> None:
+    memo = pm.VerdictMemo()
+    verify = memo.wrap("cto", CountingVerify())
+    verify(binding(repo), authority)["status"] = "MUTATED_BY_CALLER"
+    assert verify(binding(repo), authority)["status"] == ADMITTED
+
+
+def test_4_separate_runs_share_nothing(repo: Path, authority: Path) -> None:
+    fake = CountingVerify()
+    pm.VerdictMemo().wrap("cto", fake)(binding(repo), authority)
+    pm.VerdictMemo().wrap("cto", fake)(binding(repo), authority)
+    assert fake.calls == ["x", "x"]
+
+
+# --- 5. byte-identical decisions with reuse on and off -----------------------------------
+
+
+def _request_all(workspace: Path) -> None:
+    for name in MODES:
+        mode = pm.ProjectionMode(name)
+        state = mode.state_path(workspace)
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text(
+            json.dumps(
+                {
+                    "schema": mode.state_schema,
+                    "session_id": "w4-dog-reuse",
+                    "contract_digest": pm._digest(mode.contract),
+                    "requested_at": "2026-12-04T00:00:00Z",
+                }
+            )
+        )
+
+
+@pytest.mark.parametrize("blocked", [frozenset(), frozenset({"signals", "governance"})])
+def test_5_decisions_are_byte_identical_with_reuse_on_and_off(
+    tmp_path: Path, authority: Path, monkeypatch: pytest.MonkeyPatch, blocked: frozenset[str]
+) -> None:
+    monkeypatch.setattr(pm, "resolve_authority", lambda *_a: authority)
+    workspace = tmp_path / "workspace"
+    _request_all(workspace)
+
+    def run(memo: Any, fake: CountingVerify) -> bytes:
+        reports = [
+            pm.ProjectionMode(name).evaluate(
+                workspace, verify=fake, session_id="w4-dog-reuse", reuse=memo
+            )
+            for _round in range(2)
+            for name in MODES
+        ]
+        return json.dumps(reports, sort_keys=True).encode()
+
+    off_fake, on_fake = CountingVerify(blocked), CountingVerify(blocked)
+    memo = pm.VerdictMemo()
+    off, on = run(None, off_fake), run(memo, on_fake)
+    assert on == off
+    expected = "BLOCKED" if blocked else "ACTIVE"
+    assert [r["mode"] for r in json.loads(off)] == [expected] * 6
+    tally = memo.tally()
+    assert tally["reused"] > 0
+    assert len(on_fake.calls) == len(off_fake.calls) - tally["reused"]
+    assert "refused_tampered" not in tally
+
+
+def test_5_reuse_off_is_the_default_and_unchanged(
+    tmp_path: Path, authority: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pm, "resolve_authority", lambda *_a: authority)
+    workspace = tmp_path / "workspace"
+    _request_all(workspace)
+    fake = CountingVerify()
+    default = pm.ProjectionMode("cto").evaluate(workspace, verify=fake, session_id="w4-dog-reuse")
+    explicit = pm.ProjectionMode("cto").evaluate(
+        workspace, verify=fake, session_id="w4-dog-reuse", reuse=None
+    )
+    assert json.dumps(default, sort_keys=True) == json.dumps(explicit, sort_keys=True)
+    assert len(fake.calls) == 2 * len(
+        pm.ProjectionMode("cto").load_contract()["selection"]["projections"]
+    )
