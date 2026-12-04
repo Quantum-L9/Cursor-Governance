@@ -9,6 +9,17 @@ limits:
   max_active_dispatches: 4
   max_mutating_dispatches: 2
   max_mutating_dispatches_per_target_lineage: 1
+# Opt-in scope-disjoint mutation (owner decision D2 = A, 2026-12-03). Off by
+# default, so one lineage keeps admitting exactly one mutating task. When on,
+# up to max_concurrent_per_lineage (1..8, owner bound HX5) mutating tasks may
+# share a lineage in one batch, but only with a recorded
+# l9.campaign-scope-disjointness.v1 proof at the batch base tree; without a
+# proof a task keeps the exclusive lineage lock. Enforced by the runner and by
+# validate_autonomy.py through peer_execution/autonomy/scope_disjoint.py; an
+# unknown field or an out-of-range value is refused.
+scope_disjoint_mutation:
+  enabled: false
+  max_concurrent_per_lineage: 1
 profile_weights:
   worker-default:
     dispatch: 1
