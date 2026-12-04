@@ -123,6 +123,51 @@ def test_git_dash_c_still_refuses_the_auditor_file(repo: Path, tmp_path: Path) -
     assert not _decide(f"git -C {repo} rm -r tests", tmp_path).allow
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        # Codex review on #1500, finding 1: contents copies and --parents.
+        "cp -r ops/. tests/ops/",
+        "cp -r ops/./ tests/ops",
+        "cp -r . tests/",
+        "cp --parents ops/x.py tests/",
+        "cp -T ops tests/ops",
+        # finding 3: the starting point itself matches the expression.
+        "find tests -name tests -exec rm -rf {} +",
+        "find tests/ -name tests -delete",
+        "find tests -path tests -exec rm -rf {} +",
+        "find tests/ops -name 'ops' -delete",
+    ],
+)
+def test_review_findings_on_copies_and_find_roots_are_refused(repo: Path, command: str) -> None:
+    decision = _decide(command, repo)
+    assert not decision.allow, command
+    assert "auditor-authored" in decision.reason, decision.reason
+
+
+@pytest.mark.parametrize(
+    "verb", ["checkout HEAD~1", "switch main", "reset --hard HEAD~1", "stash", "merge other"]
+)
+def test_git_dash_c_tree_rewrites_still_judge_the_repository(
+    repo: Path, tmp_path: Path, verb: str
+) -> None:
+    # Codex review on #1500, finding 2: a whole-tree verb under -C names no path operand,
+    # so the repository itself stays judged.
+    decision = _decide(f"git -C {repo} {verb}", tmp_path)
+    assert not decision.allow, verb
+
+
+def test_git_dash_c_path_verbs_are_narrowed(repo: Path, tmp_path: Path) -> None:
+    assert _decide(f"git -C {repo} restore ops/x.py", tmp_path).allow
+    assert _decide(f"git -C {repo} checkout HEAD -- ops/x.py", tmp_path).allow
+    assert not _decide(f"git -C {repo} checkout HEAD -- {AUDIT}", tmp_path).allow
+
+
+def test_find_roots_that_do_not_match_still_narrow(repo: Path) -> None:
+    assert _decide("find tests -name '*.pyc' -delete", repo).allow
+    assert _decide("find tests -name fixtures -exec rm -rf {} +", repo).allow
+
+
 def test_xargs_fed_transfers_are_not_narrowed(repo: Path) -> None:
     # The operands arrive on stdin; the directory named upstream is still judged.
     assert not _decide("find tests -name '*.py' | xargs mv -t /tmp", repo).allow

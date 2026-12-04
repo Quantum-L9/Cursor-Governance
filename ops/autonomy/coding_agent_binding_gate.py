@@ -1138,6 +1138,9 @@ _FIND_UNNARROWING = frozenset({"!", "-not", "-o", "-or", ",", "-regex", "-iregex
 _FIND_NAME_TESTS = {"-name": False, "-iname": True}
 _FIND_PATH_TESTS = {"-path": False, "-wholename": False, "-ipath": True, "-iwholename": True}
 
+#: git verbs under ``-C`` that write only their path operands (checkout only with ``--``).
+_GIT_PATH_VERBS = frozenset({"rm", "mv", "restore"})
+
 #: A narrowed write: (words judged as the segment's paths, directory they are relative to,
 #: filter keeping the auditor files under a judged directory that the command touches).
 _Narrowed = tuple[list[str], Path, Callable[[Path], bool] | None]
@@ -1162,7 +1165,9 @@ def _transfer_narrowing(
             operands.append(word)
         elif word == "--":
             literal = True
-        elif word in {"-T", "--no-target-directory"}:
+        elif word in {"-T", "--no-target-directory", "--parents"}:
+            # -T writes the destination itself; --parents writes DIR/<full source path>:
+            # neither is DIR/<source name>, so judge as before (Codex review, #1500).
             return None
         elif word in {"-t", "--target-directory"}:
             if index >= len(args):
@@ -1190,8 +1195,13 @@ def _transfer_narrowing(
     judged: list[str] = []
     for source in operands:
         for token in _expand_word(os.path.expanduser(source), variables, here) or [source]:
-            name = Path(token).name
-            judged.append(str(directory / name) if name and name != ".." else str(directory))
+            # The raw basename, not Path(...).name: Path normalises ``ops/.`` to ``ops``, but
+            # ``cp -r ops/. DIR`` copies the contents of ops straight into DIR (Codex, #1500).
+            name = os.path.basename(token.rstrip("/"))
+            if name in {"", ".", ".."}:
+                judged.append(str(directory))  # contents land in DIR itself: judge all of it
+            else:
+                judged.append(str(directory / name))
             if program == "mv":
                 judged.append(token)
     return judged, here, None
@@ -1233,15 +1243,19 @@ def _find_narrowing(command: list[str], here: Path) -> _Narrowed | None:
             parts = Path(os.path.relpath(path.resolve(), root.resolve())).parts
         except (OSError, ValueError, RuntimeError):
             return True
-        if not parts or parts[0] == "..":
+        if parts and parts[0] == "..":
             return False  # not under this start
-        prefixes = [
-            "/".join([start.rstrip("/") or "/", *parts[:depth]])
-            for depth in range(1, len(parts) + 1)
+        parts = tuple(part for part in parts if part != ".")
+        # The starting point is itself tested by find (``find tests -name tests -exec rm -rf
+        # {} +`` removes all of tests), so it is an ancestor like any other (Codex, #1500).
+        given = start.rstrip("/") or "/"
+        candidates = [os.path.basename(given) or given, *parts]
+        prefixes = [given] + [
+            "/".join([given, *parts[:depth]]) for depth in range(1, len(parts) + 1)
         ]
-        return all(any(matches(part, pat, fold) for part in parts) for pat, fold in names) and all(
-            any(matches(prefix, pat, fold) for prefix in prefixes) for pat, fold in paths
-        )
+        return all(
+            any(matches(part, pat, fold) for part in candidates) for pat, fold in names
+        ) and all(any(matches(prefix, pat, fold) for prefix in prefixes) for pat, fold in paths)
 
     def keep(path: Path) -> bool:
         return any(selected(start, path) for start in starts)
@@ -1270,9 +1284,15 @@ def _git_c_narrowing(command: list[str], here: Path) -> _Narrowed | None:
             index += 1
             continue
         break
-    if not changed:
+    if not changed or index >= len(command):
         return None
-    return ["git", *command[index:]], base, None
+    verb, rest = command[index], command[index + 1 :]
+    # Only verbs that write their path operands are narrowed. checkout <branch>, switch,
+    # merge, reset, stash ... rewrite the whole tree, so the -C repository itself stays
+    # judged (Codex review, #1500).
+    if not (verb in _GIT_PATH_VERBS or (verb == "checkout" and "--" in rest)):
+        return None
+    return ["git", verb, *rest], base, None
 
 
 def _narrowed_writes(

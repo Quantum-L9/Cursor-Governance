@@ -40,6 +40,17 @@ under a judged directory. Every other segment is judged exactly as before.
 
 A program fed by `xargs` is never narrowed (its operands arrive on stdin).
 
+Codex review on #1500 (three P1 findings, all real; each test fails on 4a56401):
+
+- A source whose raw basename is `.` / `..` / empty (`cp -r ops/. DIR`, `cp -r . DIR`) copies
+  contents into DIR itself, so DIR is judged whole; `Path(...).name` had normalised `ops/.`
+  to `ops`. `--parents` (DIR/<full source path>) and `-T` are not narrowed.
+- The `find` starting point is tested like an ancestor (its basename for `-name`, itself as
+  the depth-0 `-path` prefix): `find tests -name tests -exec rm -rf {} +` is refused.
+- Under `git -C`, only `rm`, `mv`, `restore` and `checkout ... -- <paths>` are narrowed;
+  `checkout <ref>`, `switch`, `reset`, `stash`, `merge` and every other verb keep the
+  repository judged, as on main.
+
 ## Tests
 
 `tests/ops/autonomy/test_coding_agent_binding_gate_overblock.py`: the nine commands above are
