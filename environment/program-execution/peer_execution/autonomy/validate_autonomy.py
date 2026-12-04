@@ -29,6 +29,7 @@ REQUIRED_FILES = (
     "join_controller.py",
     "merge_coordinator.py",
     "scope_disjoint.py",
+    "sequence_allocator.py",
     "bootstrap.py",
     "cli.py",
     "action-graph.schema.json",

@@ -3709,6 +3709,94 @@ def _record_scope_proof(
     return citation
 
 
+def _sequence_allocator() -> Any:
+    """`peer_execution.autonomy.sequence_allocator` (G6b)."""
+    if str(PE_ROOT) not in sys.path:
+        sys.path.append(str(PE_ROOT))
+    from peer_execution.autonomy import sequence_allocator  # noqa: PLC0415
+
+    return sequence_allocator
+
+
+def _tree_sequence_numbers(sequences: Any, repo: Path | None, base: str | None) -> set[int]:
+    if repo is None or not base:
+        return set()
+    try:
+        return set(sequences.tree_numbers(repo, base, "adr"))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return set()
+
+
+def _held_sequence_numbers(sequences: Any, workspace: Path, target: str) -> dict[int, str]:
+    """number -> task already holding it on this lineage."""
+    ledger_path = workspace / sequences.LEDGER_RELATIVE
+    if not ledger_path.is_file():
+        return {}
+    ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+    holders = ((ledger.get("lineages") or {}).get(target) or {}).get("adr") or {}
+    return {int(number): str(task_id) for task_id, number in holders.items()}
+
+
+def _allocate_sequence_numbers(
+    workspace: Path,
+    target: str,
+    group: list[str],
+    by_id: dict[str, dict[str, Any]],
+    repo: Path | None,
+    base: str | None,
+) -> dict[str, list[int]]:
+    """Reserve or allocate ADR numbers for a shared batch, and cite them per task.
+
+    A literal new number in a task's scope is reserved for it (a number another
+    task holds is refused). A task whose scope can create an ADR but names no
+    number is allocated the next free one. Each task's numbers are written to
+    `receipts/sequence-allocations/dispatch/<task>.json`.
+    """
+    sequences = _sequence_allocator()
+    existing = _tree_sequence_numbers(sequences, repo, base)
+    patterns_overlap = _scope_disjoint().patterns_overlap
+    allocations: dict[str, list[int]] = {}
+    for task_id in group:
+        scope = task_write_scope(by_id[task_id])
+        numbers = sorted(sequences.scope_numbers("adr", scope) - existing)
+        try:
+            for number in numbers:
+                sequences.reserve(
+                    workspace, lineage=target, sequence="adr", task_id=task_id, number=number
+                )
+        except sequences.SequenceCollision as exc:
+            raise CampaignError(str(exc), error_code="SEQUENCE_NUMBER_COLLISION") from exc
+        if not numbers and sequences.scope_touches("adr", scope, patterns_overlap):
+            numbers = [
+                sequences.allocate(
+                    workspace, lineage=target, sequence="adr", task_id=task_id, existing=existing
+                )["number"]
+            ]
+        if not numbers:
+            continue
+        allocations[task_id] = numbers
+        citation = workspace / "receipts" / "sequence-allocations" / "dispatch" / f"{task_id}.json"
+        citation.parent.mkdir(parents=True, exist_ok=True)
+        citation.write_text(
+            json.dumps(
+                {
+                    "schema": "l9.campaign-sequence-allocation.citation.v1",
+                    "target": target,
+                    "task_id": task_id,
+                    "sequence": "adr",
+                    "numbers": numbers,
+                    "base_sha": base,
+                    "ledger": str(sequences.LEDGER_RELATIVE),
+                },
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    return allocations
+
+
 def plan_peer_task_batch(
     campaign_id: str,
     tasks: list[dict[str, Any]],
@@ -3740,23 +3828,35 @@ def plan_peer_task_batch(
         if task_is_mutating(task) and len(targets) == 1:
             candidates.setdefault(targets[0], []).append(str(task_id))
     module = _scope_disjoint()
+    sequences = _sequence_allocator()
     groups: dict[str, tuple[list[str], dict[str, Any]]] = {}
+    bases: dict[str, tuple[Path | None, str | None]] = {}
     for target, ready in sorted(candidates.items()):
         if len(ready) < 2:
             continue
         repo = _task_repository_path(workspace, ready[0])
         base = _lineage_base_sha(repo, campaign_id)
+        bases[target] = (repo, base)
+        existing = _tree_sequence_numbers(sequences, repo, base)
+        held = _held_sequence_numbers(sequences, workspace, target)
         group: list[str] = []
+        claimed: set[int] = set()
         proof: dict[str, Any] | None = None
         for task_id in ready:
             if len(group) >= limit:
                 break
+            # G6b: a task that names a new ADR number another task already
+            # holds (in this group or on this lineage) never runs beside it.
+            numbers = sequences.scope_numbers("adr", task_write_scope(by_id[task_id])) - existing
+            if numbers & claimed or any(held.get(number, task_id) != task_id for number in numbers):
+                continue
             trial = group + [task_id]
             attempt = module.prove_scope_disjointness(
                 repo, base, {item: task_write_scope(by_id[item]) for item in trial}
             )
             if attempt["disjoint"]:
                 group, proof = trial, attempt
+                claimed |= numbers
         if len(group) >= 2 and proof is not None:
             groups[target] = (group, proof)
     if not groups:
@@ -3768,9 +3868,13 @@ def plan_peer_task_batch(
     for target, (group, proof) in groups.items():
         sharing = [task_id for task_id in group if task_id in selected]
         if len(sharing) >= 2:
+            repo, base = bases[target]
             recorded[target] = {
                 "tasks": sharing,
                 "citation": _record_scope_proof(workspace, target, sharing, proof),
+                "sequence_allocations": _allocate_sequence_numbers(
+                    workspace, target, sharing, by_id, repo, base
+                ),
             }
     return PeerBatchPlan(selected=selected, groups=recorded)
 

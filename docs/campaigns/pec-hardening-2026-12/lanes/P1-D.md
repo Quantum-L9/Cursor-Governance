@@ -8,3 +8,27 @@ Spec file: docs/campaigns/pec-hardening-2026-12/lanes/P1-D.md
 - Fan-in: after each batch's cherry-picks, the campaign-level validation re-runs on the combined head before the next batch is claimed. A failure blocks the next batch; a cherry-pick conflict still refuses the batch.
 - G6b: parallel tasks can no longer collide on a sequential number (such as an ADR number); allocation is unique per lineage and recorded. Covered by a test.
 - Tests: two disjoint tasks run in one batch; overlapping scopes serialize; `**` serializes; a missing proof serializes; default 1 behaves exactly as today; a combined-head validation failure blocks the next batch; N=9 is refused by both validators.
+
+## Lane decisions
+
+Approved by the CTO (session_01FYrDGZjJbJujMWivKHEk5R), 2026-12-04.
+
+- **Proof citation.** Each task in a scope-disjoint batch is cited by a per-task
+  receipt, `receipts/scope-disjointness/dispatch/<task_id>.json` (proof path and
+  digest, base sha, the tasks sharing the lineage), plus a
+  `TASK_SCOPE_DISJOINT_BATCH` trace event. The provider dispatch record itself is
+  front-door code outside this lane and is not changed.
+- **Fan-in validation.** No program-level validation exists, so "the
+  campaign-level validation" is the union of the shared batch's declared
+  `validation_commands`, run on a detached checkout of `campaign/<id>` after the
+  batch's cherry-picks. A failure, or a missing integration branch, blocks the
+  next batch.
+- **G6b allocator.** No sequential-number allocator existed: ADR numbers were
+  chosen by hand and only `ops/scripts/validate_adr_identity.py` caught a
+  duplicate after the fact. `peer_execution/autonomy/sequence_allocator.py`
+  allocates ADR numbers per target lineage above the highest number in the batch
+  base tree, records them in `runtime/sequence-allocations.json` behind a file
+  lock, refuses a number another task holds, and cites each task's numbers in
+  `receipts/sequence-allocations/dispatch/<task_id>.json`. A scope naming an
+  existing ADR is an edit, not an allocation. Two tasks naming the same new
+  number never share a batch.

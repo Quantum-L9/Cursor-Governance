@@ -25,7 +25,7 @@ PE_ROOT = Path(__file__).resolve().parents[2]
 if str(PE_ROOT) not in sys.path:
     sys.path.append(str(PE_ROOT))
 
-from peer_execution.autonomy import scope_disjoint  # noqa: E402
+from peer_execution.autonomy import scope_disjoint, sequence_allocator  # noqa: E402
 from peer_execution.autonomy.models import ConcurrencyBudget, ResourceLock  # noqa: E402
 from peer_execution.autonomy.resource_locks import locks_conflict, scope_key  # noqa: E402
 
@@ -347,6 +347,87 @@ class ProofTests(unittest.TestCase):
             )
         self.assertFalse(proof["disjoint"])
         self.assertIn("scope expansion failed", proof["error"])
+
+
+class SequenceAllocationTests(_Planner):
+    """G6b: parallel tasks never receive the same sequential (ADR) number."""
+
+    files = [
+        "docs/a.md",
+        "docs/decisions/ADR-0007-existing.md",
+        "docs/adr/ADR-0012-older.md",
+        "src/x.py",
+    ]
+
+    def test_two_parallel_tasks_receive_distinct_numbers_above_the_base(self) -> None:
+        tasks = [
+            _task("TASK-001", "docs/decisions/alpha/**"),
+            _task("TASK-002", "docs/adr/beta/**"),
+        ]
+        plan = self._plan(tasks, policy=_policy(True, 2), repo=self.repo)
+        self.assertEqual(sorted(plan.selected), ["TASK-001", "TASK-002"])
+        allocated = plan.groups["TARGET-001"]["sequence_allocations"]
+        numbers = sorted(number for values in allocated.values() for number in values)
+        self.assertEqual(numbers, [13, 14])  # above ADR-0012, the highest in the base tree
+        ledger = json.loads((self.workspace / sequence_allocator.LEDGER_RELATIVE).read_text())
+        self.assertEqual(sorted(ledger["lineages"]["TARGET-001"]["adr"].values()), [13, 14])
+        for task_id in ("TASK-001", "TASK-002"):
+            cited = self.workspace / "receipts/sequence-allocations/dispatch" / f"{task_id}.json"
+            self.assertEqual(json.loads(cited.read_text())["numbers"], allocated[task_id])
+
+    def test_two_tasks_naming_the_same_new_number_serialize(self) -> None:
+        tasks = [
+            _task("TASK-001", "docs/decisions/ADR-0013-alpha.md"),
+            _task("TASK-002", "docs/decisions/ADR-0013-beta.md"),
+        ]
+        plan = self._plan(tasks, policy=_policy(True, 2), repo=self.repo)
+        self.assertEqual(len(plan.selected), 1)
+        self.assertEqual(plan.groups, {})
+
+    def test_editing_an_existing_adr_is_not_an_allocation(self) -> None:
+        tasks = [
+            _task("TASK-001", "docs/decisions/ADR-0007-existing.md"),
+            _task("TASK-002", "src/x.py"),
+        ]
+        plan = self._plan(tasks, policy=_policy(True, 2), repo=self.repo)
+        self.assertEqual(sorted(plan.selected), ["TASK-001", "TASK-002"])
+        self.assertEqual(plan.groups["TARGET-001"]["sequence_allocations"], {})
+
+    def test_a_reused_number_is_refused(self) -> None:
+        sequence_allocator.reserve(
+            self.workspace, lineage="TARGET-001", sequence="adr", task_id="TASK-001", number=13
+        )
+        with self.assertRaises(sequence_allocator.SequenceCollision):
+            sequence_allocator.reserve(
+                self.workspace, lineage="TARGET-001", sequence="adr", task_id="TASK-002", number=13
+            )
+        # Another lineage has its own numbering; the same task may re-reserve its own.
+        sequence_allocator.reserve(
+            self.workspace, lineage="TARGET-002", sequence="adr", task_id="TASK-002", number=13
+        )
+        sequence_allocator.reserve(
+            self.workspace, lineage="TARGET-001", sequence="adr", task_id="TASK-001", number=13
+        )
+
+    def test_a_number_held_on_the_lineage_keeps_a_later_task_out_of_the_group(self) -> None:
+        sequence_allocator.reserve(
+            self.workspace, lineage="TARGET-001", sequence="adr", task_id="TASK-009", number=13
+        )
+        tasks = [_task("TASK-001", "src/x.py"), _task("TASK-002", "docs/decisions/ADR-0013-new.md")]
+        plan = self._plan(tasks, policy=_policy(True, 2), repo=self.repo)
+        self.assertEqual(len(plan.selected), 1)
+
+    def test_allocation_is_idempotent_and_above_every_holder(self) -> None:
+        first = sequence_allocator.allocate(
+            self.workspace, lineage="T", sequence="adr", task_id="A", existing={7, 12}
+        )
+        again = sequence_allocator.allocate(
+            self.workspace, lineage="T", sequence="adr", task_id="A", existing={7, 12}
+        )
+        second = sequence_allocator.allocate(
+            self.workspace, lineage="T", sequence="adr", task_id="B", existing={7, 12}
+        )
+        self.assertEqual((first["number"], again["number"], second["number"]), (13, 13, 14))
 
 
 if __name__ == "__main__":  # pragma: no cover
