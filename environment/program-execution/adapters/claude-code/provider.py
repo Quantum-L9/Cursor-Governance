@@ -29,6 +29,11 @@ from peer_execution.subprocess_runner import run_argv
 WORKER_EFFECT_HOOK = (
     "environment/program-execution/integrations/autonomy-control-plane/worker_effect_hook.py"
 )
+#: Records the worker process each launch starts, so the session-debt Stop gate
+#: can tell a genuine worker from a copy of its files (A5, #1443).
+WORKER_PROCESS = (
+    "environment/program-execution/integrations/autonomy-control-plane/worker_process.py"
+)
 
 #: The enforcement surface a Claude worker window runs behind. Without all of
 #: these the hook has nothing to authorize through, so a window would write
@@ -258,6 +263,25 @@ class ClaudeCodeProvider:
                 environment[name] = str(value)
         return environment
 
+    def _worker_recorder(self, request: CanonicalExecutionRequest):  # noqa: ANN202
+        """Record the worker process this launch starts against its attempt.
+
+        The record is what lets the session-debt Stop gate defer only inside a
+        process this controller started (``worker_process.launched_ancestor``).
+        A launch whose process cannot be recorded is refused: the worker would
+        run, but nothing could tell it apart from a session forging its files.
+        """
+        # Controller-side code: loaded from this provider's own checkout, not from
+        # the repository the worker runs against.
+        own_root = Path(__file__).resolve().parents[4]
+        process = load_module(own_root / WORKER_PROCESS, "pes_claude_worker_process")
+        authority = dict(request.autonomy_authority or {})
+
+        def record(pid: int) -> None:
+            process.record_worker_process(authority, pid)
+
+        return record
+
     def _worker_settings(self) -> str:
         """Session settings that put the effect hook in front of every effect.
 
@@ -434,6 +458,7 @@ class ClaudeCodeProvider:
             cwd=Path(request.worktree_ref).resolve(),
             timeout_seconds=int(request.timeout_budget["dispatch_seconds"]),
             environment=environment,
+            on_start=self._worker_recorder(request) if authority_environment else None,
         )
         excerpts = load_module(
             Path(__file__).with_name("excerpts.py"),
