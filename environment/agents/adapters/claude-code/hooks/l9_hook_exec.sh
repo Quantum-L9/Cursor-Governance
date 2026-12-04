@@ -263,7 +263,11 @@ l9_dispatch() {
   fi
   local rc=0
   if [ "$_L9_T_HAVE_STDIN" = 1 ]; then
-    printf '%s' "$_L9_T_PAYLOAD" | "$@" &
+    # The writer ignores SIGPIPE and always succeeds: a hook that exits before
+    # reading its payload (a gate that refuses at once) must not turn the
+    # pipeline's status into 141 under pipefail. The hook's own exit code is
+    # the one Claude Code must see.
+    { trap '' PIPE; printf '%s' "$_L9_T_PAYLOAD" 2>/dev/null; :; } | "$@" &
   else
     exec 3<&0
     "$@" <&3 3<&- &
