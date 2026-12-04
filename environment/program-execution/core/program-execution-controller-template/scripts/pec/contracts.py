@@ -237,13 +237,16 @@ def allowed_command_error(command: Any) -> str | None:
         except ValueError:
             return f"allowed_commands entry is not valid shell syntax: {value!r}"
         for token in tokens:
-            body = token.split("=", 1)[1] if token.startswith("-") and "=" in token else token
-            if body.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", body):
-                return f"allowed_commands entry {value!r} names an absolute path: {token}"
-            if ".." in body.split("/"):
-                return (
-                    f"allowed_commands entry {value!r} names a path outside the repository: {token}"
-                )
+            # An assignment (`--prefix=/x`, `DESTDIR=/x`, `FOO=/x make`) hands a path over
+            # in its value, so the value is checked as well as the token itself.
+            for body in (token, token.split("=", 1)[1]) if "=" in token else (token,):
+                if body.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", body):
+                    return f"allowed_commands entry {value!r} names an absolute path: {token}"
+                if ".." in body.split("/"):
+                    return (
+                        f"allowed_commands entry {value!r} names a path outside the "
+                        f"repository: {token}"
+                    )
         ceiling = _declared_component_ceiling(tokens)
         if ceiling is not None:
             return f"allowed_commands entry {value!r}: {ceiling}"
