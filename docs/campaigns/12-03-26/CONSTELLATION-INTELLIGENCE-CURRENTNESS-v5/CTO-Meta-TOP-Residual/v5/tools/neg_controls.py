@@ -1,4 +1,5 @@
 """Negative controls: each mutation of gen_v5.py must make its self-check exit non-zero."""
+
 import subprocess
 import sys
 from pathlib import Path
@@ -20,8 +21,12 @@ for name, (old, new) in MUTATIONS.items():
     assert SRC.count(old) == 1, name
     mutated = Path(OUTDIR) / "neg_gen.py"
     mutated.write_text(SRC.replace(old, new))
-    p = subprocess.run([PY, "-I", str(mutated), V4, str(Path(OUTDIR) / "negout")], capture_output=True, text=True)
+    p = subprocess.run(
+        [PY, "-I", str(mutated), V4, str(Path(OUTDIR) / "negout")], capture_output=True, text=True
+    )
     verdict = "CAUGHT" if p.returncode != 0 else "MISSED"
     ok &= verdict == "CAUGHT"
-    print(f"{verdict}: {name}: {p.stdout.strip().splitlines()[0] if p.stdout.strip() else p.stderr.strip()[:120]}")
+    print(
+        f"{verdict}: {name}: {p.stdout.strip().splitlines()[0] if p.stdout.strip() else p.stderr.strip()[:120]}"
+    )
 sys.exit(0 if ok else 1)

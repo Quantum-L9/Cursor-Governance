@@ -1,5 +1,6 @@
 """G07 probe: does plan_id (documented as time-independent) move with published_at once
 scope observations are non-empty? Uses the real compiled Topology Packet bundle."""
+
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,13 +26,20 @@ def plan_at(day: int, with_scope: bool):
     if not with_scope:
         return base
     current = tuple(
-        ObservedFact(c.candidate_id, c.memory_intent.request.idempotency_key, c.eligibility.status, ("repo:sample-repo",))
+        ObservedFact(
+            c.candidate_id,
+            c.memory_intent.request.idempotency_key,
+            c.eligibility.status,
+            ("repo:sample-repo",),
+        )
         for c in base.candidates
         if c.eligibility.status != "rejected"
     )
     obs = build_scope_observations(
         previous=PreviousAcceptedVector(facts=()),
-        coverage=(ScopeCoverageRecord("repo:sample-repo", "complete", "p/v1", "sha256:" + "0" * 64),),
+        coverage=(
+            ScopeCoverageRecord("repo:sample-repo", "complete", "p/v1", "sha256:" + "0" * 64),
+        ),
         current=current,
         source_topology_semantic_hash=materialized.packet.semantic_hash,
         published_at=ts,

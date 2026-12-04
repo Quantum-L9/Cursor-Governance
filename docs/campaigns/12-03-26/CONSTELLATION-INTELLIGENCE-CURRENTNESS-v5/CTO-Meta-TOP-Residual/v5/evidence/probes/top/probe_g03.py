@@ -2,6 +2,7 @@
 
 Run with the exported tree's interpreter. Prints one line per case.
 """
+
 from datetime import UTC, datetime
 
 from l9_constellation_topology.publication.scope_observation import build_scope_observations
@@ -53,7 +54,9 @@ case(
     (RemovalStatement("F", "repo:Z"),),
 )
 # (b) two supports A and B; removal names A only; B unobserved (no coverage record)
-case("b1 two supports, remove A, B unobserved", two_scope, (), (), (RemovalStatement("F", "repo:A"),))
+case(
+    "b1 two supports, remove A, B unobserved", two_scope, (), (), (RemovalStatement("F", "repo:A"),)
+)
 # (b2) same, but A observed complete, B unobserved, no removal -> gate must refuse
 case("b2 two supports, A complete, B unobserved, no removal", two_scope, (), (cov("repo:A"),))
 # (b3) B observed partial

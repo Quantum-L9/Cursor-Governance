@@ -1,4 +1,5 @@
 """Probe: does Memory (read-only checkout) accept the TOP plan bundle produced by the CLI?"""
+
 import sys
 from pathlib import Path
 
