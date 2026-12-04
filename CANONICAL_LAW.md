@@ -2366,3 +2366,38 @@ wheel, and does not put a database connection string in git. §8.16 item 3
    `l9_memory`, no published port. No launcher in this repository carries a
    DSN. This pin does not migrate a ledger and does not publish a database
    port.
+
+<!-- PROGRAM_EXECUTION_TEST_ROOTS_IN_PR_SELECTION_V1 -->
+## Program Execution test roots run in the bounded PR selection (2026-12-03) — supersedes item 3 of "Program Execution eviction withdrawn (2026-11-13)" for those roots
+
+Append-only. Owner decision, 2026-12-03, relayed by master CTO session
+`session_01FYrDGZqNxLcMEnYvoD6VhW` and recorded as campaign
+`pec-hardening-2026-12` decision D4. The owner's words: "A: amend law".
+Item 3 of "Program Execution eviction withdrawn (2026-11-13)" stays as
+written; this section narrows it for the three roots named below.
+
+1. **Three roots run on every pull request.**
+   `environment/program-execution/scripts/tests`,
+   `environment/program-execution/tests` and
+   `environment/program-execution/conformance` are literal entries of
+   `REPO_TEST_FAST_PATHS` in `Repo.mk`. The required check
+   `Analyze (central Core)` collects them through `make test-fast`, so a
+   change to Program Execution runs its own tests on its own head.
+2. **The selection stays bounded.** Those entries are literal directories
+   passed to pytest as explicit arguments. No `.`, `tests`, variable selection,
+   argfile or registry runner enters `REPO_TEST_FAST_PATHS`.
+3. **Root containment is otherwise unchanged.** Root `conftest.py`
+   `collect_ignore` still keeps every other Program Execution test path off a
+   recursive root pytest run. It does not apply to explicit arguments, which is
+   how the three roots above are collected.
+4. **Registry suites are unchanged.** The nightly and on-demand
+   `ops/config/python-contract.json` suites (`claude-code-autonomy`,
+   `program-execution-controller`) keep owning and running what they own.
+5. **The one-way dependency stands.** Item 2 of "Program Execution eviction
+   withdrawn (2026-11-13)" is untouched: root autonomy, L4, publication,
+   readiness and the host hook wrapper still never require, import or resolve
+   through `environment/program-execution/`. Collecting a test is not a
+   dependency.
+
+SSOT: this section; `Repo.mk` `REPO_TEST_FAST_PATHS`;
+`tests/ops/scripts/test_required_ci_collects_all_tests.py`.
