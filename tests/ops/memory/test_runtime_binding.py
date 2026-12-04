@@ -1037,7 +1037,7 @@ def test_the_binding_names_the_release_tag_and_the_commit_it_resolves_to() -> No
     For a candidate SHA pin, source.ref == release_evidence.memory_sha (40-hex).
     For a release tag pin, source.ref is vX.Y.Z and memory_sha is the peeled commit.
     A moved tag fails the proof instead of silently rebinding.
-    Live target: package 3.4.0 at 22935d08…, official published wheel.
+    Live target: package 3.4.5 at e2784039…, official published wheel.
     """
     manifest = rb.BindingManifest.load()
     raw = json.loads(rb.DEFAULT_MANIFEST_PATH.read_text(encoding="utf-8"))
@@ -1054,7 +1054,7 @@ def test_the_binding_names_the_release_tag_and_the_commit_it_resolves_to() -> No
         assert evidence["memory_tag"] == ref
     assert evidence["package_version"] == raw["expected_package_version"]
     assert evidence["artifact_sha256"] == (
-        "bbe66a263c4d22f94322c10a8454c5873b497f72ac191b2a9c890079d02a5697"
+        "7fe9b36f1c3d980ce065d63c2af817d0f7c5e4c853e8d6e69150f6e4d09ee5fc"
     )
 
 
