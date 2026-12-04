@@ -1375,12 +1375,14 @@ def _rest_only() -> bool:
     return bool(protocol.rest_only())
 
 
-def _gh_graphql(query: str, **variables: str) -> dict[str, Any]:
+def _gh_graphql(query: str, **variables: str | int) -> dict[str, Any]:
     argv = ["gh", "api", "graphql", "-f", f"query={query}"]
     for name, value in variables.items():
-        # gh -f always sends a string. GraphQL Int! (the pull-request number)
-        # is rejected that way, so queue membership stays unobservable.
-        flag = "-F" if str(value).isdigit() else "-f"
+        # gh -f always sends a string, so a GraphQL Int! (the pull-request number)
+        # is passed as a Python int and sent typed with -F. The encoding follows
+        # the caller's type, never the string's content: a String! that looks
+        # numeric (a repository named "123") must stay a string.
+        flag = "-F" if isinstance(value, int) and not isinstance(value, bool) else "-f"
         argv += [flag, f"{name}={value}"]
     proc = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603
     if proc.returncode != 0:
@@ -1447,7 +1449,7 @@ def queue_state(repo: str, pr: str) -> dict[str, Any]:
             "mergeQueueEntry{state headCommit{oid}}}}}",
             o=owner,
             n=name,
-            p=str(pr),
+            p=int(pr),
         )
         node = ((data.get("repository") or {}).get("pullRequest")) or {}
         entry = node.get("mergeQueueEntry") or {}
