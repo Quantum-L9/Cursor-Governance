@@ -4,18 +4,18 @@ projection:
   profile_ref: l9.projection/cursor-governance-identity@1
   profile_digest: sha256:0eb691b922a71e5d2ee335b42f28dcd7ec457f8f4a90b542dff3e361d4a8bb6a
   source_repository: Quantum-L9/.github
-  source_revision: 7ed3ac561c24443b4d687511beab8be940ef527f
+  source_revision: d0d292721046cc5e6e5083ee798aa652728d9af1
   sources:
     actor_registry:
       artifact_ref: l9.actor-registry/global@1
-      digest: sha256:0cda6b34cb95e70b0436c6a7675c78591c036f18e819584e6078194b2c50b557
+      digest: sha256:942f9274770c44a28083645782715b5dd5b81cd2b4dfd0c4abc8cf0421ec5ddf
     surface_registry:
       artifact_ref: l9.surface-registry/global@1
-      digest: sha256:117cf95d4dbf0855932a271d81354b7265fb9e42fe1f11f69acaaea25bf443f9
+      digest: sha256:761b6cb77396e98a4b1d0420d7e6cd24af21f5fdd7cd273ffae3903d85af2245
 output:
   path: generated/governance/canonical_identity.yaml
   schema: l9.projection.cursor-governance-identity/v1
-  digest: sha256:57140b4af5ca30ad343e73e2e1aa912faa1164e15ebd5d09001b2142b1279150
+  digest: sha256:39e727f9a734d452e7bdf97728046470142f9dc7d9bad0ca69a09eb8d0984f29
 generator:
   id: cursor-governance.canonical-identity-projector/v1
   deterministic: true
