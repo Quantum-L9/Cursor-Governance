@@ -2395,7 +2395,7 @@
     },
     {
       "path": "tests/hardening/test_live_provider_seams.py",
-      "sha256": "bde8d58f8f61ea8327a356062b4eb6bdd5e9e9f6f0437583467fcde35e6bfca1"
+      "sha256": "5c932176c4c1d4b1ef6d3e8d0b3d5d70cb4c949442419dfb155b0ca356ad2de8"
     },
     {
       "path": "tests/hardening/test_real_campaign_e2e.py",
