@@ -525,6 +525,57 @@ def test_github_credentials_reach_only_a_publishing_run_by_name(setup) -> None:
     assert "GITHUB_CREDENTIAL_UNSET" in _codes(_plan(setup, config=config))
 
 
+# --- rendered plans keep their artifact paths ---------------------------------------
+
+
+def _rendered_plan(tmp_path: Path, source: str, blueprint: str) -> Path:
+    plan = tmp_path / "lane.plan.md"
+    plan.write_text(
+        f"---\ncampaign_source: {source}\ncampaign_blueprint: {blueprint}\n---\n# plan\n",
+        encoding="utf-8",
+    )
+    return plan
+
+
+def test_a_rendered_plan_mounts_its_source_and_blueprint_at_their_paths(setup, tmp_path) -> None:
+    source = tmp_path / "rendered" / "CAMPAIGN_SOURCE.yaml"
+    blueprint = tmp_path / "rendered" / "blueprint"
+    blueprint.mkdir(parents=True)
+    source.write_text("schema: x\n", encoding="utf-8")
+    plan = pec.build_plan(
+        setup.config,
+        campaign=_rendered_plan(tmp_path, str(source), str(blueprint)),
+        workspace=setup.ws,
+        workers=None,
+        environ=setup.env,
+    )
+    assert plan.blockers == []
+    assert {"host": str(source), "container": str(source), "read_only": True} in plan.mounts
+    # run_campaign stamps acceptance into the Blueprint, so it is writable.
+    assert {"host": str(blueprint), "container": str(blueprint), "read_only": False} in plan.mounts
+
+
+@pytest.mark.parametrize("which", ["missing", "relative"])
+def test_a_rendered_plan_with_an_unusable_artifact_is_blocked(setup, tmp_path, which) -> None:
+    blueprint = tmp_path / "blueprint"
+    blueprint.mkdir()
+    source = (
+        str(tmp_path / "absent.yaml") if which == "missing" else "rendered/CAMPAIGN_SOURCE.yaml"
+    )
+    plan = pec.build_plan(
+        setup.config,
+        campaign=_rendered_plan(tmp_path, source, str(blueprint)),
+        workspace=setup.ws,
+        workers=None,
+        environ=setup.env,
+    )
+    assert "RENDERED_PLAN_ARTIFACT_MISSING" in _codes(plan)
+
+
+def test_a_plain_campaign_file_needs_no_artifact_mounts(setup) -> None:
+    assert pec.rendered_plan_artifacts(setup.campaign) == ([], [])
+
+
 # --- nothing patches governance at run time ---------------------------------------
 
 GOVERNANCE_EDIT = re.compile(

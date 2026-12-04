@@ -266,6 +266,43 @@ def linked_git_dirs(workspace: Path) -> list[Path]:
     return [common] if gitdir.is_relative_to(common) else [common, gitdir]
 
 
+# Same pattern as run_campaign._PLAN_FRONTMATTER.
+_PLAN_FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.S)
+# Keys run_campaign._require_rendered_plan reads; (key, must be a directory, writable).
+# The runner stamps acceptance into the Blueprint, so that mount is writable.
+RENDERED_PLAN_ARTIFACTS = (("campaign_source", False, False), ("campaign_blueprint", True, True))
+
+
+def rendered_plan_artifacts(campaign: Path) -> tuple[list[tuple[Path, bool]], list[str]]:
+    """Absolute artifacts a rendered .plan.md names, and any problem with them.
+
+    run_campaign checks these exact paths, so each is mounted at the same path.
+    """
+    if campaign.suffix != ".md":
+        return [], []
+    try:
+        match = _PLAN_FRONTMATTER.match(campaign.read_text(encoding="utf-8"))
+        front = (yaml.safe_load(match.group(1)) or {}) if match else {}
+    except (OSError, yaml.YAMLError) as exc:
+        return [], [f"plan front matter unreadable: {type(exc).__name__}"]
+    if not isinstance(front, dict):
+        return [], ["plan front matter is not a mapping"]
+    found: list[tuple[Path, bool]] = []
+    problems: list[str] = []
+    for key, is_dir, writable in RENDERED_PLAN_ARTIFACTS:
+        raw = str(front.get(key) or "").strip()
+        if not raw:
+            continue
+        path = Path(raw)
+        if not path.is_absolute():
+            problems.append(f"{key} {raw!r} is not an absolute path")
+        elif not (path.is_dir() if is_dir else path.is_file()):
+            problems.append(f"{key} {path} is not on disk")
+        else:
+            found.append((path, writable))
+    return found, problems
+
+
 def select_target(config: dict[str, Any], workspace: Path) -> tuple[str, dict[str, Any]]:
     repository = origin_repository(workspace)
     if repository:
@@ -380,6 +417,9 @@ def build_plan(
         plan.block("CA_BUNDLE_MISSING", f"trust bundle {ca_path} is not a file")
 
     campaign_in = f"{C_CAMPAIGN_DIR}/{campaign.name}"
+    artifacts, artifact_problems = rendered_plan_artifacts(campaign)
+    for problem in artifact_problems:
+        plan.block("RENDERED_PLAN_ARTIFACT_MISSING", problem)
     mounts = [
         (workspace, C_WORKSPACE, False),
         (campaign, campaign_in, True),
@@ -389,6 +429,9 @@ def build_plan(
         (CLI_BOOTSTRAP, f"{C_TOOLS}/cli-bootstrap.sh", True),
         (route_host, config["inference_route"]["container_path"], True),
     ]
+    # A rendered plan's campaign source and Blueprint keep their host paths.
+    for path, writable in artifacts:
+        mounts.append((path, str(path), not writable))
     if cli_path is not None:
         mounts.append((cli_path, config["claude_cli"]["container_path"], True))
     if ca_path is not None:
