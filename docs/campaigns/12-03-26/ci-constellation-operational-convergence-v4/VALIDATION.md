@@ -91,3 +91,7 @@ The first `make pr` run stopped on the `trailing-whitespace` hook. It had remove
 `predecessor-v3/execution/01-discovery.md` and `02-work-orders.md`. The governance hook configuration was not
 changed. `PREDECESSOR_DIGESTS.txt` now records the stored digest of each file and its original ZIP-member
 digest, and the verifier checks the stored digests.
+- The security gate (gitleaks `generic-api-key`) flagged two git blob ids in V3 `execution/baseline.json`, under the keys
+  `.l9/public-api.yaml` and `docs/architecture/public-api.md`. They are false positives: 40-hex blob ids, not
+  credentials. No suppression was added. The file is recorded as digest-only, like the V3 scripts, and the V3
+  ZIP member stays authoritative.
