@@ -237,6 +237,14 @@ REPO_TEST_FAST_PATHS += \
 	environment/program-execution/conformance \
 	autonomy/tests \
 	tests/environment
+# W4-DOG (2026-12-04, campaign sce-realization-fidelity-w4, PR #1511): the lane's
+# selection-partition test and its auditor's tests ran in no required
+# pull-request check. Literal paths only. The partition test is named as a file,
+# beside test_selection_currency.py above, so test_coding_agent_canonical_binding.py
+# keeps its place on the shrink-only pinned baseline.
+REPO_TEST_FAST_PATHS += \
+	skills/l9-coding-agent/tests/test_selection_partition.py \
+	tests/ops/audit
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
