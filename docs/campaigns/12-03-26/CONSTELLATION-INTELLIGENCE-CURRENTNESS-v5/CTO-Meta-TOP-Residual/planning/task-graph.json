@@ -1,0 +1,365 @@
+{
+  "kind": "local-task-dependency-graph",
+  "scope_lock": {
+    "id": "O10",
+    "status": "LOCKED",
+    "new_org_ci_enrollment": false,
+    "central_integration": false,
+    "activation_scaffolding": false,
+    "fleet_rollout": false,
+    "automatic_ingress_enablement": false,
+    "preserve_existing_required_checks": true,
+    "manual_terminal_task": "R2",
+    "parked_tasks": [
+      "H-CTRL",
+      "H-CI"
+    ],
+    "wake_condition": "New explicit operator decision and refreshed authority/scope; no automatic wake."
+  },
+  "nodes": [
+    {
+      "id": "A0",
+      "owner": "CTO + actual authority/owner",
+      "scope": "read_only",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "M1",
+      "owner": "Meta",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "M2",
+      "owner": "Meta",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "M3a",
+      "owner": "Meta",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "T1a",
+      "owner": "TOP",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "T1b",
+      "owner": "TOP",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "T2",
+      "owner": "TOP",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "T3",
+      "owner": "TOP",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "H-MEM-AGREE",
+      "owner": "Memory owner + TOP/Meta owners",
+      "scope": "external_owner_decision",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "T4",
+      "owner": "TOP",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "M3b",
+      "owner": "Meta + TOP",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "T5",
+      "owner": "TOP",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "T6",
+      "owner": "TOP + Meta",
+      "scope": "producer_candidate",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "H-MEM",
+      "owner": "Memory owner",
+      "scope": "external_owner_execution",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "Q1",
+      "owner": "CTO + authorized integration owners",
+      "scope": "external_owner_execution",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "H-GRAPH",
+      "owner": "Existing Memory/CTO view owner",
+      "scope": "external_owner_execution",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "H-DRIFT",
+      "owner": "Normative/evidence/consumer owners + operator",
+      "scope": "external_owner_decision",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "H-CTRL",
+      "owner": "CTO/platform owner",
+      "scope": "future_only",
+      "status": "PARKED_OPERATOR_DEFERRED"
+    },
+    {
+      "id": "R0",
+      "owner": "Operator + producer owners",
+      "scope": "operator_decision",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "R1",
+      "owner": "Producer release owners + consumer owner",
+      "scope": "producer_release",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "R2",
+      "owner": "CTO",
+      "scope": "handoff",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "H-CI",
+      "owner": "Core/SDK/publisher owner",
+      "scope": "future_only",
+      "status": "PARKED_OPERATOR_DEFERRED"
+    }
+  ],
+  "edges": [
+    {
+      "source": "M1",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M2",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M2",
+      "target": "M1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M3a",
+      "target": "M2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T1a",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T1b",
+      "target": "T1a",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T1b",
+      "target": "M3a",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T2",
+      "target": "M2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T2",
+      "target": "T1b",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T3",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM-AGREE",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T4",
+      "target": "T2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T4",
+      "target": "T3",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T4",
+      "target": "H-MEM-AGREE",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M3b",
+      "target": "M3a",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M3b",
+      "target": "T4",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T5",
+      "target": "T2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T5",
+      "target": "T3",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T5",
+      "target": "T4",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T6",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T6",
+      "target": "M1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM",
+      "target": "H-MEM-AGREE",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM",
+      "target": "T4",
+      "relation": "depends_on"
+    },
+    {
+      "source": "Q1",
+      "target": "M3b",
+      "relation": "depends_on"
+    },
+    {
+      "source": "Q1",
+      "target": "T4",
+      "relation": "depends_on"
+    },
+    {
+      "source": "Q1",
+      "target": "H-MEM",
+      "relation": "depends_on"
+    },
+    {
+      "source": "Q1",
+      "target": "T5",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-GRAPH",
+      "target": "Q1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-GRAPH",
+      "target": "T5",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-DRIFT",
+      "target": "H-GRAPH",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-CTRL",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "M3b",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "T5",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "Q1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "H-GRAPH",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "H-DRIFT",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "T6",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R1",
+      "target": "R0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R2",
+      "target": "R1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-CI",
+      "target": "R2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-CI",
+      "target": "T6",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-CI",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "schema": "l9.campaign-package-validation-receipt/v1 (local)",
+  "campaign_id": "CONSTELLATION-INTELLIGENCE-CURRENTNESS",
+  "package_root": "CTO-Meta-TOP-Residual",
+  "predecessor_v4_zip_sha256": "94081c83313bfe792dcb51e0ed933b96312ec67de19c0adc49ad404e1a225e94",
+  "generator_self_checks": {
+    "generator": "tools/gen_v5.py",
+    "self_checks": "PASS",
+    "checks": [
+      "deps resolve",
+      "acyclic",
+      "no active->inactive transitive dependency",
+      "R1 requires H-MEM-REL",
+      "every V4 task has V5 successor",
+      "every case routed to known non-superseded task",
+      "manual-subclaim cases enumerated",
+      "every case G finding carried by a routed task"
+    ],
+    "counts": {
+      "tasks_total": 31,
+      "active": 28,
+      "parked": 2,
+      "superseded": 1,
+      "edges": 58,
+      "cases_total": 105,
+      "cases_by_scope": {
+        "ACTIVE_MANUAL": 87,
+        "MANUAL_SUBCLAIMS_ONLY": 7,
+        "PARKED_OPERATOR_DEFERRED": 11
+      },
+      "ready_for_execution": [
+        "M1",
+        "M2",
+        "T1a",
+        "T3",
+        "T5"
+      ]
+    }
+  },
+  "negative_controls": {
+    "expected": 6,
+    "caught": 6,
+    "results": [
+      "CAUGHT: R1 without H-MEM-REL: R1 must transitively depend on H-MEM-REL",
+      "CAUGHT: active depends on parked: active R0 transitively depends on inactive ['H-CTRL']",
+      "CAUGHT: case routed to superseded: case A04 routed to superseded T4",
+      "CAUGHT: missing subclaims: manual-subclaim case Z03 lacks enumerated subclaims",
+      "CAUGHT: trace drift: case X07 finding G03 not carried by any routed task ['M2', 'T2']",
+      "CAUGHT: cycle: cycle through T1b"
+    ],
+    "harness": "v5/tools/neg_controls.py",
+    "verdict": "PASS"
+  },
+  "package_validator": {
+    "tool": "Cursor-Governance skills/l9-strategic-plan/scripts/validate_working_plan.py @ e8c1bdc",
+    "command": "validate_working_plan.py <v5.zip> --predecessor <v4.zip> --graph v5/planning/task-graph.json --allowed-relation depends_on --policy v5/policy/v5-scope-policy.json",
+    "result": "recorded outside the zip in VALIDATION-RUN.json beside it (a receipt inside the archive cannot contain the archive's own digest)"
+  },
+  "policy_assertions": 23,
+  "v4_paths_preserved_byte_identical": 22,
+  "v4_paths_changed": [
+    "SHA256SUMS.json (coverage extended; original preserved as provenance/v4-SHA256SUMS.json)"
+  ],
+  "added_paths": 65,
+  "limits": [
+    "semantic correctness of the plan is not proven by structural validation",
+    "Strategic Plan candidate schema conformance NOT_VERIFIED by an admitted validator",
+    "no implementation test was executed for wave-1 lanes; all 105 acceptance cases NOT_RUN"
+  ]
+}

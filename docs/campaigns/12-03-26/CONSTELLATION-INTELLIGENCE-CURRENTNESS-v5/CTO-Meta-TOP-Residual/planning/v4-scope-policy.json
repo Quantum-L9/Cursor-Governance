@@ -1,0 +1,393 @@
+{
+  "authority_ref": "Current conversation operator O10, 2026-12-03; local planning scope only",
+  "must_remain_unchanged": [
+    "provenance/predecessor-v2.zip",
+    "provenance/agent-handoff-2026-12-03.md",
+    "provenance/predecessor-members.json"
+  ],
+  "assertions": [
+    {
+      "id": "no-new-ci-new_org_ci_enrollment",
+      "kind": "equals",
+      "file": "planning/task-graph.json",
+      "pointer": "/scope_lock/new_org_ci_enrollment",
+      "value": false
+    },
+    {
+      "id": "no-new-ci-central_integration",
+      "kind": "equals",
+      "file": "planning/task-graph.json",
+      "pointer": "/scope_lock/central_integration",
+      "value": false
+    },
+    {
+      "id": "no-new-ci-activation_scaffolding",
+      "kind": "equals",
+      "file": "planning/task-graph.json",
+      "pointer": "/scope_lock/activation_scaffolding",
+      "value": false
+    },
+    {
+      "id": "no-new-ci-fleet_rollout",
+      "kind": "equals",
+      "file": "planning/task-graph.json",
+      "pointer": "/scope_lock/fleet_rollout",
+      "value": false
+    },
+    {
+      "id": "no-new-ci-automatic_ingress_enablement",
+      "kind": "equals",
+      "file": "planning/task-graph.json",
+      "pointer": "/scope_lock/automatic_ingress_enablement",
+      "value": false
+    },
+    {
+      "id": "no-new-ci-preserve_existing_required_checks",
+      "kind": "equals",
+      "file": "planning/task-graph.json",
+      "pointer": "/scope_lock/preserve_existing_required_checks",
+      "value": true
+    },
+    {
+      "id": "manual-terminal",
+      "kind": "equals",
+      "file": "planning/task-graph.json",
+      "pointer": "/scope_lock/manual_terminal_task",
+      "value": "R2"
+    },
+    {
+      "id": "park-H-CTRL",
+      "kind": "equals",
+      "file": "planning/task-graph.json",
+      "pointer": "/nodes/17/status",
+      "value": "PARKED_OPERATOR_DEFERRED"
+    },
+    {
+      "id": "park-H-CI",
+      "kind": "equals",
+      "file": "planning/task-graph.json",
+      "pointer": "/nodes/21/status",
+      "value": "PARKED_OPERATOR_DEFERRED"
+    },
+    {
+      "id": "no-A0-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "A0",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-A0-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "A0",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-M1-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "M1",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-M1-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "M1",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-M2-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "M2",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-M2-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "M2",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-M3a-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "M3a",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-M3a-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "M3a",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T1a-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T1a",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T1a-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T1a",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T1b-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T1b",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T1b-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T1b",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T2-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T2",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T2-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T2",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T3-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T3",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T3-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T3",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-H-MEM-AGREE-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "H-MEM-AGREE",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-H-MEM-AGREE-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "H-MEM-AGREE",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T4-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T4",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T4-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T4",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-M3b-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "M3b",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-M3b-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "M3b",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T5-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T5",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T5-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T5",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T6-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T6",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-T6-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "T6",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-H-MEM-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "H-MEM",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-H-MEM-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "H-MEM",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-Q1-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "Q1",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-Q1-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "Q1",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-H-GRAPH-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "H-GRAPH",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-H-GRAPH-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "H-GRAPH",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-H-DRIFT-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "H-DRIFT",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-H-DRIFT-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "H-DRIFT",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-R0-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "R0",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-R0-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "R0",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-R1-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "R1",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-R1-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "R1",
+      "target": "H-CI",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-R2-requires-H-CTRL",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "R2",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-R2-requires-H-CI",
+      "kind": "edge_absent",
+      "file": "planning/task-graph.json",
+      "source": "R2",
+      "target": "H-CI",
+      "relation": "depends_on"
+    }
+  ]
+}

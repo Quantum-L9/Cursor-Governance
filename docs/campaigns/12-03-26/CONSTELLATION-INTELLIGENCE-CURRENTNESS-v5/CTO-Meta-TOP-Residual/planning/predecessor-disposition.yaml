@@ -1,0 +1,611 @@
+kind: local-predecessor-reconciliation
+predecessor_sha256: 923fba661277cf8e5c0470c54a8967d08082244a09d7c83869ef3ba28772c0e8
+note: All 45 original work units retained. Implementation present/partial is not acceptance PASS. Do not redo preserved
+  work unless a fresh contradiction is demonstrated. External owner required does not mean optional. V4 O10 parks P6/P7
+  activation. Original V2 IDs, cases and evidence remain preserved; mixed obligations close only their manual part.
+work_units:
+  WS-M01:
+    status: PARTIAL
+    residual_tasks:
+    - M1
+    - H-CI
+    preserve_or_evidence: E04 exact self census
+    remaining: 'Carrier/header/authority state and permitted sample; fleet downstream. O10: automatic delivery/controller/fleet
+      portion parked, no active dependency on H-CI/H-CTRL.'
+    original_cases:
+    - A04
+    - M01
+    - M02
+    - M03
+    execution_scope: MIXED_MANUAL_AND_PARKED
+    parked_routes:
+    - H-CI
+  WS-M02:
+    status: IMPLEMENTED_QUALIFICATION_PENDING
+    residual_tasks:
+    - M1
+    - M3a
+    - M3b
+    preserve_or_evidence: E02 E06 plus prior candidate tests
+    remaining: Current actual installed carrier/byte/path compatibility.
+    original_cases:
+    - M01
+    - M02
+    - M03
+    - M09
+  WS-M03:
+    status: PARTIAL
+    residual_tasks:
+    - M1
+    - T6
+    - H-CI
+    preserve_or_evidence: E03 Action modes
+    remaining: 'Owner carrier/writer decision and governed automatic maintenance. O10: automatic delivery/controller/fleet
+      portion parked, no active dependency on H-CI/H-CTRL.'
+    original_cases:
+    - M02
+    - M03
+    - M04
+    - M06
+    - C02
+    - C08
+    execution_scope: MIXED_MANUAL_AND_PARKED
+    parked_routes:
+    - H-CI
+  WS-M04:
+    status: IMPLEMENTED_QUALIFICATION_PENDING
+    residual_tasks:
+    - M1
+    - M3a
+    preserve_or_evidence: E02 migration tests
+    remaining: Replay real installed artifact/legacy compatibility; no rewrite.
+    original_cases:
+    - M04
+    - M05
+    - L16
+  WS-M05:
+    status: PARTIAL
+    residual_tasks:
+    - M2
+    - T2
+    - T3
+    preserve_or_evidence: E05 ADR-100
+    remaining: G01 bound real semantic completeness, exclusions and removal proof.
+    original_cases:
+    - M07
+    - M08
+    - T06
+    - L05
+    - L07
+  WS-M06:
+    status: PARTIAL
+    residual_tasks:
+    - M2
+    - T2
+    - T4
+    preserve_or_evidence: E05 packet 1.2.0
+    remaining: End-to-end verified tree/receipt/profile and semantic identity.
+    original_cases:
+    - M06
+    - M07
+    - M08
+    - T01
+    - T02
+    - T03
+    - T10
+  WS-M07:
+    status: PARTIAL
+    residual_tasks:
+    - M3a
+    - M3b
+    - T1b
+    - R1
+    preserve_or_evidence: E07 fixture consumer proof
+    remaining: Real installed pair and published artifacts.
+    original_cases:
+    - M10
+    - T08
+    - R01
+    - R02
+  WS-M08:
+    status: IMPLEMENTED_QUALIFICATION_PENDING
+    residual_tasks:
+    - M2
+    - M3b
+    - H-DRIFT
+    preserve_or_evidence: E01 E06 opt-in tests
+    remaining: Real supported evidence, normative correlation external.
+    original_cases:
+    - M09
+    - D01
+    - D03
+    - D06
+  WS-T01:
+    status: PARTIAL
+    residual_tasks:
+    - A0
+    - T6
+    preserve_or_evidence: E08 ADR-0041 accepted
+    remaining: ADR-0031 auto carrier and exact compatibility/freeze; do not reaccept ADR-0041.
+    original_cases:
+    - A05
+    - T05
+    - T06
+    - C02
+  WS-T02:
+    status: IMPLEMENTED_QUALIFICATION_PENDING
+    residual_tasks:
+    - T2
+    - T1b
+    preserve_or_evidence: E05 E09 vector/adapter
+    remaining: Actual entrypoint, exact proof, old/new inputs and tamper.
+    original_cases:
+    - T01
+    - T02
+    - T08
+    - T10
+  WS-T03:
+    status: PARTIAL
+    residual_tasks:
+    - T2
+    - T3
+    preserve_or_evidence: E09 paired locators
+    remaining: G06 exact per-support identity including caps, alternatives and repo.
+    original_cases:
+    - T03
+    - T04
+    - T07
+    - V02
+    - V03
+    - V06
+  WS-T04:
+    status: PARTIAL
+    residual_tasks:
+    - T3
+    - T4
+    - Q1
+    preserve_or_evidence: E10 pure reconciliation
+    remaining: G02/G03 normal planner, actual safe retirement and currentness.
+    original_cases:
+    - T06
+    - T07
+    - L05
+    - L06
+    - L07
+    - L09
+    - L15
+  WS-T05:
+    status: IMPLEMENTED_QUALIFICATION_PENDING
+    residual_tasks:
+    - T3
+    - H-MEM
+    - Q1
+    preserve_or_evidence: E10 producer occurrence tests
+    remaining: G07 durable occurrence, revised evidence, exact replay.
+    original_cases:
+    - T05
+    - L10
+    - L11
+    - L16
+  WS-T06:
+    status: PARTIAL
+    residual_tasks:
+    - T2
+    - T4
+    - H-MEM
+    preserve_or_evidence: E09 strict policy
+    remaining: G05 v1.1 compatible preflight with scope; preserve strict policy.
+    original_cases:
+    - T04
+    - T10
+    - L01
+    - L02
+    - L04
+  WS-T07:
+    status: IMPLEMENTED_QUALIFICATION_PENDING
+    residual_tasks:
+    - T5
+    - H-GRAPH
+    preserve_or_evidence: E10 existing view
+    remaining: Independent oracle, actual consumer fidelity; no rebuild.
+    original_cases:
+    - T09
+    - V04
+    - V05
+    - V06
+    - V07
+  WS-T08:
+    status: BLOCKED_QUALIFICATION
+    residual_tasks:
+    - T1a
+    - T1b
+    - M3b
+    - R1
+    preserve_or_evidence: E11 local OCI drill, E12 failing checkout
+    remaining: G04 actual private compile and immutable package acceptance.
+    original_cases:
+    - M10
+    - T01
+    - T08
+    - R01
+    - R02
+  WS-T09:
+    status: CENSUS_COMPLETE_EXTERNAL_BLOCKED
+    residual_tasks:
+    - H-CTRL
+    - T6
+    preserve_or_evidence: E11 WS-T09 owner census, ingress gate
+    remaining: 'G09 actual owner/controller and durable proof; no manual gate. O10: automatic delivery/controller/fleet
+      portion parked, no active dependency on H-CI/H-CTRL.'
+    original_cases:
+    - A03
+    - L17
+    - C05
+    - C06
+    execution_scope: MIXED_MANUAL_AND_PARKED
+    parked_routes:
+    - H-CTRL
+  WS-L01:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-MEM-AGREE
+    - H-MEM
+    - Q1
+    preserve_or_evidence: V2 existing Memory owner mechanisms; E13 release/C1 evidence, not completion
+    remaining: Retain original work-unit obligations and exact case proofs; no external write by this CTO.
+    original_cases:
+    - A02
+    - L01
+    - V01
+    - R02
+  WS-L02:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - T4
+    - H-MEM
+    - Q1
+    preserve_or_evidence: V2 existing Memory owner mechanisms; E13 release/C1 evidence, not completion
+    remaining: Retain original work-unit obligations and exact case proofs; no external write by this CTO.
+    original_cases:
+    - L01
+    - L02
+    - L03
+    - L04
+    - T10
+    - V10
+  WS-L03:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-MEM-AGREE
+    - H-MEM
+    preserve_or_evidence: V2 existing Memory owner mechanisms; E13 release/C1 evidence, not completion
+    remaining: Retain original work-unit obligations and exact case proofs; no external write by this CTO.
+    original_cases:
+    - L04
+    - L05
+    - L06
+    - L15
+    - L16
+  WS-L04:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - T3
+    - H-MEM
+    - Q1
+    preserve_or_evidence: V2 existing Memory owner mechanisms; E13 release/C1 evidence, not completion
+    remaining: Retain original work-unit obligations and exact case proofs; no external write by this CTO.
+    original_cases:
+    - L04
+    - L05
+    - L06
+    - L08
+    - L09
+    - L10
+    - L17
+  WS-L05:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - T3
+    - H-MEM
+    - Q1
+    preserve_or_evidence: V2 existing Memory owner mechanisms; E13 release/C1 evidence, not completion
+    remaining: Retain original work-unit obligations and exact case proofs; no external write by this CTO.
+    original_cases:
+    - L10
+    - L11
+    - L12
+    - L16
+    - V07
+  WS-L06:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-MEM
+    - Q1
+    preserve_or_evidence: V2 existing Memory owner mechanisms; E13 release/C1 evidence, not completion
+    remaining: Retain original work-unit obligations and exact case proofs; no external write by this CTO.
+    original_cases:
+    - L05
+    - L07
+    - L12
+    - L14
+    - L15
+  WS-L07:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-MEM
+    - Q1
+    preserve_or_evidence: V2 existing Memory owner mechanisms; E13 release/C1 evidence, not completion
+    remaining: Retain original work-unit obligations and exact case proofs; no external write by this CTO.
+    original_cases:
+    - L09
+    - L13
+    - L14
+    - L17
+    - V09
+  WS-L08:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-GRAPH
+    - T5
+    preserve_or_evidence: V2 existing Memory owner mechanisms; E13 release/C1 evidence, not completion
+    remaining: Retain original work-unit obligations and exact case proofs; no external write by this CTO.
+    original_cases:
+    - V01
+    - V02
+    - V03
+    - V06
+    - V08
+    - V10
+  WS-L09:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-MEM
+    - Q1
+    preserve_or_evidence: V2 existing Memory owner mechanisms; E13 release/C1 evidence, not completion
+    remaining: Retain original work-unit obligations and exact case proofs; no external write by this CTO.
+    original_cases:
+    - L16
+    - L12
+    - C08
+  V-A:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-GRAPH
+    preserve_or_evidence: Existing Memory capabilities; live unknown
+    remaining: Exact original applicable view obligations; V-E optional evolution parked; historical/current proof remains
+      required where applicable.
+    original_cases:
+    - A03
+    - V01
+    - V08
+  V-B:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - T5
+    - H-GRAPH
+    preserve_or_evidence: E10 TOP view, native fidelity unproven
+    remaining: Exact original applicable view obligations; V-E optional evolution parked; historical/current proof remains
+      required where applicable.
+    original_cases:
+    - V02
+    - V03
+    - V04
+    - V06
+  V-C:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - T5
+    - H-GRAPH
+    preserve_or_evidence: E10 existing structural oracle
+    remaining: Exact original applicable view obligations; V-E optional evolution parked; historical/current proof remains
+      required where applicable.
+    original_cases:
+    - T09
+    - V04
+    - V05
+    - V06
+    - V09
+  V-D:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-GRAPH
+    preserve_or_evidence: No actual authorized CTO query receipt
+    remaining: Exact original applicable view obligations; V-E optional evolution parked; historical/current proof remains
+      required where applicable.
+    original_cases:
+    - V08
+    - V09
+    - V10
+  V-E:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-GRAPH
+    preserve_or_evidence: Prior optional evolution/history view; no new projection
+    remaining: Exact original applicable view obligations; V-E optional evolution parked; historical/current proof remains
+      required where applicable.
+    original_cases:
+    - V07
+    - V09
+  WS-D01:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-DRIFT
+    preserve_or_evidence: V2 normative/evidence boundaries, E06 observations
+    remaining: P5 bounded proof or explicit approved scope deferral; no independent authority creation.
+    original_cases:
+    - A01
+    - D01
+    - D05
+  WS-D02:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-DRIFT
+    preserve_or_evidence: V2 normative/evidence boundaries, E06 observations
+    remaining: P5 bounded proof or explicit approved scope deferral; no independent authority creation.
+    original_cases:
+    - D01
+    - D03
+    - D06
+  WS-D03:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-DRIFT
+    preserve_or_evidence: V2 normative/evidence boundaries, E06 observations
+    remaining: P5 bounded proof or explicit approved scope deferral; no independent authority creation.
+    original_cases:
+    - D05
+    - D07
+  WS-D04:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-DRIFT
+    preserve_or_evidence: V2 normative/evidence boundaries, E06 observations
+    remaining: P5 bounded proof or explicit approved scope deferral; no independent authority creation.
+    original_cases:
+    - D01
+    - D05
+    - D07
+  WS-D05:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-DRIFT
+    preserve_or_evidence: V2 normative/evidence boundaries, E06 observations
+    remaining: P5 bounded proof or explicit approved scope deferral; no independent authority creation.
+    original_cases:
+    - D02
+    - D03
+    - D04
+    - D05
+    - D06
+  WS-D06:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-DRIFT
+    preserve_or_evidence: V2 normative/evidence boundaries, E06 observations
+    remaining: P5 bounded proof or explicit approved scope deferral; no independent authority creation.
+    original_cases:
+    - D02
+    - D03
+    - D04
+    - D05
+    - D06
+    - C09
+  WS-D07:
+    status: EXTERNAL_OWNER_REQUIRED
+    residual_tasks:
+    - H-DRIFT
+    preserve_or_evidence: V2 normative/evidence boundaries, E06 observations
+    remaining: P5 bounded proof or explicit approved scope deferral; no independent authority creation.
+    original_cases:
+    - D07
+    - C05
+    - C09
+  WS-C01:
+    status: PARKED_OPERATOR_DEFERRED
+    residual_tasks:
+    - H-CI
+    preserve_or_evidence: V2 central CI law, E03 action modes; no activation
+    remaining: 'O10: future central activation/fleet obligation; new affirmative operator scope required. No V4 dispatch.
+      Preserve original scope and evidence in V3.'
+    original_cases:
+    - A04
+    - C01
+    - C07
+    parked_routes:
+    - H-CI
+  WS-C02:
+    status: PARKED_OPERATOR_DEFERRED
+    residual_tasks:
+    - H-CI
+    - M1
+    - T6
+    preserve_or_evidence: V2 central CI law, E03 action modes; no activation
+    remaining: 'O10: future central activation/fleet obligation; new affirmative operator scope required. No V4 dispatch.
+      Preserve original scope and evidence in V3.'
+    original_cases:
+    - M02
+    - M04
+    - M05
+    - M06
+    - C02
+    - C04
+    - C08
+    parked_routes:
+    - H-CI
+  WS-C03:
+    status: PARKED_OPERATOR_DEFERRED
+    residual_tasks:
+    - H-CI
+    preserve_or_evidence: V2 central CI law, E03 action modes; no activation
+    remaining: 'O10: future central activation/fleet obligation; new affirmative operator scope required. No V4 dispatch.
+      Preserve original scope and evidence in V3.'
+    original_cases:
+    - M10
+    - C03
+    - C04
+    - C09
+    parked_routes:
+    - H-CI
+  WS-C04:
+    status: PARKED_OPERATOR_DEFERRED
+    residual_tasks:
+    - H-CI
+    - H-CTRL
+    preserve_or_evidence: V2 central CI law, E03 action modes; no activation
+    remaining: 'O10: future central activation/fleet obligation; new affirmative operator scope required. No V4 dispatch.
+      Preserve original scope and evidence in V3.'
+    original_cases:
+    - L09
+    - L17
+    - C04
+    - C05
+    parked_routes:
+    - H-CI
+    - H-CTRL
+  WS-C05:
+    status: PARKED_OPERATOR_DEFERRED
+    residual_tasks:
+    - H-CI
+    - H-CTRL
+    preserve_or_evidence: V2 central CI law, E03 action modes; no activation
+    remaining: 'O10: future central activation/fleet obligation; new affirmative operator scope required. No V4 dispatch.
+      Preserve original scope and evidence in V3.'
+    original_cases:
+    - C05
+    - C06
+    - C07
+    - V09
+    parked_routes:
+    - H-CI
+    - H-CTRL
+  WS-C06:
+    status: PARKED_OPERATOR_DEFERRED
+    residual_tasks:
+    - H-CI
+    preserve_or_evidence: V2 central CI law, E03 action modes; no activation
+    remaining: 'O10: future central activation/fleet obligation; new affirmative operator scope required. No V4 dispatch.
+      Preserve original scope and evidence in V3.'
+    original_cases:
+    - C01
+    - C02
+    - C04
+    - C06
+    - C07
+    - Z01
+    parked_routes:
+    - H-CI
+  WS-C07:
+    status: PARKED_OPERATOR_DEFERRED
+    residual_tasks:
+    - H-CI
+    preserve_or_evidence: V2 central CI law, E03 action modes; no activation
+    remaining: 'O10: future central activation/fleet obligation; new affirmative operator scope required. No V4 dispatch.
+      Preserve original scope and evidence in V3.'
+    original_cases:
+    - R01
+    - R02
+    - C08
+    - Z02
+    - Z03
+    parked_routes:
+    - H-CI

@@ -1,0 +1,26 @@
+{
+  "sha256_by_path": {
+    "01-intent-and-scope.md": "17ff9e5bdb2779fcfb15a0cd87bc15097658366e5287aed1ff24cdc52e75f5b8",
+    "02-baseline-and-findings.md": "86f107e1960e296efd59845e2644da5a1b0f04362c41a15b6342696a61f372ad",
+    "04-scope-amendment.md": "b954b5c7b05820801c227405ec031b2e608902ecc906f5389d8a0255dd27b8b4",
+    "CTO-KICKOFF.md": "16ca89d66dfd5fdf2444b9a6496d1a8801561be220f0d362e214336c906672ac",
+    "PACK-VALIDATION.md": "114da75aacd1132151f6414dbed069ecab7861ca25678e96fe55558c7a8f49de",
+    "README.md": "23de851fa3366cc6fd4e93c7d34f110d7735c088ea1394efcc9b1bc8240e4f8e",
+    "planning/closeout-template.yaml": "b3efa8488643228d97693b39aee72a83a41c1e632794884b7e8aeb99ab0e7211",
+    "planning/predecessor-disposition.yaml": "ef44a250ec3d6b8bf605158fb4df24ca906a749ea9e658856902bd15f526e4b0",
+    "planning/residual-campaign.yaml": "cee8a0c3f60a37a42918a1c21566207cde3c5b70aa6358ab126ee1b1f5e420fa",
+    "planning/task-graph.json": "90b7d65a04f2c863cfb40bf34bc599723657acf2563a33a03802ff70d7865d82",
+    "planning/trace-register.yaml": "bcadf2e7eeab9caeff7419bb65d6cbbb3161635f8587d53c43806b7679e0e726",
+    "planning/v4-scope-policy.json": "c1172662ef0bcf86406aa98a424828ca13390c4ffaca459496e15be27613348b",
+    "provenance/agent-handoff-2026-12-03.md": "319d7d76bb32e23dd896867fb17af9bde6932789c487f7c11121a7d176e0fa17",
+    "provenance/predecessor-members.json": "593dc75e735618dee71cb9cefc520dcdae187a4a759d8411bdb96e5076d7143e",
+    "provenance/predecessor-v2.zip": "923fba661277cf8e5c0470c54a8967d08082244a09d7c83869ef3ba28772c0e8",
+    "provenance/predecessor-v3.zip": "0450d3e4acc189517eaee03345104254fd13c59a0a591b73813cfae6b482ccf2",
+    "verification/acceptance-ledger.yaml": "5d172e2ccfb37614b0f17426a2a31653f770a84e10030627ad9dc31fc5dafa23",
+    "verification/manual-qualification.md": "87761c17e3557701f871c2a0e3db556079f0829e013b47ff403ea46ced3adc06",
+    "workstreams/01-injector.md": "e44b27eba22f4678dde3a1b5fe5f638205647e7e56c1555228b50f32fd6ea20d",
+    "workstreams/02-topology.md": "0484d98ecf11b013c80a16a9e3464fd703ccc30ba0e1a3ca28a69d875f2845dc",
+    "workstreams/03-downstream-handoffs.md": "899d680f8d45ea78190ea40683283f12bc5a11adda755b8e556945eea7f25f1e",
+    "workstreams/04-release-ci-and-closeout.md": "d99b584e99d72b6342bb781dbfc9733932589c089027d7d4af75508fe87a6691"
+  }
+}

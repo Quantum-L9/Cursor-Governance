@@ -1,0 +1,144 @@
+# Strategic Plan revision candidate - PROPOSAL, NOT ADMISSIBLE, NOT SELF-ADMITTED.
+# Digests: sha256 over canonical JSON with the digest field omitted (see tools/make_candidate.py).
+schema: l9.strategic-plan-revision-candidate/v1
+candidate_ref: l9.strategic-plan/constellation-intelligence-currentness#revision-candidate-2026-12-03
+plan_ref: l9.strategic-plan/constellation-intelligence-currentness
+predecessor:
+  revision_ref: 'UNRESOLVED: no admitted Strategic Plan record retrievable via the Memory connector (01-planner-bootstrap-receipt.json
+    strategic_plan_retrieval)'
+  graph_digest: UNRESOLVED
+proposed_graph:
+  ref: l9.strategic-plan/constellation-intelligence-currentness@candidate-2026-12-03
+  schema_ref: l9.schema/strategic-plan-graph@1
+  digest: sha256:651d0f612e8c74da9677356d93ed6c411358c49e57df038f203f945bf65c7e01
+reasoning_episode:
+  ref: docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/03-original-plan-audit-and-disposition.md
+  digest: see SHA256SUMS.json
+affected_closure:
+  ref: v5/planning/task-graph.json
+  digest: see SHA256SUMS.json
+strategic_authority_ref: UNRESOLVED
+rationale_refs:
+- v5/00-READINESS-VERDICT.md
+- v5/13-predecessor-reconciliation.md
+- ADR-0041 (l9-constellation-topology, accepted)
+provenance:
+  status: PROPOSAL_NOT_ADMISSIBLE
+  authority_class: candidate
+  authoritative: false
+  authority_effect: none_until_admitted
+  why_not_admissible:
+  - 'predecessor revision unresolved: candidate_rules.proposed_graph_predecessor_must_bind_exact_predecessor'
+  - producer is not plan_keeper and holds no Strategic Authority
+  - schema conformance NOT_VERIFIED by an admitted validator
+  next_step: Plan Keeper binds the current admitted Plan revision (or admits an initial Plan), re-derives this candidate against
+    it, and decides.
+proposed_graph_body:
+  schema: l9.strategic-plan-graph/v1
+  plan_ref: l9.strategic-plan/constellation-intelligence-currentness
+  revision_ref: l9.strategic-plan/constellation-intelligence-currentness@candidate-2026-12-03
+  strategic_authority_ref: 'UNRESOLVED: no Strategic Authority granted to this session (authority_model.yaml#strategic_authority)'
+  scope: Quantum-L9/l9-meta-injector + Quantum-L9/l9-constellation-topology (implementation); Memory external owner
+  strategic_intent_refs:
+  - l9.strategic-plan/constellation-intelligence-currentness#goal.currentness
+  objective_refs:
+  - campaign:CONSTELLATION-INTELLIGENCE-CURRENTNESS#O01..O10
+  nodes:
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#goal.currentness
+    kind: strategic_goal
+    statement: 'CTO-authorized blast-radius reads over the constellation reflect current, evidence-bound topology: retired
+      facts leave current reads only under verified comparable coverage, with history preserved.'
+    evidence_refs:
+    - docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/05-discovery-evidence-register.md
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#target.producer-truth
+    kind: strategic_target
+    statement: Meta emits verified, revision-exact coverage bindings and TOP emits ADR-0041-conformant facts and scope observations
+      through ordinary CLIs (M2, T3, T7, T8, T2).
+    evidence_refs:
+    - docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/05-discovery-evidence-register.md
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#target.consumer-currentness
+    kind: strategic_target
+    statement: Memory classifies currentness and evaluates retirement gates atomically for plan 1.1.0 while preserving 1.0.0
+      (H-MEM, H-MEM-REL).
+    evidence_refs:
+    - docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/05-discovery-evidence-register.md
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#target.typed-view
+    kind: strategic_target
+    statement: A Memory-backed typed blast-radius view equals the independent TOP oracle (T5, H-GRAPH).
+    evidence_refs:
+    - docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/05-discovery-evidence-register.md
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#target.manual-release
+    kind: strategic_target
+    statement: Manual qualification S0-S7 passes on candidate and installed artifacts; ordered release Memory -> Meta -> TOP
+      with exact refs (Q1, R0, R1).
+    evidence_refs:
+    - docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/05-discovery-evidence-register.md
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#hyp.adr0041-placement
+    kind: strategic_hypothesis
+    statement: Placing classification in Memory (ADR-0041) rather than TOP avoids stale-snapshot retirement and keeps plan
+      identity a function of topology truth.
+    evidence_refs:
+    - docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/05-discovery-evidence-register.md
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#hyp.manual-sufficient
+    kind: strategic_hypothesis
+    statement: The manual carrier and manual compile path are sufficient to prove currentness without new org CI, Core/SDK
+      integration or automated ingress (O10).
+    evidence_refs:
+    - docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/05-discovery-evidence-register.md
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#commit.o10
+    kind: strategic_commitment
+    statement: No new org CI enrollment, Core/SDK integration, automated metadata maintenance, automated TOP ingress or fleet
+      rollout; Model B parked; existing checks preserved.
+    evidence_refs:
+    - docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/05-discovery-evidence-register.md
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#commit.memory-owner
+    kind: strategic_commitment
+    statement: Memory changes are delivered by a named Memory owner under a separate workstream (OD-06); the campaign does
+      not write Memory.
+    evidence_refs:
+    - docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/05-discovery-evidence-register.md
+  relations:
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#rel.1
+    relation: advances
+    source_ref: l9.strategic-plan/constellation-intelligence-currentness#target.producer-truth
+    target_ref: l9.strategic-plan/constellation-intelligence-currentness#goal.currentness
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#rel.2
+    relation: advances
+    source_ref: l9.strategic-plan/constellation-intelligence-currentness#target.consumer-currentness
+    target_ref: l9.strategic-plan/constellation-intelligence-currentness#goal.currentness
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#rel.3
+    relation: advances
+    source_ref: l9.strategic-plan/constellation-intelligence-currentness#target.typed-view
+    target_ref: l9.strategic-plan/constellation-intelligence-currentness#goal.currentness
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#rel.4
+    relation: advances
+    source_ref: l9.strategic-plan/constellation-intelligence-currentness#target.manual-release
+    target_ref: l9.strategic-plan/constellation-intelligence-currentness#goal.currentness
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#rel.5
+    relation: depends_on
+    source_ref: l9.strategic-plan/constellation-intelligence-currentness#target.consumer-currentness
+    target_ref: l9.strategic-plan/constellation-intelligence-currentness#target.producer-truth
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#rel.6
+    relation: depends_on
+    source_ref: l9.strategic-plan/constellation-intelligence-currentness#target.typed-view
+    target_ref: l9.strategic-plan/constellation-intelligence-currentness#target.consumer-currentness
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#rel.7
+    relation: depends_on
+    source_ref: l9.strategic-plan/constellation-intelligence-currentness#target.manual-release
+    target_ref: l9.strategic-plan/constellation-intelligence-currentness#target.typed-view
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#rel.8
+    relation: enables
+    source_ref: l9.strategic-plan/constellation-intelligence-currentness#commit.memory-owner
+    target_ref: l9.strategic-plan/constellation-intelligence-currentness#target.consumer-currentness
+    hypothesis_ref: l9.strategic-plan/constellation-intelligence-currentness#hyp.adr0041-placement
+  - ref: l9.strategic-plan/constellation-intelligence-currentness#rel.9
+    relation: enables
+    source_ref: l9.strategic-plan/constellation-intelligence-currentness#commit.o10
+    target_ref: l9.strategic-plan/constellation-intelligence-currentness#target.manual-release
+    hypothesis_ref: l9.strategic-plan/constellation-intelligence-currentness#hyp.manual-sufficient
+  provenance:
+    producer: planner-mode session (not plan_keeper)
+    generated_by: tools/make_candidate.py
+    date: '2026-12-03'
+  graph_digest: sha256:651d0f612e8c74da9677356d93ed6c411358c49e57df038f203f945bf65c7e01
+candidate_digest: sha256:e93088ba87dca7239e45e6829ff8fcb9d3c79e2500904ea93a4fd99657a91955

@@ -1,0 +1,397 @@
+kind: local-intent-and-evidence-trace
+status: ADVISORY
+operator_intent:
+  O01:
+  - A0
+  - H-MEM
+  - Q1
+  O02:
+  - M3b
+  - T4
+  - Q1
+  - H-GRAPH
+  - R1
+  - H-CI
+  O03:
+  - M1
+  - T6
+  - H-CI
+  O04:
+  - M2
+  - T3
+  - T4
+  - H-MEM
+  - Q1
+  O05:
+  - T5
+  - H-GRAPH
+  O06:
+  - T5
+  - H-GRAPH
+  O07:
+  - A0
+  - R0
+  - R1
+  O08:
+  - A0
+  - H-CTRL
+  - H-CI
+  O09:
+  - A0
+  - R2
+  O10:
+  - A0
+  - T6
+  - R0
+  - R2
+  - H-CTRL
+  - H-CI
+original_findings:
+  F01:
+    route_tasks:
+    - M1
+    - H-CI
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+    parked_routes:
+    - H-CI
+  F02:
+    route_tasks:
+    - M3a
+    - M3b
+    - H-CI
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+    parked_routes:
+    - H-CI
+  F03:
+    route_tasks:
+    - M1
+    - T6
+    - H-CI
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+    parked_routes:
+    - H-CI
+  F04:
+    route_tasks:
+    - M2
+    - T2
+    - T3
+    - T4
+    - Q1
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F05:
+    route_tasks:
+    - T3
+    - T4
+    - Q1
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F06:
+    route_tasks:
+    - T2
+    - T3
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F07:
+    route_tasks:
+    - T5
+    - H-GRAPH
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F08:
+    route_tasks:
+    - H-MEM
+    - Q1
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F09:
+    route_tasks:
+    - H-MEM
+    - Q1
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F10:
+    route_tasks:
+    - H-MEM
+    - H-CTRL
+    - Q1
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+    parked_routes:
+    - H-CTRL
+  F11:
+    route_tasks:
+    - T3
+    - H-MEM
+    - Q1
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F12:
+    route_tasks:
+    - H-MEM
+    - Q1
+    - H-GRAPH
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F13:
+    route_tasks:
+    - H-MEM
+    - H-GRAPH
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F14:
+    route_tasks:
+    - H-GRAPH
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F15:
+    route_tasks:
+    - H-GRAPH
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F16:
+    route_tasks:
+    - T1b
+    - H-CTRL
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+    parked_routes:
+    - H-CTRL
+  F17:
+    route_tasks:
+    - T1a
+    - T1b
+    - M3b
+    - R1
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F18:
+    route_tasks:
+    - H-CI
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+    parked_routes:
+    - H-CI
+  F19:
+    route_tasks:
+    - M2
+    - H-DRIFT
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+  F20:
+    route_tasks:
+    - A0
+    - H-DRIFT
+    disposition: RETAINED_WITH_RESIDUAL_PROOF_OR_OWNER_HANDOFF
+unknowns:
+  U01:
+    route_tasks:
+    - A0
+    status: UNRESOLVED_UNTIL_EXACT_EVIDENCE
+  U02:
+    route_tasks:
+    - H-MEM
+    - Q1
+    - R1
+    status: UNRESOLVED_UNTIL_EXACT_EVIDENCE
+  U03:
+    route_tasks:
+    - H-CTRL
+    status: UNRESOLVED_UNTIL_EXACT_EVIDENCE
+    parked_routes:
+    - H-CTRL
+  U04:
+    route_tasks:
+    - M1
+    - H-CI
+    status: UNRESOLVED_UNTIL_EXACT_EVIDENCE
+    parked_routes:
+    - H-CI
+  U05:
+    route_tasks:
+    - H-GRAPH
+    status: UNRESOLVED_UNTIL_EXACT_EVIDENCE
+  U06:
+    route_tasks:
+    - H-MEM
+    - Q1
+    - H-GRAPH
+    status: UNRESOLVED_UNTIL_EXACT_EVIDENCE
+  U07:
+    route_tasks:
+    - H-GRAPH
+    - H-DRIFT
+    status: UNRESOLVED_UNTIL_EXACT_EVIDENCE
+  U08:
+    route_tasks:
+    - H-CI
+    status: UNRESOLVED_UNTIL_EXACT_EVIDENCE
+    parked_routes:
+    - H-CI
+  U09:
+    route_tasks:
+    - H-CTRL
+    - H-CI
+    - Q1
+    status: UNRESOLVED_UNTIL_EXACT_EVIDENCE
+    parked_routes:
+    - H-CTRL
+    - H-CI
+  U10:
+    route_tasks:
+    - T1b
+    - M3b
+    - R1
+    status: UNRESOLVED_UNTIL_EXACT_EVIDENCE
+residual_findings:
+  G01:
+    route_tasks:
+    - A0
+    - M1
+    - M2
+    - T2
+    - M3b
+    - Q1
+    acceptance_cases:
+    - X04
+    - X05
+    - X06
+    - X07
+    - X08
+    - X14
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+  G02:
+    route_tasks:
+    - M2
+    - T2
+    - T4
+    - Q1
+    acceptance_cases:
+    - X05
+    - X08
+    - X15
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+  G03:
+    route_tasks:
+    - T3
+    - Q1
+    acceptance_cases:
+    - X07
+    - X12
+    - X13
+    - X14
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+  G04:
+    route_tasks:
+    - M3a
+    - T1a
+    - T1b
+    - M3b
+    - R1
+    acceptance_cases:
+    - X09
+    - X10
+    - X11
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+  G05:
+    route_tasks:
+    - A0
+    - H-MEM-AGREE
+    - T4
+    - M3b
+    - H-MEM
+    - Q1
+    - R0
+    - R1
+    acceptance_cases:
+    - X15
+    - X18
+    - X23
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+  G06:
+    route_tasks:
+    - M2
+    - T2
+    - Q1
+    acceptance_cases:
+    - X04
+    - X08
+    - X12
+    - X13
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+  G07:
+    route_tasks:
+    - T3
+    - H-MEM-AGREE
+    - T4
+    - H-MEM
+    - Q1
+    acceptance_cases:
+    - X15
+    - X16
+    - X17
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+  G08:
+    route_tasks:
+    - T5
+    - H-MEM
+    - Q1
+    - H-GRAPH
+    - R0
+    - R1
+    acceptance_cases:
+    - X19
+    - X20
+    - X21
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+  G09:
+    route_tasks:
+    - A0
+    - T6
+    - H-CTRL
+    - H-CI
+    acceptance_cases:
+    - X22
+    - X24
+    - X25
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+    parked_routes:
+    - H-CTRL
+    - H-CI
+  G10:
+    route_tasks:
+    - A0
+    - M3a
+    - M3b
+    - H-MEM
+    - Q1
+    - R0
+    - R1
+    - R2
+    acceptance_cases:
+    - X10
+    - X23
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+  G11:
+    route_tasks:
+    - A0
+    - M1
+    - T6
+    - R2
+    - H-CI
+    acceptance_cases:
+    - X01
+    - X02
+    - X03
+    - X22
+    - X24
+    - X25
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+    parked_routes:
+    - H-CI
+  G12:
+    route_tasks:
+    - A0
+    - M2
+    - T5
+    - H-DRIFT
+    - R0
+    - H-CI
+    acceptance_cases:
+    - D01
+    - D02
+    - D03
+    - D04
+    - D05
+    - D06
+    - D07
+    - M09
+    - C09
+    status: PENDING_PROBE_OR_OWNER_EVIDENCE
+    parked_routes:
+    - H-CI
+scope_note: H-CTRL/H-CI references retain deferred provenance only; not active assignments.

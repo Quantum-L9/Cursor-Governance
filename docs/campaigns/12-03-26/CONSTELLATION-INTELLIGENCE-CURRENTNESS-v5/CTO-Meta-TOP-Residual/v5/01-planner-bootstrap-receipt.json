@@ -1,0 +1,351 @@
+{
+  "schema": "l9.campaign.planner-bootstrap-receipt/v1",
+  "captured_at": "2026-12-03T23:29:50Z",
+  "command": "$HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/planner_mode.py status --workspace /home/user (after `on`, exit 0)",
+  "governance_ssot_revision": "e8c1bdcdfce333682e3a0b7db44d62fc462c495d",
+  "raw_output_sha256": "92ae83768f1a9332f265b12c7e26e94a9d92bd63605c96b1c6c009dee3cced29",
+  "mode": "ACTIVE",
+  "blockers": [],
+  "selection_status": "complete",
+  "organization_policy": {
+    "status": "BOUND",
+    "policy_version": "4.1.0",
+    "revision": "ec3f5c6734530a3a90438a80827ebd8edd876734",
+    "release_status": "BLOCKED",
+    "signature_status": "UNKNOWN",
+    "admission": false
+  },
+  "projections": [
+    {
+      "projection": "l9.projection/strategic-value@1",
+      "status": "ADMITTED_AND_CURRENT",
+      "load_status": "LOADED",
+      "bundle_status": "BUNDLE_VERIFIED",
+      "authority_repository": "Quantum-L9/.github",
+      "authority_revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+      "authority_main_checked": "95015fcb19fa5125073d38b1f706088676853598",
+      "current_at_authority_main": true,
+      "admission_decisions": [
+        {
+          "candidate_ref": "l9.projection/strategic-value@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:1c417874bfc3a16648906d01bda3e80040269fab3120738aa29b932c4cc7f1d4"
+        },
+        {
+          "candidate_ref": "l9.compose/strategic-value@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:56098ba2ec5808c8cd4587ce1946045ef6f2d0abf535f6adbf048bfc8034adc4"
+        }
+      ],
+      "projection_profile": {
+        "digest": "sha256:1c417874bfc3a16648906d01bda3e80040269fab3120738aa29b932c4cc7f1d4",
+        "ref": "l9.projection/strategic-value@1"
+      },
+      "composition_profile": {
+        "digest": "sha256:56098ba2ec5808c8cd4587ce1946045ef6f2d0abf535f6adbf048bfc8034adc4",
+        "ref": "l9.compose/strategic-value@1"
+      },
+      "composition_digest": "sha256:d7134b03277e9301f88940c4c5bba49c990ebed7b3cd0fd5c29014c13b2b55db",
+      "composed_view": "/root/.cursor-governance/generated/governance/domain_strategic_value/composed.json",
+      "producer": {
+        "compiler": "l9-semantic-compiler",
+        "repository": "Quantum-L9/l9-semantic-compiler-engine",
+        "revision": "eeac5d28f9f1a44e72287190b9087d06aeb4d574",
+        "revision_basis": "caller_asserted",
+        "version": "0.10.0"
+      },
+      "verifier": "scripts/verify_architecture_intelligence.py",
+      "production_attested_by_verifier": false,
+      "revision_basis": "caller_pinned_not_authenticated",
+      "fallback_used": false
+    },
+    {
+      "projection": "l9.projection/architecture@1",
+      "status": "ADMITTED_AND_CURRENT",
+      "load_status": "LOADED",
+      "bundle_status": "BUNDLE_VERIFIED",
+      "authority_repository": "Quantum-L9/.github",
+      "authority_revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+      "authority_main_checked": "95015fcb19fa5125073d38b1f706088676853598",
+      "current_at_authority_main": true,
+      "admission_decisions": [
+        {
+          "candidate_ref": "l9.projection/architecture@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:136dbe9d7e87e3ea4d8bae8a2ce9046880c820eab30c80ca8d81994028531c2a"
+        },
+        {
+          "candidate_ref": "l9.compose/architecture@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:cc7aaeb08ad637007b3539eaf9985a3c930a804fe98207524547e68b86ba56ea"
+        }
+      ],
+      "projection_profile": {
+        "digest": "sha256:136dbe9d7e87e3ea4d8bae8a2ce9046880c820eab30c80ca8d81994028531c2a",
+        "ref": "l9.projection/architecture@1"
+      },
+      "composition_profile": {
+        "digest": "sha256:cc7aaeb08ad637007b3539eaf9985a3c930a804fe98207524547e68b86ba56ea",
+        "ref": "l9.compose/architecture@1"
+      },
+      "composition_digest": "sha256:4075cd805a499f2268c4d58fea10da84d9b88d4b45c61aaa08c559261f713af6",
+      "composed_view": "/root/.cursor-governance/generated/governance/domain_architecture/composed.json",
+      "producer": {
+        "compiler": "l9-semantic-compiler",
+        "repository": "Quantum-L9/l9-semantic-compiler-engine",
+        "revision": "eeac5d28f9f1a44e72287190b9087d06aeb4d574",
+        "revision_basis": "caller_asserted",
+        "version": "0.10.0"
+      },
+      "verifier": "scripts/verify_architecture_intelligence.py",
+      "production_attested_by_verifier": false,
+      "revision_basis": "caller_pinned_not_authenticated",
+      "fallback_used": false
+    },
+    {
+      "projection": "l9.projection/signals@1",
+      "status": "ADMITTED_AND_CURRENT",
+      "load_status": "LOADED",
+      "bundle_status": "BUNDLE_VERIFIED",
+      "authority_repository": "Quantum-L9/.github",
+      "authority_revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+      "authority_main_checked": "95015fcb19fa5125073d38b1f706088676853598",
+      "current_at_authority_main": true,
+      "admission_decisions": [
+        {
+          "candidate_ref": "l9.projection/signals@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:bf19a48c6d7c70dfedf9d295e6f88e43f7a80a255212a2bae4b109a371bce843"
+        },
+        {
+          "candidate_ref": "l9.compose/signals@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:7e1b0642487818cbfb740cdd8aa919d33dbe5f2b336761fcb578aa683ce5dd94"
+        }
+      ],
+      "projection_profile": {
+        "digest": "sha256:bf19a48c6d7c70dfedf9d295e6f88e43f7a80a255212a2bae4b109a371bce843",
+        "ref": "l9.projection/signals@1"
+      },
+      "composition_profile": {
+        "digest": "sha256:7e1b0642487818cbfb740cdd8aa919d33dbe5f2b336761fcb578aa683ce5dd94",
+        "ref": "l9.compose/signals@1"
+      },
+      "composition_digest": "sha256:8de283a41813825cc640796cdbb427f89d724524f7e4f218c5532a3441542568",
+      "composed_view": "/root/.cursor-governance/generated/governance/domain_signals/composed.json",
+      "producer": {
+        "compiler": "l9-semantic-compiler",
+        "repository": "Quantum-L9/l9-semantic-compiler-engine",
+        "revision": "eeac5d28f9f1a44e72287190b9087d06aeb4d574",
+        "revision_basis": "caller_asserted",
+        "version": "0.10.0"
+      },
+      "verifier": "scripts/verify_architecture_intelligence.py",
+      "production_attested_by_verifier": false,
+      "revision_basis": "caller_pinned_not_authenticated",
+      "fallback_used": false
+    },
+    {
+      "projection": "l9.projection/governance@1",
+      "status": "ADMITTED_AND_CURRENT",
+      "load_status": "LOADED",
+      "bundle_status": "BUNDLE_VERIFIED",
+      "authority_repository": "Quantum-L9/.github",
+      "authority_revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+      "authority_main_checked": "95015fcb19fa5125073d38b1f706088676853598",
+      "current_at_authority_main": true,
+      "admission_decisions": [
+        {
+          "candidate_ref": "l9.projection/governance@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:e3867848e5846d41c332fc6bcc8b404cba53c73167615d9df057b0f97d87dc2d"
+        },
+        {
+          "candidate_ref": "l9.compose/governance@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:1a3f782e94b60e3cbb9b50c43d7056a2eb08820efd899436510a12966593ed70"
+        }
+      ],
+      "projection_profile": {
+        "digest": "sha256:e3867848e5846d41c332fc6bcc8b404cba53c73167615d9df057b0f97d87dc2d",
+        "ref": "l9.projection/governance@1"
+      },
+      "composition_profile": {
+        "digest": "sha256:1a3f782e94b60e3cbb9b50c43d7056a2eb08820efd899436510a12966593ed70",
+        "ref": "l9.compose/governance@1"
+      },
+      "composition_digest": "sha256:3d34af4fce70b122615dc969c0b4b28ea4e0f83ec0a9fde539f3393e40256c36",
+      "composed_view": "/root/.cursor-governance/generated/governance/domain_governance/composed.json",
+      "producer": {
+        "compiler": "l9-semantic-compiler",
+        "repository": "Quantum-L9/l9-semantic-compiler-engine",
+        "revision": "eeac5d28f9f1a44e72287190b9087d06aeb4d574",
+        "revision_basis": "caller_asserted",
+        "version": "0.10.0"
+      },
+      "verifier": "scripts/verify_architecture_intelligence.py",
+      "production_attested_by_verifier": false,
+      "revision_basis": "caller_pinned_not_authenticated",
+      "fallback_used": false
+    },
+    {
+      "projection": "l9.projection/evidence-provenance@1",
+      "status": "ADMITTED_AND_CURRENT",
+      "load_status": "LOADED",
+      "bundle_status": "BUNDLE_VERIFIED",
+      "authority_repository": "Quantum-L9/.github",
+      "authority_revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+      "authority_main_checked": "95015fcb19fa5125073d38b1f706088676853598",
+      "current_at_authority_main": true,
+      "admission_decisions": [
+        {
+          "candidate_ref": "l9.projection/evidence-provenance@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a"
+        },
+        {
+          "candidate_ref": "l9.compose/evidence-provenance@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:49dbb04dd497cbd5e0bd2f3d87556323e19d388eb2734d54b809e81ac25fc7a3"
+        }
+      ],
+      "projection_profile": {
+        "digest": "sha256:2719d0b29894950759445ae361831d3de6ec8662a5e91842d51c76cf241d224a",
+        "ref": "l9.projection/evidence-provenance@1"
+      },
+      "composition_profile": {
+        "digest": "sha256:49dbb04dd497cbd5e0bd2f3d87556323e19d388eb2734d54b809e81ac25fc7a3",
+        "ref": "l9.compose/evidence-provenance@1"
+      },
+      "composition_digest": "sha256:4e3a8cced489b403280690f667d42e52104cf470f02b89cc058b42a1bff917e7",
+      "composed_view": "/root/.cursor-governance/generated/governance/domain_evidence_provenance/composed.json",
+      "producer": {
+        "compiler": "l9-semantic-compiler",
+        "repository": "Quantum-L9/l9-semantic-compiler-engine",
+        "revision": "eeac5d28f9f1a44e72287190b9087d06aeb4d574",
+        "revision_basis": "caller_asserted",
+        "version": "0.10.0"
+      },
+      "verifier": "scripts/verify_architecture_intelligence.py",
+      "production_attested_by_verifier": false,
+      "revision_basis": "caller_pinned_not_authenticated",
+      "fallback_used": false
+    },
+    {
+      "projection": "l9.projection/capabilities-dependencies@1",
+      "status": "ADMITTED_AND_CURRENT",
+      "load_status": "LOADED",
+      "bundle_status": "BUNDLE_VERIFIED",
+      "authority_repository": "Quantum-L9/.github",
+      "authority_revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+      "authority_main_checked": "95015fcb19fa5125073d38b1f706088676853598",
+      "current_at_authority_main": true,
+      "admission_decisions": [
+        {
+          "candidate_ref": "l9.projection/capabilities-dependencies@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:e17c474013e3a3a150c4eac3b67ed4f5118274e1fe599cb78655c081040e3302"
+        },
+        {
+          "candidate_ref": "l9.compose/capabilities-dependencies@1",
+          "admitted_revision": "dcd9d0092740756c19ac681d399bd438409bdc52",
+          "candidate_digest": "sha256:9a7a9d953896b69a0d670b5cd9dcf22190a5d602af330f110c15011efab6b0e3"
+        }
+      ],
+      "projection_profile": {
+        "digest": "sha256:e17c474013e3a3a150c4eac3b67ed4f5118274e1fe599cb78655c081040e3302",
+        "ref": "l9.projection/capabilities-dependencies@1"
+      },
+      "composition_profile": {
+        "digest": "sha256:9a7a9d953896b69a0d670b5cd9dcf22190a5d602af330f110c15011efab6b0e3",
+        "ref": "l9.compose/capabilities-dependencies@1"
+      },
+      "composition_digest": "sha256:15557ed645cd6dce238d19b0326b772df9fb57777a3780574277910cdba91be7",
+      "composed_view": "/root/.cursor-governance/generated/governance/domain_capabilities_dependencies/composed.json",
+      "producer": {
+        "compiler": "l9-semantic-compiler",
+        "repository": "Quantum-L9/l9-semantic-compiler-engine",
+        "revision": "eeac5d28f9f1a44e72287190b9087d06aeb4d574",
+        "revision_basis": "caller_asserted",
+        "version": "0.10.0"
+      },
+      "verifier": "scripts/verify_architecture_intelligence.py",
+      "production_attested_by_verifier": false,
+      "revision_basis": "caller_pinned_not_authenticated",
+      "fallback_used": false
+    },
+    {
+      "projection": "l9.projection/strategic-planning-context@2",
+      "status": "ADMITTED_AND_CURRENT",
+      "load_status": "LOADED",
+      "bundle_status": "BUNDLE_VERIFIED",
+      "authority_repository": "Quantum-L9/.github",
+      "authority_revision": "acbd296b0714d83000e4262c737e4aa34ace32d3",
+      "authority_main_checked": "95015fcb19fa5125073d38b1f706088676853598",
+      "current_at_authority_main": true,
+      "admission_decisions": [
+        {
+          "candidate_ref": "l9.projection/strategic-planning-context@2",
+          "admitted_revision": "1f034a9e0aa89c718fed306e96090ee7d51051ac",
+          "candidate_digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173"
+        },
+        {
+          "candidate_ref": "l9.compose/strategic-planning-context@2",
+          "admitted_revision": "1f034a9e0aa89c718fed306e96090ee7d51051ac",
+          "candidate_digest": "sha256:933c3c33724ddeacd97bd7abe1c2a5444b4635a4656cd91c0901cf6cf430cf43"
+        }
+      ],
+      "projection_profile": {
+        "digest": "sha256:2940f0e2ae41676d262365c594b901f4e1de27be5249affbae9480f48633e173",
+        "ref": "l9.projection/strategic-planning-context@2"
+      },
+      "composition_profile": {
+        "digest": "sha256:933c3c33724ddeacd97bd7abe1c2a5444b4635a4656cd91c0901cf6cf430cf43",
+        "ref": "l9.compose/strategic-planning-context@2"
+      },
+      "composition_digest": "sha256:a8e33ade5a701ff2b8349d16372f885ef3a892584e602e20a3e9c47752cf79c5",
+      "composed_view": "/root/.cursor-governance/generated/governance/strategic_planning_context/composed.json",
+      "producer": {
+        "compiler": "l9-semantic-compiler",
+        "repository": "Quantum-L9/l9-semantic-compiler-engine",
+        "revision": "eeac5d28f9f1a44e72287190b9087d06aeb4d574",
+        "revision_basis": "caller_asserted",
+        "version": "0.10.0"
+      },
+      "verifier": "scripts/verify_architecture_intelligence.py",
+      "production_attested_by_verifier": false,
+      "revision_basis": "caller_pinned_not_authenticated",
+      "fallback_used": false
+    }
+  ],
+  "evidence_limits": [
+    "authority revision basis caller_pinned_not_authenticated: HEAD pinned and found on local origin tracking ref; content hash-verified; not authenticated against GitHub",
+    "producer revision_basis caller_asserted: compiler revision self-reported",
+    "production_attested_by_verifier=false is a hard default: consumer verifies bundle bytes, not the compiler run",
+    "bundle revision acbd296b differs from .github main 95015fcb; admission resolved at main and content still current there (benign)"
+  ],
+  "consumer_binding": {
+    "ref": "l9.domain-consumer-binding/strategic-planner@1",
+    "declared_at": "Quantum-L9/.github@95015fcb semantics/domain_consumer_bindings.yaml:133-166",
+    "status": "NOT_SATISFIED",
+    "reason": "repository_ref and entrypoint are 'unresolved' with blocks: binding_activation; predecessor migration dispositions open; consumer identity named 'strategic-planner' vs skill 'l9-strategic-plan'",
+    "checked_by_planner_mode_on": false,
+    "owner": "Quantum-L9/.github",
+    "evidence_class": "OBSERVED_SOURCE"
+  },
+  "strategic_plan_retrieval": {
+    "connector": "L9-Memory (package 3.0.0, schema 2.2.0, store postgres healthy, 88 records, projection disabled)",
+    "namespaces_searched": [
+      "cursor-governance",
+      "l9-meta-injector",
+      "l9-constellation-topology",
+      "l9-graphiti-memory"
+    ],
+    "namespaces_refused": [
+      "dot-github",
+      "strategic-plan"
+    ],
+    "result": "NO_STRATEGIC_PLAN_RECORD",
+    "graph_intelligence": "disabled (projection 'none'); search/hydrate/get only"
+  }
+}

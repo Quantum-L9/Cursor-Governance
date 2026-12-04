@@ -1,0 +1,17 @@
+{
+  "validator": "/root/.cursor-governance/skills/l9-strategic-plan/scripts/validate_working_plan.py",
+  "validator_negative_controls": [
+    {
+      "mutation": "append one byte to V4 CTO-KICKOFF.md (SHA256SUMS recomputed)",
+      "expected": "FAIL",
+      "exit_code": 1,
+      "observed": "FAIL UNEXPECTED_CHANGED_PATH: CTO-KICKOFF.md"
+    },
+    {
+      "mutation": "v5 task-graph scope_lock.fleet_rollout=true (SHA256SUMS recomputed)",
+      "expected": "FAIL",
+      "exit_code": 1,
+      "observed": "FAIL POLICY_ASSERTION_FAILED: o10-fleet_rollout"
+    }
+  ]
+}

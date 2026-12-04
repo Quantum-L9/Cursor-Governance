@@ -1,0 +1,264 @@
+{
+  "authority_ref": "Operator assignment 2026-12-03 (CTO campaign bootstrap/readiness, O10 locked intent); local planning scope only",
+  "must_remain_unchanged": [
+    "01-intent-and-scope.md",
+    "02-baseline-and-findings.md",
+    "04-scope-amendment.md",
+    "CTO-KICKOFF.md",
+    "PACK-VALIDATION.md",
+    "README.md",
+    "planning/closeout-template.yaml",
+    "planning/predecessor-disposition.yaml",
+    "planning/residual-campaign.yaml",
+    "planning/task-graph.json",
+    "planning/trace-register.yaml",
+    "planning/v4-scope-policy.json",
+    "provenance/agent-handoff-2026-12-03.md",
+    "provenance/predecessor-members.json",
+    "provenance/predecessor-v2.zip",
+    "provenance/predecessor-v3.zip",
+    "verification/acceptance-ledger.yaml",
+    "verification/manual-qualification.md",
+    "workstreams/01-injector.md",
+    "workstreams/02-topology.md",
+    "workstreams/03-downstream-handoffs.md",
+    "workstreams/04-release-ci-and-closeout.md"
+  ],
+  "allowed_changed_paths": [
+    "SHA256SUMS.json",
+    "START-HERE-V5.md",
+    "provenance/predecessor-v4.zip",
+    "provenance/v4-SHA256SUMS.json",
+    "v5/00-READINESS-VERDICT.md",
+    "v5/01-planner-bootstrap-receipt.json",
+    "v5/02-authority-revision-census.md",
+    "v5/03-original-plan-audit-and-disposition.md",
+    "v5/04-campaign-plan.md",
+    "v5/05-discovery-evidence-register.md",
+    "v5/06-execution-contracts/00-common-lane-protocol.md",
+    "v5/06-execution-contracts/01-meta-injector.md",
+    "v5/06-execution-contracts/02-constellation-topology.md",
+    "v5/07-external-owner-handoffs.md",
+    "v5/08-acceptance-regression-matrix.md",
+    "v5/09-parallel-execution-plan.md",
+    "v5/10-release-rollback-qualification-gates.md",
+    "v5/11-operator-decision-register.md",
+    "v5/12-closeout-continuity.md",
+    "v5/13-predecessor-reconciliation.md",
+    "v5/14-strategic-plan-revision-candidate.yaml",
+    "v5/15-validation-receipt.json",
+    "v5/evidence/discovery/ARCHIVE-AUDIT.md",
+    "v5/evidence/discovery/GOV-DISCOVERY.md",
+    "v5/evidence/discovery/MEM-DISCOVERY.md",
+    "v5/evidence/discovery/META-DISCOVERY.md",
+    "v5/evidence/discovery/TOP-DISCOVERY.md",
+    "v5/evidence/discovery/probe_g03.out",
+    "v5/evidence/discovery/probe_g03.py",
+    "v5/evidence/discovery/tables.md",
+    "v5/evidence/o10-baseline.json",
+    "v5/evidence/probes/analyze.py",
+    "v5/evidence/probes/integrity.py",
+    "v5/evidence/probes/mem/probe_v11.py",
+    "v5/evidence/probes/meta/applytest.sh",
+    "v5/evidence/probes/meta/arts.py",
+    "v5/evidence/probes/meta/bind.js",
+    "v5/evidence/probes/meta/bind2.js",
+    "v5/evidence/probes/meta/cov.py",
+    "v5/evidence/probes/meta/evid.py",
+    "v5/evidence/probes/meta/mkrepos.sh",
+    "v5/evidence/probes/meta/pkt.py",
+    "v5/evidence/probes/meta/runadv.sh",
+    "v5/evidence/probes/meta/symalias.js",
+    "v5/evidence/probes/meta/topcompile.sh",
+    "v5/evidence/probes/tables.py",
+    "v5/evidence/probes/top/probe_g03.out",
+    "v5/evidence/probes/top/probe_g03.py",
+    "v5/evidence/probes/top/probe_g07_planid.py",
+    "v5/evidence/probes/top/probe_mem_plan.py",
+    "v5/planning/generation-receipt.json",
+    "v5/planning/task-graph.json",
+    "v5/policy/v5-scope-policy.json",
+    "v5/tools/build_v5.py",
+    "v5/tools/compare.py",
+    "v5/tools/gen_v5.py",
+    "v5/tools/head_census.py",
+    "v5/tools/make_candidate.py",
+    "v5/tools/make_receipt.py",
+    "v5/tools/neg_controls.py",
+    "v5/tools/patch_ev.py",
+    "v5/tools/patch_od.py",
+    "v5/tools/patch_owner_decisions.py",
+    "v5/tools/pr_census.py",
+    "v5/tools/x25_baseline.py",
+    "v5/verification/acceptance-matrix.yaml"
+  ],
+  "assertions": [
+    {
+      "id": "o10-new_org_ci_enrollment",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/scope_lock/new_org_ci_enrollment",
+      "value": false
+    },
+    {
+      "id": "o10-central_integration",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/scope_lock/central_integration",
+      "value": false
+    },
+    {
+      "id": "o10-activation_scaffolding",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/scope_lock/activation_scaffolding",
+      "value": false
+    },
+    {
+      "id": "o10-fleet_rollout",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/scope_lock/fleet_rollout",
+      "value": false
+    },
+    {
+      "id": "o10-automatic_ingress_enablement",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/scope_lock/automatic_ingress_enablement",
+      "value": false
+    },
+    {
+      "id": "o10-preserve_existing_required_checks",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/scope_lock/preserve_existing_required_checks",
+      "value": true
+    },
+    {
+      "id": "o10-manual_terminal_task",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/scope_lock/manual_terminal_task",
+      "value": "R2"
+    },
+    {
+      "id": "o10-status",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/scope_lock/status",
+      "value": "LOCKED"
+    },
+    {
+      "id": "status-H-CTRL",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/nodes/29/status",
+      "value": "PARKED_OPERATOR_DEFERRED"
+    },
+    {
+      "id": "status-H-CI",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/nodes/30/status",
+      "value": "PARKED_OPERATOR_DEFERRED"
+    },
+    {
+      "id": "status-T4",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/nodes/28/status",
+      "value": "SUPERSEDED"
+    },
+    {
+      "id": "status-A0",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/nodes/0/status",
+      "value": "COMPLETE"
+    },
+    {
+      "id": "status-T6",
+      "kind": "equals",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/nodes/2/status",
+      "value": "COMPLETE"
+    },
+    {
+      "id": "edge-R1-R0",
+      "kind": "edge_exists",
+      "file": "v5/planning/task-graph.json",
+      "source": "R1",
+      "target": "R0",
+      "relation": "depends_on"
+    },
+    {
+      "id": "edge-R2-R1",
+      "kind": "edge_exists",
+      "file": "v5/planning/task-graph.json",
+      "source": "R2",
+      "target": "R1",
+      "relation": "depends_on"
+    },
+    {
+      "id": "edge-R0-H-MEM-REL",
+      "kind": "edge_exists",
+      "file": "v5/planning/task-graph.json",
+      "source": "R0",
+      "target": "H-MEM-REL",
+      "relation": "depends_on"
+    },
+    {
+      "id": "edge-Q1-H-ENV",
+      "kind": "edge_exists",
+      "file": "v5/planning/task-graph.json",
+      "source": "Q1",
+      "target": "H-ENV",
+      "relation": "depends_on"
+    },
+    {
+      "id": "edge-T2-T3",
+      "kind": "edge_exists",
+      "file": "v5/planning/task-graph.json",
+      "source": "T2",
+      "target": "T3",
+      "relation": "depends_on"
+    },
+    {
+      "id": "edge-T2-T5",
+      "kind": "edge_exists",
+      "file": "v5/planning/task-graph.json",
+      "source": "T2",
+      "target": "T5",
+      "relation": "depends_on"
+    },
+    {
+      "id": "no-edge-R1-H-CTRL",
+      "kind": "edge_absent",
+      "file": "v5/planning/task-graph.json",
+      "source": "R1",
+      "target": "H-CTRL"
+    },
+    {
+      "id": "no-edge-R0-H-CI",
+      "kind": "edge_absent",
+      "file": "v5/planning/task-graph.json",
+      "source": "R0",
+      "target": "H-CI"
+    },
+    {
+      "id": "no-edge-T2-T4",
+      "kind": "edge_absent",
+      "file": "v5/planning/task-graph.json",
+      "source": "T2",
+      "target": "T4"
+    },
+    {
+      "id": "unique-node-ids",
+      "kind": "unique_field",
+      "file": "v5/planning/task-graph.json",
+      "pointer": "/nodes",
+      "field": "id"
+    }
+  ]
+}

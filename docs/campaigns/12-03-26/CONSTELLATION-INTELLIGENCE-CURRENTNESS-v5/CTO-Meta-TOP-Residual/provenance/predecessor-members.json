@@ -1,0 +1,30 @@
+{
+  "archive_sha256": "923fba661277cf8e5c0470c54a8967d08082244a09d7c83869ef3ba28772c0e8",
+  "member_sha256": {
+    "README.md": "f6c276bb216c2657f943a4abcaa2082d8b32d4362eb4b0f3d51b308973eb6123",
+    "01-operator-intent.md": "c0f28a6550f4ed08f7c5967c9af704b929d4decabc923631e497a2bd928676ff",
+    "PACK-VALIDATION.md": "7ae43aec7efc785f8f6a58dede6a8a23bdfd2aa8e74028fec5eddce1a3ebc06d",
+    "02-evidence-baseline.md": "be09c5d5ef7f00be4aa89e4fca00377eeba954175b0b19d7a7c38fec80f0ca2a",
+    "SHA256SUMS": "f36eda3859b89dd86152ea5b04e32336f90e5c0375b6000b0afe3d6e318b94f1",
+    "provenance/00-conversation-closure.md": "c8786dce4f253fb7552009cc14e3e30c2947f8dfc96c92731815826791c052f2",
+    "provenance/initial-activation-proposal.md": "57bc64cb2f5bd714eef347dc71e23b35447ae5eb24ec82ed00568243c4d869db",
+    "workstreams/06-ci-activation.md": "2b878abd6426a447a81c18eeb7a979c6b77736ccd76d48f62a173f7ea72b0a75",
+    "workstreams/04-blast-radius-views.md": "b53c10e773ca2dee3659f3b16f6f4cf57f4affee2e298f7fcce0da47c285c36e",
+    "workstreams/02-topology.md": "5e9421beb0e2fa86b70a26f70e7bd0cba4c00567c2d580796b7bc1beb1f542b6",
+    "workstreams/03-memory.md": "a8c274b93f83f1ca77c2645d88399c90e332bba122f493134e15c6f317f6daad",
+    "workstreams/01-meta.md": "8b89c8be2976258d4145a7fdcb692530f4e32da1a959ca5286037b63503c5c91",
+    "workstreams/05-architecture-drift.md": "c38ca17b16cb06feb8926a1046b9e9486850c7dca3fa8757bca8a2047b4fbf79",
+    "verification/acceptance-matrix.yaml": "15bd4db87c48d200b2ed55173321e3dcc11f2c8b2bb444a01cb73f90dd08cce0",
+    "verification/02-release-and-closeout.md": "620fd59f06e2c7fe6b7aa7b776ea556cf4ff732967b35a5d2ed5c8e4d4f36af8",
+    "verification/01-qualification-runbook.md": "83813e3833c0b5cf4c12d524eb362a9a94f7101db3bf2b8233ce49956ba43d65",
+    "planning/03-traceability.md": "5a7170743d007432a8401ac453e68952f6989c1cba8cd7b10918485a4c275b19",
+    "planning/02-evolution-roadmap.md": "0592a647eb210978ed35ca228d3c6c76acdaa85d209af478279d521b4625ae87",
+    "planning/campaign.yaml": "4ab05e80caff3f73779e331067bed96faaa96571f6b751c71622f5a3eaa04c3d",
+    "planning/04-task-acceptance-crosswalk.yaml": "c11843657a1c67d41e9a625b7617d2203ca6f0cb68681e995b249cc7cbb95ad5",
+    "planning/01-execution-order.md": "00251bf24c20007eec0ccd564e4288628014653f18282ff70d26c15e9b307d8d",
+    "design/01-adr-0027-successor.md": "3337c1ec23f90062158406519a4efbfc647f667a136729a888c86afbc7e9a3d6",
+    "design/03-analytical-views.md": "810c08f5cf5acf25eb59cfbd821a0ea227d982f6e31ff28096d9a5fdf680e5d3",
+    "design/02-contracts-and-currentness.md": "752e601e74ec90f19523398ebc3a94b03025662fd1bdb06c8f3a38f9a6838dd6"
+  },
+  "disposition": "All 24 predecessor members retained byte-for-byte in embedded historical predecessor ZIP. Active README, topology workstream, and package validation report supersede the corresponding historical paths; other prior paths are relocated to the archive. No historical content deleted."
+}

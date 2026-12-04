@@ -1,0 +1,264 @@
+{
+  "captured_at": "2026-12-03T23:46:31.714400+00:00",
+  "method": "gh api GET (REST)",
+  "repos": {
+    "Quantum-L9/l9-constellation-topology": {
+      "actions_secret_names": {
+        "_error": "{\"message\":\"Access to this GitHub Actions path is not permitted through this proxy.\",\"documentation_url\":\"https://docs.anthropic.com/en/docs/claude-code/github-actions\"}gh: Access to this GitHub Actions path is not permitted through this proxy. (HTTP 403)",
+        "_exit": 1
+      },
+      "actions_variables": {
+        "_error": "{\"message\":\"Access to this GitHub Actions path is not permitted through this proxy.\",\"documentation_url\":\"https://docs.anthropic.com/en/docs/claude-code/github-actions\"}gh: Access to this GitHub Actions path is not permitted through this proxy. (HTTP 403)",
+        "_exit": 1
+      },
+      "classic_branch_protection": "{\"message\":\"Branch not protected\",\"documentation_url\":\"https://docs.github.com/rest/branches/branch-protection#get-branch-protection\",\"status\":\"404\"}gh: Branch not protected (HTTP 404)",
+      "l9_files": [
+        {
+          "bytes": 117,
+          "git_blob_sha": "bb5e73e5c18a08eac658f18a10b060ba4b3511de",
+          "path": ".l9/ci.json",
+          "sha256": "520c93046277f4dc85e28064aec78119b93431b837ce9dda039b5fae691a75c6"
+        },
+        {
+          "bytes": 152,
+          "git_blob_sha": "5199e3e78faab62602f94ef27af8de8fae0549b6",
+          "path": ".l9/release.json",
+          "sha256": "294fe2cf0fc580e60cd5abcfaaae86c27f8ff39fa6a2909a8e72fbc3c8f09ed9"
+        },
+        {
+          "bytes": 176,
+          "git_blob_sha": "a223605b9f28faa68d97c083a69344b7efcfd1f3",
+          "path": ".l9/repo-workflow.json",
+          "sha256": "454fcb261a435daeb3278b85f25bb517c72bf6fcac0fda3f8bcb08343194d941"
+        }
+      ],
+      "pinned_main": "1adca2d47572b4876c02a0d1c4efe5c7fce7848c",
+      "repo_visible_rulesets": [
+        {
+          "enforcement": "active",
+          "id": 21895545,
+          "name": "L9 canonical CI required",
+          "source": "Quantum-L9",
+          "source_type": "Organization",
+          "target": "branch"
+        },
+        {
+          "enforcement": "disabled",
+          "id": 19301747,
+          "name": "Code Quality Copilot review for default branch",
+          "source": "Quantum-L9/l9-constellation-topology",
+          "source_type": "Repository",
+          "target": "branch"
+        }
+      ],
+      "ruleset_details": [
+        {
+          "bypass_actors": [
+            {
+              "actor_id": null,
+              "actor_type": "OrganizationAdmin",
+              "bypass_mode": "always"
+            }
+          ],
+          "conditions": {
+            "ref_name": {
+              "exclude": [],
+              "include": [
+                "~DEFAULT_BRANCH"
+              ]
+            }
+          },
+          "id": 21895545,
+          "rules": [
+            {
+              "parameters": {
+                "do_not_enforce_on_create": true,
+                "workflows": [
+                  {
+                    "path": ".github/workflows/org-ci.yml",
+                    "ref": "refs/heads/main",
+                    "repository_id": 1285564308
+                  }
+                ]
+              },
+              "type": "workflows"
+            },
+            {
+              "parameters": {
+                "do_not_enforce_on_create": true,
+                "required_status_checks": [
+                  {
+                    "context": "Analyze (central Core)"
+                  }
+                ],
+                "strict_required_status_checks_policy": false
+              },
+              "type": "required_status_checks"
+            }
+          ]
+        },
+        {
+          "bypass_actors": [],
+          "conditions": {
+            "ref_name": {
+              "exclude": [],
+              "include": [
+                "~DEFAULT_BRANCH"
+              ]
+            }
+          },
+          "id": 19301747,
+          "rules": [
+            {
+              "parameters": {
+                "review_draft_pull_requests": true,
+                "review_on_push": true
+              },
+              "type": "copilot_code_review"
+            }
+          ]
+        }
+      ],
+      "workflow_files": [
+        {
+          "git_blob_sha": "01816f5ab44fd01eaae5e623db296be831d71fba",
+          "path": ".github/workflows/compile.yml"
+        },
+        {
+          "git_blob_sha": "6ea13cfe8d77665132d646e981c91edee8e89417",
+          "path": ".github/workflows/l9-ingress.yml"
+        },
+        {
+          "git_blob_sha": "9ae3f6dbd24d2a46c192ccd701a49223cf31228d",
+          "path": ".github/workflows/l9-manual-replay.yml"
+        },
+        {
+          "git_blob_sha": "13ff669e5b752d56ea6c5b0195e48fe1d3056b34",
+          "path": ".github/workflows/l9-pr-validate.yml"
+        },
+        {
+          "git_blob_sha": "cb14ba1f92f19c157adfe1ddd0b48f2f7d9cf4cd",
+          "path": ".github/workflows/l9-stage-worker.yml"
+        }
+      ]
+    },
+    "Quantum-L9/l9-meta-injector": {
+      "actions_secret_names": {
+        "_error": "{\"message\":\"Access to this GitHub Actions path is not permitted through this proxy.\",\"documentation_url\":\"https://docs.anthropic.com/en/docs/claude-code/github-actions\"}gh: Access to this GitHub Actions path is not permitted through this proxy. (HTTP 403)",
+        "_exit": 1
+      },
+      "actions_variables": {
+        "_error": "{\"message\":\"Access to this GitHub Actions path is not permitted through this proxy.\",\"documentation_url\":\"https://docs.anthropic.com/en/docs/claude-code/github-actions\"}gh: Access to this GitHub Actions path is not permitted through this proxy. (HTTP 403)",
+        "_exit": 1
+      },
+      "classic_branch_protection": "{\"message\":\"Branch not protected\",\"documentation_url\":\"https://docs.github.com/rest/branches/branch-protection#get-branch-protection\",\"status\":\"404\"}gh: Branch not protected (HTTP 404)",
+      "l9_files": [
+        {
+          "bytes": 121,
+          "git_blob_sha": "e95772f520310bfa8d3845968c9d7b7c3bb98e76",
+          "path": ".l9/ci.json",
+          "sha256": "0d93c1f04dd68dd9f42e65990449da9e4ebf056275da0040c8f93fb30bc20fdd"
+        },
+        {
+          "detail": {
+            "_error": "{\"message\":\"Not Found\",\"documentation_url\":\"https://docs.github.com/rest/repos/contents#get-repository-content\",\"status\":\"404\"}gh: Not Found (HTTP 404)",
+            "_exit": 1
+          },
+          "path": ".l9/release.json",
+          "status": "ABSENT_OR_UNREADABLE"
+        },
+        {
+          "bytes": 160,
+          "git_blob_sha": "efe98913f95a2fe758baf6fe9abf99b2e5de8ebd",
+          "path": ".l9/repo-workflow.json",
+          "sha256": "27615348430c274f76a41d8083b65f544f1a87f54584eeeb625438a4f219b132"
+        }
+      ],
+      "pinned_main": "540e13f7d80969551b76a0e9120658d9cd09864e",
+      "repo_visible_rulesets": [
+        {
+          "enforcement": "active",
+          "id": 21895545,
+          "name": "L9 canonical CI required",
+          "source": "Quantum-L9",
+          "source_type": "Organization",
+          "target": "branch"
+        }
+      ],
+      "ruleset_details": [
+        {
+          "bypass_actors": [
+            {
+              "actor_id": null,
+              "actor_type": "OrganizationAdmin",
+              "bypass_mode": "always"
+            }
+          ],
+          "conditions": {
+            "ref_name": {
+              "exclude": [],
+              "include": [
+                "~DEFAULT_BRANCH"
+              ]
+            }
+          },
+          "id": 21895545,
+          "rules": [
+            {
+              "parameters": {
+                "do_not_enforce_on_create": true,
+                "workflows": [
+                  {
+                    "path": ".github/workflows/org-ci.yml",
+                    "ref": "refs/heads/main",
+                    "repository_id": 1285564308
+                  }
+                ]
+              },
+              "type": "workflows"
+            },
+            {
+              "parameters": {
+                "do_not_enforce_on_create": true,
+                "required_status_checks": [
+                  {
+                    "context": "Analyze (central Core)"
+                  }
+                ],
+                "strict_required_status_checks_policy": false
+              },
+              "type": "required_status_checks"
+            }
+          ]
+        }
+      ],
+      "workflow_files": [
+        {
+          "git_blob_sha": "460fe136c79ab007911fa2d1c7854b18867fc299",
+          "path": ".github/workflows/ci.yml"
+        },
+        {
+          "git_blob_sha": "66ccfd723d071e2d462d0e590431b825f9120a34",
+          "path": ".github/workflows/l9-lint-test-node.yml"
+        },
+        {
+          "git_blob_sha": "9f5d1bdbda6fdff6cbe73f06fafa7141dffdafd3",
+          "path": ".github/workflows/l9-llm-selftest.yml"
+        },
+        {
+          "git_blob_sha": "f22bab3f5d3154fc912c8620656bf4525d362db8",
+          "path": ".github/workflows/release-prep.yml"
+        },
+        {
+          "git_blob_sha": "56e85648b7b93de270c17291a20da830f57653a2",
+          "path": ".github/workflows/release.yml"
+        },
+        {
+          "git_blob_sha": "6c8d08d258d09f989c750b7b3f59cb4d01d47ecc",
+          "path": ".github/workflows/topology-conformance.yml"
+        }
+      ]
+    }
+  },
+  "schema": "l9.campaign.o10-baseline/v1"
+}

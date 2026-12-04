@@ -1,0 +1,878 @@
+{
+  "kind": "local-task-dependency-graph",
+  "revision": 5,
+  "campaign_id": "CONSTELLATION-INTELLIGENCE-CURRENTNESS",
+  "scope_lock": {
+    "id": "O10",
+    "status": "LOCKED",
+    "new_org_ci_enrollment": false,
+    "central_integration": false,
+    "activation_scaffolding": false,
+    "fleet_rollout": false,
+    "automatic_ingress_enablement": false,
+    "preserve_existing_required_checks": true,
+    "manual_terminal_task": "R2",
+    "parked_tasks": [
+      "H-CTRL",
+      "H-CI"
+    ],
+    "wake_condition": "New explicit operator decision and refreshed authority/scope; no automatic wake.",
+    "existing_org_ci_participation": "Both repos already carry org ruleset 21895545 'L9 canonical CI required' (Analyze (central Core)); O10 forbids NEW participation only. See evidence/o10-baseline.json."
+  },
+  "nodes": [
+    {
+      "id": "A0",
+      "title": "Pin authority, revisions, discovery and baselines",
+      "owner": "CTO",
+      "repository": "-",
+      "scope": "read_only",
+      "status": "COMPLETE",
+      "wave": 0,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "A0"
+      ],
+      "findings": [
+        "G01",
+        "G05",
+        "G09",
+        "G10",
+        "G11",
+        "G12"
+      ]
+    },
+    {
+      "id": "A1",
+      "title": "Record operator decisions OD-01..OD-12 (bound owner decisions in DECISIONS.yaml are not re-asked)",
+      "owner": "Operator",
+      "repository": "-",
+      "scope": "operator_decision",
+      "status": "BLOCKED_OPERATOR_DECISION",
+      "wave": 1,
+      "gating_decisions": [
+        "OD-01",
+        "OD-05",
+        "OD-06",
+        "OD-07"
+      ],
+      "v4_predecessors": [
+        "A0"
+      ],
+      "findings": []
+    },
+    {
+      "id": "T6",
+      "title": "O10 boundary baseline (X25 before-state) and disabled-ingress verification",
+      "owner": "CTO",
+      "repository": "Meta+TOP",
+      "scope": "read_only",
+      "status": "COMPLETE",
+      "wave": 0,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "T6"
+      ],
+      "findings": [
+        "G09",
+        "G11"
+      ]
+    },
+    {
+      "id": "M2",
+      "title": "Verified tracked-coverage binding through the real CLI; commit-tree observation; no false complete",
+      "owner": "Meta",
+      "repository": "Quantum-L9/l9-meta-injector",
+      "scope": "producer_candidate",
+      "status": "READY_FOR_EXECUTION",
+      "wave": 1,
+      "gating_decisions": [
+        "OD-01"
+      ],
+      "v4_predecessors": [
+        "M2"
+      ],
+      "findings": [
+        "G01",
+        "G06",
+        "G11"
+      ]
+    },
+    {
+      "id": "M1",
+      "title": "Carrier census on isolated sample repo; diagnose tracked-check failure on Meta self",
+      "owner": "Meta",
+      "repository": "Quantum-L9/l9-meta-injector",
+      "scope": "producer_candidate",
+      "status": "READY_FOR_EXECUTION",
+      "wave": 1,
+      "gating_decisions": [
+        "OD-01"
+      ],
+      "v4_predecessors": [
+        "M1"
+      ],
+      "findings": [
+        "G11",
+        "G01"
+      ]
+    },
+    {
+      "id": "M3a",
+      "title": "Candidate artifact identity (commit + npm pack digest), dist parity, Node 20/22 build proof",
+      "owner": "Meta",
+      "repository": "Quantum-L9/l9-meta-injector",
+      "scope": "evidence_only",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 2,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "M3a"
+      ],
+      "findings": [
+        "G04",
+        "G10"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Conform plan 1.1.0 to accepted ADR-0041; reject duplicate/invalid scope evidence",
+      "owner": "TOP",
+      "repository": "Quantum-L9/l9-constellation-topology",
+      "scope": "producer_candidate",
+      "status": "READY_FOR_EXECUTION",
+      "wave": 1,
+      "gating_decisions": [
+        "OD-01",
+        "OD-02"
+      ],
+      "v4_predecessors": [
+        "T3",
+        "T4"
+      ],
+      "findings": [
+        "G03",
+        "G05"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Public blast-radius entrypoint over compiled topology; independent oracle A..E,X,U",
+      "owner": "TOP",
+      "repository": "Quantum-L9/l9-constellation-topology",
+      "scope": "producer_candidate",
+      "status": "READY_FOR_EXECUTION",
+      "wave": 1,
+      "gating_decisions": [
+        "OD-01"
+      ],
+      "v4_predecessors": [
+        "T5"
+      ],
+      "findings": [
+        "G08"
+      ]
+    },
+    {
+      "id": "T1a",
+      "title": "Pin exact meta_ref, Node >=22.13 toolchain, fail-closed token guard in native compile workflows",
+      "owner": "TOP",
+      "repository": "Quantum-L9/l9-constellation-topology",
+      "scope": "producer_candidate",
+      "status": "READY_FOR_EXECUTION",
+      "wave": 1,
+      "gating_decisions": [
+        "OD-01"
+      ],
+      "v4_predecessors": [
+        "T1a"
+      ],
+      "findings": [
+        "G04"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Lossless per-evidence source lineage (repository id + evidence/packet id) in lowering",
+      "owner": "TOP",
+      "repository": "Quantum-L9/l9-constellation-topology",
+      "scope": "producer_candidate",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 2,
+      "gating_decisions": [
+        "OD-01"
+      ],
+      "v4_predecessors": [
+        "T2"
+      ],
+      "findings": [
+        "G06"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Plan identity semantics under published_at (replay vs rebuild)",
+      "owner": "TOP",
+      "repository": "Quantum-L9/l9-constellation-topology",
+      "scope": "producer_candidate",
+      "status": "BLOCKED_OPERATOR_DECISION",
+      "wave": 2,
+      "gating_decisions": [
+        "OD-03"
+      ],
+      "v4_predecessors": [
+        "T4"
+      ],
+      "findings": [
+        "G07"
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "Coverage domain into Topology Packet 1.2.0; consumer re-verifies binding; ordinary CLI emits scope observations",
+      "owner": "TOP",
+      "repository": "Quantum-L9/l9-constellation-topology",
+      "scope": "producer_candidate",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 3,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "T2",
+        "T4"
+      ],
+      "findings": [
+        "G01",
+        "G02",
+        "G06"
+      ]
+    },
+    {
+      "id": "T1b",
+      "title": "Supported immutable compile proven against Meta candidate (CI per OD-04a or operator-run local per OD-04b)",
+      "owner": "TOP",
+      "repository": "Quantum-L9/l9-constellation-topology",
+      "scope": "producer_candidate",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 3,
+      "gating_decisions": [
+        "OD-04"
+      ],
+      "v4_predecessors": [
+        "T1b"
+      ],
+      "findings": [
+        "G04"
+      ]
+    },
+    {
+      "id": "M3b",
+      "title": "Integrated candidate conformance on exact Meta+TOP pair",
+      "owner": "Meta + TOP",
+      "repository": "Meta+TOP",
+      "scope": "producer_candidate",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 4,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "M3b"
+      ],
+      "findings": [
+        "G01",
+        "G04",
+        "G05",
+        "G10"
+      ]
+    },
+    {
+      "id": "H-MEM-AGREE",
+      "title": "Memory owner agrees consumer semantics (ADR-0041 gates in Memory, plan hash recompute, legacy policy, selector, occurrence, fence)",
+      "owner": "Memory owner (unnamed; OD-06)",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "scope": "external_owner_decision",
+      "status": "BLOCKED_EXTERNAL_OWNER",
+      "wave": 1,
+      "gating_decisions": [
+        "OD-06"
+      ],
+      "v4_predecessors": [
+        "H-MEM-AGREE"
+      ],
+      "findings": [
+        "G05",
+        "G07",
+        "G03"
+      ]
+    },
+    {
+      "id": "H-MEM-REVIEW",
+      "title": "Memory owner reviews the actual ADR-0041-conformant 1.1.0 plan envelope",
+      "owner": "Memory owner",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "scope": "external_owner_decision",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 4,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "H-MEM-AGREE"
+      ],
+      "findings": [
+        "G05"
+      ]
+    },
+    {
+      "id": "H-MEM",
+      "title": "Memory implements 1.1.0 reader, retirement gates, typed selector, revision fence, restore occurrence",
+      "owner": "Memory owner",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "scope": "external_owner_execution",
+      "status": "BLOCKED_EXTERNAL_OWNER",
+      "wave": 2,
+      "gating_decisions": [
+        "OD-06"
+      ],
+      "v4_predecessors": [
+        "H-MEM",
+        "T3",
+        "T4"
+      ],
+      "findings": [
+        "G03",
+        "G05",
+        "G07",
+        "G08",
+        "G10"
+      ]
+    },
+    {
+      "id": "H-ENV",
+      "title": "Provision isolated Neo4j/Graphiti + candidate Memory test stack from Memory fixtures for S0-S7; C1 untouched (owner P3-TARGET)",
+      "owner": "CTO + Memory owner",
+      "repository": "-",
+      "scope": "external_owner_execution",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 2,
+      "gating_decisions": [],
+      "v4_predecessors": [],
+      "findings": [
+        "G10"
+      ]
+    },
+    {
+      "id": "H-MEM-REL",
+      "title": "Release compatible Memory reader; fix Release-container carrier smoke; read back deployed build identity",
+      "owner": "Memory owner",
+      "repository": "Quantum-L9/l9-graphiti-memory",
+      "scope": "external_owner_execution",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 5,
+      "gating_decisions": [],
+      "v4_predecessors": [],
+      "findings": [
+        "G05",
+        "G10"
+      ]
+    },
+    {
+      "id": "Q1",
+      "title": "Manual candidate qualification S0-S7 with independent oracle",
+      "owner": "CTO + Memory owner",
+      "repository": "Meta+TOP+Memory",
+      "scope": "external_owner_execution",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 5,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "Q1"
+      ],
+      "findings": [
+        "G01",
+        "G02",
+        "G03",
+        "G05",
+        "G06",
+        "G07",
+        "G08",
+        "G10"
+      ]
+    },
+    {
+      "id": "H-GRAPH",
+      "title": "TOP-owned typed blast-radius view over Memory-served records equals the independent oracle (owner VIEW-OWNER; Memory adds only what a typed query provably needs)",
+      "owner": "TOP + Memory owner (serves records)",
+      "repository": "Quantum-L9/l9-constellation-topology",
+      "scope": "external_owner_execution",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 6,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "H-GRAPH"
+      ],
+      "findings": [
+        "G08"
+      ]
+    },
+    {
+      "id": "H-DRIFT-D",
+      "title": "P5 drift gate decision: bounded gate scope or explicit deferral",
+      "owner": "Operator",
+      "repository": "-",
+      "scope": "operator_decision",
+      "status": "BLOCKED_OPERATOR_DECISION",
+      "wave": 1,
+      "gating_decisions": [
+        "OD-07"
+      ],
+      "v4_predecessors": [
+        "H-DRIFT"
+      ],
+      "findings": [
+        "G12"
+      ]
+    },
+    {
+      "id": "H-DRIFT",
+      "title": "P5 bounded drift witness (or recorded deferral)",
+      "owner": "Per OD-07 owner",
+      "repository": "per OD-07",
+      "scope": "external_owner_decision",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 7,
+      "gating_decisions": [
+        "OD-07"
+      ],
+      "v4_predecessors": [
+        "H-DRIFT"
+      ],
+      "findings": [
+        "G12"
+      ]
+    },
+    {
+      "id": "R0",
+      "title": "Freeze and release permission",
+      "owner": "Operator + producer owners",
+      "repository": "-",
+      "scope": "operator_decision",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 8,
+      "gating_decisions": [
+        "OD-09",
+        "OD-10"
+      ],
+      "v4_predecessors": [
+        "R0"
+      ],
+      "findings": [
+        "G05",
+        "G08",
+        "G10",
+        "G12"
+      ]
+    },
+    {
+      "id": "R1",
+      "title": "Release in order: Memory reader -> Meta -> TOP (exact meta_ref); installed replay S0-S7",
+      "owner": "Release owners",
+      "repository": "Meta+TOP",
+      "scope": "producer_release",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 9,
+      "gating_decisions": [
+        "OD-09"
+      ],
+      "v4_predecessors": [
+        "R1"
+      ],
+      "findings": [
+        "G04",
+        "G05",
+        "G08",
+        "G10"
+      ]
+    },
+    {
+      "id": "R2",
+      "title": "Terminal manual closeout and O10 non-expansion proof",
+      "owner": "CTO",
+      "repository": "-",
+      "scope": "handoff",
+      "status": "WAITING_PREDECESSOR",
+      "wave": 10,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "R2"
+      ],
+      "findings": [
+        "G10",
+        "G11"
+      ]
+    },
+    {
+      "id": "H-GH-BIND",
+      "title": "Resolve strategic-planner consumer binding coordinates in .github",
+      "owner": ".github owner",
+      "repository": "Quantum-L9/.github",
+      "scope": "external_owner_execution",
+      "status": "BLOCKED_EXTERNAL_OWNER",
+      "wave": 1,
+      "gating_decisions": [],
+      "v4_predecessors": [],
+      "findings": []
+    },
+    {
+      "id": "H-GOV-HOOK",
+      "title": "Fix coding-agent binding gate Bash read classifier",
+      "owner": "Cursor-Governance owner",
+      "repository": "Quantum-L9/Cursor-Governance",
+      "scope": "external_owner_execution",
+      "status": "BLOCKED_EXTERNAL_OWNER",
+      "wave": 1,
+      "gating_decisions": [],
+      "v4_predecessors": [],
+      "findings": []
+    },
+    {
+      "id": "T4",
+      "title": "SUPERSEDED: previous-accepted-vector wiring into planner contradicts accepted ADR-0041 s1",
+      "owner": "TOP",
+      "repository": "Quantum-L9/l9-constellation-topology",
+      "scope": "superseded",
+      "status": "SUPERSEDED",
+      "wave": null,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "T4"
+      ],
+      "findings": [
+        "G02",
+        "G05",
+        "G07"
+      ]
+    },
+    {
+      "id": "H-CTRL",
+      "title": "Future-only Model B owner/control plane",
+      "owner": "CTO/platform owner",
+      "repository": "-",
+      "scope": "future_only",
+      "status": "PARKED_OPERATOR_DEFERRED",
+      "wave": null,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "H-CTRL"
+      ],
+      "findings": [
+        "G09"
+      ]
+    },
+    {
+      "id": "H-CI",
+      "title": "Future-only central CI and fleet",
+      "owner": "Core/SDK/publisher owner",
+      "repository": "-",
+      "scope": "future_only",
+      "status": "PARKED_OPERATOR_DEFERRED",
+      "wave": null,
+      "gating_decisions": [],
+      "v4_predecessors": [
+        "H-CI"
+      ],
+      "findings": [
+        "G09",
+        "G11",
+        "G12"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source": "A1",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T6",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M2",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M1",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M3a",
+      "target": "M2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M3a",
+      "target": "M1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T3",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T5",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T1a",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T7",
+      "target": "T3",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T8",
+      "target": "T3",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T8",
+      "target": "A1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T2",
+      "target": "M2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T2",
+      "target": "T3",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T2",
+      "target": "T7",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T2",
+      "target": "T5",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T2",
+      "target": "T8",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T1b",
+      "target": "T1a",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T1b",
+      "target": "M3a",
+      "relation": "depends_on"
+    },
+    {
+      "source": "T1b",
+      "target": "A1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M3b",
+      "target": "M3a",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M3b",
+      "target": "T2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "M3b",
+      "target": "T1b",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM-AGREE",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM-AGREE",
+      "target": "A1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM-REVIEW",
+      "target": "H-MEM-AGREE",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM-REVIEW",
+      "target": "T2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM-REVIEW",
+      "target": "T8",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM",
+      "target": "H-MEM-AGREE",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-ENV",
+      "target": "A1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM-REL",
+      "target": "H-MEM",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-MEM-REL",
+      "target": "H-MEM-REVIEW",
+      "relation": "depends_on"
+    },
+    {
+      "source": "Q1",
+      "target": "M3b",
+      "relation": "depends_on"
+    },
+    {
+      "source": "Q1",
+      "target": "T2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "Q1",
+      "target": "T5",
+      "relation": "depends_on"
+    },
+    {
+      "source": "Q1",
+      "target": "H-MEM",
+      "relation": "depends_on"
+    },
+    {
+      "source": "Q1",
+      "target": "H-MEM-REVIEW",
+      "relation": "depends_on"
+    },
+    {
+      "source": "Q1",
+      "target": "H-ENV",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-GRAPH",
+      "target": "Q1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-GRAPH",
+      "target": "T5",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-DRIFT-D",
+      "target": "A1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-DRIFT",
+      "target": "H-DRIFT-D",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-DRIFT",
+      "target": "H-GRAPH",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "M3b",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "T1b",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "Q1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "H-GRAPH",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "H-DRIFT",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "T6",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R0",
+      "target": "H-MEM-REL",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R1",
+      "target": "R0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "R2",
+      "target": "R1",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-GH-BIND",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-GOV-HOOK",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-CTRL",
+      "target": "A0",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-CI",
+      "target": "R2",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-CI",
+      "target": "T6",
+      "relation": "depends_on"
+    },
+    {
+      "source": "H-CI",
+      "target": "H-CTRL",
+      "relation": "depends_on"
+    }
+  ]
+}

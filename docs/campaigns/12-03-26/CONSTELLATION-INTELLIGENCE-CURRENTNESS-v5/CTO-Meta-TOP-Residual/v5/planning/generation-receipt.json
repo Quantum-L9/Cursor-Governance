@@ -1,0 +1,34 @@
+{
+  "generator": "tools/gen_v5.py",
+  "self_checks": "PASS",
+  "checks": [
+    "deps resolve",
+    "acyclic",
+    "no active->inactive transitive dependency",
+    "R1 requires H-MEM-REL",
+    "every V4 task has V5 successor",
+    "every case routed to known non-superseded task",
+    "manual-subclaim cases enumerated",
+    "every case G finding carried by a routed task"
+  ],
+  "counts": {
+    "tasks_total": 31,
+    "active": 28,
+    "parked": 2,
+    "superseded": 1,
+    "edges": 58,
+    "cases_total": 105,
+    "cases_by_scope": {
+      "ACTIVE_MANUAL": 87,
+      "MANUAL_SUBCLAIMS_ONLY": 7,
+      "PARKED_OPERATOR_DEFERRED": 11
+    },
+    "ready_for_execution": [
+      "M1",
+      "M2",
+      "T1a",
+      "T3",
+      "T5"
+    ]
+  }
+}

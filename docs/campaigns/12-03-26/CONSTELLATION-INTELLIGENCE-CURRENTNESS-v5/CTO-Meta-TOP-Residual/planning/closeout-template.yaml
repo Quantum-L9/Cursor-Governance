@@ -1,0 +1,166 @@
+kind: local-cto-closeout-template
+status: NOT_EXECUTED
+source_coordinates: {}
+authority_receipts: []
+evidence_receipts: []
+execution_grants: []
+task_outcomes:
+  A0:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  M1:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  M2:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  M3a:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  T1a:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  T1b:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  T2:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  T3:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  H-MEM-AGREE:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  T4:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  M3b:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  T5:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  T6:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  H-MEM:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  Q1:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  H-GRAPH:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  H-DRIFT:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  H-CTRL:
+    status: PARKED_OPERATOR_DEFERRED
+    receipt_refs: []
+    blocker: 'O10: explicit future operator decision required; not a manual closure blocker.'
+  R0:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  R1:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  R2:
+    status: NOT_RUN
+    receipt_refs: []
+    blocker: null
+  H-CI:
+    status: PARKED_OPERATOR_DEFERRED
+    receipt_refs: []
+    blocker: 'O10: explicit future operator decision required; not a manual closure blocker.'
+finding_outcomes:
+  G01:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G02:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G03:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G04:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G05:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G06:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G07:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G08:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G09:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G10:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G11:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+  G12:
+    status: OPEN
+    receipt_refs: []
+    owner: null
+freeze_decision: null
+release_receipts: []
+installed_pair_replay: null
+external_handoffs: []
+parent_campaign_status: MANUAL_SCOPE_OPEN_AUTOMATION_PARKED
+next_transition: null
+scope_lock:
+  id: O10
+  status: LOCKED
+  new_org_ci_enrollment: false
+  central_integration: false
+  activation_scaffolding: false
+  fleet_rollout: false
+  automatic_ingress_enablement: false
+  preserve_existing_required_checks: true
+  manual_terminal_task: R2
+  parked_tasks:
+  - H-CTRL
+  - H-CI
+  wake_condition: New explicit operator decision and refreshed authority/scope; no automatic wake.
+manual_campaign_status: OPEN
+nonactivation_evidence: []

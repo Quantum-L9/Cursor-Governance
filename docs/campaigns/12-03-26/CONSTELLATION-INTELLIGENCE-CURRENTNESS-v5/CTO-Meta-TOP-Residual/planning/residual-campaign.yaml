@@ -1,0 +1,536 @@
+kind: local-cto-residual-campaign-plan
+status: DISCOVERY_READY_NOT_ADMITTED
+campaign_id: CONSTELLATION-INTELLIGENCE-CURRENTNESS
+revision: 4
+predecessor: provenance/predecessor-v3.zip
+predecessor_sha256: 0450d3e4acc189517eaee03345104254fd13c59a0a591b73813cfae6b482ccf2
+handoff: provenance/agent-handoff-2026-12-03.md
+handoff_sha256: 319d7d76bb32e23dd896867fb17af9bde6932789c487f7c11121a7d176e0fa17
+primary_implementation_targets:
+- Quantum-L9/l9-meta-injector
+- Quantum-L9/l9-constellation-topology
+baseline:
+  Quantum-L9/l9-meta-injector: 540e13f7d80969551b76a0e9120658d9cd09864e
+  Quantum-L9/l9-constellation-topology: 1adca2d47572b4876c02a0d1c4efe5c7fce7848c
+  Quantum-L9/l9-graphiti-memory: 4f3c7622c21b282c0fdb224335c8d73e038e899e
+authorization: Planning only; fresh owner scope and execution grants required; external_owner tasks are coordination
+  requests, not write permission.
+gate_semantics: depends_on means mandatory exit evidence for active tasks, never permission. Dependencies on PARKED_OPERATOR_DEFERRED
+  tasks describe future prerequisites only. No active task may depend on a parked task. H-DRIFT requires proof or explicit
+  operator-approved P5 deferral. R2 is terminal for V4; H-CI and H-CTRL cannot activate automatically.
+protected_outcome: Real currentness, verified Memory-backed blast radius, bounded drift gate (or explicit P5 deferral),
+  compatible releases and installed-artifact manual replay; no new org CI.
+tasks:
+- id: A0
+  owner: CTO + actual authority/owner
+  scope: read_only
+  depends_on: []
+  specification: 01-intent-and-scope.md
+  objective: Pin current evidence, authority, scope, permissions; preserve merged work; agree remaining interfaces and
+    evidence boundaries.
+  exit: Exact revision/authority/approval and dependency handoff map; unresolved scope explicitly blocked.
+  status: NOT_STARTED
+  findings:
+  - G01
+  - G05
+  - G09
+  - G10
+  - G11
+  - G12
+  acceptance_cases:
+  - A01
+  - A02
+  - A03
+  - A04
+  - A05
+  - X25
+- id: M1
+  owner: Meta
+  scope: producer_candidate
+  depends_on:
+  - A0
+  specification: workstreams/01-injector.md
+  objective: Close approved sample carrier census and safe migration/maintenance; no fleet writes.
+  exit: Independent tree/census, exact source bytes, carrier decision, no duplicate writer.
+  status: NOT_STARTED
+  findings:
+  - G01
+  - G11
+  acceptance_cases:
+  - M01
+  - M02
+  - M03
+  - M04
+  - M05
+  - M06
+  - M09
+  - X01
+  - X02
+  - X03
+- id: M2
+  owner: Meta
+  scope: producer_candidate
+  depends_on:
+  - A0
+  - M1
+  specification: workstreams/01-injector.md
+  objective: Prove real CLI scoped observation against immutable tree and verified receipt; partial/unsupported safe.
+  exit: Real positive and adversarial emitted packets, exact proof and identity, no unbound retirement authority.
+  status: NOT_STARTED
+  findings:
+  - G01
+  - G02
+  - G06
+  - G12
+  acceptance_cases:
+  - M07
+  - M08
+  - X04
+  - X05
+  - X06
+  - X07
+  - X08
+- id: M3a
+  owner: Meta
+  scope: producer_candidate
+  depends_on:
+  - M2
+  specification: workstreams/01-injector.md
+  objective: Build isolated candidate package and parity proofs without production version bump.
+  exit: Exact build/entrypoint/runtime evidence, dist/goldens/format aligned.
+  status: NOT_STARTED
+  findings:
+  - G04
+  - G10
+  acceptance_cases:
+  - M10
+  - X09
+  - X10
+- id: T1a
+  owner: TOP
+  scope: producer_candidate
+  depends_on:
+  - A0
+  specification: workstreams/02-topology.md
+  objective: Diagnose and close private checkout and build-toolchain failures on actual supported compile path.
+  exit: Authorized read auth, fail-closed denied/missing token, compatible development runtime, no secret exposure.
+  status: NOT_STARTED
+  findings:
+  - G04
+  acceptance_cases:
+  - X09
+  - X10
+- id: T1b
+  owner: TOP
+  scope: producer_candidate
+  depends_on:
+  - T1a
+  - M3a
+  specification: workstreams/02-topology.md
+  objective: Qualify actual immutable direct compile against new Meta candidate; OCI drill if used/authorized.
+  exit: Real compiled bundle and immutable acceptance, independent tamper/substitution test.
+  status: NOT_STARTED
+  findings:
+  - G04
+  acceptance_cases:
+  - T08
+  - X11
+- id: T2
+  owner: TOP
+  scope: producer_candidate
+  depends_on:
+  - M2
+  - T1b
+  specification: workstreams/02-topology.md
+  objective: Wire exact coverage, verified vector and per-support source lineage through actual compile/packet path.
+  exit: Positive actual compile and negative tamper/missing/duplicates/profile; hash locality; proof identity.
+  status: NOT_STARTED
+  findings:
+  - G01
+  - G02
+  - G06
+  acceptance_cases:
+  - T01
+  - T02
+  - T03
+  - T04
+  - T05
+  - T07
+  - T10
+  - X04
+  - X05
+  - X07
+  - X08
+  - X12
+- id: T3
+  owner: TOP
+  scope: producer_candidate
+  depends_on:
+  - A0
+  specification: workstreams/02-topology.md
+  objective: Reproduce removal-membership defect and harden existing scope reconciliation/event semantics.
+  exit: Scope/support/partial/stale/recurrence negatives at actual authoritative input seam; no unsafe retirement.
+  status: NOT_STARTED
+  findings:
+  - G03
+  - G07
+  acceptance_cases:
+  - T05
+  - T06
+  - T07
+  - X12
+  - X13
+  - X14
+  - X15
+  - X16
+  - X17
+- id: H-MEM-AGREE
+  owner: Memory owner + TOP/Meta owners
+  scope: external_owner_decision
+  depends_on:
+  - A0
+  specification: workstreams/03-downstream-handoffs.md
+  objective: Resolve exact v1.1.0 compatibility, accepted vector source and occurrence/retirement semantics; route approved
+    owner decision.
+  exit: Owner-reviewed typed consumer/producer seam, legacy policy, no version-only widening. No external mutation by
+    CTO.
+  status: NOT_STARTED
+  findings:
+  - G05
+  - G07
+  acceptance_cases:
+  - A02
+  - A05
+  - X18
+- id: T4
+  owner: TOP
+  scope: producer_candidate
+  depends_on:
+  - T2
+  - T3
+  - H-MEM-AGREE
+  specification: workstreams/02-topology.md
+  objective: Wire scope observation into ordinary planner with verified accepted predecessor; produce actual old/new
+    bundle.
+  exit: Qualified nonempty scope; safe legacy/unbound; independent plan tamper/replay; no Memory writer.
+  status: NOT_STARTED
+  findings:
+  - G02
+  - G05
+  - G07
+  acceptance_cases:
+  - T06
+  - T10
+  - X05
+  - X14
+  - X15
+  - X16
+  - X17
+  - X18
+- id: M3b
+  owner: Meta + TOP
+  scope: producer_candidate
+  depends_on:
+  - M3a
+  - T4
+  specification: workstreams/01-injector.md
+  objective: Run actual integrated candidate consumer conformance and regression on exact pair.
+  exit: Actual installed package and real bound packet/receipt acceptance, compatibility evidence.
+  status: NOT_STARTED
+  findings:
+  - G01
+  - G04
+  - G05
+  - G10
+  acceptance_cases:
+  - M10
+  - T08
+  - T10
+  - X09
+  - X10
+  - X11
+  - X18
+- id: T5
+  owner: TOP
+  scope: producer_candidate
+  depends_on:
+  - T2
+  - T3
+  - T4
+  specification: workstreams/02-topology.md
+  objective: Qualify existing structural blast-radius view and independent oracle; prepare authorized Memory view input.
+  exit: Exact typed directional paths, limits and negative decoys; not falsely Memory-backed.
+  status: NOT_STARTED
+  findings:
+  - G08
+  - G12
+  acceptance_cases:
+  - T09
+  - V04
+  - V05
+  - X19
+  - X20
+  - X21
+- id: T6
+  owner: TOP + Meta
+  scope: producer_candidate
+  depends_on:
+  - A0
+  - M1
+  specification: workstreams/02-topology.md
+  objective: Qualify manual carrier and compile policy; verify automation and org-CI boundary remains unchanged.
+  exit: Manual operation supported, safe carrier and existing disabled ingress verified; no new enrollment, workflow,
+    secret, automation, controller, or central change.
+  status: NOT_STARTED
+  findings:
+  - G09
+  - G11
+  acceptance_cases:
+  - A03
+  - A04
+  - A05
+  - X22
+  - X25
+- id: H-MEM
+  owner: Memory owner
+  scope: external_owner_execution
+  depends_on:
+  - H-MEM-AGREE
+  - T4
+  specification: workstreams/03-downstream-handoffs.md
+  objective: Qualify actual compatible consumer runtime, approved narrow changes if required, existing lifecycle/revision
+    fence/graph mechanisms.
+  exit: Owner receipt and compatible candidate runtime, test scope, canonical lifecycle and old/new compatibility; no
+    CTO write.
+  status: NOT_STARTED
+  findings:
+  - G05
+  - G07
+  - G08
+  - G10
+  acceptance_cases:
+  - L01
+  - L02
+  - L03
+  - L04
+  - L08
+  - L09
+  - L10
+  - L11
+  - L12
+  - L13
+  - L14
+  - L15
+  - L16
+  - L17
+  - X18
+- id: Q1
+  owner: CTO + authorized integration owners
+  scope: external_owner_execution
+  depends_on:
+  - M3b
+  - T4
+  - H-MEM
+  - T5
+  specification: verification/manual-qualification.md
+  objective: Manual real candidate P3 lifecycle sequence S0-S6; independent evidence.
+  exit: Canonical and graph settled/pending proof, exact currentness/history and safe negatives; no fake success.
+  status: NOT_STARTED
+  findings:
+  - G01
+  - G02
+  - G03
+  - G05
+  - G06
+  - G07
+  - G08
+  - G10
+  acceptance_cases:
+  - L01
+  - L02
+  - L03
+  - L04
+  - L05
+  - L06
+  - L07
+  - L08
+  - L09
+  - L10
+  - L11
+  - L12
+  - L13
+  - L14
+  - L15
+  - L16
+  - L17
+- id: H-GRAPH
+  owner: Existing Memory/CTO view owner
+  scope: external_owner_execution
+  depends_on:
+  - Q1
+  - T5
+  specification: workstreams/03-downstream-handoffs.md
+  objective: Qualify actual authorized Memory-backed view against independently enumerated TOP structural oracle.
+  exit: P4 all V01-V10 including currentness, scoped exact evidence, native/fallback explicit.
+  status: NOT_STARTED
+  findings:
+  - G08
+  acceptance_cases:
+  - V01
+  - V02
+  - V03
+  - V04
+  - V05
+  - V06
+  - V07
+  - V08
+  - V09
+  - V10
+  - X19
+  - X20
+  - X21
+- id: H-DRIFT
+  owner: Normative/evidence/consumer owners + operator
+  scope: external_owner_decision
+  depends_on:
+  - H-GRAPH
+  specification: workstreams/03-downstream-handoffs.md
+  objective: P5 bounded baseline drift/assurance proof or explicit operator-approved deferral.
+  exit: D01-D07 evidence for applicable controls, or explicit operator changed-scope deferral; not automatic PASS.
+  status: NOT_STARTED
+  findings:
+  - G12
+  acceptance_cases:
+  - D01
+  - D02
+  - D03
+  - D04
+  - D05
+  - D06
+  - D07
+- id: H-CTRL
+  owner: CTO/platform owner
+  scope: future_only
+  depends_on:
+  - A0
+  specification: workstreams/03-downstream-handoffs.md
+  objective: 'Future-only: Resolve real Model B owner and durable path in parallel; preserve disabled ingress.'
+  exit: 'Future-only acceptance, not required for V4: Named owner plus verified staging contract/recovery/fence proof
+    before auto activation, or explicit blocker.'
+  status: PARKED_OPERATOR_DEFERRED
+  findings:
+  - G09
+  acceptance_cases:
+  - A03
+  - L17
+  - C05
+  - C06
+  - X22
+  wake_condition: New explicit operator decision and refreshed authority/scope; no automatic wake.
+- id: R0
+  owner: Operator + producer owners
+  scope: operator_decision
+  depends_on:
+  - M3b
+  - T5
+  - Q1
+  - H-GRAPH
+  - H-DRIFT
+  - T6
+  specification: workstreams/04-release-ci-and-closeout.md
+  objective: Review all residual producer gates, accepted compatibility, rollback and declare architecture freeze only
+    if justified.
+  exit: Explicit freeze/release permission, manual gates and O10 verified; automation-only gaps parked and not release
+    blockers.
+  status: NOT_STARTED
+  findings:
+  - G05
+  - G08
+  - G10
+  - G12
+  acceptance_cases:
+  - R01
+  - X25
+- id: R1
+  owner: Producer release owners + consumer owner
+  scope: producer_release
+  depends_on:
+  - R0
+  specification: workstreams/04-release-ci-and-closeout.md
+  objective: Publish actual compatible reader first if needed, Meta then TOP exact released artifact; repeat installed
+    manual sequence.
+  exit: Verified release artifacts and installed S0-S7, no production claim from tag.
+  status: NOT_STARTED
+  findings:
+  - G04
+  - G05
+  - G08
+  - G10
+  acceptance_cases:
+  - R01
+  - R02
+  - X23
+- id: R2
+  owner: CTO
+  scope: handoff
+  depends_on:
+  - R1
+  specification: workstreams/04-release-ci-and-closeout.md
+  objective: Terminal manual-scope closeout with exact release/replay evidence and O10 nonactivation proof.
+  exit: MANUAL_CAMPAIGN_COMPLETE only on all mandatory manual evidence, installed replay, and no new org CI or automatic
+    ingress. Otherwise bounded blocked handoff.
+  status: NOT_STARTED
+  findings:
+  - G10
+  - G11
+  acceptance_cases:
+  - Z02
+  - Z03
+  - X25
+- id: H-CI
+  owner: Core/SDK/publisher owner
+  scope: future_only
+  depends_on:
+  - R2
+  - T6
+  - H-CTRL
+  specification: workstreams/03-downstream-handoffs.md
+  objective: 'Future-only: Central dark/qualified canary and approved fleet waves; no extra dev tool.'
+  exit: 'Future-only acceptance, not required for V4: C01-C09 and Z01-Z03 real activation proof, measured SLO/rollback,
+    existing nonparticipants unchanged.'
+  status: PARKED_OPERATOR_DEFERRED
+  findings:
+  - G09
+  - G11
+  - G12
+  acceptance_cases:
+  - C01
+  - C02
+  - C03
+  - C04
+  - C05
+  - C06
+  - C07
+  - C08
+  - C09
+  - Z01
+  - Z02
+  - Z03
+  - X24
+  wake_condition: New explicit operator decision and refreshed authority/scope; no automatic wake.
+original_v2_predecessor: provenance/predecessor-v2.zip
+original_v2_sha256: 923fba661277cf8e5c0470c54a8967d08082244a09d7c83869ef3ba28772c0e8
+operator_scope_lock:
+  id: O10
+  status: LOCKED
+  new_org_ci_enrollment: false
+  central_integration: false
+  activation_scaffolding: false
+  fleet_rollout: false
+  automatic_ingress_enablement: false
+  preserve_existing_required_checks: true
+  manual_terminal_task: R2
+  parked_tasks:
+  - H-CTRL
+  - H-CI
+  wake_condition: New explicit operator decision and refreshed authority/scope; no automatic wake.

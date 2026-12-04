@@ -1,0 +1,17 @@
+a1 wrong-scope removal, no coverage: retired=True -> {'F': ('no-longer-supported', 'proven sole-support removal: explicit re')}
+a2 wrong-scope removal, partial coverage: retired=True -> {'F': ('no-longer-supported', 'proven sole-support removal: explicit re')}
+b1 two supports, remove A, B unobserved: retired=True -> {'F': ('no-longer-supported', 'proven sole-support removal: explicit re')}
+b2 two supports, A complete, B unobserved, no removal: retired=False -> {'F': ('insufficient-evidence', 'absence does not satisfy a retirement ga')}
+b3 two supports, remove A, B partial: retired=True -> {'F': ('no-longer-supported', 'proven sole-support removal: explicit re')}
+c1 complete-with-truncations: retired=True -> {'F': ('no-longer-supported', 'scope-local verified comparable complete')}
+c2 complete-with-exclusions: retired=True -> {'F': ('no-longer-supported', 'scope-local verified comparable complete')}
+c3 partial: retired=False -> {'F': ('insufficient-evidence', 'absence does not satisfy a retirement ga')}
+c4 complete, different policy: retired=False -> {'F': ('insufficient-evidence', 'absence does not satisfy a retirement ga')}
+d1 dup scope partial-then-complete: retired=True -> {'F': ('no-longer-supported', 'scope-local verified comparable complete')}
+d2 dup scope complete-then-partial: retired=False -> {'F': ('insufficient-evidence', 'absence does not satisfy a retirement ga')}
+e1 control: sole scope complete & absent: retired=True -> {'F': ('no-longer-supported', 'scope-local verified comparable complete')}
+e2 control: present in other scope while scope A complete: retired=False -> {'F': ('retained', 'same effect key as the previous accepted')}
+e3 control: failed previous: retired=False -> RAISED ValueError: the previous accepted vector must come from an accepted scan; a failed scan is never a comparison basis
+f1 build_scope_observations (wrong-scope removal) emitted: [('repo:A', 'complete', [])]
+f2 duplicate scope ids -> observations: [('repo:A', 'partial'), ('repo:A', 'complete')]
+g1 observation key same-ts equal: True  later-ts differs: True
