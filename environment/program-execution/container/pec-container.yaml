@@ -1,0 +1,140 @@
+# Program Execution container settings (lane L3-P2A).
+#
+# Read by pec_container.py, the one entrypoint behind
+#   make -f ops/make/program-execution.mk pec-container CAMPAIGN=<path> WS=<checkout>
+# Every value here is NON-SECRET. Credentials appear only as variable NAMES:
+# docker receives `-e NAME` (value read from the caller's environment by the
+# docker client), never `NAME=value`, so no secret is in argv, this file, the
+# receipt or the log. DEEPSEEK_API_KEY is never read on the host at all: the
+# worker binds it in-process inside the container (inference_route.py).
+# Schema: pec-container.schema.json (validated before anything runs).
+schema: l9.pec-container.config/v1
+
+image:
+  # An existing image. Empty ref = the governance docker sandbox's toolchain
+  # image (ops/scripts/docker_sandbox.py ensure), read from its receipt. No
+  # Dockerfile is built or edited by this runner.
+  ref: ""
+  sandbox_receipt: ~/.l9/docker-sandbox/receipt.json
+
+claude_cli:
+  # The host's Claude Code CLI, mounted read-only. Empty = `claude` on PATH.
+  host_path: ""
+  container_path: /usr/local/bin/claude
+
+proxy:
+  # Forwarded by name when set in the caller's environment.
+  env_names: [HTTPS_PROXY, HTTP_PROXY, NO_PROXY, https_proxy, http_proxy, no_proxy]
+
+ca_bundle:
+  # First of these set on the host names the trust bundle to mount read-only.
+  host_env_names: [SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, PIP_CERT]
+  container_path: /etc/l9/ca-bundle.crt
+  # Set inside the container to container_path.
+  container_env_names:
+    [SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, PIP_CERT, NODE_EXTRA_CA_CERTS, GIT_SSL_CAINFO]
+  # Set to "1" inside the container so uv trusts the system/mounted bundle.
+  native_tls_env_names: [UV_NATIVE_TLS]
+
+infisical:
+  # The machine identity, by name. Required: without it the worker cannot bind
+  # its inference credential, and the run is BLOCKED (never a fall-back).
+  identity_env_names: [L9_INFISICAL_CLIENT_ID, L9_INFISICAL_CLIENT_SECRET]
+
+inference_route:
+  # Host-local route file (l9.pe-inference-route.v1), mounted read-only.
+  host_path: ~/.l9/pe/inference-route.json
+  container_path: /etc/l9/pe-inference-route.json
+  # The provider whose route must exist and whose credential must bind.
+  provider: claude-code-direct
+
+operator:
+  # The operator's own words for this run, forwarded by name only
+  # (campaign_authority.py OPERATOR_INVOCATION_REQUIRED). Never synthesized.
+  invocation_env_name: L9_PE_OPERATOR_INVOCATION
+
+governance:
+  # What cli/bootstrap.sh clones inside the container (clone-if-absent).
+  remote: https://github.com/Quantum-L9/Cursor-Governance.git
+  branch: main
+
+runtime:
+  # "host" = the caller's uid:gid, so commits in WS stay owned by the caller.
+  user: host
+  # HOME inside the container is a host directory, so the governance clone,
+  # the authority checkout and Program Execution worktrees outlive the
+  # container. One directory per run under run_root.
+  home: /pec/home
+  run_root: ~/.l9/pec-container/runs
+  network: host
+  surface: claude-code
+  entrypoint: cli
+  # Program Execution's canonical runtime binding (run_campaign._peer_identity).
+  pe_agent_ref: claude-code
+  pe_surface: claude-code-cli
+  # Tools the in-container preflight requires on PATH; a missing one is BLOCKED.
+  required_commands: [bash, git, make, zip]
+
+git:
+  # Commit identity for worker commits, set through GIT_* variables; no git
+  # config file is written. safe_directory goes through GIT_CONFIG_COUNT.
+  user_name: L9 Program Execution
+  user_email: pec@quantum-l9.invalid
+  safe_directory: "*"
+
+toolchain:
+  # The validation venv the worker's tasks run with (L9_PE_PYTHON). Built in
+  # the container before the campaign, because workers cannot pip install.
+  venv: /pec/home/.l9/pec-toolchain
+  # Host Node install mounted read-only for TypeScript targets. Empty = the
+  # directory above `node` on the caller's PATH.
+  node_host_dir: ""
+  node_container_dir: /opt/l9-node
+
+targets:
+  # Selected by the WS checkout's origin (owner/name); `default` otherwise.
+  default:
+    python_packages: [jsonschema, PyYAML]
+    requirements_files: [requirements-ci.txt]
+    validation_command: ""
+    node: false
+
+tools:
+  # Static binaries mounted read-only from the host at a pinned version (H1).
+  # The host binary's reported version must equal `version`, else BLOCKED
+  # before dispatch. Empty host_path = the tool on the caller's PATH.
+  # gitleaks: pinned by ops/scripts/bootstrap_agent_environment.sh GITLEAKS_PIN.
+  # gh: the repository declares no gh pin; this one is declared here.
+  mounts:
+    gh: {host_path: "", version: "2.89.0", version_args: ["--version"], container_path: /opt/l9-tools/bin/gh}
+    gitleaks: {host_path: "", version: "8.24.3", version_args: ["version"], container_path: /opt/l9-tools/bin/gitleaks}
+  # Every tool `make pr` calls inside the container. Source: ops/make/publish.mk
+  # target `pr` -> ops/scripts/pr_preflight.sh, run_pr_gate.sh (git, python3),
+  # open_pr_after_gate.sh (gh, git, python3, make), run_pr_security.sh
+  # (gitleaks, uv/uvx for semgrep, make); bash runs them all.
+  make_pr_required: [bash, git, make, python3, uv, gh, gitleaks]
+  # Tools the image itself carries, and those cli/bootstrap.sh installs.
+  # Each make_pr_required tool must be mounted, image- or bootstrap-provided.
+  image_provided: [bash, git, make, python3, zip]
+  bootstrap_provided: [uv]
+
+github:
+  # Forwarded by NAME only, and only when campaign.until is `pr` (the publish
+  # stage's gh calls need them). Never forwarded for an `execute` run.
+  credential_env_names: [GH_TOKEN, GITHUB_TOKEN]
+
+workers:
+  # "policy" = registry/EXECUTION_CONCURRENCY_POLICY.yaml max_active_dispatches.
+  # The runner has no narrowing knob, so any other value is refused.
+  default: policy
+
+budget:
+  # Both are enforced: worker_timeout_s by the runner (L9_PE_WORKER_TIMEOUT_S),
+  # container_timeout_s by pec_container.py (docker stop on expiry).
+  profile: standard
+  worker_timeout_s: 1800
+  container_timeout_s: 7200
+
+campaign:
+  # Last stage. "execute" stops at verified local commits in WS.
+  until: execute
