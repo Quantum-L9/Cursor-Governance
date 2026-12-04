@@ -2171,7 +2171,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "6805002254e5818fb7cd0ba88fd75694301d03b3fc49fe2099a7a20deec404df"
+      "sha256": "10e87dd9da79316365840883bfeb290f2827133f69b52325ba38b5b466d3d759"
     },
     {
       "path": "scripts/run_conformance.py",

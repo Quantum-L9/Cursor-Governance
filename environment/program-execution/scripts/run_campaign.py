@@ -5347,7 +5347,13 @@ def _default_execute_peer(
         barrier_tasks = enforce_fan_in_barrier(workspace, campaign_id, task_states, trace=trace)
         if len(completed) == len(tasks):
             break
-        batch_plan = plan_peer_task_batch(campaign_id, tasks, task_states, workspace=workspace)
+        if scope_disjoint_lineage_limit() > 1:
+            batch_plan = plan_peer_task_batch(campaign_id, tasks, task_states, workspace=workspace)
+        else:
+            # Default: exactly today's planning call, through the same seam.
+            batch_plan = PeerBatchPlan(
+                selected=_plan_peer_task_batch(campaign_id, tasks, task_states)
+            )
         selected = batch_plan.selected
         # A resumed SUBMITTED/VERIFYING task needs verification before any new dispatch.
         resumable = [
