@@ -287,6 +287,8 @@ def consumer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]
     monkeypatch.setenv("PIP_NO_INDEX", "1")
     monkeypatch.delenv("PYTHONPATH", raising=False)
     monkeypatch.delenv("VIRTUAL_ENV", raising=False)
+    # A caller's own uv project setting (make pr exports one) must not leak in.
+    monkeypatch.delenv("UV_PROJECT_ENVIRONMENT", raising=False)
     return {"home": home, "worktree": worktree, "toolchain": toolchain}
 
 
