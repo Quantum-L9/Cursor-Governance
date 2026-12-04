@@ -78,8 +78,10 @@ on fixtures in
 [`test_selection_partition.py`](../../../skills/l9-coding-agent/tests/test_selection_partition.py).
 
 The brief says all 14 bundles are locked at `acbd296b`. Observed: identity-attribution@1 is
-locked at `7ed3ac56`, so its partition compares main with itself. The other four bundles
-under `generated/governance/` are not selected by these three modes and were not probed.
+locked at `7ed3ac56`, so its partition compares main with itself. The other five bundles
+under `generated/governance/` (`architecture_intelligence`, `auditor_execution`,
+`coding_agent_execution`, `operating_plane_v2`, `pr_audit`) are not selected by these three
+modes and were not probed.
 
 ## Inferences (not measured)
 
@@ -90,7 +92,7 @@ under `generated/governance/` are not selected by these three modes and were not
 - Per-invocation cost (about 2 s) is dominated by the subprocess and the disposable pinned
   checkout, not by the selection check; the partition pass over all ten bundles fit in the
   remaining ~3 s of the probe's wall time. Not separately timed.
-- With today's authority movement, all 63 components would be reusable without regeneration;
+- With today's authority movement, all 53 components would be reusable without regeneration;
   a regeneration triggered by "lock revision ≠ main" would redo work whose output cannot differ.
 
 ## Proposal only — what automatic reuse would need
