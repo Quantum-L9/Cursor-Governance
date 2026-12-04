@@ -16,7 +16,7 @@ Iterate every `evidence/evidence_*.json` bundle (`l9.evidence-bundle/v1`) instea
 ## Allowed write scope
 
 - .github/workflows/resolver-feedback.yml
-- tests/feedback/test_feedback_workflow_bundles.py
+- tests/feedback/test_feedback_workflow_bundles.py (new)
 
 ## Read-only dependencies
 

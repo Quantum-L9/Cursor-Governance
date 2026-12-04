@@ -18,7 +18,7 @@ Resolve LSP schemas through `importlib.resources` so an installed wheel works fr
 - src/l9_debt_lsp/server.py (SCHEMA_ROOT)
 - src/l9_debt_lsp/cli.py (schema_root)
 - pyproject.toml (hatch force-include)
-- tests/publication/test_installed_wheel.py
+- tests/publication/test_installed_wheel.py (new)
 
 ## Read-only dependencies
 

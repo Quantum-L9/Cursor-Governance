@@ -81,7 +81,8 @@ nightly certificate is the V3 false positive.
 ## Validation
 
 Run `python3 tools/verify_campaign.py`, `python3 tools/verify_campaign.py --self-test` and
-`python3 tools/render_lanes.py --check` from this folder. Results are recorded in
+`python3 tools/render_lanes.py --check` from this folder, and `python3 tools/verify_sources.py --repos <dir of checkouts>`
+(and `--self-test`) to check every path and Make target against the pinned bases. Results are recorded in
 [`VALIDATION.md`](VALIDATION.md). PASS there is structural only (D23): every acceptance case is `NOT_RUN`.
 
 ## Not authorized by this publication

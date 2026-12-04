@@ -4307,7 +4307,7 @@
       ],
       "write_scope": [
         ".github/workflows/resolver-feedback.yml",
-        "tests/feedback/test_feedback_workflow_bundles.py"
+        "tests/feedback/test_feedback_workflow_bundles.py (new)"
       ]
     },
     {
@@ -4507,7 +4507,7 @@
         "src/l9_debt_lsp/server.py (SCHEMA_ROOT)",
         "src/l9_debt_lsp/cli.py (schema_root)",
         "pyproject.toml (hatch force-include)",
-        "tests/publication/test_installed_wheel.py"
+        "tests/publication/test_installed_wheel.py (new)"
       ]
     },
     {
@@ -4676,8 +4676,8 @@
         ".l9/repo-workflow.json (stamp output)",
         "Makefile (stamp output)",
         ".l9/core-stamp.json (stamp record; exact path = what stamp prints)",
-        "Repo.mk",
-        ".github/workflows/deep-plan.yml",
+        "Repo.mk (new)",
+        ".github/workflows/deep-plan.yml (new)",
         ".github/workflows/l9-nightly.yml (delete)",
         ".github/workflows/l9-analysis.yml (only the #58-equivalent hunk)",
         ".github/workflows/l9-lint-test.yml (line 144 selection only)",

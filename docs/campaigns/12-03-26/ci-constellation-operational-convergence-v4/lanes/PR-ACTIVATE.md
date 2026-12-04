@@ -18,8 +18,8 @@ Adopt `make-v2` by running Core's stamp from a Core checkout: `python3 -m tools.
 - .l9/repo-workflow.json (stamp output)
 - Makefile (stamp output)
 - .l9/core-stamp.json (stamp record; exact path = what stamp prints)
-- Repo.mk
-- .github/workflows/deep-plan.yml
+- Repo.mk (new)
+- .github/workflows/deep-plan.yml (new)
 - .github/workflows/l9-nightly.yml (delete)
 - .github/workflows/l9-analysis.yml (only the #58-equivalent hunk)
 - .github/workflows/l9-lint-test.yml (line 144 selection only)

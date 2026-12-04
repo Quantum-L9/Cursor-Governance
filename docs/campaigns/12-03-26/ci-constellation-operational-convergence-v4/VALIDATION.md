@@ -36,13 +36,55 @@ base; launchable orders do not collide; every finding has a disposition; every c
 
 **What PASS does not mean:** that any acceptance case passed (D23). All 116 are `NOT_RUN`.
 
+## Source-grounded check (run 2026-12-04)
+
+```text
+$ python3 tools/verify_sources.py --repos /home/user
+SOURCE CHECK PASS (10 writing orders)
+$ python3 tools/verify_sources.py --repos /home/user --self-test
+6 negative controls, each REJECTED with its expected error; SOURCE SELF-TEST PASS
+```
+
+This check reads each repository at the order's pinned base. It uses `git show` locally, and the REST
+contents API for PR heads that are not in the local checkout. For every launchable order that writes:
+
+- each write path exists at the base, or is marked `(new)`;
+- a path marked `(new)` must not already exist;
+- a path marked `(delete)` must exist;
+- each `make <target>` is defined by the repository's Makefile or Repo.mk at the base. For PR-ACTIVATE,
+  whose stamp writes the Makefile, the targets come from Core's `make-v2` facade at the Core pin.
+
+A path or commit that cannot be read is `UNVERIFIABLE` and fails the check.
+
+The first run failed on four unmarked new files: RES-FEEDBACK's test, LSP-PKG's wheel test, and
+PR-ACTIVATE's `Repo.mk` and `deep-plan.yml`. They are now marked `(new)`.
+
+The controls are:
+
+- a nonexistent Make target
+- an unmarked missing path
+- a path marked `new` that already exists
+- a delete of an absent file
+- a target missing from the Core facade
+- a base at an unknown commit
+
+Two gaps the first review found by probing are now caught: a nonexistent Make target, and a nonexistent
+path.
+
+## Known-bad witnesses reproduced (scratch copies via `git archive`, read-only; 2026-12-04)
+
+| Order | Base | Known-bad | Result |
+|---|---|---|---|
+| INT-DEEP | `3838b5a6` | add an untracked `.venv/lib/x/cacert.pem` | `test_private_keys_are_not_repository_files` FAILED (1 failed, 2 passed). Without the file: 3 passed. |
+| SDK-154 | PR #154 head `221da6ed` | add an unselected `tests/hidden/test_hidden.py` and hide it with `collect_ignore` in `tests/conftest.py` | The guard PASSED: the defect, a self-confirming oracle. Without the `collect_ignore`: the guard FAILED. Run with the governance venv's pytest, because the SDK checkout's venv has none. |
+
+These runs show each defect exists at its base. They do not show any fix, and the acceptance cases stay
+`NOT_RUN`.
+
 ## Not performed (NOT RUN)
 
 - Native validation commands in the target repositories.
-- The INT-DEEP and SDK-154 known-bad repros in a lane worktree. They were reproduced only in scratch
-  during discovery.
-- Checking that each named Make target exists. The reviewer confirmed the targets cited for Intelligence,
-  Resolver, LSP and SDK. Nothing does this mechanically.
+- Known-bad repros for the other eight launchable orders.
 - The textual-conflict probe against open PRs outside the campaign. `make pr` runs it in each lane.
 - Org-level rulesets, the sibling campaign's reservation state, and the PR Repair nightly startup text. All
   three are UNKNOWN through REST.
