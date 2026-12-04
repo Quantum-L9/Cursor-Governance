@@ -64,7 +64,10 @@ _PE_ROOT_FOR_IMPORT = Path(__file__).resolve().parents[1]
 if str(_PE_ROOT_FOR_IMPORT) not in sys.path:
     sys.path.append(str(_PE_ROOT_FOR_IMPORT))
 
-from peer_execution.validation_command import validation_command_error  # noqa: E402
+from peer_execution.validation_command import (  # noqa: E402
+    path_outside_repository,
+    validation_command_error,
+)
 
 PE_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = PE_ROOT / "core/shared/schemas/campaign-source.schema.json"
@@ -152,7 +155,14 @@ def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
             if not isinstance(entry, str):
                 continue
             for component in (part.strip() for part in entry.split("&&")):
-                problem = validation_command_error(component) if component else None
+                outside = path_outside_repository(component) if component else None
+                problem = (
+                    f"names a path outside the repository: {outside}"
+                    if outside is not None
+                    else validation_command_error(component)
+                    if component
+                    else None
+                )
                 if problem:
                     errors.append(
                         f"tasks.{index}.allowed_commands.{position}: {entry!r}: {problem}"

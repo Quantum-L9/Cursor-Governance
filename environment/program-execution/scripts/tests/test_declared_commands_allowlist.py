@@ -406,3 +406,102 @@ def test_assignment_values_are_held_to_the_repository_path_rule(entry: str, admi
     else:
         with pytest.raises(ValueError):
             renderer.declared_command_grants(entry)
+
+
+# -- the shared worker command ceiling reads commands the way the shell does ------------------
+
+CEILING_REFUSED = [
+    # inline code through combined or long options
+    "bash -lc 'make build'",
+    "sh -ec 'make build'",
+    "python3 -Ic 'print(1)'",
+    "python3.12 -c 'print(1)'",
+    "python3 -W error -c 'print(1)'",
+    "node --eval 'x'",
+    "node --eval=x",
+    "node -p 'x'",
+    "node -pe 'x'",
+    "perl -E 'say 1'",
+    "perl -lne 'print'",
+    "ruby -we 'p 1'",
+    # a git or gh write behind a wrapper
+    "nice git push",
+    "nice -n 5 git push",
+    "timeout 5 git push",
+    "timeout -s KILL 5 git push",
+    "xargs git push",
+    "exec git push",
+    "command gh api",
+    "env FOO=1 git push",
+    "env -S 'git push'",
+    "eval pytest",
+    "sudo make build",
+    # command execution through git configuration or options
+    "git -c core.fsmonitor=./evil status",
+    "git -ccore.fsmonitor=./evil status",
+    "git --config-env=core.pager=X log",
+    "git --exec-path=./bin status",
+    "git diff --ext-diff",
+    "git diff --output=out.txt",
+]
+
+CEILING_ADMITTED = [
+    "pytest -q",
+    "python3 tools/build_rehearsal_venv.py",
+    "python3 -m pytest -q tests/rehearsal",
+    "python3 -W error -m pytest -q",
+    "npm run build",
+    "make build",
+    "node scripts/build.js",
+    "perl scripts/check.pl",
+    "timeout 600 pytest -q",
+    "nice -n 5 make build",
+    "env FOO=1 make test",
+    "git status",
+    "git log -c",
+    "git diff --stat",
+    "git -C sub status",
+]
+
+
+@pytest.mark.parametrize("component", CEILING_REFUSED)
+def test_the_ceiling_refuses_disguised_inline_code_wrapped_writes_and_git_config(
+    component: str,
+) -> None:
+    """Each gate refuses it: the shared ceiling, intake, and the worker allow-list."""
+    from peer_execution.validation_command import validation_command_error
+
+    assert validation_command_error(component) is not None, component
+    assert contracts.allowed_command_error(component) is not None, component
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(component)
+
+
+@pytest.mark.parametrize("component", CEILING_ADMITTED)
+def test_the_ceiling_still_admits_ordinary_commands(component: str) -> None:
+    from peer_execution.validation_command import validation_command_error
+
+    assert validation_command_error(component) is None, component
+    assert contracts.allowed_command_error(component) is None, component
+    assert renderer.declared_command_grants(component) == [f"Bash({component})"]
+
+
+def test_check_input_refuses_a_wrapped_git_write() -> None:
+    errors = _schema_errors(["nice git push", "make -C/etc build"])
+    assert len(errors) == 2, errors
+
+
+GLUED_ADMITTED = ["make -C build", "make -Cbuild all", "make -j4 build", "cc -Iinclude -o out x.c"]
+
+
+@pytest.mark.parametrize("entry", GLUED_ADMITTED)
+def test_a_repository_path_glued_to_a_short_option_is_admitted(entry: str) -> None:
+    assert contracts.allowed_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]
+
+
+def test_the_controller_carries_the_ceiling_byte_for_byte() -> None:
+    """The template cannot import peer_execution, so it ships the module itself."""
+    shared = PE_ROOT / "peer_execution/validation_command.py"
+    vendored = CONTROLLER_SCRIPTS / "pec/validation_ceiling.py"
+    assert vendored.read_bytes() == shared.read_bytes()

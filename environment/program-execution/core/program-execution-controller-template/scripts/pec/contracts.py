@@ -233,86 +233,33 @@ def allowed_command_error(command: Any) -> str | None:
                 f"grammar (only '&&' may join exact commands): {' '.join(bad)}"
             )
         try:
-            tokens = shlex.split(part)
+            shlex.split(part)
         except ValueError:
             return f"allowed_commands entry is not valid shell syntax: {value!r}"
-        for token in tokens:
-            # An assignment (`--prefix=/x`, `DESTDIR=/x`, `FOO=/x make`) hands a path over
-            # in its value, so the value is checked as well as the token itself.
-            for body in (token, token.split("=", 1)[1]) if "=" in token else (token,):
-                if body.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", body):
-                    return f"allowed_commands entry {value!r} names an absolute path: {token}"
-                if ".." in body.split("/"):
-                    return (
-                        f"allowed_commands entry {value!r} names a path outside the "
-                        f"repository: {token}"
-                    )
-        ceiling = _declared_component_ceiling(tokens)
+        from .validation_ceiling import path_outside_repository  # local: shared imports
+
+        outside = path_outside_repository(part)
+        if outside is not None:
+            return (
+                f"allowed_commands entry {value!r} names a path outside the repository: {outside}"
+            )
+        ceiling = _declared_component_ceiling(part)
         if ceiling is not None:
             return f"allowed_commands entry {value!r}: {ceiling}"
     return None
 
 
-#: The worker command ceiling, mirrored from `peer_execution.validation_command` so an
-#: inadmissible declaration fails at intake rather than at provider render. The
-#: controller template is self-contained and does not import peer_execution; the P1-F
-#: test asserts the two agree on every case it names.
-_CEILING_INLINE_SHELLS = frozenset({"bash", "dash", "fish", "sh", "zsh"})
-_CEILING_INLINE_INTERPRETERS = frozenset({"node", "perl", "python", "python3", "ruby"})
-_CEILING_GIT_PREFIX_FLAGS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
-_CEILING_SAFE_GIT = frozenset(
-    {
-        "cat-file",
-        "check-ignore",
-        "describe",
-        "diff",
-        "for-each-ref",
-        "grep",
-        "log",
-        "ls-files",
-        "merge-base",
-        "rev-parse",
-        "show",
-        "status",
-    }
-)
+def _declared_component_ceiling(component: str) -> str | None:
+    """Why one declared component exceeds the worker command ceiling, or None.
 
+    The ceiling is `peer_execution.validation_command`, which the renderer applies
+    at launch. The controller template is self-contained and does not import
+    peer_execution, so it carries that module byte for byte as
+    `pec/validation_ceiling.py`; a P1-F test holds the two identical.
+    """
+    from .validation_ceiling import validation_command_error  # local: shared import block
 
-def _declared_component_ceiling(tokens: list[str]) -> str | None:
-    """Why one declared component exceeds the worker command ceiling, or None."""
-    from pathlib import PurePosixPath  # local: the import block is shared with other lanes
-
-    index = 0
-    if tokens and PurePosixPath(tokens[0]).name == "env":
-        index = 1
-        while index < len(tokens) and "=" in tokens[index] and not tokens[index].startswith("-"):
-            index += 1
-    if index >= len(tokens):
-        return "must contain an executable"
-    executable = PurePosixPath(tokens[index]).name
-    tail = tokens[index + 1 :]
-    if executable == "gh":
-        return "conflicts with the peer permission ceiling (gh)"
-    if executable in _CEILING_INLINE_SHELLS and "-c" in tail:
-        return "must not execute an inline shell program"
-    if executable in _CEILING_INLINE_INTERPRETERS and any(flag in tail for flag in ("-c", "-e")):
-        return "must not execute inline code"
-    if executable == "git":
-        position = index + 1
-        subcommand = None
-        while position < len(tokens):
-            token = tokens[position]
-            if token in _CEILING_GIT_PREFIX_FLAGS:
-                position += 2
-                continue
-            if token.startswith("-"):
-                position += 1
-                continue
-            subcommand = token
-            break
-        if subcommand not in _CEILING_SAFE_GIT:
-            return "git command is not in the read-only allowlist"
-    return None
+    return validation_command_error(component)
 
 
 def validate_allowed_commands(value: Any) -> list[str]:
