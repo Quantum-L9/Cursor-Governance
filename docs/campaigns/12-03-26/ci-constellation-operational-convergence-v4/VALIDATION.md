@@ -84,3 +84,10 @@ Review evidence confirmed true:
 - the AST-ROUTING rules and the public `SemgrepProvider`
 - the INT-DEEP root cause
 - all 11 source heads
+
+## Publication gate note
+
+The first `make pr` run stopped on the `trailing-whitespace` hook. It had removed one trailing space from
+`predecessor-v3/execution/01-discovery.md` and `02-work-orders.md`. The governance hook configuration was not
+changed. `PREDECESSOR_DIGESTS.txt` now records the stored digest of each file and its original ZIP-member
+digest, and the verifier checks the stored digests.

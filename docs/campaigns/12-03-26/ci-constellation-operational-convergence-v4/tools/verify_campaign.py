@@ -75,7 +75,7 @@ def check_predecessor(doc: dict) -> list[str]:
     if doc["supersedes"]["zip_sha256"] not in zip_line:
         errs.append("supersedes.zip_sha256 does not match PREDECESSOR_DIGESTS.txt")
     for line in manifest[1:]:
-        if "(not copied" in line:
+        if "(not copied" in line or line.startswith("# normalized"):
             continue
         digest, rel = line.split("  ", 1)
         path = pred / rel

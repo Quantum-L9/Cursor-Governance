@@ -1,8 +1,8 @@
 # CI Constellation Operational Convergence — revision 4
 
-**Status:** `EXECUTION_READY_WAVE_1_NOT_DISPATCHED`. **Supersedes:** revision 3, preserved byte-for-byte
+**Status:** `EXECUTION_READY_WAVE_1_NOT_DISPATCHED`. **Supersedes:** revision 3, preserved file-for-file
 in [`predecessor-v3/`](predecessor-v3/) (ZIP sha256 `3b7183f2…1aded07a`, per-file digests in
-`predecessor-v3/PREDECESSOR_DIGESTS.txt`). Prepared 2026-12-03 from source heads read that day.
+`predecessor-v3/PREDECESSOR_DIGESTS.txt`; two Markdown files lost one trailing space to the repository's whitespace hook, and both original and stored digests are recorded). Prepared 2026-12-03 from source heads read that day.
 
 ## Start here
 
