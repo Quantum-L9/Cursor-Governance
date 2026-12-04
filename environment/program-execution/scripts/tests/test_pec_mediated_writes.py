@@ -49,11 +49,14 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def _commit(repo: Path, files: dict[str, str], message: str = "add") -> str:
+def _commit(repo: Path, files: dict[str, str | bytes], message: str = "add") -> str:
     for rel, content in files.items():
         path = repo / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
+        if isinstance(content, bytes):
+            path.write_bytes(content)
+        else:
+            path.write_text(content, encoding="utf-8")
     _git(repo, "add", *files)
     _git(repo, "commit", "-q", "-m", message)
     return _git(repo, "rev-parse", "HEAD")
@@ -85,6 +88,38 @@ GENERATOR_STRAY = (
     "Path('gen/out.txt').write_text('generated\\n')\n"
     "Path('stray.txt').write_text('outside\\n')\n"
 )
+# Ledger G P15 (A04c-r4): the three shapes a Write-only worker was refused for.
+GENERATOR_GOLDENS = (
+    "import json\n"
+    "from pathlib import Path\n"
+    "Path('goldens').mkdir(exist_ok=True)\n"
+    "for name in ('a', 'b'):\n"
+    "    Path(f'goldens/{name}.golden.json').write_text(json.dumps({'case': name}) + '\\n')\n"
+)
+GENERATOR_GOLDENS_EXTRA = GENERATOR_GOLDENS + (
+    "Path('compiled').mkdir(exist_ok=True)\nPath('compiled/extra.json').write_text('{}\\n')\n"
+)
+GENERATOR_ZLIB = (
+    "import zlib\n"
+    "from pathlib import Path\n"
+    "target = Path('fixtures/gen/objects/ab')\n"
+    "target.mkdir(parents=True, exist_ok=True)\n"
+    "(target / 'cdef').write_bytes(zlib.compress(b'blob 9\\x00line\\r\\nend'))\n"
+)
+
+
+def _loose_object(content: bytes) -> bytes:
+    """A real zlib-compressed git loose object for `content`."""
+    import zlib
+
+    return zlib.compress(b"blob %d\x00" % len(content) + content)
+
+
+#: An authority file over 20 KB with CRLF line endings: any text normalization shows.
+LARGE_AUTHORITY = "".join(
+    f'{{"rule": {index}, "text": "line {index}"}}\r\n' for index in range(900)
+)
+LOOSE_OBJECT = _loose_object(b"tree contents\r\n\x00\xff binary")
 
 
 @pytest.fixture
@@ -96,19 +131,35 @@ def started(tmp_path: Path) -> dict[str, Any]:
         repo,
         {
             "authority/spec.md": "# authority\nbyte exact é\n",
+            "authority/large.json": LARGE_AUTHORITY.encode("utf-8"),
+            "fixtures/objects/12/3456": LOOSE_OBJECT,
             "tools/gen_ok.py": GENERATOR_OK,
             "tools/gen_stray.py": GENERATOR_STRAY,
+            "tools/gen_goldens.py": GENERATOR_GOLDENS,
+            "tools/gen_goldens_extra.py": GENERATOR_GOLDENS_EXTRA,
+            "tools/gen_zlib.py": GENERATOR_ZLIB,
         },
     )
     workspace = tmp_path / "runtime"
     helpers.run_cli("bootstrap", "--workspace", str(workspace), "--blueprint", str(blueprint))
     helpers.run_cli("reconcile", "--workspace", str(workspace), "--repository", f"repo-a={repo}")
     contract = helpers.source_contract(TASK, "docs/result.txt")
-    contract["writable_paths"] = ["docs/result.txt", "docs/copied.md", "vendor/**", "gen/**"]
+    contract["writable_paths"] = [
+        "docs/result.txt",
+        "docs/copied.md",
+        "vendor/**",
+        "gen/**",
+        "goldens/**",
+        "compiled/**",
+        "fixtures/**",
+    ]
     contract["git_sources"] = [{"repository_id": "acme/authority"}]
     contract["generators"] = [
         {"command": "python3 tools/gen_ok.py", "outputs": ["gen/**"]},
         {"command": "python3 tools/gen_stray.py", "outputs": ["gen/**"]},
+        {"command": "python3 tools/gen_goldens.py", "outputs": ["goldens/**"]},
+        {"command": "python3 tools/gen_goldens_extra.py", "outputs": ["goldens/**"]},
+        {"command": "python3 tools/gen_zlib.py", "outputs": ["fixtures/gen/**"]},
     ]
     source = helpers.write_json(tmp_path / "source.json", contract)
     helpers.run_cli(
@@ -440,7 +491,7 @@ def test_rendered_contract_states_the_mediated_write_rule(started: dict[str, Any
     terms = contract["mediated_writes"]
     assert "unmediated write" in terms["rule"] and "write-from-git" in terms["rule"]
     operations = [item["operation"] for item in terms["operations"]]
-    assert operations == ["write-from-git", "run-generator", "run-generator"]
+    assert operations == ["write-from-git"] + ["run-generator"] * len(contract["generators"])
     assert f"write-from-git {TASK} --workspace" in terms["operations"][0]["command"]
     assert terms["operations"][1]["runs"] == "python3 tools/gen_ok.py"
     brief = Path(started["rendered"]["worker_brief"]).read_text(encoding="utf-8")
@@ -564,3 +615,155 @@ def test_campaign_source_carries_generators_and_git_sources_to_the_task_card(
     assert card["generators"] == declared["generators"]
     assert all("generators" not in item for item in cards if item["id"] != declared["id"])
     assert validator.validate(target, "template") == []
+
+
+# ------------------------------------------------------- ledger G P15 (A04c-r4)
+
+
+def _blob_bytes(repo: Path, rev: str, path: str) -> bytes:
+    return subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "blob", f"{rev}:{path}"],
+        check=True,
+        capture_output=True,
+    ).stdout
+
+
+def test_p15a_large_authority_file_is_copied_byte_exactly(started: dict[str, Any]) -> None:
+    """(a) a replay copy over 20 KB: sha256 equals the blob's, CRLF intact."""
+    blob = _blob_bytes(started["repo"], started["base"], "authority/large.json")
+    assert len(blob) > 20_000 and b"\r\n" in blob
+    code, receipt = pec(
+        "write-from-git",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--source",
+        f"git:repo-a@{started['base']}:authority/large.json",
+        "--dest",
+        "vendor/authority/large.json",
+    )
+    assert code == 0, receipt
+    written = (started["worktree"] / "vendor/authority/large.json").read_bytes()
+    assert written == blob
+    assert receipt["dest_sha256"] == hashlib.sha256(blob).hexdigest()
+    # Undeclared counterpart: the same copy outside the write scope is refused.
+    code, payload = pec(
+        "write-from-git",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--source",
+        f"git:repo-a@{started['base']}:authority/large.json",
+        "--dest",
+        "authority-copy/large.json",
+    )
+    assert code != 0 and payload["error"].startswith("MEDIATED_WRITE_OUT_OF_SCOPE")
+
+
+def test_p15b_generated_goldens_are_attributed_and_an_extra_output_is_refused(
+    started: dict[str, Any],
+) -> None:
+    """(b) compiled goldens through a declared generator; an undeclared extra is refused."""
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "2"
+    )
+    assert code == 0, record
+    assert [item["path"] for item in record["outputs"]] == [
+        "goldens/a.golden.json",
+        "goldens/b.golden.json",
+    ]
+    for item in record["outputs"]:
+        assert item["sha256"] == _sha256(started["worktree"] / item["path"])
+    # Undeclared counterpart: compiled/extra.json is in the write scope but not
+    # in the generator's declared outputs, so the run is refused and named.
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "3"
+    )
+    assert code != 0 and payload["error"].startswith("GENERATOR_REFUSED")
+    assert "python3 tools/gen_goldens_extra.py" in payload["error"]
+    assert "compiled/extra.json" in payload["error"]
+
+
+def test_p15c_binary_zlib_object_fixtures_are_written_byte_exactly(
+    started: dict[str, Any],
+) -> None:
+    """(c) zlib git-object fixtures, from git and from a generator, never normalized."""
+    import zlib
+
+    code, receipt = pec(
+        "write-from-git",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--source",
+        f"git:repo-a@{started['base']}:fixtures/objects/12/3456",
+        "--dest",
+        "fixtures/replay/objects/12/3456",
+    )
+    assert code == 0, receipt
+    copied = (started["worktree"] / "fixtures/replay/objects/12/3456").read_bytes()
+    assert copied == LOOSE_OBJECT
+    assert receipt["dest_sha256"] == hashlib.sha256(LOOSE_OBJECT).hexdigest()
+    assert zlib.decompress(copied).startswith(b"blob ")
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "4"
+    )
+    assert code == 0, record
+    generated = (started["worktree"] / "fixtures/gen/objects/ab/cdef").read_bytes()
+    assert zlib.decompress(generated) == b"blob 9\x00line\r\nend"
+    assert record["outputs"] == [
+        {"path": "fixtures/gen/objects/ab/cdef", "sha256": hashlib.sha256(generated).hexdigest()}
+    ]
+    # Undeclared counterpart: a binary fixture outside the write scope is refused.
+    code, payload = pec(
+        "write-from-git",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--source",
+        f"git:repo-a@{started['base']}:fixtures/objects/12/3456",
+        "--dest",
+        "objects/12/3456",
+    )
+    assert code != 0 and payload["error"].startswith("MEDIATED_WRITE_OUT_OF_SCOPE")
+
+
+def test_p15_plain_copies_of_each_shape_are_still_refused_by_the_gate(
+    started: dict[str, Any], campaign: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The protection stays: the same bytes written by a plain copy are unmediated."""
+    import shutil
+
+    baseline = campaign.worktree_effect_baseline(started["worktree"])
+    for args in (
+        ("authority/large.json", "vendor/authority/large.json"),
+        ("fixtures/objects/12/3456", "fixtures/replay/objects/12/3456"),
+    ):
+        pec(
+            "write-from-git",
+            TASK,
+            "--workspace",
+            str(started["workspace"]),
+            "--source",
+            f"git:repo-a@{started['base']}:{args[0]}",
+            "--dest",
+            args[1],
+        )
+    pec("run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "2")
+    worktree = started["worktree"]
+    (worktree / "vendor/copied").mkdir(parents=True)
+    shutil.copyfile(worktree / "authority/large.json", worktree / "vendor/copied/large.json")
+    shutil.copyfile(worktree / "fixtures/objects/12/3456", worktree / "fixtures/copied-object")
+    (worktree / "goldens/c.golden.json").write_text('{"case": "c"}\n', encoding="utf-8")
+    stub = _StubGrants(hook_paths=set())
+    monkeypatch.setattr(campaign, "_grant_module", lambda: stub.module)
+    with pytest.raises(campaign.CampaignError) as refused:
+        campaign._require_mediated_effects(
+            _unit(campaign, started, baseline), trace=None, workspace=started["workspace"]
+        )
+    unmediated = json.loads(str(refused.value).split("root authorization: ", 1)[1].split(";")[0])
+    assert unmediated == [
+        "fixtures/copied-object",
+        "goldens/c.golden.json",
+        "vendor/copied/large.json",
+    ]
