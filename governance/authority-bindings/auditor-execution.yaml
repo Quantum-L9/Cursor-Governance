@@ -1,0 +1,76 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/authority-bindings/auditor-execution.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: active
+#   version: 1.0.0
+#   updated: 2026-12-04
+# Same schema as coding-agent-execution.yaml: a runtime profile with no composition profile.
+# Its status_reader (ops/scripts/auditor_projection_status.py) runs the shared classifier named
+# with this binding, so the verdict is this binding's own, never the coding-agent one.
+schema: l9.cursor-governance.coding-projection-binding/v3
+artifact_id: l9.cursor-governance/auditor-projection-binding@1
+canonical: true
+authority:
+  owner: Quantum-L9/Cursor-Governance
+  scope: cursor_governance_downstream_auditor_projection_binding
+  authority_class: local_canonical_binding
+purpose: >
+  Bind the canonical auditor execution projection profile from Quantum-L9/.github
+  (ADR-043: L9-AUDIT-001, l9.contract/independent-audit@1) into auditor mode
+  (governance/auditor-mode/MODE.yaml) as a consumer verifier of the committed
+  projection bundle. Cursor-Governance never produces the projection:
+  l9-semantic-compiler holds the projection role and
+  tools/authority/produce_projection_bundle.py drives it at a pinned revision.
+  This binding grants no execution, audit, publication or merge authority.
+upstream:
+  repository: Quantum-L9/.github
+  profile_ref: l9.projection/auditor-execution@1
+  # Identity coordinates the shared verify_profile_bundle checks against the pinned profile entry.
+  profile_class: runtime
+  profile_consumer: Cursor-Governance
+  # Canonical-JSON digest of the profile entry at the admitted revision; equals the
+  # projection_profile.digest in generated/governance/auditor_execution/bundle.lock.json.
+  # A different digest on main is STALE: rebind deliberately, never silently.
+  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
+  admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+  source_classes: [invariants, contracts, authority_model]
+bundle:
+  path: generated/governance/auditor_execution
+  lock: bundle.lock.json
+  lock_schema: l9.projection-bundle/v1
+  producer: l9-semantic-compiler
+  driver: tools/authority/produce_projection_bundle.py
+  trusted_replay: .github/workflows/l9-projection-bundle-trusted-replay.yml
+  replay_status: l9/projection-bundle-trusted-replay/auditor_execution
+  ci: .github/workflows/l9-projection-bundle-verify.yml
+verification:
+  verifier: skills/l9-coding-agent/scripts/verify_canonical_binding.py
+  mode: verify_profile_bundle
+  delegator: tools/authority/verify_coding_projection.py
+  status_reader: ops/scripts/auditor_projection_status.py
+  producer_authentication: unauthenticated_unkeyed_receipt
+admission:
+  resolver: skills/l9-coding-agent/scripts/verify_canonical_binding.py#resolve_admission
+  decision_record:
+    required_by: Quantum-L9/.github semantics/authority_model.yaml#admission_rules.global_requirements.explicit_decision_record
+    canonical_form: >
+      The AdmissionDecisionPacket semantics of Quantum-L9/.github
+      semantics/packet_catalog.yaml#admission_decision (candidate_ref,
+      candidate_digest, decision, authority_ref) plus the admitted_revision of
+      the owner at which the candidate resolves to that digest.
+  decisions:
+    - candidate_ref: l9.projection/auditor-execution@1
+      candidate_digest: sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
+      decision: admit
+      admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+      authority_ref: >
+        Quantum-L9/.github ADR-043, Semantic Foundation v3.46.0 admitted by commit 9222142
+        "docs(semantics): admit v3.46.0 (ADR-043)", merged as acbd296 (Quantum-L9/.github#299);
+        bound for auditor mode by governance/auditor-mode/MODE.yaml selection (basis ADR-043).
+enforcement:
+  status_surface:
+    mode: report_only
+    statuses: [CURRENT, BOUND, STALE, UNVERIFIED, BLOCKED]
