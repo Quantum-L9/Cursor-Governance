@@ -1,0 +1,108 @@
+schema: program-execution-blueprint.task-cards.v2
+schema_version: 2.0.0
+tasks:
+- id: TASK-001
+  title: 'Activate /coding-agent before the first edit and read the admitted views. If mode is not ACTIVE, stop.
+    Each Claude Code '
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: CHANGE
+  objective: 'Activate /coding-agent before the first edit and read the admitted views. If mode is not ACTIVE, stop.
+    Each Claude Code session bootstraps with a stale L4 receipt. Renew that stale L4 receipt by starting and executing
+    this work from a clean work tree of origin/main 6106fece3ce5469a1c983d27faefdff0dd226482, so the make pr gates
+    will be open. The checkout at /Users/ib-mac/Cursor-Governance on feat/codeql-merge-bind is not that work tree.
+    Do not start there. Edit only skills/l9-plan/SKILL.md, skills/l9-plan/references/plan-workflow-pe-autonomy.md,
+    skills/l9-plan/scripts/render_plan_pe_autonomy.py, skills/l9-plan/scripts/self_test.py, commands/l9-plan.md,
+    and commands/COMMANDS_MANIFEST.yaml. In SKILL.md insert a hard step before Memory prefetch: run architect_mode.py
+    on for the workspace, read each load composed view, and stop unless mode is ACTIVE. In plan-workflow-pe-autonomy.md
+    require that same architect step and require the pe-campaign projection to contain a Worker leash section. In
+    render_plan_pe_autonomy.py emit that section only for pe-campaign, immediately after the title. The section
+    states that each Claude Code session bootstraps with a stale L4 receipt, that the worker renews it by starting
+    and executing from a clean work tree of the plan baseline so the make pr gates will be open, that the definition
+    of done is the write_allow diff plus the plan success properties, that publication is one PR_BASE=origin/main
+    PR_REMEDIATE=0 make -C $HOME/.cursor-governance pr with WS set to that clean work tree, that when that command
+    returns, including nonzero, the worker runs bash $HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh
+    --class observer session_end_close.py once and stands down, and that a hard stop forbids opening, searching,
+    or editing any path outside write_allow, and forbids pytest, ruff, make lint, make validate, gh pr create, a
+    second make pr, remediation, looking around, and fixes outside the whitelist. cursor-build and embedded renders
+    omit the section. In self_test.py assert the pe-campaign render of fixtures/plan_pass.json contains Worker leash
+    (binding), stale L4 receipt, session_end_close.py, and PR_REMEDIATE=0, and assert the cursor-build render omits
+    Worker leash (binding). Create commands/l9-plan.md as the live slash command with the architect-before-planning
+    hard step and a pointer to skills/l9-plan/SKILL.md. Then run python3 ops/scripts/generate_commands_manifest.py
+    once so COMMANDS_MANIFEST.yaml lists /l9-plan. Do not hand-edit the manifest list. Do not open, search, or edit
+    any other path. When those files are committed, run PR_BASE=origin/main PR_REMEDIATE=0 make -C $HOME/.cursor-governance
+    pr WS=<that clean work tree> once. When it returns, including nonzero, run the SessionEnd hook once, then stand
+    down. Do not remediate. END.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  actions:
+  - change_declared_paths
+  outputs:
+  - id: OUT-001-01
+    type: receipt
+    location: skills/l9-plan/SKILL.md
+    required: true
+  - id: OUT-001-02
+    type: receipt
+    location: skills/l9-plan/references/plan-workflow-pe-autonomy.md
+    required: true
+  - id: OUT-001-03
+    type: receipt
+    location: skills/l9-plan/scripts/render_plan_pe_autonomy.py
+    required: true
+  - id: OUT-001-04
+    type: receipt
+    location: skills/l9-plan/scripts/self_test.py
+    required: true
+  - id: OUT-001-05
+    type: receipt
+    location: commands/l9-plan.md
+    required: true
+  - id: OUT-001-06
+    type: receipt
+    location: commands/COMMANDS_MANIFEST.yaml
+    required: true
+  acceptance:
+  - id: AC-001
+    statement: self_test.py exits 0, the pe-campaign render contains the Worker leash markers, the cursor-build
+      render omits Worker leash (binding), and commands/COMMANDS_MANIFEST.yaml lists slash /l9-plan.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-001-01
+    method: command
+    command_or_inspection: python3 skills/l9-plan/scripts/self_test.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - declared_validation_fails
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T3
+    reversibility: reversible
+    blast_radius: skills/l9-plan/SKILL.md, skills/l9-plan/references/plan-workflow-pe-autonomy.md, skills/l9-plan/scripts/render_plan_pe_autonomy.py,
+      skills/l9-plan/scripts/self_test.py, commands/l9-plan.md, commands/COMMANDS_MANIFEST.yaml
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001

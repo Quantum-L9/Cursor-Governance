@@ -1,0 +1,17 @@
+schema: program-execution-blueprint.execution-waves.v2
+schema_version: 2.0.0
+promotion_rule: A wave starts only when prior waves and blocking entry gates pass.
+waves:
+- id: W0
+  name: wave_0
+  sequence: 0
+  depends_on: []
+  workstream_ids:
+  - WS-01
+  task_ids:
+  - TASK-001
+  entry_gate_ids: []
+  exit_gate_ids:
+  - GATE-001
+  rollback_boundary: Restore worktree to Program Lock base; preserve receipts.
+  definition_status: active
