@@ -308,7 +308,39 @@ def check(doc: dict, v3c: dict, v3a: dict) -> list[str]:
                             f"between {owner} and {o['id']}"
                         )
                 claims.append((o["repo"], path, o["id"]))
-    return errs + check_integrity(doc, v3c)
+    return errs + check_integrity(doc, v3c) + check_frontier(doc)
+
+
+FRONTIER_FIELDS = ("rank", "orders", "objective", "unlocks", "first_consumer", "blocker", "blocker_owner")
+
+
+def check_frontier(doc: dict) -> list[str]:
+    """Amendment A1: the execution frontier names real orders and covers every open order."""
+    errs: list[str] = []
+    order_ids = {o["id"] for o in doc["orders"]}
+    frontier = doc.get("frontier")
+    if not frontier:
+        return ["frontier missing (amendment A1)"]
+    seen: set[str] = set()
+    last = 0
+    for entry in frontier:
+        for k in FRONTIER_FIELDS:
+            if entry.get(k) in (None, "", []):
+                errs.append(f"frontier entry {entry.get('orders')} missing {k}")
+        rank = entry.get("rank")
+        if not isinstance(rank, int) or rank < 1 or rank < last:
+            errs.append(f"frontier rank {rank!r} not a non-decreasing positive integer")
+        else:
+            last = rank
+        for oid in entry.get("orders", []):
+            if oid not in order_ids:
+                errs.append(f"frontier names unknown order {oid}")
+            if oid in seen:
+                errs.append(f"frontier lists order {oid} twice")
+            seen.add(oid)
+    for oid in sorted(order_ids - seen):
+        errs.append(f"order {oid} absent from the frontier")
+    return errs
 
 
 def _o(d: dict, oid: str) -> dict:
@@ -473,6 +505,12 @@ def self_test(doc: dict, v3c: dict, v3a: dict) -> int:
         lambda d: _o(d, "INT-DEEP")["tests"].append("V01"),
         "not among its owners",
     )
+    mutate(
+        "frontier names an unknown order",
+        lambda d: d["frontier"][0]["orders"].append("NO-SUCH-ORDER"),
+        "unknown order NO-SUCH-ORDER",
+    )
+    mutate("order missing from the frontier", lambda d: d["frontier"].pop(0), "absent from the frontier")
     tampered = copy.deepcopy(doc)
     tampered["supersedes"]["campaign_json_sha256"] = "0" * 64
     controls.append(("tamper the predecessor digest", check_predecessor(tampered)))

@@ -1,4 +1,6 @@
-# Lane matrix — revision 4
+# Lane matrix — revision 4, amendment A1
+
+Execution order: [`FRONTIER.md`](FRONTIER.md) (rendered). This matrix gives write ownership.
 
 Source of truth: [`campaign.json`](campaign.json) `orders`. Lane specs: [`lanes/`](lanes/); launch briefs
 for launchable orders: [`briefs/`](briefs/). Both are rendered by `tools/render_lanes.py`.
@@ -18,6 +20,7 @@ for launchable orders: [`briefs/`](briefs/). Both are rendered by `tools/render_
 | PR-ACTIVATE | l9-pr-repair | `921b2fc4`, new | stamp output (`--inherit all`; delete `requirements-ci.txt` and `.pre-commit-config.yaml` first), new `Repo.mk` and `deep-plan.yml`, delete `l9-nightly.yml`, `.gitignore` line, #58's `l9-analysis.yml` hunks, `l9-lint-test.yml` pytest step, `pr-checks.yml` line 70, lint-only fixes in `src/pr_repair/` | PR01, PR05, S08 |
 | T-PROBE | l9-ci-sdk (read-only) | `e9407b71` | none (receipt only) | T01, T02 |
 | S-MYPY | resolver, lsp, intelligence | heads above | none (measurement receipt) | S10 |
+| ADV-DIGEST (A1) | l9-ci-core (read-only) | `e59d14cb` | none (receipt only) | T04 |
 | SDK-EVAL-API | l9-ci-sdk | `e9407b71`, new | one new Proposed ADR in `docs/adr/`, a row in `docs/adr/README.md`, regenerated `MANIFEST.md` | B01, B02 (on acceptance) |
 
 PR-ACTIVATE shares files with open PRs it does not own: #102 (operator) and #96 (dependabot) on
@@ -32,7 +35,7 @@ have disjoint paths; the verifier proves it.
 | Order | Waits for | Write paths |
 |---|---|---|
 | INT-LISTENER-REPIN | RES-FEEDBACK merged | listener reusable-workflow pin only |
-| RES-KNOWLEDGE | RES-FEEDBACK merged + finding-bundle producer (PROOF_REQUEST); also needs an `l9.intelligence-feedback-event/v1` schema change in Intelligence | `resolver-feedback.yml`, `cli.py`, `tests/feedback/` |
+| RES-KNOWLEDGE | RES-FEEDBACK merged (producer proof resolved by NF17, A1); also needs an `l9.intelligence-feedback-event/v1` schema change in Intelligence | `resolver-feedback.yml`, `cli.py`, `tests/feedback/` |
 | LSP-EMIT | LSP-PKG merged (shares `server.py`) | activation, `server.py` publish path, `capabilities.py`, `tests/telemetry/` |
 | CORE-DEEP-ADMIT | PR-ACTIVATE merged + sibling reservation (D21) | one row in `.github/nightly/deep-entrypoints.json`, one section in `docs/nightly-deep-consumer-contract.md` |
 

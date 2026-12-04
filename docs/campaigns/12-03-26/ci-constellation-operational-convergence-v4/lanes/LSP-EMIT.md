@@ -9,6 +9,14 @@
 - Acceptance cases: M05
 - Findings: F24, NF04
 
+## Frontier (amendment A1)
+
+- Rank: 4 (with INT-OUTCOME, LSP-PKG, INT-LISTENER-REPIN, LSP-EMIT)
+- Objective: Outcome attribution and packaging (independent of 1-3)
+- Unlocks: M01-M06, L11, LSP-EMIT
+- First real consumer: LSP installed wheel outside checkout
+- Remaining blocker: LSP-EMIT waits LSP-PKG merge; repin waits RES-FEEDBACK merge (owner: merge authority (operator))
+
 ## Required behaviour
 
 Emit `pack_activated`/`pack_rollback` from activation and `diagnostic_shown` server-side on publish, each carrying pack id/version and canonical rule id, through the existing spool only when policy consent is granted; set `rule_outcomes` capability to what is actually emitted.

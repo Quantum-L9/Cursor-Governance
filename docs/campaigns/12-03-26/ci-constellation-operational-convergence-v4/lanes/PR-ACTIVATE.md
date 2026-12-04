@@ -9,6 +9,14 @@
 - Acceptance cases: PR01, PR05, S08
 - Findings: F17, F18, F19, DX06, NF10
 
+## Frontier (amendment A1)
+
+- Rank: 4 (with PR-ACTIVATE, CORE-DEEP-ADMIT)
+- Objective: Standalone PR Repair CI (bounded proof)
+- Unlocks: PR01, PR05, S08; NF18 pr-repair L9 Analysis
+- First real consumer: pr-repair nightly
+- Remaining blocker: D21 sibling reservation; U11 owner decision (owner: PR Repair owner / sibling campaign)
+
 ## Required behaviour
 
 Adopt `make-v2` with Core's stamp run from a Core checkout at the Core pin: `python3 -m tools.l9_repo --workspace <pr-repair> --profile python --facade make-v2 --inherit all stamp`. At the pin it refuses (exit 2) while `requirements-ci.txt` and `.pre-commit-config.yaml` hold non-Core bytes, so delete both first (no workflow or Makefile in the repo reads them). The stamp then writes only `.l9/repo-workflow.json`, `Makefile` and `.l9/core-stamp.json` and records eight files as inherited (`.gitleaks.toml`, `.pre-commit-config.yaml`, `.python-version`, `mypy.ini`, `pytest.ini`, `requirements-ci.txt`, `ruff.toml`, `uv.toml`). Central CI then applies Core's `ruff.toml` and `pytest.ini`, which replace pr-repair's pyproject settings: at the pin Core's ruff preset reports 26 findings in `src/pr_repair/` (F403 x11, UP042 x7, F401 x5, I001 x3) and `pytest.ini` drops `pythonpath=["src"]`. Fix those lint findings without behaviour change. Add Repo.mk with the make-v2 leaves and the existing `pr-fix*` targets. Mirror l9-assurance #58: `.gitignore` gains `.l9/runtime/`, the l9-lint-test.yml pytest step runs `make test-fast` with `PYTEST_ADDOPTS`, and `deep-plan.yml` is a `workflow_dispatch` caller. `l9-analysis.yml` is Core-managed ("DO NOT EDIT"); apply only #58's hunks to it and stop if any hunk is not present in #58. The nightly's failure cause is UNKNOWN (0 jobs; the pinned `nightly.yml@0d3d8d3c` still exists at that SHA).

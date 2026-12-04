@@ -5,7 +5,7 @@ Brief-Kind: builder
 
 ## CAMPAIGN
 
-- Campaign `CI-CONSTELLATION-OPERATIONAL-CONVERGENCE` revision 4. Pack `docs/campaigns/12-03-26/ci-constellation-operational-convergence-v4/` (README.md, DECISIONS.md, LANE_MATRIX.md).
+- Campaign `CI-CONSTELLATION-OPERATIONAL-CONVERGENCE` revision 4, amendment A1. Pack `docs/campaigns/12-03-26/ci-constellation-operational-convergence-v4/` (README.md, DECISIONS.md, LANE_MATRIX.md, FRONTIER.md).
 - REPOSITORIES: `l9-ci-core` (write, lane paths only); every other repository read-only.
 - Base: `PR #419 head 91bf5d1282fbe043601375fc00315afe9e64d36d`.
 - Finish PR #419 in place: `git fetch origin ci-core-analyze-01/deep-guard`, then create a worktree on that branch with the governance `worktree_add_wired.sh`. Do not use `agent_worktree_start.sh` (it branches from `origin/main` and would open a new PR).
@@ -13,7 +13,7 @@ Brief-Kind: builder
 
 ## DECISIONS
 
-Read DECISIONS.md D18-D24 before any change. D19 (no Core change that forces a consumer CI failure or repin) binds every Core lane.
+Read DECISIONS.md D18-D28 before any change. D19 (no Core change that forces a consumer CI failure or repin) binds every Core lane.
 
 ## SPEC
 

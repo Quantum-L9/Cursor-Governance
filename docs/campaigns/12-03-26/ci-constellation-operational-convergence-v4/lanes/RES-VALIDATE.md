@@ -9,6 +9,14 @@
 - Acceptance cases: V01, V02, V03, V04, V05
 - Findings: F21, AR02, NF14
 
+## Frontier (amendment A1)
+
+- Rank: 3 (with RES-VALIDATE)
+- Objective: Independent, non-self-confirming repair validation (fail-before/pass-after)
+- Unlocks: V01-V05; R gate's independent validation
+- First real consumer: R phase recovery proof
+- Remaining blocker: none (owner: Resolver lane (agent))
+
 ## Required behaviour
 
 Run the `original_failure` step before the patch and require fail-then-pass; compute boundaries/contracts/edges from the patched tree, not `expected_*`; make `graph_delta` a real comparison; mint `validation_result_id` from observed step digests; keep the offline JSON path but label its output non-authoritative. `validation/graph.py` computes import edges as sorted `(importer_module, imported_module)` pairs from Python `ast` imports of the patched tree, and package boundaries as top-level package names; contract ids are out of scope (stop and route to SDK-EVAL-API if a plan requires them).

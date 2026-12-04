@@ -9,6 +9,14 @@
 - Acceptance cases: S07, S11
 - Findings: F05, DX01, NF02
 
+## Frontier (amendment A1)
+
+- Rank: 1 (with INT-DEEP)
+- Objective: Trustworthy Intelligence deep-suite verdict (red x10 since 2026-11-24 on one test defect)
+- Unlocks: every Intelligence order's deep certificate; removes the V3 false-positive nightly certificate
+- First real consumer: Intelligence nightly (Deep nightly workflow) and INT-OUTCOME / INT-EMIT reviewers
+- Remaining blocker: none; acceptance needs a deep-apply dispatch on the fixed head (owner: Intelligence lane (agent))
+
 ## Required behaviour
 
 Enumerate repository files from `git ls-files -z` (tracked inventory) instead of `ROOT.rglob('*')`; when git is unavailable fall back to rglob excluding `.git` and `.venv` and say so in the failure text. Keep the suffix set .pem/.key/.p12/.pfx unchanged.
@@ -30,7 +38,7 @@ Enumerate repository files from `git ls-files -z` (tracked inventory) instead of
 
 ## Witnesses
 
-- Known-bad: tracked `fixtures/x.pem` (also under an ignored-looking path, force-added) fails the test
+- Known-bad: tracked `fixtures/x.pem` (also under an ignored-looking path, force-added) fails the test; at base the untracked `.venv/.../certifi/cacert.pem` fails it in all 10 deep-apply runs 45567577233..47288645832 (`1 failed, 278 passed`)
 - Known-good: untracked `.venv/lib/x/cacert.pem` does not fail the test (reproduced red at 3838b5a6 in scratch)
 
 ## Native validation (resolve from the target's Repo.mk before running)

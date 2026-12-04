@@ -9,6 +9,14 @@
 - Acceptance cases: T01, T02
 - Findings: F22, U14, DX07
 
+## Frontier (amendment A1)
+
+- Rank: 2 (with T-PROBE)
+- Objective: Evaluator-control receipt and evidence-backed failure-class selection
+- Unlocks: INT-EMIT input; T03 once I-READBACK lands
+- First real consumer: INT-EMIT
+- Remaining blocker: none (receipt-only) (owner: SDK lane (agent))
+
 ## Required behaviour
 
 With the pinned semgrep binary, run AST-ROUTING-001..004 through the public `SemgrepProvider` path on the fixtures plus held-out known-good/unrelated sources and a literal `L9_CANDIDATE_` decoy; record canonical identity via `l9_ci.identity.resolve_rule_identity`.

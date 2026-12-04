@@ -3003,6 +3003,36 @@
       "scenario": "PR Repair nightly runs through the current Core deep path; no dead caller",
       "status": "NOT_RUN",
       "v4": "NEW"
+    },
+    {
+      "gate_class": "INDEPENDENT_LANE",
+      "id": "T04",
+      "owner": [
+        "ADV-DIGEST"
+      ],
+      "phase": "T",
+      "scenario": "Advisory digest from existing nightly-sink finding bundles reaches a consuming campaign before the loop closes",
+      "status": "NOT_RUN",
+      "v4": "NEW",
+      "v4_note": "Amendment A1 (D26). Advisory only; never a gate or an effectiveness claim."
+    }
+  ],
+  "amendments": [
+    {
+      "authority": "Operator request 2026-12-04 'CI Constellation — Operational Acceleration and Flywheel Commissioning' (DECISIONS.md D25). Continues revision 4; replaces nothing. Grants no merge, release, deploy, settings or Core authority beyond D19/D24.",
+      "changes": [
+        "RES-KNOWLEDGE: PROOF_REQUEST resolved by R3 (existing consumer L9 Analysis producer, head_sha correlation) -> WAITS_ORDER on RES-FEEDBACK",
+        "I-READBACK: concrete host-side proof procedure (R5); stays PROOF_REQUEST",
+        "INT-DEEP: root cause reproduced across all 10 failed deep runs (R4); scope unchanged",
+        "ADV-DIGEST: new receipt-only order, advisory intelligence from existing nightly-sink bundles before the loop closes (D26)",
+        "NF17-NF22 recorded and dispositioned",
+        "frontier: ordered execution frontier with unlock, first consumer, blocker and owner per entry"
+      ],
+      "date": "2026-12-04",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "id": "A1",
+      "reconciliation": "All nine primary heads and the three recorded PR heads equal the V4 pins on 2026-12-04; no wave-1 order was dispatched; nothing is restarted. Evidence: evidence/RECONCILE-2026-12-04.md R1.",
+      "strategic_destination": "Quantum-L9/l9-ci-core PR #426 head c532d5a6 docs/roadmap/12-04-2026/ (three Blue Sky analyses). Destination only: it claims no authority (01:832, 02:401) and changes no acceptance obligation."
     }
   ],
   "authority": "Operator request 2026-12-03 (verbatim in DECISIONS.md). Planner projections ADMITTED_AND_CURRENT at .github acbd296b (main 95015fcb). Grants no execution, merge, release, deploy or settings authority.",
@@ -3546,6 +3576,42 @@
       "title": "Operator constraint core-no-ripple (memory 33621db0) binds Core orders",
       "v4_verdict": "NEW_CONFIRMED"
     },
+    "NF17": {
+      "disposition": "RES-KNOWLEDGE (lookup in resolver-feedback.yml; no Core change, D19 untouched)",
+      "origin": "V4-A1",
+      "title": "Finding-bundle producer for failed runs exists: each consumer's L9 Analysis workflow uploads l9-semgrep-pr-semgrep-<run_id>-<attempt>; correlation is failed run head_sha -> L9 Analysis run (bundle snapshot.revision is the PR merge commit)",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF18": {
+      "disposition": "owner decision for the seeded l9-analysis.yml template owner (.github governance seeder); RES-KNOWLEDGE records no-SDK-evidence until then; pr-repair via PR-ACTIVATE",
+      "origin": "V4-A1",
+      "title": "Consumer L9 Analysis upload step has no if: always(); a failed analysis run loses its finding bundle (runs 45486659952, 45460125849); pr-repair L9 Analysis ends in startup_failure",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF19": {
+      "disposition": "I-READBACK (owner-run verify-store and ledger lookup); a read endpoint is product scope outside this campaign",
+      "origin": "V4-A1",
+      "title": "Feedback ingress exposes only POST /api/v1/events and the sender discards the returned record_id; readback is host-side only",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF20": {
+      "disposition": "environment gap (Memory operator, registry assigned_groups); D27: campaign records go to cursor-governance and l9-ci-core until granted",
+      "origin": "V4-A1",
+      "title": "Hosted memory principal is also refused namespace l9-ci-sdk (NF15 widened)",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF21": {
+      "disposition": "D28: only as a disabled-by-default, admission-listed, Core-tool-internal change after a joint D21 reservation; not in this campaign",
+      "origin": "V4-A1",
+      "title": "Blue Sky 02 proposes TOP-driven verification selection and downstream revalidation in Core (02:71, 02:89-119), which would change fleet behaviour",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF22": {
+      "disposition": "ADV-DIGEST uses canonical rule identity across repositories; Meta/TOP consumption is UNKNOWN and owned by the sibling campaign",
+      "origin": "V4-A1",
+      "title": "Meta and TOP read-only intelligence is not reachable from this session (REST 403, Meta CLI not installed); upstream-vs-local attribution uses cross-repository rule identity until it is",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
     "U01": {
       "disposition": "PARTIAL: planner projections ADMITTED_AND_CURRENT; PE contract compiled per lane at launch",
       "origin": "V3",
@@ -3659,6 +3725,161 @@
       "v4_verdict": "OPEN"
     }
   },
+  "frontier": [
+    {
+      "blocker": "none; acceptance needs a deep-apply dispatch on the fixed head",
+      "blocker_owner": "Intelligence lane (agent)",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "Intelligence nightly (Deep nightly workflow) and INT-OUTCOME / INT-EMIT reviewers",
+      "objective": "Trustworthy Intelligence deep-suite verdict (red x10 since 2026-11-24 on one test defect)",
+      "orders": [
+        "INT-DEEP"
+      ],
+      "rank": 1,
+      "unlocks": "every Intelligence order's deep certificate; removes the V3 false-positive nightly certificate"
+    },
+    {
+      "blocker": "host owner and storage root UNKNOWN",
+      "blocker_owner": "Ingress host owner (operator)",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "INT-EMIT (corpus-supported class)",
+      "objective": "Durable listener readback (201 is admission, not storage)",
+      "orders": [
+        "I-READBACK"
+      ],
+      "rank": 1,
+      "unlocks": "T03 real corpus support, INT-EMIT stop condition, every corpus claim"
+    },
+    {
+      "blocker": "feedback-event schema field for absence (Intelligence owner); a bundle with >=1 finding",
+      "blocker_owner": "Intelligence owner",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "Intelligence corpus via resolver-feedback-listener",
+      "objective": "Real SDK evidence in failed-run feedback (producer found, NF17)",
+      "orders": [
+        "RES-FEEDBACK",
+        "RES-KNOWLEDGE"
+      ],
+      "rank": 2,
+      "unlocks": "E09/E10 on a real failed run; knowledge documents with real findings for Intelligence"
+    },
+    {
+      "blocker": "none (receipt-only)",
+      "blocker_owner": "SDK lane (agent)",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "INT-EMIT",
+      "objective": "Evaluator-control receipt and evidence-backed failure-class selection",
+      "orders": [
+        "T-PROBE"
+      ],
+      "rank": 2,
+      "unlocks": "INT-EMIT input; T03 once I-READBACK lands"
+    },
+    {
+      "blocker": "Meta/TOP attribution UNKNOWN (NF22)",
+      "blocker_owner": "sibling campaign",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "CEG and EIE campaigns (promotion-canary members)",
+      "objective": "Advisory intelligence before the loop closes (D26)",
+      "orders": [
+        "ADV-DIGEST"
+      ],
+      "rank": 2,
+      "unlocks": "first dogfooding signal into CEG, EIE, Governance and SDK/Core campaigns"
+    },
+    {
+      "blocker": "none",
+      "blocker_owner": "Resolver lane (agent)",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "R phase recovery proof",
+      "objective": "Independent, non-self-confirming repair validation (fail-before/pass-after)",
+      "orders": [
+        "RES-VALIDATE"
+      ],
+      "rank": 3,
+      "unlocks": "V01-V05; R gate's independent validation"
+    },
+    {
+      "blocker": "ADR acceptance",
+      "blocker_owner": "SDK owner",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "INT-EMIT and LSP-EMIT",
+      "objective": "Proposed ADR for the public evaluator API; acceptance at the owner boundary",
+      "orders": [
+        "SDK-EVAL-API"
+      ],
+      "rank": 3,
+      "unlocks": "B01/B02, INT-EMIT, real LSP binding"
+    },
+    {
+      "blocker": "LSP-EMIT waits LSP-PKG merge; repin waits RES-FEEDBACK merge",
+      "blocker_owner": "merge authority (operator)",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "LSP installed wheel outside checkout",
+      "objective": "Outcome attribution and packaging (independent of 1-3)",
+      "orders": [
+        "INT-OUTCOME",
+        "LSP-PKG",
+        "INT-LISTENER-REPIN",
+        "LSP-EMIT"
+      ],
+      "rank": 4,
+      "unlocks": "M01-M06, L11, LSP-EMIT"
+    },
+    {
+      "blocker": "CORE-SHADOW stacks on #420 (existing owner)",
+      "blocker_owner": "Core #420 owner",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "fleet PR checks",
+      "objective": "Core/SDK stabilization, no consumer ripple (D19)",
+      "orders": [
+        "CORE-419",
+        "CORE-SHADOW",
+        "SDK-154",
+        "S-MYPY"
+      ],
+      "rank": 4,
+      "unlocks": "S03-S05, S09, S10"
+    },
+    {
+      "blocker": "D21 sibling reservation; U11 owner decision",
+      "blocker_owner": "PR Repair owner / sibling campaign",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "pr-repair nightly",
+      "objective": "Standalone PR Repair CI (bounded proof)",
+      "orders": [
+        "PR-ACTIVATE",
+        "CORE-DEEP-ADMIT"
+      ],
+      "rank": 4,
+      "unlocks": "PR01, PR05, S08; NF18 pr-repair L9 Analysis"
+    },
+    {
+      "blocker": "T-PROBE receipt + SDK-EVAL-API accepted + I-READBACK",
+      "blocker_owner": "SDK owner / host owner",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "LSP-EMIT",
+      "objective": "Executable, evidence-selected prevention candidates (never fingerprints, D22)",
+      "orders": [
+        "INT-EMIT"
+      ],
+      "rank": 5,
+      "unlocks": "K01/K02/K08 -> signed pack -> LSP detection"
+    },
+    {
+      "blocker": "owner decisions",
+      "blocker_owner": "Org admin; SDK + Assurance owners",
+      "evidence": "evidence/RECONCILE-2026-12-04.md",
+      "first_consumer": "Assurance seam test",
+      "objective": "Owner decisions on control-plane attestation and SDK 2.0.0 release",
+      "orders": [
+        "CORE-ATTEST",
+        "SDK-REL-2"
+      ],
+      "rank": 6,
+      "unlocks": "G and A phases"
+    }
+  ],
   "id": "CI-CONSTELLATION-OPERATIONAL-CONVERGENCE",
   "kind": "cto-campaign",
   "nodes": [
@@ -4095,7 +4316,7 @@
       ],
       "wave": 1,
       "witnesses": {
-        "known_bad": "tracked `fixtures/x.pem` (also under an ignored-looking path, force-added) fails the test",
+        "known_bad": "tracked `fixtures/x.pem` (also under an ignored-looking path, force-added) fails the test; at base the untracked `.venv/.../certifi/cacert.pem` fails it in all 10 deep-apply runs 45567577233..47288645832 (`1 failed, 278 passed`)",
         "known_good": "untracked `.venv/lib/x/cacert.pem` does not fail the test (reproduced red at 3838b5a6 in scratch)"
       },
       "work_units": [
@@ -4315,14 +4536,15 @@
     {
       "acceptance": "E09 and E10 on a real failed run (run id).",
       "base": "Resolver main at execution",
-      "behavior": "Build `--SDK-knowledge` with the existing `build-sdk-knowledge <finding-bundle>` from the failed run's SDK `l9.finding-bundle/v1`; when the run has none, record an explicit no-SDK-evidence outcome instead of the hand-written empty document (requires `build-feedback-event` to accept absence). Recording absence needs a field in the `l9.intelligence-feedback-event/v1` schema, which l9-ci-debt-intelligence ingests; that schema change and its Intelligence reader are cross-repository and are scoped when the proof arrives.",
+      "behavior": "Replace the hand-written knowledge document (`resolver-feedback.yml:112-131`) with the existing producer (NF17): from the failed run's `head_sha`, list `actions/runs?head_sha=<sha>` filtered to `path == .github/workflows/l9-analysis.yml`, download its `l9-semgrep-pr-semgrep-<run_id>-<attempt>` artifact and run `l9-debt-resolver build-sdk-knowledge l9/pr-semgrep/finding-bundle.json --repository \"$REPOSITORY\"` (same-repository `github.token`, `actions: read`). Key on the run's `head_sha`, never the bundle's `snapshot.revision` (a merge commit). When no bundle matches (push/schedule failures, analysis failed before upload, expired after 14 days) record an explicit no-SDK-evidence outcome; that needs a field in the `l9.intelligence-feedback-event/v1` schema ingested by l9-ci-debt-intelligence, which is a cross-repository change for the Intelligence owner.",
       "depends_on_orders": [
-        "RES-FEEDBACK merged",
-        "PROOF: producer and artifact name of an `l9.finding-bundle/v1` for a failed run"
+        "RES-FEEDBACK merged"
       ],
       "existing_pr": null,
       "findings": [
         "NF08",
+        "NF17",
+        "NF18",
         "F09"
       ],
       "id": "RES-KNOWLEDGE",
@@ -4334,11 +4556,12 @@
       "read_only": [
         "src/l9_debt_resolver/sdk/finding_bundle_adapter.py"
       ],
-      "readiness": "PROOF_REQUEST",
+      "readiness": "WAITS_ORDER",
       "repo": "l9-ci-debt-resolver",
       "stop": [
-        "No producer uploads a finding bundle for failed runs: owner decision for SDK/Core",
-        "The feedback-event schema change is refused by the Intelligence owner"
+        "No L9 Analysis bundle with >=1 finding exists for any real failed run within 14 days: record the no-evidence outcome only and report",
+        "The feedback-event schema field is refused by the Intelligence owner",
+        "The lookup needs a cross-repository token or a Core change (D19)"
       ],
       "tests": [
         "E09",
@@ -4350,8 +4573,8 @@
       ],
       "wave": 2,
       "witnesses": {
-        "known_bad": "at the pin, a failed run whose SDK finding bundle has findings yields a knowledge document with `findings: []` (the workflow hand-writes it)",
-        "known_good": "the same run yields a knowledge document whose findings equal the bundle's; a run with no finding bundle yields an explicit no-SDK-evidence outcome"
+        "known_bad": "at the pin the workflow hand-writes `findings: []` for every failed run; Resolver run 46599440005 (head 5ea41a6b) gets an empty document although L9 Analysis run 46599440582 carries a finding bundle",
+        "known_good": "run 46599440005 yields a knowledge document built from artifact 15462163690 (findings equal the bundle's, here 0); a push-triggered failure yields an explicit no-SDK-evidence outcome; a bundle with >=1 finding is needed for the non-empty witness"
       },
       "work_units": [
         "RE-02",
@@ -4933,15 +5156,16 @@
     },
     {
       "acceptance": "Readback receipt recorded.",
-      "base": "listener delivery 201 observed (run 47058892963); storage unproven",
-      "behavior": "Host owner provides a read-only corpus readback for event `feedback_event_1c028202…` plus deployed package digest and storage identity.",
+      "base": "listener deliveries 201 observed (latest run 47288716490, job 144891623354); storage unproven",
+      "behavior": "Host owner of `serve-feedback-ingress` (feedback.quantumaipartners.com) runs, read-only: `l9-intelligence verify-store --storage-root <root>` (exit 0); looks up `feedback_event_14eb419d6237b3a43b9c6d5f9b8798fc66b95ccc3560d182507f7575d1d8d97b` in `ledger/events.jsonl` and confirms `records/<record_id>.json` exists; confirms an unknown id is absent; reports the deployed package version or digest and the storage root identity. The ingress has no read endpoint (NF19), so there is no remote readback.",
       "depends_on_orders": [],
       "existing_pr": null,
       "findings": [
         "F08",
         "F13",
         "U04",
-        "U16"
+        "U16",
+        "NF19"
       ],
       "id": "I-READBACK",
       "phase": "I",
@@ -5079,6 +5303,58 @@
         "src/l9_debt_intelligence/compilation/emitters.py",
         "src/l9_debt_intelligence/compilation/regression.py",
         "tests/compilation/"
+      ]
+    },
+    {
+      "acceptance": "T04 on a named nightly-sink run id, regenerated by a different agent.",
+      "base": "e59d14cb153bb84a08267ff907baf1a95772092d",
+      "behavior": "Read the latest successful nightly-sink run's `l9.finding-bundle/v1` artifacts for the promotion-canary repositories (Cursor-Governance, Cognitive.Engine.Graphs, Enrichment.Inference.Engine, l9-ci-sdk, l9-ci-core). Per repository: findings by canonical rule id (`l9_ci.identity.resolve_rule_identity`), severity and path. Across repositories: the same canonical id in two or more repositories is marked `candidate shared upstream cause`, otherwise `local`. Emit an advisory digest per consuming campaign (CEG, EIE, Governance, SDK/Core stabilization), labelled advisory (D06/D26), with the nightly run id and bundle revisions. An empty bundle is reported as a clean signal, not omitted.",
+      "depends_on_orders": [],
+      "existing_pr": null,
+      "findings": [
+        "NF17",
+        "NF22",
+        "F22"
+      ],
+      "id": "ADV-DIGEST",
+      "phase": "T",
+      "prohibited": [
+        "blocking or gating any repository",
+        "opening issues or PRs in consumer repositories",
+        "claiming prevention effectiveness or corpus support",
+        "new rule IDs"
+      ],
+      "read_only": [
+        ".github/workflows/nightly-sink.yml",
+        ".l9/promotion-canary.json",
+        "latest nightly-sink run artifacts l9-semgrep-nightly-<slug>-<run_id>-<attempt>"
+      ],
+      "readiness": "READY_LOCAL",
+      "receipt_only": true,
+      "repo": "l9-ci-core",
+      "stop": [
+        "No successful nightly-sink run within its 14-day artifact retention",
+        "Any bundle fails the `l9.finding-bundle/v1` schema"
+      ],
+      "tests": [
+        "T04"
+      ],
+      "validation": [
+        "gh api repos/Quantum-L9/l9-ci-core/actions/runs?per_page=20 (nightly-sink, success)",
+        "gh api repos/Quantum-L9/l9-ci-core/actions/runs/<run_id>/artifacts",
+        "schema check: every bundle `schema == l9.finding-bundle/v1`"
+      ],
+      "wave": 1,
+      "witnesses": {
+        "known_bad": "a bundle whose `snapshot.revision` is not the repository's main head at that run, or a finding without a canonical id, is refused into the digest",
+        "known_good": "every digest row traces to a run id, artifact id, bundle revision and canonical rule id; a second agent regenerates the same digest from the same run id"
+      },
+      "work_units": [
+        "SD-09",
+        "IN-10"
+      ],
+      "write_scope": [
+        "none in any repository: digest goes to the lane receipt"
       ]
     }
   ],
