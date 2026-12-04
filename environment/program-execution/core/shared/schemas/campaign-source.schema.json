@@ -252,6 +252,49 @@
               "minLength": 1
             }
           },
+          "git_sources": {
+            "description": "Repositories besides the task's own that pec write-from-git may copy a file from byte-exactly (lane P1-B).",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "repository_id"
+              ],
+              "properties": {
+                "repository_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "generators": {
+            "description": "Commands pec run-generator may run; outputs it produces inside these patterns and the write scope are attributed to the task (lane P1-B).",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "command",
+                "outputs"
+              ],
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "outputs": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
           "validation": {
             "type": "array",
             "items": {

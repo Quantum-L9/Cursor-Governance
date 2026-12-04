@@ -4006,10 +4006,42 @@ def load_effect_baseline(
     return dict(baseline)
 
 
+def _controller_attributions(workspace: Path | None, task_id: str) -> dict[str, Any]:
+    """The Controller's re-verified mediated-write receipts (lane P1-B), or none.
+
+    `pec attributions` re-checks every receipt against the tree as it is now,
+    and a git receipt against its source object. An unreadable answer counts
+    as no attributions, so the gate falls back to the hook-only verdict and
+    refuses more, never less.
+    """
+    if workspace is None:
+        return {}
+    try:
+        payload = pec_cmd(workspace, "attributions", task_id)
+    except CampaignError:
+        return {}
+    return payload if isinstance(payload.get("attributed"), list) else {}
+
+
+def _shell_writers(grants: Any, grant: Mapping[str, Any]) -> list[str]:
+    """Shell commands the hook recorded for this lease, when it records them."""
+    commands: list[str] = []
+    for row in grants.lease_decisions(grant, capability="test.run"):
+        try:
+            metadata = json.loads(row.get("metadata_json") or "{}")
+        except (TypeError, ValueError):
+            continue
+        command = metadata.get("command") if isinstance(metadata, dict) else None
+        if isinstance(command, str) and command.strip() and command not in commands:
+            commands.append(command.strip())
+    return commands
+
+
 def _require_mediated_effects(
     unit: dict[str, Any],
     *,
     trace: pe_trace.ExecutionTrace | None,
+    workspace: Path | None = None,
 ) -> list[str]:
     """Every actual change must carry a pre-effect root authorization.
 
@@ -4037,14 +4069,23 @@ def _require_mediated_effects(
                 f"{task_id}: {len(changed)} worktree change(s) with no root autonomy grant"
             )
         return changed
+    mediated = grants.authorized_resources(
+        grant,
+        phase=grants.AUTHORIZATION_PHASE_EFFECT,
+    )
+    attributions = _controller_attributions(workspace, task_id)
+    # A generator output counts only when every script it depends on was
+    # itself mediated: an unmediated script makes its outputs unmediated too.
+    attributed = [
+        item["path"]
+        for item in attributions.get("attributed") or []
+        if all(script in mediated for script in item.get("requires_mediation") or [])
+    ]
     unmediated = grants.unmediated_changed_paths(
         grant,
         changed,
         phase=grants.AUTHORIZATION_PHASE_EFFECT,
-    )
-    mediated = grants.authorized_resources(
-        grant,
-        phase=grants.AUTHORIZATION_PHASE_EFFECT,
+        attributed=attributed,
     )
     emit(
         trace,
@@ -4056,14 +4097,32 @@ def _require_mediated_effects(
             "changed": len(changed),
             "unmediated": len(unmediated),
             "effect_authorized": len(mediated),
+            "controller_attributed": len(attributed),
             "authorization_phase": grants.AUTHORIZATION_PHASE_EFFECT,
             "lease_id": grant.get("lease_id"),
         },
     )
     if unmediated:
+        # E4: name the writing process wherever it is known -- a refused or
+        # stale generator/write-from-git receipt names its own command, and a
+        # shell decision that recorded its command names that.
+        writers: dict[str, str] = {}
+        for item in [*(attributions.get("refused") or []), *(attributions.get("stale") or [])]:
+            if item.get("path") in unmediated and item.get("writer"):
+                reason = f" ({item['reason']})" if item.get("reason") else ""
+                writers.setdefault(str(item["path"]), f"{item['writer']}{reason}")
+        shell = _shell_writers(grants, grant)
+        named = {
+            path: writers.get(path)
+            or (f"a shell command, one of {shell}" if shell else "unknown writer")
+            for path in unmediated[:50]
+        }
         raise CampaignError(
             f"{task_id}: unmediated worktree writes with no root authorization: "
-            f"{json.dumps(unmediated[:50], sort_keys=True)}"
+            f"{json.dumps(unmediated[:50], sort_keys=True)}; writers: "
+            f"{json.dumps(named, sort_keys=True)}. Write files with the Write or Edit tool, or "
+            "with the Controller's write-from-git or run-generator operation (the rendered "
+            "contract's mediated_writes)."
         )
     return changed
 
@@ -4831,7 +4890,7 @@ def _finish_peer_unit(
             )
         # Mediation coverage precedes the Controller: an unmediated write must
         # never become a recorded Program attempt.
-        actual_changed = _require_mediated_effects(unit, trace=trace)
+        actual_changed = _require_mediated_effects(unit, trace=trace, workspace=workspace)
         with traced(trace, "commit", "record_attempt", task_id=task_id):
             recorded = pec_cmd(workspace, "record-attempt", task_id, "--receipt", str(receipt_path))
         if isinstance(recorded.get("attempt"), int):

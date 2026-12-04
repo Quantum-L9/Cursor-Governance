@@ -1506,6 +1506,34 @@
       "sha256": "2e68259f8d289770c09a3de53d1be1b7c78d5c6d19a7515a865897b073bcf902"
     },
     {
+      "path": "container/README.md",
+      "sha256": "ad589017ac6995dbdb6d92ff5f69e00555c4f738694204821c19066cf767386c"
+    },
+    {
+      "path": "container/campaign_preflight.py",
+      "sha256": "2bc0e5f9fb9936f1fbfe155ca216f650dee5ab02ed7f18b3a5fc14b18148d51d"
+    },
+    {
+      "path": "container/inner.sh",
+      "sha256": "4efc11a9226458bf3306f51e4337e42e22518c970ab2e1bbcb44cb2142405e77"
+    },
+    {
+      "path": "container/pec-container.schema.json",
+      "sha256": "1100455956ecd3f5a0a5d4e28ac21803323c9317902585aa84c9b6b4a0f674e6"
+    },
+    {
+      "path": "container/pec-container.yaml",
+      "sha256": "40032620d3c93217db4959d7dd181c799fdf0a94267a56294165ace8659b317b"
+    },
+    {
+      "path": "container/pec_container.py",
+      "sha256": "945b654a343e431f8c8164db7e981baaf418b854a8268a58d99e7b0677bce721"
+    },
+    {
+      "path": "container/route_preflight.py",
+      "sha256": "497deb6556d2157cedf1da4bf504b22714c76275ac282feb95c3d56e021e6ce0"
+    },
+    {
       "path": "environment/program-execution/campaigns/pe-v3-hardening/integrity/BASELINE_INTEGRITY_REPORT.md",
       "sha256": "65ec18a796244ac298b7459bfaf100b9cf67c2e41dc08c6a1dcdb62ec7f3c8b7"
     },
@@ -1547,7 +1575,7 @@
     },
     {
       "path": "integrations/autonomy-control-plane/grant.py",
-      "sha256": "f1ce068d9dff37e9f3d5701600d25d2d9d90c17b6f734f4d89fbd0b174bcd3ff"
+      "sha256": "330fa17423354d2195d50d582a57f327f96f05b70c8c98b7f4682a02334faffe"
     },
     {
       "path": "integrations/autonomy-control-plane/program_authority.py",
@@ -2043,7 +2071,7 @@
     },
     {
       "path": "scripts/campaign_input.py",
-      "sha256": "65e4ab3a6f4120666aaf77dddc35b3b784d0219158f87a7c6f5ab5c2a81985bc"
+      "sha256": "d32ecf0632bd8faf29880f1f3031573946594a45135594d3593bafa47029af80"
     },
     {
       "path": "scripts/campaign_pr_copy.py",
@@ -2063,7 +2091,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "9de9f93c7e19f2832446beac5721b63f9f9df9450ca60f3400def57c74190433"
+      "sha256": "6c3f7c7f4c36765c605d376b6419232e36b93d6ce607577d1163681c92ba64eb"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2135,7 +2163,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "bb29732cb5c6d97cfcc28903b43e8b4aca67452a87a48b47c972f273fa057c67"
+      "sha256": "1a42bc010e130300412ff7b3d9030e0cebc13e2e406972b35549144ae43333b0"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2264,6 +2292,18 @@
     {
       "path": "scripts/tests/test_pec_budgets_and_timeouts_audit.py",
       "sha256": "e467bab49d72aefe9a602d04c9c771987166d956ebb921dab7ad616a30f55874"
+    },
+    {
+      "path": "scripts/tests/test_pec_mediated_writes.py",
+      "sha256": "c76fc34735b90e8b5f96c8ef1b742fa91a3d26ab85a565491a856e56d326ad77"
+    },
+    {
+      "path": "scripts/tests/test_pec_path_anchoring.py",
+      "sha256": "ceec6f221525e3aad9c89776b4e7c927331869803348ecc005e02806db219e96"
+    },
+    {
+      "path": "scripts/tests/test_pec_path_anchoring_audit.py",
+      "sha256": "fd06ac062960adbdf7625014fb341451c16c442b15a4e764ebed5a454d260821"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",

@@ -83,7 +83,7 @@ files:
 - path: schemas/source-contract.schema.json
   sha256: 0e55cf39acc7afcfa362dbb135b3417e4f364c6f25b79a88daa5f254c1993275
 - path: schemas/task-contract.schema.json
-  sha256: e2552688b5c8996691b7f4a194896d181efae00931f2cf4a98800d03e442f445
+  sha256: e0b33fd5dc92138b21924bb19b680cccea7c3437eb169a07e52cc6018aa8df64
 - path: schemas/verification-receipt.schema.json
   sha256: 21c7e97cd549ee6a1552d820ed57c15850617dc0b3a766878e4490e699e6e546
 - path: schemas/waiver.schema.json
@@ -97,13 +97,13 @@ files:
 - path: scripts/pec/blueprint.py
   sha256: f036839ffc5f4a2034097c1e6b377e28b6f7a07163f70872634a4a896928611f
 - path: scripts/pec/cli.py
-  sha256: 91a8565c73d66ef71242a91429bd16b01f5a94484fb20b30d45cfb258fb0b7ee
+  sha256: d8f3a701cdb101b63e132afbf7834429f96a59702f4fb3846b66362cb5a0f9d9
 - path: scripts/pec/common.py
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
 - path: scripts/pec/contracts.py
-  sha256: ce631b7ebb857f609907a7558c9bb7c6a9d69317d9b66bffcd4e5603f83d0fc7
+  sha256: 46879bdc768d019e53a5de352cb898299cdb0402f96651ad30ecb696f5feb936
 - path: scripts/pec/controller.py
-  sha256: 6f137b3cdf60eb62f67d52cdd068c5a8c05a5e2a2593b32babcd615f6c719ac3
+  sha256: a63cd3c2e7c22e08bf3cd403d590d61d01e081f1e08a44454df46cbb7e460040
 - path: scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
 - path: scripts/pec/exec_env.py
