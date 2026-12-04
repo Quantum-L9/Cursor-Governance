@@ -135,7 +135,7 @@
     },
     {
       "path": "adapters/claude-code/provider.py",
-      "sha256": "28a2e38ea69955ce2b561d19dacc7bd6a2f78b78568553ea745dae2410aaee1b"
+      "sha256": "576c600e723fff33719c6b966eefd7acece58768928dc2b9802f2ff0e61902ac"
     },
     {
       "path": "adapters/claude-code/stream_parser.py",

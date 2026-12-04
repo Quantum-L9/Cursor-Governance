@@ -271,7 +271,10 @@ class ClaudeCodeProvider:
         A launch whose process cannot be recorded is refused: the worker would
         run, but nothing could tell it apart from a session forging its files.
         """
-        process = load_module(self.repository_root / WORKER_PROCESS, "pes_claude_worker_process")
+        # Controller-side code: loaded from this provider's own checkout, not from
+        # the repository the worker runs against.
+        own_root = Path(__file__).resolve().parents[4]
+        process = load_module(own_root / WORKER_PROCESS, "pes_claude_worker_process")
         authority = dict(request.autonomy_authority or {})
 
         def record(pid: int) -> None:
