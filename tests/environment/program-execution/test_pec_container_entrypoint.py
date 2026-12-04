@@ -572,6 +572,40 @@ def test_a_rendered_plan_with_an_unusable_artifact_is_blocked(setup, tmp_path, w
     assert "RENDERED_PLAN_ARTIFACT_MISSING" in _codes(plan)
 
 
+def _governance_checkout(root: Path) -> Path:
+    for name in pec.GOVERNANCE_IDENTITY:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("x\n", encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize("shape", ["is", "inside", "contains"])
+def test_a_blueprint_that_touches_a_governance_checkout_is_never_mounted(
+    setup, tmp_path, shape
+) -> None:
+    gov = _governance_checkout(tmp_path / "gov")
+    if shape == "is":
+        blueprint = gov
+    elif shape == "inside":
+        blueprint = gov / "environment" / "blueprint"
+        blueprint.mkdir(parents=True)
+    else:
+        blueprint = Path(pec.GOV_ROOT).resolve().parent
+    source = tmp_path / "CAMPAIGN_SOURCE.yaml"
+    source.write_text("schema: x\n", encoding="utf-8")
+    plan = pec.build_plan(
+        setup.config,
+        campaign=_rendered_plan(tmp_path, str(source), str(blueprint)),
+        workspace=setup.ws,
+        workers=None,
+        environ=setup.env,
+    )
+    assert "RENDERED_PLAN_ARTIFACT_UNSAFE" in _codes(plan)
+    assert not any(m["host"] == str(blueprint) for m in plan.mounts)
+    # The read-only source is unaffected.
+    assert {"host": str(source), "container": str(source), "read_only": True} in plan.mounts
+
+
 def test_a_plain_campaign_file_needs_no_artifact_mounts(setup) -> None:
     assert pec.rendered_plan_artifacts(setup.campaign) == ([], [])
 

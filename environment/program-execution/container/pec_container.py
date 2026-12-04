@@ -270,10 +270,46 @@ def linked_git_dirs(workspace: Path) -> list[Path]:
 _PLAN_FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.S)
 # Keys run_campaign._require_rendered_plan reads; (key, must be a directory, writable).
 # The runner stamps acceptance into the Blueprint, so that mount is writable.
+MISSING = "RENDERED_PLAN_ARTIFACT_MISSING"
+UNSAFE = "RENDERED_PLAN_ARTIFACT_UNSAFE"
 RENDERED_PLAN_ARTIFACTS = (("campaign_source", False, False), ("campaign_blueprint", True, True))
 
 
-def rendered_plan_artifacts(campaign: Path) -> tuple[list[tuple[Path, bool]], list[str]]:
+# The files that identify a governance tree; same list as the controller's
+# exec_env._GOVERNANCE_IDENTITY.
+GOVERNANCE_IDENTITY = (
+    "CANONICAL_LAW.md",
+    "skills/AUTONOMY_MANIFEST.yaml",
+    "rules/RULES-MANIFEST.yaml",
+    "ops/scripts/check_governance_wiring.sh",
+)
+
+
+def is_governance_tree(path: Path) -> bool:
+    return all((path / name).is_file() for name in GOVERNANCE_IDENTITY)
+
+
+def touches_governance(path: Path) -> Path | None:
+    """A governance checkout the path is, sits inside, or contains; else None.
+
+    A writable mount of any of these would open governance files to the worker.
+    Containment is checked against the checkouts this host is known to hold:
+    the runner's own and the operator's $HOME/.cursor-governance.
+    """
+    resolved = path.resolve()
+    for candidate in (resolved, *resolved.parents):
+        if is_governance_tree(candidate):
+            return candidate
+    for known in (GOV_ROOT, Path.home() / ".cursor-governance"):
+        known = known.resolve()
+        if known.is_relative_to(resolved) and is_governance_tree(known):
+            return known
+    return None
+
+
+def rendered_plan_artifacts(
+    campaign: Path,
+) -> tuple[list[tuple[Path, bool]], list[tuple[str, str]]]:
     """Absolute artifacts a rendered .plan.md names, and any problem with them.
 
     run_campaign checks these exact paths, so each is mounted at the same path.
@@ -284,22 +320,32 @@ def rendered_plan_artifacts(campaign: Path) -> tuple[list[tuple[Path, bool]], li
         match = _PLAN_FRONTMATTER.match(campaign.read_text(encoding="utf-8"))
         front = (yaml.safe_load(match.group(1)) or {}) if match else {}
     except (OSError, yaml.YAMLError) as exc:
-        return [], [f"plan front matter unreadable: {type(exc).__name__}"]
+        return [], [(MISSING, f"plan front matter unreadable: {type(exc).__name__}")]
     if not isinstance(front, dict):
-        return [], ["plan front matter is not a mapping"]
+        return [], [(MISSING, "plan front matter is not a mapping")]
     found: list[tuple[Path, bool]] = []
-    problems: list[str] = []
+    problems: list[tuple[str, str]] = []
     for key, is_dir, writable in RENDERED_PLAN_ARTIFACTS:
         raw = str(front.get(key) or "").strip()
         if not raw:
             continue
         path = Path(raw)
         if not path.is_absolute():
-            problems.append(f"{key} {raw!r} is not an absolute path")
+            problems.append((MISSING, f"{key} {raw!r} is not an absolute path"))
         elif not (path.is_dir() if is_dir else path.is_file()):
-            problems.append(f"{key} {path} is not on disk")
+            problems.append((MISSING, f"{key} {path} is not on disk"))
         else:
-            found.append((path, writable))
+            governance = touches_governance(path) if writable else None
+            if governance is not None:
+                problems.append(
+                    (
+                        UNSAFE,
+                        f"{key} {path} would mount the governance checkout {governance} "
+                        "writable; a campaign's Blueprint must live outside governance",
+                    )
+                )
+            else:
+                found.append((path, writable))
     return found, problems
 
 
@@ -418,8 +464,8 @@ def build_plan(
 
     campaign_in = f"{C_CAMPAIGN_DIR}/{campaign.name}"
     artifacts, artifact_problems = rendered_plan_artifacts(campaign)
-    for problem in artifact_problems:
-        plan.block("RENDERED_PLAN_ARTIFACT_MISSING", problem)
+    for code, problem in artifact_problems:
+        plan.block(code, problem)
     mounts = [
         (workspace, C_WORKSPACE, False),
         (campaign, campaign_in, True),
