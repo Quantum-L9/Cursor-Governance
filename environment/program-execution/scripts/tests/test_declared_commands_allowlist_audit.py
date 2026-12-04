@@ -117,3 +117,24 @@ def test_what_the_allow_list_refuses_is_refused_at_check_input(entry: str) -> No
     assert contracts.allowed_command_error(entry) is not None, entry
     code, output = _check_input([entry])
     assert code != 0, output
+
+
+# -- a path glued to a short option is still a path ----------------------------------------
+
+GLUED = [
+    pytest.param("make -C/etc build", id="short-option-absolute"),
+    pytest.param("make -f/etc/Makefile", id="short-option-absolute-file"),
+    pytest.param("make -C.. build", id="short-option-dotdot"),
+    pytest.param("make -C../outside build", id="short-option-dotdot-path"),
+]
+
+
+@pytest.mark.parametrize("entry", GLUED)
+def test_path_glued_to_a_short_option_is_refused(entry: str) -> None:
+    """`make -C/etc` is `make -C /etc`, which both gates already refuse: the spelling
+    must not decide whether a path outside the repository is admitted and granted."""
+    assert contracts.allowed_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+    code, output = _check_input([entry])
+    assert code != 0, output
