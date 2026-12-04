@@ -22,7 +22,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+#: The single source of the per-command validation budget. `run_campaign`
+#: reads this value instead of keeping its own constant.
 DEFAULT_VALIDATION_TIMEOUT_S = 300
+#: A campaign-declared per-task validation budget. `run_campaign` sets it on
+#: the `pec verify` subprocess after checking it against the registry ceiling,
+#: so the controller side applies the same budget the campaign side does.
+VALIDATION_TIMEOUT_ENV = "L9_PE_VALIDATION_TIMEOUT_S"
 _ENV_OVERRIDE = "L9_PE_PYTHON"
 _EVIDENCE_TAIL = 2000
 _STREAM_TAIL = 8000
@@ -354,14 +360,34 @@ def resolve_exec_env(cwd: Path | None = None) -> ExecEnv:
     return ExecEnv(python=python, env=env)
 
 
+def validation_timeout_s() -> int:
+    """The per-command validation budget: the declared value, else the default.
+
+    A declared value that is not a positive integer is refused, never ignored:
+    a campaign that asked for a budget must not silently run under another.
+    """
+    raw = os.environ.get(VALIDATION_TIMEOUT_ENV, "").strip()
+    if not raw:
+        return DEFAULT_VALIDATION_TIMEOUT_S
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value <= 0:
+        raise ValueError(f"{VALIDATION_TIMEOUT_ENV}={raw!r} is not a positive integer")
+    return value
+
+
 def run_validation_command(
     command: str,
     cwd: Path,
     *,
     exec_env: ExecEnv | None = None,
-    timeout: int = DEFAULT_VALIDATION_TIMEOUT_S,
+    timeout: int | None = None,
 ) -> dict[str, Any]:
     """Run one contract-declared validation command and report what happened."""
+    if timeout is None:
+        timeout = validation_timeout_s()
     resolved = exec_env or resolve_exec_env(cwd)
     try:
         completed = subprocess.run(  # noqa: S603 - contract-declared command, no login shell

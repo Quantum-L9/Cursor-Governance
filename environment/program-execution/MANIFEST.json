@@ -135,7 +135,7 @@
     },
     {
       "path": "adapters/claude-code/provider.py",
-      "sha256": "3a2a791e92c9bdc72cb1fdf3151f3cb88a57705d3faefcab56e9db1b42d4951c"
+      "sha256": "6619c07e080d93c3434afcb72b1a438764a478fe29a60e1da0288a845e597114"
     },
     {
       "path": "adapters/claude-code/stream_parser.py",
@@ -146,8 +146,12 @@
       "sha256": "273233548e9bd5ffa944836d9aa83e528dd4dd925ef5482ac864c6aa97e9d6f3"
     },
     {
+      "path": "adapters/claude-code/tests/test_inference_route.py",
+      "sha256": "f2495ae131875311a539a6c1b6b8a45adb50339d5d946e0223e28f60830d77f2"
+    },
+    {
       "path": "adapters/claude-code/tests/test_turn_budget.py",
-      "sha256": "60472f99adc550a5355c4b93d7d97aedceaf064eeb8ba0d6c3d3d66a86227bad"
+      "sha256": "689fbf413489079f92cd4ba97b55ae3540518a6ca721dd1444d1c48e4b58f39b"
     },
     {
       "path": "adapters/codex/ADAPTER.yaml",
@@ -1403,7 +1407,7 @@
     },
     {
       "path": "conformance/schemas/execution-profile.schema.json",
-      "sha256": "a2e3060dabd6d6c6fd169bea27788bf353ccb2ecccffc40e429d6a026bee8b6f"
+      "sha256": "2349412e712001261376e6a8afdbf43649a90f20d9e3f0544cf45758db0af2ef"
     },
     {
       "path": "conformance/schemas/host-envelope.schema.json",
@@ -1859,7 +1863,7 @@
     },
     {
       "path": "peer_execution/execution.py",
-      "sha256": "fd9080f7c76ff8cd9a5adeaf9f2060443afa22b6db5dcfc0932ec109733373ca"
+      "sha256": "62e02d14074cdad62b667bb1f50143f5181224398c5d8796b13e25055fa158bc"
     },
     {
       "path": "peer_execution/front_door.py",
@@ -1872,6 +1876,10 @@
     {
       "path": "peer_execution/imports.py",
       "sha256": "76f51004283b74b6397553752114e82da8e131e158de53e5f57ff5c2d443e5ad"
+    },
+    {
+      "path": "peer_execution/inference_route.py",
+      "sha256": "4bec3c8da88b5c894a1e391bd081754051011fc7ba7fc7143086737babb00d42"
     },
     {
       "path": "peer_execution/models.py",
@@ -1907,7 +1915,7 @@
     },
     {
       "path": "peer_execution/runner.py",
-      "sha256": "135e3e01138abb99dc8e478003c7727076be32d587bc1064b11f38301f39e01b"
+      "sha256": "86f90da5e4d4944db3452f1ea6d861bb878975852ea9c7fe8398141fc343e227"
     },
     {
       "path": "peer_execution/runtime_store.py",
@@ -1991,7 +1999,7 @@
     },
     {
       "path": "registry/EXECUTION_ERROR_MAPPING.yaml",
-      "sha256": "acdd57437099102785e046414806c183214fff34fa8155ad5df15c6d22d0db31"
+      "sha256": "221e4d7017612d6248f4949f9c0ea0f19033428141f285ef22dd986a4bcdb639"
     },
     {
       "path": "registry/EXECUTION_FAILOVER_POLICY.yaml",
@@ -1999,7 +2007,7 @@
     },
     {
       "path": "registry/EXECUTION_PROFILE_REGISTRY.yaml",
-      "sha256": "2854ac201f72ca54874d7532cd933636f27cdfe530555bea4f4bf641f4f08b26"
+      "sha256": "d16ffff2156156034487c12e7313ca78736321c7f205773057003e5f118987c0"
     },
     {
       "path": "registry/EXECUTION_ROUTING_POLICY.yaml",
@@ -2091,7 +2099,7 @@
     },
     {
       "path": "scripts/pe_worker.py",
-      "sha256": "4ce53fb0b52f1c5a795f996685ce83bb1554566312458dad3bd63305470dda49"
+      "sha256": "c0de9e833aff2320d38b209b8410463954c92c2281e91e3ead950159afb17612"
     },
     {
       "path": "scripts/peer_execution_cli.py",
@@ -2107,7 +2115,7 @@
     },
     {
       "path": "scripts/provider_loader.py",
-      "sha256": "3f1d2d8d0e8e7fa6662aaaad51ef984adf407ad6f5e32c8a40470656bba3824c"
+      "sha256": "7ab8d19da9a9fdda55842095f14802177ca87e5855d5b13bd17504847d1529ca"
     },
     {
       "path": "scripts/render_adapter_matrix.py",
@@ -2127,7 +2135,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "51a9b7572a0a49f0098e0fd541febd7b748fac684c198f21ea88397026a9ebdf"
+      "sha256": "bb29732cb5c6d97cfcc28903b43e8b4aca67452a87a48b47c972f273fa057c67"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2203,7 +2211,7 @@
     },
     {
       "path": "scripts/tests/test_execution_completeness.py",
-      "sha256": "b8c07d229e2b68500f91f82c06630df50d1eb8ccb8c384c5d86757a800e461c1"
+      "sha256": "edcc089ab975df29cb9bac9c5993fe05e0a99b60b584448041929a89eef5c236"
     },
     {
       "path": "scripts/tests/test_failed_result_harvest.py",
@@ -2215,7 +2223,7 @@
     },
     {
       "path": "scripts/tests/test_launchability.py",
-      "sha256": "31c33684ad13bf0e3a28c8cad55cda326edb0aeb19dbc56302c8d4ef99263ece"
+      "sha256": "0a3afb2a525d695589b2938beee2be2cf27cd7b407d7202424ad257bfc8dd484"
     },
     {
       "path": "scripts/tests/test_lazy_materialization.py",
@@ -2244,6 +2252,18 @@
     {
       "path": "scripts/tests/test_pe_worker.py",
       "sha256": "518de93173b8998a0ccd0d58a178e253656e307110aad791a4359d54d83691cb"
+    },
+    {
+      "path": "scripts/tests/test_pe_worker_task_id.py",
+      "sha256": "b632559cf738bb0e0e4cf15cea41adae76cf44da6b58c76ea6b73664eb9f3606"
+    },
+    {
+      "path": "scripts/tests/test_pec_budgets_and_timeouts.py",
+      "sha256": "1354e3c5491bb77a025343bcd683d972c79b2dd115e6c53024884c8a0aa90d9a"
+    },
+    {
+      "path": "scripts/tests/test_pec_budgets_and_timeouts_audit.py",
+      "sha256": "e467bab49d72aefe9a602d04c9c771987166d956ebb921dab7ad616a30f55874"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",
@@ -2279,7 +2299,7 @@
     },
     {
       "path": "scripts/tests/test_run_campaign.py",
-      "sha256": "ce500b767663c8df95a178c0f7cf08c9ffd0745d8d5fd8bac62fb5cbd9c75dfe"
+      "sha256": "7b3e985593637e5a4fab4fb4ebabdbb07bbd7ff44fb004e541499dba24ec7eda"
     },
     {
       "path": "scripts/tests/test_run_campaign_repairs.py",
@@ -2375,7 +2395,7 @@
     },
     {
       "path": "tests/hardening/test_live_provider_seams.py",
-      "sha256": "bde8d58f8f61ea8327a356062b4eb6bdd5e9e9f6f0437583467fcde35e6bfca1"
+      "sha256": "5c932176c4c1d4b1ef6d3e8d0b3d5d70cb4c949442419dfb155b0ca356ad2de8"
     },
     {
       "path": "tests/hardening/test_real_campaign_e2e.py",
