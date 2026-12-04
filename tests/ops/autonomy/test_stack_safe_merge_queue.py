@@ -445,3 +445,25 @@ def test_rest_membership_without_a_queue_event_stays_unknown(
     assert ssm.queue_state(REPO, "5")["queued"] is True
     timeline = [{"event": "added_to_merge_queue"}, {"event": "removed_from_merge_queue"}]
     assert ssm.queue_state(REPO, "5")["queued"] is False
+
+
+def test_graphql_variables_take_their_type_from_the_caller(monkeypatch) -> None:
+    """An Int! goes typed (-F); a numeric-looking String! (repo "123") stays -f."""
+    import stack_safe_merge as ssm  # noqa: PLC0415
+
+    seen: list[list[str]] = []
+
+    class Proc:
+        returncode = 0
+        stdout = '{"data": {}}'
+        stderr = ""
+
+    def fake_run(argv, **_kw):
+        seen.append(argv)
+        return Proc()
+
+    monkeypatch.setattr(ssm.subprocess, "run", fake_run)
+    ssm._gh_graphql("query", o="example", n="123", p=7)
+    argv = seen[0]
+    pairs = {argv[i + 1]: argv[i] for i in range(5, len(argv), 2)}
+    assert pairs == {"o=example": "-f", "n=123": "-f", "p=7": "-F"}
