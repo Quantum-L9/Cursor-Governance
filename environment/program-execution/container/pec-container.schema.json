@@ -1,0 +1,471 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.pec-container.config/v1",
+  "title": "Program Execution container settings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "image",
+    "claude_cli",
+    "proxy",
+    "ca_bundle",
+    "infisical",
+    "inference_route",
+    "operator",
+    "governance",
+    "runtime",
+    "workers",
+    "budget",
+    "campaign",
+    "git",
+    "toolchain",
+    "targets",
+    "tools",
+    "github"
+  ],
+  "$defs": {
+    "envName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "envNames": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/envName"
+      },
+      "uniqueItems": true
+    },
+    "absPath": {
+      "type": "string",
+      "pattern": "^/"
+    },
+    "posInt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "python_packages",
+        "requirements_files",
+        "validation_command",
+        "node"
+      ],
+      "properties": {
+        "python_packages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*([<>=!~]=?[A-Za-z0-9.*+!-]+)?$"
+          },
+          "uniqueItems": true
+        },
+        "requirements_files": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*\\.\\.)[^\\s]+$"
+          },
+          "uniqueItems": true
+        },
+        "validation_command": {
+          "type": "string"
+        },
+        "node": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "properties": {
+    "schema": {
+      "const": "l9.pec-container.config/v1"
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "sandbox_receipt"
+      ],
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "sandbox_receipt": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "claude_cli": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host_path",
+        "container_path"
+      ],
+      "properties": {
+        "host_path": {
+          "type": "string"
+        },
+        "container_path": {
+          "$ref": "#/$defs/absPath"
+        }
+      }
+    },
+    "proxy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "env_names"
+      ],
+      "properties": {
+        "env_names": {
+          "$ref": "#/$defs/envNames"
+        }
+      }
+    },
+    "ca_bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host_env_names",
+        "container_path",
+        "container_env_names",
+        "native_tls_env_names"
+      ],
+      "properties": {
+        "host_env_names": {
+          "$ref": "#/$defs/envNames"
+        },
+        "container_path": {
+          "$ref": "#/$defs/absPath"
+        },
+        "container_env_names": {
+          "$ref": "#/$defs/envNames"
+        },
+        "native_tls_env_names": {
+          "$ref": "#/$defs/envNames"
+        }
+      }
+    },
+    "infisical": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "identity_env_names"
+      ],
+      "properties": {
+        "identity_env_names": {
+          "$ref": "#/$defs/envNames",
+          "minItems": 1
+        }
+      }
+    },
+    "inference_route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host_path",
+        "container_path",
+        "provider"
+      ],
+      "properties": {
+        "host_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "container_path": {
+          "$ref": "#/$defs/absPath"
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "operator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "invocation_env_name"
+      ],
+      "properties": {
+        "invocation_env_name": {
+          "$ref": "#/$defs/envName"
+        }
+      }
+    },
+    "governance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "remote",
+        "branch"
+      ],
+      "properties": {
+        "remote": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user",
+        "home",
+        "run_root",
+        "network",
+        "surface",
+        "entrypoint",
+        "pe_agent_ref",
+        "pe_surface",
+        "required_commands"
+      ],
+      "properties": {
+        "user": {
+          "type": "string",
+          "pattern": "^(host|[0-9]+:[0-9]+)$"
+        },
+        "home": {
+          "$ref": "#/$defs/absPath"
+        },
+        "surface": {
+          "const": "claude-code"
+        },
+        "entrypoint": {
+          "const": "cli"
+        },
+        "run_root": {
+          "type": "string",
+          "minLength": 1
+        },
+        "network": {
+          "enum": [
+            "host",
+            "bridge"
+          ]
+        },
+        "pe_agent_ref": {
+          "const": "claude-code"
+        },
+        "pe_surface": {
+          "const": "claude-code-cli"
+        },
+        "required_commands": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._+-]+$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "workers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "default"
+      ],
+      "properties": {
+        "default": {
+          "oneOf": [
+            {
+              "const": "policy"
+            },
+            {
+              "$ref": "#/$defs/posInt"
+            }
+          ]
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "worker_timeout_s",
+        "container_timeout_s"
+      ],
+      "properties": {
+        "profile": {
+          "type": "string",
+          "minLength": 1
+        },
+        "worker_timeout_s": {
+          "$ref": "#/$defs/posInt"
+        },
+        "container_timeout_s": {
+          "$ref": "#/$defs/posInt"
+        }
+      }
+    },
+    "campaign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "until"
+      ],
+      "properties": {
+        "until": {
+          "enum": [
+            "execute",
+            "pr"
+          ]
+        }
+      }
+    },
+    "git": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user_name",
+        "user_email",
+        "safe_directory"
+      ],
+      "properties": {
+        "user_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "user_email": {
+          "type": "string",
+          "pattern": "^[^@\\s]+@[^@\\s]+$"
+        },
+        "safe_directory": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "toolchain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "venv",
+        "node_host_dir",
+        "node_container_dir"
+      ],
+      "properties": {
+        "venv": {
+          "$ref": "#/$defs/absPath"
+        },
+        "node_host_dir": {
+          "type": "string"
+        },
+        "node_container_dir": {
+          "$ref": "#/$defs/absPath"
+        }
+      }
+    },
+    "targets": {
+      "type": "object",
+      "required": [
+        "default"
+      ],
+      "propertyNames": {
+        "pattern": "^(default|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/target"
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mounts",
+        "make_pr_required",
+        "image_provided",
+        "bootstrap_provided"
+      ],
+      "properties": {
+        "mounts": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._+-]+$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "host_path",
+              "version",
+              "version_args",
+              "container_path"
+            ],
+            "properties": {
+              "host_path": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string",
+                "pattern": "^[0-9]+(\\.[0-9]+)+$"
+              },
+              "version_args": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^-{0,2}[a-z]+$"
+                },
+                "maxItems": 2
+              },
+              "container_path": {
+                "type": "string",
+                "pattern": "^/opt/l9-tools/bin/[A-Za-z0-9._+-]+$"
+              }
+            }
+          }
+        },
+        "make_pr_required": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._+-]+$"
+          },
+          "uniqueItems": true
+        },
+        "image_provided": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._+-]+$"
+          },
+          "uniqueItems": true
+        },
+        "bootstrap_provided": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._+-]+$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "github": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "credential_env_names"
+      ],
+      "properties": {
+        "credential_env_names": {
+          "$ref": "#/$defs/envNames"
+        }
+      }
+    }
+  }
+}
