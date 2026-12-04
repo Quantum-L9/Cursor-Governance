@@ -205,3 +205,25 @@ def test_two_stale_components_are_both_affected(authority) -> None:
         ("invariants", ["L9-A-001"]),
         ("contracts", ["l9.contract/one@1"]),
     ]
+
+
+def test_an_id_less_selection_change_names_no_entry(authority) -> None:
+    # A selection with no id-bearing record changes: `_describe_change` emits its fallback
+    # line, which must not be read as an entry called "content" (PR #1511 review).
+    root, _ = authority
+    profiles = yaml.safe_load((root / "semantics/projection_profiles.yaml").read_text())
+    profiles["projection_profiles"][0]["sources"]["notes"] = {"selectors": ["$.notes"]}
+    write(root, "semantics/projection_profiles.yaml", profiles)
+    registry = yaml.safe_load((root / "semantics/canonical_sources.yaml").read_text())
+    registry["sources"].append({"id": "l9.source/notes@1", "path": "semantics/notes.yaml"})
+    write(root, "semantics/canonical_sources.yaml", registry)
+    write(root, "semantics/notes.yaml", {"notes": {"rules": ["a", "b"]}})
+    lock_rev = commit(root, "id-less source")
+    lock = lock_for(root, lock_rev, ["notes"])
+    write(root, "semantics/notes.yaml", {"notes": {"rules": ["a", "c"]}})
+    pin = commit(root, "id-less change")
+    part = verifier.selection_partition(root, pin, lock, BINDING)
+    [hit] = part["affected"]
+    assert (hit["source_class"], hit["reason"]) == ("notes", "SOURCE_DIGEST_NOT_CURRENT")
+    assert hit["changes"] == ["content changed under $.notes"]
+    assert hit["changed_entry_ids"] == []

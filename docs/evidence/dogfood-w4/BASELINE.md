@@ -113,6 +113,6 @@ Not implemented in this lane (NON-GOALS: no cache, no change to `projection_mode
 
 - `python -m pytest skills/l9-coding-agent/tests/test_selection_partition.py
   skills/l9-coding-agent/tests/test_selection_currency.py
-  tests/ops/scripts/test_projection_reuse_probe.py` — 26 passed.
+  tests/ops/scripts/test_projection_reuse_probe.py` — 27 passed.
 - `ruff check` / `ruff format --check` clean on changed Python files.
 - Full suite NOT RUN (gate); CI owns it.

@@ -1041,6 +1041,10 @@ def _record_digests(value: Any) -> dict[str, str]:
     return found
 
 
+# The line ``_describe_change`` emits when a changed selection carries no id-bearing record.
+_ID_LESS_CHANGE = "content changed under "
+
+
 def _describe_change(selector: str, before: Any, after: Any) -> list[str]:
     was, now = _record_digests(before), _record_digests(after)
     changes = [f"{i} added under {selector}" for i in sorted(set(now) - set(was))]
@@ -1048,7 +1052,7 @@ def _describe_change(selector: str, before: Any, after: Any) -> list[str]:
     changes += [
         f"{i} changed under {selector}" for i in sorted(set(was) & set(now)) if was[i] != now[i]
     ]
-    return changes or [f"content changed under {selector}"]
+    return changes or [f"{_ID_LESS_CHANGE}{selector}"]
 
 
 def selection_currency(
@@ -1248,11 +1252,16 @@ _CHANGE_LINE = re.compile(r"^(?P<id>\S+) (?:added|removed|changed) under ")
 
 
 def _changed_entry_ids(changes: Any) -> list[str]:
-    """Entry ids named by ``_describe_change`` lines (same module, same format)."""
+    """Entry ids named by ``_describe_change`` lines (same module, same format).
+
+    The id-less fallback line names no entry and contributes nothing.
+    """
     found = {
         m.group("id")
         for line in (changes if isinstance(changes, list) else [])
-        if isinstance(line, str) and (m := _CHANGE_LINE.match(line))
+        if isinstance(line, str)
+        and not line.startswith(_ID_LESS_CHANGE)
+        and (m := _CHANGE_LINE.match(line))
     }
     return sorted(found)
 
