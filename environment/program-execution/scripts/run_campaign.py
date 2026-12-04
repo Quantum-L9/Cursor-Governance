@@ -5342,6 +5342,9 @@ def _default_execute_peer(
             str(item["id"]): str(item.get("runtime_state") or "") for item in status_rows
         }
         completed = [task_id for task_id, state in task_states.items() if state == "COMPLETED"]
+        # A shared batch's combined head must pass before anything else is
+        # scheduled or the program is declared complete, on a resume too.
+        barrier_tasks = enforce_fan_in_barrier(workspace, campaign_id, task_states, trace=trace)
         if len(completed) == len(tasks):
             break
         batch_plan = plan_peer_task_batch(campaign_id, tasks, task_states, workspace=workspace)
@@ -5355,6 +5358,18 @@ def _default_execute_peer(
         if resumable:
             selected = [resumable[0]]
             batch_plan = PeerBatchPlan(selected=selected)
+        if barrier_tasks:
+            # An unfinished shared batch is still pending: only its own tasks
+            # may proceed until its combined head has been validated.
+            selected = [task_id for task_id in selected if task_id in barrier_tasks]
+            batch_plan = PeerBatchPlan(selected=selected)
+            if not selected:
+                raise CampaignError(
+                    "a shared batch's combined-head validation is pending and none of its "
+                    f"tasks ({', '.join(sorted(barrier_tasks))}) can run; nothing else is "
+                    "scheduled until it passes",
+                    error_code="COMBINED_HEAD_UNVALIDATED",
+                )
         for target, group in sorted(batch_plan.groups.items()):
             emit(
                 trace,
@@ -5388,6 +5403,7 @@ def _default_execute_peer(
                     raise
                 raise CampaignError(reason) from exc
         dispatch_units = [unit for unit in units if not unit["already_submitted"]]
+        record_fan_in_barrier(workspace, batch_plan, units)
         for unit in dispatch_units:
             grant = unit.get("grant") or {}
             emit(
@@ -5455,35 +5471,138 @@ def _default_execute_peer(
             )
         # Fan-in: tasks that shared a lineage were each verified on their own
         # fork, never together. Their combined head is validated before the
-        # next batch is claimed; a failure blocks it.
-        for target, group in sorted(batch_plan.groups.items()):
-            with traced(trace, "validation", "combined_head_revalidation", task_id=None):
-                revalidate_combined_head(
-                    workspace,
-                    campaign_id,
-                    target,
-                    [units_by_id[task_id] for task_id in group["tasks"] if task_id in units_by_id],
-                )
+        # next batch is claimed; a failure blocks it. The barrier recorded
+        # before dispatch makes this hold across an interruption too.
+        enforce_fan_in_barrier(workspace, campaign_id, None, trace=trace)
     return {"completed": sorted(completed)}
+
+
+FAN_IN_BARRIER_SCHEMA = "l9.campaign-fan-in-barrier.v1"
+
+
+def _fan_in_barrier_path(workspace: Path) -> Path:
+    return workspace / "runtime" / "fan-in-barrier.json"
+
+
+def _load_fan_in_barrier(workspace: Path) -> dict[str, Any]:
+    path = _fan_in_barrier_path(workspace)
+    if not path.is_file():
+        return {"schema": FAN_IN_BARRIER_SCHEMA, "entries": []}
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict) or value.get("schema") != FAN_IN_BARRIER_SCHEMA:
+        raise CampaignError(
+            f"{path} is not a {FAN_IN_BARRIER_SCHEMA} record; refusing to schedule past it",
+            error_code="COMBINED_HEAD_UNVALIDATED",
+        )
+    return value
+
+
+def _save_fan_in_barrier(workspace: Path, barrier: dict[str, Any]) -> None:
+    path = _fan_in_barrier_path(workspace)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(barrier, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def record_fan_in_barrier(
+    workspace: Path, batch_plan: PeerBatchPlan, units: list[dict[str, Any]]
+) -> None:
+    """Persist a pending combined-head barrier for each shared group, before dispatch.
+
+    Written before any task of the batch can complete, so an interruption
+    anywhere between dispatch and fan-in validation still leaves the barrier
+    standing for the resume to enforce.
+    """
+    if not batch_plan.groups:
+        return
+    units_by_id = {str(unit["task_id"]): unit for unit in units}
+    barrier = _load_fan_in_barrier(workspace)
+    for target, group in sorted(batch_plan.groups.items()):
+        commands: list[list[str]] = []
+        for task_id in group["tasks"]:
+            contract = (units_by_id.get(task_id) or {}).get("contract") or {}
+            for command in contract.get("validation_commands") or []:
+                if command and [task_id, str(command)] not in commands:
+                    commands.append([task_id, str(command)])
+        barrier["entries"].append(
+            {
+                "target": target,
+                "tasks": list(group["tasks"]),
+                "base_sha": group["citation"].get("base_sha"),
+                "commands": commands,
+                "allocations": group.get("sequence_allocations") or {},
+                "status": "pending",
+            }
+        )
+    _save_fan_in_barrier(workspace, barrier)
+
+
+def enforce_fan_in_barrier(
+    workspace: Path,
+    campaign_id: str,
+    task_states: dict[str, str] | None,
+    *,
+    trace: pe_trace.ExecutionTrace | None = None,
+) -> set[str]:
+    """Validate every pending shared batch whose tasks have all completed.
+
+    Returns the tasks of pending batches that have not completed yet: until
+    their barrier passes, only those may be scheduled. A failed barrier, or a
+    pending one that fails now, raises, so neither a resume nor the "all tasks
+    complete" exit can pass an unvalidated combined head.
+    """
+    barrier = _load_fan_in_barrier(workspace)
+    if task_states is None:
+        task_states = {
+            str(item["id"]): str(item.get("runtime_state") or "")
+            for item in pec_status_tasks(workspace)
+        }
+    waiting: set[str] = set()
+    for entry in barrier["entries"]:
+        if entry.get("status") == "passed":
+            continue
+        if any(task_states.get(task_id) != "COMPLETED" for task_id in entry["tasks"]):
+            if entry.get("status") == "failed":
+                raise CampaignError(
+                    f"combined-head validation for {entry['target']} "
+                    f"({', '.join(entry['tasks'])}) failed earlier; the next batch is blocked",
+                    error_code="COMBINED_HEAD_VALIDATION_FAILED",
+                )
+            waiting.update(entry["tasks"])
+            continue
+        try:
+            with traced(trace, "validation", "combined_head_revalidation"):
+                revalidate_combined_head(workspace, campaign_id, entry)
+        except CampaignError:
+            entry["status"] = "failed"
+            _save_fan_in_barrier(workspace, barrier)
+            raise
+        entry["status"] = "passed"
+        _save_fan_in_barrier(workspace, barrier)
+    return waiting
 
 
 def revalidate_combined_head(
     workspace: Path,
     campaign_id: str,
-    target: str,
-    units: list[dict[str, Any]],
+    entry: dict[str, Any],
 ) -> dict[str, Any]:
     """Re-run the shared batch's validation on the combined integration head.
 
     Each task's own validation ran on its fork of the batch base. After fan-in
     the campaign branch holds all of them at once, and only that tree is what
     the next batch builds on, so the union of the batch's declared validation
-    commands runs there, in a detached checkout. A failure raises: the next
-    batch is never claimed on a head nobody validated.
+    commands runs there. The checkout lives under `<workspace>/worktrees/`, so
+    `pec.exec_env` resolves the same consumer environment a task worktree gets.
+    The ADR identities the batch created are also checked against what was
+    allocated to it (G6b). A failure raises: the next batch is never claimed on
+    a head nobody validated.
     """
-    if not units:
+    target = str(entry["target"])
+    task_ids = [str(task_id) for task_id in entry.get("tasks") or []]
+    if not task_ids:
         return {}
-    task_ids = [str(unit["task_id"]) for unit in units]
     repo = _task_repository_path(workspace, task_ids[0])
     head = _lineage_base_sha(repo, campaign_id)
     if repo is None or head is None:
@@ -5492,12 +5611,8 @@ def revalidate_combined_head(
             f"campaign/{campaign_id}; the next batch is blocked",
             error_code="COMBINED_HEAD_UNVALIDATED",
         )
-    commands: list[tuple[str, str]] = []
-    for unit in units:
-        for command in (unit.get("contract") or {}).get("validation_commands") or []:
-            if command and (str(unit["task_id"]), str(command)) not in commands:
-                commands.append((str(unit["task_id"]), str(command)))
-    checkout = workspace / "runtime" / "fan-in" / head[:12]
+    commands = [(str(task_id), str(command)) for task_id, command in entry.get("commands") or []]
+    checkout = workspace / "worktrees" / f"fan-in-{head[:12]}"
     if checkout.exists():
         shutil.rmtree(checkout)
     checkout.parent.mkdir(parents=True, exist_ok=True)
@@ -5535,14 +5650,24 @@ def revalidate_combined_head(
             ["git", "-C", str(repo), "worktree", "remove", "--force", str(checkout)],
             timeout=GIT_TIMEOUT_S,
         )
+    allocated = {
+        int(number) for numbers in (entry.get("allocations") or {}).values() for number in numbers
+    }
+    base = entry.get("base_sha")
+    identity = (
+        _sequence_allocator().identity_violations(repo, str(base), head, allocated) if base else []
+    )
+    passed = all(item["status"] == "PASS" for item in results) and not identity
     receipt = {
         "schema": "l9.campaign-combined-head-validation.v1",
         "campaign_id": campaign_id,
         "target": target,
         "tasks": task_ids,
+        "base_sha": base,
         "combined_head": head,
         "results": results,
-        "status": "PASS" if all(item["status"] == "PASS" for item in results) else "FAIL",
+        "identity_violations": identity,
+        "status": "PASS" if passed else "FAIL",
     }
     path = workspace / "receipts" / "fan-in" / f"{head}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -5550,7 +5675,7 @@ def revalidate_combined_head(
     if receipt["status"] != "PASS":
         failed = [
             f"{item['task_id']}: {item['command']}" for item in results if item["status"] != "PASS"
-        ]
+        ] + identity
         raise CampaignError(
             f"combined-head validation failed on campaign/{campaign_id} @ {head[:12]} "
             f"after the {target} batch ({', '.join(task_ids)}); the next batch is blocked: "

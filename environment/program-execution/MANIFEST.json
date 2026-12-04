@@ -1807,7 +1807,7 @@
     },
     {
       "path": "peer_execution/autonomy/sequence_allocator.py",
-      "sha256": "5f10a0ef01481f99e9c2cd30614d051b8f58515d363f4099e55021243b4e72b4"
+      "sha256": "55c70471559ed73f1da5312f78b9694d73a66d1e12df6129c7e796c9067f97bd"
     },
     {
       "path": "peer_execution/autonomy/state_dir.py",
@@ -2171,7 +2171,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "9353d147bcae0225c0300e7aa458a480c990aef4e8b0e56776a88f8a299c8720"
+      "sha256": "6805002254e5818fb7cd0ba88fd75694301d03b3fc49fe2099a7a20deec404df"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2339,7 +2339,7 @@
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel.py",
-      "sha256": "c73096f2e1282af22e62c4ea74354d713d653840862432a546d4892b84547786"
+      "sha256": "0373cd0b3094feef586e9962e4eb960a7990c242d6f99f57ce68cdb2709ef2bd"
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel_audit.py",

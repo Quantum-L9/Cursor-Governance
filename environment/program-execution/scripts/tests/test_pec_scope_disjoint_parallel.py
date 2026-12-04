@@ -294,20 +294,44 @@ class PolicyValidatorTests(unittest.TestCase):
         self.assertTrue(any("only 1" in item for item in self._validate_autonomy(policy)))
 
 
-class CombinedHeadRevalidationTests(_Planner):
-    def _unit(self, task_id: str, *commands: str) -> dict[str, Any]:
-        return {"task_id": task_id, "contract": {"validation_commands": list(commands)}}
+def _entry(
+    commands: list[tuple[str, str]],
+    *,
+    tasks: tuple[str, ...] = ("TASK-001", "TASK-002"),
+    base_sha: str | None = None,
+    allocations: dict[str, list[int]] | None = None,
+) -> dict[str, Any]:
+    return {
+        "target": "TARGET-001",
+        "tasks": list(tasks),
+        "base_sha": base_sha,
+        "commands": [list(item) for item in commands],
+        "allocations": allocations or {},
+        "status": "pending",
+    }
 
-    def _revalidate(self, units: list[dict[str, Any]]) -> dict[str, Any]:
+
+class CombinedHeadRevalidationTests(_Planner):
+    def _revalidate(self, entry: dict[str, Any]) -> dict[str, Any]:
         with patch.object(self.mod, "_task_repository_path", return_value=self.repo):
-            return self.mod.revalidate_combined_head(self.workspace, CAMPAIGN, "TARGET-001", units)
+            return self.mod.revalidate_combined_head(self.workspace, CAMPAIGN, entry)
+
+    def _commit_on_campaign(self, *files: str) -> str:
+        """Advance campaign/<id> as fan-in would, returning the old head."""
+        base = _git(self.repo, "rev-parse", f"campaign/{CAMPAIGN}")
+        _git(self.repo, "checkout", "-q", f"campaign/{CAMPAIGN}")
+        for rel in files:
+            path = self.repo / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(rel, encoding="utf-8")
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-q", "-m", "fan-in")
+        _git(self.repo, "checkout", "-q", "main")
+        return base
 
     def test_passing_combined_head_is_recorded(self) -> None:
         receipt = self._revalidate(
-            [
-                self._unit("TASK-001", "test -f docs/a.md"),
-                self._unit("TASK-002", "test -f src/x.py"),
-            ]
+            _entry([("TASK-001", "test -f docs/a.md"), ("TASK-002", "test -f src/x.py")])
         )
         self.assertEqual(receipt["status"], "PASS")
         self.assertEqual(
@@ -320,9 +344,7 @@ class CombinedHeadRevalidationTests(_Planner):
 
     def test_failing_combined_head_blocks_the_next_batch(self) -> None:
         with self.assertRaises(self.mod.CampaignError) as raised:
-            self._revalidate(
-                [self._unit("TASK-001", "test -f docs/a.md"), self._unit("TASK-002", "false")]
-            )
+            self._revalidate(_entry([("TASK-001", "test -f docs/a.md"), ("TASK-002", "false")]))
         self.assertEqual(raised.exception.error_code, "COMBINED_HEAD_VALIDATION_FAILED")
         self.assertIn("next batch is blocked", str(raised.exception))
         self.assertNotIn("fan-in", _git(self.repo, "worktree", "list"))
@@ -330,8 +352,115 @@ class CombinedHeadRevalidationTests(_Planner):
     def test_missing_integration_branch_blocks_rather_than_skips(self) -> None:
         _git(self.repo, "branch", "-D", f"campaign/{CAMPAIGN}")
         with self.assertRaises(self.mod.CampaignError) as raised:
-            self._revalidate([self._unit("TASK-001", "true")])
+            self._revalidate(_entry([("TASK-001", "true")]))
         self.assertEqual(raised.exception.error_code, "COMBINED_HEAD_UNVALIDATED")
+
+    def test_checkout_resolves_like_a_consumer_task_worktree(self) -> None:
+        """Codex P2: the combined checkout gets the consumer project's environment."""
+        exec_env = self.mod.load_pec_module("exec_env")
+        seen: list[Path] = []
+        real = exec_env.resolve_exec_env
+
+        def _spy(cwd: Path | None = None) -> Any:
+            seen.append(Path(cwd))
+            return real(cwd)
+
+        with patch.object(exec_env, "resolve_exec_env", _spy):
+            self._revalidate(_entry([("TASK-001", "true")]))
+        self.assertEqual(seen[0].parent, self.workspace / "worktrees")
+        self.assertTrue(seen[0].name.startswith("fan-in-"))
+        under_l9 = Path.home() / ".l9" / "programs" / CAMPAIGN / "worktrees" / seen[0].name
+        self.assertTrue(exec_env.is_consumer_task_worktree(under_l9))
+
+    def test_colliding_adr_identities_fail_fan_in(self) -> None:
+        """Codex P2 / G6b: two files the batch added must not share a number."""
+        base = self._commit_on_campaign(
+            "docs/decisions/ADR-0001-alpha.md", "docs/adr/ADR-0001-beta.md"
+        )
+        with self.assertRaises(self.mod.CampaignError) as raised:
+            self._revalidate(_entry([("TASK-001", "true")], base_sha=base))
+        self.assertIn("reuses adr 1", str(raised.exception))
+
+    def test_an_unallocated_adr_number_fails_fan_in(self) -> None:
+        base = self._commit_on_campaign("docs/decisions/ADR-0009-alpha.md")
+        with self.assertRaises(self.mod.CampaignError) as raised:
+            self._revalidate(
+                _entry([("TASK-001", "true")], base_sha=base, allocations={"TASK-001": [1]})
+            )
+        self.assertIn("not allocated", str(raised.exception))
+
+    def test_allocated_adr_numbers_pass_fan_in(self) -> None:
+        base = self._commit_on_campaign(
+            "docs/decisions/ADR-0001-alpha.md", "docs/adr/ADR-0002-beta.md"
+        )
+        receipt = self._revalidate(
+            _entry(
+                [("TASK-001", "true")],
+                base_sha=base,
+                allocations={"TASK-001": [1], "TASK-002": [2]},
+            )
+        )
+        self.assertEqual(receipt["identity_violations"], [])
+
+
+class FanInBarrierTests(_Planner):
+    """Codex P1: the combined-head barrier survives an interruption and a resume."""
+
+    def _record(self, *commands: str) -> None:
+        plan = self.mod.PeerBatchPlan(
+            selected=["TASK-001", "TASK-002"],
+            groups={
+                "TARGET-001": {
+                    "tasks": ["TASK-001", "TASK-002"],
+                    "citation": {"base_sha": None},
+                    "sequence_allocations": {},
+                }
+            },
+        )
+        units = [
+            {"task_id": "TASK-001", "contract": {"validation_commands": list(commands)}},
+            {"task_id": "TASK-002", "contract": {"validation_commands": []}},
+        ]
+        self.mod.record_fan_in_barrier(self.workspace, plan, units)
+
+    def _enforce(self, states: dict[str, str]) -> set[str]:
+        with patch.object(self.mod, "_task_repository_path", return_value=self.repo):
+            return self.mod.enforce_fan_in_barrier(self.workspace, CAMPAIGN, states)
+
+    def _status(self) -> str:
+        barrier = json.loads((self.workspace / "runtime/fan-in-barrier.json").read_text())
+        return barrier["entries"][0]["status"]
+
+    def test_pending_batch_only_lets_its_own_tasks_run(self) -> None:
+        self._record("true")
+        waiting = self._enforce({"TASK-001": "COMPLETED", "TASK-002": "SUBMITTED"})
+        self.assertEqual(waiting, {"TASK-001", "TASK-002"})
+        self.assertEqual(self._status(), "pending")
+
+    def test_completed_batch_is_validated_on_resume_and_then_released(self) -> None:
+        self._record("true")
+        done = {"TASK-001": "COMPLETED", "TASK-002": "COMPLETED"}
+        self.assertEqual(self._enforce(done), set())
+        self.assertEqual(self._status(), "passed")
+        self.assertEqual(self._enforce(done), set())
+
+    def test_a_failed_barrier_blocks_every_later_resume(self) -> None:
+        self._record("false")
+        done = {"TASK-001": "COMPLETED", "TASK-002": "COMPLETED"}
+        with self.assertRaises(self.mod.CampaignError):
+            self._enforce(done)
+        self.assertEqual(self._status(), "failed")
+        # The resume sees every task COMPLETED, yet still cannot declare success.
+        with self.assertRaises(self.mod.CampaignError) as raised:
+            self._enforce(done)
+        self.assertEqual(raised.exception.error_code, "COMBINED_HEAD_VALIDATION_FAILED")
+
+    def test_no_barrier_under_the_default(self) -> None:
+        self.mod.record_fan_in_barrier(
+            self.workspace, self.mod.PeerBatchPlan(selected=["TASK-001"]), []
+        )
+        self.assertFalse((self.workspace / "runtime/fan-in-barrier.json").exists())
+        self.assertEqual(self._enforce({"TASK-001": "COMPLETED"}), set())
 
 
 class ProofTests(unittest.TestCase):

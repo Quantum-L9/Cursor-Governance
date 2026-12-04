@@ -98,6 +98,52 @@ def tree_numbers(repo: Path, base_sha: str, sequence: str = "adr") -> set[int]:
     return numbers
 
 
+def identity_violations(
+    repo: Path,
+    base_sha: str,
+    head_sha: str,
+    allocated: set[int],
+    sequence: str = "adr",
+) -> list[str]:
+    """Collisions among the ``sequence`` files ``base..head`` added.
+
+    A number two new files share, a number that already existed at the base,
+    or (when the batch was allocated numbers) a number nobody allocated, is a
+    violation: the identity was chosen by hand and can collide with a sibling.
+    """
+    spec = SEQUENCES[sequence]
+    result = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        ["git", "-C", str(repo), "diff", "--name-only", "-z", "--diff-filter=A"]
+        + [base_sha, head_sha, "--"]
+        + list(spec["directories"]),
+        capture_output=True,
+        check=False,
+        timeout=_GIT_TIMEOUT_S,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", "replace").strip()
+        return [f"cannot list {sequence} files added in {base_sha}..{head_sha}: {detail}"]
+    existing = tree_numbers(repo, base_sha, sequence)
+    seen: dict[int, str] = {}
+    violations: list[str] = []
+    for path in result.stdout.decode("utf-8", "replace").split("\0"):
+        match = spec["number"].search(path) if path else None
+        if not match:
+            continue
+        number = int(match.group(1))
+        if number in seen:
+            violations.append(f"{path} reuses {sequence} {number} already taken by {seen[number]}")
+        elif number in existing:
+            violations.append(f"{path} reuses {sequence} {number} already in the base tree")
+        elif allocated and number not in allocated:
+            violations.append(
+                f"{path} uses {sequence} {number}, which was not allocated to this batch "
+                f"(allocated: {sorted(allocated)})"
+            )
+        seen.setdefault(number, path)
+    return violations
+
+
 def scope_numbers(sequence: str, scope: Sequence[str]) -> set[int]:
     """Numbers a write scope names literally (``docs/decisions/ADR-0123-x.md``)."""
     spec = SEQUENCES[sequence]
