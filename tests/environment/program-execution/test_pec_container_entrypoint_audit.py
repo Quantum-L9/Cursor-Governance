@@ -103,3 +103,68 @@ def test_dry_run_output_carries_no_secret_value(tmp_path: Path) -> None:
     # Credentials travel by NAME only; an `execute` run forwards no GitHub token at all.
     assert "--env GH_TOKEN" not in output and "--env GITHUB_TOKEN" not in output
     assert "DEEPSEEK_API_KEY" not in output.split("# host steps")[0]
+
+
+# --- a rendered plan's artifacts never open a governance checkout to the worker -------------
+#
+# Spec: "nothing edits or patches a governance file at run time"; HX3 puts the gates, the
+# law files and the executor outside hosted write scope. The runner mounts a rendered plan's
+# `campaign_blueprint` directory read-write at its host path, so the path the plan names must
+# never be (or contain) a governance checkout.
+
+
+def _plan(tmp_path: Path, blueprint: Path) -> Path:
+    source = tmp_path / "source.yaml"
+    source.write_text("schema: l9.program-execution.campaign-source.v2\n", encoding="utf-8")
+    plan = tmp_path / "campaign.plan.md"
+    plan.write_text(
+        f"---\ncampaign_source: {source}\ncampaign_blueprint: {blueprint}\n---\n# plan\n",
+        encoding="utf-8",
+    )
+    return plan
+
+
+def _dry_run(tmp_path: Path, campaign: Path) -> str:
+    workspace = tmp_path / "ws"
+    workspace.mkdir(exist_ok=True)
+    subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(RUNNER),
+            "run",
+            "--campaign",
+            str(campaign),
+            "--workspace",
+            str(workspace),
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    return proc.stdout + proc.stderr
+
+
+def _writable_mounts(output: str) -> set[str]:
+    words = output.split("# host steps")[0].split()
+    specs = [words[i + 1] for i, word in enumerate(words[:-1]) if word == "--volume"]
+    return {spec.split(":", 1)[0] for spec in specs if not spec.endswith(":ro")}
+
+
+def test_plan_naming_a_governance_checkout_as_blueprint_never_mounts_it_writable(
+    tmp_path: Path,
+) -> None:
+    governance = REPO.resolve()
+    assert (governance / "ops" / "autonomy").is_dir(), "precondition: a governance checkout"
+    output = _dry_run(tmp_path, _plan(tmp_path, governance))
+    assert str(governance) not in _writable_mounts(output), output
+
+
+def test_plan_blueprint_directory_is_still_mounted_writable(tmp_path: Path) -> None:
+    """Other direction: an ordinary Blueprint directory is mounted read-write as designed."""
+    blueprint = tmp_path / "blueprint"
+    blueprint.mkdir()
+    output = _dry_run(tmp_path, _plan(tmp_path, blueprint))
+    assert str(blueprint) in _writable_mounts(output), output
