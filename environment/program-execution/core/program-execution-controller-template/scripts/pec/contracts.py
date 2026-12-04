@@ -96,7 +96,13 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
         "stop_conditions",
         "rollback",
     }
-    allowed = required | {"kernel_profile", "consumers", "entrypoints", "projection_context"}
+    allowed = required | {
+        "kernel_profile",
+        "consumers",
+        "entrypoints",
+        "projection_context",
+        "allowed_commands",
+    }
     missing = sorted(required - set(contract))
     unknown = sorted(set(contract) - allowed)
     if missing:
@@ -167,12 +173,79 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
     rollback = contract.get("rollback")
     if isinstance(rollback, str) and "REPLACE_WITH" in rollback:
         raise ContractError("rollback placeholder REPLACE_WITH is forbidden")
-    return {
+    validated = {
         **contract,
         "requested_actions": sorted(set(actions)),
         "writable_paths": sorted(set(writable)),
         "validation_commands": list(dict.fromkeys(commands)),
     }
+    if "allowed_commands" in contract:
+        validated["allowed_commands"] = validate_allowed_commands(contract["allowed_commands"])
+    return validated
+
+
+#: The only operator an `allowed_commands` entry may use: a composite `a && b`.
+ALLOWED_COMMAND_OPERATOR = "&&"
+#: Shell syntax an `allowed_commands` entry may not carry. Each would make one grant cover
+#: commands nobody declared: other operators chain or redirect, substitution and
+#: expansion assemble the command at run time, and globs widen an exact match.
+_ALLOWED_COMMAND_FORBIDDEN = (
+    ";", "|", "&", ">", "<", "$", "`", "(", ")", "{", "}", "*", "?", "[", "]", "~", "\\",
+)  # fmt: skip
+
+
+def allowed_command_error(command: Any) -> str | None:
+    """Why ``command`` is not an admissible `allowed_commands` entry, or None (P1-F).
+
+    An entry is an exact command, or a composite of exact commands joined by `&&`, each
+    of which the worker allow-list renders as its own exact grant. It names no path
+    outside the repository: no absolute path, no `..` segment, no home-relative path.
+    """
+    import shlex  # local: this module's import block is shared with concurrent lanes
+
+    if not isinstance(command, str) or not command.strip():
+        return "allowed_commands entry must be a non-empty string"
+    value = command.strip()
+    if any(char in value for char in ("\x00", "\r", "\n")):
+        return f"allowed_commands entry must be a single line: {value!r}"
+    components = [part.strip() for part in value.split(ALLOWED_COMMAND_OPERATOR)]
+    if any(not part for part in components):
+        return f"allowed_commands entry has an empty component around '&&': {value!r}"
+    for part in components:
+        bad = sorted({char for char in _ALLOWED_COMMAND_FORBIDDEN if char in part})
+        if bad:
+            return (
+                f"allowed_commands entry {value!r} uses shell syntax outside the composite "
+                f"grammar (only '&&' may join exact commands): {' '.join(bad)}"
+            )
+        try:
+            tokens = shlex.split(part)
+        except ValueError:
+            return f"allowed_commands entry is not valid shell syntax: {value!r}"
+        for token in tokens:
+            body = token.split("=", 1)[1] if token.startswith("-") and "=" in token else token
+            if body.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", body):
+                return f"allowed_commands entry {value!r} names an absolute path: {token}"
+            if ".." in body.split("/"):
+                return (
+                    f"allowed_commands entry {value!r} names a path outside the repository: {token}"
+                )
+    return None
+
+
+def validate_allowed_commands(value: Any) -> list[str]:
+    """The task's declared `allowed_commands`, or ContractError naming the first defect."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ContractError("allowed_commands must be a list of command strings")
+    commands: list[str] = []
+    for item in value:
+        error = allowed_command_error(item)
+        if error is not None:
+            raise ContractError(error)
+        commands.append(item.strip())
+    return list(dict.fromkeys(commands))
 
 
 def _task_source_from_lock(workspace: Path, task_id: str) -> dict[str, Any]:
@@ -239,6 +312,11 @@ def draft_source_contract(
     }
     if source.get("projection_context") is True or task.get("projection_context") is True:
         payload["projection_context"] = True
+    # The commands the task declares it needs beyond validation (P1-F). Carried from the
+    # locked task source; the worker allow-list is rendered from exactly these.
+    declared = source.get("allowed_commands")
+    if declared:
+        payload["allowed_commands"] = validate_allowed_commands(declared)
     payload = validate_source_contract(payload, task)
     write_json(output, payload)
     return output
