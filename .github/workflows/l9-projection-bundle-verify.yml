@@ -13,8 +13,6 @@ on:
     paths:
       - "generated/governance/architecture_intelligence/**"
       - "generated/governance/coding_agent_execution/**"
-      - "generated/governance/auditor_execution/**"
-      - "governance/authority-bindings/auditor-execution.yaml"
       - "generated/governance/operating_plane_v2/**"
       - "generated/governance/pr_audit/**"
       - "generated/governance/domain_*/**"
@@ -40,8 +38,6 @@ on:
     paths:
       - "generated/governance/architecture_intelligence/**"
       - "generated/governance/coding_agent_execution/**"
-      - "generated/governance/auditor_execution/**"
-      - "governance/authority-bindings/auditor-execution.yaml"
       - "generated/governance/operating_plane_v2/**"
       - "generated/governance/pr_audit/**"
       - "generated/governance/domain_*/**"
@@ -95,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        bundle: [architecture_intelligence, coding_agent_execution, auditor_execution, pr_audit, operating_plane_v2,
+        bundle: [architecture_intelligence, coding_agent_execution, pr_audit, operating_plane_v2,
                  domain_architecture, domain_governance, domain_evidence_provenance, domain_contracts_conformance, domain_capabilities_dependencies, domain_strategic_value, domain_signals,
                  domain_identity_attribution,
                  technical_coordination, strategic_planning_context]
@@ -313,22 +309,6 @@ jobs:
           git -C ../org-authority rev-parse --verify -q refs/remotes/origin/main >/dev/null
           main="$(git -C ../org-authority rev-parse refs/remotes/origin/main)"
           python ops/scripts/coding_projection_status.py \
-            --authority-root ../org-authority --expect-main "$main" \
-            --format line --fail-on BLOCKED,REJECTED | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Report the auditor projection status against authority main
-        if: steps.lock.outputs.present == 'true' && matrix.bundle == 'auditor_execution'
-        working-directory: governance
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        shell: bash
-        run: |
-          # Same classifier as coding_agent_execution, named by its own binding so the auditor
-          # verdict is never the coding-agent one. The checkout's origin/main is canonical main.
-          git -C ../org-authority rev-parse --verify -q refs/remotes/origin/main >/dev/null
-          main="$(git -C ../org-authority rev-parse refs/remotes/origin/main)"
-          python ops/scripts/coding_projection_status.py \
-            --binding governance/authority-bindings/auditor-execution.yaml \
             --authority-root ../org-authority --expect-main "$main" \
             --format line --fail-on BLOCKED,REJECTED | tee -a "$GITHUB_STEP_SUMMARY"
 

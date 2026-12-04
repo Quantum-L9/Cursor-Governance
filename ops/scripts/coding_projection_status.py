@@ -61,7 +61,6 @@ from tools.authority.verify_coding_projection import (  # noqa: E402
 
 BINDING_PATH = Path("governance/authority-bindings/coding-agent-execution.yaml")
 BINDING_SCHEMA = "l9.cursor-governance.coding-projection-binding/v3"
-CODING_PROFILE_REF = "l9.projection/coding-agent-execution@1"
 ENV_AUTHORITY_ROOT = "L9_AUTHORITY_ROOT"
 ENV_MANAGED_AUTHORITY_ROOT = "L9_AUTHORITY_MANAGED_ROOT"
 STATUSES = ("CURRENT", "BOUND", "STALE", "UNVERIFIED", "BLOCKED")
@@ -135,14 +134,7 @@ def classify(
     workspace: Path | None = None,
     authority_root: Path | None = None,
     expect_main: str | None = None,
-    binding_path: Path = BINDING_PATH,
 ) -> dict[str, Any]:
-    """Classify the bundle *binding_path* names (default: the coding-agent binding).
-
-    Another binding of the same schema (auditor-execution) is judged under its own profile
-    coordinates and bundle, so one binding's verdict never stands in for another's.
-    """
-    default = (repo_root / binding_path).resolve() == (repo_root / BINDING_PATH).resolve()
     result: dict[str, Any] = {
         "schema": "l9.coding-projection-status/v3",
         "enforcement": "report_only",
@@ -157,31 +149,15 @@ def classify(
         return result
 
     try:
-        binding = load_binding(repo_root / binding_path)
+        binding = load_binding(repo_root / BINDING_PATH)
     except Rejected as exc:
         return done("BLOCKED", str(exc))
     upstream = binding["upstream"]
     profile_ref = upstream["profile_ref"]
     result["profile_ref"] = profile_ref
     bundle = repo_root / binding["bundle"]["path"]
-    profile: dict[str, str] | None = None
-    if default:
-        if bundle != repo_root / BUNDLE_PATH:
-            return done("BLOCKED", f"binding.bundle.path is not the committed bundle {BUNDLE_PATH}")
-    else:
-        committed = repo_root / "generated" / "governance"
-        if bundle.parent != committed:
-            return done("BLOCKED", f"binding.bundle.path is not a bundle under {committed}")
-        coords = {k: upstream.get(k) for k in ("profile_class", "profile_consumer")}
-        if not all(isinstance(v, str) and v for v in coords.values()):
-            return done(
-                "BLOCKED", "binding.upstream.profile_class and profile_consumer are required"
-            )
-        profile = {
-            "ref": profile_ref,
-            "profile_class": coords["profile_class"],
-            "consumer": coords["profile_consumer"],
-        }
+    if bundle != repo_root / BUNDLE_PATH:
+        return done("BLOCKED", f"binding.bundle.path is not the committed bundle {BUNDLE_PATH}")
 
     try:
         lock = read_lock(bundle)
@@ -218,9 +194,7 @@ def classify(
 
     try:
         with pinned_checkout(root, revision) as holder:
-            record = verify_bundle(
-                Path(holder) / "authority", bundle, revision, repo_root, profile=profile
-            )
+            record = verify_bundle(Path(holder) / "authority", bundle, revision, repo_root)
     except Unobserved as exc:
         return done("UNVERIFIED", f"{exc} at bundle revision {revision[:12]}")
     except Rejected as exc:
@@ -276,9 +250,6 @@ NOT_BOUND_NOTE = "verification only; not bound in this session — /coding-agent
 
 
 def render_line(result: dict[str, Any]) -> str:
-    profile = result.get("profile_ref")
-    if profile is not None and profile != CODING_PROFILE_REF:
-        return f"{profile} projection: {result['status']} — {result['detail']}"
     return f"coding projection: {result['status']} — {result['detail']} ({NOT_BOUND_NOTE})"
 
 
@@ -299,12 +270,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--expect-main", default=None, help="independent record of canonical main (CI)"
     )
-    parser.add_argument(
-        "--binding",
-        type=Path,
-        default=BINDING_PATH,
-        help="binding of this schema, repository-relative or absolute (default: coding-agent)",
-    )
     parser.add_argument("--format", choices=("line", "markdown", "json"), default="line")
     parser.add_argument(
         "--fail-on", default="", help="comma-separated statuses that exit 1 (CI only)"
@@ -315,7 +280,6 @@ def main(argv: list[str] | None = None) -> int:
             workspace=args.workspace,
             authority_root=args.authority_root,
             expect_main=args.expect_main,
-            binding_path=args.binding,
         )
     except Exception as exc:  # noqa: BLE001 - a report-only line must always print
         result = {"status": "BLOCKED", "detail": f"classifier error: {type(exc).__name__}: {exc}"}

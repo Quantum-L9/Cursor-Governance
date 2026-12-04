@@ -147,37 +147,14 @@ def pinned_checkout(root: Path, revision: str) -> tempfile.TemporaryDirectory[st
 
 
 def verify_bundle(
-    root: Path,
-    bundle: Path,
-    revision: str,
-    repo_root: Path = REPO_ROOT,
-    profile: dict[str, str] | None = None,
+    root: Path, bundle: Path, revision: str, repo_root: Path = REPO_ROOT
 ) -> dict[str, Any]:
     """Run the coding agent's own verifier in bundle mode; return its record.
 
     ``REJECTED`` and ``STALE`` are contradictions (``Rejected``); ``BLOCKED`` is Unknown
     (``Unobserved``). The verifier's record is returned unchanged on ``BOUND``.
-
-    *profile* (``ref``, ``profile_class``, ``consumer``) names another runtime profile bound
-    with the same binding shape (auditor-execution@1). It is verified by the shared
-    ``verify_profile_bundle`` under its own coordinates, never under the coding agent's.
     """
     verifier = load_verifier(repo_root)
-    if profile is not None and profile["ref"] != verifier.PROFILE_REF:
-        spec = verifier.ProfileSpec(profile["ref"], profile["profile_class"], profile["consumer"])
-        try:
-            verified = verifier.verify_profile_bundle(root, bundle, revision, spec)
-        except verifier.Outcome as outcome:
-            detail = f"{outcome.status} {outcome.reason}"
-            if outcome.status == "BLOCKED":
-                raise Unobserved(detail) from outcome
-            raise Rejected(detail) from outcome
-        invariants = verified["entries"].get("invariants")
-        count = None
-        if invariants is not None:
-            artifact = json.loads((bundle / invariants["path"]).read_text(encoding="utf-8"))
-            count = len((artifact.get("payload") or {}).get("invariants") or [])
-        return {"components": verified["components"], "projected_invariant_count": count}
     args = verifier.argparse.Namespace(
         authority_root=str(root),
         artifact=None,
