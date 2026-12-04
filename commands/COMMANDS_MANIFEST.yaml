@@ -62,6 +62,9 @@ commands:
 - slash: /lcto
   file: commands/lcto.md
   enabled: true
+- slash: /lcto-pec
+  file: commands/lcto-pec.md
+  enabled: true
 - slash: /migrate
   file: commands/migrate.md
   enabled: true
