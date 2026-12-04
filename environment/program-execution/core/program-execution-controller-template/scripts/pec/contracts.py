@@ -91,6 +91,64 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
     return False
 
 
+#: Optional Source Contract fields for mediated writes (lane P1-B). A task may
+#: declare the repositories `pec write-from-git` may copy from besides its own,
+#: and the generators `pec run-generator` may run. Both only narrow what the
+#: worker may do outside the effect hook; the write scope still bounds every path.
+MEDIATED_WRITE_FIELDS = frozenset({"generators", "git_sources"})
+
+#: The rule the rendered worker contract states (E4).
+MEDIATED_WRITE_RULE = (
+    "Every file you create or modify must be written through the Write or Edit tool, "
+    "or through one of the two sanctioned Controller operations below. A file produced "
+    "any other way -- cp, cat >, tee, or a script you run -- is an unmediated write and the "
+    "Controller refuses the attempt, naming the path and, where known, the command that "
+    "wrote it. Copy a file byte-exactly from git with write-from-git; produce declared "
+    "generator outputs with run-generator. Both write only inside writable_paths."
+)
+
+
+def _mediated_write_declarations(contract: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize `git_sources` and `generators`; absent fields stay absent."""
+    out: dict[str, Any] = {}
+    if "git_sources" in contract:
+        sources = contract["git_sources"]
+        if not isinstance(sources, list):
+            raise ContractError("git_sources must be a list")
+        seen: list[str] = []
+        for item in sources:
+            if not isinstance(item, dict) or set(item) != {"repository_id"}:
+                raise ContractError("each git_sources entry must be exactly {repository_id}")
+            repository = item["repository_id"]
+            if not isinstance(repository, str) or not repository.strip():
+                raise ContractError("git_sources repository_id must be a non-empty string")
+            if repository.strip() not in seen:
+                seen.append(repository.strip())
+        out["git_sources"] = [{"repository_id": repository} for repository in seen]
+    if "generators" in contract:
+        generators = contract["generators"]
+        if not isinstance(generators, list):
+            raise ContractError("generators must be a list")
+        normalized: list[dict[str, Any]] = []
+        for index, item in enumerate(generators):
+            if not isinstance(item, dict) or set(item) != {"command", "outputs"}:
+                raise ContractError(f"generators[{index}] must be exactly {{command, outputs}}")
+            command = item["command"]
+            if not isinstance(command, str) or not command.strip() or "\n" in command:
+                raise ContractError(f"generators[{index}].command must be one non-empty line")
+            outputs = item["outputs"]
+            if not isinstance(outputs, list) or not outputs:
+                raise ContractError(f"generators[{index}].outputs must be a non-empty list")
+            normalized.append(
+                {
+                    "command": command.strip(),
+                    "outputs": [normalize_repo_path(pattern) for pattern in outputs],
+                }
+            )
+        out["generators"] = normalized
+    return out
+
+
 def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> dict[str, Any]:
     required = {
         "schema",
@@ -110,7 +168,14 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
         "stop_conditions",
         "rollback",
     }
-    allowed = required | {"kernel_profile", "consumers", "entrypoints", "projection_context"}
+    allowed = required | {
+        "kernel_profile",
+        "consumers",
+        "entrypoints",
+        "projection_context",
+        "allowed_commands",
+    }
+    allowed |= MEDIATED_WRITE_FIELDS
     missing = sorted(required - set(contract))
     unknown = sorted(set(contract) - allowed)
     if missing:
@@ -181,12 +246,148 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
     rollback = contract.get("rollback")
     if isinstance(rollback, str) and "REPLACE_WITH" in rollback:
         raise ContractError("rollback placeholder REPLACE_WITH is forbidden")
-    return {
+    validated = {
         **contract,
         "requested_actions": sorted(set(actions)),
         "writable_paths": sorted(set(writable)),
         "validation_commands": list(dict.fromkeys(commands)),
+        **_mediated_write_declarations(contract),
     }
+    if "allowed_commands" in contract:
+        validated["allowed_commands"] = validate_allowed_commands(contract["allowed_commands"])
+    return validated
+
+
+#: The only operator an `allowed_commands` entry may use: a composite `a && b`.
+ALLOWED_COMMAND_OPERATOR = "&&"
+#: Shell syntax an `allowed_commands` entry may not carry. Each would make one grant cover
+#: commands nobody declared: other operators chain or redirect, substitution and
+#: expansion assemble the command at run time, and globs widen an exact match.
+_ALLOWED_COMMAND_FORBIDDEN = (
+    ";", "|", "&", ">", "<", "$", "`", "(", ")", "{", "}", "*", "?", "[", "]", "~", "\\",
+)  # fmt: skip
+
+
+def allowed_command_error(command: Any) -> str | None:
+    """Why ``command`` is not an admissible `allowed_commands` entry, or None (P1-F).
+
+    An entry is an exact command, or a composite of exact commands joined by `&&`, each
+    of which the worker allow-list renders as its own exact grant. It names no path
+    outside the repository: no absolute path, no `..` segment, no home-relative path.
+    """
+    import shlex  # local: this module's import block is shared with concurrent lanes
+
+    if not isinstance(command, str) or not command.strip():
+        return "allowed_commands entry must be a non-empty string"
+    value = command.strip()
+    if any(char in value for char in ("\x00", "\r", "\n")):
+        return f"allowed_commands entry must be a single line: {value!r}"
+    components = [part.strip() for part in value.split(ALLOWED_COMMAND_OPERATOR)]
+    if any(not part for part in components):
+        return f"allowed_commands entry has an empty component around '&&': {value!r}"
+    for part in components:
+        bad = sorted({char for char in _ALLOWED_COMMAND_FORBIDDEN if char in part})
+        if bad:
+            return (
+                f"allowed_commands entry {value!r} uses shell syntax outside the composite "
+                f"grammar (only '&&' may join exact commands): {' '.join(bad)}"
+            )
+        try:
+            tokens = shlex.split(part)
+        except ValueError:
+            return f"allowed_commands entry is not valid shell syntax: {value!r}"
+        for token in tokens:
+            # An assignment (`--prefix=/x`, `DESTDIR=/x`, `FOO=/x make`) hands a path over
+            # in its value, so the value is checked as well as the token itself.
+            for body in (token, token.split("=", 1)[1]) if "=" in token else (token,):
+                if body.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", body):
+                    return f"allowed_commands entry {value!r} names an absolute path: {token}"
+                if ".." in body.split("/"):
+                    return (
+                        f"allowed_commands entry {value!r} names a path outside the "
+                        f"repository: {token}"
+                    )
+        ceiling = _declared_component_ceiling(tokens)
+        if ceiling is not None:
+            return f"allowed_commands entry {value!r}: {ceiling}"
+    return None
+
+
+#: The worker command ceiling, mirrored from `peer_execution.validation_command` so an
+#: inadmissible declaration fails at intake rather than at provider render. The
+#: controller template is self-contained and does not import peer_execution; the P1-F
+#: test asserts the two agree on every case it names.
+_CEILING_INLINE_SHELLS = frozenset({"bash", "dash", "fish", "sh", "zsh"})
+_CEILING_INLINE_INTERPRETERS = frozenset({"node", "perl", "python", "python3", "ruby"})
+_CEILING_GIT_PREFIX_FLAGS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
+_CEILING_SAFE_GIT = frozenset(
+    {
+        "cat-file",
+        "check-ignore",
+        "describe",
+        "diff",
+        "for-each-ref",
+        "grep",
+        "log",
+        "ls-files",
+        "merge-base",
+        "rev-parse",
+        "show",
+        "status",
+    }
+)
+
+
+def _declared_component_ceiling(tokens: list[str]) -> str | None:
+    """Why one declared component exceeds the worker command ceiling, or None."""
+    from pathlib import PurePosixPath  # local: the import block is shared with other lanes
+
+    index = 0
+    if tokens and PurePosixPath(tokens[0]).name == "env":
+        index = 1
+        while index < len(tokens) and "=" in tokens[index] and not tokens[index].startswith("-"):
+            index += 1
+    if index >= len(tokens):
+        return "must contain an executable"
+    executable = PurePosixPath(tokens[index]).name
+    tail = tokens[index + 1 :]
+    if executable == "gh":
+        return "conflicts with the peer permission ceiling (gh)"
+    if executable in _CEILING_INLINE_SHELLS and "-c" in tail:
+        return "must not execute an inline shell program"
+    if executable in _CEILING_INLINE_INTERPRETERS and any(flag in tail for flag in ("-c", "-e")):
+        return "must not execute inline code"
+    if executable == "git":
+        position = index + 1
+        subcommand = None
+        while position < len(tokens):
+            token = tokens[position]
+            if token in _CEILING_GIT_PREFIX_FLAGS:
+                position += 2
+                continue
+            if token.startswith("-"):
+                position += 1
+                continue
+            subcommand = token
+            break
+        if subcommand not in _CEILING_SAFE_GIT:
+            return "git command is not in the read-only allowlist"
+    return None
+
+
+def validate_allowed_commands(value: Any) -> list[str]:
+    """The task's declared `allowed_commands`, or ContractError naming the first defect."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ContractError("allowed_commands must be a list of command strings")
+    commands: list[str] = []
+    for item in value:
+        error = allowed_command_error(item)
+        if error is not None:
+            raise ContractError(error)
+        commands.append(item.strip())
+    return list(dict.fromkeys(commands))
 
 
 def _task_source_from_lock(workspace: Path, task_id: str) -> dict[str, Any]:
@@ -253,6 +454,14 @@ def draft_source_contract(
     }
     if source.get("projection_context") is True or task.get("projection_context") is True:
         payload["projection_context"] = True
+    # The commands the task declares it needs beyond validation (P1-F). Carried from the
+    # locked task source; the worker allow-list is rendered from exactly these.
+    declared = source.get("allowed_commands")
+    if declared:
+        payload["allowed_commands"] = validate_allowed_commands(declared)
+    for field in sorted(MEDIATED_WRITE_FIELDS):
+        if field in source:
+            payload[field] = source[field]
     payload = validate_source_contract(payload, task)
     write_json(output, payload)
     return output
@@ -303,6 +512,47 @@ def register_source_contract(
         {"task_id": task_id, "path": str(target), "digest": digest, "replaced": bool(replace)},
     )
     return {"status": "REGISTERED", "task_id": task_id, "path": str(target), "digest": digest}
+
+
+def _mediated_write_terms(rendered: dict[str, Any], workspace: Path) -> dict[str, Any]:
+    """The mediated-write rule and the exact commands of its two operations (E4)."""
+    pec = Path(__file__).resolve().parents[1] / "pec.py"
+    base = f"python3 {pec}"
+    task_id = rendered["task_id"]
+    sources = [rendered["repository_id"]] + [
+        item["repository_id"] for item in rendered.get("git_sources") or []
+    ]
+    operations = [
+        {
+            "operation": "write-from-git",
+            "command": (
+                f"{base} write-from-git {task_id} --workspace {workspace} "
+                "--source git:<repository_id>@<rev>:<path> --dest <writable path>"
+                " [--source-checkout <local clone, for a repository other than "
+                f"{rendered['repository_id']}>]"
+            ),
+            "source_repositories": sources,
+        }
+    ]
+    for index, generator in enumerate(rendered.get("generators") or []):
+        operations.append(
+            {
+                "operation": "run-generator",
+                "command": (
+                    f"{base} run-generator {task_id} --workspace {workspace} --generator {index}"
+                ),
+                "runs": generator["command"],
+                "outputs": list(generator["outputs"]),
+            }
+        )
+    if len(operations) == 1:
+        operations.append(
+            {
+                "operation": "run-generator",
+                "command": "none: this contract declares no generators",
+            }
+        )
+    return {"rule": MEDIATED_WRITE_RULE, "operations": operations}
 
 
 #: Evidence kind of an owner's own statement accepting a decision (lane P1-E, D1 = C).
@@ -396,6 +646,7 @@ def render_contract(
     plan = current_plan_revision(workspace)
     rendered["plan_revision"] = plan["plan_revision"]
     rendered["active_replan_revision_id"] = plan.get("active_replan_revision_id")
+    rendered["mediated_writes"] = _mediated_write_terms(rendered, workspace)
     rendered["contract_digest"] = digest_object(rendered)
     target = workspace / "contracts" / "rendered" / f"{task_id}.json"
     write_json(target, rendered)
@@ -433,6 +684,14 @@ def render_contract(
                 *_provenance_lines(decision_provenance(db, task)),
                 "Stop immediately on any program, contract, scope, authorization, lease, or base-state drift.",  # noqa: E501
                 "Do not use remote credentials or claim independent verification.",
+                "",
+                "Mediated writes:",
+                rendered["mediated_writes"]["rule"],
+                *[
+                    f"- `{item['operation']}`: `{item['command']}`"
+                    for item in rendered["mediated_writes"]["operations"]
+                ],
+                "",
                 f"Write the Attempt Receipt to `{rendered['attempt_receipt_path']}`.",
                 "",
                 (

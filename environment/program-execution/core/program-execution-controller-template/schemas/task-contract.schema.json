@@ -129,6 +129,16 @@
         "additionalProperties": false
       }
     },
+    "allowed_commands": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!.*(?:^|[\\s=])/)(?!.*(?:^|[\\s=/])\\.\\.(?:/|\\s|$))\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?(?:\\s*&&\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?)*\\s*$"
+      },
+      "description": "Commands the task declared beyond validation (P1-F); the worker allow-list grants each exact component and nothing else. Same grammar as campaign-source check-input."
+    },
     "validation_commands": {
       "type": "array",
       "minItems": 0,
@@ -234,6 +244,84 @@
         "string",
         "null"
       ]
+    },
+    "git_sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repository_id"
+        ],
+        "properties": {
+          "repository_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "generators": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "command",
+          "outputs"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "outputs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "mediated_writes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule",
+        "operations"
+      ],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operations": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": [
+              "operation",
+              "command"
+            ],
+            "properties": {
+              "operation": {
+                "enum": [
+                  "write-from-git",
+                  "run-generator"
+                ]
+              },
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
