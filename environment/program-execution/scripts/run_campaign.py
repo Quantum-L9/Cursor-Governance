@@ -3825,7 +3825,16 @@ def plan_peer_task_batch(
     for task_id in plan.ready:
         task = by_id[str(task_id)]
         targets = _task_target_lineage(task)
-        if task_is_mutating(task) and len(targets) == 1:
+        # A task that declares no validation command gives fan-in nothing to
+        # re-run on the combined head, so it never shares a lineage: it keeps
+        # the exclusive lock (audit P1-D).
+        if (
+            task_is_mutating(task)
+            and len(targets) == 1
+            and any(
+                str(command).strip() for command in task.get("required_validation_commands") or []
+            )
+        ):
             candidates.setdefault(targets[0], []).append(str(task_id))
     module = _scope_disjoint()
     sequences = _sequence_allocator()
@@ -5347,7 +5356,13 @@ def _default_execute_peer(
         barrier_tasks = enforce_fan_in_barrier(workspace, campaign_id, task_states, trace=trace)
         if len(completed) == len(tasks):
             break
-        batch_plan = plan_peer_task_batch(campaign_id, tasks, task_states, workspace=workspace)
+        if scope_disjoint_lineage_limit() > 1:
+            batch_plan = plan_peer_task_batch(campaign_id, tasks, task_states, workspace=workspace)
+        else:
+            # Default: exactly today's planning call, through the same seam.
+            batch_plan = PeerBatchPlan(
+                selected=_plan_peer_task_batch(campaign_id, tasks, task_states)
+            )
         selected = batch_plan.selected
         # A resumed SUBMITTED/VERIFYING task needs verification before any new dispatch.
         resumable = [
@@ -5548,9 +5563,12 @@ def enforce_fan_in_barrier(
     """Validate every pending shared batch whose tasks have all completed.
 
     Returns the tasks of pending batches that have not completed yet: until
-    their barrier passes, only those may be scheduled. A failed barrier, or a
-    pending one that fails now, raises, so neither a resume nor the "all tasks
-    complete" exit can pass an unvalidated combined head.
+    their barrier passes, only those may be scheduled. A pending batch that
+    fails now raises and is recorded `failed`. A `failed` batch is never re-run
+    silently: it keeps raising on every resume until `request_fan_in_retry`
+    records who retries it and why, so a pass after a failure stays visible.
+    Neither a resume nor the "all tasks complete" exit passes an unvalidated
+    combined head.
     """
     barrier = _load_fan_in_barrier(workspace)
     if task_states is None:
@@ -5562,25 +5580,76 @@ def enforce_fan_in_barrier(
     for entry in barrier["entries"]:
         if entry.get("status") == "passed":
             continue
+        if entry.get("status") == "failed":
+            raise CampaignError(
+                f"combined-head validation for {entry['target']} "
+                f"({', '.join(entry['tasks'])}) failed; the next batch is blocked. A re-run "
+                "needs an explicit, recorded retry (request_fan_in_retry with actor and reason)",
+                error_code="COMBINED_HEAD_VALIDATION_FAILED",
+            )
         if any(task_states.get(task_id) != "COMPLETED" for task_id in entry["tasks"]):
-            if entry.get("status") == "failed":
-                raise CampaignError(
-                    f"combined-head validation for {entry['target']} "
-                    f"({', '.join(entry['tasks'])}) failed earlier; the next batch is blocked",
-                    error_code="COMBINED_HEAD_VALIDATION_FAILED",
-                )
             waiting.update(entry["tasks"])
             continue
         try:
             with traced(trace, "validation", "combined_head_revalidation"):
-                revalidate_combined_head(workspace, campaign_id, entry)
-        except CampaignError:
+                receipt = revalidate_combined_head(workspace, campaign_id, entry)
+        except CampaignError as exc:
             entry["status"] = "failed"
+            _record_retry_outcome(entry, f"FAIL: {exc}")
             _save_fan_in_barrier(workspace, barrier)
             raise
         entry["status"] = "passed"
+        entry["receipt_head"] = receipt.get("combined_head")
+        _record_retry_outcome(entry, "PASS")
         _save_fan_in_barrier(workspace, barrier)
     return waiting
+
+
+def _record_retry_outcome(entry: dict[str, Any], outcome: str) -> None:
+    retries = entry.get("retries") or []
+    if retries and retries[-1].get("outcome") is None:
+        retries[-1]["outcome"] = outcome
+
+
+def request_fan_in_retry(
+    workspace: Path,
+    *,
+    actor: str,
+    reason: str,
+    target: str | None = None,
+) -> list[dict[str, Any]]:
+    """Record an explicit retry of failed combined-head validations.
+
+    The retry names who asked for it and why, and its outcome is written back
+    when the barrier runs again, so a pass that follows a failure is always on
+    record. Without one, a failed barrier keeps blocking.
+    """
+    if not str(actor).strip() or not str(reason).strip():
+        raise CampaignError(
+            "a combined-head retry needs a named actor and a reason",
+            error_code="COMBINED_HEAD_RETRY_REFUSED",
+        )
+    barrier = _load_fan_in_barrier(workspace)
+    retried: list[dict[str, Any]] = []
+    for entry in barrier["entries"]:
+        if entry.get("status") != "failed" or (target is not None and entry["target"] != target):
+            continue
+        request = {
+            "actor": str(actor).strip(),
+            "reason": str(reason).strip(),
+            "requested_at": datetime.now(UTC).isoformat(),
+            "outcome": None,
+        }
+        entry.setdefault("retries", []).append(request)
+        entry["status"] = "pending"
+        retried.append(entry)
+    if not retried:
+        raise CampaignError(
+            "no failed combined-head validation to retry" + (f" for {target}" if target else ""),
+            error_code="COMBINED_HEAD_RETRY_REFUSED",
+        )
+    _save_fan_in_barrier(workspace, barrier)
+    return retried
 
 
 def revalidate_combined_head(
@@ -5601,8 +5670,20 @@ def revalidate_combined_head(
     """
     target = str(entry["target"])
     task_ids = [str(task_id) for task_id in entry.get("tasks") or []]
-    if not task_ids:
-        return {}
+    commands = [
+        (str(task_id), str(command))
+        for task_id, command in entry.get("commands") or []
+        if str(command).strip()
+    ]
+    if not task_ids or not commands:
+        # Nothing would re-run, so the combined head would be unvalidated, not
+        # validated: empty is never PASS (validation-and-correctness).
+        raise CampaignError(
+            f"combined-head validation for {target} ({', '.join(task_ids) or 'no tasks'}) has "
+            "no validation command to run; an unvalidated head is not PASS and the next batch "
+            "is blocked",
+            error_code="COMBINED_HEAD_UNVALIDATED",
+        )
     repo = _task_repository_path(workspace, task_ids[0])
     head = _lineage_base_sha(repo, campaign_id)
     if repo is None or head is None:
@@ -5611,7 +5692,6 @@ def revalidate_combined_head(
             f"campaign/{campaign_id}; the next batch is blocked",
             error_code="COMBINED_HEAD_UNVALIDATED",
         )
-    commands = [(str(task_id), str(command)) for task_id, command in entry.get("commands") or []]
     checkout = workspace / "worktrees" / f"fan-in-{head[:12]}"
     if checkout.exists():
         shutil.rmtree(checkout)
