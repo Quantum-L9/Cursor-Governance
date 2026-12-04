@@ -2043,7 +2043,7 @@
     },
     {
       "path": "scripts/campaign_input.py",
-      "sha256": "d32ecf0632bd8faf29880f1f3031573946594a45135594d3593bafa47029af80"
+      "sha256": "cc8a5365db57396fb72616636def9f30ab067bfaf540fc730fe22f937f0fb637"
     },
     {
       "path": "scripts/campaign_pr_copy.py",
@@ -2063,7 +2063,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "76a8277b885a371c370ffd1238772b37169fef4f49eba9efe41d6ac22fa10362"
+      "sha256": "20075d0333146458a26f23a9c7590772d7fa4727995cb0b70f955c7b8d7c3d6d"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2274,8 +2274,16 @@
       "sha256": "e467bab49d72aefe9a602d04c9c771987166d956ebb921dab7ad616a30f55874"
     },
     {
+      "path": "scripts/tests/test_pec_owner_decisions.py",
+      "sha256": "90403df830eb6bcae66f2021c8af1b10fcbdba9c231f50ae5ef9c5d785786364"
+    },
+    {
+      "path": "scripts/tests/test_pec_owner_decisions_audit.py",
+      "sha256": "c00b86cfe2c2257267a6f651552ef210757495d067d503c1bb9cbea8fef700b9"
+    },
+    {
       "path": "scripts/tests/test_pec_path_anchoring.py",
-      "sha256": "ceec6f221525e3aad9c89776b4e7c927331869803348ecc005e02806db219e96"
+      "sha256": "60da533b02660a6b203a92193335a8cfe997b1b910101a6b9fb5175e0f902dad"
     },
     {
       "path": "scripts/tests/test_pec_path_anchoring_audit.py",

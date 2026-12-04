@@ -153,8 +153,8 @@ files:
   sha256: 84bd085c2afdaab7ecea8ee10bfd2b09e8c9e46fd127a5c18644d3289abf896c
   bytes: 1683
 - path: program-execution-blueprint-template/schemas/decision-register.schema.json
-  sha256: 5b83f34f66e17f3702c85770a2505452fcbddcf4ba8adb948322cb9b5c3c4242
-  bytes: 3243
+  sha256: 57b44fd1c1eda6ccc599fa3753f81d32cafa31a6888ecb9be2f1779e1288ed9f
+  bytes: 4605
 - path: program-execution-blueprint-template/schemas/dependency-graph.schema.json
   sha256: ca9df0e4a6e81b8ff89f186e06dc58e3b5190c590a40744e0fb83f3df361456c
   bytes: 641
@@ -357,11 +357,11 @@ files:
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
   bytes: 3814
 - path: program-execution-controller-template/scripts/pec/contracts.py
-  sha256: 809fe63401ea4233d725bf92b7edd7aec559820d4ddf6e761ea622679c539366
-  bytes: 25141
+  sha256: 52e5f0331b3f65cb21d73b4c34613b1b5ed3b9ccbfa0f8b542da163ce6ea2aab
+  bytes: 26931
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: 6f137b3cdf60eb62f67d52cdd068c5a8c05a5e2a2593b32babcd615f6c719ac3
-  bytes: 195065
+  sha256: cada8e267c3f1a4d1a51069680f374cba0cac5e206dc9ca60bb2b4535a0d5039
+  bytes: 201651
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
@@ -615,8 +615,8 @@ files:
   sha256: f6d7dce38cac015d0549f1c4d499d840c99d9a9b7e350fd81f171a1f9956b31b
   bytes: 981
 - path: shared/schemas/campaign-source.schema.json
-  sha256: d282b104e684a01479a50e7f225763f42ba01572aec8f4dd120f1b1137d255f0
-  bytes: 12421
+  sha256: 408b1c9e083845ccc6daac9b7579211618c18892190b1c603d913108a44b7c53
+  bytes: 13477
 - path: shared/schemas/evidence-reference.schema.json
   sha256: a40c5ddc764d4c99bfe0c501def26ac26ad025d5cc799e9aa0bf412cdf125ba8
   bytes: 2076
@@ -673,4 +673,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 222
-  total_bytes: 1184251
+  total_bytes: 1195045
