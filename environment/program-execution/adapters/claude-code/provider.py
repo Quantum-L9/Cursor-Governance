@@ -20,6 +20,7 @@ from peer_execution.provider import (
     ProviderInvocation,
     ProviderProbe,
 )
+from peer_execution.runner import dispatch_timeout_evidence
 from peer_execution.subprocess_runner import run_argv
 
 #: The PreToolUse hook Program Execution registers in every worker window it
@@ -422,6 +423,18 @@ class ClaudeCodeProvider:
         if not isinstance(payload, dict):
             payload = {}
         status = "PASS" if result.exit_code == 0 and not host.get("is_error") else "FAIL"
+        # The dispatch cap killed the worker. Its truncated or empty stdout is a
+        # consequence of the kill, not a host that wrote bad JSON: reporting it
+        # as MALFORMED_HOST_OUTPUT / HOST_EXECUTION_FAILED hid the real cause.
+        timeout_evidence = (
+            dispatch_timeout_evidence(
+                int(request.timeout_budget["dispatch_seconds"]), result.duration_seconds
+            )
+            if result.timed_out
+            else None
+        )
+        if timeout_evidence is not None:
+            status = "FAIL"
         usage = host.get("usage") if isinstance(host.get("usage"), dict) else {}
         denials = host.get("permission_denials")
         denial_tools = (
@@ -465,6 +478,10 @@ class ClaudeCodeProvider:
             "stdout_excerpt": stdout_text,
             "stderr_excerpt": stderr_text,
         }
+        if timeout_evidence is not None:
+            diagnostics["dispatch_timeout"] = timeout_evidence
+            fail_error["dispatch_timeout"] = timeout_evidence
+            fail_error["message"] = timeout_evidence["message"]
         if status == "FAIL":
             # Allowlisted diagnostics only — no arbitrary CLI/JSON dumps.
             # Digests stay; structured host fields above carry triage.
@@ -489,7 +506,10 @@ class ClaudeCodeProvider:
             transport_evidence_refs=(transport_evidence,),
         )
         adapter_error_code = None
-        if status != "PASS":
+        if timeout_evidence is not None:
+            # A literal, so the failure-mapping conformance scan sees it.
+            adapter_error_code = "DISPATCH_TIMEOUT"
+        elif status != "PASS":
             adapter_error_code = "MALFORMED_HOST_OUTPUT" if parse_error else "HOST_EXECUTION_FAILED"
         return ProviderInvocation(
             status=status,

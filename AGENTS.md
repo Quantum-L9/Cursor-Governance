@@ -2746,3 +2746,31 @@ spec, the proving pairs of runs and the saving are in `docs/ci/CI-DEDUP-CG.md`.
   `codeql` job (security-extended, blocking). `codeql.yml` no longer triggers
   on `pull_request`; it still runs on `push` to main (SARIF upload) and on
   `workflow_dispatch`. `codeql-nightly.yml` is unchanged.
+
+## Auditor tests reach a lane PR placeholder-first (2026-12-03, pec-hardening-2026-12 Q14)
+
+Append-only. Decision of master CTO session_01FYrDGZqNxLcMEnYvoD6VhW in CTO ANSWER Q14 (option B), recorded on the
+campaign ledger `docs/campaigns/12-03-26/pec-hardening/PATCH_LEDGER.md` (row F3, issue #1484). No gate changes.
+
+Two rules meet here, and both stand:
+
+- The file-scope push gate (`ops/autonomy/first_publication_gate.py`, ADR-0052) refuses any push that adds a new file
+  to an open pull request.
+- The CTO protocol's one-PR-per-lane invariant requires the auditor's failing tests to land on the lane's own pull
+  request.
+
+The permanent path between them is placeholder-first:
+
+- Before audit, the lane spec names the auditor's test path: `<builder test stem>_audit.py`, beside the builder's main
+  test file, under a test directory that a required check collects.
+- In the lane PR's first push, the builder commits that path as an empty placeholder (a module docstring only), so the
+  path is inside the PR's scope. The builder never edits it afterwards.
+- The auditor fetches the head, merges it (never rebases or forces), writes its tests into that file and pushes. Every
+  audit verdict records the file's sha256 at the audited head.
+- A placeholder is never empty at a head reported `ready`. Either the auditor fills it, or the builder removes it
+  before reporting ready.
+- Auditor fixtures are never secret-shaped. Use plainly inert markers such as `FAKE-NOT-A-SECRET-<n>`: secret scanners
+  read history, so a sentinel that was later replaced still fails them.
+
+Letting the gate itself admit auditor test paths would amend CANONICAL_LAW §6.2.10 item 2, and would need an auditor
+identity that is not self-declared. That remains an owner option and is not adopted here.

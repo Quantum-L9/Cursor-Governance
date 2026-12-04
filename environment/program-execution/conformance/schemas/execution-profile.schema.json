@@ -3,6 +3,32 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "budget_ceilings": {
+      "additionalProperties": false,
+      "properties": {
+        "dispatch_seconds": {
+          "maximum": 7200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "task_budget_minutes": {
+          "maximum": 1440,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "validation_timeout_seconds": {
+          "maximum": 86400,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dispatch_seconds",
+        "task_budget_minutes",
+        "validation_timeout_seconds"
+      ],
+      "type": "object"
+    },
     "default_profile_ref": {
       "minLength": 1,
       "type": "string"
@@ -94,7 +120,8 @@
     "schema",
     "schema_version",
     "default_profile_ref",
-    "profiles"
+    "profiles",
+    "budget_ceilings"
   ],
   "type": "object"
 }

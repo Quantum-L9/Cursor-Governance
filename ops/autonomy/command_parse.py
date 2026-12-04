@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 import shlex
+import shutil
 from pathlib import Path, PurePosixPath
 
 # Opener only — no repeating optional-quantifier group. CodeQL 410/412 flagged
@@ -112,7 +113,140 @@ def strip_heredoc_bodies(command: str) -> str:
 
 
 def split_segments(command: str) -> list[str]:
-    """Split on ``&&`` ``||`` ``;`` ``|`` background ``&`` newline, honoring quotes."""
+    """Split on ``&&`` ``||`` ``;`` ``|`` background ``&`` newline, the way bash does.
+
+    Quotes, backslash escapes, ``$( … )`` / ``<( … )`` / backtick substitutions and
+    ``#`` comments are read as bash reads them (``_scan_segments``), so a separator
+    inside any of them does not split. A command whose quoting or substitutions do
+    not close falls back to the older quote-only splitter, so a text bash itself would
+    refuse is still read the conservative way (fail closed), never skipped.
+    """
+    scanned = _scan_segments(command)
+    if scanned is not None:
+        return scanned
+    return _legacy_split_segments(command)
+
+
+def _at_word_start(buf: list[str]) -> bool:
+    """True when the next character begins a word (``#`` there opens a comment)."""
+    if not buf:
+        return True
+    if len(buf[-1]) == 2 and buf[-1][0] == "\\":
+        # An escaped character (`foo\ #bar`) stays inside the current word: bash reads
+        # that `#` as text, not as the start of a comment.
+        return False
+    last = buf[-1][-1:]
+    return last.isspace() or last in ";&|()"
+
+
+def _scan_segments(command: str) -> list[str] | None:
+    """Bash-faithful segmentation, or None when a quote or substitution never closes.
+
+    Inside single quotes nothing escapes (``'a\\'`` closes at the second quote). Outside
+    them a backslash escapes the next character, and a backslash-newline joins lines.
+    Separators split only at the top level: not inside quotes, ``$( … )`` (nested
+    parentheses counted), ``<( … )``, ``>( … )`` or backticks. An unquoted ``#`` that
+    starts a word comments out the rest of its line, as in bash.
+    """
+    segments: list[str] = []
+    buf: list[str] = []
+    stack: list[str] = []
+    index = 0
+    length = len(command)
+
+    def flush() -> None:
+        if buf:
+            segments.append("".join(buf))
+            buf.clear()
+
+    while index < length:
+        ch = command[index]
+        nxt = command[index + 1 : index + 2]
+        top = stack[-1] if stack else None
+        if top == "'":
+            buf.append(ch)
+            if ch == "'":
+                stack.pop()
+            index += 1
+            continue
+        if ch == "\\":
+            if nxt == "\n" and top is None:
+                buf.append(" ")
+            else:
+                buf.append(command[index : index + 2])
+            index += 2
+            continue
+        if top == '"':
+            buf.append(ch)
+            if ch == '"':
+                stack.pop()
+            elif ch == "$" and nxt == "(":
+                buf.append("(")
+                stack.append("(")
+                index += 2
+                continue
+            elif ch == "`":
+                stack.append("`")
+            index += 1
+            continue
+        if top == "`":
+            buf.append(ch)
+            if ch == "`":
+                stack.pop()
+            elif ch in "'\"":
+                stack.append(ch)
+            index += 1
+            continue
+        if top == "(":
+            buf.append(ch)
+            if ch == ")":
+                stack.pop()
+            elif ch == "(" or ch in "'\"`":
+                stack.append(ch)
+            index += 1
+            continue
+        # Top level.
+        if ch in "'\"`":
+            stack.append(ch)
+            buf.append(ch)
+            index += 1
+            continue
+        if ch in "$<>" and nxt == "(":
+            buf.append(ch + "(")
+            stack.append("(")
+            index += 2
+            continue
+        if ch == "#" and _at_word_start(buf):
+            end = command.find("\n", index)
+            index = length if end == -1 else end
+            continue
+        pair = command[index : index + 2]
+        if pair in _SEPARATOR_PAIRS:
+            flush()
+            index += 2
+            continue
+        if ch == "&" and index > 0 and command[index - 1] == "|":
+            index += 1
+            continue
+        if ch == "|" and index > 0 and command[index - 1] == ">":
+            # `>|` is the clobbering redirection, not a pipe: its target is a write.
+            buf.append(ch)
+            index += 1
+            continue
+        if ch in _SEPARATOR_SINGLES or ch == "\n" or _is_background_ampersand(command, index):
+            flush()
+            index += 1
+            continue
+        buf.append(ch)
+        index += 1
+    if stack:
+        return None
+    flush()
+    return [segment.strip() for segment in segments if segment.strip()]
+
+
+def _legacy_split_segments(command: str) -> list[str]:
+    """The quote-only splitter ``split_segments`` falls back to on unbalanced input."""
     segments: list[str] = []
     buf: list[str] = []
     quote: str | None = None
@@ -192,6 +326,65 @@ def segment_head(segment: str) -> str | None:
     while index < len(words) and "=" in words[index] and not words[index].startswith(("-", "/")):
         index += 1
     return words[index] if index < len(words) else None
+
+
+def heredoc_bodies(text: str) -> dict[str, str]:
+    """Closed heredoc bodies of ``text`` by delimiter (first occurrence)."""
+    return _heredoc_bodies(text)
+
+
+def heredoc_delimiter_in(segment: str) -> str | None:
+    """The delimiter of the heredoc a segment opens, or None."""
+    match = _HEREDOC_OPEN_RE.search(segment)
+    return match.group(2) if match else None
+
+
+def heredoc_expands(segment: str) -> bool:
+    """True when the heredoc a segment opens has an unquoted delimiter (``<<EOF``).
+
+    Bash runs ``$( … )`` and backticks in such a body before the command reads it, so
+    the body is not only data. A quoted delimiter (``<<'EOF'``, ``<<"EOF"``) or an
+    escaped one (``<<\\EOF``) leaves the body literal.
+    """
+    match = _HEREDOC_OPEN_RE.search(segment)
+    if match is None or match.group(1):
+        return False
+    return not segment[: match.start()].endswith("\\")
+
+
+def substitutions(segment: str) -> list[str]:
+    """The command texts a segment's ``$( … )``, ``<( … )``, ``>( … )`` and backticks run."""
+    return _substitutions(segment)
+
+
+def shell_command_strings(
+    words: list[str], *, stdin: str | None = None
+) -> tuple[list[str], str | None]:
+    """(command strings a shell or ``eval`` argv runs, a problem when they cannot be read).
+
+    ``bash -c '<string>'``, ``eval <words>``, ``bash <<<'<string>'`` and a shell fed the
+    heredoc body ``stdin``. A shell reading a pipe or the terminal is a problem.
+    """
+    if not words:
+        return [], None
+    name = PurePosixPath(words[0]).name
+    if name not in _SHELLS and name != "eval":
+        return [], None
+    return _carried_strings(words, stdin=stdin)
+
+
+def is_shell(word: str) -> bool:
+    return PurePosixPath(word).name in _SHELLS
+
+
+def is_interpreter(word: str) -> bool:
+    """A language runtime whose program text this parser does not read as shell."""
+    name = PurePosixPath(word).name
+    return bool(_INTERPRETER.fullmatch(name)) or name in _PROGRAM_RUNTIMES
+
+
+#: Runtimes that run a program string given with ``-e`` / ``-c`` or on stdin.
+_PROGRAM_RUNTIMES = frozenset({"node", "ruby", "perl", "php", "deno", "bun"})
 
 
 _WRAPPERS = ("bash", "sh", "zsh", "sudo", "xargs")
@@ -827,6 +1020,50 @@ def _peel(
         out.append(shlex.join([*assigns, *words]))
 
 
+#: Keywords that may open a command string; what follows them is the command.
+_OPENING_KEYWORDS = frozenset({"!", "if", "while", "until", "{", "time"})
+#: Keywords that cannot open one (``do x`` alone is a bash syntax error).
+_CLOSING_KEYWORDS = frozenset({"then", "elif", "else", "do", "done", "fi", "esac", "}", "in"})
+
+
+def _could_run(text: str) -> bool:
+    """True when ``text``, run as a command string, could execute something (fail closed).
+
+    False only for text whose first word no shell could execute: a keyword that cannot
+    start a command, or a bare word that is neither a known command, a path, a word built
+    at run time, an assignment, nor an executable on ``PATH``. Every segment of the text is
+    asked, so ``note; git push`` still reads as a command. Text that cannot be split is
+    treated as runnable.
+    """
+    for segment in split_segments(text):
+        try:
+            words = shlex.split(segment)
+        except ValueError:
+            return True
+        while words and words[0] in _OPENING_KEYWORDS:
+            words = words[1:]
+        if not words:
+            continue
+        head = words[0]
+        if head in _CLOSING_KEYWORDS:
+            continue
+        name = PurePosixPath(head).name
+        if (
+            "/" in head
+            or head.startswith(("$", "`", "(", "{", "~"))
+            or ENV_ASSIGN_RE.match(head)
+            or name in _SHELLS
+            or name in _LAUNCHERS
+            or name in _DATA_HEADS
+            or name in _RUNNERS
+            or name in {"env", "eval", "exec", "command", "builtin", "uvx", "xargs", "sudo"}
+            or _INTERPRETER.fullmatch(name)
+            or shutil.which(head) is not None
+        ):
+            return True
+    return False
+
+
 def _scan_words(
     words: list[str], depth: int, max_depth: int, out: list[str], problems: list[str]
 ) -> None:
@@ -838,6 +1075,10 @@ def _scan_words(
     commands is covered whatever its name (G35 residual). Each other non-option word starts
     a candidate command, which is peeled (a launcher or shell inside it is read) but not
     scanned again.
+
+    A whitespace word is read as a command string only when its first word could run
+    (``_could_run``). Prose passed as an argument (``--detail "never git push --force"``)
+    starts with a word no shell would execute, so it is data, not a push (G7c, #1477).
     """
     for index in range(1, len(words)):
         word = words[index]
@@ -845,7 +1086,8 @@ def _scan_words(
             _unwrap_text(words[index + 1], depth + 1, max_depth, out, problems, carried=False)
         if any(ch.isspace() for ch in word):
             text = word.split("=", 1)[1] if word.startswith("-") and "=" in word else word
-            _unwrap_text(text, depth + 1, max_depth, out, problems, carried=False)
+            if _could_run(text):
+                _unwrap_text(text, depth + 1, max_depth, out, problems, carried=False)
         if word.startswith("-"):
             continue
         candidate = words[index:]
@@ -1120,6 +1362,43 @@ def _peel_launcher(
     return rest, [], None
 
 
+def _substitution_end(segment: str, start: int) -> tuple[int, bool]:
+    """(index just past the ``)`` closing a substitution opened before ``start``, closed).
+
+    Parentheses are counted outside quotes only, so ``$(python3 -c "print(')')")`` closes
+    where bash closes it. Single quotes escape nothing; elsewhere a backslash escapes the
+    next character.
+    """
+    level = 1
+    quote: str | None = None
+    end = start
+    while end < len(segment):
+        ch = segment[end]
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            end += 1
+            continue
+        if ch == "\\":
+            end += 2
+            continue
+        if quote == '"':
+            if ch == '"':
+                quote = None
+            end += 1
+            continue
+        if ch in "'\"":
+            quote = ch
+        elif ch == "(":
+            level += 1
+        elif ch == ")":
+            level -= 1
+            if level == 0:
+                return end + 1, True
+        end += 1
+    return len(segment), False
+
+
 def _substitutions(segment: str) -> list[str]:
     """Bodies of ``$( … )``, ``<( … )``, ``>( … )`` and backtick substitutions outside
     single quotes. An unclosed one runs to the end of the segment (``split_segments`` may
@@ -1151,14 +1430,8 @@ def _substitutions(segment: str) -> list[str]:
                 # $(( … )) is arithmetic, not a command.
                 index = start + 1
                 continue
-            level, end = 1, start
-            while end < len(segment) and level:
-                if segment[end] == "(":
-                    level += 1
-                elif segment[end] == ")":
-                    level -= 1
-                end += 1
-            body = segment[start : end - 1] if level == 0 else segment[start:]
+            end, closed = _substitution_end(segment, start)
+            body = segment[start : end - 1] if closed else segment[start:]
             if body.strip():
                 found.append(body)
             index = end
