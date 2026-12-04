@@ -91,6 +91,64 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
     return False
 
 
+#: Optional Source Contract fields for mediated writes (lane P1-B). A task may
+#: declare the repositories `pec write-from-git` may copy from besides its own,
+#: and the generators `pec run-generator` may run. Both only narrow what the
+#: worker may do outside the effect hook; the write scope still bounds every path.
+MEDIATED_WRITE_FIELDS = frozenset({"generators", "git_sources"})
+
+#: The rule the rendered worker contract states (E4).
+MEDIATED_WRITE_RULE = (
+    "Every file you create or modify must be written through the Write or Edit tool, "
+    "or through one of the two sanctioned Controller operations below. A file produced "
+    "any other way -- cp, cat >, tee, or a script you run -- is an unmediated write and the "
+    "Controller refuses the attempt, naming the path and, where known, the command that "
+    "wrote it. Copy a file byte-exactly from git with write-from-git; produce declared "
+    "generator outputs with run-generator. Both write only inside writable_paths."
+)
+
+
+def _mediated_write_declarations(contract: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize `git_sources` and `generators`; absent fields stay absent."""
+    out: dict[str, Any] = {}
+    if "git_sources" in contract:
+        sources = contract["git_sources"]
+        if not isinstance(sources, list):
+            raise ContractError("git_sources must be a list")
+        seen: list[str] = []
+        for item in sources:
+            if not isinstance(item, dict) or set(item) != {"repository_id"}:
+                raise ContractError("each git_sources entry must be exactly {repository_id}")
+            repository = item["repository_id"]
+            if not isinstance(repository, str) or not repository.strip():
+                raise ContractError("git_sources repository_id must be a non-empty string")
+            if repository.strip() not in seen:
+                seen.append(repository.strip())
+        out["git_sources"] = [{"repository_id": repository} for repository in seen]
+    if "generators" in contract:
+        generators = contract["generators"]
+        if not isinstance(generators, list):
+            raise ContractError("generators must be a list")
+        normalized: list[dict[str, Any]] = []
+        for index, item in enumerate(generators):
+            if not isinstance(item, dict) or set(item) != {"command", "outputs"}:
+                raise ContractError(f"generators[{index}] must be exactly {{command, outputs}}")
+            command = item["command"]
+            if not isinstance(command, str) or not command.strip() or "\n" in command:
+                raise ContractError(f"generators[{index}].command must be one non-empty line")
+            outputs = item["outputs"]
+            if not isinstance(outputs, list) or not outputs:
+                raise ContractError(f"generators[{index}].outputs must be a non-empty list")
+            normalized.append(
+                {
+                    "command": command.strip(),
+                    "outputs": [normalize_repo_path(pattern) for pattern in outputs],
+                }
+            )
+        out["generators"] = normalized
+    return out
+
+
 def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> dict[str, Any]:
     required = {
         "schema",
@@ -117,6 +175,7 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
         "projection_context",
         "allowed_commands",
     }
+    allowed |= MEDIATED_WRITE_FIELDS
     missing = sorted(required - set(contract))
     unknown = sorted(set(contract) - allowed)
     if missing:
@@ -192,6 +251,7 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
         "requested_actions": sorted(set(actions)),
         "writable_paths": sorted(set(writable)),
         "validation_commands": list(dict.fromkeys(commands)),
+        **_mediated_write_declarations(contract),
     }
     if "allowed_commands" in contract:
         validated["allowed_commands"] = validate_allowed_commands(contract["allowed_commands"])
@@ -399,6 +459,9 @@ def draft_source_contract(
     declared = source.get("allowed_commands")
     if declared:
         payload["allowed_commands"] = validate_allowed_commands(declared)
+    for field in sorted(MEDIATED_WRITE_FIELDS):
+        if field in source:
+            payload[field] = source[field]
     payload = validate_source_contract(payload, task)
     write_json(output, payload)
     return output
@@ -449,6 +512,47 @@ def register_source_contract(
         {"task_id": task_id, "path": str(target), "digest": digest, "replaced": bool(replace)},
     )
     return {"status": "REGISTERED", "task_id": task_id, "path": str(target), "digest": digest}
+
+
+def _mediated_write_terms(rendered: dict[str, Any], workspace: Path) -> dict[str, Any]:
+    """The mediated-write rule and the exact commands of its two operations (E4)."""
+    pec = Path(__file__).resolve().parents[1] / "pec.py"
+    base = f"python3 {pec}"
+    task_id = rendered["task_id"]
+    sources = [rendered["repository_id"]] + [
+        item["repository_id"] for item in rendered.get("git_sources") or []
+    ]
+    operations = [
+        {
+            "operation": "write-from-git",
+            "command": (
+                f"{base} write-from-git {task_id} --workspace {workspace} "
+                "--source git:<repository_id>@<rev>:<path> --dest <writable path>"
+                " [--source-checkout <local clone, for a repository other than "
+                f"{rendered['repository_id']}>]"
+            ),
+            "source_repositories": sources,
+        }
+    ]
+    for index, generator in enumerate(rendered.get("generators") or []):
+        operations.append(
+            {
+                "operation": "run-generator",
+                "command": (
+                    f"{base} run-generator {task_id} --workspace {workspace} --generator {index}"
+                ),
+                "runs": generator["command"],
+                "outputs": list(generator["outputs"]),
+            }
+        )
+    if len(operations) == 1:
+        operations.append(
+            {
+                "operation": "run-generator",
+                "command": "none: this contract declares no generators",
+            }
+        )
+    return {"rule": MEDIATED_WRITE_RULE, "operations": operations}
 
 
 #: Evidence kind of an owner's own statement accepting a decision (lane P1-E, D1 = C).
@@ -542,6 +646,7 @@ def render_contract(
     plan = current_plan_revision(workspace)
     rendered["plan_revision"] = plan["plan_revision"]
     rendered["active_replan_revision_id"] = plan.get("active_replan_revision_id")
+    rendered["mediated_writes"] = _mediated_write_terms(rendered, workspace)
     rendered["contract_digest"] = digest_object(rendered)
     target = workspace / "contracts" / "rendered" / f"{task_id}.json"
     write_json(target, rendered)
@@ -579,6 +684,14 @@ def render_contract(
                 *_provenance_lines(decision_provenance(db, task)),
                 "Stop immediately on any program, contract, scope, authorization, lease, or base-state drift.",  # noqa: E501
                 "Do not use remote credentials or claim independent verification.",
+                "",
+                "Mediated writes:",
+                rendered["mediated_writes"]["rule"],
+                *[
+                    f"- `{item['operation']}`: `{item['command']}`"
+                    for item in rendered["mediated_writes"]["operations"]
+                ],
+                "",
                 f"Write the Attempt Receipt to `{rendered['attempt_receipt_path']}`.",
                 "",
                 (

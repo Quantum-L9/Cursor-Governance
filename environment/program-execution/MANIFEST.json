@@ -1575,11 +1575,11 @@
     },
     {
       "path": "integrations/autonomy-control-plane/grant.py",
-      "sha256": "f1ce068d9dff37e9f3d5701600d25d2d9d90c17b6f734f4d89fbd0b174bcd3ff"
+      "sha256": "330fa17423354d2195d50d582a57f327f96f05b70c8c98b7f4682a02334faffe"
     },
     {
       "path": "integrations/autonomy-control-plane/program_authority.py",
-      "sha256": "f7ac046f9a6908a8615aa853c65d055a05cff5d1f2ccc0c1bc0a01b0bd46ea5d"
+      "sha256": "411083e4c674b88d6de6cc8278592e13e14e9ca4022736b1732b9754e367106e"
     },
     {
       "path": "integrations/autonomy-control-plane/tests/test_bridge.py",
@@ -2099,7 +2099,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "49784513c1f0a1a8dc3e93ffda28d8002a658b3f23ac61d5e10d29702991eab1"
+      "sha256": "a18248aa513a45956c91ff700166e9bda85a6eb1aa12062c3ba0b628b570aee4"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2171,7 +2171,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "5e048838f7a263fb85ca52aeb4938808f25bbc515ba4176a8ba8ad4409716243"
+      "sha256": "9353d147bcae0225c0300e7aa458a480c990aef4e8b0e56776a88f8a299c8720"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2312,6 +2312,14 @@
     {
       "path": "scripts/tests/test_pec_budgets_and_timeouts_audit.py",
       "sha256": "e467bab49d72aefe9a602d04c9c771987166d956ebb921dab7ad616a30f55874"
+    },
+    {
+      "path": "scripts/tests/test_pec_mediated_writes.py",
+      "sha256": "cd92369aaff529265af066c0aa672cb9b8ed80463ef955ad6fc327de6cc8f9fb"
+    },
+    {
+      "path": "scripts/tests/test_pec_mediated_writes_audit.py",
+      "sha256": "d309444254b3299dec64c31699b4aef8dd9991b1463f99158d24ba9bf668f52a"
     },
     {
       "path": "scripts/tests/test_pec_owner_decisions.py",

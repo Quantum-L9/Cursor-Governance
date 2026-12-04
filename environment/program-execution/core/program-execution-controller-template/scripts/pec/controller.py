@@ -4615,3 +4615,541 @@ def export_handoff(
         return receipt
     finally:
         db.close()
+
+
+# --------------------------------------------------------------------------
+# Mediated, attributed writes (lane P1-B, campaign pec-hardening-2026-12).
+#
+# A worker window writes through the effect hook, which authorizes each Write
+# or Edit as it happens. A file produced by a shell command -- `cp`, `cat >`,
+# or a script the worker ran -- carries no such authorization, so the campaign
+# mediation gate refuses it. That protection stays. These two operations are
+# the sanctioned ways to produce a file without retyping it:
+#
+# * `write-from-git` copies one git object byte-exactly into the task's write
+#   scope, from the task's own repository or a repository the contract declares;
+# * `run-generator` runs a generator the contract declares and attributes the
+#   outputs it produced inside its declared patterns and the write scope.
+#
+# Each success is an attribution receipt on the Controller's hash-chained
+# ledger, bound to the live attempt. `mediated_write_attributions` re-verifies
+# every receipt against the files as they are now (and a git receipt against
+# its source object) before the campaign gate counts any path as mediated.
+# --------------------------------------------------------------------------
+
+MEDIATED_WRITE_ATTRIBUTED_EVENT = "MEDIATED_WRITE_ATTRIBUTED"
+MEDIATED_WRITE_REFUSED_EVENT = "MEDIATED_WRITE_REFUSED"
+GENERATOR_TIMEOUT_ENV = "PEC_GENERATOR_TIMEOUT_SECONDS"
+_GENERATOR_TIMEOUT_DEFAULT_S = 600
+_GIT_SOURCE_SPEC = re.compile(r"^git:(?P<repo>[^@\s]+)@(?P<rev>[^:\s]+):(?P<path>\S+)$")
+_GITHUB_ORIGIN = re.compile(
+    r"^(?:(?:https?|ssh|git)://(?:[^@/]+@)?[^/]+/|(?:ssh://)?git@[^:/]+[:/])"
+    r"(?P<repo>.+?)(?:\.git)?/?$",
+    re.IGNORECASE,
+)
+_SCRIPT_INTERPRETERS = frozenset({"python", "python3", "bash", "sh", "node"})
+
+
+def _mediated_refusal(code: str, message: str) -> ControllerError:
+    return ControllerError(f"{code}: {message}", error_code=code)
+
+
+def _git_bytes(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    from .common import isolated_git_env
+
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        check=False,
+        timeout=120,
+        env=isolated_git_env(),
+    )
+
+
+def _git_text(repo: Path, *args: str) -> str | None:
+    completed = _git_bytes(repo, *args)
+    if completed.returncode != 0:
+        return None
+    return completed.stdout.decode("utf-8", errors="replace").strip()
+
+
+def _bytes_sha256(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def _current_sha256(worktree: Path, rel: str) -> str | None:
+    path = worktree / rel
+    if path.is_symlink() or not path.is_file():
+        return None
+    return _bytes_sha256(path.read_bytes())
+
+
+def _mediated_context(
+    db: StateDB, task_id: str
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], Path]:
+    """The live attempt, lease, rendered contract and worktree a write belongs to."""
+    task = db.task(task_id)
+    if task is None:
+        raise _mediated_refusal("MEDIATED_WRITE_TASK_UNKNOWN", f"unknown task {task_id}")
+    attempt = db.live_execution_attempt(task_id)
+    lease = db.active_lease_for_task(task_id)
+    if attempt is None or lease is None:
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_NO_LIVE_ATTEMPT",
+            f"{task_id} has no live execution attempt under an active lease; a mediated "
+            "write belongs to a started task",
+        )
+    contract_path = task.get("rendered_contract_path")
+    if not contract_path or not Path(str(contract_path)).is_file():
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_NO_CONTRACT", f"{task_id} has no rendered contract to scope the write"
+        )
+    contract = load_json(Path(str(contract_path)))
+    if contract.get("contract_digest") != task.get("rendered_contract_digest"):
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_CONTRACT_DRIFT",
+            f"{task_id}: rendered contract digest does not match the registered one",
+        )
+    worktree = Path(str(lease["worktree"])).resolve()
+    return attempt, lease, contract, worktree
+
+
+def _scoped_dest(contract: Mapping[str, Any], dest: str) -> str:
+    from .contracts import normalize_repo_path
+
+    try:
+        normalized = normalize_repo_path(dest, allow_glob=False)
+    except ContractError as exc:
+        raise _mediated_refusal("MEDIATED_WRITE_DEST_INVALID", str(exc)) from exc
+    if not path_allowed(normalized, list(contract.get("writable_paths") or [])):
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_OUT_OF_SCOPE",
+            f"destination {normalized!r} is outside the task write scope "
+            f"{list(contract.get('writable_paths') or [])}",
+        )
+    return normalized
+
+
+def _inside(worktree: Path, rel: str) -> Path:
+    target = worktree / rel
+    for parent in [target, *target.parents]:
+        if parent == worktree:
+            break
+        if parent.is_symlink():
+            raise _mediated_refusal(
+                "MEDIATED_WRITE_SYMLINK", f"{rel!r} resolves through a symlink at {parent}"
+            )
+    if worktree not in target.resolve().parents and target.resolve() != worktree:
+        raise _mediated_refusal("MEDIATED_WRITE_ESCAPE", f"{rel!r} escapes the worktree")
+    return target
+
+
+def _checkout_identity(checkout: Path) -> str | None:
+    url = _git_text(checkout, "remote", "get-url", "origin")
+    match = _GITHUB_ORIGIN.match(url or "")
+    return match.group("repo").lower() if match else None
+
+
+def _source_checkout(
+    contract: Mapping[str, Any], worktree: Path, repository_id: str, source_checkout: Path | None
+) -> Path:
+    """Where the source object is read from; the repository must be declared."""
+    own = str(contract.get("repository_id") or "")
+    declared = {own} | {
+        str(item.get("repository_id") or "")
+        for item in contract.get("git_sources") or []
+        if isinstance(item, Mapping)
+    }
+    if repository_id not in declared:
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_SOURCE_UNDECLARED",
+            f"source repository {repository_id!r} is not declared by the task contract "
+            f"(declared: {sorted(item for item in declared if item)})",
+        )
+    if repository_id == own:
+        # The task worktree shares its repository's object store.
+        return worktree
+    if source_checkout is None:
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_SOURCE_CHECKOUT_REQUIRED",
+            f"source repository {repository_id!r} needs --source-checkout: an existing local "
+            "clone of it, read only",
+        )
+    checkout = Path(source_checkout).expanduser().resolve()
+    if not checkout.is_dir():
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_SOURCE_CHECKOUT_MISSING", f"{checkout} is not a directory"
+        )
+    identity = _checkout_identity(checkout)
+    if identity != repository_id.lower():
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_SOURCE_IDENTITY",
+            f"{checkout} has origin {identity!r}, not the declared source {repository_id!r}",
+        )
+    return checkout
+
+
+def _resolve_git_object(checkout: Path, rev: str, path: str) -> tuple[str, str, str]:
+    """(rev_sha, blob_sha, mode) of `path` at `rev`, or a refusal naming what is missing."""
+    rev_sha = _git_text(checkout, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}")
+    if not rev_sha:
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_REV_UNKNOWN", f"revision {rev!r} does not resolve in {checkout}"
+        )
+    listing = _git_text(checkout, "ls-tree", rev_sha, "--", path)
+    parts = (listing or "").split(None, 3)
+    if len(parts) != 4 or parts[1] != "blob" or parts[3] != path:
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_SOURCE_PATH_UNKNOWN",
+            f"{path!r} is not a file at {rev_sha} in {checkout}",
+        )
+    return rev_sha, parts[2], parts[0]
+
+
+def write_from_git(
+    workspace: Path,
+    task_id: str,
+    *,
+    source: str,
+    dest: str,
+    source_checkout: Path | None = None,
+) -> dict[str, Any]:
+    """Write one git object byte-exactly into the task's write scope, with a receipt."""
+    match = _GIT_SOURCE_SPEC.match(source.strip())
+    if not match:
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_SOURCE_INVALID",
+            f"source {source!r} is not git:<repository_id>@<rev>:<path>",
+        )
+    repository_id, rev, source_path = match.group("repo"), match.group("rev"), match.group("path")
+    if source_path.startswith("/") or ".." in source_path.split("/"):
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_SOURCE_INVALID", f"source path {source_path!r} is not repo-relative"
+        )
+    db, ledger = open_runtime(workspace)
+    try:
+        attempt, lease, contract, worktree = _mediated_context(db, task_id)
+        rel = _scoped_dest(contract, dest)
+        checkout = _source_checkout(contract, worktree, repository_id, source_checkout)
+        rev_sha, blob_sha, mode = _resolve_git_object(checkout, rev, source_path)
+        blob = _git_bytes(checkout, "cat-file", "blob", blob_sha)
+        if blob.returncode != 0:
+            raise _mediated_refusal(
+                "MEDIATED_WRITE_SOURCE_PATH_UNKNOWN", f"blob {blob_sha} is unreadable"
+            )
+        content = blob.stdout
+        target = _inside(worktree, rel)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        staging = target.with_name(f".{target.name}.pec-write-{uuid.uuid4().hex}")
+        staging.write_bytes(content)
+        staging.chmod(0o755 if mode == "100755" else 0o644)
+        staging.replace(target)
+        receipt = {
+            "task_id": task_id,
+            "attempt_id": attempt["attempt_id"],
+            "lease_id": lease["lease_id"],
+            "operation": "write-from-git",
+            "dest": rel,
+            "dest_sha256": _bytes_sha256(content),
+            "source": {
+                "repository_id": repository_id,
+                "rev": rev,
+                "rev_sha": rev_sha,
+                "path": source_path,
+                "blob_sha": blob_sha,
+                "mode": mode,
+                "checkout": str(checkout),
+            },
+            "written_at": utc_now(),
+        }
+        with db.controller_transaction():
+            ledger.append(MEDIATED_WRITE_ATTRIBUTED_EVENT, "controller", receipt)
+        return receipt
+    finally:
+        db.close()
+
+
+def _worktree_fingerprint(worktree: Path) -> dict[str, str | None]:
+    """sha256 of every changed or untracked path (None when deleted)."""
+    status = _git_bytes(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    if status.returncode != 0:
+        raise _mediated_refusal(
+            "GENERATOR_WORKTREE_UNREADABLE", status.stderr.decode("utf-8", "replace").strip()
+        )
+    entries = status.stdout.decode("utf-8", "replace").split("\0")
+    fingerprint: dict[str, str | None] = {}
+    index = 0
+    while index < len(entries):
+        entry = entries[index]
+        index += 1
+        if len(entry) < 4:
+            continue
+        code, rel = entry[:2], entry[3:]
+        if "R" in code or "C" in code:
+            index += 1  # the rename source follows; the destination is the change
+        fingerprint[rel] = _current_sha256(worktree, rel)
+    return fingerprint
+
+
+def _generator_script(argv: list[str]) -> str | None:
+    """The repository script a generator command runs, when it runs one."""
+    if not argv:
+        return None
+    token = argv[0]
+    if Path(token).name in _SCRIPT_INTERPRETERS:
+        token = next((item for item in argv[1:] if not item.startswith("-")), "")
+    if not token or token.startswith("/") or ("/" not in token and "." not in token):
+        return None
+    return token[2:] if token.startswith("./") else token
+
+
+def _script_provenance(
+    worktree: Path,
+    base_sha: str,
+    script: str,
+    attributed: Mapping[str, str | None],
+) -> dict[str, Any]:
+    current = _current_sha256(worktree, script)
+    if current is None:
+        raise _mediated_refusal(
+            "GENERATOR_SCRIPT_MISSING", f"generator script {script!r} does not exist"
+        )
+    base_blob = _git_text(worktree, "rev-parse", "--verify", "--quiet", f"{base_sha}:{script}")
+    if base_blob:
+        base_content = _git_bytes(worktree, "cat-file", "blob", base_blob)
+        if base_content.returncode == 0 and _bytes_sha256(base_content.stdout) == current:
+            return {"path": script, "provenance": "base_tree", "sha256": current}
+    if attributed.get(script) == current:
+        return {"path": script, "provenance": "mediated_write", "sha256": current}
+    # Written in this window. The campaign gate decides whether the effect hook
+    # authorized it; an unmediated script makes its outputs unmediated too.
+    return {"path": script, "provenance": "worktree_change", "sha256": current}
+
+
+def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any]:
+    """Run a declared generator and attribute the in-scope outputs it produced."""
+    import os
+    import shlex
+
+    db, ledger = open_runtime(workspace)
+    try:
+        attempt, lease, contract, worktree = _mediated_context(db, task_id)
+        generators = [item for item in contract.get("generators") or [] if isinstance(item, dict)]
+        if not 0 <= index < len(generators):
+            raise _mediated_refusal(
+                "GENERATOR_UNDECLARED",
+                f"{task_id} declares {len(generators)} generator(s); index {index} is not one",
+            )
+        generator = generators[index]
+        command = str(generator.get("command") or "")
+        patterns = [str(item) for item in generator.get("outputs") or []]
+        argv = shlex.split(command)
+        script = _generator_script(argv)
+        attributed = _attributed_now(ledger, worktree, task_id, str(attempt["attempt_id"]))
+        provenance = (
+            _script_provenance(worktree, str(lease["base_sha"]), script, attributed)
+            if script
+            else {"path": None, "provenance": "declared_command", "sha256": None}
+        )
+        before = _worktree_fingerprint(worktree)
+        try:
+            timeout = int(os.environ.get(GENERATOR_TIMEOUT_ENV) or _GENERATOR_TIMEOUT_DEFAULT_S)
+        except ValueError:
+            timeout = _GENERATOR_TIMEOUT_DEFAULT_S
+        failure = ""
+        try:
+            completed = subprocess.run(
+                argv,
+                cwd=worktree,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=timeout,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            )
+            exit_code: int | None = completed.returncode
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            completed = None
+            exit_code = None
+            failure = str(exc)
+        after = _worktree_fingerprint(worktree)
+        outputs = sorted(
+            path
+            for path in set(before) | set(after)
+            if before.get(path) != after.get(path) and not _is_wiring_path(path)
+        )
+        writable = list(contract.get("writable_paths") or [])
+        refused = [
+            path
+            for path in outputs
+            if not (path_allowed(path, patterns) and path_allowed(path, writable))
+        ]
+        record = {
+            "task_id": task_id,
+            "attempt_id": attempt["attempt_id"],
+            "lease_id": lease["lease_id"],
+            "operation": "run-generator",
+            "generator_index": index,
+            "command": command,
+            "exit_code": exit_code,
+            "script": provenance,
+            "outputs": [{"path": path, "sha256": after.get(path)} for path in outputs],
+        }
+        if exit_code != 0 or refused:
+            reason = (
+                f"exited {exit_code}"
+                if exit_code not in (0, None)
+                else ("did not run: " + failure if exit_code is None else "")
+            )
+            record["refused_paths"] = refused or outputs
+            record["reason"] = reason or "output outside its declared patterns or write scope"
+            with db.controller_transaction():
+                ledger.append(MEDIATED_WRITE_REFUSED_EVENT, "controller", record)
+            raise _mediated_refusal(
+                "GENERATOR_REFUSED",
+                f"generator {command!r} {record['reason']}: {record['refused_paths']}",
+            )
+        record["stdout_tail"] = (completed.stdout if completed else "")[-2000:]
+        with db.controller_transaction():
+            ledger.append(MEDIATED_WRITE_ATTRIBUTED_EVENT, "controller", record)
+        return record
+    finally:
+        db.close()
+
+
+def _mediated_events(ledger: EventLedger, task_id: str, attempt_id: str) -> list[dict[str, Any]]:
+    return [
+        event
+        for event in ledger.events()
+        if event.get("type") in (MEDIATED_WRITE_ATTRIBUTED_EVENT, MEDIATED_WRITE_REFUSED_EVENT)
+        and (event.get("payload") or {}).get("task_id") == task_id
+        and str((event.get("payload") or {}).get("attempt_id")) == attempt_id
+    ]
+
+
+def _attributed_now(
+    ledger: EventLedger, worktree: Path, task_id: str, attempt_id: str
+) -> dict[str, str | None]:
+    """Path -> recorded sha256 of attributed writes that still match the tree."""
+    found: dict[str, str | None] = {}
+    for event in _mediated_events(ledger, task_id, attempt_id):
+        if event.get("type") != MEDIATED_WRITE_ATTRIBUTED_EVENT:
+            continue
+        payload = event["payload"]
+        if payload.get("operation") == "write-from-git":
+            pairs = [(payload.get("dest"), payload.get("dest_sha256"))]
+        else:
+            pairs = [
+                (item.get("path"), item.get("sha256")) for item in payload.get("outputs") or []
+            ]
+        for path, digest in pairs:
+            if path and _current_sha256(worktree, str(path)) == digest:
+                found[str(path)] = digest
+    return found
+
+
+def _git_receipt_holds(payload: Mapping[str, Any]) -> str | None:
+    """Why a write-from-git receipt no longer proves its source, or None when it does."""
+    source = payload.get("source") or {}
+    checkout = Path(str(source.get("checkout") or ""))
+    if not checkout.is_dir():
+        return f"source checkout {checkout} is gone"
+    resolved = _git_text(
+        checkout,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        f"{source.get('rev_sha')}:{source.get('path')}",
+    )
+    if resolved != source.get("blob_sha"):
+        return (
+            f"{source.get('path')} at {source.get('rev_sha')} is not blob {source.get('blob_sha')}"
+        )
+    blob = _git_bytes(checkout, "cat-file", "blob", str(source.get("blob_sha")))
+    if blob.returncode != 0 or _bytes_sha256(blob.stdout) != payload.get("dest_sha256"):
+        return f"blob {source.get('blob_sha')} does not hash to the recorded dest_sha256"
+    return None
+
+
+def mediated_write_attributions(workspace: Path, task_id: str) -> dict[str, Any]:
+    """Every attribution of the live attempt, re-verified against the files as they are now.
+
+    `attributed` is what the campaign mediation gate may count as mediated.
+    `requires_mediation` names generator scripts written in this window: their
+    outputs count only if the effect hook authorized the script itself.
+    `refused` names the writing process of every refused generator output.
+    """
+    db, ledger = open_runtime(workspace)
+    try:
+        attempt, lease, _contract, worktree = _mediated_context(db, task_id)
+        attempt_id = str(attempt["attempt_id"])
+        attributed: list[dict[str, Any]] = []
+        stale: list[dict[str, Any]] = []
+        refused: list[dict[str, Any]] = []
+        for event in _mediated_events(ledger, task_id, attempt_id):
+            payload = event["payload"]
+            if event["type"] == MEDIATED_WRITE_REFUSED_EVENT:
+                for path in payload.get("refused_paths") or []:
+                    refused.append(
+                        {
+                            "path": path,
+                            "writer": payload.get("command"),
+                            "reason": payload.get("reason"),
+                        }
+                    )
+                continue
+            if payload.get("operation") == "write-from-git":
+                source = payload.get("source") or {}
+                writer = (
+                    f"pec write-from-git git:{source.get('repository_id')}@{source.get('rev_sha')}"
+                    f":{source.get('path')}"
+                )
+                path = str(payload.get("dest"))
+                if _current_sha256(worktree, path) != payload.get("dest_sha256"):
+                    stale.append(
+                        {"path": path, "writer": writer, "reason": "changed since written"}
+                    )
+                    continue
+                broken = _git_receipt_holds(payload)
+                if broken:
+                    stale.append({"path": path, "writer": writer, "reason": broken})
+                    continue
+                attributed.append({"path": path, "writer": writer, "requires_mediation": []})
+                continue
+            script = payload.get("script") or {}
+            needs = [script["path"]] if script.get("provenance") == "worktree_change" else []
+            if needs and _current_sha256(worktree, str(script["path"])) != script.get("sha256"):
+                for item in payload.get("outputs") or []:
+                    stale.append(
+                        {
+                            "path": item.get("path"),
+                            "writer": payload.get("command"),
+                            "reason": f"generator script {script['path']} changed since the run",
+                        }
+                    )
+                continue
+            for item in payload.get("outputs") or []:
+                path = str(item.get("path"))
+                if _current_sha256(worktree, path) != item.get("sha256"):
+                    stale.append(
+                        {
+                            "path": path,
+                            "writer": payload.get("command"),
+                            "reason": "changed since generated",
+                        }
+                    )
+                    continue
+                attributed.append(
+                    {"path": path, "writer": payload.get("command"), "requires_mediation": needs}
+                )
+        latest: dict[str, dict[str, Any]] = {item["path"]: item for item in attributed}
+        return {
+            "task_id": task_id,
+            "attempt_id": attempt_id,
+            "lease_id": lease["lease_id"],
+            "attributed": sorted(latest.values(), key=lambda item: item["path"]),
+            "stale": stale,
+            "refused": refused,
+        }
+    finally:
+        db.close()

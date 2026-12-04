@@ -102,6 +102,47 @@
               "pattern": "^(?!.*(?:^|[\\s=])/)(?!.*(?:^|[\\s=/])\\.\\.(?:/|\\s|$))\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?(?:\\s*&&\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?)*\\s*$"
             }
           },
+          "git_sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "repository_id"
+              ],
+              "properties": {
+                "repository_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "generators": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "command",
+                "outputs"
+              ],
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "outputs": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
           "objective": {
             "type": "string",
             "minLength": 1
