@@ -2271,7 +2271,11 @@
     },
     {
       "path": "scripts/tests/test_pec_owner_decisions_audit.py",
-      "sha256": "07fad4e05c2839ad52cb6df972d7692f008a13c44ed0a9ecb9fbae1a151436d2"
+      "sha256": "c00b86cfe2c2257267a6f651552ef210757495d067d503c1bb9cbea8fef700b9"
+    },
+    {
+      "path": "scripts/tests/test_pec_path_anchoring.py",
+      "sha256": "60da533b02660a6b203a92193335a8cfe997b1b910101a6b9fb5175e0f902dad"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",
