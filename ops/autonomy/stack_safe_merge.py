@@ -1378,7 +1378,10 @@ def _rest_only() -> bool:
 def _gh_graphql(query: str, **variables: str) -> dict[str, Any]:
     argv = ["gh", "api", "graphql", "-f", f"query={query}"]
     for name, value in variables.items():
-        argv += ["-f", f"{name}={value}"]
+        # gh -f always sends a string. GraphQL Int! (the pull-request number)
+        # is rejected that way, so queue membership stays unobservable.
+        flag = "-F" if str(value).isdigit() else "-f"
+        argv += [flag, f"{name}={value}"]
     proc = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or f"gh api graphql exited {proc.returncode}")
