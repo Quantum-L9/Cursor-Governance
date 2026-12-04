@@ -138,3 +138,47 @@ def test_path_glued_to_a_short_option_is_refused(entry: str) -> None:
         renderer.declared_command_grants(entry)
     code, output = _check_input([entry])
     assert code != 0, output
+
+
+# -- the worker ceiling holds whatever the spelling (CTO ANSWER: finding on #1502) ----------
+
+CEILING_REFUSED = [
+    pytest.param("bash -lc 'make build'", id="shell-combined-flag"),
+    pytest.param("sh -ec 'make build'", id="sh-combined-flag"),
+    pytest.param("python3 -Ic print", id="python-combined-flag"),
+    pytest.param("node --eval x", id="node-long-eval"),
+    pytest.param("node -p x", id="node-print"),
+    pytest.param("perl -E x", id="perl-upper-e"),
+    pytest.param("env -i bash -c x", id="env-flag-then-inline-shell"),
+    pytest.param("nice git push", id="wrapper-nice-git-write"),
+    pytest.param("timeout 5 git push", id="wrapper-timeout-git-write"),
+    pytest.param("xargs git push", id="wrapper-xargs-git-write"),
+    pytest.param("exec git push", id="wrapper-exec-git-write"),
+    pytest.param("command gh api", id="wrapper-command-gh"),
+    pytest.param("git -c core.fsmonitor=./hook status", id="git-config-fsmonitor"),
+    pytest.param("git -c core.pager=./hook log", id="git-config-pager"),
+    pytest.param("git -ccore.pager=./hook log", id="git-config-glued"),
+]
+
+
+@pytest.mark.parametrize("entry", CEILING_REFUSED)
+def test_the_worker_ceiling_refuses_every_spelling(entry: str) -> None:
+    """No gh, no inline code, no git write: a combined or long flag, a wrapper command, or
+    a git config override must not carry what the plain spelling is refused for."""
+    assert contracts.allowed_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+
+
+CEILING_ADMITTED = [
+    pytest.param("python3 -m pytest -q tests", id="python-module"),
+    pytest.param("python3 -B tools/build_rehearsal_venv.py", id="python-flag-without-code"),
+    pytest.param("git log --oneline", id="git-read"),
+    pytest.param("make build && make test", id="composite"),
+]
+
+
+@pytest.mark.parametrize("entry", CEILING_ADMITTED)
+def test_the_ceiling_still_admits_what_it_should(entry: str) -> None:
+    assert contracts.allowed_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry)
