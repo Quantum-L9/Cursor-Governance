@@ -129,6 +129,16 @@
         "additionalProperties": false
       }
     },
+    "allowed_commands": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!.*(?:^|[\\s=])/)(?!.*(?:^|[\\s=/])\\.\\.(?:/|\\s|$))\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?(?:\\s*&&\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?)*\\s*$"
+      },
+      "description": "Commands the task declared beyond validation (P1-F); the worker allow-list grants each exact component and nothing else. Same grammar as campaign-source check-input."
+    },
     "validation_commands": {
       "type": "array",
       "minItems": 0,
