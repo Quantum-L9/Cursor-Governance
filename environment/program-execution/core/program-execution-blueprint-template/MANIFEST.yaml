@@ -81,7 +81,7 @@ files:
 - path: schemas/cutover-and-rollback.schema.json
   sha256: 84bd085c2afdaab7ecea8ee10bfd2b09e8c9e46fd127a5c18644d3289abf896c
 - path: schemas/decision-register.schema.json
-  sha256: 5b83f34f66e17f3702c85770a2505452fcbddcf4ba8adb948322cb9b5c3c4242
+  sha256: 57b44fd1c1eda6ccc599fa3753f81d32cafa31a6888ecb9be2f1779e1288ed9f
 - path: schemas/dependency-graph.schema.json
   sha256: ca9df0e4a6e81b8ff89f186e06dc58e3b5190c590a40744e0fb83f3df361456c
 - path: schemas/do-not-build.schema.json

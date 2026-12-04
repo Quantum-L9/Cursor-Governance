@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from .common import digest_object, load_json, write_json
@@ -66,13 +66,27 @@ def normalize_repo_path(value: Any, *, allow_glob: bool = True) -> str:
 
 
 def path_allowed(path: str, patterns: list[str]) -> bool:
+    """Match a repository path against scope / do_not_build patterns.
+
+    Every pattern is anchored at the repository root: it must match the whole
+    normalized path. ``fnmatchcase`` compares the entire string, so
+    ``.github/**`` matches ``.github/workflows/x.yml`` and never
+    ``authority/admitted/.github/x.yml``.
+
+    ``PurePosixPath.match`` used to be a fallback here. It is right-anchored
+    (it matches a suffix of the path's segments), so a pattern also matched the
+    same name under any parent directory. For a root-anchored match it accepts
+    nothing ``fnmatchcase`` does not already accept, because ``*`` in
+    ``fnmatchcase`` also crosses ``/``; dropping it removes only the suffix
+    matches.
+    """
     normalized = normalize_repo_path(path, allow_glob=False)
     for raw in patterns:
         directory_scope = isinstance(raw, str) and raw.strip().replace("\\", "/").endswith("/")
         pattern = normalize_repo_path(raw, allow_glob=True)
         if directory_scope and (normalized == pattern or normalized.startswith(pattern + "/")):
             return True
-        if fnmatch.fnmatchcase(normalized, pattern) or PurePosixPath(normalized).match(pattern):
+        if fnmatch.fnmatchcase(normalized, pattern):
             return True
     return False
 
@@ -291,6 +305,51 @@ def register_source_contract(
     return {"status": "REGISTERED", "task_id": task_id, "path": str(target), "digest": digest}
 
 
+#: Evidence kind of an owner's own statement accepting a decision (lane P1-E, D1 = C).
+OWNER_STATEMENT_KIND = "owner_statement"
+
+
+def decision_provenance(db: StateDB, task: dict[str, Any]) -> list[dict[str, Any]]:
+    """How each required decision of ``task`` was accepted: the owner's statement it rests
+    on, relayed or direct, with its source_ref. Shown on the claim record and the worker
+    brief so a relayed acceptance is visible on every task it unblocks."""
+    labels: list[dict[str, Any]] = []
+    for decision_id in task.get("required_decisions") or []:
+        decision = db.decision(decision_id)
+        if decision is None:
+            continue
+        for evidence_id in decision["evidence_ids"]:
+            item = db.evidence(evidence_id)
+            if not item or item.get("kind") != OWNER_STATEMENT_KIND:
+                continue
+            labels.append(
+                {
+                    "decision_id": decision_id,
+                    "source": item.get("source"),
+                    "source_ref": item.get("source_ref"),
+                    "said_at": item.get("said_at"),
+                    "recorded_by": item.get("recorded_by"),
+                    "evidence_id": evidence_id,
+                }
+            )
+    return labels
+
+
+def _provenance_lines(labels: list[dict[str, Any]]) -> list[str]:
+    """Worker-brief lines naming each owner decision this task rests on."""
+    if not labels:
+        return []
+    return [
+        "Owner decisions this task rests on:",
+        *[
+            f"- `{item['decision_id']}`: source: {item['source']}; "
+            f"source_ref: {item['source_ref']}; said_at: {item['said_at']}"
+            for item in labels
+        ],
+        "",
+    ]
+
+
 def render_contract(
     db: StateDB, ledger: EventLedger, workspace: Path, task_id: str
 ) -> dict[str, Any]:
@@ -371,6 +430,7 @@ def render_contract(
                 "Validation commands:",
                 *[f"- `{command}`" for command in rendered["validation_commands"]],
                 "",
+                *_provenance_lines(decision_provenance(db, task)),
                 "Stop immediately on any program, contract, scope, authorization, lease, or base-state drift.",  # noqa: E501
                 "Do not use remote credentials or claim independent verification.",
                 f"Write the Attempt Receipt to `{rendered['attempt_receipt_path']}`.",

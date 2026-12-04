@@ -93,6 +93,9 @@
         "contracts": {
           "type": "object",
           "additionalProperties": true
+        },
+        "budgets": {
+          "$ref": "#/$defs/budgets"
         }
       }
     },
@@ -174,6 +177,20 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "owner_evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The owner's own statement that accepts this decision (owner decision D1 = C). Intake imports the decision as accepted only when every field is present and statement_sha256 is the SHA-256 of statement; a decision marked accepted without it is refused by check-input. source says whether the owner said it directly or it was relayed; agents never sign as the operator.",
+            "required": ["statement", "statement_sha256", "said_at", "source", "recorded_by", "source_ref"],
+            "properties": {
+              "statement": {"type": "string", "minLength": 1},
+              "statement_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "said_at": {"type": "string", "minLength": 1},
+              "source": {"enum": ["relayed", "direct"]},
+              "recorded_by": {"type": "string", "minLength": 1},
+              "source_ref": {"type": "string", "minLength": 1}
             }
           }
         }
@@ -271,6 +288,9 @@
           "nugget_id": {
             "type": "string",
             "minLength": 1
+          },
+          "budgets": {
+            "$ref": "#/$defs/budgets"
           }
         }
       }
@@ -450,6 +470,30 @@
               "type": "integer"
             }
           }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Execution budgets. Maxima mirror budget_ceilings in registry/EXECUTION_PROFILE_REGISTRY.yaml (the authority; a conformance test holds them equal). An absent key keeps the default.",
+      "properties": {
+        "dispatch_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7200
+        },
+        "task_budget_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 240
+        },
+        "validation_timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
         }
       }
     }

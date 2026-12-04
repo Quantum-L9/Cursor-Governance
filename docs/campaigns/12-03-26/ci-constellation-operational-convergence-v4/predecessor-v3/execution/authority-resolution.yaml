@@ -1,0 +1,65 @@
+schema: l9.authority-resolution/v1
+concern: Bound canonical governance and projection/target registry source discovery
+  for CI Constellation Operational Convergence V2 execution handoff; not full realization
+  authority.
+time_basis: current
+authority_root:
+  owner: Quantum-L9/.github
+  repository: Quantum-L9/.github
+  revision: 95015fcb19fa5125073d38b1f706088676853598
+  reference_requested: main
+authoritative_sources:
+- source_id: l9.source/authority-model@1
+  artifact_id: l9.authority-model/global@1
+  path: semantics/authority_model.yaml
+  authority_class: canonical
+  revision: 95015fcb19fa5125073d38b1f706088676853598
+  owner: Quantum-L9/.github
+  scope: l9_global_authority_model
+- source_id: l9.source/projection-profiles@1
+  artifact_id: l9.projection-profile-catalog/global@1
+  path: semantics/projection_profiles.yaml
+  authority_class: canonical
+  revision: 95015fcb19fa5125073d38b1f706088676853598
+  owner: Quantum-L9/.github
+  scope: l9_global_projection_profiles
+- source_id: l9.source/repository-registry@1
+  artifact_id: l9.repository-registry/global@1
+  path: semantics/repository_registry.yaml
+  authority_class: canonical
+  revision: 95015fcb19fa5125073d38b1f706088676853598
+  owner: Quantum-L9/.github
+  scope: l9_global_repository_registry
+dependency_closure:
+- from: l9.canonical-sources/global@1
+  to: l9.source/authority-model@1
+  basis: semantics/canonical_sources.yaml at 95015fcb19fa5125073d38b1f706088676853598
+    registers semantics/authority_model.yaml as canonical
+- from: l9.canonical-sources/global@1
+  to: l9.source/projection-profiles@1
+  basis: semantics/canonical_sources.yaml at 95015fcb19fa5125073d38b1f706088676853598
+    registers semantics/projection_profiles.yaml as canonical
+- from: l9.canonical-sources/global@1
+  to: l9.source/repository-registry@1
+  basis: semantics/canonical_sources.yaml at 95015fcb19fa5125073d38b1f706088676853598
+    registers semantics/repository_registry.yaml as canonical
+unresolved:
+- item: actual GAR observer projection artifact and verified receipt
+  reason: Current profile located but actual producer-generated projection and complete
+    selected source closure were not produced or verified; container cannot reach
+    GitHub git checkout and no installed authority/compiler checkout was available.
+  material: true
+- item: applicable resolved ProductManifest and exact realization binding
+  reason: Exact product-specific admitted inputs and producer outputs for this cross-repository
+    campaign not resolved.
+  material: true
+- item: repository-local scope/authorization and native execution admission
+  reason: Current local owner grants, actual workspace and admitted execution inputs
+    are not accessible here; source evidence does not grant authority.
+  material: true
+resolution_status: partial
+target_binding:
+  identity: CTO-CI-Constellation-Operational-Convergence-v2-Hardened.zip
+  revision: '2'
+  sha256: a5d1e6ef5d48e67bd86af44123e79cf4005e3d9c2503ef1f0d517e1aa6fe23a2
+  scope_fingerprint: b790c47ea6f923a8bb91f6029da5d1ce569c46edbd220739fa55f01c1b6eb6a3

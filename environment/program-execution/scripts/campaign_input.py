@@ -17,8 +17,11 @@ rejection that says why, how to fix it, and that nothing ran.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from enum import Enum
@@ -537,6 +540,81 @@ def classify(path: Path) -> Classification:
     return Classification(kind=CampaignInputKind.UNKNOWN, path=path, schema=schema, document=doc)
 
 
+#: Owner evidence on a campaign-source decision (lane P1-E, owner decision D1 = C). The
+#: controller's intake applies the same rule (pec/controller.py owner_evidence_errors); a
+#: test holds the two in agreement.
+OWNER_EVIDENCE_FIELDS = (
+    "statement",
+    "statement_sha256",
+    "said_at",
+    "source",
+    "recorded_by",
+    "source_ref",
+)
+OWNER_EVIDENCE_SOURCES = frozenset({"relayed", "direct"})
+
+
+def owner_evidence_errors(evidence: Any) -> list[str]:
+    """Why ``evidence`` is not a valid owner statement; empty when it is."""
+    if not isinstance(evidence, dict):
+        return ["owner_evidence is missing or not a mapping"]
+    errors = [
+        f"owner_evidence.{name} is missing"
+        for name in OWNER_EVIDENCE_FIELDS
+        if not isinstance(evidence.get(name), str) or not str(evidence.get(name)).strip()
+    ]
+    if errors:
+        return errors
+    if evidence["source"] not in OWNER_EVIDENCE_SOURCES:
+        errors.append(
+            f"owner_evidence.source {evidence['source']!r} is not one of "
+            f"{sorted(OWNER_EVIDENCE_SOURCES)}"
+        )
+    digest = hashlib.sha256(str(evidence["statement"]).encode("utf-8")).hexdigest()
+    if evidence["statement_sha256"] != digest:
+        errors.append("owner_evidence.statement_sha256 does not match the statement")
+    return errors
+
+
+def _require_owner_decisions(classification: Classification) -> None:
+    """Refuse a decision that claims acceptance without the owner's statement.
+
+    A decision marked ``accepted`` must carry valid ``owner_evidence``; present owner
+    evidence must be valid whatever the status; and every decision still needs options.
+    Nothing is created before this refusal.
+    """
+    if classification.kind is not CampaignInputKind.CAMPAIGN_SOURCE_V2:
+        return
+    document = classification.document
+    decisions = document.get("decisions") if isinstance(document, dict) else None
+    problems: list[str] = []
+    for decision in decisions or []:
+        if not isinstance(decision, dict):
+            continue
+        ident = decision.get("id")
+        if not decision.get("options"):
+            problems.append(f"decision {ident!r} has no options")
+        accepted = decision.get("status") == "accepted"
+        if accepted or "owner_evidence" in decision:
+            errors = owner_evidence_errors(decision.get("owner_evidence"))
+            if errors:
+                lead = "is accepted without valid owner evidence" if accepted else "carries"
+                problems.append(f"decision {ident!r} {lead}: {'; '.join(errors)}")
+    if problems:
+        raise CampaignInputRejected(
+            detected=classification.kind,
+            schema=classification.schema,
+            path=classification.path,
+            reason="; ".join(problems),
+            fix=(
+                "Give every decision options. Mark a decision accepted only with the owner's "
+                "own statement in owner_evidence (statement, statement_sha256, said_at, "
+                "source relayed|direct, recorded_by, source_ref); otherwise leave it pending. "
+                "Nothing was executed."
+            ),
+        )
+
+
 def _compile_module() -> Any:
     """Load the campaign-source compiler, which owns source preflight.
 
@@ -621,7 +699,66 @@ def compile_intent_ingress(path: Path) -> dict[str, Any]:
     }
 
 
-def preflight(classification: Classification) -> list[str]:
+_GITHUB_ORIGIN = re.compile(
+    r"^(?:(?:https?|ssh|git)://(?:[^@/]+@)?github\.com/|(?:ssh://)?git@github\.com[:/])"
+    r"(?P<repo>[^/\s]+/[^/\s]+?)(?:\.git)?/?$",
+    re.IGNORECASE,
+)
+
+
+def _git_output(cwd: Path, *args: str) -> str | None:
+    probe = subprocess.run(
+        ["git", "-C", str(cwd), *args],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    return probe.stdout.strip() if probe.returncode == 0 else None
+
+
+def _checkout_identity(checkout: Path) -> str | None:
+    """`owner/name` of a checkout's GitHub origin, lower-cased, or None."""
+    url = _git_output(checkout, "remote", "get-url", "origin")
+    match = _GITHUB_ORIGIN.match(url or "")
+    return match.group("repo").lower() if match else None
+
+
+def target_trees(document: dict[str, Any], target_checkout: Path | None) -> dict[str, Path]:
+    """Existing local checkouts the scope preflight may read, by target repository.
+
+    Read-only resolution, never a clone or a fetch. An operator-named checkout
+    (``--target-checkout`` / ``TARGET_CHECKOUT``, the same channel the campaign
+    runner reads) stands for every declared target. Without one, the checkout
+    this front door runs from stands for a target only when its own GitHub
+    origin *is* that target's ``repository_id``; any other target has no tree
+    here and its slash-less scope entries stay undecided, exactly as before.
+    """
+    repositories = {
+        str(item.get("repository_id") or "").strip().lower()
+        for item in document.get("targets") or []
+        if isinstance(item, dict) and str(item.get("repository_id") or "").strip()
+    }
+    raw = str(target_checkout or os.environ.get("TARGET_CHECKOUT") or "").strip()
+    if raw:
+        checkout = Path(raw).expanduser()
+        if not checkout.is_dir():
+            raise CampaignInputRejected(
+                detected=CampaignInputKind.CAMPAIGN_SOURCE_V2,
+                reason=f"target checkout {raw!r} is not an existing directory",
+                fix="Name an existing local clone of the target repository, or omit it.",
+            )
+        return {repository: checkout.resolve() for repository in repositories}
+    host = _git_output(Path(__file__).resolve().parent, "rev-parse", "--show-toplevel")
+    if not host:
+        return {}
+    identity = _checkout_identity(Path(host))
+    if identity is None or identity not in repositories:
+        return {}
+    return {identity: Path(host)}
+
+
+def preflight(classification: Classification, *, target_checkout: Path | None = None) -> list[str]:
     """Prove a direct campaign source is executable, not merely well-named.
 
     Classification answers "which route"; it does not answer "will this run".
@@ -638,6 +775,7 @@ def preflight(classification: Classification) -> list[str]:
     Routing diagnostics ride the same channel: they are warnings about the
     route that was chosen, and this is where the operator already reads them.
     """
+    _require_owner_decisions(classification)
     if classification.kind is CampaignInputKind.PROGRAM_INTENT_V1:
         return [*classification.diagnostics, *_preflight_program_intent(classification)]
     if classification.kind is not CampaignInputKind.CAMPAIGN_SOURCE_V2:
@@ -646,8 +784,9 @@ def preflight(classification: Classification) -> list[str]:
     if not isinstance(document, dict):  # pragma: no cover - classify guarantees this
         return []
     module = _compile_module()
+    trees = target_trees(document, target_checkout)
     try:
-        return list(module.preflight_campaign_source_document(document))
+        return list(module.preflight_campaign_source_document(document, target_trees=trees))
     except Exception as exc:  # noqa: BLE001 - re-raised as the terminal refusal
         if isinstance(exc, CampaignInputRejected):
             raise
@@ -762,6 +901,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="classify a PE campaign input")
     parser.add_argument("path", type=Path)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--target-checkout",
+        type=Path,
+        default=None,
+        help=(
+            "Existing local clone of the target repository, read only to tell a "
+            "directory scope entry from a file (also TARGET_CHECKOUT=)"
+        ),
+    )
     args = parser.parse_args(argv)
     try:
         found = classify(args.path)
@@ -774,7 +922,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(exc.to_dict(), indent=2) if args.json else exc.render())
         return exc.exit_code
     try:
-        warnings = preflight(found)
+        warnings = preflight(found, target_checkout=args.target_checkout)
     except CampaignInputRejected as exc:
         print(json.dumps(exc.to_dict(), indent=2) if args.json else exc.render())
         return exc.exit_code

@@ -1,0 +1,60 @@
+<!-- rendered from campaign.json by tools/render_lanes.py; edit campaign.json -->
+# INT-EMIT — phase K, wave 3, WAITS_ORDER
+
+- Repository: `l9-ci-debt-intelligence`
+- Base: `Intelligence main at execution`
+- PR ownership: new branch
+- Order dependencies: T-PROBE, SDK-EVAL-API accepted
+- Work units (V3): IN-06, IN-07, IN-12
+- Acceptance cases: K01, K02, K08
+- Findings: F22, F25, AR03
+
+## Frontier (amendment A1)
+
+- Rank: 5 (with INT-EMIT)
+- Objective: Executable, evidence-selected prevention candidates (never fingerprints, D22)
+- Unlocks: K01/K02/K08 -> signed pack -> LSP detection
+- First real consumer: LSP-EMIT
+- Remaining blocker: T-PROBE class acceptance + NF24 rule-gap decision + SDK-EVAL-API accepted + I-READBACK (owner: SDK owner / host owner)
+
+## Required behaviour
+
+Candidates reference an existing executable SDK rule (canonical id + ruleset digest) selected by evidence; regression runs the rule on held-out source; a fingerprint-only candidate is emitted as `not_executable` and never packed.
+
+## Allowed write scope
+
+- src/l9_debt_intelligence/compilation/emitters.py
+- src/l9_debt_intelligence/compilation/regression.py
+- tests/compilation/
+
+## Read-only dependencies
+
+- SDK rule catalog
+
+## Prohibited
+
+- placeholder rules presented as prevention
+- blocking mode
+
+## Witnesses
+
+- Known-bad: placeholder/decoy candidate refused by verify-compilation
+- Known-good: AST-ROUTING candidate detects held-out positive
+
+## Native validation (resolve from the target's Repo.mk before running)
+
+- ruff check .
+- mypy
+- pytest -q
+
+## Acceptance
+
+K01, K02, K08.
+
+## Stop conditions
+
+- No corpus-supported class (T03 BLOCKED)
+
+## Completion receipt
+
+Return: base and head SHAs, commands run with exit codes, the known-bad red before and green after, PR number and head (only when published through `make pr`), CI run ids, residual blockers and the next owner. All acceptance cases stay NOT_RUN until that evidence exists.

@@ -14,6 +14,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -180,6 +181,33 @@ def configured_worker_command() -> str:
     return os.environ.get(WORKER_COMMAND_ENV, "").strip()
 
 
+def worker_timeout_s(workspace: Path, task_id: str) -> int:
+    """The worker's cap: the task's declared dispatch_seconds, else the default.
+
+    The declared value was checked against the registry ceiling when the
+    campaign resolved its budgets. `L9_PE_WORKER_TIMEOUT_S` may only lower the
+    cap, never raise it past the declared or default value: it is not a way
+    around the ceiling. A malformed override is refused, not ignored.
+    """
+    pe_root = Path(__file__).resolve().parents[1]
+    if str(pe_root) not in sys.path:
+        sys.path.append(str(pe_root))
+    from peer_execution.imports import pe_script  # noqa: PLC0415
+
+    declared = pe_script("provider_loader").task_budgets(workspace, task_id)
+    cap = int(declared.get("dispatch_seconds", DEFAULT_WORKER_TIMEOUT_S))
+    raw = os.environ.get(WORKER_TIMEOUT_ENV, "").strip()
+    if not raw:
+        return cap
+    try:
+        override = int(raw)
+    except ValueError:
+        override = 0
+    if override <= 0:
+        raise WorkerError(f"{WORKER_TIMEOUT_ENV}={raw!r} is not a positive integer")
+    return min(override, cap)
+
+
 def invoke_worker(
     task: dict[str, Any],
     contract: dict[str, Any],
@@ -225,7 +253,7 @@ def invoke_worker(
             "L9_PE_CONTRACT": json.dumps(contract, sort_keys=True),
         }
     )
-    timeout = int(os.environ.get(WORKER_TIMEOUT_ENV, DEFAULT_WORKER_TIMEOUT_S))
+    timeout = worker_timeout_s(workspace, task_id)
     before = worktree_fingerprint(worktree)
     started = time.monotonic()
     try:
