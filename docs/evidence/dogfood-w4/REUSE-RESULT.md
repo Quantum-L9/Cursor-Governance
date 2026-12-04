@@ -78,20 +78,25 @@ The probe is #1511's file, unmodified. Its verify hook is fed run_verifier (befo
 VerdictMemo for the whole run wrapping run_verifier per mode (after). Each phase evaluates the
 three modes twice in one process (round 1 then round 2). Partition is not measured here.
 """
+
 import importlib.util, json, sys, time
 from pathlib import Path
 
-REPO = Path(sys.argv[1]); PROBE = Path(sys.argv[2])
+REPO = Path(sys.argv[1])
+PROBE = Path(sys.argv[2])
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 import projection_mode as pm
+
 sys.path.insert(0, str(REPO / "ops" / "scripts"))
 import projection_verdict_reuse as reuse
 
 spec = importlib.util.spec_from_file_location("probe", PROBE)
-probe = importlib.util.module_from_spec(spec); spec.loader.exec_module(probe)
+probe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(probe)
 root = pm.resolve_authority(None, REPO)
 main = probe.authority_main(root)
 skip = lambda *_a: {"status": "NOT_MEASURED"}
+
 
 def phase(memo):
     out = {"rounds": [], "decisions": []}
@@ -100,17 +105,34 @@ def phase(memo):
         modes = {}
         for m in probe.MODES:
             verify = memo.wrap(m, pm.run_verifier) if memo else pm.run_verifier
-            r = probe.probe(REPO, root, verify=verify, partition=skip, main_revision=main, modes=(m,))
-            modes[m] = {"wall_seconds": r["timing"]["modes"][m]["wall_seconds"],
-                        "verifications": r["modes"][m]["verifications"]}
+            r = probe.probe(
+                REPO, root, verify=verify, partition=skip, main_revision=main, modes=(m,)
+            )
+            modes[m] = {
+                "wall_seconds": r["timing"]["modes"][m]["wall_seconds"],
+                "verifications": r["modes"][m]["verifications"],
+            }
             out["decisions"].append(r["modes"][m]["selection"])
         out["rounds"].append(modes)
     out["total_seconds"] = time.monotonic() - t0
-    if memo: out["tally"] = memo.tally()
+    if memo:
+        out["tally"] = memo.tally()
     return out
+
 
 before = phase(None)
 after = phase(reuse.VerdictMemo())
-print(json.dumps({"authority_main": main, "before": before, "after": after,
-                  "decisions_identical": json.dumps(before["decisions"], sort_keys=True) == json.dumps(after["decisions"], sort_keys=True)}, indent=1, sort_keys=True))
+print(
+    json.dumps(
+        {
+            "authority_main": main,
+            "before": before,
+            "after": after,
+            "decisions_identical": json.dumps(before["decisions"], sort_keys=True)
+            == json.dumps(after["decisions"], sort_keys=True),
+        },
+        indent=1,
+        sort_keys=True,
+    )
+)
 ```
