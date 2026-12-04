@@ -140,12 +140,21 @@ def _discover_python(cwd: Path | None) -> Path:
     """Resolve the interpreter validation commands must see as ``python3``."""
     override = os.environ.get(_ENV_OVERRIDE, "").strip()
     if override:
+        base: Path | None = None
         candidate = Path(override)
         if candidate.is_file():
-            return _keep_venv_shim(candidate)
-        located = shutil.which(override)
-        if located:
-            return _keep_venv_shim(Path(located))
+            base = _keep_venv_shim(candidate)
+        else:
+            located = shutil.which(override)
+            if located:
+                base = _keep_venv_shim(Path(located))
+        if base is not None:
+            # The override names the toolchain, not the target. A consumer task
+            # worktree is the target repository: validation needs it installed,
+            # never reached through an ad-hoc PYTHONPATH (#1399).
+            if cwd is not None and _installable_consumer(cwd):
+                return _target_python(cwd, base)
+            return base
     # A governance checkout is this repo even when it lives under programs/.
     # Its pyproject is not an installable package, so uv must not provision it.
     if cwd is not None and is_governance_identity_tree(cwd):
@@ -270,6 +279,101 @@ def _consumer_project_python(cwd: Path) -> Path | None:
     return python
 
 
+def _installable_consumer(cwd: Path) -> bool:
+    """A consumer task worktree whose pyproject declares an installable project."""
+    return (
+        is_consumer_task_worktree(cwd)
+        and not is_governance_identity_tree(cwd)
+        and (cwd / "pyproject.toml").is_file()
+        and not _uv_package_disabled(cwd)
+    )
+
+
+def _project_table(cwd: Path) -> dict[str, Any]:
+    import tomllib  # noqa: PLC0415 - Python 3.11+
+
+    try:
+        data = tomllib.loads((cwd / "pyproject.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ExecEnvError(f"target pyproject.toml is unreadable: {exc}") from exc
+    project = data.get("project")
+    return project if isinstance(project, dict) else {}
+
+
+def _target_python(cwd: Path, base: Path) -> Path:
+    """The task interpreter for a consumer worktree under an ``L9_PE_PYTHON`` toolchain.
+
+    A venv of its own per task worktree, seeded from the toolchain interpreter
+    (``--system-site-packages``, so the toolchain's packages stay visible), with
+    the target repository installed editable into it. It lives in the exec-env
+    root beside the controller runtime, never inside the candidate tree, and is
+    never the shared toolchain venv: concurrent workers would race its install.
+
+    A failed install, or a project that is still not importable after it, is a
+    named ``ExecEnvError`` -- never a fall-back to the bare toolchain, which would
+    turn "the target is not installed" into an unrelated ImportError later.
+    """
+    root = exec_env_root(cwd)
+    if root is None:
+        raise ExecEnvError(f"no exec-env root for consumer worktree {cwd}")
+    project = _project_table(cwd)
+    name = str(project.get("name") or "").strip()
+    if not name:
+        raise ExecEnvError(f"target {cwd / 'pyproject.toml'} declares no [project] name")
+    venv = root / ".venv"
+    python = _existing_venv_python(root)
+    if python is None:
+        venv.parent.mkdir(parents=True, exist_ok=True)
+        created = subprocess.run(
+            [str(base), "-m", "venv", "--system-site-packages", str(venv)],
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=300,
+        )
+        python = _existing_venv_python(root)
+        if created.returncode != 0 or python is None:
+            raise ExecEnvError(
+                f"could not create the task venv for target {name!r} from {base}: "
+                + _last_line(created)
+            )
+    extras = project.get("optional-dependencies")
+    spec = f"{cwd}[dev]" if isinstance(extras, dict) and "dev" in extras else str(cwd)
+    installed = subprocess.run(
+        [str(python), "-m", "pip", "install", "--disable-pip-version-check", "-e", spec],
+        cwd=str(root),
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=900,
+    )
+    if installed.returncode != 0:
+        raise ExecEnvError(
+            f"editable install of target {name!r} failed and was not adopted as the "
+            "task interpreter: " + _last_line(installed)
+        )
+    probe = subprocess.run(
+        [
+            str(python),
+            "-c",
+            "import importlib.metadata, sys; importlib.metadata.distribution(sys.argv[1])",
+            name,
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    if probe.returncode != 0:
+        raise ExecEnvError(f"target package {name!r} is not installed in {venv}")
+    return python
+
+
+def _last_line(completed: subprocess.CompletedProcess[str]) -> str:
+    detail = (completed.stderr or completed.stdout or "").strip().splitlines()
+    return detail[-1] if detail else "non-zero exit"
+
+
 def _sync_unpacked_project(cwd: Path) -> Path | None:
     """Sync dependencies for ``[tool.uv] package = false`` without installing the project.
 
@@ -357,6 +461,10 @@ def resolve_exec_env(cwd: Path | None = None) -> ExecEnv:
     # would let the two sides diverge again.
     env["PYTHONNOUSERSITE"] = "1"
     env["L9_PE_PYTHON"] = str(python)
+    if cwd is not None and venv is not None and _installable_consumer(cwd):
+        # `uv run` inside a target's own Makefile must reuse this environment,
+        # not sync a `.venv` into the candidate tree.
+        env["UV_PROJECT_ENVIRONMENT"] = str(venv)
     return ExecEnv(python=python, env=env)
 
 
