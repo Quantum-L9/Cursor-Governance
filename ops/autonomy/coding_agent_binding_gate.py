@@ -1129,6 +1129,194 @@ def _named_test_paths(
     return named, under_directories
 
 
+#: ``cp`` / ``mv`` / ``ln`` / ``install``: options whose value is the next word.
+_TRANSFER_VALUED = frozenset(
+    {"-t", "--target-directory", "-S", "--suffix", "-m", "--mode", "-o", "--owner", "-g", "--group"}
+)
+#: ``find`` tokens after which ``-name`` / ``-path`` no longer narrow what is acted on.
+_FIND_UNNARROWING = frozenset({"!", "-not", "-o", "-or", ",", "-regex", "-iregex"})
+_FIND_NAME_TESTS = {"-name": False, "-iname": True}
+_FIND_PATH_TESTS = {"-path": False, "-wholename": False, "-ipath": True, "-iwholename": True}
+
+#: git verbs under ``-C`` that write only their path operands (checkout only with ``--``).
+_GIT_PATH_VERBS = frozenset({"rm", "mv", "restore"})
+
+#: A narrowed write: (words judged as the segment's paths, directory they are relative to,
+#: filter keeping the auditor files under a judged directory that the command touches).
+_Narrowed = tuple[list[str], Path, Callable[[Path], bool] | None]
+
+
+def _transfer_narrowing(
+    command: list[str], here: Path, variables: dict[str, list[str]]
+) -> _Narrowed | None:
+    """``cp`` / ``mv`` / ``ln`` / ``install`` into a directory write ``DIR/<source name>``
+    (BINDING-GATE-OVERBLOCK (1)), not the whole directory; ``mv`` also changes its sources.
+    None (judge as before) unless the destination is one known directory."""
+    program = Path(command[0]).name
+    target: str | None = None
+    operands: list[str] = []
+    args = command[1:]
+    index = 0
+    literal = False
+    while index < len(args):
+        word = args[index]
+        index += 1
+        if literal or word == "-" or not word.startswith("-"):
+            operands.append(word)
+        elif word == "--":
+            literal = True
+        elif word in {"-T", "--no-target-directory", "--parents"}:
+            # -T writes the destination itself; --parents writes DIR/<full source path>:
+            # neither is DIR/<source name>, so judge as before (Codex review, #1500).
+            return None
+        elif word in {"-t", "--target-directory"}:
+            if index >= len(args):
+                return None
+            target = args[index]
+            index += 1
+        elif word.startswith("--target-directory="):
+            target = word.split("=", 1)[1]
+        elif word.startswith("-t") and not word.startswith("--") and len(word) > 2:
+            target = word[2:]
+        elif word in _TRANSFER_VALUED:
+            index += 1
+    if target is None:
+        if len(operands) < 2:
+            return None
+        target, operands = operands[-1], operands[:-1]
+    destinations = _expand_word(os.path.expanduser(target), variables, here)
+    if len(destinations) != 1 or not destinations[0]:
+        return None
+    directory = Path(destinations[0])
+    if not directory.is_absolute():
+        directory = here / directory
+    if not _is_directory(directory):
+        return None
+    judged: list[str] = []
+    for source in operands:
+        for token in _expand_word(os.path.expanduser(source), variables, here) or [source]:
+            # The raw basename, not Path(...).name: Path normalises ``ops/.`` to ``ops``, but
+            # ``cp -r ops/. DIR`` copies the contents of ops straight into DIR (Codex, #1500).
+            name = os.path.basename(token.rstrip("/"))
+            if name in {"", ".", ".."}:
+                judged.append(str(directory))  # contents land in DIR itself: judge all of it
+            else:
+                judged.append(str(directory / name))
+            if program == "mv":
+                judged.append(token)
+    return judged, here, None
+
+
+def _find_narrowing(command: list[str], here: Path) -> _Narrowed | None:
+    """A writing ``find`` acts on its starting points, and when its expression narrows by
+    ``-name`` / ``-path`` only on matching files: the file itself or a directory above it
+    under the start, since deleting a matched directory deletes its contents
+    (BINDING-GATE-OVERBLOCK (2)). Negation, alternation or a regex keeps the whole start."""
+    args = command[1:]
+    starts: list[str] = []
+    index = 0
+    while index < len(args) and not args[index].startswith(("-", "(", "!")):
+        starts.append(args[index])
+        index += 1
+    starts = starts or ["."]
+    expression = args[index:]
+    if any(token in _FIND_UNNARROWING for token in expression):
+        return starts, here, None
+    names: list[tuple[str, bool]] = []
+    paths: list[tuple[str, bool]] = []
+    for position, token in enumerate(expression[:-1]):
+        if token in _FIND_NAME_TESTS:
+            names.append((expression[position + 1], _FIND_NAME_TESTS[token]))
+        elif token in _FIND_PATH_TESTS:
+            paths.append((expression[position + 1], _FIND_PATH_TESTS[token]))
+    if not names and not paths:
+        return starts, here, None
+
+    def matches(text: str, pattern: str, fold: bool) -> bool:
+        if fold:
+            return fnmatch.fnmatchcase(text.lower(), pattern.lower())
+        return fnmatch.fnmatchcase(text, pattern)
+
+    def selected(start: str, path: Path) -> bool:
+        root = Path(start) if Path(start).is_absolute() else here / start
+        try:
+            parts = Path(os.path.relpath(path.resolve(), root.resolve())).parts
+        except (OSError, ValueError, RuntimeError):
+            return True
+        if parts and parts[0] == "..":
+            return False  # not under this start
+        parts = tuple(part for part in parts if part != ".")
+        # The starting point is itself tested by find (``find tests -name tests -exec rm -rf
+        # {} +`` removes all of tests), so it is an ancestor like any other (Codex, #1500).
+        given = start.rstrip("/") or "/"
+        candidates = [os.path.basename(given) or given, *parts]
+        prefixes = [given] + [
+            "/".join([given, *parts[:depth]]) for depth in range(1, len(parts) + 1)
+        ]
+        return all(
+            any(matches(part, pat, fold) for part in candidates) for pat, fold in names
+        ) and all(any(matches(prefix, pat, fold) for prefix in prefixes) for pat, fold in paths)
+
+    def keep(path: Path) -> bool:
+        return any(selected(start, path) for start in starts)
+
+    return starts, here, keep
+
+
+def _git_c_narrowing(command: list[str], here: Path) -> _Narrowed | None:
+    """``git -C <repo> <verb> <paths>`` writes ``<paths>`` relative to ``<repo>``
+    (BINDING-GATE-OVERBLOCK (3)); the ``-C`` directory itself is not a write target."""
+    base = here
+    index = 1
+    changed = False
+    while index < len(command):
+        word = command[index]
+        if word == "-C" and index + 1 < len(command):
+            step = Path(os.path.expanduser(command[index + 1]))
+            base = step if step.is_absolute() else base / step
+            changed = True
+            index += 2
+            continue
+        if word in _GIT_VALUED:
+            index += 2
+            continue
+        if word.startswith("-"):
+            index += 1
+            continue
+        break
+    if not changed or index >= len(command):
+        return None
+    verb, rest = command[index], command[index + 1 :]
+    # Only verbs that write their path operands are narrowed. checkout <branch>, switch,
+    # merge, reset, stash ... rewrite the whole tree, so the -C repository itself stays
+    # judged (Codex review, #1500).
+    if not (verb in _GIT_PATH_VERBS or (verb == "checkout" and "--" in rest)):
+        return None
+    return ["git", verb, *rest], base, None
+
+
+def _narrowed_writes(
+    words: list[str], here: Path, variables: dict[str, list[str]]
+) -> _Narrowed | None:
+    """What a write segment actually changes, for the three shapes whose arguments are not
+    all write targets (lane spec BINDING-GATE-OVERBLOCK); None judges every word as before.
+    A program fed its operands by ``xargs`` is never narrowed: they arrive on stdin."""
+    command = _peel_launchers(words)
+    if not command:
+        return None
+    prefix = words[: len(words) - len(command)]
+    if any(Path(word).name == "xargs" for word in prefix):
+        return None
+    program = Path(command[0]).name
+    if program in {"cp", "mv", "ln", "install"}:
+        return _transfer_narrowing(command, here, variables)
+    if program == "find" and _writes_arguments(command):
+        return _find_narrowing(command, here)
+    if program == "git":
+        return _git_c_narrowing(command, here)
+    return None
+
+
 def _is_directory(path: Path) -> bool:
     """``path.is_dir()``, where a path the hook may not stat is not a directory it expands.
 
@@ -1307,11 +1495,13 @@ def bash_auditor_decision(
                 if path not in named
             )
         else:
+            narrowed = None if loose else _narrowed_writes(words, here, variables)
+            write_words, write_here, keep = narrowed or (words, here, None)
             try:
                 named, under_directories = _named_test_paths(
                     segment,
-                    words,
-                    here,
+                    write_words,
+                    write_here,
                     roles,
                     deadline,
                     clock,
@@ -1319,6 +1509,8 @@ def bash_auditor_decision(
                     loose=loose,
                     variables=variables,
                 )
+                if keep is not None:
+                    under_directories = [path for path in under_directories if keep(path)]
                 named.extend(
                     path
                     for path in _redirected_test_paths(segment, here, roles, variables)
