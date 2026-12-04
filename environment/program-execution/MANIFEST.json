@@ -1506,6 +1506,34 @@
       "sha256": "2e68259f8d289770c09a3de53d1be1b7c78d5c6d19a7515a865897b073bcf902"
     },
     {
+      "path": "container/README.md",
+      "sha256": "ad589017ac6995dbdb6d92ff5f69e00555c4f738694204821c19066cf767386c"
+    },
+    {
+      "path": "container/campaign_preflight.py",
+      "sha256": "2bc0e5f9fb9936f1fbfe155ca216f650dee5ab02ed7f18b3a5fc14b18148d51d"
+    },
+    {
+      "path": "container/inner.sh",
+      "sha256": "4efc11a9226458bf3306f51e4337e42e22518c970ab2e1bbcb44cb2142405e77"
+    },
+    {
+      "path": "container/pec-container.schema.json",
+      "sha256": "1100455956ecd3f5a0a5d4e28ac21803323c9317902585aa84c9b6b4a0f674e6"
+    },
+    {
+      "path": "container/pec-container.yaml",
+      "sha256": "40032620d3c93217db4959d7dd181c799fdf0a94267a56294165ace8659b317b"
+    },
+    {
+      "path": "container/pec_container.py",
+      "sha256": "945b654a343e431f8c8164db7e981baaf418b854a8268a58d99e7b0677bce721"
+    },
+    {
+      "path": "container/route_preflight.py",
+      "sha256": "497deb6556d2157cedf1da4bf504b22714c76275ac282feb95c3d56e021e6ce0"
+    },
+    {
       "path": "environment/program-execution/campaigns/pe-v3-hardening/integrity/BASELINE_INTEGRITY_REPORT.md",
       "sha256": "65ec18a796244ac298b7459bfaf100b9cf67c2e41dc08c6a1dcdb62ec7f3c8b7"
     },
