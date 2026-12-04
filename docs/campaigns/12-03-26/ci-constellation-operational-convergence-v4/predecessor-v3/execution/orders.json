@@ -1,0 +1,685 @@
+{
+  "kind": "local-execution-handoff-index",
+  "status": "NO_DISPATCH_NO_MUTATION_GRANT",
+  "note": "Repo targets are the primary checkout subjects for discovery only, not authorization or complete dependency closure; workstream and native compiler resolve exact accesses. First-wave orders are partial work within parent phase, not phase PASS.",
+  "orders": [
+    {
+      "id": "INT-DEEP",
+      "parent_phase": "I",
+      "type": "bounded_initial_work_order",
+      "repo_targets": [
+        "l9-ci-debt-intelligence"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "SOURCE_BOUND_CANDIDATE_NOT_ADMITTED",
+      "test_ids": [
+        "S07"
+      ],
+      "candidate_paths": [
+        "tests/architecture/test_publication_boundary.py"
+      ],
+      "discovery": "DX01",
+      "residual": "Exact red source probe completed; actual repository repair and full deep test not executed.",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "CORE-ATTEST",
+      "parent_phase": "G",
+      "type": "bounded_initial_work_order",
+      "repo_targets": [
+        "l9-ci-core"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "SOURCE_BOUND_CANDIDATE_NOT_ADMITTED",
+      "test_ids": [
+        "S02",
+        "G01",
+        "G03"
+      ],
+      "candidate_paths": [],
+      "discovery": "DX02",
+      "residual": "Read-only source/run diagnosis complete. Actual settings/privileged readback requires separate organization owner.",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "CORE-SHADOW",
+      "parent_phase": "S",
+      "type": "bounded_initial_work_order",
+      "repo_targets": [
+        "l9-ci-core"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "SOURCE_BOUND_CANDIDATE_NOT_ADMITTED",
+      "test_ids": [
+        "S02"
+      ],
+      "candidate_paths": [
+        "tools/shadow_mismatch.py",
+        "tests/tools/test_shadow_mismatch.py"
+      ],
+      "discovery": "DX03",
+      "residual": "Reproduce current overflow; no new storage without owner justification.",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "SDK-154",
+      "parent_phase": "S",
+      "type": "bounded_initial_work_order",
+      "repo_targets": [
+        "l9-ci-sdk"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "SOURCE_BOUND_CANDIDATE_NOT_ADMITTED",
+      "test_ids": [
+        "S03",
+        "S04",
+        "S05"
+      ],
+      "candidate_paths": [
+        "tests/repository/test_pr_test_coverage.py"
+      ],
+      "discovery": "DX04",
+      "residual": "Existing PR owner only; guard implementation path must be verified before scope lock.",
+      "native_contract": "not_compiled",
+      "pr_target": {
+        "repo": "l9-ci-sdk",
+        "number": 154,
+        "revision": "221da6edc0203461d9021ee154e8390082cb26b8",
+        "observed_base": "e9407b71054eca7d2c1c2fdef9e63e6dbf268a02",
+        "blobs": {
+          "tests/repository/test_pr_test_coverage.py": "3974a03ae0b2dd107f4db06dce2bd84da7fde253"
+        }
+      }
+    },
+    {
+      "id": "CORE-419",
+      "parent_phase": "S",
+      "type": "bounded_initial_work_order",
+      "repo_targets": [
+        "l9-ci-core"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "SOURCE_BOUND_CANDIDATE_NOT_ADMITTED",
+      "test_ids": [
+        "S03",
+        "S05"
+      ],
+      "candidate_paths": [
+        "tools/pr_expense_guard.py",
+        "tests/workflows/test_pr_expense_guard.py"
+      ],
+      "discovery": "DX05",
+      "residual": "Existing PR owner only; exact base refresh.",
+      "native_contract": "not_compiled",
+      "pr_target": {
+        "repo": "l9-ci-core",
+        "number": 419,
+        "revision": "91bf5d1282fbe043601375fc00315afe9e64d36d",
+        "observed_base": "e6cee1ee32eab6f3335a4ddeb5bdc86fbdbdfe01",
+        "blobs": {
+          "tests/workflows/test_pr_expense_guard.py": "8697c1814b29736d36e18ece325096b7d1132427"
+        }
+      }
+    },
+    {
+      "id": "PR-ACTIVATE",
+      "parent_phase": "P",
+      "type": "bounded_initial_work_order",
+      "repo_targets": [
+        "l9-pr-repair"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "SOURCE_BOUND_CANDIDATE_NOT_ADMITTED",
+      "test_ids": [
+        "PR01",
+        "S08"
+      ],
+      "candidate_paths": [
+        "Makefile",
+        ".github/workflows/l9-nightly.yml",
+        ".l9/repo-workflow.json",
+        "Repo.mk"
+      ],
+      "discovery": "DX06",
+      "residual": "Missing facade observed; use current Core owner generation path and approved new-file necessity; no repair commands as CI.",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "P0",
+      "parent_phase": "P0",
+      "type": "phase_work_order",
+      "repo_targets": [
+        ".github",
+        "Cursor-Governance",
+        "l9-semantic-compiler-engine"
+      ],
+      "planning_predecessors": [],
+      "status": "PARTIAL_DISCOVERY",
+      "test_ids": [
+        "P00",
+        "P01",
+        "P02",
+        "P03"
+      ],
+      "scope_documents": [
+        "01-intent-and-decisions.md",
+        "02-source-baseline.md",
+        "design/01-architecture-and-contracts.md"
+      ],
+      "residual": "partial authority receipt; actual compiled projection, applicable realization and grants",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "S",
+      "parent_phase": "S",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-core",
+        "l9-ci-sdk",
+        "l9-ci-debt-intelligence",
+        "l9-pr-repair"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "S01",
+        "S02",
+        "S03",
+        "S04",
+        "S05",
+        "S06",
+        "S08"
+      ],
+      "scope_documents": [
+        "workstreams/01-core.md",
+        "workstreams/02-sdk.md",
+        "workstreams/03-intelligence.md"
+      ],
+      "residual": "individual orders and actual all-nine CI/check/stamp evidence",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "E",
+      "parent_phase": "E",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-sdk",
+        "l9-ci-debt-resolver",
+        "l9-ci-core"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08"
+      ],
+      "scope_documents": [
+        "workstreams/02-sdk.md",
+        "workstreams/04-resolver.md"
+      ],
+      "residual": "real failed-run/native finding bundle; complete per-job evidence",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "B",
+      "parent_phase": "B",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-sdk",
+        "l9-ci-debt-lsp"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "B01",
+        "B02",
+        "B03",
+        "B04",
+        "B05",
+        "B06"
+      ],
+      "scope_documents": [
+        "workstreams/02-sdk.md",
+        "workstreams/05-lsp.md"
+      ],
+      "residual": "actual installed SDK public evaluator and launched Cursor server binding",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "I",
+      "parent_phase": "I",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-debt-intelligence",
+        "l9-ci-debt-resolver"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "I01",
+        "I02",
+        "I03",
+        "I04",
+        "I05",
+        "I06",
+        "I07"
+      ],
+      "scope_documents": [
+        "workstreams/03-intelligence.md",
+        "design/02-learning-and-effectiveness.md"
+      ],
+      "residual": "authorized storage/endpoint/key refs and real durable readback/re-drive",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "G",
+      "parent_phase": "G",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-core",
+        "l9-ci-sdk",
+        "Cursor-Governance"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "G01",
+        "G02",
+        "G03"
+      ],
+      "scope_documents": [
+        "workstreams/01-core.md",
+        "design/03-proof-boundaries.md"
+      ],
+      "residual": "actual required-check freshness and exact canary subject/publisher grant",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "T",
+      "parent_phase": "T",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-sdk",
+        "l9-ci-debt-intelligence",
+        "l9-ci-debt-lsp"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "scope_documents": [
+        "workstreams/02-sdk.md",
+        "workstreams/03-intelligence.md",
+        "design/03-proof-boundaries.md"
+      ],
+      "residual": "actual teachable corpus-backed failure/finding; source rule control not sufficient",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "V",
+      "parent_phase": "V",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-debt-resolver",
+        "l9-ci-sdk"
+      ],
+      "planning_predecessors": [
+        "E"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "V01",
+        "V02",
+        "V03",
+        "V04"
+      ],
+      "scope_documents": [
+        "workstreams/04-resolver.md",
+        "workstreams/02-sdk.md",
+        "design/03-proof-boundaries.md"
+      ],
+      "residual": "actual independent before/after native validation proof; no offline plan-copy",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "M",
+      "parent_phase": "M",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-debt-intelligence",
+        "l9-ci-debt-lsp"
+      ],
+      "planning_predecessors": [
+        "I"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "M01",
+        "M02",
+        "M03",
+        "M04"
+      ],
+      "scope_documents": [
+        "workstreams/03-intelligence.md",
+        "workstreams/05-lsp.md",
+        "design/03-proof-boundaries.md"
+      ],
+      "residual": "actual P6 attribution and durable replay on admitted source",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "A",
+      "parent_phase": "A",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-assurance",
+        "l9-ci-sdk"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "A01",
+        "A02",
+        "A03",
+        "A04",
+        "A05"
+      ],
+      "scope_documents": [
+        "workstreams/06-assurance.md"
+      ],
+      "residual": "actual installed/released trusted tuple and native verification",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "O",
+      "parent_phase": "O",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-observability-core"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "O01T",
+        "O02T",
+        "O03T",
+        "O04T",
+        "O05T"
+      ],
+      "scope_documents": [
+        "workstreams/08-observability.md"
+      ],
+      "residual": "named actual producer and durable next owner",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "P",
+      "parent_phase": "P",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-pr-repair",
+        "l9-ci-core"
+      ],
+      "planning_predecessors": [
+        "P0"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "PR01",
+        "PR02",
+        "PR03",
+        "PR04"
+      ],
+      "scope_documents": [
+        "workstreams/09-pr-repair.md"
+      ],
+      "residual": "actual activation and standalone proof or authorized park",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "R",
+      "parent_phase": "R",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-debt-resolver",
+        "l9-ci-sdk",
+        "l9-ci-debt-intelligence",
+        "Cursor-Governance",
+        "l9-ci-core"
+      ],
+      "planning_predecessors": [
+        "E",
+        "I",
+        "G",
+        "T",
+        "V"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "R01",
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07",
+        "R08"
+      ],
+      "scope_documents": [
+        "workstreams/04-resolver.md",
+        "verification/01-vertical-slice.md"
+      ],
+      "residual": "all direct predecessors verified; bounded repair and publication grant",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "K",
+      "parent_phase": "K",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-debt-intelligence",
+        "l9-ci-sdk"
+      ],
+      "planning_predecessors": [
+        "R",
+        "T"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "K01",
+        "K02",
+        "K03",
+        "K04",
+        "K05",
+        "K06",
+        "K07"
+      ],
+      "scope_documents": [
+        "workstreams/03-intelligence.md",
+        "design/02-learning-and-effectiveness.md"
+      ],
+      "residual": "actual adequate corpus and source executable candidate; signing grant",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "L",
+      "parent_phase": "L",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-debt-lsp",
+        "l9-ci-sdk",
+        "l9-ci-debt-intelligence"
+      ],
+      "planning_predecessors": [
+        "K",
+        "B",
+        "M"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "L01",
+        "L02",
+        "L03",
+        "L04",
+        "L05",
+        "L06",
+        "L07",
+        "L08",
+        "L09",
+        "L10"
+      ],
+      "scope_documents": [
+        "workstreams/05-lsp.md",
+        "verification/01-vertical-slice.md"
+      ],
+      "residual": "actual Cursor, exact qualified pack and approved telemetry",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "H",
+      "parent_phase": "H",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-harness",
+        "l9-assurance",
+        "l9-ci-sdk",
+        "l9-ci-core"
+      ],
+      "planning_predecessors": [
+        "A"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05"
+      ],
+      "scope_documents": [
+        "workstreams/07-harness.md",
+        "workstreams/06-assurance.md",
+        "workstreams/01-core.md"
+      ],
+      "residual": "actual producer tuple and hosted parity",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "Q",
+      "parent_phase": "Q",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-sdk",
+        "l9-ci-debt-resolver",
+        "l9-ci-debt-intelligence",
+        "l9-ci-debt-lsp"
+      ],
+      "planning_predecessors": [
+        "L"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "S07",
+        "Q01",
+        "Q02",
+        "Q03"
+      ],
+      "scope_documents": [
+        "verification/02-release-rollout.md",
+        "verification/01-vertical-slice.md"
+      ],
+      "residual": "actual full Intel deep suite and all applicable gates; release approval and installed replay",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "C",
+      "parent_phase": "C",
+      "type": "phase_work_order",
+      "repo_targets": [
+        "l9-ci-core",
+        "l9-ci-sdk",
+        "l9-ci-debt-resolver",
+        "l9-ci-debt-intelligence",
+        "l9-ci-debt-lsp"
+      ],
+      "planning_predecessors": [
+        "Q",
+        "G"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06"
+      ],
+      "scope_documents": [
+        "verification/02-release-rollout.md",
+        "workstreams/01-core.md"
+      ],
+      "residual": "actual approved activation and rollback",
+      "native_contract": "not_compiled"
+    },
+    {
+      "id": "Z",
+      "parent_phase": "Z",
+      "type": "phase_work_order",
+      "repo_targets": [],
+      "planning_predecessors": [
+        "C"
+      ],
+      "status": "PROPOSED_NOT_EXECUTED",
+      "test_ids": [
+        "Z01",
+        "Z02",
+        "Z03",
+        "Z04"
+      ],
+      "scope_documents": [
+        "verification/02-release-rollout.md",
+        "planning/02-placement-and-priority.md"
+      ],
+      "residual": "primary activation plus independent explicit dispositions",
+      "native_contract": "not_compiled"
+    }
+  ]
+}
