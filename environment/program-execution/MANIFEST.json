@@ -1795,11 +1795,19 @@
     },
     {
       "path": "peer_execution/autonomy/resource_locks.py",
-      "sha256": "7c5299270c35383af5df69c0d9c00a77647d1e38b12c8a7e15092fb27ee73eee"
+      "sha256": "c62c9f0964e0365616a5ac8c9f7a80174b022828d58c711055afffb4dd185462"
     },
     {
       "path": "peer_execution/autonomy/scheduler.py",
       "sha256": "89f7e93af5301d329e0999c288ce60e8749726102e20847cc032b3e238f1d4f5"
+    },
+    {
+      "path": "peer_execution/autonomy/scope_disjoint.py",
+      "sha256": "954f0e4497107c94f86821d49b0e213d1d672548cfc62b9b6fd41eca2d335671"
+    },
+    {
+      "path": "peer_execution/autonomy/sequence_allocator.py",
+      "sha256": "55c70471559ed73f1da5312f78b9694d73a66d1e12df6129c7e796c9067f97bd"
     },
     {
       "path": "peer_execution/autonomy/state_dir.py",
@@ -1851,7 +1859,7 @@
     },
     {
       "path": "peer_execution/autonomy/validate_autonomy.py",
-      "sha256": "5926cae15258004caa6a287dfb730ab4e3d66389a08b5449f7a25b26b95589a1"
+      "sha256": "2a5e751f9da62267889e370240c89b732ad32baa2ae4e0f64cfda7db92142ab0"
     },
     {
       "path": "peer_execution/autonomy/worker_lane.py",
@@ -2023,7 +2031,7 @@
     },
     {
       "path": "registry/EXECUTION_CONCURRENCY_POLICY.yaml",
-      "sha256": "2d87a11ad3df9561bdadfda1495bc266731830ec35a6f5ddc70577bc11069897"
+      "sha256": "70af766f7e4318e1196fa568650d9097bf12322442ad20c7b88c182aa02cebfb"
     },
     {
       "path": "registry/EXECUTION_ERROR_MAPPING.yaml",
@@ -2163,7 +2171,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "1a42bc010e130300412ff7b3d9030e0cebc13e2e406972b35549144ae43333b0"
+      "sha256": "6805002254e5818fb7cd0ba88fd75694301d03b3fc49fe2099a7a20deec404df"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2328,6 +2336,14 @@
     {
       "path": "scripts/tests/test_pec_path_anchoring_audit.py",
       "sha256": "c62274617fb87502a7243f21f0a99d2d44be7cd4cbe605547b3f2ffcd3ce8529"
+    },
+    {
+      "path": "scripts/tests/test_pec_scope_disjoint_parallel.py",
+      "sha256": "0373cd0b3094feef586e9962e4eb960a7990c242d6f99f57ce68cdb2709ef2bd"
+    },
+    {
+      "path": "scripts/tests/test_pec_scope_disjoint_parallel_audit.py",
+      "sha256": "c87585ce946ee885e2bd96395f03e2c668213851bae0b96953165f8d1b5649cb"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",
