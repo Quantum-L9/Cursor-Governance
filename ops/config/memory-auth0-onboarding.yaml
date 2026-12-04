@@ -142,6 +142,31 @@ clients:
       redirect_uri: http://localhost:8789/oauth/callback
     redirect_uris:
       - http://localhost:8789/oauth/callback
+  chatgpt-account-connector:
+    # ChatGPT Business custom MCP connector (actor chatgpt, surface chatgpt-web).
+    # Distinct from codex-native. Public PKCE, no secret, one stable callback.
+    # The live authorization server advertises
+    # authorization_response_iss_parameter_supported, and an authorize error
+    # redirect returned iss equal to the protected-resource issuer, so ChatGPT
+    # uses https://chatgpt.com/connector_platform_oauth_redirect. If the
+    # ChatGPT management page shows https://chatgpt.com/connector/oauth/{callback_id}
+    # instead, replace this URI with that exact value before a login.
+    client_type: public
+    app_type: native
+    token_endpoint_auth_method: none
+    grant_types:
+      - authorization_code
+      - refresh_token
+    pkce: S256
+    client_secret: forbidden
+    # Created 2026-12-04 by provision_memory_operator_grants.py --native-clients
+    # --apply (HTTP 201). A public client id, not a secret.
+    client_id: blXp9TIz5jaCxAWKFtKsLn9f0fDWYnA8
+    grant_subject_type: user
+    project_mcp_entry: false
+    hosted_credential_injection: false
+    redirect_uris:
+      - https://chatgpt.com/connector_platform_oauth_redirect
   l9-memory-hooks:
     # Hosted hook principal (ADR-0055; l9-graphiti-memory REMOTE_MCP_CONTRACT §2b).
     # client_id is public, not a secret; it is bound once the Auth0 app exists.

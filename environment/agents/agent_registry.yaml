@@ -183,6 +183,18 @@ agents:
       - l9-graphiti-memory
     adapter: gemini
     binding_status: active
+  chatgpt:
+    actor_ref: l9.actor-registry/global@1#chatgpt
+    surface_refs:
+      - l9.surface-registry/global@1#chatgpt-web
+    user_id: chatgpt_agent
+    principal_id: chatgpt-memory-client
+    # The hosted OAuth door is the credential. ChatGPT has no local shell adapter.
+    role: researcher-builder
+    assigned_groups:
+      - l9-graphiti-memory
+    adapter: none
+    binding_status: active
 rendering:
   agent_id:
     derive_from: actor_ref_fragment
