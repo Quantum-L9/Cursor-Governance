@@ -312,22 +312,79 @@ _gate_failed=1
 #: tree digest, so the STOP LOOPING receipt is the right latch. Only telemetry
 #: denial and open-PR routing blocks set _gate_env_block.
 _gate_env_block=0
+_gate_red_cause=""
+# >>> gate-receipt-latch (tests/ops/autonomy/test_gate_prose_and_proc_cwd.py runs this block)
+#: A required scanner that is NOT INSTALLED is the environment, exactly like the
+#: telemetry case above (G7f, #1483): the tree digest does not move when the tool
+#: is installed, so a STOP LOOPING receipt latched on it outlived the cure — its
+#: failed_nodes, failed_hooks and recheck_command were all empty, and the
+#: unchanged tree stayed refused until the receipt was moved aside by hand.
+#: Asked BEFORE the reader wave, which judges the tree (no stage after the wave
+#: may suppress the receipt: ADR-0057). Prints each blocking scanner that the
+#: gate-mode security wave (run_pr_security.sh) would find absent; a security
+#: wave in PR_SECURITY_ADVISORY=1 does not block on a missing scanner.
+_gate_missing_scanners() {
+  [[ "${PR_SECURITY_ADVISORY:-0}" = "1" ]] && return 0
+  if ! command -v gitleaks >/dev/null 2>&1 && [[ ! -x "$HOME/.local/bin/gitleaks" ]]; then
+    echo "gitleaks (provision: bash ops/scripts/bootstrap_agent_environment.sh --surface local)"
+  fi
+  if ! command -v uvx >/dev/null 2>&1 && ! command -v uv >/dev/null 2>&1; then
+    echo "uv/uvx for bandit and semgrep (provision: install uv, https://astral.sh/uv)"
+  fi
+  return 0
+}
+#: True when a red-tree receipt names nothing to fix (no failed node, no failed
+#: hook, no recheck command) and the gate recorded no red-tree cause of its own
+#: (``_gate_red_cause``, set by a stage such as the own-base conflict whose fix is
+#: to change the tree). Such a receipt can only pin an unchanged tree to a failure
+#: nobody can act on, so it is never kept.
+_gate_receipt_names_nothing() { # $1 = receipt path
+  python3 - "$1" <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        doc = json.load(handle)
+except (OSError, ValueError):
+    raise SystemExit(1)
+if not isinstance(doc, dict):
+    raise SystemExit(1)
+empty = (
+    not doc.get("failed_nodes")
+    and not doc.get("failed_hooks")
+    and not str(doc.get("recheck_command") or "").strip()
+)
+raise SystemExit(0 if empty else 1)
+PY
+}
+#: Write the STOP LOOPING receipt for a red tree, and only for a red tree.
+_gate_latch_receipt() {
+  if [[ "${_gate_env_block:-0}" = "1" ]]; then
+    echo "NOTE: environment- or routing-blocked (not a red tree) — no STOP LOOPING receipt written."
+  elif [[ "${_gate_failed:-0}" = "1" && -f "$_GATE_FAILURE_PY" ]]; then
+    mkdir -p "$(dirname "$_GATE_FAILURE")"
+    python3 "$_GATE_FAILURE_PY" write "$_GATE_FAILURE" "$(_gate_state_digest)" \
+      --head-sha "$(_gate_head_sha)" \
+      --log "$_GATE_LOG" \
+      --precommit "${precommit_log:-}" \
+      --pytest "$GOV_ROOT/.venv/bin/pytest" || true
+    if [[ -f "$_GATE_FAILURE" && -z "${_gate_red_cause:-}" ]] \
+      && _gate_receipt_names_nothing "$_GATE_FAILURE"; then
+      rm -f "$_GATE_FAILURE"
+      echo "NOTE: the red-tree receipt named no failed node, hook or recheck command — refused," \
+        "not latched; the next make pr evaluates the tree again."
+    fi
+  fi
+}
+# <<< gate-receipt-latch
 _gate_on_exit() {
   if [[ -n "${_prefetch_pid:-}" ]]; then
     wait "$_prefetch_pid" 2>/dev/null || true
     _prefetch_pid=""
   fi
   _write_gate_timing || true
-  if [[ "${_gate_env_block:-0}" = "1" ]]; then
-    echo "NOTE: environment- or routing-blocked (not a red tree) — no STOP LOOPING receipt written."
-  elif [[ "${_gate_failed:-0}" = "1" && -f "$_GATE_FAILURE_PY" ]]; then
-    mkdir -p "$WS/.l9/pr"
-    python3 "$_GATE_FAILURE_PY" write "$_GATE_FAILURE" "$(_gate_state_digest)" \
-      --head-sha "$(_gate_head_sha)" \
-      --log "$_GATE_LOG" \
-      --precommit "${precommit_log:-}" \
-      --pytest "$GOV_ROOT/.venv/bin/pytest" || true
-  fi
+  _gate_latch_receipt
   rm -f "${status_before:-}" "${changed_file:-}" "${precommit_log:-}" "${py_list:-}"
   repo_write_lock_release
 }
@@ -779,6 +836,7 @@ if [[ "${PR_EARLY_OVERLAP:-0}" = "1" ]]; then
     if [[ "$_overlap_rc" -eq 3 ]]; then
       echo "FAIL: early overlap blocked publish — telemetry unavailable, not a red tree (PR_OVERLAP=${PR_OVERLAP:-block})"
     elif [[ "$_own_base" -eq 1 ]]; then
+      _gate_red_cause="own-base conflict with ${PR_BASE}"
       echo "FAIL: early overlap blocked publish — branch conflicts with its own base (red tree; STOP LOOPING receipt applies) (PR_BASE=${PR_BASE})"
       echo "      Refresh from the base and resolve, or close the branch."
     else
@@ -1013,6 +1071,18 @@ _gate_run_readers() {
   echo "FAIL: pre-commit readers exited ${rc}"
   return 1
 }
+
+_missing_scanners="$(_gate_missing_scanners)"
+if [[ -n "$_missing_scanners" ]]; then
+  # A scanner the security wave requires is not installed: the environment, not
+  # the tree (G7f, #1483). Blocked before the wave judges anything, with no
+  # STOP LOOPING receipt, so the run after installing it evaluates the tree.
+  _gate_env_block=1
+  echo "FAIL: required scanner(s) not installed — environment, not a red tree:"
+  printf '  - %s\n' "$_missing_scanners"
+  echo "      Install, then re-run make pr. No STOP LOOPING receipt is written."
+  exit 1
+fi
 
 echo "=== reader wave (once, parallel) ==="
 export PR_CHANGED_FILE="$changed_file"
