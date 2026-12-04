@@ -135,7 +135,7 @@
     },
     {
       "path": "adapters/claude-code/provider.py",
-      "sha256": "dd699b074eb4e0be84b675d7d7fa5473e21b4c30e479f1b141554d96f9558d21"
+      "sha256": "28a2e38ea69955ce2b561d19dacc7bd6a2f78b78568553ea745dae2410aaee1b"
     },
     {
       "path": "adapters/claude-code/stream_parser.py",
@@ -1590,6 +1590,10 @@
       "sha256": "311fca1912c7c48445de196d81e90d37018fd81e428f04b57d886edfd8c63bb0"
     },
     {
+      "path": "integrations/autonomy-control-plane/worker_process.py",
+      "sha256": "8bff930b2b859c12e5be3332ace3242380cbd9c491dc25abf151f55b342ec99e"
+    },
+    {
       "path": "integrations/bootstrap/README.md",
       "sha256": "b2ee2e7facdb33a60d2f68ac898cd737ef70f40dd32231cb5b639b10e48d93f8"
     },
@@ -1963,7 +1967,7 @@
     },
     {
       "path": "peer_execution/subprocess_runner.py",
-      "sha256": "a3e17ef2d540ff4c936a1469cfad154345c3c290de8fc10bff0bdbd62c666312"
+      "sha256": "d626f3df955518f1b5d807a832e9d699d43ed66b115f342d1428c1e866fee609"
     },
     {
       "path": "peer_execution/terminal_receipts.py",

@@ -7,7 +7,7 @@ import shutil
 import signal
 import subprocess
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -129,7 +129,14 @@ def run_argv(
     timeout_seconds: int,
     environment: Mapping[str, str] | None = None,
     stdin: str | None = None,
+    on_start: Callable[[int], None] | None = None,
 ) -> CommandResult:
+    """Run ``argv`` in its own session and capture its bounded output.
+
+    ``on_start`` is called with the child's PID once it exists and before any
+    output is read, so a caller can record the process it started. If it
+    raises, the child's process group is killed and the error propagates.
+    """
     normalized = _normalize_argv(argv)
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int):
         raise ValueError("timeout_seconds must be an integer")
@@ -156,6 +163,13 @@ def run_argv(
         text=False,
         start_new_session=True,
     )
+    if on_start is not None:
+        try:
+            on_start(process.pid)
+        except BaseException:
+            _kill_process_group(process.pid, signal.SIGKILL)
+            process.communicate()
+            raise
     timed_out = False
     try:
         raw_stdout, raw_stderr = process.communicate(input=stdin_bytes, timeout=timeout_seconds)
