@@ -350,13 +350,43 @@ class ClaudeCodeProvider:
             },
         )
 
+    def _worker_scratch(self, request: CanonicalExecutionRequest) -> Path:
+        """This window's task-private scratch directory, created.
+
+        A window that carries root authority gets the directory the effect
+        hook admits writes into: derived by `program_authority` from the
+        recorded workspace, task and attempt alone, so the two cannot disagree.
+        A window without authority runs no effect hook, and keeps its scratch
+        under the provider's runtime root.
+        """
+        authority = request.autonomy_authority
+        if authority is None:
+            return worker_scratch_directory(
+                self.runtime_root, request.task_id, request.execution_id
+            )
+        program_authority = load_module(
+            Path(__file__).resolve().parents[2]
+            / "integrations/autonomy-control-plane/program_authority.py",
+            "pes_claude_program_authority",
+        )
+        try:
+            path = program_authority.worker_scratch_path(
+                str(authority["workspace"]),
+                str(authority["task_id"]),
+                int(str(authority["attempt_number"])),
+            )
+        except (KeyError, ValueError) as exc:
+            raise ValueError(f"ROOT_AUTHORITY_INCOMPLETE: cannot derive scratch: {exc}") from exc
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
     def invoke(self, request: CanonicalExecutionRequest) -> ProviderInvocation:
         permission_profile = dict(request.permission_profile)
         renderer = load_module(
             Path(__file__).with_name("permission_renderer.py"),
             "pes_claude_permission_renderer",
         )
-        scratch = worker_scratch_directory(self.runtime_root, request.task_id, request.execution_id)
+        scratch = self._worker_scratch(request)
         permissions = renderer.render_permissions(
             permission_profile,
             request.rendered_contract,

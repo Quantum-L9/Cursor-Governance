@@ -131,11 +131,11 @@
     },
     {
       "path": "adapters/claude-code/permission_renderer.py",
-      "sha256": "b399e1268442357dd69bd44c4e5ef2089bfe460aa677d5a49d976f28b6c9a5be"
+      "sha256": "b848e656289401417f560a41a20f9b8a0995530bbb43cfe329ae13f21a94888d"
     },
     {
       "path": "adapters/claude-code/provider.py",
-      "sha256": "5e06ad27f844cecefe89c03062fba022e46a8cdd8f0f4084fb1d9b1d4a14c2f2"
+      "sha256": "dd699b074eb4e0be84b675d7d7fa5473e21b4c30e479f1b141554d96f9558d21"
     },
     {
       "path": "adapters/claude-code/stream_parser.py",
@@ -1579,7 +1579,7 @@
     },
     {
       "path": "integrations/autonomy-control-plane/program_authority.py",
-      "sha256": "f57ebf3f9155b91c9207c5d44f86b145a40a5879776226ae4f54d7a9cfb6c0b6"
+      "sha256": "411083e4c674b88d6de6cc8278592e13e14e9ca4022736b1732b9754e367106e"
     },
     {
       "path": "integrations/autonomy-control-plane/tests/test_bridge.py",
@@ -2091,7 +2091,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "156b7130c20c0f98fd2cdb749fa8574f91d9fcdfe0ba744285c7df82a7ad7eb4"
+      "sha256": "a18248aa513a45956c91ff700166e9bda85a6eb1aa12062c3ba0b628b570aee4"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2235,11 +2235,15 @@
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist.py",
-      "sha256": "5e263c0a88a532bdc8163dab46cd3e19ae604116c44a70d262def4d5b9614c41"
+      "sha256": "afa21cdb2e5328466abc4609082c397b535485d7193dd0f99336969efe92047b"
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist_audit.py",
-      "sha256": "7cd023b9f2e6c5cde96ccade7e3d9537b4bd18369165ff4d8dd9b5de875fcde3"
+      "sha256": "d1f269f10b0daa7374fc1193a54c6a24ad137efc3b7a8b58cf2817e07866f455"
+    },
+    {
+      "path": "scripts/tests/test_declared_effects.py",
+      "sha256": "70ac81814302354a294a67539016cfe823b04273129cb4aeff72a40f42b5c381"
     },
     {
       "path": "scripts/tests/test_evidence_causality.py",
@@ -2323,7 +2327,7 @@
     },
     {
       "path": "scripts/tests/test_pec_path_anchoring_audit.py",
-      "sha256": "fd06ac062960adbdf7625014fb341451c16c442b15a4e764ebed5a454d260821"
+      "sha256": "c62274617fb87502a7243f21f0a99d2d44be7cd4cbe605547b3f2ffcd3ce8529"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",
