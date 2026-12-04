@@ -21,7 +21,8 @@ L9_TARGETS += \
 	program-execution-campaign-schema \
 	program-execution-campaign-compile \
 	program-execution-campaign-brief \
-	program-execution-controller-tests
+	program-execution-controller-tests \
+	pec-container
 # ---------------------------------------------------------------------------
 # Campaign entrypoints
 # ---------------------------------------------------------------------------
@@ -177,3 +178,29 @@ program-execution-controller-tests:
 				-P "$${PES_CONTROLLER_JOBS:-$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}" \
 				-I{} \
 				$(PYTHON) -B {}
+# ---------------------------------------------------------------------------
+# Program Execution container (lane L3-P2A): one governed entrypoint that runs
+# a campaign in a container. Settings: environment/program-execution/container/
+# pec-container.yaml (CONFIG= overrides). DRY_RUN=1 prints the docker command and
+# the in-container steps without running them. Receipt:
+# $(WS)/.l9/pec-container/receipt.json. This fragment stays uncomposed:
+#   make -f ops/make/program-execution.mk PYTHON=.venv/bin/python pec-container \
+#     CAMPAIGN=<campaign source> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]
+# ---------------------------------------------------------------------------
+# CAMPAIGN and WS count only when given on the command line: an exported WS
+# (make pr exports one) must never pick the checkout a container writes into.
+pec-container:
+	@test -n "$(if $(filter command line,$(origin CAMPAIGN)),$(CAMPAIGN))" || ( \
+		echo "CAMPAIGN= path to the campaign source is required on the command line" >&2; \
+		exit 2 \
+	)
+	@test -n "$(if $(filter command line,$(origin WS)),$(WS))" || ( \
+		echo "WS= path to the target repository checkout is required on the command line" >&2; \
+		exit 2 \
+	)
+	$(or $(PYTHON),.venv/bin/python) $(PE_ROOT)/container/pec_container.py run \
+		--campaign "$(CAMPAIGN)" \
+		--workspace "$(WS)" \
+		$(if $(WORKERS),--workers "$(WORKERS)") \
+		$(if $(CONFIG),--config "$(CONFIG)") \
+		$(if $(filter 1,$(DRY_RUN)),--dry-run)
