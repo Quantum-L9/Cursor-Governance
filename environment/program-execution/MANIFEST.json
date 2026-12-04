@@ -131,11 +131,11 @@
     },
     {
       "path": "adapters/claude-code/permission_renderer.py",
-      "sha256": "c10ce5eb541bf467b3d04f6afd3d91634b0adab48ae467002620a50fcf6e5465"
+      "sha256": "b399e1268442357dd69bd44c4e5ef2089bfe460aa677d5a49d976f28b6c9a5be"
     },
     {
       "path": "adapters/claude-code/provider.py",
-      "sha256": "6619c07e080d93c3434afcb72b1a438764a478fe29a60e1da0288a845e597114"
+      "sha256": "5e06ad27f844cecefe89c03062fba022e46a8cdd8f0f4084fb1d9b1d4a14c2f2"
     },
     {
       "path": "adapters/claude-code/stream_parser.py",
@@ -143,7 +143,7 @@
     },
     {
       "path": "adapters/claude-code/tests/test_driver.py",
-      "sha256": "273233548e9bd5ffa944836d9aa83e528dd4dd925ef5482ac864c6aa97e9d6f3"
+      "sha256": "7d1ccd2838f2f92dcbc9614e2c335dc2b7cadf8d4106074228d224c85ed542b8"
     },
     {
       "path": "adapters/claude-code/tests/test_inference_route.py",
@@ -2043,7 +2043,7 @@
     },
     {
       "path": "scripts/campaign_input.py",
-      "sha256": "65e4ab3a6f4120666aaf77dddc35b3b784d0219158f87a7c6f5ab5c2a81985bc"
+      "sha256": "d32ecf0632bd8faf29880f1f3031573946594a45135594d3593bafa47029af80"
     },
     {
       "path": "scripts/campaign_pr_copy.py",
@@ -2063,7 +2063,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "9de9f93c7e19f2832446beac5721b63f9f9df9450ca60f3400def57c74190433"
+      "sha256": "76a8277b885a371c370ffd1238772b37169fef4f49eba9efe41d6ac22fa10362"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2135,7 +2135,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "bb29732cb5c6d97cfcc28903b43e8b4aca67452a87a48b47c972f273fa057c67"
+      "sha256": "1600676571b4e9f613bd741298ba1a76fc29279f5c433809fd68fc6659e6cbff"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2206,6 +2206,14 @@
       "sha256": "2b7be79c689b4f6a56247754dc580173149dc513a935ce10dbc217f5e351491e"
     },
     {
+      "path": "scripts/tests/test_declared_commands_allowlist.py",
+      "sha256": "760badacad883e936abe609b9c3876ba482cf0b0ca3f253a7d5fd168ed1dfec6"
+    },
+    {
+      "path": "scripts/tests/test_declared_commands_allowlist_audit.py",
+      "sha256": "7cd023b9f2e6c5cde96ccade7e3d9537b4bd18369165ff4d8dd9b5de875fcde3"
+    },
+    {
       "path": "scripts/tests/test_evidence_causality.py",
       "sha256": "05b47bd012121e2778a1ffc814870ad445d0186a462c90338b240738b376398e"
     },
@@ -2264,6 +2272,14 @@
     {
       "path": "scripts/tests/test_pec_budgets_and_timeouts_audit.py",
       "sha256": "e467bab49d72aefe9a602d04c9c771987166d956ebb921dab7ad616a30f55874"
+    },
+    {
+      "path": "scripts/tests/test_pec_path_anchoring.py",
+      "sha256": "ceec6f221525e3aad9c89776b4e7c927331869803348ecc005e02806db219e96"
+    },
+    {
+      "path": "scripts/tests/test_pec_path_anchoring_audit.py",
+      "sha256": "fd06ac062960adbdf7625014fb341451c16c442b15a4e764ebed5a454d260821"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",
