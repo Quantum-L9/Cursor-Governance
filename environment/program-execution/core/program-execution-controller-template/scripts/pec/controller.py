@@ -572,7 +572,8 @@ def bootstrap(
             db.upsert_task(task)
         for gate in lock["gates"]:
             db.upsert_gate(gate)
-        for decision in lock["decisions"]:
+        intake = [_intake_decision(decision) for decision in lock["decisions"]]
+        for decision, _record, _errors in intake:
             db.upsert_decision(decision)
         for item in lock["unknowns"]:
             db.upsert_unknown(item)
@@ -580,6 +581,28 @@ def bootstrap(
             db.upsert_waiver(waiver)
         for evidence in lock["evidence"]:
             db.upsert_evidence(evidence)
+        for decision, record, errors in intake:
+            if record is not None:
+                db.upsert_evidence(record)
+                ledger.append(
+                    "DECISION_OWNER_STATEMENT_IMPORTED",
+                    owner_statement_actor(record),
+                    {
+                        "decision_id": decision["id"],
+                        "evidence_id": record["id"],
+                        "source": record["source"],
+                        "source_ref": record["source_ref"],
+                        "said_at": record["said_at"],
+                        "recorded_by": record["recorded_by"],
+                        "statement_sha256": record["statement_sha256"],
+                    },
+                )
+            elif errors:
+                ledger.append(
+                    "DECISION_ACCEPTANCE_UNPROVEN",
+                    "controller",
+                    {"decision_id": decision["id"], "status": "pending", "reasons": errors},
+                )
         blueprint_validation = "instantiated" if _complete_pair(blueprint) else "skipped"
         ledger.append(
             "CONTROLLER_BOOTSTRAPPED",
@@ -1045,6 +1068,130 @@ def _evidence_valid(db: StateDB, evidence_id: str) -> bool:
     if expires_at and parse_time(expires_at) <= dt.datetime.now(dt.UTC):
         return False
     return True
+
+
+# --- owner decisions with provenance (lane P1-E, owner decision D1 = C) ------------------
+#
+# A decision becomes `accepted` from exactly two places: intake of a campaign-source
+# decision that carries the owner's own statement (`owner_evidence`, relayed or direct), or
+# `set-decision ... accepted --actor operator` corroborated by a host prompt-hook receipt.
+# No agent signs as the operator: every other actor may set pending or rejected, never
+# accepted, and a source decision marked accepted without valid owner evidence stays
+# blocking.
+
+OWNER_EVIDENCE_FIELDS = (
+    "statement",
+    "statement_sha256",
+    "said_at",
+    "source",
+    "recorded_by",
+    "source_ref",
+)
+OWNER_EVIDENCE_SOURCES = frozenset({"relayed", "direct"})
+OWNER_STATEMENT_KIND = "owner_statement"
+OPERATOR_ACTOR = "operator"
+
+
+def owner_evidence_errors(evidence: Any) -> list[str]:
+    """Why ``evidence`` is not a valid owner statement; empty when it is."""
+    if not isinstance(evidence, Mapping):
+        return ["owner_evidence is missing or not a mapping"]
+    errors = [
+        f"owner_evidence.{name} is missing"
+        for name in OWNER_EVIDENCE_FIELDS
+        if not isinstance(evidence.get(name), str) or not str(evidence.get(name)).strip()
+    ]
+    if errors:
+        return errors
+    if evidence["source"] not in OWNER_EVIDENCE_SOURCES:
+        errors.append(
+            f"owner_evidence.source {evidence['source']!r} is not one of "
+            f"{sorted(OWNER_EVIDENCE_SOURCES)}"
+        )
+    digest = hashlib.sha256(str(evidence["statement"]).encode("utf-8")).hexdigest()
+    if evidence["statement_sha256"] != digest:
+        errors.append("owner_evidence.statement_sha256 does not match the statement")
+    return errors
+
+
+def owner_statement_actor(evidence: Mapping[str, Any]) -> str:
+    """The ledger actor of an intake acceptance; never the string ``operator``."""
+    return f"intake:owner_statement:{evidence['source']}:{evidence['recorded_by']}"
+
+
+def owner_statement_evidence_id(decision_id: str) -> str:
+    return f"{decision_id}-OWNER-STATEMENT"
+
+
+def _intake_decision(
+    decision: Mapping[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any] | None, list[str]]:
+    """(decision to store, owner-statement evidence record or None, refusal reasons).
+
+    An ``accepted`` decision is kept accepted only with valid owner evidence; then its
+    evidence ids gain the owner-statement record. Otherwise it is stored pending, so it
+    blocks exactly as an unaccepted decision does today.
+    """
+    item = dict(decision)
+    if item.get("status") != "accepted":
+        return item, None, []
+    errors = owner_evidence_errors(item.get("owner_evidence"))
+    if errors:
+        item["status"] = "pending"
+        return item, None, errors
+    evidence = item["owner_evidence"]
+    record = {
+        "id": owner_statement_evidence_id(str(item["id"])),
+        "kind": OWNER_STATEMENT_KIND,
+        "status": "available",
+        "result": "PASS",
+        "decision_id": item["id"],
+        **{name: evidence[name] for name in OWNER_EVIDENCE_FIELDS},
+    }
+    item["evidence_ids"] = [*list(item.get("evidence_ids") or []), record["id"]]
+    return item, record, []
+
+
+def decision_provenance(db: StateDB, task: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """How each required decision of ``task`` was accepted, for its claim record."""
+    labels: list[dict[str, Any]] = []
+    for decision_id in task.get("required_decisions") or []:
+        decision = db.decision(decision_id)
+        if decision is None:
+            continue
+        for evidence_id in decision["evidence_ids"]:
+            item = db.evidence(evidence_id)
+            if not item or item.get("kind") != OWNER_STATEMENT_KIND:
+                continue
+            labels.append(
+                {
+                    "decision_id": decision_id,
+                    "source": item.get("source"),
+                    "source_ref": item.get("source_ref"),
+                    "said_at": item.get("said_at"),
+                    "recorded_by": item.get("recorded_by"),
+                    "evidence_id": evidence_id,
+                }
+            )
+    return labels
+
+
+def _operator_receipt_verdict(workspace: Path, decision_id: str) -> dict[str, Any]:
+    """Whether a host prompt-hook operator receipt corroborates accepting ``decision_id``.
+
+    The verifier is ``ops/autonomy/operator_merge_instruction.py`` (the one
+    ``authorize_merge.py --operator-instruction`` uses). It records merge instructions
+    only, so no receipt can name a decision yet: this fails closed until a decision
+    receipt kind exists there.
+    """
+    return {
+        "ok": False,
+        "reason": (
+            "OPERATOR_RECEIPT_UNAVAILABLE: no host prompt-hook receipt kind records a "
+            f"decision acceptance, so accepting {decision_id} as the operator cannot be "
+            "corroborated"
+        ),
+    }
 
 
 def _realize_planned_evidence(
@@ -1903,7 +2050,11 @@ def claim_task(
                 task_id, base_sha=base_sha, branch=branch, lease_id=lease_id, last_error=None
             )
             db.transition_task(task_id, "LEASED")
-            ledger.append("TASK_LEASED", holder, lease)
+            # A relayed (or direct) owner acceptance stays visible on every task it
+            # unblocks: the claim record names the decision, its source and source_ref.
+            provenance = decision_provenance(db, task)
+            ledger.append("TASK_LEASED", holder, {**lease, "decision_provenance": provenance})
+        lease = {**lease, "decision_provenance": provenance}
         projection = _claim_autonomy_projection(task, lease)
         if projection is not None:
             lease = {**lease, **projection}
@@ -3829,17 +3980,38 @@ def set_decision(
     try:
         if db.decision(decision_id) is None:
             raise ControllerError(f"unknown decision: {decision_id}")
+        corroboration: dict[str, Any] | None = None
+        if status_value == "accepted":
+            # Only the operator accepts, and only when a host prompt-hook receipt
+            # corroborates it; no agent signs as the operator (owner decision D1 = C).
+            if actor.strip().lower() != OPERATOR_ACTOR:
+                raise ControllerError(
+                    f"actor {actor!r} may set a decision pending or rejected, never accepted; "
+                    "acceptance is the owner's (campaign-source owner_evidence, or "
+                    "--actor operator corroborated by a host prompt-hook receipt)",
+                    error_code="DECISION_ACCEPTANCE_REQUIRES_OPERATOR",
+                )
+            corroboration = _operator_receipt_verdict(workspace, decision_id)
+            if not corroboration.get("ok"):
+                raise ControllerError(
+                    f"--actor operator accepting {decision_id} is not corroborated: "
+                    f"{corroboration.get('reason')}",
+                    error_code="DECISION_OPERATOR_UNCORROBORATED",
+                )
         if status_value == "accepted" and not evidence_ids:
             raise ControllerError("accepted decision requires evidence")
         if not all(_evidence_valid(db, item) for item in evidence_ids):
             raise ControllerError("decision evidence is missing, stale, or invalid")
         with db.controller_transaction():
             db.set_decision(decision_id, status_value, evidence_ids)
-            ledger.append(
-                "DECISION_PROJECTION_UPDATED",
-                actor,
-                {"decision_id": decision_id, "status": status_value, "evidence_ids": evidence_ids},
-            )
+            payload: dict[str, Any] = {
+                "decision_id": decision_id,
+                "status": status_value,
+                "evidence_ids": evidence_ids,
+            }
+            if corroboration is not None:
+                payload["operator_corroboration"] = corroboration
+            ledger.append("DECISION_PROJECTION_UPDATED", actor, payload)
         return {"status": status_value, "decision_id": decision_id, "evidence_ids": evidence_ids}
     finally:
         db.close()
