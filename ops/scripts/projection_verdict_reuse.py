@@ -33,6 +33,36 @@ import projection_mode as pm  # noqa: E402
 
 Verify = Callable[[Path, Path | None], dict[str, Any]]
 
+# Code ``projection_mode.run_verifier`` executes for every binding, whatever it declares:
+# the mode itself, the pinned-checkout helper it imports, and the shared core verifier with
+# its data (selector_parity.json) that every domain and coding verifier loads.
+RUNNER_CODE_DIRS = ("tools/authority", "skills/l9-coding-agent/scripts")
+
+
+def _code_files(directory: Path) -> list[Path]:
+    return sorted(
+        p
+        for p in directory.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
+    )
+
+
+def verifier_code(verifiers: list[Path]) -> dict[str, str] | None:
+    """Digest of the code a verification executes, or None when it cannot be established.
+
+    Whole directories, not a hand-kept import list that could drift: the directory of every
+    declared verifier (its siblings and fixtures), the runner's own directories, and
+    ``projection_mode.py``. A missing directory or file declines reuse.
+    """
+    dirs = {v.parent for v in verifiers} | {pm.REPO / d for d in RUNNER_CODE_DIRS}
+    if not all(v.is_file() for v in verifiers) or not all(d.is_dir() for d in dirs):
+        return None
+    files = {Path(pm.__file__).resolve()}
+    for directory in dirs:
+        files.update(_code_files(directory))
+    return {_repo_rel(p): pm._digest(p) for p in sorted(files)}
+
+
 REUSE_KEY_SCHEMA = "l9.projection-verdict-reuse-key/v1"
 
 
@@ -71,7 +101,8 @@ def reuse_key(
 
     It names the mode, the verifier callable, the binding file, every file in the binding's
     bundle directory (component content, never a composition digest standing in for it), the
-    verifier code the binding declares, and the authority checkout's ``origin/main``. Any
+    code the verification executes (``verifier_code``), and the authority checkout's
+    ``origin/main``. Any
     unreadable input yields None, and None is never reused.
     """
     revision = _authority_main(authority_root)
@@ -88,7 +119,8 @@ def reuse_key(
             code = [pins.get("verifier"), pins.get("shared_verifier")]
         files = sorted(p for p in (pm.REPO / bundle_rel).rglob("*") if p.is_file())
         verifiers = [pm.resolve_verifier(binding, str(c)) for c in code if c]
-        if not files or not verifiers:
+        code_digests = verifier_code(verifiers)
+        if not files or not verifiers or code_digests is None:
             return None
         return {
             "schema": REUSE_KEY_SCHEMA,
@@ -97,7 +129,7 @@ def reuse_key(
             "authority_revision": revision,
             "binding": {_repo_rel(binding): pm._digest(binding)},
             "bundle": {_repo_rel(p): pm._digest(p) for p in files},
-            "verifier_code": {_repo_rel(p): pm._digest(p) for p in verifiers},
+            "verifier_code": code_digests,
         }
     except (OSError, KeyError, TypeError, AttributeError, yaml.YAMLError):
         return None

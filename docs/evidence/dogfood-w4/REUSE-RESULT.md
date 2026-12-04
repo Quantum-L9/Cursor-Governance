@@ -8,23 +8,23 @@ Acceptance item 6. Design: [REUSE-PROPOSAL.md](REUSE-PROPOSAL.md). Evidence only
 | Field | Value |
 |---|---|
 | Date | 2026-12-04 |
-| Code | branch `campaign/sce-realization-fidelity-w4-dog-reuse` @ `552bef83` (`ops/scripts/projection_verdict_reuse.py`; `projection_mode.py` unchanged) |
+| Code | branch `campaign/sce-realization-fidelity-w4-dog-reuse` with the key covering transitive verifier code (PR #1515 review; `ops/scripts/projection_verdict_reuse.py`; `projection_mode.py` unchanged) |
 | Probe | `ops/scripts/projection_reuse_probe.py` from PR #1511 @ `bf970a53`, unmodified, driven through its `probe()` API |
 | Authority | managed `~/.l9/authority/.github`, `origin/main` = `7ed3ac56` |
 | Verifier | the real `projection_mode.run_verifier` (a subprocess per binding) |
 | Shape | one process; each phase evaluates cto, architect, planner, then all three again (2 rounds); before = no memo, after = one `VerdictMemo` for the whole phase |
-| Wall time of the run | 2 min 21.7 s (`time`) |
+| Wall time of the run | 2 min 9.3 s (`time`) |
 
 ## Facts
 
 | Phase | Round | cto (s) | architect (s) | planner (s) | Round total (s) |
 |---|---|---:|---:|---:|---:|
-| before | 1 | 14.55 | 15.08 | 15.58 | 45.21 |
-| before | 2 | 16.58 | 14.73 | 16.31 | 47.62 |
-| after | 1 | 17.51 | 15.29 | 15.75 | 48.54 |
-| after | 2 | 0.10 | 0.08 | 0.08 | 0.26 |
-| **before total** | | | | | **92.83** |
-| **after total** | | | | | **48.80** |
+| before | 1 | 14.54 | 12.32 | 14.01 | 40.87 |
+| before | 2 | 14.64 | 13.19 | 14.31 | 42.14 |
+| after | 1 | 17.30 | 13.92 | 14.69 | 45.92 |
+| after | 2 | 0.11 | 0.08 | 0.08 | 0.27 |
+| **before total** | | | | | **83.02** |
+| **after total** | | | | | **46.19** |
 
 - 22 verifications per round (cto 8, architect 7, planner 7), in both phases.
 - After-phase memo tally: `cold` 22, `reused` 22; no `refused_tampered`, `unkeyed` or
@@ -33,18 +33,20 @@ Acceptance item 6. Design: [REUSE-PROPOSAL.md](REUSE-PROPOSAL.md). Evidence only
   and reason per projection, mode and round) are byte-identical before and after.
 - **Round 1 reused 0 verifications across modes.** BASELINE.md's 12 cross-mode repeats
   (28.4 s of 50.9 s) are not captured, because the key includes the mode (CTO answer 2).
-- An earlier run of the same driver against the first revision (memo inside
-  `projection_mode.py`, `cfa48724`) gave the same shape: 85.90 s → 46.66 s, round 2
-  41.97 s → 0.30 s, round 1 0 reused.
+- Two earlier runs of the same driver, with a key hashing only the declared verifier files,
+  gave the same shape: memo inside `projection_mode.py` (`cfa48724`) 85.90 s → 46.66 s, round
+  2 41.97 s → 0.30 s; memo in this module (`552bef83`) 92.83 s → 48.80 s, round 2
+  47.62 s → 0.26 s; round 1 reused 0 in both.
 
 ## Inferences (not measured separately)
 
 - In-run reuse captures **0 s of the 28.4 s** cross-mode repeat time BASELINE.md measured, and
   all of a same-mode repeat within one process (about 14–16 s → about 0.1 s per mode).
-- Round 1 with the memo was 3.33 s slower here (48.54 vs 45.21 s) and 2.43 s in the earlier
-  run. A plausible cost is hashing every bundle file twice per call. The two "before" rounds
-  differ by 2.41 s, so this overhead is about the size of run-to-run noise and is not
-  established beyond it.
+- Round 1 with the memo was 5.05 s slower here (45.92 vs 40.87 s, about 12%), against 3.33 s
+  and 2.43 s in the two earlier runs with the narrower key. The two "before" rounds here differ
+  by 1.27 s, so this overhead exceeds run-to-run noise. A plausible cost is hashing the bundle
+  and the verifier code directories twice per call (before and after verification); it was
+  not profiled.
 - A real `projection_mode` CLI call evaluates one mode once and passes no memo, so it sees
   neither the gain nor the overhead.
 

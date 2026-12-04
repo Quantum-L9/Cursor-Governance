@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -108,7 +109,13 @@ def _bundle(root: Path, name: str, composition: str) -> None:
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A repository with two bindings whose locks carry the SAME composition digest."""
     root = tmp_path / "repo"
-    for rel in ("skills/v/scripts/verify.py", "skills/core/scripts/shared.py"):
+    for rel in (
+        "skills/v/scripts/verify.py",
+        "skills/core/scripts/shared.py",
+        "tools/authority/verify_coding_projection.py",
+        "skills/l9-coding-agent/scripts/verify_canonical_binding.py",
+        "skills/l9-coding-agent/scripts/selector_parity.json",
+    ):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text("# verifier v1\n")
     _bundle(root, "x", "sha256:shared-composition")
@@ -204,6 +211,10 @@ def test_2_the_key_names_every_exact_input(repo: Path, authority: Path) -> None:
     assert set(key["verifier_code"]) == {
         "skills/v/scripts/verify.py",
         "skills/core/scripts/shared.py",
+        "tools/authority/verify_coding_projection.py",
+        "skills/l9-coding-agent/scripts/verify_canonical_binding.py",
+        "skills/l9-coding-agent/scripts/selector_parity.json",
+        Path(pm.__file__).resolve().as_posix(),
     }
     assert "composition_digest" not in json.dumps(sorted(key))
 
@@ -222,6 +233,10 @@ def test_2_the_key_names_every_exact_input(repo: Path, authority: Path) -> None:
         "shared_verifier",
         "binding",
         "authority_revision",
+        "verifier_sibling",
+        "core_verifier",
+        "core_fixture",
+        "runner_helper",
     ],
 )
 def test_3_a_relevant_change_invalidates(repo: Path, authority: Path, change: str) -> None:
@@ -239,11 +254,48 @@ def test_3_a_relevant_change_invalidates(repo: Path, authority: Path, change: st
         "shared_verifier": lambda: (repo / "skills/core/scripts/shared.py").write_text("# v2\n"),
         "binding": lambda: binding(repo).write_text(binding(repo).read_text() + "\n# edit\n"),
         "authority_revision": lambda: advance(authority, "law v2"),
+        # Transitive verifier inputs (PR #1515 review): code and data a verification executes
+        # beyond the files the binding declares.
+        "verifier_sibling": lambda: (repo / "skills/v/scripts/helper.py").write_text("x = 1\n"),
+        "core_verifier": lambda: (
+            repo / "skills/l9-coding-agent/scripts/verify_canonical_binding.py"
+        ).write_text("# core v2\n"),
+        "core_fixture": lambda: (
+            repo / "skills/l9-coding-agent/scripts/selector_parity.json"
+        ).write_text('{"cases": []}'),
+        "runner_helper": lambda: (repo / "tools/authority/verify_coding_projection.py").write_text(
+            "# helper v2\n"
+        ),
     }
     edits[change]()
     verify(binding(repo), authority)
     assert fake.calls == ["x", "x"]
     assert memo.tally() == {"cold": 2}
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "skills/v/scripts/verify.py",
+        "skills/l9-coding-agent/scripts",
+        "tools/authority",
+    ],
+)
+def test_3_unprovable_verifier_code_declines_reuse(
+    repo: Path, authority: Path, missing: str
+) -> None:
+    target = repo / missing
+    if target.is_dir():
+        shutil.rmtree(target)
+    else:
+        target.unlink()
+    fake = CountingVerify()
+    memo = reuse.VerdictMemo()
+    verify = memo.wrap("cto", fake)
+    verify(binding(repo), authority)
+    verify(binding(repo), authority)
+    assert fake.calls == ["x", "x"]
+    assert memo.tally() == {"unkeyed": 2}
 
 
 def test_3_a_non_admitted_verdict_is_never_reused(repo: Path, authority: Path) -> None:
