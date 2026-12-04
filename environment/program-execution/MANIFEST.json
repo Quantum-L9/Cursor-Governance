@@ -1579,7 +1579,7 @@
     },
     {
       "path": "integrations/autonomy-control-plane/program_authority.py",
-      "sha256": "c96660fece9cb589f7eb7baa4faf8ce6c4d00f45d38d8b0d02a435d558d4bf90"
+      "sha256": "f57ebf3f9155b91c9207c5d44f86b145a40a5879776226ae4f54d7a9cfb6c0b6"
     },
     {
       "path": "integrations/autonomy-control-plane/tests/test_bridge.py",
@@ -2091,7 +2091,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "20075d0333146458a26f23a9c7590772d7fa4727995cb0b70f955c7b8d7c3d6d"
+      "sha256": "156b7130c20c0f98fd2cdb749fa8574f91d9fcdfe0ba744285c7df82a7ad7eb4"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2303,7 +2303,7 @@
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes.py",
-      "sha256": "c76fc34735b90e8b5f96c8ef1b742fa91a3d26ab85a565491a856e56d326ad77"
+      "sha256": "21a4269e5775ace33e2fe2a167fecd06f26d578334d6bfd10e743832468bef88"
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes_audit.py",

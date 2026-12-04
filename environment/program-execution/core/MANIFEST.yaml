@@ -192,8 +192,8 @@ files:
   sha256: 49713e146de1991478f9f30e5f443c79d41d0fe75a13038fa59395199d6485b7
   bytes: 374
 - path: program-execution-blueprint-template/schemas/task-cards.schema.json
-  sha256: 000282f9774b06f0dc36bd71d87bb997e9b433cde1814caf8f7f1fd4975c3333
-  bytes: 9845
+  sha256: 4a0b3b3aa152997747e48a79a2cedd2c6a53cb8d42749f6dcbbae088a4a431e2
+  bytes: 10953
 - path: program-execution-blueprint-template/schemas/unknown-register.schema.json
   sha256: 6e84ce48972fb1f8bb951990c8b54873fd96a86c1c3c468679458c73d5c60239
   bytes: 2140
@@ -327,8 +327,8 @@ files:
   sha256: c71c33aa73f8382311cbc5d71fd5e597f5d0b45f9e9ec798be8a3e189a123643
   bytes: 958
 - path: program-execution-controller-template/schemas/source-contract.schema.json
-  sha256: e405d1c41f98df0706fd2026709f6481cad637544d2ab2a65e356ab07f337eda
-  bytes: 4931
+  sha256: 331e8bc328d33cad88750f160779d7280b24ef0e0e5742c286879770a711850f
+  bytes: 5793
 - path: program-execution-controller-template/schemas/task-contract.schema.json
   sha256: f6c7fb7a43c0b429854ddd55c6eb95427d020743f6a25e6dcc235517f627db96
   bytes: 7146
@@ -673,4 +673,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 222
-  total_bytes: 1228075
+  total_bytes: 1230045

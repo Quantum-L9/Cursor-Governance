@@ -467,3 +467,96 @@ def test_source_contract_rejects_a_malformed_generator(tmp_path: Path) -> None:
         "operator",
     )
     assert code != 0 and "generators[0]" in payload["error"]
+
+
+# ------------------------------------------------------- E4: the hook records the command
+
+
+@pytest.fixture
+def authority() -> Any:
+    return _load(
+        "pec_mediated_writes_program_authority",
+        PE_ROOT / "integrations/autonomy-control-plane/program_authority.py",
+    )
+
+
+def test_recorded_shell_command_is_redacted_and_capped(authority: Any) -> None:
+    assert authority.recorded_shell_command("python3 tests/_a04b_helper.py") == (
+        "python3 tests/_a04b_helper.py"
+    )
+    redacted = authority.recorded_shell_command(
+        "curl -H 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz' https://example.invalid"
+    )
+    assert "abcdefghijklmnopqrstuvwxyz" not in redacted and "<redacted>" in redacted
+    assert "supersecret" not in authority.recorded_shell_command("API_KEY=supersecret123 make")
+    capped = authority.recorded_shell_command("x" * 5000)
+    assert len(capped) == authority.RECORDED_COMMAND_LIMIT
+    assert authority.recorded_shell_command("   ") is None
+    assert authority.recorded_shell_command(None) is None
+
+
+def test_a_shell_decision_records_its_command_and_a_write_does_not(authority: Any) -> None:
+    authorizer = object.__new__(authority.ProgramBoundEffectAuthorizer)
+    authorizer.authority = {"task_id": TASK}
+
+    class Parent:
+        lease_id = "LEASE-1"
+
+    shell = authorizer._effect_metadata(
+        Parent(), tool_name="Bash", arguments={"command": "python3 tests/_a04b_helper.py"}
+    )
+    assert shell["command"] == "python3 tests/_a04b_helper.py"
+    assert shell["authorization_phase"] == authority.AUTHORIZATION_PHASE_EFFECT
+    write = authorizer._effect_metadata(
+        Parent(), tool_name="Write", arguments={"file_path": "a.py", "content": "x"}
+    )
+    assert "command" not in write
+
+
+# ------------------------------------------------------- campaign source to task card
+
+
+def test_campaign_source_carries_generators_and_git_sources_to_the_task_card(
+    tmp_path: Path,
+) -> None:
+    import yaml
+
+    compiler = _load("pec_mediated_writes_compiler", PE_ROOT / "scripts/compile_campaign_source.py")
+    validator = _load(
+        "pec_mediated_writes_blueprint_validator",
+        PE_ROOT / "core/program-execution-blueprint-template/scripts/validate_blueprint.py",
+    )
+    fixture = PE_ROOT / "campaigns/bounded-replanning-v1/CAMPAIGN_SOURCE.yaml"
+    source = yaml.safe_load(fixture.read_text(encoding="utf-8"))
+    for index, task in enumerate(source["tasks"], start=1):
+        if not task.get("paths") and not task.get("outputs"):
+            task["paths"] = [f"docs/program-execution/notes/task-{index:03d}.md"]
+    declared = source["tasks"][0]
+    declared["git_sources"] = [{"repository_id": "acme/authority"}]
+    declared["generators"] = [
+        {"command": "python3 tools/gen.py", "outputs": ["docs/program-execution/notes/**"]}
+    ]
+    path = tmp_path / "CAMPAIGN_SOURCE.yaml"
+    path.write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
+    proof = tmp_path / "stack-proof.json"
+    proof.write_text(
+        json.dumps(
+            {
+                "schema": "l9.program-execution.stack-proof.v1",
+                "campaign_id": "bounded-replanning-v1",
+                "status": "pass",
+                "tools": [],
+                "fetched_at": "2026-08-16T00:00:00Z",
+                "validator": {"ok": True, "errors": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    target = tmp_path / "blueprint"
+    compiler.compile_source(path, target, stack_proof=proof)
+    cards = yaml.safe_load((target / "TASK_CARDS.yaml").read_text(encoding="utf-8"))["tasks"]
+    card = next(item for item in cards if item["id"] == declared["id"])
+    assert card["git_sources"] == [{"repository_id": "acme/authority"}]
+    assert card["generators"] == declared["generators"]
+    assert all("generators" not in item for item in cards if item["id"] != declared["id"])
+    assert validator.validate(target, "template") == []

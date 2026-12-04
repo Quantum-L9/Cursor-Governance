@@ -317,6 +317,42 @@ class ProgramAuthorityVerifier:
 #: Tools whose argument is a shell command rather than a path.
 SHELL_TOOLS = frozenset({"Bash", "Shell", "run_terminal_cmd"})
 
+#: The longest shell command a decision records (lane P1-B, E4).
+RECORDED_COMMAND_LIMIT = 512
+_REDACTOR: Any = None
+
+
+def recorded_shell_command(command: object) -> str | None:
+    """A shell command as a decision may record it: secret-redacted, head-capped.
+
+    Redaction is the adapters' existing `redacted_excerpt`, never a private
+    copy of its patterns. When that redactor cannot be loaded nothing is
+    recorded: an unredacted command is never stored.
+    """
+    import importlib.util  # noqa: PLC0415 -- local, so this lane leaves the import block alone
+
+    global _REDACTOR
+    if not isinstance(command, str) or not command.strip():
+        return None
+    if _REDACTOR is None:
+        path = Path(__file__).resolve().parents[2] / "adapters" / "claude-code" / "excerpts.py"
+        try:
+            spec = importlib.util.spec_from_file_location("pe_effect_command_redaction", path)
+            if spec is None or spec.loader is None:
+                return None
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            _REDACTOR = module.redacted_excerpt
+        except (OSError, ImportError, AttributeError, SyntaxError):
+            return None
+    redacted = _REDACTOR(command, limit=len(command) + 1)
+    if not redacted:
+        return None
+    if len(redacted) > RECORDED_COMMAND_LIMIT:
+        return redacted[: RECORDED_COMMAND_LIMIT - 1] + "…"
+    return redacted
+
+
 #: Capabilities the gateway resolves against a repository-relative path.
 PATH_CAPABILITY_PREFIXES = ("repository.", "file.", "git.diff")
 
@@ -568,7 +604,7 @@ class ProgramBoundEffectAuthorizer:
                 capability=capability,
                 resource=resource,
                 require_allowed=False,
-                metadata=self._effect_metadata(parent),
+                metadata=self._effect_metadata(parent, tool_name=tool_name, arguments=arguments),
             )
         except (PolicyViolation, KeyError, ValueError, OSError, RuntimeError) as exc:
             return self._denied(
@@ -589,18 +625,35 @@ class ProgramBoundEffectAuthorizer:
             parent=parent,
         )
 
-    def _effect_metadata(self, parent: ProgramParent) -> dict[str, Any]:
+    def _effect_metadata(
+        self,
+        parent: ProgramParent,
+        *,
+        tool_name: str = "",
+        arguments: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Annotation proving this decision was taken to authorize an effect.
 
         Recorded with the decision so campaign reconciliation can ask the one
         question that matters: did *this* change carry a pre-effect
         authorization, or only the probe the grant took on its way in?
+
+        A shell decision also records its command (lane P1-B, E4), so a
+        mediation refusal can name the process that wrote an unmediated file.
+        The text is secret-redacted and length-capped; see
+        `recorded_shell_command`.
         """
-        return {
+        metadata = {
             "authorization_phase": AUTHORIZATION_PHASE_EFFECT,
             "program_task_id": _text(self.authority.get("task_id")),
             "program_lease_id": parent.lease_id,
         }
+        if tool_name in SHELL_TOOLS:
+            raw = (arguments or {}).get("command") or (arguments or {}).get("cmd")
+            recorded = recorded_shell_command(raw)
+            if recorded:
+                metadata["command"] = recorded
+        return metadata
 
     def _capability_for(self, tool_name: str, arguments: Mapping[str, Any]) -> str:
         _ensure_import_paths()

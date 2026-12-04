@@ -81,7 +81,7 @@ files:
 - path: schemas/repository-registration.schema.json
   sha256: c71c33aa73f8382311cbc5d71fd5e597f5d0b45f9e9ec798be8a3e189a123643
 - path: schemas/source-contract.schema.json
-  sha256: e405d1c41f98df0706fd2026709f6481cad637544d2ab2a65e356ab07f337eda
+  sha256: 331e8bc328d33cad88750f160779d7280b24ef0e0e5742c286879770a711850f
 - path: schemas/task-contract.schema.json
   sha256: f6c7fb7a43c0b429854ddd55c6eb95427d020743f6a25e6dcc235517f627db96
 - path: schemas/verification-receipt.schema.json
