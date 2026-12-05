@@ -211,6 +211,15 @@ def appraise(answers: Any, section: dict[str, Any]) -> dict[str, Any]:
         unexpected = sorted(set(raw) - {"answer", "evidence", "status", "quantities"})
         if unexpected:
             raise AppraisalError(f"APPRAISAL_ANSWER_MALFORMED: {qid}: {unexpected}")
+        for field in ("evidence", "quantities"):
+            # A scalar would be iterated character by character; only a list of strings counts.
+            value = raw.get(field)
+            if value is not None and not (
+                isinstance(value, list) and all(isinstance(item, str) for item in value)
+            ):
+                raise AppraisalError(f"APPRAISAL_ANSWER_MALFORMED: {qid}: {field} is not a list")
+        if raw.get("answer") is not None and not isinstance(raw["answer"], str):
+            raise AppraisalError(f"APPRAISAL_ANSWER_MALFORMED: {qid}: answer is not text")
         named = set(raw.get("quantities") or []) & non_equivalent
         if len(named) > 1:
             raise AppraisalError(f"APPRAISAL_NON_EQUIVALENT_QUANTITIES_COMBINED: {qid}")
