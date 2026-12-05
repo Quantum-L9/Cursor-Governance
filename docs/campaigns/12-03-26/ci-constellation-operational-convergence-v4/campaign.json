@@ -272,7 +272,7 @@
       "gate_class": "PRIMARY_REQUIRED",
       "id": "B01",
       "operator_intents": ["O02", "O05"],
-      "owner": ["SDK-EVAL-API"],
+      "owner": ["SDK-EVAL-API", "SDK-EVAL-IMPL"],
       "phase": "B",
       "scenario": "Probe existing public SDK primitives on exact in-memory supported edit",
       "status": "NOT_RUN",
@@ -286,7 +286,7 @@
       "gate_class": "PRIMARY_REQUIRED",
       "id": "B02",
       "operator_intents": ["O02", "O07"],
-      "owner": ["SDK-EVAL-API"],
+      "owner": ["SDK-EVAL-API", "SDK-EVAL-IMPL"],
       "phase": "B",
       "scenario": "Public API addition/adapter exports and old consumers",
       "status": "NOT_RUN",
@@ -300,7 +300,7 @@
       "gate_class": "PRIMARY_REQUIRED",
       "id": "B03",
       "operator_intents": ["O02"],
-      "owner": ["phase B (OWNER_DECISION)"],
+      "owner": ["phase B (OWNER_DECISION)", "LSP-SDK-BIND"],
       "phase": "B",
       "scenario": "Workspace/doc lifecycle, monotonic version, memory-only overlay, cancel/close",
       "status": "NOT_RUN",
@@ -328,7 +328,7 @@
       "gate_class": "PRIMARY_REQUIRED",
       "id": "B05",
       "operator_intents": ["O02"],
-      "owner": ["phase B (OWNER_DECISION)"],
+      "owner": ["phase B (OWNER_DECISION)", "LSP-SDK-BIND"],
       "phase": "B",
       "scenario": "Same supported rule in CI and unsaved editor input",
       "status": "NOT_RUN",
@@ -342,7 +342,7 @@
       "gate_class": "PRIMARY_REQUIRED",
       "id": "B06",
       "operator_intents": ["O02"],
-      "owner": ["phase B (OWNER_DECISION)"],
+      "owner": ["phase B (OWNER_DECISION)", "LSP-SDK-BIND"],
       "phase": "B",
       "scenario": "Real installed server startup uses default unavailable session or fake test-only adapter",
       "status": "NOT_RUN",
@@ -1514,7 +1514,7 @@
     {
       "gate_class": "PRIMARY_REQUIRED",
       "id": "M05",
-      "owner": ["LSP-EMIT"],
+      "owner": ["LSP-EMIT", "LSP-CONSENT-REMEDIATION"],
       "phase": "M",
       "scenario": "LSP emits attributed events only under granted consent; capability claims match emission",
       "status": "NOT_RUN",
@@ -1574,6 +1574,36 @@
       "status": "NOT_RUN",
       "v4": "NEW",
       "v4_note": "Amendment A1 (D26). Advisory only; never a gate or an effectiveness claim."
+    },
+    {
+      "id": "T05",
+      "phase": "T",
+      "gate_class": "INDEPENDENT_LANE",
+      "owner": ["SDK-R1-COVERAGE"],
+      "status": "NOT_RUN",
+      "v4": "NEW",
+      "scenario": "A declared target the run's language can analyse but Semgrep did not scan is not COMPLETE coverage; an out-of-language target does not degrade coverage",
+      "v4_note": "CTO ruling from T-PROBE R1 (NF23); D19 for out-of-language targets."
+    },
+    {
+      "id": "S12",
+      "phase": "S",
+      "gate_class": "INDEPENDENT_LANE",
+      "owner": ["CORE-CODEQL-OOM"],
+      "status": "NOT_RUN",
+      "v4": "NEW",
+      "scenario": "Org-required CodeQL completes on l9-meta-injector without a heap failure, with every query suite and the blocking threshold unchanged and no consumer repin",
+      "v4_note": "Operator decision D13 (decisions.json) constraints; D19."
+    },
+    {
+      "id": "B07",
+      "phase": "B",
+      "gate_class": "PRIMARY_REQUIRED",
+      "owner": ["E2E-EDITOR-SDK"],
+      "status": "NOT_RUN",
+      "v4": "NEW",
+      "scenario": "A real LSP stdio session over installed packages turns a known-bad unsaved edit into the SDK diagnostic and clears it on the known-good edit; fails closed without the SDK",
+      "v4_note": "Independent end-to-end proof of ADR 0026's editor binding (D23)."
     }
   ],
   "amendments": [
@@ -2016,7 +2046,7 @@
       "v4_verdict": "CONFIRMED"
     },
     "F23": {
-      "disposition": "SDK-EVAL-API then B",
+      "disposition": "SDK-EVAL-API then B: SDK-EVAL-IMPL, LSP-SDK-BIND, E2E-EDITOR-SDK",
       "origin": "V3",
       "title": "LSP default UnavailableAnalysisSession",
       "v4_verdict": "CONFIRMED"
@@ -2058,7 +2088,7 @@
       "v4_verdict": "NEW_CONFIRMED"
     },
     "NF04": {
-      "disposition": "LSP-EMIT",
+      "disposition": "LSP-EMIT; consent remediation after its audit: LSP-CONSENT-REMEDIATION (LSP #95)",
       "origin": "V4",
       "title": "LSP emits no telemetry server-side; capabilities claims rule_outcomes",
       "v4_verdict": "NEW_CONFIRMED"
@@ -2172,7 +2202,7 @@
       "v4_verdict": "NEW_CONFIRMED"
     },
     "NF23": {
-      "disposition": "SDK owner (candidate correction; not in any lane's write scope); whether the pipeline's required-scope check catches it is UNKNOWN",
+      "disposition": "SDK-R1-COVERAGE (SDK #160; CTO ruling from T-PROBE residual R1: `.pyfixture` itself is out of language and is neither considered nor missing; the order fixes an unscanned in-language target)",
       "origin": "V4-A1",
       "title": "SemgrepProvider.normalize reports coverage complete when semgrep silently skips an explicitly requested target (a .pyfixture file); _coverage_paths (l9_ci/providers/semgrep/provider.py:533-586) never compares against requested targets",
       "v4_verdict": "NEW_CONFIRMED"
@@ -2294,6 +2324,18 @@
       "source": "predecessor-v3/execution/04-residual-gates.md",
       "title": "Ephemeral outbox artifact mechanism observed",
       "v4_verdict": "OPEN"
+    },
+    "NF25": {
+      "title": "l9/telemetry/report spooled client telemetry without a consent check (mode-only gate), and revoking consent during a publication did not stop emission (LSP issue #94; auditor-1's FAIL of #93 requirement 4)",
+      "disposition": "LSP-CONSENT-REMEDIATION (LSP #95, merged as 7bac1ac5)",
+      "origin": "V4-A1",
+      "v4_verdict": "NEW_CONFIRMED"
+    },
+    "NF26": {
+      "title": "The org-required CodeQL job runs the CodeQL CLI with no --ram, so on a 2-CPU/8 GB runner every l9-meta-injector JavaScript analysis fails out of Java heap (exit 99)",
+      "disposition": "CORE-CODEQL-OOM (Core #431)",
+      "origin": "V4-A1",
+      "v4_verdict": "NEW_CONFIRMED"
     }
   },
   "frontier": [
@@ -2368,6 +2410,15 @@
       "unlocks": "B01/B02, INT-EMIT, real LSP binding"
     },
     {
+      "rank": 3,
+      "orders": ["SDK-EVAL-IMPL", "LSP-SDK-BIND", "E2E-EDITOR-SDK"],
+      "objective": "Implement accepted ADR 0026 and bind the editor to it (operator decision D10)",
+      "unlocks": "B01-B03, B05-B07; INT-EMIT executability (D22); a real LSP diagnostic",
+      "first_consumer": "l9-debt-lsp AnalysisSession",
+      "blocker": "each waits for the previous one to merge",
+      "blocker_owner": "SDK owner, then LSP owner"
+    },
+    {
       "blocker": "LSP-EMIT waits LSP-PKG merge; repin waits RES-FEEDBACK merge",
       "blocker_owner": "merge authority (operator)",
       "evidence": "evidence/RECONCILE-2026-12-04.md",
@@ -2396,6 +2447,15 @@
       "orders": ["PR-ACTIVATE", "CORE-DEEP-ADMIT"],
       "rank": 4,
       "unlocks": "PR01, PR05, S08; NF18 pr-repair L9 Analysis"
+    },
+    {
+      "rank": 4,
+      "orders": ["SDK-R1-COVERAGE", "CORE-CODEQL-OOM", "LSP-CONSENT-REMEDIATION"],
+      "objective": "Mid-campaign corrections ruled by the CTO or operator (coverage truth, CodeQL memory, consent)",
+      "unlocks": "T05, S12, M05",
+      "first_consumer": "fleet PR checks and LSP telemetry",
+      "blocker": "audit and merge of SDK #160 and Core #431; audit of merged LSP #95",
+      "blocker_owner": "merge authority (D1); auditor"
     },
     {
       "blocker": "T-PROBE class acceptance + NF24 rule-gap decision + SDK-EVAL-API accepted + I-READBACK",
@@ -3337,8 +3397,16 @@
       "write_scope": [
         "src/l9_debt_intelligence/compilation/emitters.py",
         "src/l9_debt_intelligence/compilation/regression.py",
-        "tests/compilation/"
-      ]
+        "tests/compilation/",
+        "src/l9_debt_intelligence/compilation/candidates.py",
+        "src/l9_debt_intelligence/compilation/builder.py",
+        "src/l9_debt_intelligence/compilation/verify.py",
+        "src/l9_debt_intelligence/publication/assembler.py",
+        "schemas/intelligence/candidate-rule.schema.json (kind enum only)",
+        "schemas/intelligence/defense-pack.schema.json (kind enum only)",
+        "pyproject.toml (dev dependency on l9-ci for the public l9_ci.evaluation, and semgrep)"
+      ],
+      "authority": "CTO ruling 2026-12-05 on builder-intel's INT-EMIT prep (route Path A; pack identity pending operator decision D14)"
     },
     {
       "acceptance": "T04 on a named nightly-sink run id, regenerated by a different agent.",
@@ -3380,12 +3448,292 @@
       },
       "work_units": ["SD-09", "IN-10"],
       "write_scope": ["none in any repository: digest goes to the lane receipt"]
+    },
+    {
+      "id": "SDK-R1-COVERAGE",
+      "phase": "T",
+      "wave": 1,
+      "readiness": "READY_LOCAL",
+      "repo": "l9-ci-sdk",
+      "base": "PR #160 head 7c5dbe4f319a0bf21ac89295c082a42167046566",
+      "existing_pr": 160,
+      "head_ref": "agent/claude-sdk-r1/sdk-r1-coverage",
+      "depends_on_orders": [],
+      "work_units": ["SD-01", "SD-09"],
+      "tests": ["T05"],
+      "findings": ["NF23"],
+      "authority": "CTO ruling from T-PROBE residual R1 (NF23); SDK #160 finishes it in place.",
+      "behavior": "A declared target that the run's language can analyse (a suffix Semgrep maps to that language, such as `.py` for Python) but that Semgrep did not scan (absent from `paths.scanned`, no error, no `paths.skipped` entry) is not COMPLETE coverage: `SemgrepProvider.normalize` counts it considered and not analyzed, coverage is PARTIAL, a limitation names it, and a required gate is INCOMPLETE. A declared target outside the run's language is neither considered nor missing and does not degrade coverage (D19): per the CTO ruling, `.pyfixture` is out of language because Semgrep maps no language to the suffix, like README, LICENSE or JSON. Otherwise the SDK's own required Python run would be permanently INCOMPLETE. Existing coverage model only: no new status, no schema change, rule IDs and identity resolution unchanged.",
+      "write_scope": [
+        "docs/architecture/semgrep-provider.md",
+        "l9_ci/pipeline/runner.py",
+        "l9_ci/providers/semgrep/provider.py",
+        "l9_ci/providers/spi.py",
+        "tests/fixtures/semgrep/report-declared-target-not-scanned.json",
+        "tests/fixtures/semgrep/report-declared-target-not-scanned.provenance.yaml",
+        "tests/providers/semgrep/test_declared_target_coverage.py"
+      ],
+      "read_only": [".l9/public-api.yaml", "l9_ci/rulesets/semgrep/profiles.yaml"],
+      "prohibited": [
+        "new coverage status or schema change",
+        "native rule ID or identity changes",
+        "degrading coverage for out-of-language targets (D19)"
+      ],
+      "witnesses": {
+        "known_bad": "at the PR base, an in-language declared target (a mapped `.py` file) that is absent from `paths.scanned`, with no error and no `paths.skipped` entry, still gives coverage COMPLETE and a required run can PASS",
+        "known_good": "at the PR head that run gives PARTIAL with a limitation naming the unscanned `.py` target, and the gate is INCOMPLETE; an out-of-language declared target (a suffix Semgrep does not map, such as README, LICENSE or JSON) is neither considered nor missing and leaves coverage COMPLETE; the SDK's own required Python run stays complete; findings and identities are identical with and without the declared scope"
+      },
+      "validation": [
+        "ruff check .",
+        "ruff format --check .",
+        "mypy l9_ci",
+        "pytest -q tests/providers/semgrep/test_declared_target_coverage.py",
+        "make test-fast"
+      ],
+      "acceptance": "The in-language rule (an unscanned mapped target makes coverage PARTIAL and the gate INCOMPLETE) and the out-of-language rule (an unmapped suffix is neither considered nor missing) hold in the PR's tests and in a real Semgrep run at the PR head, and the SDK's own required Python run stays complete; repeated by an independent auditor (D23).",
+      "stop": [
+        "The fix needs a new coverage status or a schema change",
+        "An out-of-language target (a suffix Semgrep does not map) degrades coverage, or the SDK's own required Python run becomes INCOMPLETE (D19)"
+      ]
+    },
+    {
+      "id": "CORE-CODEQL-OOM",
+      "phase": "S",
+      "wave": 1,
+      "readiness": "READY_LOCAL",
+      "repo": "l9-ci-core",
+      "base": "PR #431 head 9baa91e8543f9945c29ea3fbea90940bc30e1ac0",
+      "existing_pr": 431,
+      "head_ref": "agent/claude-code/core-codeql-oom-r2",
+      "depends_on_orders": [],
+      "work_units": ["CO-04"],
+      "tests": ["S12"],
+      "findings": ["NF26"],
+      "authority": "Operator decision D13 in the CTO decisions record (decisions.json, numbered apart from this pack's V3 D13); Core #431 (supersedes #430) finishes it in place.",
+      "behavior": "The org-required CodeQL job (org-ci.yml `codeql`) sizes CodeQL memory to the runner: `codeql_analyze` passes `--ram` (MemTotal minus 1536 MB, minimum 2048 MB) to `database create` and `database analyze`, as the CodeQL Action does. Every query suite is kept (security-extended), CodeQL stays required and blocking, no input, output, check name or runner changes, and no consumer repins (D19; org ruleset 21895545 applies Core main). `paths-ignore` is allowed only for committed generated output, and #431 uses none.",
+      "write_scope": [
+        ".github/workflows/org-ci.yml (codeql_analyze memory sizing)",
+        ".github/workflows/nightly-sink.yml (re-rendered by its tool)",
+        ".github/workflows/promotion-canary.yml (re-rendered by its tool)",
+        "tests/workflows/test_org_ci_codeql_job.py",
+        "tests/tools/test_advance_core_action_pins.py"
+      ],
+      "read_only": [".l9/pr-classes.json", ".github/nightly/deep-entrypoints.json"],
+      "prohibited": [
+        "dropping or narrowing any query suite",
+        "making CodeQL advisory or continue-on-error",
+        "any breaking input/output change or consumer repin (D19)",
+        "paths-ignore for anything but committed generated output",
+        "a larger runner"
+      ],
+      "witnesses": {
+        "known_bad": "every JavaScript analysis of Quantum-L9/l9-meta-injector at the base fails with 'Query evaluation ran out of Java heap' (exit 99) on a 2-CPU/8 GB runner with a ~1.1 GB heap (runs 47399178536 job 145272659514, 47445556508, 47397818075, 47250332034)",
+        "known_good": "after the change the meta-injector CodeQL job completes with security-extended and the same blocking threshold (the meta-injector witness), and every other consumer's CodeQL verdict is unchanged"
+      },
+      "validation": [
+        "python -m pytest tests/workflows/test_org_ci_codeql_job.py",
+        "python -m pytest tests/tools/test_advance_core_action_pins.py",
+        "make test (Core make-v1 facade)"
+      ],
+      "acceptance": "A post-merge Organization CI (Core) CodeQL run on l9-meta-injector completes without a heap failure under unchanged suites and threshold, with a D19 statement over #431's whole diff; repeated by an independent auditor (D23).",
+      "stop": [
+        "The fix needs a dropped suite, an advisory CodeQL, a larger runner or a consumer repin",
+        "paths-ignore would cover anything but committed generated output"
+      ]
+    },
+    {
+      "id": "LSP-CONSENT-REMEDIATION",
+      "phase": "M",
+      "wave": 1,
+      "readiness": "PROOF_REQUEST",
+      "repo": "l9-ci-debt-lsp",
+      "base": "PR #95 head 7a9ceea14077c3a64937e5d9f294a0374b661ebe (merged as 7bac1ac516f3211b56a7d84fc43c8781a82483ac)",
+      "existing_pr": 95,
+      "head_ref": "claude/lsp-consent-remediation",
+      "depends_on_orders": [],
+      "work_units": ["LS-06"],
+      "tests": ["M05"],
+      "findings": ["NF04", "NF25"],
+      "authority": "auditor-1's post-merge FAIL of LSP #93 (LSP-EMIT) on requirement (4) and LSP issue #94; remediated by LSP #95, merged as 7bac1ac5. This order is the audit of that merged work.",
+      "behavior": "Consent gates every spooled event. `TelemetryService.emit` re-reads the policy per event and spools only when `TelemetryPolicy.spool_allowed` (mode not disabled and consent `granted` or `organization_required`). `emit_diagnostics_shown` re-checks consent per diagnostic, so revoking consent during a publication stops the remaining events. `l9/telemetry/report` classifies the event first, then refuses (`{status: refused}`) without creating telemetry state unless consent is held; a missing policy file is neither created nor read as consent.",
+      "write_scope": [
+        "src/l9_debt_lsp/packs/activation.py",
+        "src/l9_debt_lsp/server.py",
+        "src/l9_debt_lsp/telemetry/models.py",
+        "src/l9_debt_lsp/telemetry/service.py",
+        "tests/runtime/test_server_wiring.py",
+        "tests/telemetry/test_attributed_emission.py",
+        "tests/telemetry/test_consent_gate.py"
+      ],
+      "read_only": ["schemas/lsp/"],
+      "prohibited": [
+        "weakening any consent state",
+        "telemetry on by default",
+        "editing auditor-1's tests"
+      ],
+      "witnesses": {
+        "known_bad": "at 6e55a3ab (#93) with 5 diagnostics and consent revoked after the first, all 5 are spooled; a client report under any non-disabled mode is spooled whatever the stored consent (#94)",
+        "known_good": "at 7bac1ac5 revocation after the first diagnostic spools exactly one event; a report under each non-granted consent spools nothing and creates no state; under `granted` it spools exactly one event"
+      },
+      "validation": [
+        "make check",
+        "make test-fast",
+        "python -m pytest tests/telemetry/test_consent_gate.py tests/telemetry/test_attributed_emission.py"
+      ],
+      "acceptance": "An independent auditor repeats both known-bad cases red at 6e55a3ab and green at 7bac1ac5, and LSP main CI is green after the merge (D23).",
+      "stop": [
+        "Any consent state other than granted or organization_required spools an event at 7bac1ac5: reopen as a new remediation PR"
+      ]
+    },
+    {
+      "id": "SDK-EVAL-IMPL",
+      "phase": "B",
+      "wave": 2,
+      "readiness": "WAITS_ORDER",
+      "repo": "l9-ci-sdk",
+      "base": "SDK main at execution (ADR 0026 merged as 6faf06a0da43cd4aab0de36cc7495ed1a7c6eb90, or later)",
+      "depends_on_orders": [
+        "SDK-EVAL-API (ADR 0026 accepted under operator decision D10, merged as 6faf06a0)"
+      ],
+      "work_units": ["SD-04"],
+      "tests": ["B01", "B02"],
+      "findings": ["F11", "F23", "U06"],
+      "authority": "ADR 0026 (`docs/adr/0026-public-source-evaluator.md`), accepted as written under operator decision D10 on 2026-12-04; D24 note: the operator approved merging ADR 0026 and its implementation under existing governance.",
+      "behavior": "Implement ADR 0026 as written: a new public package `l9_ci.evaluation` exporting exactly `SOURCE_EVALUATION_PROTOCOL`, `SOURCE_EVALUATION_SCHEMA_VERSION`, `PackRuleset`, `SourceEvaluation`, `SourceEvaluationError` and `evaluate_source`, built on the existing `execute_and_normalize` sequence and `SemgrepProvider` over a private 0700 temporary tree that holds only `content` at `path` and is deleted in `finally`. Packaged profiles only; defense-pack rules run as a separate, add-only, digest-bound second execution. `complete=False` with no findings never means clean. Add the `.l9/public-api.yaml` row and exact-export tests, and the ADR's minor package version bump. Auditor tests may be appended under a `# --- Auditor findings` block in any test file the lane touches, as auditor-1 did on SDK #161; the builder never edits that block.",
+      "write_scope": [
+        "l9_ci/evaluation/",
+        "l9_ci/__init__.py (only if the package must be registered there)",
+        ".l9/public-api.yaml (one package entry)",
+        "pyproject.toml (minor version bump only)",
+        "tests/evaluation/test_evaluate_source.py (the builder's main test file)",
+        "tests/architecture/test_public_api.py (exact-export assertion for the new package)",
+        "Repo.mk (PYTEST_FAST_PATHS gains tests/evaluation only)",
+        ".l9/architecture.yaml (version bump)",
+        ".l9/integration-contract.yaml (version bump)",
+        "MANIFEST.md (regenerated)",
+        "uv.lock (version bump)",
+        "tests/architecture/test_version_alignment.py (version bump)",
+        "tests/commands/test_observation_cli.py (version bump)"
+      ],
+      "read_only": [
+        "l9_ci/pipeline/runner.py",
+        "l9_ci/providers/semgrep/",
+        "l9_ci/rulesets/semgrep/profiles.yaml",
+        "docs/adr/0026-public-source-evaluator.md"
+      ],
+      "prohibited": [
+        "a second scanner or copied scanner code",
+        "changes to the provider SPI",
+        "arbitrary --config, registry names or consumer-local rule files in `ruleset`",
+        "changes to any existing public package's exports",
+        "writing outside the private temporary tree"
+      ],
+      "witnesses": {
+        "known_bad": "a pack that redefines a packaged rule ID, uses a Semgrep-wide option, a registry name or a remote include, or fails its digest is refused before anything runs; a failing pack execution leaves the profile's findings with `complete=False`; missing Semgrep gives `complete=False` with a `not_installed` failure; a Semgrep subprocess that inherits HOME or TMPDIR writes outside the private tree",
+        "known_good": "B01: a real-Semgrep known-bad in-memory edit for a packaged L9 rule reports that rule's canonical ID at the edited line with `complete=True` and every `evidence_ids` entry resolves; the known-good edit gives no findings and `complete=True`. B02: `l9_ci.evaluation.__all__` equals its `.l9/public-api.yaml` entry and every existing public package's exports are unchanged. Temp-tree hygiene: nothing is written outside the private tree, and the tree is gone after return or raise"
+      },
+      "validation": [
+        "ruff check .",
+        "ruff format --check .",
+        "mypy l9_ci",
+        "pytest -q tests/evaluation tests/architecture/test_public_api.py",
+        "pytest -q tests/repository/test_pr_test_coverage.py",
+        "make test-fast"
+      ],
+      "acceptance": "Every ADR 0026 acceptance condition (B01, B02, pack add-only, temp-tree hygiene) passes at the PR head with a real Semgrep and is repeated by an independent auditor (D23).",
+      "stop": [
+        "Any acceptance condition needs a private-API consumer, a second scanner or an SPI change: amend the ADR first",
+        "The minor version bump conflicts with the SDK-REL-2 owner decision on the untagged 2.0.0 (NF09)",
+        "The builder edits a `# --- Auditor findings` block"
+      ]
+    },
+    {
+      "id": "LSP-SDK-BIND",
+      "phase": "B",
+      "wave": 2,
+      "readiness": "WAITS_ORDER",
+      "repo": "l9-ci-debt-lsp",
+      "base": "LSP main after SDK-EVAL-IMPL merges",
+      "depends_on_orders": ["SDK-EVAL-IMPL merged"],
+      "work_units": ["LS-02"],
+      "tests": ["B03", "B05", "B06"],
+      "findings": ["F23", "NF04"],
+      "authority": "ADR 0026 decision owner split (the LSP owns its `AnalysisSession` protocol, overlays, versions, cancellation and the `l9.sdk-finding/v1` projection) and the ADR's follow-through: the LSP adapter is a separate order limited to public imports.",
+      "behavior": "An `AnalysisSession` adapter over `l9_ci.evaluation` using public imports only. The LSP owns document overlays, monotonic versions, cancellation and the `l9.sdk-finding/v1` projection; it runs `evaluate_source` in a worker thread, checks `content_sha256` and the document version before publishing, and drops a stale or cancelled result. It maps `PackContext` and the installed, checksum-verified pack's Semgrep rule files onto `PackRuleset`. It fails closed as unavailable (today's `UnavailableAnalysisSession`) when the SDK is missing or `sdk_contract_version` does not name a supported `l9.source-evaluation` major. Auditor tests arrive placeholder-first (AGENTS.md 2026-12-03, Q14): the lane PR's first push commits `tests/analysis/test_sdk_session_audit.py` beside the builder's main test file `tests/analysis/test_sdk_session.py`, as a module docstring only, so the auditor can push its failing tests into the lane PR; the builder never edits it, and a placeholder still empty at a head reported ready is removed by the builder.",
+      "write_scope": [
+        "src/l9_debt_lsp/analysis/ (new SDK-backed adapter module beside null_sdk.py)",
+        "src/l9_debt_lsp/runtime/analysis_service.py (session selection)",
+        "pyproject.toml (l9-ci-sdk dependency)",
+        "uv.lock (relock for that dependency only)",
+        "tests/analysis/test_sdk_session.py (the builder's main test file)",
+        "tests/analysis/test_sdk_session_audit.py (auditor-owned: committed in the first push as a module docstring only; the builder never edits it afterwards)"
+      ],
+      "read_only": [
+        "src/l9_debt_lsp/analysis/sdk_protocol.py",
+        "schemas/lsp/sdk-finding-consumer.schema.json",
+        "src/l9_debt_lsp/server.py"
+      ],
+      "prohibited": [
+        "imports from outside `l9_ci`'s public packages",
+        "a second scanner",
+        "writing the edit into the user's checkout",
+        "changing the `AnalysisSession` protocol or the consumer schema"
+      ],
+      "witnesses": {
+        "known_bad": "with the SDK absent, or a pack whose `sdk_contract_version` names an unsupported major, evaluation stays `complete=False` with the unavailable limitation and nothing is reported clean",
+        "known_good": "the adapter satisfies `isinstance(adapter, AnalysisSession)` and returns an `SDKAnalysisResult` whose projected findings validate against `sdk-finding-consumer.schema.json`; a pack rule's known-bad edit is reported with that pack's `pack_id` and `pack_version`; a stale or cancelled version is never published"
+      },
+      "validation": ["make check", "make test-fast", "make test"],
+      "acceptance": "The adapter's tests prove the known-good boundary, fail-closed when the SDK is missing, and stale/cancel handling at the PR head; repeated by an independent auditor (D23).",
+      "stop": [
+        "The binding needs a private SDK import or a change to ADR 0026's contract",
+        "A change to the AnalysisSession protocol or the l9.sdk-finding/v1 schema is required",
+        "`tests/analysis/test_sdk_session_audit.py` is missing from the first push, or the builder edits it after the auditor fills it"
+      ]
+    },
+    {
+      "id": "E2E-EDITOR-SDK",
+      "phase": "B",
+      "wave": 3,
+      "readiness": "WAITS_ORDER",
+      "repo": "l9-ci-debt-lsp",
+      "base": "LSP main after LSP-SDK-BIND merges",
+      "receipt_only": true,
+      "depends_on_orders": ["LSP-SDK-BIND merged"],
+      "work_units": ["LS-04", "SD-05"],
+      "tests": ["B07"],
+      "findings": ["F23"],
+      "authority": "CTO ruling: end-to-end proof of the editor binding by an agent independent of SDK-EVAL-IMPL and LSP-SDK-BIND (D23).",
+      "behavior": "An independent agent installs the LSP with the SDK into a fresh environment and drives a real LSP stdio session (initialize, didOpen, didChange of an unsaved buffer): a known-bad edit for a packaged L9 rule yields that rule's SDK diagnostic at the edited line, and the known-good counterpart yields none. Evidence only: no code change in any repository.",
+      "write_scope": ["none in any repository: the session transcript goes to the lane receipt"],
+      "read_only": ["src/l9_debt_lsp/", "l9_ci/evaluation/"],
+      "prohibited": [
+        "a fake or mocked AnalysisSession",
+        "an agent that built SDK-EVAL-IMPL or LSP-SDK-BIND",
+        "writing to the user's checkout"
+      ],
+      "witnesses": {
+        "known_bad": "with the SDK uninstalled the same session publishes no diagnostic and reports the unavailable limitation, never a clean result",
+        "known_good": "with the SDK installed the known-bad unsaved edit yields the packaged rule's canonical ID at the edited line, and the known-good edit clears it"
+      },
+      "validation": [
+        "pip install <lsp checkout> and the SDK into a fresh venv",
+        "drive l9-debt-lsp over stdio from an empty temp directory and record the JSON-RPC transcript"
+      ],
+      "acceptance": "A recorded stdio transcript shows the known-bad diagnostic and its clearing, plus the SDK-missing fail-closed case, from installed packages outside any checkout.",
+      "stop": [
+        "The session needs a test-only adapter or a mock to produce the diagnostic",
+        "LSP-SDK-BIND is not merged"
+      ]
     }
   ],
   "pr_heads": {
     "l9-ci-core#419": "91bf5d1282fbe043601375fc00315afe9e64d36d",
     "l9-ci-core#420": "ad1f9e6df2d94ed3e3c10f4159cef479fa81373d",
-    "l9-ci-sdk#154": "221da6edc0203461d9021ee154e8390082cb26b8"
+    "l9-ci-sdk#154": "221da6edc0203461d9021ee154e8390082cb26b8",
+    "l9-ci-sdk#160": "7c5dbe4f319a0bf21ac89295c082a42167046566",
+    "l9-ci-core#431": "9baa91e8543f9945c29ea3fbea90940bc30e1ac0",
+    "l9-ci-debt-lsp#95": "7a9ceea14077c3a64937e5d9f294a0374b661ebe"
   },
   "predecessor_authority": "predecessor-v3/ stays authoritative for V3 prose (designs, traceability, residual-gate detail). campaign.json carries every V3 acceptance-case and node field; V4 values override where both exist.",
   "prepared": "2026-12-03",
@@ -3406,7 +3754,8 @@
   },
   "status": "EXECUTION_READY_WAVE_1_NOT_DISPATCHED",
   "supersedes": {
-    "campaign_json_sha256": "c5315f797cfad564affd19a626f42f11fa100aaef4064fb8faea00ae38174884",
+    "campaign_json_sha256": "35d8b078077bccf2cb4b57c33f020ba24b6c3154cf6dd660e68c0b980636c8d1",
+    "campaign_json_sha256_zip_member": "c5315f797cfad564affd19a626f42f11fa100aaef4064fb8faea00ae38174884",
     "path": "predecessor-v3/",
     "revision": 3,
     "zip_sha256": "3b7183f2bbc33f72369ae81b2e02e6be7575c7fd434545906e93e80c1aded07a"

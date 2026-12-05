@@ -127,3 +127,74 @@ Topology-driven verification selection and downstream revalidation inside Core (
 02:89–119; NF21) are not orders in this campaign. If adopted later, they ship disabled by default
 behind a Core-held admission list, tool-internal, after a joint reservation of the D21 admission files
 with the sibling campaign, and only if they satisfy D19.
+
+## Operator decisions recorded during A1 (CTO decisions record)
+
+The CTO session keeps the operator's answers in its own `decisions.json`, numbered D1, D2, … apart
+from this pack's D01–D28. Its D10 and D13 are **not** this pack's carried V3 D10 (Intelligence
+deployment reuse) or D13 (teachability), which stay in force unchanged. They are cited below as
+"operator decision D10", "operator decision D13" and "operator decision D14".
+
+### Operator decision D10 — ADR 0026 accepted, with D24 (2026-12-04)
+
+The operator's answer in the CTO session, verbatim:
+
+> Approve ADR-0026 and D24.
+>
+> Accept the public stateless SDK evaluator boundary, LSP-owned session state, cancellation and diagnostic projection, and the proposed packaged ruleset restrictions.
+>
+> Reuse the existing SDK analysis pipeline. No duplicated analysis engines, private SDK imports, or SDK-owned editor sessions.
+>
+> Complete required CI and merge under existing governance, then immediately proceed with the bounded SDK implementation and downstream LSP integration. Prove actual editor-to-SDK analysis end to end.
+
+- Subject: SDK ADR 0026, "A public, stateless source evaluator over the existing Semgrep provider"
+  (`Quantum-L9/l9-ci-sdk` `docs/adr/0026-public-source-evaluator.md`, PR #159 merged as
+  `6faf06a0da43cd4aab0de36cc7495ed1a7c6eb90`). The ADR's status block records the acceptance as
+  campaign decision D10.
+- Consequence in this pack: SDK-EVAL-IMPL implements the ADR, LSP-SDK-BIND binds the LSP to it, and
+  E2E-EDITOR-SDK proves editor-to-SDK analysis end to end. The ADR's acceptance conditions are their
+  witnesses, and each stays NOT_RUN until an independent agent repeats it (D23).
+
+### Operator decision D13 — bounded Core CodeQL out-of-memory repair
+
+The CTO asked the operator to approve a bounded Core CodeQL out-of-memory repair: keep all query
+suites, CodeQL stays required, no breaking change or repin, `paths-ignore` only for committed
+generated output, witness on meta-injector. The operator answered:
+
+> yes
+
+- Consequence in this pack: order CORE-CODEQL-OOM (Core #431, which supersedes #430), finding NF26.
+
+### Operator decision D14 — ADR 0026 pack identity (pending)
+
+Pending: asked 2026-12-05, not yet answered. The question and its options, verbatim as written in the
+CTO decisions record:
+
+> SDK owner: ADR 0026 pack identity. Intelligence pack_id is 'pack_'+64 hex (content hash, 69 chars) and its rule canonical ids are l9.debt.<hex>; SDK #161 implements pack_id as ^[a-z0-9][a-z0-9_-]{0,63}$ with rule ids <pack_id>.<name> and canonical PACK-<PACK_ID>-<NAME>, so no Intelligence pack can run through evaluate_source, and a content-hash pack_id cannot be embedded in its own rule ids. How should pack identity work?
+>
+> A: Amend ADR 0026: PackRuleset gains a stable 'namespace' (e.g. l9-debt) used for rule ids and canonical ids (l9-debt.<slug>, PACK-L9-DEBT-<SLUG>); pack_id/pack_version stay the content identity from PackContext and must accept the Intelligence format. Implement in a follow-up SDK PR after #161.
+>
+> B: Keep ADR as written; Intelligence changes its pack_id to a short stable slug and versions content via pack_version.
+>
+> C: Defer: INT-EMIT ships Path A only (reference the packaged L9-PYTHON-BROAD-EXCEPT, no pack rules); decide pack identity when the first pack-side rule is needed.
+
+CTO recommendation: C.
+
+- Consequence in this pack: INT-EMIT's authority names this pending decision; its pack identity is
+  not settled until the operator answers.
+
+### D24 note — merging ADR 0026 and its implementation
+
+Under operator decision D10 above ("Approve ADR-0026 and D24 … Complete required CI and merge under
+existing governance"), ADR 0026 and its implementation are merged under existing governance. D24's
+other limits are unchanged: no release, tag, deploy, setting change, secret or production access, and
+no Core change outside D19.
+
+## Lanes added during A1
+
+Six orders were added after publication by CTO or operator ruling. Each records its authority in
+`campaign.json` and its rendered lane file: SDK-R1-COVERAGE (T-PROBE residual R1, SDK #160),
+CORE-CODEQL-OOM (operator decision D13, Core #431), LSP-CONSENT-REMEDIATION (auditor-1's FAIL of LSP
+#93 requirement 4 and LSP #94; LSP #95 merged as `7bac1ac5`), SDK-EVAL-IMPL (operator decision D10),
+LSP-SDK-BIND and E2E-EDITOR-SDK (ADR 0026's follow-through). New acceptance cases T05, S12 and B07
+are NOT_RUN; new findings NF25 and NF26 are dispositioned to their orders.

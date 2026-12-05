@@ -8,6 +8,7 @@
 - Work units (V3): IN-06, IN-07, IN-12
 - Acceptance cases: K01, K02, K08
 - Findings: F22, F25, AR03
+- Authority: CTO ruling 2026-12-05 on builder-intel's INT-EMIT prep (route Path A; pack identity pending operator decision D14)
 
 ## Frontier (amendment A1)
 
@@ -26,6 +27,13 @@ Candidates reference an existing executable SDK rule (canonical id + ruleset dig
 - src/l9_debt_intelligence/compilation/emitters.py
 - src/l9_debt_intelligence/compilation/regression.py
 - tests/compilation/
+- src/l9_debt_intelligence/compilation/candidates.py
+- src/l9_debt_intelligence/compilation/builder.py
+- src/l9_debt_intelligence/compilation/verify.py
+- src/l9_debt_intelligence/publication/assembler.py
+- schemas/intelligence/candidate-rule.schema.json (kind enum only)
+- schemas/intelligence/defense-pack.schema.json (kind enum only)
+- pyproject.toml (dev dependency on l9-ci for the public l9_ci.evaluation, and semgrep)
 
 ## Read-only dependencies
 

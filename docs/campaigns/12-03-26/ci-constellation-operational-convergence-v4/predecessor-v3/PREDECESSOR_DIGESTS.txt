@@ -16,7 +16,8 @@ cf80bd6a5a460b170b932b991ed0fa8ba4feaebac04e6332b6bbd9d3958e5ca5  execution/03-n
 994b24c1be59038ba6d6abe54982b7de93f2a1017c6802134bef16d34d6c0694  execution/04-residual-gates.md
 013a4b8adfa240c651bbe7e56c4080ab9adbe7e540a4c5c0aeb753f2885e6461  execution/authority-resolution.yaml
 24c9db81a2522fa4e36df404c8d4e82814dd5e5bf4e5029aad007194c6e2f262  execution/baseline.json  (not copied: git blob ids under keys containing "api" trip the gitleaks generic-api-key rule; ZIP member is authoritative; digest only)
-4bd034e306ffde72cd3498203e56f88525d1a0526b70ed9891844522f6e50719  execution/orders.json
+# normalized: Biome JSON formatting (Core promotion-canary biome job; JSON content unchanged, json.loads equal); original ZIP-member sha256 4bd034e306ffde72cd3498203e56f88525d1a0526b70ed9891844522f6e50719
+61c8334b4369965aad81d9ae76eb113ab468cab6ba892b01be29dd6c54508fd5  execution/orders.json
 d0c970be4e8c6c0f222e3a0881b3a91b779c1e3778950ba5111a15e7900cc698  execution/preflight.py  (not copied: executable script; digest only)
 bf6acc86dcdb80e8943a87c8d573be7b611a6cc7df0598e932a8e5e3b71cc554  execution/reproduce-intelligence.py  (not copied: executable script; digest only)
 9d4394117cf940221956aec8cf7b4fb859c37ac2e0303282ad99ca9c63e96f85  execution/test-preflight.py  (not copied: executable script; digest only)
@@ -24,7 +25,8 @@ bf6acc86dcdb80e8943a87c8d573be7b611a6cc7df0598e932a8e5e3b71cc554  execution/repr
 301bf21e13aa9a3b50b4286f0e077ea871b85670d5d9e4a2363dd08b4f2cc286  planning/02-placement-and-priority.md
 27ce37a60a3dff890c1316eff3d8c78a16538fcdc2aa3f5056375867c6780b25  planning/03-traceability.md
 657496f3d9c0b3b2bec053a5f682ba0891b825806ae37a86550a37ece39810af  planning/04-hardening-review.md
-c5315f797cfad564affd19a626f42f11fa100aaef4064fb8faea00ae38174884  planning/campaign.json
+# normalized: Biome JSON formatting (Core promotion-canary biome job; JSON content unchanged, json.loads equal); original ZIP-member sha256 c5315f797cfad564affd19a626f42f11fa100aaef4064fb8faea00ae38174884
+35d8b078077bccf2cb4b57c33f020ba24b6c3154cf6dd660e68c0b980636c8d1  planning/campaign.json
 a52a3a83f07269700f5e877e95878ae13f80cd7266ec5b63f8d7e328b3b9971d  review/evidence-assessment-v1.yaml
 47c41db569c6cf763c7d7129fb9bdd72d988424fd45a014e0df87f77375e6c96  verification/01-vertical-slice.md
 22d50c1c1b7317a571dfe69d0b6a71ee567392f784c2b8d429911acb14c988f3  verification/02-release-rollout.md
