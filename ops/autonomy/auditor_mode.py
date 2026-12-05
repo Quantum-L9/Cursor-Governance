@@ -181,6 +181,14 @@ class AuditorMode(ProjectionMode):
                 raise ContractError(f"BINDING_MALFORMED: {rel}") from exc
             if not isinstance(parsed, dict):
                 raise ContractError(f"BINDING_MALFORMED: {rel}")
+            if parsed.get("schema") == projection_mode.CODING_BINDING_SCHEMA:
+                # The classifier's own required-field check, so a mapping that lacks a field
+                # it needs is malformed here, never a verdict about some other binding.
+                reader = _status_reader()
+                try:
+                    reader.load_binding(binding)
+                except reader.Rejected as exc:
+                    raise ContractError(f"BINDING_MALFORMED: {rel}: {exc}") from exc
         return super().load_contract(path)
 
     def evaluate(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:
