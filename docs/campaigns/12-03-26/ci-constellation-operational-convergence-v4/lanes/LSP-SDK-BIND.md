@@ -20,7 +20,7 @@
 
 ## Required behaviour
 
-An `AnalysisSession` adapter over `l9_ci.evaluation` using public imports only. The LSP owns document overlays, monotonic versions, cancellation and the `l9.sdk-finding/v1` projection; it runs `evaluate_source` in a worker thread, checks `content_sha256` and the document version before publishing, and drops a stale or cancelled result. It maps `PackContext` and the installed, checksum-verified pack's Semgrep rule files onto `PackRuleset`. It fails closed as unavailable (today's `UnavailableAnalysisSession`) when the SDK is missing or `sdk_contract_version` does not name a supported `l9.source-evaluation` major.
+An `AnalysisSession` adapter over `l9_ci.evaluation` using public imports only. The LSP owns document overlays, monotonic versions, cancellation and the `l9.sdk-finding/v1` projection; it runs `evaluate_source` in a worker thread, checks `content_sha256` and the document version before publishing, and drops a stale or cancelled result. It maps `PackContext` and the installed, checksum-verified pack's Semgrep rule files onto `PackRuleset`. It fails closed as unavailable (today's `UnavailableAnalysisSession`) when the SDK is missing or `sdk_contract_version` does not name a supported `l9.source-evaluation` major. Auditor tests arrive placeholder-first (AGENTS.md 2026-12-03, Q14): the lane PR's first push commits `tests/analysis/test_sdk_session_audit.py` beside the builder's main test file `tests/analysis/test_sdk_session.py`, as a module docstring only, so the auditor can push its failing tests into the lane PR; the builder never edits it, and a placeholder still empty at a head reported ready is removed by the builder.
 
 ## Allowed write scope
 
@@ -28,7 +28,8 @@ An `AnalysisSession` adapter over `l9_ci.evaluation` using public imports only. 
 - src/l9_debt_lsp/runtime/analysis_service.py (session selection)
 - pyproject.toml (l9-ci-sdk dependency)
 - uv.lock (relock for that dependency only)
-- tests/analysis/
+- tests/analysis/test_sdk_session.py (the builder's main test file)
+- tests/analysis/test_sdk_session_audit.py (auditor-owned: committed in the first push as a module docstring only; the builder never edits it afterwards)
 
 ## Read-only dependencies
 
@@ -62,6 +63,7 @@ The adapter's tests prove the known-good boundary, fail-closed when the SDK is m
 
 - The binding needs a private SDK import or a change to ADR 0026's contract
 - A change to the AnalysisSession protocol or the l9.sdk-finding/v1 schema is required
+- `tests/analysis/test_sdk_session_audit.py` is missing from the first push, or the builder edits it after the auditor fills it
 
 ## Completion receipt
 

@@ -3591,13 +3591,14 @@
       "tests": ["B01", "B02"],
       "findings": ["F11", "F23", "U06"],
       "authority": "ADR 0026 (`docs/adr/0026-public-source-evaluator.md`), accepted as written under operator decision D10 on 2026-12-04; D24 note: the operator approved merging ADR 0026 and its implementation under existing governance.",
-      "behavior": "Implement ADR 0026 as written: a new public package `l9_ci.evaluation` exporting exactly `SOURCE_EVALUATION_PROTOCOL`, `SOURCE_EVALUATION_SCHEMA_VERSION`, `PackRuleset`, `SourceEvaluation`, `SourceEvaluationError` and `evaluate_source`, built on the existing `execute_and_normalize` sequence and `SemgrepProvider` over a private 0700 temporary tree that holds only `content` at `path` and is deleted in `finally`. Packaged profiles only; defense-pack rules run as a separate, add-only, digest-bound second execution. `complete=False` with no findings never means clean. Add the `.l9/public-api.yaml` row and exact-export tests, and the ADR's minor package version bump.",
+      "behavior": "Implement ADR 0026 as written: a new public package `l9_ci.evaluation` exporting exactly `SOURCE_EVALUATION_PROTOCOL`, `SOURCE_EVALUATION_SCHEMA_VERSION`, `PackRuleset`, `SourceEvaluation`, `SourceEvaluationError` and `evaluate_source`, built on the existing `execute_and_normalize` sequence and `SemgrepProvider` over a private 0700 temporary tree that holds only `content` at `path` and is deleted in `finally`. Packaged profiles only; defense-pack rules run as a separate, add-only, digest-bound second execution. `complete=False` with no findings never means clean. Add the `.l9/public-api.yaml` row and exact-export tests, and the ADR's minor package version bump. Auditor tests arrive placeholder-first (AGENTS.md 2026-12-03, Q14): the lane PR's first push commits `tests/evaluation/test_evaluate_source_audit.py` beside the builder's main test file `tests/evaluation/test_evaluate_source.py`, as a module docstring only, so the auditor can push its failing tests into the lane PR; the builder never edits it, and a placeholder still empty at a head reported ready is removed by the builder.",
       "write_scope": [
         "l9_ci/evaluation/",
         "l9_ci/__init__.py (only if the package must be registered there)",
         ".l9/public-api.yaml (one package entry)",
         "pyproject.toml (minor version bump only)",
-        "tests/evaluation/",
+        "tests/evaluation/test_evaluate_source.py (the builder's main test file)",
+        "tests/evaluation/test_evaluate_source_audit.py (auditor-owned: committed in the first push as a module docstring only; the builder never edits it afterwards)",
         "tests/architecture/test_public_api.py (exact-export assertion for the new package)",
         "Repo.mk (PYTEST_FAST_PATHS gains tests/evaluation only)"
       ],
@@ -3629,7 +3630,8 @@
       "acceptance": "Every ADR 0026 acceptance condition (B01, B02, pack add-only, temp-tree hygiene) passes at the PR head with a real Semgrep and is repeated by an independent auditor (D23).",
       "stop": [
         "Any acceptance condition needs a private-API consumer, a second scanner or an SPI change: amend the ADR first",
-        "The minor version bump conflicts with the SDK-REL-2 owner decision on the untagged 2.0.0 (NF09)"
+        "The minor version bump conflicts with the SDK-REL-2 owner decision on the untagged 2.0.0 (NF09)",
+        "`tests/evaluation/test_evaluate_source_audit.py` is missing from the first push, or the builder edits it after the auditor fills it"
       ]
     },
     {
@@ -3644,13 +3646,14 @@
       "tests": ["B03", "B05", "B06"],
       "findings": ["F23", "NF04"],
       "authority": "ADR 0026 decision owner split (the LSP owns its `AnalysisSession` protocol, overlays, versions, cancellation and the `l9.sdk-finding/v1` projection) and the ADR's follow-through: the LSP adapter is a separate order limited to public imports.",
-      "behavior": "An `AnalysisSession` adapter over `l9_ci.evaluation` using public imports only. The LSP owns document overlays, monotonic versions, cancellation and the `l9.sdk-finding/v1` projection; it runs `evaluate_source` in a worker thread, checks `content_sha256` and the document version before publishing, and drops a stale or cancelled result. It maps `PackContext` and the installed, checksum-verified pack's Semgrep rule files onto `PackRuleset`. It fails closed as unavailable (today's `UnavailableAnalysisSession`) when the SDK is missing or `sdk_contract_version` does not name a supported `l9.source-evaluation` major.",
+      "behavior": "An `AnalysisSession` adapter over `l9_ci.evaluation` using public imports only. The LSP owns document overlays, monotonic versions, cancellation and the `l9.sdk-finding/v1` projection; it runs `evaluate_source` in a worker thread, checks `content_sha256` and the document version before publishing, and drops a stale or cancelled result. It maps `PackContext` and the installed, checksum-verified pack's Semgrep rule files onto `PackRuleset`. It fails closed as unavailable (today's `UnavailableAnalysisSession`) when the SDK is missing or `sdk_contract_version` does not name a supported `l9.source-evaluation` major. Auditor tests arrive placeholder-first (AGENTS.md 2026-12-03, Q14): the lane PR's first push commits `tests/analysis/test_sdk_session_audit.py` beside the builder's main test file `tests/analysis/test_sdk_session.py`, as a module docstring only, so the auditor can push its failing tests into the lane PR; the builder never edits it, and a placeholder still empty at a head reported ready is removed by the builder.",
       "write_scope": [
         "src/l9_debt_lsp/analysis/ (new SDK-backed adapter module beside null_sdk.py)",
         "src/l9_debt_lsp/runtime/analysis_service.py (session selection)",
         "pyproject.toml (l9-ci-sdk dependency)",
         "uv.lock (relock for that dependency only)",
-        "tests/analysis/"
+        "tests/analysis/test_sdk_session.py (the builder's main test file)",
+        "tests/analysis/test_sdk_session_audit.py (auditor-owned: committed in the first push as a module docstring only; the builder never edits it afterwards)"
       ],
       "read_only": [
         "src/l9_debt_lsp/analysis/sdk_protocol.py",
@@ -3671,7 +3674,8 @@
       "acceptance": "The adapter's tests prove the known-good boundary, fail-closed when the SDK is missing, and stale/cancel handling at the PR head; repeated by an independent auditor (D23).",
       "stop": [
         "The binding needs a private SDK import or a change to ADR 0026's contract",
-        "A change to the AnalysisSession protocol or the l9.sdk-finding/v1 schema is required"
+        "A change to the AnalysisSession protocol or the l9.sdk-finding/v1 schema is required",
+        "`tests/analysis/test_sdk_session_audit.py` is missing from the first push, or the builder edits it after the auditor fills it"
       ]
     },
     {

@@ -20,7 +20,7 @@
 
 ## Required behaviour
 
-Implement ADR 0026 as written: a new public package `l9_ci.evaluation` exporting exactly `SOURCE_EVALUATION_PROTOCOL`, `SOURCE_EVALUATION_SCHEMA_VERSION`, `PackRuleset`, `SourceEvaluation`, `SourceEvaluationError` and `evaluate_source`, built on the existing `execute_and_normalize` sequence and `SemgrepProvider` over a private 0700 temporary tree that holds only `content` at `path` and is deleted in `finally`. Packaged profiles only; defense-pack rules run as a separate, add-only, digest-bound second execution. `complete=False` with no findings never means clean. Add the `.l9/public-api.yaml` row and exact-export tests, and the ADR's minor package version bump.
+Implement ADR 0026 as written: a new public package `l9_ci.evaluation` exporting exactly `SOURCE_EVALUATION_PROTOCOL`, `SOURCE_EVALUATION_SCHEMA_VERSION`, `PackRuleset`, `SourceEvaluation`, `SourceEvaluationError` and `evaluate_source`, built on the existing `execute_and_normalize` sequence and `SemgrepProvider` over a private 0700 temporary tree that holds only `content` at `path` and is deleted in `finally`. Packaged profiles only; defense-pack rules run as a separate, add-only, digest-bound second execution. `complete=False` with no findings never means clean. Add the `.l9/public-api.yaml` row and exact-export tests, and the ADR's minor package version bump. Auditor tests arrive placeholder-first (AGENTS.md 2026-12-03, Q14): the lane PR's first push commits `tests/evaluation/test_evaluate_source_audit.py` beside the builder's main test file `tests/evaluation/test_evaluate_source.py`, as a module docstring only, so the auditor can push its failing tests into the lane PR; the builder never edits it, and a placeholder still empty at a head reported ready is removed by the builder.
 
 ## Allowed write scope
 
@@ -28,7 +28,8 @@ Implement ADR 0026 as written: a new public package `l9_ci.evaluation` exporting
 - l9_ci/__init__.py (only if the package must be registered there)
 - .l9/public-api.yaml (one package entry)
 - pyproject.toml (minor version bump only)
-- tests/evaluation/
+- tests/evaluation/test_evaluate_source.py (the builder's main test file)
+- tests/evaluation/test_evaluate_source_audit.py (auditor-owned: committed in the first push as a module docstring only; the builder never edits it afterwards)
 - tests/architecture/test_public_api.py (exact-export assertion for the new package)
 - Repo.mk (PYTEST_FAST_PATHS gains tests/evaluation only)
 
@@ -69,6 +70,7 @@ Every ADR 0026 acceptance condition (B01, B02, pack add-only, temp-tree hygiene)
 
 - Any acceptance condition needs a private-API consumer, a second scanner or an SPI change: amend the ADR first
 - The minor version bump conflicts with the SDK-REL-2 owner decision on the untagged 2.0.0 (NF09)
+- `tests/evaluation/test_evaluate_source_audit.py` is missing from the first push, or the builder edits it after the auditor fills it
 
 ## Completion receipt
 
