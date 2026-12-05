@@ -8,6 +8,7 @@ view that loads without the invariant blocks the mode by name.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -134,16 +135,35 @@ def test_bounded_replanning_reads_only_the_bound_record(tmp_path: Path) -> None:
     assert entry is not None and entry["invariant"] == INVARIANT
 
 
-def test_cli_on_is_unaffected_for_launch_and_child_prompt() -> None:
-    # launch-spec and child-prompt never evaluate the mode; their output is the contract's.
-    script = str(REPO / "ops/autonomy/cto_mode.py")
+def test_child_prompt_is_unaffected(tmp_path: Path) -> None:
+    # child-prompt never evaluates the mode; its output is the contract's rendering. The
+    # launch preflight is satisfied the way the existing suites satisfy it: the child
+    # environment records the repository stub's own Setup revision.
+    env = {
+        **os.environ,
+        "L9_STUB_REVISION": projection_mode.launch_preflight({}, Path("/nonexistent"))[
+            "stub_revision_expected"
+        ],
+    }
+    for name in cto_mode.SESSION_ENVS:
+        env.pop(name, None)
     child = subprocess.run(
-        [sys.executable, script, "child-prompt", "--cto-session", "s"],
+        [
+            sys.executable,
+            str(REPO / "ops/autonomy/cto_mode.py"),
+            "child-prompt",
+            "--cto-session",
+            "s",
+            "--workspace",
+            str(tmp_path),
+        ],
         capture_output=True,
         text=True,
+        env=env,
         check=False,
     )
-    assert child.returncode == 0, child.stderr
+    assert child.returncode == 0, child.stdout + child.stderr
+    assert child.stdout == projection_mode.render_child_prompt(cto_mode.load_contract(), "s") + "\n"
     assert "projected_operating_protocol" not in child.stdout
 
 
