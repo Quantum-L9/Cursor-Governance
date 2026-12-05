@@ -46,8 +46,8 @@ BINDINGS = {
         "governance/projection-bindings/strategic-planning-context.yaml",
     ),
 }
-# The observed matrix at origin/main 2ff6c4a. A False cell is an open CTO-QUESTION in the
-# spec (its fix is in a mode contract, outside this lane), not an assertion that it must stay.
+# The observed matrix at origin/main 2ff6c4a. A False cell reads "does not reach (by current
+# contract)": the CTO deferred each one to lane V1, which decides the inputs each role needs.
 REACH = {
     ("strategic_value", "planner"): True,
     ("strategic_value", "architect"): True,

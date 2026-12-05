@@ -8,8 +8,8 @@ scu-2026-12-gov. Verification only: no appraisal is activated (that is V1).
 `l9.projection/strategic-value@1` reaches all three roles. `domain_signals` does not reach
 CTO mode. `strategic_planning_context` reaches Planner mode only. None of the three gaps is a
 defect in `governance/projection-bindings/**`: each binding's `load_condition.when` agrees
-exactly with what the mode contracts select. Closing a gap means changing a mode contract,
-so each one is an open CTO-QUESTION below.
+exactly with what the mode contracts select. Closing a gap would mean changing a mode
+contract. The CTO deferred all three to lane V1 (see Deferred to V1).
 
 One defect was in `governance/projection-bindings/**`, and it is fixed: two bindings' stated
 `purpose.assertion` named fewer modes than actually load them.
@@ -23,8 +23,8 @@ Base: Cursor-Governance `origin/main` @ `2ff6c4a`. Authority: Quantum-L9/.github
 | Binding | Planner (`planner_mode.py`) | Architect / GAR (`architect_mode.py`) | CTO (`cto_mode.py`) |
 |---|---|---|---|
 | `strategic-value@1` (`strategic-value.yaml`) | reaches | reaches | reaches |
-| `domain_signals` (`signals.yaml`, `signals@1`) | reaches | reaches | **does not reach**: not selected in `governance/cto-mode/MODE.yaml` |
-| `strategic_planning_context` (`strategic-planning-context.yaml`, `strategic-planning-context@2`) | reaches | **does not reach**: not selected in `governance/architect-mode/MODE.yaml` | **does not reach**: not selected in `governance/cto-mode/MODE.yaml` |
+| `domain_signals` (`signals.yaml`, `signals@1`) | reaches | reaches | **does not reach (by current contract)**: not selected in `governance/cto-mode/MODE.yaml` |
+| `strategic_planning_context` (`strategic-planning-context.yaml`, `strategic-planning-context@2`) | reaches | **does not reach (by current contract)**: not selected in `governance/architect-mode/MODE.yaml` | **does not reach (by current contract)**: not selected in `governance/cto-mode/MODE.yaml` |
 
 ### Evidence
 
@@ -102,18 +102,23 @@ fixture cannot stand in for admission without replacing the verifier under test.
 trigger is an authority checkout in that job. The 21 other cells run unconditionally. Locally,
 against `7ed3ac5`, all 24 pass.
 
-## Open CTO-QUESTIONs
+## Deferred to V1
+
+The CTO answered both questions raised by this lane (session
+`session_01FYrDGW2Q8cMDHfRpVvLxCH`, 2026-12-05). In this lane, `signals@1` is not added to CTO
+mode, and `strategic_planning_context` is not bound to architect or CTO mode. The matrix
+records what is observed, and its three "does not reach (by current contract)" cells are
+deferred to lane V1. V1 is the qualitative appraisal at four decision boundaries, and it
+decides which inputs each role's boundary needs.
 
 1. **signals → CTO mode.** `governance/cto-mode/MODE.yaml` `selection.projections` does not
-   list `l9.projection/signals@1`. If CTO mode should read signals, add a required entry for
-   it with binding `governance/projection-bindings/signals.yaml`. In the same change, add
-   `cto_mode_active` to `signals.yaml` `load_condition.when` (this lane's paths) and flip
-   `REACH[("domain_signals", "cto")]` in the test. Adding only the binding half would make the
-   binding claim a reach that does not exist, so this lane has not done that.
-2. **strategic_planning_context → architect / CTO mode.** That binding is planner-only by
+   list `l9.projection/signals@1`. If V1 adds it, `cto_mode_active` goes into `signals.yaml`
+   `load_condition.when` in the same change, and the cell flips in
+   `test_strategic_value_reach.py`. `test_load_condition_agrees_with_the_mode_selection` fails
+   whenever only one half lands.
+2. **strategic_planning_context → architect / CTO mode.** This binding is planner-only by
    design: its consumer is `plan_keeper` and it is read-only (ADR-032).
    `governance/planner-mode/MODE.yaml` `plan_access.full_plan_graph_readers` lists
-   `architect_mode` and `cto_mode`, but that access goes through the Memory connector, not
-   this projection. Should architect or CTO mode bind the projection as well? If so, the change
-   goes in `governance/architect-mode/MODE.yaml` and `governance/cto-mode/MODE.yaml`, plus
-   `load_condition.when` here. Architect mode is owned by another lane.
+   `architect_mode` and `cto_mode`, but they read the plan through the Memory connector, not
+   this projection. If V1 decides to bind it, the change goes in the architect and CTO
+   `MODE.yaml` files and in this binding's `load_condition.when`.
