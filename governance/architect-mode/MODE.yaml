@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.0.0
-#   updated: 2026-11-12
+#   version: 1.1.0
+#   updated: 2026-12-05
 # Consumer-local contract for the opt-in architect mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
 schema: l9.cursor-governance.architect-mode/v1
@@ -112,3 +112,84 @@ constraints:
   - A projection is read only after its binding's verifier reports ADMITTED_AND_CURRENT.
   - Bundles are produced by tools/authority/produce_projection_bundle.py with the canonical
     compiler and verified in CI; this mode never produces or edits them.
+# Pattern-first consumption (campaign scu-2026-12, lane A1). Architect mode consumes
+# established meaning before it adds any: obligations, then admitted patterns, then the residual
+# demand nothing admitted covers. It reads the architecture_synthesis contract already carried
+# by the bound l9.projection/architecture@1 bundle (source class architecture_patterns) and
+# emits the delta in exactly that contract's output fields. It defines no output format of its
+# own: the authority is Quantum-L9/.github semantics/architecture_patterns.yaml
+# (architecture_synthesis), at revision a960d98ac2719fc912f959c1495d33dce068b140, admitted in
+# the bundle whose composition this mode verifies. Strategic-value comparison among feasible
+# alternatives is not part of this procedure.
+pattern_first_consumption:
+  grants_permission: false
+  projection: l9.projection/architecture@1
+  source_class: architecture_patterns
+  synthesis_contract: architecture_synthesis
+  authority:
+    repository: Quantum-L9/.github
+    path: semantics/architecture_patterns.yaml
+    revision: a960d98ac2719fc912f959c1495d33dce068b140
+  procedure:
+    - step: resolve_obligations
+      synthesis_process:
+        - resolve_required_patterns_from_product_kind
+        - resolve_required_patterns_from_product_archetype
+      reads: [architecture_rules, product_kinds, node_archetypes, invariants]
+      statement: >-
+        Resolve the obligations that already bind the subject first: product-kind and archetype
+        rules, applicable invariants, laws, conformance and admitted contracts (the synthesis
+        contract's required inputs). They apply unmodified; nothing later may weaken them.
+    - step: find_applicable_patterns
+      synthesis_process:
+        - project_applicable_patterns
+        - resolve_patterns_from_capability_requirements
+      reads: [architecture_patterns]
+      statement: >-
+        Find candidate patterns only in the admitted pattern catalog of the bound architecture
+        projection, from the obligations and the desired capabilities. A pattern absent from
+        that catalog is not a candidate.
+    - step: evaluate_preconditions_guarantees_forbidden_uses
+      synthesis_process:
+        - reject_patterns_with_unsatisfied_preconditions
+        - reject_forbidden_pattern_combinations
+        - validate_required_guarantees
+        - validate_authority_boundaries
+      pattern_fields: [preconditions, guarantees, forbidden]
+      statement: >-
+        Evaluate each candidate's declared preconditions, guarantees and forbidden uses against
+        the subject. Reject a candidate whose precondition is unsatisfied or whose forbidden use
+        the design would exercise, and record why.
+    - step: compose
+      synthesis_process:
+        - compose_candidate_pattern_graph
+      reads: [composition_rules]
+      pattern_fields: [compatible_with, architecture_obligations]
+      statement: >-
+        Compose the surviving patterns under the catalog's composition rules and declared
+        compatibility; each selected pattern's architecture obligations carry forward.
+    - step: find_residual_demand
+      synthesis_process:
+        - validate_capability_coverage
+      statement: >-
+        Find the demand that obligations plus selected patterns do not cover. Residual demand
+        is a gap to name, never domain law to invent.
+    - step: express_delta
+      synthesis_process:
+        - compile_architecture_ir
+      statement: >-
+        Express the architecture as a delta: existing obligations plus selected patterns plus
+        new domain meaning, written only in the synthesis contract's output fields.
+  delta:
+    output:
+      - architecture_ir
+      - selected_pattern_refs
+      - rejected_pattern_refs
+      - unresolved_pattern_gaps
+      - architecture_validation_requirements
+    parts:
+      existing_obligations: [architecture_validation_requirements]
+      selected_patterns: [selected_pattern_refs, rejected_pattern_refs]
+      new_domain_meaning: [unresolved_pattern_gaps]
+      composed_architecture: [architecture_ir]
+    new_domain_meaning_status: candidate_requires_admission

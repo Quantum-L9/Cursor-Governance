@@ -237,3 +237,181 @@ def test_run_verifier_passes_the_detached_main(
     index = captured["cmd"].index("--authority-root")
     assert captured["cmd"][index + 1] == str(detached)
     assert report["status"] == projection_mode.ADMITTED
+
+
+# --- Pattern-first consumption (campaign scu-2026-12, lane A1) -------------------------------
+# The output fields of the architecture_synthesis contract, as admitted in Quantum-L9/.github
+# semantics/architecture_patterns.yaml@a960d98ac2719fc912f959c1495d33dce068b140 and carried by
+# the bound l9.projection/architecture@1 bundle (source class architecture_patterns).
+SYNTHESIS_OUTPUT = [
+    "architecture_ir",
+    "selected_pattern_refs",
+    "rejected_pattern_refs",
+    "unresolved_pattern_gaps",
+    "architecture_validation_requirements",
+]
+PROCEDURE = [
+    "resolve_obligations",
+    "find_applicable_patterns",
+    "evaluate_preconditions_guarantees_forbidden_uses",
+    "compose",
+    "find_residual_demand",
+    "express_delta",
+]
+ARCHITECTURE = "l9.projection/architecture@1"
+
+
+def _section() -> dict:
+    return architect_mode.load_contract()["pattern_first_consumption"]
+
+
+def _bound_synthesis() -> dict:
+    entry = next(
+        p
+        for p in architect_mode.load_contract()["selection"]["projections"]
+        if p["ref"] == ARCHITECTURE
+    )
+    binding = yaml.safe_load((REPO / entry["binding"]).read_text())
+    composed = (
+        REPO / binding["input"]["bundle"]["path"] / binding["input"]["bundle"]["composed_view"]
+    )
+    doc = json.loads(composed.read_text())
+    return doc["payload"]["architecture_patterns"]["architecture_synthesis"]
+
+
+def test_pattern_first_procedure_is_declared_in_order_and_grants_nothing() -> None:
+    section = _section()
+    assert section["grants_permission"] is False
+    assert [step["step"] for step in section["procedure"]] == PROCEDURE
+    evaluate_step = section["procedure"][2]
+    assert evaluate_step["pattern_fields"] == ["preconditions", "guarantees", "forbidden"]
+
+
+def test_pattern_first_reads_the_existing_architecture_projection_not_a_new_artifact() -> None:
+    doc = architect_mode.load_contract()
+    section = doc["pattern_first_consumption"]
+    assert section["projection"] == ARCHITECTURE
+    assert ARCHITECTURE in {p["ref"] for p in doc["selection"]["projections"]}
+    assert (section["source_class"], section["synthesis_contract"]) == (
+        "architecture_patterns",
+        "architecture_synthesis",
+    )
+    # No binding, bundle or schema of its own: only the selected projections are bound.
+    assert not {"binding", "bundle", "schema", "path"} & set(section)
+    assert section["authority"] == {
+        "repository": "Quantum-L9/.github",
+        "path": "semantics/architecture_patterns.yaml",
+        "revision": "a960d98ac2719fc912f959c1495d33dce068b140",
+    }
+
+
+def test_delta_uses_exactly_the_bound_synthesis_output_fields() -> None:
+    delta = _section()["delta"]
+    assert delta["output"] == SYNTHESIS_OUTPUT == _bound_synthesis()["output"]
+    mapped = [field for fields in delta["parts"].values() for field in fields]
+    assert sorted(mapped) == sorted(SYNTHESIS_OUTPUT)
+    assert len(mapped) == len(set(mapped))
+    # The delta parts name the three meanings of the delta; none is a competing field name.
+    assert list(delta["parts"]) == [
+        "existing_obligations",
+        "selected_patterns",
+        "new_domain_meaning",
+        "composed_architecture",
+    ]
+    assert not set(delta["parts"]) & set(SYNTHESIS_OUTPUT)
+    assert set(delta) == {"output", "parts", "new_domain_meaning_status"}
+    assert delta["parts"]["new_domain_meaning"] == ["unresolved_pattern_gaps"]
+    assert delta["new_domain_meaning_status"] == "candidate_requires_admission"
+
+
+def test_procedure_covers_the_bound_synthesis_process_exactly_once() -> None:
+    covered = [p for step in _section()["procedure"] for p in step["synthesis_process"]]
+    assert sorted(covered) == sorted(_bound_synthesis()["process"])
+    assert len(covered) == len(set(covered))
+
+
+def test_active_emits_the_pattern_first_effective_view(tmp_path: Path) -> None:
+    architect_mode.request(tmp_path, session_id=SID)
+    report = architect_mode.evaluate(
+        tmp_path, verify=_verify(architect_mode.ADMITTED), session_id=SID
+    )
+    assert report["mode"] == "ACTIVE"
+    assert report["pattern_first_consumption"] == _section()
+    view = report["pattern_first_effective_view"]
+    assert view["projection"] == ARCHITECTURE
+    assert view["source_class"] == "architecture_patterns"
+    assert view["synthesis"] == _bound_synthesis()
+    assert view["composition_digest"].startswith("sha256:")
+    assert view["projection_ref"] == f"{ARCHITECTURE}#l9.source/architecture-patterns@1"
+
+
+def test_blocked_mode_still_names_the_procedure_without_an_effective_view(
+    tmp_path: Path,
+) -> None:
+    architect_mode.request(tmp_path, session_id=SID)
+
+    def verify(binding: Path, root: Path | None) -> dict:
+        status = "STALE" if binding.name == "architecture.yaml" else architect_mode.ADMITTED
+        return {"status": status, "reason": status}
+
+    report = architect_mode.evaluate(tmp_path, verify=verify, session_id=SID)
+    assert report["mode"] == "BLOCKED"
+    assert report["pattern_first_consumption"]["procedure"][0]["step"] == PROCEDURE[0]
+    assert "pattern_first_effective_view" not in report
+
+
+def test_drift_from_the_bound_synthesis_contract_blocks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = architect_mode._composed_view
+
+    def drifted(report: dict, ref: str) -> Path | None:
+        source = real(report, ref)
+        assert source is not None
+        doc = json.loads(source.read_text())
+        doc["payload"]["architecture_patterns"]["architecture_synthesis"]["output"].append(
+            "gar_architecture_delta"
+        )
+        out = tmp_path / "composed.json"
+        out.write_text(json.dumps(doc))
+        return out
+
+    monkeypatch.setattr(architect_mode, "_composed_view", drifted)
+    workspace = tmp_path / "ws"
+    architect_mode.request(workspace, session_id=SID)
+    report = architect_mode.evaluate(
+        workspace, verify=_verify(architect_mode.ADMITTED), session_id=SID
+    )
+    assert report["mode"] == "BLOCKED"
+    assert report["load"] == []
+    assert [b["status"] for b in report["blockers"]] == [architect_mode.DRIFT]
+    assert "gar_architecture_delta" in report["blockers"][0]["reason"]
+
+
+@pytest.mark.parametrize(
+    ("mutate", "reason"),
+    [
+        (lambda s: s.update(grants_permission=True), "MUST_GRANT_NO_PERMISSION"),
+        (lambda s: s["procedure"].reverse(), "PROCEDURE_ORDER"),
+        (
+            lambda s: s["delta"]["parts"]["new_domain_meaning"].append("gar_domain_meaning"),
+            "DELTA_FIELDS_OUTSIDE_OUTPUT",
+        ),
+        (lambda s: s["delta"]["output"].pop(), "DELTA_FIELDS_OUTSIDE_OUTPUT"),
+        (lambda s: s.pop("authority"), "AUTHORITY_UNCITED"),
+    ],
+)
+def test_malformed_pattern_first_section_is_rejected(mutate, reason: str) -> None:
+    section = json.loads(json.dumps(_section()))
+    mutate(section)
+    with pytest.raises(architect_mode.ContractError, match=reason):
+        architect_mode.check_pattern_first(section)
+
+
+def test_contract_without_pattern_first_section_is_rejected(tmp_path: Path) -> None:
+    doc = yaml.safe_load(architect_mode.MODE_CONTRACT.read_text())
+    doc.pop("pattern_first_consumption")
+    path = tmp_path / "MODE.yaml"
+    path.write_text(yaml.safe_dump(doc))
+    with pytest.raises(architect_mode.ContractError, match="PATTERN_FIRST_CONSUMPTION_ABSENT"):
+        architect_mode.load_contract(path)
