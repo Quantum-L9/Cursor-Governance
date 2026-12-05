@@ -20,12 +20,7 @@
         "02-source-baseline.md",
         "design/01-architecture-and-contracts.md"
       ],
-      "acceptance_cases": [
-        "P00",
-        "P01",
-        "P02",
-        "P03"
-      ],
+      "acceptance_cases": ["P00", "P01", "P02", "P03"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -39,15 +34,7 @@
         "workstreams/02-sdk.md",
         "workstreams/03-intelligence.md"
       ],
-      "acceptance_cases": [
-        "S01",
-        "S02",
-        "S03",
-        "S04",
-        "S05",
-        "S06",
-        "S08"
-      ],
+      "acceptance_cases": ["S01", "S02", "S03", "S04", "S05", "S06", "S08"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -56,20 +43,8 @@
       "owner": "SDK + Resolver",
       "permission_boundary": "Local evidence; existing public artifact, no remote repair",
       "exit_gate": "Native artifact/subject and all actual failed jobs, supported correlation or explicit unsupported. No remote repair.",
-      "documents": [
-        "workstreams/02-sdk.md",
-        "workstreams/04-resolver.md"
-      ],
-      "acceptance_cases": [
-        "E01",
-        "E02",
-        "E03",
-        "E04",
-        "E05",
-        "E06",
-        "E07",
-        "E08"
-      ],
+      "documents": ["workstreams/02-sdk.md", "workstreams/04-resolver.md"],
+      "acceptance_cases": ["E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -78,18 +53,8 @@
       "owner": "SDK + LSP",
       "permission_boundary": "Existing public primitives first; narrow owner-approved extension only",
       "exit_gate": "Real launched editor/server public analysis binding, exact version/overlay/rule/coverage/cancellation; existing rule probe may precede new pack.",
-      "documents": [
-        "workstreams/02-sdk.md",
-        "workstreams/05-lsp.md"
-      ],
-      "acceptance_cases": [
-        "B01",
-        "B02",
-        "B03",
-        "B04",
-        "B05",
-        "B06"
-      ],
+      "documents": ["workstreams/02-sdk.md", "workstreams/05-lsp.md"],
+      "acceptance_cases": ["B01", "B02", "B03", "B04", "B05", "B06"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -98,19 +63,8 @@
       "owner": "Intelligence",
       "permission_boundary": "Existing receiver/host first; no destructive live tests",
       "exit_gate": "Qualified exact receiver/corpus for selected test, native ingress and SDK evidence, privacy/key and restart/re-drive proof; deep-suite repair starts immediately, full candidate health before new release at Q.",
-      "documents": [
-        "workstreams/03-intelligence.md",
-        "design/02-learning-and-effectiveness.md"
-      ],
-      "acceptance_cases": [
-        "I01",
-        "I02",
-        "I03",
-        "I04",
-        "I05",
-        "I06",
-        "I07"
-      ],
+      "documents": ["workstreams/03-intelligence.md", "design/02-learning-and-effectiveness.md"],
+      "acceptance_cases": ["I01", "I02", "I03", "I04", "I05", "I06", "I07"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -119,15 +73,8 @@
       "owner": "Core/SDK + approved publisher/actual authority owner",
       "permission_boundary": "Exact selected scope and current grant; no remote repair yet",
       "exit_gate": "Actual selected subject, required checks, original failed profile, trust/publisher and negative/positive evidence; unrelated red not prerequisite",
-      "documents": [
-        "workstreams/01-core.md",
-        "design/03-proof-boundaries.md"
-      ],
-      "acceptance_cases": [
-        "G01",
-        "G02",
-        "G03"
-      ],
+      "documents": ["workstreams/01-core.md", "design/03-proof-boundaries.md"],
+      "acceptance_cases": ["G01", "G02", "G03"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -141,11 +88,7 @@
         "workstreams/03-intelligence.md",
         "design/03-proof-boundaries.md"
       ],
-      "acceptance_cases": [
-        "T01",
-        "T02",
-        "T03"
-      ],
+      "acceptance_cases": ["T01", "T02", "T03"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -159,12 +102,7 @@
         "workstreams/02-sdk.md",
         "design/03-proof-boundaries.md"
       ],
-      "acceptance_cases": [
-        "V01",
-        "V02",
-        "V03",
-        "V04"
-      ],
+      "acceptance_cases": ["V01", "V02", "V03", "V04"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -178,12 +116,7 @@
         "workstreams/05-lsp.md",
         "design/03-proof-boundaries.md"
       ],
-      "acceptance_cases": [
-        "M01",
-        "M02",
-        "M03",
-        "M04"
-      ],
+      "acceptance_cases": ["M01", "M02", "M03", "M04"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -192,16 +125,8 @@
       "owner": "Assurance + SDK",
       "permission_boundary": "Pinned public contract; no verdict promotion",
       "exit_gate": "Actual exact-subject native SDK admission and published/installed Assurance producer tuple, plan/vectors. No dependency on H hosted acceptance.",
-      "documents": [
-        "workstreams/06-assurance.md"
-      ],
-      "acceptance_cases": [
-        "A01",
-        "A02",
-        "A03",
-        "A04",
-        "A05"
-      ],
+      "documents": ["workstreams/06-assurance.md"],
+      "acceptance_cases": ["A01", "A02", "A03", "A04", "A05"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -210,16 +135,8 @@
       "owner": "Observability + approved existing producer / consumer",
       "permission_boundary": "No new collector; only applicable named event family",
       "exit_gate": "Actual success/failure reachability, handoff and durable consumption; package separate.",
-      "documents": [
-        "workstreams/08-observability.md"
-      ],
-      "acceptance_cases": [
-        "O01T",
-        "O02T",
-        "O03T",
-        "O04T",
-        "O05T"
-      ],
+      "documents": ["workstreams/08-observability.md"],
+      "acceptance_cases": ["O01T", "O02T", "O03T", "O04T", "O05T"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -228,15 +145,8 @@
       "owner": "PR Repair + appropriate Core owner",
       "permission_boundary": "Standalone v0.1; no debt delegate, no new repair authority",
       "exit_gate": "Actual CI/standalone proof and explicit release or parked status.",
-      "documents": [
-        "workstreams/09-pr-repair.md"
-      ],
-      "acceptance_cases": [
-        "PR01",
-        "PR02",
-        "PR03",
-        "PR04"
-      ],
+      "documents": ["workstreams/09-pr-repair.md"],
+      "acceptance_cases": ["PR01", "PR02", "PR03", "PR04"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -245,20 +155,8 @@
       "owner": "Resolver + approved publisher + Intelligence",
       "permission_boundary": "Explicit scoped repair/publication; no raw push or auto merge",
       "exit_gate": "G/T/V/I qualified; actual bounded repair, exact original failing profile/witness and required checks on repaired subject, durable native feedback.",
-      "documents": [
-        "workstreams/04-resolver.md",
-        "verification/01-vertical-slice.md"
-      ],
-      "acceptance_cases": [
-        "R01",
-        "R02",
-        "R03",
-        "R04",
-        "R05",
-        "R06",
-        "R07",
-        "R08"
-      ],
+      "documents": ["workstreams/04-resolver.md", "verification/01-vertical-slice.md"],
+      "acceptance_cases": ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -267,19 +165,8 @@
       "owner": "Intelligence",
       "permission_boundary": "Adequate evidence and signer approval; advisory only",
       "exit_gate": "Real adequate corpus, source-executable rule proof and exact eligible signed member; event placeholder or unsupported candidate blocked.",
-      "documents": [
-        "workstreams/03-intelligence.md",
-        "design/02-learning-and-effectiveness.md"
-      ],
-      "acceptance_cases": [
-        "K01",
-        "K02",
-        "K03",
-        "K04",
-        "K05",
-        "K06",
-        "K07"
-      ],
+      "documents": ["workstreams/03-intelligence.md", "design/02-learning-and-effectiveness.md"],
+      "acceptance_cases": ["K01", "K02", "K03", "K04", "K05", "K06", "K07"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -288,22 +175,8 @@
       "owner": "LSP + SDK + Intelligence",
       "permission_boundary": "Authorized install/activation/telemetry; no automatic enforcement",
       "exit_gate": "Actual Cursor with verified executable pack, pack differential and clean counterpart; durable legitimate P6 outcome and privacy/rollback.",
-      "documents": [
-        "workstreams/05-lsp.md",
-        "verification/01-vertical-slice.md"
-      ],
-      "acceptance_cases": [
-        "L01",
-        "L02",
-        "L03",
-        "L04",
-        "L05",
-        "L06",
-        "L07",
-        "L08",
-        "L09",
-        "L10"
-      ],
+      "documents": ["workstreams/05-lsp.md", "verification/01-vertical-slice.md"],
+      "acceptance_cases": ["L01", "L02", "L03", "L04", "L05", "L06", "L07", "L08", "L09", "L10"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -317,13 +190,7 @@
         "workstreams/06-assurance.md",
         "workstreams/01-core.md"
       ],
-      "acceptance_cases": [
-        "H01",
-        "H02",
-        "H03",
-        "H04",
-        "H05"
-      ],
+      "acceptance_cases": ["H01", "H02", "H03", "H04", "H05"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -332,16 +199,8 @@
       "owner": "SDK / Resolver / Intelligence / LSP release owners",
       "permission_boundary": "Explicit release/deploy approvals; no version guessing",
       "exit_gate": "Before each release actual applicable full owner gates including Intelligence deep health; exact published immutable compatible tuple and repeat full manual G/T/V/M/R/K/L proof on installed artifacts; no unrelated lane prerequisite.",
-      "documents": [
-        "verification/02-release-rollout.md",
-        "verification/01-vertical-slice.md"
-      ],
-      "acceptance_cases": [
-        "S07",
-        "Q01",
-        "Q02",
-        "Q03"
-      ],
+      "documents": ["verification/02-release-rollout.md", "verification/01-vertical-slice.md"],
+      "acceptance_cases": ["S07", "Q01", "Q02", "Q03"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -350,18 +209,8 @@
       "owner": "Primary owners and Core shared owner",
       "permission_boundary": "No org CI reinstallation or stable/blocking policy by implication",
       "exit_gate": "Recheck G against exact released tuple; trusted opt-in repeatability, actual outcome, measured cost/coverage, unaffected CI and rollback.",
-      "documents": [
-        "verification/02-release-rollout.md",
-        "workstreams/01-core.md"
-      ],
-      "acceptance_cases": [
-        "C01",
-        "C02",
-        "C03",
-        "C04",
-        "C05",
-        "C06"
-      ],
+      "documents": ["verification/02-release-rollout.md", "workstreams/01-core.md"],
+      "acceptance_cases": ["C01", "C02", "C03", "C04", "C05", "C06"],
       "status": "PROPOSED_NOT_EXECUTED"
     },
     {
@@ -370,16 +219,8 @@
       "owner": "CTO / owner reviewers",
       "permission_boundary": "Separate S/A/H/O/P dispositions; explicit approval for deferrals",
       "exit_gate": "Primary scope and all independent S/A/H/O/P dispositions with owner/proof/wake trigger; actual all-nine CI state, no blanket success.",
-      "documents": [
-        "verification/02-release-rollout.md",
-        "planning/02-placement-and-priority.md"
-      ],
-      "acceptance_cases": [
-        "Z01",
-        "Z02",
-        "Z03",
-        "Z04"
-      ],
+      "documents": ["verification/02-release-rollout.md", "planning/02-placement-and-priority.md"],
+      "acceptance_cases": ["Z01", "Z02", "Z03", "Z04"],
       "status": "PROPOSED_NOT_EXECUTED"
     }
   ],

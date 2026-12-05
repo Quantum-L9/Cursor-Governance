@@ -3406,7 +3406,8 @@
   },
   "status": "EXECUTION_READY_WAVE_1_NOT_DISPATCHED",
   "supersedes": {
-    "campaign_json_sha256": "c5315f797cfad564affd19a626f42f11fa100aaef4064fb8faea00ae38174884",
+    "campaign_json_sha256": "35d8b078077bccf2cb4b57c33f020ba24b6c3154cf6dd660e68c0b980636c8d1",
+    "campaign_json_sha256_zip_member": "c5315f797cfad564affd19a626f42f11fa100aaef4064fb8faea00ae38174884",
     "path": "predecessor-v3/",
     "revision": 3,
     "zip_sha256": "3b7183f2bbc33f72369ae81b2e02e6be7575c7fd434545906e93e80c1aded07a"
