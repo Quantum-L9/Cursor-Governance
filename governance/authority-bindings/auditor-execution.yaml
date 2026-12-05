@@ -35,6 +35,10 @@ upstream:
   # A different digest on main is STALE: rebind deliberately, never silently.
   profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
   admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+  # The profile's class and consumer as the pinned catalog declares them; the shared bundle
+  # verifier refuses a profile whose catalog entry disagrees (PROFILE_CLASS_MISMATCH).
+  profile_class: runtime
+  profile_consumer: Cursor-Governance
   # In the profile's declared order; the verifier refuses a bundle whose components differ.
   source_classes: [invariants, contracts, authority_model]
 bundle:

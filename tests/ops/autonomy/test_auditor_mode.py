@@ -368,3 +368,67 @@ def test_a_wrong_auditor_digest_is_never_admitted(
     verdict = auditor_mode.verify(binding, None)
     assert verdict["status"] != projection_mode.ADMITTED
     assert verdict["status"] == "STALE"
+
+
+def test_auditor_binding_pins_the_profile_class_and_consumer_the_catalog_declares() -> None:
+    upstream = _yaml(AUDITOR_BINDING)["upstream"]
+    # Quantum-L9/.github semantics/projection_profiles.yaml at acbd296:
+    # l9.projection/auditor-execution@1 {class: runtime, consumer: Cursor-Governance}.
+    assert (upstream["profile_class"], upstream["profile_consumer"]) == (
+        "runtime",
+        "Cursor-Governance",
+    )
+
+
+def test_verify_restores_every_name_it_points_at_the_auditor_binding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reader = auditor_mode._status_reader()
+    before = (reader.BINDING_PATH, reader.BUNDLE_PATH, reader.verify_bundle)
+    monkeypatch.setattr(reader, "classify", lambda **_kw: 1 / 0)
+    verdict = auditor_mode.verify(REPO / AUDITOR_BINDING, None)
+    assert verdict["status"] == "BLOCKED"
+    assert (reader.BINDING_PATH, reader.BUNDLE_PATH, reader.verify_bundle) == before
+
+
+def test_verify_blocks_a_coding_shape_binding_without_a_profile_spec(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tree = tmp_path / "repo"
+    (tree / AUDITOR_BINDING).parent.mkdir(parents=True)
+    text = (REPO / AUDITOR_BINDING).read_text(encoding="utf-8")
+    (tree / AUDITOR_BINDING).write_text(
+        text.replace("  profile_consumer: Cursor-Governance\n", ""), encoding="utf-8"
+    )
+    monkeypatch.setattr(projection_mode, "REPO", tree)
+    verdict = auditor_mode.verify(tree / AUDITOR_BINDING, None)
+    assert verdict == {
+        "status": "BLOCKED",
+        "reason": "BINDING_PROFILE_SPEC_UNDECLARED: profile_consumer",
+    }
+
+
+def test_active_report_cites_each_bundle_digest(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    auditor_mode.MODE.request(ws, session_id="s")
+
+    def admitted(_binding, _root):
+        return {"status": projection_mode.ADMITTED, "reason": "test"}
+
+    report = auditor_mode.MODE.evaluate(ws, verify=admitted, session_id="s")
+    assert report["mode"] == "ACTIVE"
+    digests = {item["ref"]: item["digests"] for item in report["load"]}
+    auditor_lock = json.loads(
+        (REPO / "generated/governance/auditor_execution/bundle.lock.json").read_text("utf-8")
+    )
+    pr_lock = json.loads(
+        (REPO / "generated/governance/pr_audit/bundle.lock.json").read_text("utf-8")
+    )
+    assert digests[AUDITOR_REF]["projection_profile"] == auditor_lock["projection_profile"]
+    assert digests[AUDITOR_REF]["composition"] is None  # upstream composes no auditor view
+    assert set(digests[AUDITOR_REF]["components"]) == {"invariants", "contracts", "authority_model"}
+    assert digests[PR_AUDIT_REF]["composition"] == {
+        "profile": pr_lock["composition_profile"],
+        "digest": pr_lock["composed"]["composition_digest"],
+    }

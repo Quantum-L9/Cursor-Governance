@@ -25,6 +25,7 @@ Commands: on | off | status. Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED 
 
 from __future__ import annotations
 
+import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,7 +47,7 @@ from projection_mode import (  # noqa: E402
 
 
 def _status_reader() -> Any:
-    root = str(projection_mode.REPO)
+    root = str(REPO)  # code always loads from this checkout; projection_mode.REPO is data
     if root not in sys.path:
         sys.path.insert(0, root)
     from ops.scripts import coding_projection_status
@@ -54,20 +55,67 @@ def _status_reader() -> Any:
     return coding_projection_status
 
 
-def _classify(reader: Any, binding_rel: Path, bundle_rel: Path, root: Path | None) -> dict:
-    """The shared coding-projection classifier, judging *binding_rel* and its bundle.
+def _verifier_core() -> Any:
+    """The one shared consumer verifier (l9-coding-agent's verify_canonical_binding.py)."""
+    _status_reader()
+    from tools.authority.verify_coding_projection import load_verifier
 
-    The classifier reads its binding and bundle paths from two module constants; they are
-    pointed at this binding for the one call and restored. No check is added or removed.
+    return load_verifier(REPO)
+
+
+def _bundle_verifier(reader: Any, spec: Any) -> Any:
+    """``verify_bundle`` as the classifier calls it, run under *spec* instead of the coding agent's.
+
+    The shared ``verify_profile_bundle`` does every check (lock, pin, profile class and digest,
+    declared sources in order, producer role, each component's bytes, envelope, provenance,
+    currency and receipt); only the coding agent's record-level ``invariants`` re-selection,
+    which is specific to its profile, is not run.
     """
-    saved = (reader.BINDING_PATH, reader.BUNDLE_PATH)
-    reader.BINDING_PATH, reader.BUNDLE_PATH = binding_rel, bundle_rel
+    core = _verifier_core()
+
+    def verify_bundle(root: Path, bundle: Path, revision: str, _repo_root: Path) -> dict:
+        try:
+            verified = core.verify_profile_bundle(root, bundle, revision, spec)
+        except core.Outcome as outcome:
+            detail = f"{outcome.status} {outcome.reason}"
+            if outcome.status == "BLOCKED":
+                raise reader.Unobserved(detail) from outcome
+            raise reader.Rejected(detail) from outcome
+        invariants = verified["entries"].get("invariants")
+        count = None
+        if invariants is not None:
+            payload = json.loads((bundle / invariants["path"]).read_text(encoding="utf-8"))
+            count = len((payload.get("payload") or {}).get("invariants") or [])
+        return {"components": verified["components"], "projected_invariant_count": count}
+
+    return verify_bundle
+
+
+def _classify(reader: Any, binding_rel: Path, doc: dict[str, Any], root: Path | None) -> dict:
+    """The shared coding-projection classifier, judging *binding_rel* and its own bundle.
+
+    The classifier reads its binding path, bundle path and bundle verification from three
+    module names; they are pointed at this binding for the one call and restored.
+    """
+    upstream = doc.get("upstream") or {}
+    core = _verifier_core()
+    spec = core.ProfileSpec(
+        ref=upstream.get("profile_ref"),
+        profile_class=upstream.get("profile_class"),
+        consumer=upstream.get("profile_consumer"),
+    )
+    names = ("BINDING_PATH", "BUNDLE_PATH", "verify_bundle")
+    saved = {name: getattr(reader, name) for name in names}
+    reader.BINDING_PATH = binding_rel
+    reader.BUNDLE_PATH = Path(doc["bundle"]["path"])
+    reader.verify_bundle = _bundle_verifier(reader, spec)
     try:
         return reader.classify(repo_root=projection_mode.REPO, authority_root=root)
     except Exception as exc:  # noqa: BLE001 - the reader's own CLI reports the same way
         return {"status": "BLOCKED", "detail": f"classifier error: {type(exc).__name__}: {exc}"}
     finally:
-        reader.BINDING_PATH, reader.BUNDLE_PATH = saved
+        for name, value in saved.items():
+            setattr(reader, name, value)
 
 
 def held_to_its_profile(report: dict[str, Any], expected_ref: str | None) -> dict[str, Any]:
@@ -96,9 +144,12 @@ def verify(binding: Path, authority_root: Path | None) -> dict[str, Any]:
         return {"status": "BLOCKED", "reason": f"BINDING_OUTSIDE_REPOSITORY: {binding}"}
     if not isinstance(bundle, str) or not bundle:
         return {"status": "BLOCKED", "reason": f"BINDING_BUNDLE_UNDECLARED: {rel}"}
+    for key in ("profile_class", "profile_consumer"):
+        if not isinstance((doc.get("upstream") or {}).get(key), str):
+            return {"status": "BLOCKED", "reason": f"BINDING_PROFILE_SPEC_UNDECLARED: {key}"}
     reader = _status_reader()
     with projection_mode.authority_main_checkout(authority_root) as pinned:
-        report = _classify(reader, rel, Path(bundle), pinned)
+        report = _classify(reader, rel, doc, pinned)
     return held_to_its_profile(report, ref)
 
 
@@ -134,7 +185,40 @@ class AuditorMode(ProjectionMode):
 
     def evaluate(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:
         kwargs.setdefault("verify", verify)
-        return super().evaluate(workspace, **kwargs)
+        report = super().evaluate(workspace, **kwargs)
+        for item in report.get("load") or []:
+            item["digests"] = bundle_digests(item["ref"], kwargs.get("contract_path"), self)
+        return report
+
+
+def bundle_digests(ref: str, contract_path: Path | None, mode: ProjectionMode) -> dict[str, Any]:
+    """The digests an admitted bundle's lock records, for citation. Reporting only: by the time
+    this runs the binding's verifier has already judged the bundle ADMITTED_AND_CURRENT.
+
+    ``composition`` is None for a profile Quantum-L9/.github composes no view of (for example
+    l9.projection/auditor-execution@1, which has no entry in semantics/composition_profiles.yaml).
+    """
+    contract = yaml.safe_load((contract_path or mode.contract).read_text(encoding="utf-8"))
+    (entry,) = [p for p in contract["selection"]["projections"] if p["ref"] == ref]
+    doc = yaml.safe_load((projection_mode.REPO / entry["binding"]).read_text(encoding="utf-8"))
+    if doc.get("schema") == projection_mode.CODING_BINDING_SCHEMA:
+        bundle = doc["bundle"]["path"]
+    else:
+        bundle = doc["input"]["bundle"]["path"]
+    lock = json.loads((projection_mode.REPO / bundle / "bundle.lock.json").read_text("utf-8"))
+    composed = lock.get("composed") or {}
+    return {
+        "bundle_revision": (lock.get("authority") or {}).get("revision"),
+        "projection_profile": lock.get("projection_profile"),
+        "components": {
+            c.get("source_class"): c.get("projection_digest") for c in lock.get("components") or []
+        },
+        "composition": (
+            {"profile": lock.get("composition_profile"), "digest": composed["composition_digest"]}
+            if composed.get("composition_digest")
+            else None
+        ),
+    }
 
 
 MODE = AuditorMode("auditor")
