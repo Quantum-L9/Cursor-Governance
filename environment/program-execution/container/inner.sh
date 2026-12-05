@@ -104,6 +104,11 @@ if [ "${#pip_args[@]}" -gt 0 ]; then
     || blocked "toolchain install failed for target ${PEC_TARGET:-default}"
 fi
 export L9_PE_PYTHON="$TOOL_PY"
+# The target's import roots (pythonpath), relative so every validation resolves
+# them inside its own task worktree. Set for the baseline and the campaign.
+if [ -n "${PEC_PYTHONPATH:-}" ]; then
+  export PYTHONPATH="$PEC_PYTHONPATH${PYTHONPATH:+:$PYTHONPATH}"
+fi
 
 step "7 baseline"
 if [ -n "${PEC_VALIDATION_COMMAND:-}" ]; then
