@@ -70,6 +70,14 @@
           },
           "uniqueItems": true
         },
+        "pythonpath": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*\\.\\.)[^\\s:]+$"
+          },
+          "uniqueItems": true
+        },
         "validation_command": {
           "type": "string"
         },

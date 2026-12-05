@@ -628,6 +628,10 @@ def build_plan(
         "PEC_PYTHON_PACKAGES": " ".join(target["python_packages"]),
         "PEC_REQUIREMENTS_FILES": " ".join(target["requirements_files"]),
         "PEC_VALIDATION_COMMAND": target["validation_command"],
+        # Relative import roots (a src layout). Each Python process resolves a
+        # relative PYTHONPATH entry against its own working directory, which for
+        # a validation is the task's worktree, so workers test their own edits.
+        "PEC_PYTHONPATH": ":".join(target.get("pythonpath", [])),
         "PEC_NODE_BIN": node_bin,
         # The governance clone is read-only; no bytecode is written into it.
         "PYTHONDONTWRITEBYTECODE": "1",
