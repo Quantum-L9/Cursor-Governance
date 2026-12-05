@@ -124,12 +124,23 @@ def check_pattern_first(section: Any) -> None:
 EVALUATION = "alternative_evaluation"
 EVALUATION_ORDER = ("hard_constraints", "strategic_value_comparison")
 HARD_CONSTRAINTS = ("obligations", "preconditions", "forbidden_uses", "guarantees")
+# The pattern-first step that eliminates on each hard constraint (A1 procedure). The order check
+# is measured against these canonical steps, never only against the contract's own within_steps:
+# a contract that omits a step must not move Strategic Value ahead of the constraint it checks.
+HARD_CONSTRAINT_STEP = {
+    "obligations": "resolve_obligations",
+    "preconditions": "evaluate_preconditions_guarantees_forbidden_uses",
+    "forbidden_uses": "evaluate_preconditions_guarantees_forbidden_uses",
+    "guarantees": "evaluate_preconditions_guarantees_forbidden_uses",
+}
 STRATEGIC_VALUE = "l9.projection/strategic-value@1"
 # The bound comparisons section must hold these, or the qualitative comparison has no footing.
 COMPARISON_GUARDS = (
     "valuation_does_not_override_mandatory_constraints",
     "output_is_not_authorization",
     "unknown_is_not_zero",
+    "compatible_objective_and_units_required",
+    "stale_model_or_evidence_invalidates_affected_assessment",
 )
 # A return of the bound comparisons that is numeric by construction is never a qualitative
 # outcome; any key naming a numeric quantity is refused wherever it appears in the section.
@@ -185,9 +196,16 @@ def check_alternative_evaluation(
     after = sv.get("after_step")
     if not _str_list(within) or not set(within) <= set(steps) or after not in steps:
         raise ContractError(f"{tag}_ORDER: steps {within} / {after}")
+    # The steps that eliminate are fixed by what eliminates_on names, in procedure order; the
+    # contract restates them and may neither omit nor add one.
+    canonical = sorted({HARD_CONSTRAINT_STEP[name] for name in HARD_CONSTRAINTS}, key=steps.index)
+    if within != canonical:
+        raise ContractError(
+            f"{tag}_ORDER: within_steps {within} != hard-constraint steps {canonical}"
+        )
     # Strategic Value is judged only after the last step that eliminates on a hard constraint.
-    if steps.index(after) < max(steps.index(step) for step in within):
-        raise ContractError(f"{tag}_ORDER: strategic value after {after} precedes {within}")
+    if steps.index(after) < max(steps.index(step) for step in canonical):
+        raise ContractError(f"{tag}_ORDER: strategic value after {after} precedes {canonical}")
     if (
         sv.get("applies_to") != "feasible_alternatives_only"
         or sv.get("may_admit_eliminated_alternative") is not False

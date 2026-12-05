@@ -589,6 +589,12 @@ def _mutated_contract(tmp_path: Path, mutate) -> Path:
             "ALTERNATIVE_EVALUATION_ORDER",
         ),
         (
+            lambda s: s["hard_constraints"].update(
+                within_steps=["resolve_obligations", "find_applicable_patterns"]
+            ),
+            "ALTERNATIVE_EVALUATION_ORDER",
+        ),
+        (
             lambda s: s["strategic_value_comparison"].update(may_admit_eliminated_alternative=True),
             "ALTERNATIVE_EVALUATION_SV_ADMITS_ELIMINATED",
         ),

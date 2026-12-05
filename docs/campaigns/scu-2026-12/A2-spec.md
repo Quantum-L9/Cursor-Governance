@@ -61,7 +61,7 @@ assert objective quantitative Strategic Value. This comparison asserts none.
 | Violation | Reason |
 |---|---|
 | section absent | `ALTERNATIVE_EVALUATION_ABSENT` |
-| SV listed before hard constraints, or `after_step` earlier than a hard-constraint step | `ALTERNATIVE_EVALUATION_ORDER` |
+| SV listed before hard constraints; `within_steps` not exactly the steps that eliminate on what `eliminates_on` names (`resolve_obligations`, `evaluate_preconditions_guarantees_forbidden_uses`); or `after_step` earlier than either | `ALTERNATIVE_EVALUATION_ORDER` |
 | SV applies beyond feasible alternatives, may admit an eliminated one, or may outrank a hard constraint | `ALTERNATIVE_EVALUATION_SV_ADMITS_ELIMINATED` |
 | SV source is not `strategic-value@1`, or that ref is not selected | `ALTERNATIVE_EVALUATION_SV_SOURCE` |
 | any numeric value; a key naming score, weight, numeric, points, threshold, rank_value or utility; a non-qualitative method; a numeric outcome | `ALTERNATIVE_EVALUATION_NUMERIC` |
@@ -70,7 +70,9 @@ assert objective quantitative Strategic Value. This comparison asserts none.
 
 When the mode is ACTIVE, `evaluate` reads the bound comparisons section from the strategic-value
 composed view. It emits `alternative_evaluation_effective_view` (source, composition digest,
-order, comparisons). If a guard is not `true` or an outcome is outside `may_return`, the mode
+order, comparisons). Five guards are drift-checked: the three above plus
+`compatible_objective_and_units_required` and
+`stale_model_or_evidence_invalidates_affected_assessment`. If a guard is not `true` or an outcome is outside `may_return`, the mode
 goes `BLOCKED` (`ALTERNATIVE_EVALUATION_CONTRACT_DRIFT`) and loads nothing.
 
 ## Evidence
@@ -87,6 +89,17 @@ goes `BLOCKED` (`ALTERNATIVE_EVALUATION_CONTRACT_DRIFT`) and loads nothing.
 .venv/bin/python ops/autonomy/architect_mode.py on --workspace <scratch> \
   --authority-root ~/.l9/authority/.github --session-id a2-probe
 ```
+
+## Audit remediation
+
+The independent audit at `0baba23f` found that the order check compared `after_step` only with
+the contract's own `within_steps`. A contract that left out
+`evaluate_preconditions_guarantees_forbidden_uses` could therefore place Strategic Value before
+preconditions, forbidden uses and guarantees and still load. The check now derives the
+hard-constraint steps from `eliminates_on` through the A1 procedure, requires `within_steps` to
+equal them, and measures `after_step` against them. The auditor's test,
+`tests/ops/autonomy/test_architect_mode_a2_audit.py`, was applied byte-for-byte with `git am`
+(sha256 `69289752…3564`) and passes.
 
 ## Non-goals
 
