@@ -177,7 +177,7 @@ Run from this folder after the V4-RECONCILE update:
 
 ```text
 $ python3 tools/verify_campaign.py
-PASS (structural only): 19 phases, 31 edges, 30 orders, 92 dispositions, 123 acceptance cases (BLOCKED 13, FAIL 1, IMPLEMENTED_NOT_RUN 25, NOT_RUN 79, PASS_INDEPENDENT 5)
+PASS (structural only): 19 phases, 31 edges, 30 orders, 92 dispositions, 123 acceptance cases (BLOCKED 13, FAIL 1, IMPLEMENTED_NOT_RUN 26, NOT_RUN 79, PASS_INDEPENDENT 4)
 $ python3 tools/verify_campaign.py --self-test
 SELF-TEST PASS            # 44 controls rejected, 0 accepted (8 new A2 controls)
 $ python3 tools/render_lanes.py --check
@@ -190,6 +190,6 @@ SOURCE SELF-TEST PASS
 
 **What PASS still does not mean.** No acceptance case passes because the verifier passes.
 
-- The five `PASS_INDEPENDENT` cases carry an independent repeat and revision-bound receipts.
+- The four `PASS_INDEPENDENT` cases carry a GitHub-bound independent repeat (an audit comment or a run id), and revision-bound receipts. B06 was moved to `IMPLEMENTED_NOT_RUN` after audit, because its repeat existed only as a transcript.
 - `IMPLEMENTED_NOT_RUN` means merged code that has not been independently run on the acceptance witness.
 - Details: [`evidence/RECONCILE-2026-12-05.md`](evidence/RECONCILE-2026-12-05.md).

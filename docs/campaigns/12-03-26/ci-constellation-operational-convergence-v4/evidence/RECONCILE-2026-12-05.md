@@ -22,7 +22,7 @@ Statuses use the A2 vocabulary: `PASS_INDEPENDENT`, `IMPLEMENTED_NOT_RUN`, `FAIL
   - that the #87, #88 and Intel #124 PR heads are a merge of main onto the audited commit and nothing else.
 - **CTO:**
   - the other audit PASS heads (each equals its PR head);
-  - the B06 repeat transcript;
+  - the B06 repeat transcript (it no longer counts as a receipt; see the R3 correction);
   - the B01/B02 repeats by auditor-1 and builder-res-validate;
   - the listener runs' contents (finding count, 201);
   - the ratchet counts in loop item 1;
@@ -89,13 +89,13 @@ Core #420 is open, and its live head moved from the recorded `ad1f9e6d` to `67c0
 
 | Status | Count | Cases |
 |---|---|---|
-| PASS_INDEPENDENT | 5 | S07, S11, B01, B02, B06 |
+| PASS_INDEPENDENT | 4 | S07, S11, B01, B02 |
 | FAIL | 1 | S08 |
 | BLOCKED | 13 | S02, S09 (#420 owner; S02 also Org admin); I01, I02, I03, T03 (ingress host owner); G01, G03 (Org admin); A06 (SDK + Assurance owners); PR05 (CORE-DEEP-ADMIT); K01, K02, K08 (INT-EMIT merge; NF24 deferred under operator decision D12=B; I-READBACK) |
-| IMPLEMENTED_NOT_RUN | 25 | S03, S04, S05, S12, E01, E02, E09, E10, B03, B05, B07, V01–V05, M01–M06, L11, PR01, T05 |
+| IMPLEMENTED_NOT_RUN | 26 | S03, S04, S05, S12, E01, E02, E09, E10, B03, B05, B06, B07, V01–V05, M01–M06, L11, PR01, T05 |
 | NOT_RUN | 79 | the other 76 V3/A1 cases (including T01 and T02), plus the new S13, A07 and H06 |
 
-The CTO's arithmetic (BLOCKED 15, IMPLEMENTED_NOT_RUN 26, NOT_RUN 73) does not match its own case list. Recounted from that list, the totals are BLOCKED 13, IMPLEMENTED_NOT_RUN 25 and NOT_RUN 76 over the 120 cases. Adding the three new cases makes NOT_RUN 79 over 123.
+The CTO's arithmetic (BLOCKED 15, IMPLEMENTED_NOT_RUN 26, NOT_RUN 73) does not match its own case list. Recounted from that list, the totals are BLOCKED 13, IMPLEMENTED_NOT_RUN 25 and NOT_RUN 76 over the 120 cases. Adding the three new cases makes NOT_RUN 79 over 123. The B06 correction below then moves one case from PASS_INDEPENDENT to IMPLEMENTED_NOT_RUN, giving 4 and 26.
 
 Key receipts (the full receipt per case is in `campaign.json`):
 
@@ -105,7 +105,11 @@ Key receipts (the full receipt per case is in `campaign.json`):
   - S11 also has the #120 auditor's known-bad/known-good ([comment 7423729377](https://github.com/Quantum-L9/l9-ci-debt-intelligence/pull/120#issuecomment-7423729377)).
   - Local repro in fresh clones, with an untracked `.venv/.../cacert.pem` planted: red at `3838b5a6` (`1 failed, 2 passed`), green at `76cdc5ea` (`6 passed`).
 - **B01, B02.** [SDK #161 comment 7428965293](https://github.com/Quantum-L9/l9-ci-sdk/pull/161#issuecomment-7428965293) at `7eebdad4`, plus the repeats by auditor-1 and builder-res-validate (CTO).
-- **B06.** The SDK-to-LSP seam repeat PASS on `7a3ae4c7` by builder-sdk-core, in transcript `session_017xwbxxTBvFeYw3P4npy6ez` (CTO).
+- **B06 (corrected after audit).** B06 is IMPLEMENTED_NOT_RUN.
+  - Auditor-1's AUDIT FAIL of this PR at `bf25706f` ([comment 7431702083](https://github.com/Quantum-L9/Cursor-Governance/pull/1519#issuecomment-7431702083)) found that the builder-sdk-core seam repeat on `7a3ae4c7` exists only as a session transcript (`session_017xwbxxTBvFeYw3P4npy6ez`), which is not a GitHub-bound receipt.
+  - Per the CTO's ruling, B06 cites LSP #96 (`7a3ae4c7`) and the #96 audit ([comment 7430644613](https://github.com/Quantum-L9/l9-ci-debt-lsp/pull/96#issuecomment-7430644613), AUDIT PASS at `132bcae7`).
+  - The first A2 value is kept as `status_a2_initial`.
+  - The auditor's test `tests/environment/test_v4_pack_a2_independent_receipts_audit.py` (sha256 `266e2e6b…`) is committed byte-identical; it failed on B06 at `bf25706f`.
 - **S08 FAIL.** PR Repair run `47445242651` at `ccbff104`, job `145432908705`: `resolve-governance: event 'push' is not allowed for profile 'pr_fast'` (NF31).
 - **B05, B07.** Pending the final E2E on `76c3778c`:
   - first, a FAIL on `7a3ae4c7`;
@@ -162,7 +166,7 @@ Each has a full order (behaviour, write scope taken from its merged diff, witnes
 
 ```text
 $ python3 tools/verify_campaign.py
-PASS (structural only): 19 phases, 31 edges, 30 orders, 92 dispositions, 123 acceptance cases (BLOCKED 13, FAIL 1, IMPLEMENTED_NOT_RUN 25, NOT_RUN 79, PASS_INDEPENDENT 5)
+PASS (structural only): 19 phases, 31 edges, 30 orders, 92 dispositions, 123 acceptance cases (BLOCKED 13, FAIL 1, IMPLEMENTED_NOT_RUN 26, NOT_RUN 79, PASS_INDEPENDENT 4)
 $ python3 tools/verify_campaign.py --self-test
 SELF-TEST PASS (44 controls rejected, 0 accepted)
 $ python3 tools/render_lanes.py --check

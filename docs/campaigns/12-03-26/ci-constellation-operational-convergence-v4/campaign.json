@@ -411,16 +411,24 @@
       "owner": ["phase B (OWNER_DECISION)", "LSP-SDK-BIND"],
       "phase": "B",
       "scenario": "Real installed server startup uses default unavailable session or fake test-only adapter",
-      "status": "PASS_INDEPENDENT",
       "unknowns": ["U06", "U14"],
       "v4": "PRESERVED",
       "work_units": ["LS-08", "SD-04"],
-      "receipts": [
-        "l9-ci-debt-lsp#96 merged as 7a3ae4c7fe9323d978da85e7620997efa3910a42; SDK-to-LSP seam repeat PASS on it (transcript session_017xwbxxTBvFeYw3P4npy6ez)"
-      ],
-      "independent": "builder-sdk-core (session_017xwbxxTBvFeYw3P4npy6ez), not the LSP-SDK-BIND builder (CTO reconciliation)",
       "status_as_of": "2026-12-05",
-      "status_evidence": "evidence/RECONCILE-2026-12-05.md"
+      "status_evidence": "evidence/RECONCILE-2026-12-05.md",
+      "status_a2_initial": {
+        "status": "PASS_INDEPENDENT",
+        "receipts": [
+          "l9-ci-debt-lsp#96 merged as 7a3ae4c7fe9323d978da85e7620997efa3910a42; SDK-to-LSP seam repeat PASS on it (transcript session_017xwbxxTBvFeYw3P4npy6ez)"
+        ],
+        "independent": "builder-sdk-core (session_017xwbxxTBvFeYw3P4npy6ez), not the LSP-SDK-BIND builder (CTO reconciliation)"
+      },
+      "status": "IMPLEMENTED_NOT_RUN",
+      "receipts": [
+        "l9-ci-debt-lsp#96 merged as 7a3ae4c7fe9323d978da85e7620997efa3910a42",
+        "https://github.com/Quantum-L9/l9-ci-debt-lsp/pull/96#issuecomment-7430644613 (AUDIT PASS at 132bcae7d56026ba441e8f4a06f0a332416f3723)"
+      ],
+      "status_note": "CTO ruling on auditor-1's AUDIT FAIL of CG#1519 at bf25706f: the builder-sdk-core seam repeat exists only as a session transcript, which is not a GitHub-bound receipt, so B06 is not PASS_INDEPENDENT"
     },
     {
       "expected": "Exact intended receiver and store; successful prior HTTP step not proof of durability; no new host by assumption",
@@ -1923,7 +1931,8 @@
         "frontier: current blocker and owner per entry; the A1 values are kept as blocker_a1 / blocker_owner_a1",
         "main_heads recorded; source_heads gains l9-conformance at af00129c (the base CONF-G1 ran on); V4 pins otherwise unchanged",
         "tools: verify_campaign.py admits the A2 status vocabulary only with receipts; render_lanes.py renders lane_state and launches only NOT_STARTED orders; verify_sources.py skips closed lanes",
-        "pr_heads: Core #420 moved to its live head 67c07582 (it contains #428); CORE-SHADOW's stacked base follows; the A1 values are kept as pr_heads_a1 and base_a1"
+        "pr_heads: Core #420 moved to its live head 67c07582 (it contains #428); CORE-SHADOW's stacked base follows; the A1 values are kept as pr_heads_a1 and base_a1",
+        "B06 PASS_INDEPENDENT -> IMPLEMENTED_NOT_RUN (CTO ruling on auditor-1's AUDIT FAIL at bf25706f): a session transcript is not a GitHub-bound receipt; the first A2 value is kept as status_a2_initial"
       ],
       "evidence": "evidence/RECONCILE-2026-12-05.md",
       "reconciliation": "Main heads and every merged SHA re-read on 2026-12-05 over REST and git ls-remote; see evidence/RECONCILE-2026-12-05.md."
