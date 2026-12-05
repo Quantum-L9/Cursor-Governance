@@ -127,3 +127,48 @@ Topology-driven verification selection and downstream revalidation inside Core (
 02:89–119; NF21) are not orders in this campaign. If adopted later, they ship disabled by default
 behind a Core-held admission list, tool-internal, after a joint reservation of the D21 admission files
 with the sibling campaign, and only if they satisfy D19.
+
+## Operator decisions recorded during A1 (CTO decisions record)
+
+The CTO session keeps the operator's answers in its own `decisions.json`, numbered D1, D2, … apart
+from this pack's D01–D28. Its D10 and D13 are **not** this pack's carried V3 D10 (Intelligence
+deployment reuse) or D13 (teachability), which stay in force unchanged. They are cited below as
+"operator decision D10" and "operator decision D13".
+
+### Operator decision D10 — ADR 0026 accepted (answer A), 2026-12-04
+
+- Subject: SDK ADR 0026, "A public, stateless source evaluator over the existing Semgrep provider"
+  (`Quantum-L9/l9-ci-sdk` `docs/adr/0026-public-source-evaluator.md`, PR #159 merged as `6faf06a0`).
+- Answer A: accepted as written, with no amendment. The ADR's status block records it: "Accepted by
+  the SDK owner (operator), 2026-12-04, recorded as campaign decision D10 in the CTO session."
+- Consequence in this pack: order SDK-EVAL-IMPL implements the ADR; LSP-SDK-BIND and E2E-EDITOR-SDK
+  follow it. The ADR's acceptance conditions are their witnesses, and each stays NOT_RUN until an
+  independent agent repeats it (D23).
+
+### Operator decision D13 — CodeQL out-of-memory on the org-required job
+
+- Subject: the org-required CodeQL job (`l9-ci-core` `org-ci.yml` `codeql`) failing out of Java heap
+  on `Quantum-L9/l9-meta-injector` (NF26).
+- Constraints the answer binds, as Core #431 states and holds them: every query suite kept
+  (security-extended); CodeQL stays required and blocking; no breaking input/output change and no
+  consumer repin (D19); `paths-ignore` only for committed generated output; the meta-injector run is
+  the witness.
+- Consequence in this pack: order CORE-CODEQL-OOM (Core #431, which supersedes #430).
+
+The operator's verbatim wording for both answers is in the CTO decisions record and is quoted here
+when the CTO supplies it; this pack does not reconstruct it.
+
+### D24 note — merging ADR 0026 and its implementation
+
+The operator approved merging ADR 0026 and its implementation under existing governance (merge
+authority as in the CTO decisions record, D1). D24's other limits are unchanged: no release, tag,
+deploy, setting change, secret or production access, and no Core change outside D19.
+
+## Lanes added during A1
+
+Six orders were added after publication by CTO or operator ruling. Each records its authority in
+`campaign.json` and its rendered lane file: SDK-R1-COVERAGE (T-PROBE residual R1, SDK #160),
+CORE-CODEQL-OOM (operator decision D13, Core #431), LSP-CONSENT-REMEDIATION (auditor-1's FAIL of LSP
+#93 requirement 4 and LSP #94; LSP #95 merged as `7bac1ac5`), SDK-EVAL-IMPL (operator decision D10),
+LSP-SDK-BIND and E2E-EDITOR-SDK (ADR 0026's follow-through). New acceptance cases T05, S12 and B07
+are NOT_RUN; new findings NF25 and NF26 are dispositioned to their orders.
