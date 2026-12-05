@@ -110,7 +110,13 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
         "stop_conditions",
         "rollback",
     }
-    allowed = required | {"kernel_profile", "consumers", "entrypoints", "projection_context"}
+    allowed = required | {
+        "kernel_profile",
+        "consumers",
+        "entrypoints",
+        "projection_context",
+        "allowed_commands",
+    }
     missing = sorted(required - set(contract))
     unknown = sorted(set(contract) - allowed)
     if missing:
@@ -181,12 +187,147 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
     rollback = contract.get("rollback")
     if isinstance(rollback, str) and "REPLACE_WITH" in rollback:
         raise ContractError("rollback placeholder REPLACE_WITH is forbidden")
-    return {
+    validated = {
         **contract,
         "requested_actions": sorted(set(actions)),
         "writable_paths": sorted(set(writable)),
         "validation_commands": list(dict.fromkeys(commands)),
     }
+    if "allowed_commands" in contract:
+        validated["allowed_commands"] = validate_allowed_commands(contract["allowed_commands"])
+    return validated
+
+
+#: The only operator an `allowed_commands` entry may use: a composite `a && b`.
+ALLOWED_COMMAND_OPERATOR = "&&"
+#: Shell syntax an `allowed_commands` entry may not carry. Each would make one grant cover
+#: commands nobody declared: other operators chain or redirect, substitution and
+#: expansion assemble the command at run time, and globs widen an exact match.
+_ALLOWED_COMMAND_FORBIDDEN = (
+    ";", "|", "&", ">", "<", "$", "`", "(", ")", "{", "}", "*", "?", "[", "]", "~", "\\",
+)  # fmt: skip
+
+
+def allowed_command_error(command: Any) -> str | None:
+    """Why ``command`` is not an admissible `allowed_commands` entry, or None (P1-F).
+
+    An entry is an exact command, or a composite of exact commands joined by `&&`, each
+    of which the worker allow-list renders as its own exact grant. It names no path
+    outside the repository: no absolute path, no `..` segment, no home-relative path.
+    """
+    import shlex  # local: this module's import block is shared with concurrent lanes
+
+    if not isinstance(command, str) or not command.strip():
+        return "allowed_commands entry must be a non-empty string"
+    value = command.strip()
+    if any(char in value for char in ("\x00", "\r", "\n")):
+        return f"allowed_commands entry must be a single line: {value!r}"
+    components = [part.strip() for part in value.split(ALLOWED_COMMAND_OPERATOR)]
+    if any(not part for part in components):
+        return f"allowed_commands entry has an empty component around '&&': {value!r}"
+    for part in components:
+        bad = sorted({char for char in _ALLOWED_COMMAND_FORBIDDEN if char in part})
+        if bad:
+            return (
+                f"allowed_commands entry {value!r} uses shell syntax outside the composite "
+                f"grammar (only '&&' may join exact commands): {' '.join(bad)}"
+            )
+        try:
+            tokens = shlex.split(part)
+        except ValueError:
+            return f"allowed_commands entry is not valid shell syntax: {value!r}"
+        for token in tokens:
+            # An assignment (`--prefix=/x`, `DESTDIR=/x`, `FOO=/x make`) hands a path over
+            # in its value, so the value is checked as well as the token itself.
+            for body in (token, token.split("=", 1)[1]) if "=" in token else (token,):
+                if body.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", body):
+                    return f"allowed_commands entry {value!r} names an absolute path: {token}"
+                if ".." in body.split("/"):
+                    return (
+                        f"allowed_commands entry {value!r} names a path outside the "
+                        f"repository: {token}"
+                    )
+        ceiling = _declared_component_ceiling(tokens)
+        if ceiling is not None:
+            return f"allowed_commands entry {value!r}: {ceiling}"
+    return None
+
+
+#: The worker command ceiling, mirrored from `peer_execution.validation_command` so an
+#: inadmissible declaration fails at intake rather than at provider render. The
+#: controller template is self-contained and does not import peer_execution; the P1-F
+#: test asserts the two agree on every case it names.
+_CEILING_INLINE_SHELLS = frozenset({"bash", "dash", "fish", "sh", "zsh"})
+_CEILING_INLINE_INTERPRETERS = frozenset({"node", "perl", "python", "python3", "ruby"})
+_CEILING_GIT_PREFIX_FLAGS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
+_CEILING_SAFE_GIT = frozenset(
+    {
+        "cat-file",
+        "check-ignore",
+        "describe",
+        "diff",
+        "for-each-ref",
+        "grep",
+        "log",
+        "ls-files",
+        "merge-base",
+        "rev-parse",
+        "show",
+        "status",
+    }
+)
+
+
+def _declared_component_ceiling(tokens: list[str]) -> str | None:
+    """Why one declared component exceeds the worker command ceiling, or None."""
+    from pathlib import PurePosixPath  # local: the import block is shared with other lanes
+
+    index = 0
+    if tokens and PurePosixPath(tokens[0]).name == "env":
+        index = 1
+        while index < len(tokens) and "=" in tokens[index] and not tokens[index].startswith("-"):
+            index += 1
+    if index >= len(tokens):
+        return "must contain an executable"
+    executable = PurePosixPath(tokens[index]).name
+    tail = tokens[index + 1 :]
+    if executable == "gh":
+        return "conflicts with the peer permission ceiling (gh)"
+    if executable in _CEILING_INLINE_SHELLS and "-c" in tail:
+        return "must not execute an inline shell program"
+    if executable in _CEILING_INLINE_INTERPRETERS and any(flag in tail for flag in ("-c", "-e")):
+        return "must not execute inline code"
+    if executable == "git":
+        position = index + 1
+        subcommand = None
+        while position < len(tokens):
+            token = tokens[position]
+            if token in _CEILING_GIT_PREFIX_FLAGS:
+                position += 2
+                continue
+            if token.startswith("-"):
+                position += 1
+                continue
+            subcommand = token
+            break
+        if subcommand not in _CEILING_SAFE_GIT:
+            return "git command is not in the read-only allowlist"
+    return None
+
+
+def validate_allowed_commands(value: Any) -> list[str]:
+    """The task's declared `allowed_commands`, or ContractError naming the first defect."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ContractError("allowed_commands must be a list of command strings")
+    commands: list[str] = []
+    for item in value:
+        error = allowed_command_error(item)
+        if error is not None:
+            raise ContractError(error)
+        commands.append(item.strip())
+    return list(dict.fromkeys(commands))
 
 
 def _task_source_from_lock(workspace: Path, task_id: str) -> dict[str, Any]:
@@ -253,6 +394,11 @@ def draft_source_contract(
     }
     if source.get("projection_context") is True or task.get("projection_context") is True:
         payload["projection_context"] = True
+    # The commands the task declares it needs beyond validation (P1-F). Carried from the
+    # locked task source; the worker allow-list is rendered from exactly these.
+    declared = source.get("allowed_commands")
+    if declared:
+        payload["allowed_commands"] = validate_allowed_commands(declared)
     payload = validate_source_contract(payload, task)
     write_json(output, payload)
     return output

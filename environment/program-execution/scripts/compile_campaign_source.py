@@ -133,7 +133,32 @@ def validate_campaign_source(data: dict[str, Any]) -> list[str]:
     )
     return [
         f"{'.'.join(str(part) for part in err.path) or '<root>'}: {err.message}" for err in errors
-    ]
+    ] + _allowed_command_ceiling_errors(data)
+
+
+def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
+    """`allowed_commands` components the worker command ceiling refuses (P1-F).
+
+    The schema decides the composite grammar and the repository-path rule; the
+    ceiling (no `gh`, no inline shell or interpreter code, read-only `git`) is
+    the one the worker allow-list renderer applies at launch. Applying it here
+    means a source cannot pass check-input and then fail when its worker starts.
+    """
+    errors: list[str] = []
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    for index, task in enumerate(tasks if isinstance(tasks, list) else []):
+        declared = task.get("allowed_commands") if isinstance(task, dict) else None
+        for position, entry in enumerate(declared if isinstance(declared, list) else []):
+            if not isinstance(entry, str):
+                continue
+            for component in (part.strip() for part in entry.split("&&")):
+                problem = validation_command_error(component) if component else None
+                if problem:
+                    errors.append(
+                        f"tasks.{index}.allowed_commands.{position}: {entry!r}: {problem}"
+                    )
+                    break
+    return errors
 
 
 def validate_intent_provenance(src: dict[str, Any]) -> list[str]:
@@ -1996,6 +2021,13 @@ def _compile_into(
                 "execution_kind": item["execution_kind"],
                 "kernel_profile": _task_kernel_profile(item),
                 **({"projection_context": True} if item.get("projection_context") is True else {}),
+                # P1-F: the commands the worker may run beyond validation, carried to the
+                # program lock's task source; check-input already admitted their grammar.
+                **(
+                    {"allowed_commands": [str(entry) for entry in item["allowed_commands"]]}
+                    if item.get("allowed_commands")
+                    else {}
+                ),
                 "objective": str(item["objective"]).strip(),
                 "authority_basis_ids": item["authority_basis_ids"],
                 "required_decision_ids": item.get("required_decision_ids") or [],
