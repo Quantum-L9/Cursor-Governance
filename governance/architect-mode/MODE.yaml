@@ -5,7 +5,7 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.1.0
+#   version: 1.2.0
 #   updated: 2026-12-05
 # Consumer-local contract for the opt-in architect mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
@@ -120,7 +120,7 @@ constraints:
 # own: the authority is Quantum-L9/.github semantics/architecture_patterns.yaml
 # (architecture_synthesis), at revision a960d98ac2719fc912f959c1495d33dce068b140, admitted in
 # the bundle whose composition this mode verifies. Strategic-value comparison among feasible
-# alternatives is not part of this procedure.
+# alternatives is not part of this procedure; alternative_evaluation below orders it.
 pattern_first_consumption:
   grants_permission: false
   projection: l9.projection/architecture@1
@@ -193,3 +193,49 @@ pattern_first_consumption:
       new_domain_meaning: [unresolved_pattern_gaps]
       composed_architecture: [architecture_ir]
     new_domain_meaning_status: candidate_requires_admission
+# Alternative evaluation (campaign scu-2026-12, lane A2). GAR judges architectural alternatives
+# in a fixed order. Hard constraints come first: obligations, pattern preconditions, forbidden
+# uses and required guarantees eliminate every infeasible alternative, and each elimination is
+# recorded with its reason. Only the feasible survivors are then compared, qualitatively,
+# through the already-bound l9.projection/strategic-value@1. Strategic Value never rescues an
+# eliminated alternative and never outranks a hard constraint. That follows the bound
+# strategic_value_model.comparisons: valuation_does_not_override_mandatory_constraints,
+# output_is_not_authorization, unknown_is_not_zero. Nothing here is numeric: the
+# model's claim gate applies its numerical requirements only to assessments asserting
+# objective quantitative Strategic Value, and this comparison asserts none. Results are
+# written only in the architecture_synthesis output fields named by pattern_first_consumption.
+alternative_evaluation:
+  grants_permission: false
+  order: [hard_constraints, strategic_value_comparison]
+  hard_constraints:
+    eliminates_on: [obligations, preconditions, forbidden_uses, guarantees]
+    within_steps:
+      - resolve_obligations
+      - evaluate_preconditions_guarantees_forbidden_uses
+    records_in: [rejected_pattern_refs, architecture_validation_requirements]
+    elimination_reason_required: true
+    statement: >-
+      Eliminate every alternative that violates an obligation, leaves a pattern precondition
+      unsatisfied, exercises a forbidden use or fails a required guarantee. Record each
+      eliminated pattern in rejected_pattern_refs with the constraint it violated; record each
+      obligation the survivors must still meet in architecture_validation_requirements. An
+      eliminated alternative is final for this evaluation.
+  strategic_value_comparison:
+    source: l9.projection/strategic-value@1
+    source_class: strategic_value_model
+    section: comparisons
+    after_step: evaluate_preconditions_guarantees_forbidden_uses
+    applies_to: feasible_alternatives_only
+    may_admit_eliminated_alternative: false
+    may_outrank_hard_constraint: false
+    method: qualitative
+    outcomes: [conditional_rank, tied_frontier, decision_boundary, unresolved]
+    records_in: [selected_pattern_refs, rejected_pattern_refs, unresolved_pattern_gaps]
+    statement: >-
+      Among the feasible survivors only, compare strategic value qualitatively and cite the
+      strategic-value composition digest and the comparisons section. The preferred
+      alternative goes in selected_pattern_refs. A feasible alternative that is not preferred
+      goes in rejected_pattern_refs, marked as a preference and not a constraint violation.
+      A comparison the evidence cannot settle is unresolved: it goes in
+      unresolved_pattern_gaps and is never treated as zero. The result is not authorization
+      and not a strategic commitment.
