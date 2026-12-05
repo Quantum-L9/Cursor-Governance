@@ -20,7 +20,7 @@
 
 ## Required behaviour
 
-Implement ADR 0026 as written: a new public package `l9_ci.evaluation` exporting exactly `SOURCE_EVALUATION_PROTOCOL`, `SOURCE_EVALUATION_SCHEMA_VERSION`, `PackRuleset`, `SourceEvaluation`, `SourceEvaluationError` and `evaluate_source`, built on the existing `execute_and_normalize` sequence and `SemgrepProvider` over a private 0700 temporary tree that holds only `content` at `path` and is deleted in `finally`. Packaged profiles only; defense-pack rules run as a separate, add-only, digest-bound second execution. `complete=False` with no findings never means clean. Add the `.l9/public-api.yaml` row and exact-export tests, and the ADR's minor package version bump. Auditor tests arrive placeholder-first (AGENTS.md 2026-12-03, Q14): the lane PR's first push commits `tests/evaluation/test_evaluate_source_audit.py` beside the builder's main test file `tests/evaluation/test_evaluate_source.py`, as a module docstring only, so the auditor can push its failing tests into the lane PR; the builder never edits it, and a placeholder still empty at a head reported ready is removed by the builder.
+Implement ADR 0026 as written: a new public package `l9_ci.evaluation` exporting exactly `SOURCE_EVALUATION_PROTOCOL`, `SOURCE_EVALUATION_SCHEMA_VERSION`, `PackRuleset`, `SourceEvaluation`, `SourceEvaluationError` and `evaluate_source`, built on the existing `execute_and_normalize` sequence and `SemgrepProvider` over a private 0700 temporary tree that holds only `content` at `path` and is deleted in `finally`. Packaged profiles only; defense-pack rules run as a separate, add-only, digest-bound second execution. `complete=False` with no findings never means clean. Add the `.l9/public-api.yaml` row and exact-export tests, and the ADR's minor package version bump. Auditor tests may be appended under a `# --- Auditor findings` block in any test file the lane touches, as auditor-1 did on SDK #161; the builder never edits that block.
 
 ## Allowed write scope
 
@@ -29,9 +29,14 @@ Implement ADR 0026 as written: a new public package `l9_ci.evaluation` exporting
 - .l9/public-api.yaml (one package entry)
 - pyproject.toml (minor version bump only)
 - tests/evaluation/test_evaluate_source.py (the builder's main test file)
-- tests/evaluation/test_evaluate_source_audit.py (auditor-owned: committed in the first push as a module docstring only; the builder never edits it afterwards)
 - tests/architecture/test_public_api.py (exact-export assertion for the new package)
 - Repo.mk (PYTEST_FAST_PATHS gains tests/evaluation only)
+- .l9/architecture.yaml (version bump)
+- .l9/integration-contract.yaml (version bump)
+- MANIFEST.md (regenerated)
+- uv.lock (version bump)
+- tests/architecture/test_version_alignment.py (version bump)
+- tests/commands/test_observation_cli.py (version bump)
 
 ## Read-only dependencies
 
@@ -50,7 +55,7 @@ Implement ADR 0026 as written: a new public package `l9_ci.evaluation` exporting
 
 ## Witnesses
 
-- Known-bad: a pack that redefines a packaged rule ID, uses a Semgrep-wide option, a registry name or a remote include, or fails its digest is refused before anything runs; a failing pack execution leaves the profile's findings with `complete=False`; missing Semgrep gives `complete=False` with a `not_installed` failure
+- Known-bad: a pack that redefines a packaged rule ID, uses a Semgrep-wide option, a registry name or a remote include, or fails its digest is refused before anything runs; a failing pack execution leaves the profile's findings with `complete=False`; missing Semgrep gives `complete=False` with a `not_installed` failure; a Semgrep subprocess that inherits HOME or TMPDIR writes outside the private tree
 - Known-good: B01: a real-Semgrep known-bad in-memory edit for a packaged L9 rule reports that rule's canonical ID at the edited line with `complete=True` and every `evidence_ids` entry resolves; the known-good edit gives no findings and `complete=True`. B02: `l9_ci.evaluation.__all__` equals its `.l9/public-api.yaml` entry and every existing public package's exports are unchanged. Temp-tree hygiene: nothing is written outside the private tree, and the tree is gone after return or raise
 
 ## Native validation (resolve from the target's Repo.mk before running)
@@ -70,7 +75,7 @@ Every ADR 0026 acceptance condition (B01, B02, pack add-only, temp-tree hygiene)
 
 - Any acceptance condition needs a private-API consumer, a second scanner or an SPI change: amend the ADR first
 - The minor version bump conflicts with the SDK-REL-2 owner decision on the untagged 2.0.0 (NF09)
-- `tests/evaluation/test_evaluate_source_audit.py` is missing from the first push, or the builder edits it after the auditor fills it
+- The builder edits a `# --- Auditor findings` block
 
 ## Completion receipt
 
