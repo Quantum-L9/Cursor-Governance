@@ -109,7 +109,8 @@ Key receipts (the full receipt per case is in `campaign.json`):
   - Auditor-1's AUDIT FAIL of this PR at `bf25706f` ([comment 7431702083](https://github.com/Quantum-L9/Cursor-Governance/pull/1519#issuecomment-7431702083)) found that the builder-sdk-core seam repeat on `7a3ae4c7` exists only as a session transcript (`session_017xwbxxTBvFeYw3P4npy6ez`), which is not a GitHub-bound receipt.
   - Per the CTO's ruling, B06 cites LSP #96 (`7a3ae4c7`) and the #96 audit ([comment 7430644613](https://github.com/Quantum-L9/l9-ci-debt-lsp/pull/96#issuecomment-7430644613), AUDIT PASS at `132bcae7`).
   - The first A2 value is kept as `status_a2_initial`.
-  - The auditor's test `tests/environment/test_v4_pack_a2_independent_receipts_audit.py` (sha256 `266e2e6b…`) is committed byte-identical; it failed on B06 at `bf25706f`.
+  - The auditor's test `tests/environment/test_v4_pack_a2_independent_receipts_audit.py` was committed byte-identical as delivered (sha256 `266e2e6b95f971f304c1bbaf0636d8da4520989e76372a87e488c9ee697bf1c4`, commit `590a3b72`); it failed on B06 at `bf25706f`.
+  - `make pr`'s formatter then joined one expression onto one line (`4ee6dff7`), giving sha256 `10ca60718d847e335e9850f52ad90739fbae83611e76ec88e0c33c60c3d7d413`. Required CI runs `ruff format --check .`, so the CTO ruled option (a): auditor-1 re-issues the verdict for the formatted bytes, and the old bytes are not restored.
 - **S08 FAIL.** PR Repair run `47445242651` at `ccbff104`, job `145432908705`: `resolve-governance: event 'push' is not allowed for profile 'pr_fast'` (NF31).
 - **B05, B07.** Pending the final E2E on `76c3778c`:
   - first, a FAIL on `7a3ae4c7`;
