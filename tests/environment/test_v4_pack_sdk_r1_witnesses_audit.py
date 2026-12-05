@@ -77,5 +77,24 @@ class LspConsentRemediationNamesTheRealMergeTests(unittest.TestCase):
         self.assertEqual([], offenders)
 
 
+# Audit #1516 recheck at 33d547c8 (auditor-2). INT-EMIT's new authority line
+# reads "pack identity pending D14", but DECISIONS.md records no operator
+# decision D14, and inside this pack a bare "D14" already names the carried V3
+# D14 (offline JSON validation). The pack disambiguated operator decisions D10
+# and D13 by name; D14 needs the same: recorded as pending, with its options.
+class OperatorDecisionD14IsRecordedTests(unittest.TestCase):
+    def test_decisions_records_operator_decision_d14_as_pending(self) -> None:
+        decisions = (PACK / "DECISIONS.md").read_text(encoding="utf-8")
+        self.assertIn("### Operator decision D14", decisions)
+        section = decisions.split("### Operator decision D14", 1)[1]
+        section = section.split("\n## ", 1)[0].split("\n### ", 1)[0]
+        self.assertIn("pending", section.lower())
+        self.assertGreaterEqual(section.count("\n> "), 3, "three options, verbatim")
+
+    def test_int_emit_names_the_operator_decision_not_the_v3_one(self) -> None:
+        authority = str(_order("INT-EMIT").get("authority", ""))
+        self.assertNotRegex(authority, r"(?<!operator decision )\bD14\b")
+
+
 if __name__ == "__main__":
     unittest.main()
