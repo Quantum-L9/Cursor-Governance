@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.0.0
-#   updated: 2026-11-17
+#   version: 1.1.0
+#   updated: 2026-12-05
 # Consumer-local contract for the opt-in planner mode, a sibling of architect mode
 # (governance/architect-mode/MODE.yaml) and CTO mode (governance/cto-mode/MODE.yaml). It selects
 # meaning; it is not authority to admit a profile, it grants no permission, and it never
@@ -168,3 +168,85 @@ constraints:
     compiler and verified in CI; this mode never produces or edits them.
   - Every enables claim stays attributable to a Strategic Hypothesis
     (Quantum-L9/.github semantics/strategic_plan_model.yaml).
+# Qualitative Strategic Value appraisal at the one Planner decision boundary that allocates
+# work to campaigns (campaign scu-2026-12 lane V1a). It is the admitted
+# `qualitative_strategic_value_screen` (vocabulary) under L9-SVQ-001, read from the bound
+# l9.projection/strategic-value@1 composed view; it is never the quantified
+# strategic_value_assessment (L9-SV-001/002 govern only a quantified claim). It is mode-local
+# workflow: not a global invariant, not a per-task preflight, not a coding-agent duty, and no
+# number. ops/autonomy/planner_mode.py refuses a contract that changes any of that.
+strategic_value_appraisal:
+  kind: qualitative_strategic_value_screen
+  boundary: campaign_allocation
+  boundaries_owned_elsewhere:
+    - gar_alternatives            # architect mode, a later lane
+    - master_cto_cross_repo_scheduling
+    - reporting_cto_bounded_replanning
+  scope:
+    global_invariant: false
+    per_task_preflight: false
+    coding_agent_duty: false
+  numeric_score: false
+  result_shape: qualitative_per_question
+  unknown_literal: UNKNOWN
+  # L9-SVQ-001: each claim is observed, hypothesized, contradicted or Unknown.
+  claim_statuses: [observed, hypothesized, contradicted]
+  answer_requires_evidence: true
+  source:
+    projection: l9.projection/strategic-value@1
+    binding: governance/projection-bindings/strategic-value.yaml
+    path: generated/governance/domain_strategic_value/composed.json
+    authority_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+    composition_digest: sha256:d7134b03277e9301f88940c4c5bba49c990ebed7b3cd0fd5c29014c13b2b55db
+    term: vocabulary.terms.qualitative_strategic_value_screen
+    governing_invariant: L9-SVQ-001
+  # Never summed, converted or traded against each other. No admitted record names these three;
+  # this is a mode-local narrowing (L9-MONOTONIC-001), not global law.
+  non_equivalent_quantities:
+    - recovered_agent_time
+    - founder_attention
+    - elapsed_acceleration
+  # Each cite is a JSON pointer into source.path at source.authority_revision, or an invariant
+  # id in its payload.invariants. `interpretation: mode_local` marks a question no admitted record
+  # names verbatim; its nearest admitted semantics is cited.
+  questions:
+    - id: objective
+      asks: Which declared objective does allocating this campaign advance?
+      cites:
+        - L9-SVQ-001
+        - "#/payload/strategic_value_model/valuation/requires_declared/0"
+    - id: beneficiary
+      asks: For which identified beneficiary, and who else bears its effects?
+      cites:
+        - L9-SVQ-001
+        - "#/payload/strategic_value_model/evaluation_integrity/beneficiary_scope"
+    - id: baseline
+      asks: Relative to which feasible alternative or baseline (including not allocating)?
+      cites:
+        - L9-SVQ-001
+        - "#/payload/strategic_value_model/valuation/requires_declared/1"
+    - id: future_work_eliminated
+      asks: What material future work does it eliminate, attributably and without a multiplier?
+      cites:
+        - "#/payload/strategic_value_model/retained_former_candidate_semantics/L9-SV-007"
+        - "#/payload/strategic_value_model/valuation/explanatory_dimensions/0"
+    - id: capability_unlocked
+      asks: Which capability, dependency or option does it unlock, as a state change?
+      cites:
+        - "#/payload/strategic_value_model/retained_former_candidate_semantics/L9-SV-008"
+        - "#/payload/strategic_value_model/valuation/explanatory_dimensions/1"
+    - id: net_consequences
+      asks: Which material beneficial and adverse effects, displaced burdens and coordination costs?
+      cites:
+        - L9-SVQ-001
+        - "#/payload/strategic_value_model/causal_accounting/negative_drag_and_coordination_costs_preserved"
+    - id: uncertainty
+      asks: Which claims are observed, hypothesized, contradicted or Unknown, and could uncertainty reverse the preference?
+      cites:
+        - L9-SVQ-001
+        - "#/payload/strategic_value_model/evaluation_integrity/uncertainty_aware_selection"
+    - id: utilization
+      asks: Will what it produces actually be consumed by a later authorized action, on what evidence?
+      interpretation: mode_local
+      cites:
+        - L9-SVQ-002
