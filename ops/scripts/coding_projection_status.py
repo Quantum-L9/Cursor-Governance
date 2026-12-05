@@ -23,10 +23,16 @@ Status, each only with the proof named:
                  checkout, no ``origin/main``, no committed bundle, the bundle
                  revision not fetched, no admission decision for the profile,
                  or the verifier reports BLOCKED (Unknown).
-* ``BLOCKED``    the binding is unreadable, the bundle revision is off ``main``,
+* ``BLOCKED``    the binding is unreadable, the bundle lock pins a profile ref
+                 other than the binding's ``upstream.profile_ref``
+                 (``PROFILE_REF_MISMATCH``), the bundle revision is off ``main``,
                  the admission decision does not admit this exact profile, or
                  the verifier reports REJECTED (tamper, forgery, wrong
                  producer role, unbound receipt).
+
+``--binding <path>`` names the binding to judge (default: the coding-agent execution
+binding). A caller that loads a binding's views passes that binding, so its verdict is
+never borrowed from another binding; the verdict then names the binding it judged.
 """
 
 from __future__ import annotations
@@ -134,6 +140,7 @@ def classify(
     workspace: Path | None = None,
     authority_root: Path | None = None,
     expect_main: str | None = None,
+    binding_path: Path | None = None,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "schema": "l9.coding-projection-status/v3",
@@ -148,8 +155,13 @@ def classify(
         result.update(status=status, detail=detail)
         return result
 
+    judged = repo_root / BINDING_PATH
+    if binding_path is not None:
+        # The caller's binding, never the default: a verdict names the binding it judged.
+        judged = binding_path if binding_path.is_absolute() else repo_root / binding_path
+        result["binding"] = str(binding_path)
     try:
-        binding = load_binding(repo_root / BINDING_PATH)
+        binding = load_binding(judged)
     except Rejected as exc:
         return done("BLOCKED", str(exc))
     upstream = binding["upstream"]
@@ -167,6 +179,13 @@ def classify(
         return done("BLOCKED", str(exc))
     revision = lock["authority"]["revision"]
     result["bundle_revision"] = revision
+    locked_ref = (lock.get("projection_profile") or {}).get("ref")
+    if locked_ref != profile_ref:
+        return done(
+            "BLOCKED",
+            f"PROFILE_REF_MISMATCH: the bundle lock pins {locked_ref}, "
+            f"not this binding's {profile_ref}",
+        )
     if (lock.get("projection_profile") or {}).get("digest") != upstream["profile_digest"]:
         return done("STALE", f"the bundle's profile pin is not this binding's {profile_ref} digest")
     if [c.get("source_class") for c in lock.get("components") or []] != upstream["source_classes"]:
@@ -270,6 +289,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--expect-main", default=None, help="independent record of canonical main (CI)"
     )
+    parser.add_argument(
+        "--binding",
+        type=Path,
+        default=None,
+        help=f"binding to judge (default: {BINDING_PATH}); the verdict then names it",
+    )
     parser.add_argument("--format", choices=("line", "markdown", "json"), default="line")
     parser.add_argument(
         "--fail-on", default="", help="comma-separated statuses that exit 1 (CI only)"
@@ -280,6 +305,7 @@ def main(argv: list[str] | None = None) -> int:
             workspace=args.workspace,
             authority_root=args.authority_root,
             expect_main=args.expect_main,
+            binding_path=args.binding,
         )
     except Exception as exc:  # noqa: BLE001 - a report-only line must always print
         result = {"status": "BLOCKED", "detail": f"classifier error: {type(exc).__name__}: {exc}"}
