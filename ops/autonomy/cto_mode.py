@@ -643,6 +643,66 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
     return path
 
 
+# Bounded replanning (campaign scu-2026-12, lane P5). The CTO's standing defaults carry the
+# bound invariant L9-AUTONOMY-002 by reference: its id and statement are read from the loaded
+# technical-coordination composed view, never written here, and cited by the bundle's authority
+# revision. The reference is declared in code because governance/cto-mode/MODE.yaml and the
+# contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
+BOUNDED_REPLANNING_INVARIANT = "L9-AUTONOMY-002"
+BOUNDED_REPLANNING_PROJECTION = "l9.projection/technical-coordination@1"
+BOUNDED_REPLANNING_SOURCE_CLASS = "invariants"
+BOUNDED_REPLANNING_SOURCE_PATH = "semantics/invariants.yaml"
+BOUNDED_REPLANNING_ABSENT = "BOUNDED_REPLANNING_INVARIANT_ABSENT"
+
+
+def bounded_replanning(composed: Path) -> dict[str, Any] | None:
+    """The bound L9-AUTONOMY-002 entry from a technical-coordination composed view, or None."""
+    try:
+        doc = json.loads(composed.read_text(encoding="utf-8"))
+        lock = json.loads((composed.parent / "bundle.lock.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    source = (doc.get("payload") or {}).get(BOUNDED_REPLANNING_SOURCE_CLASS) or {}
+    records = source.get("invariants") if isinstance(source, dict) else None
+    record = next(
+        (
+            r
+            for r in records or []
+            if isinstance(r, dict) and r.get("id") == BOUNDED_REPLANNING_INVARIANT
+        ),
+        None,
+    )
+    statement = (record or {}).get("statement")
+    if not isinstance(statement, str) or not statement.strip():
+        return None
+    component = next(
+        (
+            c
+            for c in doc.get("components") or []
+            if c.get("source_class") == BOUNDED_REPLANNING_SOURCE_CLASS
+        ),
+        {},
+    )
+    authority = lock.get("authority") or {}
+    return {
+        "invariant": BOUNDED_REPLANNING_INVARIANT,
+        "statement": statement,
+        "scope": record.get("scope"),
+        "owner": record.get("owner"),
+        "source": {
+            "repository": authority.get("repository"),
+            "path": BOUNDED_REPLANNING_SOURCE_PATH,
+            "revision": authority.get("revision"),
+        },
+        "projection": BOUNDED_REPLANNING_PROJECTION,
+        "projection_ref": component.get("projection_ref"),
+        "projection_digest": component.get("projection_digest"),
+        "composition_digest": doc.get("composition_digest"),
+        "composed_view": str(composed),
+        "grants_permission": False,
+    }
+
+
 @dataclass(frozen=True)
 class CtoMode(ProjectionMode):
     """CTO mode: ``ProjectionMode("cto")`` whose launch-spec judges the child's brief (E3)."""
@@ -714,6 +774,51 @@ class CtoMode(ProjectionMode):
         spec["brief"] = record
         print(json.dumps(spec, indent=2, sort_keys=True))
         return 0
+
+    def evaluate(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:
+        """/lcto status plus the bound bounded-replanning entry when ACTIVE.
+
+        The entry is read from the loaded technical-coordination projection. If that
+        projection loads without the invariant, the mode is BLOCKED with a named blocker,
+        never ACTIVE with the entry silently omitted. If the projection is optional and did
+        not load, the entry is named UNAVAILABLE.
+        """
+        report = super().evaluate(workspace, **kwargs)
+        if report.get("mode") != "ACTIVE":
+            return report
+        composed = next(
+            (
+                Path(item["composed_view"])
+                for item in report.get("load") or []
+                if item.get("ref") == BOUNDED_REPLANNING_PROJECTION and item.get("composed_view")
+            ),
+            None,
+        )
+        if composed is None:
+            # An optional technical-coordination projection that did not load: the entry is
+            # named unavailable, never silently omitted, and the contract's optionality holds.
+            report["projected_operating_protocol"] = {
+                "bounded_replanning": {
+                    "invariant": BOUNDED_REPLANNING_INVARIANT,
+                    "status": "UNAVAILABLE",
+                    "reason": f"{BOUNDED_REPLANNING_PROJECTION} is not loaded",
+                }
+            }
+            return report
+        entry = bounded_replanning(composed)
+        if entry is None:
+            blocker = {
+                "ref": BOUNDED_REPLANNING_PROJECTION,
+                "required": True,
+                "status": BOUNDED_REPLANNING_ABSENT,
+                "reason": (
+                    f"{BOUNDED_REPLANNING_INVARIANT} is not in the loaded "
+                    f"{BOUNDED_REPLANNING_PROJECTION} {BOUNDED_REPLANNING_SOURCE_CLASS}"
+                ),
+            }
+            return {**report, "mode": "BLOCKED", "blockers": [blocker], "load": []}
+        report["projected_operating_protocol"] = {"bounded_replanning": entry}
+        return report
 
     # --- /lcto-pec: reached only with --mode lcto-pec -------------------------------------
 
@@ -815,6 +920,9 @@ main = MODE.main
 
 __all__ = [
     "ADMITTED",
+    "BOUNDED_REPLANNING_ABSENT",
+    "BOUNDED_REPLANNING_INVARIANT",
+    "bounded_replanning",
     "BRIEF_KINDS",
     "BRIEF_REFUSED_EXIT",
     "MODE",
