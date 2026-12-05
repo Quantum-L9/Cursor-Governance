@@ -432,3 +432,46 @@ def test_active_report_cites_each_bundle_digest(tmp_path: Path) -> None:
         "profile": pr_lock["composition_profile"],
         "digest": pr_lock["composed"]["composition_digest"],
     }
+
+
+# --- Audit (scu-2026-12, independent auditor): G1-3 for a schema-invalid mapping ----------
+#
+# Lane spec G1-3: "a removed or malformed binding still yields REJECTED with a named reason".
+# A mapping that parses but lacks a field the binding schema requires is malformed. At
+# e3183167 it is reported BLOCKED, and the shared classifier's own reason
+# ("binding.upstream.<field> is required") is replaced by
+# "VERIFIER_JUDGED_ANOTHER_BINDING: ... verifier judged None", which names a fault that did
+# not occur and hides the one that did.
+
+
+@pytest.mark.parametrize(
+    "drop",
+    [
+        "  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b783"
+        "91a2b4708d880e52b854937\n",
+        "  source_classes: [invariants, contracts, authority_model]\n",
+    ],
+    ids=["no-profile-digest", "no-source-classes"],
+)
+def test_audit_schema_invalid_binding_is_rejected_as_malformed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, drop: str
+) -> None:
+    text = (REPO / AUDITOR_BINDING).read_text(encoding="utf-8")
+    assert drop in text
+    monkeypatch.setattr(projection_mode, "REPO", tmp_path)
+    contract = _real_tree(tmp_path, text.replace(drop, ""))
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    mode = auditor_mode.AuditorMode("auditor")
+    try:  # a requested session, so the binding's verifier is reached, not only the contract
+        mode.request(ws, contract_path=contract, session_id="s")
+    except projection_mode.ContractError as exc:
+        assert str(exc).startswith(f"BINDING_MALFORMED: {AUDITOR_BINDING}")
+        return
+    report = mode.evaluate(ws, contract_path=contract, session_id="s")
+    reasons = [str(report.get("reason"))] + [
+        str(p.get("reason")) for p in report.get("projections") or []
+    ]
+    assert not any("VERIFIER_JUDGED_ANOTHER_BINDING" in r for r in reasons), reasons
+    assert report["mode"] == "REJECTED"
+    assert str(report["reason"]).startswith(f"BINDING_MALFORMED: {AUDITOR_BINDING}")
