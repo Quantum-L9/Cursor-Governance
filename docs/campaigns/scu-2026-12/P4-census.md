@@ -83,10 +83,17 @@ recorded as the cost of the rebind. It is not a defect.
 
 ## Findings, by severity
 
-### F1 — silent acceptance: the mode and host layers pair one binding's verdict with another binding's views
+### F1 — silent acceptance: one binding's verdict is paired with another binding's views
 
-Severity: **high**. These sites are the only path found where an incompatible successor could
-be loaded without verification.
+Severity: **high**. This one mechanism is the only silent-acceptance path found. It has **two
+consumers**: the mode and host layers (F1a, the first table) and Program Execution
+(`environment/program-execution/scripts/campaign_authority.py`, F1b below). Both run the coding
+status reader without `--binding`. The reader then judges its own hard-coded
+`governance/authority-bindings/coding-agent-execution.yaml`, while the caller loads views from
+the binding *it* named.
+
+The first revision of this census claimed F1a was the only such site. The independent audit of
+#1525 at `9b2b332` found F1b with the census's own R4 command. It is classified here as F1.
 
 | Site | Hard-coded |
 |---|---|
@@ -110,11 +117,38 @@ result must not acquire admitted status without explicit admission.
 **Historical evidence.** Nothing is invalidated, because no successor exists yet. Mode
 receipts written so far bind @1 views under an @1 verdict and stay correct.
 
-**Recommended change.** Pass the binding path through: add `--binding` to
-`coding_projection_status.py` and have `run_verifier` and `run_base` always send it. Then make
-`classify` assert that the lock's `projection_profile.ref` equals `upstream.profile_ref`.
-Alternatively, `projection_mode` could refuse more than one v3 binding until then. Either
-option is small and local to Cursor-Governance and needs no producer change.
+#### F1b — Program Execution's campaign binding (`campaign_authority.py`)
+
+| Site | Hard-coded |
+|---|---|
+| [`environment/program-execution/scripts/campaign_authority.py:54`](../../../environment/program-execution/scripts/campaign_authority.py#L54) | `CODING_BINDING_SCHEMA = l9.cursor-governance.coding-projection-binding/v3`; any other binding schema is refused (`:310-314`) |
+| [`campaign_authority.py:297`](../../../environment/program-execution/scripts/campaign_authority.py#L297), [`:303`](../../../environment/program-execution/scripts/campaign_authority.py#L303) | the declared binding comes from `ops/autonomy/surface_profile.yaml:276-278` (`campaign_execution.projection_binding`: `profile_ref …coding-agent-execution@1`, `binding governance/authority-bindings/coding-agent-execution.yaml`) |
+| [`campaign_authority.py:315-321`](../../../environment/program-execution/scripts/campaign_authority.py#L315-L321) | the profile ref is compared declared-vs-binding only. Like `projection_mode`, it never compares either with what the reader verified. |
+| [`campaign_authority.py:330-339`](../../../environment/program-execution/scripts/campaign_authority.py#L330-L339) | runs the binding's `status_reader` with `--workspace`, `--format json` and optionally `--authority-root`, but **no `--binding`**. The reader verifies its own hard-coded `BINDING_PATH`. |
+| [`campaign_authority.py:366-391`](../../../environment/program-execution/scripts/campaign_authority.py#L366-L391) | the bundle root, lock digest (`:384`) and view digests (`:386`) are taken from the **declared** binding's `bundle.path` and recorded as the campaign's bound projection |
+
+**Classification: F1, the same mechanism.** If `surface_profile.yaml` declares a successor
+binding of schema v3 (for example `coding-agent-execution-v2.yaml`, `profile_ref …@2`), these
+checks pass: the schema check, the declared-vs-binding ref check, and BOUND plus
+ADMITTED_AND_CURRENT, because the verdict is for the hard-coded @1 binding. The campaign records
+the **@2** lock and view digests as its verified binding.
+
+The later `CODING_AGENT_MODE_MISMATCH` check (`surface_profile.yaml:283-284`) compares the
+campaign binding with the session's coding-agent mode. That does not catch it: the mode reaches
+its views through the same F1a path. If both point at the successor binding they agree, and both
+carry the @1 verdict.
+
+**Historical evidence.** Campaign bootstrap records written to date bind @1 views under an @1
+verdict and stay correct. A record written under F1b would carry a `bundle_lock_digest` and
+`views` that were never verified.
+
+**Recommended change (F1a and F1b together).** Pass the binding path through: add `--binding` to
+`coding_projection_status.py`, and have `projection_mode.run_verifier`, `host_binding.run_base`
+and `campaign_authority.bind_coding_projection` always send it. Then make `classify` assert that
+the lock's `projection_profile.ref` equals `upstream.profile_ref`, and make each caller assert
+that the report's `profile_ref` equals the ref it declared. Alternatively, refuse more than one
+v3 binding until then. Either option is small and local to Cursor-Governance and needs no
+producer change.
 
 ### F2 — the profile identity constants in the coding verifier (fail-closed)
 
@@ -228,6 +262,29 @@ which is fail-closed. Auditor mode cannot activate on this sha.
 This is not caused by a successor, and fixing it is outside this lane. It is raised to the CTO
 as a finding.
 
+### F9 — binding constants the first revision missed (R4; fail-closed)
+
+The independent audit found both with the census's own R4 command at `2ff6c4a`.
+
+| Site | Hard-coded | Successor breakage | Recommendation |
+|---|---|---|---|
+| [`tools/assurance/check_canonical_identity_projection.py:12`](../../../tools/assurance/check_canonical_identity_projection.py#L12) | `BINDING_PATH = governance/authority-bindings/canonical-agent-identity.yaml`, plus fixed `AGENT_REGISTRY_PATH`, `PROJECTION_PATH` and `RECEIPT_PATH` (`:13-15`). Also `l9.cursor-governance.identity-binding/v1` (`:62`) and `l9.actor-registry/global@1` / `l9.surface-registry/global@1` (`:107-109`). The profile ref is read from the binding (`upstream.projection_profile.artifact_ref`, `:95-96`) and compared with the generated projection's `profile_ref`. | **V** of `cursor-governance-identity@N`: data-driven through the binding, so it passes once binding and projection are regenerated together. A mismatch fails ("identity projection profile disagrees with binding"). **S** or a registry `@N+1`: fails the literal checks. Fail-closed in every case. | Same as F5. Keep the ref data-driven. Move the binding schema id and the registry refs into the binding, or derive them from the identity projection's receipt. |
+| [`ops/autonomy/org_policy_binding.py:25`](../../../ops/autonomy/org_policy_binding.py#L25) | `BINDING_REL = governance/authority-bindings/org-invariants.yaml`. The pinned artifact is a **sha256 of `ORG_INVARIANTS.yaml`** read from the binding (`:59-70`). There is no projection profile ref, and the default path `ORG_INVARIANTS.yaml` is used when the binding names none. | No profile ref, so V, R and M do not apply. A changed org-invariants projection (**D**) changes the sha and gives STALE (`:70`). A relocated binding gives `MISSING BINDING_ABSENT`. Fail-closed and per-role (`ROLES`, `:26`), reported in every mode's `organization_policy` block. | Low priority. Accept the binding path from the mode contract's `organization_policy.binding`, which every `*-mode/MODE.yaml` already declares (e.g. `governance/coding-agent-mode/MODE.yaml:16`), instead of the module constant. |
+
+### F10 — bundle and binding path literals the first revision missed (R2; no successor-acceptance risk)
+
+| Site | Hard-coded | Successor breakage | Recommendation |
+|---|---|---|---|
+| [`skills/l9-pr-audit/scripts/self_test.py:42`](../../../skills/l9-pr-audit/scripts/self_test.py#L42) | `CANONICAL_BUNDLE_SOURCE = generated/governance/pr_audit` | **V** of `pr-audit@N` with a new output dir (F4): the self-test reads the stale @N bundle until it is edited. Its verifier still judges that bundle, so this is a stale test fixture, not acceptance. | Read `bundle.path` from `skills/l9-pr-audit/integrations/CANONICAL_AUTHORITY_BINDING.yaml`. |
+| [`.github/workflows/l9-canonical-identity-projection.yml:20-40`](../../../.github/workflows/l9-canonical-identity-projection.yml#L20-L40) | `pull_request` / `push` path filters naming `canonical-agent-identity.yaml`, `coding-agent-execution.yaml`, `verify_coding_projection.py`, `coding_projection_status.py` and the identity generated files | A successor binding under a new file name does not trigger this workflow. That is a CI coverage gap, not acceptance. Same kind as F4's `l9-projection-bundle-verify.yml:28-29,53-54`. | Glob `governance/authority-bindings/**`, or derive the filters together with F4's manifest. |
+| [`environment/agents/adapters/manus/validate_manus_adapter.py:206-211`](../../../environment/agents/adapters/manus/validate_manus_adapter.py#L206-L211) | re-points `check_canonical_identity_projection`'s `BINDING_PATH`, `AGENT_REGISTRY_PATH`, `PROJECTION_PATH` and `RECEIPT_PATH` at the caller repo by literal path | It inherits F9's identity paths, so it moves only when they do. A renamed binding gives a missing-file failure. Fail-closed. | Take the paths from the identity checker (one source), not a second literal set. |
+| [`ops/memory/print_agent_assertion_env.py:198-214`](../../../ops/memory/print_agent_assertion_env.py#L198-L214) | reads `generated/governance/canonical_identity.yaml`, its `.receipt.yaml`, and `governance/authority-bindings/canonical-agent-identity.yaml` by literal path | Same as the Manus adapter: a relocated identity projection or binding gives a read error, which is fail-closed. A **V** of the identity profile is carried as data. | Same: one identity-path source. |
+| [`ops/memory/run_memory_mcp.sh:174`](../../../ops/memory/run_memory_mcp.sh#L174) | `_receipt="$GOV/generated/governance/canonical_identity.receipt.yaml"` | The receipt is optional there (`-f` guard, `:175`). A relocated receipt silently drops the receipt variable and keeps the previous launch behaviour. This is degraded identity evidence for memory, not projection acceptance. | Resolve the receipt path from the identity binding, and warn when the binding names one that is absent. |
+
+The remaining R2 hits are `*-mode/MODE.yaml` contract references (prose or mode-contract
+plumbing), or `generated/governance/` outputs that are not projection bundles. They encode no
+projection ref, binding or membership and are not counted.
+
 ## Intended pin sites (data; a rebind edits these deliberately)
 
 These are where a successor **should** be bound. They are not defects. F1 makes the four
@@ -243,6 +300,7 @@ These are where a successor **should** be bound. They are not defects. F1 makes 
 | `governance/host-bindings/manus.yaml` | 50, 57 (same pair) |
 | `governance/host-bindings/cursor.yaml` | 46, 57, 60, 64, 68, 72, 76, 80, 84, 88 (plane plus 9 domain refs; `contracts-conformance@2` appears at 57 and 68) |
 | `governance/coding-agent-mode/MODE.yaml` | 60 |
+| `ops/autonomy/surface_profile.yaml` | 276-278 (`campaign_execution.projection_binding`: `coding-agent-execution@1` and its binding; see F1b) |
 | `governance/auditor-mode/MODE.yaml` | 60, 67 |
 | `governance/architect-mode/MODE.yaml` | 58, 62, 66, 70, 74, 78, 82 |
 | `governance/planner-mode/MODE.yaml` | 68, 72, 76, 80, 84, 88, 92 |
@@ -288,7 +346,10 @@ contract, not weakened assertions (`95-test-fix-policy`).
 - `environment/agents/adapters/manus/tests/conftest.py`, which uses a synthetic `l9.projection/x@2` at line 146
 
 There is no regression test for F1: no test pairs a second v3 binding with the hard-coded
-status reader.
+status reader, either in mode or host (F1a) or in Program Execution (F1b).
+
+`tests/governance/test_scu_p4_census_audit.py` is the independent auditor's test for #1525. It
+checks this census text, not the code.
 
 ## Historical artifacts and evidence
 
@@ -307,15 +368,18 @@ status reader.
 
 ## Recommended consumer-side change set, for P4 (gated on the compiler P2 interface)
 
-1. **F1 first.** Pass the binding path into every status reader and adapter (`--binding`), and
-   assert `lock.projection_profile.ref == binding.upstream.profile_ref`. Add the missing
-   regression test. This is the only silent-acceptance path found, and it needs nothing from P2.
+1. **F1 first (F1a and F1b).** Pass the binding path into every status reader and adapter
+   (`--binding`). That covers `projection_mode`, `host_binding` and Program Execution's
+   `campaign_authority`. Assert `lock.projection_profile.ref == binding.upstream.profile_ref`.
+   Add the missing regression tests, one per consumer. This is the only silent-acceptance
+   mechanism found, and it needs nothing from P2.
 2. **F2 and F3.** Move profile identity, class, consumer, payload schema and the expected class
    list from module constants onto the binding. Verifiers keep equality checks, but against the
    binding.
 3. **F4.** Derive the producer `BUNDLES` map and the replay matrix from the bindings selected by
    the mode and host contracts.
-4. **F5 and prose.** Read pins from bindings. Print the bound ref from the report.
+4. **F5, F9, F10 and prose.** Read pins and paths from bindings, with one identity-path source.
+   Print the bound ref from the report.
 5. **F8.** Restore or re-point the auditor-mode binding. This needs a separate lane.
 
 Items 2 to 4 touch the producer/consumer interface (lock and receipt fields that P2 may rename).
