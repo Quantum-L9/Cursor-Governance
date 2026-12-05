@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 CENSUS = REPO / "docs/campaigns/scu-2026-12/P4-census.md"
 
 
