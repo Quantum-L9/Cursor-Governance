@@ -51,7 +51,12 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
 - **Targets (B1, B3).** `targets` is chosen by the WS checkout's origin
   (`owner/name`), with `default` otherwise. Each target sets its Python
   packages, requirements files, validation command, and whether it needs
-  Node. The host's Node install is mounted read-only when it does.
+  Node. The host's Node install is mounted read-only when it does. An
+  optional `pythonpath` names relative import roots (a `src` layout); it is
+  exported as `PYTHONPATH` for the baseline and the campaign, and each
+  validation resolves it inside its own task worktree.
+  `Quantum-L9/l9-graphiti-memory` uses it, because that repository ships no
+  requirements file and its tests import from `src`.
 - **Plumbing (B4).**
   - `--network host`; proxy and CA variables, including `UV_NATIVE_TLS=1`.
   - The Claude binary is mounted read-only.
