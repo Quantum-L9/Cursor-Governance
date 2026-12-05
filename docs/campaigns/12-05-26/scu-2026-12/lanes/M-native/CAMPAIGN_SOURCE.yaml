@@ -1,0 +1,514 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: scu-2026-12-m-native
+  title: 'Memory native-first: lifecycle fidelity, census, projection successor'
+  version: 1.0.0
+  created_at: '2026-12-05T22:10:00Z'
+  status: operator_intake
+  owner: memory-lcto-pec
+  intended_host: Quantum-L9/l9-graphiti-memory
+  intended_drop_path: docs/campaigns/12-05-26/scu-2026-12/lanes/M-native/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: Prove canonical-to-graph lifecycle fidelity (M2), census custom code against pinned Graphiti
+    v0.30.2 and Neo4j/GDS (M3), and qualify an extraction-oriented successor to facts-v9 (M4), removing
+    custom code only on shown equivalence.
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: scu-2026-12-m-native
+  name: 'Memory native-first: lifecycle fidelity, census, projection successor'
+  version: 1.0.0
+  owner: memory-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-05'
+  target_repository_id: Quantum-L9/l9-graphiti-memory
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: Prove canonical-to-graph lifecycle fidelity (M2), census custom code against pinned Graphiti
+    v0.30.2 and Neo4j/GDS (M3), and qualify an extraction-oriented successor to facts-v9 (M4), removing
+    custom code only on shown equivalence.
+  problem_statement: Deployed C1 Memory is healthy but barely used (101 canonical records); experience
+    from active lanes is not captured, delivered or measured.
+  target_state: Prove canonical-to-graph lifecycle fidelity (M2), census custom code against pinned Graphiti
+    v0.30.2 and Neo4j/GDS (M3), and qualify an extraction-oriented successor to facts-v9 (M4), removing
+    custom code only on shown equivalence.
+  scope:
+    include:
+    - config/projections/facts-v10.candidate.yaml
+    - docs/campaigns/SCU_2026_12_MEMORY/M2_LIFECYCLE_FIDELITY.md
+    - docs/campaigns/SCU_2026_12_MEMORY/M3_NATIVE_CENSUS.yaml
+    - docs/campaigns/SCU_2026_12_MEMORY/M4_PROJECTION_SUCCESSOR.md
+    - docs/graph-intelligence/NATIVE_FEATURE_CENSUS.md
+    - src/l9_graphite_memory/adapters/graphiti_projection.py
+    - src/l9_graphite_memory/transport.py
+    - tests/unit/test_projection_lifecycle_fidelity.py
+    - tests/unit/test_transport_reference_time.py
+    exclude:
+    - Dockerfile
+    - deployment/**
+    - .github/workflows/**
+    - config/projections/facts-v9.yaml
+    - remote mutation, push, PR, merge, release, deploy
+    - any C1 change
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+targets:
+- id: TARGET-001
+  name: l9-graphiti-memory
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-graphiti-memory
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-graphiti-memory
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 7e6568b2c77dd0c170902a052e655804200621a3
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: memory-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'Live C1 baseline 2026-12-05T22:03Z (hosted connector, read-only): package 3.4.5, schema 2.2.0,
+    postgres store v9 healthy with 101 records, facts-v9 active (manifest af477dd5), graphiti-http-mcp
+    verified with 13 provider tools, outbox 0, Neo4j 5.26.31 community + GDS 2.13.13, 7/9 graph capabilities
+    backend-supported, link_prediction disabled, generated-data ingress ready with 7 classes.'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-graphiti-memory
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: m_native
+  objective: Prove canonical-to-graph lifecycle fidelity (M2), census custom code against pinned Graphiti
+    v0.30.2 and Neo4j/GDS (M3), and qualify an extraction-oriented successor to facts-v9 (M4), removing
+    custom code only on shown equivalence.
+  owner: memory-lcto-pec
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-301
+  to: TASK-302
+  kind: finish_to_start
+waves:
+- id: W0
+  name: package_delivery
+  task_ids: &id001
+  - TASK-201
+  - TASK-301
+  - TASK-302
+  - TASK-401
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-201
+  title: Materialization-stage lifecycle tests
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: Test the observable progression commit -> delivery -> provider acceptance -> materialization
+    -> retrievability; a queued provider response (_settle_write pending locator) is never reported as
+    materialized. Cover outbox settlement, ambiguous-outcome recovery, supersession and verified erasure,
+    and outage with canonical Memory still usable.
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - tests/unit/test_projection_lifecycle_fidelity.py
+  - docs/campaigns/SCU_2026_12_MEMORY/M2_LIFECYCLE_FIDELITY.md
+  consumers:
+  - memory_lane_cto
+  - foundation_lane
+  - compiler_lane
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-201
+    statement: Test the observable progression commit -> delivery -> provider acceptance -> materialization
+      -> retrievability; a queued provider response (_settle_write pending locator) is never reported
+      as materialized. Cover outbox settlement, ambiguous-outcome recovery, supersession and verified
+      erasure, and outage with canonical Memory still usable.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-201
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_projection_lifecycle_fidelity.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - provider_or_hook_privilege_widened
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-301
+  title: Revision-bound custom-code census
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Classify extraction, retrieval (query_classifier.py, ranking.py), projection, lineage, graph
+    and integration modules as irreducible_governance / thin_adaptation / resilience_compat / duplicate_provider_function
+    / unused, against graphiti-core 0.30.2 core library vs exposed MCP tools and Neo4j/GDS. Priority:
+    reference_time mapping, hybrid search and rerankers, entity resolution, extraction context, episode
+    relationships.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/SCU_2026_12_MEMORY/M3_NATIVE_CENSUS.yaml
+  - docs/graph-intelligence/NATIVE_FEATURE_CENSUS.md
+  consumers:
+  - memory_lane_cto
+  - foundation_lane
+  - compiler_lane
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-301
+    statement: 'Classify extraction, retrieval (query_classifier.py, ranking.py), projection, lineage,
+      graph and integration modules as irreducible_governance / thin_adaptation / resilience_compat /
+      duplicate_provider_function / unused, against graphiti-core 0.30.2 core library vs exposed MCP tools
+      and Neo4j/GDS. Priority: reference_time mapping, hybrid search and rerankers, entity resolution,
+      extraction context, episode relationships.'
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-301
+    method: command
+    command_or_inspection: test -s docs/campaigns/SCU_2026_12_MEMORY/M3_NATIVE_CENSUS.yaml
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - provider_or_hook_privilege_widened
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-302
+  title: Native reference_time mapping
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: Pass Graphiti's native reference_time from HttpMcpTransport.write() only for an asserted
+    event time; keep the write-time default distinct and never map valid_from blindly. If the pinned MCP
+    server's add_memory does not accept it, record that in M3_NATIVE_CENSUS.yaml and change no transport
+    code.
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - src/l9_graphite_memory/transport.py
+  - src/l9_graphite_memory/adapters/graphiti_projection.py
+  - tests/unit/test_transport_reference_time.py
+  consumers:
+  - memory_lane_cto
+  - foundation_lane
+  - compiler_lane
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-302
+    statement: Pass Graphiti's native reference_time from HttpMcpTransport.write() only for an asserted
+      event time; keep the write-time default distinct and never map valid_from blindly. If the pinned
+      MCP server's add_memory does not accept it, record that in M3_NATIVE_CENSUS.yaml and change no transport
+      code.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-302
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_transport_reference_time.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - provider_or_hook_privilege_widened
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-401
+  title: Projection successor qualification
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: Compare facts-v9 rendering with a smaller extraction-oriented candidate on representative
+    CTO records; classify every manifest field as enforced_by_memory / enforced_and_observed_at_provider
+    / declarative_only; investigate native entity_types from existing L9 identities. The candidate is
+    a new versioned file only; facts-v9 is untouched; add_triplet is deferred.
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/SCU_2026_12_MEMORY/M4_PROJECTION_SUCCESSOR.md
+  - config/projections/facts-v10.candidate.yaml
+  consumers:
+  - memory_lane_cto
+  - foundation_lane
+  - compiler_lane
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-401
+    statement: Compare facts-v9 rendering with a smaller extraction-oriented candidate on representative
+      CTO records; classify every manifest field as enforced_by_memory / enforced_and_observed_at_provider
+      / declarative_only; investigate native entity_types from existing L9 identities. The candidate is
+      a new versioned file only; facts-v9 is untouched; add_triplet is deferred.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-401
+    method: command
+    command_or_inspection: test -s config/projections/facts-v10.candidate.yaml
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - provider_or_hook_privilege_widened
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: m_native_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: Workers could widen provider or hook privileges or edit facts-v9.
+  owner: memory-lcto-pec
+  likelihood: unlikely
+  impact: high
+  mitigations:
+  - Prohibited paths below.
+  - Independent audit before merge.
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: Dockerfile
+  rationale: Protected container file (rule 93); operator approval only.
+- id: DNB-002
+  statement: deployment/**
+  rationale: Deployment content is protected; C1 is observe-only.
+- id: DNB-003
+  statement: .github/workflows/**
+  rationale: CI authority is not this campaign's.
+- id: DNB-004
+  statement: config/projections/facts-v9.yaml
+  rationale: facts-v9 is never modified in place; locators stay valid.
+- id: DNB-005
+  statement: src/l9_graphite_memory/authz/**
+  rationale: ADR-108 hook-principal privileges are never widened.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails

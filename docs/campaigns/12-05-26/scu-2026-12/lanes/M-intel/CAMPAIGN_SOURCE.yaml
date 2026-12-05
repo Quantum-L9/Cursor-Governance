@@ -1,0 +1,361 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: scu-2026-12-m-intel
+  title: 'Memory intelligence: graph discovery and value linkage'
+  version: 1.0.0
+  created_at: '2026-12-05T22:10:00Z'
+  status: operator_intake
+  owner: memory-lcto-pec
+  intended_host: Quantum-L9/l9-graphiti-memory
+  intended_drop_path: docs/campaigns/12-05-26/scu-2026-12/lanes/M-intel/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: Apply existing memory.graph.* operations to real campaign problems (M5) and connect receipts,
+    reuse observations and outcome evidence to signal semantics (M6) without a value engine in Memory.
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: scu-2026-12-m-intel
+  name: 'Memory intelligence: graph discovery and value linkage'
+  version: 1.0.0
+  owner: memory-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-05'
+  target_repository_id: Quantum-L9/l9-graphiti-memory
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: Apply existing memory.graph.* operations to real campaign problems (M5) and connect receipts,
+    reuse observations and outcome evidence to signal semantics (M6) without a value engine in Memory.
+  problem_statement: Deployed C1 Memory is healthy but barely used (101 canonical records); experience
+    from active lanes is not captured, delivered or measured.
+  target_state: Apply existing memory.graph.* operations to real campaign problems (M5) and connect receipts,
+    reuse observations and outcome evidence to signal semantics (M6) without a value engine in Memory.
+  scope:
+    include:
+    - docs/campaigns/SCU_2026_12_MEMORY/M5_GRAPH_DISCOVERY.md
+    - docs/campaigns/SCU_2026_12_MEMORY/M6_SIGNAL_LINKAGE.md
+    - docs/graph-intelligence/USAGE.md
+    - src/l9_graphite_memory/contracts/generated_data.py
+    - src/l9_graphite_memory/services/generated_data.py
+    - tests/unit/test_graph_discovery_recipes.py
+    - tests/unit/test_reuse_status_mapping.py
+    exclude:
+    - Dockerfile
+    - deployment/**
+    - .github/workflows/**
+    - config/projections/facts-v9.yaml
+    - remote mutation, push, PR, merge, release, deploy
+    - any C1 change
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+targets:
+- id: TARGET-001
+  name: l9-graphiti-memory
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-graphiti-memory
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-graphiti-memory
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 7e6568b2c77dd0c170902a052e655804200621a3
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: memory-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'Live C1 baseline 2026-12-05T22:03Z (hosted connector, read-only): package 3.4.5, schema 2.2.0,
+    postgres store v9 healthy with 101 records, facts-v9 active (manifest af477dd5), graphiti-http-mcp
+    verified with 13 provider tools, outbox 0, Neo4j 5.26.31 community + GDS 2.13.13, 7/9 graph capabilities
+    backend-supported, link_prediction disabled, generated-data ingress ready with 7 classes.'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-graphiti-memory
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: m_intel
+  objective: Apply existing memory.graph.* operations to real campaign problems (M5) and connect receipts,
+    reuse observations and outcome evidence to signal semantics (M6) without a value engine in Memory.
+  owner: memory-lcto-pec
+  target_id: TARGET-001
+dependency_edges: []
+waves:
+- id: W0
+  name: package_delivery
+  task_ids: &id001
+  - TASK-501
+  - TASK-601
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-501
+  title: Advisory graph-discovery recipes
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: Document and test recipes using existing graph operations (neighborhood, path, structural_similarity,
+    community) over recurring failure mechanisms and reusable interventions. Results stay advisory_projection
+    bound to canonical records; sagas only for experience, never campaign state.
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/SCU_2026_12_MEMORY/M5_GRAPH_DISCOVERY.md
+  - docs/graph-intelligence/USAGE.md
+  - tests/unit/test_graph_discovery_recipes.py
+  consumers:
+  - memory_lane_cto
+  - foundation_lane
+  - compiler_lane
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-501
+    statement: Document and test recipes using existing graph operations (neighborhood, path, structural_similarity,
+      community) over recurring failure mechanisms and reusable interventions. Results stay advisory_projection
+      bound to canonical records; sagas only for experience, never campaign state.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-501
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_graph_discovery_recipes.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - provider_or_hook_privilege_widened
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-601
+  title: Reuse-status mapping audit and signal linkage
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: Check whether non-rejected/duplicate statuses (e.g. quarantined) are reported as RECORDED
+    too optimistically by record_reuse; change code only after a failing test. Map production, retention,
+    graph availability, delivery, consumption, changed behavior and observed net benefit to existing evidence;
+    baseline first, no double counting; insufficient evidence is a valid result.
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - src/l9_graphite_memory/services/generated_data.py
+  - src/l9_graphite_memory/contracts/generated_data.py
+  - tests/unit/test_reuse_status_mapping.py
+  - docs/campaigns/SCU_2026_12_MEMORY/M6_SIGNAL_LINKAGE.md
+  consumers:
+  - memory_lane_cto
+  - foundation_lane
+  - compiler_lane
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-601
+    statement: Check whether non-rejected/duplicate statuses (e.g. quarantined) are reported as RECORDED
+      too optimistically by record_reuse; change code only after a failing test. Map production, retention,
+      graph availability, delivery, consumption, changed behavior and observed net benefit to existing
+      evidence; baseline first, no double counting; insufficient evidence is a valid result.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-601
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_reuse_status_mapping.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - provider_or_hook_privilege_widened
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: m_intel_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: Workers could widen provider or hook privileges or edit facts-v9.
+  owner: memory-lcto-pec
+  likelihood: unlikely
+  impact: high
+  mitigations:
+  - Prohibited paths below.
+  - Independent audit before merge.
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: Dockerfile
+  rationale: Protected container file (rule 93); operator approval only.
+- id: DNB-002
+  statement: deployment/**
+  rationale: Deployment content is protected; C1 is observe-only.
+- id: DNB-003
+  statement: .github/workflows/**
+  rationale: CI authority is not this campaign's.
+- id: DNB-004
+  statement: config/projections/facts-v9.yaml
+  rationale: facts-v9 is never modified in place; locators stay valid.
+- id: DNB-005
+  statement: src/l9_graphite_memory/authz/**
+  rationale: ADR-108 hook-principal privileges are never widened.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails
