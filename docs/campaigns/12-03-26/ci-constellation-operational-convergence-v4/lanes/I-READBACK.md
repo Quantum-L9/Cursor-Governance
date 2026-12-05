@@ -9,13 +9,18 @@
 - Acceptance cases: I01, I02, I03
 - Findings: F08, F13, U04, U16, NF19
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: BLOCKED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- Blocker: host owner and storage root UNKNOWN; a 201 is admission, not storage (owner: Ingress host owner (operator))
+
+## Frontier (amendment A2)
 
 - Rank: 1 (with I-READBACK)
 - Objective: Durable listener readback (201 is admission, not storage)
 - Unlocks: T03 real corpus support, INT-EMIT stop condition, every corpus claim
 - First real consumer: INT-EMIT (corpus-supported class)
-- Remaining blocker: host owner and storage root UNKNOWN (owner: Ingress host owner (operator))
+- Remaining blocker: host owner and storage root UNKNOWN; I01-I03 and T03 BLOCKED (a 201 is admission only) (owner: Ingress host owner (operator))
 
 ## Required behaviour
 

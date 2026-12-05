@@ -10,13 +10,18 @@
 - Findings: F22, F25, AR03
 - Authority: CTO ruling 2026-12-05 on builder-intel's INT-EMIT prep (route Path A; pack identity pending operator decision D14)
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: IN_PROGRESS (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- Blocker: in progress (builder-intel), Path A per operator decision D14=C in the CTO decisions record (owner: builder-intel)
+
+## Frontier (amendment A2)
 
 - Rank: 5 (with INT-EMIT)
 - Objective: Executable, evidence-selected prevention candidates (never fingerprints, D22)
 - Unlocks: K01/K02/K08 -> signed pack -> LSP detection
 - First real consumer: LSP-EMIT
-- Remaining blocker: T-PROBE class acceptance + NF24 rule-gap decision + SDK-EVAL-API accepted + I-READBACK (owner: SDK owner / host owner)
+- Remaining blocker: in progress (builder-intel), Path A per operator decision D14=C; K01/K02/K08 BLOCKED on its merge, NF24 deferred under operator decision D12=B, and I-READBACK (owner: builder-intel; Ingress host owner)
 
 ## Required behaviour
 

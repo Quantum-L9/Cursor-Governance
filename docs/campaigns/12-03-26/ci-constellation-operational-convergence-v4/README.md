@@ -93,7 +93,9 @@ nightly certificate is the V3 false positive.
 Run `python3 tools/verify_campaign.py`, `python3 tools/verify_campaign.py --self-test` and
 `python3 tools/render_lanes.py --check` from this folder, and `python3 tools/verify_sources.py --repos <dir of checkouts>`
 (and `--self-test`) to check every path and Make target against the pinned bases. Results are recorded in
-[`VALIDATION.md`](VALIDATION.md). PASS there is structural only (D23): every acceptance case is `NOT_RUN`.
+[`VALIDATION.md`](VALIDATION.md). PASS there is structural only (D23). From amendment A2 a case may be
+`PASS_INDEPENDENT`, `IMPLEMENTED_NOT_RUN`, `FAIL` or `BLOCKED`, but only with revision-bound receipts
+([`evidence/RECONCILE-2026-12-05.md`](evidence/RECONCILE-2026-12-05.md)); every other case is `NOT_RUN`.
 
 ## Not authorized by this publication
 

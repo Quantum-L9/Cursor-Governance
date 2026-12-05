@@ -9,13 +9,18 @@
 - Acceptance cases: T01, T02
 - Findings: F22, U14, DX07, NF23, NF24
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: RECEIPT_RECORDED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- Note: Receipt evidence/T-PROBE-RECEIPT-2026-12-04.md exists; no D23 repeat and no SDK-owner class acceptance, so T01/T02 stay NOT_RUN.
+
+## Frontier (amendment A2)
 
 - Rank: 2 (with T-PROBE)
 - Objective: Evaluator-control receipt and evidence-backed failure-class selection (A1 receipt R7: 49/49 canonical, 0 on held-out and decoy; class L9-PYTHON-BROAD-EXCEPT)
 - Unlocks: INT-EMIT input; T03 once I-READBACK lands
 - First real consumer: INT-EMIT; CEG (run 47301120016 ratchet co-cause)
-- Remaining blocker: independent repeat by a different agent (D23); owner acceptance of the class; NF23 SDK coverage, NF24 rule gap (owner: SDK owner)
+- Remaining blocker: receipt recorded; independent repeat by a different agent (D23); owner acceptance of the class; NF23 SDK coverage, NF24 rule gap (owner: SDK owner)
 
 ## Required behaviour
 

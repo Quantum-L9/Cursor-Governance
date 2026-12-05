@@ -3,19 +3,25 @@
 
 - Repository: `l9-ci-debt-resolver`
 - Base: `Resolver main at execution`
-- PR ownership: new branch
+- PR ownership: merged: l9-ci-debt-resolver#86, l9-ci-debt-resolver#88
 - Order dependencies: RES-FEEDBACK merged
 - Work units (V3): RE-02, SD-03
 - Acceptance cases: E09, E10
 - Findings: NF08, NF17, NF18, F09
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-debt-resolver#86: merged as `0e392ae57a4dd2eb5dbe4cb114f6a4ae90f74e44` into main; PR head `2b3681df98e582be5803de402a0cbf90cf137846`, audited head `2b3681df98e582be5803de402a0cbf90cf137846`
+- l9-ci-debt-resolver#88: merged as `a0c000ca9ca0fdccc8f61e47c4f731915679c8a2` into main; PR head `ec5f8542198faaf16a91a17bd54099f331a25853`, audited head `974e00b09cd9afe1ad99932d0efd06764320cccd` (the PR head is a merge of main onto the audited commit; nothing else)
+
+## Frontier (amendment A2)
 
 - Rank: 2 (with RES-FEEDBACK, RES-KNOWLEDGE)
 - Objective: Real SDK evidence in failed-run feedback (producer found, NF17)
 - Unlocks: E09/E10 on a real failed run; knowledge documents with real findings for Intelligence
 - First real consumer: Intelligence corpus via resolver-feedback-listener
-- Remaining blocker: feedback-event schema field for absence (Intelligence owner); a bundle with >=1 finding (owner: Intelligence owner)
+- Remaining blocker: merged (#85 fbad1941; #86 0e392ae5, #88 a0c000ca); no bundle with >=1 finding has reached feedback, so E01/E02/E09/E10 stay IMPLEMENTED_NOT_RUN (owner: any consumer with a real finding; independent repeat (D23))
 
 ## Required behaviour
 

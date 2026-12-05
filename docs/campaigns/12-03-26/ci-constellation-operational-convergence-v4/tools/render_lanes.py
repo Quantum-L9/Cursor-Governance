@@ -17,6 +17,16 @@ CAMPAIGN = "CI-CONSTELLATION-OPERATIONAL-CONVERGENCE"
 PACK = "docs/campaigns/12-03-26/ci-constellation-operational-convergence-v4"
 BANNER = "<!-- rendered from campaign.json by tools/render_lanes.py; edit campaign.json -->\n"
 LAUNCHABLE = {"READY_LOCAL", "READY_STACKED"}
+# Amendment A2: a lane whose recorded state is past NOT_STARTED gets no launch brief.
+OPEN_STATES = {None, "NOT_STARTED"}
+
+
+def launchable(o: dict) -> bool:
+    return o["readiness"] in LAUNCHABLE and (o.get("lane_state") or {}).get("state") in OPEN_STATES
+
+
+def amendment(doc: dict) -> str:
+    return doc["amendments"][-1]["id"]
 
 
 def bullets(items: list[str]) -> str:
@@ -27,21 +37,42 @@ def frontier_of(doc: dict) -> dict[str, dict]:
     return {oid: e for e in doc.get("frontier", []) for oid in e["orders"]}
 
 
-def frontier_block(e: dict | None) -> str:
+def frontier_block(e: dict | None, amend: str) -> str:
     if not e:
         return ""
     return (
-        f"## Frontier (amendment A1)\n\n- Rank: {e['rank']} (with {', '.join(e['orders'])})\n"
+        f"## Frontier (amendment {amend})\n\n- Rank: {e['rank']} (with {', '.join(e['orders'])})\n"
         + f"- Objective: {e['objective']}\n- Unlocks: {e['unlocks']}\n"
         + f"- First real consumer: {e['first_consumer']}\n"
         + f"- Remaining blocker: {e['blocker']} (owner: {e['blocker_owner']})\n\n"
     )
 
 
-def lane(o: dict, e: dict | None = None) -> str:
+def state_block(o: dict) -> str:
+    st = o.get("lane_state")
+    if not st:
+        return ""
+    lines = [f"- State: {st['state']} (as of {st['as_of']}; evidence `{st['evidence']}`)"]
+    for p in st.get("prs", []):
+        audit = f", audited head `{p['audit_head']}`" if p.get("audit_head") else ""
+        note = f" ({p['note']})" if p.get("note") else ""
+        lines.append(
+            f"- {p['pr']}: merged as `{p['merged_sha']}` into {p['into']}; "
+            f"PR head `{p['pr_head']}`{audit}{note}"
+        )
+    if st.get("blocker"):
+        lines.append(f"- Blocker: {st['blocker']} (owner: {st['blocker_owner']})")
+    if st.get("note"):
+        lines.append(f"- Note: {st['note']}")
+    return "## Lane state\n\n" + "\n".join(lines) + "\n\n"
+
+
+def lane(o: dict, e: dict | None, amend: str) -> str:
     pr = "new branch"
     if o.get("existing_pr"):
         pr = f"existing PR #{o['existing_pr']} (finish in place)"
+    if (o.get("lane_state") or {}).get("state") == "MERGED":
+        pr = "merged: " + ", ".join(p["pr"] for p in o["lane_state"]["prs"])
     deps = ", ".join(o.get("depends_on_orders") or []) or "none"
     return (
         BANNER
@@ -51,7 +82,8 @@ def lane(o: dict, e: dict | None = None) -> str:
         + f"- Acceptance cases: {', '.join(o['tests'])}\n- Findings: {', '.join(o['findings'])}\n"
         + (f"- Authority: {o['authority']}\n" if o.get("authority") else "")
         + "\n"
-        + frontier_block(e)
+        + state_block(o)
+        + frontier_block(e, amend)
         + f"## Required behaviour\n\n{o['behavior']}\n\n"
         + f"## Allowed write scope\n\n{bullets(o['write_scope'])}\n\n"
         + f"## Read-only dependencies\n\n{bullets(o['read_only'])}\n\n"
@@ -109,13 +141,13 @@ def publish(o: dict) -> str:
     )
 
 
-def brief(o: dict) -> str:
+def brief(o: dict, amend: str) -> str:
     access = "read-only" if o.get("receipt_only") else "write, lane paths only"
     return (
         BANNER
         + "Brief-Kind: builder\n\n"
         + f"# Launch brief: {o['id']}\n\n## CAMPAIGN\n\n"
-        + f"- Campaign `{CAMPAIGN}` revision 4, amendment A1. Pack `{PACK}/` "
+        + f"- Campaign `{CAMPAIGN}` revision 4, amendment {amend}. Pack `{PACK}/` "
         + "(README.md, DECISIONS.md, LANE_MATRIX.md, FRONTIER.md).\n"
         + f"- REPOSITORIES: `{o['repo']}` ({access}); every other repository read-only.\n"
         + f"- Base: `{o['base']}`.\n"
@@ -132,24 +164,31 @@ def brief(o: dict) -> str:
 
 
 def frontier_md(doc: dict) -> str:
+    orders = {o["id"]: o for o in doc["orders"]}
+
+    def states(e: dict) -> str:
+        return ", ".join(
+            f"{oid}: {(orders[oid].get('lane_state') or {}).get('state', 'NOT_STARTED')}"
+            for oid in e["orders"]
+        )
+
     rows = "\n".join(
-        f"| {e['rank']} | {', '.join(e['orders'])} | {e['objective']} | {e['unlocks']} | "
-        f"{e['first_consumer']} | {e['blocker']} | {e['blocker_owner']} |"
+        f"| {e['rank']} | {', '.join(e['orders'])} | {states(e)} | {e['objective']} | "
+        f"{e['unlocks']} | {e['first_consumer']} | {e['blocker']} | {e['blocker_owner']} |"
         for e in doc["frontier"]
     )
-    readiness = {o["id"]: o["readiness"] for o in doc["orders"]}
-    ready = [o for e in doc["frontier"] for o in e["orders"] if readiness[o] in LAUNCHABLE]
+    ready = [oid for e in doc["frontier"] for oid in e["orders"] if launchable(orders[oid])]
     return (
         BANNER
-        + "# Execution frontier — revision 4, amendment A1\n\n"
+        + f"# Execution frontier — revision 4, amendment {amendment(doc)}\n\n"
         + "Ordered by the operator's 2026-12-04 priorities (D25). Equal ranks run in parallel; "
         + "an order's own dependencies still bind. Evidence: "
         + f"[`{doc['amendments'][-1]['evidence']}`]({doc['amendments'][-1]['evidence']}).\n\n"
-        + "| Rank | Orders | Objective | Unlocks | First real consumer | Remaining blocker | "
-        + "Blocker owner |\n|---|---|---|---|---|---|---|\n"
+        + "| Rank | Orders | Lane state | Objective | Unlocks | First real consumer | "
+        + "Remaining blocker | Blocker owner |\n|---|---|---|---|---|---|---|---|\n"
         + rows
         + "\n\nLaunchable now, in frontier order: "
-        + ", ".join(ready)
+        + (", ".join(ready) or "none")
         + ".\n"
     )
 
@@ -158,10 +197,11 @@ def rendered() -> dict[pathlib.Path, str]:
     doc = json.loads((ROOT / "campaign.json").read_text())
     out: dict[pathlib.Path, str] = {ROOT / "FRONTIER.md": frontier_md(doc)}
     where = frontier_of(doc)
+    amend = amendment(doc)
     for o in doc["orders"]:
-        out[ROOT / "lanes" / f"{o['id']}.md"] = lane(o, where.get(o["id"]))
-        if o["readiness"] in LAUNCHABLE:
-            out[ROOT / "briefs" / f"{o['id']}.md"] = brief(o)
+        out[ROOT / "lanes" / f"{o['id']}.md"] = lane(o, where.get(o["id"]), amend)
+        if launchable(o):
+            out[ROOT / "briefs" / f"{o['id']}.md"] = brief(o, amend)
     return out
 
 

@@ -3,20 +3,25 @@
 
 - Repository: `l9-ci-debt-lsp`
 - Base: `LSP main after SDK-EVAL-IMPL merges`
-- PR ownership: new branch
+- PR ownership: merged: l9-ci-debt-lsp#96
 - Order dependencies: SDK-EVAL-IMPL merged
 - Work units (V3): LS-02
 - Acceptance cases: B03, B05, B06
 - Findings: F23, NF04
 - Authority: ADR 0026 decision owner split (the LSP owns its `AnalysisSession` protocol, overlays, versions, cancellation and the `l9.sdk-finding/v1` projection) and the ADR's follow-through: the LSP adapter is a separate order limited to public imports.
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-debt-lsp#96: merged as `7a3ae4c7fe9323d978da85e7620997efa3910a42` into main; PR head `132bcae7d56026ba441e8f4a06f0a332416f3723`, audited head `132bcae7d56026ba441e8f4a06f0a332416f3723`
+
+## Frontier (amendment A2)
 
 - Rank: 3 (with SDK-EVAL-IMPL, LSP-SDK-BIND, E2E-EDITOR-SDK)
 - Objective: Implement accepted ADR 0026 and bind the editor to it (operator decision D10)
 - Unlocks: B01-B03, B05-B07; INT-EMIT executability (D22); a real LSP diagnostic
 - First real consumer: l9-debt-lsp AnalysisSession
-- Remaining blocker: each waits for the previous one to merge (owner: SDK owner, then LSP owner)
+- Remaining blocker: SDK #161 a1875686, LSP #96 7a3ae4c7 and LSP #98 76c3778c merged; the final editor-to-SDK E2E (B05, B07) on LSP main 76c3778c has not run (owner: E2E-EDITOR-SDK lane (agent); independent repeat (D23))
 
 ## Required behaviour
 

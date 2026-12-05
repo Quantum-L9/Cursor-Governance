@@ -9,13 +9,18 @@
 - Acceptance cases: S02, G01, G03
 - Findings: F03, DX02, NF12
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: BLOCKED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- Blocker: attestation is red on every Core main push (e.g. run 47473433554 at 7d41ba9b: 'FAIL required status-check freshness'); operator decision D27=B in the CTO decisions record (owner: Org admin)
+
+## Frontier (amendment A2)
 
 - Rank: 6 (with CORE-ATTEST, SDK-REL-2)
 - Objective: Owner decisions on control-plane attestation and SDK 2.0.0 release
 - Unlocks: G and A phases
 - First real consumer: Assurance seam test
-- Remaining blocker: owner decisions (owner: Org admin; SDK + Assurance owners)
+- Remaining blocker: CORE-ATTEST: attestation red on every Core main push (run 47473433554), operator decision D27=B; SDK-REL-2: no release since v1.0.0 (owner: Org admin; SDK + Assurance owners)
 
 ## Required behaviour
 

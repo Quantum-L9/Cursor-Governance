@@ -3,19 +3,24 @@
 
 - Repository: `l9-ci-debt-intelligence`
 - Base: `3838b5a6f41a00a056aab55a220fc94041874282`
-- PR ownership: new branch
+- PR ownership: merged: l9-ci-debt-intelligence#120
 - Order dependencies: none
 - Work units (V3): IN-01
 - Acceptance cases: S07, S11
 - Findings: F05, DX01, NF02
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-debt-intelligence#120: merged as `c4350c3dc6b09001cb99907fde1e5fee60305baa` into main; PR head `abf7bf2710753eaa652793cbef3b2d3732ea99d4`, audited head `abf7bf2710753eaa652793cbef3b2d3732ea99d4`
+
+## Frontier (amendment A2)
 
 - Rank: 1 (with INT-DEEP)
 - Objective: Trustworthy Intelligence deep-suite verdict (red x10 since 2026-11-24 on one test defect)
 - Unlocks: every Intelligence order's deep certificate; removes the V3 false-positive nightly certificate
 - First real consumer: Intelligence nightly (Deep nightly workflow) and INT-OUTCOME / INT-EMIT reviewers
-- Remaining blocker: none; acceptance needs a deep-apply dispatch on the fixed head (owner: Intelligence lane (agent))
+- Remaining blocker: none: merged (#120 c4350c3d); S07 and S11 PASS_INDEPENDENT on deep-apply run 47474901131 at 76cdc5ea (owner: none (closed))
 
 ## Required behaviour
 

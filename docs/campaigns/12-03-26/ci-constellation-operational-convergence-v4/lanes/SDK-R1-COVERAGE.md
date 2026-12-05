@@ -3,20 +3,25 @@
 
 - Repository: `l9-ci-sdk`
 - Base: `PR #160 head 7c5dbe4f319a0bf21ac89295c082a42167046566`
-- PR ownership: existing PR #160 (finish in place)
+- PR ownership: merged: l9-ci-sdk#160
 - Order dependencies: none
 - Work units (V3): SD-01, SD-09
 - Acceptance cases: T05
 - Findings: NF23
 - Authority: CTO ruling from T-PROBE residual R1 (NF23); SDK #160 finishes it in place.
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-sdk#160: merged as `e6db9e7281e370b50ad0b26fb329b2b4a1b18031` into main; PR head `4887a4d5add67d30a6877c182b4cdaeda1a3e50f`, audited head `4887a4d5add67d30a6877c182b4cdaeda1a3e50f`
+
+## Frontier (amendment A2)
 
 - Rank: 4 (with SDK-R1-COVERAGE, CORE-CODEQL-OOM, LSP-CONSENT-REMEDIATION)
 - Objective: Mid-campaign corrections ruled by the CTO or operator (coverage truth, CodeQL memory, consent)
 - Unlocks: T05, S12, M05
 - First real consumer: fleet PR checks and LSP telemetry
-- Remaining blocker: audit and merge of SDK #160 and Core #431; audit of merged LSP #95 (owner: merge authority (D1); auditor)
+- Remaining blocker: merged (SDK #160 e6db9e72, Core #431 a6e5b4ca, LSP #95 7bac1ac5); the post-merge meta-injector CodeQL run (S12) is UNKNOWN; T05 and M05 need an independent repeat (owner: independent auditor)
 
 ## Required behaviour
 
