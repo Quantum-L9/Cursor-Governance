@@ -19,8 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CAMPAIGN = (
-    ROOT
-    / "docs/campaigns/12-03-26/ci-constellation-operational-convergence-v4/campaign.json"
+    ROOT / "docs/campaigns/12-03-26/ci-constellation-operational-convergence-v4/campaign.json"
 )
 BOUND_REPEAT = re.compile(
     r"https://github\.com/[^/\s]+/[^/\s]+/(pull|issues)/\d+#issuecomment-\d+"
