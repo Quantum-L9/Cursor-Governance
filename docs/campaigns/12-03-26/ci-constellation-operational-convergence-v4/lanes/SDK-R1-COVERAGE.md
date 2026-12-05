@@ -20,7 +20,7 @@
 
 ## Required behaviour
 
-A declared target that the run's language can analyse but that Semgrep did not scan (absent from `paths.scanned`, no error, no `paths.skipped` entry) is not COMPLETE coverage: `SemgrepProvider.normalize` counts it considered and not analyzed, coverage is PARTIAL, a limitation names it, and a required gate is INCOMPLETE. A declared target outside the run's language does not degrade coverage (D19: no new failure for consumers whose declared scope already mixes languages). Existing coverage model only: no new status, no schema change, rule IDs and identity resolution unchanged.
+A declared target that the run's language can analyse (a suffix Semgrep maps to that language, such as `.py` for Python) but that Semgrep did not scan (absent from `paths.scanned`, no error, no `paths.skipped` entry) is not COMPLETE coverage: `SemgrepProvider.normalize` counts it considered and not analyzed, coverage is PARTIAL, a limitation names it, and a required gate is INCOMPLETE. A declared target outside the run's language is neither considered nor missing and does not degrade coverage (D19): per the CTO ruling, `.pyfixture` is out of language because Semgrep maps no language to the suffix, like README, LICENSE or JSON. Otherwise the SDK's own required Python run would be permanently INCOMPLETE. Existing coverage model only: no new status, no schema change, rule IDs and identity resolution unchanged.
 
 ## Allowed write scope
 
@@ -45,8 +45,8 @@ A declared target that the run's language can analyse but that Semgrep did not s
 
 ## Witnesses
 
-- Known-bad: 7 declared targets, one with an unrecognised suffix (`.pyfixture`) that Semgrep 1.186.0 silently drops, 6 scanned: at the PR base coverage reports COMPLETE 6/6 and a required run can PASS
-- Known-good: the same run reports PARTIAL with a limitation naming the unscanned target and the gate is INCOMPLETE; a declared out-of-language target leaves coverage COMPLETE; findings and identities are identical with and without the declared scope
+- Known-bad: at the PR base, an in-language declared target (a mapped `.py` file) that is absent from `paths.scanned`, with no error and no `paths.skipped` entry, still gives coverage COMPLETE and a required run can PASS
+- Known-good: at the PR head that run gives PARTIAL with a limitation naming the unscanned `.py` target, and the gate is INCOMPLETE; an out-of-language declared target (a suffix Semgrep does not map, such as README, LICENSE or JSON) is neither considered nor missing and leaves coverage COMPLETE; the SDK's own required Python run stays complete; findings and identities are identical with and without the declared scope
 
 ## Native validation (resolve from the target's Repo.mk before running)
 
@@ -58,12 +58,12 @@ A declared target that the run's language can analyse but that Semgrep did not s
 
 ## Acceptance
 
-Both rules (in-language unscanned is not COMPLETE; out-of-language does not degrade) hold in the PR's tests and in a real Semgrep run at the PR head, repeated by an independent auditor (D23).
+The in-language rule (an unscanned mapped target makes coverage PARTIAL and the gate INCOMPLETE) and the out-of-language rule (an unmapped suffix is neither considered nor missing) hold in the PR's tests and in a real Semgrep run at the PR head, and the SDK's own required Python run stays complete; repeated by an independent auditor (D23).
 
 ## Stop conditions
 
 - The fix needs a new coverage status or a schema change
-- A consumer's current required run would newly fail on an out-of-language target (D19)
+- An out-of-language target (a suffix Semgrep does not map) degrades coverage, or the SDK's own required Python run becomes INCOMPLETE (D19)
 
 ## Completion receipt
 

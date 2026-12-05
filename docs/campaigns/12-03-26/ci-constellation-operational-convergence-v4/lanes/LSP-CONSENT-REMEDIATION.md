@@ -2,7 +2,7 @@
 # LSP-CONSENT-REMEDIATION — phase M, wave 1, PROOF_REQUEST
 
 - Repository: `l9-ci-debt-lsp`
-- Base: `PR #95 head 7a9ceea14077c3a64937e5d9f294a0374b661ebe (merged as 7bac1ac5d4fd4be36d16a59f0aa2f05ff0fd5d10)`
+- Base: `PR #95 head 7a9ceea14077c3a64937e5d9f294a0374b661ebe (merged as 7bac1ac516f3211b56a7d84fc43c8781a82483ac)`
 - PR ownership: existing PR #95 (finish in place)
 - Order dependencies: none
 - Work units (V3): LS-06

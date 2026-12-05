@@ -2202,7 +2202,7 @@
       "v4_verdict": "NEW_CONFIRMED"
     },
     "NF23": {
-      "disposition": "SDK-R1-COVERAGE (SDK #160; CTO ruling from T-PROBE residual R1)",
+      "disposition": "SDK-R1-COVERAGE (SDK #160; CTO ruling from T-PROBE residual R1: `.pyfixture` itself is out of language and is neither considered nor missing; the order fixes an unscanned in-language target)",
       "origin": "V4-A1",
       "title": "SemgrepProvider.normalize reports coverage complete when semgrep silently skips an explicitly requested target (a .pyfixture file); _coverage_paths (l9_ci/providers/semgrep/provider.py:533-586) never compares against requested targets",
       "v4_verdict": "NEW_CONFIRMED"
@@ -3455,7 +3455,7 @@
       "tests": ["T05"],
       "findings": ["NF23"],
       "authority": "CTO ruling from T-PROBE residual R1 (NF23); SDK #160 finishes it in place.",
-      "behavior": "A declared target that the run's language can analyse but that Semgrep did not scan (absent from `paths.scanned`, no error, no `paths.skipped` entry) is not COMPLETE coverage: `SemgrepProvider.normalize` counts it considered and not analyzed, coverage is PARTIAL, a limitation names it, and a required gate is INCOMPLETE. A declared target outside the run's language does not degrade coverage (D19: no new failure for consumers whose declared scope already mixes languages). Existing coverage model only: no new status, no schema change, rule IDs and identity resolution unchanged.",
+      "behavior": "A declared target that the run's language can analyse (a suffix Semgrep maps to that language, such as `.py` for Python) but that Semgrep did not scan (absent from `paths.scanned`, no error, no `paths.skipped` entry) is not COMPLETE coverage: `SemgrepProvider.normalize` counts it considered and not analyzed, coverage is PARTIAL, a limitation names it, and a required gate is INCOMPLETE. A declared target outside the run's language is neither considered nor missing and does not degrade coverage (D19): per the CTO ruling, `.pyfixture` is out of language because Semgrep maps no language to the suffix, like README, LICENSE or JSON. Otherwise the SDK's own required Python run would be permanently INCOMPLETE. Existing coverage model only: no new status, no schema change, rule IDs and identity resolution unchanged.",
       "write_scope": [
         "docs/architecture/semgrep-provider.md",
         "l9_ci/pipeline/runner.py",
@@ -3472,8 +3472,8 @@
         "degrading coverage for out-of-language targets (D19)"
       ],
       "witnesses": {
-        "known_bad": "7 declared targets, one with an unrecognised suffix (`.pyfixture`) that Semgrep 1.186.0 silently drops, 6 scanned: at the PR base coverage reports COMPLETE 6/6 and a required run can PASS",
-        "known_good": "the same run reports PARTIAL with a limitation naming the unscanned target and the gate is INCOMPLETE; a declared out-of-language target leaves coverage COMPLETE; findings and identities are identical with and without the declared scope"
+        "known_bad": "at the PR base, an in-language declared target (a mapped `.py` file) that is absent from `paths.scanned`, with no error and no `paths.skipped` entry, still gives coverage COMPLETE and a required run can PASS",
+        "known_good": "at the PR head that run gives PARTIAL with a limitation naming the unscanned `.py` target, and the gate is INCOMPLETE; an out-of-language declared target (a suffix Semgrep does not map, such as README, LICENSE or JSON) is neither considered nor missing and leaves coverage COMPLETE; the SDK's own required Python run stays complete; findings and identities are identical with and without the declared scope"
       },
       "validation": [
         "ruff check .",
@@ -3482,10 +3482,10 @@
         "pytest -q tests/providers/semgrep/test_declared_target_coverage.py",
         "make test-fast"
       ],
-      "acceptance": "Both rules (in-language unscanned is not COMPLETE; out-of-language does not degrade) hold in the PR's tests and in a real Semgrep run at the PR head, repeated by an independent auditor (D23).",
+      "acceptance": "The in-language rule (an unscanned mapped target makes coverage PARTIAL and the gate INCOMPLETE) and the out-of-language rule (an unmapped suffix is neither considered nor missing) hold in the PR's tests and in a real Semgrep run at the PR head, and the SDK's own required Python run stays complete; repeated by an independent auditor (D23).",
       "stop": [
         "The fix needs a new coverage status or a schema change",
-        "A consumer's current required run would newly fail on an out-of-language target (D19)"
+        "An out-of-language target (a suffix Semgrep does not map) degrades coverage, or the SDK's own required Python run becomes INCOMPLETE (D19)"
       ]
     },
     {
@@ -3539,7 +3539,7 @@
       "wave": 1,
       "readiness": "PROOF_REQUEST",
       "repo": "l9-ci-debt-lsp",
-      "base": "PR #95 head 7a9ceea14077c3a64937e5d9f294a0374b661ebe (merged as 7bac1ac5d4fd4be36d16a59f0aa2f05ff0fd5d10)",
+      "base": "PR #95 head 7a9ceea14077c3a64937e5d9f294a0374b661ebe (merged as 7bac1ac516f3211b56a7d84fc43c8781a82483ac)",
       "existing_pr": 95,
       "head_ref": "claude/lsp-consent-remediation",
       "depends_on_orders": [],
