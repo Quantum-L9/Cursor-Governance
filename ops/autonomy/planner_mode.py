@@ -10,22 +10,285 @@ Strategic Authority over the Plan.
 
 Contract: governance/planner-mode/MODE.yaml (`l9.cursor-governance.planner-mode/v1`).
 State: <workspace>/.l9/planner-mode/session.json (`l9.planner-mode-session/v1`).
-Entrypoint: commands/planner.md. Everything is delegated to ops/autonomy/projection_mode.py;
+Entrypoint: commands/planner.md. Mode lifecycle is delegated to ops/autonomy/projection_mode.py;
 read the bound callables from MODE (MODE.evaluate, MODE.request, MODE.release, ...).
 
-Commands: on | off | status. Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE.
+Strategic Value appraisal (campaign scu-2026-12, lane V1a). The contract's
+``strategic_value_appraisal`` is the admitted ``qualitative_strategic_value_screen`` under
+L9-SVQ-001, at exactly one boundary: campaign allocation. ``load_contract`` refuses
+(REJECTED, a named ``SV_APPRAISAL_*`` reason) a contract that makes it a global invariant, a
+per-task preflight or a coding-agent duty, introduces a number, or cites a source that does not
+resolve in the bound strategic-value@1 composed view. ``appraise`` normalizes one allocation
+appraisal: a question with no evidence is the literal UNKNOWN, never a defaulted value.
+
+Commands: on | off | status | appraise --answers FILE.
+Exit codes: 0 ACTIVE or OFF (appraise: normalized), 3 BLOCKED, 1 REJECTED or STALE (appraise:
+refused).
 """
 
 from __future__ import annotations
 
+import argparse
+import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import projection_mode  # noqa: E402
+from projection_mode import ContractError, ProjectionMode  # noqa: E402
 
-MODE = projection_mode.ProjectionMode("planner")
+APPRAISAL_KEY = "strategic_value_appraisal"
+APPRAISAL_KIND = "qualitative_strategic_value_screen"
+BOUNDARY = "campaign_allocation"
+UNKNOWN = "UNKNOWN"
+SOURCE_PROJECTION = "l9.projection/strategic-value@1"
+QUESTIONS = (
+    "objective",
+    "beneficiary",
+    "baseline",
+    "future_work_eliminated",
+    "capability_unlocked",
+    "net_consequences",
+    "uncertainty",
+    "utilization",
+)
+#: Keys that would turn the qualitative screen into a scored one.
+NUMERIC_KEYS = frozenset({"score", "scores", "weight", "weights", "value", "sv", "sfv", "rank"})
+APPRAISAL_SCHEMA = "l9.planner-sv-appraisal/v1"
+
+
+class AppraisalError(Exception):
+    """An appraisal record the contract cannot accept: refused, never repaired."""
+
+
+def _numbers(node: Any, path: str = "") -> list[str]:
+    """Paths of every numeric value or score-like key under *node* (bools are not numbers)."""
+    found: list[str] = []
+    if isinstance(node, bool):
+        return found
+    if isinstance(node, (int, float)):
+        return [path or "/"]
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if str(key).lower() in NUMERIC_KEYS:
+                found.append(f"{path}/{key}")
+            found += _numbers(value, f"{path}/{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            found += _numbers(value, f"{path}/{index}")
+    return found
+
+
+def _pointer(document: Any, pointer: str) -> Any:
+    """RFC 6901 JSON pointer (``#/a/b/0``) into *document*; KeyError when it does not resolve."""
+    node = document
+    for raw in pointer.removeprefix("#").split("/")[1:]:
+        part = raw.replace("~1", "/").replace("~0", "~")
+        if isinstance(node, list):
+            node = node[int(part)]
+        elif isinstance(node, dict):
+            node = node[part]
+        else:
+            raise KeyError(pointer)
+    return node
+
+
+def _resolves(composed: dict[str, Any], cite: str) -> bool:
+    if cite.startswith("#/"):
+        try:
+            value = _pointer(composed, cite)
+        except (KeyError, IndexError, ValueError):
+            return False
+        return value not in (None, "", [], {})
+    invariants = ((composed.get("payload") or {}).get("invariants") or {}).get("invariants") or []
+    return any(isinstance(i, dict) and i.get("id") == cite for i in invariants)
+
+
+def check_appraisal(contract: dict[str, Any]) -> dict[str, Any]:
+    """The contract's appraisal section, or ContractError with a named SV_APPRAISAL_* reason."""
+    section = contract.get(APPRAISAL_KEY)
+    if not isinstance(section, dict):
+        raise ContractError("SV_APPRAISAL_ABSENT")
+    if section.get("kind") != APPRAISAL_KIND:
+        raise ContractError("SV_APPRAISAL_KIND_NOT_QUALITATIVE_SCREEN")
+    numbers = _numbers(section)
+    if numbers or section.get("numeric_score") is not False:
+        raise ContractError(f"SV_APPRAISAL_NUMERIC_SCORE: {numbers or ['/numeric_score']}")
+    if section.get("result_shape") != "qualitative_per_question":
+        raise ContractError("SV_APPRAISAL_NUMERIC_SCORE: /result_shape")
+    if section.get("boundary") != BOUNDARY:
+        raise ContractError(f"SV_APPRAISAL_BOUNDARY: {section.get('boundary')!r}")
+    scope = section.get("scope") if isinstance(section.get("scope"), dict) else {}
+    for flag, reason in (
+        ("global_invariant", "SV_APPRAISAL_GLOBAL_INVARIANT"),
+        ("per_task_preflight", "SV_APPRAISAL_PER_TASK_PREFLIGHT"),
+        ("coding_agent_duty", "SV_APPRAISAL_CODING_AGENT_DUTY"),
+    ):
+        if scope.get(flag) is not False:
+            raise ContractError(reason)
+    if section.get("unknown_literal") != UNKNOWN:
+        raise ContractError("SV_APPRAISAL_UNKNOWN_LITERAL")
+    if section.get("answer_requires_evidence") is not True:
+        raise ContractError("SV_APPRAISAL_EVIDENCE_NOT_REQUIRED")
+
+    source = section.get("source") if isinstance(section.get("source"), dict) else {}
+    selected = {
+        p.get("ref"): p.get("binding")
+        for p in (contract.get("selection") or {}).get("projections") or []
+        if isinstance(p, dict)
+    }
+    if source.get("projection") != SOURCE_PROJECTION or selected.get(
+        SOURCE_PROJECTION
+    ) != source.get("binding"):
+        raise ContractError("SV_APPRAISAL_SOURCE_NOT_BOUND")
+    path = projection_mode.REPO / str(source.get("path"))
+    try:
+        composed = json.loads(path.read_text(encoding="utf-8"))
+        lock = json.loads((path.parent / "bundle.lock.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ContractError(f"SV_APPRAISAL_SOURCE_UNREADABLE: {source.get('path')}") from exc
+    if (
+        composed.get("composition_digest") != source.get("composition_digest")
+        or (lock.get("authority") or {}).get("revision") != source.get("authority_revision")
+        or (lock.get("projection_profile") or {}).get("ref") != SOURCE_PROJECTION
+    ):
+        raise ContractError("SV_APPRAISAL_SOURCE_STALE")
+    if not _resolves(composed, f"#/payload/{str(source.get('term')).replace('.', '/')}"):
+        raise ContractError("SV_APPRAISAL_TERM_UNRESOLVED")
+
+    questions = section.get("questions")
+    ids = [q.get("id") for q in questions] if isinstance(questions, list) else None
+    if ids != list(QUESTIONS) or not all(isinstance(q, dict) for q in questions):
+        raise ContractError(f"SV_APPRAISAL_QUESTIONS: {ids}")
+    for question in questions:
+        cites = question.get("cites")
+        if not isinstance(question.get("asks"), str) or not question["asks"].strip():
+            raise ContractError(f"SV_APPRAISAL_QUESTION_UNSTATED: {question['id']}")
+        if question.get("interpretation", "mode_local") != "mode_local":
+            raise ContractError(f"SV_APPRAISAL_QUESTION_UNSOURCED: {question['id']}")
+        if not isinstance(cites, list) or not cites:
+            raise ContractError(f"SV_APPRAISAL_QUESTION_UNSOURCED: {question['id']}")
+        for cite in cites:
+            if not isinstance(cite, str) or not _resolves(composed, cite):
+                raise ContractError(f"SV_APPRAISAL_QUESTION_UNSOURCED: {question['id']}: {cite}")
+    quantities = section.get("non_equivalent_quantities")
+    if not isinstance(quantities, list) or len(set(quantities)) < 2:
+        raise ContractError("SV_APPRAISAL_NON_EQUIVALENT_QUANTITIES_UNDECLARED")
+    return section
+
+
+def appraise(answers: Any, section: dict[str, Any]) -> dict[str, Any]:
+    """Normalize one campaign-allocation appraisal against the contract's *section*.
+
+    A question with no answer, an UNKNOWN answer, or an answer with no evidence is the literal
+    UNKNOWN; nothing is defaulted. A number, an unknown question or status, or one answer that
+    combines two non-equivalent quantities is refused (AppraisalError).
+    """
+    if not isinstance(answers, dict):
+        raise AppraisalError("APPRAISAL_NOT_A_MAPPING")
+    numbers = _numbers(answers)
+    if numbers:
+        raise AppraisalError(f"APPRAISAL_NUMERIC_VALUE: {numbers}")
+    extra = sorted(set(answers) - set(QUESTIONS))
+    if extra:
+        raise AppraisalError(f"APPRAISAL_UNKNOWN_QUESTION: {extra}")
+    statuses = set(section["claim_statuses"])
+    non_equivalent = set(section["non_equivalent_quantities"])
+    normalized: dict[str, Any] = {}
+    downgraded: list[str] = []
+    for qid in QUESTIONS:
+        raw = answers.get(qid)
+        if raw is None or raw == UNKNOWN:
+            normalized[qid] = UNKNOWN
+            continue
+        if not isinstance(raw, dict):
+            raise AppraisalError(f"APPRAISAL_ANSWER_MALFORMED: {qid}")
+        unexpected = sorted(set(raw) - {"answer", "evidence", "status", "quantities"})
+        if unexpected:
+            raise AppraisalError(f"APPRAISAL_ANSWER_MALFORMED: {qid}: {unexpected}")
+        for field in ("evidence", "quantities"):
+            # A scalar would be iterated character by character; only a list of strings counts.
+            value = raw.get(field)
+            if value is not None and not (
+                isinstance(value, list) and all(isinstance(item, str) for item in value)
+            ):
+                raise AppraisalError(f"APPRAISAL_ANSWER_MALFORMED: {qid}: {field} is not a list")
+        if raw.get("answer") is not None and not isinstance(raw["answer"], str):
+            raise AppraisalError(f"APPRAISAL_ANSWER_MALFORMED: {qid}: answer is not text")
+        named = set(raw.get("quantities") or []) & non_equivalent
+        if len(named) > 1:
+            raise AppraisalError(f"APPRAISAL_NON_EQUIVALENT_QUANTITIES_COMBINED: {qid}")
+        if raw.get("status") == UNKNOWN:
+            normalized[qid] = UNKNOWN
+            continue
+        if raw.get("status") not in statuses:
+            raise AppraisalError(f"APPRAISAL_STATUS_UNKNOWN: {qid}: {raw.get('status')!r}")
+        text = raw.get("answer")
+        evidence = [e for e in raw.get("evidence") or [] if isinstance(e, str) and e.strip()]
+        if not isinstance(text, str) or not text.strip() or not evidence:
+            normalized[qid] = UNKNOWN
+            downgraded.append(qid)
+            continue
+        normalized[qid] = {"answer": text, "status": raw["status"], "evidence": evidence}
+        if named:
+            normalized[qid]["quantities"] = sorted(named)
+    return {
+        "schema": APPRAISAL_SCHEMA,
+        "kind": APPRAISAL_KIND,
+        "boundary": BOUNDARY,
+        "source": section["source"],
+        "answers": normalized,
+        "unknown": [q for q in QUESTIONS if normalized[q] == UNKNOWN],
+        "downgraded_for_missing_evidence": downgraded,
+        "numeric": False,
+        "action_permission": False,
+    }
+
+
+@dataclass(frozen=True, eq=False)
+class PlannerMode(ProjectionMode):
+    """ProjectionMode("planner") whose contract must carry a well-formed SV appraisal."""
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, ProjectionMode) and other.name == self.name
+
+    def __hash__(self) -> int:
+        return hash(("ProjectionMode", self.name))
+
+    def load_contract(self, path: Path | None = None) -> dict[str, Any]:
+        doc = super().load_contract(path)
+        check_appraisal(doc)
+        return doc
+
+    def appraisal_main(self, argv: list[str]) -> int:
+        parser = argparse.ArgumentParser(prog="planner_mode.py appraise")
+        parser.add_argument("--answers", type=Path, required=True)
+        args = parser.parse_args(argv)
+        try:
+            section = check_appraisal(self.load_contract())
+            answers = yaml.safe_load(args.answers.read_text(encoding="utf-8"))
+            record = appraise(answers, section)
+        except (ContractError, AppraisalError, OSError, yaml.YAMLError) as exc:
+            print(json.dumps({"status": "REJECTED", "reason": str(exc)}, sort_keys=True))
+            return 1
+        print(json.dumps(record, indent=2, sort_keys=True))
+        return 0
+
+
+MODE = PlannerMode("planner")
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["appraise"]:
+        return MODE.appraisal_main(argv[1:])
+    return MODE.main(argv)
+
 
 if __name__ == "__main__":
-    sys.exit(MODE.main())
+    sys.exit(main())
