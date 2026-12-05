@@ -5,7 +5,7 @@ Brief-Kind: builder
 
 ## CAMPAIGN
 
-- Campaign `CI-CONSTELLATION-OPERATIONAL-CONVERGENCE` revision 4, amendment A1. Pack `docs/campaigns/12-03-26/ci-constellation-operational-convergence-v4/` (README.md, DECISIONS.md, LANE_MATRIX.md, FRONTIER.md).
+- Campaign `CI-CONSTELLATION-OPERATIONAL-CONVERGENCE` revision 4, amendment A2. Pack `docs/campaigns/12-03-26/ci-constellation-operational-convergence-v4/` (README.md, DECISIONS.md, LANE_MATRIX.md, FRONTIER.md).
 - REPOSITORIES: `l9-ci-core` (read-only); every other repository read-only.
 - Base: `e59d14cb153bb84a08267ff907baf1a95772092d`.
 - Read-only lane: use the pinned checkouts at the base SHAs; write only the lane receipt outside every repository.

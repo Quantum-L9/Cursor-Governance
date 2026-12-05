@@ -3,19 +3,24 @@
 
 - Repository: `l9-ci-sdk`
 - Base: `e9407b71054eca7d2c1c2fdef9e63e6dbf268a02`
-- PR ownership: new branch
+- PR ownership: merged: l9-ci-sdk#159
 - Order dependencies: none
 - Work units (V3): SD-04, LS-02
 - Acceptance cases: B01, B02
 - Findings: F11, U06, AR04
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-sdk#159: merged as `6faf06a0da43cd4aab0de36cc7495ed1a7c6eb90` into main; PR head `f4f4b700f8a69c0cac1d4af394db71e472686c65`, audited head `f4f4b700f8a69c0cac1d4af394db71e472686c65`
+
+## Frontier (amendment A2)
 
 - Rank: 3 (with SDK-EVAL-API)
 - Objective: Proposed ADR for the public evaluator API; acceptance at the owner boundary
 - Unlocks: B01/B02, INT-EMIT, real LSP binding
 - First real consumer: INT-EMIT and LSP-EMIT
-- Remaining blocker: ADR acceptance (owner: SDK owner)
+- Remaining blocker: none: merged (#159 6faf06a0, operator decision D10); B01/B02 PASS_INDEPENDENT (owner: none (closed))
 
 ## Required behaviour
 

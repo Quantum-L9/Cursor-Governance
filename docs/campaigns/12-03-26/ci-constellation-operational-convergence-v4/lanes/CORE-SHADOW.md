@@ -2,20 +2,26 @@
 # CORE-SHADOW — phase S, wave 1, READY_STACKED
 
 - Repository: `l9-ci-core`
-- Base: `stacked on PR #420 head ad1f9e6df2d94ed3e3c10f4159cef479fa81373d (PR_STACK=auto)`
+- Base: `stacked on PR #420 head 67c075829035020f51a95445c420759c09f011b2 (PR_STACK=auto) (A2: #420's live head, which contains #428)`
 - PR ownership: new branch
 - Order dependencies: PR #420 (existing owner)
 - Work units (V3): CO-02
 - Acceptance cases: S02, S09
 - Findings: F03, DX03, NF01
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: BLOCKED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-core#428: merged as `67c075829035020f51a95445c420759c09f011b2` into agent/builder-d/ci-class-base-fetch (Core #420's branch), not main; PR head `0d2fba58916c0f2f162fdaba4665b19cb2b5aafa`
+- Blocker: #428 is merged into Core #420's branch (67c07582), not main; #420 is open (head 67c075829035020f51a95445c420759c09f011b2) (owner: Core #420 owner (builder-d))
+
+## Frontier (amendment A2)
 
 - Rank: 4 (with CORE-419, CORE-SHADOW, SDK-154, S-MYPY)
 - Objective: Core/SDK stabilization, no consumer ripple (D19)
 - Unlocks: S03-S05, S09, S10
 - First real consumer: fleet PR checks
-- Remaining blocker: CORE-SHADOW stacks on #420 (existing owner) (owner: Core #420 owner)
+- Remaining blocker: CORE-419 (#419 a52254e4) and SDK-154 (#154 6156ce9c) merged; CORE-SHADOW (#428) is merged into Core #420's branch, not main, and #420 is open; S-MYPY not started (owner: Core #420 owner (builder-d); CTO dispatch for S-MYPY)
 
 ## Required behaviour
 

@@ -3,20 +3,25 @@
 
 - Repository: `l9-ci-debt-lsp`
 - Base: `PR #95 head 7a9ceea14077c3a64937e5d9f294a0374b661ebe (merged as 7bac1ac516f3211b56a7d84fc43c8781a82483ac)`
-- PR ownership: existing PR #95 (finish in place)
+- PR ownership: merged: l9-ci-debt-lsp#95
 - Order dependencies: none
 - Work units (V3): LS-06
 - Acceptance cases: M05
 - Findings: NF04, NF25
 - Authority: auditor-1's post-merge FAIL of LSP #93 (LSP-EMIT) on requirement (4) and LSP issue #94; remediated by LSP #95, merged as 7bac1ac5. This order is the audit of that merged work.
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-debt-lsp#95: merged as `7bac1ac516f3211b56a7d84fc43c8781a82483ac` into main; PR head `7a9ceea14077c3a64937e5d9f294a0374b661ebe`, audited head `7a9ceea14077c3a64937e5d9f294a0374b661ebe`
+
+## Frontier (amendment A2)
 
 - Rank: 4 (with SDK-R1-COVERAGE, CORE-CODEQL-OOM, LSP-CONSENT-REMEDIATION)
 - Objective: Mid-campaign corrections ruled by the CTO or operator (coverage truth, CodeQL memory, consent)
 - Unlocks: T05, S12, M05
 - First real consumer: fleet PR checks and LSP telemetry
-- Remaining blocker: audit and merge of SDK #160 and Core #431; audit of merged LSP #95 (owner: merge authority (D1); auditor)
+- Remaining blocker: merged (SDK #160 e6db9e72, Core #431 a6e5b4ca, LSP #95 7bac1ac5); the post-merge meta-injector CodeQL run (S12) is UNKNOWN; T05 and M05 need an independent repeat (owner: independent auditor)
 
 ## Required behaviour
 

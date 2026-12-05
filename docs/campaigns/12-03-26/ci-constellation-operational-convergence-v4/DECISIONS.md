@@ -198,3 +198,34 @@ CORE-CODEQL-OOM (operator decision D13, Core #431), LSP-CONSENT-REMEDIATION (aud
 #93 requirement 4 and LSP #94; LSP #95 merged as `7bac1ac5`), SDK-EVAL-IMPL (operator decision D10),
 LSP-SDK-BIND and E2E-EDITOR-SDK (ADR 0026's follow-through). New acceptance cases T05, S12 and B07
 are NOT_RUN; new findings NF25 and NF26 are dispositioned to their orders.
+
+## Operator decisions reported during A2 (CTO decisions record, 2026-12-05)
+
+The CTO's reconciliation of 2026-12-05 reports the operator decisions below. They are numbered in the CTO
+decisions record, apart from this pack's D01–D28. Their verbatim text was not supplied to the
+V4-RECONCILE lane, so it is UNKNOWN here. Each entry records only what the CTO reported and where the
+pack applies it ([`evidence/RECONCILE-2026-12-05.md`](evidence/RECONCILE-2026-12-05.md)).
+
+### Operator decision D14 — answer reported by the CTO (2026-12-05)
+
+The CTO reports option C (defer: INT-EMIT ships Path A only, and pack identity is decided when the first
+pack-side rule is needed). The pending entry above is kept unchanged as the record of the question and
+its options. INT-EMIT's lane state names Path A.
+
+### Operator decisions D12, D27 and D28 (as reported)
+
+- **Operator decision D12 = B.** NF24 (the rule gap) is deferred, so K01, K02 and K08 stay BLOCKED.
+- **Operator decision D27 = B.** It is applied to CORE-ATTEST, which stays BLOCKED on the Org admin.
+- **Operator decision D28:B.** It is quoted in Core #434 and is the authority of the CORE-OBS-SHADOW
+  lane record.
+
+## Lanes recorded during A2
+
+Three lanes ran without a lane file. Each now has an order in `campaign.json` and a rendered lane file:
+- CORE-432 (Core #433, merged as `bf1e962b`);
+- CORE-OBS-SHADOW (Core #434, `7d41ba9b`);
+- CONF-G1 (l9-conformance #12, `42dcd69a`).
+
+Their new acceptance cases S13, A07 and H06 are NOT_RUN. New findings NF27–NF31 are dispositioned; NF28 is
+open and routed to the CTO. D23 is unchanged: a merge never sets PASS. The A2 status vocabulary is admitted
+only with revision-bound receipts (`tools/verify_campaign.py`).

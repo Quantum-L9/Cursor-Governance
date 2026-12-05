@@ -10,13 +10,19 @@
 - Findings: F23
 - Authority: CTO ruling: end-to-end proof of the editor binding by an agent independent of SDK-EVAL-IMPL and LSP-SDK-BIND (D23).
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: IN_PROGRESS (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-debt-lsp#98: merged as `76c3778c2e5006870f58a95ee7ca6ccb96881423` into main; PR head `acf75bdabc18463160e263b776a9c50f35f84041`, audited head `acf75bdabc18463160e263b776a9c50f35f84041` (LSP-PUBLISH-FIX, run without a lane file: the E2E on 7a3ae4c7 failed; #98 publishes fresh diagnostics)
+- Blocker: the final editor-to-SDK E2E on LSP main 76c3778c (B05, B07) has not run (owner: E2E-EDITOR-SDK lane (agent), then an independent repeat (D23))
+
+## Frontier (amendment A2)
 
 - Rank: 3 (with SDK-EVAL-IMPL, LSP-SDK-BIND, E2E-EDITOR-SDK)
 - Objective: Implement accepted ADR 0026 and bind the editor to it (operator decision D10)
 - Unlocks: B01-B03, B05-B07; INT-EMIT executability (D22); a real LSP diagnostic
 - First real consumer: l9-debt-lsp AnalysisSession
-- Remaining blocker: each waits for the previous one to merge (owner: SDK owner, then LSP owner)
+- Remaining blocker: SDK #161 a1875686, LSP #96 7a3ae4c7 and LSP #98 76c3778c merged; the final editor-to-SDK E2E (B05, B07) on LSP main 76c3778c has not run (owner: E2E-EDITOR-SDK lane (agent); independent repeat (D23))
 
 ## Required behaviour
 

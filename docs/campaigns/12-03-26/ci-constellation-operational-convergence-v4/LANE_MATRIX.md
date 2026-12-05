@@ -2,6 +2,20 @@
 
 Execution order: [`FRONTIER.md`](FRONTIER.md) (rendered). This matrix gives write ownership.
 
+**Amendment A2 (2026-12-05).** The wave tables below are the A1 dispatch plan, kept as written. The live
+state of each order is in its `lane_state` (rendered into [`lanes/`](lanes/) and the lane-state column of
+[`FRONTIER.md`](FRONTIER.md)); evidence is in
+[`evidence/RECONCILE-2026-12-05.md`](evidence/RECONCILE-2026-12-05.md). Only S-MYPY and ADV-DIGEST are still
+launchable. A merged lane holds no write claim.
+
+Lanes recorded by A2, all merged:
+
+| Order | Repository | PR | Write paths | Cases |
+|---|---|---|---|---|
+| CORE-432 | l9-ci-core | #433 `bf1e962b` | `org-ci.yml` and `security.yml` pip-audit evidence roots, re-rendered `nightly-sink.yml` / `promotion-canary.yml`, `tools/nightly_sink.py`, four test files | S13 |
+| CORE-OBS-SHADOW | l9-ci-core | #434 `7d41ba9b` | `central-semgrep.yml` shadow producers, re-rendered `nightly-sink.yml` / `promotion-canary.yml`, `.l9/sdk-compatibility.yaml`, `Repo.mk`, `tests/fixtures/assurance-observations/`, two test files | A07 |
+| CONF-G1 | l9-conformance | #12 `42dcd69a` | `l9_conformance/closure.py`, `tests/test_closure_data_files.py`, `Repo.mk` | H06 |
+
 Source of truth: [`campaign.json`](campaign.json) `orders`. Lane specs: [`lanes/`](lanes/); launch briefs
 for launchable orders: [`briefs/`](briefs/). Both are rendered by `tools/render_lanes.py`.
 

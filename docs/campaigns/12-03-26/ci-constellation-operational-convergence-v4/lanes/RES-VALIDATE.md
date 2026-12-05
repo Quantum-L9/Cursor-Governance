@@ -3,19 +3,24 @@
 
 - Repository: `l9-ci-debt-resolver`
 - Base: `4da3302d8f2aa9fad35d47ac589c216fd9627ed5`
-- PR ownership: new branch
+- PR ownership: merged: l9-ci-debt-resolver#87
 - Order dependencies: none
 - Work units (V3): RE-08, SD-08
 - Acceptance cases: V01, V02, V03, V04, V05
 - Findings: F21, AR02, NF14
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-debt-resolver#87: merged as `75f656c0db3a601b8eb2313fac455c44820e5276` into main; PR head `6e3029779e579d9c851cb40d8869705343dc9a0b`, audited head `0db46ac4b43bd9d711242e1c547cb42dabfae6b4` (the PR head is a merge of main onto the audited commit; nothing else)
+
+## Frontier (amendment A2)
 
 - Rank: 3 (with RES-VALIDATE)
 - Objective: Independent, non-self-confirming repair validation (fail-before/pass-after)
 - Unlocks: V01-V05; R gate's independent validation
 - First real consumer: R phase recovery proof
-- Remaining blocker: none (owner: Resolver lane (agent))
+- Remaining blocker: merged (#87 75f656c0); V01-V05 are fixture-level only and need a real failure-to-repair witness repeated independently (D23) (owner: Resolver owner; independent auditor)
 
 ## Required behaviour
 

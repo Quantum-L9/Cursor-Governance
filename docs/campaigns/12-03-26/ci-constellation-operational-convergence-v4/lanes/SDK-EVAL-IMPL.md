@@ -3,20 +3,25 @@
 
 - Repository: `l9-ci-sdk`
 - Base: `SDK main at execution (ADR 0026 merged as 6faf06a0da43cd4aab0de36cc7495ed1a7c6eb90, or later)`
-- PR ownership: new branch
+- PR ownership: merged: l9-ci-sdk#161
 - Order dependencies: SDK-EVAL-API (ADR 0026 accepted under operator decision D10, merged as 6faf06a0)
 - Work units (V3): SD-04
 - Acceptance cases: B01, B02
 - Findings: F11, F23, U06
 - Authority: ADR 0026 (`docs/adr/0026-public-source-evaluator.md`), accepted as written under operator decision D10 on 2026-12-04; D24 note: the operator approved merging ADR 0026 and its implementation under existing governance.
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-sdk#161: merged as `a187568607733655a24cd153ad42fb6159cee9ff` into main; PR head `7eebdad4900812f4035c171e170ff8e02ca7be22`, audited head `7eebdad4900812f4035c171e170ff8e02ca7be22`
+
+## Frontier (amendment A2)
 
 - Rank: 3 (with SDK-EVAL-IMPL, LSP-SDK-BIND, E2E-EDITOR-SDK)
 - Objective: Implement accepted ADR 0026 and bind the editor to it (operator decision D10)
 - Unlocks: B01-B03, B05-B07; INT-EMIT executability (D22); a real LSP diagnostic
 - First real consumer: l9-debt-lsp AnalysisSession
-- Remaining blocker: each waits for the previous one to merge (owner: SDK owner, then LSP owner)
+- Remaining blocker: SDK #161 a1875686, LSP #96 7a3ae4c7 and LSP #98 76c3778c merged; the final editor-to-SDK E2E (B05, B07) on LSP main 76c3778c has not run (owner: E2E-EDITOR-SDK lane (agent); independent repeat (D23))
 
 ## Required behaviour
 

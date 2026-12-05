@@ -9,13 +9,18 @@
 - Acceptance cases: T04
 - Findings: NF17, NF22, F22
 
-## Frontier (amendment A1)
+## Lane state
+
+- State: NOT_STARTED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- Note: No receipt on 2026-12-05.
+
+## Frontier (amendment A2)
 
 - Rank: 2 (with ADV-DIGEST)
 - Objective: Advisory intelligence before the loop closes (D26)
 - Unlocks: first dogfooding signal into CEG, EIE, Governance and SDK/Core campaigns
 - First real consumer: CEG campaign (nightly run 47301120016: 38 L9-PYTHON-BROAD-EXCEPT, +4 from #659/#664/#665) and EIE (3 occurrences)
-- Remaining blocker: Meta/TOP attribution UNKNOWN (NF22); CEG/EIE REST access refused in this session (owner: sibling campaign / session repository grants)
+- Remaining blocker: not started (no receipt); Meta/TOP attribution UNKNOWN (NF22); CEG/EIE REST access refused in the A1 session (owner: CTO dispatch; sibling campaign / session repository grants)
 
 ## Required behaviour
 
