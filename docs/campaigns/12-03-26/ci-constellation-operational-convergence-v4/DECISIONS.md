@@ -133,7 +133,7 @@ with the sibling campaign, and only if they satisfy D19.
 The CTO session keeps the operator's answers in its own `decisions.json`, numbered D1, D2, … apart
 from this pack's D01–D28. Its D10 and D13 are **not** this pack's carried V3 D10 (Intelligence
 deployment reuse) or D13 (teachability), which stay in force unchanged. They are cited below as
-"operator decision D10" and "operator decision D13".
+"operator decision D10", "operator decision D13" and "operator decision D14".
 
 ### Operator decision D10 — ADR 0026 accepted, with D24 (2026-12-04)
 
@@ -164,6 +164,24 @@ generated output, witness on meta-injector. The operator answered:
 > yes
 
 - Consequence in this pack: order CORE-CODEQL-OOM (Core #431, which supersedes #430), finding NF26.
+
+### Operator decision D14 — ADR 0026 pack identity (pending)
+
+Pending: asked 2026-12-05, not yet answered. The question and its options, verbatim as written in the
+CTO decisions record:
+
+> SDK owner: ADR 0026 pack identity. Intelligence pack_id is 'pack_'+64 hex (content hash, 69 chars) and its rule canonical ids are l9.debt.<hex>; SDK #161 implements pack_id as ^[a-z0-9][a-z0-9_-]{0,63}$ with rule ids <pack_id>.<name> and canonical PACK-<PACK_ID>-<NAME>, so no Intelligence pack can run through evaluate_source, and a content-hash pack_id cannot be embedded in its own rule ids. How should pack identity work?
+>
+> A: Amend ADR 0026: PackRuleset gains a stable 'namespace' (e.g. l9-debt) used for rule ids and canonical ids (l9-debt.<slug>, PACK-L9-DEBT-<SLUG>); pack_id/pack_version stay the content identity from PackContext and must accept the Intelligence format. Implement in a follow-up SDK PR after #161.
+>
+> B: Keep ADR as written; Intelligence changes its pack_id to a short stable slug and versions content via pack_version.
+>
+> C: Defer: INT-EMIT ships Path A only (reference the packaged L9-PYTHON-BROAD-EXCEPT, no pack rules); decide pack identity when the first pack-side rule is needed.
+
+CTO recommendation: C.
+
+- Consequence in this pack: INT-EMIT's authority names this pending decision; its pack identity is
+  not settled until the operator answers.
 
 ### D24 note — merging ADR 0026 and its implementation
 

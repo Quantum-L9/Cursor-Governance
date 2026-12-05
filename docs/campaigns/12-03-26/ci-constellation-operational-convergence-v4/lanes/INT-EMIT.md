@@ -8,7 +8,7 @@
 - Work units (V3): IN-06, IN-07, IN-12
 - Acceptance cases: K01, K02, K08
 - Findings: F22, F25, AR03
-- Authority: CTO ruling 2026-12-05 on builder-intel's INT-EMIT prep (route Path A; pack identity pending D14)
+- Authority: CTO ruling 2026-12-05 on builder-intel's INT-EMIT prep (route Path A; pack identity pending operator decision D14)
 
 ## Frontier (amendment A1)
 
