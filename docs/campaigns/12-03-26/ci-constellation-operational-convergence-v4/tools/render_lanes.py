@@ -48,7 +48,9 @@ def lane(o: dict, e: dict | None = None) -> str:
         + f"# {o['id']} — phase {o['phase']}, wave {o['wave']}, {o['readiness']}\n\n"
         + f"- Repository: `{o['repo']}`\n- Base: `{o['base']}`\n- PR ownership: {pr}\n"
         + f"- Order dependencies: {deps}\n- Work units (V3): {', '.join(o['work_units'])}\n"
-        + f"- Acceptance cases: {', '.join(o['tests'])}\n- Findings: {', '.join(o['findings'])}\n\n"
+        + f"- Acceptance cases: {', '.join(o['tests'])}\n- Findings: {', '.join(o['findings'])}\n"
+        + (f"- Authority: {o['authority']}\n" if o.get("authority") else "")
+        + "\n"
         + frontier_block(e)
         + f"## Required behaviour\n\n{o['behavior']}\n\n"
         + f"## Allowed write scope\n\n{bullets(o['write_scope'])}\n\n"
