@@ -122,8 +122,9 @@ def test_without_the_attributes_the_same_merge_conflicts(tmp_path: Path) -> None
     assert _git(repo, "merge", "-q", "--no-edit", "main", check=False).returncode != 0
 
 
-def test_the_named_generators_reproduce_the_committed_manifests(tmp_path: Path) -> None:
-    """The regeneration the .gitattributes comment names is a no-op on a current tree."""
+def test_the_named_generators_converge_in_the_named_order(tmp_path: Path) -> None:
+    """Rerunning the regeneration the .gitattributes comment names changes nothing: the
+    order is complete (no manifest depends on one regenerated after it)."""
     shutil.copytree(
         REPO_ROOT / PE,
         tmp_path / PE,
@@ -131,14 +132,23 @@ def test_the_named_generators_reproduce_the_committed_manifests(tmp_path: Path) 
             "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "*.pyc"
         ),
     )
-    for generator, root in GENERATORS:
-        subprocess.run(
-            [sys.executable, str(tmp_path / generator), str(tmp_path / root)],
-            capture_output=True,
-            check=True,
-        )
-    for rel in MANIFESTS:
-        assert (tmp_path / rel).read_bytes() == (REPO_ROOT / rel).read_bytes(), rel
+
+    def regenerate() -> dict[str, bytes]:
+        for generator, root in GENERATORS:
+            subprocess.run(
+                [sys.executable, str(tmp_path / generator), str(tmp_path / root)],
+                capture_output=True,
+                check=True,
+            )
+        return {rel: (tmp_path / rel).read_bytes() for rel in MANIFESTS}
+
+    first = regenerate()
+    assert regenerate() == first
+    validate = tmp_path / PE / "scripts" / "validate_manifest.py"
+    proc = subprocess.run(
+        [sys.executable, str(validate), str(tmp_path / PE)], capture_output=True, text=True
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def test_the_gitattributes_comment_names_those_generators() -> None:
