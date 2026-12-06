@@ -763,10 +763,15 @@ def target_trees(document: dict[str, Any], target_checkout: Path | None) -> dict
 
 
 def _require_first_task(classification: Classification, document: dict[str, Any]) -> None:
-    """Refuse a source whose first task is not the one the runner arms first."""
+    """Refuse a source whose lowest task id is not the one the runner arms first.
+
+    run_campaign.locked_tasks sorts the program lock by id before it checks the
+    first entry against FIRST_TASK_ID, so the source's list order is irrelevant
+    (dependency_edges are the only ordering authority): only the lowest id is.
+    """
     tasks = document.get("tasks")
     items = tasks if isinstance(tasks, list) else []
-    ids = [str(t.get("id")) for t in items if isinstance(t, dict)]
+    ids = sorted(str(t.get("id")) for t in items if isinstance(t, dict))
     if ids and ids[0] == FIRST_TASK_ID:
         return
     found = ", ".join(ids[:5]) + (", ..." if len(ids) > 5 else "") if ids else "no tasks"
@@ -774,11 +779,11 @@ def _require_first_task(classification: Classification, document: dict[str, Any]
         detected=classification.kind,
         schema=classification.schema,
         reason=(
-            f"the first task must be {FIRST_TASK_ID}: the runner arms it first and refuses "
-            f"a program lock that does not start with it; tasks[] begins {found}"
+            f"the lowest task id must be {FIRST_TASK_ID}: the runner sorts the program lock "
+            f"by id and refuses one that does not start with it; task ids sort as {found}"
         ),
-        fix=f"Number the tasks from {FIRST_TASK_ID} and list it first. Nothing was executed "
-        "and no workspace was created.",
+        fix=f"Number the tasks from {FIRST_TASK_ID}. Nothing was executed and no workspace "
+        "was created.",
         path=classification.path,
     )
 

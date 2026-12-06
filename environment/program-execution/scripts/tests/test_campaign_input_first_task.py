@@ -65,17 +65,19 @@ class FirstTaskTests(unittest.TestCase):
         self.assertIn("TASK-001", caught.exception.reason)
         self.assertIn("TASK-201", caught.exception.reason)
 
-    def test_the_first_task_must_be_listed_first(self) -> None:
+    def test_a_lower_id_than_the_first_task_is_refused(self) -> None:
+        """The runner sorts the lock by id, so a TASK-000 would be armed before TASK-001."""
         document = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))
         first = document["tasks"][0]
-        second = {**first, "id": "TASK-002", "completion_gate_ids": first["completion_gate_ids"]}
-        document["tasks"] = [second, first]
-        document["waves"][0]["task_ids"] = ["TASK-002", "TASK-001"]
-        document["gates"][0]["task_ids"] = ["TASK-002", "TASK-001"]
+        lower = {**first, "id": "TASK-000", "completion_gate_ids": first["completion_gate_ids"]}
+        document["tasks"] = [first, lower]
+        document["waves"][0]["task_ids"] = ["TASK-001", "TASK-000"]
+        document["gates"][0]["task_ids"] = ["TASK-001", "TASK-000"]
         found = self.ci.classify(self._source(yaml.safe_dump(document, sort_keys=False)))
         with self.assertRaises(self.ci.CampaignInputRejected) as caught:
             self.ci.preflight(found)
         self.assertIn("TASK-001", caught.exception.reason)
+        self.assertIn("TASK-000", caught.exception.reason)
 
 
 if __name__ == "__main__":
