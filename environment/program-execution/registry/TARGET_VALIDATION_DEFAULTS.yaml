@@ -1,0 +1,21 @@
+# Program Execution target validation defaults (scu-2026-12 lane M, M-PEC10).
+#
+# Read by scripts/campaign_input.py preflight. For a campaign-source.v2 whose
+# target repository is listed here, every task that may write a path matching
+# one of `paths` must declare, per such path, a validation command for each
+# entry of `required` with `{path}` replaced by that path. A source that omits
+# one is refused at intake, before isolation, compile or bootstrap.
+#
+# Why: worker code passed task validation (pytest only) and then failed the
+# repository CI lint gate (l9-graphiti-memory#274, C408), because nothing made
+# the campaign author add the linter the CI runs. A default here applies to
+# every campaign for that target, not only to the ones an author remembers.
+schema: l9.pe-target-validation-defaults/v1
+targets:
+  Quantum-L9/l9-graphiti-memory:
+    # The repository's CI gate is `make validate` -> `ruff check .`
+    # (Repo.mk repo-check); ruff is pinned in the PEC container memory target.
+    paths: ["*.py"]
+    required:
+      - "ruff check --no-cache {path}"
+      - "ruff format --check --no-cache {path}"
