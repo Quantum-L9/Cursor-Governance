@@ -105,9 +105,32 @@ def test_every_question_cites_the_bound_strategic_value_record() -> None:
             assert planner_mode._resolves(composed, cite), (question["id"], cite)
 
 
-def test_only_planner_mode_carries_the_appraisal() -> None:
-    assert "strategic_value_appraisal" not in architect_mode.MODE.load_contract()
-    assert "strategic_value_appraisal" not in cto_mode.MODE.load_contract()
+def test_each_mode_carries_only_its_own_appraisal_boundary() -> None:
+    planner = planner_mode.MODE.load_contract()
+    architect = architect_mode.MODE.load_contract()
+    cto = cto_mode.MODE.load_contract()
+    coding = yaml.safe_load(
+        (REPO / "governance/coding-agent-mode/MODE.yaml").read_text(encoding="utf-8")
+    )
+    # Planner: campaign allocation (V1a). Architect: GAR alternatives (V1b). CTO: master-CTO
+    # cross-repo scheduling and reporting-CTO bounded replanning (V1cd, #1534), declared in
+    # cto_mode.SV_APPRAISALS unless the contract carries its own section.
+    assert planner["strategic_value_appraisal"]["boundary"] == "campaign_allocation"
+    assert architect["strategic_value_appraisal"]["boundary"] == "gar_alternatives"
+    assert "strategic_value_appraisal" not in cto
+    cto_section = cto.get(cto_mode.SV_APPRAISALS_KEY, cto_mode.SV_APPRAISALS)
+    assert sorted(cto_section["boundaries"]) == sorted(
+        ["master_cto_cross_repo_scheduling", "reporting_cto_bounded_replanning"]
+    )
+    for section in (
+        planner["strategic_value_appraisal"],
+        architect["strategic_value_appraisal"],
+        cto_section,
+    ):
+        assert section["scope"]["coding_agent_duty"] is False
+    # Coding agents and the CTO's child launch prompt carry none.
+    assert cto_section["scope"]["child_launch_prompt"] is False
+    assert not {"strategic_value_appraisal", cto_mode.SV_APPRAISALS_KEY} & set(coding)
 
 
 # --- refusals -------------------------------------------------------------------------------
