@@ -29,8 +29,9 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
 
 ## In-container steps
 
-1. **Tools.** Every `runtime.required_commands` entry is on PATH (for example
-   `zip`), plus Node when the target needs it.
+1. **Tools.** Every `runtime.required_commands` entry is on PATH (bash, git,
+   make), plus Node when the target needs it. List only a tool the container
+   calls and the image carries; a listed tool the image lacks blocks every run.
 2. **Bootstrap.** `cli/bootstrap.sh`: governance clone-if-absent, the shared
    installer, and the authority checkout. Step 2b then checks every tool
    `make pr` needs.
