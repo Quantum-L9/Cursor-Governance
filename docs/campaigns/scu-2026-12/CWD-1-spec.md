@@ -100,8 +100,12 @@ publisher and passes `GOV_ROOT` (`run_campaign.py:44`, derived from `__file__`).
 `run_campaign.py` would mask the defect for one caller and leave `receipts.py` wrong for every
 other importer, so it is not the fix.
 
-`receipts.py` is **outside this lane's write paths**. The repair waits on the CTO
-(CTO-QUESTION, lane CWD-1).
+The CTO widened the write paths to this one line (CTO ANSWER CWD-1), and the fix is applied on
+this branch. `receipts.py` and `ingest.py` now resolve the same repository root:
+`receipts.py:14` uses `Path(__file__).resolve().parents[4]`, and `ingest.py:45` uses
+`Path(__file__).resolve().parent.parents[3]`. One shared expectation pins this: the reproducer's
+`test_receipts_and_ingest_resolve_the_same_repository_root` asserts that both modules' `_REPO`
+equal the repository root.
 
 ## Reproducer
 
@@ -112,11 +116,22 @@ runs in a fresh interpreter with no `PYTHONPATH` and only the Program Execution 
 repository, then the tests directory. The verdict therefore does not depend on where pytest was
 started.
 
-| Run | main `c8acc46` | branch (after the `receipts.py` fix) |
+The reproducer has three tests: the two cwd tests, plus the shared-root expectation added with
+the fix.
+
+| Run | main `c8acc46` | this branch |
 |---|---|---|
-| reproducer, pytest from repo root | 2 failed (`ModuleNotFoundError: No module named 'environment.agents'`) | expected: 2 passed |
-| reproducer, pytest from tests dir | 2 failed | expected: 2 passed |
-| `test_campaign_run_creates_events_jsonl`, from repo root | passed | expected: passed |
-| `test_campaign_run_creates_events_jsonl`, from tests dir | **failed** | expected: passed |
+| reproducer, pytest from repo root | 2 failed (`ModuleNotFoundError: No module named 'environment.agents'`) | 3 passed |
+| reproducer, pytest from tests dir | 2 failed | 3 passed |
+| `test_campaign_run_creates_events_jsonl`, from repo root | passed | passed |
+| `test_campaign_run_creates_events_jsonl`, from tests dir | **failed** (`failure_counts` = `PE_OUTCOME_PUBLISH_FAILED` ×2) | passed |
+| `test_run_campaign.py` + `test_run_campaign_repairs.py` + generated-data ingress tests (`test_receipt_paths.py`, `test_pipeline_import_order.py`, `test_ingress_receipt_contract.py`), from repo root | — | 200 passed, 21 subtests passed |
+
+```bash
+T=environment/program-execution/scripts/tests
+K="test_run_campaign.py::RunCampaignTests::test_campaign_run_creates_events_jsonl"
+.venv/bin/python -m pytest -q "$T/test_run_campaign_cwd_independence.py" "$T/$K"
+(cd "$T" && ../../../../.venv/bin/python -m pytest -q test_run_campaign_cwd_independence.py "$K")
+```
 
 `test_campaign_run_creates_events_jsonl` keeps every assertion. Nothing is skipped or weakened.

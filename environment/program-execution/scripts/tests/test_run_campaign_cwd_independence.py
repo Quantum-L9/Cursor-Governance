@@ -39,7 +39,9 @@ try:
 except Exception as exc:  # report, never raise: the parent asserts on the record
     print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}))
 else:
-    print(json.dumps({"ok": True}))
+    receipts = sys.modules["generated_data_ingress_receipts"]
+    ingest = sys.modules["pe_generated_data_ingest"]
+    print(json.dumps({"ok": True, "receipts_repo": str(receipts._REPO), "ingest_repo": str(ingest._REPO)}))
 """
 
 
@@ -70,9 +72,17 @@ def _probe_from(cwd: Path) -> dict[str, object]:
 def test_ingress_loads_with_cwd_outside_the_repository() -> None:
     with tempfile.TemporaryDirectory() as outside:
         record = _probe_from(Path(outside))
-    assert record == {"ok": True}, record
+    assert record.get("ok") is True, record
 
 
 def test_ingress_loads_with_cwd_in_the_tests_directory() -> None:
     record = _probe_from(Path(__file__).resolve().parent)
-    assert record == {"ok": True}, record
+    assert record.get("ok") is True, record
+
+
+def test_receipts_and_ingest_resolve_the_same_repository_root() -> None:
+    """One expectation for both ingress modules: each puts the repository root on sys.path."""
+    with tempfile.TemporaryDirectory() as outside:
+        record = _probe_from(Path(outside))
+    assert record.get("ok") is True, record
+    assert record["receipts_repo"] == record["ingest_repo"] == str(REPO_ROOT), record
