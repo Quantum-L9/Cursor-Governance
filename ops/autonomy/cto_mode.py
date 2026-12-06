@@ -365,6 +365,25 @@ def judge_brief(text: str) -> tuple[str | None, str]:
     return None, kind
 
 
+#: B2: the one valid PASS evidence, an ``audit_verdict.py`` comment on the PR at its exact head.
+#: Emitted by launch-spec for a ``Brief-Kind: auditor`` launch, in the spec and in the
+#: auditor's system prompt. The grammar is ``ops/autonomy/audit_verdict.py``'s.
+AUDIT_VERDICT_TEMPLATE = (
+    "AUDIT PASS|FAIL <owner>/<repo>#<n>@<40-hex head sha>\n"
+    "\n"
+    "Auditor: <your session id>\n"
+    "Required CI at <40-hex head sha>: <n>/<m> success\n"
+    "Lane spec: <owner>/<repo>:<spec path>@<40-hex commit on origin>\n"
+)
+AUDIT_VERDICT_INSTRUCTION = (
+    "AUDIT VERDICT (B2): post every verdict as one issue comment on the PR, in exactly this "
+    "form; the first line names the PR's exact live head, and `Required CI at` is required on "
+    "a PASS. A verdict anywhere else (a transcript line, a relay) is not evidence and nothing "
+    "merges on it. A pure merge of the base onto a head you passed gets a verdict at the new "
+    "head, carried from the audited one.\n" + AUDIT_VERDICT_TEMPLATE
+)
+
+
 def _refuse(reason: str) -> int:
     print(json.dumps({"mode": "REFUSED", "reason": reason}, sort_keys=True))
     return BRIEF_REFUSED_EXIT
@@ -1036,6 +1055,14 @@ class CtoMode(ProjectionMode):
             return code
         spec = json.loads(printed)
         spec["brief"] = record
+        if record["kind"] == "auditor":
+            spec["audit_verdict_template"] = AUDIT_VERDICT_TEMPLATE
+            session = spec.get("create_session") or {}
+            prompt = session.get("append_system_prompt")
+            if isinstance(prompt, str):
+                session["append_system_prompt"] = (
+                    prompt.rstrip("\n") + "\n" + AUDIT_VERDICT_INSTRUCTION
+                )
         print(json.dumps(spec, indent=2, sort_keys=True))
         return 0
 

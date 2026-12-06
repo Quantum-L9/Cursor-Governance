@@ -499,6 +499,32 @@ operating_protocol:
       no planned lane, title the rest "<lane> — <state>", tag a blocked one blocked-by:<pr>.
     - Start every check-in with campaign_tooling.check_in (`cto_campaign.py tick`) and
       act on its delta; re-read nothing the delta did not change.
+    - >-
+      B1 liveness, every tick. Run list_sessions(children: true), save the response, and
+      pass it to `cto_campaign.py tick --children <file>`. Wake every child it reports
+      STALLED (last turn failed, worker disconnected, or idle while its pool lane still has
+      open work) with a message naming its lane, and report any UNPOOLED session. After a
+      usage-limit result, pass `--usage-reset <session>=<reset time>` and schedule the wake
+      (send_later) for the reset time plus 2 minutes, which tick prints in EST/EDT. Witness:
+      #1518 session_01FYrDGZqNxLcMEnYvoD6VhW 03 item 1 ("Nothing woke them at the 07:00Z
+      reset"); session_01FYrDGWToMSJedoXF1PvsGW 03 §1 (a usage-limit stop invisible for
+      about 75 minutes).
+    - >-
+      B1 acknowledgement. Every CTO ANSWER, DIRECTIVE, ASSIGN, REMEDIATE or TRANSFER carries
+      an id (for example [M-12]). Record it with `cto_campaign.py send record --id <id> --to
+      <session> --kind <kind>`. The receiver echoes the id in its next CTO-* line, and
+      `tick --events <list_events dump>` marks echoed sends acknowledged. Tick flags any
+      send unacknowledged for more than one check-in cadence as UNACKED; resend it or
+      escalate. Witness: #1518 session_01FYrDGZ1WdUuF6P9Arng2BZ 03 §2.2 (CTO ASSIGN M2-L7
+      never reached the builder, idle about 40 minutes); session_013kCcgKZEFHPYF58bB9JC5X 03
+      §5 (a DIRECTIVE acted on about 30 minutes late).
+    - >-
+      B2 merge evidence. The only valid PASS evidence is a well-formed audit_verdict.py
+      comment on the PR at its exact live head (AUDIT PASS <owner>/<repo>#<n>@<sha>); a
+      verdict stated in a transcript or a relay is not evidence. Run `cto_campaign.py tick
+      --audit` and merge nothing whose line says audit_comment_at_head=no or unknown.
+      Witness: #1518 session_01FYrDGZqNxLcMEnYvoD6VhW 03 item 2 ("verdicts existed only in
+      the auditor's transcript. The master merged #81 before checking").
   handoff:
     - At convergence, write the session brief and the pool record (each agent's session
       id, repositories, current lane and state) for the next CTO.
