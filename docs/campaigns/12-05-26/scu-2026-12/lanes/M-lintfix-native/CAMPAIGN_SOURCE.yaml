@@ -172,7 +172,9 @@ tasks:
   kernel_profile: BUILD
   objective: Make tests/unit/test_transport_reference_time.py pass the repository's lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on the Native-first
-    package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else.
+    package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else. Resolve RUF059
+    at test_write_time_default_is_distinct_never_a_synthesized_timestamp by asserting the unpacked value
+    (assert tool == "add_memory"), as the first test does; do not discard it with an underscore name.
   authority_basis_ids:
   - AUTH-001
   required_decision_ids: []
@@ -195,6 +197,9 @@ tasks:
     statement: Make tests/unit/test_transport_reference_time.py pass the repository's lint gate (ruff
       check and ruff format) without changing what any test asserts; it is worker-written code on the
       Native-first package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else.
+      Resolve RUF059 at test_write_time_default_is_distinct_never_a_synthesized_timestamp by asserting
+      the unpacked value (assert tool == "add_memory"), as the first test does; do not discard it with
+      an underscore name.
     required_evidence_types:
     - test_result
     - inspection
