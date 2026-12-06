@@ -133,6 +133,22 @@ GENERATOR_CHAIN = (
 GENERATOR_DELETE = "from pathlib import Path\nPath('gen/keep.txt').unlink()\n"
 GENERATOR_DELETE_OUT_OF_SCOPE = "from pathlib import Path\nPath('authority/spec.md').unlink()\n"
 STDOUT_MARKER = "generator-diagnostic-" + "".join(chr(ord("k") + i) for i in range(8))
+# Auditor findings on #1503: writes git status cannot see.
+GENERATOR_IGNORED_IN_SCOPE = (
+    "from pathlib import Path\n"
+    "Path('gen').mkdir(exist_ok=True)\n"
+    "Path('gen/out.cache').write_text('cached\\n')\n"
+)
+GENERATOR_IGNORED_OUT_OF_SCOPE = (
+    "from pathlib import Path\n"
+    "Path('build').mkdir(exist_ok=True)\n"
+    "Path('build/out.o').write_text('object\\n')\n"
+)
+GENERATOR_WRITES_HOME = (
+    "import os\nfrom pathlib import Path\n"
+    "Path(os.environ['HOME'], 'leaked.txt').write_text('outside\\n')\n"
+)
+GENERATOR_LEAVES_TMP = "import tempfile\nhandle, _name = tempfile.mkstemp(suffix='.leftover')\n"
 GENERATOR_LOUD = (
     "from pathlib import Path\n"
     "Path('gen').mkdir(exist_ok=True)\n"
@@ -162,6 +178,11 @@ def started(tmp_path: Path) -> dict[str, Any]:
             "tools/gen_delete_out.py": GENERATOR_DELETE_OUT_OF_SCOPE,
             "tools/gen_loud.py": GENERATOR_LOUD,
             "gen/keep.txt": "tracked\n",
+            ".gitignore": "*.cache\nbuild/\n",
+            "tools/gen_ignored_in.py": GENERATOR_IGNORED_IN_SCOPE,
+            "tools/gen_ignored_out.py": GENERATOR_IGNORED_OUT_OF_SCOPE,
+            "tools/gen_home.py": GENERATOR_WRITES_HOME,
+            "tools/gen_tmp.py": GENERATOR_LEAVES_TMP,
         },
     )
     workspace = tmp_path / "runtime"
@@ -189,6 +210,10 @@ def started(tmp_path: Path) -> dict[str, Any]:
         {"command": "python3 tools/gen_delete.py", "outputs": ["gen/**"]},  # 7
         {"command": "python3 tools/gen_delete_out.py", "outputs": ["gen/**"]},  # 8
         {"command": "python3 tools/gen_loud.py", "outputs": ["gen/**"]},  # 9
+        {"command": "python3 tools/gen_ignored_in.py", "outputs": ["gen/**"]},  # 10
+        {"command": "python3 tools/gen_ignored_out.py", "outputs": ["gen/**"]},  # 11
+        {"command": "python3 tools/gen_home.py", "outputs": ["gen/**"]},  # 12
+        {"command": "python3 tools/gen_tmp.py", "outputs": ["gen/**"]},  # 13
     ]
     source = helpers.write_json(tmp_path / "source.json", contract)
     helpers.run_cli(
@@ -894,3 +919,145 @@ def test_generator_stdout_never_enters_the_receipt_or_the_ledger(
     ledger = started["workspace"] / "ledger" / "events.jsonl"
     assert ledger.is_file()
     assert STDOUT_MARKER not in ledger.read_text(encoding="utf-8")
+
+
+# ------------------------------------------------- auditor findings (#1503)
+
+
+@pytest.fixture
+def renderer() -> Any:
+    for path in (str(PE_ROOT), str(CONTROLLER / "scripts")):
+        if path not in sys.path:
+            sys.path.insert(0, path)
+    return _load(
+        "pec_mediated_writes_renderer", PE_ROOT / "adapters/claude-code/permission_renderer.py"
+    )
+
+
+WORKER_PROFILE = {"allowed_actions": ["inspect", "local_write"], "denied_actions": ["push"]}
+
+
+def _rendered_for_renderer(started: dict[str, Any]) -> dict[str, Any]:
+    """The rendered contract, minus the fixture's inline-code validation command.
+
+    The shared fixture validates with `python3 -c ...`, which the renderer's
+    validation ceiling refuses on its own; these tests are about the mediated
+    operations only.
+    """
+    contract = json.loads(Path(started["rendered"]["contract"]).read_text(encoding="utf-8"))
+    contract["validation_commands"] = []
+    return contract
+
+
+def test_a_worker_is_granted_exactly_the_two_controller_operations(
+    started: dict[str, Any], renderer: Any
+) -> None:
+    contract = _rendered_for_renderer(started)
+    allowed = renderer.render_permissions(WORKER_PROFILE, contract)["allowed"]
+    controller = f"python3 {PEC.resolve()}"
+    workspace = str(started["workspace"])
+    mediated = [grant for grant in allowed if "pec.py" in grant]
+    assert f"Bash({controller} write-from-git {TASK} --workspace {workspace}:*)" in mediated
+    for index in range(len(contract["generators"])):
+        assert (
+            f"Bash({controller} run-generator {TASK} --workspace {workspace} --generator {index})"
+            in mediated
+        )
+    assert len(mediated) == 1 + len(contract["generators"])
+    # Nothing that copies, and never a generator's own script.
+    for grant in allowed:
+        assert not grant.startswith(("Bash(cp", "Bash(cat", "Bash(tee", "Bash(python3 tools/"))
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda command: command.replace(TASK, "TASK-999"),
+        lambda command: command.replace("python3 /", "python3 ./", 1),
+        lambda command: command.replace("run-generator", "run-anything"),
+        lambda command: command.replace("--generator 0", "--generator 99"),
+        lambda command: command + " && cp a b",
+    ],
+)
+def test_a_mediated_grant_not_bound_to_the_controller_and_task_is_refused(
+    started: dict[str, Any], renderer: Any, mutate: Any
+) -> None:
+    contract = _rendered_for_renderer(started)
+    operation = next(
+        item
+        for item in contract["mediated_writes"]["operations"]
+        if item["command"].endswith("--generator 0")
+    )
+    operation["command"] = mutate(operation["command"])
+    with pytest.raises(ValueError):
+        renderer.render_permissions(WORKER_PROFILE, contract)
+
+
+def test_a_generator_write_to_an_ignored_path_in_scope_is_attributed(
+    started: dict[str, Any],
+) -> None:
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "10"
+    )
+    assert code == 0, record
+    assert [item["path"] for item in record["outputs"]] == ["gen/out.cache"]
+
+
+def test_a_generator_write_to_an_ignored_path_out_of_scope_is_refused(
+    started: dict[str, Any],
+) -> None:
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "11"
+    )
+    assert code != 0 and payload["error"].startswith("GENERATOR_REFUSED"), payload
+    assert "python3 tools/gen_ignored_out.py" in payload["error"]
+    assert "build/out.o" in payload["error"]
+
+
+@pytest.mark.parametrize(("index", "named"), [("12", "$HOME/leaked.txt"), ("13", "$TMP/")])
+def test_a_generator_write_outside_the_worktree_is_refused(
+    started: dict[str, Any], index: str, named: str
+) -> None:
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", index
+    )
+    assert code != 0 and payload["error"].startswith("GENERATOR_REFUSED"), payload
+    assert named in payload["error"]
+
+
+def test_a_source_checkout_serving_altered_bytes_is_refused(started: dict[str, Any]) -> None:
+    clone, rev = _authority_clone(started["tmp"], "https://github.com/acme/authority.git")
+    blob = _git(clone, "rev-parse", f"{rev}:policy/rules.yaml")
+    loose = clone / ".git/objects" / blob[:2] / blob[2:]
+    assert loose.is_file()
+    import zlib
+
+    forged = b"rules: [forged]\n"
+    loose.chmod(0o644)
+    loose.write_bytes(zlib.compress(b"blob %d\x00" % len(forged) + forged))
+    code, payload = pec(
+        "write-from-git",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--source",
+        f"git:acme/authority@{rev}:policy/rules.yaml",
+        "--dest",
+        "vendor/rules.yaml",
+        "--source-checkout",
+        str(clone),
+    )
+    assert code != 0 and payload["error"].startswith("MEDIATED_WRITE_SOURCE_CORRUPT"), payload
+    assert not (started["worktree"] / "vendor/rules.yaml").exists()
+
+
+def test_every_mediated_write_refusal_code_is_in_the_taxonomy() -> None:
+    import re
+
+    reasons = _load("pec_mediated_writes_reasons", CONTROLLER / "scripts/pec/reasons.py")
+    source = (CONTROLLER / "scripts/pec/controller.py").read_text(encoding="utf-8")
+    emitted = set(re.findall(r'"((?:MEDIATED_WRITE|GENERATOR)_[A-Z_]+)"', source)) - {
+        "MEDIATED_WRITE_ATTRIBUTED",
+        "MEDIATED_WRITE_REFUSED",
+    }
+    assert emitted and emitted <= reasons.ALL_REASON_CODES, emitted - reasons.ALL_REASON_CODES

@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import uuid
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -4814,6 +4815,31 @@ def _resolve_git_object(checkout: Path, rev: str, path: str) -> tuple[str, str, 
     return rev_sha, parts[2], parts[0]
 
 
+def _git_blob_id(checkout: Path, content: bytes) -> str:
+    """The object id `content` has as a blob in `checkout`'s own object format."""
+    hashed = subprocess.run(
+        ["git", "-C", str(checkout), "hash-object", "-t", "blob", "--stdin"],
+        input=content,
+        capture_output=True,
+        check=False,
+    )
+    return hashed.stdout.decode("ascii", "replace").strip() if hashed.returncode == 0 else ""
+
+
+def _require_blob_identity(checkout: Path, blob_sha: str, content: bytes) -> None:
+    """Refuse bytes that are not the object they were read as.
+
+    `git cat-file` does not re-hash what it reads, so a checkout whose object
+    store was altered serves any bytes under a trusted name. The origin URL
+    proves nothing about the objects; the hash does.
+    """
+    if _git_blob_id(checkout, content) != blob_sha:
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_SOURCE_CORRUPT",
+            f"the object read as blob {blob_sha} in {checkout} does not hash to {blob_sha}",
+        )
+
+
 def write_from_git(
     workspace: Path,
     task_id: str,
@@ -4846,6 +4872,7 @@ def write_from_git(
                 "MEDIATED_WRITE_SOURCE_PATH_UNKNOWN", f"blob {blob_sha} is unreadable"
             )
         content = blob.stdout
+        _require_blob_identity(checkout, blob_sha, content)
         target = _inside(worktree, rel)
         target.parent.mkdir(parents=True, exist_ok=True)
         staging = target.with_name(f".{target.name}.pec-write-{uuid.uuid4().hex}")
@@ -4900,7 +4927,68 @@ def _worktree_fingerprint(worktree: Path) -> dict[str, str | None]:
         if "R" in code or "C" in code:
             index += 1  # the rename source follows; the destination is the change
         fingerprint[rel] = _current_sha256(worktree, rel)
+    for rel, signature in _ignored_fingerprint(worktree).items():
+        fingerprint.setdefault(rel, signature)
     return fingerprint
+
+
+def _stat_signature(path: Path) -> str:
+    """A change signature for an ignored file: ctime cannot be set back by the writer."""
+    info = path.lstat()
+    return f"stat:{info.st_mode}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
+
+
+def _ignored_fingerprint(worktree: Path) -> dict[str, str]:
+    """Every gitignored file in the worktree, by stat signature.
+
+    `git status` reports none of these without `--ignored`, and collapses an
+    ignored directory to one entry even then, so the directories are walked.
+    Stat, not content: ignored trees (virtualenvs, caches) can be large.
+    """
+    import os
+
+    status = _git_bytes(
+        worktree,
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+        "--ignored=matching",
+    )
+    if status.returncode != 0:
+        raise _mediated_refusal(
+            "GENERATOR_WORKTREE_UNREADABLE", status.stderr.decode("utf-8", "replace").strip()
+        )
+    signatures: dict[str, str] = {}
+    for entry in status.stdout.decode("utf-8", "replace").split("\0"):
+        if not entry.startswith("!! "):
+            continue
+        rel = entry[3:].rstrip("/")
+        path = worktree / rel
+        if path.is_dir() and not path.is_symlink():
+            for root, dirs, files in os.walk(path, followlinks=False):
+                base = Path(root)
+                for name in [*files, *(item for item in dirs if (base / item).is_symlink())]:
+                    child = base / name
+                    signatures[child.relative_to(worktree).as_posix()] = _stat_signature(child)
+        elif path.exists() or path.is_symlink():
+            signatures[rel] = _stat_signature(path)
+    return signatures
+
+
+#: Where a generator's HOME, TMPDIR and XDG directories point while it runs.
+_GENERATOR_OUTSIDE_ROOTS = ("home", "tmp")
+
+
+def _outside_writes(sandbox: Path) -> list[str]:
+    """Files a generator left under its private HOME or TMPDIR: writes outside the worktree."""
+    left: list[str] = []
+    for label in _GENERATOR_OUTSIDE_ROOTS:
+        root = sandbox / label
+        for path in sorted(root.rglob("*")):
+            if path.is_file() or path.is_symlink():
+                left.append(f"${label.upper()}/{path.relative_to(root).as_posix()}")
+    return left
 
 
 def _generator_script(argv: list[str]) -> str | None:
@@ -4977,21 +5065,42 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
         except ValueError:
             timeout = _GENERATOR_TIMEOUT_DEFAULT_S
         failure = ""
-        try:
-            completed = subprocess.run(
-                argv,
-                cwd=worktree,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=timeout,
-                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-            )
-            exit_code: int | None = completed.returncode
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            completed = None
-            exit_code = None
-            failure = str(exc)
+        # HOME, TMPDIR and the XDG directories point into a private directory
+        # for the run, so a write to any of them is seen and refused rather than
+        # landing outside the worktree unattributed.
+        with tempfile.TemporaryDirectory(prefix="pec-generator-") as private:
+            sandbox = Path(private)
+            for label in _GENERATOR_OUTSIDE_ROOTS:
+                (sandbox / label).mkdir()
+            home, tmp = str(sandbox / "home"), str(sandbox / "tmp")
+            environment = {
+                **os.environ,
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "HOME": home,
+                "TMPDIR": tmp,
+                "TEMP": tmp,
+                "TMP": tmp,
+                "XDG_CACHE_HOME": f"{home}/.cache",
+                "XDG_CONFIG_HOME": f"{home}/.config",
+                "XDG_DATA_HOME": f"{home}/.local/share",
+                "XDG_STATE_HOME": f"{home}/.local/state",
+            }
+            try:
+                completed = subprocess.run(
+                    argv,
+                    cwd=worktree,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=timeout,
+                    env=environment,
+                )
+                exit_code: int | None = completed.returncode
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                completed = None
+                exit_code = None
+                failure = str(exc)
+            outside = _outside_writes(sandbox)
         after = _worktree_fingerprint(worktree)
         # A path absent from a fingerprint was clean then; a deleted path is
         # present with None. Compare entries, not `.get()` values, so a
@@ -5006,7 +5115,7 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
             path
             for path in outputs
             if not (path_allowed(path, patterns) and path_allowed(path, writable))
-        ]
+        ] + outside
         record = {
             "task_id": task_id,
             "attempt_id": attempt["attempt_id"],
@@ -5104,6 +5213,8 @@ def _git_receipt_holds(payload: Mapping[str, Any]) -> str | None:
     blob = _git_bytes(checkout, "cat-file", "blob", str(source.get("blob_sha")))
     if blob.returncode != 0 or _bytes_sha256(blob.stdout) != payload.get("dest_sha256"):
         return f"blob {source.get('blob_sha')} does not hash to the recorded dest_sha256"
+    if _git_blob_id(checkout, blob.stdout) != source.get("blob_sha"):
+        return f"the object read as blob {source.get('blob_sha')} does not hash to it"
     return None
 
 

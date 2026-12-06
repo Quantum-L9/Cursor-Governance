@@ -131,7 +131,7 @@
     },
     {
       "path": "adapters/claude-code/permission_renderer.py",
-      "sha256": "b848e656289401417f560a41a20f9b8a0995530bbb43cfe329ae13f21a94888d"
+      "sha256": "3ea104c8e6da66bb7b36932f410040b87456a5b681a9f094df86b1675d1c4a2f"
     },
     {
       "path": "adapters/claude-code/provider.py",
@@ -2319,11 +2319,11 @@
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes.py",
-      "sha256": "193213be2cbfea74168d123038b8e2028cf780c76ed7f3175b92c75a33de58a9"
+      "sha256": "8d69c3d0d4f6f526326af595970cb0c7512426a75c2ffa69c1b13989a7e3e746"
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes_audit.py",
-      "sha256": "d309444254b3299dec64c31699b4aef8dd9991b1463f99158d24ba9bf668f52a"
+      "sha256": "6ed087662cfaba10d5f67015f2b8b937e062bbd1bdf958530b33b6187a58a373"
     },
     {
       "path": "scripts/tests/test_pec_owner_decisions.py",
