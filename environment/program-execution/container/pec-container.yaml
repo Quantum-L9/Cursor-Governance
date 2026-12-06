@@ -73,7 +73,10 @@ runtime:
   pe_agent_ref: claude-code
   pe_surface: claude-code-cli
   # Tools the in-container preflight requires on PATH; a missing one is BLOCKED.
-  required_commands: [bash, git, make, zip]
+  # Only tools something in the container calls. `zip` was listed without a
+  # caller and the sandbox image has none, so every run blocked at step 1
+  # (scu-2026-12 lane M, 2026-12-06).
+  required_commands: [bash, git, make]
 
 git:
   # Commit identity for worker commits, set through GIT_* variables; no git
@@ -145,7 +148,7 @@ tools:
   make_pr_required: [bash, git, make, python3, uv, gh, gitleaks]
   # Tools the image itself carries, and those cli/bootstrap.sh installs.
   # Each make_pr_required tool must be mounted, image- or bootstrap-provided.
-  image_provided: [bash, git, make, python3, zip]
+  image_provided: [bash, git, make, python3]
   bootstrap_provided: [uv]
 
 github:

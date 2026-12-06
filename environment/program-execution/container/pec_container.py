@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -136,6 +137,11 @@ TOOLS_BIN = "/opt/l9-tools/bin"
 RUN_GOVERNANCE = ".cursor-governance"
 RUN_GOVERNANCE_VENV = ".pec-governance-venv"
 RUN_AUTHORITY = ".l9/authority/.github"
+#: Where the governance installer keeps its synchronization state (lock,
+#: installing marker, logs): inside the writable run home, never the
+#: read-only governance clone.
+RUN_UV_STATE = ".pec-uv-state"
+UV_STATE_ENV = "L9_UV_ENV_STATE_DIR"
 _VERSION = re.compile(r"\b(\d+(?:\.\d+)+)\b")
 
 
@@ -398,8 +404,16 @@ def select_target(config: dict[str, Any], workspace: Path) -> tuple[str, dict[st
 
 
 def _container_name(campaign: Path) -> str:
+    """A run name unique per launch: it names the container and its run directory.
+
+    A timestamp alone is not unique: two containers launched in the same second
+    (for example, one per work package of a campaign) shared one run directory
+    and one authority staging path, and the second failed to provision. The
+    random suffix keeps concurrent launches apart.
+    """
     stem = "".join(c if c.isalnum() or c in "-_" else "-" for c in campaign.stem.lower())[:40]
-    return f"pec-{stem or 'campaign'}-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return f"pec-{stem or 'campaign'}-{stamp}-{secrets.token_hex(3)}"
 
 
 def build_plan(
@@ -635,6 +649,10 @@ def build_plan(
         "PEC_NODE_BIN": node_bin,
         # The governance clone is read-only; no bytecode is written into it.
         "PYTHONDONTWRITEBYTECODE": "1",
+        # ensure_uv_environment.sh keeps its lock, installing marker and logs
+        # here instead of <governance>/.l9, which is read-only (HX3, design C6)
+        # and holds release and gate state no worker may write.
+        UV_STATE_ENV: f"{runtime['home']}/{RUN_UV_STATE}",
         CONTAINER_SESSION_ENV: plan.session_id,
     }
     for name in config["ca_bundle"]["native_tls_env_names"]:

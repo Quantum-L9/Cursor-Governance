@@ -815,6 +815,20 @@ def test_the_runs_governance_and_authority_are_read_only_to_the_worker(setup) ->
     assert plan.container_env["PYTHONDONTWRITEBYTECODE"] == "1"
 
 
+def test_installer_state_goes_to_the_run_home_not_the_read_only_clone(setup) -> None:
+    """PEC-4: the governance clone stays read-only; its installer state lives in the run home."""
+    plan = _plan(setup)
+    home = setup.config["runtime"]["home"]
+    state = plan.container_env["L9_UV_ENV_STATE_DIR"]
+    assert state == f"{home}/.pec-uv-state"
+    writable = sorted(
+        (m["container"] for m in plan.mounts if not m["read_only"]), key=len, reverse=True
+    )
+    owner = next(c for c in writable if state == c or state.startswith(f"{c}/"))
+    assert owner == home
+    assert not state.startswith(f"{home}/.cursor-governance")
+
+
 def test_a_blueprint_holding_a_deeper_governance_tree_or_the_authority_is_refused(
     setup, tmp_path
 ) -> None:
@@ -1190,3 +1204,29 @@ def test_make_target_reaches_the_runner_with_command_line_values(tmp_path: Path)
     )
     assert "CAMPAIGN_MISSING" in proc.stdout
     assert "docker run --detach" in proc.stdout
+
+
+# --- run identity -----------------------------------------------------------------------
+
+
+def test_launches_in_the_same_second_get_distinct_runs(setup, monkeypatch) -> None:
+    """scu-2026-12 lane M: two containers started in one second shared a run directory.
+
+    The second container's authority staging then failed (HOST_PROVISION_FAILED).
+    """
+
+    class FrozenClock:
+        @staticmethod
+        def now(tz=None):
+            import datetime as _dt
+
+            return _dt.datetime(2026, 12, 6, 14, 27, 20, tzinfo=tz)
+
+    monkeypatch.setattr(pec, "datetime", FrozenClock)
+    first, second = _plan(setup), _plan(setup)
+    assert first.container_name != second.container_name
+    assert first.run_dir != second.run_dir
+    for plan in (first, second):
+        assert plan.container_name.startswith("pec-")
+        assert "-20261206T142720Z-" in plan.container_name
+        assert re.fullmatch(r"[0-9a-f]{6}", plan.container_name.rsplit("-", 1)[1])

@@ -159,13 +159,13 @@ waves:
 - id: W0
   name: package_delivery
   task_ids: &id001
-  - TASK-501
-  - TASK-601
+  - TASK-001
+  - TASK-002
   predecessor_wave_ids: []
   exit_gate_ids:
   - GATE-001
 tasks:
-- id: TASK-501
+- id: TASK-001
   title: Advisory graph-discovery recipes
   definition_status: ready
   workstream_id: WS-01
@@ -196,7 +196,7 @@ tasks:
   - implement_within_declared_paths
   - record_the_local_validation_result
   acceptance:
-  - id: AC-TASK-501
+  - id: AC-TASK-001
     statement: Document and test recipes using existing graph operations (neighborhood, path, structural_similarity,
       community) over recurring failure mechanisms and reusable interventions. Results stay advisory_projection
       bound to canonical records; sagas only for experience, never campaign state.
@@ -204,7 +204,7 @@ tasks:
     - test_result
     - inspection
   validation:
-  - id: VAL-TASK-501
+  - id: VAL-TASK-001
     method: command
     command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_graph_discovery_recipes.py
     environment: repo_local
@@ -234,7 +234,7 @@ tasks:
     external_message: false
   completion_gate_ids:
   - GATE-001
-- id: TASK-601
+- id: TASK-002
   title: Reuse-status mapping audit and signal linkage
   definition_status: ready
   workstream_id: WS-01
@@ -267,7 +267,7 @@ tasks:
   - implement_within_declared_paths
   - record_the_local_validation_result
   acceptance:
-  - id: AC-TASK-601
+  - id: AC-TASK-002
     statement: Check whether non-rejected/duplicate statuses (e.g. quarantined) are reported as RECORDED
       too optimistically by record_reuse; change code only after a failing test. Map production, retention,
       graph availability, delivery, consumption, changed behavior and observed net benefit to existing
@@ -276,7 +276,7 @@ tasks:
     - test_result
     - inspection
   validation:
-  - id: VAL-TASK-601
+  - id: VAL-TASK-002
     method: command
     command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_reuse_status_mapping.py
     environment: repo_local
