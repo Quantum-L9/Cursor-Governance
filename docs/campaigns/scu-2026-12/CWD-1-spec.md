@@ -37,7 +37,7 @@ ModuleNotFoundError: No module named 'environment.agents'
 
 ## The cwd-relative resolution site
 
-`environment/agents/generated-data/ingress/receipts.py:15-17` at `c8acc46`:
+`environment/agents/generated-data/ingress/receipts.py:14-16` at `c8acc46`:
 
 ```python
 _REPO = Path(__file__).resolve().parents[3]
@@ -51,9 +51,9 @@ not the repository root. Indexed from the file: `[0]` `ingress`, `[1]` `generate
 `sys.path`, and the `environment.agents` import that follows has no repository root to resolve
 against.
 
-Its sibling `ingest.py:44` gets this right, because it indexes from the directory
+Its sibling `ingest.py:45` gets this right, because it indexes from the directory
 (`_HERE = Path(__file__).resolve().parent`), and `_HERE.parents[3]` is the repository root. But
-`ingest.py` loads `receipts.py` at line 41, before its own guard at line 44.
+`ingest.py` loads `receipts.py` at line 41, before its own guard at line 45.
 
 ```bash
 python3 -c "from pathlib import Path
@@ -95,7 +95,7 @@ publisher and passes `GOV_ROOT` (`run_campaign.py:44`, derived from `__file__`).
 
 ## Narrowest true fix
 
-`receipts.py:15`: `parents[3]` → `parents[4]`. That one index is the whole repair. No change to
+`receipts.py:14`: `parents[3]` → `parents[4]`. That one index is the whole repair. No change to
 `run_campaign.py`, the test, or the publication behaviour. Patching `sys.path` from
 `run_campaign.py` would mask the defect for one caller and leave `receipts.py` wrong for every
 other importer, so it is not the fix.
