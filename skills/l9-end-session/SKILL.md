@@ -68,6 +68,10 @@ writes → handoffs (only after a publication) → report`
   ledger; `python -m ops.reports.publish handoffs` delivers them (PR comment and
   governance friction intake). Nothing is committed onto the PR
   (`ops/memory/HANDOFF_CONTRACT.md`).
+- **CTO sessions:** `/lcto` and `/lcto-pec` write three end-session briefs. Add
+  `--briefs-root docs/roadmap/end-session-briefs`, and the third,
+  `03-cto-protocol-brief.md`, appears beside the two standard ones. It ranks above
+  them. A non-CTO session keeps exactly two (CP-1, `governance/cto-mode/MODE.yaml`).
 
 ## Never
 
