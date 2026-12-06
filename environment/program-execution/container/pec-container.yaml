@@ -128,6 +128,11 @@ targets:
       - psycopg2-binary==2.9.12
       - redis==6.4.0
       - neo4j==6.3.1
+      # The repository's CI gate is `make validate` -> `ruff check .` (Repo.mk
+      # repo-check). Without ruff a worker's code passed PEC verification and
+      # failed CI on lint (l9-graphiti-memory#274, C408). Pinned to uv.lock;
+      # campaign tasks add a `ruff check <their paths>` validation entry.
+      - ruff==0.16.1
     requirements_files: []
     validation_command: "python -m pytest -q -p no:cacheprovider tests/unit tests/regression tests/security"
     node: false
