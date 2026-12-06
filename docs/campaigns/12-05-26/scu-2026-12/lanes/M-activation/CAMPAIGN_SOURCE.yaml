@@ -297,6 +297,16 @@ tasks:
     command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_learning_loop_capture.py
     environment: repo_local
     expected_result: PASS
+  - id: VAL-TASK-101-LINT-02
+    method: command
+    command_or_inspection: ruff check --no-cache tests/unit/test_learning_loop_capture.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-101-LINT-03
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/unit/test_learning_loop_capture.py
+    environment: repo_local
+    expected_result: PASS
   negative_cases:
   - write_outside_declared_scope
   - weakened_or_skipped_test

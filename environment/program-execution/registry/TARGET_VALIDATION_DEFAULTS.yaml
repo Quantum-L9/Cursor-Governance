@@ -1,0 +1,28 @@
+# Program Execution target validation defaults (scu-2026-12 lane M, M-PEC10).
+#
+# Read by scripts/campaign_input.py preflight. For a campaign-source.v2 whose
+# target repository is listed here, every writable-scope entry that can write a
+# file matching one of `paths` owes a validation command for each entry of
+# `required`, with `{path}` replaced by its lint target: an exact path is its own
+# target; a glob's target is its literal directory prefix (src/pkg/** -> src/pkg).
+# An exact path additionally owes each entry of `required_on_exact_paths`: the
+# task owns that whole file, while a glob's directory also holds files it did not
+# write. A source that omits one is refused at intake, before isolation, compile
+# or bootstrap. A missing or unreadable registry is refused too.
+#
+# Why: worker code passed task validation (pytest only) and then failed the
+# repository CI lint gate (l9-graphiti-memory#274, C408), because nothing made
+# the campaign author add the linter the CI runs. A default here applies to
+# every campaign for that target, not only to the ones an author remembers.
+schema: l9.pe-target-validation-defaults/v1
+targets:
+  Quantum-L9/l9-graphiti-memory:
+    # The repository's CI gate is `make validate` -> `ruff check .`
+    # (Repo.mk repo-check); ruff is pinned in the PEC container memory target.
+    # CI does not run `ruff format --check`, and 13 files on memory main
+    # (7e6568b) would fail it, so it is owed only on a file the task owns.
+    paths: ["*.py"]
+    required:
+      - "ruff check --no-cache {path}"
+    required_on_exact_paths:
+      - "ruff format --check --no-cache {path}"

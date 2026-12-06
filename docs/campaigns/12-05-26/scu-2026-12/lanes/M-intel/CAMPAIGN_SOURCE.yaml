@@ -209,6 +209,16 @@ tasks:
     command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_graph_discovery_recipes.py
     environment: repo_local
     expected_result: PASS
+  - id: VAL-TASK-001-LINT-02
+    method: command
+    command_or_inspection: ruff check --no-cache tests/unit/test_graph_discovery_recipes.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-LINT-03
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/unit/test_graph_discovery_recipes.py
+    environment: repo_local
+    expected_result: PASS
   negative_cases:
   - write_outside_declared_scope
   - weakened_or_skipped_test
@@ -279,6 +289,36 @@ tasks:
   - id: VAL-TASK-002
     method: command
     command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_reuse_status_mapping.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-LINT-02
+    method: command
+    command_or_inspection: ruff check --no-cache src/l9_graphite_memory/services/generated_data.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-LINT-03
+    method: command
+    command_or_inspection: ruff format --check --no-cache src/l9_graphite_memory/services/generated_data.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-LINT-04
+    method: command
+    command_or_inspection: ruff check --no-cache src/l9_graphite_memory/contracts/generated_data.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-LINT-05
+    method: command
+    command_or_inspection: ruff format --check --no-cache src/l9_graphite_memory/contracts/generated_data.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-LINT-06
+    method: command
+    command_or_inspection: ruff check --no-cache tests/unit/test_reuse_status_mapping.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-LINT-07
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/unit/test_reuse_status_mapping.py
     environment: repo_local
     expected_result: PASS
   negative_cases:
