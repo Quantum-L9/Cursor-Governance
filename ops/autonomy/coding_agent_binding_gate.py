@@ -414,50 +414,6 @@ def _campaign_cto_paths(workspace: Path) -> list[str]:
     return [p for p in paths if isinstance(p, str) and p.strip()] if isinstance(paths, list) else []
 
 
-#: CP-1 (governance/cto-mode/MODE.yaml operating_protocol.handoff): a CTO session writes its
-#: own end-session briefs, and only those three files in one session folder. The names are
-#: session_debt.py's REPOSITORY_BRIEF, GOVERNANCE_BRIEF and CTO_PROTOCOL_BRIEF.
-CTO_BRIEF_ROOT = "docs/roadmap/end-session-briefs"
-CTO_BRIEF_NAMES = frozenset(
-    {"01-repository-handoff.md", "02-governance-friction-handoff.md", "03-cto-protocol-brief.md"}
-)
-
-
-def _is_cto_brief_path(rel: str) -> bool:
-    """True only for ``docs/roadmap/end-session-briefs/<session-id>/<one of the three>``."""
-    parts = rel.split("/")
-    prefix = CTO_BRIEF_ROOT.split("/")
-    return (
-        len(parts) == len(prefix) + 2
-        and parts[: len(prefix)] == prefix
-        and parts[-2] not in {"", ".", ".."}
-        and parts[-1] in CTO_BRIEF_NAMES
-    )
-
-
-def workspace_root(cwd: Path, env: Any = None) -> Path:
-    """The workspace a relative file-tool path names: the repository holding ``cwd``.
-
-    A hook's ``cwd`` is the shell's current directory, which may be a subdirectory; a
-    relative file path is the workspace's, not that directory's. Falls back to
-    ``CLAUDE_PROJECT_DIR`` and then to ``cwd`` itself outside any repository.
-    """
-    try:
-        top = subprocess.run(  # noqa: S603 - fixed argv, no shell
-            ["git", "-C", str(cwd), "rev-parse", "--show-toplevel"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=20,
-        )
-    except (OSError, subprocess.SubprocessError):
-        top = None
-    if top is not None and top.returncode == 0 and top.stdout.strip():
-        return Path(top.stdout.strip())
-    project = (env if env is not None else os.environ).get("CLAUDE_PROJECT_DIR", "").strip()
-    return Path(project) if project and Path(project).is_dir() else cwd
-
-
 def role_scope_decision(path: Path, role: str | None, roles: Any, cwd: Path) -> Decision | None:
     """Where an auditor or a registered CTO may write at all (None = no ruling)."""
     if role == roles.ROLE_AUDITOR:
@@ -472,8 +428,6 @@ def role_scope_decision(path: Path, role: str | None, roles: Any, cwd: Path) -> 
     if role == roles.ROLE_CTO:
         rel = roles.scope_path(path)
         if rel == ".l9" or rel.startswith(".l9/") or "/.l9/" in f"/{rel}":
-            return None
-        if _is_cto_brief_path(rel):
             return None
         workspace = cwd
         try:
@@ -1645,8 +1599,7 @@ def evaluate(
     target = mutated_path(tool_name, tool_input)
     anchor = target if target is not None else cwd
     if not anchor.is_absolute():
-        # A relative file-tool path is the workspace's, never the hook cwd's subdirectory.
-        anchor = workspace_root(cwd, env) / anchor
+        anchor = cwd / anchor
     if target is not None:
         ruling = role_scope_decision(anchor, role, roles, cwd) or auditor_file_decision(
             tool_name, tool_input, anchor, role, roles
