@@ -39,6 +39,23 @@ artifacts, each with a distinct identity.
    `ASSERTION_REGISTRY_IDENTITY_NOT_CONSUMER`, `DERIVED_HEADER_MISSING`,
    `DERIVED_HEADER_INVALID`).
 
+## CTO directive: the release-schema copy is not the release schema
+
+The `.github` Foundation CTO accepted D5 on condition that the local
+`releases/POLICY_RELEASE.schema.yaml` (optional `signing_or_attestation`) is
+never read as the release schema. The copy therefore:
+
+- (a) carries the consumer-mirror `$id`, not the upstream one;
+- (b) declares `release_schema: false` and a `governing_schema` block naming the
+  canonical `Quantum-L9/.github` `policies/POLICY_RELEASE.schema.yaml`, revision
+  `aa10386465ed4945be11b1ce4c37678c8219fd39`, sha256
+  `6256b1f82710c0b48220a18b4f1346b263576dfb51c7991dcdda6be7d8b11094`;
+  the validator rejects a copy without them (`RELEASE_SNAPSHOT_CLAIMS_AUTHORITY`,
+  `RELEASE_SNAPSHOT_GOVERNOR_MISSING`);
+- (c) is read by no consumer as the release schema: the only code reader is the
+  shape/identity validator, which has no JSON Schema engine. Pinned by
+  `ReleaseSnapshotIsNotTheReleaseSchemaTests`.
+
 ## Retirement decision
 
 Nothing is retired. `validate_org_policy.py` (run by
@@ -68,6 +85,8 @@ workflow path filters need no change. `ORG_INVARIANTS.yaml` is not edited.
       schema through a `referencing` registry built from the local files.
 - [x] Each kept ASSERTION_TYPES / POLICY_RELEASE copy carries a derived-artifact
       header naming the upstream path, revision and digest.
+- [x] The release-schema copy names the governing canonical schema (b) and is
+      read by no consumer as the release schema (c), each pinned by a test.
 - [x] No existing test is skipped, weakened, or deleted.
 
 Witnesses: `tests/org_policy/test_grammar_identity.py`.

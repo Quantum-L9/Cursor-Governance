@@ -12,6 +12,7 @@ identities distinct from the upstream ones. These tests witness that:
 
 from __future__ import annotations
 
+import ast
 import copy
 import importlib.util
 import json
@@ -217,6 +218,86 @@ class DerivedHeaderTests(unittest.TestCase):
             findings,
         )
         self.assertEqual(["DERIVED_HEADER_INVALID"], [f.code for f in findings])
+
+
+class ReleaseSnapshotIsNotTheReleaseSchemaTests(unittest.TestCase):
+    """CTO directive for ARC-G: the local release-schema copy, whose
+    signing_or_attestation is optional, must never be read as the release
+    schema. (b) its header names the governing canonical schema; (c) no
+    consumer reads it as the release schema."""
+
+    LOCAL_PATH = "releases/POLICY_RELEASE.schema.yaml"
+    # The only tracked readers allowed: the shape/identity validator, its
+    # tests, and the workflow path filter that re-runs them.
+    ALLOWED_READERS = {
+        "ops/scripts/validate_org_policy.py",
+        ".github/workflows/validate-org-policy.yml",
+        "tests/org_policy/test_validate_org_policy.py",
+        WITNESS_PATH,
+    }
+    PROSE_SUFFIXES = {".md", ".sha256"}
+
+    def setUp(self) -> None:
+        self.header = _load_yaml(RELEASE_SCHEMA)["x-l9-derived-artifact"]
+
+    def test_b_header_names_the_governing_canonical_schema(self) -> None:
+        self.assertIs(False, self.header["release_schema"])
+        governing = self.header["governing_schema"]
+        self.assertEqual("Quantum-L9/.github", governing["repository"])
+        self.assertEqual("policies/POLICY_RELEASE.schema.yaml", governing["path"])
+        self.assertRegex(governing["revision"], r"^[0-9a-f]{40}$")
+        self.assertRegex(governing["sha256"], r"^[0-9a-f]{64}$")
+        self.assertIn("NOT the release schema", self.header["relation"])
+        self.assertIn("governs", self.header["relation"])
+
+    def test_b_validator_rejects_a_snapshot_that_claims_authority(self) -> None:
+        for mutate, code in (
+            (lambda h: h.__setitem__("release_schema", True), "RELEASE_SNAPSHOT_CLAIMS_AUTHORITY"),
+            (lambda h: h.pop("governing_schema"), "RELEASE_SNAPSHOT_GOVERNOR_MISSING"),
+            (
+                lambda h: h["governing_schema"].__setitem__("revision", "main"),
+                "RELEASE_SNAPSHOT_GOVERNOR_MISSING",
+            ),
+        ):
+            with self.subTest(code=code):
+                header = copy.deepcopy(self.header)
+                mutate(header)
+                findings: list[Any] = []
+                validator.validate_release_snapshot_governance(header, "x", findings)
+                self.assertIn(code, {finding.code for finding in findings})
+
+    def test_c_no_consumer_reads_the_snapshot_as_the_release_schema(self) -> None:
+        listed = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "-z"],
+            check=True,
+            capture_output=True,
+        ).stdout.split(b"\0")
+        needle = self.LOCAL_PATH.encode()
+        readers: set[str] = set()
+        for raw in listed:
+            relative = raw.decode()
+            if not relative or Path(relative).suffix in self.PROSE_SUFFIXES:
+                continue
+            if relative.startswith((".wave/", "docs/")):
+                continue
+            path = ROOT / relative
+            if not path.is_file() or path.is_symlink():
+                continue
+            if needle in path.read_bytes():
+                readers.add(relative)
+        self.assertEqual(set(), readers - self.ALLOWED_READERS)
+
+    def test_c_the_validator_never_validates_a_record_against_the_snapshot(self) -> None:
+        # The one code reader checks the snapshot's shape and identity only. It
+        # has no JSON Schema engine, so it cannot use the file as a release schema.
+        tree = ast.parse(VALIDATOR_PATH.read_text(encoding="utf-8"))
+        imported: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module.split(".")[0])
+        self.assertTrue({"jsonschema", "fastjsonschema", "referencing"}.isdisjoint(imported))
 
 
 if __name__ == "__main__":

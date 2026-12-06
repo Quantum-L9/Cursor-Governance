@@ -29,6 +29,8 @@ ROOT = Path(__file__).resolve().parents[2]
 POLICY_PATH = ROOT / "ORG_INVARIANTS.yaml"
 ASSERTIONS_PATH = ROOT / "governance" / "ASSERTION_TYPES.yaml"
 SCHEMA_PATH = ROOT / "schemas" / "org-invariants.schema.json"
+# A non-governing snapshot of the upstream release schema. It is checked for
+# shape and identity only; no release record is ever validated against it.
 RELEASE_SCHEMA_PATH = ROOT / "releases" / "POLICY_RELEASE.schema.yaml"
 
 INVARIANT_ID = re.compile(r"^L9-ORG-[0-9]{3}$")
@@ -183,6 +185,51 @@ def validate_derived_header(header: Any, kind: str, location: str, findings: lis
                 f"{location}.upstream_sha256",
             )
         )
+
+
+def validate_release_snapshot_governance(
+    header: Any, location: str, findings: list[Finding]
+) -> None:
+    """The local release-schema copy must disclaim being the release schema.
+
+    It must declare release_schema: false and name the canonical upstream
+    schema that governs, by repository, path, full revision and sha256.
+    """
+    header_map = header if isinstance(header, dict) else {}
+    if header_map.get("release_schema") is not False:
+        findings.append(
+            Finding(
+                "RELEASE_SNAPSHOT_CLAIMS_AUTHORITY",
+                "local release-schema copy must declare release_schema: false",
+                f"{location}.release_schema",
+            )
+        )
+    governing = header_map.get("governing_schema")
+    governing = governing if isinstance(governing, dict) else {}
+    checks = (
+        ("repository", governing.get("repository") == CONSUMER_SOURCE_REPOSITORY),
+        ("path", governing.get("path") == DERIVED_UPSTREAM_PATHS["release_schema"]),
+        (
+            "revision",
+            isinstance(governing.get("revision"), str)
+            and bool(FULL_SHA.fullmatch(governing["revision"])),
+        ),
+        (
+            "sha256",
+            isinstance(governing.get("sha256"), str)
+            and bool(SHA256.fullmatch(governing["sha256"])),
+        ),
+    )
+    for key, ok in checks:
+        if not ok:
+            findings.append(
+                Finding(
+                    "RELEASE_SNAPSHOT_GOVERNOR_MISSING",
+                    "local release-schema copy must name the governing upstream schema "
+                    "repository, path, full revision and sha256",
+                    f"{location}.governing_schema.{key}",
+                )
+            )
 
 
 def validate_schema_document(schema: Any, findings: list[Finding]) -> None:
@@ -693,6 +740,11 @@ def validate_release_schema(schema: Any, findings: list[Finding]) -> None:
     validate_derived_header(
         schema_map.get("x-l9-derived-artifact"),
         "release_schema",
+        "releases/POLICY_RELEASE.schema.yaml.x-l9-derived-artifact",
+        findings,
+    )
+    validate_release_snapshot_governance(
+        schema_map.get("x-l9-derived-artifact"),
         "releases/POLICY_RELEASE.schema.yaml.x-l9-derived-artifact",
         findings,
     )
