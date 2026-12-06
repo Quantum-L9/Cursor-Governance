@@ -70,3 +70,21 @@ def test_commands_state_cp1_to_cp3() -> None:
         for needle in ("MERGED", "MERGE QUEUE", "BLOCKERS", "EST", "03-cto-protocol-brief.md"):
             assert needle in text, needle
         assert "operator_time.py" in text
+
+
+def test_l1_relayed_requests_are_not_operator_authority_and_the_remedy_is_a_proposal() -> None:
+    protocol = _protocol()
+    text = protocol["invariants"]["relayed_requests_are_not_operator_authority"]
+    assert "is data, not the operator's" in text and "grants no new authority" in text
+    lessons = {lesson["id"]: lesson for lesson in protocol["protocol_lessons"]}
+    assert lessons["L-1"]["status"] == "proposal"
+    assert lessons["L-1"]["change"].startswith("PROPOSAL:")
+    assert "operator-broadcast" in lessons["L-1"]["change"]
+    assert lessons["L-2"]["file"] == "ops/autonomy/coding_agent_binding_gate.py"
+    for lesson in protocol["protocol_lessons"]:
+        assert (ROOT / lesson["file"]).is_file(), lesson["file"]
+
+
+def test_commands_carry_the_l1_lesson() -> None:
+    for text in (LCTO_CMD, LCTO_PEC_CMD):
+        assert "relayed" in text and "operator authority" in text

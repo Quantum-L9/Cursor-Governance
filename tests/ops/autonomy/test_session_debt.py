@@ -807,6 +807,10 @@ def test_lcto_session_gets_three_briefs_with_the_cto_protocol_brief(clone: Path)
     for _, heading in session_debt.CTO_BRIEF_SECTIONS:
         assert f"## {heading}" in brief
     assert "1. carry owner decisions as receipts — `governance/cto-mode/MODE.yaml`" in brief
+    # The standing lessons come from MODE.yaml protocol_lessons, ranked (L-1 proposal, L-2).
+    assert "## Standing protocol lessons" in brief
+    assert "1. L-1 [proposal] PROPOSAL: a governed operator-broadcast record" in brief
+    assert "2. L-2 [fixed]" in brief and "`ops/autonomy/coding_agent_binding_gate.py`" in brief
     # Sections the CTO recorded nothing for say UNKNOWN; nothing is invented.
     assert brief.count(session_debt.UNRECORDED) == 3
     # CP-2: operator-facing time is EST/EDT, never UTC.

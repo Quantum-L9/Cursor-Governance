@@ -566,6 +566,31 @@ def load_cto_brief_input(path: Path | None) -> dict[str, Any]:
     return data
 
 
+def standing_lessons() -> list[str]:
+    """MODE.yaml's ``operating_protocol.protocol_lessons``, ranked, as brief-3 lines.
+
+    The lessons live in the owning contract and are only rendered here. An unreadable
+    contract or list is UNKNOWN, never an empty list that reads as "no lessons".
+    """
+    try:
+        protocol = _sibling("cto_mode").load_contract()["operating_protocol"]
+        lessons = protocol.get("protocol_lessons")
+    except Exception as exc:  # noqa: BLE001 - reported as UNKNOWN in the brief
+        return [f"UNKNOWN: the CTO mode contract could not be read ({type(exc).__name__})."]
+    if not isinstance(lessons, list) or not lessons:
+        return ["UNKNOWN: governance/cto-mode/MODE.yaml carries no protocol_lessons list."]
+    lines = []
+    for rank, lesson in enumerate(lessons, start=1):
+        if not isinstance(lesson, dict):
+            return ["UNKNOWN: a protocol_lessons entry is malformed."]
+        change = " ".join(str(lesson.get("change", "")).split())
+        lines.append(
+            f"{rank}. {lesson.get('id', '?')} [{lesson.get('status', '?')}] {change} — "
+            f"`{lesson.get('file', '?')}`"
+        )
+    return lines
+
+
 def render_cto_protocol_brief(
     *, session_id: str, mode: str, pr_number: int, findings: dict[str, Any]
 ) -> str:
@@ -581,6 +606,12 @@ def render_cto_protocol_brief(
         "and `/lcto-pec` (`governance/lcto-pec-mode/MODE.yaml`), with their commands, hooks "
         "and gates. Proposals here are proposals: none is admitted, and each needs the "
         "owner's decision before it changes a MODE file.",
+        "",
+    ]
+    lines += [
+        "## Standing protocol lessons (governance/cto-mode/MODE.yaml protocol_lessons)",
+        "",
+        *standing_lessons(),
         "",
     ]
     for key, heading in CTO_BRIEF_SECTIONS:
