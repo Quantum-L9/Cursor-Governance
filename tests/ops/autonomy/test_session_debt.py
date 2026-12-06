@@ -730,3 +730,111 @@ def test_named_consumer_workspace_does_not_admit_other_consumers(tmp_path: Path)
     repo, _ = _handoffs([named, sibling], workspace=named)
     items = json.dumps(repo["not_completed"])
     assert "feat/named" in items and "feat/sibling" not in items
+
+
+# --- CP-1: end-session briefs; a CTO session gets a third, CTO protocol brief -----------
+
+SESSION = "session_cp1TestSession"
+
+
+def _briefs(clone: Path, *extra: str) -> tuple[subprocess.CompletedProcess[str], Path]:
+    root = clone / "briefs"
+    result = _run(
+        clone,
+        "handoff",
+        "--pr",
+        "7",
+        "--objective",
+        "ship it",
+        "--status",
+        "CI running",
+        "--briefs-root",
+        str(root),
+        "--session-id",
+        SESSION,
+        *extra,
+    )
+    return result, root / SESSION
+
+
+def _mark_cto(workspace: Path, *, mode: str = "cto", session: str = SESSION) -> None:
+    """Write the EXISTING mode marker cto_mode.py writes: no new primitive."""
+    schema = {"cto": "l9.cto-mode-session/v1", "lcto-pec": "l9.lcto-pec-mode-session/v1"}[mode]
+    path = workspace / ".l9" / f"{mode}-mode" / "session.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"schema": schema, "session_id": session}), encoding="utf-8")
+
+
+def test_non_cto_session_gets_exactly_two_briefs(clone: Path) -> None:
+    as_governance(clone)
+    result, folder = _briefs(clone)
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in folder.iterdir()) == [
+        session_debt.REPOSITORY_BRIEF,
+        session_debt.GOVERNANCE_BRIEF,
+    ]
+    assert "brief 1 of 2" in (folder / session_debt.REPOSITORY_BRIEF).read_text()
+
+
+def test_lcto_session_gets_three_briefs_with_the_cto_protocol_brief(clone: Path) -> None:
+    as_governance(clone)
+    _mark_cto(clone)
+    findings = clone / "cto-findings.json"
+    findings.write_text(
+        json.dumps(
+            {
+                "coordination_failures": ["relay stalled an admission for 2.5 hours"],
+                "ranked_changes": [
+                    {
+                        "change": "carry owner decisions as receipts",
+                        "file": "governance/cto-mode/MODE.yaml",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    result, folder = _briefs(clone, "--cto-brief-input", str(findings))
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in folder.iterdir()) == [
+        session_debt.REPOSITORY_BRIEF,
+        session_debt.GOVERNANCE_BRIEF,
+        session_debt.CTO_PROTOCOL_BRIEF,
+    ]
+    brief = (folder / session_debt.CTO_PROTOCOL_BRIEF).read_text(encoding="utf-8")
+    assert "ranks above briefs 1 and 2 in value" in brief
+    assert "mode `/lcto`" in brief
+    for _, heading in session_debt.CTO_BRIEF_SECTIONS:
+        assert f"## {heading}" in brief
+    assert "1. carry owner decisions as receipts — `governance/cto-mode/MODE.yaml`" in brief
+    # Sections the CTO recorded nothing for say UNKNOWN; nothing is invented.
+    assert brief.count(session_debt.UNRECORDED) == 3
+    # CP-2: operator-facing time is EST/EDT, never UTC.
+    assert ("EST" in brief or "EDT" in brief) and "UTC" not in brief
+    assert "brief 1 of 3" in (folder / session_debt.REPOSITORY_BRIEF).read_text()
+
+
+def test_lcto_pec_session_gets_the_cto_protocol_brief(clone: Path) -> None:
+    as_governance(clone)
+    _mark_cto(clone, mode="lcto-pec")
+    result, folder = _briefs(clone)
+    assert result.returncode == 0, result.stderr
+    assert "mode `/lcto-pec`" in (folder / session_debt.CTO_PROTOCOL_BRIEF).read_text()
+
+
+def test_another_sessions_cto_request_is_not_this_sessions(clone: Path) -> None:
+    as_governance(clone)
+    _mark_cto(clone, session="session_someoneElse")
+    result, folder = _briefs(clone)
+    assert result.returncode == 0, result.stderr
+    assert not (folder / session_debt.CTO_PROTOCOL_BRIEF).exists()
+
+
+def test_malformed_cto_brief_input_is_refused(clone: Path) -> None:
+    as_governance(clone)
+    _mark_cto(clone)
+    bad = clone / "bad.json"
+    bad.write_text(json.dumps({"ranked_changes": [{"change": "x"}]}), encoding="utf-8")
+    result, folder = _briefs(clone, "--cto-brief-input", str(bad))
+    assert result.returncode == 1 and "file" in result.stderr
+    assert not folder.exists()
