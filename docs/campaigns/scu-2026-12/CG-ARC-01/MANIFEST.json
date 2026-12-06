@@ -1,0 +1,33 @@
+{
+  "campaign_id": "CG-ARC-01",
+  "files": {
+    "CAMPAIGN.yaml": {
+      "bytes": 32821,
+      "sha256": "1868e5705dba03e2eb87750b7e9953bc0ce7ee4ebff4e79efffc06d7fa20dad7"
+    },
+    "VALIDATION.json": {
+      "bytes": 946,
+      "sha256": "a3d6feca8d3796c0fcf5f108257a1cb81182dea571cb2a9406a73eb50f183f85"
+    },
+    "history/revision-3.1.md": {
+      "bytes": 2293,
+      "sha256": "b4c0e6b711c5d4e4790391e3b2da81116e90865630e30b1502c5aa51696394e2"
+    },
+    "history/revision-3.2.yaml": {
+      "bytes": 6405,
+      "sha256": "85645c2887f41dcf8538d8d8b423c05efb6dcf0230874a0f9d03edee3b5a560e"
+    },
+    "history/revision-3.yaml": {
+      "bytes": 26746,
+      "sha256": "841781f7cd7f685ae29b404a5858c5f0037367063134b17f49ff55b59d823c8f"
+    },
+    "overlay.yaml": {
+      "bytes": 8009,
+      "sha256": "9bcb464e953924b22ce9e6bcb5e79e7566851b5cdc04f612fb738b9fbfffc3d7"
+    },
+    "scripts/build_and_validate.py": {
+      "bytes": 7907,
+      "sha256": "f28ab9d37170d3c53e7b2fb2c666691cee6a8b291bb2d75141adc7b42467fdd2"
+    }
+  }
+}
