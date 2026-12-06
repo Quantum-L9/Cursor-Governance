@@ -2319,11 +2319,11 @@
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes.py",
-      "sha256": "8d69c3d0d4f6f526326af595970cb0c7512426a75c2ffa69c1b13989a7e3e746"
+      "sha256": "7c74e6d6f9f0a7e2f9a2944b721fc1e7492084339d0a3e28f6ab564810e83a71"
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes_audit.py",
-      "sha256": "6ed087662cfaba10d5f67015f2b8b937e062bbd1bdf958530b33b6187a58a373"
+      "sha256": "fd7484c0c85a76c1997e3d57e718968539f3ab97d269e3c28ae7b9469742fb8b"
     },
     {
       "path": "scripts/tests/test_pec_owner_decisions.py",
