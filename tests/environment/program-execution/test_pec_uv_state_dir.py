@@ -63,17 +63,37 @@ def governance(tmp_path: Path) -> Path:
         "dependencies = []\n\n[project.optional-dependencies]\ndev = []\n",
         encoding="utf-8",
     )
-    subprocess.run([uv, "lock", "--offline", "--quiet"], cwd=root, check=True, capture_output=True)
+    subprocess.run(
+        [uv, "lock", "--offline", "--quiet", "--project", str(root)],
+        cwd=root,
+        env=_clean_env(),
+        check=True,
+        capture_output=True,
+    )
+    assert (root / "uv.lock").is_file()
     return root
 
 
-def _install(governance: Path, extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
+#: uv settings a caller may export that would redirect this probe: the PR gate
+#: sets UV_LOCKED and UV_PROJECT_ENVIRONMENT, and an inherited
+#: UV_PROJECT_ENVIRONMENT would make the installer under test sync the caller's
+#: own venv. Only trust settings survive.
+_UV_KEEP = {"UV_NATIVE_TLS"}
+
+
+def _clean_env() -> dict[str, str]:
     env = {
         key: value
         for key, value in os.environ.items()
         if key not in {STATE_ENV, "_L9_UV_ENV_LOCKED", "VIRTUAL_ENV"}
+        and not (key.startswith("UV_") and key not in _UV_KEEP)
     }
-    env.update({"UV_OFFLINE": "1", **extra})
+    env["UV_OFFLINE"] = "1"
+    return env
+
+
+def _install(governance: Path, extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    env = {**_clean_env(), **extra}
     return subprocess.run(
         ["bash", str(INSTALLER), str(governance), "apply"],
         env=env,
