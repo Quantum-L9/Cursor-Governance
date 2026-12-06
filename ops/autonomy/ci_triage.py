@@ -22,9 +22,10 @@ Evidence is read cheapest first: check-run annotations, then the check run's
 own output (title, summary, text), and the job log only when neither decides.
 Every verdict carries a one-line evidence quote and the failing paths it found.
 
-``owner_hint`` says where to look: ``this_pr`` when a failing path is in the PR
-diff, ``base`` when the same check fails on the base branch head, otherwise
-``unknown``.
+``owner_hint`` says where to look: ``Quantum-L9/l9-ci-core`` when the Core expense
+guard refused a full-suite selection (``REPO_TEST_FULL``, a Core gate rule), ``this_pr``
+when a failing path is in the PR diff, ``base`` when the same check fails on the base
+branch head, otherwise ``unknown``.
 
 Read-only advice over REST (``gh api``), never GraphQL. It grants nothing: the
 output carries ``grants_permission: false`` and decides no merge, retry or
@@ -135,6 +136,9 @@ _SIGNATURES: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = (
             # repository's own Makefile / pytest invocation (CI configuration,
             # not the PR's code).
             re.compile(r"^unknown_script\b.+"),
+            # l9-ci-core expense guard refusing a full-suite selection: the cost rule
+            # is Core's gate configuration, owned by Quantum-L9/l9-ci-core (PR-G B8).
+            re.compile(r"^repo_test_full\b.*"),
         ),
     ),
     (
@@ -193,6 +197,17 @@ _REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 #: (ops/ci_parity/run.py SDK_SOURCE). A rule id with it is Core-owned.
 CORE_SEMGREP_RULE_PREFIX = "l9.runtime.sdk.source.l9_ci."
 CORE_WAIVER_OWNER = "Quantum-L9/l9-ci-core"
+#: The l9-ci-core expense guard's full-suite verdict token (`pr_expense_guard.py`).
+CORE_EXPENSE_FULL_SUITE = "REPO_TEST_FULL"
+
+
+def core_owned(result: dict[str, Any]) -> bool:
+    """True for a Core expense guard full-suite refusal: Core's gate rule, not the PR's code."""
+    return result.get("verdict") == GATE_CONFIG and str(result.get("evidence") or "").startswith(
+        CORE_EXPENSE_FULL_SUITE
+    )
+
+
 _TEST_PATH = re.compile(r"(?:^|/)(?:tests?/|test_[^/]*\.py$|[^/]*_test\.py$|conftest\.py$)")
 
 
@@ -542,7 +557,9 @@ def classify(
         name = str(run.get("name") or "")
         result = classify_run(repo, run, fetch)
         owner = "unknown"
-        if result["verdict"] not in (PASS, PENDING):
+        if core_owned(result):
+            owner = CORE_WAIVER_OWNER
+        elif result["verdict"] not in (PASS, PENDING):
             if any(path in diff for path in result["failing_paths"]):
                 owner = "this_pr"
             elif failing_on_base(name):

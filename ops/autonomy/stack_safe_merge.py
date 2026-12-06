@@ -1887,12 +1887,26 @@ def watch_step(repo: str, pr: str, head: str) -> dict[str, Any] | None:
                 observed_head=moved,
             )
     if state.get("queued") is False:
+        # #1455: a queue merge leaves the queue before GitHub reports the PR merged, so the
+        # exit read can say "not merged" for a PR that merged. Re-read the merge before
+        # calling it an eject (witness: master CTO session_01FYrDGZqNxLcMEnYvoD6VhW,
+        # stack-safe-merge-queue-false-refused: REFUSED for #1455@fd600e27, merged as
+        # e6b58f2a). The merge is still certified only through _merged_record's readback.
+        try:
+            settled = merged_state(repo, pr)
+        except RuntimeError as exc:
+            settled = {"readback_error": str(exc)}
+        if settled.get("merged"):
+            return _merged_record(repo, pr, head)
+        reason = "removed from the queue without merging; remediate, then re-enqueue"
+        if settled.get("readback_error"):
+            reason += f" (merge re-read failed: {settled['readback_error']})"
         return {
             "status": "EJECTED",
             "repo": repo,
             "pr": int(pr),
             "granted_head": head,
-            "reason": "removed from the queue without merging; remediate, then re-enqueue",
+            "reason": reason,
         }
     return None
 
