@@ -366,8 +366,8 @@ files:
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
 - path: program-execution-controller-template/scripts/pec/exec_env.py
-  sha256: 7088f364da22f5f93044f82e97f81a55de7df620dc33a7c740618604e487f2bc
-  bytes: 13716
+  sha256: ea07fa8548c0b0287e770d28e65e48adb0477dc5b46f3b11c1e0645d31e33cd1
+  bytes: 18142
 - path: program-execution-controller-template/scripts/pec/gates.py
   sha256: 32a07cdb47b48ec3cd40ffa131561e9183a46201a97604b6c1aaeb2083cb29af
   bytes: 11760
@@ -408,8 +408,8 @@ files:
   sha256: fca60da4d908e66faf0376d5bb4b586c468cc7cb668c690fa3f5321b01cd934e
   bytes: 25538
 - path: program-execution-controller-template/scripts/tests/test_already_satisfied.py
-  sha256: 461a5d5b9986cbc646ab108c172da22a9cf6c73efb2a9bf4004d3542290e74e0
-  bytes: 7585
+  sha256: ea88dc514f7d4b0974070299ea8db2dc264f3b050aef8cd7787fcf0144678543
+  bytes: 10256
 - path: program-execution-controller-template/scripts/tests/test_approval.py
   sha256: fe0af2376fe8d861074474c1f586a9a7c1f8abc06c85aadc320bb6d35e09f1bb
   bytes: 2367
@@ -446,6 +446,9 @@ files:
 - path: program-execution-controller-template/scripts/tests/test_do_not_build_verify.py
   sha256: bec6145fab2c70007baf383813c19cdc2e39e788d5154d6159294c4f4752425b
   bytes: 5773
+- path: program-execution-controller-template/scripts/tests/test_evidence_realization.py
+  sha256: e230ac6b375430498f1779fc4063c9a101bfd4074511df1d0dec34916391fca5
+  bytes: 4605
 - path: program-execution-controller-template/scripts/tests/test_exec_env_root.py
   sha256: aacac11e7303897620396c0ba7e6659b3f0930af06938d7d3f704a5c76600d64
   bytes: 1313
@@ -489,8 +492,8 @@ files:
   sha256: 3ba25d3f036f3d4ae0ec5f29329ae5c178d7712791b8f29723d9cbf0594e2662
   bytes: 12157
 - path: program-execution-controller-template/scripts/tests/test_preflight.py
-  sha256: d3ecd4c701fe9053fb23baa9f9565f728100d61a4e3c78ae42e41dbed801ecf5
-  bytes: 5992
+  sha256: 92d3cc4e2537d122e672108fe6509476c495b61b89cbea2ad83543a103940a66
+  bytes: 6275
 - path: program-execution-controller-template/scripts/tests/test_prepare_reuse.py
   sha256: a1cf24b2f4d314b614c911c24bef23d2e4ef845c577f1d0858da540740d28e2a
   bytes: 11507
@@ -510,8 +513,8 @@ files:
   sha256: ca574cbd806aed91a8647e2d73616914265d959126e55fb5cc486a1183a32b08
   bytes: 1399
 - path: program-execution-controller-template/scripts/tests/test_recovery_authority.py
-  sha256: f88ac1a5e073c7f37d333f23237b0a1ae27e0f8f6806e17bb8be56a7f23ff7b3
-  bytes: 20261
+  sha256: ec0bbb3e5f5533ba3dd720a3727755f0ec4d9f4e3de101f6ce54c7c41bb19723
+  bytes: 20609
 - path: program-execution-controller-template/scripts/tests/test_relock_semantic_delta.py
   sha256: ec5a11ed426ccc7a90a7d9b292c3938b0d05ca1a337e70542d66e3daa8d30cab
   bytes: 13199
@@ -540,8 +543,8 @@ files:
   sha256: 8f77d1c3ab760f4b54c77af2dec1747f72a2fc8ec942f9b1b6f7aa213b65fa69
   bytes: 12063
 - path: program-execution-controller-template/scripts/tests/test_terminal_authority.py
-  sha256: 644b6051fb06fd3aa03d23c4b380bd80ca92422d32a430acf44f041064a8ea4a
-  bytes: 9538
+  sha256: 9dfeef8a08d2af580913186e05ecf7e22ef934c0846e634d2611a159844f70ad
+  bytes: 9886
 - path: program-execution-controller-template/scripts/tests/test_unified_loop_seams.py
   sha256: 86c162c17093ea52f24681d8c0447aad3c270b7ecf1e4615d65e81a3f6baa2cf
   bytes: 10473
@@ -669,5 +672,5 @@ integrity:
   algorithm: sha256
   self_excluded: true
 summary:
-  file_count: 221
-  total_bytes: 1153588
+  file_count: 222
+  total_bytes: 1186511
