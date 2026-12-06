@@ -63,9 +63,7 @@ def governance(tmp_path: Path) -> Path:
         "dependencies = []\n\n[project.optional-dependencies]\ndev = []\n",
         encoding="utf-8",
     )
-    subprocess.run(
-        [uv, "lock", "--offline", "--quiet"], cwd=root, check=True, capture_output=True
-    )
+    subprocess.run([uv, "lock", "--offline", "--quiet"], cwd=root, check=True, capture_output=True)
     return root
 
 
