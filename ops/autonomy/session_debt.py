@@ -446,15 +446,19 @@ def render_handoffs(repo_brief: dict[str, Any], governance_brief: dict[str, Any]
 REPOSITORY_BRIEF = "01-repository-handoff.md"
 GOVERNANCE_BRIEF = "02-governance-friction-handoff.md"
 CTO_PROTOCOL_BRIEF = "03-cto-protocol-brief.md"
-#: CP-1: the CTO protocol brief's sections, in order: (input key, heading).
+#: A1: brief 3's fixed outline, in order: (input key, heading).
 CTO_BRIEF_SECTIONS: tuple[tuple[str, str], ...] = (
-    ("coordination_failures", "Coordination failures and stalls"),
-    ("waste_and_scale", "What wasted time, tokens or sessions, and what scaled"),
-    ("protocol_gaps", "Gaps in MODE.yaml, the commands, the hooks and the gates"),
-    ("ranked_changes", "Ranked changes (highest value first), each naming the file it changes"),
-    ("lcto_vs_lcto_pec", "/lcto vs /lcto-pec"),
+    ("run_outcome", "Run outcome and timeline"),
+    ("coordination_stalls", "Where coordination stalled"),
+    ("waste", "Waste in time, tokens and sessions"),
+    ("scaled", "What scaled"),
+    ("protocol_gaps", "Gaps in MODE.yaml, commands, hooks and gates"),
+    ("ranked_changes", "Changes ranked by leverage, each naming its files"),
+    ("lcto_vs_lcto_pec", "/lcto vs /lcto-pec: converge or separate"),
 )
 UNRECORDED = "UNKNOWN: this CTO session recorded nothing for this section."
+#: /lcto vs /lcto-pec: a mode this session did not run is UNKNOWN, never inferred.
+NOT_RUN = "UNKNOWN for anything this session did not run."
 
 
 def _sibling(name: str) -> Any:
@@ -467,32 +471,12 @@ def _sibling(name: str) -> Any:
 
 
 def cto_protocol_mode(workspace: Path, session_id: str | None = None) -> str | None:
-    """``lcto-pec``, ``lcto`` or None: which CTO mode this session holds in *workspace*.
+    """``lcto-pec``, ``lcto`` or None: the CTO role ``session_role.py`` reports (A1).
 
-    Reads only the existing CTO-mode markers, never a new one: the /lcto-pec receipt
-    (``cto_mode.lcto_pec_receipt``, fail closed: an unreadable receipt counts as held), then
-    the /lcto request ``.l9/cto-mode/session.json`` when it belongs to this session. A request
-    made by another session is not this session's (the rule ``projection_mode`` evaluates).
+    Delegates to ``session_role.cto_session_mode``: a registered ``cto`` role, or this
+    session's existing /lcto marker, or the /lcto-pec receipt. No new marker.
     """
-    cto_mode = _sibling("cto_mode")
-    if cto_mode.lcto_pec_receipt(workspace, session_id) is not None:
-        return "lcto-pec"
-    path = cto_mode.MODE.state_path(workspace)
-    if not path.is_file():
-        return None
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    current = cto_mode.resolve_session_id(session_id)
-    if (
-        isinstance(state, dict)
-        and state.get("schema") == cto_mode.MODE.state_schema
-        and current is not None
-        and state.get("session_id") == current
-    ):
-        return "lcto"
-    return None
+    return _sibling("session_role").cto_session_mode(session_id, workspace)
 
 
 def render_repository_brief(repo_brief: dict[str, Any], *, total: int) -> str:
@@ -534,7 +518,7 @@ def load_cto_brief_input(path: Path | None) -> dict[str, Any]:
     """The CTO's findings for brief 3: a JSON object keyed by ``CTO_BRIEF_SECTIONS``.
 
     Each section is a list of strings, except ``ranked_changes``: a list of
-    ``{"change": ..., "file": ...}`` objects, highest value first. A missing section is
+    ``{"change": ..., "files": [...]}`` objects, highest value first. A missing section is
     rendered UNKNOWN rather than invented; a malformed one is refused.
     """
     if path is None:
@@ -553,14 +537,17 @@ def load_cto_brief_input(path: Path | None) -> dict[str, Any]:
             raise ValueError(f"CTO brief section {key} must be a list")
         for item in value:
             if key == "ranked_changes":
+                if not isinstance(item, dict):
+                    raise ValueError("every ranked change needs a non-empty change and files list")
+                files = item.get("files")
                 if not (
-                    isinstance(item, dict)
-                    and isinstance(item.get("change"), str)
+                    isinstance(item.get("change"), str)
                     and item["change"].strip()
-                    and isinstance(item.get("file"), str)
-                    and item["file"].strip()
+                    and isinstance(files, list)
+                    and files
+                    and all(isinstance(f, str) and f.strip() for f in files)
                 ):
-                    raise ValueError("every ranked change needs a non-empty change and file")
+                    raise ValueError("every ranked change needs a non-empty change and files list")
             elif not (isinstance(item, str) and item.strip()):
                 raise ValueError(f"CTO brief section {key} holds an empty or non-text item")
     return data
@@ -619,9 +606,12 @@ def render_cto_protocol_brief(
         items = findings.get(key) or []
         if not items:
             lines.append(UNRECORDED)
+            if key == "lcto_vs_lcto_pec":
+                lines.append(NOT_RUN)
         elif key == "ranked_changes":
             lines += [
-                f"{rank}. {item['change'].strip()} — `{item['file'].strip()}`"
+                f"{rank}. {item['change'].strip()} — "
+                + ", ".join(f"`{f.strip()}`" for f in item["files"])
                 for rank, item in enumerate(items, start=1)
             ]
         else:
@@ -922,8 +912,8 @@ def main() -> int:
     handoff.add_argument("--session-id", help="the session folder name (default: host session)")
     handoff.add_argument(
         "--cto-brief-input",
-        help="JSON findings for brief 3, keyed coordination_failures, waste_and_scale, "
-        "protocol_gaps, ranked_changes ([{change, file}]), lcto_vs_lcto_pec",
+        help="JSON findings for brief 3, keyed run_outcome, coordination_stalls, waste, "
+        "scaled, protocol_gaps, ranked_changes ([{change, files}]), lcto_vs_lcto_pec",
     )
     handoff.set_defaults(func=cmd_handoff)
 

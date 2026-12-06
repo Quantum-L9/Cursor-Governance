@@ -49,7 +49,17 @@ def test_cp1_handoff_writes_a_third_brief_in_a_cto_session() -> None:
     handoff = " ".join(_protocol()["handoff"])
     assert "03-cto-protocol-brief.md" in handoff
     assert "ranks above the other two" in handoff
-    assert "keeps exactly the two standard briefs" in handoff
+    assert "a non-CTO session gets exactly the first two" in handoff
+    assert "session_role.py cto_session_mode" in handoff
+    for heading in (
+        "run outcome and timeline",
+        "where coordination stalled",
+        "waste in",
+        "what scaled",
+        "changes ranked by leverage",
+        "UNKNOWN for anything not run",
+    ):
+        assert heading in handoff, heading
 
 
 def test_protocol_still_passes_its_fail_closed_checker() -> None:

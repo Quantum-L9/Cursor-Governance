@@ -783,11 +783,11 @@ def test_lcto_session_gets_three_briefs_with_the_cto_protocol_brief(clone: Path)
     findings.write_text(
         json.dumps(
             {
-                "coordination_failures": ["relay stalled an admission for 2.5 hours"],
+                "coordination_stalls": ["relay stalled an admission for 2.5 hours"],
                 "ranked_changes": [
                     {
                         "change": "carry owner decisions as receipts",
-                        "file": "governance/cto-mode/MODE.yaml",
+                        "files": ["governance/cto-mode/MODE.yaml", "commands/lcto.md"],
                     }
                 ],
             }
@@ -806,13 +806,18 @@ def test_lcto_session_gets_three_briefs_with_the_cto_protocol_brief(clone: Path)
     assert "mode `/lcto`" in brief
     for _, heading in session_debt.CTO_BRIEF_SECTIONS:
         assert f"## {heading}" in brief
-    assert "1. carry owner decisions as receipts — `governance/cto-mode/MODE.yaml`" in brief
+    assert (
+        "1. carry owner decisions as receipts — `governance/cto-mode/MODE.yaml`, "
+        "`commands/lcto.md`" in brief
+    )
     # The standing lessons come from MODE.yaml protocol_lessons, ranked (L-1 proposal, L-2).
     assert "## Standing protocol lessons" in brief
     assert "1. L-1 [proposal] PROPOSAL: a governed operator-broadcast record" in brief
-    assert "2. L-2 [fixed]" in brief and "`ops/autonomy/coding_agent_binding_gate.py`" in brief
+    assert "2. L-2 [lane-pr-g]" in brief
     # Sections the CTO recorded nothing for say UNKNOWN; nothing is invented.
-    assert brief.count(session_debt.UNRECORDED) == 3
+    assert brief.count(session_debt.UNRECORDED) == 5
+    # /lcto vs /lcto-pec: anything this session did not run is UNKNOWN.
+    assert session_debt.NOT_RUN in brief
     # CP-2: operator-facing time is EST/EDT, never UTC.
     assert ("EST" in brief or "EDT" in brief) and "UTC" not in brief
     assert "brief 1 of 3" in (folder / session_debt.REPOSITORY_BRIEF).read_text()
@@ -838,7 +843,64 @@ def test_malformed_cto_brief_input_is_refused(clone: Path) -> None:
     as_governance(clone)
     _mark_cto(clone)
     bad = clone / "bad.json"
-    bad.write_text(json.dumps({"ranked_changes": [{"change": "x"}]}), encoding="utf-8")
+    bad.write_text(
+        json.dumps({"ranked_changes": [{"change": "x", "file": "a.py"}]}), encoding="utf-8"
+    )
     result, folder = _briefs(clone, "--cto-brief-input", str(bad))
     assert result.returncode == 1 and "file" in result.stderr
     assert not folder.exists()
+
+
+def test_a1_fixed_outline_in_order() -> None:
+    assert [key for key, _ in session_debt.CTO_BRIEF_SECTIONS] == [
+        "run_outcome",
+        "coordination_stalls",
+        "waste",
+        "scaled",
+        "protocol_gaps",
+        "ranked_changes",
+        "lcto_vs_lcto_pec",
+    ]
+
+
+def test_a1_registered_cto_role_without_a_mode_marker_gets_three_briefs(
+    clone: Path, tmp_path: Path
+) -> None:
+    """A CTO a master launched registers role cto (session_role.py register-cto)."""
+    as_governance(clone)
+    roles = tmp_path / "roles"
+    roles.mkdir()
+    (roles / f"{SESSION}.json").write_text(
+        json.dumps({"schema": "l9.session-role/v1", "session_id": SESSION, "role": "cto"}),
+        encoding="utf-8",
+    )
+    root = clone / "briefs"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(REPO / "ops" / "autonomy" / "session_debt.py"),
+            "handoff",
+            "--pr",
+            "7",
+            "--objective",
+            "o",
+            "--status",
+            "s",
+            "--briefs-root",
+            str(root),
+            "--session-id",
+            SESSION,
+        ],
+        cwd=clone,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(clone),
+            "L9_SESSION_DEBT_ROOTS": str(clone),
+            "L9_SESSION_ROLE_DIR": str(roles),
+        },
+    )
+    assert result.returncode == 0, result.stderr
+    assert (root / SESSION / session_debt.CTO_PROTOCOL_BRIEF).is_file()
