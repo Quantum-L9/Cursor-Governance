@@ -43,6 +43,10 @@ LEGACY_CAMPAIGN_SCHEMAS = frozenset(
 PROGRAM_INTENT_SCHEMA = "program-execution.intent.v1"
 ARCHITECTURE_INTENT_SCHEMA = "l9.program-execution.architecture-intent.v1"
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.S)
+#: The task run_campaign arms first (run_campaign.FIRST_TASK_ID). The runner
+#: refuses a program lock that does not start with it, so a source without it
+#: is refused here, before isolation, compile and bootstrap.
+FIRST_TASK_ID = "TASK-001"
 
 REJECTION_CODE = "PE_CAMPAIGN_INPUT_REJECTED"
 BYPASS_DIAGNOSTIC = "PUBLIC_CAMPAIGN_FRONT_DOOR_REJECTED"
@@ -758,6 +762,32 @@ def target_trees(document: dict[str, Any], target_checkout: Path | None) -> dict
     return {identity: Path(host)}
 
 
+def _require_first_task(classification: Classification, document: dict[str, Any]) -> None:
+    """Refuse a source whose lowest task id is not the one the runner arms first.
+
+    run_campaign.locked_tasks sorts the program lock by id before it checks the
+    first entry against FIRST_TASK_ID, so the source's list order is irrelevant
+    (dependency_edges are the only ordering authority): only the lowest id is.
+    """
+    tasks = document.get("tasks")
+    items = tasks if isinstance(tasks, list) else []
+    ids = sorted(str(t.get("id")) for t in items if isinstance(t, dict))
+    if ids and ids[0] == FIRST_TASK_ID:
+        return
+    found = ", ".join(ids[:5]) + (", ..." if len(ids) > 5 else "") if ids else "no tasks"
+    raise CampaignInputRejected(
+        detected=classification.kind,
+        schema=classification.schema,
+        reason=(
+            f"the lowest task id must be {FIRST_TASK_ID}: the runner sorts the program lock "
+            f"by id and refuses one that does not start with it; task ids sort as {found}"
+        ),
+        fix=f"Number the tasks from {FIRST_TASK_ID}. Nothing was executed and no workspace "
+        "was created.",
+        path=classification.path,
+    )
+
+
 def preflight(classification: Classification, *, target_checkout: Path | None = None) -> list[str]:
     """Prove a direct campaign source is executable, not merely well-named.
 
@@ -783,6 +813,7 @@ def preflight(classification: Classification, *, target_checkout: Path | None = 
     document = classification.document
     if not isinstance(document, dict):  # pragma: no cover - classify guarantees this
         return []
+    _require_first_task(classification, document)
     module = _compile_module()
     trees = target_trees(document, target_checkout)
     try:
