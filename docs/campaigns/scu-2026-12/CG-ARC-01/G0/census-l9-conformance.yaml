@@ -1,0 +1,82 @@
+# G0 census return from session_01FYrDGZtEMK2zjLKwa2m6y3 (l9-conformance CTO), received 2026-12-06T21:35Z.
+# Transcribed verbatim; independent assessment pending (session_01FYrDGZkHcvjgANpYL5TGsc).
+schema: g0-census/l9-conformance@draft
+requested_by: session_01FYrDGY19Xaq4HRy7MFRg3g
+answered_by: session_01FYrDGZtEMK2zjLKwa2m6y3
+mode: read-only (no branch, commit, PR or push)
+pins:
+  LC: Quantum-L9/l9-conformance@42dcd69a109ad1d5ad44605fb225cff70a13f74c
+  AUTH: Quantum-L9/.github@62055483679ba84c9dc94a375a351f70e01a5939
+  CG: Quantum-L9/Cursor-Governance@59302a88929285aaaa496f909586c86a03f89061
+evidence_note: LC and AUTH citations read directly; CG citations from a delegated read-only search at the CG pin (CONFIRMED-by-delegate).
+authority_resolution:
+  - {claim: "LC owns fixture_identity, fixture_admission, profile_resolution, executable_conformance, conformance_receipts", status: CONFIRMED, cite: "AUTH:semantics/conformance_model.yaml:18-23"}
+  - {claim: "global rules: SUT never defines expected result; unresolved semantics never compile to false conformance; evidence grants no authority", status: CONFIRMED, cite: "AUTH:semantics/conformance_model.yaml:24-30"}
+  - {claim: "LC is the sole issuer of realization receipts; the compiler never self-certifies", status: CONFIRMED, cite: "LC:docs/adr/ADR-001-sole-receipt-issuer-and-runner-binding.md:15-26"}
+  - {claim: "LC does not own global_constitutional_law, memory_release_admission or memory_product_semantics", status: CONFIRMED, cite: ["LC:l9_conformance/catalog/INDEX.yaml:78-80", "LC:l9_conformance/catalog/fixture-profile-core-1.yaml:19-22"]}
+  - {claim: "receipts are evidence only: the authority block fixes grants_semantic_authority and is_admission to false", status: CONFIRMED, cite: "LC:l9_conformance/schemas/conformance-receipt-1.schema.json:554-570"}
+  - {claim: "CG names l9-conformance as conformance_profile_owner", status: CONFIRMED-by-delegate, cite: "CG:governance/authority-bindings/operating-plane-v2.yaml:64"}
+profiles:
+  - {id: l9.fixture-profile/core@1, status: "published/resolvable", cite: "LC:l9_conformance/catalog/INDEX.yaml:4-13", executes: "one normative fixture (semantic-subsystem archetype requires class core), traced to AUTH dependency_archetypes blob b0e4125d", cite_fixture: "LC:l9_conformance/catalog/fixtures/semantic-subsystem-requires-core.yaml:1-25"}
+  - {id: l9.fixture-profile/authoritative-state-core@1, status: candidate, cite: "LC:l9_conformance/catalog/INDEX.yaml:14-23"}
+  - {id: l9.fixture-profile/authoritative-state-capability@1, status: candidate, cite: "LC:l9_conformance/catalog/INDEX.yaml:24-33"}
+  - {id: l9.fixture-profile/authoritative-state-runtime@1, status: candidate, cite: "LC:l9_conformance/catalog/INDEX.yaml:34-43"}
+  - {id: l9.fixture-profile/authoritative-state-adapter@1, status: candidate, cite: "LC:l9_conformance/catalog/INDEX.yaml:44-53"}
+  - {class_rule: "State law-to-class assignment", cite: "LC:l9_conformance/catalog/INDEX.yaml:54-77"}
+harness_and_drivers:
+  - {component: runner, cite: "LC:l9_conformance/runner.py:90-131,397-431,657-826", executes: "verifies every bound digest, then runs each case as a pytest subprocess in a fresh tempdir with a scrubbed env and a per-case timeout; junit -> pass|fail|error|unresolved", cite_exec: "LC:l9_conformance/runner.py:555-637", isolation: "process-level only; network best_effort_unrestricted", cite_isolation: "LC:l9_conformance/runner.py:75-81"}
+  - {component: "harness binding (digest-bound product driver module, ruling D5)", cite: "LC:l9_conformance/harness.py:38-135"}
+  - {component: "compiler closure intake (l9.conformance-closure/v1)", cite: "LC:l9_conformance/closure.py:66-97,246"}
+  - {component: "receipt (schema-validated, content-addressed, evidence_grade)", cite: ["LC:l9_conformance/receipt.py:97-123", "LC:l9_conformance/runner.py:648-656,802"]}
+  - {component: "installed entry point l9-conformance-run + packaged catalog/schema (#8 af00129c, #9 3e46c6ba)", cite: ["LC:pyproject.toml", "LC:l9_conformance/runner.py:838-900"]}
+  - {only_receipt_on_main: "l9.state", cite: "LC:receipts/l9.state/970cb0ae9f403930629fe6e5e984d9f77abe1b2a594f4571eb63ebde336f2060.json"}
+coverage_gaps:
+  a_org_policy_release:
+    lc_status: "NO PROFILE, FIXTURE OR DRIVER"
+    status: "CONFIRMED (absence at LC: the catalog lists only the profiles above, and a grep for signature|attestation|cosign|sigstore|org-policy has no hit)"
+    cg_nearest: "deny-only claim gate; claim_signed_release always denied; no signature is checked"
+    cg_cite: ["CG:ops/autonomy/org_policy_binding.py:94-125", "CG:tests/ops/autonomy/test_org_policy_binding.py:13-76"]
+    gap: "No executable verification of signature, attestation or companion digests anywhere in LC or CG"
+    proposed: "PROPOSED: LC profile l9.fixture-profile/org-policy-release@1 plus a verification driver; the AUTH release-format contract is UNKNOWN"
+  b_projection_receipt_and_consumer_equivalence:
+    lc_status: "NO PROFILE, FIXTURE OR DRIVER"
+    status: "CONFIRMED (absence at LC)"
+    cg_nearest: "admitted-mode verifier subprocess; composition and component digests pinned to the lock; fail-closed on stale or unadmitted. Per-consumer integrity, not cross-peer equivalence."
+    cg_cite: ["CG:ops/autonomy/projection_mode.py:580-651,736-815", "CG:tests/skills/l9_pr_audit/test_canonical_authority_binding.py:103-130", "CG:tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py:107-382"]
+    gap: "No cross-peer semantic-equivalence check; LC issues no projection receipt"
+    proposed: "PROPOSED: LC profile that runs an installed consumer against the admitted projection's fixtures; CG digest checks stay the integrity precondition"
+  c_memory_consumer_hosted_only:
+    lc_status: "OUT OF LC SCOPE TODAY (LC:l9_conformance/catalog/INDEX.yaml:78-80)"
+    status: CONFIRMED
+    cg_nearest: "executable tests that CONTRADICT the requested constraint"
+    cg_cite: ["CG:ops/memory/hook_carrier.py:103-121 (override can force local; hosted; relay; local fallback)", "CG:tests/ops/memory/test_hosted_hook_carrier.py:210-247 (asserts unbound -> local)", "CG:tests/ops/memory/test_agent_memory_identity.py:189-200 (L9_MEMORY_ALLOW_LOCAL_OPERATOR=1, no agent identity)"]
+    gap: "A hosted-only / no-fallback / no-alternate-principal profile would fail current CG code"
+    proposed: "PROPOSED: needs the memory owner's ruling first; LC's does_not_own boundary would need amending"
+  d_zero_io_hooks_disabled:
+    lc_status: "NO PROFILE, FIXTURE OR DRIVER"
+    status: "CONFIRMED (absence at LC)"
+    cg_nearest: "per-feature kill switches with partial no-call asserts; no global hooks-disabled state or zero-I/O test"
+    cg_cite: ["CG:tests/ops/memory/test_environment_heal.py:64-69", "CG:tests/ops/memory/test_hosted_hook_carrier.py:614-627", "CG:tests/ops/memory/test_hook_token_issuance.py:158-186"]
+    gap: "No defined hooks-disabled state; no all-hooks zero subprocess/network/file I/O assertion"
+    proposed: "PROPOSED: CG defines the state first; then an LC profile with a syscall/network-deny driver (the LC runner allows network, LC:l9_conformance/runner.py:75-81)"
+reference_model_conformance_realization:
+  pattern: l9.pattern/reference-model-conformance@1
+  definition_cite: "AUTH:semantics/architecture_patterns.yaml:211-248"
+  nodes: {semantic_contract: "REALIZED-PARTIAL (LC:l9_conformance/catalog/fixtures/semantic-subsystem-requires-core.yaml:10-25)", reference_model: "NOT REALIZED (expected results are static fixture values, not an executed model)", candidate_implementation: "REALIZED (LC:l9_conformance/harness.py:38-135)", conformance_runner: "REALIZED (LC:l9_conformance/runner.py:555-637,657-826)", conformance_receipt: "REALIZED (LC:l9_conformance/receipt.py:97-123)"}
+  edges: {governs_reference_model: NOT REALIZED, governs_candidate: "REALIZED (LC:docs/adr/ADR-001-sole-receipt-issuer-and-runner-binding.md:27-30)", compares_reference_model: NOT REALIZED, compares_candidate: "REALIZED against fixture expectations"}
+  overall: "PARTIAL. LC realizes compatible pattern l9.pattern/fixture-backed-conformance@1 (AUTH:semantics/architecture_patterns.yaml:246-249+); the independent reference-model leg is absent"
+  status: "CONFIRMED (structure); 'fixture expectations are not a reference model' is PROPOSED"
+transplant_candidates:
+  cg_to_lc:
+    - {what: "org-policy release verification (does not exist yet; CG has a deny-only gate)", from: "CG:ops/autonomy/org_policy_binding.py:94-125", direction: "new LC profile; CG keeps the deny gate", status: PROPOSED}
+    - {what: "definition of projection semantic equivalence", from: "CG:ops/autonomy/projection_mode.py:580-651", direction: "equivalence fixtures to LC; integrity/lock checks stay in CG", status: PROPOSED}
+    - {what: "memory hosted-only and hooks-disabled zero-I/O constraints", direction: "to LC only after the owners rule (CG code contradicts (c))", status: PROPOSED}
+    - {what: "audit verdict record format", from: "CG:ops/autonomy/audit_verdict.py", direction: "stays in CG (PR-process record, not conformance)", status: PROPOSED}
+  lc_to_cg:
+    - {what: "none found", status: CONFIRMED}
+unknowns:
+  - "Which AUTH contract defines the org-policy release format (signature scheme, attestation predicate, companion digests): UNKNOWN"
+  - "Whether a projection-receipt schema exists in AUTH: UNKNOWN"
+  - "Owner ruling on hosted-only memory vs CG's tested local fallback: UNKNOWN"
+  - "Definition of 'hooks disabled' (flag, surfaces): UNKNOWN"
+  - "CG line citations not re-verified line by line by the author (delegated read at CG@59302a88)"

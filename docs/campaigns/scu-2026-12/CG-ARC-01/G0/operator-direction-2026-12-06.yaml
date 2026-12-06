@@ -1,0 +1,120 @@
+# Operator direction, 2026-12-06 (after the G0 Foundation census). Verbatim.
+# Adjustments A-E (operator prose) summarized in the header comment:
+#  A: Do not conclude there is no org-policy authority. policies/DECISION_RECORD.md@62055483 preserves CG policy canonical status through 4.0.0; resolve predecessor applicability before retiring controls. No authority vacuum.
+#  B: Do not collapse lifecycle dimensions (semantics/lifecycle.yaml rejects a universal state machine).
+#  C: A missing upstream equivalent does not justify new global semantics. Org-specific meaning goes to org policy; universal meaning needs evidence plus an authorized decision (authority_model.yaml).
+#  D: Verify the transitive authority dependency closure against the admitted baseline. Never consume candidate semantics because they are on main.
+#  E: Before fixing the policy signature/attestation, determine whether it duplicates existing Foundation publication/admission; POLICY_RELEASE.schema.yaml requirements stay until legitimately superseded.
+# Principle: an organization-specific policy can be owned by the Foundation without becoming a universal L9 semantic primitive.
+operator_direction:
+  campaign: CG-ARC-01
+  applies_to: revision_3_2_and_successors
+  basis: G0_foundation_census
+  objective: >
+    Continue autonomous architectural reconciliation,
+    maximizing reuse and eliminating duplicate ownership,
+    semantics and implementation machinery.
+  decisions:
+    D1_org_policy_admission:
+      direction: defer_final_admission
+      sign_existing_4_1_0: false
+      requirements:
+        - resolve_predecessor_4_0_0_continuing_applicability
+        - preserve_existing_valid_controls
+        - eliminate_transitional_authority_gaps
+        - normalize_successor_before_admission
+        - prepare_exact_digest_bound_owner_decision
+      prohibition: >
+        Absence of a new admission record does not by itself
+        establish absence of all predecessor authority.
+    D2_registration_class:
+      direction: reuse_existing_authority_model
+      register_org_policy_if:
+        - required_by_actual_qualified_consumption_path
+        - compatible_with_existing_source_registry_contract
+        - supported_by_exact_admission_requirements
+      new_authority_class: forbidden_without_proven_necessity
+      registration_implies_admission: false
+    D3_repository_scope:
+      canonical_inventory: inherit_Foundation_repository_registry
+      canonical_identity: inherit_Foundation_identity_coordinates
+      distinguish: [organization_hosting, canonical_membership, inventory_completeness, repository_class, control_applicability, operation_authorization]
+      archived_and_forked_repositories:
+        inventory: include_as_required_by_Foundation
+        operational_controls: separately_resolve_applicability
+      provider_identity_aliases:
+        resolve_mechanically: true
+        infer_equivalence: false
+    D4_state_model:
+      direction: preserve_independent_state_dimensions
+      distinguish: [artifact_declarations, semantic_authority, policy_lifecycle, implementation_state, deployment_state, enforcement_state, assurance_state, evidence_currentness]
+      remove_synonymous_fields: true
+      collapse_independent_dimensions: false
+      header_status_implies_admission: false
+    D5_schema_identity:
+      direction: one_authoritative_grammar_per_identity
+      canonical_source: {owner: Quantum-L9/.github}
+      consumer_representation:
+        prefer_existing_derived_artifact_contracts: true
+        reuse_upstream_schema_when_applicable: true
+        distinct_identity_when_meaning_differs: true
+      preserve_existing_version_semantics: true
+      incompatible_redefinition: forbidden
+      redundant_local_grammar: retire_after_verified_migration
+    D6_verifier_closure:
+      direction: proceed
+      first: [census_existing_L9_admission_and_publication_mechanisms, identify_duplicate_release_machinery, determine_minimum_required_specialization]
+      required: [complete_material_subject_binding, full_applicable_schema_validation, duplicate_key_rejection, authenticated_authority_verification, exact_companion_artifact_binding, revision_and_ancestor_verification, actual_CI_execution, independent_negative_witnesses]
+      simplify_existing_mechanisms: preferred
+      weaken_existing_required_checks: forbidden
+      invent_new_trust_system: forbidden
+    D7_semantic_transplants:
+      direction: normalize_by_actual_semantic_owner
+      organization_specific_policy: {destination: Quantum-L9/.github, scope: organization_policy}
+      universal_semantics:
+        destination: existing_Foundation_semantic_ledgers
+        requires: [demonstrated_cross_domain_applicability, existing_semantic_insufficiency_witness, minimum_nonduplicative_delta]
+      implementation: {destination: actual_implementation_owner}
+      operating_plane_specific_semantics: {destination: Cursor-Governance}
+      observations_and_assurance: {destination: applicable_evidence_owner}
+      constraints:
+        whole_file_transplant: forbidden
+        missing_equivalent_implies_global_primitive: false
+        generic_similarity_implies_exact_equivalence: false
+      require: [atomic_clause_traceability, positive_and_negative_equivalence_witnesses, complete_consumer_reconciliation, preservation_of_surviving_obligations]
+    D8_memory_service:
+      direction: verify_existing_deployment_admission
+      exclusive_memory:
+        service: Quantum-L9/l9-graphiti-memory
+        deployment: existing_c1_service
+        persistence: postgresql
+        alternate_agent_memory_stores: forbidden
+      if_admission_evidence_missing: [resolve_exact_release_and_deployment, collect_required_evidence, prepare_authorized_admission_candidate]
+      infer_admission_from_deployment: false
+      production_hooks: disabled
+      activation_authorized: false
+  additional_campaign_scope:
+    repository_birth_semantic_normalization:
+      source: docs/REPO_BIRTH_PROFILES.md
+      reconcile: [policies/repo-classes.yml, executable_distribution_policy_constants, profile_resolution, artifact_realization_bindings, distribution_reconciliation, existing_birth_and_distribution_workflows]
+      preserve_distinctions: [ProductKind, RepositoryClass, birth_profile]
+      target: [one_authoritative_policy_per_meaning, machine_consumable_realization_obligations, derived_documentation, reuse_existing_compiler_and_distribution_machinery]
+      new_parallel_distribution_engine: forbidden
+  audit_strengthening:
+    require: [exact_admitted_authority_dependency_closure, candidate_source_isolation, complete_assertion_registry_comparison, whole_Governance_consumer_census, actual_executable_regression_validation, independent_evidence_assessment]
+    prohibit: [treating_main_as_uniformly_admitted, treating_unchanged_files_as_complete_authority_proof, treating_index_coverage_as_complete_semantic_coverage, treating_passing_CI_as_live_enforcement_proof]
+  successor_ADRs:
+    preferred_maximum: 2
+    count_is_not_a_deliverable: true
+    reuse_existing_valid_decisions: true
+    additional_ADR_requires_independent_decision_boundary: true
+  autonomy:
+    continue_without_repeated_operator_escalation: [evidence_collection, semantic_equivalence_analysis, bounded_candidate_authoring, implementation_and_regression_testing, independently_reviewed_PR_preparation, qualified_consumer_reconciliation, retirement_of_proven_redundancy]
+    preserve_existing_execution_authority: true
+    grant_new_merge_or_deployment_authority: false
+    reserved_for_applicable_authority: [final_global_semantic_admission, final_organization_policy_admission, trust_root_provisioning, material_authorization_policy_changes, live_organization_control_changes, production_Memory_hook_activation]
+    when_blocked: [identify_exact_missing_authority_or_evidence, stop_only_the_affected_transition, continue_independent_authorized_lanes, prepare_minimum_decision_complete_owner_packet]
+  closure:
+    measure: [semantic_ownership_convergence, eliminated_duplicate_mechanisms, reduced_active_agent_context, verified_consumer_compatibility, independently_verified_enforcement, remaining_owner_decisions]
+    do_not_close_on: [census_completion_alone, documentation_changes_alone, merged_PR_count, candidate_compilation_success, unverified_admission_claims]
+    report_exact_remaining_unknowns: true
