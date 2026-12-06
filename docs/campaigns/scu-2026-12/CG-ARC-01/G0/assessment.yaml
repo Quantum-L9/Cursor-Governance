@@ -1,0 +1,41 @@
+# G0 independent assessment (R07). Assessor: session_01FYrDGZkHcvjgANpYL5TGsc
+# (Governance auditor; authored no census). Transcribed from its transcript result
+# uuid da027084-0648-41e1-a06e-097eff921dbe (2026-12-06T22:06:34Z). Its own file:
+# G0-ASSESS-dispositions.md sha256-prefix 9566648049189ce3 (assessor scratchpad).
+assessor: session_01FYrDGZkHcvjgANpYL5TGsc
+coordinates:
+  cursor_governance: 59302a88
+  dot_github: 62055483
+  l9_graphiti_memory: 7e6568b2
+governance_decisions:
+  settled: [D-01, D-04, D-06/MD-04, D-07, MD-03, MD-07]
+  notes:
+    D-04: "#1541 retrieve-before-work automatic hook rejected (hooks stay dormant)"
+    D-07: "no conflict; add .github as a rung in rules/01-authority-chain.mdc L12-18"
+  evidence_determined:
+    D-05/MD-01/MD-02: "consume upstream grammar files; CG keeps mirror overlay with own $id"
+    D-08/MD-05/MD-06: "retire set and transplant set decided per path"
+    D-09/U-06: "rules not a rung; AGENTS.md prevails"
+    MD-08: "carries the two census corrections below"
+    MD-09: "validate-org-policy may be made a required check (consumer may strengthen)"
+  authorization_required:
+    D-02: "L9-ORG-007 critical/fail-closed (.github ORG_INVARIANTS.yaml L708-730) vs CG ops/config/merge-authority.json L3 enforcement disabled; no L9-ORG-012 exemption exists. Decide: exemption or restore strict."
+    D-03: "4.1.0 successor + trust-root provisioning; .github policies/admission-trust.yaml L4 keys: []"
+  unknown_kept: [U-01, U-02, U-03, U-04, U-05, U-07, U-08]
+  open: []
+  census_errors:
+    - "AGENTS.md 1453-1475 vs 1511-1533 are not identical (differ at one marker line)"
+    - "TESTS_ONCE_AND_PUBLISH_V1 exists at CANONICAL_LAW.md L779; INVARIANTS.md L28 points to wrong file"
+memory_decisions:
+  settled: [MD1, MD5, MD6, D3, D7, D8, D9, D10, D11, D12]
+  evidence_determined: [MD2/D1, D2, D4, D6]
+  authorization_required:
+    MD4: "agent principals MAINTAIN on own namespaces; assessor recommends no (Memory ADR-007 2026-11-22 amendment L124-138); no change proposed"
+  unknown_kept: [MD7, U-01, U-02, U-03, U-04, U-05, U-06]
+  open:
+    OPEN-1: "MD3/D5 correction vocabulary; recommended typed reason false|obsolete|contested; false/obsolete supersede, contested keeps both with ranking penalty"
+master_disposition:
+  OPEN-1: "Memory-domain semantics, not an operator decision; routed to Memory CTO for Memory ADR with the recommended typed-reason resolution"
+  MD4: "no change; status quo retained; no authorization needed"
+  D-03: "sequenced; needs its own authorization per operator directive item 5; not requested now"
+  D-02: "sole operator decision"
