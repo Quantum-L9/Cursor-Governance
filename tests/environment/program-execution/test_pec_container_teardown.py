@@ -146,3 +146,46 @@ def test_ctrl_c_records_interrupted_and_does_not_exit_1(monkeypatch, tmp_path: P
         raise AssertionError("KeyboardInterrupt must propagate, not become exit 1")
     assert [w["status"] for w in written] == ["interrupted"]
     assert written[0]["container_id"] == "cid123"
+
+
+def _ignored_signals_of_child(preexec) -> set[int]:
+    import subprocess
+
+    out = subprocess.run(
+        [sys.executable, "-c", "print(open('/proc/self/status').read())"],
+        capture_output=True,
+        text=True,
+        check=True,
+        preexec_fn=preexec,
+    ).stdout
+    mask = int(next(line.split()[1] for line in out.splitlines() if line.startswith("SigIgn:")), 16)
+    return {sig for sig in pec.FOLLOW_SIGNALS if mask & (1 << (int(sig) - 1))}
+
+
+def test_the_docker_stop_child_does_not_inherit_the_held_signals() -> None:
+    before = {sig: signal.getsignal(sig) for sig in pec.FOLLOW_SIGNALS}
+    try:
+        pec._hold_signals()
+        assert _ignored_signals_of_child(None) == set(pec.FOLLOW_SIGNALS)
+        assert _ignored_signals_of_child(pec._default_follow_signals) == set()
+    finally:
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
+
+
+def test_a_hung_docker_stop_is_reported_and_does_not_raise(monkeypatch, capsys) -> None:
+    import subprocess
+
+    def fake_run(argv, **kwargs):
+        assert kwargs["timeout"] == pec.STOP_CLIENT_TIMEOUT_S
+        assert kwargs["preexec_fn"] is pec._default_follow_signals
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    before = {sig: signal.getsignal(sig) for sig in pec.FOLLOW_SIGNALS}
+    monkeypatch.setattr(pec.subprocess, "run", fake_run)
+    try:
+        pec._stop_container("cid123")
+    finally:
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
+    assert "docker stop cid123 did not return" in capsys.readouterr().err

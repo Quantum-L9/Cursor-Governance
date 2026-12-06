@@ -831,9 +831,37 @@ def _on_follow_signal(signum: int, _frame: object) -> None:
     raise _Interrupted(signum)
 
 
+# Bounds the docker *client* during teardown. ``docker stop -t`` bounds the
+# container's grace period, not a client stuck on an unresponsive daemon, and
+# while the follow signals are held only SIGKILL could end the runner.
+STOP_CLIENT_TIMEOUT_S = 60
+
+
+def _default_follow_signals() -> None:
+    # Runs in the docker child before exec: it must not inherit the SIG_IGN the
+    # runner holds, so a process-group SIGTERM can still end a hung client.
+    for sig in FOLLOW_SIGNALS:
+        signal.signal(sig, signal.SIG_DFL)
+
+
 def _stop_container(container_id: str) -> None:
     _hold_signals()
-    subprocess.run(["docker", "stop", container_id], capture_output=True, check=False)
+    try:
+        subprocess.run(
+            ["docker", "stop", container_id],
+            capture_output=True,
+            check=False,
+            timeout=STOP_CLIENT_TIMEOUT_S,
+            preexec_fn=_default_follow_signals,
+        )
+    except subprocess.TimeoutExpired:
+        # The container may still be running; the receipt records the run as
+        # interrupted and the operator stops it out of band.
+        print(
+            f"PEC teardown: docker stop {container_id} did not return within "
+            f"{STOP_CLIENT_TIMEOUT_S}s",
+            file=sys.stderr,
+        )
 
 
 def _follow(container_id: str, timeout_s: int) -> tuple[str, int | None]:
