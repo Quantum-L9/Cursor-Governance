@@ -22,19 +22,27 @@ states the contract: one resolution, handed to both sides.
 
 ## Fix (the narrowest true cause)
 
-`ClaudeCodeProvider._worker_exec_environment(worktree)` loads `pec.exec_env` through the
-adapter's own `load_module` and calls `resolve_exec_env(worktree)`. From that resolution it
-takes:
+`worker_exec_environment(worktree)` is a module-level function at the end of `provider.py`. It
+loads `pec.exec_env` through the adapter's own `load_module` and calls
+`resolve_exec_env(worktree)`. From that resolution it takes:
 
 - `PATH` and `VIRTUAL_ENV`;
 - `PYTHONPATH`, only when the resolution sets it.
 
-A key is kept only when its value differs from the inherited environment. These overrides come
-first in the worker environment dict, so the route, lock and authority variables that follow
-are never overridden.
+A key is kept only when its value differs from the inherited environment. `invoke` applies it in
+one statement after the excludes update:
+`environment = {**worker_exec_environment(worktree), **environment}`. Because these keys come
+first, the route, lock, authority and excludes variables always win over them.
 
 If `resolve_exec_env` raises `ExecEnvError`, the inherited values stay as they are. The
 controller reports that failure on its own side, through the same resolution.
+
+**Placement.** The open PRs #1502 (P1-F) and #1503 (P1-B) both edit `provider.py`: the
+import block, the method before `invoke`, and the worker environment dict. The first version of
+this change textually conflicted with both, which `make pr`'s overlap gate and
+`git merge-tree` confirmed. The helper therefore lives at the end of the module, and the merge
+is a single statement in lines neither PR touches. `git merge-tree` against both heads is now
+clean.
 
 **Rejected:** a container-wide `PATH` export. It would change which `python3` the governance
 gates resolve.
