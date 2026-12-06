@@ -1,7 +1,7 @@
 # scu-2026-12 · Lane P6 — selective refresh of verified projections
 
 Campaign scu-2026-12 (Semantic Capital Utilization), governance-consumer sub-campaign
-scu-2026-12-gov. Status: **draft, blocked on a CTO-QUESTION** (below). No code change yet.
+scu-2026-12-gov. Status: **blocked on a CTO-QUESTION** (see the finding). Evidence tests committed; no production change.
 
 ## Pattern applied
 
@@ -29,6 +29,57 @@ valid or invalid. Three checks stay separate, and a cached entry satisfies none 
 - artifact validity
 - authorization to consume
 - mission suitability
+
+## CTO answer (option b), 2026-12-06
+
+Reuse stays run-scoped and nothing is persisted (D8/D9 kept). `ops/autonomy/projection_mode.py`
+and both byte-identity guards are untouched. Write paths:
+
+- `ops/scripts/projection_verdict_reuse.py`
+- `tests/ops/autonomy/test_projection_mode_reuse.py` (additions only)
+- the multi-mode call sites, wiring only
+- `tests/ops/autonomy/test_p6_selective_refresh.py`
+- this spec
+
+"Across launches" now means "across the mode evaluations of one process run".
+
+Deferred:
+
+- **Cross-process persistence**, pending the master's decision on D8/D9.
+- **CI-receipt reuse, out of scope.** It would touch these files, which read CI results:
+  - `ops/autonomy/pr_board.py`
+  - `ops/autonomy/ci_triage.py`
+  - `ops/autonomy/stack_safe_merge.py`
+  - `skills/l9-pr-audit/scripts/collect_snapshot.py`
+  - `skills/l9-pr-audit/scripts/assemble_audit.py`
+
+## Evidence at origin/main 76fcb8c
+
+[`tests/ops/autonomy/test_p6_selective_refresh.py`](../../../tests/ops/autonomy/test_p6_selective_refresh.py)
+runs the real `ProjectionMode.evaluate` and `VerdictMemo` over a fixture mode with three
+bindings. The verifier is a fake that counts its calls. All 14 cases pass **without any code
+change**:
+
+1. With every input unchanged, a second evaluation re-runs no verifier: the calls are `x, y, z`
+   then nothing, the tally is `cold 3, reused 3`, and the two reports are byte-identical.
+2. Changing the component, lock, composed view or binding of `y` re-verifies `y` only. A new
+   authority revision, which every component shares, re-verifies all three.
+3. An entry ten years old by any clock but with equal digests is reused. An entry fresh by the
+   clock but with a different digest is re-verified. The key holds only digests and has no
+   time field.
+4. A warm cache does not stop a request from another session going `OFF`, or a changed contract
+   going `STALE`. It does not load a projection the contract no longer selects. A failing
+   verdict is never stored.
+
+## Finding: no in-process call site repeats a verification
+
+- `cto_mode.py` `launch-spec` and `child-prompt` evaluate no projection at all.
+- Each `on` or `status` call evaluates one mode once, and its bindings are distinct.
+- The memo key includes the mode (`test_2_another_mode_is_not_reused`).
+
+So wiring the memo into the listed call sites would reuse nothing. Two brief criteria therefore
+cannot be met by a code change in these write paths: the test must fail on main, and selective
+reuse must take effect at the call sites. See the open question.
 
 ## Existing reuse path (observed at origin/main 76fcb8c)
 
