@@ -926,9 +926,11 @@ def test_generator_stdout_never_enters_the_receipt_or_the_ledger(
 
 @pytest.fixture
 def renderer() -> Any:
+    # Appended, never prepended: `scripts` is a top-level name both Program
+    # Execution and the repository root define (test_pe_scripts_package_binding).
     for path in (str(PE_ROOT), str(CONTROLLER / "scripts")):
         if path not in sys.path:
-            sys.path.insert(0, path)
+            sys.path.append(path)
     return _load(
         "pec_mediated_writes_renderer", PE_ROOT / "adapters/claude-code/permission_renderer.py"
     )
