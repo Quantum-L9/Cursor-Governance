@@ -205,11 +205,7 @@ class WorkerExecEnvTests(unittest.TestCase):
         venv = self._venv()
         with patch.dict(os.environ, {"L9_PE_PYTHON": str(venv / "bin" / "python3")}):
             with_exec = worker_environment(self.provider, self.worktree)
-        with patch.object(
-            self.provider.ClaudeCodeProvider,
-            "_worker_exec_environment",
-            staticmethod(lambda _w: {}),
-        ):
+        with patch.object(self.provider, "worker_exec_environment", lambda _w: {}):
             without = worker_environment(self.provider, self.worktree)
         self.assertEqual(
             {k: v for k, v in with_exec.items() if k not in EXEC_KEYS},
