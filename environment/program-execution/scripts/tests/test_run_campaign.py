@@ -618,6 +618,13 @@ class RunCampaignTests(unittest.TestCase):
         )
         self.assertEqual(self.mod.declared_expected_revision(document, "absent/repo"), "")
         self.assertEqual(self.mod.declared_expected_revision(None, "absent/repo"), "")
+        for sentinel in ("UNKNOWN", "collect_at_admission", "main"):
+            document["targets"][1]["expected_revision"] = sentinel
+            self.assertEqual(
+                self.mod.declared_expected_revision(document, "Quantum-L9/l9-graphiti-memory"),
+                "",
+                sentinel,
+            )
 
     def test_stub_heuristic_applies_to_the_primary_output_only(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

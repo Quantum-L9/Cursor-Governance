@@ -1842,8 +1842,18 @@ def write_pr_stack(workspace: Path, stack: dict[str, Any]) -> Path:
     return path
 
 
+#: A declared revision is a commit id. ``UNKNOWN`` and ``collect_at_admission``
+#: declare none, exactly as container/campaign_preflight.py reads them.
+DECLARED_REVISION = re.compile(r"[0-9a-f]{7,40}")
+
+
 def declared_expected_revision(document: Any, repository_id: str) -> str:
-    """The ``expected_revision`` a campaign source declares for ``repository_id``."""
+    """The commit id a campaign source declares as ``expected_revision``, or ``""``.
+
+    Only a hex commit id is a declaration; a sentinel such as ``UNKNOWN`` or
+    ``collect_at_admission`` carries no revision and leaves the start point to
+    the remote default.
+    """
     if not isinstance(document, dict):
         return ""
     wanted = repository_id.strip().lower()
@@ -1851,7 +1861,8 @@ def declared_expected_revision(document: Any, repository_id: str) -> str:
         if not isinstance(target, dict):
             continue
         if str(target.get("repository_id") or "").strip().lower() == wanted:
-            return str(target.get("expected_revision") or "").strip()
+            value = str(target.get("expected_revision") or "").strip().lower()
+            return value if DECLARED_REVISION.fullmatch(value) else ""
     return ""
 
 
