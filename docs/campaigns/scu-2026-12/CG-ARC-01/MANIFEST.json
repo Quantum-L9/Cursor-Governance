@@ -9,6 +9,10 @@
       "bytes": 9604,
       "sha256": "a7758fd00df3d0fb2d6bfc78747b3b2251a862ea7cd3e6e7c24b8889682efd20"
     },
+    "G0/census-memory.receipt.yaml": {
+      "bytes": 1982,
+      "sha256": "322ce8f85d0edb94c89df3c567aa14f11ad3aae5caf671d0ed525a33f915b550"
+    },
     "VALIDATION.json": {
       "bytes": 946,
       "sha256": "a3d6feca8d3796c0fcf5f108257a1cb81182dea571cb2a9406a73eb50f183f85"
