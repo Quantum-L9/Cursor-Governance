@@ -166,5 +166,7 @@ budget:
   container_timeout_s: 7200
 
 campaign:
-  # Last stage. "execute" stops at verified local commits in WS.
+  # Last stage. "execute" stops at verified local commits on campaign/<id> in
+  # the run's program worktree (<run_dir>/.l9/program-worktrees/<campaign_id>,
+  # named in the receipt as program_worktrees). WS itself is never written.
   until: execute
