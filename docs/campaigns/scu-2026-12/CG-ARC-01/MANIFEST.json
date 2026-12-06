@@ -5,6 +5,10 @@
       "bytes": 32821,
       "sha256": "1868e5705dba03e2eb87750b7e9953bc0ce7ee4ebff4e79efffc06d7fa20dad7"
     },
+    "G0/baseline-corrections.yaml": {
+      "bytes": 1298,
+      "sha256": "f68dd5b78a81d487c1301aeb63a9e617890daba367ca3821f27219c9d8223dd5"
+    },
     "G0/census-l9-conformance.yaml": {
       "bytes": 9604,
       "sha256": "a7758fd00df3d0fb2d6bfc78747b3b2251a862ea7cd3e6e7c24b8889682efd20"
