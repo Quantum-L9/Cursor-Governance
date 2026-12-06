@@ -164,7 +164,6 @@ _NAVIGATION = frozenset({"cd", "pushd", "popd"})
 #: Wall-clock budget for the whole Bash auditor decision, well under the hook's 12 s
 #: timeout so the gate decides (and fails closed) itself instead of the host timing it out.
 BASH_DECISION_BUDGET_S = 4.0
-_SEGMENT_SPLIT = re.compile(r"\|\||&&|;|\||\n")
 
 
 @dataclass(frozen=True)
@@ -1069,6 +1068,7 @@ def _named_test_paths(
     loose: bool = False,
     variables: dict[str, list[str]] | None = None,
     programs: bool = True,
+    workspaces: _Workspaces | None = None,
 ) -> tuple[list[Path], list[Path]]:
     """(test paths a write segment names, auditor-authored files under a directory it names).
 
@@ -1079,6 +1079,7 @@ def _named_test_paths(
     named: list[Path] = []
     under_directories: list[Path] = []
     seen: set[str] = set()
+    workspaces = workspaces if workspaces is not None else _Workspaces([cwd])
 
     def add(path: Path) -> None:
         key = path.as_posix()
@@ -1129,11 +1130,14 @@ def _named_test_paths(
                 # Checked first: ``tests/`` is test-shaped but names a directory, and judging
                 # it as one path let ``rm -r tests/`` through.
                 try:
+                    _check_expansion(candidate, workspaces, deadline, clock)
                     protected = roles.auditor_authored_under(
                         candidate, deadline=deadline, clock=clock
                     )
                 except roles.AuthorshipBudgetExceeded as exc:
                     raise _BudgetSpent(str(candidate), str(exc)) from exc
+                except _OutsideWorkspace as exc:
+                    raise roles.AuthorshipUnknown(str(exc)) from exc
                 except OSError as exc:
                     # The walk met a path it may not read (``/proc/1/cwd``): refuse, naming
                     # it, rather than crash the hook (G7a, #1416, #1422).
@@ -1342,6 +1346,147 @@ def _narrowed_writes(
     return None
 
 
+def _tolerant_words(segment: str) -> list[str]:
+    """Words of a segment ``shlex`` could not close, split the way bash quotes them.
+
+    A quoted run stays one word (``jq '.a // .b | .c'`` gives the word ``.a // .b | .c``,
+    never ``//``); ``$'…'`` takes backslash escapes; an unclosed quote runs to the end of
+    the segment as one word. The caller still judges every test-shaped run of the raw
+    text (fail closed); only the word split changes (witness: EIE CTO
+    session_01FYrDGXxmuAZbwsn2XV6M1m, ``coding-binding-gate-rglob-root``: a whitespace
+    split turned jq's ``//`` into a word that named ``/``)."""
+    words: list[str] = []
+    buf: list[str] = []
+    started = False
+    i, n = 0, len(segment)
+    while i < n:
+        ch = segment[i]
+        if ch.isspace():
+            if started:
+                words.append("".join(buf))
+                buf, started = [], False
+            i += 1
+            continue
+        if ch == "#" and not started:
+            break
+        started = True
+        if ch == "\\" and i + 1 < n:
+            buf.append(segment[i + 1])
+            i += 2
+        elif ch == "$" and segment.startswith("$'", i):
+            i += 2
+            while i < n and segment[i] != "'":
+                if segment[i] == "\\" and i + 1 < n:
+                    buf.append(segment[i + 1])
+                    i += 2
+                else:
+                    buf.append(segment[i])
+                    i += 1
+            i += 1
+        elif ch == "'":
+            end = segment.find("'", i + 1)
+            end = n if end < 0 else end
+            buf.append(segment[i + 1 : end])
+            i = end + 1
+        elif ch == '"':
+            i += 1
+            while i < n and segment[i] != '"':
+                if segment[i] == "\\" and i + 1 < n and segment[i + 1] in '"\\$`':
+                    buf.append(segment[i + 1])
+                    i += 2
+                else:
+                    buf.append(segment[i])
+                    i += 1
+            i += 1
+        else:
+            buf.append(ch)
+            i += 1
+    if started:
+        words.append("".join(buf))
+    return words
+
+
+def _git_toplevel(path: Path, deadline: float, clock: Callable[[], float]) -> Path | None:
+    """The work tree holding ``path``, or None; one bounded ``git rev-parse``."""
+    left = deadline - clock()
+    if left <= 0:
+        raise _BudgetSpent(str(path), f"git rev-parse in {path} had no budget left")
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(path), "-c", "core.quotepath=off", "rev-parse", "--show-toplevel"],  # noqa: S607
+            capture_output=True,
+            check=False,
+            timeout=left,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise _BudgetSpent(str(path), f"git rev-parse in {path} ran past the budget") from exc
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        return Path(proc.stdout.decode().strip()).resolve()
+    except (OSError, RuntimeError):
+        return None
+
+
+class _Workspaces:
+    """The session's workspaces: the work tree (else the directory) of the hook's cwd and of
+    a leading ``cd <dir> &&``; resolved once, on the first directory outside them a write
+    names."""
+
+    def __init__(self, starts: list[Path]) -> None:
+        self.starts = starts
+        self._roots: tuple[Path, ...] | None = None
+
+    def roots(self, deadline: float, clock: Callable[[], float]) -> tuple[Path, ...]:
+        if self._roots is None:
+            roots: list[Path] = []
+            for start in self.starts:
+                top = _git_toplevel(start, deadline, clock)
+                try:
+                    root = top or start.resolve()
+                except (OSError, RuntimeError):
+                    continue
+                if root not in roots:
+                    roots.append(root)
+            self._roots = tuple(roots)
+        return self._roots
+
+
+class _OutsideWorkspace(Exception):
+    """A write names a directory that contains the session's workspace."""
+
+
+def _check_expansion(
+    directory: Path, workspaces: _Workspaces, deadline: float, clock: Callable[[], float]
+) -> None:
+    """Raise _OutsideWorkspace when expanding ``directory`` would walk around a workspace.
+
+    A directory inside a workspace or any git work tree is listed by ``git ls-files``. A
+    plain directory elsewhere is walked as before (a repository nested in it keeps its
+    protection). A directory that contains a workspace (``/``, ``$HOME``, any ancestor) is
+    never walked: the walk would cover the filesystem around the session, and the gate
+    refuses it with that reason instead (witness: EIE CTO session_01FYrDGXxmuAZbwsn2XV6M1m,
+    ``coding-binding-gate-rglob-root``: ``rglob`` over ``/`` met ``/proc/1/cwd`` and the
+    hook crashed; the jq ``//`` that named ``/`` is no longer a word, see _tolerant_words)."""
+    try:
+        resolved = directory.resolve()
+        starts = [start.resolve() for start in workspaces.starts]
+    except (OSError, RuntimeError):
+        return
+    if any(resolved == start or start in resolved.parents for start in starts):
+        return
+    for root in workspaces.roots(deadline, clock):
+        if resolved == root or root in resolved.parents:
+            return
+        if resolved in root.parents:
+            raise _OutsideWorkspace(
+                f"{directory} contains the workspace {root}; the gate never walks the "
+                "filesystem around a workspace"
+            )
+
+
 def _is_directory(path: Path) -> bool:
     """``path.is_dir()``, where a path the hook may not stat is not a directory it expands.
 
@@ -1534,7 +1679,9 @@ def bash_auditor_decision(
     # so its own cwd is that directory and the hook's cwd is not one it can write relative
     # paths in (witness: relative paths judged against the hook cwd, relayed by
     # session_01FYrDGW2Q8cMDHfRpVvLxCH for PR-G). Kept when the command can return there.
-    cwds: list[Path] = [_leading_cd(command) or cwd]
+    leading = _leading_cd(command)
+    cwds: list[Path] = [leading or cwd]
+    workspaces = _Workspaces([cwd] + ([leading] if leading is not None else []))
 
     def judge(
         segment: str, stdin: str | None, words: list[str], loose: bool, here: Path
@@ -1573,6 +1720,7 @@ def bash_auditor_decision(
                     loose=loose,
                     variables=variables,
                     programs=judge_programs,
+                    workspaces=workspaces,
                 )
                 if keep is not None:
                     under_directories = [path for path in under_directories if keep(path)]
@@ -1620,8 +1768,8 @@ def bash_auditor_decision(
             words = shlex.split(segment, comments=True)
         except ValueError:
             # Quoting the shell parser could not close: judge every word and every
-            # test-shaped run of the raw text, as before this gate read quotes (fail closed).
-            words = segment.split()
+            # test-shaped run of the raw text (fail closed), with quoted runs kept whole.
+            words = _tolerant_words(segment)
             loose = True
         for here in list(cwds):
             verdict = judge(segment, stdin, words, loose, here)
