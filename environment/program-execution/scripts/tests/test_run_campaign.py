@@ -618,13 +618,18 @@ class RunCampaignTests(unittest.TestCase):
         )
         self.assertEqual(self.mod.declared_expected_revision(document, "absent/repo"), "")
         self.assertEqual(self.mod.declared_expected_revision(None, "absent/repo"), "")
-        for sentinel in ("UNKNOWN", "collect_at_admission", "main"):
+        for sentinel in ("UNKNOWN", "collect_at_admission", ""):
             document["targets"][1]["expected_revision"] = sentinel
             self.assertEqual(
                 self.mod.declared_expected_revision(document, "Quantum-L9/l9-graphiti-memory"),
                 "",
                 sentinel,
             )
+        # A branch name, HEAD or a typo is refused, never read as "undeclared".
+        for unusable in ("main", "HEAD", "campaign/scu-2026-12-m-native", "unknown"):
+            document["targets"][1]["expected_revision"] = unusable
+            with self.assertRaises(self.mod.CampaignError, msg=unusable):
+                self.mod.declared_expected_revision(document, "Quantum-L9/l9-graphiti-memory")
 
     def test_stub_heuristic_applies_to_the_primary_output_only(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

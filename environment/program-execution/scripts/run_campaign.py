@@ -1845,14 +1845,17 @@ def write_pr_stack(workspace: Path, stack: dict[str, Any]) -> Path:
 #: A declared revision is a commit id. ``UNKNOWN`` and ``collect_at_admission``
 #: declare none, exactly as container/campaign_preflight.py reads them.
 DECLARED_REVISION = re.compile(r"[0-9a-f]{7,40}")
+UNDECLARED_REVISIONS = frozenset({"UNKNOWN", "collect_at_admission"})
 
 
 def declared_expected_revision(document: Any, repository_id: str) -> str:
     """The commit id a campaign source declares as ``expected_revision``, or ``""``.
 
-    Only a hex commit id is a declaration; a sentinel such as ``UNKNOWN`` or
-    ``collect_at_admission`` carries no revision and leaves the start point to
-    the remote default.
+    A hex commit id is a declaration. An absent value or a known sentinel
+    (``UNKNOWN``, ``collect_at_admission``) declares none and leaves the start
+    point to the remote default. Anything else (a branch name, ``HEAD``, a
+    typo) is refused: reading it as "no declaration" would silently start the
+    campaign on a tree its author did not name, which is the PEC-9 defect.
     """
     if not isinstance(document, dict):
         return ""
@@ -1860,9 +1863,18 @@ def declared_expected_revision(document: Any, repository_id: str) -> str:
     for target in document.get("targets") or []:
         if not isinstance(target, dict):
             continue
-        if str(target.get("repository_id") or "").strip().lower() == wanted:
-            value = str(target.get("expected_revision") or "").strip().lower()
-            return value if DECLARED_REVISION.fullmatch(value) else ""
+        if str(target.get("repository_id") or "").strip().lower() != wanted:
+            continue
+        value = str(target.get("expected_revision") or "").strip()
+        if not value or value in UNDECLARED_REVISIONS:
+            return ""
+        if DECLARED_REVISION.fullmatch(value.lower()):
+            return value.lower()
+        raise CampaignError(
+            f"target {repository_id} expected_revision {value!r} is neither a commit id nor "
+            f"one of {sorted(UNDECLARED_REVISIONS)}; name the commit the campaign was written "
+            "against, or UNKNOWN when there is none"
+        )
     return ""
 
 
