@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -398,8 +399,16 @@ def select_target(config: dict[str, Any], workspace: Path) -> tuple[str, dict[st
 
 
 def _container_name(campaign: Path) -> str:
+    """A run name unique per launch: it names the container and its run directory.
+
+    A timestamp alone is not unique: two containers launched in the same second
+    (for example, one per work package of a campaign) shared one run directory
+    and one authority staging path, and the second failed to provision. The
+    random suffix keeps concurrent launches apart.
+    """
     stem = "".join(c if c.isalnum() or c in "-_" else "-" for c in campaign.stem.lower())[:40]
-    return f"pec-{stem or 'campaign'}-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return f"pec-{stem or 'campaign'}-{stamp}-{secrets.token_hex(3)}"
 
 
 def build_plan(
