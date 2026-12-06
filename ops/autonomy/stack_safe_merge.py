@@ -553,6 +553,119 @@ def select_merge_method(repo: str, pr: str) -> dict[str, Any]:
     }
 
 
+def merge_methods_allowed(repo: str, pr: str) -> dict[str, bool]:
+    """Which merge methods the repository accepts. Raises RuntimeError when unreadable.
+
+    ``L9_STACK_PROBE_FILE`` entries may carry ``allow_merge_commit`` /
+    ``allow_squash_merge`` (absent = allowed); live, ``GET repos/{repo}``.
+    """
+    entry = _probe_file_entry(repo, str(pr))
+    if entry is not None:
+        meta: Any = entry
+    else:
+        meta = _gh_rest_json(f"repos/{repo}")
+        if not isinstance(meta, dict) or "allow_merge_commit" not in meta:
+            raise RuntimeError("REST did not report the repository's merge settings")
+    return {
+        "merge": meta.get("allow_merge_commit") is not False,
+        "squash": meta.get("allow_squash_merge") is not False,
+    }
+
+
+def merge_commit_plan(repo: str, pr: str, selection: dict[str, Any]) -> dict[str, Any] | None:
+    """How ``--run`` merges a PR that needs a merge commit where the repository forbids one.
+
+    None when the selection is not a merge commit, or merge commits are allowed (an
+    unreadable setting changes nothing: GitHub still answers the merge itself).
+    Otherwise one of:
+
+    - ``squash`` after ``retarget``: every open child is moved onto this PR's own base
+      first, so no open PR is left on a head about to be squashed (witness: EIE CTO
+      session_01FYrDGXxmuAZbwsn2XV6M1m, ``eie-stack-merge-405``: merging #531 and #542,
+      each the base of an open PR, returned HTTP 405 until the child was retargeted);
+    - ``squash`` for a head only contained in another PR, reported as such;
+    - MERGE_PENDING when the head is long-lived (a squash splits two branches meant to
+      stay joined), or when squash is forbidden too.
+    """
+    if selection.get("method") != ANCESTRY_SAFE:
+        return None
+    try:
+        allowed = merge_methods_allowed(repo, str(pr))
+    except RuntimeError:
+        return None
+    if allowed["merge"]:
+        return None
+    record: dict[str, Any] = {
+        "repo": repo,
+        "pr": int(pr) if str(pr).isdigit() else pr,
+        "merge_commit_allowed": False,
+    }
+    if selection.get("head_long_lived"):
+        return {
+            **record,
+            "status": "MERGE_PENDING",
+            "reason": (
+                "the repository forbids merge commits and the head is long-lived; a squash "
+                "would split two branches meant to stay joined, so this is a human merge"
+            ),
+        }
+    if not allowed["squash"]:
+        return {
+            **record,
+            "status": "MERGE_PENDING",
+            "reason": "the repository forbids both merge commits and squash merges",
+        }
+    children = [int(c) for c in selection.get("children") or []]
+    base = ""
+    if children:
+        entry = _probe_file_entry(repo, str(pr))
+        base = str((entry or {}).get("base") or "") if entry is not None else ""
+        if not base:
+            try:
+                base = pr_base(repo, str(pr))
+            except RuntimeError as exc:
+                return {
+                    **record,
+                    "status": "MERGE_PENDING",
+                    "reason": f"cannot read the base to retarget #{children[0]} onto ({exc})",
+                }
+            if not base:
+                return {
+                    **record,
+                    "status": "MERGE_PENDING",
+                    "reason": "REST did not report the base to retarget the open children onto",
+                }
+    return {
+        **record,
+        "status": "SQUASH",
+        "method": UNSTACKED,
+        "retarget": [retarget_argv(repo, str(child), base) for child in children],
+        "retarget_base": base or None,
+        "reason": (
+            "the repository forbids merge commits; "
+            + (
+                "open PR(s) "
+                + ", ".join(f"#{c}" for c in children)
+                + f" are retargeted onto '{base}' first, then this PR is squashed"
+                if children
+                else "this PR is squashed (" + str(selection.get("reason") or "") + ")"
+            )
+        ),
+    }
+
+
+def apply_merge_commit_plan(selection: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
+    """The selection ``--run`` merges with once the plan's retargets have run."""
+    return {
+        **selection,
+        "method": UNSTACKED,
+        "children": [],
+        "retargeted": list(selection.get("children") or []),
+        "keep_head_reason": None,
+        "reason": plan["reason"],
+    }
+
+
 def _keep_head(selection: dict[str, Any]) -> str | None:
     """Why the head must survive this merge, or None when it may be deleted.
 
@@ -2152,6 +2265,38 @@ def main(argv: list[str] | None = None) -> int:
             outcomes = run_queue(args.repo, [(str(args.pr), bound_sha)])
             return _report_queue(args.repo, outcomes)
 
+    plan = merge_commit_plan(args.repo, args.pr, selection) if (args.run or args.json) else None
+    if plan is not None:
+        selection["merge_commit_plan"] = plan
+        if args.run and plan["status"] == "MERGE_PENDING":
+            print(json.dumps({**plan, "method": selection["method"]}, indent=2, sort_keys=True))
+            print(
+                f"MERGE_PENDING: {args.repo}#{args.pr} not merged — {plan['reason']}",
+                file=sys.stderr,
+            )
+            return MERGE_PENDING_EXIT
+    if args.run and plan is not None and plan["status"] == "SQUASH":
+        dry = bool(os.environ.get("L9_STACK_SAFE_MERGE_DRY_RUN", "").strip())
+        for retarget in plan["retarget"]:
+            if dry:
+                print(" ".join(retarget))
+            elif _run(retarget) != 0:
+                print(
+                    json.dumps(
+                        {**plan, "status": "MERGE_PENDING", "failed_retarget": retarget},
+                        indent=2,
+                        sort_keys=True,
+                    )
+                )
+                print(
+                    f"MERGE_PENDING: {args.repo}#{args.pr} not merged — retarget failed: "
+                    + " ".join(retarget),
+                    file=sys.stderr,
+                )
+                return MERGE_PENDING_EXIT
+        selection = apply_merge_commit_plan(selection, plan)
+        print(f"NOTE: {plan['reason']}", file=sys.stderr)
+
     command = merge_argv(
         args.repo,
         args.pr,
@@ -2203,6 +2348,11 @@ def main(argv: list[str] | None = None) -> int:
                     "merged_by": observed.get("merged_by"),
                     "method": selection["method"],
                     "authorization": selection["authorization"],
+                    **(
+                        {"retargeted": selection["retargeted"]}
+                        if selection.get("retargeted")
+                        else {}
+                    ),
                 },
                 indent=2,
                 sort_keys=True,
