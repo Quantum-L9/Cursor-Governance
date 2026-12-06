@@ -37,7 +37,7 @@ Source: `briefs/CTO-governance.md`, and `OP 2026-12-05 15:49 EST`, §14: "Cursor
    - G0 census: delivered.
    - D-02 reconciliation: delivered.
    - Wave 1 (r3.2 operator direction, D12): ARC-G #1561 and ARC-L #1562 (open).
-   - CG-ARC-01-BIRTH coordination with the .github Foundation CTO (D13): a 58-entry register was sent, and the reply is pending.
+   - CG-ARC-01-BIRTH coordination with the .github Foundation CTO (D13): a 58-entry register was sent. The Foundation CTO dispositioned all 58 with 0 counters at 17:47 EST (CG-D63). The register went to BIRTH as its B0-5 input.
    - The D-02 R1–R5 realization lane is planned to start after PR-G merges.
 
 A separate brief covers the CG-ARC-01 campaign itself. This brief carries only the parts the Cursor-Governance lane executes.
@@ -116,7 +116,7 @@ Sources: M 2026-12-06 17:10 EST and 17:43 EST; PR #1562 title.
 
 - Pool size: 6 of 10 active (M 2026-12-06 17:43 EST).
 - The bootstrap cap of five was raised by the master's acceptance in M 2026-12-05 16:23 EST, together with "raise a CTO-QUESTION before exceeding it".
-- **UNKNOWN:** whether a CTO-QUESTION was raised before the pool grew past five on 2026-12-06. The extract shows none.
+- No CTO-QUESTION was raised before the pool grew past five (lane CTO, 18:07 EST). The pool grew from 4 to 6 at 17:43 EST under the r3.2 autonomy grant (D12 / CG-D60), which the lane CTO treated as superseding CG-D05's "CTO-QUESTION before exceeding". If CG-D05 is read as still binding, this is a recorded lane-CTO deviation.
 
 ---
 
@@ -163,20 +163,21 @@ All times in 4a are on 2026-12-05.
 | CG#1528, 1529, 1539, 1540, 1543, 1545, 1546, 1548, 1550, 1551 | — | merged | AUDIT PASS@head on each (REST) | none |
 | CG#1552 (PEC-11 teardown) | 0caa840a | open, blocked by audit | AUDIT FAIL@0caa840a: unbounded `docker stop` with signals ignored | Memory lane remediates; the auditor re-audits |
 | CG#1553 (lint-fix specs) | 16621b77 | open, blocked by audit | AUDIT FAIL@16621b77: per-task directives missing in 2 of 3 sources | Memory lane remediates |
-| CG#1554 (PEC-12 donor fetch) | 67e21967 | open; **AUDIT PASS@head exists**; checks success=22 skipped=1; mergeable_state clean | REST read | ready-to-merge candidate; not yet reported in the extract. The master verifies and merges. |
+| CG#1554 (PEC-12 donor fetch) | 67e21967 | open; **AUDIT PASS@head exists**; checks success=22 skipped=1; mergeable_state clean | REST read | The lane CTO reported ready-to-merge at 18:05 EST (PASS@67e21967, 22 green with 1 skipped, clean). The master enqueued it with `stack_safe_merge.py --run`. |
 | l9-graphiti-memory #274, ACTIVATION PR, NATIVE PR | UNKNOWN | UNKNOWN | auditor authorized read-only (CG-D40) | UNKNOWN; not visible to this read |
 
 ### 4d. CTO-PROTO and CG-ARC-01 (open)
 
 | Item | Description | PR | Head | State | Evidence | Next |
 |---|---|---|---|---|---|---|
-| PR-P | CTO protocol enrichment: CP-1..CP-3, items A1–A3, B1–B4, B7 (coordinator half), B9, B10, C, addendum 1 (1, 2, 4, 11, 13, 15, 16-routing, 17), item 18 (a–f) | CG#1559 | a07f79e8 | open; mergeable_state blocked; checks: 22 success, 1 in progress, 1 cancelled, 2 skipped; 15 commits / 21 files | no audit comment yet | CI green, then audit, then `ready-for-merge`. The operator authorizes the merge. |
-| PR-G | Gates and merge/CI tooling: B5, B6 + the compound-`cd` gate gap (a501948), B7 #1505, B8, addendum 5-ext, 12, 14 | CG#1560 | 101e3fad | open; blocked; **check `Analyze (central Core)` = failure**; 21 success | no audit comment | Diagnose the Core failure, then remediate, audit and report. The D-02 lane waits on this merge. |
+| PR-P | CTO protocol enrichment: CP-1..CP-3, items A1–A3, B1–B4, B7 (coordinator half), B9, B10, C, addendum 1 (1, 2, 4, 11, 13, 15, 16-routing, 17), item 18 (a–f) | CG#1559 | a07f79e8 | open; clean and green at 18:07 EST (queued for audit after #1563, in the order #1561, #1562, #1559); earlier read: mergeable_state blocked; checks: 22 success, 1 in progress, 1 cancelled, 2 skipped; 15 commits / 21 files | no audit comment yet | CI green, then audit, then `ready-for-merge`. The operator authorizes the merge. |
+| PR-G | Gates and merge/CI tooling: B5, B6 + the compound-`cd` gate gap (a501948), B7 #1505, B8, addendum 5-ext, 12, 14 | CG#1560 | 23472b68 (moved from 101e3fad) | open; blocked; 1 check in progress at 18:07 EST (`Analyze (central Core)` had failed at 101e3fad) | no audit comment | Diagnose the Core failure, then remediate, audit and report. The D-02 lane waits on this merge. |
 | PR-X | PEC executor gaps P2, P3, P11, P14, P15 + missing-tool env-block classification. **Docker/image (gh, gitleaks) excluded** | not published | — | in build (A1 agent) | — | publish, audit, `ready-for-merge` |
-| ARC-G | MD-01..03 (D5): consumer-mirror `$id` for org-policy schemas; ASSERTION_TYPES / POLICY_RELEASE as derived artifacts | CG#1561 | 1b88f146 | open; blocked; 2 checks in progress | no audit | audit, then ready |
-| ARC-L | MD-08: dated append-only structural corrections to CANONICAL_LAW, AGENTS, INVARIANTS, ARCHITECTURE, rules 03/98 | CG#1562 | 6e119778 | open; blocked; 1 check in progress | no audit | audit; the auditor checks the two census errors (assessment.yaml) are carried |
+| ARC-G | MD-01..03 (D5): consumer-mirror `$id` for org-policy schemas; ASSERTION_TYPES / POLICY_RELEASE as derived artifacts | CG#1561 | 1b88f146 | open; clean and green at 18:07 EST (queued for audit after #1563, in the order #1561, #1562, #1559); earlier read: blocked; 2 checks in progress | no audit | audit, then ready |
+| ARC-L | MD-08: dated append-only structural corrections to CANONICAL_LAW, AGENTS, INVARIANTS, ARCHITECTURE, rules 03/98 | CG#1562 | 6e119778 | open; clean and green at 18:07 EST (queued for audit after #1563, in the order #1561, #1562, #1559); earlier read: blocked; 1 check in progress | no audit | audit; the auditor checks the two census errors (assessment.yaml) are carried |
 | D-02 lane | R1–R5 merge-authority realization repair | not started | — | held until PR-G merges (both touch `stack_safe_merge.py`) | D02_reconciliation.md (lane CTO's `.l9/cto-mode/g0/`, content not in this pack; summary at M 17:37 EST) | start after PR-G; map content and activation are reserved |
-| BIRTH register | 58 CG entries classified for CG-ARC-01-BIRTH: OPERATING-REALIZATION 40, DUPLICATE 13, GOVERNANCE-MEANING 5 | — | — | sent to the Foundation CTO; awaiting per-entry agree/counter | M 17:43 EST | reconcile; CG retirements/re-pointings go in the transplant register until authorized past G0 |
+| BIRTH register | 58 CG entries classified for CG-ARC-01-BIRTH: OPERATING-REALIZATION 40, DUPLICATE 13, GOVERNANCE-MEANING 5 | — | — | Foundation CTO dispositioned all 58 with 0 counters (17:47 EST). WIRE-13 and CLASS-08 were re-pinned; WIRE-13 is now CONFIRMED. CLASS-01 stays `default` and CLASS-03 stays UNKNOWN. Passed to BIRTH as its B0-5 input | M 17:43 EST; lane CTO 18:07 EST | reconcile; CG retirements/re-pointings go in the transplant register until authorized past G0 |
+| D7 traceability | TRACE-1/2/3: stream sha256 64b0bfe4…1a1d, 11/11 chunks delivered, plus extract 7a453142… | — | — | reconciled by the Foundation CTO against POLICY P0 at 18:00 EST; no new P0 item. CF-01..07 ruled AGREE: CF-01..06 are realized in ARC-L #1562; CF-07's provenance moves to POLICY P1 (.github policies/ORG_INVARIANTS.yaml:725-727); §13-c3, §8.10-c2 and §6.2.15-c6 are citations, not transplants | lane CTO's `.l9/cto-mode/g0/TRANSPLANT_REGISTER.md` (gitignored) | none in this lane |
 | ESB batch | Batched stacked end-session briefs (master-authored, on top of #1518) | CG#1558 | 6134691d (base `docs/roadmap-l9-blue-sky-series`) | open; clean; 10 success | no audit comment | stack parent #1518 at 6d4dfe79 (open, clean) must land bottom-up; see §6 |
 
 ---
@@ -250,6 +251,9 @@ The operator's rows quote the operator verbatim. "Class" means the item-18 escal
 | CG-D60 | 2026-12-06 17:39–17:40 | r3.2 D1–D8 direction | "An organization-specific policy can be owned by the Foundation without becoming a universal L9 semantic primitive." CG: no authority vacuum (4.0.0 stays canonical); keep the lifecycle dimensions; one grammar per identity (MD-01); normalize by owner; no whole-file transplant; audit strengthening; autonomy granted; owner packet reserved; ≤2 successor ADRs | operator; master relay | D12; pack `G0/operator-direction-2026-12-06.yaml` sha256 07d810ab | OP 17:39; M 17:40 | active | wave 1 |
 | CG-D61 | 2026-12-06 17:43 | Start CG-ARC-01 wave 1 | ARC-G (MD-01..03) and ARC-L (MD-08) launched; D-02 lane after PR-G (shared `stack_safe_merge.py`); audit strengthening relayed; BIRTH register sent (O-R 40, DUP 13, GM 5) | lane CTO | autonomy CG-D60 | M 17:43 | active | #1561, #1562 |
 | CG-D62 | 2026-12-06 17:46 / 17:51 | Tracking and handoff | "where's the decision ledger and campaign files"; "the briefs you publish must be able to stand as independed campaign handdoffs" | operator | — | OP 17:46, 17:51 | active | this document |
+| CG-D63 | 2026-12-06 17:47 | BIRTH register | All 58 entries dispositioned with 0 counters; WIRE-13 and CLASS-08 re-pinned (WIRE-13 CONFIRMED); CLASS-01 `default`, CLASS-03 UNKNOWN; register is BIRTH's B0-5 input | Foundation CTO with lane CTO | D13 | lane CTO 18:07 EST | active | BIRTH B1 proceeds on agreed classifications |
+| CG-D64 | 2026-12-06 17:52 | CF-01..07 transplant rulings | AGREE. CF-01..06 realized in ARC-L #1562; CF-07 provenance moves to POLICY P1; three items are citations, not transplants | Foundation CTO with lane CTO | D12, D13 | lane CTO 18:07 EST | active | no duplicate meaning across the two repositories |
+| CG-D65 | 2026-12-06 18:00 | D7 traceability reconciliation | Reconciled against POLICY P0; no new P0 item. The extract was cancelled after it had already been sent | Foundation CTO | D12 | lane CTO 18:07 EST | closed | none |
 
 **Cross-reference to global decisions.**
 - D1–D5, D6 and D7 bind the lane (CG-D04, CG-D02).
