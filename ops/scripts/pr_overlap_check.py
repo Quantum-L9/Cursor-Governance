@@ -570,6 +570,35 @@ def write_overlap_receipt(path: Path, keys: dict[str, object], stack_base: str =
     path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def descendant_prs(prs: list[dict], branch: str) -> set[int]:
+    """Open PRs stacked on ``branch``, directly or through other stacked PRs (G-OVL).
+
+    A PR whose base is this branch carries this branch's commits by construction, and it
+    merges after this one; its overlap with this branch is the stack, not a collision. The
+    chain is followed only through a head branch exactly one open PR has: a head that two
+    open PRs share cannot be placed, so neither of them is excluded (fail closed).
+    Witness: master CTO session_01FYrDGZqNxLcMEnYvoD6VhW, master-overlap-gate-descendants
+    (the gate blocked #1502 and #1503 against PRs stacked on their own branches).
+    """
+    heads: dict[str, int] = {}
+    for pr in prs:
+        heads[str(pr["head"])] = heads.get(str(pr["head"]), 0) + 1
+    found: set[int] = set()
+    frontier = [branch]
+    seen = {branch}
+    while frontier:
+        base = frontier.pop()
+        for pr in prs:
+            head = str(pr["head"])
+            if str(pr["base"]) != base or head == branch or heads.get(head, 0) != 1:
+                continue
+            found.add(int(pr["number"]))
+            if head not in seen:
+                seen.add(head)
+                frontier.append(head)
+    return found
+
+
 def stack_chain(entries: list[dict]) -> list[dict] | None:
     """Bottom-up chain over the blocking PR set; None when ambiguous (siblings
     or a partial chain). One entry is trivially a chain."""
@@ -682,7 +711,12 @@ def main() -> int:
         if mode == "block":
             return 1
 
-    candidates = [pr for pr in prs if pr["head"] != branch]
+    descendants = descendant_prs(prs, branch)
+    for number in sorted(descendants):
+        print(
+            f"NOTE: PR #{number} is stacked on {branch} — its overlap is the stack, not a collision"
+        )
+    candidates = [pr for pr in prs if pr["head"] != branch and int(pr["number"]) not in descendants]
     if not candidates:
         print("PASS: no other open PRs to overlap")
         _write_ok()
