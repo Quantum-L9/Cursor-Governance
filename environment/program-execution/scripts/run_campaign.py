@@ -1580,7 +1580,65 @@ def _bind_exclusive_remote_lineage(
         )
 
 
+#: Where the donor workspace's HEAD is fetched into an exclusive target clone.
+DONOR_HEAD_REF = "refs/l9/donor/HEAD"
+
+
+def fetch_donor_head(dest: Path, donor: Path | None, repository_id: str) -> str:
+    """Fetch the donor workspace's HEAD into ``dest``; return its sha, or ``""``.
+
+    A linked worktree cannot seed ``clone --local`` (it yields a hollow store),
+    so such a donor used to contribute nothing and the target was cloned from
+    the remote alone. A campaign written against the workspace's unpublished
+    commits then had no tree to start on (scu-2026-12 lane M, PEC-12). An
+    ordinary fetch from the worktree transfers complete objects, so it is safe
+    where ``--local`` is not. Shallow donors are skipped: their history is not
+    whole. Nothing but ``DONOR_HEAD_REF`` is written; a failure is logged and
+    left to the declared-revision check, which refuses an unheld commit.
+    """
+    if donor is None or not is_git_repo(donor) or is_shallow_repo(donor):
+        return ""
+    if not donor_matches_repository(donor, repository_id):
+        return ""
+    fetched = run_cmd(
+        [
+            "git",
+            "-C",
+            str(dest),
+            "fetch",
+            "--no-tags",
+            str(donor.resolve()),
+            f"+HEAD:{DONOR_HEAD_REF}",
+        ],
+        timeout=CLONE_TIMEOUT_S,
+        env=git_env(),
+    )
+    if fetched.returncode != 0:
+        log(f"donor fetch from {donor} failed: {(fetched.stderr or fetched.stdout).strip()}")
+        return ""
+    head = run_cmd(
+        ["git", "-C", str(dest), "rev-parse", DONOR_HEAD_REF],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    return (head.stdout or "").strip() if head.returncode == 0 else ""
+
+
 def default_ensure_target_checkout(
+    dest: Path,
+    repository_id: str,
+    *,
+    donor: Path | None = None,
+    source_of_truth: str = "",
+) -> Path:
+    tree = _ensure_target_checkout_tree(
+        dest, repository_id, donor=donor, source_of_truth=source_of_truth
+    )
+    fetch_donor_head(tree, donor, repository_id)
+    return tree
+
+
+def _ensure_target_checkout_tree(
     dest: Path,
     repository_id: str,
     *,
