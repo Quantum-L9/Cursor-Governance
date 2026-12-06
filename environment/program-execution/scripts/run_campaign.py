@@ -1842,13 +1842,36 @@ def write_pr_stack(workspace: Path, stack: dict[str, Any]) -> Path:
     return path
 
 
+def declared_expected_revision(document: Any, repository_id: str) -> str:
+    """The ``expected_revision`` a campaign source declares for ``repository_id``."""
+    if not isinstance(document, dict):
+        return ""
+    wanted = repository_id.strip().lower()
+    for target in document.get("targets") or []:
+        if not isinstance(target, dict):
+            continue
+        if str(target.get("repository_id") or "").strip().lower() == wanted:
+            return str(target.get("expected_revision") or "").strip()
+    return ""
+
+
 def ensure_integration_branch(
     target_path: Path,
     campaign_id: str,
     *,
     repository_id: str = "",
     source_of_truth: str = "",
+    expected_revision: str = "",
 ) -> str:
+    """Create ``campaign/<id>`` once, at the tree the campaign was written against.
+
+    ``expected_revision`` is the target revision the campaign source declares.
+    When the remote has no ``campaign/<id>`` yet, the branch starts there: a
+    campaign whose files exist only on an unmerged branch (a follow-up fix to
+    worker code, scu-2026-12 lane M PEC-9) would otherwise start from the
+    remote default, lack every file it names, and fail every gate. A declared
+    revision the checkout does not hold is refused, never silently replaced.
+    """
     branch = f"campaign/{campaign_id}"
     exists = run_cmd(
         ["git", "-C", str(target_path), "rev-parse", "--verify", branch],
@@ -1864,8 +1887,22 @@ def ensure_integration_branch(
             timeout=GIT_TIMEOUT_S,
             env=git_env(),
         )
+        revision = expected_revision.strip()
         if remote.returncode == 0:
             start = f"origin/{branch}"
+        elif revision:
+            held = run_cmd(
+                ["git", "-C", str(target_path), "rev-parse", "--verify", f"{revision}^{{commit}}"],
+                timeout=GIT_TIMEOUT_S,
+                env=git_env(),
+            )
+            if held.returncode != 0:
+                raise CampaignError(
+                    f"cannot start {branch} at the declared expected_revision {revision}: "
+                    f"{target_path} does not hold that commit. Publish it, or run from a "
+                    "workspace whose HEAD is that revision so the target clone inherits it."
+                )
+            start = held.stdout.strip()
         else:
             try:
                 start = remote_lineage_ref(
@@ -2043,6 +2080,7 @@ def default_arm(
     repository_id: str,
     target_path: Path,
     source_of_truth: str = "",
+    expected_revision: str = "",
     trace: pe_trace.ExecutionTrace | None = None,
 ) -> dict[str, Any]:
     refuse_hash_campaign_id(campaign_id)
@@ -2057,6 +2095,7 @@ def default_arm(
         campaign_id,
         repository_id=repository_id,
         source_of_truth=source_of_truth,
+        expected_revision=expected_revision,
     )
     with traced(trace, "reconcile", "reconcile", metadata={"repository": repository_id}):
         reconciled = default_reconcile(workspace, repository_id, target_path)
@@ -7152,6 +7191,9 @@ def _stage_runtime(run: _CampaignRun) -> CampaignReport:
                     repository_id=repository_id,
                     target_path=target_path,
                     source_of_truth=source_of_truth,
+                    expected_revision=declared_expected_revision(
+                        run.campaign_source_doc, repository_id
+                    ),
                     trace=trace,
                 )
     assert_blueprint_immutable(blueprint, accepted_blueprint_inventory, phase="arm")
