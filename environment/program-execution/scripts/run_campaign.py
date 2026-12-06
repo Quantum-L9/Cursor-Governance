@@ -1634,8 +1634,32 @@ def default_ensure_target_checkout(
     tree = _ensure_target_checkout_tree(
         dest, repository_id, donor=donor, source_of_truth=source_of_truth
     )
-    fetch_donor_head(tree, donor, repository_id)
+    for candidate in donor_candidates(donor):
+        if fetch_donor_head(tree, candidate, repository_id):
+            break
     return tree
+
+
+#: The workspace a campaign was invoked for (``make campaign WS=``). It is the
+#: same name ``campaign_authority`` reads.
+MODE_WORKSPACE_ENV = "L9_PE_MODE_WORKSPACE"
+
+
+def donor_candidates(donor: Path | None) -> list[Path]:
+    """Workspaces that may hold the target's unpublished HEAD, in order.
+
+    The caller's donor is the campaign's write root, which for a cross-repository
+    campaign is the governance worktree, not the target. The target's commits
+    live in the invoking workspace (``WS=``), so that workspace is tried too
+    (scu-2026-12 lane M, PEC-13). ``fetch_donor_head`` still refuses any
+    candidate whose origin is not the target repository.
+    """
+    out: list[Path] = []
+    raw = os.environ.get(MODE_WORKSPACE_ENV, "").strip()
+    for candidate in (donor, Path(raw) if raw else None):
+        if candidate is not None and candidate not in out:
+            out.append(candidate)
+    return out
 
 
 def _ensure_target_checkout_tree(
