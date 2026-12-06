@@ -10,9 +10,10 @@ On 2026-12-05, the auditor-mode binding was restored by G1 (#1523, merge `e94ed3
 mode then ran bound to the admitted projections `l9.projection/auditor-execution@1` and
 `l9.projection/pr-audit@1`.
 
-Its independent audits returned **six `AUDIT FAIL` verdicts at pre-merge heads of five pull
-requests**: #1523, #1525, #1530, #1531 and #1532. Five of the six name a distinct defect in the
-lane's own change. The sixth is a repeat FAIL at an unchanged head. Every one of the five PRs
+Its independent audits returned **seven `AUDIT FAIL` verdicts at pre-merge heads of five pull
+requests**: #1523, #1525, #1530, #1531 and #1532. Five of the seven name a distinct defect in the
+lane's own change, one per PR. The other two are #1525's second and third FAILs, which arose from
+the audit process itself rather than the lane (step 4). Every one of the five PRs
 merged only at a head that carries a well-formed `AUDIT PASS` from the same declared auditor,
 with required CI green at that head.
 
@@ -75,7 +76,7 @@ gh api repos/Quantum-L9/Cursor-Governance/issues/comments/7446896109 --jq .body 
 sed -n 20,30p docs/campaigns/scu-2026-12/P5-witness.md
 ```
 
-### Step 4 — independent verification: six FAIL verdicts at pre-merge heads
+### Step 4 — independent verification: seven FAIL verdicts at pre-merge heads
 
 Every row is a REST issue-comment id, parsed by `ops/autonomy/audit_verdict.py`
 `parse_comment` (schema `l9.audit-verdict/v1`). The declared auditor in each is
@@ -89,11 +90,13 @@ Every row is a REST issue-comment id, parsed by `ops/autonomy/audit_verdict.py`
 | #1531 | `7447023266` | `4e2c6987e12c` | required CI red: the PR's own test asserted exit 0 without controlling the launch-preflight stub it depends on (rules/95 test defect, uncontrolled environment) | none added (the PR's own test was the criterion) |
 | #1532 | `7447159856` | `7605d368afa4` | `planner_mode.appraise` coerced scalar `evidence` / `quantities` character by character. Combined non-equivalent quantities were accepted, and a non-list "evidence" was counted as evidenced. | `tests/ops/autonomy/test_planner_sv_appraisal_audit.py` (sha256 `ca9bfe8c…7ee3`) |
 
-**#1525's second and third FAILs** (`7447174745`, `7447427827`, both at `0cad6f1`) are not
-lane defects, and they are **excluded** from the defect count.
-- The first was caused by the auditor's own test location (`tests/governance/`, collected by no
-  required check).
-- The second re-issued a corrective patch at the same head.
+**#1525's second and third FAILs** (`7447174745` and `7447427827`) are not lane defects, and they
+are **excluded** from the defect count. Both name head `0cad6f1`.
+- `7447174745` was issued at a **new** head: `0cad6f1` followed the first FAIL's head `9b2b3328`.
+  It was caused by the auditor's own test location (`tests/governance/`, collected by no required
+  check).
+- `7447427827` was issued at the **unchanged** head `0cad6f1`. It re-issued a corrective patch,
+  because the patch in `7447174745` was a pure rename that missed the `parents[3]` edit.
 - They show a cost of the audit mechanism itself, recorded here, not hidden.
 
 **PRs audited PASS at the first audited head:** #1524 (`7446045891`), #1526 (`7446116502`),
@@ -184,7 +187,7 @@ done
 
 | Quantity | Status | Why |
 |---|---|---|
-| **Strategic Value** of the outcome | **UNKNOWN** | Its required inputs are not evidenced. For example, the consequence and likelihood of each defect reaching main, and the cost of the audit itself. No number in this document is a Strategic Value. The counts (6 FAIL verdicts, 5 lane defects, 5 PRs) are observations, not value. |
+| **Strategic Value** of the outcome | **UNKNOWN** | Its required inputs are not evidenced. For example, the consequence and likelihood of each defect reaching main, and the cost of the audit itself. No number in this document is a Strategic Value. The counts (7 FAIL verdicts, 5 lane defects, 5 PRs) are observations, not value. |
 | **Recovered agent time** | **UNKNOWN** | Not measured. No receipt records the agent time a defect would have cost after merge. |
 | **Founder attention** | **UNKNOWN** | Not measured. Comment authorship carries no identity on this surface: builder, auditor and CTO all post as the operator's account (`ops/autonomy/audit_verdict.py` module docstring; `docs/DEGRADED_MODE_CONTRACT.md`). So no receipt attributes attention to the founder. |
 | **Elapsed acceleration** | **UNKNOWN** | Observed elapsed FAIL→PASS intervals are #1523 22m21s, #1530 20m25s, #1531 11m01s, #1532 30m03s (to the merged-head PASS) and #1525 63m30s. These are elapsed **durations** of remediation, not acceleration: there is no counterfactual baseline. |
