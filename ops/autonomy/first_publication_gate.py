@@ -45,10 +45,34 @@ for _path in (str(_HERE), str(_ROOT / "ops" / "scripts"), str(_ROOT)):
 from command_parse import (  # noqa: E402
     split_segments,
     strip_heredoc_bodies,
+    unwrap_command,
     wrapper_subcommands,
 )
 
 PUSH_BREAKGLASS_ENV = "L9_LOCAL_PUSH_AUTHORIZED"
+
+#: Declared briefs pull requests (ADR-0052 File-Scope, PR-G B6): the head branches that
+#: collect end-session briefs, one directory per session. A new
+#: ``docs/roadmap/end-session-briefs/<session-id>/<file>`` is in scope for such a PR; every
+#: other new path still is not. Witness: session_01FYrDGZqNxLcMEnYvoD6VhW's push of c4389d6
+#: to #1518 (docs/roadmap-l9-blue-sky-series) was refused, so no session could follow the
+#: operator's "push straight to that branch" brief process.
+DECLARED_BRIEFS_BRANCHES = frozenset({"docs/roadmap-l9-blue-sky-series"})
+END_SESSION_BRIEFS = "docs/roadmap/end-session-briefs"
+
+
+def in_declared_briefs_scope(branch: str | None, path: str) -> bool:
+    """True for one session's brief file on a declared briefs branch."""
+    if branch not in DECLARED_BRIEFS_BRANCHES:
+        return False
+    prefix = END_SESSION_BRIEFS + "/"
+    if not path.startswith(prefix):
+        return False
+    session, _sep, rest = path[len(prefix) :].partition("/")
+    return (
+        bool(session) and bool(rest) and session not in {".", ".."} and ".." not in rest.split("/")
+    )
+
 
 #: Last-resort detector, used only when structural parsing itself fails. A
 #: parse fault on a command that names a publication must deny, never allow.
@@ -566,11 +590,40 @@ def _walk_publications(
             cwd = _CD_UNRESOLVED
         elif name in {"git", "gh"}:
             _segment_publications(words, name, root, cwd, found)
+        else:
+            # A push behind a launcher or a shell keyword (`timeout 60 git push`,
+            # `for …; do git push && break; done`, `if …; then git push; fi`) is still a
+            # push; with none of these followed, a retried push published unjudged (PR-G B6,
+            # witness: master push a501948 to #1518). A directory change found there leaves
+            # the repository unresolved, which the verdict denies.
+            cwd = _unwrapped_publications(segment, root, cwd, found)
         if depth < _WRAPPER_DEPTH:
             # Immediate wrapper bodies only (``_depth`` caps the helper's own
             # recursion); each body is walked as a scope of its own.
             for body in wrapper_subcommands(segment, _depth=_WRAPPER_DEPTH - 1):
                 _walk_publications(body, root, cwd, depth + 1, found)
+
+
+def _unwrapped_publications(
+    segment: str, root: Path | None, cwd: str | None, found: list[dict[str, Any]]
+) -> str | None:
+    """Pushes hidden behind launchers or keywords in ``segment``; returns the cwd after it."""
+    try:
+        inner_commands = unwrap_command(segment).commands
+    except Exception:  # noqa: BLE001 - an unreadable segment must not hide a push
+        if _PUBLISH_TEXT_RE.search(segment):
+            found.append({"form": "git push", "undeterminable": "unparseable wrapper"})
+        return cwd
+    for inner in inner_commands:
+        if inner.strip() == segment.strip():
+            continue
+        words, _subshell = _ungroup(_strip_redirections(_split_words(inner)))
+        name = _command_name(words)
+        if name in {"git", "gh"}:
+            _segment_publications(words, name, root, cwd, found)
+        elif name == "cd" or name in _DIR_STACK_BUILTINS:
+            cwd = _CD_UNRESOLVED
+    return cwd
 
 
 def _segment_publications(
@@ -853,7 +906,13 @@ def _scope_expanding_files(
         branch_diff = _git_out(root, "diff", "--name-only", f"{base_ref}...HEAD")
         branch_files = {line.strip() for line in (branch_diff or "").splitlines() if line.strip()}
         outgoing = [f for f in outgoing if f in branch_files]
-    return [f for f in outgoing if f not in pr_files and not is_generated_path(f)]
+    return [
+        f
+        for f in outgoing
+        if f not in pr_files
+        and not is_generated_path(f)
+        and not in_declared_briefs_scope(target, f)
+    ]
 
 
 def _open_pr(root: Path | None, branch: str | None, remote: str | None) -> bool | None:
