@@ -932,6 +932,53 @@ def ensure_workspace_wired(workspace: Path) -> None:
     run_cmd(["bash", str(script), str(workspace)], timeout=60, env=env)
 
 
+# A writable root for isolation when the primary governance clone is read-only (PEC container,
+# design C6 / HX3: the executor's governance is mounted read-only). Authority inputs are still
+# read from the primary; only the git state isolation must write (FETCH_HEAD, the worktree's
+# admin directory, branches) moves to a writable clone under this root.
+ISOLATE_ROOT_ENV = "L9_CAMPAIGN_ISOLATE_ROOT"
+ISOLATE_CLONES_DIR = "isolate-clones"
+
+
+def isolate_repository(primary: Path, writable_root: Path | None) -> Path | None:
+    """The writable clone to isolate from, or None to isolate from *primary* as always.
+
+    None (today's behaviour, byte-identical) unless ``L9_CAMPAIGN_ISOLATE_ROOT`` names a root or
+    the primary clone's ``.git`` exists and is not writable. Then the clone lives under that
+    root, or under *writable_root* (the run's L9 home) when no root is named.
+    """
+    override = os.environ.get(ISOLATE_ROOT_ENV, "").strip()
+    git_dir = primary / ".git"
+    if not override and (not git_dir.exists() or os.access(git_dir, os.W_OK)):
+        return None
+    root = Path(override).expanduser() if override else writable_root
+    if root is None:
+        raise CampaignError(
+            f"primary governance clone {primary} is read-only and no writable isolate root "
+            f"is known; set {ISOLATE_ROOT_ENV}"
+        )
+    return root.resolve() / ISOLATE_CLONES_DIR / primary.name
+
+
+def ensure_isolate_clone(primary: Path, clone: Path) -> Path:
+    """A writable clone of *primary* whose origin is primary's origin. Reads primary only."""
+    if (clone / ".git").is_dir():
+        return clone
+    url = run_cmd(
+        ["git", "-C", str(primary), "remote", "get-url", "origin"],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    if url.returncode != 0 or not url.stdout.strip():
+        raise CampaignError(f"primary governance clone {primary} has no origin remote")
+    clone.parent.mkdir(parents=True, exist_ok=True)
+    # --no-hardlinks: objects are copied, so the clone never depends on the read-only store.
+    _git(clone.parent, "clone", "--no-checkout", "--no-hardlinks", str(primary), str(clone))
+    _git(clone, "remote", "set-url", "origin", url.stdout.strip())
+    log(f"isolate clone {clone} (primary {primary} is read-only)")
+    return clone
+
+
 def isolate_worktree(
     primary: Path,
     campaign_id: str,
@@ -939,14 +986,21 @@ def isolate_worktree(
     *,
     git_fn: Callable[..., str] | None = None,
     trace: pe_trace.ExecutionTrace | None = None,
+    writable_root: Path | None = None,
 ) -> Path:
-    """Create an exclusive host isolate from origin/main. Never attach a leftover local feat/."""
-    git = git_fn or (lambda *args, repo=primary: _git(repo, *args))
+    """Create an exclusive host isolate from origin/main. Never attach a leftover local feat/.
+
+    The isolate's git writes go to *primary* unless it is read-only (``isolate_repository``);
+    then they go to a writable clone, and *primary* is only ever read.
+    """
+    clone = isolate_repository(primary, writable_root)
+    repo = primary if clone is None else ensure_isolate_clone(primary, clone)
+    git = git_fn or (lambda *args, repo=repo: _git(repo, *args))
     git("fetch", "origin", "main")
     worktree.parent.mkdir(parents=True, exist_ok=True)
     branch = f"feat/{campaign_id}"
     origin = run_cmd(
-        ["git", "-C", str(primary), "rev-parse", "origin/main"],
+        ["git", "-C", str(repo), "rev-parse", "origin/main"],
         timeout=GIT_TIMEOUT_S,
         env=git_env(),
     )
@@ -959,7 +1013,7 @@ def isolate_worktree(
         log(f"isolate quarantine leftover or unexpected worktree {worktree}")
         quarantine_occupied(worktree, trace=trace)
         git("worktree", "prune")
-    occupants = feat_branch_occupants(primary, branch)
+    occupants = feat_branch_occupants(repo, branch)
     if occupants:
         raise CampaignError(
             f"{branch} is checked out in {occupants[0]}; "
@@ -6586,6 +6640,7 @@ def _stage_isolate_and_emit(run: _CampaignRun) -> CampaignReport | None:
                     write_root,
                     git_fn=hooks.git,
                     trace=trace,
+                    writable_root=l9_home,
                 ).resolve()
     refuse_write_to_dirty_primary(primary, write_root)
 
