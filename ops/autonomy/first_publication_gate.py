@@ -607,7 +607,13 @@ def _walk_publications(
 def _unwrapped_publications(
     segment: str, root: Path | None, cwd: str | None, found: list[dict[str, Any]]
 ) -> str | None:
-    """Pushes hidden behind launchers or keywords in ``segment``; returns the cwd after it."""
+    """Pushes hidden behind launchers or keywords in ``segment``; returns the cwd after it.
+
+    A shell wrapper's command string (``bash -c '…'``) is walked as its own scope by
+    ``_walk_publications`` (its ``cd`` never moves the outer shell), so it is left to that.
+    """
+    if wrapper_subcommands(segment, _depth=_WRAPPER_DEPTH - 1):
+        return cwd
     try:
         inner_commands = unwrap_command(segment).commands
     except Exception:  # noqa: BLE001 - an unreadable segment must not hide a push
