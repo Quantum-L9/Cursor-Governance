@@ -16,9 +16,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent))
+SCRIPTS = Path(__file__).resolve().parents[3] / "ops" / "scripts"
+sys.path.insert(0, str(SCRIPTS / "tests"))
+sys.path.insert(0, str(SCRIPTS))
 
 import pr_overlap_check  # noqa: E402
 from test_pr_overlap_check import (  # noqa: E402

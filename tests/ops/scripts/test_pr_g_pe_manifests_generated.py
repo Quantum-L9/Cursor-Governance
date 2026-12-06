@@ -22,8 +22,8 @@ from pathlib import Path
 
 import pytest
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-REPO_ROOT = SCRIPTS.parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SCRIPTS = REPO_ROOT / "ops" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import pr_overlap_check  # noqa: E402

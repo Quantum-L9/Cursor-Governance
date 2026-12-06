@@ -23,8 +23,10 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+sys.path.insert(0, str(REPO_ROOT / "ops" / "scripts"))
 
 import ci_triage  # noqa: E402
+import core_contract  # noqa: E402
 import pr_board  # noqa: E402
 import stack_safe_merge as ssm  # noqa: E402
 
@@ -223,7 +225,7 @@ def _fetch_for(log: str, files: list[str]) -> Any:
     """REST payloads for PR #7 whose one failing check is Core's Analyze, read from its log."""
     run = {
         "id": 23,
-        "name": "Analyze (central Core)",
+        "name": core_contract.required_check_name(),
         "status": "completed",
         "conclusion": "failure",
         "app": {"slug": "github-actions"},
