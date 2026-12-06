@@ -796,20 +796,72 @@ TARGET_VALIDATION_DEFAULTS = (
 
 
 def _target_validation_defaults() -> dict[str, Any]:
+    """The registry's per-target rules. A missing or unreadable registry is refused.
+
+    An absent file used to read as "no rules", so deleting it silently switched
+    the lint gate off for every target (audit observation on #1550).
+    """
     if yaml is None or not TARGET_VALIDATION_DEFAULTS.is_file():
-        return {}
+        raise RuntimeError(f"target validation defaults unreadable: {TARGET_VALIDATION_DEFAULTS}")
     data = yaml.safe_load(TARGET_VALIDATION_DEFAULTS.read_text(encoding="utf-8")) or {}
     targets = data.get("targets") if isinstance(data, dict) else None
-    return targets if isinstance(targets, dict) else {}
+    if not isinstance(targets, dict):
+        raise RuntimeError(
+            f"target validation defaults have no targets map: {TARGET_VALIDATION_DEFAULTS}"
+        )
+    return targets
+
+
+_SCOPE_GLOB_CHARS = frozenset("*?[")
+
+
+def _lint_target(entry: str, patterns: list[str]) -> str | None:
+    """The path a required validation must cover for one writable-scope entry, or None.
+
+    The Controller's scope gate reads a glob-less entry as one exact path and a
+    glob as every path it matches. So an exact path owes the validations when it
+    matches a registry pattern. A glob owes them unless its last segment pins a
+    literal extension that no pattern can match (``docs/**/*.md``); its
+    validations cover the glob's literal directory prefix (``src/pkg/**`` ->
+    ``src/pkg``), which holds every file it can write. Decided from what the
+    entry can match, not from how it is spelled.
+    """
+    import fnmatch
+
+    text = entry.strip().replace("\\", "/")
+    if not text:
+        return None
+    if not any(char in _SCOPE_GLOB_CHARS for char in text):
+        name = text.rsplit("/", 1)[-1]
+        matched = any(fnmatch.fnmatch(name, p) or fnmatch.fnmatch(text, p) for p in patterns)
+        return text if matched else None
+    tail = text.rsplit("/", 1)[-1]
+    if "." in tail:
+        extension = tail.rsplit(".", 1)[1]
+        if extension and not any(char in _SCOPE_GLOB_CHARS for char in extension):
+            if not any(fnmatch.fnmatch(f"x.{extension}", p) for p in patterns):
+                return None
+    first = min(text.index(char) for char in _SCOPE_GLOB_CHARS if char in text)
+    prefix = text[:first]
+    root = prefix.rsplit("/", 1)[0] if "/" in prefix else ""
+    return root or "."
 
 
 def _require_target_validation_defaults(
     classification: Classification, document: dict[str, Any]
 ) -> None:
-    """Refuse a task that omits a validation its target requires for a path it writes."""
-    import fnmatch
-
-    defaults = _target_validation_defaults()
+    """Refuse a task that omits a validation its target requires for a path it may write."""
+    try:
+        defaults = _target_validation_defaults()
+    except RuntimeError as exc:
+        raise CampaignInputRejected(
+            detected=classification.kind,
+            schema=classification.schema,
+            reason=str(exc),
+            fix="Restore environment/program-execution/registry/TARGET_VALIDATION_DEFAULTS.yaml. "
+            "Nothing was executed and no workspace was created.",
+            path=classification.path,
+        ) from exc
     target_ids = {
         str(t.get("id")): str(t.get("repository_id") or "")
         for t in document.get("targets") or []
@@ -824,17 +876,19 @@ def _require_target_validation_defaults(
             continue
         patterns = [str(p) for p in rule.get("paths") or []]
         required = [str(r) for r in rule.get("required") or []]
+        exact_only = [str(r) for r in rule.get("required_on_exact_paths") or []]
         declared = {
             " ".join(str(v.get("command_or_inspection") or "").split())
             for v in task.get("validation") or []
             if isinstance(v, dict)
         }
         for path in task.get("paths") or []:
-            name = str(path)
-            if not any(fnmatch.fnmatch(name, pattern) for pattern in patterns):
+            target = _lint_target(str(path), patterns)
+            if target is None:
                 continue
-            for template in required:
-                command = template.format(path=name)
+            exact = target == str(path).strip().replace("\\", "/")
+            for template in required + (exact_only if exact else []):
+                command = template.format(path=target)
                 if command not in declared:
                     missing.append(f"{task.get('id')}: {command}")
     if not missing:

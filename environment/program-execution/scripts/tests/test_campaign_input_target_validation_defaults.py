@@ -70,10 +70,8 @@ class TargetValidationDefaultsTests(unittest.TestCase):
     def test_the_registry_declares_the_memory_targets_lint_gate(self) -> None:
         rule = self.ci._target_validation_defaults()[MEMORY]
         self.assertEqual(rule["paths"], ["*.py"])
-        self.assertEqual(
-            rule["required"],
-            ["ruff check --no-cache {path}", "ruff format --check --no-cache {path}"],
-        )
+        self.assertEqual(rule["required"], ["ruff check --no-cache {path}"])
+        self.assertEqual(rule["required_on_exact_paths"], ["ruff format --check --no-cache {path}"])
 
     def test_a_python_task_without_the_lint_gate_is_refused(self) -> None:
         document = _memory_source(paths=[PY], validations=[f"python -m pytest -q {PY}"])
@@ -112,6 +110,39 @@ class TargetValidationDefaultsTests(unittest.TestCase):
             self._preflight(document)
         except self.ci.CampaignInputRejected as exc:  # pragma: no cover - failure detail
             self.assertNotIn("TARGET_VALIDATION_DEFAULTS", exc.reason)
+
+    def test_a_glob_scope_owes_the_gate_on_its_literal_directory(self) -> None:
+        cases = {
+            "src/l9_graphite_memory/**": "src/l9_graphite_memory",
+            "src/**/*.py": "src",
+            "tests/unit/test_*.py": "tests/unit",
+            "*.py": ".",
+            "**": ".",
+        }
+        for entry, root in cases.items():
+            with self.subTest(entry=entry):
+                self.assertEqual(self.ci._lint_target(entry, ["*.py"]), root)
+                # A glob owes ruff check on its directory, not format --check:
+                # that directory holds files the task did not write.
+                document = _memory_source(
+                    paths=[entry], validations=[f"ruff check --no-cache {root}"]
+                )
+                try:
+                    self._preflight(document)
+                except self.ci.CampaignInputRejected as exc:  # pragma: no cover - detail
+                    self.assertNotIn("TARGET_VALIDATION_DEFAULTS", exc.reason)
+
+    def test_a_scope_that_cannot_write_python_owes_nothing(self) -> None:
+        for entry in ("docs/**/*.md", "docs/notes.md", "src/pkg/py.typed", "data/*.json"):
+            with self.subTest(entry=entry):
+                self.assertIsNone(self.ci._lint_target(entry, ["*.py"]))
+
+    def test_a_missing_registry_is_refused_not_read_as_no_rules(self) -> None:
+        document = _memory_source(paths=[PY], validations=[f"python -m pytest -q {PY}"])
+        self.ci.TARGET_VALIDATION_DEFAULTS = Path(self.tmp.name) / "absent.yaml"
+        with self.assertRaises(self.ci.CampaignInputRejected) as caught:
+            self._preflight(document)
+        self.assertIn("target validation defaults unreadable", caught.exception.reason)
 
 
 if __name__ == "__main__":
