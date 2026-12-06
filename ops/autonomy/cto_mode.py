@@ -754,6 +754,68 @@ def _planner():
     return planner_mode
 
 
+#: A3: what the operator hears, and in which order (operating_protocol.operator_reporting).
+OPERATOR_REPORT_SECTIONS = ("MERGED", "MERGE QUEUE", "BLOCKERS")
+#: A3: every escalation states these, per Quantum-L9/.github ADR-035 / L9-AUTONOMY-001..003.
+ESCALATION_STATES = (
+    "coordinates",
+    "undetermined",
+    "recommendation",
+    "consequences_with_counterexample",
+    "work_continuing",
+)
+#: A2: operator-facing time.
+OPERATOR_TIME_ZONE = "America/New_York"
+OPERATOR_TIME_LABELS = ("EST", "EDT")
+
+
+def check_operator_reporting(section: Any) -> dict[str, Any]:
+    """Fail closed unless ``operator_reporting`` states the A2/A3 contract whole.
+
+    The operator hears exactly MERGED, MERGE QUEUE and BLOCKERS, in that order; auditor
+    progress, relays and "pushed" notices are excluded; every escalation states its
+    coordinates, what is undetermined, a recommendation, the consequences with a
+    counterexample, and the work that continues; operator time is America/New_York,
+    EST/EDT, rendered by ops/autonomy/operator_time.py.
+    """
+    if not isinstance(section, dict):
+        raise ContractError("OPERATOR_REPORTING_MISSING")
+    sections = section.get("sections")
+    names = (
+        [s.get("name") for s in sections if isinstance(s, dict)]
+        if isinstance(sections, list)
+        else []
+    )
+    if tuple(names) != OPERATOR_REPORT_SECTIONS or not all(
+        isinstance(s.get("content"), str) and s["content"].strip() for s in sections
+    ):
+        raise ContractError("OPERATOR_REPORTING_SECTIONS: exactly MERGED, MERGE QUEUE, BLOCKERS")
+    excluded = section.get("excluded")
+    text = " ".join(excluded) if isinstance(excluded, list) else ""
+    missing = [w for w in ("auditor progress", "relays", "pushed") if w not in text]
+    if missing:
+        raise ContractError(f"OPERATOR_REPORTING_EXCLUSIONS_MISSING: {', '.join(missing)}")
+    escalation = section.get("escalation")
+    states = escalation.get("each_escalation_states") if isinstance(escalation, dict) else None
+    if not isinstance(states, list) or tuple(states) != ESCALATION_STATES:
+        raise ContractError("OPERATOR_REPORTING_ESCALATION_STATES")
+    if not all(
+        isinstance(escalation.get(k), str) and escalation[k].strip()
+        for k in ("basis", "pre_start", "during", "escalates")
+    ):
+        raise ContractError("OPERATOR_REPORTING_ESCALATION_INCOMPLETE")
+    time_rule = section.get("time")
+    if not (
+        isinstance(time_rule, dict)
+        and time_rule.get("zone") == OPERATOR_TIME_ZONE
+        and tuple(time_rule.get("labels") or ()) == OPERATOR_TIME_LABELS
+        and isinstance(time_rule.get("renderer"), str)
+        and (REPO / time_rule["renderer"]).is_file()
+    ):
+        raise ContractError("OPERATOR_REPORTING_TIME: America/New_York, EST/EDT, a renderer")
+    return section
+
+
 def check_sv_appraisals(section: Any) -> dict[str, Any]:
     """The CTO boundary appraisals, or ContractError with a named SV_APPRAISAL_* reason."""
     planner = _planner()
@@ -980,6 +1042,7 @@ class CtoMode(ProjectionMode):
     def load_contract(self, path: Path | None = None) -> dict[str, Any]:
         doc = super().load_contract(path)
         check_sv_appraisals(doc.get(SV_APPRAISALS_KEY, SV_APPRAISALS))
+        check_operator_reporting((doc.get("operating_protocol") or {}).get("operator_reporting"))
         return doc
 
     def evaluate(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:

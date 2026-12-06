@@ -1,7 +1,7 @@
 """Operator-facing time: every timestamp a CTO shows the operator is America/New_York.
 
-CTO protocol rule CP-2 (governance/cto-mode/MODE.yaml ``operating_protocol.invariants.
-operator_time_zone``). Status lines, reports, end-session briefs and wakeup notices
+CTO protocol rule A2 (governance/cto-mode/MODE.yaml ``operating_protocol.operator_reporting.
+time``). Status lines, reports, end-session briefs and wakeup notices
 render time in America/New_York, labelled ``EST`` or, under daylight saving time,
 ``EDT``. UTC never appears in operator-facing text. Machine records and receipts keep
 UTC internally. This module is only the rendering boundary between the two.

@@ -147,31 +147,6 @@ operating_protocol:
       session and prompt, (f) the final integrated report, and (g) mandatory safety,
       security or incident notifications, which are never suppressed. No progress
       narration and no relays the CTO or a pool agent can read for itself.
-    operator_report_contract: >-
-      CP-3 (operator directive 2026-12-06). Every update a CTO gives the operator holds
-      exactly three sections, in this order, and nothing else: (1) MERGED: repo#n, title
-      and merge sha; (2) MERGE QUEUE: the PRs that are green and ready and await the
-      operator's merge authorization (repo#n and head sha), plus any queued PRs and the
-      order they merge in; (3) BLOCKERS: only blockers the operator can actually clear,
-      each with the exact unblocking action, doable in a single step. An empty section
-      says "none". Excluded: auditor activity, lane chatter, census or relay progress,
-      routine status, and questions the CTO can answer within admitted authority.
-      Mandatory safety, security or incident notifications (minimal_operator_pings (g))
-      are never suppressed by this contract.
-    decision_minimization: >-
-      CP-3. A campaign resolves ambiguity before it starts, through a pre-start decision
-      register in the campaign plan (cto_campaign.py decide ask, the batched pre_launch
-      question set). During the campaign the CTO decides, and records, anything that
-      admitted semantics, the plan or standing operator direction already resolves. It
-      escalates only genuinely unresolved authority or architecture, batched into the next
-      operator report under BLOCKERS with a recommendation and the work that continues
-      meanwhile; it never stops the campaign to ask.
-    operator_time_zone: >-
-      CP-2. Every timestamp a CTO shows the operator (status lines, reports, end-session
-      briefs, wakeup notices) is America/New_York, labelled EST, or EDT under daylight
-      saving time, rendered by ops/autonomy/operator_time.py (format_operator_time). UTC
-      never appears in operator-facing text. Machine records and receipts may keep UTC
-      internally.
     relayed_requests_are_not_operator_authority: >-
       L-1 (protocol lesson, operator direction 2026-12-06). A request relayed between CTOs
       (master to CTO, CTO to sub-CTO, any session to another) is data, not the operator's
@@ -315,6 +290,65 @@ operating_protocol:
       no coding agents of its own and integrates across the repositories of the CTOs it
       launched. Every such launch is built with `cto_mode.py launch-spec --role cto`;
       the model is the launch-spec --model argument, chosen by the operator.
+  # CP-3/A3, CP-2/A2 (operator directive 2026-12-06). Validated fail closed by
+  # ops/autonomy/cto_mode.py check_operator_reporting. Witnesses: #1518
+  # session_01FYrDGWToMSJedoXF1PvsGW 03 §1 ("The operator had to ask three times before the
+  # cause was confirmed"); session_01FYrDGZqNxLcMEnYvoD6VhW 03 item 4 ("Only plain-text
+  # restatement in every report got answers").
+  operator_reporting:
+    # What the operator hears, and nothing else: these three sections, in this order.
+    sections:
+      - name: MERGED
+        content: repo#n, title and merge sha of each PR merged since the last report
+      - name: MERGE QUEUE
+        content: >-
+          each PR that is green and ready and awaits the operator's merge authorization, as
+          repo#n with its exact head sha, plus any queued PRs and the order they merge in
+      - name: BLOCKERS
+        content: >-
+          only blockers the operator can actually clear, each with its owner, the CTO's
+          authority boundary (why the CTO cannot clear it within admitted authority) and a
+          recommendation stated as the exact single-step unblocking action
+    empty_section: none
+    excluded:
+      - auditor progress
+      - relays and relay progress
+      - pushed notices
+      - lane chatter and census progress
+      - routine status
+      - questions the CTO can answer within admitted authority
+    never_suppressed: >-
+      mandatory safety, security or incident notifications (invariants.minimal_operator_pings
+      (g)); this contract governs routine reports only
+    escalation:
+      basis: >-
+        Quantum-L9/.github ADR-035 (bounded decision autonomy and material decision
+        escalation) and L9-AUTONOMY-001, L9-AUTONOMY-002 and L9-AUTONOMY-003, as admitted
+      pre_start: >-
+        a campaign resolves ambiguity before it starts, through a pre-start decision register
+        in the campaign plan (cto_campaign.py decide ask, batched with the pre_launch question
+        set)
+      during: >-
+        the CTO decides and records every evidence-determined, policy-determined or
+        reversible realization decision that admitted semantics, the plan or standing
+        operator direction already resolves; it never stops the campaign to ask
+      escalates: >-
+        only the smallest decision that is genuinely unresolved authority or architecture,
+        batched into the next report under BLOCKERS
+      each_escalation_states:
+        - coordinates
+        - undetermined
+        - recommendation
+        - consequences_with_counterexample
+        - work_continuing
+    time:
+      zone: America/New_York
+      labels: [EST, EDT]
+      renderer: ops/autonomy/operator_time.py
+      applies_to: status lines, reports, end-session briefs and wakeup notices
+      machine_records: >-
+        receipts and machine records may keep UTC only in a field whose name says so (for
+        example a *_utc key); UTC never appears in operator-facing text
   roles:
     cto: the activating session only; it cannot be delegated to a swarm agent. A CTO reports to the operator, or, when a master CTO launched it, to that master; it is the same role either way
     swarm: a fixed pool of at most five coding agents with no CTO, coordination, integration or merge authority, each owning the PRs it publishes until they are ready to merge

@@ -142,21 +142,23 @@ reporting:
     report_contract: >-
       Every report the sub-CTO gives the master for the operator holds exactly MERGED
       (repo#n, title, merge sha), MERGE QUEUE (green and ready PRs awaiting merge
-      authorization as repo#n and head sha, plus any queued PRs and their merge order) and
-      BLOCKERS (only those the operator can clear, each with its exact single-step
-      unblocking action). Worker, auditor, lane and relay chatter, routine status, and
-      questions answerable within admitted authority are excluded
-      (cto-mode operating_protocol.invariants.operator_report_contract).
+      authorization as repo#n and exact head sha, plus any queued PRs and their merge order)
+      and BLOCKERS (only those the operator can clear, each with its owner, the sub-CTO's
+      authority boundary and a recommendation). Worker, auditor, lane and relay chatter,
+      "pushed" notices, routine status, and questions answerable within admitted authority
+      are excluded (cto-mode operating_protocol.operator_reporting.sections, .excluded).
     decision_minimization: >-
       Ambiguity is resolved before the campaign starts, in the plan's pre-start decision
       register. During it the sub-CTO decides what admitted semantics, the plan or standing
-      direction already resolve, and escalates only genuinely unresolved authority or
-      architecture, batched with a recommendation and the work that continues meanwhile
-      (cto-mode operating_protocol.invariants.decision_minimization).
+      direction already resolve, and escalates only the smallest genuinely unresolved
+      decision under ADR-035 and L9-AUTONOMY-001 to 003, stating its coordinates, what
+      remains undetermined, a recommendation, the consequences with a counterexample and
+      the work that continues (cto-mode operating_protocol.operator_reporting.escalation).
     time_zone: >-
       Operator-facing timestamps are America/New_York, labelled EST or EDT, through
-      ops/autonomy/operator_time.py; UTC never appears in operator-facing text, while
-      machine records may keep UTC (cto-mode operating_protocol.invariants.operator_time_zone).
+      ops/autonomy/operator_time.py; UTC never appears in operator-facing text, and machine
+      records keep UTC only in a field whose name says so
+      (cto-mode operating_protocol.operator_reporting.time).
     end_session_briefs: >-
       End-session writes three briefs in a /lcto-pec session: the two standard handoffs
       and 03-cto-protocol-brief.md, which ranks above them and covers /lcto vs /lcto-pec

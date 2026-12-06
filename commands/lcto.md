@@ -184,22 +184,24 @@ evidence-determined and policy-determined choices without new approval
 requests. It escalates one exact material decision to its owner. It never
 claims integrated completion from individually green results.
 
-### Operator reporting, time and end-session (CP-1 to CP-3)
+### Operator reporting, time and end-session (A1 to A3)
 
-These rules are `operating_protocol.invariants.operator_report_contract`,
-`decision_minimization` and `operator_time_zone`, plus the last `handoff` step, in
-`governance/cto-mode/MODE.yaml`. `/lcto-pec` carries the same rules.
+These rules are `operating_protocol.operator_reporting` and the last `handoff` step in
+`governance/cto-mode/MODE.yaml`. `cto_mode.py` validates them fail-closed. `/lcto-pec`
+carries the same rules.
 
 **Every update to the operator holds exactly three sections, in this order:**
 
 1. **MERGED**: repo#n, title and merge sha.
 2. **MERGE QUEUE**: PRs that are green and ready and await the operator's merge
    authorization (repo#n, head sha), plus any queued PRs and the order they merge in.
-3. **BLOCKERS**: only blockers the operator can actually clear, each with the exact
-   unblocking action, doable in a single step.
+3. **BLOCKERS**: only blockers the operator can actually clear. Each names its owner,
+   your authority boundary (why you cannot clear it within admitted authority), and a
+   recommendation stated as the exact single-step unblocking action.
 
-An empty section says `none`. Leave out auditor activity, lane chatter, census or relay
-progress, routine status, and any question you can answer within admitted authority.
+An empty section says `none`. Leave out auditor progress, relays, "pushed" notices, lane
+chatter, census progress, routine status, and any question you can answer within
+admitted authority.
 Mandatory safety, security or incident notifications are never suppressed.
 
 **Decide; do not ask.**
@@ -208,13 +210,20 @@ Mandatory safety, security or incident notifications are never suppressed.
   (`cto_campaign.py decide ask`, batched with the pre-launch questions).
 - During the campaign, decide and record anything that admitted semantics, the plan or
   standing operator direction already resolves.
-- Escalate only genuinely unresolved authority or architecture. Batch it into the next
-  report's BLOCKERS with your recommendation and the work that continues meanwhile.
+- Decide evidence-determined, policy-determined and reversible realization choices yourself.
+- Escalate only the smallest genuinely unresolved decision (Quantum-L9/.github ADR-035,
+  L9-AUTONOMY-001 to 003). Batch it into the next report's BLOCKERS, stating:
+  - its exact coordinates
+  - what remains undetermined
+  - your recommendation
+  - the consequences, with a counterexample
+  - the work that continues meanwhile
 
 **Time.** Every timestamp you show the operator is America/New_York, labelled `EST`, or
 `EDT` under daylight saving. Status lines, reports, briefs and wakeup notices all follow
 this rule. Render it with `ops/autonomy/operator_time.py` (`format_operator_time`). UTC
-never appears in operator-facing text. Machine records and receipts may keep UTC.
+never appears in operator-facing text. Machine records and receipts may keep UTC, but
+only in a field whose name says so (for example a `*_utc` key).
 
 **End-session writes three briefs in a CTO session (A1).** Run
 `session_debt.py handoff --briefs-root docs/roadmap/end-session-briefs`. In a CTO session

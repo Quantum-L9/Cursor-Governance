@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import copy
 import sys
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
@@ -19,30 +23,60 @@ def _protocol() -> dict:
     return cto_mode.load_contract()["operating_protocol"]
 
 
-def test_cp3_operator_report_contract_names_exactly_three_sections() -> None:
-    text = _protocol()["invariants"]["operator_report_contract"]
-    for section in ("MERGED", "MERGE QUEUE", "BLOCKERS"):
-        assert section in text
-    assert "exactly three sections" in text
-    for excluded in ("auditor activity", "lane chatter", "relay progress", "routine status"):
-        assert excluded in text
-    assert "single step" in text
+def _reporting() -> dict:
+    return _protocol()["operator_reporting"]
+
+
+def test_a3_operator_hears_exactly_merged_merge_queue_blockers() -> None:
+    reporting = _reporting()
+    assert [s["name"] for s in reporting["sections"]] == ["MERGED", "MERGE QUEUE", "BLOCKERS"]
+    queue = reporting["sections"][1]["content"]
+    assert "exact head sha" in queue
+    blockers = reporting["sections"][2]["content"]
+    for part in ("owner", "authority boundary", "recommendation"):
+        assert part in blockers
+    excluded = " ".join(reporting["excluded"])
+    for word in ("auditor progress", "relays", "pushed"):
+        assert word in excluded
     # The safety carve-out of minimal_operator_pings survives the narrower contract.
-    assert "never suppressed" in text
+    assert "safety" in reporting["never_suppressed"]
 
 
-def test_cp3_decision_minimization_uses_a_pre_start_register() -> None:
-    text = _protocol()["invariants"]["decision_minimization"]
-    assert "pre-start decision" in text and "register" in text
-    assert "recommendation" in text and "continues meanwhile" in text
+def test_a3_escalation_follows_adr_035() -> None:
+    escalation = _reporting()["escalation"]
+    assert "ADR-035" in escalation["basis"] and "L9-AUTONOMY-003" in escalation["basis"]
+    assert "pre-start decision register" in escalation["pre_start"]
+    assert escalation["each_escalation_states"] == list(cto_mode.ESCALATION_STATES)
+    assert "smallest" in escalation["escalates"]
 
 
-def test_cp2_operator_time_zone_is_new_york_never_utc() -> None:
-    text = _protocol()["invariants"]["operator_time_zone"]
-    assert "America/New_York" in text and "EST" in text and "EDT" in text
-    assert "UTC never appears in operator-facing text" in text
-    assert "ops/autonomy/operator_time.py" in text
-    assert (ROOT / "ops/autonomy/operator_time.py").is_file()
+def test_a2_operator_time_is_new_york_and_utc_only_in_labelled_fields() -> None:
+    time_rule = _reporting()["time"]
+    assert time_rule["zone"] == "America/New_York" and time_rule["labels"] == ["EST", "EDT"]
+    assert (ROOT / time_rule["renderer"]).is_file()
+    assert "_utc" in time_rule["machine_records"]
+    assert "UTC never appears in operator-facing text" in time_rule["machine_records"]
+
+
+@pytest.mark.parametrize(
+    ("mutate", "code"),
+    [
+        (lambda r: r["sections"].pop(), "OPERATOR_REPORTING_SECTIONS"),
+        (lambda r: r["sections"].reverse(), "OPERATOR_REPORTING_SECTIONS"),
+        (lambda r: r["excluded"].remove("auditor progress"), "OPERATOR_REPORTING_EXCLUSIONS"),
+        (
+            lambda r: r["escalation"]["each_escalation_states"].pop(),
+            "OPERATOR_REPORTING_ESCALATION_STATES",
+        ),
+        (lambda r: r["time"].update(zone="UTC"), "OPERATOR_REPORTING_TIME"),
+        (lambda r: r.clear(), "OPERATOR_REPORTING"),
+    ],
+)
+def test_malformed_operator_reporting_fails_closed(mutate: Any, code: str) -> None:
+    reporting = copy.deepcopy(_reporting())
+    mutate(reporting)
+    with pytest.raises(projection_mode.ContractError, match=code):
+        cto_mode.check_operator_reporting(reporting or None)
 
 
 def test_cp1_handoff_writes_a_third_brief_in_a_cto_session() -> None:
