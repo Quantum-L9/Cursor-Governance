@@ -23,6 +23,12 @@ from peer_execution.provider import (
 from peer_execution.runner import dispatch_timeout_evidence
 from peer_execution.subprocess_runner import run_argv
 
+# The one execution-environment resolution the PE controller validates with.
+EXEC_ENV_MODULE = (
+    Path(__file__).resolve().parents[2]
+    / "core/program-execution-controller-template/scripts/pec/exec_env.py"
+)
+
 #: The PreToolUse hook Program Execution registers in every worker window it
 #: launches. PE carries its own enforcement into its own windows; the host-wide
 #: Claude wrapper does not reach Program Execution and is not relied on here.
@@ -299,6 +305,34 @@ class ClaudeCodeProvider:
             },
         )
 
+    @staticmethod
+    def _worker_exec_environment(worktree: Path) -> dict[str, str]:
+        """The interpreter variables pec.exec_env resolves for *worktree*, as overrides.
+
+        The controller re-runs every validation command through
+        ``pec.exec_env.resolve_exec_env`` (one resolution for both sides, per that
+        module's contract). The worker must see the same interpreter, or its own
+        ``python -m pytest`` resolves another environment and the controller's
+        ``worker_validation_claim`` fails the batch. Only PATH and VIRTUAL_ENV, plus
+        PYTHONPATH when the resolution sets it, and only where they differ from the
+        inherited environment: with nothing different, the worker environment is
+        exactly what it was. A resolution that cannot be made leaves the inherited
+        values; the controller reports that failure on its own side.
+        """
+        exec_env = load_module(EXEC_ENV_MODULE, "pes_claude_pec_exec_env")
+        try:
+            resolved = exec_env.resolve_exec_env(worktree).env
+        except exec_env.ExecEnvError:
+            return {}
+        keys = ["PATH", "VIRTUAL_ENV"]
+        if resolved.get("PYTHONPATH"):
+            keys.append("PYTHONPATH")
+        return {
+            key: resolved[key]
+            for key in keys
+            if key in resolved and resolved[key] != os.environ.get(key)
+        }
+
     def invoke(self, request: CanonicalExecutionRequest) -> ProviderInvocation:
         permission_profile = dict(request.permission_profile)
         renderer = load_module(
@@ -330,6 +364,9 @@ class ClaudeCodeProvider:
             argv.extend(["--settings", self._worker_settings()])
         route = load_route(self.provider_id)
         environment = {
+            # The interpreter the controller re-runs validation with (pec.exec_env).
+            # First, so route, lock and authority variables below are never overridden.
+            **self._worker_exec_environment(Path(request.worktree_ref).resolve()),
             # Host-local backend (ADR-0020); its credential lives only in this
             # dict and the worker it is handed to. Unbound raises, never falls back.
             **(worker_environment(route) if route is not None else {}),
