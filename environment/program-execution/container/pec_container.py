@@ -33,6 +33,7 @@ import re
 import secrets
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -802,8 +803,23 @@ def _start(plan: Plan) -> tuple[str, str | None, int | None]:
     return "running", container_id, None
 
 
+class _Interrupted(Exception):
+    """The runner was asked to stop (SIGTERM/SIGHUP) while its container ran."""
+
+
+def _raise_interrupted(signum: int, _frame: object) -> None:
+    raise _Interrupted(signum)
+
+
+#: Signals that end the runner. The container runs ``--detach``, so without a
+#: handler the runner dies and the container keeps working, unwatched, with a
+#: worker bound to a credential (scu-2026-12 lane M: a stopped lint-fix run).
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
+
+
 def _follow(container_id: str, timeout_s: int) -> tuple[str, int | None]:
     logs = subprocess.Popen(["docker", "logs", "--follow", container_id])
+    previous = {sig: signal.signal(sig, _raise_interrupted) for sig in STOP_SIGNALS}
     try:
         waited = subprocess.run(
             ["docker", "wait", container_id],
@@ -815,7 +831,12 @@ def _follow(container_id: str, timeout_s: int) -> tuple[str, int | None]:
     except subprocess.TimeoutExpired:
         subprocess.run(["docker", "stop", container_id], capture_output=True, check=False)
         return "timeout", None
+    except (_Interrupted, KeyboardInterrupt):
+        subprocess.run(["docker", "stop", container_id], capture_output=True, check=False)
+        return "interrupted", None
     finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
         threading.Timer(10, logs.kill).start()
         logs.wait()
     try:
