@@ -1,7 +1,7 @@
 # scu-2026-12 · Lane P6 — selective refresh of verified projections
 
 Campaign scu-2026-12 (Semantic Capital Utilization), governance-consumer sub-campaign
-scu-2026-12-gov. Status: **blocked on a CTO-QUESTION** (see the finding). Evidence tests committed; no production change.
+scu-2026-12-gov. Status: **closed as evidence only** (CTO answer option (i), 2026-12-06). This lane changes no production code.
 
 ## Pattern applied
 
@@ -95,7 +95,20 @@ reuse must take effect at the call sites. See the open question.
   - `test_projection_mode_reuse.py::test_5_projection_mode_itself_is_unchanged`
   - the L4-P0 guard in `tests/ops/autonomy/test_lcto_pec_mode.py`, around line 456
 
-## Open CTO-QUESTION (blocks implementation)
+## Decision: evidence only (CTO answer option (i), 2026-12-06)
+
+- **What ships.** The 14-case suite and this spec. There is no production change.
+- **"Fails on main" is waived by the CTO for this lane.** Every P6 correctness criterion already
+  holds on main in the run-scoped `VerdictMemo`. Wiring the memo into the mode tools would be
+  dead code, because no call site repeats an evaluation within one process.
+- **Cross-process reuse is deferred to an operator decision on D8/D9.** The master logged it as
+  an operator option, not a lane.
+- **CI-receipt reuse is out of scope.** The files it would touch are listed above.
+
+## Superseded: questions raised before the CTO answers
+
+These were raised while the lane was blocked. Both are now answered: option (b), then option (i).
+
 
 1. **The write path collides with two existing guards.** Any edit to
    `ops/autonomy/projection_mode.py`, the only production file in this lane's write paths,
