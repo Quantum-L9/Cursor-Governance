@@ -219,7 +219,10 @@ class WorkerExecEnvTests(unittest.TestCase):
         def refuse(_cwd=None):
             raise self.exec_env.ExecEnvError("no donor toolchain")
 
-        with patch.object(self.exec_env, "resolve_exec_env", refuse):
+        with (
+            patch.dict(os.environ, {"L9_PE_PYTHON": sys.executable}),
+            patch.object(self.exec_env, "resolve_exec_env", refuse),
+        ):
             environment = worker_environment(self.provider, self.worktree)
         self.assertFalse(set(EXEC_KEYS) & set(environment))
 

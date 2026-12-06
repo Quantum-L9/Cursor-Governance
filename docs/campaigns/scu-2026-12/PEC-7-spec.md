@@ -34,6 +34,19 @@ one statement after the excludes update:
 `environment = {**worker_exec_environment(worktree), **environment}`. Because these keys come
 first, the route, lock, authority and excludes variables always win over them.
 
+**PEC context gate (audit remediation).** Outside a PEC context nothing is resolved at all:
+`worker_exec_environment` returns `{}` unless `L9_PE_PYTHON` is set. That is the signal the
+PEC container exports before the campaign (`container/inner.sh` line 106,
+`export L9_PE_PYTHON="$TOOL_PY"`), and the variable `pec.exec_env` itself treats as the
+campaign's interpreter (`_ENV_OVERRIDE`).
+
+The independent audit at `2cca668d` showed why the gate is needed. Without it, an ordinary host
+with no `L9_PE_PYTHON` still resolved an interpreter (a worktree or governance `.venv`, else the
+running one), and the worker gained `PATH`/`VIRTUAL_ENV` overrides that main never set. The
+auditor's test,
+`tests/test_worker_exec_env_audit.py` (sha256 `3eaf3db0…3dfb`), was applied byte-for-byte with
+`git am` and passes.
+
 If `resolve_exec_env` raises `ExecEnvError`, the inherited values stay as they are. The
 controller reports that failure on its own side, through the same resolution.
 

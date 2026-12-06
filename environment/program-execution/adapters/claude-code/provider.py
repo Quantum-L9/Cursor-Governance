@@ -492,6 +492,9 @@ EXEC_ENV_MODULE = (
     Path(__file__).resolve().parents[2]
     / "core/program-execution-controller-template/scripts/pec/exec_env.py"
 )
+#: The PEC context signal: the validation interpreter the container exports
+#: (environment/program-execution/container/inner.sh, `export L9_PE_PYTHON`).
+PEC_PYTHON_ENV = "L9_PE_PYTHON"
 
 
 def worker_exec_environment(worktree: Path) -> dict[str, str]:
@@ -505,7 +508,14 @@ def worker_exec_environment(worktree: Path) -> dict[str, str]:
     where they differ from the inherited environment: with nothing different, the worker
     environment is exactly what it was. A resolution that cannot be made leaves the inherited
     values; the controller reports that failure on its own side.
+
+    Outside a PEC context nothing is resolved at all, so an ordinary host's worker
+    environment is byte-identical to before: the signal is ``L9_PE_PYTHON``, which the PEC
+    container exports before the campaign (``container/inner.sh``) and which
+    ``pec.exec_env`` itself treats as the campaign's interpreter (``_ENV_OVERRIDE``).
     """
+    if not os.environ.get(PEC_PYTHON_ENV, "").strip():
+        return {}
     exec_env = load_module(EXEC_ENV_MODULE, "pes_claude_pec_exec_env")
     try:
         resolved = exec_env.resolve_exec_env(worktree).env
