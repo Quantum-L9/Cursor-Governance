@@ -2,9 +2,10 @@
 # Shell reader of the governance venv readiness contract.
 # shellcheck shell=bash
 #
-# Writer: ops/scripts/ensure_uv_environment.sh holds .l9/uv-environment.lock
-# EXCLUSIVE for a whole install and leaves .l9/uv-environment.installing behind
-# only if the install died or could not be verified. Python reader:
+# Writer: ops/scripts/ensure_uv_environment.sh holds uv-environment.lock
+# EXCLUSIVE for a whole install and leaves uv-environment.installing behind
+# only if the install died or could not be verified, both in its state
+# directory ($root/.l9, or $L9_UV_ENV_STATE_DIR when set). Python reader:
 # ops/memory/venv_ready.py. This is the same contract for launchers that exec
 # the venv's interpreter directly (the memory MCP server, python hooks), which
 # Claude Code starts in parallel with the SessionStart hook that installs it.
@@ -26,6 +27,12 @@
 # Neither function creates files: a hot path must not write. Messages go to stderr.
 
 _VENV_READY_LOCK_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/uv_environment_lock.py"
+
+# The writer's state directory: $root/.l9 unless L9_UV_ENV_STATE_DIR names one.
+# Same variable, same default as ops/scripts/ensure_uv_environment.sh.
+_venv_ready_state_dir() {
+  printf '%s\n' "${L9_UV_ENV_STATE_DIR:-$1/.l9}"
+}
 
 _venv_ready_util_linux_flock() {
   command -v flock >/dev/null 2>&1 && flock --version 2>&1 | grep -q 'util-linux'
@@ -64,7 +71,8 @@ _venv_ready_wait_posix() {
 
 venv_ready_wait() {
   local root="$1" wait="${2:-${L9_VENV_READY_WAIT_S:-15}}"
-  local lock="$root/.l9/uv-environment.lock" marker="$root/.l9/uv-environment.installing"
+  local state; state="$(_venv_ready_state_dir "$root")"
+  local lock="$state/uv-environment.lock" marker="$state/uv-environment.installing"
   case "$wait" in ''|*[!0-9]*) wait=15 ;; esac
   if [ ! -e "$lock" ]; then
     if [ -e "$marker" ]; then
@@ -92,7 +100,8 @@ venv_ready_wait() {
 # never ready and never interrupted.
 venv_ready_confirm() {
   local root="$1"
-  local lock="$root/.l9/uv-environment.lock" marker="$root/.l9/uv-environment.installing"
+  local state; state="$(_venv_ready_state_dir "$root")"
+  local lock="$state/uv-environment.lock" marker="$state/uv-environment.installing"
   local rc=0
   if [ ! -e "$lock" ]; then
     if [ -e "$marker" ]; then
@@ -128,7 +137,8 @@ venv_ready_confirm() {
 
 venv_ready_exec() {
   local root="$1" py="$2" script="$3" wait="${4:-${L9_VENV_READY_WAIT_S:-15}}"
-  local lock="$root/.l9/uv-environment.lock" marker="$root/.l9/uv-environment.installing"
+  local state; state="$(_venv_ready_state_dir "$root")"
+  local lock="$state/uv-environment.lock" marker="$state/uv-environment.installing"
   local rc=0
   case "$wait" in ''|*[!0-9]*) wait=15 ;; esac
   if [ ! -e "$lock" ]; then

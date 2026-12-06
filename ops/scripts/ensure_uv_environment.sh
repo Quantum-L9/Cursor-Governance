@@ -22,8 +22,24 @@ MODE="${2:-apply}"
 #                verified importable. Present with the lock free means the
 #                install died part-way: readers refuse it and the next apply
 #                re-synchronizes from scratch.
-LOCK_FILE="$GOV_ROOT/.l9/uv-environment.lock"
-IN_PROGRESS="$GOV_ROOT/.l9/uv-environment.installing"
+#
+# UV_STATE_DIR holds the lock, the marker and the detached run's logs. It is
+# $GOV_ROOT/.l9 unless L9_UV_ENV_STATE_DIR names another (absolute) directory,
+# so a run whose governance clone is mounted read-only keeps this state
+# elsewhere; every reader resolves the same variable with the same default
+# (ops/scripts/lib/venv_ready.sh, ops/memory/venv_ready.py,
+# ops/memory/environment_heal.py, ops/scripts/uv_environment_lock.py).
+# $PROTECTED below stays under $GOV_ROOT/.l9: it is only read here.
+UV_STATE_DIR="${L9_UV_ENV_STATE_DIR:-$GOV_ROOT/.l9}"
+case "$UV_STATE_DIR" in
+  /*) ;;
+  *)
+    echo "UV: L9_UV_ENV_STATE_DIR must be an absolute path, got '$UV_STATE_DIR'" >&2
+    exit 2
+    ;;
+esac
+LOCK_FILE="$UV_STATE_DIR/uv-environment.lock"
+IN_PROGRESS="$UV_STATE_DIR/uv-environment.installing"
 
 if ! command -v uv >/dev/null 2>&1; then
   echo "UV: unavailable; locked governance environment not activated" >&2
@@ -192,11 +208,11 @@ _have_util_linux_locking() {
     && flock --version 2>&1 | grep -q 'util-linux'
 }
 if [ "$MODE" != "check" ] && [ -z "${_L9_UV_ENV_LOCKED:-}" ]; then
-  if _have_util_linux_locking && mkdir -p "$GOV_ROOT/.l9" 2>/dev/null \
+  if _have_util_linux_locking && mkdir -p "$UV_STATE_DIR" 2>/dev/null \
      && exec 8>>"$LOCK_FILE"; then
     # A caller killed before it could `rm` its log leaves it; sweep the logs of
     # callers that are gone.
-    for _old in "$GOV_ROOT"/.l9/uv-environment.*.log; do
+    for _old in "$UV_STATE_DIR"/uv-environment.*.log; do
       [ -e "$_old" ] || continue
       _pid="${_old##*/uv-environment.}"
       _pid="${_pid%.log}"
@@ -207,7 +223,7 @@ if [ "$MODE" != "check" ] && [ -z "${_L9_UV_ENV_LOCKED:-}" ]; then
       echo "UV: $LOCK_FILE still held after ${_lock_wait}s; another sync owns this environment" >&2
       exit 75
     fi
-    _log="$GOV_ROOT/.l9/uv-environment.$$.log"
+    _log="$UV_STATE_DIR/uv-environment.$$.log"
     _rc=0
     _L9_UV_ENV_LOCKED=1 setsid --wait \
       bash "$SCRIPT_PATH" "$GOV_ROOT" "$MODE" </dev/null >"$_log" 2>&1 || _rc=$?
@@ -223,7 +239,7 @@ if [ "$MODE" != "check" ] && [ -z "${_L9_UV_ENV_LOCKED:-}" ]; then
   python3 "$SCRIPT_DIR/uv_environment_lock.py" launch \
     --lock "$LOCK_FILE" \
     --wait "$_lock_wait" \
-    --log-dir "$GOV_ROOT/.l9" \
+    --log-dir "$UV_STATE_DIR" \
     -- "$SCRIPT_PATH" "$GOV_ROOT" "$MODE" || _rc=$?
   exit "$_rc"
 fi
