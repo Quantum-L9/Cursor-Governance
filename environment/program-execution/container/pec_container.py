@@ -20,7 +20,7 @@ never a fall-back to the default backend.
 
 Receipt: ``<WS>/.l9/pec-container/receipt.json`` names the container id, the
 campaign and the status (dry_run | blocked | running | succeeded | failed |
-timeout).
+timeout | interrupted).
 """
 
 from __future__ import annotations
@@ -807,19 +807,45 @@ class _Interrupted(Exception):
     """The runner was asked to stop (SIGTERM/SIGHUP) while its container ran."""
 
 
-def _raise_interrupted(signum: int, _frame: object) -> None:
-    raise _Interrupted(signum)
-
-
 #: Signals that end the runner. The container runs ``--detach``, so without a
 #: handler the runner dies and the container keeps working, unwatched, with a
 #: worker bound to a credential (scu-2026-12 lane M: a stopped lint-fix run).
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
+#: Handled while following: the stop signals, and SIGINT (Ctrl-C), which also
+#: stops this run's container before KeyboardInterrupt continues outward.
+FOLLOW_SIGNALS = (*STOP_SIGNALS, signal.SIGINT)
+
+
+def _hold_signals() -> None:
+    """Ignore every follow signal so a repeated one cannot abort the teardown."""
+    for sig in FOLLOW_SIGNALS:
+        signal.signal(sig, signal.SIG_IGN)
+
+
+def _on_follow_signal(signum: int, _frame: object) -> None:
+    # Latch first: a second SIGTERM or SIGHUP (hangup then terminate, or a
+    # repeated TERM before KILL) must not interrupt the docker stop below.
+    _hold_signals()
+    if signum == signal.SIGINT:
+        raise KeyboardInterrupt
+    raise _Interrupted(signum)
+
+
+def _stop_container(container_id: str) -> None:
+    _hold_signals()
+    subprocess.run(["docker", "stop", container_id], capture_output=True, check=False)
 
 
 def _follow(container_id: str, timeout_s: int) -> tuple[str, int | None]:
+    """Follow the container to its end; stop it if the runner is told to stop.
+
+    SIGTERM / SIGHUP: the container is stopped and the status is ``interrupted``.
+    SIGINT (Ctrl-C): the container is stopped, then KeyboardInterrupt propagates
+    as it always has; ``main`` records ``interrupted`` and re-raises it. The
+    caller's signal handlers are restored on every path.
+    """
     logs = subprocess.Popen(["docker", "logs", "--follow", container_id])
-    previous = {sig: signal.signal(sig, _raise_interrupted) for sig in STOP_SIGNALS}
+    previous = {sig: signal.signal(sig, _on_follow_signal) for sig in FOLLOW_SIGNALS}
     try:
         waited = subprocess.run(
             ["docker", "wait", container_id],
@@ -829,11 +855,14 @@ def _follow(container_id: str, timeout_s: int) -> tuple[str, int | None]:
             check=False,
         )
     except subprocess.TimeoutExpired:
-        subprocess.run(["docker", "stop", container_id], capture_output=True, check=False)
+        _stop_container(container_id)
         return "timeout", None
-    except (_Interrupted, KeyboardInterrupt):
-        subprocess.run(["docker", "stop", container_id], capture_output=True, check=False)
+    except _Interrupted:
+        _stop_container(container_id)
         return "interrupted", None
+    except KeyboardInterrupt:
+        _stop_container(container_id)
+        raise
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
@@ -922,7 +951,45 @@ def main(argv: list[str] | None = None) -> int:
     if container_id is None:
         return code or 1
     print(f"PEC container {container_id} ({plan.container_name}) started", file=sys.stderr)
-    status, code = _follow(container_id, config["budget"]["container_timeout_s"])
+    return _follow_and_record(
+        plan,
+        container_id,
+        config["budget"]["container_timeout_s"],
+        workspace=workspace,
+        started=started,
+        common=common,
+    )
+
+
+def _follow_and_record(
+    plan: Plan,
+    container_id: str,
+    timeout_s: int,
+    *,
+    workspace: Path,
+    started: str,
+    common: dict[str, Any],
+) -> int:
+    """Follow the started container, write its final receipt, return the exit code.
+
+    Ctrl-C keeps main's contract: KeyboardInterrupt propagates (no exit 1). The
+    container is already stopped by then, and the receipt records it.
+    """
+    try:
+        status, code = _follow(container_id, timeout_s)
+    except KeyboardInterrupt:
+        write_receipt(
+            workspace,
+            _receipt(
+                plan,
+                status="interrupted",
+                container_id=container_id,
+                exit_code=None,
+                started_at=started,
+                **common,
+            ),
+        )
+        raise
     path = write_receipt(
         workspace,
         _receipt(
