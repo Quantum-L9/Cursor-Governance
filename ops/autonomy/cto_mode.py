@@ -841,6 +841,52 @@ def check_operator_reporting(section: Any) -> dict[str, Any]:
     return section
 
 
+#: Item 18: the three conditions under which a CTO-QUESTION goes upward, in order.
+ESCALATION_CONDITIONS = ("authority_exceeded", "context_held_by_master", "operator_decision")
+#: Item 18: what every upward CTO-QUESTION states.
+UPWARD_QUESTION_STATES = (
+    "condition",
+    "why_the_cto_cannot_close_it",
+    "coordinates",
+    "recommendation",
+    "counterexample",
+    "work_continuing",
+)
+
+
+def check_decisions(section: Any) -> dict[str, Any]:
+    """Fail closed unless ``operating_protocol.decisions`` states item 18 whole.
+
+    Exactly the three escalation conditions; questions settled by the architecture, an
+    operator directive, a prior ANSWER or the ledger stay downstream; every upward question
+    states its condition and the ADR-035 fields; precedent, downstream-first and two-way
+    liveness are stated.
+    """
+    if not isinstance(section, dict):
+        raise ContractError("DECISIONS_MISSING")
+    conditions = section.get("escalate_only_when")
+    ids = (
+        [c.get("id") for c in conditions if isinstance(c, dict)]
+        if isinstance(conditions, list)
+        else []
+    )
+    if (
+        not isinstance(conditions, list)
+        or tuple(ids) != ESCALATION_CONDITIONS
+        or not all(isinstance(c.get("test"), str) and c["test"].strip() for c in conditions)
+    ):
+        raise ContractError("DECISIONS_ESCALATION_CONDITIONS: exactly the three, in order")
+    states = section.get("upward_question_states")
+    if not isinstance(states, list) or tuple(states) != UPWARD_QUESTION_STATES:
+        raise ContractError("DECISIONS_UPWARD_QUESTION_STATES")
+    for key in ("settled_downstream", "precedent", "downstream_first", "two_way_liveness"):
+        if not (isinstance(section.get(key), str) and section[key].strip()):
+            raise ContractError(f"DECISIONS_INCOMPLETE: {key}")
+    if "OPERATOR-ESCALATION" not in section["two_way_liveness"]:
+        raise ContractError("DECISIONS_TWO_WAY_LIVENESS: OPERATOR-ESCALATION after two check-ins")
+    return section
+
+
 def check_sv_appraisals(section: Any) -> dict[str, Any]:
     """The CTO boundary appraisals, or ContractError with a named SV_APPRAISAL_* reason."""
     planner = _planner()
@@ -1075,7 +1121,9 @@ class CtoMode(ProjectionMode):
     def load_contract(self, path: Path | None = None) -> dict[str, Any]:
         doc = super().load_contract(path)
         check_sv_appraisals(doc.get(SV_APPRAISALS_KEY, SV_APPRAISALS))
-        check_operator_reporting((doc.get("operating_protocol") or {}).get("operator_reporting"))
+        protocol = doc.get("operating_protocol") or {}
+        check_operator_reporting(protocol.get("operator_reporting"))
+        check_decisions(protocol.get("decisions"))
         return doc
 
     def evaluate(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:

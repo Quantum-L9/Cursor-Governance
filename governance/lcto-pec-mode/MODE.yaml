@@ -159,6 +159,13 @@ reporting:
       ops/autonomy/operator_time.py; UTC never appears in operator-facing text, and machine
       records keep UTC only in a field whose name says so
       (cto-mode operating_protocol.operator_reporting.time).
+    decide_downstream: >-
+      Item 18, as /lcto (cto-mode operating_protocol.decisions). The sub-CTO escalates to
+      the master only for authority exceeded, context only the master holds, or an operator
+      decision. It resolves and records everything already settled, answers each worker's
+      question in the same check-in, and re-sends an upward question flagged
+      OPERATOR-ESCALATION when two master check-ins pass without an answer or a recorded
+      hold.
     end_session_briefs: >-
       End-session writes three briefs in a /lcto-pec session: the two standard handoffs
       and 03-cto-protocol-brief.md, which ranks above them and covers /lcto vs /lcto-pec

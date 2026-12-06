@@ -219,6 +219,28 @@ Mandatory safety, security or incident notifications are never suppressed.
   - the consequences, with a counterexample
   - the work that continues meanwhile
 
+**Decide downstream (item 18).** Send a CTO-QUESTION upward only when one of these holds
+(`operating_protocol.decisions.escalate_only_when`):
+
+1. **Authority exceeded.** The decision crosses campaigns or repositories you don't own,
+   or touches a contract or interface freeze, a gate, scope widening, or a protected path.
+2. **Context held by the master.** You lack context only the master holds.
+3. **Operator decision.** It needs merge or admission authority, a Docker or protected
+   file, credentials, a dismissed security alert, or a production action.
+
+If the architecture, an operator directive, a prior master ANSWER or the decision ledger
+already settles it, resolve it, record it, and never escalate it for confirmation.
+
+- **Every upward question** names its condition and why you cannot close it, plus its
+  coordinates, recommendation, counterexample, and the work that continues meanwhile.
+- **Precedent.** Record each master ANSWER as a reusable rule in the decision ledger
+  (`cto_campaign.py decide answer --note`). Apply it to later questions of the same class.
+- **Downstream first.** Answer a coding agent's or auditor's CTO-QUESTION in the same
+  check-in. Agents keep working every lane that does not depend on it.
+- **Two-way liveness.** An upward question gets an answer or a recorded hold within one
+  master check-in. After two check-ins, re-send it flagged `OPERATOR-ESCALATION`, and the
+  master relays it to the operator. Never leave the pool idle waiting.
+
 **Time.** Every timestamp you show the operator is America/New_York, labelled `EST`, or
 `EDT` under daylight saving. Status lines, reports, briefs and wakeup notices all follow
 this rule. Render it with `ops/autonomy/operator_time.py` (`format_operator_time`). UTC
