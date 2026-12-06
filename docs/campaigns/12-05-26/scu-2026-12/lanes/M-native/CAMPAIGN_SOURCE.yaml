@@ -161,22 +161,22 @@ workstreams:
   owner: memory-lcto-pec
   target_id: TARGET-001
 dependency_edges:
-- from: TASK-301
-  to: TASK-302
+- from: TASK-002
+  to: TASK-003
   kind: finish_to_start
 waves:
 - id: W0
   name: package_delivery
   task_ids: &id001
-  - TASK-201
-  - TASK-301
-  - TASK-302
-  - TASK-401
+  - TASK-001
+  - TASK-002
+  - TASK-003
+  - TASK-004
   predecessor_wave_ids: []
   exit_gate_ids:
   - GATE-001
 tasks:
-- id: TASK-201
+- id: TASK-001
   title: Materialization-stage lifecycle tests
   definition_status: ready
   workstream_id: WS-01
@@ -207,7 +207,7 @@ tasks:
   - implement_within_declared_paths
   - record_the_local_validation_result
   acceptance:
-  - id: AC-TASK-201
+  - id: AC-TASK-001
     statement: Test the observable progression commit -> delivery -> provider acceptance -> materialization
       -> retrievability; a queued provider response (_settle_write pending locator) is never reported
       as materialized. Cover outbox settlement, ambiguous-outcome recovery, supersession and verified
@@ -216,7 +216,7 @@ tasks:
     - test_result
     - inspection
   validation:
-  - id: VAL-TASK-201
+  - id: VAL-TASK-001
     method: command
     command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_projection_lifecycle_fidelity.py
     environment: repo_local
@@ -246,7 +246,7 @@ tasks:
     external_message: false
   completion_gate_ids:
   - GATE-001
-- id: TASK-301
+- id: TASK-002
   title: Revision-bound custom-code census
   definition_status: ready
   workstream_id: WS-01
@@ -278,7 +278,7 @@ tasks:
   - implement_within_declared_paths
   - record_the_local_validation_result
   acceptance:
-  - id: AC-TASK-301
+  - id: AC-TASK-002
     statement: 'Classify extraction, retrieval (query_classifier.py, ranking.py), projection, lineage,
       graph and integration modules as irreducible_governance / thin_adaptation / resilience_compat /
       duplicate_provider_function / unused, against graphiti-core 0.30.2 core library vs exposed MCP tools
@@ -288,7 +288,7 @@ tasks:
     - test_result
     - inspection
   validation:
-  - id: VAL-TASK-301
+  - id: VAL-TASK-002
     method: command
     command_or_inspection: test -s docs/campaigns/SCU_2026_12_MEMORY/M3_NATIVE_CENSUS.yaml
     environment: repo_local
@@ -318,7 +318,7 @@ tasks:
     external_message: false
   completion_gate_ids:
   - GATE-001
-- id: TASK-302
+- id: TASK-003
   title: Native reference_time mapping
   definition_status: ready
   workstream_id: WS-01
@@ -350,7 +350,7 @@ tasks:
   - implement_within_declared_paths
   - record_the_local_validation_result
   acceptance:
-  - id: AC-TASK-302
+  - id: AC-TASK-003
     statement: Pass Graphiti's native reference_time from HttpMcpTransport.write() only for an asserted
       event time; keep the write-time default distinct and never map valid_from blindly. If the pinned
       MCP server's add_memory does not accept it, record that in M3_NATIVE_CENSUS.yaml and change no transport
@@ -359,7 +359,7 @@ tasks:
     - test_result
     - inspection
   validation:
-  - id: VAL-TASK-302
+  - id: VAL-TASK-003
     method: command
     command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_transport_reference_time.py
     environment: repo_local
@@ -389,7 +389,7 @@ tasks:
     external_message: false
   completion_gate_ids:
   - GATE-001
-- id: TASK-401
+- id: TASK-004
   title: Projection successor qualification
   definition_status: ready
   workstream_id: WS-01
@@ -420,7 +420,7 @@ tasks:
   - implement_within_declared_paths
   - record_the_local_validation_result
   acceptance:
-  - id: AC-TASK-401
+  - id: AC-TASK-004
     statement: Compare facts-v9 rendering with a smaller extraction-oriented candidate on representative
       CTO records; classify every manifest field as enforced_by_memory / enforced_and_observed_at_provider
       / declarative_only; investigate native entity_types from existing L9 identities. The candidate is
@@ -429,7 +429,7 @@ tasks:
     - test_result
     - inspection
   validation:
-  - id: VAL-TASK-401
+  - id: VAL-TASK-004
     method: command
     command_or_inspection: test -s config/projections/facts-v10.candidate.yaml
     environment: repo_local
