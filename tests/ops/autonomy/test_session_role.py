@@ -162,3 +162,52 @@ def test_cto_mode_lcto_pec_receipt(cto_env: Path) -> None:
 def test_cto_mode_child_is_not_a_cto(cto_env: Path) -> None:
     session_role.register_child("s_cto", session_id="s_child")
     assert session_role.cto_session_mode("s_child", cto_env) is None
+
+
+# B4 / item 4: the reporting line records its directive; REPARENT needs an operator instruction.
+_DIGEST = "a" * 64
+
+
+def test_register_cto_records_the_directive_digest(roles: Path) -> None:
+    path = session_role.register_cto("s_master", session_id="s_sub", directive_digest=_DIGEST)
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["cto_session"] == "s_master" and record["directive_digest"] == _DIGEST
+
+
+def test_register_cto_refuses_a_malformed_digest(roles: Path) -> None:
+    with pytest.raises(ValueError, match="DIRECTIVE_DIGEST_MALFORMED"):
+        session_role.register_cto("s_master", session_id="s_sub", directive_digest="not-a-sha")
+
+
+def test_reparent_without_an_operator_instruction_is_refused(roles: Path) -> None:
+    session_role.register_cto("s_master", session_id="s_sub")
+    with pytest.raises(ValueError, match="REPARENT_NEEDS_OPERATOR_INSTRUCTION"):
+        session_role.register_cto("s_other_master", session_id="s_sub")
+    record = session_role.read_role("s_sub")
+    assert record is not None and record["cto_session"] == "s_master"
+
+
+def test_reparent_with_an_operator_instruction_records_both_masters(roles: Path) -> None:
+    session_role.register_cto("s_master", session_id="s_sub")
+    path = session_role.register_cto(
+        "s_new_master", session_id="s_sub", instruction_id="op-instr-42"
+    )
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["cto_session"] == "s_new_master"
+    assert record["reparented_from"] == "s_master"
+    assert record["reparent_instruction_id"] == "op-instr-42"
+
+
+def test_re_registering_under_the_same_master_needs_no_instruction(roles: Path) -> None:
+    session_role.register_cto("s_master", session_id="s_sub")
+    path = session_role.register_cto("s_master", session_id="s_sub", directive_digest=_DIGEST)
+    assert "reparented_from" not in json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_register_cto_cli_takes_the_digest_and_refuses_a_bare_reparent(
+    roles: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = ["register-cto", "--session-id", "s_sub"]
+    assert session_role.main([*base, "--reports-to", "s_m", "--directive-digest", _DIGEST]) == 0
+    assert session_role.main([*base, "--reports-to", "s_m2"]) == 2
+    assert "REPARENT_NEEDS_OPERATOR_INSTRUCTION" in capsys.readouterr().out

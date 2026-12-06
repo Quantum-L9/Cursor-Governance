@@ -36,7 +36,8 @@ Pools (G13, D6): a CTO's pool record ``$HOME/.l9/cto/pools/<CTO session id>.json
 ``swarm_pool_posttool.py``. ``swarm_role_gate.py`` refuses steering outside it.
 
 CLI: ``register-child --cto-session ID [--session-id ID]`` |
-``register-cto --reports-to ID [--session-id ID]`` |
+``register-cto --reports-to ID [--directive-digest SHA256] [--instruction-id ID]
+[--session-id ID]`` |
 ``register-auditor --cto-session ID [--session-id ID]`` | ``trailer [--session-id ID]`` |
 ``status [--session-id ID]`` | ``clear [--session-id ID]``. ``status`` exits 0 for a
 registered child, auditor or reporting CTO, 1 otherwise; ``trailer`` exits 1 for any
@@ -625,13 +626,56 @@ def register_child(
     return _register(ROLE_CHILD, cto_session, session_id, home)
 
 
-def register_cto(reports_to: str, session_id: str | None = None, home: Path | None = None) -> Path:
-    """Record this session as a CTO that reports to the master CTO ``reports_to``."""
-    return _register(ROLE_CTO, reports_to, session_id, home)
+_DIGEST = re.compile(r"^[0-9a-f]{64}$")
+
+
+def register_cto(
+    reports_to: str,
+    session_id: str | None = None,
+    home: Path | None = None,
+    *,
+    directive_digest: str | None = None,
+    instruction_id: str | None = None,
+) -> Path:
+    """Record this session as a CTO that reports to the master CTO ``reports_to``.
+
+    ``directive_digest`` is the sha256 of the master directive that set the reporting line
+    (B4): a later reader checks the line against that directive, not against memory.
+    Changing an existing reporting line to another master is ``CTO REPARENT`` (item 4) and
+    needs ``instruction_id``: the operator-recorded instruction id from the prompt hook
+    (the CANONICAL_LAW §6.2.13 mechanism). A relayed request alone never moves a sub-CTO.
+    """
+    sid = current_session_id(session_id)
+    if directive_digest is not None and not _DIGEST.match(directive_digest):
+        raise ValueError("DIRECTIVE_DIGEST_MALFORMED: expected 64 lowercase hex (sha256)")
+    prior = read_role(sid, home) if sid else None
+    reparent = bool(
+        prior
+        and prior.get("role") == ROLE_CTO
+        and prior.get("cto_session")
+        and prior["cto_session"] != reports_to.strip()
+    )
+    if reparent and not (instruction_id or "").strip():
+        raise ValueError(
+            "REPARENT_NEEDS_OPERATOR_INSTRUCTION: this CTO already reports to "
+            f"{prior['cto_session'] if prior else ''}; CTO REPARENT needs --instruction-id"
+        )
+    extra: dict[str, Any] = {}
+    if directive_digest:
+        extra["directive_digest"] = directive_digest
+    if reparent:
+        extra["reparented_from"] = prior["cto_session"] if prior else None
+        extra["reparent_instruction_id"] = (instruction_id or "").strip()
+    return _register(ROLE_CTO, reports_to, session_id, home, extra=extra)
 
 
 def _register(
-    role: str, cto_session: str, session_id: str | None = None, home: Path | None = None
+    role: str,
+    cto_session: str,
+    session_id: str | None = None,
+    home: Path | None = None,
+    *,
+    extra: dict[str, Any] | None = None,
 ) -> Path:
     sid = current_session_id(session_id)
     if not sid:
@@ -648,6 +692,7 @@ def _register(
         "cto_session": cto_session.strip(),
         "registered_at": _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "effect": _EFFECTS[role],
+        **(extra or {}),
     }
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -670,7 +715,31 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--cto-session", "--reports-to", dest="cto_session", default="")
     parser.add_argument("--session-id", default=None)
+    parser.add_argument(
+        "--directive-digest",
+        default=None,
+        help="register-cto: sha256 of the master directive that set the reporting line (B4)",
+    )
+    parser.add_argument(
+        "--instruction-id",
+        default=None,
+        help="register-cto under a new master (CTO REPARENT): the operator-recorded "
+        "instruction id from the prompt hook (item 4)",
+    )
     args = parser.parse_args(argv)
+    if args.command == "register-cto":
+        try:
+            path = register_cto(
+                args.cto_session,
+                args.session_id,
+                directive_digest=args.directive_digest,
+                instruction_id=args.instruction_id,
+            )
+        except ValueError as exc:
+            print(json.dumps({"role": None, "error": str(exc)}))
+            return 2
+        print(json.dumps({"role": ROLE_CTO, "record": str(path)}))
+        return 0
     if args.command in ("register-child", "register-cto", "register-auditor"):
         role = {
             "register-child": ROLE_CHILD,
