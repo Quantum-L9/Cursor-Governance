@@ -27,16 +27,26 @@ l9.projection/strategic-value@1. Strategic Value never rescues an eliminated alt
 never outranks a hard constraint. A contract that orders it otherwise, or that carries anything
 numeric, is REJECTED with a named reason.
 
-Commands: on | off | status. Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE.
+Strategic Value appraisal (`strategic_value_appraisal`, lane V1b): inside A2's
+strategic_value_comparison, each feasible survivor gets V1a's qualitative appraisal (the same eight
+questions and citations, read by reference from planner mode's contract and enforced by
+planner_mode); an eliminated alternative is never appraised (APPRAISAL_OF_ELIMINATED_ALTERNATIVE).
+
+Commands: on | off | status | appraise --alternatives FILE.
+Exit codes: 0 ACTIVE or OFF (appraise: normalized), 3 BLOCKED, 1 REJECTED or STALE (appraise:
+refused).
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -295,6 +305,144 @@ def effective_view(section: dict[str, Any], composed: Path) -> tuple[dict[str, A
     return view, drift
 
 
+# --- Strategic Value appraisal at the GAR alternatives boundary (lane V1b) --------------------
+#
+# The eight questions, their citations into the bound strategic-value@1 view, the UNKNOWN rule
+# and the refusal rules are V1a's (governance/planner-mode/MODE.yaml strategic_value_appraisal),
+# read by reference and enforced by planner_mode.check_appraisal / planner_mode.appraise. This
+# module adds only what the boundary needs: the appraisal sits inside A2's
+# strategic_value_comparison, and an alternative the hard constraints eliminated is never
+# appraised.
+
+APPRAISAL = "strategic_value_appraisal"
+APPRAISAL_BOUNDARY = "gar_alternatives"
+APPRAISAL_WITHIN = f"{EVALUATION}.strategic_value_comparison"
+APPRAISAL_SEMANTICS = ("governance/planner-mode/MODE.yaml", "strategic_value_appraisal")
+ALTERNATIVES_SCHEMA = "l9.architect-sv-appraisal/v1"
+
+
+def _planner() -> Any:
+    import planner_mode
+
+    return planner_mode
+
+
+def appraisal_semantics() -> dict[str, Any]:
+    """V1a's appraisal section, validated by planner mode's own check (questions and cites)."""
+    planner = _planner()
+    try:
+        return planner.check_appraisal(planner.MODE.load_contract())
+    except ContractError as exc:
+        raise ContractError(f"SV_APPRAISAL_SEMANTICS_UNRESOLVED: {exc}") from exc
+
+
+def check_sv_appraisal(doc: dict[str, Any]) -> dict[str, Any]:
+    """The GAR-boundary appraisal section, or ContractError with a named SV_APPRAISAL_* reason."""
+    section = doc.get(APPRAISAL)
+    if not isinstance(section, dict):
+        raise ContractError("SV_APPRAISAL_ABSENT")
+    planner = _planner()
+    if section.get("kind") != planner.APPRAISAL_KIND:
+        raise ContractError("SV_APPRAISAL_KIND_NOT_QUALITATIVE_SCREEN")
+    numbers = planner._numbers(section)
+    if numbers or section.get("numeric_score") is not False:
+        raise ContractError(f"SV_APPRAISAL_NUMERIC_SCORE: {numbers or ['/numeric_score']}")
+    if section.get("boundary") != APPRAISAL_BOUNDARY:
+        raise ContractError(f"SV_APPRAISAL_BOUNDARY: {section.get('boundary')!r}")
+    scope = section.get("scope") if isinstance(section.get("scope"), dict) else {}
+    for flag, reason in (
+        ("global_invariant", "SV_APPRAISAL_GLOBAL_INVARIANT"),
+        ("per_task_preflight", "SV_APPRAISAL_PER_TASK_PREFLIGHT"),
+        ("coding_agent_duty", "SV_APPRAISAL_CODING_AGENT_DUTY"),
+    ):
+        if scope.get(flag) is not False:
+            raise ContractError(reason)
+    if section.get("unknown_literal") != planner.UNKNOWN:
+        raise ContractError("SV_APPRAISAL_UNKNOWN_LITERAL")
+    comparison = (doc.get(EVALUATION) or {}).get("strategic_value_comparison") or {}
+    if section.get("within") != APPRAISAL_WITHIN or not comparison:
+        raise ContractError("SV_APPRAISAL_OUTSIDE_ALTERNATIVE_EVALUATION")
+    if (
+        section.get("applies_to") != "feasible_alternatives_only"
+        or section.get("may_appraise_eliminated_alternative") is not False
+        or section.get("per_alternative") is not True
+        or comparison.get("applies_to") != "feasible_alternatives_only"
+    ):
+        raise ContractError("SV_APPRAISAL_ADMITS_ELIMINATED")
+    if "questions" in section or "cites" in section:
+        raise ContractError("SV_APPRAISAL_SECOND_COPY: the questions are V1a's, by reference")
+    semantics = section.get("semantics") if isinstance(section.get("semantics"), dict) else {}
+    if (semantics.get("contract"), semantics.get("section")) != APPRAISAL_SEMANTICS:
+        raise ContractError("SV_APPRAISAL_SEMANTICS_UNRESOLVED: not V1a's section")
+    shared = appraisal_semantics()
+    selected = {
+        e.get("ref"): e.get("binding")
+        for e in (doc.get("selection") or {}).get("projections") or []
+    }
+    if selected.get(shared["source"]["projection"]) != shared["source"]["binding"]:
+        raise ContractError("SV_APPRAISAL_SOURCE_NOT_BOUND")
+    return section
+
+
+def appraise_alternatives(alternatives: Any) -> dict[str, Any]:
+    """Appraise each feasible alternative with V1a's rules; refuse any eliminated one appraised.
+
+    *alternatives* is a list of ``{"ref", "eliminated": bool, "violated"?, "answers"?}``. An
+    eliminated alternative must name the constraint it violated and carry no answers; it is
+    passed through as eliminated and never ranked. A feasible one is normalized by
+    ``planner_mode.appraise``: a missing or unevidenced answer is UNKNOWN, and a number or a
+    scalar evidence/quantities field is refused (planner_mode.AppraisalError).
+    """
+    planner = _planner()
+    shared = appraisal_semantics()
+    if not isinstance(alternatives, list) or not alternatives:
+        raise planner.AppraisalError("ALTERNATIVES_NOT_A_LIST")
+    numbers = planner._numbers(alternatives)
+    if numbers:
+        raise planner.AppraisalError(f"APPRAISAL_NUMERIC_VALUE: {numbers}")
+    appraised: dict[str, Any] = {}
+    eliminated: list[dict[str, str]] = []
+    for item in alternatives:
+        if not isinstance(item, dict) or not isinstance(item.get("ref"), str) or not item["ref"]:
+            raise planner.AppraisalError("ALTERNATIVE_MALFORMED")
+        ref = item["ref"]
+        if ref in appraised or ref in {e["ref"] for e in eliminated}:
+            raise planner.AppraisalError(f"ALTERNATIVE_DUPLICATE: {ref}")
+        unexpected = sorted(set(item) - {"ref", "eliminated", "violated", "answers"})
+        if unexpected or not isinstance(item.get("eliminated"), bool):
+            raise planner.AppraisalError(f"ALTERNATIVE_MALFORMED: {ref}: {unexpected}")
+        if item["eliminated"]:
+            if "answers" in item:
+                raise planner.AppraisalError(f"APPRAISAL_OF_ELIMINATED_ALTERNATIVE: {ref}")
+            violated = item.get("violated")
+            if not isinstance(violated, str) or not violated.strip():
+                raise planner.AppraisalError(f"ELIMINATION_REASON_REQUIRED: {ref}")
+            eliminated.append({"ref": ref, "violated": violated})
+            continue
+        if "violated" in item:
+            raise planner.AppraisalError(f"ALTERNATIVE_MALFORMED: {ref}: feasible but violated")
+        record = planner.appraise(item.get("answers") or {}, shared)
+        appraised[ref] = {"answers": record["answers"], "unknown": record["unknown"]}
+        if record["downgraded_for_missing_evidence"]:
+            appraised[ref]["downgraded_for_missing_evidence"] = record[
+                "downgraded_for_missing_evidence"
+            ]
+    if not appraised:
+        raise planner.AppraisalError("NO_FEASIBLE_ALTERNATIVE: nothing survived the constraints")
+    return {
+        "schema": ALTERNATIVES_SCHEMA,
+        "kind": shared["kind"],
+        "boundary": APPRAISAL_BOUNDARY,
+        "within": APPRAISAL_WITHIN,
+        "semantics": "/".join(APPRAISAL_SEMANTICS),
+        "source": shared["source"],
+        "appraised": appraised,
+        "eliminated": eliminated,
+        "numeric": False,
+        "action_permission": False,
+    }
+
+
 @dataclass(frozen=True)
 class ArchitectMode(ProjectionMode):
     """Architect mode: the generic projection mode plus pattern-first consumption."""
@@ -311,7 +459,23 @@ class ArchitectMode(ProjectionMode):
         if EVALUATION not in doc:
             raise ContractError(f"{EVALUATION.upper()}_ABSENT")
         check_alternative_evaluation(doc[EVALUATION], section, refs)
+        check_sv_appraisal(doc)
         return doc
+
+    def appraisal_main(self, argv: list[str]) -> int:
+        parser = argparse.ArgumentParser(prog="architect_mode.py appraise")
+        parser.add_argument("--alternatives", type=Path, required=True)
+        args = parser.parse_args(argv)
+        planner = _planner()
+        try:
+            self.load_contract()
+            data = yaml.safe_load(args.alternatives.read_text(encoding="utf-8"))
+            record = appraise_alternatives(data)
+        except (ContractError, planner.AppraisalError, OSError, yaml.YAMLError) as exc:
+            print(json.dumps({"status": "REJECTED", "reason": str(exc)}, sort_keys=True))
+            return 1
+        print(json.dumps(record, indent=2, sort_keys=True))
+        return 0
 
     def evaluate(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:
         report = super().evaluate(workspace, **kwargs)
@@ -368,7 +532,14 @@ evaluate = MODE.evaluate
 request = MODE.request
 release = MODE.release
 state_path = MODE.state_path
-main = MODE.main
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["appraise"]:
+        return MODE.appraisal_main(argv[1:])
+    return MODE.main(argv)
+
 
 __all__ = [
     "ADMITTED",
@@ -378,7 +549,11 @@ __all__ = [
     "EVALUATION_DRIFT",
     "PROCEDURE",
     "SECTION",
+    "APPRAISAL",
     "ArchitectMode",
+    "appraisal_semantics",
+    "appraise_alternatives",
+    "check_sv_appraisal",
     "check_alternative_evaluation",
     "check_pattern_first",
     "effective_view",

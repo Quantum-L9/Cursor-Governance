@@ -5,7 +5,7 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.2.0
+#   version: 1.3.0
 #   updated: 2026-12-05
 # Consumer-local contract for the opt-in architect mode. It selects meaning; it is not
 # authority to admit a profile and it grants no permission.
@@ -239,3 +239,29 @@ alternative_evaluation:
       A comparison the evidence cannot settle is unresolved: it goes in
       unresolved_pattern_gaps and is never treated as zero. The result is not authorization
       and not a strategic commitment.
+# Qualitative Strategic Value appraisal at the GAR architectural-alternatives boundary
+# (campaign scu-2026-12, lane V1b). It runs inside alternative_evaluation's
+# strategic_value_comparison step (A2): only feasible survivors of the hard constraints are
+# appraised, one appraisal each, and an eliminated alternative is never appraised or rescued.
+# Its questions, their citations into the bound l9.projection/strategic-value@1 composed view,
+# its UNKNOWN rule and its refusal rules are V1a's, read by reference from planner mode's
+# contract and enforced by planner_mode.check_appraisal / planner_mode.appraise. This contract
+# carries no second copy of them. It is mode-local workflow: not a global invariant, not a
+# per-task preflight, not a coding-agent duty, and no number.
+strategic_value_appraisal:
+  kind: qualitative_strategic_value_screen
+  boundary: gar_alternatives
+  within: alternative_evaluation.strategic_value_comparison
+  applies_to: feasible_alternatives_only
+  may_appraise_eliminated_alternative: false
+  per_alternative: true
+  scope:
+    global_invariant: false
+    per_task_preflight: false
+    coding_agent_duty: false
+  numeric_score: false
+  unknown_literal: UNKNOWN
+  semantics:
+    contract: governance/planner-mode/MODE.yaml
+    section: strategic_value_appraisal
+    lane: V1a (#1532)
