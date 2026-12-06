@@ -805,8 +805,10 @@ def check_operator_reporting(section: Any) -> dict[str, Any]:
         if isinstance(sections, list)
         else []
     )
-    if tuple(names) != OPERATOR_REPORT_SECTIONS or not all(
-        isinstance(s.get("content"), str) and s["content"].strip() for s in sections
+    if (
+        not isinstance(sections, list)
+        or tuple(names) != OPERATOR_REPORT_SECTIONS
+        or not all(isinstance(s.get("content"), str) and s["content"].strip() for s in sections)
     ):
         raise ContractError("OPERATOR_REPORTING_SECTIONS: exactly MERGED, MERGE QUEUE, BLOCKERS")
     excluded = section.get("excluded")
@@ -816,7 +818,11 @@ def check_operator_reporting(section: Any) -> dict[str, Any]:
         raise ContractError(f"OPERATOR_REPORTING_EXCLUSIONS_MISSING: {', '.join(missing)}")
     escalation = section.get("escalation")
     states = escalation.get("each_escalation_states") if isinstance(escalation, dict) else None
-    if not isinstance(states, list) or tuple(states) != ESCALATION_STATES:
+    if (
+        not isinstance(escalation, dict)
+        or not isinstance(states, list)
+        or tuple(states) != ESCALATION_STATES
+    ):
         raise ContractError("OPERATOR_REPORTING_ESCALATION_STATES")
     if not all(
         isinstance(escalation.get(k), str) and escalation[k].strip()
