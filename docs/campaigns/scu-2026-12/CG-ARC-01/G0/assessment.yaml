@@ -19,7 +19,7 @@ governance_decisions:
     MD-08: "carries the two census corrections below"
     MD-09: "validate-org-policy may be made a required check (consumer may strengthen)"
   authorization_required:
-    D-02: "L9-ORG-007 critical/fail-closed (.github ORG_INVARIANTS.yaml L708-730) vs CG ops/config/merge-authority.json L3 enforcement disabled; no L9-ORG-012 exemption exists. Decide: exemption or restore strict."
+    D-02: "L9-ORG-007 critical/fail-closed (.github ORG_INVARIANTS.yaml L708-730) vs CG ops/config/merge-authority.json L3 enforcement disabled; no L9-ORG-012 exemption exists. Decide: exemption or restore strict." # superseded: operator 2026-12-06 (no exemption) and assessor revision, see master_disposition D-02
     D-03: "4.1.0 successor + trust-root provisioning; .github policies/admission-trust.yaml L4 keys: []"
   unknown_kept: [U-01, U-02, U-03, U-04, U-05, U-07, U-08]
   open: []
@@ -38,4 +38,4 @@ master_disposition:
   OPEN-1: "Memory-domain semantics, not an operator decision; routed to Memory CTO for Memory ADR with the recommended typed-reason resolution"
   MD4: "no change; status quo retained; no authorization needed"
   D-03: "sequenced; needs its own authorization per operator directive item 5; not requested now"
-  D-02: "operator 2026-12-06: no exemption (L9-ORG-012 forbids for critical); resolve enforcement architecture, not the invariant. Reconcile normative requirement / operation applicability / bounded autonomy / enforcement mechanics; reuse existing authority, receipt, direct-chat and merge machinery; minimum realization repair, or smallest upstream successor with insufficiency witness. Gap stays explicit. Assigned read-only to Governance CTO; independent assessment pending."
+  D-02: "operator 2026-12-06: no exemption (L9-ORG-012 forbids for critical); resolve enforcement architecture, not the invariant. Reconcile normative requirement / operation applicability / bounded autonomy / enforcement mechanics; reuse existing authority, receipt, direct-chat and merge machinery; minimum realization repair, or smallest upstream successor with insufficiency witness. Gap stays explicit. Assigned read-only to Governance CTO. Assessor verdict (before 2026-12-06T22:59:48Z): G0-ASSESS D-02-reconciliation NOT COMPLETE. The exemption path is foreclosed (.github ORG_INVARIANTS.yaml:983 critical_invariants_exemptible: false); D-02 is an evidence-determined realization repair R1-R5 plus R2a (CG github_merge_authorization.py:61-68 accepts an agent-posted authorization line, because agent comments are attributed to the operator account as type User via the claude GitHub app); authorization is needed only at R5. Also found: assertion-registry drift, 7 of 9 types differ in required_inputs between ORG_INVARIANTS.assertion_registry and ASSERTION_TYPES."

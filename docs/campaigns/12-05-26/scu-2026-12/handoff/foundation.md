@@ -92,7 +92,7 @@ Before each publish, re-check open-PR file overlap between the three writers ove
 | session_01FYrDGWUmPn8vDyHbJQFe8q | Compiler **P3** (compiler-lane coding agent; consumer of F1 ids) | compiler lane, not this pool | external dependency; received provisional F1 ids M@16:50, M@17:04 |
 | session_01FYrDGWqhjEWLQJ6VRnx46H | Compiler CTO (candidate-only runs) | compiler lane | external |
 | session_01FYrDGW2Q8cMDHfRpVvLxCH | Cursor-Governance CTO (transplant counterpart) | CG lane | external |
-| session_01FYrDGZkHcvjgANpYL5TGsc | Independent G0 assessor | CG-ARC-01 | external; assessment of the census was relayed 2026-12-06 17:17 EST; verdict pending (census receipt) |
+| session_01FYrDGZkHcvjgANpYL5TGsc | Independent G0 assessor | CG-ARC-01 | external; assessment of the census was relayed 2026-12-06 17:17 EST; verdict PASS (census receipt) |
 
 The 2026-12-05 `campaign.json` pool lists "foundation-builder" (…NMBWPx) and "foundation-auditor" (…RdPBP). It predates the roles above.
 

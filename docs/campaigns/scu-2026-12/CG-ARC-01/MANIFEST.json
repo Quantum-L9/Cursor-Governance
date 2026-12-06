@@ -6,16 +6,16 @@
       "sha256": "1868e5705dba03e2eb87750b7e9953bc0ce7ee4ebff4e79efffc06d7fa20dad7"
     },
     "G0/assessment.yaml": {
-      "bytes": 3058,
-      "sha256": "b20da8dd77ec1195b38290d5efe15d68f1150ac2c9bfb9bcec20f6a6b788bf13"
+      "bytes": 3752,
+      "sha256": "a7e44c88b731fe0f953972e66ae9ea89ea9feb345ef2dff943ec4f353d2be5d0"
     },
     "G0/baseline-corrections.yaml": {
       "bytes": 1298,
       "sha256": "f68dd5b78a81d487c1301aeb63a9e617890daba367ca3821f27219c9d8223dd5"
     },
     "G0/census-foundation.receipt.yaml": {
-      "bytes": 318,
-      "sha256": "10c0784663e43347c375fd314dabdc2ec6d4f693b3cb14e6627ccf2e655a0002"
+      "bytes": 491,
+      "sha256": "5b0482bf8f5929a839f9a3a329f0f8e80a844abc412398f37d12fce5a6921dae"
     },
     "G0/census-l9-conformance.yaml": {
       "bytes": 9604,
