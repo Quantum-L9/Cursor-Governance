@@ -43,6 +43,10 @@ LEGACY_CAMPAIGN_SCHEMAS = frozenset(
 PROGRAM_INTENT_SCHEMA = "program-execution.intent.v1"
 ARCHITECTURE_INTENT_SCHEMA = "l9.program-execution.architecture-intent.v1"
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.S)
+#: The task run_campaign arms first (run_campaign.FIRST_TASK_ID). The runner
+#: refuses a program lock that does not start with it, so a source without it
+#: is refused here, before isolation, compile and bootstrap.
+FIRST_TASK_ID = "TASK-001"
 
 REJECTION_CODE = "PE_CAMPAIGN_INPUT_REJECTED"
 BYPASS_DIAGNOSTIC = "PUBLIC_CAMPAIGN_FRONT_DOOR_REJECTED"
@@ -758,6 +762,27 @@ def target_trees(document: dict[str, Any], target_checkout: Path | None) -> dict
     return {identity: Path(host)}
 
 
+def _require_first_task(classification: Classification, document: dict[str, Any]) -> None:
+    """Refuse a source whose first task is not the one the runner arms first."""
+    tasks = document.get("tasks")
+    items = tasks if isinstance(tasks, list) else []
+    ids = [str(t.get("id")) for t in items if isinstance(t, dict)]
+    if ids and ids[0] == FIRST_TASK_ID:
+        return
+    found = ", ".join(ids[:5]) + (", ..." if len(ids) > 5 else "") if ids else "no tasks"
+    raise CampaignInputRejected(
+        detected=classification.kind,
+        schema=classification.schema,
+        reason=(
+            f"the first task must be {FIRST_TASK_ID}: the runner arms it first and refuses "
+            f"a program lock that does not start with it; tasks[] begins {found}"
+        ),
+        fix=f"Number the tasks from {FIRST_TASK_ID} and list it first. Nothing was executed "
+        "and no workspace was created.",
+        path=classification.path,
+    )
+
+
 def preflight(classification: Classification, *, target_checkout: Path | None = None) -> list[str]:
     """Prove a direct campaign source is executable, not merely well-named.
 
@@ -783,6 +808,7 @@ def preflight(classification: Classification, *, target_checkout: Path | None = 
     document = classification.document
     if not isinstance(document, dict):  # pragma: no cover - classify guarantees this
         return []
+    _require_first_task(classification, document)
     module = _compile_module()
     trees = target_trees(document, target_checkout)
     try:
