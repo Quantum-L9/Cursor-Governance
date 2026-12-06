@@ -219,3 +219,72 @@ def test_non_auditor_launch_spec_carries_no_template(tmp_path: Path) -> None:
     spec = _launch(tmp_path, "docs")
     assert "audit_verdict_template" not in spec
     assert "AUDIT VERDICT (B2)" not in spec["create_session"]["append_system_prompt"]
+
+
+# --- Item 2: ready-to-merge is refused without AUDIT PASS at the live head + green CI -----
+
+import merge_policy  # noqa: E402
+
+
+class _Result:
+    def __init__(self, findings: list[tuple[str, str]], comment: int | None) -> None:
+        self.findings = [type("F", (), {"code": c, "detail": d})() for c, d in findings]
+        self.met = not findings
+        self.verdict_comment = comment
+
+
+def _stub(monkeypatch: pytest.MonkeyPatch, result: _Result, seen: list) -> None:
+    def evaluate(repo, pr, head, *, verdict_client, checks_client):  # type: ignore[no-untyped-def]
+        seen.append((repo, pr, head))
+        return result
+
+    monkeypatch.setattr(merge_policy, "evaluate", evaluate)
+
+
+def _open(head: str):  # type: ignore[no-untyped-def]
+    return lambda repo, pr: {"state": "open", "head": head, "mergeable_state": "clean"}
+
+
+def test_ready_check_passes_only_with_pass_at_the_live_head(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list = []
+    _stub(monkeypatch, _Result([], 4242), seen)
+    verdict = cto_campaign.ready_check(
+        "o/r", 7, fetch=_open(HEAD), verdict_client=object(), checks_client=object()
+    )
+    assert verdict["ready"] is True and verdict["verdict_comment"] == 4242
+    assert seen == [("o/r", 7, HEAD)] and verdict["grants_permission"] is False
+
+
+def test_ready_check_refuses_and_names_each_finding(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list = []
+    findings = [
+        ("VERDICT_EARLIER_HEAD", "PASS is at an earlier head"),
+        ("LIVE_CHECKS_NOT_GREEN", "2/3 required checks pass"),
+    ]
+    _stub(monkeypatch, _Result(findings, None), seen)
+    verdict = cto_campaign.ready_check(
+        "o/r", 7, fetch=_open(HEAD), verdict_client=object(), checks_client=object()
+    )
+    assert verdict["ready"] is False
+    assert verdict["findings"] == [
+        "VERDICT_EARLIER_HEAD: PASS is at an earlier head",
+        "LIVE_CHECKS_NOT_GREEN: 2/3 required checks pass",
+    ]
+
+
+def test_ready_check_refuses_a_closed_pr_without_evaluating(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list = []
+    _stub(monkeypatch, _Result([], 1), seen)
+    verdict = cto_campaign.ready_check(
+        "o/r",
+        7,
+        fetch=lambda repo, pr: {"state": "merged", "head": HEAD},
+        verdict_client=object(),
+        checks_client=object(),
+    )
+    assert verdict["ready"] is False and verdict["findings"][0].startswith("PR_NOT_OPEN")
+    assert seen == []

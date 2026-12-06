@@ -241,6 +241,23 @@ already settles it, resolve it, record it, and never escalate it for confirmatio
   master check-in. After two check-ins, re-send it flagged `OPERATOR-ESCALATION`, and the
   master relays it to the operator. Never leave the pool idle waiting.
 
+**Liveness and the merge bar (items 1 and 2).**
+
+- **Wake schedule.** Keep yourself awake with one recurring `create_trigger` (cron) bound to
+  your own session, not a chain of one-shot `send_later` calls.
+- **Every tick.** Run `cto_campaign.py tick --children <list_sessions dump>`, and wake every
+  child it reports STALLED. After a usage limit, wake at the reset time plus 2 minutes.
+- **Master liveness.** A master runs `get_session` on its whole tree after any
+  `rate_limit_info.resetsAt`. It wakes any session that is FAILED, or whose last event is
+  older than twice the cadence.
+- **Message ids.** Give every ANSWER or DIRECTIVE an id, and record it with
+  `cto_campaign.py send record`. Receivers echo the id.
+- **Ready to merge.** A ready-to-merge line stands only when
+  `cto_campaign.py ready-check --repo <r> --pr <n>` reports READY: an `AUDIT PASS` comment
+  at the live head and required CI green there.
+- **Cross-engine claims.** The auditor verifies each cross-engine wire claim against the
+  peer's code at its pinned SHA.
+
 **Time.** Every timestamp you show the operator is America/New_York, labelled `EST`, or
 `EDT` under daylight saving. Status lines, reports, briefs and wakeup notices all follow
 this rule. Render it with `ops/autonomy/operator_time.py` (`format_operator_time`). UTC

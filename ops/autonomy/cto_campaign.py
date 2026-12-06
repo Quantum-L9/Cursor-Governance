@@ -945,6 +945,56 @@ def audit_lines(
     return lines
 
 
+def ready_check(
+    repo: str,
+    pr: int,
+    *,
+    fetch: Callable[[str, int], dict[str, Any]] | None = None,
+    verdict_client: Any = None,
+    checks_client: Any = None,
+) -> dict[str, Any]:
+    """Item 2: may ``CTO-STATUS: ready-to-merge`` stand for ``repo#pr`` at its live head?
+
+    Only when ``merge_policy.evaluate`` (the merge precondition's own reader) finds a
+    well-formed ``AUDIT PASS <repo>#<pr>@<head>`` comment at the live head and every
+    required check green there. Anything else refuses the ready line, naming each finding.
+    Read-only: it merges nothing and grants nothing.
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling modules
+    import merge_policy  # noqa: PLC0415
+
+    pull = (fetch or fetch_pull)(repo, pr)
+    if pull.get("state") != "open":
+        return {
+            "repo": repo,
+            "pr": pr,
+            "head": pull.get("head"),
+            "ready": False,
+            "findings": [f"PR_NOT_OPEN: state {pull.get('state')}"],
+            "grants_permission": False,
+        }
+    if checks_client is None:
+        import stack_safe_merge  # noqa: PLC0415 - reuse its live required-check reader
+
+        checks_client = stack_safe_merge.LiveRequiredChecks()
+    result = merge_policy.evaluate(
+        repo,
+        pr,
+        pull["head"],
+        verdict_client=verdict_client or audit_verdict.GhRestClient(),
+        checks_client=checks_client,
+    )
+    return {
+        "repo": repo,
+        "pr": pr,
+        "head": pull["head"],
+        "ready": bool(result.met),
+        "findings": [f"{f.code}: {f.detail}" for f in result.findings],
+        "verdict_comment": result.verdict_comment,
+        "grants_permission": False,
+    }
+
+
 # --------------------------------------------------------------------------
 # B1: liveness: stalled children, usage-limit wakes, unacknowledged sends
 
@@ -1597,6 +1647,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="LANE_MATRIX.md to report as a lane graph (ready / blocked lanes)",
     )
 
+    p_ready = sub.add_parser(
+        "ready-check",
+        help="refuse a ready-to-merge line unless AUDIT PASS is at the live head and required "
+        "CI is green there (item 2)",
+    )
+    p_ready.add_argument("--repo", required=True)
+    p_ready.add_argument("--pr", required=True, type=int)
+    p_ready.add_argument("--json", action="store_true")
+
     p_send = sub.add_parser("send", help="ledger of ids carried by ANSWER/DIRECTIVE sends (B1)")
     send_sub = p_send.add_subparsers(dest="send_command", required=True)
     p_srec = send_sub.add_parser("record", help="record a send; its id must be echoed back")
@@ -1756,6 +1815,20 @@ def run(args: argparse.Namespace) -> int:
         if result.get("lane_lines"):
             print("\n".join(result["lane_lines"]))
         return 0
+    if args.command == "ready-check":
+        verdict = ready_check(args.repo, args.pr)
+        if json_out:
+            _emit(verdict)
+        elif verdict["ready"]:
+            print(
+                f"READY {args.repo}#{args.pr}@{verdict['head']}: audit PASS and required CI green"
+            )
+        else:
+            print(
+                f"NOT READY {args.repo}#{args.pr}@{verdict.get('head')}: "
+                + "; ".join(verdict["findings"])
+            )
+        return 0 if verdict["ready"] else 3
     if args.command == "send":
         if args.send_command == "record":
             entry = record_send(workspace, send_id=args.send_id, to=args.to, kind=args.kind)

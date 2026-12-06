@@ -257,7 +257,10 @@ operating_protocol:
       that is a merge commit whose parents are an audited head A and the base tip B, and
       whose tree equals the tree of git merge-tree --write-tree B A, is a pure merge of
       the base: the auditor posts a verdict for H carried from A without re-auditing.
-      Any other new head is audited again. A PR is ready to merge when required CI is
+      Any other new head is audited again. The auditor verifies every cross-engine wire
+      claim (a field, key, payload or interface another engine produces or consumes)
+      against that peer's code at its pinned SHA, never against the CTO's relay or a
+      brief's paraphrase (item 2; witness: the EIE N17 key defect). A PR is ready to merge when required CI is
       green at its live head and audit PASS is recorded for that same head, and that is
       reported the moment both hold, never held for a check-in or batched. Coding agents
       still never call a cross-session tool.
@@ -476,7 +479,7 @@ operating_protocol:
       cto_to_swarm: mcp__claude-code-remote__send_message
       continuation: the CTO's send_message reply arrives in the child session as a new turn and wakes it
       swarm_to_cto: transcript lines read with mcp__claude-code-remote__get_session and list_events
-      cto_wakeup: mcp__claude-code-remote__send_later into the CTO session, about every 20 minutes while any lane is open, and at most every 7 minutes while a campaign PR head awaits audit (that check-in relays new heads to the auditor); stop after three consecutive check-ins with no activity
+      cto_wakeup: one recurring mcp__claude-code-remote__create_trigger (cron) bound to the CTO session itself, replacing any chain of one-shot send_later calls (item 1; witnessed when four CTOs reported the same dormancies, about 7 hours and then about 2.5 days, after a one-shot chain broke), firing about every 20 minutes while any lane is open, and at most every 7 minutes while a campaign PR head awaits audit (that check-in relays new heads to the auditor); stop after three consecutive check-ins with no activity
       audit_relay: the CTO's check-in sends the auditor CTO AUDIT <pr> <head> with mcp__claude-code-remote__send_message for every new campaign PR head; the auditor never schedules itself and never calls send_later
       pool_legibility: mcp__claude-code-remote__archive_session, set_session_title and set_session_tags on the CTO's own pool sessions only (invariants.pool_legibility)
       child_launch: mcp__claude-code-remote__create_session with source_url = Quantum-L9/Cursor-Governance for every lane, model, effort, permission_mode, tags and append_system_prompt = `cto_mode.py child-prompt` output, all as printed by `cto_mode.py launch-spec`; the child bootstraps through the environment's Setup and SessionStart exactly like the CTO session and attaches its lane repository and any further campaign repository with add_repo (push), never Cursor-Governance; extra_allowed_tools may list the child's work tools (effective only for tools pre-approved for the CTO) and never a cross-session send tool
@@ -560,6 +563,19 @@ operating_protocol:
       escalate. Witness: #1518 session_01FYrDGZ1WdUuF6P9Arng2BZ 03 §2.2 (CTO ASSIGN M2-L7
       never reached the builder, idle about 40 minutes); session_013kCcgKZEFHPYF58bB9JC5X 03
       §5 (a DIRECTIVE acted on about 30 minutes late).
+    - >-
+      Item 1, master-owned liveness. The master owns liveness for its whole tree. After any
+      rate_limit_info.resetsAt it runs get_session on every sub-CTO and pool agent and wakes
+      any session that is FAILED or whose last event is older than twice the check-in
+      cadence. A CTO's own recurring trigger is the floor, never the only waker. Witness:
+      four CTO briefs on the batched briefs PR stacked on #1518 report the same dormancies
+      (about 7 hours, then about 2.5 days).
+    - >-
+      Item 2, ready-to-merge. A CTO-STATUS: ready-to-merge line stands only when
+      `cto_campaign.py ready-check --repo <r> --pr <n>` reports READY: merge_policy (the
+      merge precondition's own reader) finds AUDIT PASS <repo>#<n>@<head> at the live head
+      and every required check green there. A ready line that fails the check is refused:
+      the CTO reports it to nobody as ready and sends the owner the finding.
     - >-
       B2 merge evidence. The only valid PASS evidence is a well-formed audit_verdict.py
       comment on the PR at its exact live head (AUDIT PASS <owner>/<repo>#<n>@<sha>); a

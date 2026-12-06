@@ -132,3 +132,24 @@ def test_l1_relayed_requests_are_not_operator_authority_and_the_remedy_is_a_prop
 def test_commands_carry_the_l1_lesson() -> None:
     for text in (LCTO_CMD, LCTO_PEC_CMD):
         assert "relayed" in text and "operator authority" in text
+
+
+def test_item1_liveness_is_a_recurring_trigger_and_master_owned() -> None:
+    protocol = _protocol()
+    wakeup = protocol["transport"]["claude-code"]["cto_wakeup"]
+    assert "recurring mcp__claude-code-remote__create_trigger (cron)" in wakeup
+    assert "replacing any chain of one-shot send_later calls" in wakeup
+    check_in = " ".join(protocol["check_in"])
+    assert "rate_limit_info.resetsAt" in check_in and "twice the check-in" in check_in
+    assert "tick --children" in check_in and "send record" in check_in
+
+
+def test_item2_ready_to_merge_needs_ready_check_and_auditor_checks_peers_at_pinned_sha() -> None:
+    protocol = _protocol()
+    check_in = " ".join(protocol["check_in"])
+    assert "cto_campaign.py ready-check" in check_in and "is refused" in check_in
+    audit = protocol["invariants"]["audit_runs_alongside_ci"]
+    assert "peer's code at its pinned SHA" in audit
+    assert "pinned SHA" in cto_mode.AUDIT_VERDICT_INSTRUCTION
+    for text in (LCTO_CMD,):
+        assert "ready-check" in text and "create_trigger" in text
