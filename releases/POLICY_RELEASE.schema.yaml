@@ -1,6 +1,17 @@
 ---
 $schema: https://json-schema.org/draft/2020-12/schema
-$id: https://quantum-l9.github.io/schemas/org-policy-release.schema.json
+$id: https://quantum-l9.github.io/schemas/cursor-governance/consumer-mirror/org-policy-release.schema.json
+x-l9-derived-artifact:
+  role: consumer_mirror_schema
+  owner_repository: Quantum-L9/Cursor-Governance
+  upstream_repository: Quantum-L9/.github
+  upstream_path: policies/POLICY_RELEASE.schema.yaml
+  upstream_revision: ec3f5c6734530a3a90438a80827ebd8edd876734
+  upstream_sha256: 35bc73b7020e81d4cb1aee101d48e39748f270896d43d00a2fefd4065decbd2a
+  relation: >-
+    Snapshot of the upstream release-record schema at the revision the
+    ORG_INVARIANTS.yaml mirror pins. It is not canonical and does not
+    track later upstream revisions; Quantum-L9/.github owns the grammar.
 title: Quantum-L9 Organization Policy Release Record
 description: >-
   Contract for an immutable release record. This schema is not itself a

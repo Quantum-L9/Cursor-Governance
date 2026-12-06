@@ -40,6 +40,21 @@ CONSUMER_SOURCE_REPOSITORY = "Quantum-L9/.github"
 CONSUMER_SOURCE_PATH = "policies/ORG_INVARIANTS.yaml"
 CONSUMER_SOURCE_REVISION = "ec3f5c6734530a3a90438a80827ebd8edd876734"
 CONSUMER_PAYLOAD_SHA256 = "fdb3a6d45af46f237470671b57873557301f1261679d67c352cda5a81661b59c"
+# Consumer-mirror identities (CG-ARC-01 ARC-G, D5). Quantum-L9/.github owns
+# the canonical grammars; these local copies are derived artifacts and must
+# carry an identity distinct from the upstream one, so one identifier never
+# names two grammars.
+CONSUMER_IDENTITY_NAMESPACE = (
+    "https://quantum-l9.github.io/schemas/cursor-governance/consumer-mirror/"
+)
+CONSUMER_POLICY_SCHEMA_ID = CONSUMER_IDENTITY_NAMESPACE + "org-invariants.schema.json"
+CONSUMER_RELEASE_SCHEMA_ID = CONSUMER_IDENTITY_NAMESPACE + "org-policy-release.schema.json"
+CONSUMER_ASSERTION_REGISTRY_ID = "cursor-governance.consumer-mirror.org-invariant-assertions"
+DERIVED_UPSTREAM_PATHS = {
+    "policy_schema": "policies/org-invariants.schema.json",
+    "release_schema": "policies/POLICY_RELEASE.schema.yaml",
+    "assertion_registry": "policies/ASSERTION_TYPES.yaml",
+}
 
 ALLOWED_SEVERITIES = {"critical", "high", "medium", "low"}
 ALLOWED_POLICY_STATES = {"proposed", "active", "deprecated", "retired"}
@@ -134,8 +149,58 @@ def duplicate_values(values: list[str]) -> list[str]:
     return sorted(duplicates)
 
 
+def validate_derived_header(header: Any, kind: str, location: str, findings: list[Finding]) -> None:
+    """A local copy of an upstream grammar must name its upstream source exactly."""
+    if not isinstance(header, dict):
+        findings.append(
+            Finding(
+                "DERIVED_HEADER_MISSING",
+                "derived artifact must name its upstream repository, path, revision and sha256",
+                location,
+            )
+        )
+        return
+    expected = {
+        "upstream_repository": CONSUMER_SOURCE_REPOSITORY,
+        "upstream_path": DERIVED_UPSTREAM_PATHS[kind],
+        "upstream_revision": CONSUMER_SOURCE_REVISION,
+    }
+    for key, value in expected.items():
+        if header.get(key) != value:
+            findings.append(
+                Finding(
+                    "DERIVED_HEADER_INVALID",
+                    f"derived artifact {key} must be {value}",
+                    f"{location}.{key}",
+                )
+            )
+    digest = header.get("upstream_sha256")
+    if not isinstance(digest, str) or not SHA256.fullmatch(digest):
+        findings.append(
+            Finding(
+                "DERIVED_HEADER_INVALID",
+                "derived artifact upstream_sha256 must be a lowercase SHA-256 digest",
+                f"{location}.upstream_sha256",
+            )
+        )
+
+
 def validate_schema_document(schema: Any, findings: list[Finding]) -> None:
     schema_map = require_mapping(schema, "schema", findings)
+    if schema_map.get("$id") != CONSUMER_POLICY_SCHEMA_ID:
+        findings.append(
+            Finding(
+                "SCHEMA_IDENTITY_NOT_CONSUMER",
+                f"consumer policy schema $id must be {CONSUMER_POLICY_SCHEMA_ID}",
+                "schemas/org-invariants.schema.json.$id",
+            )
+        )
+    validate_derived_header(
+        schema_map.get("x-l9-derived-artifact"),
+        "policy_schema",
+        "schemas/org-invariants.schema.json.x-l9-derived-artifact",
+        findings,
+    )
     if schema_map.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
         findings.append(
             Finding(
@@ -156,6 +221,22 @@ def validate_schema_document(schema: Any, findings: list[Finding]) -> None:
 
 def assertion_versions(registry: Any, findings: list[Finding]) -> set[tuple[str, int]]:
     registry_map = require_mapping(registry, "assertion_registry", findings)
+    metadata = registry_map.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+    if metadata.get("registry_id") != CONSUMER_ASSERTION_REGISTRY_ID:
+        findings.append(
+            Finding(
+                "ASSERTION_REGISTRY_IDENTITY_NOT_CONSUMER",
+                f"consumer assertion registry_id must be {CONSUMER_ASSERTION_REGISTRY_ID}",
+                "assertion_registry.metadata.registry_id",
+            )
+        )
+    validate_derived_header(
+        metadata.get("derived_artifact"),
+        "assertion_registry",
+        "assertion_registry.metadata.derived_artifact",
+        findings,
+    )
     entries = require_list(
         registry_map.get("assertion_types"),
         "assertion_registry.assertion_types",
@@ -601,6 +682,20 @@ def validate_policy(
 
 def validate_release_schema(schema: Any, findings: list[Finding]) -> None:
     schema_map = require_mapping(schema, "release_schema", findings)
+    if schema_map.get("$id") != CONSUMER_RELEASE_SCHEMA_ID:
+        findings.append(
+            Finding(
+                "RELEASE_SCHEMA_IDENTITY_NOT_CONSUMER",
+                f"consumer release schema $id must be {CONSUMER_RELEASE_SCHEMA_ID}",
+                "releases/POLICY_RELEASE.schema.yaml.$id",
+            )
+        )
+    validate_derived_header(
+        schema_map.get("x-l9-derived-artifact"),
+        "release_schema",
+        "releases/POLICY_RELEASE.schema.yaml.x-l9-derived-artifact",
+        findings,
+    )
     if schema_map.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
         findings.append(
             Finding(
