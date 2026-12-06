@@ -137,6 +137,11 @@ TOOLS_BIN = "/opt/l9-tools/bin"
 RUN_GOVERNANCE = ".cursor-governance"
 RUN_GOVERNANCE_VENV = ".pec-governance-venv"
 RUN_AUTHORITY = ".l9/authority/.github"
+#: Where the governance installer keeps its synchronization state (lock,
+#: installing marker, logs): inside the writable run home, never the
+#: read-only governance clone.
+RUN_UV_STATE = ".pec-uv-state"
+UV_STATE_ENV = "L9_UV_ENV_STATE_DIR"
 _VERSION = re.compile(r"\b(\d+(?:\.\d+)+)\b")
 
 
@@ -644,6 +649,10 @@ def build_plan(
         "PEC_NODE_BIN": node_bin,
         # The governance clone is read-only; no bytecode is written into it.
         "PYTHONDONTWRITEBYTECODE": "1",
+        # ensure_uv_environment.sh keeps its lock, installing marker and logs
+        # here instead of <governance>/.l9, which is read-only (HX3, design C6)
+        # and holds release and gate state no worker may write.
+        UV_STATE_ENV: f"{runtime['home']}/{RUN_UV_STATE}",
         CONTAINER_SESSION_ENV: plan.session_id,
     }
     for name in config["ca_bundle"]["native_tls_env_names"]:
