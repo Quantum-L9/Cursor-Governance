@@ -3,7 +3,7 @@ schema_version: 2.0.0
 metadata:
   campaign_id: scu-2026-12-m-evidence-correction
   title: 'Evidence correction: 3.4.5 is deployed on c1 (deployed, not service-admitted)'
-  version: 1.0.0
+  version: 1.1.0
   created_at: '2026-12-06T23:00:00Z'
   status: operator_intake
   owner: memory-lcto-pec
@@ -63,7 +63,7 @@ operator_directive:
 program:
   id: scu-2026-12-m-evidence-correction
   name: 'Evidence correction: 3.4.5 is deployed on c1 (deployed, not service-admitted)'
-  version: 1.0.0
+  version: 1.1.0
   owner: memory-lcto-pec
   definition_status: draft
   snapshot_at: '2026-12-06'
@@ -271,12 +271,18 @@ tasks:
     expected_result: PASS
   - id: VAL-TASK-001-RECEIPT-CORRECTION
     method: command
-    command_or_inspection: grep -q 47231333997 docs/receipts/l9-memory-release-3.4.5.md
+    command_or_inspection: 'grep -qxF -e "- Evidence correction (2026-12-06, CI evidence, not observed):
+      l9-deploy Deploy Dispatch run 47231333997 deployed 3.4.5 (source e2784039bdd65c998af249dea46c3f91cd7ee08f,
+      image ghcr.io/quantum-l9/l9-graphiti-memory@sha256:fa2124e4d63ad3ba14c50022269c536c2c259e2dd3d51b609392149ecd9e2daf,
+      deployment request 84317e37-a3b3-43b4-89b7-ae1b8179a5ff) to production on 2026-12-04T00:09Z after
+      a protected production approval. Deployment is not service admission: the running service is deployed
+      but not service-admitted." docs/receipts/l9-memory-release-3.4.5.md'
     environment: repo_local
     expected_result: PASS
   - id: VAL-TASK-001-PROOF-CORRECTION
     method: command
-    command_or_inspection: grep -q 47231333997 docs/REMAINING_PRODUCTION_PROOF.md
+    command_or_inspection: grep -qF "3.4.5 was deployed to production by l9-deploy run 47231333997 on
+      2026-12-04 (CI evidence, not observed); it is deployed, not service-admitted." docs/REMAINING_PRODUCTION_PROOF.md
     environment: repo_local
     expected_result: PASS
   negative_cases:
