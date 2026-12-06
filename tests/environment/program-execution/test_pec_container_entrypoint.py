@@ -815,6 +815,20 @@ def test_the_runs_governance_and_authority_are_read_only_to_the_worker(setup) ->
     assert plan.container_env["PYTHONDONTWRITEBYTECODE"] == "1"
 
 
+def test_installer_state_goes_to_the_run_home_not_the_read_only_clone(setup) -> None:
+    """PEC-4: the governance clone stays read-only; its installer state lives in the run home."""
+    plan = _plan(setup)
+    home = setup.config["runtime"]["home"]
+    state = plan.container_env["L9_UV_ENV_STATE_DIR"]
+    assert state == f"{home}/.pec-uv-state"
+    writable = sorted(
+        (m["container"] for m in plan.mounts if not m["read_only"]), key=len, reverse=True
+    )
+    owner = next(c for c in writable if state == c or state.startswith(f"{c}/"))
+    assert owner == home
+    assert not state.startswith(f"{home}/.cursor-governance")
+
+
 def test_a_blueprint_holding_a_deeper_governance_tree_or_the_authority_is_refused(
     setup, tmp_path
 ) -> None:
@@ -1190,17 +1204,3 @@ def test_make_target_reaches_the_runner_with_command_line_values(tmp_path: Path)
     )
     assert "CAMPAIGN_MISSING" in proc.stdout
     assert "docker run --detach" in proc.stdout
-
-
-def test_installer_state_goes_to_the_run_home_not_the_read_only_clone(setup) -> None:
-    """PEC-4: the governance clone stays read-only; its installer state lives in the run home."""
-    plan = _plan(setup)
-    home = setup.config["runtime"]["home"]
-    state = plan.container_env["L9_UV_ENV_STATE_DIR"]
-    assert state == f"{home}/.pec-uv-state"
-    writable = sorted(
-        (m["container"] for m in plan.mounts if not m["read_only"]), key=len, reverse=True
-    )
-    owner = next(c for c in writable if state == c or state.startswith(f"{c}/"))
-    assert owner == home
-    assert not state.startswith(f"{home}/.cursor-governance")
