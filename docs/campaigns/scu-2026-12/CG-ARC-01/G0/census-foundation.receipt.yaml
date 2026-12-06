@@ -1,0 +1,8 @@
+# Foundation (.github) census receipt: ids and digests only.
+author: session_01FYrDGWNMBWPxrBWFPkxGFP
+location: transcript CENSUS-CHUNK 1/1
+bytes: 23943
+sha256_prefix: e1b1eef0
+sha256_suffix: 3d
+coordinate: dot_github 62055483
+assessment: relayed 2026-12-06T22:17Z to session_01FYrDGZkHcvjgANpYL5TGsc; verdict pending
