@@ -248,9 +248,12 @@ def normalize_reserved_sequence_numbers(
 def bind_reserved_sequence_numbers(*, adapter: Any, reserved: Mapping[str, Any] | None) -> None:
     """Attach this task's reserved sequence numbers to the adapter, or fail closed."""
     normalized = normalize_reserved_sequence_numbers(reserved)
-    if not normalized:
-        return
     binder = getattr(adapter, "bind_reserved_sequence_numbers", None)
+    if not normalized:
+        # Clear a carrier that served an earlier task, so its numbers never leak.
+        if callable(binder):
+            binder({})
+        return
     if not callable(binder):
         raise ValueError(
             "ADAPTER_CANNOT_CARRY_RESERVED_SEQUENCES: "

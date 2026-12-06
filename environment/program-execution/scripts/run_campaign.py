@@ -3919,6 +3919,48 @@ def _task_autonomy_authority(
     return dict(authority) if isinstance(authority, dict) else None
 
 
+def _cited_sequence_reservation(workspace: Path, task_id: str) -> dict[str, tuple[int, ...]]:
+    """The sequence numbers P1-D reserved for this task, from its dispatch citation.
+
+    No citation means no reservation. A citation that is unreadable, names another
+    task, or carries malformed numbers fails closed: the worker would otherwise pick
+    its own number and fan-in would refuse the batch after the fact.
+    """
+    unsafe = any(char in task_id for char in ("/", "\\", "\x00")) or task_id in {".", ".."}
+    if not task_id or unsafe:
+        return {}
+    citation = workspace / "receipts" / "sequence-allocations" / "dispatch" / f"{task_id}.json"
+    if not citation.is_file():
+        return {}
+    try:
+        value = json.loads(citation.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise CampaignError(
+            f"{task_id}: sequence-allocation citation {citation} is unreadable: {exc}",
+            error_code="SEQUENCE_RESERVATION_INVALID",
+        ) from exc
+    if not isinstance(value, dict) or value.get("task_id") != task_id:
+        raise CampaignError(
+            f"{task_id}: sequence-allocation citation {citation} does not name this task",
+            error_code="SEQUENCE_RESERVATION_INVALID",
+        )
+    sequence = value.get("sequence")
+    numbers = value.get("numbers")
+    valid = (
+        isinstance(sequence, str)
+        and bool(sequence.strip())
+        and isinstance(numbers, list)
+        and all(isinstance(n, int) and not isinstance(n, bool) and n >= 1 for n in numbers)
+    )
+    if not valid:
+        raise CampaignError(
+            f"{task_id}: sequence-allocation citation {citation} carries a malformed "
+            "sequence or numbers",
+            error_code="SEQUENCE_RESERVATION_INVALID",
+        )
+    return {sequence: tuple(sorted(set(numbers)))} if numbers else {}
+
+
 def _run_peer_execution(
     workspace: Path,
     contract: dict[str, Any],
@@ -3954,6 +3996,7 @@ def _run_peer_execution(
         attempt_id=(attempt or {}).get("attempt_id"),
         lease_id=(attempt or {}).get("lease_id"),
         projection=projection,
+        reserved_sequence_numbers=_cited_sequence_reservation(workspace, str(task_id or "")),
     )
     try:
         outcome = front_door.execute(request)

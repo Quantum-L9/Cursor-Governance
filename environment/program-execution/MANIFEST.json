@@ -1903,11 +1903,11 @@
     },
     {
       "path": "peer_execution/execution.py",
-      "sha256": "62e02d14074cdad62b667bb1f50143f5181224398c5d8796b13e25055fa158bc"
+      "sha256": "d5770ce3df5ae06af0bc93507209f92a5b6802960bce1cc74457495cd00dba86"
     },
     {
       "path": "peer_execution/front_door.py",
-      "sha256": "7bc8e6f8f25d1356ffd292fe836daf585b2019e1f32ec801585069cd8206c6b5"
+      "sha256": "85298a2b2683e64af2a13606cc396d2aaff2bb1bd4d12ac5ac368abf7dfb0763"
     },
     {
       "path": "peer_execution/golden_vectors.py",
@@ -2175,7 +2175,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "689a2c2cf7e23b60b0fc8d0b0f90ac1330cd06ef627f3cb7bffe538b2eb68391"
+      "sha256": "1bd1367ee9d8b49a878d99adbeba0d78584c2810abc7e4575cede910708e7fc9"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2343,11 +2343,11 @@
     },
     {
       "path": "scripts/tests/test_pec_reserved_sequence_delivery.py",
-      "sha256": "1d7ffcd6d0dec0ebe66914ef7486c421ac1acba34326d72b88a7e8e19411400f"
+      "sha256": "dc1b96775b35524c6a2cd6c069e14da17396aa77327672ccd8938e17179130b8"
     },
     {
       "path": "scripts/tests/test_pec_reserved_sequence_delivery_audit.py",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "sha256": "0f46d2d5470500a5a93c44aaccab311d0e5f37c3e8219d66ab1f622c205fc18b"
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel.py",
