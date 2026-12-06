@@ -203,9 +203,27 @@ def _launch(tmp_path: Path, kind: str) -> dict:
         capture_output=True,
         text=True,
         check=False,
+        env=_launch_env(),
     )
     assert out.returncode == 0, out.stdout + out.stderr
     return json.loads(out.stdout)
+
+
+def _launch_env() -> dict[str, str]:
+    """Control the launch preflight's host stub as the existing launch-spec tests do
+    (test_lcto_pec_mode._env): pin L9_STUB_REVISION to the revision it expects, and drop
+    the host session ids, so the result never depends on the machine running the test."""
+    import os
+
+    import projection_mode
+
+    env = dict(os.environ)
+    env["L9_STUB_REVISION"] = projection_mode.launch_preflight({}, Path("/nonexistent"))[
+        "stub_revision_expected"
+    ]
+    for name in (*projection_mode.SESSION_ENVS, "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID"):
+        env.pop(name, None)
+    return env
 
 
 def test_auditor_launch_spec_emits_the_template_in_spec_and_prompt(tmp_path: Path) -> None:
