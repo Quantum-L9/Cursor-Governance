@@ -2507,3 +2507,59 @@ corrects nothing and records escalation condition (1).
 
 This amendment changes no rule, gate, test, status or admission field.
 Escalations C8 and C9 remain open until the owner decides them.
+
+<!-- ORG_AUTHORITY_ABOVE_CG_LAW_V1 -->
+## Org semantics and org policy rank above this law; one finish and no session-start catch-up (2026-12-06) — CG-ARC-01 ARC-C; amends the §6.1 "Authority order (adapters)" line, supersedes §6.2.7 and the §5.1 (2026-08-12) "ff-or-swap" row
+
+Append-only. Lane ARC-C (`docs/campaigns/CG-ARC-01/lanes/ARC-C.md`). Items 1–3
+realize CF-05, ruled AGREE by the `.github` Foundation CTO. Item 4 realizes
+master ruling CG-D66. Org law is cited at
+`Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39` and is not
+restated here. §6.1 and the sections above stay on disk as written. This
+section grants no authority and changes no status or admission field.
+
+1. **L1 — Where this law sits.** `.github` global semantics (ADR-001:6-8) and
+   org policy (`policies/ORG_INVARIANTS.yaml`) rank above every rung of
+   Cursor-Governance's authority chain. That chain, with this document at its
+   top, is the `repository_governance_files` tier of the org
+   `authority_order` (`policies/ORG_INVARIANTS.yaml:82-89`). This document
+   stays the workspace policy for agent conduct and wiring (ADR-035:58-64).
+2. **Corrected reading of §6.1.** The line "Authority order (adapters):
+   CANONICAL_LAW … → agent-invented contracts (lowest)" (lines 244–245) orders
+   sources inside `repository_governance_files` only. The org tiers above
+   that tier are not displaced by it. Where this law permits subordinate
+   extension, the extension may only narrow or strengthen org law
+   (L9-MONOTONIC-001). A conflict with org law is resolved for org law and
+   recorded as a defect of this document.
+3. **Scope.** The order among this document, the Autonomy Surface Profile,
+   `AGENTS.md`, skills and agent-invented contracts is unchanged. The lower
+   rungs' rows (`rules/01-authority-chain.mdc`, `CLAUDE.md`) carry the same
+   placement.
+4. **L2 — Superseding amendment (2026-12-06): it supersedes §6.2.7 "Cursor
+   stops after catalog + commit" (line 811) and the §5.1 (2026-08-12) row
+   "Activate (session start) … (ff-or-swap)" (line 596).** The master CTO
+   ruled this as class 1, recorded as CG-D66, on escalations C8 and C9 of
+   `LAW_STRUCTURAL_CORRECTIONS_V1`. It brings both rows into line with
+   implemented practice. The superseded text stays on disk byte-identical, and
+   nothing else in this document changes.
+   - **One finish on every surface (supersedes §6.2.7).** On Cursor and on
+     every adapter surface, finished work is a scoped commit, then
+     `l4_local.py authorize-release`, then `PR_REMEDIATE=0 make pr` (or
+     `l9 pr`). Cursor does not stop after the commit. The rungs that
+     implement it: `ops/autonomy/surface_profile.yaml:392`
+     (`session_start_block`, "One finish, all surfaces"),
+     `rules/48-make-pr-remediation.mdc:27`, `rules/88-l4-local-autonomy.mdc:40`
+     and `rules/99-no-auto-commit.mdc:31-33`.
+   - **No catch-up at session start (supersedes the §5.1 row).** Session start
+     never fetches, pulls, resets or swaps an existing governance clone. It
+     only compares the clone with the tip and reports the result, and it
+     installs a clone only when no valid one exists. Catch-up happens only
+     through `/ff`. The rungs that implement it:
+     `ops/scripts/governance_activate_fresh.sh:7` (contract C3) and
+     `rules/55-ff-only-ssot-sync.mdc:15`.
+   - **Why the old rows were insufficient.** Under §6.2.7, a Cursor session
+     that has finished its work can obey rule 99 (finished work goes
+     `authorize-release` then `make pr`) or §6.2.7 (STOP after the commit),
+     but never both. The §5.1 row likewise allowed a swap that contract C3
+     forbids. A law that its own operating rungs cannot all satisfy at once
+     does not determine conduct.
