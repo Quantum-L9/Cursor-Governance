@@ -414,7 +414,26 @@ def _campaign_cto_paths(workspace: Path) -> list[str]:
     return [p for p in paths if isinstance(p, str) and p.strip()] if isinstance(paths, list) else []
 
 
-def role_scope_decision(path: Path, role: str | None, roles: Any, cwd: Path) -> Decision | None:
+#: Where a session's own end-session briefs live (docs/roadmap/end-session-briefs/<id>/**).
+END_SESSION_BRIEFS = "docs/roadmap/end-session-briefs"
+
+
+def _own_brief_path(rel: str, session_ids: tuple[str, ...]) -> bool:
+    """True for a path under this session's own end-session briefs directory."""
+    prefix = END_SESSION_BRIEFS + "/"
+    if not rel.startswith(prefix):
+        return False
+    owner, _sep, rest = rel[len(prefix) :].partition("/")
+    return bool(rest) and owner in {sid for sid in session_ids if sid}
+
+
+def role_scope_decision(
+    path: Path,
+    role: str | None,
+    roles: Any,
+    cwd: Path,
+    session_ids: tuple[str, ...] = (),
+) -> Decision | None:
     """Where an auditor or a registered CTO may write at all (None = no ruling)."""
     if role == roles.ROLE_AUDITOR:
         rel = roles.scope_path(path)
@@ -429,6 +448,10 @@ def role_scope_decision(path: Path, role: str | None, roles: Any, cwd: Path) -> 
         rel = roles.scope_path(path)
         if rel == ".l9" or rel.startswith(".l9/") or "/.l9/" in f"/{rel}":
             return None
+        if _own_brief_path(rel, session_ids):
+            # A CTO writes its own end-session briefs (witness: brief writes refused, relayed
+            # by session_01FYrDGW2Q8cMDHfRpVvLxCH for PR-G). Only its own session's directory.
+            return None
         workspace = cwd
         try:
             located = roles._repo_of(path)
@@ -441,8 +464,9 @@ def role_scope_decision(path: Path, role: str | None, roles: Any, cwd: Path) -> 
                 return None
         return Decision(
             False,
-            f"a CTO does not code: it writes only .l9/** and the campaign's declared cto_paths; "
-            f"{rel} is neither. Dispatch a builder lane. {ROLE_LAW}.",
+            f"a CTO does not code: it writes only .l9/**, its own "
+            f"{END_SESSION_BRIEFS}/<session-id>/** and the campaign's declared cto_paths; "
+            f"{rel} is none of them. Dispatch a builder lane. {ROLE_LAW}.",
         )
     return None
 
@@ -1044,6 +1068,7 @@ def _named_test_paths(
     stdin: str | None = None,
     loose: bool = False,
     variables: dict[str, list[str]] | None = None,
+    programs: bool = True,
 ) -> tuple[list[Path], list[Path]]:
     """(test paths a write segment names, auditor-authored files under a directory it names).
 
@@ -1065,10 +1090,10 @@ def _named_test_paths(
     program_index: int | None = None
     if command and _command_parse().is_interpreter(command[0]):
         program, program_index = _interpreter_program(command)
-        if program is not None:
+        if programs and program is not None:
             for path in _program_test_paths(program, cwd, roles):
                 add(path)
-        if stdin is not None:
+        if programs and stdin is not None:
             for path in _program_test_paths(stdin, cwd, roles):
                 add(path)
     elif command and _command_parse().is_shell(command[0]):
@@ -1343,6 +1368,31 @@ _LIST_SOURCES = frozenset({"cat", "head", "tail", "sort", "uniq", "tac"})
 _LIST_READ_BYTES = 65536
 
 
+#: `cd <absolute dir> &&` opening a command: the directory every later segment runs from.
+_LEADING_CD = re.compile(r"\A\s*(?:cd|pushd)\s+(?P<dir>/[^\s;&|<>$`'\"\\()*?\[\]{}~]+)\s*&&")
+#: Anything that can take a command back to the directory it started in.
+_RETURNS_TO_START = re.compile(r"\bcd\s+-(?:\s|$|;|&|\|)|\bpopd\b|OLDPWD|\bcd\s*(?:$|;|&|\|)")
+
+
+def _leading_cd(command: str) -> Path | None:
+    """The directory a command opens with `cd <absolute dir> &&` into, else None.
+
+    Only a literal absolute directory that exists, only when every later command is chained
+    with `&&`, and only when nothing can return to the starting directory (`cd -`, `popd`,
+    `OLDPWD`, a bare `cd`); otherwise the hook's cwd stays judged too (fail closed).
+    """
+    match = _LEADING_CD.match(command)
+    if match is None:
+        return None
+    rest = command[match.end() :]
+    # Only `&&` chains: after `;`, `||`, a newline or `&` a later command runs even when
+    # the cd failed, in the starting directory.
+    if _RETURNS_TO_START.search(rest) or re.search(r";|\|\||\n|(?<!&)&(?!&)", rest):
+        return None
+    target = Path(os.path.normpath(match.group("dir")))
+    return target if _is_directory(target) else None
+
+
 def _cd_targets(words: list[str], cwds: list[Path], variables: dict[str, list[str]]) -> list[Path]:
     """Directories a ``cd`` / ``pushd`` segment can move to, from each known cwd."""
     command = _command_words(list(words))
@@ -1456,6 +1506,15 @@ def bash_auditor_decision(
     """
     if role == roles.ROLE_AUDITOR or not command.strip():
         return Decision(True, "no auditor-authored write in this command")
+    # The interpreter-program heuristic (_PROGRAM_WRITES: a test path an interpreter program
+    # merely mentions next to any process or IO call counts as written) is the builder's
+    # guard. A CTO does not code; its `python - <<EOF` status, launch-spec and receipt
+    # programs mention test paths as data and were refused (witness: master CTO
+    # session_01FYrDGZqNxLcMEnYvoD6VhW, binding-gate-launch-spec-false-positive; ~7 refused
+    # CTO commands in l9c relayed by session_01FYrDGW2Q8cMDHfRpVvLxCH). A CTO's explicit
+    # writes (redirections, rm/mv/cp/sed -i, patches) to an auditor-authored test are still
+    # judged and refused below.
+    judge_programs = role != roles.ROLE_CTO
     deadline = clock() + budget_s
     try:
         judged = _executed_segments(command)
@@ -1471,7 +1530,11 @@ def bash_auditor_decision(
     variables = _command_variables(judged, cwd)
     # Every directory the command `cd`s into before a segment: a relative path after
     # `cd tests &&` names a file there. Judged against each (over-approximation, fail closed).
-    cwds: list[Path] = [cwd]
+    # A command that opens with `cd <absolute dir> &&` runs nothing else when that cd fails,
+    # so its own cwd is that directory and the hook's cwd is not one it can write relative
+    # paths in (witness: relative paths judged against the hook cwd, relayed by
+    # session_01FYrDGW2Q8cMDHfRpVvLxCH for PR-G). Kept when the command can return there.
+    cwds: list[Path] = [_leading_cd(command) or cwd]
 
     def judge(
         segment: str, stdin: str | None, words: list[str], loose: bool, here: Path
@@ -1489,11 +1552,12 @@ def bash_auditor_decision(
             # Its arguments are not written: only redirections, and the program text an
             # interpreter runs, can name a write target (G7g, #1487).
             named = _redirected_test_paths(segment, here, roles, variables)
-            named.extend(
-                path
-                for path in _interpreter_test_paths(words, stdin, here, roles)
-                if path not in named
-            )
+            if judge_programs:
+                named.extend(
+                    path
+                    for path in _interpreter_test_paths(words, stdin, here, roles)
+                    if path not in named
+                )
         else:
             narrowed = None if loose else _narrowed_writes(words, here, variables)
             write_words, write_here, keep = narrowed or (words, here, None)
@@ -1508,6 +1572,7 @@ def bash_auditor_decision(
                     stdin=stdin,
                     loose=loose,
                     variables=variables,
+                    programs=judge_programs,
                 )
                 if keep is not None:
                     under_directories = [path for path in under_directories if keep(path)]
@@ -1601,7 +1666,8 @@ def evaluate(
     if not anchor.is_absolute():
         anchor = cwd / anchor
     if target is not None:
-        ruling = role_scope_decision(anchor, role, roles, cwd) or auditor_file_decision(
+        own_ids = (session_id or "", roles.remote_session_id())
+        ruling = role_scope_decision(anchor, role, roles, cwd, own_ids) or auditor_file_decision(
             tool_name, tool_input, anchor, role, roles
         )
         if ruling is not None and not ruling.allow:
