@@ -36,7 +36,9 @@ pipeline_contract:
 operator_directive:
   objective: Make tests/unit/test_graph_discovery_recipes.py pass the repository's lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on Quantum-L9/l9-graphiti-memory#274
-    that failed CI lint. Change nothing else.
+    that failed CI lint. Change nothing else. Resolve the C408 finding by rewriting the dict(...) call
+    as an equivalent dict literal. Do not add a noqa comment or any other lint suppression, and do not
+    change ruff configuration.
   mode: controlled_autonomous_until_material_boundary
   auto_continue:
   - read_only_inspection
@@ -64,12 +66,16 @@ program:
     pair: program-execution-system.v2
   objective: Make tests/unit/test_graph_discovery_recipes.py pass the repository's lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on Quantum-L9/l9-graphiti-memory#274
-    that failed CI lint. Change nothing else.
+    that failed CI lint. Change nothing else. Resolve the C408 finding by rewriting the dict(...) call
+    as an equivalent dict literal. Do not add a noqa comment or any other lint suppression, and do not
+    change ruff configuration.
   problem_statement: PEC worker code passed task validation (pytest only) but fails the repository CI
     lint gate (make validate -> ruff check .).
   target_state: Make tests/unit/test_graph_discovery_recipes.py pass the repository's lint gate (ruff
     check and ruff format) without changing what any test asserts; it is worker-written code on Quantum-L9/l9-graphiti-memory#274
-    that failed CI lint. Change nothing else.
+    that failed CI lint. Change nothing else. Resolve the C408 finding by rewriting the dict(...) call
+    as an equivalent dict literal. Do not add a noqa comment or any other lint suppression, and do not
+    change ruff configuration.
   scope:
     include:
     - tests/unit/test_graph_discovery_recipes.py
@@ -149,7 +155,9 @@ workstreams:
   name: m_lintfix_intel
   objective: Make tests/unit/test_graph_discovery_recipes.py pass the repository's lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on Quantum-L9/l9-graphiti-memory#274
-    that failed CI lint. Change nothing else.
+    that failed CI lint. Change nothing else. Resolve the C408 finding by rewriting the dict(...) call
+    as an equivalent dict literal. Do not add a noqa comment or any other lint suppression, and do not
+    change ruff configuration.
   owner: memory-lcto-pec
   target_id: TARGET-001
 dependency_edges: []
@@ -172,7 +180,9 @@ tasks:
   kernel_profile: BUILD
   objective: Make tests/unit/test_graph_discovery_recipes.py pass the repository's lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on Quantum-L9/l9-graphiti-memory#274
-    that failed CI lint. Change nothing else.
+    that failed CI lint. Change nothing else. Resolve the C408 finding by rewriting the dict(...) call
+    as an equivalent dict literal. Do not add a noqa comment or any other lint suppression, and do not
+    change ruff configuration.
   authority_basis_ids:
   - AUTH-001
   required_decision_ids: []
@@ -194,7 +204,9 @@ tasks:
   - id: AC-TASK-001
     statement: Make tests/unit/test_graph_discovery_recipes.py pass the repository's lint gate (ruff check
       and ruff format) without changing what any test asserts; it is worker-written code on Quantum-L9/l9-graphiti-memory#274
-      that failed CI lint. Change nothing else.
+      that failed CI lint. Change nothing else. Resolve the C408 finding by rewriting the dict(...) call
+      as an equivalent dict literal. Do not add a noqa comment or any other lint suppression, and do not
+      change ruff configuration.
     required_evidence_types:
     - test_result
     - inspection

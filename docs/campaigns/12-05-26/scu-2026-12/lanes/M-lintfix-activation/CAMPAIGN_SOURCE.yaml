@@ -34,9 +34,12 @@ pipeline_contract:
     controller_owns: mutable_runtime_state_and_gate_results
     adapters_own: target_translation_and_execution_receipts
 operator_directive:
-  objective: Make tests/unit/test_learning_loop_capture.py pass the repository's lint gate (ruff check
+  objective: 'Make tests/unit/test_learning_loop_capture.py pass the repository''s lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on the Activation
-    package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else.
+    package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else. Resolve
+    each ISC004 finding by wrapping the implicitly concatenated strings in explicit parentheses: all seven
+    sites are intended concatenation, so the tuple shape and element count must not change. Do not add
+    a noqa comment or any other lint suppression, and do not change ruff configuration.'
   mode: controlled_autonomous_until_material_boundary
   auto_continue:
   - read_only_inspection
@@ -62,14 +65,20 @@ program:
     blueprint: program-execution-blueprint.v2
     controller_minimum: program-execution-controller.v2
     pair: program-execution-system.v2
-  objective: Make tests/unit/test_learning_loop_capture.py pass the repository's lint gate (ruff check
+  objective: 'Make tests/unit/test_learning_loop_capture.py pass the repository''s lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on the Activation
-    package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else.
+    package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else. Resolve
+    each ISC004 finding by wrapping the implicitly concatenated strings in explicit parentheses: all seven
+    sites are intended concatenation, so the tuple shape and element count must not change. Do not add
+    a noqa comment or any other lint suppression, and do not change ruff configuration.'
   problem_statement: PEC worker code passed task validation (pytest only) but fails the repository CI
     lint gate (make validate -> ruff check .).
-  target_state: Make tests/unit/test_learning_loop_capture.py pass the repository's lint gate (ruff check
-    and ruff format) without changing what any test asserts; it is worker-written code on the Activation
-    package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else.
+  target_state: 'Make tests/unit/test_learning_loop_capture.py pass the repository''s lint gate (ruff
+    check and ruff format) without changing what any test asserts; it is worker-written code on the Activation
+    package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else. Resolve
+    each ISC004 finding by wrapping the implicitly concatenated strings in explicit parentheses: all seven
+    sites are intended concatenation, so the tuple shape and element count must not change. Do not add
+    a noqa comment or any other lint suppression, and do not change ruff configuration.'
   scope:
     include:
     - tests/unit/test_learning_loop_capture.py
@@ -147,9 +156,12 @@ evidence_requirements:
 workstreams:
 - id: WS-01
   name: m_lintfix_activation
-  objective: Make tests/unit/test_learning_loop_capture.py pass the repository's lint gate (ruff check
+  objective: 'Make tests/unit/test_learning_loop_capture.py pass the repository''s lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on the Activation
-    package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else.
+    package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else. Resolve
+    each ISC004 finding by wrapping the implicitly concatenated strings in explicit parentheses: all seven
+    sites are intended concatenation, so the tuple shape and element count must not change. Do not add
+    a noqa comment or any other lint suppression, and do not change ruff configuration.'
   owner: memory-lcto-pec
   target_id: TARGET-001
 dependency_edges: []
@@ -170,9 +182,12 @@ tasks:
   target_id: TARGET-001
   execution_kind: repo_local
   kernel_profile: BUILD
-  objective: Make tests/unit/test_learning_loop_capture.py pass the repository's lint gate (ruff check
+  objective: 'Make tests/unit/test_learning_loop_capture.py pass the repository''s lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on the Activation
-    package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else.
+    package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else. Resolve
+    each ISC004 finding by wrapping the implicitly concatenated strings in explicit parentheses: all seven
+    sites are intended concatenation, so the tuple shape and element count must not change. Do not add
+    a noqa comment or any other lint suppression, and do not change ruff configuration.'
   authority_basis_ids:
   - AUTH-001
   required_decision_ids: []
@@ -192,9 +207,12 @@ tasks:
   - record_the_local_validation_result
   acceptance:
   - id: AC-TASK-001
-    statement: Make tests/unit/test_learning_loop_capture.py pass the repository's lint gate (ruff check
+    statement: 'Make tests/unit/test_learning_loop_capture.py pass the repository''s lint gate (ruff check
       and ruff format) without changing what any test asserts; it is worker-written code on the Activation
-      package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else.
+      package branch campaign/scu-2026-12-m-activation that failed CI lint. Change nothing else. Resolve
+      each ISC004 finding by wrapping the implicitly concatenated strings in explicit parentheses: all
+      seven sites are intended concatenation, so the tuple shape and element count must not change. Do
+      not add a noqa comment or any other lint suppression, and do not change ruff configuration.'
     required_evidence_types:
     - test_result
     - inspection

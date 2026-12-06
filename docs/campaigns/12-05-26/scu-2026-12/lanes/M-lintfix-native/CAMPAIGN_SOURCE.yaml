@@ -36,7 +36,8 @@ pipeline_contract:
 operator_directive:
   objective: Make tests/unit/test_transport_reference_time.py pass the repository's lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on the Native-first
-    package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else.
+    package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else. Do not add
+    a noqa comment or any other lint suppression, and do not change ruff configuration.
   mode: controlled_autonomous_until_material_boundary
   auto_continue:
   - read_only_inspection
@@ -64,12 +65,14 @@ program:
     pair: program-execution-system.v2
   objective: Make tests/unit/test_transport_reference_time.py pass the repository's lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on the Native-first
-    package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else.
+    package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else. Do not add
+    a noqa comment or any other lint suppression, and do not change ruff configuration.
   problem_statement: PEC worker code passed task validation (pytest only) but fails the repository CI
     lint gate (make validate -> ruff check .).
   target_state: Make tests/unit/test_transport_reference_time.py pass the repository's lint gate (ruff
     check and ruff format) without changing what any test asserts; it is worker-written code on the Native-first
-    package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else.
+    package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else. Do not add
+    a noqa comment or any other lint suppression, and do not change ruff configuration.
   scope:
     include:
     - tests/unit/test_transport_reference_time.py
@@ -149,7 +152,8 @@ workstreams:
   name: m_lintfix_native
   objective: Make tests/unit/test_transport_reference_time.py pass the repository's lint gate (ruff check
     and ruff format) without changing what any test asserts; it is worker-written code on the Native-first
-    package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else.
+    package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else. Do not add
+    a noqa comment or any other lint suppression, and do not change ruff configuration.
   owner: memory-lcto-pec
   target_id: TARGET-001
 dependency_edges: []
@@ -175,6 +179,7 @@ tasks:
     package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else. Resolve RUF059
     at test_write_time_default_is_distinct_never_a_synthesized_timestamp by asserting the unpacked value
     (assert tool == "add_memory"), as the first test does; do not discard it with an underscore name.
+    Do not add a noqa comment or any other lint suppression, and do not change ruff configuration.
   authority_basis_ids:
   - AUTH-001
   required_decision_ids: []
@@ -199,7 +204,8 @@ tasks:
       Native-first package branch campaign/scu-2026-12-m-native that failed CI lint. Change nothing else.
       Resolve RUF059 at test_write_time_default_is_distinct_never_a_synthesized_timestamp by asserting
       the unpacked value (assert tool == "add_memory"), as the first test does; do not discard it with
-      an underscore name.
+      an underscore name. Do not add a noqa comment or any other lint suppression, and do not change ruff
+      configuration.
     required_evidence_types:
     - test_result
     - inspection
