@@ -50,8 +50,8 @@
       "sha256": "9bcb464e953924b22ce9e6bcb5e79e7566851b5cdc04f612fb738b9fbfffc3d7"
     },
     "scripts/build_and_validate.py": {
-      "bytes": 7907,
-      "sha256": "f28ab9d37170d3c53e7b2fb2c666691cee6a8b291bb2d75141adc7b42467fdd2"
+      "bytes": 8113,
+      "sha256": "626d5319ebe77f257a794faa1a15d513b5921aa2a4cb3ccb9b5f9c601206451b"
     }
   }
 }

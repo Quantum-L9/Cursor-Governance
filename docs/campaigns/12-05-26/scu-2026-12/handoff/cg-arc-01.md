@@ -448,7 +448,7 @@ CG-ARC-01 is not a lane of the roadmap documents. It originated in the operator'
    - the Governance CTO session_01FYrDGW2Q8cMDHfRpVvLxCH (Cursor-Governance execution);
    - the Foundation CTO session_01FYrDGWbkprVzGm95NW8jvC (.github; BIRTH and POLICY);
    - the Memory CTO session_01FYrDGZHGum2Z11gbqJjW8n.
-   
+
    The assessor session_01FYrDGZkHcvjgANpYL5TGsc does not message across sessions. Read it with list_events (kinds `["result"]`). The .github sessions are operator-launched only (GD6): never launch one. If a session is archived, emit a launch prompt (.github) or relaunch with `cto_mode.py launch-spec` using the matching `Brief-Kind` (Cursor-Governance).
 4. **Record decisions** with `cto_campaign.py decide`, and tick check-ins with `cto_campaign.py tick`. Campaign cadence is 7 min (`campaign.json checkin.cadence_min`). The Governance CTO reports at roughly hourly check-ins (next was 18:05 EST).
 5. **Audits:** exact-head verdict comments in the format `AUDIT PASS Quantum-L9/Cursor-Governance#<n>@<sha>` (or FAIL), written by `audit_verdict.py`.
