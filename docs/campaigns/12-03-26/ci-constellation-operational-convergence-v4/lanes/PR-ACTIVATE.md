@@ -3,11 +3,25 @@
 
 - Repository: `l9-pr-repair`
 - Base: `921b2fc48d8f7aad7b87c4a7fe99a6d2b41eae93`
-- PR ownership: new branch
+- PR ownership: merged: l9-pr-repair#104
 - Order dependencies: none
 - Work units (V3): PR-01, CO-04
 - Acceptance cases: PR01, PR05, S08
 - Findings: F17, F18, F19, DX06, NF10
+
+## Lane state
+
+- State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-pr-repair#104: merged as `ccbff104189c846392e6e8813957ad0493fc4396` into main; PR head `58e7563394e2175c7308c824f33fe48075bdd3db`, audited head `58e7563394e2175c7308c824f33fe48075bdd3db`
+- Note: Merged, but the first main-push L9 Analysis run 47445242651 at ccbff104 fails: "resolve-governance: event 'push' is not allowed for profile 'pr_fast'" (job 145432908705). S08 is FAIL (NF31).
+
+## Frontier (amendment A2)
+
+- Rank: 4 (with PR-ACTIVATE, CORE-DEEP-ADMIT)
+- Objective: Standalone PR Repair CI (bounded proof)
+- Unlocks: PR01, PR05, S08; NF18 pr-repair L9 Analysis
+- First real consumer: pr-repair nightly
+- Remaining blocker: PR-ACTIVATE merged (#104 ccbff104) but its first main-push L9 Analysis run 47445242651 fails (S08 FAIL, NF31); CORE-DEEP-ADMIT not started (D21 sibling reservation) (owner: PR Repair owner; sibling campaign)
 
 ## Required behaviour
 

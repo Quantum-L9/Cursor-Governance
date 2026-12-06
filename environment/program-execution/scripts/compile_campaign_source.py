@@ -1168,6 +1168,28 @@ def _task_target_tree(
     return checkout, str(target.get("expected_revision") or "").strip()
 
 
+#: A declared ``expected_revision`` is a commit id. These sentinels declare none;
+#: anything else is refused at intake (run_campaign.declared_expected_revision
+#: applies the same rule when it chooses where campaign/<id> starts).
+DECLARED_EXPECTED_REVISION = re.compile(r"[0-9a-f]{7,40}")
+UNDECLARED_EXPECTED_REVISIONS = frozenset({"UNKNOWN", "collect_at_admission"})
+
+
+def undeclarable_expected_revisions(src: dict[str, Any]) -> list[str]:
+    """``target_id: value`` for each target whose expected_revision cannot be read."""
+    found: list[str] = []
+    for target in src.get("targets") or []:
+        if not isinstance(target, dict):
+            continue
+        value = str(target.get("expected_revision") or "").strip()
+        if not value or value in UNDECLARED_EXPECTED_REVISIONS:
+            continue
+        if DECLARED_EXPECTED_REVISION.fullmatch(value.lower()):
+            continue
+        found.append(f"{target.get('id')}: {value!r}")
+    return found
+
+
 def preflight_campaign_source_document(
     src: dict[str, Any], *, target_trees: dict[str, Path] | None = None
 ) -> list[str]:
@@ -1199,6 +1221,14 @@ def preflight_campaign_source_document(
     if errors:
         raise CompileError(
             "campaign source failed schema validation:\n  - " + "\n  - ".join(errors)
+        )
+    undeclarable = undeclarable_expected_revisions(src)
+    if undeclarable:
+        raise CompileError(
+            "targets declare an expected_revision that is neither a commit id nor one of "
+            f"{sorted(UNDECLARED_EXPECTED_REVISIONS)}: {'; '.join(undeclarable)}. Name the "
+            "commit the campaign was written against, or UNKNOWN when there is none; a branch "
+            "name would let the run start on a tree its author did not name"
         )
     program = src.get("program")
     required_program_fields = (

@@ -237,3 +237,421 @@ def test_run_verifier_passes_the_detached_main(
     index = captured["cmd"].index("--authority-root")
     assert captured["cmd"][index + 1] == str(detached)
     assert report["status"] == projection_mode.ADMITTED
+
+
+# --- Pattern-first consumption (campaign scu-2026-12, lane A1) -------------------------------
+# The output fields of the architecture_synthesis contract, as admitted in Quantum-L9/.github
+# semantics/architecture_patterns.yaml@a960d98ac2719fc912f959c1495d33dce068b140 and carried by
+# the bound l9.projection/architecture@1 bundle (source class architecture_patterns).
+SYNTHESIS_OUTPUT = [
+    "architecture_ir",
+    "selected_pattern_refs",
+    "rejected_pattern_refs",
+    "unresolved_pattern_gaps",
+    "architecture_validation_requirements",
+]
+PROCEDURE = [
+    "resolve_obligations",
+    "find_applicable_patterns",
+    "evaluate_preconditions_guarantees_forbidden_uses",
+    "compose",
+    "find_residual_demand",
+    "express_delta",
+]
+ARCHITECTURE = "l9.projection/architecture@1"
+
+
+def _section() -> dict:
+    return architect_mode.load_contract()["pattern_first_consumption"]
+
+
+def _bound_synthesis() -> dict:
+    entry = next(
+        p
+        for p in architect_mode.load_contract()["selection"]["projections"]
+        if p["ref"] == ARCHITECTURE
+    )
+    binding = yaml.safe_load((REPO / entry["binding"]).read_text())
+    composed = (
+        REPO / binding["input"]["bundle"]["path"] / binding["input"]["bundle"]["composed_view"]
+    )
+    doc = json.loads(composed.read_text())
+    return doc["payload"]["architecture_patterns"]["architecture_synthesis"]
+
+
+def test_pattern_first_procedure_is_declared_in_order_and_grants_nothing() -> None:
+    section = _section()
+    assert section["grants_permission"] is False
+    assert [step["step"] for step in section["procedure"]] == PROCEDURE
+    evaluate_step = section["procedure"][2]
+    assert evaluate_step["pattern_fields"] == ["preconditions", "guarantees", "forbidden"]
+
+
+def test_pattern_first_reads_the_existing_architecture_projection_not_a_new_artifact() -> None:
+    doc = architect_mode.load_contract()
+    section = doc["pattern_first_consumption"]
+    assert section["projection"] == ARCHITECTURE
+    assert ARCHITECTURE in {p["ref"] for p in doc["selection"]["projections"]}
+    assert (section["source_class"], section["synthesis_contract"]) == (
+        "architecture_patterns",
+        "architecture_synthesis",
+    )
+    # No binding, bundle or schema of its own: only the selected projections are bound.
+    assert not {"binding", "bundle", "schema", "path"} & set(section)
+    assert section["authority"] == {
+        "repository": "Quantum-L9/.github",
+        "path": "semantics/architecture_patterns.yaml",
+        "revision": "a960d98ac2719fc912f959c1495d33dce068b140",
+    }
+
+
+def test_delta_uses_exactly_the_bound_synthesis_output_fields() -> None:
+    delta = _section()["delta"]
+    assert delta["output"] == SYNTHESIS_OUTPUT == _bound_synthesis()["output"]
+    mapped = [field for fields in delta["parts"].values() for field in fields]
+    assert sorted(mapped) == sorted(SYNTHESIS_OUTPUT)
+    assert len(mapped) == len(set(mapped))
+    # The delta parts name the three meanings of the delta; none is a competing field name.
+    assert list(delta["parts"]) == [
+        "existing_obligations",
+        "selected_patterns",
+        "new_domain_meaning",
+        "composed_architecture",
+    ]
+    assert not set(delta["parts"]) & set(SYNTHESIS_OUTPUT)
+    assert set(delta) == {"output", "parts", "new_domain_meaning_status"}
+    assert delta["parts"]["new_domain_meaning"] == ["unresolved_pattern_gaps"]
+    assert delta["new_domain_meaning_status"] == "candidate_requires_admission"
+
+
+def test_procedure_covers_the_bound_synthesis_process_exactly_once() -> None:
+    covered = [p for step in _section()["procedure"] for p in step["synthesis_process"]]
+    assert sorted(covered) == sorted(_bound_synthesis()["process"])
+    assert len(covered) == len(set(covered))
+
+
+def test_active_emits_the_pattern_first_effective_view(tmp_path: Path) -> None:
+    architect_mode.request(tmp_path, session_id=SID)
+    report = architect_mode.evaluate(
+        tmp_path, verify=_verify(architect_mode.ADMITTED), session_id=SID
+    )
+    assert report["mode"] == "ACTIVE"
+    assert report["pattern_first_consumption"] == _section()
+    view = report["pattern_first_effective_view"]
+    assert view["projection"] == ARCHITECTURE
+    assert view["source_class"] == "architecture_patterns"
+    assert view["synthesis"] == _bound_synthesis()
+    assert view["composition_digest"].startswith("sha256:")
+    assert view["projection_ref"] == f"{ARCHITECTURE}#l9.source/architecture-patterns@1"
+
+
+def test_blocked_mode_still_names_the_procedure_without_an_effective_view(
+    tmp_path: Path,
+) -> None:
+    architect_mode.request(tmp_path, session_id=SID)
+
+    def verify(binding: Path, root: Path | None) -> dict:
+        status = "STALE" if binding.name == "architecture.yaml" else architect_mode.ADMITTED
+        return {"status": status, "reason": status}
+
+    report = architect_mode.evaluate(tmp_path, verify=verify, session_id=SID)
+    assert report["mode"] == "BLOCKED"
+    assert report["pattern_first_consumption"]["procedure"][0]["step"] == PROCEDURE[0]
+    assert "pattern_first_effective_view" not in report
+
+
+def test_drift_from_the_bound_synthesis_contract_blocks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = architect_mode._composed_view
+
+    def drifted(report: dict, ref: str) -> Path | None:
+        source = real(report, ref)
+        assert source is not None
+        doc = json.loads(source.read_text())
+        doc["payload"]["architecture_patterns"]["architecture_synthesis"]["output"].append(
+            "gar_architecture_delta"
+        )
+        out = tmp_path / "composed.json"
+        out.write_text(json.dumps(doc))
+        return out
+
+    monkeypatch.setattr(architect_mode, "_composed_view", drifted)
+    workspace = tmp_path / "ws"
+    architect_mode.request(workspace, session_id=SID)
+    report = architect_mode.evaluate(
+        workspace, verify=_verify(architect_mode.ADMITTED), session_id=SID
+    )
+    assert report["mode"] == "BLOCKED"
+    assert report["load"] == []
+    assert [b["status"] for b in report["blockers"]] == [architect_mode.DRIFT]
+    assert "gar_architecture_delta" in report["blockers"][0]["reason"]
+
+
+@pytest.mark.parametrize(
+    ("mutate", "reason"),
+    [
+        (lambda s: s.update(grants_permission=True), "MUST_GRANT_NO_PERMISSION"),
+        (lambda s: s["procedure"].reverse(), "PROCEDURE_ORDER"),
+        (
+            lambda s: s["delta"]["parts"]["new_domain_meaning"].append("gar_domain_meaning"),
+            "DELTA_FIELDS_OUTSIDE_OUTPUT",
+        ),
+        (lambda s: s["delta"]["output"].pop(), "DELTA_FIELDS_OUTSIDE_OUTPUT"),
+        (lambda s: s.pop("authority"), "AUTHORITY_UNCITED"),
+    ],
+)
+def test_malformed_pattern_first_section_is_rejected(mutate, reason: str) -> None:
+    section = json.loads(json.dumps(_section()))
+    mutate(section)
+    with pytest.raises(architect_mode.ContractError, match=reason):
+        architect_mode.check_pattern_first(section)
+
+
+def test_contract_without_pattern_first_section_is_rejected(tmp_path: Path) -> None:
+    doc = yaml.safe_load(architect_mode.MODE_CONTRACT.read_text())
+    doc.pop("pattern_first_consumption")
+    path = tmp_path / "MODE.yaml"
+    path.write_text(yaml.safe_dump(doc))
+    with pytest.raises(architect_mode.ContractError, match="PATTERN_FIRST_CONSUMPTION_ABSENT"):
+        architect_mode.load_contract(path)
+
+
+# --- Alternative evaluation (campaign scu-2026-12, lane A2) ----------------------------------
+# Hard constraints eliminate first; a qualitative Strategic Value comparison through the bound
+# l9.projection/strategic-value@1 orders only the feasible survivors. Nothing numeric.
+STRATEGIC_VALUE = "l9.projection/strategic-value@1"
+EVALUATION_ORDER = ["hard_constraints", "strategic_value_comparison"]
+NUMERIC_KEYS = ("score", "weight", "numeric", "points", "threshold", "rank_value", "utility")
+
+
+def _evaluation() -> dict:
+    return architect_mode.load_contract()["alternative_evaluation"]
+
+
+def _bound_comparisons() -> dict:
+    entry = next(
+        p
+        for p in architect_mode.load_contract()["selection"]["projections"]
+        if p["ref"] == STRATEGIC_VALUE
+    )
+    binding = yaml.safe_load((REPO / entry["binding"]).read_text())
+    composed = (
+        REPO / binding["input"]["bundle"]["path"] / binding["input"]["bundle"]["composed_view"]
+    )
+    doc = json.loads(composed.read_text())
+    return doc["payload"]["strategic_value_model"]["comparisons"]
+
+
+def _walk(value):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield key, item
+            yield from _walk(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield None, item
+            yield from _walk(item)
+
+
+def test_evaluation_order_is_hard_constraints_then_strategic_value() -> None:
+    section = _evaluation()
+    assert section["grants_permission"] is False
+    assert section["order"] == EVALUATION_ORDER
+    hard = section["hard_constraints"]
+    assert hard["eliminates_on"] == [
+        "obligations",
+        "preconditions",
+        "forbidden_uses",
+        "guarantees",
+    ]
+    assert hard["within_steps"] == [
+        "resolve_obligations",
+        "evaluate_preconditions_guarantees_forbidden_uses",
+    ]
+    assert hard["records_in"] == ["rejected_pattern_refs", "architecture_validation_requirements"]
+    assert hard["elimination_reason_required"] is True
+    # SV runs after the last hard-constraint step of the pattern-first procedure.
+    procedure = [
+        s["step"] for s in architect_mode.load_contract()["pattern_first_consumption"]["procedure"]
+    ]
+    sv = section["strategic_value_comparison"]
+    assert procedure.index(sv["after_step"]) >= max(
+        procedure.index(s) for s in hard["within_steps"]
+    )
+
+
+def test_strategic_value_compares_feasible_survivors_only_and_never_rescues() -> None:
+    sv = _evaluation()["strategic_value_comparison"]
+    assert sv["applies_to"] == "feasible_alternatives_only"
+    assert sv["may_admit_eliminated_alternative"] is False
+    assert sv["may_outrank_hard_constraint"] is False
+    assert sv["method"] == "qualitative"
+
+
+def test_strategic_value_source_is_the_bound_projection_by_ref() -> None:
+    doc = architect_mode.load_contract()
+    sv = doc["alternative_evaluation"]["strategic_value_comparison"]
+    assert sv["source"] == STRATEGIC_VALUE
+    assert STRATEGIC_VALUE in {p["ref"] for p in doc["selection"]["projections"]}
+    assert sv["source_class"] == "strategic_value_model"
+    # No binding, bundle or schema of its own: the source is the already-bound projection.
+    assert not {"binding", "bundle", "schema", "path"} & set(sv)
+
+
+def test_evaluation_records_only_in_the_bound_synthesis_output_fields() -> None:
+    section = _evaluation()
+    output = _section()["delta"]["output"]
+    for part in ("hard_constraints", "strategic_value_comparison"):
+        assert set(section[part]["records_in"]) <= set(output)
+    assert _section()["delta"]["output"] == _bound_synthesis()["output"]
+
+
+def test_qualitative_outcomes_are_a_subset_of_the_bound_comparison_returns() -> None:
+    sv = _evaluation()["strategic_value_comparison"]
+    bound = _bound_comparisons()
+    assert sv["outcomes"] == [
+        "conditional_rank",
+        "tied_frontier",
+        "decision_boundary",
+        "unresolved",
+    ]
+    assert set(sv["outcomes"]) <= set(bound["may_return"])
+    # The numeric allocation return is never a qualitative outcome.
+    assert "portfolio_or_allocation_vector" not in sv["outcomes"]
+    assert bound["valuation_does_not_override_mandatory_constraints"] is True
+
+
+def test_no_numeric_strategic_value_field_score_or_weight() -> None:
+    section = _evaluation()
+    for key, value in _walk(section):
+        assert not isinstance(value, (int, float)) or isinstance(value, bool), (key, value)
+        if isinstance(key, str):
+            assert not any(word in key for word in NUMERIC_KEYS), key
+
+
+def test_active_emits_the_alternative_evaluation_effective_view(tmp_path: Path) -> None:
+    architect_mode.request(tmp_path, session_id=SID)
+    report = architect_mode.evaluate(
+        tmp_path, verify=_verify(architect_mode.ADMITTED), session_id=SID
+    )
+    assert report["mode"] == "ACTIVE"
+    assert report["alternative_evaluation"] == _evaluation()
+    view = report["alternative_evaluation_effective_view"]
+    assert view["source"] == STRATEGIC_VALUE
+    assert view["composition_digest"].startswith("sha256:")
+    assert view["comparisons"] == _bound_comparisons()
+
+
+def test_bound_comparisons_that_let_valuation_override_constraints_block(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = architect_mode._composed_view
+
+    def drifted(report: dict, ref: str) -> Path | None:
+        source = real(report, ref)
+        assert source is not None
+        if ref != STRATEGIC_VALUE:
+            return source
+        doc = json.loads(source.read_text())
+        comparisons = doc["payload"]["strategic_value_model"]["comparisons"]
+        comparisons["valuation_does_not_override_mandatory_constraints"] = False
+        out = tmp_path / "sv-composed.json"
+        out.write_text(json.dumps(doc))
+        return out
+
+    monkeypatch.setattr(architect_mode, "_composed_view", drifted)
+    workspace = tmp_path / "ws"
+    architect_mode.request(workspace, session_id=SID)
+    report = architect_mode.evaluate(
+        workspace, verify=_verify(architect_mode.ADMITTED), session_id=SID
+    )
+    assert report["mode"] == "BLOCKED"
+    assert [b["status"] for b in report["blockers"]] == [architect_mode.EVALUATION_DRIFT]
+    assert "valuation_does_not_override_mandatory_constraints" in report["blockers"][0]["reason"]
+    assert "alternative_evaluation_effective_view" not in report
+
+
+def _mutated_contract(tmp_path: Path, mutate) -> Path:
+    doc = yaml.safe_load(architect_mode.MODE_CONTRACT.read_text())
+    mutate(doc["alternative_evaluation"])
+    path = tmp_path / "MODE.yaml"
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    return path
+
+
+@pytest.mark.parametrize(
+    ("mutate", "reason"),
+    [
+        (lambda s: s["order"].reverse(), "ALTERNATIVE_EVALUATION_ORDER"),
+        (
+            lambda s: s["strategic_value_comparison"].update(after_step="find_applicable_patterns"),
+            "ALTERNATIVE_EVALUATION_ORDER",
+        ),
+        (
+            lambda s: s["hard_constraints"].update(
+                within_steps=["resolve_obligations", "find_applicable_patterns"]
+            ),
+            "ALTERNATIVE_EVALUATION_ORDER",
+        ),
+        (
+            lambda s: s["strategic_value_comparison"].update(may_admit_eliminated_alternative=True),
+            "ALTERNATIVE_EVALUATION_SV_ADMITS_ELIMINATED",
+        ),
+        (
+            lambda s: s["strategic_value_comparison"].update(may_outrank_hard_constraint=True),
+            "ALTERNATIVE_EVALUATION_SV_ADMITS_ELIMINATED",
+        ),
+        (
+            lambda s: s["strategic_value_comparison"].update(applies_to="all_candidates"),
+            "ALTERNATIVE_EVALUATION_SV_ADMITS_ELIMINATED",
+        ),
+        (
+            lambda s: s["strategic_value_comparison"].update(source="l9.projection/signals@1"),
+            "ALTERNATIVE_EVALUATION_SV_SOURCE",
+        ),
+        (
+            lambda s: s["strategic_value_comparison"].update(method="numeric"),
+            "ALTERNATIVE_EVALUATION_NUMERIC",
+        ),
+        (
+            lambda s: s["strategic_value_comparison"].update(weight=0.5),
+            "ALTERNATIVE_EVALUATION_NUMERIC",
+        ),
+        (
+            lambda s: s["strategic_value_comparison"]["outcomes"].append(
+                "portfolio_or_allocation_vector"
+            ),
+            "ALTERNATIVE_EVALUATION_NUMERIC",
+        ),
+        (
+            lambda s: s["hard_constraints"]["records_in"].append("gar_feasibility_matrix"),
+            "ALTERNATIVE_EVALUATION_RECORDS_OUTSIDE_OUTPUT",
+        ),
+        (
+            lambda s: s.update(grants_permission=True),
+            "ALTERNATIVE_EVALUATION_MUST_GRANT_NO_PERMISSION",
+        ),
+    ],
+)
+def test_contract_violating_the_evaluation_order_is_rejected_by_the_mode(
+    tmp_path: Path, mutate, reason: str
+) -> None:
+    path = _mutated_contract(tmp_path, mutate)
+    with pytest.raises(architect_mode.ContractError, match=reason):
+        architect_mode.load_contract(path)
+    workspace = tmp_path / "ws"
+    report = architect_mode.evaluate(
+        workspace, contract_path=path, verify=_verify(architect_mode.ADMITTED), session_id=SID
+    )
+    assert report["mode"] == "REJECTED"
+    assert reason in report["reason"]
+
+
+def test_contract_without_alternative_evaluation_is_rejected(tmp_path: Path) -> None:
+    doc = yaml.safe_load(architect_mode.MODE_CONTRACT.read_text())
+    doc.pop("alternative_evaluation")
+    path = tmp_path / "MODE.yaml"
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    with pytest.raises(architect_mode.ContractError, match="ALTERNATIVE_EVALUATION_ABSENT"):
+        architect_mode.load_contract(path)

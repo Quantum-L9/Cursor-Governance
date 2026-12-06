@@ -6,8 +6,11 @@ Usage:
     python3 tools/verify_campaign.py --self-test  # run negative controls; each must be rejected
 
 PASS here is structural only: predecessor integrity, graph shape, order completeness,
-traceability and noncollision. It does not prove any product acceptance case; every case
-must remain NOT_RUN until real evidence exists.
+traceability and noncollision. It does not prove any product acceptance case. A case stays
+NOT_RUN until real evidence exists; from amendment A2 a case may carry another status from
+STATUSES only when it names receipts bound to a revision (a 40-hex SHA, `<repo>#<n>`, a run
+id or a GitHub URL), and PASS_INDEPENDENT also names the independent repeat (D23). A merge
+alone is never PASS.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import json
 import pathlib
 import re
 import sys
+from collections import Counter
 
 import yaml
 
@@ -45,6 +49,65 @@ READINESS = {"READY_LOCAL", "READY_STACKED", "WAITS_ORDER", "OWNER_DECISION", "P
 EXECUTABLE = {"READY_LOCAL", "READY_STACKED"}
 SHA = re.compile(r"\b[0-9a-f]{40}\b")
 EXTERNAL_DEP = ("PR #", "Sibling", "PROOF:", "SDK-EVAL-API")
+# Amendment A2: acceptance statuses, and the revision binding every non-NOT_RUN status needs.
+STATUSES = {"NOT_RUN", "IMPLEMENTED_NOT_RUN", "PASS_INDEPENDENT", "FAIL", "BLOCKED"}
+REVISION = re.compile(
+    r"\b[0-9a-f]{40}\b|\b[A-Za-z0-9._-]+#\d+\b|\brun \d{8,}\b|https://github\.com/\S+"
+)
+# Amendment A2: recorded lane state. A MERGED lane holds no live write claim.
+LANE_STATES = {"MERGED", "IN_PROGRESS", "BLOCKED", "NOT_STARTED", "RECEIPT_RECORDED"}
+CLOSED_STATES = {"MERGED"}
+PR_REF = re.compile(r"^[A-Za-z0-9._-]+#\d+$")
+
+
+def lane_state(o: dict) -> str | None:
+    return (o.get("lane_state") or {}).get("state")
+
+
+def check_status(c: dict) -> list[str]:
+    """A2: a status other than NOT_RUN is admitted only with revision-bound receipts."""
+    cid, status = c["id"], c.get("status")
+    if status not in STATUSES:
+        return [f"acceptance {cid} status {status} is not one of {sorted(STATUSES)}"]
+    if status == "NOT_RUN":
+        return []
+    errs = []
+    receipts = c.get("receipts")
+    if not isinstance(receipts, list) or not receipts:
+        errs.append(f"acceptance {cid} status {status} without a receipt")
+    else:
+        for r in receipts:
+            if not isinstance(r, str) or not REVISION.search(r):
+                errs.append(f"acceptance {cid} receipt names no revision: {r!r}")
+    if status == "PASS_INDEPENDENT" and not str(c.get("independent", "")).strip():
+        errs.append(f"acceptance {cid} PASS_INDEPENDENT names no independent repeat (D23)")
+    if status == "BLOCKED" and not str(c.get("blocked_owner", "")).strip():
+        errs.append(f"acceptance {cid} BLOCKED names no blocked_owner")
+    return errs
+
+
+def check_lane_state(o: dict) -> list[str]:
+    st = o.get("lane_state")
+    if st is None:
+        return []
+    oid, state = o["id"], st.get("state")
+    if state not in LANE_STATES:
+        return [f"order {oid} lane state {state!r} is not one of {sorted(LANE_STATES)}"]
+    errs = []
+    prs = st.get("prs") or []
+    if state == "MERGED" and not prs:
+        errs.append(f"order {oid} is MERGED without a merged PR")
+    for p in prs:
+        if not PR_REF.match(str(p.get("pr", ""))):
+            errs.append(f"order {oid} lane PR {p.get('pr')!r} is not <repo>#<n>")
+        for k in ("merged_sha", "pr_head"):
+            if not SHA.fullmatch(str(p.get(k, ""))):
+                errs.append(f"order {oid} lane PR {p.get('pr')} {k} is not a 40-hex SHA")
+        if p.get("audit_head") is not None and not SHA.fullmatch(str(p["audit_head"])):
+            errs.append(f"order {oid} lane PR {p.get('pr')} audit_head is not a 40-hex SHA")
+    if state in ("BLOCKED", "IN_PROGRESS") and not (st.get("blocker") and st.get("blocker_owner")):
+        errs.append(f"order {oid} is {state} without a blocker and blocker_owner")
+    return errs
 
 
 ORDER_TOKEN = re.compile(r"\b[A-Z]{1,}(?:-[A-Z0-9]+)+\b")
@@ -223,8 +286,7 @@ def check(doc: dict, v3c: dict, v3a: dict) -> list[str]:
             errs.append(f"acceptance {c['id']} gate_class changed from V3 without supersession")
         if not c.get("owner"):
             errs.append(f"acceptance {c['id']} has no owner")
-        if c["status"] != "NOT_RUN":
-            errs.append(f"acceptance {c['id']} status {c['status']} (no product evidence exists)")
+        errs.extend(check_status(c))
         if c["phase"] not in node_ids:
             errs.append(f"acceptance {c['id']} phase unknown")
 
@@ -276,6 +338,7 @@ def check(doc: dict, v3c: dict, v3a: dict) -> list[str]:
                 errs.append(f"order {o['id']} write_scope entry names several paths: {entry!r}")
         if o.get("readiness") == "WAITS_ORDER" and not o.get("depends_on_orders"):
             errs.append(f"order {o['id']} WAITS_ORDER without a dependency")
+        errs.extend(check_lane_state(o))
     # every new acceptance case is owned by some order
     owned = {t for o in doc["orders"] for t in o["tests"]}
     for c in doc["acceptance"]:
@@ -294,10 +357,11 @@ def check(doc: dict, v3c: dict, v3a: dict) -> list[str]:
         if not d or not d.get("disposition"):
             errs.append(f"finding {fid} has no disposition")
 
-    # noncollision: executable orders in one repository must not share a write path
+    # noncollision: live executable orders in one repository must not share a write path
+    # (A2: a MERGED lane has finished writing and holds no claim)
     claims: list[tuple[str, str, str]] = []
     for o in doc["orders"]:
-        if o["readiness"] not in EXECUTABLE:
+        if o["readiness"] not in EXECUTABLE or lane_state(o) in CLOSED_STATES:
             continue
         for entry in o["write_scope"]:
             for path in write_paths(entry):
@@ -308,7 +372,47 @@ def check(doc: dict, v3c: dict, v3a: dict) -> list[str]:
                             f"between {owner} and {o['id']}"
                         )
                 claims.append((o["repo"], path, o["id"]))
-    return errs + check_integrity(doc, v3c)
+    return errs + check_integrity(doc, v3c) + check_frontier(doc)
+
+
+FRONTIER_FIELDS = (
+    "rank",
+    "orders",
+    "objective",
+    "unlocks",
+    "first_consumer",
+    "blocker",
+    "blocker_owner",
+)
+
+
+def check_frontier(doc: dict) -> list[str]:
+    """Amendment A1: the execution frontier names real orders and covers every open order."""
+    errs: list[str] = []
+    order_ids = {o["id"] for o in doc["orders"]}
+    frontier = doc.get("frontier")
+    if not frontier:
+        return ["frontier missing (amendment A1)"]
+    seen: set[str] = set()
+    last = 0
+    for entry in frontier:
+        for k in FRONTIER_FIELDS:
+            if entry.get(k) in (None, "", []):
+                errs.append(f"frontier entry {entry.get('orders')} missing {k}")
+        rank = entry.get("rank")
+        if not isinstance(rank, int) or rank < 1 or rank < last:
+            errs.append(f"frontier rank {rank!r} not a non-decreasing positive integer")
+        else:
+            last = rank
+        for oid in entry.get("orders", []):
+            if oid not in order_ids:
+                errs.append(f"frontier names unknown order {oid}")
+            if oid in seen:
+                errs.append(f"frontier lists order {oid} twice")
+            seen.add(oid)
+    for oid in sorted(order_ids - seen):
+        errs.append(f"order {oid} absent from the frontier")
+    return errs
 
 
 def _o(d: dict, oid: str) -> dict:
@@ -323,8 +427,12 @@ def self_test(doc: dict, v3c: dict, v3a: dict) -> int:
         print("SELF-TEST FAIL: baseline is not clean:", baseline[0])
         return 1
 
-    def mutate(name, fn, expect):
+    def mutate(name, fn, expect, reopen=("INT-DEEP", "RES-VALIDATE", "RES-FEEDBACK")):
+        # A2: the collision controls predate lane_state and use lanes that have since merged;
+        # reopening them keeps each control exercising the same live-claim mechanism.
         d = copy.deepcopy(doc)
+        for oid in reopen:
+            _o(d, oid).pop("lane_state", None)
         fn(d)
         controls.append((name, [e for e in check(d, v3c, v3a) if expect in e]))
 
@@ -473,6 +581,61 @@ def self_test(doc: dict, v3c: dict, v3a: dict) -> int:
         lambda d: _o(d, "INT-DEEP")["tests"].append("V01"),
         "not among its owners",
     )
+    mutate(
+        "frontier names an unknown order",
+        lambda d: d["frontier"][0]["orders"].append("NO-SUCH-ORDER"),
+        "unknown order NO-SUCH-ORDER",
+    )
+    mutate(
+        "order missing from the frontier",
+        lambda d: d["frontier"].pop(0),
+        "absent from the frontier",
+    )
+
+    def case(d: dict, cid: str) -> dict:
+        return next(c for c in d["acceptance"] if c["id"] == cid)
+
+    mutate(
+        "PASS_INDEPENDENT without a receipt",
+        lambda d: case(d, "S07").pop("receipts"),
+        "without a receipt",
+    )
+    mutate(
+        "PASS_INDEPENDENT on a bare merge, no independent repeat",
+        lambda d: case(d, "S07").pop("independent"),
+        "no independent repeat",
+    )
+    mutate(
+        "receipt with no revision",
+        lambda d: case(d, "S03").update(receipts=["merged, looks good"]),
+        "names no revision",
+    )
+    mutate(
+        "BLOCKED without an owner",
+        lambda d: case(d, "S02").pop("blocked_owner"),
+        "no blocked_owner",
+    )
+    mutate(
+        "short merged SHA",
+        lambda d: _o(d, "INT-DEEP")["lane_state"]["prs"][0].update(merged_sha="c4350c3d"),
+        "merged_sha is not a 40-hex SHA",
+        reopen=(),
+    )
+    mutate(
+        "unknown lane state",
+        lambda d: _o(d, "SDK-154")["lane_state"].update(state="DONE"),
+        "lane state 'DONE'",
+    )
+    mutate(
+        "MERGED lane without a PR",
+        lambda d: _o(d, "SDK-154")["lane_state"].update(prs=[]),
+        "MERGED without a merged PR",
+    )
+    mutate(
+        "BLOCKED lane without an owner",
+        lambda d: _o(d, "CORE-SHADOW")["lane_state"].pop("blocker_owner"),
+        "without a blocker and blocker_owner",
+    )
     tampered = copy.deepcopy(doc)
     tampered["supersedes"]["campaign_json_sha256"] = "0" * 64
     controls.append(("tamper the predecessor digest", check_predecessor(tampered)))
@@ -499,10 +662,13 @@ def main() -> int:
     if errs:
         return 1
     counts = {k: len(doc[k]) for k in ("nodes", "edges", "orders", "findings", "acceptance")}
+    statuses = Counter(c["status"] for c in doc["acceptance"])
     print(
         f"PASS (structural only): {counts['nodes']} phases, {counts['edges']} edges, "
         f"{counts['orders']} orders, {counts['findings']} dispositions, "
-        f"{counts['acceptance']} acceptance cases (all NOT_RUN)"
+        f"{counts['acceptance']} acceptance cases ("
+        + ", ".join(f"{s} {statuses[s]}" for s in sorted(statuses))
+        + ")"
     )
     return 0
 

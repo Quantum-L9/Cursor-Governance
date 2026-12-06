@@ -96,16 +96,21 @@
         "status": "current"
       },
       {
+        "description": "The ChatGPT hosted web surface.",
+        "id": "chatgpt-web",
+        "status": "current"
+      },
+      {
         "description": "A human operator's direct shell surface.",
         "id": "operator-shell",
         "status": "current"
       }
     ]
   },
-  "projection_digest": "sha256:bd7982d1e3fb333e3baea6f51fdafc5cf5c4d46f2e22922ff42e2573b60d8b85",
+  "projection_digest": "sha256:ffa743f9f3928ed2443a6dd0db892e98f24e5d0c6aa6dfdac1ab9622069a8eb3",
   "projection_profile_digest": "sha256:062a28729209c9857cf70f3068ea6d565bb1ce54c765ace52b92afaa5d09e5b6",
   "projection_profile_ref": "l9.projection/identity-attribution@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:761b6cb77396e98a4b1d0420d7e6cd24af21f5fdd7cd273ffae3903d85af2245",
+  "source_digest": "sha256:117cf95d4dbf0855932a271d81354b7265fb9e42fe1f11f69acaaea25bf443f9",
   "source_ref": "l9.source/surface-registry@1"
 }

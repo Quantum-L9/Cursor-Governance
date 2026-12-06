@@ -8,6 +8,20 @@
 - Work units (V3): IN-06, IN-07, IN-12
 - Acceptance cases: K01, K02, K08
 - Findings: F22, F25, AR03
+- Authority: CTO ruling 2026-12-05 on builder-intel's INT-EMIT prep (route Path A; pack identity pending operator decision D14)
+
+## Lane state
+
+- State: IN_PROGRESS (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- Blocker: in progress (builder-intel), Path A per operator decision D14=C in the CTO decisions record (owner: builder-intel)
+
+## Frontier (amendment A2)
+
+- Rank: 5 (with INT-EMIT)
+- Objective: Executable, evidence-selected prevention candidates (never fingerprints, D22)
+- Unlocks: K01/K02/K08 -> signed pack -> LSP detection
+- First real consumer: LSP-EMIT
+- Remaining blocker: in progress (builder-intel), Path A per operator decision D14=C; K01/K02/K08 BLOCKED on its merge, NF24 deferred under operator decision D12=B, and I-READBACK (owner: builder-intel; Ingress host owner)
 
 ## Required behaviour
 
@@ -18,6 +32,13 @@ Candidates reference an existing executable SDK rule (canonical id + ruleset dig
 - src/l9_debt_intelligence/compilation/emitters.py
 - src/l9_debt_intelligence/compilation/regression.py
 - tests/compilation/
+- src/l9_debt_intelligence/compilation/candidates.py
+- src/l9_debt_intelligence/compilation/builder.py
+- src/l9_debt_intelligence/compilation/verify.py
+- src/l9_debt_intelligence/publication/assembler.py
+- schemas/intelligence/candidate-rule.schema.json (kind enum only)
+- schemas/intelligence/defense-pack.schema.json (kind enum only)
+- pyproject.toml (dev dependency on l9-ci for the public l9_ci.evaluation, and semgrep)
 
 ## Read-only dependencies
 

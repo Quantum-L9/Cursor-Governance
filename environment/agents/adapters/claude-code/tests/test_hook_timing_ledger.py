@@ -297,6 +297,29 @@ def test_unwritable_ledger_changes_nothing(env: dict[str, str], tmp_path: Path) 
     assert broken.stderr == baseline.stderr
 
 
+def test_unwritable_ledger_with_forced_rotation_changes_nothing(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    # Deterministic form of the case above: rotation is sampled 1 in
+    # L9_HOOK_TIMING_ROTATE_EVERY, so forcing every end record through the size
+    # probe makes an unreadable ledger hit it on every run, not 1 in 64.
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("file, not directory\n", encoding="utf-8")
+    payload = _payload()
+    rotate = {"L9_HOOK_TIMING_ROTATE_EVERY": "1", "L9_HOOK_TIMING_MAX_BYTES": "0"}
+    baseline = _launch(env, payload, FAKE_RC="2", L9_HOOK_TIMING="0")
+    for _ in range(3):
+        broken = _launch(
+            env, payload, FAKE_RC="2", L9_HOOK_TIMING_LOG=str(blocker / "x.jsonl"), **rotate
+        )
+        assert (broken.returncode, broken.stdout) == (baseline.returncode, baseline.stdout)
+        assert broken.stderr == baseline.stderr
+    assert blocker.read_text(encoding="utf-8") == "file, not directory\n"
+    assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("not-a-dir")) == [
+        "not-a-dir"
+    ]
+
+
 def test_disabled_ledger_writes_nothing(env: dict[str, str]) -> None:
     assert _launch(env, _payload(), L9_HOOK_TIMING="0").returncode == 0
     assert _ledger(env) == []

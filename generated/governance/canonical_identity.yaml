@@ -9,14 +9,14 @@ projection:
   profile_ref: l9.projection/cursor-governance-identity@1
   profile_digest: sha256:0eb691b922a71e5d2ee335b42f28dcd7ec457f8f4a90b542dff3e361d4a8bb6a
   source_repository: Quantum-L9/.github
-  source_revision: d0d292721046cc5e6e5083ee798aa652728d9af1
+  source_revision: 7ed3ac561c24443b4d687511beab8be940ef527f
   sources:
     actor_registry:
       artifact_ref: l9.actor-registry/global@1
-      digest: sha256:942f9274770c44a28083645782715b5dd5b81cd2b4dfd0c4abc8cf0421ec5ddf
+      digest: sha256:0cda6b34cb95e70b0436c6a7675c78591c036f18e819584e6078194b2c50b557
     surface_registry:
       artifact_ref: l9.surface-registry/global@1
-      digest: sha256:761b6cb77396e98a4b1d0420d7e6cd24af21f5fdd7cd273ffae3903d85af2245
+      digest: sha256:117cf95d4dbf0855932a271d81354b7265fb9e42fe1f11f69acaaea25bf443f9
 identity_dimensions:
   actor:
     artifact_ref: l9.actor-registry/global@1
@@ -25,6 +25,10 @@ identity_dimensions:
     artifact_ref: l9.surface-registry/global@1
     source_schema: l9.surface-registry/v1
 actors:
+- id: chatgpt
+  kind: agent
+  status: current
+  description: The ChatGPT agent actor. Distinct from Codex. Its hosted surface is recorded in surface_registry.yaml.
 - id: claude-code
   kind: agent
   status: current
@@ -60,6 +64,9 @@ actor_aliases:
     ActorIdentity value it canonicalizes to claude-code. The same string is a canonical SurfaceIdentity
     in surface_registry.yaml; equal strings do not imply equal identity kinds.
 surfaces:
+- id: chatgpt-web
+  status: current
+  description: The ChatGPT hosted web surface.
 - id: claude-code-cli
   status: current
   description: The Claude Code local command-line surface, including the command line run inside an IDE.

@@ -273,13 +273,14 @@ class Provisioner:
 # --- native OAuth clients and their actor bindings (--native-clients) -------
 #
 # For every registration in ``oauth.PENDING_REGISTRATIONS`` (``codex-native``,
-# ``gemini-native``): the public PKCE Auth0 application declared in
+# ``gemini-native``, ``chatgpt-account-connector``): the public PKCE Auth0 application declared in
 # ``ops/config/memory-auth0-onboarding.yaml`` and its ``subject_type: user``
 # grant on the Memory API (a grant without ``subject_type`` lands in the
 # machine-to-machine lane and cannot authorize a login), through the
 # Cursor-Governance management client (``AUTH0_CLIENT_*``). Then the operator
 # subject's ``L9_MEMORY_OAUTH_ACTORS_JSON`` bindings for ``manus-native``,
-# ``codex-native`` and ``gemini-native``: every existing binding kept unchanged,
+# ``codex-native``, ``gemini-native`` and ``chatgpt-account-connector``: every
+# existing binding kept unchanged,
 # a conflicting one stops instead of being overwritten. A named step removes
 # the manus-native ``client``-lane (machine-to-machine) grant on the Memory API,
 # only while its ``user`` lane stays. A dry run issues GET requests only (plus
@@ -293,6 +294,7 @@ ACTOR_BINDINGS: dict[str, tuple[str, str]] = {
     "manus-native": ("manus", "manus-cloud"),
     "codex-native": ("codex", "codex-cli"),
     "gemini-native": ("gemini", "gemini-cli"),
+    "chatgpt-account-connector": ("chatgpt", "chatgpt-web"),
 }
 #: Registrations whose binding identifies the operator subject today.
 OPERATOR_ANCHORS = ("cursor-native", "claude-account-connector")
@@ -300,6 +302,7 @@ OPERATOR_ANCHORS = ("cursor-native", "claude-account-connector")
 APP_NAMES = {
     "codex-native": "L9 Memory - Codex Native",
     "gemini-native": "L9 Memory - Gemini Native",
+    "chatgpt-account-connector": "L9 Memory - ChatGPT Account Connector",
 }
 #: Mirrors the live cursor-native native public client (rotating, expiring).
 REFRESH_TOKEN = {

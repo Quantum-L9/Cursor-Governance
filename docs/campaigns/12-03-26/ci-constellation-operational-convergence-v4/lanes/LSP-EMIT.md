@@ -3,11 +3,24 @@
 
 - Repository: `l9-ci-debt-lsp`
 - Base: `LSP main after LSP-PKG merges`
-- PR ownership: new branch
+- PR ownership: merged: l9-ci-debt-lsp#93
 - Order dependencies: LSP-PKG merged
 - Work units (V3): LS-06
 - Acceptance cases: M05
 - Findings: F24, NF04
+
+## Lane state
+
+- State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- l9-ci-debt-lsp#93: merged as `6e55a3abf2c3d86dcaa0f911ee3af3d4a26f7949` into main; PR head `6a290d92e2b4a213cedffef24fa276793657f658`, audited head `6a290d92e2b4a213cedffef24fa276793657f658`
+
+## Frontier (amendment A2)
+
+- Rank: 4 (with INT-OUTCOME, LSP-PKG, INT-LISTENER-REPIN, LSP-EMIT)
+- Objective: Outcome attribution and packaging (independent of 1-3)
+- Unlocks: M01-M06, L11, LSP-EMIT
+- First real consumer: LSP installed wheel outside checkout
+- Remaining blocker: all merged (#122/#124, LSP #92, #121/#123, LSP #93); M01-M06, L11 and E02 need an independent repeat on live records, and durable readback is BLOCKED (I-READBACK) (owner: independent auditor; Ingress host owner)
 
 ## Required behaviour
 

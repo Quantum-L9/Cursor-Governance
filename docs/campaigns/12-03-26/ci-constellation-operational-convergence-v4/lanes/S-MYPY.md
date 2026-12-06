@@ -9,6 +9,19 @@
 - Acceptance cases: S10
 - Findings: NF07
 
+## Lane state
+
+- State: NOT_STARTED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- Note: No receipt on 2026-12-05.
+
+## Frontier (amendment A2)
+
+- Rank: 4 (with CORE-419, CORE-SHADOW, SDK-154, S-MYPY)
+- Objective: Core/SDK stabilization, no consumer ripple (D19)
+- Unlocks: S03-S05, S09, S10
+- First real consumer: fleet PR checks
+- Remaining blocker: CORE-419 (#419 a52254e4) and SDK-154 (#154 6156ce9c) merged; CORE-SHADOW (#428) is merged into Core #420's branch, not main, and #420 is open; S-MYPY not started (owner: Core #420 owner (builder-d); CTO dispatch for S-MYPY)
+
 ## Required behaviour
 
 Measure `mypy` at each head; report counts. A follow-on per-repo order removes `-@mypy` (Resolver Repo.mk:29-32, LSP Repo.mk:32) or adds mypy to Intelligence repo-check only after the count is zero or fixed in the same PR.

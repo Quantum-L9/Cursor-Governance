@@ -36,6 +36,12 @@
         "status": "current"
       },
       {
+        "description": "The ChatGPT agent actor. Distinct from Codex. Its hosted surface is recorded in surface_registry.yaml.",
+        "id": "chatgpt",
+        "kind": "agent",
+        "status": "current"
+      },
+      {
         "description": "A human actor acting directly rather than through an automated agent.",
         "id": "human",
         "kind": "human",
@@ -67,10 +73,10 @@
       }
     ]
   },
-  "projection_digest": "sha256:562ec5b81e67aa850330e5f80492eb29c3820873e5593bdb7cc691d28762a666",
+  "projection_digest": "sha256:4411b7cf17c98e30416e7b71e3939848c6e7e577be8572e485d91c084a50aa13",
   "projection_profile_digest": "sha256:062a28729209c9857cf70f3068ea6d565bb1ce54c765ace52b92afaa5d09e5b6",
   "projection_profile_ref": "l9.projection/identity-attribution@1",
   "schema": "l9.projection-artifact/v1",
-  "source_digest": "sha256:942f9274770c44a28083645782715b5dd5b81cd2b4dfd0c4abc8cf0421ec5ddf",
+  "source_digest": "sha256:0cda6b34cb95e70b0436c6a7675c78591c036f18e819584e6078194b2c50b557",
   "source_ref": "l9.source/actor-registry@1"
 }

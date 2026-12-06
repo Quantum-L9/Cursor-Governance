@@ -132,13 +132,35 @@ def live_pr_head(repo: str, number: str) -> str | None:
     return sha if state == "open" else f"{state}:{sha}"
 
 
+CLOSED_STATES = {"MERGED"}  # amendment A2: a merged lane is not launched, so not re-checked
+
+
+def closed(o: dict) -> bool:
+    return (o.get("lane_state") or {}).get("state") in CLOSED_STATES
+
+
+def merged_heads(doc: dict) -> dict[str, set[str]]:
+    """A2: the final head each merged lane PR was merged at, keyed `<repo>#<n>`."""
+    out: dict[str, set[str]] = {}
+    for o in doc["orders"]:
+        st = o.get("lane_state") or {}
+        if st.get("state") not in CLOSED_STATES:
+            continue
+        for p in st.get("prs", []):
+            out.setdefault(p["pr"], set()).add(p["pr_head"])
+    return out
+
+
 def check_pr_heads(doc: dict, live=live_pr_head) -> list[str]:
     errs = []
+    final = merged_heads(doc)
     for key, recorded in doc.get("pr_heads", {}).items():
         repo, number = key.split("#")
         got = live(repo, number)
         if got is None:
             errs.append(f"{key}: UNVERIFIABLE live head")
+        elif got.startswith("closed:") and got[len("closed:") :] in final.get(key, set()):
+            continue  # merged at the head its lane_state records
         elif got != recorded:
             errs.append(f"{key}: recorded head {recorded[:8]} but live is {got[:16]} (plan stale)")
     return errs
@@ -147,7 +169,7 @@ def check_pr_heads(doc: dict, live=live_pr_head) -> list[str]:
 def check(doc: dict, reader: Reader) -> list[str]:
     errs: list[str] = check_pr_heads(doc)
     for o in doc["orders"]:
-        if o["readiness"] not in LAUNCHABLE or o.get("receipt_only"):
+        if o["readiness"] not in LAUNCHABLE or o.get("receipt_only") or closed(o):
             continue
         shas = SHA.findall(o["base"])
         if not shas:
@@ -249,6 +271,9 @@ def self_test(doc: dict, reader: Reader) -> int:
         )
     for name, oid, fn, expect in cases:
         d = copy.deepcopy(doc)
+        # A2: these controls name lanes that have since merged; reopen the one under test so
+        # the control still exercises the launch check.
+        order(d, oid).pop("lane_state", None)
         fn(order(d, oid))
         hits = [e for e in check(d, reader) if expect in e]
         failed += not hits

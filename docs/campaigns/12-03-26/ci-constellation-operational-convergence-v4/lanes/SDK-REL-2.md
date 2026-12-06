@@ -9,6 +9,19 @@
 - Acceptance cases: A06
 - Findings: F14, NF09, NF13
 
+## Lane state
+
+- State: BLOCKED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
+- Blocker: no SDK release since v1.0.0 (2026-07-31, commit f546f122d33601ea5a4b2592e3482c5c39eddd82) (owner: SDK + Assurance owners)
+
+## Frontier (amendment A2)
+
+- Rank: 6 (with CORE-ATTEST, SDK-REL-2)
+- Objective: Owner decisions on control-plane attestation and SDK 2.0.0 release
+- Unlocks: G and A phases
+- First real consumer: Assurance seam test
+- Remaining blocker: CORE-ATTEST: attestation red on every Core main push (run 47473433554), operator decision D27=B; SDK-REL-2: no release since v1.0.0 (owner: Org admin; SDK + Assurance owners)
+
 ## Required behaviour
 
 Owner decides: release SDK v2.0.0 (immutable tag + digests) or correct Assurance's trusted range; then pin digests in Assurance `registry/producers.yaml` and set `requireSignature`.
