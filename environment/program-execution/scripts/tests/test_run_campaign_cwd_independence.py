@@ -41,7 +41,9 @@ except Exception as exc:  # report, never raise: the parent asserts on the recor
 else:
     receipts = sys.modules["generated_data_ingress_receipts"]
     ingest = sys.modules["pe_generated_data_ingest"]
-    print(json.dumps({"ok": True, "receipts_repo": str(receipts._REPO), "ingest_repo": str(ingest._REPO)}))
+    record = {"ok": True, "receipts_repo": str(receipts._REPO)}
+    record["ingest_repo"] = str(ingest._REPO)
+    print(json.dumps(record))
 """
 
 
