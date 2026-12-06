@@ -111,7 +111,14 @@ backend.
 - `container_id`, `container_name` and `status`: `dry_run`, `blocked`,
   `running`, `succeeded`, `failed` or `timeout`;
 - the campaign path and its sha256;
-- the image, workers, budget, stage, blockers and exit code.
+- the image, workers, budget, stage, blockers and exit code;
+- `run_dir` and `program_worktrees`: where the campaign's commits land.
+
+Program Execution never writes the target checkout in WS. For an existing
+repository it clones the target into `<run_dir>/.l9/program-worktrees/<campaign_id>`
+and commits verified tasks on `campaign/<campaign_id>` there. With
+`until: execute`, read or fetch the results from that clone; WS is used only
+for the preflight, toolchain and baseline steps.
 
 The container is kept after it exits so it can be inspected. Remove it with
 `docker rm <container_id>`.

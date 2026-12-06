@@ -689,6 +689,11 @@ def write_receipt(workspace: Path, payload: dict[str, Any]) -> Path:
     return path
 
 
+def program_worktrees_dir(run_dir: str | None) -> str | None:
+    """Host path of the run's program worktrees (HOME inside the container is the run dir)."""
+    return f"{run_dir}/.l9/program-worktrees" if run_dir else None
+
+
 def _receipt(
     plan: Plan,
     *,
@@ -712,6 +717,11 @@ def _receipt(
         "workers": plan.workers,
         "target": plan.target,
         "run_dir": plan.run_dir,
+        # Where the campaign's commits land. Program Execution never writes the
+        # caller's checkout: for an existing repository it clones the target into
+        # <PE home>/program-worktrees/<campaign_id> and commits there, so with
+        # until=execute the verified work is in this directory, not in WS.
+        "program_worktrees": program_worktrees_dir(plan.run_dir),
         "session": {"id": plan.session_id, "source": plan.session_source},
         "budget": dict(config["budget"]),
         "until": config["campaign"]["until"],
