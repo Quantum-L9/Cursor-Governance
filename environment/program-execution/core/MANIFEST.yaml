@@ -351,8 +351,8 @@ files:
   sha256: f036839ffc5f4a2034097c1e6b377e28b6f7a07163f70872634a4a896928611f
   bytes: 27540
 - path: program-execution-controller-template/scripts/pec/cli.py
-  sha256: d8f3a701cdb101b63e132afbf7834429f96a59702f4fb3846b66362cb5a0f9d9
-  bytes: 25257
+  sha256: 1253876444af3d07d158eb17bef025a45a87373f10f7d4d59dad277aacf35347
+  bytes: 26665
 - path: program-execution-controller-template/scripts/pec/common.py
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
   bytes: 3814
@@ -673,4 +673,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 222
-  total_bytes: 1245265
+  total_bytes: 1246673
