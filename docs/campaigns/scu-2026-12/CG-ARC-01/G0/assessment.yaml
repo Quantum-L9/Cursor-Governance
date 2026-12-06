@@ -38,4 +38,4 @@ master_disposition:
   OPEN-1: "Memory-domain semantics, not an operator decision; routed to Memory CTO for Memory ADR with the recommended typed-reason resolution"
   MD4: "no change; status quo retained; no authorization needed"
   D-03: "sequenced; needs its own authorization per operator directive item 5; not requested now"
-  D-02: "sole operator decision"
+  D-02: "operator 2026-12-06: no exemption (L9-ORG-012 forbids for critical); resolve enforcement architecture, not the invariant. Reconcile normative requirement / operation applicability / bounded autonomy / enforcement mechanics; reuse existing authority, receipt, direct-chat and merge machinery; minimum realization repair, or smallest upstream successor with insufficiency witness. Gap stays explicit. Assigned read-only to Governance CTO; independent assessment pending."
