@@ -2774,3 +2774,52 @@ The permanent path between them is placeholder-first:
 
 Letting the gate itself admit auditor test paths would amend CANONICAL_LAW §6.2.10 item 2, and would need an auditor
 identity that is not self-declared. That remains an owner option and is not adopted here.
+
+<!-- AGENTS_STRUCTURAL_CORRECTIONS_V1 -->
+## Structural correction amendment (2026-12-06) — CG-ARC-01 MD-08; corrects citations and facts, changes no doctrine
+
+Append-only. Campaign CG-ARC-01 r3.2, lane ARC-L
+(`docs/campaigns/CG-ARC-01/lanes/ARC-L.md`). Every paragraph above stays on
+disk as written. This amendment grants no authority and changes no status.
+Each entry names a defect, its coordinate at `59302a8`, and the reading that
+applies from now on. The companion law entries are in `CANONICAL_LAW.md`
+`LAW_STRUCTURAL_CORRECTIONS_V1`.
+
+1. **A1 — `SESSIONSTART_SECRETS_PLANE_V1` appears twice.** "SessionStart owns
+   the secrets plane (2026-09-07)" appears at lines 1452–1474 and again at
+   lines 1510–1532, and the two bodies are identical. Corrected reading: it is
+   one section. The second copy adds nothing and supersedes nothing. Cite the
+   first.
+2. **A2 — `ops/autonomy/kernel_gate.py` does not exist.** It is named at lines
+   1000, 1021, 1066, 1482, 1563, 1665, 1670, 1676 and 1679 (`precommit`,
+   `record`, `apply-report-template`, "tree latch"). Corrected reading: there
+   is no such file, so no tree-kernel latch, receipt or record step runs.
+   Those instructions are inert, and they were already superseded by "L4 /
+   publication assurance correction (2026-10-06)"
+   (`PUBLISH_ASSURANCE_DECOUPLING_V1`, this file) and `CANONICAL_LAW.md`
+   `PUBLISH_ASSURANCE_DECOUPLING_V1` item 2 (the latch is retired). The finish
+   path is `l4_local.py authorize-release` then `PR_REMEDIATE=0 make pr`.
+3. **A3 — Wrong hook filename.** Line 958 reads
+   "kernel hook: `ops/hooks/plan-kernel-gate.py`". Corrected reading: the file
+   is `ops/hooks/plan_kernel_gate.py`.
+4. **A4 — "Claude Code desktop" and "Claude Code Mobile" are not surfaces.**
+   "One finish path (2026-08-29)" names them as surfaces at line 1061, and
+   again as "Desktop and Mobile" at lines 1066–1067. The canonical surface
+   registry (`generated/governance/canonical_identity.yaml`, projected from
+   `Quantum-L9/.github`) records exactly two Claude Code surfaces,
+   `claude-code-cli` and `claude-code-web`. It records `claude-code-desktop`
+   and `claude-code-mobile` only as historical actor aliases of
+   `claude-code`. Corrected reading: at those lines, read "Claude Code
+   desktop", "Claude Code Mobile" and "Desktop and Mobile" as "Claude Code
+   (`claude-code-cli` and `claude-code-web`)". The finish-path instruction
+   already applies to every surface, so no obligation changes. The tree-kernel
+   sentence at lines 1066–1067 is inert under A2.
+5. **A5 — "Do not invent root `ARCHITECTURE.md` or `INVARIANTS.md`" (lines
+   793–794).** Both files exist and are registered as `managed` in
+   `ops/config/root-file-protection.json`. Corrected reading: they are the
+   repository's architecture index and invariant index. The prohibition means
+   do not create competing copies, and it does not deny that they exist. Edit
+   them in place under the `managed` rule and refresh them through skill
+   `l9-update-agent-docs`.
+
+This amendment changes no rule, gate, test, status or admission field.
