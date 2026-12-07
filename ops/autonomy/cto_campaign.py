@@ -46,11 +46,12 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +62,7 @@ if str(_HERE) not in sys.path:
 
 import campaign_pack  # noqa: E402 - sibling module (G27)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
+import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
 DECISIONS_SCHEMA = "l9.cto-decisions/v1"
@@ -89,8 +91,12 @@ POOL_STATES = (
     "ready-to-merge",
     "idle",
     "stood-down",
+    "parked-on",
     "unknown",
 )
+#: Pool states whose agent may take a CTO ASSIGN. ``parked-on`` means the agent's PR is
+#: published and waits only on merge (B9): that does not make the agent busy.
+ASSIGNABLE_STATES = frozenset({"unassigned", "idle", "parked-on"})
 
 POOL_REMINDER = (
     "pool: session status is MCP-only -- merge list_sessions(children: true) output "
@@ -237,6 +243,7 @@ def init_campaign(
     train: str | None,
     cadence_min: int,
     force: bool,
+    decision_prefix: str | None = None,
 ) -> dict[str, Any]:
     path = campaign_path(workspace)
     if path.exists() and not force:
@@ -252,6 +259,8 @@ def init_campaign(
         "checkin": {"cadence_min": cadence_min, "last_tick_at": None, "last_digest": None},
         "updated_at": now_iso(),
     }
+    if decision_prefix:
+        document["decision_prefix"] = decision_prefix
     save_campaign(workspace, document)
     return document
 
@@ -263,9 +272,18 @@ LAUNCH_STATES = frozenset({"assigned", "working"})
 def _published_spec(
     workspace: Path, spec: str, origin: campaign_pack.OriginClient | None
 ) -> dict[str, str]:
-    """The spec's published ``repo/path/commit``, or CampaignError naming why it is not."""
-    result = campaign_pack.resolve(
-        spec, workspace=workspace, client=origin or campaign_pack.GhRestOrigin()
+    """The spec's published ``repo/path/commit``, or CampaignError naming why it is not.
+
+    ``spec`` is a path in this checkout, or the citation ``<owner>/<repo>:<path>@<sha>`` of a
+    spec pushed on a pending PR's branch that this checkout does not hold (B9, G27): the
+    same origin check applies, so an unpushed spec is still refused.
+    """
+    client = origin or campaign_pack.GhRestOrigin()
+    cited = campaign_pack.parse_ref(spec)
+    result = (
+        campaign_pack.check(*cited, client)
+        if cited is not None
+        else campaign_pack.resolve(spec, workspace=workspace, client=client)
     )
     if isinstance(result, campaign_pack.Unpublished):
         raise CampaignError(
@@ -312,8 +330,15 @@ def pool_set(
     decisions: Sequence[str] | None = None,
     spec: str | None = None,
     origin: campaign_pack.OriginClient | None = None,
+    parked_on: int | None = None,
+    introduces_invariant: str | None = None,
 ) -> dict[str, Any]:
     """Upsert one pool entry by agent; fields not given keep their value.
+
+    ``parked_on`` records the state ``parked-on <pr>`` (B9): the agent's PR waits only on
+    merge, so the agent counts toward ASSIGN eligibility. ``introduces_invariant`` names a
+    repo-wide invariant the lane introduces (item 13); ``tick`` then asks the CTO to
+    serialize the lane or pre-apply the invariant to its siblings.
 
     Registering a lane (``lane``) or launching it (a ``LAUNCH_STATES`` state) needs the lane's
     pack spec published on origin: ``spec`` names it and is resolved here, or the entry already
@@ -332,8 +357,24 @@ def pool_set(
         if (lane or None) != entry["lane"]:
             entry.pop("spec", None)
         entry["lane"] = lane or None
+    if parked_on is not None:
+        if state not in (None, "parked-on"):
+            raise CampaignError(f"--parked-on sets state parked-on, not {state!r}")
+        state = "parked-on"
     if state is not None:
         entry["state"] = state
+    if entry["state"] == "parked-on":
+        if parked_on is not None:
+            entry["parked_on"] = parked_on
+        if not entry.get("parked_on"):
+            raise CampaignError("state parked-on needs --parked-on <pr>, the PR it waits on")
+    else:
+        entry.pop("parked_on", None)
+    if introduces_invariant is not None:
+        if introduces_invariant.strip():
+            entry["introduces_invariant"] = introduces_invariant.strip()
+        else:
+            entry.pop("introduces_invariant", None)
     if spec is not None:
         entry["spec"] = _published_spec(workspace, spec, origin)
     _require_resulting_lane(entry)
@@ -396,11 +437,53 @@ def render_pool(document: dict[str, Any]) -> str:
         lines.append("pool: empty")
     for entry in document["pool"]:
         prs = ",".join(f"#{n}" for n in entry["prs"]) or "-"
+        state = entry["state"]
+        if state == "parked-on":
+            state = f"parked-on #{entry.get('parked_on')}"
+        assignable = "  assignable" if assignable_entry(entry) else ""
         lines.append(
-            f"  {entry['agent']}  lane={entry['lane'] or '-'}  state={entry['state']}  "
-            f"prs={prs}  session={entry['session']}"
+            f"  {entry['agent']}  lane={entry['lane'] or '-'}  state={state}  "
+            f"prs={prs}  session={entry['session']}{assignable}"
         )
     return "\n".join(lines)
+
+
+def assignable_entry(entry: dict[str, Any]) -> bool:
+    """True when the agent may take a CTO ASSIGN now (B9: parked-on counts)."""
+    return entry.get("state") in ASSIGNABLE_STATES
+
+
+def reconcile_stand_down(
+    workspace: Path, *, agent: str, final_line: str, unpushed: Sequence[str]
+) -> dict[str, Any]:
+    """Match the host's unpushed work against the child's final ``stood-down`` line (B9).
+
+    The host (``get_session`` / the worker) reports ``unpushed`` branches; the child's last
+    line must be ``CTO-STATUS: stood-down`` and must name every one of them. Only a match
+    moves the pool entry to ``stood-down``; a mismatch leaves it and names each gap.
+    """
+    document = load_campaign(workspace)
+    entry = next((e for e in document["pool"] if e["agent"] == agent), None)
+    if entry is None:
+        raise CampaignError(f"no pool agent {agent!r}")
+    line = final_line.strip()
+    gaps: list[str] = []
+    if not line.startswith("CTO-STATUS: stood-down"):
+        gaps.append(f"final line is not `CTO-STATUS: stood-down`: {line[:120]!r}")
+    for branch in dict.fromkeys(b.strip() for b in unpushed if b.strip()):
+        if branch not in line:
+            gaps.append(f"host reports unpushed {branch}, the final line does not list it")
+    if not gaps:
+        entry["state"] = "stood-down"
+        entry.pop("parked_on", None)
+        save_campaign(workspace, document)
+    return {
+        "agent": agent,
+        "session": entry["session"],
+        "reconciled": not gaps,
+        "gaps": gaps,
+        "unpushed": list(unpushed),
+    }
 
 
 # --------------------------------------------------------------------------
@@ -903,12 +986,375 @@ def checkin_text(workspace: Path) -> str:
     return f'CTO check-in: run "{py}" "{script}" --workspace {ws} tick and act on its delta.'
 
 
+# --------------------------------------------------------------------------
+# B2: the only valid PASS evidence is an audit_verdict.py comment at the exact head
+
+
+def audit_at_head(repo: str, pr: int, head: str) -> str:
+    """``yes`` when a well-formed PASS verdict comment names ``repo#pr@head``, else ``no``.
+
+    Read through ``audit_verdict.verify`` (the merge precondition's own reader). An
+    unreadable verdict read is ``unknown``, never ``yes``.
+    """
+    try:
+        import audit_verdict  # noqa: PLC0415 - sibling module
+
+        record = audit_verdict.verify(repo, pr, head, audit_verdict.GhRestClient())
+    except Exception:  # noqa: BLE001 - reported as unknown
+        return "unknown"
+    return "yes" if getattr(record, "verdict", None) == "PASS" else "no"
+
+
+def audit_lines(
+    observations: dict[str, dict[str, Any]],
+    checker: Callable[[str, int, str], str] | None = None,
+) -> list[str]:
+    """``tick --audit``: one ``AUDIT`` line per open PR, every time it is asked for.
+
+    Not part of the delta digest: a verdict read never makes an unchanged tick noisy.
+    """
+    check = checker or audit_at_head
+    lines = []
+    for key, obs in sorted(observations.items()):
+        if obs.get("state") != "open" or not obs.get("head"):
+            continue
+        repo, _, number = key.rpartition("#")
+        lines.append(
+            f"AUDIT {key} head={_short(obs['head'])} "
+            f"audit_comment_at_head={check(repo, int(number), obs['head'])}"
+        )
+    return lines
+
+
+def ready_check(
+    repo: str,
+    pr: int,
+    *,
+    fetch: Callable[[str, int], dict[str, Any]] | None = None,
+    verdict_client: Any = None,
+    checks_client: Any = None,
+    merge_facts: Any = None,
+) -> dict[str, Any]:
+    """Item 2: may ``CTO-STATUS: ready-to-merge`` stand for ``repo#pr`` at its live head?
+
+    Only when ``merge_policy.evaluate`` (the merge precondition's own reader) finds a
+    well-formed ``AUDIT PASS <repo>#<pr>@<head>`` comment at the live head (or a proven pure
+    merge of the base into an audited head, B2) and every required check green there.
+    Anything else refuses the ready line, naming each finding.
+    Read-only: it merges nothing and grants nothing.
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling modules
+    import merge_policy  # noqa: PLC0415
+
+    pull = (fetch or fetch_pull)(repo, pr)
+    if pull.get("state") != "open":
+        return {
+            "repo": repo,
+            "pr": pr,
+            "head": pull.get("head"),
+            "ready": False,
+            "findings": [f"PR_NOT_OPEN: state {pull.get('state')}"],
+            "grants_permission": False,
+        }
+    if checks_client is None:
+        import stack_safe_merge  # noqa: PLC0415 - reuse its live required-check reader
+
+        checks_client = stack_safe_merge.LiveRequiredChecks()
+    result = merge_policy.evaluate(
+        repo,
+        pr,
+        pull["head"],
+        verdict_client=verdict_client or audit_verdict.GhRestClient(),
+        checks_client=checks_client,
+        merge_facts=merge_facts or merge_policy.GhMergeFacts(),
+    )
+    return {
+        "repo": repo,
+        "pr": pr,
+        "head": pull["head"],
+        "ready": bool(result.met),
+        "findings": [f"{f.code}: {f.detail}" for f in result.findings],
+        "verdict_comment": result.verdict_comment,
+        "grants_permission": False,
+    }
+
+
+# --------------------------------------------------------------------------
+# B1: liveness: stalled children, usage-limit wakes, unacknowledged sends
+
+#: Pool states that mean a lane still has work in flight.
+OPEN_WORK_STATES = frozenset({"assigned", "working", "question", "blocked"})
+SENDS_SCHEMA = "l9.cto-sends/v1"
+SEND_KINDS = ("ASSIGN", "ANSWER", "DIRECTIVE", "REMEDIATE", "TRANSFER")
+#: A wake after a usage-limit reset waits this long past the reset (MODE.yaml check_in).
+USAGE_RESET_GRACE_MIN = 2
+_SEND_ID = re.compile(r"^[A-Za-z][A-Za-z0-9._-]{0,63}$")
+
+
+def sends_path(workspace: Path) -> Path:
+    return state_dir(workspace) / "sends.json"
+
+
+def load_sends(workspace: Path) -> dict[str, Any]:
+    path = sends_path(workspace)
+    if not path.is_file():
+        return {"schema": SENDS_SCHEMA, "sends": []}
+    document = _read_json(path)
+    if not isinstance(document, dict) or document.get("schema") != SENDS_SCHEMA:
+        raise CampaignError(f"{path} is not a {SENDS_SCHEMA} ledger")
+    if not isinstance(document.get("sends"), list):
+        raise CampaignError(f"{path} has no sends list")
+    return document
+
+
+def record_send(workspace: Path, *, send_id: str, to: str, kind: str) -> dict[str, Any]:
+    """Record one ANSWER/DIRECTIVE/... the CTO sent; its id must be echoed back (B1)."""
+    if not _SEND_ID.match(send_id):
+        raise CampaignError(f"send id {send_id!r} must match {_SEND_ID.pattern}")
+    if kind not in SEND_KINDS:
+        raise CampaignError(f"send kind {kind!r} is not one of {', '.join(SEND_KINDS)}")
+    if not to.strip():
+        raise CampaignError("--to names the receiving session")
+    document = load_sends(workspace)
+    if any(s.get("id") == send_id for s in document["sends"]):
+        raise CampaignError(f"send id {send_id} already recorded")
+    entry = {"id": send_id, "to": to.strip(), "kind": kind, "sent_at_utc": now_iso(), "acked": None}
+    document["sends"].append(entry)
+    _write_json(sends_path(workspace), document)
+    return entry
+
+
+def ack_send(workspace: Path, send_id: str, *, how: str) -> bool:
+    document = load_sends(workspace)
+    for entry in document["sends"]:
+        if entry.get("id") == send_id and not entry.get("acked"):
+            entry["acked"] = {"how": how, "at_utc": now_iso()}
+            _write_json(sends_path(workspace), document)
+            return True
+    return False
+
+
+def _acked_in_events(lines: Sequence[str], send: dict[str, Any]) -> bool:
+    """True when a CTO-* line from the receiving session names the send id."""
+    token = re.compile(rf"(?<![A-Za-z0-9._-]){re.escape(str(send['id']))}(?![A-Za-z0-9._-])")
+    for line in lines:
+        session, _, rest = line.partition(" ")
+        if session == send["to"] and token.search(rest):
+            return True
+    return False
+
+
+def unacked_lines(
+    workspace: Path,
+    *,
+    cadence_min: int,
+    event_lines: Sequence[str] = (),
+    now: datetime | None = None,
+) -> list[str]:
+    """``UNACKED`` for every send not echoed within one cadence; acks found are recorded."""
+    document = load_sends(workspace)
+    moment = now or datetime.now(UTC)
+    lines: list[str] = []
+    changed = False
+    for entry in document["sends"]:
+        if entry.get("acked"):
+            continue
+        if event_lines and _acked_in_events(event_lines, entry):
+            entry["acked"] = {"how": "echoed in a CTO-* line", "at_utc": now_iso()}
+            changed = True
+            continue
+        sent = _parse_time(str(entry.get("sent_at_utc") or ""))
+        if sent is None:
+            lines.append(
+                f"UNACKED {entry['id']} {entry['kind']} to {entry['to']} (send time unreadable)"
+            )
+            continue
+        if (moment - sent).total_seconds() > cadence_min * 60:
+            lines.append(
+                f"UNACKED {entry['id']} {entry['kind']} to {entry['to']} "
+                f"sent {operator_time.format_operator_time(sent)}, not echoed within "
+                f"{cadence_min} min"
+            )
+    if changed:
+        _write_json(sends_path(workspace), document)
+    return lines
+
+
+def _rows_of(dump: Any) -> list[dict[str, Any]]:
+    rows = dump.get("data") if isinstance(dump, dict) else dump
+    if not isinstance(rows, list):
+        raise CampaignError("children dump is neither a list_sessions response nor a list")
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def stalled_children(dump: Any, pool: Sequence[dict[str, Any]]) -> list[str]:
+    """``STALLED`` lines from a saved ``list_sessions(children: true)`` response.
+
+    A child is stalled when its last turn failed, when its worker disconnected, or when it
+    is idle while its pool lane still has open work. Every tick wakes each one (MODE.yaml
+    check_in). A child absent from the pool is reported as such, never ignored.
+    """
+    by_session = {str(entry.get("session")): entry for entry in pool if entry.get("session")}
+    lines: list[str] = []
+    for row in _rows_of(dump):
+        session = str(row.get("id") or row.get("session_id") or "")
+        if not session:
+            continue
+        entry = by_session.get(session)
+        lane = (entry or {}).get("lane") or "-"
+        state = (entry or {}).get("state") or "-"
+        bucket = str(row.get("status_bucket") or "")
+        status = str(row.get("status") or "")
+        if bucket == "failed":
+            lines.append(f"STALLED {session} failed (lane {lane}); wake it")
+        elif row.get("connection_status") == "disconnected":
+            lines.append(f"STALLED {session} disconnected (lane {lane}); wake it")
+        elif (status == "idle" or bucket == "completed") and state in OPEN_WORK_STATES:
+            lines.append(
+                f"STALLED {session} idle with open work (lane {lane}, state {state}); wake it"
+            )
+        elif entry is None:
+            lines.append(f"UNPOOLED {session} {bucket or status or 'unknown'}: not in the pool")
+    return lines
+
+
+def usage_wake_lines(resets: Sequence[str]) -> tuple[list[str], list[dict[str, str]]]:
+    """``SESSION=ISO`` usage-limit resets -> the wake time, reset plus the grace period."""
+    lines: list[str] = []
+    wakes: list[dict[str, str]] = []
+    for raw in resets:
+        session, sep, when = raw.partition("=")
+        stamp = _parse_time(when.strip()) if sep else None
+        if not session.strip() or stamp is None:
+            raise CampaignError(f"--usage-reset must be SESSION=ISO-8601 with a zone, got {raw!r}")
+        wake = stamp + timedelta(minutes=USAGE_RESET_GRACE_MIN)
+        wakes.append(
+            {
+                "session": session.strip(),
+                "wake_at_utc": wake.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            }
+        )
+        lines.append(
+            f"WAKE {session.strip()} at {operator_time.format_operator_time(wake)} "
+            f"(usage-limit reset + {USAGE_RESET_GRACE_MIN} min): schedule send_later"
+        )
+    return lines, wakes
+
+
+def pool_summary_lines(dump: Any, pool: Sequence[dict[str, Any]]) -> list[str]:
+    """Item 15: per pool session, ``post_turn_summary.needs_action`` and ``status_category``.
+
+    Read from a saved ``list_sessions(children: true)`` response. A pool session the dump
+    does not list is reported ``UNKNOWN``, never skipped.
+    """
+    rows = {str(r.get("id") or r.get("session_id") or ""): r for r in _rows_of(dump)}
+    lines: list[str] = []
+    for entry in pool:
+        session = str(entry.get("session") or "")
+        if not session:
+            continue
+        row = rows.get(session)
+        if row is None:
+            lines.append(f"POOL {session} UNKNOWN: not in the list_sessions dump")
+            continue
+        summary = row.get("post_turn_summary")
+        summary = summary if isinstance(summary, dict) else {}
+        category = summary.get("status_category") or "-"
+        needs = summary.get("needs_action")
+        needs_text = str(needs).strip() if needs not in (None, False, "") else "-"
+        lines.append(
+            f"POOL {session} lane={entry.get('lane') or '-'} status_category={category} "
+            f"needs_action={needs_text}"
+        )
+    return lines
+
+
+def unanswered_question_lines(
+    workspace: Path, event_lines: Sequence[str], *, now: datetime | None = None
+) -> list[str]:
+    """Item 15: every CTO-QUESTION with no ANSWER/DIRECTIVE send to its session after it.
+
+    ``event_lines`` are ``digest`` lines (``<session> <time> <CTO-* line>``). The sends
+    ledger is the record of answers; a question older than every send to its session is
+    unanswered and printed with its age, oldest first.
+    """
+    sends = load_sends(workspace)["sends"]
+    moment = now or datetime.now(UTC)
+    found: list[tuple[datetime, str]] = []
+    for line in event_lines:
+        session, _, rest = line.partition(" ")
+        stamp_raw, _, text = rest.partition(" ")
+        if not text.startswith("CTO-QUESTION:"):
+            continue
+        asked = _parse_time(stamp_raw)
+        if asked is None:
+            found.append((moment, f"UNANSWERED {session} (time unreadable) {text[:160]}"))
+            continue
+        answered = any(
+            s.get("to") == session
+            and s.get("kind") in ("ANSWER", "DIRECTIVE")
+            and (sent := _parse_time(str(s.get("sent_at_utc") or ""))) is not None
+            and sent >= asked
+            for s in sends
+        )
+        if not answered:
+            age = int((moment - asked).total_seconds() // 60)
+            found.append(
+                (
+                    asked,
+                    f"UNANSWERED {session} asked {operator_time.format_operator_time(asked)} "
+                    f"({age} min): {text[:160]}",
+                )
+            )
+    return [text for _, text in sorted(found, key=lambda item: item[0])]
+
+
+def invariant_lines(campaign: dict[str, Any]) -> list[str]:
+    """Item 13: a lane that introduces a repo-wide invariant must not run beside siblings.
+
+    For every in-flight lane that declares ``introduces_invariant``, the in-flight sibling
+    lanes on the same repository are named: the CTO serializes the lane or pre-applies the
+    invariant to them (witness: sce #81/#83, a re-push and re-audit on 6 PRs).
+    """
+    default_repo = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
+    live = [
+        e
+        for e in campaign.get("pool") or []
+        if e.get("lane") and e.get("state") in OPEN_WORK_STATES
+    ]
+    lines: list[str] = []
+    for entry in live:
+        invariant = entry.get("introduces_invariant")
+        if not invariant:
+            continue
+        repo = entry.get("repo") or default_repo
+        siblings = sorted(
+            {
+                str(o["lane"])
+                for o in live
+                if o is not entry and (o.get("repo") or default_repo) == repo
+            }
+        )
+        if siblings:
+            lines.append(
+                f"SERIALIZE lane {entry['lane']} introduces invariant {invariant!r}; "
+                f"{len(siblings)} sibling lane(s) in flight ({', '.join(siblings)}): serialize "
+                "it or pre-apply the invariant to them"
+            )
+    return lines
+
+
 def tick(
     workspace: Path,
     *,
     observer: Callable[[str, int], dict[str, Any]] | None = None,
     all_open: bool = False,
     lane_matrix: Path | None = None,
+    children: Any = None,
+    usage_resets: Sequence[str] = (),
+    events: Any = None,
+    audit: bool = False,
+    audit_checker: Callable[[str, int, str], str] | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     # Parsed before anything is observed or written: a bad matrix changes no state.
@@ -931,7 +1377,31 @@ def tick(
     fresh = [key for key in sorted(notices) if key not in seen]
     lines.extend(notices[key] for key in fresh)
     lines.extend(unknown)
+    # B1 liveness: reported every tick it is asked for, never part of the delta digest.
+    liveness: list[str] = []
+    if children is not None:
+        liveness.extend(stalled_children(children, campaign.get("pool") or []))
+        liveness.extend(pool_summary_lines(children, campaign.get("pool") or []))
+    wake_lines, wakes = usage_wake_lines(usage_resets)
+    liveness.extend(wake_lines)
+    event_lines = digest_dump(events, since=None, session=None) if events is not None else []
+    liveness.extend(
+        unacked_lines(
+            workspace,
+            cadence_min=int(campaign["checkin"]["cadence_min"]),
+            event_lines=event_lines,
+        )
+    )
+    liveness.extend(unanswered_question_lines(workspace, event_lines))
+    liveness.extend(invariant_lines(campaign))
 
+    # Item 1: the previous check-in, reported so a master can see a dormant CTO. The registry
+    # copy (cto_claims put_checkin) is PR-G's; this is the campaign's own record.
+    previous_tick = campaign["checkin"].get("last_tick_at")
+    previous_stamp = _parse_time(str(previous_tick)) if previous_tick else None
+    last_checkin = operator_time.format_operator_time(previous_stamp) if previous_stamp else "never"
+    if children is not None:
+        liveness.insert(0, f"LAST_CHECKIN {last_checkin}")
     campaign["checkin"]["last_tick_at"] = now_iso()
     campaign["checkin"]["last_digest"] = current
     save_campaign(workspace, campaign)
@@ -953,6 +1423,11 @@ def tick(
         "digest": current,
         "previous_digest": previous_digest,
         "lines": lines,
+        "audit_lines": audit_lines(observations, audit_checker) if audit else [],
+        "liveness": liveness,
+        "last_checkin": last_checkin,
+        "last_checkin_utc": previous_tick,
+        "wakes": wakes,
         "observations": observations,
         "triage_available": triage_available(),
         "reminder": POOL_REMINDER,
@@ -1124,6 +1599,182 @@ def digest_dump(dump: Any, *, since: str | None, session: str | None) -> list[st
     return lines
 
 
+#: B7 transport for a session with no cross-session messaging: a payload larger than one
+#: message goes out as transcript chunks. Each chunk is ``CTO-CHUNK <id> <i>/<n>
+#: sha256=<hex of the body>`` on its own line, the body, then ``CTO-CHUNK-END <id> <i>``.
+_CHUNK_HEAD = re.compile(
+    r"^CTO-CHUNK (?P<id>[A-Za-z][A-Za-z0-9._-]{0,63}) (?P<i>[1-9][0-9]*)/(?P<n>[1-9][0-9]*) "
+    r"sha256=(?P<sha>[0-9a-f]{64})$"
+)
+
+
+def _all_texts(dump: Any) -> list[str]:
+    if isinstance(dump, dict) and "data" not in dump:
+        return [t for name in sorted(dump) for t in _all_texts(dump[name])]
+    return [t for event in _events_of(dump) for t in _texts(event)]
+
+
+def reassemble_chunks(dump: Any) -> dict[str, dict[str, Any]]:
+    """Payloads rebuilt from ``CTO-CHUNK`` blocks in a saved list_events dump (B7).
+
+    Every chunk's body is checked against the sha256 in its header; a payload is
+    ``complete`` only when chunks 1..n are all present, agree on n and all verify. A
+    repeated chunk with the same digest is a re-send; one with another digest is a
+    conflict. The payload's own sha256 is reported so the receiver can cite it.
+    """
+    chunks: dict[str, dict[int, tuple[str, str]]] = {}
+    totals: dict[str, set[int]] = {}
+    problems: dict[str, list[str]] = {}
+    for text in _all_texts(dump):
+        lines = text.splitlines()
+        index = 0
+        while index < len(lines):
+            head = _CHUNK_HEAD.match(lines[index].strip())
+            index += 1
+            if head is None:
+                continue
+            cid, part, total = head["id"], int(head["i"]), int(head["n"])
+            end = f"CTO-CHUNK-END {cid} {part}"
+            body: list[str] = []
+            while index < len(lines) and lines[index].strip() != end:
+                body.append(lines[index])
+                index += 1
+            if index >= len(lines):
+                problems.setdefault(cid, []).append(f"chunk {part} has no {end!r} line")
+                continue
+            index += 1
+            payload = "\n".join(body)
+            totals.setdefault(cid, set()).add(total)
+            if hashlib.sha256(payload.encode("utf-8")).hexdigest() != head["sha"]:
+                problems.setdefault(cid, []).append(f"chunk {part} fails its sha256")
+                continue
+            prior = chunks.setdefault(cid, {}).get(part)
+            if prior is not None and prior[1] != head["sha"]:
+                problems.setdefault(cid, []).append(f"chunk {part} sent twice with other bytes")
+                continue
+            chunks[cid][part] = (payload, head["sha"])
+    result: dict[str, dict[str, Any]] = {}
+    for cid in sorted(set(chunks) | set(problems) | set(totals)):
+        issues = list(problems.get(cid, []))
+        declared = totals.get(cid, set())
+        if len(declared) > 1:
+            issues.append(f"chunks disagree on the total: {sorted(declared)}")
+        total = max(declared) if declared else 0
+        have = chunks.get(cid, {})
+        missing = [i for i in range(1, total + 1) if i not in have]
+        complete = bool(total) and not missing and not issues
+        joined: str | None = (
+            "\n".join(have[i][0] for i in range(1, total + 1)) if complete else None
+        )
+        result[cid] = {
+            "complete": complete,
+            "total": total,
+            "missing": missing,
+            "problems": issues,
+            "payload": joined,
+            "sha256": hashlib.sha256(joined.encode("utf-8")).hexdigest() if joined else None,
+        }
+    return result
+
+
+# --------------------------------------------------------------------------
+# transfer packet (B4: pools move only by CTO TRANSFER plus this packet)
+
+TRANSFER_SECTIONS = ("LANES", "PRS", "AUDIT", "DECISIONS", "SCHEDULE", "MERGE BAR")
+TRANSFER_MERGE_BAR = (
+    "ready-to-merge only when `cto_campaign.py ready-check` finds an AUDIT PASS "
+    "audit_verdict.py comment at the exact live head and required CI green there"
+)
+
+
+def _now_operator() -> str:
+    return operator_time.operator_now()
+
+
+def transfer_packet(
+    workspace: Path,
+    *,
+    to_session: str,
+    audit_checker: Callable[[str, int, str], str] | None = None,
+) -> str:
+    """The TRANSFER-PACKET a CTO sends with ``CTO TRANSFER`` (B4).
+
+    Built from campaign.json, decisions.json, the sends ledger and the last tick
+    snapshot; a section with nothing recorded says so, and a PR the last tick did not
+    observe is UNKNOWN, never omitted.
+    """
+    if not to_session.strip():
+        raise CampaignError("--to names the receiving CTO session")
+    campaign = load_campaign(workspace)
+    decisions = load_decisions(workspace)["decisions"] if decisions_path(workspace).exists() else []
+    snapshot_file = snapshot_path(workspace)
+    observations: dict[str, Any] = {}
+    if snapshot_file.is_file():
+        snap = _read_json(snapshot_file)
+        if isinstance(snap, dict) and isinstance(snap.get("observations"), dict):
+            observations = snap["observations"]
+    default_repo = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
+    out = [
+        f"TRANSFER-PACKET campaign={campaign['campaign']} from={campaign['cto_session']} "
+        f"to={to_session.strip()} at {_now_operator()}",
+        "LANES:",
+    ]
+    pool = campaign.get("pool") or []
+    out.extend(
+        f"  {e['agent']} lane={e.get('lane') or '-'} state={e['state']} session={e['session']}"
+        for e in pool
+    )
+    if not pool:
+        out.append("  (none)")
+    out.append("PRS:")
+    keys = [f"{e.get('repo') or default_repo}#{n}" for e in pool for n in e.get("prs") or []]
+    for key in dict.fromkeys(keys):
+        obs = observations.get(key)
+        head = (obs or {}).get("head") or "UNKNOWN"
+        state = (obs or {}).get("state") or "UNKNOWN"
+        out.append(f"  {key} head={head} state={state}")
+    if not keys:
+        out.append("  (none)")
+    out.append("AUDIT:")
+    for key in dict.fromkeys(keys):
+        head = (observations.get(key) or {}).get("head")
+        repo, _, number = key.rpartition("#")
+        if audit_checker is None or not head or not repo or repo == "None":
+            audit = "UNKNOWN (pass --audit with an observed head)"
+        else:
+            audit = audit_checker(repo, int(number), str(head))
+        out.append(f"  {key} audit_comment_at_head={audit}")
+    if not keys:
+        out.append("  (none)")
+    out.append("DECISIONS:")
+    out.extend(f"  {d['id']} {d['state']}" for d in decisions)
+    if not decisions:
+        out.append("  (none recorded)")
+    checkin = campaign["checkin"]
+    out.append("SCHEDULE:")
+    out.append(
+        f"  cadence {checkin['cadence_min']} min; "
+        f"last_tick_at_utc {checkin.get('last_tick_at') or 'never'}; "
+        "the receiver binds its own recurring create_trigger before acting"
+    )
+    out.append("MERGE BAR:")
+    out.append(f"  {TRANSFER_MERGE_BAR}")
+    return "\n".join(out)
+
+
+def check_transfer_packet(text: str) -> list[str]:
+    """Missing sections of a TRANSFER-PACKET; empty means it is complete (B4)."""
+    lines = text.splitlines()
+    gaps = (
+        [] if lines and lines[0].startswith("TRANSFER-PACKET ") else ["no TRANSFER-PACKET header"]
+    )
+    present = {
+        line.rstrip(":") for line in lines if line.endswith(":") and not line.startswith(" ")
+    }
+    gaps.extend(f"missing section {name}" for name in TRANSFER_SECTIONS if name not in present)
+    return gaps
+
+
 # --------------------------------------------------------------------------
 # decisions
 
@@ -1157,10 +1808,26 @@ def decide_ask(
     options: Sequence[str],
     recommended: str | None,
     supersedes: str | None,
+    mirror_check: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     document = load_decisions(workspace)
-    if _find(document, decision_id) is not None:
-        raise CampaignError(f"decision {decision_id} already exists")
+    existing = _find(document, decision_id)
+    if existing is not None:
+        tomb = (
+            " (a retracted tombstone; ids are never reused)"
+            if existing["state"] == "retracted"
+            else ""
+        )
+        raise CampaignError(f"decision {decision_id} already exists{tomb}")
+    if campaign_path(workspace).exists():
+        prefix = load_campaign(workspace).get("decision_prefix")
+        if prefix and not decision_id.startswith(prefix):
+            raise CampaignError(
+                f"decision id {decision_id!r} must start with this campaign's prefix "
+                f"{prefix!r} (item 11: two campaigns minted D15)"
+            )
+        if mirror_check is not None:
+            mirror_check(decision_id)
     parsed = [parse_option(raw) for raw in options]
     keys = [o["key"] for o in parsed]
     if not parsed:
@@ -1173,8 +1840,8 @@ def decide_ask(
         prior = _find(document, supersedes)
         if prior is None:
             raise CampaignError(f"--supersedes {supersedes} names no decision")
-        if prior["state"] == "superseded":
-            raise CampaignError(f"{supersedes} is already superseded")
+        if prior["state"] in ("superseded", "retracted"):
+            raise CampaignError(f"{supersedes} is already {prior['state']}")
         if prior["state"] == "pending":
             # The old question is withdrawn; its replacement is asked instead.
             prior["state"] = "superseded"
@@ -1224,6 +1891,49 @@ def decide_answer(
         if prior is not None and prior["state"] == "answered":
             prior["state"] = "superseded"
             prior["superseded_by"] = decision_id
+    save_decisions(workspace, document)
+    return decision
+
+
+def mirror_id_check(workspace: Path) -> Callable[[str], None]:
+    """Refuse an id the campaign's registry mirror already holds (item 11).
+
+    A lost or rebuilt local ledger must not mint an id the mirror still carries. An
+    unreadable mirror is not treated as empty: the ask is refused, because its mirror
+    write would fail the same way.
+    """
+
+    def check(decision_id: str) -> None:
+        for repo, record in remote_records(workspace).items():
+            if record["status"] == "unknown":
+                raise CampaignError(
+                    f"cannot check {decision_id} against the registry mirror on {repo}: "
+                    f"{record.get('reason') or 'unreadable'}"
+                )
+            if record["status"] == "ok" and any(
+                d.get("id") == decision_id for d in record["decisions"] or []
+            ):
+                raise CampaignError(
+                    f"decision {decision_id} already exists in the registry mirror on {repo}; "
+                    "restore the ledger (`decide restore`) instead of re-asking"
+                )
+
+    return check
+
+
+def decide_retract(workspace: Path, *, decision_id: str, reason: str) -> dict[str, Any]:
+    """Withdraw a decision and keep it as a tombstone (item 11); its id is never reused."""
+    if not reason.strip():
+        raise CampaignError("--reason is required: a tombstone records why it was retracted")
+    document = load_decisions(workspace)
+    decision = _find(document, decision_id)
+    if decision is None:
+        raise CampaignError(f"no decision {decision_id}")
+    if decision["state"] in ("retracted", "superseded"):
+        raise CampaignError(f"{decision_id} is already {decision['state']}")
+    decision["state"] = "retracted"
+    decision["retracted_at"] = now_iso()
+    decision["retracted_reason"] = reason.strip()
     save_decisions(workspace, document)
     return decision
 
@@ -1292,6 +2002,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--repo", action="append", required=True, help="owner/name (repeatable)")
     p_init.add_argument("--train", default=None, help="path to train.json (l9.cto-train/v1)")
     p_init.add_argument("--cadence-min", type=int, default=DEFAULT_CADENCE_MIN)
+    p_init.add_argument(
+        "--decision-prefix",
+        dest="decision_prefix",
+        help="every decision id this campaign asks starts with it (item 11)",
+    )
     p_init.add_argument("--force", action="store_true")
     p_init.add_argument("--json", action="store_true")
 
@@ -1311,7 +2026,27 @@ def build_parser() -> argparse.ArgumentParser:
         "--spec",
         help="the lane's pack spec (path in this checkout); must be committed and pushed (G27)",
     )
+    p_pset.add_argument(
+        "--parked-on",
+        type=int,
+        dest="parked_on",
+        help="state parked-on <pr>: the PR waits only on merge; the agent is ASSIGN-eligible (B9)",
+    )
+    p_pset.add_argument(
+        "--introduces-invariant",
+        dest="introduces_invariant",
+        help="the repo-wide invariant this lane introduces (item 13); empty clears it",
+    )
     p_pset.add_argument("--json", action="store_true")
+    p_prec = pool_sub.add_parser(
+        "reconcile", help="stand-down: match host unpushed work with the child's final line (B9)"
+    )
+    p_prec.add_argument("--agent", required=True)
+    p_prec.add_argument("--final-line", required=True, dest="final_line")
+    p_prec.add_argument(
+        "--unpushed", action="append", default=[], help="branch the host reports unpushed"
+    )
+    p_prec.add_argument("--json", action="store_true")
     p_pshow = pool_sub.add_parser("show", help="print the pool")
     p_pshow.add_argument("--json", action="store_true")
 
@@ -1339,11 +2074,69 @@ def build_parser() -> argparse.ArgumentParser:
         "--all-open", action="store_true", help="also list open PRs on the base not in the campaign"
     )
     p_tick.add_argument(
+        "--audit",
+        action="store_true",
+        help="print audit_comment_at_head yes|no|unknown for each open PR: a PASS verdict "
+        "comment at the exact head is the only valid PASS evidence (B2)",
+    )
+    p_tick.add_argument(
+        "--children",
+        type=Path,
+        default=None,
+        help="saved list_sessions(children: true) response: report failed, disconnected and "
+        "idle-with-open-work children to wake (B1)",
+    )
+    p_tick.add_argument(
+        "--usage-reset",
+        action="append",
+        default=[],
+        dest="usage_resets",
+        help="SESSION=ISO usage-limit reset time: print the wake time, reset + 2 min (B1)",
+    )
+    p_tick.add_argument(
+        "--events",
+        type=Path,
+        default=None,
+        help="saved list_events dump ({session: response}): sends echoed there are acked (B1)",
+    )
+    p_tick.add_argument(
         "--lane-matrix",
         type=Path,
         default=None,
         help="LANE_MATRIX.md to report as a lane graph (ready / blocked lanes)",
     )
+
+    p_ready = sub.add_parser(
+        "ready-check",
+        help="refuse a ready-to-merge line unless AUDIT PASS is at the live head and required "
+        "CI is green there (item 2)",
+    )
+    p_ready.add_argument("--repo", required=True)
+    p_ready.add_argument("--pr", required=True, type=int)
+    p_ready.add_argument("--json", action="store_true")
+
+    p_send = sub.add_parser("send", help="ledger of ids carried by ANSWER/DIRECTIVE sends (B1)")
+    send_sub = p_send.add_subparsers(dest="send_command", required=True)
+    p_srec = send_sub.add_parser("record", help="record a send; its id must be echoed back")
+    p_srec.add_argument("--id", required=True, dest="send_id")
+    p_srec.add_argument("--to", required=True)
+    p_srec.add_argument("--kind", required=True, choices=SEND_KINDS)
+    p_srec.add_argument("--json", action="store_true")
+    p_sack = send_sub.add_parser("ack", help="mark a send acknowledged by hand")
+    p_sack.add_argument("--id", required=True, dest="send_id")
+    p_sack.add_argument("--json", action="store_true")
+
+    p_tp = sub.add_parser(
+        "transfer-packet",
+        help="render (or --check) the TRANSFER-PACKET sent with CTO TRANSFER (B4)",
+    )
+    tp_mode = p_tp.add_mutually_exclusive_group(required=True)
+    tp_mode.add_argument("--to", dest="to_session", help="the receiving CTO session")
+    tp_mode.add_argument("--check", type=Path, help="a received packet: exit 1 when incomplete")
+    p_tp.add_argument(
+        "--audit", action="store_true", help="read audit_comment_at_head for each PR (B2)"
+    )
+    p_tp.add_argument("--json", action="store_true")
 
     p_close = sub.add_parser("close", help="close the campaign when no tracked PR is left unowned")
     p_close.add_argument(
@@ -1355,6 +2148,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_digest.add_argument("--events", type=Path, required=True)
     p_digest.add_argument("--since", help="ISO-8601 time with zone; older events are dropped")
     p_digest.add_argument("--session", help="label when the dump is one session's response")
+    p_digest.add_argument(
+        "--chunks",
+        action="store_true",
+        help="reassemble CTO-CHUNK transcript chunks (B7); exit 1 unless every payload verifies",
+    )
     p_digest.add_argument("--json", action="store_true")
 
     p_dec = sub.add_parser("decide", help="operator decision ledger")
@@ -1372,6 +2170,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_ans.add_argument("--note")
     p_ans.add_argument("--free", action="store_true", help="accept an answer outside the options")
     p_ans.add_argument("--json", action="store_true")
+    p_ret = dec_sub.add_parser("retract", help="withdraw a decision, keeping a tombstone (item 11)")
+    p_ret.add_argument("--id", required=True, dest="decision_id")
+    p_ret.add_argument("--reason", required=True)
+    p_ret.add_argument("--json", action="store_true")
     p_pend = dec_sub.add_parser("pending", help="re-print every unanswered question")
     p_pend.add_argument("--json", action="store_true")
     p_brief = dec_sub.add_parser("brief", help="answered decisions as a child-brief block")
@@ -1417,6 +2219,7 @@ def run(args: argparse.Namespace) -> int:
             train=args.train,
             cadence_min=args.cadence_min,
             force=args.force,
+            decision_prefix=args.decision_prefix,
         )
         if json_out:
             _emit({"campaign": document, "path": str(campaign_path(workspace))})
@@ -1435,12 +2238,25 @@ def run(args: argparse.Namespace) -> int:
                 repo=args.repo,
                 decisions=args.decisions,
                 spec=args.spec,
+                parked_on=args.parked_on,
+                introduces_invariant=args.introduces_invariant,
             )
             if json_out:
                 _emit({"pool_entry": entry})
             else:
                 print(json.dumps(entry, sort_keys=True))
             return 0
+        if args.pool_command == "reconcile":
+            outcome = reconcile_stand_down(
+                workspace, agent=args.agent, final_line=args.final_line, unpushed=args.unpushed
+            )
+            if json_out:
+                _emit(outcome)
+            elif outcome["reconciled"]:
+                print(f"{args.agent} stood-down: final line matches the host's unpushed work")
+            else:
+                print("NOT RECONCILED " + args.agent + ": " + "; ".join(outcome["gaps"]))
+            return 0 if outcome["reconciled"] else 1
         document = load_campaign(workspace)
         if json_out:
             _emit({"campaign": document["campaign"], "pool": document["pool"]})
@@ -1469,17 +2285,82 @@ def run(args: argparse.Namespace) -> int:
             else:
                 print(text)
             return 0
-        result = tick(workspace, all_open=args.all_open, lane_matrix=args.lane_matrix)
+        result = tick(
+            workspace,
+            all_open=args.all_open,
+            lane_matrix=args.lane_matrix,
+            children=_read_json(args.children) if args.children else None,
+            usage_resets=args.usage_resets,
+            events=_read_json(args.events) if args.events else None,
+            audit=args.audit,
+        )
         if json_out:
             _emit(result)
             return 0
         if result["lines"]:
             print("\n".join(result["lines"]))
             print(result["reminder"])
+        if result["liveness"]:
+            print("\n".join(result["liveness"]))
+        if result["audit_lines"]:
+            print("\n".join(result["audit_lines"]))
         if result.get("foreign"):
             print("\n".join(result["foreign"]))
         if result.get("lane_lines"):
             print("\n".join(result["lane_lines"]))
+        return 0
+    if args.command == "ready-check":
+        verdict = ready_check(args.repo, args.pr)
+        if json_out:
+            _emit(verdict)
+        elif verdict["ready"]:
+            print(
+                f"READY {args.repo}#{args.pr}@{verdict['head']}: audit PASS and required CI green"
+            )
+        else:
+            print(
+                f"NOT READY {args.repo}#{args.pr}@{verdict.get('head')}: "
+                + "; ".join(verdict["findings"])
+            )
+        return 0 if verdict["ready"] else 3
+    if args.command == "send":
+        if args.send_command == "record":
+            entry = record_send(workspace, send_id=args.send_id, to=args.to, kind=args.kind)
+            if json_out:
+                _emit(entry)
+            else:
+                print(
+                    f"recorded {entry['kind']} {entry['id']} to {entry['to']}; the receiver "
+                    f"echoes {entry['id']} in its next CTO-* line"
+                )
+            return 0
+        found = ack_send(workspace, args.send_id, how="acknowledged by hand")
+        if json_out:
+            _emit({"id": args.send_id, "acked": found})
+        elif not found:
+            print(f"cto_campaign: no unacknowledged send {args.send_id}", file=sys.stderr)
+        return 0 if found else 1
+    if args.command == "transfer-packet":
+        if args.check is not None:
+            try:
+                received = args.check.read_text(encoding="utf-8")
+            except OSError as exc:
+                raise CampaignError(f"cannot read packet {args.check}: {exc}") from exc
+            gaps = check_transfer_packet(received)
+            if json_out:
+                _emit({"complete": not gaps, "gaps": gaps})
+            else:
+                print("TRANSFER-PACKET complete" if not gaps else "INCOMPLETE: " + "; ".join(gaps))
+            return 0 if not gaps else 1
+        packet = transfer_packet(
+            workspace,
+            to_session=args.to_session,
+            audit_checker=audit_at_head if args.audit else None,
+        )
+        if json_out:
+            _emit({"packet": packet, "sha256": hashlib.sha256(packet.encode()).hexdigest()})
+        else:
+            print(packet)
         return 0
     if args.command == "close":
         outcome = close_campaign(workspace, owners=args.owners)
@@ -1508,6 +2389,21 @@ def run(args: argparse.Namespace) -> int:
             dump = json.loads(args.events.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise CampaignError(f"cannot read events dump {args.events}: {exc}") from exc
+        if args.chunks:
+            rebuilt = reassemble_chunks(dump)
+            if json_out:
+                _emit({"chunks": rebuilt})
+            else:
+                for cid, item in rebuilt.items():
+                    if item["complete"]:
+                        print(
+                            f"CHUNKS {cid} complete {item['total']} part(s) sha256={item['sha256']}"
+                        )
+                        print(item["payload"])
+                    else:
+                        gaps = [f"missing {item['missing']}"] if item["missing"] else []
+                        print(f"CHUNKS {cid} INCOMPLETE: " + "; ".join(gaps + item["problems"]))
+            return 0 if rebuilt and all(i["complete"] for i in rebuilt.values()) else 1
         lines = digest_dump(dump, since=args.since, session=args.session)
         if json_out:
             _emit({"lines": lines})
@@ -1524,6 +2420,9 @@ def run(args: argparse.Namespace) -> int:
                 options=args.options,
                 recommended=args.recommended,
                 supersedes=args.supersedes,
+                mirror_check=(
+                    mirror_id_check(workspace) if campaign_path(workspace).exists() else None
+                ),
             )
             text = render_question(decision)
             if json_out:
@@ -1544,6 +2443,16 @@ def run(args: argparse.Namespace) -> int:
                 _emit({"decision": decision})
             else:
                 print(f"{decision['id']} answered: {_answer_text(decision)}")
+            _mirror_after_write(workspace)
+            return 0
+        if command == "retract":
+            decision = decide_retract(workspace, decision_id=args.decision_id, reason=args.reason)
+            if json_out:
+                _emit({"decision": decision})
+            else:
+                print(
+                    f"{decision['id']} retracted (tombstone kept): {decision['retracted_reason']}"
+                )
             _mirror_after_write(workspace)
             return 0
         if command == "pending":

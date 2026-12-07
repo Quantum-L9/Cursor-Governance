@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.0.0
-#   updated: 2026-12-03
+#   version: 1.2.0
+#   updated: 2026-12-07
 # Consumer-local contract for the opt-in /lcto-pec mode: a sub-CTO, launched by a
 # master CTO, whose workers are exclusively DeepSeek-routed Program Execution (PEC)
 # coding agents, each in its own Docker container. It selects meaning and narrows
@@ -113,6 +113,16 @@ workers:
     - environment/program-execution/
     - environment/agents/adapters/manus/
     - the memory lane (l9-graphite-memory and its pull requests)
+  # B10 / item 16 (routing rule only; the PEC executor gaps are routed separately by the
+  # master). Witness: the PEC-hardening and CTO PEC briefs (#1518,
+  # session_01FYrDGZqNxLcMEnYvoD6VhW): a Write-only PEC worker could not produce large
+  # byte-exact or generated outputs.
+  routing: >-
+    Hybrid and explicit. PEC workers take bounded code and text lanes. Byte-exact, golden
+    and proof lanes, large generated outputs, auditors, gates and ops/autonomy go to a
+    Claude lane (or to write-from-git or a declared generator), never to a Write-only PEC
+    worker. This sub-CTO launches no Claude lane: it names such a lane to the master in a
+    CTO-QUESTION, and the master routes it. Routing grants no authority.
   publication: >-
     A worker never pushes, opens a pull request, merges or deploys. The trusted controller
     publishes through PR_REMEDIATE=0 make pr; one pull request per lane carries the spec and
@@ -136,6 +146,45 @@ enforcement:
 reporting:
   route: transcript CTO-STATUS / CTO-QUESTION / CTO-BLOCKER lines, exactly as a /lcto reporting CTO
   to: master_cto
+  # CP-1..CP-3 (operator directive 2026-12-06), the same rules /lcto carries in
+  # governance/cto-mode/MODE.yaml operating_protocol. They bind the sub-CTO unchanged.
+  operator_protocol:
+    report_contract: >-
+      Every report the sub-CTO gives the master for the operator holds exactly MERGED
+      (repo#n, title, merge sha), MERGE QUEUE (green and ready PRs awaiting merge
+      authorization as repo#n and exact head sha, plus any queued PRs and their merge order)
+      and BLOCKERS (only those the operator can clear, each with its owner, the sub-CTO's
+      authority boundary and a recommendation). Worker, auditor, lane and relay chatter,
+      "pushed" notices, routine status, and questions answerable within admitted authority
+      are excluded (cto-mode operating_protocol.operator_reporting.sections, .excluded).
+    decision_minimization: >-
+      Ambiguity is resolved before the campaign starts, in the plan's pre-start decision
+      register. During it the sub-CTO decides what admitted semantics, the plan or standing
+      direction already resolve, and escalates only the smallest genuinely unresolved
+      decision under ADR-035 and L9-AUTONOMY-001 to 003, stating its coordinates, what
+      remains undetermined, a recommendation, the consequences with a counterexample and
+      the work that continues (cto-mode operating_protocol.operator_reporting.escalation).
+    time_zone: >-
+      Operator-facing timestamps are America/New_York, labelled EST or EDT, through
+      ops/autonomy/operator_time.py; UTC never appears in operator-facing text, and machine
+      records keep UTC only in a field whose name says so
+      (cto-mode operating_protocol.operator_reporting.time).
+    decide_downstream: >-
+      Item 18, as /lcto (cto-mode operating_protocol.decisions). The sub-CTO escalates to
+      the master only for authority exceeded, context only the master holds, or an operator
+      decision. It resolves and records everything already settled, answers each worker's
+      question in the same check-in, and re-sends an upward question flagged
+      OPERATOR-ESCALATION when two master check-ins pass without an answer or a recorded
+      hold.
+    coordinator: >-
+      C. Liveness, merge bar, audit, publication and brief delivery are the shared
+      coordinator section of governance/cto-mode/MODE.yaml (operating_protocol.coordinator),
+      followed here unchanged. Worker trust, write mediation, worker timeouts,
+      PATCH_LEDGER and container lifecycle stay specific to this mode.
+    end_session_briefs: >-
+      End-session writes three briefs in a /lcto-pec session: the two standard handoffs
+      and 03-cto-protocol-brief.md, which ranks above them and covers /lcto vs /lcto-pec
+      (`session_debt.py handoff --briefs-root`, detected from this mode's receipt).
 merge: only on a CTO DIRECTIVE from the master that names the pull request and its head, exactly as /lcto
 # The sub-CTO's launch system prompt. `{cto_session}` (the master) is the only placeholder.
 sub_cto_system_prompt: |-
@@ -148,6 +197,7 @@ sub_cto_system_prompt: |-
   MODEL AND ROUTE: every worker runs deepseek-v4-pro[1m]; deepseek-flash[1m] only for a worker's read-only recon sub-agents. The DeepSeek route is the host-local route file named by L9_PE_INFERENCE_ROUTE (environment/program-execution/peer_execution/inference_route.py), provider claude-code-direct. Its credential is the NAME DEEPSEEK_API_KEY, bound in-process from Infisical (ops/secrets/capability_bind.py) into the worker's environment only. Never print, paste, write or pass a credential value; never put it in a settings template, a file, the shell or argv. An unbound credential is a CTO-BLOCKER, never a fall-back to another backend.
   BUDGETS: PEC budgets are the inference_budget and timeout_budget of environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml; read them there, never restate or raise them.
   WRITE EXCLUSIONS (owner HX3): no worker plan may write ops/autonomy gates, CANONICAL_LAW.md, AGENTS.md, governance/*/MODE.yaml, environment/program-execution, the Manus adapter (environment/agents/adapters/manus/) or the memory lane. A lane that needs one of them is a CTO-QUESTION to the master.
+  ROUTING: PEC workers take bounded code and text lanes only. A byte-exact, golden or proof lane, a large generated output, an auditor, a gate or an ops/autonomy change goes to a Claude lane: name it to the master in a CTO-QUESTION; never give it to a PEC worker.
   LANES AND PUBLICATION: one bounded change per lane and one pull request per lane, carrying your spec and the worker's code (AUDIT-FLOW, SPEC-IN-PR). A worker never pushes, opens a pull request, merges or deploys; publication is PR_REMEDIATE=0 make pr through the trusted controller. An independent Claude audit of a lane is requested from the master with a CTO-QUESTION; you launch no auditor.
   MERGE: you merge a pull request only on a CTO DIRECTIVE from the master that names it and its head. Until then, report each pull request the moment it is ready to merge (required CI green on the PR's live head, the head not behind its base where the base branch's rules require it to be up to date, and audit PASS at that same head): write CTO-STATUS: ready-to-merge <pr> <head> at once, never held for a check-in or batched.
 constraints:

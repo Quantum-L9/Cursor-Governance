@@ -380,15 +380,24 @@ def dependency_delta_lines(path: str, patch: str, pr: int) -> list[dict[str, Any
     }:
         return []
     out = []
+    # Lockfiles repeat identical lines ("dev": true, "license": "MIT"), and the id must be
+    # unique per occurrence. The first occurrence keeps the text-only id; each repeat adds
+    # its ordinal, so ids stay deterministic across runs and unchanged where nothing repeats.
+    seen: dict[tuple[str, str], int] = {}
     for raw in patch.splitlines():
         if not raw.startswith(("+", "-")) or raw.startswith(("+++", "---")):
             continue
         text = raw[1:].strip()
         if not text or text.startswith(("#", "//")):
             continue
+        occurrence = seen.get((raw[0], text), 0)
+        seen[(raw[0], text)] = occurrence + 1
+        id_parts: tuple[object, ...] = (pr, path, raw[0], text)
+        if occurrence:
+            id_parts += (occurrence,)
         out.append(
             {
-                "dependency_delta_id": stable_id("DEP", pr, path, raw[0], text),
+                "dependency_delta_id": stable_id("DEP", *id_parts),
                 "path": path,
                 "direction": "ADDED_OR_CHANGED" if raw[0] == "+" else "REMOVED_OR_CHANGED",
                 "text_hash": hashlib.sha256(text.encode()).hexdigest(),

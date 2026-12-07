@@ -18,6 +18,15 @@ The precondition has two halves, both read by the tool itself:
    verdict's ``Required CI at <sha>: <n>/<m> success`` line. The auditor's statement is a claim the
    tool checks, never the evidence.
 
+Pure merge of the base (PR-P B2, item 2). A live head that only merges the base branch into an
+audited head carries that head's PASS forward, and only when the tool proves it: the live head
+has exactly two parents, the PR side holds a PASS that ``audit_verdict.verify`` accepts in full
+at that parent, the other parent is already on the base branch, and no path the merge changed
+on the PR side differs from the base side (``MergeFacts``). Anything unproven or unreadable is
+no exemption, so the head needs its own PASS. Required checks are still read at the live head.
+The exemption is evaluated only when the caller passes ``merge_facts``; ``GhMergeFacts`` reads
+them over REST.
+
 Reads go through injectable clients so callers and tests need no network. Unknown is never a pass:
 an unreadable read is a finding. An unreadable policy file evaluates in ``report`` mode, so it can
 never silently switch a repository off and never blocks a merge.
@@ -28,6 +37,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -121,6 +131,107 @@ def mode_for(repo: str, path: Path | None = None) -> tuple[str, str | None]:
     return policy["repos"].get(repo.lower(), policy["default"]), None
 
 
+class MergeFacts(Protocol):
+    """The git facts the pure-merge exemption needs. Any exception counts as unproven."""
+
+    def parents(self, repo: str, sha: str) -> Sequence[str]:
+        """The commit's parent shas, in order."""
+        ...
+
+    def on_base(self, repo: str, pr: int, sha: str) -> bool:
+        """True when ``sha`` is contained in the PR's base branch."""
+        ...
+
+    def changed_paths(self, repo: str, base: str, head: str) -> set[str]:
+        """Every path that differs between two commits (complete, or raise)."""
+        ...
+
+
+#: GitHub's compare endpoint lists at most this many files; a full list is not provably complete.
+COMPARE_FILE_LIMIT = 300
+
+
+@dataclass(frozen=True)
+class GhMergeFacts:
+    """``MergeFacts`` over GitHub REST (``gh api``)."""
+
+    def _get(self, path: str) -> Any:
+        done = subprocess.run(
+            ["gh", "api", path], capture_output=True, text=True, check=False, timeout=60
+        )
+        if done.returncode != 0:
+            raise RuntimeError(f"gh api {path}: {done.stderr.strip()[:300]}")
+        return json.loads(done.stdout)
+
+    def parents(self, repo: str, sha: str) -> list[str]:
+        commit = self._get(f"repos/{repo}/commits/{sha}")
+        return [str(p["sha"]) for p in commit.get("parents") or []]
+
+    def on_base(self, repo: str, pr: int, sha: str) -> bool:
+        base = str(self._get(f"repos/{repo}/pulls/{pr}")["base"]["ref"])
+        status = self._get(f"repos/{repo}/compare/{sha}...{base}").get("status")
+        return status in ("ahead", "identical")
+
+    def changed_paths(self, repo: str, base: str, head: str) -> set[str]:
+        files = self._get(f"repos/{repo}/compare/{base}...{head}").get("files") or []
+        if len(files) >= COMPARE_FILE_LIMIT:
+            raise RuntimeError(f"{base}...{head} lists {len(files)} files; the list may be cut")
+        return {str(f["filename"]) for f in files}
+
+
+@dataclass(frozen=True)
+class _PinnedHead:
+    """A verdict client whose live head is the audited parent, for ``verify`` at that parent."""
+
+    client: Any
+    head: str
+
+    def pull_head(self, repo: str, pr: int) -> str:
+        return self.head
+
+    def issue_comments(self, repo: str, pr: int) -> Sequence[Mapping[str, Any]]:
+        return self.client.issue_comments(repo, pr)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.client, name)
+
+
+def pure_merge_carry(
+    repo: str,
+    pr: int,
+    head_sha: str,
+    *,
+    verdict_client: audit_verdict.VerdictClient,
+    merge_facts: MergeFacts,
+) -> tuple[audit_verdict.VerdictRecord | None, str]:
+    """The audited parent's PASS when ``head_sha`` only merges the base into it; else why not."""
+    try:
+        parents = list(merge_facts.parents(repo, head_sha))
+    except Exception as exc:  # noqa: BLE001 - unproven is never an exemption
+        return None, f"parents of {head_sha} unreadable: {exc}"
+    if len(parents) != 2:
+        return None, f"{head_sha} is not a two-parent merge"
+    for audited, other in (parents, parents[::-1]):
+        record = audit_verdict.verify(repo, pr, audited, _PinnedHead(verdict_client, audited))
+        if isinstance(record, audit_verdict.Refusal):
+            continue
+        try:
+            if not merge_facts.on_base(repo, pr, other):
+                return None, f"the other parent {other} is not on the base branch"
+            merged = merge_facts.changed_paths(repo, audited, head_sha)
+            base_side = merge_facts.changed_paths(repo, other, head_sha)
+        except Exception as exc:  # noqa: BLE001
+            return None, f"merge of {other} into {audited} unproven: {exc}"
+        touched = sorted(merged & base_side)
+        if touched:
+            return None, (
+                f"the merge changed {len(touched)} path(s) away from the base side "
+                f"({', '.join(touched[:5])}): not a pure merge of the base"
+            )
+        return record, f"pure merge of base {other} into audited head {audited}"
+    return None, f"neither parent of {head_sha} holds a PASS verdict"
+
+
 class ChecksClient(Protocol):
     """The reads the live required-check half needs. Any exception counts as unreadable."""
 
@@ -155,6 +266,7 @@ class Precondition:
     verdict_comment: int | None = None
     live_passed: int | None = None
     live_total: int | None = None
+    carried_from: str | None = None
 
     @property
     def met(self) -> bool:
@@ -168,6 +280,7 @@ class Precondition:
             "met": self.met,
             "findings": [finding.to_dict() for finding in self.findings],
             "verdict_comment": self.verdict_comment,
+            "carried_from": self.carried_from,
             "live_required_checks": (
                 None
                 if self.live_total is None
@@ -249,11 +362,29 @@ def evaluate(
     *,
     verdict_client: audit_verdict.VerdictClient,
     checks_client: ChecksClient,
+    merge_facts: MergeFacts | None = None,
 ) -> Precondition:
-    """Evaluate both halves of the precondition for ``repo#pr`` at its live head ``head_sha``."""
+    """Evaluate both halves of the precondition for ``repo#pr`` at its live head ``head_sha``.
+
+    With ``merge_facts``, a head with no verdict of its own that only merges the base into an
+    audited head carries that PASS (``pure_merge_carry``); the live checks still decide.
+    """
     live, findings = _live_checks(repo, pr, head_sha, checks_client)
-    result = audit_verdict.verify(repo, pr, head_sha, verdict_client)
+    result: audit_verdict.VerdictRecord | audit_verdict.Refusal = audit_verdict.verify(
+        repo, pr, head_sha, verdict_client
+    )
     comment: int | None = None
+    carried: str | None = None
+    if (
+        merge_facts is not None
+        and isinstance(result, audit_verdict.Refusal)
+        and result.reason == audit_verdict.VERDICT_MISSING
+    ):
+        record, why = pure_merge_carry(
+            repo, pr, head_sha, verdict_client=verdict_client, merge_facts=merge_facts
+        )
+        if record is not None:
+            result, carried = record, why
     if isinstance(result, audit_verdict.Refusal):
         earlier = (
             _earlier_heads(repo, pr, head_sha, verdict_client)
@@ -281,6 +412,7 @@ def evaluate(
         verdict_comment=comment,
         live_passed=None if live is None else live[0],
         live_total=None if live is None else live[1],
+        carried_from=carried,
     )
 
 
@@ -293,6 +425,7 @@ def report_lines(precondition: Precondition, mode: str, note: str | None = None)
             f"MERGE-PRECONDITION ({mode}): {target} met (verdict comment "
             f"{precondition.verdict_comment}, required checks "
             f"{precondition.live_passed}/{precondition.live_total})"
+            + (f"; {precondition.carried_from}" if precondition.carried_from else "")
         )
         return lines
     verb = "would refuse" if mode == "report" else "refuses"
@@ -312,10 +445,13 @@ __all__ = [
     "SCHEMA",
     "ChecksClient",
     "Finding",
+    "GhMergeFacts",
+    "MergeFacts",
     "PolicyUnreadable",
     "Precondition",
     "evaluate",
     "load_policy",
+    "pure_merge_carry",
     "mode_for",
     "policy_file",
     "report_lines",

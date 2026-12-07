@@ -1634,8 +1634,32 @@ def default_ensure_target_checkout(
     tree = _ensure_target_checkout_tree(
         dest, repository_id, donor=donor, source_of_truth=source_of_truth
     )
-    fetch_donor_head(tree, donor, repository_id)
+    for candidate in donor_candidates(donor):
+        if fetch_donor_head(tree, candidate, repository_id):
+            break
     return tree
+
+
+#: The workspace a campaign was invoked for (``make campaign WS=``). It is the
+#: same name ``campaign_authority`` reads.
+MODE_WORKSPACE_ENV = "L9_PE_MODE_WORKSPACE"
+
+
+def donor_candidates(donor: Path | None) -> list[Path]:
+    """Workspaces that may hold the target's unpublished HEAD, in order.
+
+    The caller's donor is the campaign's write root, which for a cross-repository
+    campaign is the governance worktree, not the target. The target's commits
+    live in the invoking workspace (``WS=``), so that workspace is tried too
+    (scu-2026-12 lane M, PEC-13). ``fetch_donor_head`` still refuses any
+    candidate whose origin is not the target repository.
+    """
+    out: list[Path] = []
+    raw = os.environ.get(MODE_WORKSPACE_ENV, "").strip()
+    for candidate in (donor, Path(raw) if raw else None):
+        if candidate is not None and candidate not in out:
+            out.append(candidate)
+    return out
 
 
 def _ensure_target_checkout_tree(
@@ -1791,9 +1815,38 @@ def donor_matches_repository(donor: Path, repository_id: str) -> bool:
     )
     if url.returncode != 0:
         return False
-    text = (url.stdout or "").strip().lower()
-    wanted = repository_id.lower()
-    return wanted in text
+    named = repository_of_remote_url((url.stdout or "").strip())
+    return named is not None and named == repository_id.strip().lower()
+
+
+_SCP_REMOTE = re.compile(r"^[^/:@]+@[^/:]+:(?P<path>[^:]+)$")
+
+
+def repository_of_remote_url(url: str) -> str | None:
+    """``<owner>/<name>`` named by a GitHub-style remote URL, lowercased, or None.
+
+    Accepts ``https://host/<owner>/<name>[.git]`` and scp form
+    ``user@host:<owner>/<name>[.git]``. The path must be exactly two segments,
+    so a lookalike (``<name>-fork``, a longer name, or another owner's nested
+    path ending in ``<owner>/<name>``) names a different repository (PEC-13
+    audit).
+    """
+    text = url.strip()
+    scp = _SCP_REMOTE.match(text)
+    if scp:
+        path = scp.group("path")
+    else:
+        parsed = urllib.parse.urlsplit(text)
+        if not parsed.scheme or not parsed.netloc:
+            return None
+        path = parsed.path
+    path = path.strip("/")
+    if path.endswith(".git"):
+        path = path[: -len(".git")]
+    parts = path.split("/")
+    if len(parts) != 2 or not all(parts):
+        return None
+    return "/".join(parts).lower()
 
 
 def fetch_stack_refs(dest: Path, campaign_id: str) -> None:
@@ -2003,6 +2056,50 @@ def ensure_integration_branch(
     return branch
 
 
+def align_checkout_with_integration_branch(
+    target_path: Path, branch: str, *, expected_revision: str = ""
+) -> str:
+    """Detach a declared-revision campaign's checkout at its integration head.
+
+    Reconcile records the checkout's HEAD as the repository record, and every
+    lease refuses an integration branch that does not descend from that record.
+    A campaign started at a declared ``expected_revision`` on an unmerged branch
+    (PEC-9) sits beside a remote default that has since moved on, so HEAD on the
+    default is not an ancestor of ``campaign/<id>`` and the first claim failed
+    (scu-2026-12 lane M, PEC-14). Detaching at the branch head records the
+    campaign's own lineage; the branch ref is left where it is.
+
+    Only a campaign that declares ``expected_revision``, whose branch descends
+    from that revision, is aligned. Every other campaign keeps HEAD on the
+    re-bound default, so the lease guard still refuses a same-default branch
+    that lags the default (#1576 audit). When HEAD is already an ancestor
+    nothing changes. Returns the recorded HEAD sha.
+    """
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return run_cmd(["git", "-C", str(target_path), *args], timeout=GIT_TIMEOUT_S, env=git_env())
+
+    head = git("rev-parse", "HEAD")
+    tip = git("rev-parse", "--verify", f"refs/heads/{branch}^{{commit}}")
+    if head.returncode != 0 or tip.returncode != 0:
+        raise CampaignError(f"cannot read HEAD or {branch} in {target_path}")
+    head_sha, tip_sha = head.stdout.strip(), tip.stdout.strip()
+    if head_sha == tip_sha or git("merge-base", "--is-ancestor", head_sha, tip_sha).returncode == 0:
+        return head_sha
+    declared = expected_revision.strip()
+    if not declared:
+        return head_sha
+    if git("merge-base", "--is-ancestor", declared, tip_sha).returncode != 0:
+        return head_sha
+    detached = git("checkout", "--quiet", "--detach", tip_sha)
+    if detached.returncode != 0:
+        raise CampaignError(
+            f"cannot detach {target_path} at {branch} ({tip_sha}): "
+            f"{(detached.stderr or detached.stdout).strip()}"
+        )
+    return tip_sha
+
+
 def register_task_contract(workspace: Path, task_id: str) -> Path:
     contract = workspace / "runtime" / f"{task_id}.source.json"
     contract.parent.mkdir(parents=True, exist_ok=True)
@@ -2171,13 +2268,14 @@ def default_arm(
     # origin/Staging (or origin/campaign/<id>) already carries the remote
     # lineage puts every later lease and verification on the wrong tree.
     fetch_stack_refs(target_path, campaign_id)
-    ensure_integration_branch(
+    branch = ensure_integration_branch(
         target_path,
         campaign_id,
         repository_id=repository_id,
         source_of_truth=source_of_truth,
         expected_revision=expected_revision,
     )
+    align_checkout_with_integration_branch(target_path, branch, expected_revision=expected_revision)
     with traced(trace, "reconcile", "reconcile", metadata={"repository": repository_id}):
         reconciled = default_reconcile(workspace, repository_id, target_path)
     tasks = locked_tasks(workspace)

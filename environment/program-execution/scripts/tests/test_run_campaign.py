@@ -605,6 +605,74 @@ class RunCampaignTests(unittest.TestCase):
                 self.mod.ensure_integration_branch(clone, "unheld", expected_revision="f" * 40)
             self.assertIn("expected_revision", str(caught.exception))
 
+    def test_the_checkout_is_aligned_when_the_default_moved_past_the_declared_revision(
+        self,
+    ) -> None:
+        """PEC-14: reconcile records HEAD; the integration branch must descend from it.
+
+        The declared revision sits on an unmerged branch while the remote default
+        has moved on. HEAD on the default is then not an ancestor of
+        campaign/<id>, and the controller refuses the first lease.
+        """
+        with tempfile.TemporaryDirectory() as raw:
+            temp = Path(raw)
+            env = _isolated_git_env()
+
+            def git(*args: str, cwd: Path) -> str:
+                return subprocess.run(
+                    ["git", *_GIT_IDENTITY, "-C", str(cwd), *args],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                ).stdout.strip()
+
+            clone = temp / "clone"
+            clone.mkdir()
+            _git_init(clone)
+            default = git("symbolic-ref", "--short", "HEAD", cwd=clone)
+            base = git("rev-parse", "HEAD", cwd=clone)
+            git("checkout", "-q", "-b", "campaign/worker", cwd=clone)
+            (clone / "worker.py").write_text("x = 1\n", encoding="utf-8")
+            git("add", "worker.py", cwd=clone)
+            git("commit", "-qm", "worker", cwd=clone)
+            declared = git("rev-parse", "HEAD", cwd=clone)
+            git("checkout", "-q", default, cwd=clone)
+            (clone / "later.py").write_text("y = 2\n", encoding="utf-8")
+            git("add", "later.py", cwd=clone)
+            git("commit", "-qm", "default moved on", cwd=clone)
+            moved = git("rev-parse", "HEAD", cwd=clone)
+            self.assertNotEqual(moved, base)
+
+            branch = self.mod.ensure_integration_branch(
+                clone, "lintfix", expected_revision=declared
+            )
+            # Without the declaration the guard keeps its say: nothing moves.
+            self.assertEqual(self.mod.align_checkout_with_integration_branch(clone, branch), moved)
+            self.assertEqual(
+                self.mod.align_checkout_with_integration_branch(
+                    clone, branch, expected_revision=declared
+                ),
+                declared,
+            )
+            self.assertEqual(git("rev-parse", "HEAD", cwd=clone), declared)
+            self.assertEqual(git("rev-parse", branch, cwd=clone), declared)
+            git(
+                "merge-base",
+                "--is-ancestor",
+                git("rev-parse", "HEAD", cwd=clone),
+                declared,
+                cwd=clone,
+            )
+
+            # Already an ancestor: nothing moves.
+            git("checkout", "-q", default, cwd=clone)
+            git("branch", "-q", "campaign/ahead", moved, cwd=clone)
+            self.assertEqual(
+                self.mod.align_checkout_with_integration_branch(clone, "campaign/ahead"), moved
+            )
+            self.assertEqual(git("symbolic-ref", "--short", "HEAD", cwd=clone), default)
+
     def test_declared_expected_revision_reads_the_matching_target(self) -> None:
         document = {
             "targets": [
@@ -685,6 +753,75 @@ class RunCampaignTests(unittest.TestCase):
             # A donor of another repository contributes nothing.
             self.assertEqual(self.mod.fetch_donor_head(dest, donor, "Other/repo"), "")
             self.assertEqual(self.mod.fetch_donor_head(dest, None, "Org/repo"), "")
+
+    def test_the_invoking_workspace_donates_when_the_write_root_is_another_repo(self) -> None:
+        """PEC-13: a cross-repository campaign's write root is the governance worktree.
+
+        The target's unpublished HEAD lives in the workspace the campaign was
+        invoked for (``L9_PE_MODE_WORKSPACE``), so that workspace must donate it.
+        """
+        with tempfile.TemporaryDirectory() as raw:
+            temp = Path(raw)
+            env = _isolated_git_env()
+
+            def git(*args: str, cwd: Path) -> str:
+                return subprocess.run(
+                    ["git", *_GIT_IDENTITY, "-C", str(cwd), *args],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                ).stdout.strip()
+
+            origin = temp / "origin"
+            origin.mkdir()
+            _git_init(origin)
+            primary = temp / "primary"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(primary)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            git("remote", "set-url", "origin", "https://github.com/Org/repo.git", cwd=primary)
+            workspace = temp / "workspace"
+            git("worktree", "add", "-q", "-b", "campaign/worker", str(workspace), cwd=primary)
+            (workspace / "worker.py").write_text("x = 1\n", encoding="utf-8")
+            git("add", "worker.py", cwd=workspace)
+            git("commit", "-qm", "worker", cwd=workspace)
+            unpublished = git("rev-parse", "HEAD", cwd=workspace)
+
+            governance = temp / "governance"
+            governance.mkdir()
+            _git_init(governance)
+            git(
+                "remote",
+                "set-url",
+                "origin",
+                "https://github.com/Org/governance.git",
+                cwd=governance,
+            )
+
+            dest = temp / "dest"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(dest)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            with patch.dict(os.environ, {"L9_PE_MODE_WORKSPACE": str(workspace)}):
+                self.assertEqual(self.mod.donor_candidates(governance), [governance, workspace])
+                self.assertEqual(self.mod.fetch_donor_head(dest, governance, "Org/repo"), "")
+                for candidate in self.mod.donor_candidates(governance):
+                    if self.mod.fetch_donor_head(dest, candidate, "Org/repo"):
+                        break
+            branch = self.mod.ensure_integration_branch(
+                dest, "lintfix", expected_revision=unpublished
+            )
+            self.assertEqual(git("rev-parse", branch, cwd=dest), unpublished)
+            with patch.dict(os.environ, {"L9_PE_MODE_WORKSPACE": ""}):
+                self.assertEqual(self.mod.donor_candidates(governance), [governance])
+                self.assertEqual(self.mod.donor_candidates(None), [])
 
     def test_stub_heuristic_applies_to_the_primary_output_only(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
