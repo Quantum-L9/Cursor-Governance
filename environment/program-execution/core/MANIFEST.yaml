@@ -674,6 +674,3 @@ files:
 integrity:
   algorithm: sha256
   self_excluded: true
-summary:
-  file_count: 223
-  total_bytes: 1272588
