@@ -1531,7 +1531,7 @@
     },
     {
       "path": "container/pec-container.yaml",
-      "sha256": "86a94cfeaf7096cee5b69484875f7e7d40f2d52b921604ee75e721b54788aa62"
+      "sha256": "a1a37277203ecfa6b3a8d335b56c7482f378433955142077484ae6d50218cbd6"
     },
     {
       "path": "container/pec_container.py",
@@ -2014,6 +2014,10 @@
       "sha256": "3f0b5ea7cefedd171951a61585df0deed3012842947b208e157df0e7b05d11c1"
     },
     {
+      "path": "peer_execution/validation_methods.py",
+      "sha256": "90bc1a6c210c8a2471ea4fed7234f0563a9f67cbad6efecb18a7fc1d749ad3bb"
+    },
+    {
       "path": "program_policy.py",
       "sha256": "0cd914e5a5f0ef22ea0339dfbb1a5b0417ca1cd0f4c507ae8a2bea1861d557c1"
     },
@@ -2175,7 +2179,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "527471eef3b2b685382b3237593767f64c4bc46bfba8ee1c33ad30870220aab2"
+      "sha256": "be9c0459e01132156a89ce93e8f708d1685fd3516530cc7aec3c36e44429c8ab"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2338,6 +2342,18 @@
       "sha256": "e467bab49d72aefe9a602d04c9c771987166d956ebb921dab7ad616a30f55874"
     },
     {
+      "path": "scripts/tests/test_pec_donor_foreign_origin_audit.py",
+      "sha256": "210c92aef9823c5fd5b71721ab030d186c905dacf2a11a4e25ee3e21c40f8557"
+    },
+    {
+      "path": "scripts/tests/test_pec_formatter_equivalence.py",
+      "sha256": "aa2a14d33dc65c61af5444416f4e469d6cbea421b31adf73028bb455d15bc476"
+    },
+    {
+      "path": "scripts/tests/test_pec_formatter_equivalence_audit.py",
+      "sha256": "3b001b212932ad8da1a186d2bbc8a19d2a30f0a0da5fd472e5e5ee01a20824d5"
+    },
+    {
       "path": "scripts/tests/test_pec_owner_decisions.py",
       "sha256": "90403df830eb6bcae66f2021c8af1b10fcbdba9c231f50ae5ef9c5d785786364"
     },
@@ -2352,6 +2368,10 @@
     {
       "path": "scripts/tests/test_pec_path_anchoring_audit.py",
       "sha256": "c62274617fb87502a7243f21f0a99d2d44be7cd4cbe605547b3f2ffcd3ce8529"
+    },
+    {
+      "path": "scripts/tests/test_pec_same_default_guard_audit.py",
+      "sha256": "899493bead7ed660c0624a2284f625a707a0fdbc6dc184122c9a77b4c0d37456"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",
@@ -2387,7 +2407,7 @@
     },
     {
       "path": "scripts/tests/test_run_campaign.py",
-      "sha256": "0452f9686438ec55acce0126826b77ec9d73ed10c66cade2f4f8018b677e4e34"
+      "sha256": "ca6f1f954b59d713cfb626a493f5805e128f5d540ddf1bdaceca89757c0d210f"
     },
     {
       "path": "scripts/tests/test_run_campaign_cwd_independence.py",
