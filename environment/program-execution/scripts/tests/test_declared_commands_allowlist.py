@@ -666,7 +666,9 @@ _MAKE_RESERVED = (
 )
 
 
-def _spaced_definitions(names: tuple[str, ...], seed: int, count: int) -> list[str]:
+def _spaced_definitions(
+    names: tuple[str, ...], seed: int, count: int, operators: tuple[str, ...] = _MAKE_OPERATORS
+) -> list[str]:
     """Definitions with random whitespace before the name and around the operator.
 
     Seeded, so a failure names a reproducible spelling.
@@ -678,7 +680,7 @@ def _spaced_definitions(names: tuple[str, ...], seed: int, count: int) -> list[s
     spellings = []
     for _ in range(count):
         name = rng.choice(names)
-        operator = rng.choice(_MAKE_OPERATORS)
+        operator = rng.choice(operators)
         spellings.append(
             f"{rng.choice(blanks)}{name}{rng.choice(blanks)}{operator}{rng.choice(blanks)}value"
         )
@@ -695,7 +697,15 @@ def test_a_reserved_make_definition_is_refused_whatever_its_whitespace(definitio
 
 
 @pytest.mark.parametrize(
-    "definition", _spaced_definitions(("PREFIX", "CFLAGS", "X", "VERBOSE"), seed=1575, count=20)
+    "definition",
+    _spaced_definitions(
+        ("PREFIX", "CFLAGS", "X", "VERBOSE"),
+        seed=1575,
+        count=20,
+        # `!=` runs its right-hand side through the shell whatever the name (F2),
+        # so it is never an ordinary definition.
+        operators=tuple(op for op in _MAKE_OPERATORS if op != "!="),
+    ),
 )
 def test_an_ordinary_make_definition_stays_declarable_whatever_its_whitespace(
     definition: str,
@@ -704,3 +714,49 @@ def test_an_ordinary_make_definition_stays_declarable_whatever_its_whitespace(
 
     entry = shlex.join(["make", "build", definition])
     assert declared_command_error(entry) is None, entry
+
+
+# -- P1-F2 F2: a `!=` definition makes make run a shell command, whatever the name ---------
+
+
+def _shell_definitions(seed: int, count: int) -> list[str]:
+    """`NAME != command` with random names and whitespace around the operator."""
+    import random
+
+    rng = random.Random(seed)
+    blanks = ("", " ", "  ", "\t")
+    names = ("X", "OUT", "VERSION", "build_id", "Q")
+    commands = ("touch pwned", "git push", "date", "ls")
+    return [
+        f"{rng.choice(blanks)}{rng.choice(names)}{rng.choice(blanks)}!="
+        f"{rng.choice(blanks)}{rng.choice(commands)}"
+        for _ in range(count)
+    ]
+
+
+@pytest.mark.parametrize("definition", _shell_definitions(seed=1575, count=20))
+def test_a_shell_assignment_is_refused_for_any_variable_name(definition: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", definition, "build"])
+    assert declared_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["make build VERBOSE=1", "make build CC:=gcc", "make -C docs html", "make -j4 test"],
+)
+def test_ordinary_definitions_and_options_survive_the_shell_assignment_rule(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]
+
+
+def test_bang_equals_inside_a_value_is_not_a_shell_assignment() -> None:
+    """`MSG=a!=b` defines MSG with a plain `=`; the `!=` is part of its value."""
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error("make build 'MSG=a!=b'") is None

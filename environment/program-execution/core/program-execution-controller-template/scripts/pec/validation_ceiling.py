@@ -374,10 +374,24 @@ def _make_variable(token: str) -> str | None:
     return name or None
 
 
+def _make_definition_runs_code(token: str) -> bool:
+    """Whether a make command-line definition makes make run something.
+
+    A reserved variable (`SHELL`, `MAKEFLAGS`, ...) hands make a shell or its
+    own options, and a `!=` definition runs its right-hand side through the
+    shell before any target, whatever the variable is called
+    (`make 'X!=touch pwned' build`).
+    """
+    if _make_variable(token) in _MAKE_RESERVED_VARIABLES:
+        return True
+    equals = token.find("=")
+    return equals > 0 and token[equals - 1] == "!" and _make_variable(token) is not None
+
+
 def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str | None:
     """A make argument that hands make a makefile or a shell to run, if any."""
     for token in tokens[:executable_index]:
-        if _make_variable(token) in _MAKE_RESERVED_VARIABLES:
+        if _make_definition_runs_code(token):
             return token
     arguments = tokens[executable_index + 1 :]
     index = 0
@@ -386,7 +400,7 @@ def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str 
         index += 1
         if token == "--":
             break
-        if _make_variable(token) in _MAKE_RESERVED_VARIABLES:
+        if _make_definition_runs_code(token):
             return token
         if token.startswith("--"):
             name = token.split("=", 1)[0]
@@ -404,7 +418,7 @@ def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str 
                     index += 1  # the value is the next argument
                 break
     for token in arguments[index:]:
-        if _make_variable(token) in _MAKE_RESERVED_VARIABLES:
+        if _make_definition_runs_code(token):
             return token
     return None
 
