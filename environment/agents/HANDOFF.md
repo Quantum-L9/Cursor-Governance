@@ -13,7 +13,8 @@ updated: 2026-07-28
 
 Portable load-pack of this session's operational state. Treat as **session
 context below current user instructions**, per `adapters/claude-code.md`
-invocation order (CANONICAL_LAW.md → AGENTS.md → SKILL.md → this handoff).
+invocation order (`Quantum-L9/.github` org global semantics and org policy →
+CANONICAL_LAW.md → AGENTS.md → SKILL.md → this handoff).
 
 ## 1. Mission (user's words, normalized)
 
@@ -119,7 +120,8 @@ any repo file; account-environment or gitignored local files only.
 Read this file, then `DESIGN.md`, then `agent_registry.yaml`. Confirm the two
 repo SHAs are still HEAD (`git ls-remote`); if moved, re-verify §2 facts before
 building. Continue at §5 item 1 (adapters), honoring §6. The authority order
-is CANONICAL_LAW.md → AGENTS.md → this pack; where this pack disagrees with
+is `Quantum-L9/.github` org global semantics and org policy → CANONICAL_LAW.md →
+AGENTS.md → this pack; where this pack disagrees with
 the repos at HEAD, the repos win and this pack must be updated, not the
 reverse.
 
