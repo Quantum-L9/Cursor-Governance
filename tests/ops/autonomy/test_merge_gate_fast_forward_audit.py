@@ -79,3 +79,27 @@ def test_a_stored_alias_does_not_make_a_plain_fast_forward_forced(ff_repo: Path)
         capture_output=True,
     )
     assert not _denied("git push origin HEAD:agent/x/P1-F", ff_repo)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(f"g=git; $g push {FF_FORCE} origin HEAD:diverged", id="variable-git"),
+        pytest.param(f"G=git; ${{G}} push {FF_FORCE} origin HEAD:diverged", id="braced-variable"),
+        pytest.param(f"p=push; git $p {FF_FORCE} origin HEAD:diverged", id="variable-subcommand"),
+        pytest.param(f'a=(git push {FF_FORCE}); "${{a[@]}}" origin HEAD:diverged', id="array"),
+        pytest.param(f"cmd='git push {FF_FORCE} origin HEAD:diverged'; $cmd", id="command-string"),
+    ],
+)
+def test_a_push_whose_command_word_is_an_expansion_fails_closed(
+    ff_repo: Path, command: str
+) -> None:
+    """A command or subcommand word that is a parameter expansion cannot be classified
+    from the text, and git performs the forced update it carries; undeterminable fails
+    closed (G-FF spec)."""
+    assert _denied(command, ff_repo), command
+
+
+def test_a_literal_fast_forward_beside_an_unrelated_assignment_is_allowed(ff_repo: Path) -> None:
+    """The other direction: an assignment that is not the command word changes nothing."""
+    assert not _denied("note=done; git push origin HEAD:agent/x/P1-F", ff_repo)
