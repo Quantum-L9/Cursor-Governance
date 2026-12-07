@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from peer_execution.validation_command import (
-    ValidationCommandError,
+    declared_command_error,
     path_outside_repository,
     validate_validation_command,
 )
@@ -56,10 +56,9 @@ def declared_command_grants(command: Any) -> list[str]:
         component = raw.strip()
         if not component:
             raise ValueError(f"allowed_commands entry has an empty component: {command!r}")
-        try:
-            validate_validation_command(component)
-        except ValidationCommandError as exc:
-            raise ValueError(f"allowed_commands entry {command!r}: {exc}") from exc
+        problem = declared_command_error(component)
+        if problem is not None:
+            raise ValueError(f"allowed_commands entry {command!r}: {problem}")
         if any(char in component for char in "*?[]{}~$\\"):
             raise ValueError(
                 f"allowed_commands entry {command!r} must be exact: no glob or expansion"

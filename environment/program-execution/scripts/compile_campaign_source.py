@@ -65,6 +65,7 @@ if str(_PE_ROOT_FOR_IMPORT) not in sys.path:
     sys.path.append(str(_PE_ROOT_FOR_IMPORT))
 
 from peer_execution.validation_command import (  # noqa: E402
+    declared_command_error,
     path_outside_repository,
     validation_command_error,
 )
@@ -159,7 +160,7 @@ def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
                 problem = (
                     f"names a path outside the repository: {outside}"
                     if outside is not None
-                    else validation_command_error(component)
+                    else declared_command_error(component)
                     if component
                     else None
                 )

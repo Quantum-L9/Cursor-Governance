@@ -568,6 +568,14 @@ def mirrored_claim_status(audit: dict[str, Any], claim: dict[str, Any]) -> str |
         }.get(claim["subject"])
         if status is None:
             return None
+        if status == "PASS" and claim.get("materiality") == "MATERIAL":
+            # A PASS domain is SUPPORTED only once its probes were attacked and survived. With
+            # no verification-run receipt the probes stay unattested (INCONCLUSIVE), and the
+            # claim mirrors UNKNOWN, so the run finalizes NOT_CONVERGED instead of failing.
+            fals = {f["falsification_id"]: f for f in audit.get("falsification_ledger", [])}
+            results = [fals[fid]["result"] for fid in claim["falsification_ids"] if fid in fals]
+            if not results or any(result != "SURVIVED" for result in results):
+                return "UNKNOWN"
         return {
             "PASS": "SUPPORTED",
             "FAIL": "REFUTED",

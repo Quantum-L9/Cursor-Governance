@@ -188,6 +188,40 @@ def is_auditor(session_id: str | None = None, home: Path | None = None) -> bool:
     return role_of(session_id, home) == ROLE_AUDITOR
 
 
+def cto_session_mode(
+    session_id: str | None = None, workspace: Path | None = None, home: Path | None = None
+) -> str | None:
+    """``lcto-pec``, ``lcto`` or None: whether this session is a CTO, and in which mode.
+
+    The one CTO-role answer end-session reads (A1). A session is a CTO when its role
+    record says ``cto`` (a CTO a master launched), or when ``workspace`` holds this
+    session's existing /lcto mode marker (``.l9/cto-mode/session.json``; a root CTO
+    registers no role). It is ``lcto-pec`` when the session holds the /lcto-pec receipt
+    (``cto_mode.lcto_pec_receipt``, fail closed). Never raises; an unreadable probe is not
+    a CTO.
+    """
+    sid = current_session_id(session_id)
+    try:
+        import cto_mode  # noqa: PLC0415 - cto_mode imports this module; loaded lazily
+
+        if workspace is not None and cto_mode.lcto_pec_receipt(workspace, sid or None):
+            return "lcto-pec"
+        if role_of(sid or None, home) == ROLE_CTO:
+            return "lcto"
+        if workspace is None or not sid:
+            return None
+        state = json.loads(cto_mode.MODE.state_path(workspace).read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - a role probe never breaks end-session
+        return None
+    if (
+        isinstance(state, dict)
+        and state.get("schema") == cto_mode.MODE.state_schema
+        and state.get("session_id") == sid
+    ):
+        return "lcto"
+    return None
+
+
 def register_auditor(
     cto_session: str, session_id: str | None = None, home: Path | None = None
 ) -> Path:

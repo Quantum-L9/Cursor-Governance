@@ -112,3 +112,53 @@ def test_test_path_scope() -> None:
         assert session_role.is_test_path(path), path
     for path in ("ops/x.py", "ops/autonomy/tests_helper.py", "docs/test.md"):
         assert not session_role.is_test_path(path), path
+
+
+# --- A1: cto_session_mode is the one CTO-role answer end-session reads ---------------
+
+
+@pytest.fixture
+def cto_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for name in session_role.SESSION_ENVS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
+    monkeypatch.setenv("L9_LCTO_PEC_SESSION_DIR", str(tmp_path / "pec-sessions"))
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    return workspace
+
+
+def _marker(workspace: Path, mode: str, session: str) -> None:
+    schema = {"cto": "l9.cto-mode-session/v1", "lcto-pec": "l9.lcto-pec-mode-session/v1"}[mode]
+    path = workspace / ".l9" / f"{mode}-mode" / "session.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"schema": schema, "session_id": session}), encoding="utf-8")
+
+
+def test_cto_mode_none_for_an_ordinary_session(cto_env: Path) -> None:
+    assert session_role.cto_session_mode("s_plain", cto_env) is None
+
+
+def test_cto_mode_registered_cto_role(cto_env: Path) -> None:
+    session_role.register_cto("s_master", session_id="s_sub")
+    assert session_role.cto_session_mode("s_sub", cto_env) == "lcto"
+
+
+def test_cto_mode_root_cto_marker_of_this_session(cto_env: Path) -> None:
+    _marker(cto_env, "cto", "s_root")
+    assert session_role.cto_session_mode("s_root", cto_env) == "lcto"
+
+
+def test_cto_mode_marker_of_another_session_is_not_this_one(cto_env: Path) -> None:
+    _marker(cto_env, "cto", "s_other")
+    assert session_role.cto_session_mode("s_me", cto_env) is None
+
+
+def test_cto_mode_lcto_pec_receipt(cto_env: Path) -> None:
+    _marker(cto_env, "lcto-pec", "s_pec")
+    assert session_role.cto_session_mode("s_pec", cto_env) == "lcto-pec"
+
+
+def test_cto_mode_child_is_not_a_cto(cto_env: Path) -> None:
+    session_role.register_child("s_cto", session_id="s_child")
+    assert session_role.cto_session_mode("s_child", cto_env) is None
