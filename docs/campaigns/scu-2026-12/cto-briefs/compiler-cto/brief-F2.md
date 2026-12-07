@@ -110,9 +110,7 @@ PHASE-F2: fix PHASE-AUDIT findings F2-1 to F2-4 together (docs/campaigns/scu-202
   first = compiler.compile(_req(tmp), registry=SemanticRegistry())
   prior = asdict(first.receipt)
   prior["result"] = "fail"
-  prior["receipt_digest"] = digest(
-      {k: v for k, v in prior.items() if k != "receipt_digest"}
-  )
+  prior["receipt_digest"] = digest({k: v for k, v in prior.items() if k != "receipt_digest"})
   path = tmp / "receipt.yaml"
   path.write_text(yaml.safe_dump(prior, sort_keys=True))
   second = compiler.compile(_req(tmp, str(path)), registry=SemanticRegistry())
