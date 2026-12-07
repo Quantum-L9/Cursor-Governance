@@ -59,12 +59,17 @@ def verified_pec_worker(roots: list[str], environ: dict[str, str] | None = None)
     6. this hook descends from the worker process the controller started for
        that attempt: a strict ancestor has the PID and the kernel start time the
        provider recorded at launch, in a record naming this exact workspace,
-       worktree, task, attempt and digest (``worker_process.py``).
+       worktree, task, attempt and digest, AND that ancestor was exec'd as the
+       worker: its ``/proc/<pid>/environ`` carries this grant's
+       ``L9_AUTONOMY_AUTHORITY_DIGEST`` and its cmdline the provider's
+       ``--settings`` registering this checkout's effect hook
+       (``worker_process.py``, A5b).
 
-    Checks 1-5 read files a same-user process can copy, re-point and re-digest;
-    check 6 is what such a process cannot forge, since an interactive session is
-    never a descendant of a recorded worker. No key is involved: a worker of the
-    same user could read one.
+    Checks 1-5 and the record itself are files a same-user process can copy,
+    re-point and re-digest. What it cannot do is change the environment and
+    command line its own ancestors were started with, so a record naming one of
+    them still fails. ``/proc`` unreadable fails closed. No key is involved: a
+    worker of the same user could read one.
 
     Any failure -- or any fault -- returns None, and the gate runs as usual: a
     flag such as ``L9_PE_WORKER=1`` is not evidence and is never read.

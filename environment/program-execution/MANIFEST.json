@@ -1599,7 +1599,7 @@
     },
     {
       "path": "integrations/autonomy-control-plane/worker_process.py",
-      "sha256": "8bff930b2b859c12e5be3332ace3242380cbd9c491dc25abf151f55b342ec99e"
+      "sha256": "3e8810f681f625dafbd4a188e964baad2e05295bbff04d0927fe3ce49b28f64a"
     },
     {
       "path": "integrations/bootstrap/README.md",
