@@ -1250,6 +1250,9 @@ def merge_precondition(repo: str, pr: str, head: str) -> dict[str, Any] | None:
         head,
         verdict_client=_verdict_client(),
         checks_client=_checks_client(),
+        # PR-P B2: a head that only merges the base into an audited head carries its PASS,
+        # proven by merge_policy.pure_merge_carry; unproven carries nothing.
+        merge_facts=merge_policy.GhMergeFacts(),
     )
     for line in merge_policy.report_lines(result, mode, note):
         print(line, file=sys.stderr)

@@ -432,3 +432,89 @@ def test_live_required_checks_read_the_base_rules_and_the_live_sha(monkeypatch) 
     assert set(client.context_states(REPO, LIVE).values()) == {"success"}
     assert f"repos/{REPO}/rules/branches/main" in seen
     assert f"repos/{REPO}/commits/{LIVE}/check-runs" in seen
+
+
+# ---------------------------------------------------------------- PR-P B2: pure merge of the base
+# A live head that only merges the base into an audited head carries that head's PASS, when the
+# tool proves it. Witness: #1518 session_01FYrDGZqNxLcMEnYvoD6VhW 03 item 2 (every base merge
+# forced a re-audit of unchanged code).
+BASE_TIP = "c" * 40
+
+
+class FakeMergeFacts:
+    def __init__(
+        self,
+        *,
+        parents: Sequence[str] = (EARLIER, BASE_TIP),
+        on_base: bool = True,
+        pr_side: set[str] | None = None,
+        base_side: set[str] | None = None,
+        error: str = "",
+    ) -> None:
+        self._parents = list(parents)
+        self._on_base = on_base
+        self.pr_side = {"docs/main-only.md"} if pr_side is None else pr_side
+        self.base_side = {"ops/lane.py"} if base_side is None else base_side
+        self.error = error
+
+    def parents(self, repo: str, sha: str) -> Sequence[str]:
+        if self.error:
+            raise RuntimeError(self.error)
+        return self._parents
+
+    def on_base(self, repo: str, pr: int, sha: str) -> bool:
+        return self._on_base and sha == BASE_TIP
+
+    def changed_paths(self, repo: str, base: str, head: str) -> set[str]:
+        return self.pr_side if base == EARLIER else self.base_side
+
+
+def _evaluate_merge(facts: FakeMergeFacts, comments: list[dict[str, Any]] | None = None) -> Any:
+    verdicts = FakeVerdicts(comments if comments is not None else [_verdict(EARLIER)])
+    return merge_policy.evaluate(
+        REPO, PR, LIVE, verdict_client=verdicts, checks_client=FakeChecks(), merge_facts=facts
+    )
+
+
+def test_pure_merge_of_the_base_carries_the_audited_pass() -> None:
+    result = _evaluate_merge(FakeMergeFacts())
+    assert result.met and result.verdict_comment == 10
+    assert result.carried_from == f"pure merge of base {BASE_TIP} into audited head {EARLIER}"
+    assert result.to_dict()["carried_from"] == result.carried_from
+    assert "pure merge of base" in merge_policy.report_lines(result, "enforce")[0]
+
+
+def test_without_merge_facts_the_earlier_head_still_refuses() -> None:
+    result = merge_policy.evaluate(
+        REPO, PR, LIVE, verdict_client=FakeVerdicts([_verdict(EARLIER)]), checks_client=FakeChecks()
+    )
+    assert _codes(result) == ["VERDICT_EARLIER_HEAD"] and result.carried_from is None
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        FakeMergeFacts(parents=(EARLIER,)),
+        FakeMergeFacts(on_base=False),
+        FakeMergeFacts(pr_side={"ops/lane.py"}, base_side={"ops/lane.py"}),
+        FakeMergeFacts(error="gh api: 502"),
+    ],
+    ids=["not-a-merge", "other-parent-off-base", "merge-resolved-a-path", "unreadable"],
+)
+def test_an_unproven_pure_merge_carries_nothing(facts: FakeMergeFacts) -> None:
+    result = _evaluate_merge(facts)
+    assert _codes(result) == ["VERDICT_EARLIER_HEAD"] and result.carried_from is None
+
+
+def test_a_fail_at_the_parent_carries_nothing() -> None:
+    result = _evaluate_merge(FakeMergeFacts(), comments=[_verdict(EARLIER, verdict="FAIL")])
+    assert not result.met and result.carried_from is None
+
+
+def test_a_carried_pass_still_needs_green_live_checks() -> None:
+    verdicts = FakeVerdicts([_verdict(EARLIER)])
+    checks = FakeChecks({**dict.fromkeys(CONTEXTS, "success"), "Test Suite": "failure"})
+    result = merge_policy.evaluate(
+        REPO, PR, LIVE, verdict_client=verdicts, checks_client=checks, merge_facts=FakeMergeFacts()
+    )
+    assert "LIVE_CHECKS_NOT_GREEN" in _codes(result)

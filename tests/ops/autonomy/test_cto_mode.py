@@ -1479,3 +1479,84 @@ def test_malformed_decisions_section_fails_closed(mutate, code: str) -> None:  #
     mutate(decisions)
     with pytest.raises(projection_mode.ContractError, match=code):
         cto_mode.check_decisions(decisions)
+
+
+# Item 15 / B7: assign-spec sends a CTO ASSIGN with the brief inline (or its committed ref),
+# never a container-local path.
+_ASSIGN_BRIEF = """# Lane Y
+Brief-Kind: builder
+
+## SPEC
+docs/campaigns/y/lanes/Y.md
+- tick prints the new line
+
+## PUBLISH
+Finish with `PR_REMEDIATE=0 make pr`.
+"""
+
+
+def _assign(argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[str, Any]]:
+    code = cto_mode.main(["assign-spec", *argv])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_assign_spec_inlines_a_container_local_brief(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    brief = tmp_path / "Y.md"
+    brief.write_text(_ASSIGN_BRIEF, encoding="utf-8")
+    code, spec = _assign(["--session", "s_pool", "--brief", str(brief), "--lane", "Y"], capsys)
+    assert code == 0
+    message = spec["send_message"]["message"]
+    assert spec["send_message"]["session_id"] == "s_pool"
+    assert message.startswith("CTO ASSIGN Y\n\n") and "## SPEC" in message
+    assert str(tmp_path) not in message
+    assert spec["brief_delivery"] == {"mode": "inline", "container_local_path_sent": False}
+    assert spec["brief"]["kind"] == "builder" and spec["grants_permission"] is False
+
+
+def test_assign_spec_cites_a_committed_pushed_brief(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def git(*args: str, cwd: Path = tmp_path) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    origin = tmp_path / "origin.git"
+    git("init", "-q", "--bare", str(origin))
+    work = tmp_path / "work"
+    git("init", "-q", str(work))
+    for key, value in (("user.email", "f@example.invalid"), ("user.name", "f")):
+        git("config", key, value, cwd=work)
+    (work / "Y.md").write_text(_ASSIGN_BRIEF, encoding="utf-8")
+    git("add", "Y.md", cwd=work)
+    git("commit", "-q", "-m", "brief", cwd=work)
+    git("remote", "add", "origin", str(origin), cwd=work)
+    git("push", "-q", "origin", "HEAD:refs/heads/main", cwd=work)
+    git("fetch", "-q", "origin", cwd=work)
+    sha = git("rev-parse", "HEAD", cwd=work)
+    code, spec = _assign(["--session", "s_pool", "--brief", str(work / "Y.md")], capsys)
+    assert code == 0
+    assert spec["brief_delivery"]["mode"] == "committed"
+    assert spec["brief_delivery"]["ref"] == f"Y.md@{sha}"
+    assert f"Y.md@{sha}" in spec["send_message"]["message"]
+
+
+def test_assign_spec_judges_the_brief_like_launch_spec(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    brief = tmp_path / "bad.md"
+    brief.write_text("# Lane\nBrief-Kind: builder\n", encoding="utf-8")
+    code, out = _assign(["--session", "s_pool", "--brief", str(brief)], capsys)
+    assert code == cto_mode.BRIEF_REFUSED_EXIT and out["mode"] == "REFUSED"
+
+
+def test_assign_spec_auditor_brief_carries_the_verdict_instruction(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    brief = tmp_path / "A.md"
+    brief.write_text("# Audit\nBrief-Kind: auditor\n\nAudit PR #1.\n", encoding="utf-8")
+    code, spec = _assign(["--session", "s_aud", "--brief", str(brief)], capsys)
+    assert code == 0
+    assert cto_mode.AUDIT_VERDICT_INSTRUCTION in spec["send_message"]["message"]

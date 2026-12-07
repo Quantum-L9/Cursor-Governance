@@ -47,12 +47,18 @@
           }
         },
         "recommended": { "type": ["string", "null"] },
-        "state": { "enum": ["pending", "answered", "superseded"] },
+        "state": { "enum": ["pending", "answered", "superseded", "retracted"] },
         "answer": { "type": ["string", "null"] },
         "answered_at": { "type": ["string", "null"] },
         "supersedes": { "type": ["string", "null"] },
         "note": { "type": ["string", "null"] },
-        "superseded_by": { "type": ["string", "null"] }
+        "superseded_by": { "type": ["string", "null"] },
+        "retracted_at": {
+          "description": "Set by `decide retract` (item 11): the decision is withdrawn and kept as a tombstone, so its id is never reused.",
+          "type": "string",
+          "minLength": 1
+        },
+        "retracted_reason": { "type": "string", "minLength": 1 }
       },
       "allOf": [
         {
