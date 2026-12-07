@@ -1,0 +1,415 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: scu-2026-12-m-format-drift
+  title: 'Format drift: ruff format the 13 files on memory main that fail ruff format --check'
+  version: 1.0.0
+  created_at: '2026-12-07T03:50:00Z'
+  status: operator_intake
+  owner: memory-lcto-pec
+  intended_host: Quantum-L9/l9-graphiti-memory
+  intended_drop_path: docs/campaigns/12-05-26/scu-2026-12/lanes/M-format-drift/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: 'Run the repository''s own formatter (ruff format, configured by pyproject.toml) on exactly
+    these files, which fail ''ruff format --check'' on Quantum-L9/l9-graphiti-memory main: docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_ADM.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_CON.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_P.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SEC.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_STO.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SVC.md, src/l9_graphite_memory/export_bundle.py,
+    tests/integration/test_export_postgres.py, tests/security/test_export_isolation.py, tests/unit/test_export_bundle.py,
+    tests/unit/test_g34d_fact_assertions.py, tests/unit/test_nightly_maintenance_schedule.py, tests/unit/test_export_parity.py.
+    The change must be formatting only: no token, identifier, string content, assertion, import or behaviour
+    may change, and no file outside this list may change. Do not add a noqa comment, a fmt: off/skip marker
+    or any lint suppression, and do not change ruff configuration.'
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: scu-2026-12-m-format-drift
+  name: 'Format drift: ruff format the 13 files on memory main that fail ruff format --check'
+  version: 1.0.0
+  owner: memory-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-07'
+  target_repository_id: Quantum-L9/l9-graphiti-memory
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: 'Run the repository''s own formatter (ruff format, configured by pyproject.toml) on exactly
+    these files, which fail ''ruff format --check'' on Quantum-L9/l9-graphiti-memory main: docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_ADM.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_CON.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_P.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SEC.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_STO.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SVC.md, src/l9_graphite_memory/export_bundle.py,
+    tests/integration/test_export_postgres.py, tests/security/test_export_isolation.py, tests/unit/test_export_bundle.py,
+    tests/unit/test_g34d_fact_assertions.py, tests/unit/test_nightly_maintenance_schedule.py, tests/unit/test_export_parity.py.
+    The change must be formatting only: no token, identifier, string content, assertion, import or behaviour
+    may change, and no file outside this list may change. Do not add a noqa comment, a fmt: off/skip marker
+    or any lint suppression, and do not change ruff configuration.'
+  problem_statement: 13 files on memory main fail ruff format --check (session-debt finding memory-main-format-drift);
+    every later make pr on a branch touching them rewrites them in a separate style commit.
+  target_state: 'Run the repository''s own formatter (ruff format, configured by pyproject.toml) on exactly
+    these files, which fail ''ruff format --check'' on Quantum-L9/l9-graphiti-memory main: docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_ADM.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_CON.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_P.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SEC.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_STO.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SVC.md, src/l9_graphite_memory/export_bundle.py,
+    tests/integration/test_export_postgres.py, tests/security/test_export_isolation.py, tests/unit/test_export_bundle.py,
+    tests/unit/test_g34d_fact_assertions.py, tests/unit/test_nightly_maintenance_schedule.py, tests/unit/test_export_parity.py.
+    The change must be formatting only: no token, identifier, string content, assertion, import or behaviour
+    may change, and no file outside this list may change. Do not add a noqa comment, a fmt: off/skip marker
+    or any lint suppression, and do not change ruff configuration.'
+  scope:
+    include: &id001
+    - docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_ADM.md
+    - docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_CON.md
+    - docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_P.md
+    - docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SEC.md
+    - docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_STO.md
+    - docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SVC.md
+    - src/l9_graphite_memory/export_bundle.py
+    - tests/integration/test_export_postgres.py
+    - tests/security/test_export_isolation.py
+    - tests/unit/test_export_bundle.py
+    - tests/unit/test_g34d_fact_assertions.py
+    - tests/unit/test_nightly_maintenance_schedule.py
+    - tests/unit/test_export_parity.py
+    exclude:
+    - Dockerfile
+    - deployment/**
+    - .github/workflows/**
+    - config/projections/facts-v9.yaml
+    - remote mutation, push, PR, merge, release, deploy
+    - any C1 change
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+targets:
+- id: TARGET-001
+  name: l9-graphiti-memory
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-graphiti-memory
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-graphiti-memory
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 7d706010a649d0325a519fe11084815884483b41
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: memory-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'ruff 0.16.1 with the repository pyproject.toml reports exactly these 13 files as ''would be
+    reformatted'' at 7d706010; none is touched by any open pull request (checked #262-#279).'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-graphiti-memory
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: m_format_drift
+  objective: 'Run the repository''s own formatter (ruff format, configured by pyproject.toml) on exactly
+    these files, which fail ''ruff format --check'' on Quantum-L9/l9-graphiti-memory main: docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_ADM.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_CON.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_P.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SEC.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_STO.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SVC.md, src/l9_graphite_memory/export_bundle.py,
+    tests/integration/test_export_postgres.py, tests/security/test_export_isolation.py, tests/unit/test_export_bundle.py,
+    tests/unit/test_g34d_fact_assertions.py, tests/unit/test_nightly_maintenance_schedule.py, tests/unit/test_export_parity.py.
+    The change must be formatting only: no token, identifier, string content, assertion, import or behaviour
+    may change, and no file outside this list may change. Do not add a noqa comment, a fmt: off/skip marker
+    or any lint suppression, and do not change ruff configuration.'
+  owner: memory-lcto-pec
+  target_id: TARGET-001
+dependency_edges: []
+waves:
+- id: W0
+  name: package_delivery
+  task_ids:
+  - TASK-001
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: Format the 13 drifted files with ruff format
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Run the repository''s own formatter (ruff format, configured by pyproject.toml) on exactly
+    these files, which fail ''ruff format --check'' on Quantum-L9/l9-graphiti-memory main: docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_ADM.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_CON.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_P.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SEC.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_STO.md,
+    docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SVC.md, src/l9_graphite_memory/export_bundle.py,
+    tests/integration/test_export_postgres.py, tests/security/test_export_isolation.py, tests/unit/test_export_bundle.py,
+    tests/unit/test_g34d_fact_assertions.py, tests/unit/test_nightly_maintenance_schedule.py, tests/unit/test_export_parity.py.
+    The change must be formatting only: no token, identifier, string content, assertion, import or behaviour
+    may change, and no file outside this list may change. Do not add a noqa comment, a fmt: off/skip marker
+    or any lint suppression, and do not change ruff configuration.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths: *id001
+  consumers:
+  - memory_lane_cto
+  - foundation_lane
+  - compiler_lane
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: 'Run the repository''s own formatter (ruff format, configured by pyproject.toml) on exactly
+      these files, which fail ''ruff format --check'' on Quantum-L9/l9-graphiti-memory main: docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_ADM.md,
+      docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_CON.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_P.md,
+      docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SEC.md, docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_STO.md,
+      docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SVC.md, src/l9_graphite_memory/export_bundle.py,
+      tests/integration/test_export_postgres.py, tests/security/test_export_isolation.py, tests/unit/test_export_bundle.py,
+      tests/unit/test_g34d_fact_assertions.py, tests/unit/test_nightly_maintenance_schedule.py, tests/unit/test_export_parity.py.
+      The change must be formatting only: no token, identifier, string content, assertion, import or behaviour
+      may change, and no file outside this list may change. Do not add a noqa comment, a fmt: off/skip
+      marker or any lint suppression, and do not change ruff configuration.'
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-001-LINT-01
+    method: command
+    command_or_inspection: ruff check --no-cache src/l9_graphite_memory/export_bundle.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-FORMAT-01
+    method: command
+    command_or_inspection: ruff format --check --no-cache src/l9_graphite_memory/export_bundle.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-LINT-02
+    method: command
+    command_or_inspection: ruff check --no-cache tests/integration/test_export_postgres.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-FORMAT-02
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/integration/test_export_postgres.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-LINT-03
+    method: command
+    command_or_inspection: ruff check --no-cache tests/security/test_export_isolation.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-FORMAT-03
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/security/test_export_isolation.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-LINT-04
+    method: command
+    command_or_inspection: ruff check --no-cache tests/unit/test_export_bundle.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-FORMAT-04
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/unit/test_export_bundle.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-LINT-05
+    method: command
+    command_or_inspection: ruff check --no-cache tests/unit/test_g34d_fact_assertions.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-FORMAT-05
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/unit/test_g34d_fact_assertions.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-LINT-06
+    method: command
+    command_or_inspection: ruff check --no-cache tests/unit/test_nightly_maintenance_schedule.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-FORMAT-06
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/unit/test_nightly_maintenance_schedule.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-LINT-07
+    method: command
+    command_or_inspection: ruff check --no-cache tests/unit/test_export_parity.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-FORMAT-07
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/unit/test_export_parity.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-FORMAT-MD
+    method: command
+    command_or_inspection: ruff format --check --no-cache docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_ADM.md
+      docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_CON.md docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_P.md
+      docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SEC.md docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_STO.md
+      docs/campaigns/Memory_Layers_1-3_Repair_2026-11-30/layer1/lane-briefs/LANE_SVC.md
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-TEST
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit/test_export_bundle.py tests/unit/test_g34d_fact_assertions.py
+      tests/unit/test_nightly_maintenance_schedule.py tests/unit/test_export_parity.py tests/security/test_export_isolation.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - provider_or_hook_privilege_widened
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: m_format_drift_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids:
+  - TASK-001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: Workers could widen provider or hook privileges or edit facts-v9.
+  owner: memory-lcto-pec
+  likelihood: unlikely
+  impact: high
+  mitigations:
+  - Prohibited paths below.
+  - Independent audit before merge.
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: Dockerfile
+  rationale: Protected container file (rule 93); operator approval only.
+- id: DNB-002
+  statement: deployment/**
+  rationale: Deployment content is protected; C1 is observe-only.
+- id: DNB-003
+  statement: .github/workflows/**
+  rationale: CI authority is not this campaign's.
+- id: DNB-004
+  statement: config/projections/facts-v9.yaml
+  rationale: facts-v9 is never modified in place; locators stay valid.
+- id: DNB-005
+  statement: src/l9_graphite_memory/authz/**
+  rationale: ADR-108 hook-principal privileges are never widened.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails
