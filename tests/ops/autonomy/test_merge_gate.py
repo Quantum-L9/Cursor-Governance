@@ -1742,3 +1742,58 @@ def test_an_ordinary_builtin_or_unknown_word_is_not_a_push(ff_repo: Path) -> Non
     for command in ("git status", "git log --oneline", "git frobnicate"):
         code, out = _ff_run(command, ff_repo)
         assert code == 0 and not _ff_denied(out), (command, out)
+
+
+# --- G-FF audit (#1569): an expansion in the command or subcommand position -----------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "$EDITOR notes.md",
+        '"$PYTHON" -m pytest',
+        "g=git; $g status",
+        "p=log; git $p --oneline",
+        "g=git; $g push origin HEAD:agent/x/P1-F",
+        "p=push; git $p origin HEAD:agent/x/P1-F",
+        "cmd='git push origin HEAD:agent/x/P1-F'; $cmd",
+    ],
+    ids=[
+        "editor",
+        "python",
+        "resolved-status",
+        "resolved-log",
+        "resolved-push-ff",
+        "resolved-subcommand-ff",
+        "resolved-command-string-ff",
+    ],
+)
+def test_an_expansion_that_is_not_a_forcing_push_is_allowed(ff_repo: Path, command: str) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and not _ff_denied(out), (command, out)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "$G push origin HEAD:agent/x/P1-F",
+        "git $UNKNOWN origin HEAD:agent/x/P1-F",
+        "$cmd",
+        '"${arr[@]}" origin HEAD:agent/x/P1-F',
+        "g=$(command -v git); $g push origin HEAD:agent/x/P1-F",
+        "p=push; git $p origin HEAD:diverged",
+        'a=(git push origin); "${a[@]}" HEAD:diverged',
+    ],
+    ids=[
+        "unresolved-before-push",
+        "unresolved-subcommand",
+        "bare",
+        "unresolved-array",
+        "substituted-value",
+        "resolved-non-fast-forward",
+        "resolved-array-non-fast-forward",
+    ],
+)
+def test_an_unreadable_or_non_fast_forward_expansion_is_denied(ff_repo: Path, command: str) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and _ff_denied(out), (command, out)

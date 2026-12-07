@@ -2335,6 +2335,90 @@ def _ff_push_invocation(
     return _ff_push_invocation(["git", *globals_, *expanded, *rest], cwd, depth + 1)
 
 
+#: A word that is one parameter expansion: `$v`, `${v}`, `${a[@]}`, `${a[*]}`.
+_FF_EXPANSION = re.compile(r"^\$(?:\{([A-Za-z_]\w*)(\[[@*]\])?\}|([A-Za-z_]\w*))$")
+#: A statement that assigns an array literal: `a=(git push origin)`.
+_FF_ARRAY_ASSIGN = re.compile(r"^\s*([A-Za-z_]\w*)=\((.*)\)\s*$", re.S)
+
+
+def _ff_record_assignments(segment: str, variables: dict[str, list[str]]) -> bool:
+    """Record what an assignment-only statement sets; True when ``segment`` is one.
+
+    Only literal values are recorded. A value that holds an expansion or a substitution
+    is unknown here, so the variable is dropped and later reads of it stay unresolved.
+    """
+    array = _FF_ARRAY_ASSIGN.match(segment)
+    if array:
+        try:
+            items = shlex.split(array.group(2))
+        except ValueError:
+            items = None
+        if items is None or any("$" in item or "`" in item for item in items):
+            variables.pop(array.group(1), None)
+        else:
+            variables[array.group(1)] = items
+        return True
+    words = segment_words(segment)
+    if words[:1] == ["export"]:
+        words = words[1:]
+    if not words or not all(ENV_ASSIGN_RE.match(word) for word in words):
+        return False
+    for word in words:
+        name, _, value = word.partition("=")
+        if "$" in value or "`" in value:
+            variables.pop(name, None)
+        else:
+            # An unquoted expansion splits on whitespace and does not re-read quotes.
+            variables[name] = value.split()
+    return True
+
+
+def _ff_expand(words: list[str], variables: dict[str, list[str]]) -> tuple[list[str], str | None]:
+    """(words with resolvable expansions in the command or git-subcommand position
+    substituted, why a remaining one cannot be classified or None).
+
+    An expansion the line itself assigned a literal is replaced by that literal and the
+    result is classified like any command. One that cannot be read is undeterminable,
+    and fails closed where it could carry a push: a bare expansion as the whole command,
+    an array expansion, a command word followed by `push` / `send-pack`, or any git
+    subcommand. An unrelated expansion with literal arguments (`$EDITOR notes.md`,
+    `"$PYTHON" -m pytest`) is not a push and stays allowed.
+    """
+    start = 0
+    while start < len(words) and ENV_ASSIGN_RE.match(words[start]):
+        start += 1
+    head = words[start:]
+    if not head:
+        return words, None
+    match = _FF_EXPANSION.match(head[0])
+    if match:
+        name = match.group(1) or match.group(3)
+        value = variables.get(name)
+        if value is not None:
+            head = [*value, *head[1:]]
+        elif match.group(2):
+            return words, f"command word {head[0]} is an array expansion that cannot be read"
+        elif len(head) == 1:
+            return words, f"command {head[0]} is an expansion that cannot be read"
+        elif any(word in _FF_PUSH_SUBCOMMANDS for word in head[1:]):
+            return words, f"command word {head[0]} before a push cannot be read"
+        else:
+            return words, None
+    if head and Path(head[0]).name == "git":
+        index, _ = _ff_git_globals(head)
+        if index < len(head):
+            match = _FF_EXPANSION.match(head[index])
+            if match:
+                value = variables.get(match.group(1) or match.group(3))
+                if value is None:
+                    return (
+                        words,
+                        f"git subcommand {head[index]} is an expansion that cannot be read",
+                    )
+                head = [*head[:index], *value, *head[index + 1 :]]
+    return [*words[:start], *head], None
+
+
 def _push_ancestry_detail(command: str, root: Path | None = None, *, _depth: int = 0) -> str | None:
     """Why an executed `git push` in ``command`` is not a fast-forward, or None.
 
@@ -2345,7 +2429,10 @@ def _push_ancestry_detail(command: str, root: Path | None = None, *, _depth: int
     """
     from command_parse import segments_with_directories  # noqa: PLC0415 - G-FF layer
 
+    variables: dict[str, list[str]] = {}
     for segment, here in segments_with_directories(command, root, nested=False):
+        if _ff_record_assignments(segment, variables):
+            continue
         unwrapped = unwrap_command(segment)
         if unwrapped.unparseable and _FF_PUSH_WORDS.search(segment):
             return "a push inside a wrapper that cannot be read"
@@ -2355,7 +2442,9 @@ def _push_ancestry_detail(command: str, root: Path | None = None, *, _depth: int
             for inner in commands
         )
         for inner in commands:
-            words = segment_words(inner)
+            words, why = _ff_expand(segment_words(inner), variables)
+            if why:
+                return why
             cwd = None if moved else here
             if cwd is not None and inner != segment:
                 start = 0
