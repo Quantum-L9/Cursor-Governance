@@ -20,8 +20,10 @@ import json
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -1139,3 +1141,55 @@ def test_the_granted_prefix_with_each_flag_once_still_writes(started: dict[str, 
     )
     assert code == 0, receipt
     assert receipt["dest"] == "docs/copied.md"
+
+
+# ------------------------- the worker never inherits a PYTHONPATH (#1503, CTO answer b)
+
+
+class _Resolution:
+    def __init__(self, env: dict[str, str]) -> None:
+        self.env = env
+
+
+def _provider_with_resolution(env: dict[str, str]) -> Any:
+    """The Claude provider module, its exec_env resolution replaced by ``env``."""
+    for path in (str(PE_ROOT), str(CONTROLLER / "scripts")):
+        if path not in sys.path:
+            sys.path.append(path)
+    provider = _load("pec_mediated_writes_provider", PE_ROOT / "adapters/claude-code/provider.py")
+    fake = types.SimpleNamespace(
+        resolve_exec_env=lambda _worktree: _Resolution(env),
+        ExecEnvError=RuntimeError,
+        _IMPORT_PATH_INJECTORS=("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE"),
+    )
+    provider.load_module = lambda _path, _name: fake
+    return provider
+
+
+def test_an_inherited_pythonpath_never_reaches_the_worker(tmp_path: Path) -> None:
+    provider = _provider_with_resolution({"PATH": "/venv/bin", "VIRTUAL_ENV": "/venv"})
+    inherited = {"L9_PE_PYTHON": "/venv/bin/python3", "PYTHONPATH": "/inherited/site"}
+    with patch.dict(os.environ, inherited):
+        overrides = provider.worker_exec_environment(tmp_path)
+        merged = {**os.environ, **overrides}
+    assert overrides["PYTHONPATH"] == ""
+    assert merged["PYTHONPATH"] == ""
+    assert overrides["VIRTUAL_ENV"] == "/venv"
+
+
+def test_a_pythonpath_the_resolution_sets_is_kept(tmp_path: Path) -> None:
+    """The other direction: a PYTHONPATH the resolution itself sets reaches the worker."""
+    provider = _provider_with_resolution(
+        {"PATH": "/venv/bin", "VIRTUAL_ENV": "/venv", "PYTHONPATH": "/resolved/src"}
+    )
+    inherited = {"L9_PE_PYTHON": "/venv/bin/python3", "PYTHONPATH": "/inherited/site"}
+    with patch.dict(os.environ, inherited):
+        overrides = provider.worker_exec_environment(tmp_path)
+    assert overrides["PYTHONPATH"] == "/resolved/src"
+
+
+def test_outside_a_pec_context_the_worker_environment_is_untouched(tmp_path: Path) -> None:
+    provider = _provider_with_resolution({"PATH": "/venv/bin"})
+    with patch.dict(os.environ, {"PYTHONPATH": "/inherited/site"}):
+        os.environ.pop("L9_PE_PYTHON", None)
+        assert provider.worker_exec_environment(tmp_path) == {}

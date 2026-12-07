@@ -637,8 +637,17 @@ def worker_exec_environment(worktree: Path) -> dict[str, str]:
     keys = ["PATH", "VIRTUAL_ENV"]
     if resolved.get("PYTHONPATH"):
         keys.append("PYTHONPATH")
-    return {
+    overrides = {
         key: resolved[key]
         for key in keys
         if key in resolved and resolved[key] != os.environ.get(key)
     }
+    # The resolution strips the variables that steer Python's imports from what it
+    # inherited (pec.exec_env._IMPORT_PATH_INJECTORS); the worker must not get them back
+    # from the environment it is merged onto. The runner can only add over os.environ, so
+    # an inherited one the resolution did not set is blanked: Python treats an empty
+    # PYTHONPATH / PYTHONHOME / PYTHONSTARTUP / PYTHONUSERBASE exactly as an unset one.
+    for name in getattr(exec_env, "_IMPORT_PATH_INJECTORS", ("PYTHONPATH",)):
+        if os.environ.get(name) and not resolved.get(name):
+            overrides[name] = ""
+    return overrides
