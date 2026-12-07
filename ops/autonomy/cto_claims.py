@@ -19,6 +19,9 @@ more:
             campaign.json records as ``adopted_from`` (MODE.yaml handoff)
   adopt-lanes  a reporting CTO moves named lanes of its master's claim into its own
             existing campaign; the master is the one its role record reports to
+  gate-change  compare the base branch's required gates (status checks and required
+            workflows) with this workspace's last snapshot; when they grew (a Core
+            rollout or a ruleset change), record a ``gate-change`` notice on ``**``
 
 The registry comment is the one remote, durable store a CTO can write and the
 master can read, so it also carries the campaign's operator decisions (a mirror
@@ -67,6 +70,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -872,6 +876,133 @@ def notice(
 
 
 # ---------------------------------------------------------------------------
+# gate-change: required gates that grew (PR-G B8)
+# ---------------------------------------------------------------------------
+
+GATES_SCHEMA = "l9.cto-required-gates/v1"
+#: The workspace-local snapshot of each repository's required gates, by ``repo@base``.
+GATES_REL = Path(".l9") / "cto-mode" / "required-gates.json"
+#: GitHub's 404 texts for a branch with no classic protection (stack_safe_merge reads the same).
+_NO_CLASSIC = ("Branch not protected", "Branch protection has been disabled")
+
+
+def required_gates(rest: Rest, repo: str, base: str) -> list[str]:
+    """Every gate a pull request into ``base`` must pass, sorted.
+
+    ``check:<context>`` for a required status check (rulesets and classic protection) and
+    ``workflow:<repository_id>/<path>`` for a workflow a ruleset requires (the way a Core
+    rollout requires its workflow). Raises ClaimsError when any source cannot be read.
+    """
+    branch = urllib.parse.quote(base, safe="")
+    gates: set[str] = set()
+    for rule in _pages(rest, f"repos/{repo}/rules/branches/{branch}"):
+        if not isinstance(rule, dict):
+            raise ClaimsError(f"a branch rule on '{base}' was not an object")
+        params = rule.get("parameters") or {}
+        if rule.get("type") == "required_status_checks":
+            for check in params.get("required_status_checks") or []:
+                context = str((check or {}).get("context") or "")
+                if context:
+                    gates.add(f"check:{context}")
+        elif rule.get("type") == "workflows":
+            for workflow in params.get("workflows") or []:
+                path = str((workflow or {}).get("path") or "")
+                if path:
+                    gates.add(f"workflow:{(workflow or {}).get('repository_id', '')}/{path}")
+    try:
+        classic = rest.get(f"repos/{repo}/branches/{branch}/protection")
+    except ClaimsError as exc:
+        if not any(text in str(exc) for text in _NO_CLASSIC):
+            raise
+        classic = None
+    if isinstance(classic, dict):
+        checks = classic.get("required_status_checks") or {}
+        named = [str(c) for c in checks.get("contexts") or []]
+        named += [str((c or {}).get("context") or "") for c in checks.get("checks") or []]
+        gates.update(f"check:{context}" for context in named if context)
+    return sorted(gates)
+
+
+def _read_gates(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"schema": GATES_SCHEMA, "repos": {}}
+    except (OSError, ValueError) as exc:
+        raise ClaimsError(f"{path}: unreadable gate snapshot ({exc})") from exc
+    if not isinstance(data, dict) or data.get("schema") != GATES_SCHEMA:
+        raise ClaimsError(f"{path}: not {GATES_SCHEMA}")
+    if not isinstance(data.get("repos"), dict):
+        raise ClaimsError(f"{path}: no repos mapping")
+    return data
+
+
+def gate_change(
+    rest: Rest,
+    *,
+    repo: str,
+    campaign: str,
+    session: str,
+    base: str,
+    state_path: Path,
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """Record a ``gate-change`` notice when ``base``'s required gates grew since the snapshot.
+
+    Witness: PR-G B8 (relayed by CTO session_01FYrDGW2Q8cMDHfRpVvLxCH): a Core rollout
+    that tightens required checks reached every open lane only as a red build. The first
+    run only records a baseline; a set that only shrank updates the snapshot with no
+    notice; an unreadable rule or snapshot raises ClaimsError and writes nothing. The
+    notice names ``**`` because a new gate applies to every lane on the base.
+    """
+    snapshot = _read_gates(state_path)
+    current = required_gates(rest, repo, base)
+    key = f"{repo}@{base}"
+    previous = snapshot["repos"].get(key)
+    added = sorted(set(current) - set(previous or []))
+    removed = sorted(set(previous or []) - set(current))
+    notice_result: dict[str, Any] | None = None
+    if previous is None:
+        status = "baseline"
+    elif added:
+        status = "tightened"
+        notice_result = notice(
+            rest,
+            repo=repo,
+            campaign=campaign,
+            session=session,
+            kind="gate-change",
+            paths=["**"],
+            text=(
+                f"Required gates on {base} tightened (a Core rollout or a ruleset change): "
+                f"added {', '.join(added)}. Every open lane on {base} must pass them; "
+                "re-run each lane's head before treating it as ready."
+            ),
+            base=base,
+            now=now,
+        )
+    elif removed:
+        status = "loosened"
+    else:
+        status = "unchanged"
+    snapshot["repos"][key] = current
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps(snapshot, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return _envelope(
+        "gate-change",
+        repo,
+        status=status,
+        base=base,
+        gates=current,
+        added=added,
+        removed=removed,
+        notice=(notice_result or {}).get("notice"),
+        messages=(notice_result or {}).get("messages", []),
+        sent=False,
+    )
+
+
+# ---------------------------------------------------------------------------
 # records: decisions, verdicts, hold (G04b)
 # ---------------------------------------------------------------------------
 
@@ -1351,6 +1482,20 @@ def _parser() -> argparse.ArgumentParser:
         default=Path.cwd(),
         help="workspace holding .l9/cto-mode/campaign.json (default: cwd)",
     )
+    gch = sub.add_parser(
+        "gate-change",
+        help="record a gate-change notice when the base branch's required gates grew",
+    )
+    gch.add_argument("--repo", required=True)
+    gch.add_argument("--campaign", required=True)
+    gch.add_argument("--cto-session", required=True)
+    gch.add_argument("--base", default="main")
+    gch.add_argument(
+        "--state",
+        type=Path,
+        default=None,
+        help=f"gate snapshot file (default: <cwd>/{GATES_REL})",
+    )
     return parser
 
 
@@ -1421,6 +1566,15 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                 campaign=args.campaign,
                 session=args.cto_session,
             )
+        elif args.command == "gate-change":
+            result = gate_change(
+                client,
+                repo=args.repo,
+                campaign=args.campaign,
+                session=args.cto_session,
+                base=args.base,
+                state_path=args.state or Path.cwd() / GATES_REL,
+            )
         else:
             result = notice(
                 client,
@@ -1440,6 +1594,8 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
         return {"clear": 0, "overlap": 1}.get(result["status"], 2)
     if args.command == "records":
         return {"ok": 0, "absent": 1}.get(result["status"], 2)
+    if args.command == "gate-change":
+        return 1 if result["status"] == "tightened" else 0
     return 0
 
 

@@ -390,8 +390,34 @@ def workflow_display_names(repo: str, workflows: list[dict[str, str]]) -> dict[s
     return resolve_workflow_names(repo, workflows)[0]
 
 
+def _run_names_by_file(repo: str, sha: str) -> dict[str, str]:
+    """Workflow file name -> display name, from the runs on ``sha`` in ``repo`` itself.
+
+    A required workflow runs in the pull request's own repository, so its run there carries
+    both the file path and the display name, read by name without the numeric route and
+    without the Core repository attached. A file name two runs give different names is
+    left out (fail closed: it falls back to the id route and its recorded refusal).
+    """
+    if not sha:
+        return {}
+    try:
+        payload = _gh_json(["api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100"])
+    except RuntimeError:
+        return {}
+    seen: dict[str, set[str]] = {}
+    for run in (payload or {}).get("workflow_runs") or []:
+        if not isinstance(run, dict):
+            continue
+        path = str(run.get("path") or "").split("@", 1)[0]
+        filename = path.rsplit("/", 1)[-1]
+        name = str(run.get("name") or "").strip()
+        if filename and name:
+            seen.setdefault(filename, set()).add(name)
+    return {filename: next(iter(names)) for filename, names in seen.items() if len(names) == 1}
+
+
 def resolve_workflow_names(
-    repo: str, workflows: list[dict[str, str]]
+    repo: str, workflows: list[dict[str, str]], sha: str = ""
 ) -> tuple[dict[str, str], dict[str, str]]:
     """(path -> display name, path -> why the name could not be resolved).
 
@@ -403,6 +429,7 @@ def resolve_workflow_names(
     names: dict[str, str] = {}
     unresolved: dict[str, str] = {}
     owners: dict[str, str] = {}
+    by_run: dict[str, str] | None = None
     for workflow in workflows:
         path = workflow.get("path") or ""
         filename = path.rsplit("/", 1)[-1]
@@ -412,6 +439,16 @@ def resolve_workflow_names(
         if repo_id and repo_id not in owners:
             owners[repo_id] = _repository_for_id(repo, repo_id)
         owner = owners.get(repo_id, "") if repo_id else repo
+        if not owner:
+            # The id names no repository this session can read by name (Core not attached).
+            # Read the name from the pull request's own runs before the numeric route the
+            # session proxy refuses (witness: master CTO session_01FYrDGZqNxLcMEnYvoD6VhW,
+            # master-pr-board-numeric-repo-route: every queue entry read MERGE_PENDING).
+            if by_run is None:
+                by_run = _run_names_by_file(repo, sha)
+            if filename in by_run:
+                names[path] = by_run[filename]
+                continue
         endpoint = (
             f"repos/{owner}/actions/workflows/{filename}"
             if owner
@@ -730,7 +767,9 @@ def collect(repo: str, pr: str) -> dict[str, Any]:
     conflicts: list[str] = []
     if str(view.get("mergeable") or "").upper() == "CONFLICTING":
         conflicts = conflicted_paths(f"origin/{base}", str(view.get("headRefOid") or ""))
-    workflow_names, unresolved_names = resolve_workflow_names(repo, workflow_rules)
+    workflow_names, unresolved_names = resolve_workflow_names(
+        repo, workflow_rules, str(view.get("headRefOid") or "")
+    )
     return {
         "view": view,
         "required": contexts,

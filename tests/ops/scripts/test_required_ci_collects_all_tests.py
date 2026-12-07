@@ -102,7 +102,11 @@ FROZEN_ALLOWLIST = frozenset(
 )
 
 # Live, shrink-only. Remove a directory once a required check collects it.
-ALLOWED_UNCOLLECTED = frozenset(FROZEN_ALLOWLIST)
+ALLOWED_UNCOLLECTED = frozenset(
+    FROZEN_ALLOWLIST
+    # CG-ARC-01 ARC-G: Repo.mk REPO_TEST_FAST_PATHS now collects tests/org_policy.
+    - {"tests/org_policy"}
+)
 
 
 def _fast_paths(root: Path) -> list[str]:

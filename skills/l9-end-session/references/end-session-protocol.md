@@ -90,6 +90,20 @@ The first generates both briefs from the debt ledger; the second delivers them
 (the session handoff as the PR's handoff comment, governance friction to its
 intake). Nothing is committed onto the PR.
 
+In a CTO session (`/lcto` or `/lcto-pec`), add
+`--briefs-root docs/roadmap/end-session-briefs --cto-brief-input <findings.json>`.
+
+That writes three briefs into `<session-id>/`:
+
+1. `01-repository-handoff.md`
+2. `02-governance-friction-handoff.md`
+3. `03-cto-protocol-brief.md`, the CTO lens on the protocol itself, which ranks above the
+   other two.
+
+The CTO session is detected from the existing CTO-mode marker. A non-CTO session gets
+exactly the two standard briefs. Operator-facing times in these briefs are EST or EDT,
+never UTC (`governance/cto-mode/MODE.yaml` CP-1 and CP-2).
+
 ### 4. Report
 
 ```markdown
