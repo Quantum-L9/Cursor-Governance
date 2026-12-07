@@ -3,7 +3,7 @@ schema_version: 2.0.0
 metadata:
   campaign_id: scu-2026-12-m-evidence-correction
   title: 'Evidence correction: 3.4.5 is deployed on c1 (deployed, not service-admitted)'
-  version: 1.1.0
+  version: 1.2.0
   created_at: '2026-12-06T23:00:00Z'
   status: operator_intake
   owner: memory-lcto-pec
@@ -63,7 +63,7 @@ operator_directive:
 program:
   id: scu-2026-12-m-evidence-correction
   name: 'Evidence correction: 3.4.5 is deployed on c1 (deployed, not service-admitted)'
-  version: 1.1.0
+  version: 1.2.0
   owner: memory-lcto-pec
   definition_status: draft
   snapshot_at: '2026-12-06'
@@ -283,6 +283,11 @@ tasks:
     method: command
     command_or_inspection: grep -qF "3.4.5 was deployed to production by l9-deploy run 47231333997 on
       2026-12-04 (CI evidence, not observed); it is deployed, not service-admitted." docs/REMAINING_PRODUCTION_PROOF.md
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-STALE-SENTENCE-REMOVED
+    method: command
+    command_or_inspection: '! grep -qF "No deployment of 3.4.x exists." docs/REMAINING_PRODUCTION_PROOF.md'
     environment: repo_local
     expected_result: PASS
   negative_cases:
