@@ -32,6 +32,7 @@ the shell and each program read their arguments, not by exact token match:
 
 from __future__ import annotations
 
+import re
 import shlex
 from pathlib import Path
 
@@ -127,6 +128,9 @@ _INTERPRETERS: dict[str, _Interpreter] = {
 #: abbreviation of a long option (`--ev=x`), so every argument is read.
 _MAKE_EVAL_LONG = "--eval"
 _MAKE_VALUED_SHORT = frozenset("CfIoW")
+#: A make variable definition: a name (dots allowed), then one of make's
+#: assignment operators. Longest operators first, so `::=` is not read as `:`.
+_MAKE_DEFINITION = re.compile(r"^([A-Za-z_.][A-Za-z0-9_.-]*)(?::::=|::=|:=|\+=|\?=|!=|=)")
 _MAKE_RESERVED_VARIABLES = frozenset(
     {"SHELL", ".SHELLFLAGS", "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKE", "MAKESHELL"}
 )
@@ -351,10 +355,21 @@ def _inline_program_option(interpreter: _Interpreter, tail: tuple[str, ...]) -> 
     return None
 
 
+def _make_variable(token: str) -> str | None:
+    """The variable a make command-line definition sets, or None.
+
+    GNU make takes every assignment operator on its command line (`V=x`,
+    `V:=x`, `V::=x`, `V:::=x`, `V+=x`, `V?=x`, `V!=cmd`), and a variable name
+    may begin with a dot (`.SHELLFLAGS`).
+    """
+    match = _MAKE_DEFINITION.match(token)
+    return match.group(1) if match else None
+
+
 def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str | None:
     """A make argument that hands make a makefile or a shell to run, if any."""
     for token in tokens[:executable_index]:
-        if _is_assignment(token) and token.split("=", 1)[0] in _MAKE_RESERVED_VARIABLES:
+        if _make_variable(token) in _MAKE_RESERVED_VARIABLES:
             return token
     arguments = tokens[executable_index + 1 :]
     index = 0
@@ -363,7 +378,7 @@ def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str 
         index += 1
         if token == "--":
             break
-        if _is_assignment(token) and token.split("=", 1)[0] in _MAKE_RESERVED_VARIABLES:
+        if _make_variable(token) in _MAKE_RESERVED_VARIABLES:
             return token
         if token.startswith("--"):
             name = token.split("=", 1)[0]
@@ -381,7 +396,7 @@ def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str 
                     index += 1  # the value is the next argument
                 break
     for token in arguments[index:]:
-        if _is_assignment(token) and token.split("=", 1)[0] in _MAKE_RESERVED_VARIABLES:
+        if _make_variable(token) in _MAKE_RESERVED_VARIABLES:
             return token
     return None
 

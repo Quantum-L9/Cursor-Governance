@@ -603,6 +603,16 @@ MAKE_REFUSED = [
     "SHELL=./tools/sh make build",
     "env MAKEFLAGS=--eval=x make",
     "make build MAKEFLAGS=-Ex",
+    # every make assignment operator, and a reserved name that begins with a dot;
+    # values that neither the path rule nor the command-word rule would catch
+    "make build SHELL:=mysh",
+    "make build SHELL::=mysh",
+    "make build SHELL:::=mysh",
+    "make build SHELL+=mysh",
+    "make build SHELL?=mysh",
+    "make build MAKEFLAGS+=--eval=x",
+    "make build .SHELLFLAGS=-ec",
+    "make build .SHELLFLAGS:=-ec",
 ]
 
 MAKE_GRANTED = [
@@ -614,6 +624,9 @@ MAKE_GRANTED = [
     "make -s build",
     "make -e build",
     "make build PREFIX=build/out",
+    "make build PREFIX:=build/out",
+    "make build CFLAGS+=-O2",
+    "make build VERBOSE=1",
 ]
 
 
