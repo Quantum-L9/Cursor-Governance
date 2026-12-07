@@ -1,0 +1,24 @@
+{
+  "campaign_id": "CG-ARC-01",
+  "checks": [
+    "strict_yaml_parse_duplicate_keys_rejected",
+    "seven_gates_present",
+    "gate_dependencies_resolve",
+    "gate_dependency_graph_acyclic",
+    "execution_status_not_granted",
+    "memory_hooks_disabled",
+    "execution_authorization_G0_only_with_required_forbidden_set",
+    "G0_census_assignments_read_only",
+    "no_unresolved_permission_expansion_values",
+    "effective_plan_round_trips"
+  ],
+  "errors": [],
+  "normalized_plan_digest": "sha256:091d508306e19dc6efbcc239418a4da15b28ec48cd6f8ab71d24667f64557c4e",
+  "revision": "3.2",
+  "source_digests": {
+    "history/revision-3.2.yaml": "sha256:85645c2887f41dcf8538d8d8b423c05efb6dcf0230874a0f9d03edee3b5a560e",
+    "history/revision-3.yaml": "sha256:841781f7cd7f685ae29b404a5858c5f0037367063134b17f49ff55b59d823c8f",
+    "overlay.yaml": "sha256:9bcb464e953924b22ce9e6bcb5e79e7566851b5cdc04f612fb738b9fbfffc3d7"
+  },
+  "status": "PASS"
+}

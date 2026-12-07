@@ -242,6 +242,9 @@ REPO_TEST_FAST_PATHS += \
 	environment/program-execution/conformance \
 	autonomy/tests \
 	tests/environment
+# scu-2026-12 (#1563): the campaign handoff audit runs on its own pull request.
+# Literal file only; tests/governance/policy stays on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/governance/test_scu_2026_12_handoff_audit.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
