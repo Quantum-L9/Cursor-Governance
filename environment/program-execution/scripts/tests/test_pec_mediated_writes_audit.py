@@ -19,7 +19,7 @@ from typing import Any
 
 PE_ROOT = Path(__file__).resolve().parents[2]
 if str(PE_ROOT) not in sys.path:
-    sys.path.insert(0, str(PE_ROOT))
+    sys.path.append(str(PE_ROOT))
 
 
 def _load(name: str, path: Path) -> Any:
