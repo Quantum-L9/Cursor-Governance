@@ -61,8 +61,9 @@ Role gates (G13, amendment 2026-12-02):
   The Bash check reads the command text only; a write that names the file indirectly is
   not seen, and the CTO's byte-identity proof at audit remains the backstop.
 * An ``auditor`` writes only test paths (``tests/**``, ``**/tests/**``, ``**/test_*.py``).
-* A registered ``cto`` writes only ``.l9/**``, its own end-session briefs, and the
-  ``cto_paths`` its registered master granted it (``cto_campaign.py grant-paths``).
+* A registered ``cto`` writes only ``.l9/**`` (never ``.l9/cto-mode/campaign.json``), its own
+  end-session briefs, and the paths its registered master granted it in the committed
+  ``docs/campaigns/<campaign>/cto-grants.json`` at ``origin/main``.
 
 Operator breakglass (human/ops only, a reason, never a bare flag):
 ``L9_CODING_BINDING_AUTHORIZED=<reason>``.
@@ -403,9 +404,9 @@ def auditor_file_decision(
     )
 
 
-#: The campaign record that carries ``cto_paths``. A CTO never writes it by hand: a grant the
-#: grantee could write is no grant (CTO-PATHS-GRANT audit F1). ``cto_campaign.py`` writes it
-#: from its own process, which no file-tool or Bash hook sees.
+#: The CTO's local campaign record. It names the campaign whose committed grant file applies,
+#: so a CTO never writes it by hand (CTO-PATHS-GRANT audit F1, kept as defence in depth);
+#: ``cto_campaign.py`` writes it from its own process, which no file-tool or Bash hook sees.
 CTO_GRANT_FILE = ".l9/cto-mode/campaign.json"
 
 
@@ -429,9 +430,9 @@ def cto_grant_file_bash_decision(command: str, role: str | None, roles: Any) -> 
         return None
     denial = Decision(
         False,
-        f"a CTO never writes {CTO_GRANT_FILE} itself: a grant the grantee could write is no "
-        f"grant. Its master records it with cto_campaign.py grant-paths; read it with "
-        f"cto_campaign.py pool show or cat. {ROLE_LAW}.",
+        f"a CTO never writes {CTO_GRANT_FILE} itself; cto_campaign.py does. Path grants come "
+        f"only from the master's committed {CTO_GRANTS_FILE.format(campaign='<campaign>')} at "
+        f"{GRANTS_REF}. Read the record with cto_campaign.py pool show or cat. {ROLE_LAW}.",
     )
     try:
         judged = _executed_segments(command)
@@ -455,7 +456,16 @@ def cto_grant_file_bash_decision(command: str, role: str | None, roles: Any) -> 
     return None
 
 
-#: The exact shape of one ``cto_paths`` grant (campaign.schema.json ``$defs.cto_path_grant``).
+#: Path grants a master CTO gives its lane CTOs, authored by the master by pull request
+#: (governance/cto-mode/schemas/cto-grants.schema.json). Read ONLY as committed at the fetched
+#: GRANTS_REF, never from a working tree or an environment variable (CTO-PATHS-GRANT).
+CTO_GRANTS_FILE = "docs/campaigns/{campaign}/cto-grants.json"
+CTO_GRANTS_SCHEMA = "l9.cto-grants/v1"
+GRANTS_REF = "origin/main"
+#: Wall-clock budget for reading the committed grant file (one bounded ``git show``).
+GRANT_READ_BUDGET_S = 3.0
+_CAMPAIGN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+#: The exact shape of one grant (cto-grants.schema.json ``$defs.grant``).
 _GRANT_KEYS = frozenset({"grantor", "grantee", "paths", "granted_at"})
 
 
@@ -474,33 +484,74 @@ def _valid_grant(entry: Any) -> bool:
     )
 
 
-def _campaign_cto_paths(
-    workspace: Path, session_ids: tuple[str, ...], reports_to: str | None
-) -> list[str]:
-    """Paths granted to this CTO session by its registered master (CTO-PATHS-GRANT).
+def _campaign_id(workspace: Path) -> str | None:
+    """The campaign id the CTO's local record names, or None when it cannot be resolved."""
+    try:
+        data = json.loads((workspace / CTO_GRANT_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    campaign = data.get("campaign") if isinstance(data, dict) else None
+    if not isinstance(campaign, str) or ".." in campaign or not _CAMPAIGN_ID.match(campaign):
+        return None
+    return campaign
 
-    Only a schema-valid grant counts, and only when its grantee is this session and its
-    grantor is the master this session registered with ``session_role.py register-cto
-    --reports-to``. A self-grant, a grant from anyone else, a legacy bare path, or a CTO with
-    no registered master yields nothing (fail closed).
+
+def committed_grants(
+    workspace: Path,
+    roles: Any,
+    *,
+    budget_s: float = GRANT_READ_BUDGET_S,
+    clock: Callable[[], float] = time.monotonic,
+) -> list[dict[str, Any]]:
+    """The grants in the campaign's grant file as committed at GRANTS_REF; [] fails closed.
+
+    An unresolved campaign, an unreadable or absent GRANTS_REF, a missing file, a git call
+    past the budget, or a file that is not the closed ``l9.cto-grants/v1`` shape for this
+    campaign all yield no grant. The working tree is never read.
+    """
+    campaign = _campaign_id(workspace)
+    if campaign is None:
+        return []
+    rel = CTO_GRANTS_FILE.format(campaign=campaign)
+    try:
+        done = roles._git_bounded(
+            workspace, ["show", f"{GRANTS_REF}:{rel}"], clock() + budget_s, clock
+        )
+    except Exception:  # noqa: BLE001 - unreadable or past budget: no grant (fail closed)
+        return []
+    if done.returncode != 0:
+        return []
+    try:
+        document = json.loads(done.stdout.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return []
+    if (
+        not isinstance(document, dict)
+        or set(document) != {"schema", "campaign", "grants"}
+        or document["schema"] != CTO_GRANTS_SCHEMA
+        or document["campaign"] != campaign
+        or not isinstance(document["grants"], list)
+        or not all(_valid_grant(entry) for entry in document["grants"])
+    ):
+        return []
+    return list(document["grants"])
+
+
+def granted_paths(
+    workspace: Path, session_ids: tuple[str, ...], reports_to: str | None, roles: Any
+) -> list[str]:
+    """Paths this CTO session's registered master granted it (CTO-PATHS-GRANT).
+
+    Only a committed grant counts, and only when its grantee is this session and its grantor
+    is the master this session registered with ``session_role.py register-cto --reports-to``.
+    A self-grant, a grant from anyone else, or a CTO with no registered master yields nothing.
     """
     master = (reports_to or "").strip()
     own = {sid for sid in session_ids if sid}
     if not master or not own:
         return []
-    try:
-        data = json.loads(
-            (workspace / ".l9" / "cto-mode" / "campaign.json").read_text(encoding="utf-8")
-        )
-    except (OSError, ValueError):
-        return []
-    grants = data.get("cto_paths") if isinstance(data, dict) else None
-    if not isinstance(grants, list):
-        return []
     granted: list[str] = []
-    for entry in grants:
-        if not _valid_grant(entry):
-            continue
+    for entry in committed_grants(workspace, roles):
         if entry["grantor"] == entry["grantee"]:
             continue
         if entry["grantee"] not in own or entry["grantor"] != master:
@@ -544,9 +595,9 @@ def role_scope_decision(
         if _is_grant_file(rel):
             return Decision(
                 False,
-                f"a CTO never writes {CTO_GRANT_FILE} itself: a grant the grantee could write "
-                f"is no grant. Its master records it with cto_campaign.py grant-paths. "
-                f"{ROLE_LAW}.",
+                f"a CTO never writes {CTO_GRANT_FILE} itself; cto_campaign.py does. Path grants "
+                f"come only from the master's committed "
+                f"{CTO_GRANTS_FILE.format(campaign='<campaign>')} at {GRANTS_REF}. {ROLE_LAW}.",
             )
         if rel == ".l9" or rel.startswith(".l9/") or "/.l9/" in f"/{rel}":
             return None
@@ -563,14 +614,15 @@ def role_scope_decision(
             workspace = located[0]
         record = roles.reporting_cto_record(next((sid for sid in session_ids if sid), None))
         master = record.get("cto_session") if isinstance(record, dict) else None
-        for pattern in _campaign_cto_paths(workspace, session_ids, master):
+        for pattern in granted_paths(workspace, session_ids, master, roles):
             if fnmatch.fnmatch(rel, pattern) or rel.startswith(pattern.rstrip("/") + "/"):
                 return None
         return Decision(
             False,
             f"a CTO does not code: it writes only .l9/**, its own "
-            f"{END_SESSION_BRIEFS}/<session-id>/** and the cto_paths its registered master "
-            f"granted it (cto_campaign.py grant-paths); "
+            f"{END_SESSION_BRIEFS}/<session-id>/** and the paths its registered master "
+            f"granted it in the committed {CTO_GRANTS_FILE.format(campaign='<campaign>')} at "
+            f"{GRANTS_REF}; "
             f"{rel} is none of them. Dispatch a builder lane. {ROLE_LAW}.",
         )
     return None

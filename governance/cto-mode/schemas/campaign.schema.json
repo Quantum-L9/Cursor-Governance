@@ -54,11 +54,6 @@
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
     },
-    "cto_paths": {
-      "description": "Path grants a master CTO gave a lane CTO (CTO-PATHS-GRANT). Written only by `cto_campaign.py grant-paths`, run in the granting session, which stamps grantor from its own session id. coding_agent_binding_gate.py honours an entry only when its grantee is the writing session and its grantor is that session's registered reports-to (session_role.py register-cto); a self-grant or anything else fails closed. A grant widens no other rule of the gate.",
-      "type": "array",
-      "items": { "$ref": "#/$defs/cto_path_grant" }
-    },
     "adopted_from": {
       "description": "Set by `adopt`: the CTO session this campaign was handed over from (MODE.yaml handoff). `cto_claims.py adopt --from` transfers a registry claim only when --from equals this value and the claim's current cto_session.",
       "type": "string",
@@ -79,22 +74,6 @@
     }
   },
   "$defs": {
-    "cto_path_grant": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["grantor", "grantee", "paths", "granted_at"],
-      "properties": {
-        "grantor": { "type": "string", "minLength": 1 },
-        "grantee": { "type": "string", "minLength": 1 },
-        "paths": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1 }
-        },
-        "granted_at": { "type": "string", "minLength": 1 }
-      }
-    },
     "repo": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
