@@ -1515,7 +1515,7 @@
     },
     {
       "path": "container/README.md",
-      "sha256": "3d16afdb8d85ea2ecddd8bc8268b21c8405011cdb5644cc733ebec4b7e000383"
+      "sha256": "ffb962225f747ebd6862566a7e77d1c96cc818a07f1d3cccc5c88d2cdbcec380"
     },
     {
       "path": "container/campaign_preflight.py",
@@ -1535,7 +1535,7 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "239afc5bdc5e153febec679d5ece38c1f73103be966d4587585c33eecf598314"
+      "sha256": "5b374a0d17b657fd96cd295919fed8c45b85d667b8163b63787287155c871aef"
     },
     {
       "path": "container/route_preflight.py",
@@ -2175,7 +2175,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "92df341e2cfcef877145654471d5623c64871bde74865849e8a918dbca7f77db"
+      "sha256": "527471eef3b2b685382b3237593767f64c4bc46bfba8ee1c33ad30870220aab2"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2387,7 +2387,7 @@
     },
     {
       "path": "scripts/tests/test_run_campaign.py",
-      "sha256": "3100c7ee5ba0cc3dc1598dcdff75a6b42a247ed3c516c02660619dab65405d4a"
+      "sha256": "0452f9686438ec55acce0126826b77ec9d73ed10c66cade2f4f8018b677e4e34"
     },
     {
       "path": "scripts/tests/test_run_campaign_cwd_independence.py",
