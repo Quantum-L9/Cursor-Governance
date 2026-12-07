@@ -192,8 +192,8 @@ files:
   sha256: 49713e146de1991478f9f30e5f443c79d41d0fe75a13038fa59395199d6485b7
   bytes: 374
 - path: program-execution-blueprint-template/schemas/task-cards.schema.json
-  sha256: 000282f9774b06f0dc36bd71d87bb997e9b433cde1814caf8f7f1fd4975c3333
-  bytes: 9845
+  sha256: 4a0b3b3aa152997747e48a79a2cedd2c6a53cb8d42749f6dcbbae088a4a431e2
+  bytes: 10953
 - path: program-execution-blueprint-template/schemas/unknown-register.schema.json
   sha256: 6e84ce48972fb1f8bb951990c8b54873fd96a86c1c3c468679458c73d5c60239
   bytes: 2140
@@ -327,11 +327,11 @@ files:
   sha256: c71c33aa73f8382311cbc5d71fd5e597f5d0b45f9e9ec798be8a3e189a123643
   bytes: 958
 - path: program-execution-controller-template/schemas/source-contract.schema.json
-  sha256: e405d1c41f98df0706fd2026709f6481cad637544d2ab2a65e356ab07f337eda
-  bytes: 4931
+  sha256: 331e8bc328d33cad88750f160779d7280b24ef0e0e5742c286879770a711850f
+  bytes: 5793
 - path: program-execution-controller-template/schemas/task-contract.schema.json
-  sha256: e71a4523cba2fbb6c793538dd8aacdc0655dee26b6551effe7713eaf7c32990a
-  bytes: 5462
+  sha256: f6c7fb7a43c0b429854ddd55c6eb95427d020743f6a25e6dcc235517f627db96
+  bytes: 7146
 - path: program-execution-controller-template/schemas/verification-receipt.schema.json
   sha256: 21c7e97cd549ee6a1552d820ed57c15850617dc0b3a766878e4490e699e6e546
   bytes: 4095
@@ -351,23 +351,23 @@ files:
   sha256: f036839ffc5f4a2034097c1e6b377e28b6f7a07163f70872634a4a896928611f
   bytes: 27540
 - path: program-execution-controller-template/scripts/pec/cli.py
-  sha256: 91a8565c73d66ef71242a91429bd16b01f5a94484fb20b30d45cfb258fb0b7ee
-  bytes: 23462
+  sha256: 1253876444af3d07d158eb17bef025a45a87373f10f7d4d59dad277aacf35347
+  bytes: 26665
 - path: program-execution-controller-template/scripts/pec/common.py
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
   bytes: 3814
 - path: program-execution-controller-template/scripts/pec/contracts.py
-  sha256: f98b5fa38ae41cf1a30d69405a6f1c440c50821a6f6a48b0340f30e3f17bf319
-  bytes: 24986
+  sha256: d78233b1a0a9c154423beb0a3e7716647acd0a841f9bd5e0ad3a3c5016a3ed25
+  bytes: 30312
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: cada8e267c3f1a4d1a51069680f374cba0cac5e206dc9ca60bb2b4535a0d5039
-  bytes: 201651
+  sha256: b167e707cb702e3884a09171c9df722f07f3186613e1afa67b84605b66e0267b
+  bytes: 230713
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
 - path: program-execution-controller-template/scripts/pec/exec_env.py
-  sha256: ea07fa8548c0b0287e770d28e65e48adb0477dc5b46f3b11c1e0645d31e33cd1
-  bytes: 18142
+  sha256: 946bef76a3accb32714eb0218237adafa5d526b95edf60d106907d31061adda8
+  bytes: 25595
 - path: program-execution-controller-template/scripts/pec/gates.py
   sha256: 32a07cdb47b48ec3cd40ffa131561e9183a46201a97604b6c1aaeb2083cb29af
   bytes: 11760
@@ -378,8 +378,8 @@ files:
   sha256: 0d19f9d29aca2432bd13bb045bb0d549bf573e136d77bfd6212b29abbaf96c07
   bytes: 12464
 - path: program-execution-controller-template/scripts/pec/reasons.py
-  sha256: 3301a89bdb71c8c59d9f3435e726d4056e7605e16292c26e9979ed8227980294
-  bytes: 2764
+  sha256: 93895fe2c2fc328635477348c23b1ad6dedc8d359917446002fa30dc2460e196
+  bytes: 4065
 - path: program-execution-controller-template/scripts/pec/replan.py
   sha256: 8f880f6be1df4e0b62f4d04adb855f76d5f38233f385d4dac0ef4c93f56d98ce
   bytes: 17899
@@ -618,8 +618,8 @@ files:
   sha256: f6d7dce38cac015d0549f1c4d499d840c99d9a9b7e350fd81f171a1f9956b31b
   bytes: 981
 - path: shared/schemas/campaign-source.schema.json
-  sha256: af3be46953122ac29723837e4439ad5210e29f86376d773a2d853892db1556b7
-  bytes: 14544
+  sha256: f8ed8556c68b4d3d8d287170111deb39b8c658988c8b8ca8092def6fcecb7095
+  bytes: 15957
 - path: shared/schemas/evidence-reference.schema.json
   sha256: a40c5ddc764d4c99bfe0c501def26ac26ad025d5cc799e9aa0bf412cdf125ba8
   bytes: 2076
@@ -676,4 +676,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 223
-  total_bytes: 1215200
+  total_bytes: 1266612

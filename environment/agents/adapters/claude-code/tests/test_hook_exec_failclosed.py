@@ -146,7 +146,7 @@ class HookExecFailClosedTests(unittest.TestCase):
         self._run("gate", "memory_gate.py")
         self.assertFalse(self._skip_log.exists())
 
-    def test_a_gate_registered_as_an_observer_is_refused(self) -> None:
+    def test_a_gate_registered_as_an_observer_runs_as_a_gate(self) -> None:
         """The class is a property of the HOOK, not of the caller (INV-1b).
 
         This launcher exists so the fail-open/fail-closed decision is made once
@@ -154,6 +154,9 @@ class HookExecFailClosedTests(unittest.TestCase):
         silently disables a gate. It took --class on trust, so the slip it was
         built to prevent still worked: a gate registered --class observer exited
         0 without evaluating, indistinguishable from a gate that passed.
+
+        A mis-registered gate now runs AS a gate (#1447): it is never downgraded,
+        and a gate that cannot evaluate still blocks.
         """
         self._materialize_governance()  # no .venv, so a real gate would BLOCK
         for name in GATES:
@@ -162,8 +165,9 @@ class HookExecFailClosedTests(unittest.TestCase):
                 self.assertEqual(
                     result.returncode, 2, f"{name} must not be downgradable to an observer"
                 )
-                self.assertIn("refusing to downgrade", result.stderr)
-        # And a downgrade refusal is not a skip.
+                self.assertIn("running it as a gate", result.stderr)
+                self.assertIn("BLOCKING", result.stderr)
+        # And a gate that could not evaluate is not a skip.
         self.assertFalse(self._skip_log.exists())
 
     def test_a_genuine_observer_is_not_forced_to_a_gate(self) -> None:
