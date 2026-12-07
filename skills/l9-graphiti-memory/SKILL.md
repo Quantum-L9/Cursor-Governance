@@ -383,6 +383,8 @@ bash .cursor-commands/ops/graphiti/test_gate_e2e_full.sh
 
 ## Authority
 
+0. `Quantum-L9/.github` org global semantics and org policy rank above every item
+   below (`rules/01-authority-chain.mdc` rung 0).
 1. `CANONICAL_LAW.md` §8.2 (2026-09-06) — memory control plane is the single front door; §8.3 (2026-09-07) — interactive write contract; §8.5 (2026-09-13) — ADR-0031 dual write classes; §8.6 (2026-09-15) — two lanes, one `MemoryService` (agent lane direct and ungated; hook lane bounded)
 2. `docs/decisions/ADR-0033-two-lanes-one-memoryservice.md`; `INVARIANTS.md` INV-03b; `ops/config/memory-hook-envelopes.json`
 3. `docs/decisions/ADR-0031-signed-agent-mcp-write-classes.md` (cold `write_agent`; high-stakes `write_governed`); ADR-0030 items 7–9 as amended

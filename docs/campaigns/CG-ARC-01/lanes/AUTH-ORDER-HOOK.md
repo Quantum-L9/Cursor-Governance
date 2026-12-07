@@ -27,6 +27,9 @@ and moves no rung: rung 0 already ranks first by #1564.
 | R1 | Invariant index | `INVARIANTS.md` (managed) | rung 0 added |
 | R2 | Agents handoff pack | `environment/agents/HANDOFF.md` (two sentences) | rung 0 added |
 | R3 | Agents analysis note | `environment/agents/analysis_notes.md` | rung 0 added |
+| E8 | Generated root docs (audit F1 at a6fd4d48) | `skills/l9-update-agent-docs/scripts/doc_root.py` `render_claude`, `render_agents` | `0.` rung-0 item before `CANONICAL_LAW.md` |
+| E9 | Skill authority list (found by the widened sweep) | `skills/l9-chat-extraction/SKILL.md` "Authority Order" | `0.` rung-0 item added |
+| E10 | Skill authority list (found by the widened sweep) | `skills/l9-graphiti-memory/SKILL.md` "Authority" | `0.` rung-0 item added |
 
 Not emitters, left unchanged: `ops/scripts/check_governance_wiring.sh:194`
 (symlink output), `environment/program-execution/scripts/apply_repository_alignment.py:11`
@@ -49,3 +52,12 @@ and historical plans and campaign fixtures. `AGENTS.md:8` stays byte-identical
    and its tests are unchanged and pass.
 5. No protected root file is rewritten: `CANONICAL_LAW.md` and `AGENTS.md` are
    untouched. No status or admission field changes.
+6. Audit F1 (a6fd4d48) is fixed. The auditor's
+   `tests/ops/scripts/test_auth_order_hook_audit.py` is committed unchanged
+   (sha256 `6ddfaffb…edbd`) and passes.
+7. The sweep reads Markdown, rules, shell and Python sources. It treats a chain
+   written as a numbered list under an authority heading like a `>`/`→` chain.
+   Run against `origin/main` text, it catches `doc_root.py` and both skill lists,
+   and all 15 pins fail. `AGENTS.md:8` is exempt only while its additive-only
+   file carries the `ORG_LAW_CONFLICT_RULINGS_V1` O4 correction; a test checks
+   that condition.
