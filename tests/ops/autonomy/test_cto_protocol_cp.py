@@ -153,3 +153,80 @@ def test_item2_ready_to_merge_needs_ready_check_and_auditor_checks_peers_at_pinn
     assert "pinned SHA" in cto_mode.AUDIT_VERDICT_INSTRUCTION
     for text in (LCTO_CMD,):
         assert "ready-check" in text and "create_trigger" in text
+
+
+# ---------------------------------------------------------------- PR-P2 doctrine
+
+
+def test_b4_item4_reporting_line_transfer_packet_reparent_and_addressing() -> None:
+    invariants = _protocol()["invariants"]
+    line = invariants["cto_reports_to_master"]
+    for needle in ("--directive-digest", "transfer-packet", "CTO REPARENT", "--instruction-id"):
+        assert needle in line, needle
+    for section in ("lanes", "PRs with heads", "audit state", "decisions", "schedule", "merge bar"):
+        assert section in line, section
+    assert "TO: <session-id>" in invariants["operator_directives_are_addressed"]
+    prompt = _protocol()["reporting_cto_system_prompt"]
+    assert "CTO REPARENT" in prompt and "--instruction-id" in prompt
+
+
+def test_b3_b9_item13_invariants_are_stated() -> None:
+    invariants = _protocol()["invariants"]
+    assert "decide pending" in invariants["restate_outstanding_operator_decisions"]
+    assert "AskUserQuestion" in invariants["restate_outstanding_operator_decisions"]
+    assert "forbids" in invariants["spec_self_check"]
+    assert "introduces-invariant" in invariants["invariant_lanes_serialize"]
+
+
+def test_c_shared_coordinator_section_and_lcto_pec_points_to_it() -> None:
+    coordinator = _protocol()["coordinator"]
+    assert set(coordinator["converged"]) == {
+        "liveness",
+        "merge_bar",
+        "audit",
+        "publication",
+        "brief_delivery",
+    }
+    for kept in ("worker trust", "write mediation", "container lifecycle"):
+        assert kept in coordinator["mode_specific"]
+    pec = cto_mode.load_lcto_pec_contract()
+    assert "operating_protocol.coordinator" in pec["reporting"]["operator_protocol"]["coordinator"]
+
+
+def test_b10_item16_lcto_pec_routing_is_explicit() -> None:
+    pec = cto_mode.load_lcto_pec_contract()
+    routing = pec["workers"]["routing"]
+    for needle in ("Byte-exact, golden", "Claude lane", "never to a Write-only PEC", "grants no"):
+        assert needle in routing, needle
+    assert "ROUTING:" in pec["sub_cto_system_prompt"]
+    assert "Routing (B10, item 16)" in LCTO_PEC_CMD
+
+
+def test_campaign_tooling_names_the_p2_commands() -> None:
+    tooling = _protocol()["campaign_tooling"]
+    text = " ".join(
+        str(item) for key in ("handoff", "pool", "decisions", "check_in") for item in tooling[key]
+    )
+    for needle in (
+        "transfer-packet",
+        "pool reconcile",
+        "--parked-on",
+        "assign-spec",
+        "decide retract",
+        "--decision-prefix",
+        "UNANSWERED",
+    ):
+        assert needle in text, needle
+
+
+def test_lcto_command_carries_the_p2_rules() -> None:
+    for needle in (
+        "TRANSFER-PACKET",
+        "CTO REPARENT",
+        "TO: <session-id>",
+        "introduces_invariant",
+        "assign-spec",
+        "CTO-CHUNK",
+        "operating_protocol.coordinator",
+    ):
+        assert needle in LCTO_CMD, needle

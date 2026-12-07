@@ -1,6 +1,6 @@
 # Cursor governance rules manifest
 
-Generated: `2026-12-06T22:48:21Z`. Source: `rules/*.mdc`.
+Generated: `2026-12-06T23:37:18Z`. Source: `rules/*.mdc`.
 
 ## Counts
 
@@ -19,7 +19,7 @@ Generated: `2026-12-06T22:48:21Z`. Source: `rules/*.mdc`.
 | File | ID | Scope | Domain | Activation | Lines | Digest |
 |---|---|---|---|---|---:|---|
 | `00-global.mdc` | `l9.rule.00.global` | global | governance | always | 41 | `d92b573ca45a` |
-| `01-authority-chain.mdc` | `l9.rule.01.authority.chain` | global | general | always | 64 | `a2f5f3993a02` |
+| `01-authority-chain.mdc` | `l9.rule.01.authority.chain` | global | general | always | 73 | `42a3d1f1d8b4` |
 | `02-slash-commands.mdc` | `l9.rule.slash-commands` | global | governance | always | 138 | `67c358660bce` |
 | `03-graphiti-memory.mdc` | `l9.rule.graphiti.memory` | global | memory | always | 132 | `df33276a2b09` |
 | `04-cursor-redis-session.mdc` | `l9.rule.04.cursor.redis.session` | global | memory | agent_requested | 72 | `97752a5553dd` |
@@ -27,7 +27,7 @@ Generated: `2026-12-06T22:48:21Z`. Source: `rules/*.mdc`.
 | `06-governance-ssot-paths.mdc` | `l9.rule.governance-ssot-paths` | global | git | always | 56 | `d08e5923b2c6` |
 | `07-max-velocity-research.mdc` | `l9.rule.07.max.velocity.research` | global | governance | always | 48 | `6ea31975c138` |
 | `08-vps-ops.mdc` | `l9.rule.08.vps.ops` | global | git | agent_requested | 192 | `8ca195f6994d` |
-| `09-execute-as-instructed.mdc` | `l9.rule.09.execute.as.instructed` | global | general | always | 48 | `13d3fb355837` |
+| `09-execute-as-instructed.mdc` | `l9.rule.09.execute.as.instructed` | global | general | always | 63 | `eef7521903b9` |
 | `10-lang-typescript.mdc` | `l9.rule.10.lang.typescript` | global | typescript | agent_requested | 182 | `bb98eadfc112` |
 | `20-lang-python.mdc` | `l9.rule.20.lang.python` | global | python | agent_requested | 190 | `fa976f39b458` |
 | `22-context7-auto-invoke.mdc` | `l9.rule.22.context7.auto.invoke` | global | git | always | 91 | `8a089dbb14ea` |

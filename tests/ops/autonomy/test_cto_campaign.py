@@ -158,6 +158,9 @@ def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FakeGitHub:
     monkeypatch.setattr(cto_campaign, "TRIAGE_TOOL", tmp_path / "absent" / "ci_triage.py")
     # tick also reads the registry for notices; never the live one in a test.
     monkeypatch.setattr(cto_campaign, "registry_rest", lambda: _claims_fakes().FakeRest())
+    # tick (CLI) also reads each open head's audit verdict; never the live one in a test. These
+    # heads count as audited, so AUDIT-LIVENESS adds no line (test_cto_audit_liveness.py covers it).
+    monkeypatch.setattr(cto_campaign, "audit_state", lambda repo, pr, head, client=None: "PASS")
     return fake
 
 

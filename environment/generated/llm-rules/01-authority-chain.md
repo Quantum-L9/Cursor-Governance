@@ -10,11 +10,20 @@ Highest first. A lower rung never overrides a higher one.
 
 | # | Rung | Where |
 |---|---|---|
+| 0 | **Org global semantics and org policy** — above every rung below | `Quantum-L9/.github` (ADR-001:6-8; `policies/ORG_INVARIANTS.yaml` `authority_order:82-89`) |
 | 1 | **Constitution** | `CANONICAL_LAW.md` |
 | 2 | **Autonomy Surface Profile** | `ops/autonomy/surface_profile.yaml` |
 | 3 | **Operating instructions** | `AGENTS.md` |
 | 4 | **Task procedures** | `skills/l9-*/SKILL.md`, invoked by name |
 | 5 | **Agent-invented contracts** | none — it belongs in a rung above, in a PR |
+
+Rungs 1–5 are Cursor-Governance's own chain. Together they form the
+`repository_governance_files` tier of the org `authority_order`, and rung 0
+ranks above all of them. Cursor-Governance law may only narrow or strengthen
+org law (L9-MONOTONIC-001). It remains the workspace policy for agent conduct
+(ADR-035:58-64). Coordinates are at
+`Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39`. Read the
+`.github` artifact by its id; this rule does not restate it.
 
 ## Rungs 1 and 3 are NOT in your context
 
