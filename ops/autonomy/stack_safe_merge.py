@@ -2430,6 +2430,16 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PR@SHA",
         help="enqueue these PRs in this order (merge_order, bottom-up) and watch them",
     )
+    mode.add_argument(
+        "--train",
+        nargs="+",
+        metavar="PR",
+        help=(
+            "drive these PRs through the merge queue until merged or stopped: board, "
+            "regen_refresh a generated-only conflict, enqueue at the live head, re-board "
+            "an eject (queue_train.py)"
+        ),
+    )
     parser.add_argument(
         "--head-sha",
         default="",
@@ -2449,8 +2459,36 @@ def main(argv: list[str] | None = None) -> int:
         metavar="BRANCH",
         help="a base that is meant to last besides the default (repeatable); never a dead base",
     )
+    parser.add_argument(
+        "--max-attempts",
+        type=int,
+        default=3,
+        metavar="N",
+        help="with --train: enqueues and regenerations per PR before it is stopped",
+    )
+    parser.add_argument(
+        "--train-timeout",
+        type=float,
+        default=6 * 3600,
+        metavar="SECONDS",
+        help="with --train: stop waiting after this long",
+    )
     args = parser.parse_args(argv)
 
+    if args.train:
+        import queue_train  # noqa: PLC0415
+
+        if any(not str(pr).isdigit() for pr in args.train):
+            parser.error("--train takes pull request numbers")
+        train = queue_train.Train(
+            args.repo,
+            [str(pr) for pr in args.train],
+            queue_train.live_tools(),
+            max_attempts=max(1, args.max_attempts),
+        )
+        code = queue_train.run(train, timeout=args.train_timeout)
+        print(json.dumps(train.report(), indent=2, sort_keys=True))
+        return code
     if args.queue:
         try:
             items = parse_items(args.queue)
