@@ -1,0 +1,32 @@
+# Lane G-FF — a true fast-forward push is not a force-push
+
+Campaign `pec-hardening-2026-12`. Fixes #1505. Master-approved; assigned by the CTO.
+The spec section of the lane brief is committed verbatim.
+
+## EVIDENCE
+#1505. A true fast-forward update of another agent's open-PR branch (the remote ref is an
+ancestor of the local commit) is refused with "Autonomy Surface Profile never waives
+force-push, hard-reset, destructive clean, or admin-merge", so the auditor cannot land its own
+tests (AGENTS.md Q14). The same classifier refused a `gh api` issue-filing call because the
+body text contained "push".
+
+## SPEC
+Spec file: docs/campaigns/pec-hardening-2026-12/lanes/G-FF.md
+- A push is forced only when it carries --force, -f, --force-with-lease or a +refspec, or when the remote ref is not an ancestor of the source commit. Ancestry is decided by `git merge-base --is-ancestor` after fetching that ref, never by the branch name or the command prose.
+- A true fast-forward of any branch is not forced. Every other gate still applies, including ADR-0052 file scope and first publication.
+- Undeterminable ancestry (a fetch failure or an unknown ref) fails closed as forced.
+- Text inside a quoted argument or a heredoc body never triggers the check.
+- Tests in both directions:
+  - a fast-forward to another branch is allowed;
+  - a non-fast-forward is denied;
+  - --force, -f, +refspec and --force-with-lease are each denied;
+  - undeterminable ancestry is denied;
+  - "push" inside a quoted body does not trigger.
+
+## Lane decisions
+- The emitter is `ops/autonomy/merge_gate.py` (`FORCE_PUSH_BASH` in `_never_waive_command`), which runs on every shell command while the merge-authority switch is `disabled`. Its regex was case-insensitive over the whole command line, so `-F` in a branch name (`…/P1-F`) and the word "push" in a quoted `gh api -f body=…` both read as a force-push.
+- Only executed `git push` invocations are classified: segments from `segments_with_directories` (which follows `cd` and `git -C`), each unwrapped with `unwrap_command` (`bash -c`, `env`, launchers, `eval`, substitutions). A segment whose wrappers cannot be read falls back to the old match, so it still fails closed.
+- Forced, whatever the ancestry: `--force`, `-f` alone or in a short-option cluster (`-uf`), `--force-with-lease` (any form), a `+refspec`, a deletion (`:dst`, `--delete`, `-d`), a glob refspec, and every-ref pushes (`--all`, `--branches`, `--tags`, `--mirror`, `--prune`).
+- Ancestry: the remote ref is read with `git ls-remote`, fetched with `git fetch --no-write-fetch-head`, then `git merge-base --is-ancestor <remote> <source>`. A source that does not resolve, an unreadable remote, a failed fetch, an unknown directory (a `cd` inside a wrapped string) or an undecidable merge-base is forced.
+- A ref the remote does not have is created, not overwritten: not forced here. First publication is still governed by its own gate (§6.2.8).
+- The deny reason now names what it found, e.g. `(force-push: --force)`. Hard-reset, destructive clean and admin-merge are unchanged.
