@@ -10,6 +10,10 @@ This file indexes live trees and owners so an agent can find the right SSOT. It 
 
 Highest first. This file is an index, not a rung.
 
+0. `Quantum-L9/.github` global semantics and org policy rank above every rung
+   below. Rungs 1–4 form the `repository_governance_files` tier of the org
+   `authority_order` (`CANONICAL_LAW.md` `ORG_AUTHORITY_ABOVE_CG_LAW_V1`;
+   [`rules/01-authority-chain.mdc`](rules/01-authority-chain.mdc)).
 1. [`CANONICAL_LAW.md`](CANONICAL_LAW.md) — constitution
 2. [`ops/autonomy/surface_profile.yaml`](ops/autonomy/surface_profile.yaml) — autonomy / L4 / campaign / overlap
 3. [`AGENTS.md`](AGENTS.md) — operating instructions

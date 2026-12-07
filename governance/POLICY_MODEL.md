@@ -7,14 +7,23 @@ organization policy authored at `Quantum-L9/.github` `policies/ORG_INVARIANTS.ya
 
 This document explains the model. It does not replace the policy.
 
+Org placement (CF-05, `CANONICAL_LAW.md` `ORG_AUTHORITY_ABOVE_CG_LAW_V1`):
+`.github` global semantics (ADR-001:6-8) and org policy rank above every
+Cursor-Governance rung. Cursor-Governance law is the
+`repository_governance_files` tier of `policies/ORG_INVARIANTS.yaml`
+`authority_order:82-89`, and it may only narrow or strengthen org law
+(L9-MONOTONIC-001). Workspace conduct stays in `CANONICAL_LAW.md`
+(ADR-035:58-64). Coordinates are at `Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39`.
+
 The authority chain is:
 
 ```text
-CANONICAL_LAW.md
-    constitutional governance authority
+Quantum-L9/.github global semantics and org policy (ORG_INVARIANTS.yaml mirror)
+    organization authority; mandatory organization outcomes
         ↓
-ORG_INVARIANTS.yaml
-    mandatory organization outcomes
+CANONICAL_LAW.md
+    constitutional governance authority of this repository
+    (the repository_governance_files tier of the org authority_order)
         ↓
 governance/ASSERTION_TYPES.yaml
     deterministic meaning of policy assertions

@@ -1,5 +1,5 @@
 {
-  "generation_id": "b8562968e6c4438011dc34a2b4032c71657413c5b12d9a613def5ec38b2ae005",
+  "generation_id": "b6bc0f8fbb66e19e78ba4c3a15722491d726fdfec3c3be55e3efafbc686b2252",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1538,7 +1538,7 @@
       "path": "skills/l9-update-agent-docs",
       "reason": "",
       "skill_md": "skills/l9-update-agent-docs/SKILL.md",
-      "skill_sha256": "879d437a651d177abb458150decfd211ad9f131b8e6ed2f367327b9c2561399c",
+      "skill_sha256": "c28f0b431376503d27527e3c20c1f3b21c3cde044bf630cac2f4eb3fd1f8d89e",
       "user_invocable": true,
       "when_to_use": "refreshing AGENTS.md, CLAUDE.md, or README.md as a pointer stack after CI, hook, or registry changes, or creating root CLAUDE.md / INVARIANTS.md when missing"
     },
@@ -1584,5 +1584,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "e7ae181aef1e3f854747c18f1f373b6a209eaad5ce99db3e9c2a21467d67eba0",
-  "source_skill_corpus_sha256": "2743c075fb87f5f325ef475dd4046a95a57b1542c7ade64f8a7092dd4e5dd644"
+  "source_skill_corpus_sha256": "3fa055c657f6bdcfa079ab8d29195cdc6b5d826cd9969611f7f94104d7a2bf58"
 }

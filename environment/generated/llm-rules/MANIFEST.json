@@ -15,9 +15,9 @@
       "alias": null,
       "class": "always",
       "output": "01-authority-chain.md",
-      "output_sha256": "2ad1494fcb16c118505edee13930f8158abc64a99b6a812952d5e8d23952ece2",
+      "output_sha256": "8a44950f58174222e90a70076c2621b620b1c230c5914d39f30d93e347fd198b",
       "source": "rules/01-authority-chain.mdc",
-      "source_sha256": "a2f5f3993a026f0891d36c1ac704c91435d92bdf3975610ed0721255b51292e4",
+      "source_sha256": "42a3d1f1d8b449673d71f8e12850a1d45eeab5e93b9308c8ce24ec1596205bad",
       "stem": "01-authority-chain"
     },
     {
@@ -87,9 +87,9 @@
       "alias": null,
       "class": "always",
       "output": "09-execute-as-instructed.md",
-      "output_sha256": "aab6750c69451964588aa07a7a00a617b7730b7456353c2ee01e404715062970",
+      "output_sha256": "b89b5c85d5abe968f3ed9670b6467bde4353b3db1363240ed91d6cb3ef015e39",
       "source": "rules/09-execute-as-instructed.mdc",
-      "source_sha256": "13d3fb35583701052ed812f7253a4ac95b110cf6a81ab2301a11351286299a69",
+      "source_sha256": "eef7521903b9d1b5e745d8909835d73cffe200fdc6fcb7a5b33953f306a51cc2",
       "stem": "09-execute-as-instructed"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "b35fe15f128afd4b4681931eee8c1bdabc93acdbed795a02ea4479fc11eafd15"
+  "tree_sha256": "3b192032aafc68430d96810a3e6b7bc82e19ead3db4511fea1e796186d59c9f4"
 }
