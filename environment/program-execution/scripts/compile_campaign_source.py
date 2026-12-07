@@ -2069,6 +2069,9 @@ def _compile_into(
                     if item.get("allowed_commands")
                     else {}
                 ),
+                # Mediated writes (P1-B): declared verbatim; the Source Contract validates them.
+                **({"git_sources": item["git_sources"]} if item.get("git_sources") else {}),
+                **({"generators": item["generators"]} if item.get("generators") else {}),
                 "objective": str(item["objective"]).strip(),
                 "authority_basis_ids": item["authority_basis_ids"],
                 "required_decision_ids": item.get("required_decision_ids") or [],

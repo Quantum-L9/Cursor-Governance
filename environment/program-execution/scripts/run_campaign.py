@@ -3820,9 +3820,40 @@ ENFORCED_CONCURRENCY_LIMITS = frozenset(
 )
 
 
+def _scope_disjoint() -> Any:
+    """`peer_execution.autonomy.scope_disjoint`: policy check and disjointness proof."""
+    if str(PE_ROOT) not in sys.path:
+        sys.path.append(str(PE_ROOT))
+    from peer_execution.autonomy import scope_disjoint  # noqa: PLC0415
+
+    return scope_disjoint
+
+
+def _concurrency_policy() -> dict[str, Any]:
+    policy = load_yaml(PE_ROOT / "registry/EXECUTION_CONCURRENCY_POLICY.yaml")
+    return dict(policy or {})
+
+
+def scope_disjoint_lineage_limit(policy: dict[str, Any] | None = None) -> int:
+    """Mutating tasks one lineage may admit per batch; 1 unless the opt-in is on.
+
+    The policy block is judged by the same function `validate_autonomy.py`
+    applies, and any finding refuses the campaign rather than being ignored.
+    """
+    policy = _concurrency_policy() if policy is None else policy
+    module = _scope_disjoint()
+    failures = module.scope_disjoint_policy_failures(policy)
+    if failures:
+        raise CampaignError(
+            "EXECUTION_CONCURRENCY_POLICY scope_disjoint_mutation refused: " + "; ".join(failures)
+        )
+    return int(module.scope_disjoint_limit(policy))
+
+
 def _peer_concurrency_budget():
     modules = _peer_imports()
-    policy = load_yaml(PE_ROOT / "registry/EXECUTION_CONCURRENCY_POLICY.yaml")
+    policy = _concurrency_policy()
+    scope_disjoint_lineage_limit(policy)
     limits = dict((policy or {}).get("limits") or {})
     # Silent no-op policy fields are forbidden: every declared limit must be
     # runtime-enforced or the policy is rejected as unsupported.
@@ -3891,13 +3922,48 @@ def _task_target_lineage(task: dict[str, Any]) -> tuple[str, ...]:
     return tuple(values or ["TARGET-001"])
 
 
-def _plan_peer_task_batch(
+def task_write_scope(task: dict[str, Any]) -> list[str]:
+    """The writable scope a locked task declared: its outputs plus its paths.
+
+    The same rule as `compile_campaign_source._declared_writable_locations`,
+    which is what the Source Contract's writable paths are rendered from.
+    """
+    source = task.get("source") or {}
+    found: list[str] = []
+    for output in source.get("outputs") or []:
+        if isinstance(output, dict):
+            text = str(output.get("location") or "").strip()
+            if text and not text.startswith("receipts/") and text not in found:
+                found.append(text)
+    for path in source.get("paths") or []:
+        text = str(path or "").strip()
+        if text and not text.startswith("receipts/") and text not in found:
+            found.append(text)
+    return found or task_output_locations(task)
+
+
+@dataclass
+class PeerBatchPlan:
+    """The next batch, and the scope-disjoint groups it admits (opt-in only).
+
+    `groups` maps a target lineage to the mutating tasks sharing it in this
+    batch and the recorded proof that let them; empty under the default.
+    """
+
+    selected: list[str]
+    groups: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+def _peer_batch_state(
     campaign_id: str,
     tasks: list[dict[str, Any]],
     task_states: dict[str, str],
-) -> list[str]:
-    """Use the canonical scheduler to choose the next non-conflicting ready set."""
+    *,
+    proven: dict[str, str] | None = None,
+    scope_mode: bool = False,
+) -> Any:
     modules = _peer_imports()
+    proven = proven or {}
     specs: dict[str, Any] = {}
     runtime: dict[str, Any] = {}
     for index, task in enumerate(tasks):
@@ -3909,14 +3975,33 @@ def _plan_peer_task_batch(
         # mid-mutation), but readers never exclude each other and never
         # consume a mutation lane.
         mode = "write" if mutating else "read"
-        resources = [
-            modules["ResourceLock"](key=f"target-lineage:{target}", mode=mode)
-            for target in _task_target_lineage(task)
-        ]
-        resources.extend(
-            modules["ResourceLock"](key=f"path:{path}", mode=mode)
-            for path in task_output_locations(task)
-        )
+        if mutating and task_id in proven:
+            # Scope-disjoint opt-in, with a recorded proof for this batch: the
+            # lineage is shared, and each declared scope entry is write-locked
+            # glob-aware, so a writer whose scope overlaps still waits.
+            target = proven[task_id]
+            resources = [modules["ResourceLock"](key=f"target-lineage:{target}", mode="read")]
+            resources.extend(
+                modules["ResourceLock"](key=_scope_lock_key(target, pattern), mode="write")
+                for pattern in task_write_scope(task)
+            )
+        else:
+            resources = [
+                modules["ResourceLock"](key=f"target-lineage:{target}", mode=mode)
+                for target in _task_target_lineage(task)
+            ]
+            resources.extend(
+                modules["ResourceLock"](key=f"path:{path}", mode=mode)
+                for path in task_output_locations(task)
+            )
+            if scope_mode and not mutating:
+                # Under the opt-in a proven writer holds the lineage in read
+                # mode, so a reader also reads the whole scope: it still waits
+                # for every writer on its lineage, and readers still share.
+                resources.extend(
+                    modules["ResourceLock"](key=_scope_lock_key(target, "**"), mode="read")
+                    for target in _task_target_lineage(task)
+                )
         specs[task_id] = modules["ActionSpec"](
             action_id=task_id,
             objective=str(task.get("title") or task.get("objective") or task_id),
@@ -3936,14 +4021,254 @@ def _plan_peer_task_batch(
                 else modules["ActionStatus"].PENDING
             )
         )
-    state = modules["CampaignState"](
+    return modules["CampaignState"](
         campaign_id=campaign_id,
         objective=f"Execute {campaign_id} through Peer Execution Core",
         action_specs=specs,
         action_runtime=runtime,
     )
-    plan = modules["plan_ready_set"](state, _peer_concurrency_budget())
-    return list(plan.selected)
+
+
+def _scope_lock_key(target: str, pattern: str) -> str:
+    if str(PE_ROOT) not in sys.path:
+        sys.path.append(str(PE_ROOT))
+    from peer_execution.autonomy.resource_locks import scope_key  # noqa: PLC0415
+
+    return scope_key(target, pattern)
+
+
+def _lineage_base_sha(repo: Path | None, campaign_id: str) -> str | None:
+    """The batch base: the head every task of this batch forks from.
+
+    Batch tasks fork from the campaign integration branch, so that branch's
+    head is the tree their scopes are proven against. No branch, no base: the
+    caller falls back to the exclusive lineage lock.
+    """
+    if repo is None:
+        return None
+    result = run_cmd(
+        ["git", "-C", str(repo), "rev-parse", "--verify", f"refs/heads/campaign/{campaign_id}"],
+        timeout=GIT_TIMEOUT_S,
+    )
+    sha = (result.stdout or "").strip()
+    return sha if result.returncode == 0 and sha else None
+
+
+def _scope_proof_dir(workspace: Path) -> Path:
+    return workspace / "receipts" / "scope-disjointness"
+
+
+def _record_scope_proof(
+    workspace: Path, target: str, group: list[str], proof: dict[str, Any]
+) -> dict[str, Any]:
+    """Write the proof to the program receipts and a citation per dispatched task."""
+    body = json.dumps(proof, sort_keys=True).encode("utf-8")
+    digest = "sha256:" + hashlib.sha256(body).hexdigest()
+    root = _scope_proof_dir(workspace)
+    path = root / f"{target}-{str(proof.get('base_sha') or 'nobase')[:12]}-{digest[7:19]}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(proof, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    citation = {
+        "schema": "l9.campaign-scope-disjointness.citation.v1",
+        "target": target,
+        "tasks": list(group),
+        "base_sha": proof.get("base_sha"),
+        "proof": str(path.relative_to(workspace)),
+        "proof_digest": digest,
+    }
+    for task_id in group:
+        cited = root / "dispatch" / f"{task_id}.json"
+        cited.parent.mkdir(parents=True, exist_ok=True)
+        cited.write_text(json.dumps(citation, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return citation
+
+
+def _sequence_allocator() -> Any:
+    """`peer_execution.autonomy.sequence_allocator` (G6b)."""
+    if str(PE_ROOT) not in sys.path:
+        sys.path.append(str(PE_ROOT))
+    from peer_execution.autonomy import sequence_allocator  # noqa: PLC0415
+
+    return sequence_allocator
+
+
+def _tree_sequence_numbers(sequences: Any, repo: Path | None, base: str | None) -> set[int]:
+    if repo is None or not base:
+        return set()
+    try:
+        return set(sequences.tree_numbers(repo, base, "adr"))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return set()
+
+
+def _held_sequence_numbers(sequences: Any, workspace: Path, target: str) -> dict[int, str]:
+    """number -> task already holding it on this lineage."""
+    ledger_path = workspace / sequences.LEDGER_RELATIVE
+    if not ledger_path.is_file():
+        return {}
+    ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+    holders = ((ledger.get("lineages") or {}).get(target) or {}).get("adr") or {}
+    return {int(number): str(task_id) for task_id, number in holders.items()}
+
+
+def _allocate_sequence_numbers(
+    workspace: Path,
+    target: str,
+    group: list[str],
+    by_id: dict[str, dict[str, Any]],
+    repo: Path | None,
+    base: str | None,
+) -> dict[str, list[int]]:
+    """Reserve or allocate ADR numbers for a shared batch, and cite them per task.
+
+    A literal new number in a task's scope is reserved for it (a number another
+    task holds is refused). A task whose scope can create an ADR but names no
+    number is allocated the next free one. Each task's numbers are written to
+    `receipts/sequence-allocations/dispatch/<task>.json`.
+    """
+    sequences = _sequence_allocator()
+    existing = _tree_sequence_numbers(sequences, repo, base)
+    patterns_overlap = _scope_disjoint().patterns_overlap
+    allocations: dict[str, list[int]] = {}
+    for task_id in group:
+        scope = task_write_scope(by_id[task_id])
+        numbers = sorted(sequences.scope_numbers("adr", scope) - existing)
+        try:
+            for number in numbers:
+                sequences.reserve(
+                    workspace, lineage=target, sequence="adr", task_id=task_id, number=number
+                )
+        except sequences.SequenceCollision as exc:
+            raise CampaignError(str(exc), error_code="SEQUENCE_NUMBER_COLLISION") from exc
+        if not numbers and sequences.scope_touches("adr", scope, patterns_overlap):
+            numbers = [
+                sequences.allocate(
+                    workspace, lineage=target, sequence="adr", task_id=task_id, existing=existing
+                )["number"]
+            ]
+        if not numbers:
+            continue
+        allocations[task_id] = numbers
+        citation = workspace / "receipts" / "sequence-allocations" / "dispatch" / f"{task_id}.json"
+        citation.parent.mkdir(parents=True, exist_ok=True)
+        citation.write_text(
+            json.dumps(
+                {
+                    "schema": "l9.campaign-sequence-allocation.citation.v1",
+                    "target": target,
+                    "task_id": task_id,
+                    "sequence": "adr",
+                    "numbers": numbers,
+                    "base_sha": base,
+                    "ledger": str(sequences.LEDGER_RELATIVE),
+                },
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    return allocations
+
+
+def plan_peer_task_batch(
+    campaign_id: str,
+    tasks: list[dict[str, Any]],
+    task_states: dict[str, str],
+    *,
+    workspace: Path | None = None,
+) -> PeerBatchPlan:
+    """Choose the next non-conflicting ready set with the canonical scheduler.
+
+    Default (scope_disjoint_mutation off): exactly today's plan, one mutating
+    task per target lineage. Opt-in: on each lineage, up to N ready mutating
+    tasks whose write scopes a recorded proof shows disjoint at the batch base
+    share the lineage; every task the proof does not cover keeps the
+    exclusive lineage lock.
+    """
+    modules = _peer_imports()
+    limit = scope_disjoint_lineage_limit()
+    budget = _peer_concurrency_budget()
+    scope_mode = limit > 1
+    state = _peer_batch_state(campaign_id, tasks, task_states, scope_mode=scope_mode)
+    plan = modules["plan_ready_set"](state, budget)
+    if not scope_mode or workspace is None:
+        return PeerBatchPlan(selected=list(plan.selected))
+    by_id = {str(task["id"]): task for task in tasks}
+    candidates: dict[str, list[str]] = {}
+    for task_id in plan.ready:
+        task = by_id[str(task_id)]
+        targets = _task_target_lineage(task)
+        # A task that declares no validation command gives fan-in nothing to
+        # re-run on the combined head, so it never shares a lineage: it keeps
+        # the exclusive lock (audit P1-D).
+        if (
+            task_is_mutating(task)
+            and len(targets) == 1
+            and any(
+                str(command).strip() for command in task.get("required_validation_commands") or []
+            )
+        ):
+            candidates.setdefault(targets[0], []).append(str(task_id))
+    module = _scope_disjoint()
+    sequences = _sequence_allocator()
+    groups: dict[str, tuple[list[str], dict[str, Any]]] = {}
+    bases: dict[str, tuple[Path | None, str | None]] = {}
+    for target, ready in sorted(candidates.items()):
+        if len(ready) < 2:
+            continue
+        repo = _task_repository_path(workspace, ready[0])
+        base = _lineage_base_sha(repo, campaign_id)
+        bases[target] = (repo, base)
+        existing = _tree_sequence_numbers(sequences, repo, base)
+        held = _held_sequence_numbers(sequences, workspace, target)
+        group: list[str] = []
+        claimed: set[int] = set()
+        proof: dict[str, Any] | None = None
+        for task_id in ready:
+            if len(group) >= limit:
+                break
+            # G6b: a task that names a new ADR number another task already
+            # holds (in this group or on this lineage) never runs beside it.
+            numbers = sequences.scope_numbers("adr", task_write_scope(by_id[task_id])) - existing
+            if numbers & claimed or any(held.get(number, task_id) != task_id for number in numbers):
+                continue
+            trial = group + [task_id]
+            attempt = module.prove_scope_disjointness(
+                repo, base, {item: task_write_scope(by_id[item]) for item in trial}
+            )
+            if attempt["disjoint"]:
+                group, proof = trial, attempt
+                claimed |= numbers
+        if len(group) >= 2 and proof is not None:
+            groups[target] = (group, proof)
+    if not groups:
+        return PeerBatchPlan(selected=list(plan.selected))
+    proven = {task_id: target for target, (group, _) in groups.items() for task_id in group}
+    state = _peer_batch_state(campaign_id, tasks, task_states, proven=proven, scope_mode=True)
+    selected = list(modules["plan_ready_set"](state, budget).selected)
+    recorded: dict[str, dict[str, Any]] = {}
+    for target, (group, proof) in groups.items():
+        sharing = [task_id for task_id in group if task_id in selected]
+        if len(sharing) >= 2:
+            repo, base = bases[target]
+            recorded[target] = {
+                "tasks": sharing,
+                "citation": _record_scope_proof(workspace, target, sharing, proof),
+                "sequence_allocations": _allocate_sequence_numbers(
+                    workspace, target, sharing, by_id, repo, base
+                ),
+            }
+    return PeerBatchPlan(selected=selected, groups=recorded)
+
+
+def _plan_peer_task_batch(
+    campaign_id: str,
+    tasks: list[dict[str, Any]],
+    task_states: dict[str, str],
+) -> list[str]:
+    """Use the canonical scheduler to choose the next non-conflicting ready set."""
+    return plan_peer_task_batch(campaign_id, tasks, task_states).selected
 
 
 def _task_autonomy_authority(
@@ -4383,10 +4708,42 @@ def load_effect_baseline(
     return dict(baseline)
 
 
+def _controller_attributions(workspace: Path | None, task_id: str) -> dict[str, Any]:
+    """The Controller's re-verified mediated-write receipts (lane P1-B), or none.
+
+    `pec attributions` re-checks every receipt against the tree as it is now,
+    and a git receipt against its source object. An unreadable answer counts
+    as no attributions, so the gate falls back to the hook-only verdict and
+    refuses more, never less.
+    """
+    if workspace is None:
+        return {}
+    try:
+        payload = pec_cmd(workspace, "attributions", task_id)
+    except CampaignError:
+        return {}
+    return payload if isinstance(payload.get("attributed"), list) else {}
+
+
+def _shell_writers(grants: Any, grant: Mapping[str, Any]) -> list[str]:
+    """Shell commands the hook recorded for this lease, when it records them."""
+    commands: list[str] = []
+    for row in grants.lease_decisions(grant, capability="test.run"):
+        try:
+            metadata = json.loads(row.get("metadata_json") or "{}")
+        except (TypeError, ValueError):
+            continue
+        command = metadata.get("command") if isinstance(metadata, dict) else None
+        if isinstance(command, str) and command.strip() and command not in commands:
+            commands.append(command.strip())
+    return commands
+
+
 def _require_mediated_effects(
     unit: dict[str, Any],
     *,
     trace: pe_trace.ExecutionTrace | None,
+    workspace: Path | None = None,
 ) -> list[str]:
     """Every actual change must carry a pre-effect root authorization.
 
@@ -4414,14 +4771,23 @@ def _require_mediated_effects(
                 f"{task_id}: {len(changed)} worktree change(s) with no root autonomy grant"
             )
         return changed
+    mediated = grants.authorized_resources(
+        grant,
+        phase=grants.AUTHORIZATION_PHASE_EFFECT,
+    )
+    attributions = _controller_attributions(workspace, task_id)
+    # A generator output counts only when every script it depends on was
+    # itself mediated: an unmediated script makes its outputs unmediated too.
+    attributed = [
+        item["path"]
+        for item in attributions.get("attributed") or []
+        if all(script in mediated for script in item.get("requires_mediation") or [])
+    ]
     unmediated = grants.unmediated_changed_paths(
         grant,
         changed,
         phase=grants.AUTHORIZATION_PHASE_EFFECT,
-    )
-    mediated = grants.authorized_resources(
-        grant,
-        phase=grants.AUTHORIZATION_PHASE_EFFECT,
+        attributed=attributed,
     )
     emit(
         trace,
@@ -4433,14 +4799,32 @@ def _require_mediated_effects(
             "changed": len(changed),
             "unmediated": len(unmediated),
             "effect_authorized": len(mediated),
+            "controller_attributed": len(attributed),
             "authorization_phase": grants.AUTHORIZATION_PHASE_EFFECT,
             "lease_id": grant.get("lease_id"),
         },
     )
     if unmediated:
+        # E4: name the writing process wherever it is known -- a refused or
+        # stale generator/write-from-git receipt names its own command, and a
+        # shell decision that recorded its command names that.
+        writers: dict[str, str] = {}
+        for item in [*(attributions.get("refused") or []), *(attributions.get("stale") or [])]:
+            if item.get("path") in unmediated and item.get("writer"):
+                reason = f" ({item['reason']})" if item.get("reason") else ""
+                writers.setdefault(str(item["path"]), f"{item['writer']}{reason}")
+        shell = _shell_writers(grants, grant)
+        named = {
+            path: writers.get(path)
+            or (f"a shell command, one of {shell}" if shell else "unknown writer")
+            for path in unmediated[:50]
+        }
         raise CampaignError(
             f"{task_id}: unmediated worktree writes with no root authorization: "
-            f"{json.dumps(unmediated[:50], sort_keys=True)}"
+            f"{json.dumps(unmediated[:50], sort_keys=True)}; writers: "
+            f"{json.dumps(named, sort_keys=True)}. Write files with the Write or Edit tool, or "
+            "with the Controller's write-from-git or run-generator operation (the rendered "
+            "contract's mediated_writes)."
         )
     return changed
 
@@ -5208,7 +5592,7 @@ def _finish_peer_unit(
             )
         # Mediation coverage precedes the Controller: an unmediated write must
         # never become a recorded Program attempt.
-        actual_changed = _require_mediated_effects(unit, trace=trace)
+        actual_changed = _require_mediated_effects(unit, trace=trace, workspace=workspace)
         with traced(trace, "commit", "record_attempt", task_id=task_id):
             recorded = pec_cmd(workspace, "record-attempt", task_id, "--receipt", str(receipt_path))
         if isinstance(recorded.get("attempt"), int):
@@ -5344,9 +5728,19 @@ def _default_execute_peer(
             str(item["id"]): str(item.get("runtime_state") or "") for item in status_rows
         }
         completed = [task_id for task_id, state in task_states.items() if state == "COMPLETED"]
+        # A shared batch's combined head must pass before anything else is
+        # scheduled or the program is declared complete, on a resume too.
+        barrier_tasks = enforce_fan_in_barrier(workspace, campaign_id, task_states, trace=trace)
         if len(completed) == len(tasks):
             break
-        selected = _plan_peer_task_batch(campaign_id, tasks, task_states)
+        if scope_disjoint_lineage_limit() > 1:
+            batch_plan = plan_peer_task_batch(campaign_id, tasks, task_states, workspace=workspace)
+        else:
+            # Default: exactly today's planning call, through the same seam.
+            batch_plan = PeerBatchPlan(
+                selected=_plan_peer_task_batch(campaign_id, tasks, task_states)
+            )
+        selected = batch_plan.selected
         # A resumed SUBMITTED/VERIFYING task needs verification before any new dispatch.
         resumable = [
             str(task["id"])
@@ -5355,6 +5749,27 @@ def _default_execute_peer(
         ]
         if resumable:
             selected = [resumable[0]]
+            batch_plan = PeerBatchPlan(selected=selected)
+        if barrier_tasks:
+            # An unfinished shared batch is still pending: only its own tasks
+            # may proceed until its combined head has been validated.
+            selected = [task_id for task_id in selected if task_id in barrier_tasks]
+            batch_plan = PeerBatchPlan(selected=selected)
+            if not selected:
+                raise CampaignError(
+                    "a shared batch's combined-head validation is pending and none of its "
+                    f"tasks ({', '.join(sorted(barrier_tasks))}) can run; nothing else is "
+                    "scheduled until it passes",
+                    error_code="COMBINED_HEAD_UNVALIDATED",
+                )
+        for target, group in sorted(batch_plan.groups.items()):
+            emit(
+                trace,
+                "TASK_SCOPE_DISJOINT_BATCH",
+                "schedule",
+                "scope_disjoint_batch",
+                metadata={"target": target, **group["citation"]},
+            )
         if not selected:
             raise CampaignError(
                 "Peer scheduler found no runnable task while the program is incomplete: "
@@ -5380,6 +5795,7 @@ def _default_execute_peer(
                     raise
                 raise CampaignError(reason) from exc
         dispatch_units = [unit for unit in units if not unit["already_submitted"]]
+        record_fan_in_barrier(workspace, batch_plan, units)
         for unit in dispatch_units:
             grant = unit.get("grant") or {}
             emit(
@@ -5445,7 +5861,285 @@ def _default_execute_peer(
             raise CampaignError(
                 "Peer Execution batch failed: " + json.dumps(failures, sort_keys=True)
             )
+        # Fan-in: tasks that shared a lineage were each verified on their own
+        # fork, never together. Their combined head is validated before the
+        # next batch is claimed; a failure blocks it. The barrier recorded
+        # before dispatch makes this hold across an interruption too.
+        enforce_fan_in_barrier(workspace, campaign_id, None, trace=trace)
     return {"completed": sorted(completed)}
+
+
+FAN_IN_BARRIER_SCHEMA = "l9.campaign-fan-in-barrier.v1"
+
+
+def _fan_in_barrier_path(workspace: Path) -> Path:
+    return workspace / "runtime" / "fan-in-barrier.json"
+
+
+def _load_fan_in_barrier(workspace: Path) -> dict[str, Any]:
+    path = _fan_in_barrier_path(workspace)
+    if not path.is_file():
+        return {"schema": FAN_IN_BARRIER_SCHEMA, "entries": []}
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict) or value.get("schema") != FAN_IN_BARRIER_SCHEMA:
+        raise CampaignError(
+            f"{path} is not a {FAN_IN_BARRIER_SCHEMA} record; refusing to schedule past it",
+            error_code="COMBINED_HEAD_UNVALIDATED",
+        )
+    return value
+
+
+def _save_fan_in_barrier(workspace: Path, barrier: dict[str, Any]) -> None:
+    path = _fan_in_barrier_path(workspace)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(barrier, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def record_fan_in_barrier(
+    workspace: Path, batch_plan: PeerBatchPlan, units: list[dict[str, Any]]
+) -> None:
+    """Persist a pending combined-head barrier for each shared group, before dispatch.
+
+    Written before any task of the batch can complete, so an interruption
+    anywhere between dispatch and fan-in validation still leaves the barrier
+    standing for the resume to enforce.
+    """
+    if not batch_plan.groups:
+        return
+    units_by_id = {str(unit["task_id"]): unit for unit in units}
+    barrier = _load_fan_in_barrier(workspace)
+    for target, group in sorted(batch_plan.groups.items()):
+        commands: list[list[str]] = []
+        for task_id in group["tasks"]:
+            contract = (units_by_id.get(task_id) or {}).get("contract") or {}
+            for command in contract.get("validation_commands") or []:
+                if command and [task_id, str(command)] not in commands:
+                    commands.append([task_id, str(command)])
+        barrier["entries"].append(
+            {
+                "target": target,
+                "tasks": list(group["tasks"]),
+                "base_sha": group["citation"].get("base_sha"),
+                "commands": commands,
+                "allocations": group.get("sequence_allocations") or {},
+                "status": "pending",
+            }
+        )
+    _save_fan_in_barrier(workspace, barrier)
+
+
+def enforce_fan_in_barrier(
+    workspace: Path,
+    campaign_id: str,
+    task_states: dict[str, str] | None,
+    *,
+    trace: pe_trace.ExecutionTrace | None = None,
+) -> set[str]:
+    """Validate every pending shared batch whose tasks have all completed.
+
+    Returns the tasks of pending batches that have not completed yet: until
+    their barrier passes, only those may be scheduled. A pending batch that
+    fails now raises and is recorded `failed`. A `failed` batch is never re-run
+    silently: it keeps raising on every resume until `request_fan_in_retry`
+    records who retries it and why, so a pass after a failure stays visible.
+    Neither a resume nor the "all tasks complete" exit passes an unvalidated
+    combined head.
+    """
+    barrier = _load_fan_in_barrier(workspace)
+    if task_states is None:
+        task_states = {
+            str(item["id"]): str(item.get("runtime_state") or "")
+            for item in pec_status_tasks(workspace)
+        }
+    waiting: set[str] = set()
+    for entry in barrier["entries"]:
+        if entry.get("status") == "passed":
+            continue
+        if entry.get("status") == "failed":
+            raise CampaignError(
+                f"combined-head validation for {entry['target']} "
+                f"({', '.join(entry['tasks'])}) failed; the next batch is blocked. A re-run "
+                "needs an explicit, recorded retry (request_fan_in_retry with actor and reason)",
+                error_code="COMBINED_HEAD_VALIDATION_FAILED",
+            )
+        if any(task_states.get(task_id) != "COMPLETED" for task_id in entry["tasks"]):
+            waiting.update(entry["tasks"])
+            continue
+        try:
+            with traced(trace, "validation", "combined_head_revalidation"):
+                receipt = revalidate_combined_head(workspace, campaign_id, entry)
+        except CampaignError as exc:
+            entry["status"] = "failed"
+            _record_retry_outcome(entry, f"FAIL: {exc}")
+            _save_fan_in_barrier(workspace, barrier)
+            raise
+        entry["status"] = "passed"
+        entry["receipt_head"] = receipt.get("combined_head")
+        _record_retry_outcome(entry, "PASS")
+        _save_fan_in_barrier(workspace, barrier)
+    return waiting
+
+
+def _record_retry_outcome(entry: dict[str, Any], outcome: str) -> None:
+    retries = entry.get("retries") or []
+    if retries and retries[-1].get("outcome") is None:
+        retries[-1]["outcome"] = outcome
+
+
+def request_fan_in_retry(
+    workspace: Path,
+    *,
+    actor: str,
+    reason: str,
+    target: str | None = None,
+) -> list[dict[str, Any]]:
+    """Record an explicit retry of failed combined-head validations.
+
+    The retry names who asked for it and why, and its outcome is written back
+    when the barrier runs again, so a pass that follows a failure is always on
+    record. Without one, a failed barrier keeps blocking.
+    """
+    if not str(actor).strip() or not str(reason).strip():
+        raise CampaignError(
+            "a combined-head retry needs a named actor and a reason",
+            error_code="COMBINED_HEAD_RETRY_REFUSED",
+        )
+    barrier = _load_fan_in_barrier(workspace)
+    retried: list[dict[str, Any]] = []
+    for entry in barrier["entries"]:
+        if entry.get("status") != "failed" or (target is not None and entry["target"] != target):
+            continue
+        request = {
+            "actor": str(actor).strip(),
+            "reason": str(reason).strip(),
+            "requested_at": datetime.now(UTC).isoformat(),
+            "outcome": None,
+        }
+        entry.setdefault("retries", []).append(request)
+        entry["status"] = "pending"
+        retried.append(entry)
+    if not retried:
+        raise CampaignError(
+            "no failed combined-head validation to retry" + (f" for {target}" if target else ""),
+            error_code="COMBINED_HEAD_RETRY_REFUSED",
+        )
+    _save_fan_in_barrier(workspace, barrier)
+    return retried
+
+
+def revalidate_combined_head(
+    workspace: Path,
+    campaign_id: str,
+    entry: dict[str, Any],
+) -> dict[str, Any]:
+    """Re-run the shared batch's validation on the combined integration head.
+
+    Each task's own validation ran on its fork of the batch base. After fan-in
+    the campaign branch holds all of them at once, and only that tree is what
+    the next batch builds on, so the union of the batch's declared validation
+    commands runs there. The checkout lives under `<workspace>/worktrees/`, so
+    `pec.exec_env` resolves the same consumer environment a task worktree gets.
+    The ADR identities the batch created are also checked against what was
+    allocated to it (G6b). A failure raises: the next batch is never claimed on
+    a head nobody validated.
+    """
+    target = str(entry["target"])
+    task_ids = [str(task_id) for task_id in entry.get("tasks") or []]
+    commands = [
+        (str(task_id), str(command))
+        for task_id, command in entry.get("commands") or []
+        if str(command).strip()
+    ]
+    if not task_ids or not commands:
+        # Nothing would re-run, so the combined head would be unvalidated, not
+        # validated: empty is never PASS (validation-and-correctness).
+        raise CampaignError(
+            f"combined-head validation for {target} ({', '.join(task_ids) or 'no tasks'}) has "
+            "no validation command to run; an unvalidated head is not PASS and the next batch "
+            "is blocked",
+            error_code="COMBINED_HEAD_UNVALIDATED",
+        )
+    repo = _task_repository_path(workspace, task_ids[0])
+    head = _lineage_base_sha(repo, campaign_id)
+    if repo is None or head is None:
+        raise CampaignError(
+            f"combined-head validation for {target} ({', '.join(task_ids)}) cannot find "
+            f"campaign/{campaign_id}; the next batch is blocked",
+            error_code="COMBINED_HEAD_UNVALIDATED",
+        )
+    checkout = workspace / "worktrees" / f"fan-in-{head[:12]}"
+    if checkout.exists():
+        shutil.rmtree(checkout)
+    checkout.parent.mkdir(parents=True, exist_ok=True)
+    added = run_cmd(
+        ["git", "-C", str(repo), "worktree", "add", "--detach", str(checkout), head],
+        timeout=GIT_TIMEOUT_S,
+    )
+    if added.returncode != 0:
+        raise CampaignError(
+            f"combined-head validation cannot check out {head}: "
+            f"{(added.stderr or added.stdout or '').strip()}; the next batch is blocked",
+            error_code="COMBINED_HEAD_UNVALIDATED",
+        )
+    results: list[dict[str, Any]] = []
+    try:
+        exec_env_mod = load_pec_module("exec_env")
+        resolved = exec_env_mod.resolve_exec_env(checkout)
+        for task_id, command in commands:
+            result = exec_env_mod.run_validation_command(
+                command,
+                checkout,
+                exec_env=resolved,
+                timeout=task_budget(workspace, task_id, "validation_timeout_seconds"),
+            )
+            results.append(
+                {
+                    "task_id": task_id,
+                    "command": command,
+                    "status": result.get("status"),
+                    "exit_code": result.get("exit_code"),
+                }
+            )
+    finally:
+        run_cmd(
+            ["git", "-C", str(repo), "worktree", "remove", "--force", str(checkout)],
+            timeout=GIT_TIMEOUT_S,
+        )
+    allocated = {
+        int(number) for numbers in (entry.get("allocations") or {}).values() for number in numbers
+    }
+    base = entry.get("base_sha")
+    identity = (
+        _sequence_allocator().identity_violations(repo, str(base), head, allocated) if base else []
+    )
+    passed = all(item["status"] == "PASS" for item in results) and not identity
+    receipt = {
+        "schema": "l9.campaign-combined-head-validation.v1",
+        "campaign_id": campaign_id,
+        "target": target,
+        "tasks": task_ids,
+        "base_sha": base,
+        "combined_head": head,
+        "results": results,
+        "identity_violations": identity,
+        "status": "PASS" if passed else "FAIL",
+    }
+    path = workspace / "receipts" / "fan-in" / f"{head}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if receipt["status"] != "PASS":
+        failed = [
+            f"{item['task_id']}: {item['command']}" for item in results if item["status"] != "PASS"
+        ] + identity
+        raise CampaignError(
+            f"combined-head validation failed on campaign/{campaign_id} @ {head[:12]} "
+            f"after the {target} batch ({', '.join(task_ids)}); the next batch is blocked: "
+            + "; ".join(failed),
+            error_code="COMBINED_HEAD_VALIDATION_FAILED",
+        )
+    return receipt
 
 
 def run_worker_handoff(

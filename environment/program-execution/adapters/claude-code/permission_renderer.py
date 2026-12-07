@@ -15,10 +15,19 @@ composite runs only when each part is declared and a composite with one
 undeclared part is refused by the host itself. Every component still passes the
 same ceiling as a validation command (no `gh`, no inline code, no git write)
 and names no path outside the repository. Nothing undeclared is granted.
+
+Mediated writes (P1-B). The rendered contract's `mediated_writes` block names the
+two controller operations a worker uses to write what Edit/Write cannot carry:
+`pec write-from-git` and `pec run-generator`. Each renders to a grant bound to
+the controller's own `pec.py`, this task id and its controller workspace --
+`write-from-git` as a prefix (its source and dest are the worker's to choose,
+and the controller checks both), each declared generator as one exact command.
+Neither the generator's own script nor any copying command is granted.
 """
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -63,6 +72,76 @@ def declared_command_grants(command: Any) -> list[str]:
     return grants
 
 
+#: The controller operations a worker may run to make a mediated write.
+MEDIATED_OPERATIONS = ("write-from-git", "run-generator")
+
+#: Characters no token of a mediated-operation grant may carry.
+_GRANT_UNSAFE = set(" \t\n;&|`$<>()*?[]{}~\\'\"")
+
+
+def _controller_prefix(command: str, operation: str, task_id: str) -> list[str]:
+    """`python3 <abs>/pec.py <operation> <task_id> --workspace <abs>`, checked token by token."""
+    tokens = shlex.split(command)
+    if len(tokens) < 6:
+        raise ValueError(f"mediated write operation {command!r} is not a controller command")
+    interpreter, pec, named, task, flag, workspace = tokens[:6]
+    pec_path, workspace_path = Path(pec), Path(workspace)
+    if (
+        interpreter != "python3"
+        or not pec_path.is_absolute()
+        or pec_path.name != "pec.py"
+        or ".." in pec_path.parts
+        or not (pec_path.parent / "pec" / "controller.py").is_file()
+        or named != operation
+        or task != task_id
+        or flag != "--workspace"
+        or not workspace_path.is_absolute()
+        or ".." in workspace_path.parts
+        or any(set(token) & _GRANT_UNSAFE for token in tokens[:6])
+    ):
+        raise ValueError(
+            f"mediated write operation {command!r} is not the controller's own "
+            f"`pec.py {operation} {task_id}`"
+        )
+    return tokens[:6]
+
+
+def mediated_write_grants(rendered_contract: Mapping[str, Any]) -> list[str]:
+    """The grants for the contract's two mediated-write operations, or ValueError."""
+    block = rendered_contract.get("mediated_writes")
+    if not block:
+        return []
+    if not isinstance(block, Mapping) or not isinstance(block.get("operations"), list):
+        raise ValueError("mediated_writes must carry a list of operations")
+    task_id = str(rendered_contract.get("task_id") or "")
+    if not task_id:
+        raise ValueError("mediated_writes needs the contract's task_id")
+    generators = rendered_contract.get("generators") or []
+    grants: list[str] = []
+    for item in block["operations"]:
+        if not isinstance(item, Mapping):
+            raise ValueError("mediated_writes operations must be objects")
+        operation, command = item.get("operation"), str(item.get("command") or "")
+        if operation not in MEDIATED_OPERATIONS:
+            raise ValueError(f"mediated write operation {operation!r} is not a controller one")
+        if not command.startswith("python3 "):
+            continue  # "none: this contract declares no generators"
+        prefix = _controller_prefix(command, str(operation), task_id)
+        if operation == "write-from-git":
+            grants.append(f"Bash({' '.join(prefix)}:*)")
+            continue
+        rest = shlex.split(command)[6:]
+        if (
+            len(rest) != 2
+            or rest[0] != "--generator"
+            or not rest[1].isdigit()
+            or int(rest[1]) >= len(generators)
+        ):
+            raise ValueError(f"run-generator operation {command!r} names no declared generator")
+        grants.append(f"Bash({' '.join([*prefix, *rest])})")
+    return grants
+
+
 def scratch_grants(scratch: str | Path) -> list[str]:
     """Read and edit rules for the task-private scratch directory (absolute: `//`)."""
     root = Path(scratch).resolve().as_posix().rstrip("/")
@@ -99,6 +178,8 @@ def render_permissions(
         raise ValueError("allowed_commands must be a list")
     for command in declared:
         allowed.extend(declared_command_grants(command))
+    if "local_write" in allowed_actions:
+        allowed.extend(mediated_write_grants(rendered_contract))
     if scratch is not None:
         allowed.extend(scratch_grants(scratch))
     # Workers may not mint a candidate commit. candidate_sha on the worker
