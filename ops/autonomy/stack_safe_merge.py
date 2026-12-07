@@ -523,23 +523,38 @@ def dead_base(
     }
 
 
-def select_merge_method(repo: str, pr: str) -> dict[str, Any]:
-    """Return method, head, children and head retention. Raises RuntimeError if the probe fails."""
+PRESERVE_ANCESTRY_REASON = (
+    "--preserve-ancestry: the operator requires this PR's commits to remain ancestors "
+    "of the base, so only a merge commit is acceptable"
+)
+
+
+def select_merge_method(repo: str, pr: str, *, preserve_ancestry: bool = False) -> dict[str, Any]:
+    """Return method, head, children and head retention. Raises RuntimeError if the probe fails.
+
+    ``preserve_ancestry`` (#1420) is the operator's explicit demand for a merge
+    commit, e.g. a release PR whose commit must stay an ancestor of main. It is
+    never inferred; the selection records it so --run and --queue honour it.
+    """
     head, children = _stacked_children(repo, str(pr))
     lived = long_lived_head(repo, str(pr), head)
     long_lived = bool(lived["long_lived"])
     containers: list[int] = []
     containment_error = ""
-    if not (children or long_lived):
+    if not (children or long_lived or preserve_ancestry):
         # Only a would-be squash needs the containment answer.
         try:
             containers = [c for c in containing_prs(repo, str(pr)) if c not in children]
         except RuntimeError as exc:
             containment_error = str(exc)
     method = (
-        ANCESTRY_SAFE if children or long_lived or containers or containment_error else UNSTACKED
+        ANCESTRY_SAFE
+        if preserve_ancestry or children or long_lived or containers or containment_error
+        else UNSTACKED
     )
-    if long_lived:
+    if preserve_ancestry:
+        reason = PRESERVE_ANCESTRY_REASON
+    elif long_lived:
         reason = (
             f"head '{head}' is long-lived ({'; '.join(lived['reasons'])}); "
             "--merge keeps both branches' history joined and the head is never deleted"
@@ -579,6 +594,7 @@ def select_merge_method(repo: str, pr: str) -> dict[str, Any]:
         "head_long_lived": long_lived,
         "keep_head_reason": keep_head_reason,
         "method": method,
+        "preserve_ancestry": bool(preserve_ancestry),
         "reason": reason,
     }
 
@@ -630,6 +646,16 @@ def merge_commit_plan(repo: str, pr: str, selection: dict[str, Any]) -> dict[str
         "pr": int(pr) if str(pr).isdigit() else pr,
         "merge_commit_allowed": False,
     }
+    if selection.get("preserve_ancestry"):
+        return {
+            **record,
+            "status": "MERGE_PENDING",
+            "reason": (
+                "the repository forbids merge commits and --preserve-ancestry was named; "
+                "a squash would drop this PR's commits from the base's ancestry, so this is "
+                "a human merge"
+            ),
+        }
     if selection.get("head_long_lived"):
         return {
             **record,
@@ -1773,7 +1799,7 @@ def _pending(repo: str, pr: str, head: str, reason: str, **extra: Any) -> dict[s
 
 
 def _queue_method_refusal(
-    repo: str, pr: str, head: str, rule: dict[str, Any]
+    repo: str, pr: str, head: str, rule: dict[str, Any], *, preserve_ancestry: bool = False
 ) -> dict[str, Any] | None:
     """MERGE_PENDING when the queue's merge method would break what --run would keep.
 
@@ -1792,6 +1818,17 @@ def _queue_method_refusal(
     ancestry); any other PR is admitted.
     """
     method = str(((rule.get("parameters") or {}).get("merge_method")) or "").upper()
+    if preserve_ancestry and method != "MERGE":
+        return _pending(
+            repo,
+            pr,
+            head,
+            f"--preserve-ancestry needs a merge commit, but the queue's merge method is "
+            f"{method or 'undeclared (UNKNOWN)'}; not enqueued",
+            method=ANCESTRY_SAFE,
+            queue_method=method or None,
+            preserve_ancestry=True,
+        )
     if not method:
         try:
             _, children = _stacked_children(repo, str(pr))
@@ -1835,7 +1872,9 @@ def _queue_method_refusal(
     return None
 
 
-def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
+def admit_for_queue(
+    repo: str, pr: str, head: str, *, preserve_ancestry: bool = False
+) -> dict[str, Any] | None:
     """None when ``repo#pr`` may be enqueued at ``head``; otherwise its MERGE_PENDING record."""
     try:
         base = pr_base(repo, pr)
@@ -1859,7 +1898,7 @@ def admit_for_queue(repo: str, pr: str, head: str) -> dict[str, Any] | None:
         return _pending(
             repo, pr, head, drift[1], queue_drift="live-queue-file-silent-or-unreadable"
         )
-    refusal = _queue_method_refusal(repo, pr, head, rule)
+    refusal = _queue_method_refusal(repo, pr, head, rule, preserve_ancestry=preserve_ancestry)
     if refusal is not None:
         return refusal
     auth = authorization_status(repo, pr, head)
@@ -2068,6 +2107,7 @@ def run_queue(
     timeout: float = QUEUE_TIMEOUT_SECONDS,
     sleep: Any = None,
     clock: Any = None,
+    preserve_ancestry: bool = False,
 ) -> list[dict[str, Any]]:
     """Enqueue ``items`` in the given order, then watch them with one watcher."""
     import time  # noqa: PLC0415
@@ -2094,7 +2134,7 @@ def run_queue(
         if stopped:
             results[pr] = _pending(repo, pr, head, "not enqueued: an earlier item is unbound")
             continue
-        refusal = admit_for_queue(repo, pr, head)
+        refusal = admit_for_queue(repo, pr, head, preserve_ancestry=preserve_ancestry)
         outcome = refusal or enqueue_one(repo, pr, head)
         results[pr] = outcome
         if outcome["status"] == "QUEUED":
@@ -2176,6 +2216,14 @@ def main(argv: list[str] | None = None) -> int:
         help="exact head the human grant covers; required by --run",
     )
     parser.add_argument(
+        "--preserve-ancestry",
+        action="store_true",
+        help=(
+            "require a merge commit (never squash), e.g. a release PR whose commit must "
+            "remain an ancestor of the base; applies to --run and --queue (#1420)"
+        ),
+    )
+    parser.add_argument(
         "--long-lived-base",
         action="append",
         default=[],
@@ -2207,13 +2255,15 @@ def main(argv: list[str] | None = None) -> int:
                 for pr, head in items
             ]
             return _report_queue(args.repo, outcomes)
-        outcomes = run_queue(args.repo, items)
+        outcomes = run_queue(args.repo, items, preserve_ancestry=args.preserve_ancestry)
         return _report_queue(args.repo, outcomes)
     if not args.pr:
         parser.error("--pr is required unless --queue is given")
 
     try:
-        selection = select_merge_method(args.repo, args.pr)
+        selection = select_merge_method(
+            args.repo, args.pr, preserve_ancestry=args.preserve_ancestry
+        )
     except RuntimeError as exc:
         print(f"FAIL: stack probe: {exc}", file=sys.stderr)
         return 2
@@ -2298,7 +2348,9 @@ def main(argv: list[str] | None = None) -> int:
             if drift is not None:
                 print(f"WARN: {drift[1]}", file=sys.stderr)
         if on_queue:
-            outcomes = run_queue(args.repo, [(str(args.pr), bound_sha)])
+            outcomes = run_queue(
+                args.repo, [(str(args.pr), bound_sha)], preserve_ancestry=args.preserve_ancestry
+            )
             return _report_queue(args.repo, outcomes)
 
     plan = merge_commit_plan(args.repo, args.pr, selection) if (args.run or args.json) else None
