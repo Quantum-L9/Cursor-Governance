@@ -81,8 +81,23 @@ retitled from the current intent on every run.
 Tests: `ops/scripts/tests/test_compose_pr_problem_intent.py` (already in
 `Repo.mk` `REPO_TEST_FAST_PATHS`).
 
-## Open for the CTO
+## CTO ruling and residual risk (2026-12-07, 01:35 EST)
 
-`rules/48-make-pr-remediation.mdc` documents the `pr-intent.json` fields and is
-outside this lane's write paths; documenting `supersedes_problem` there (and
-regenerating its projection) needs a widening.
+The CTO accepted the evidence rule: replacement on the intent author's exact
+quote, combined with `COMPOSER_MARKER` and the `l9-derived` stamp.
+
+Residual risk: the quote is the author's assertion, not a record the composer
+produced. If a person rewrote a pre-#1574 Problem and the intent author then
+quotes that person's exact text in `supersedes_problem`, the composer replaces
+it. The exact match bounds this to text the author deliberately named in full;
+it can never reach text the author did not quote, a section with anything
+added, or a body the composer did not write.
+
+## Rule 48 (CTO widening, 01:35 EST)
+
+`rules/48-make-pr-remediation.mdc` ("Write the PR's prose before `make pr`")
+documents `supersedes_problem`: what it is for, and that it never replaces
+non-matching text or a body the composer did not write. Projections
+regenerated with `ops/scripts/sync_generated_artifacts.py --force`
+(`environment/generated/llm-rules/48-make-pr-remediation.md`, its MANIFEST and
+`rules/RULES-MANIFEST.*`).
