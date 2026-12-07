@@ -2835,3 +2835,68 @@ applies from now on. The companion law entries are in `CANONICAL_LAW.md`
    pin.
 
 This amendment changes no rule, gate, test, status or admission field.
+
+<!-- ORG_LAW_CONFLICT_RULINGS_V1 -->
+## Org-law conflict rulings (2026-12-06) — CG-ARC-01 ARC-C; CF-01, CF-02, CF-03, CF-05
+
+Append-only. Lane ARC-C (`docs/campaigns/CG-ARC-01/lanes/ARC-C.md`). The
+`.github` Foundation CTO ruled AGREE on each item below. Org law is cited by
+id at `Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39` and is
+not restated here. The paragraphs named below stay on disk. Each entry gives
+the reading that governs from now on. This section grants no authority, admits
+nothing, and changes no status. Where an entry names code, this lane did not
+change that code, and whether the code conforms is UNKNOWN until it is shown.
+
+1. **O1 — CF-01, audit holds (AG-A62).** `L9_PR_REMEDIATE_AUDIT_VELOCITY_V1`
+   (lines 1915–1919) says "Absent or stale is not a hold." That sentence
+   conflicts with L9-AUDIT-001 (`semantics/invariants.yaml:359-376`) and is
+   superseded. Corrected reading:
+   - Where a change requires an audit, an absent or stale same-head audit
+     verdict sets `hold_merge`, and so does an unresolved one.
+   - A change that does not require an audit carries an explicit
+     no-audit-required declaration. Absence of an audit is never read as that
+     declaration.
+   - The concurrency sentences at lines 1920–1921 (independent
+     non-overlapping remediations) are unchanged. Merge is what holds, not
+     remediation.
+   - Realizers: `skills/l9-pr-remediation/scripts/require_audit.py` and
+     `ops/autonomy/pr_fleet.py plan --audit-bind`.
+2. **O2 — CF-02, retirement banner (AG-004-08).** RETIRED: the sentence
+   "Fail-open on missing `gh` telemetry" (lines 302–303). It conflicts with
+   L9-UNKNOWN-001 (`semantics/invariants.yaml:84-92`): an undeterminable
+   collision state cannot be treated as no collision. The governing text is
+   `rules/53-pr-overlap-guardrail.mdc:62` (autonomous publication fails closed
+   on missing telemetry) and rule 96 invariant E6. The rest of that paragraph
+   stands, and so does its fail-closed clause.
+3. **O3 — CF-03, vault capability contract (AG-A88).** "A vault name is the
+   grant" (`INFISICAL_VAULT_IS_THE_GRANT_V1`, lines 2590–2595) is replaced, as
+   a reading, by this contract. It is an OPERATING-REALIZATION that narrows
+   L9-CAPABILITY-001 (`semantics/invariants.yaml:173-179`). It adds no global
+   primitive. A vault name is a declaration, never a grant. The contract has
+   four distinct states:
+   - **declared:** the name is in `allowed_names()`, meaning the committed
+     `root_env_keys` mirror or the `viewSecretValue=false` listing.
+   - **authorized-to-bind:** declared **and** needed by the current task. It
+     holds iff both hold. Need is shown by the task, not by the name.
+   - **available:** the value resolves in-process from Infisical project
+     `cursor-governance` as this surface's machine identity.
+   - **invocable:** the bound capability may be exercised by the command or
+     tool in question under every gate that applies to it.
+
+   Authorized-to-bind contains declared by its own definition. No other state
+   implies another. Available does not make a capability invocable, and
+   declared does not make it authorized-to-bind. Admission is not a state this
+   repository asserts. The refused identity secrets, the empty
+   `operator_only_keys` and the SessionStart probe list in that section are
+   unchanged.
+4. **O4 — CF-05, where this file sits.** The order in lines 8–9
+   ("`CANONICAL_LAW.md` > `ops/autonomy/surface_profile.yaml` > this file >
+   skills") is the order inside the org `authority_order` tier
+   `repository_governance_files` (`policies/ORG_INVARIANTS.yaml:82-89`).
+   - `.github` global semantics (ADR-001:6-8) and org policy rank above it.
+   - Workspace conduct stays in `CANONICAL_LAW.md` (ADR-035:58-64).
+   - This file may only narrow or strengthen org law (L9-MONOTONIC-001).
+   - See `CANONICAL_LAW.md` `ORG_AUTHORITY_ABOVE_CG_LAW_V1`.
+
+CF-04 is in `AGENTS_STRUCTURAL_CORRECTIONS_V1`. CF-06 is realized in
+`rules/09-execute-as-instructed.mdc`.
