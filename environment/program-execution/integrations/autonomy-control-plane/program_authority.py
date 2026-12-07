@@ -21,6 +21,8 @@ authority evidence instead of claiming a parent it never read.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
 import subprocess
 import sys
@@ -353,6 +355,10 @@ WORKER_EFFECT_CAPABILITIES = frozenset(
 # Mediation coverage counts only `effect`. Letting a `grant_probe` satisfy it
 # would mean one probe on the task's first writable path silently vouching for
 # every unmediated write a provider then made to that path.
+#: Capabilities a worker may exercise inside its task-private scratch (P1-F):
+#: reading and writing files there, nothing else.
+SCRATCH_CAPABILITIES = frozenset({"repository.read", "repository.write_scoped"})
+
 AUTHORIZATION_PHASE_EFFECT = "effect"
 AUTHORIZATION_PHASE_GRANT_PROBE = "grant_probe"
 
@@ -458,13 +464,19 @@ def normalize_effect_resource(worktree: str | Path | None, resource: str | None)
     return normalized
 
 
-def canonical_shell_capability(command: str) -> str:
+def canonical_shell_capability(command: str, declared: tuple[str, ...] = ()) -> str:
     """`test.run`, but only for a command the canonical PE grammar admits.
 
     Root autonomy maps a shell tool to `test.run`. Without this check any shell
     string at all would inherit the capability a validation command was granted,
     so the existing peer_execution grammar — one operation, no substitution, no
     inline interpreter, read-only git — is what decides.
+
+    A composite joined by `&&` (P1-F) is admitted only when every component
+    passes that same grammar on its own *and* is one of the components the
+    task's contract declared in `allowed_commands`. `&&` is the only operator
+    split on: any other (`;`, `|`, `||`, `&`, substitution, redirect) stays
+    inside a component, where the grammar refuses it.
     """
     _ensure_import_paths()
     from peer_execution.validation_command import (  # noqa: PLC0415
@@ -472,11 +484,109 @@ def canonical_shell_capability(command: str) -> str:
         validate_validation_command,
     )
 
-    try:
-        validate_validation_command(command)
-    except ValidationCommandError as exc:
-        raise ProgramAuthorityError(f"SHELL_COMMAND_NOT_CANONICAL: {exc}") from exc
+    parts = command.split(COMPOSITE_OPERATOR)
+    if len(parts) == 1:
+        try:
+            validate_validation_command(command)
+        except ValidationCommandError as exc:
+            raise ProgramAuthorityError(f"SHELL_COMMAND_NOT_CANONICAL: {exc}") from exc
+        return "test.run"
+    components = declared_command_components(declared)
+    for part in parts:
+        component = part.strip()
+        if not component:
+            raise ProgramAuthorityError(
+                f"SHELL_COMMAND_NOT_CANONICAL: {command!r} has an empty composite component"
+            )
+        try:
+            validate_validation_command(component)
+        except ValidationCommandError as exc:
+            raise ProgramAuthorityError(
+                f"SHELL_COMMAND_NOT_CANONICAL: component {component!r}: {exc}"
+            ) from exc
+        if component not in components:
+            raise ProgramAuthorityError(
+                f"SHELL_COMPONENT_UNDECLARED: {component!r} is not a component of this "
+                "task's declared allowed_commands"
+            )
     return "test.run"
+
+
+#: The one composite operator a declared command may use (P1-F).
+COMPOSITE_OPERATOR = "&&"
+
+
+def declared_command_components(declared: Any) -> frozenset[str]:
+    """Every exact component of a task's declared `allowed_commands`."""
+    if not isinstance(declared, (list, tuple)):
+        return frozenset()
+    components: set[str] = set()
+    for entry in declared:
+        if not isinstance(entry, str):
+            continue
+        for part in entry.split(COMPOSITE_OPERATOR):
+            if part.strip():
+                components.add(part.strip())
+    return frozenset(components)
+
+
+#: Task-private scratch, relative to the Program workspace (P1-F).
+WORKER_SCRATCH_RELATIVE = Path("runtime") / "worker-scratch"
+
+
+def _scratch_part(value: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in value).strip(".") or "_"
+
+
+def worker_scratch_path(workspace: str | Path, task_id: str, attempt_number: int) -> Path:
+    """The scratch directory bound to one task attempt, from recorded authority only.
+
+    Every input is a field of the digested grant sidecar, so the provider that
+    creates the directory and the authorizer that admits writes into it derive
+    the same path, and no worker-supplied value can name another one.
+    """
+    return (
+        Path(workspace).expanduser().resolve()
+        / WORKER_SCRATCH_RELATIVE
+        / _scratch_part(str(task_id))
+        / f"attempt-{int(attempt_number):03d}"
+    )
+
+
+def task_scratch_resource(scratch: Path, resource: str | None) -> str | None:
+    """`resource` as a path inside this task's scratch, or None when it is not one.
+
+    Only an absolute path is considered. It must resolve inside `scratch` with
+    no `..` component and no symlink on the way, from the Program workspace
+    root down to the target, so neither another task's scratch, nor `/tmp`,
+    nor a link pointing out of scratch qualifies.
+    """
+    raw = (resource or "").strip()
+    if not raw or "\x00" in raw:
+        return None
+    candidate = Path(raw).expanduser()
+    if not candidate.is_absolute() or ".." in candidate.parts:
+        return None
+    root = Path(scratch)
+    try:
+        relative = candidate.relative_to(root)
+    except ValueError:
+        return None
+    try:
+        candidate.resolve(strict=False).relative_to(root.resolve(strict=False))
+    except ValueError:
+        return None
+    # The scratch root sits at workspace/runtime/worker-scratch/<task>/<attempt>;
+    # none of the directories from the workspace down may be a link.
+    for ancestor in (*reversed(root.parents[: len(WORKER_SCRATCH_RELATIVE.parts) + 1]), root):
+        if ancestor.is_symlink():
+            return None
+    cursor = root
+    for part in relative.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            return None
+    return candidate.as_posix()
 
 
 class ProgramBoundEffectAuthorizer:
@@ -548,7 +658,24 @@ class ProgramBoundEffectAuthorizer:
                 parent=parent,
             )
         try:
-            capability = self._capability_for(tool_name, arguments)
+            capability = self._capability_for(tool_name, arguments, parent)
+            scratch = self._scratch_resource_for(capability, tool_name, arguments)
+            if scratch is not None:
+                # Task-private scratch (P1-F) is not repository content and has
+                # no campaign scope for the gateway to confine it to; it is
+                # admitted here, under the same live parent and heartbeat, and
+                # only for this task attempt's own directory.
+                self._heartbeat(parent)
+                return EffectDecision(
+                    allowed=True,
+                    code="TASK_SCRATCH",
+                    message="path is inside this task attempt's scratch directory",
+                    tool_name=tool_name,
+                    capability=capability,
+                    resource=scratch,
+                    lease_id=str(self.authority["lease_id"]),
+                    parent=parent,
+                )
             resource = self._resource_for(capability, parent, tool_name, arguments)
             self._heartbeat(parent)
         except ProgramAuthorityError as exc:
@@ -602,7 +729,9 @@ class ProgramBoundEffectAuthorizer:
             "program_lease_id": parent.lease_id,
         }
 
-    def _capability_for(self, tool_name: str, arguments: Mapping[str, Any]) -> str:
+    def _capability_for(
+        self, tool_name: str, arguments: Mapping[str, Any], parent: ProgramParent
+    ) -> str:
         _ensure_import_paths()
         from autonomy.adapters import tool_hook  # noqa: PLC0415
 
@@ -610,7 +739,10 @@ class ProgramBoundEffectAuthorizer:
             command = arguments.get("command") or arguments.get("cmd") or ""
             if not isinstance(command, str) or not command.strip():
                 raise ProgramAuthorityError("SHELL_COMMAND_MISSING: no command to validate")
-            return canonical_shell_capability(command)
+            declared: tuple[str, ...] = ()
+            if COMPOSITE_OPERATOR in command:
+                declared = self._declared_commands(parent)
+            return canonical_shell_capability(command, declared)
         # The capability is derived from the tool's identity alone. The root
         # `infer_capability` honours an explicit `arguments["capability"]` for
         # trusted in-process callers; a worker window is not one. Its tool
@@ -638,6 +770,58 @@ class ProgramBoundEffectAuthorizer:
                 "which a worker window may not exercise as an effect"
             )
         return capability
+
+    def _declared_commands(self, parent: ProgramParent) -> tuple[str, ...]:
+        """The task's `allowed_commands`, read from its digest-verified rendered contract.
+
+        The rendered contract is the one the canonical Program state recorded
+        (`parent.contract_digest`); a file that does not hash to that digest is
+        not this task's contract, and nothing it declares is honoured.
+        """
+        task_id = _text(self.authority.get("task_id")) or ""
+        if not task_id or "/" in task_id or "\\" in task_id or task_id in {".", ".."}:
+            raise ProgramAuthorityError(f"CONTRACT_UNREADABLE: unusable task id {task_id!r}")
+        expected = _text(parent.contract_digest)
+        if not expected:
+            raise ProgramAuthorityError(
+                "CONTRACT_DIGEST_UNBOUND: the Program parent records no contract digest"
+            )
+        path = self.verifier.workspace / "contracts" / "rendered" / f"{task_id}.json"
+        try:
+            rendered = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ProgramAuthorityError(f"CONTRACT_UNREADABLE: {path}: {exc}") from exc
+        if not isinstance(rendered, dict):
+            raise ProgramAuthorityError(f"CONTRACT_UNREADABLE: {path} is not an object")
+        body = {key: value for key, value in rendered.items() if key != "contract_digest"}
+        encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        if hashlib.sha256(encoded.encode("utf-8")).hexdigest() != expected:
+            raise ProgramAuthorityError(
+                f"CONTRACT_DIGEST_MISMATCH: {path} does not hash to the recorded contract digest"
+            )
+        declared = rendered.get("allowed_commands") or []
+        if not isinstance(declared, list):
+            return ()
+        return tuple(entry for entry in declared if isinstance(entry, str))
+
+    def _scratch_resource_for(
+        self, capability: str, tool_name: str, arguments: Mapping[str, Any]
+    ) -> str | None:
+        """A path in this task attempt's scratch, for a read or scoped write only."""
+        if capability not in SCRATCH_CAPABILITIES:
+            return None
+        try:
+            attempt_number = int(str(self.authority.get("attempt_number")))
+        except ValueError:
+            return None
+        task_id = _text(self.authority.get("task_id"))
+        if not task_id:
+            return None
+        _ensure_import_paths()
+        from autonomy.adapters import tool_hook  # noqa: PLC0415
+
+        scratch = worker_scratch_path(self.verifier.workspace, task_id, attempt_number)
+        return task_scratch_resource(scratch, tool_hook.infer_resource(tool_name, arguments))
 
     def _resource_for(
         self,
