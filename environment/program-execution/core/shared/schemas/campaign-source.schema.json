@@ -327,7 +327,39 @@
             "type": "array",
             "items": {
               "type": "object",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "if": {
+                "properties": {
+                  "method": {
+                    "const": "formatter_equivalence"
+                  }
+                },
+                "required": [
+                  "method"
+                ]
+              },
+              "then": {
+                "description": "A declared validation method, not a command string (lane P-FMTEQ): the pinned formatter applied to each path's base bytes must equal its head bytes.",
+                "required": [
+                  "formatter",
+                  "paths"
+                ],
+                "properties": {
+                  "formatter": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "paths": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
             }
           },
           "kernel_profile": {

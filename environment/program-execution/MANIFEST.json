@@ -2026,6 +2026,10 @@
       "sha256": "e0c051bb4b79a03557ad63dfc94722607a5af2c8b992ed4bcf90c56cc22c09c5"
     },
     {
+      "path": "peer_execution/validation_methods.py",
+      "sha256": "70009d56b2a761f8f099498fb5b6915527b89143046a06399fed03cbf57c8b88"
+    },
+    {
       "path": "program_policy.py",
       "sha256": "0cd914e5a5f0ef22ea0339dfbb1a5b0417ca1cd0f4c507ae8a2bea1861d557c1"
     },
@@ -2380,6 +2384,14 @@
     {
       "path": "scripts/tests/test_pec_donor_foreign_origin_audit.py",
       "sha256": "210c92aef9823c5fd5b71721ab030d186c905dacf2a11a4e25ee3e21c40f8557"
+    },
+    {
+      "path": "scripts/tests/test_pec_formatter_equivalence.py",
+      "sha256": "ca7cfb622665720195c03765c44a9e2963a0124ae4865c18f46104184c4bbf40"
+    },
+    {
+      "path": "scripts/tests/test_pec_formatter_equivalence_audit.py",
+      "sha256": "a99d0c4c0c541fced180f83d23a77e19f0d76358ab4de08b5149f3dce626a2e7"
     },
     {
       "path": "scripts/tests/test_pec_lease_cap.py",
