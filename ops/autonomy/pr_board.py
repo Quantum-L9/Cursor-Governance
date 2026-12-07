@@ -663,23 +663,25 @@ def conflicted_paths(base: str, head: str) -> list[str]:
     manifest is work, not a wall, and `mergeStateStatus: CONFLICTING` cannot
     tell those apart.
     """
+    return conflict_facts(base, head)[0]
+
+
+def conflict_facts(base: str, head: str) -> tuple[list[str], list[str]]:
+    """(conflicted paths, their generated subset) of GitHub's own merge, or ([], []).
+
+    The merge runs without the local ``l9-generated`` keep-ours driver
+    (github_merge_probe), because GitHub never runs it. A clone-configured
+    merge-tree reported no paths for exactly the PRs GitHub called CONFLICTING
+    (#1573 and #1585, 2026-12-07), so the board fell through to "resolve against
+    the base" instead of naming a generated-only conflict.
+    """
+    import github_merge_probe  # noqa: PLC0415
+
     try:
-        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
-            ["git", "merge-tree", "--write-tree", "--name-only", base, head],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=60,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return []
-    if proc.returncode == 0:
-        return []
-    lines = [line.strip() for line in (proc.stdout or "").splitlines()]
-    # Output is the tree oid, a blank line, then the conflicted paths.
-    if lines and lines[0] and " " not in lines[0]:
-        lines = lines[1:]
-    return [line for line in lines if line]
+        result = github_merge_probe.probe(Path.cwd(), base, head)
+    except github_merge_probe.ProbeError:
+        return [], []
+    return result.conflicts, result.generated
 
 
 def _unresolved_threads(view: dict[str, Any]) -> int:
@@ -765,8 +767,11 @@ def collect(repo: str, pr: str) -> dict[str, Any]:
     apps = _required_app_ids(rules)
     workflow_rules = ruleset_required_workflows(rules)
     conflicts: list[str] = []
+    generated: list[str] = []
     if str(view.get("mergeable") or "").upper() == "CONFLICTING":
-        conflicts = conflicted_paths(f"origin/{base}", str(view.get("headRefOid") or ""))
+        conflicts, generated = conflict_facts(
+            f"origin/{base}", str(view.get("headRefOid") or "")
+        )
     workflow_names, unresolved_names = resolve_workflow_names(
         repo, workflow_rules, str(view.get("headRefOid") or "")
     )
@@ -775,6 +780,7 @@ def collect(repo: str, pr: str) -> dict[str, Any]:
         "required": contexts,
         "strict": strict,
         "conflicted_paths": conflicts,
+        "generated_conflicts": generated,
         "required_apps": apps,
         "required_workflows": [w["path"] for w in workflow_rules],
         "required_workflow_names": workflow_names,
@@ -886,7 +892,8 @@ def decide(
         verdict["unresolvable_workflows"] = unresolvable_workflows
 
     if conflicts:
-        generated_only = all(is_generated_path(path) for path in conflicts)
+        declared = set(facts.get("generated_conflicts") or [])
+        generated_only = all(path in declared or is_generated_path(path) for path in conflicts)
         verdict["board"] = FIX
         verdict["reason"] = (
             "conflicted paths are all generated; regenerate and commit, then merge"
