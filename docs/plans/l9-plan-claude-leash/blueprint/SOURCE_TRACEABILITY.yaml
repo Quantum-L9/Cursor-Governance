@@ -1,0 +1,32 @@
+schema: program-execution-blueprint.source-traceability.v2
+schema_version: 2.0.0
+authority_classes:
+- governing
+- supporting
+- contradicting
+- example
+- historical
+- inferred
+sources:
+- id: SRC-001
+  source: docs/plans/l9-plan-claude-leash/.CAMPAIGN_SOURCE.staged-90093.yaml
+  revision: sha256:10c96c159cefb4df02042f452a5eab74fc969a6cb6d41c8baa1f3573c5d1edfb
+  authority_class: governing
+  evidence_id: EVID-001
+  claims:
+  - Campaign source is the immutable operator intent.
+  - Stack-proof receipt bound before compile.
+  stack_proof:
+    path: /var/folders/3m/0j6pb5k50k79kt8zpbwryf3c0000gn/T/l9-plan-campaign-m8uyxnje/l9-plan-claude-leash/stack-proof.json
+    status: pass
+    tools: []
+    constraints: []
+  target_ids:
+  - TARGET-001
+  workstream_ids:
+  - WS-01
+  task_ids:
+  - TASK-001
+  gate_ids:
+  - GATE-001
+  status: active

@@ -1,0 +1,93 @@
+# L9_META
+#   l9_schema: 1
+#   repo: Quantum-L9/Cursor-Governance
+#   path: governance/authority-bindings/auditor-execution.yaml
+#   layer: governance
+#   owner: governance-control-plane
+#   status: active
+#   version: 1.0.0
+#   updated: 2026-12-05
+# Sibling of governance/authority-bindings/coding-agent-execution.yaml, same schema. Read by
+# auditor mode (governance/auditor-mode/MODE.yaml, ops/autonomy/auditor_mode.py). It was owed
+# by GV2-01 (#1408, merged incomplete) and never written; #1419 committed only the bundle.
+schema: l9.cursor-governance.coding-projection-binding/v3
+artifact_id: l9.cursor-governance/auditor-projection-binding@1
+canonical: true
+authority:
+  owner: Quantum-L9/Cursor-Governance
+  scope: cursor_governance_downstream_auditor_projection_binding
+  authority_class: local_canonical_binding
+purpose: >
+  Bind the canonical auditor execution projection profile from Quantum-L9/.github
+  (ADR-043: L9-AUDIT-001, l9.contract/independent-audit@1) into the
+  Cursor-Governance operating plane for auditor mode, as a consumer verifier of the
+  committed projection bundle. Cursor-Governance never produces the projection:
+  l9-semantic-compiler holds the projection role and
+  tools/authority/produce_projection_bundle.py drives it at a pinned revision. This
+  binding grants no execution, publication or merge authority and changes no grant;
+  an auditor reads this projection, it never acts on it.
+upstream:
+  repository: Quantum-L9/.github
+  profile_ref: l9.projection/auditor-execution@1
+  # Admitted by Quantum-L9/.github ADR-043 (#299, Semantic Foundation v3.46.0, merged as
+  # acbd296). Canonical-JSON digest of the profile entry; equals the bundle lock's pin and is
+  # unchanged at the authority main this binding was written against (7ed3ac5).
+  # A different digest on main is STALE: rebind deliberately, never silently.
+  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
+  admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+  # The profile's class and consumer as the pinned catalog declares them; the shared bundle
+  # verifier refuses a profile whose catalog entry disagrees (PROFILE_CLASS_MISMATCH).
+  profile_class: runtime
+  profile_consumer: Cursor-Governance
+  # In the profile's declared order; the verifier refuses a bundle whose components differ.
+  source_classes: [invariants, contracts, authority_model]
+bundle:
+  path: generated/governance/auditor_execution
+  lock: bundle.lock.json
+  lock_schema: l9.projection-bundle/v1
+  producer: l9-semantic-compiler
+  driver: tools/authority/produce_projection_bundle.py
+  trusted_replay: .github/workflows/l9-projection-bundle-trusted-replay.yml
+  ci: .github/workflows/l9-projection-bundle-verify.yml
+verification:
+  verifier: skills/l9-coding-agent/scripts/verify_canonical_binding.py
+  mode: --bundle
+  delegator: tools/authority/verify_coding_projection.py
+  status_reader: ops/scripts/coding_projection_status.py
+  conventions: >
+    Exactly the producer-emitted conventions Quantum-L9/.github declares in
+    semantics/projection_engine_contract.yaml binding_conventions (ADR-021); the
+    delegator defines no convention of its own.
+  producer_authentication: unauthenticated_unkeyed_receipt
+admission:
+  resolver: skills/l9-coding-agent/scripts/verify_canonical_binding.py#resolve_admission
+  decision_record:
+    required_by: Quantum-L9/.github semantics/authority_model.yaml#admission_rules.global_requirements.explicit_decision_record
+    canonical_form: >
+      The AdmissionDecisionPacket semantics of Quantum-L9/.github
+      semantics/packet_catalog.yaml#admission_decision (candidate_ref,
+      candidate_digest, decision, authority_ref) plus the admitted_revision of
+      the owner at which the candidate resolves to that digest.
+  decisions:
+    - candidate_ref: l9.projection/auditor-execution@1
+      candidate_digest: sha256:67dc9b094ae69554c40349213122739777dc9b78391a2b4708d880e52b854937
+      decision: admit
+      admitted_revision: acbd296b0714d83000e4262c737e4aa34ace32d3
+      decided_at: "2026-12-02"
+      authority_ref: >-
+        Quantum-L9/.github ADR-043, admitted by the repository owner on 2026-12-02 in governed
+        session session_013kCcgKZEFHPYF58bB9JC5X (Quantum-L9/.github#299, Semantic Foundation
+        v3.46.0, merged as acbd296); bound for auditor mode (governance/auditor-mode/MODE.yaml),
+        Cursor-Governance lane GV2-01, completed by campaign scu-2026-12 lane G1.
+enforcement:
+  status_surface:
+    # Auditor mode reports the bundle's standing; reporting never blocks anything.
+    mode: report_only
+    statuses: [CURRENT, BOUND, STALE, UNVERIFIED, BLOCKED]
+  grants: none
+  # Activation changes what an auditor session reads, never what it may do. Publication,
+  # merge, push and deploy authority stay with CANONICAL_LAW.md and
+  # ops/autonomy/surface_profile.yaml.
+  execution_authority: false
+  publication_authority: false
+  merge_authority: false

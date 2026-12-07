@@ -365,6 +365,27 @@ def judge_brief(text: str) -> tuple[str | None, str]:
     return None, kind
 
 
+#: B2: the one valid PASS evidence, an ``audit_verdict.py`` comment on the PR at its exact head.
+#: Emitted by launch-spec for a ``Brief-Kind: auditor`` launch, in the spec and in the
+#: auditor's system prompt. The grammar is ``ops/autonomy/audit_verdict.py``'s.
+AUDIT_VERDICT_TEMPLATE = (
+    "AUDIT PASS|FAIL <owner>/<repo>#<n>@<40-hex head sha>\n"
+    "\n"
+    "Auditor: <your session id>\n"
+    "Required CI at <40-hex head sha>: <n>/<m> success\n"
+    "Lane spec: <owner>/<repo>:<spec path>@<40-hex commit on origin>\n"
+)
+AUDIT_VERDICT_INSTRUCTION = (
+    "AUDIT VERDICT (B2): post every verdict as one issue comment on the PR, in exactly this "
+    "form; the first line names the PR's exact live head, and `Required CI at` is required on "
+    "a PASS. A verdict anywhere else (a transcript line, a relay) is not evidence and nothing "
+    "merges on it. A pure merge of the base onto a head you passed gets a verdict at the new "
+    "head, carried from the audited one. Verify every cross-engine wire claim against the "
+    "peer's code at its pinned SHA, never against the CTO's relay or a brief's paraphrase.\n"
+    + AUDIT_VERDICT_TEMPLATE
+)
+
+
 def _refuse(reason: str) -> int:
     print(json.dumps({"mode": "REFUSED", "reason": reason}, sort_keys=True))
     return BRIEF_REFUSED_EXIT
@@ -643,6 +664,382 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
     return path
 
 
+# Bounded replanning (campaign scu-2026-12, lane P5). The CTO's standing defaults carry the
+# bound invariant L9-AUTONOMY-002 by reference: its id and statement are read from the loaded
+# technical-coordination composed view, never written here, and cited by the bundle's authority
+# revision. The reference is declared in code because governance/cto-mode/MODE.yaml and the
+# contract-equal operating_protocol are pinned by guard tests; it is emitted beside them.
+BOUNDED_REPLANNING_INVARIANT = "L9-AUTONOMY-002"
+BOUNDED_REPLANNING_PROJECTION = "l9.projection/technical-coordination@1"
+BOUNDED_REPLANNING_SOURCE_CLASS = "invariants"
+BOUNDED_REPLANNING_SOURCE_PATH = "semantics/invariants.yaml"
+BOUNDED_REPLANNING_ABSENT = "BOUNDED_REPLANNING_INVARIANT_ABSENT"
+
+
+def bounded_replanning(composed: Path) -> dict[str, Any] | None:
+    """The bound L9-AUTONOMY-002 entry from a technical-coordination composed view, or None."""
+    try:
+        doc = json.loads(composed.read_text(encoding="utf-8"))
+        lock = json.loads((composed.parent / "bundle.lock.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    source = (doc.get("payload") or {}).get(BOUNDED_REPLANNING_SOURCE_CLASS) or {}
+    records = source.get("invariants") if isinstance(source, dict) else None
+    record = next(
+        (
+            r
+            for r in records or []
+            if isinstance(r, dict) and r.get("id") == BOUNDED_REPLANNING_INVARIANT
+        ),
+        None,
+    )
+    statement = (record or {}).get("statement")
+    if not isinstance(statement, str) or not statement.strip():
+        return None
+    component = next(
+        (
+            c
+            for c in doc.get("components") or []
+            if c.get("source_class") == BOUNDED_REPLANNING_SOURCE_CLASS
+        ),
+        {},
+    )
+    authority = lock.get("authority") or {}
+    return {
+        "invariant": BOUNDED_REPLANNING_INVARIANT,
+        "statement": statement,
+        "scope": record.get("scope"),
+        "owner": record.get("owner"),
+        "source": {
+            "repository": authority.get("repository"),
+            "path": BOUNDED_REPLANNING_SOURCE_PATH,
+            "revision": authority.get("revision"),
+        },
+        "projection": BOUNDED_REPLANNING_PROJECTION,
+        "projection_ref": component.get("projection_ref"),
+        "projection_digest": component.get("projection_digest"),
+        "composition_digest": doc.get("composition_digest"),
+        "composed_view": str(composed),
+        "grants_permission": False,
+    }
+
+
+# Qualitative Strategic Value appraisal at the two CTO decision boundaries (campaign
+# scu-2026-12, lane V1cd). The appraisal is V1a's qualitative_strategic_value_screen, reused by
+# reference: its eight questions, their citations into l9.projection/strategic-value@1 and its
+# normalization (an unevidenced answer is the literal UNKNOWN) come from the planner contract,
+# validated by planner_mode.check_appraisal, never copied here. Mode-local workflow only: not a
+# global invariant, not a per-task preflight, not a coding-agent duty, never in the child launch
+# prompt, and no number. The declaration lives here because governance/cto-mode/MODE.yaml is
+# pinned by a guard test; a `strategic_value_appraisals` section in the contract replaces it.
+SV_APPRAISALS_KEY = "strategic_value_appraisals"
+SV_PROJECTION = "l9.projection/strategic-value@1"
+SV_QUESTIONS_REF = "governance/planner-mode/MODE.yaml#/strategic_value_appraisal/questions"
+SV_BOUNDARY_MASTER = "master_cto_cross_repo_scheduling"
+SV_BOUNDARY_REPORTING = "reporting_cto_bounded_replanning"
+SV_BOUNDARIES = (SV_BOUNDARY_MASTER, SV_BOUNDARY_REPORTING)
+SV_APPRAISAL_SCHEMA = "l9.cto-sv-appraisal/v1"
+SV_APPRAISALS: dict[str, Any] = {
+    "kind": "qualitative_strategic_value_screen",
+    "questions_ref": SV_QUESTIONS_REF,
+    "source_projection": SV_PROJECTION,
+    "numeric_score": False,
+    "result_shape": "qualitative_per_question",
+    "unknown_literal": "UNKNOWN",
+    "scope": {
+        "global_invariant": False,
+        "per_task_preflight": False,
+        "coding_agent_duty": False,
+        "child_launch_prompt": False,
+    },
+    "boundaries": {
+        SV_BOUNDARY_MASTER: {
+            "role": "master_cto",
+            "decision": "order work across repositories",
+            "requires": "cross_repository_choice",
+        },
+        SV_BOUNDARY_REPORTING: {
+            "role": "reporting_cto",
+            "decision": "replan around a blocker",
+            "requires": "choice_within_affected_closure",
+            "closure_invariant": BOUNDED_REPLANNING_INVARIANT,
+            "attached_to": "bounded_replanning",
+        },
+    },
+}
+
+
+def _planner():
+    import planner_mode  # noqa: PLC0415  (V1a: the question set and its normalization)
+
+    return planner_mode
+
+
+#: A3: what the operator hears, and in which order (operating_protocol.operator_reporting).
+OPERATOR_REPORT_SECTIONS = ("MERGED", "MERGE QUEUE", "BLOCKERS")
+#: A3: every escalation states these, per Quantum-L9/.github ADR-035 / L9-AUTONOMY-001..003.
+ESCALATION_STATES = (
+    "coordinates",
+    "undetermined",
+    "recommendation",
+    "consequences_with_counterexample",
+    "work_continuing",
+)
+#: A2: operator-facing time.
+OPERATOR_TIME_ZONE = "America/New_York"
+OPERATOR_TIME_LABELS = ("EST", "EDT")
+
+
+def check_operator_reporting(section: Any) -> dict[str, Any]:
+    """Fail closed unless ``operator_reporting`` states the A2/A3 contract whole.
+
+    The operator hears exactly MERGED, MERGE QUEUE and BLOCKERS, in that order; auditor
+    progress, relays and "pushed" notices are excluded; every escalation states its
+    coordinates, what is undetermined, a recommendation, the consequences with a
+    counterexample, and the work that continues; operator time is America/New_York,
+    EST/EDT, rendered by ops/autonomy/operator_time.py.
+    """
+    if not isinstance(section, dict):
+        raise ContractError("OPERATOR_REPORTING_MISSING")
+    sections = section.get("sections")
+    names = (
+        [s.get("name") for s in sections if isinstance(s, dict)]
+        if isinstance(sections, list)
+        else []
+    )
+    if (
+        not isinstance(sections, list)
+        or tuple(names) != OPERATOR_REPORT_SECTIONS
+        or not all(isinstance(s.get("content"), str) and s["content"].strip() for s in sections)
+    ):
+        raise ContractError("OPERATOR_REPORTING_SECTIONS: exactly MERGED, MERGE QUEUE, BLOCKERS")
+    excluded = section.get("excluded")
+    text = " ".join(excluded) if isinstance(excluded, list) else ""
+    missing = [w for w in ("auditor progress", "relays", "pushed") if w not in text]
+    if missing:
+        raise ContractError(f"OPERATOR_REPORTING_EXCLUSIONS_MISSING: {', '.join(missing)}")
+    escalation = section.get("escalation")
+    states = escalation.get("each_escalation_states") if isinstance(escalation, dict) else None
+    if (
+        not isinstance(escalation, dict)
+        or not isinstance(states, list)
+        or tuple(states) != ESCALATION_STATES
+    ):
+        raise ContractError("OPERATOR_REPORTING_ESCALATION_STATES")
+    if not all(
+        isinstance(escalation.get(k), str) and escalation[k].strip()
+        for k in ("basis", "pre_start", "during", "escalates")
+    ):
+        raise ContractError("OPERATOR_REPORTING_ESCALATION_INCOMPLETE")
+    time_rule = section.get("time")
+    if not (
+        isinstance(time_rule, dict)
+        and time_rule.get("zone") == OPERATOR_TIME_ZONE
+        and tuple(time_rule.get("labels") or ()) == OPERATOR_TIME_LABELS
+        and isinstance(time_rule.get("renderer"), str)
+        and (REPO / time_rule["renderer"]).is_file()
+    ):
+        raise ContractError("OPERATOR_REPORTING_TIME: America/New_York, EST/EDT, a renderer")
+    return section
+
+
+#: Item 18: the three conditions under which a CTO-QUESTION goes upward, in order.
+ESCALATION_CONDITIONS = ("authority_exceeded", "context_held_by_master", "operator_decision")
+#: Item 18: what every upward CTO-QUESTION states.
+UPWARD_QUESTION_STATES = (
+    "condition",
+    "why_the_cto_cannot_close_it",
+    "coordinates",
+    "recommendation",
+    "counterexample",
+    "work_continuing",
+)
+
+
+def check_decisions(section: Any) -> dict[str, Any]:
+    """Fail closed unless ``operating_protocol.decisions`` states item 18 whole.
+
+    Exactly the three escalation conditions; questions settled by the architecture, an
+    operator directive, a prior ANSWER or the ledger stay downstream; every upward question
+    states its condition and the ADR-035 fields; precedent, downstream-first and two-way
+    liveness are stated.
+    """
+    if not isinstance(section, dict):
+        raise ContractError("DECISIONS_MISSING")
+    conditions = section.get("escalate_only_when")
+    ids = (
+        [c.get("id") for c in conditions if isinstance(c, dict)]
+        if isinstance(conditions, list)
+        else []
+    )
+    if (
+        not isinstance(conditions, list)
+        or tuple(ids) != ESCALATION_CONDITIONS
+        or not all(isinstance(c.get("test"), str) and c["test"].strip() for c in conditions)
+    ):
+        raise ContractError("DECISIONS_ESCALATION_CONDITIONS: exactly the three, in order")
+    states = section.get("upward_question_states")
+    if not isinstance(states, list) or tuple(states) != UPWARD_QUESTION_STATES:
+        raise ContractError("DECISIONS_UPWARD_QUESTION_STATES")
+    for key in ("settled_downstream", "precedent", "downstream_first", "two_way_liveness"):
+        if not (isinstance(section.get(key), str) and section[key].strip()):
+            raise ContractError(f"DECISIONS_INCOMPLETE: {key}")
+    if "OPERATOR-ESCALATION" not in section["two_way_liveness"]:
+        raise ContractError("DECISIONS_TWO_WAY_LIVENESS: OPERATOR-ESCALATION after two check-ins")
+    return section
+
+
+def check_sv_appraisals(section: Any) -> dict[str, Any]:
+    """The CTO boundary appraisals, or ContractError with a named SV_APPRAISAL_* reason."""
+    planner = _planner()
+    if not isinstance(section, dict):
+        raise ContractError("SV_APPRAISAL_ABSENT")
+    if section.get("kind") != planner.APPRAISAL_KIND:
+        raise ContractError("SV_APPRAISAL_KIND_NOT_QUALITATIVE_SCREEN")
+    numbers = planner._numbers(section)
+    if numbers or section.get("numeric_score") is not False:
+        raise ContractError(f"SV_APPRAISAL_NUMERIC_SCORE: {numbers or ['/numeric_score']}")
+    if section.get("result_shape") != "qualitative_per_question":
+        raise ContractError("SV_APPRAISAL_NUMERIC_SCORE: /result_shape")
+    scope = section.get("scope") if isinstance(section.get("scope"), dict) else {}
+    for flag, reason in (
+        ("global_invariant", "SV_APPRAISAL_GLOBAL_INVARIANT"),
+        ("per_task_preflight", "SV_APPRAISAL_PER_TASK_PREFLIGHT"),
+        ("coding_agent_duty", "SV_APPRAISAL_CODING_AGENT_DUTY"),
+        ("child_launch_prompt", "SV_APPRAISAL_CODING_AGENT_DUTY"),
+    ):
+        if scope.get(flag) is not False:
+            raise ContractError(reason)
+    if section.get("unknown_literal") != planner.UNKNOWN:
+        raise ContractError("SV_APPRAISAL_UNKNOWN_LITERAL")
+    if (
+        section.get("source_projection") != SV_PROJECTION
+        or section.get("questions_ref") != SV_QUESTIONS_REF
+    ):
+        raise ContractError("SV_APPRAISAL_SOURCE_NOT_BOUND")
+    boundaries = section.get("boundaries")
+    if not isinstance(boundaries, dict) or sorted(boundaries) != sorted(SV_BOUNDARIES):
+        raise ContractError(f"SV_APPRAISAL_BOUNDARY: {sorted(boundaries or {})}")
+    reporting = boundaries[SV_BOUNDARY_REPORTING]
+    if (
+        not isinstance(reporting, dict)
+        or reporting.get("closure_invariant") != BOUNDED_REPLANNING_INVARIANT
+        or reporting.get("requires") != "choice_within_affected_closure"
+    ):
+        raise ContractError("SV_APPRAISAL_CLOSURE_UNBOUND")
+    master = boundaries[SV_BOUNDARY_MASTER]
+    if not isinstance(master, dict) or master.get("requires") != "cross_repository_choice":
+        raise ContractError("SV_APPRAISAL_BOUNDARY: master scope")
+    return section
+
+
+def planner_sv_section() -> dict[str, Any]:
+    """V1a's validated appraisal section: the questions, their citations, the source pins."""
+    planner = _planner()
+    return planner.check_appraisal(planner.MODE.load_contract())
+
+
+def _closure_record(record: Any) -> tuple[str, list[str], list[str]]:
+    if not isinstance(record, dict):
+        raise _planner().AppraisalError("APPRAISAL_CLOSURE_MALFORMED")
+    blocker = record.get("blocker")
+    affected = record.get("affected")
+    choice = record.get("choice")
+    lists = (affected, choice)
+    if (
+        not isinstance(blocker, str)
+        or not blocker.strip()
+        or not all(isinstance(v, list) and v and all(isinstance(i, str) for i in v) for v in lists)
+    ):
+        raise _planner().AppraisalError("APPRAISAL_CLOSURE_MALFORMED")
+    return blocker, affected, choice
+
+
+def appraise_boundary(boundary: str, request: Any) -> dict[str, Any]:
+    """Normalize one CTO boundary appraisal with V1a's rules (UNKNOWN unless evidenced).
+
+    master_cto_cross_repo_scheduling: ``{repositories: [>=2 owner/name], answers: {...}}``.
+    reporting_cto_bounded_replanning: ``{closure: {blocker, affected: [...], choice: [...]},
+    answers: {...}}``; every chosen item must lie inside the blocker's affected closure.
+    """
+    planner = _planner()
+    section = check_sv_appraisals(SV_APPRAISALS)
+    if boundary not in SV_BOUNDARIES:
+        raise planner.AppraisalError(f"APPRAISAL_BOUNDARY_UNKNOWN: {boundary!r}")
+    if not isinstance(request, dict):
+        raise planner.AppraisalError("APPRAISAL_NOT_A_MAPPING")
+    numbers = planner._numbers({k: v for k, v in request.items() if k != "answers"})
+    if numbers:
+        raise planner.AppraisalError(f"APPRAISAL_NUMERIC_VALUE: {numbers}")
+    record = planner.appraise(request.get("answers") or {}, planner_sv_section())
+    scope: dict[str, Any]
+    if boundary == SV_BOUNDARY_MASTER:
+        repositories = request.get("repositories")
+        if (
+            not isinstance(repositories, list)
+            or not all(isinstance(r, str) and r.strip() for r in repositories)
+            or len(set(repositories)) < 2
+        ):
+            raise planner.AppraisalError("APPRAISAL_NOT_CROSS_REPOSITORY")
+        scope = {"repositories": sorted(set(repositories))}
+    else:
+        blocker, affected, choice = _closure_record(request.get("closure"))
+        outside = sorted(set(choice) - set(affected))
+        if outside:
+            raise planner.AppraisalError(f"APPRAISAL_OUTSIDE_AFFECTED_CLOSURE: {outside}")
+        scope = {
+            "closure_invariant": BOUNDED_REPLANNING_INVARIANT,
+            "blocker": blocker,
+            "affected": affected,
+            "choice": choice,
+        }
+    return {
+        **record,
+        "schema": SV_APPRAISAL_SCHEMA,
+        "boundary": boundary,
+        "boundary_scope": scope,
+        "questions_ref": section["questions_ref"],
+    }
+
+
+def sv_appraisal_entries(
+    report: dict[str, Any], section: dict[str, Any], bounded: dict[str, Any]
+) -> dict[str, Any]:
+    """The two boundary entries of the effective view, cited to the loaded strategic-value@1."""
+    loaded = {item.get("ref"): item for item in report.get("load") or []}
+    sv = loaded.get(SV_PROJECTION)
+    entries: dict[str, Any] = {}
+    for boundary in SV_BOUNDARIES:
+        entry: dict[str, Any] = {
+            "boundary": boundary,
+            **section["boundaries"][boundary],
+            "kind": section["kind"],
+            "questions_ref": section["questions_ref"],
+            "source_projection": SV_PROJECTION,
+            "unknown_literal": section["unknown_literal"],
+            "numeric_score": False,
+            "grants_permission": False,
+        }
+        if sv is None or not sv.get("composed_view"):
+            entry.update(status="UNAVAILABLE", reason=f"{SV_PROJECTION} is not loaded")
+        else:
+            try:
+                composed = json.loads(Path(sv["composed_view"]).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                composed = {}
+            entry.update(
+                status="BOUND",
+                composed_view=sv["composed_view"],
+                composition_digest=composed.get("composition_digest"),
+            )
+        if boundary == SV_BOUNDARY_REPORTING and bounded.get("status") == "UNAVAILABLE":
+            entry.update(
+                status="UNAVAILABLE", reason="bounded_replanning (L9-AUTONOMY-002) is unavailable"
+            )
+        entries[boundary] = entry
+    return entries
+
+
 @dataclass(frozen=True)
 class CtoMode(ProjectionMode):
     """CTO mode: ``ProjectionMode("cto")`` whose launch-spec judges the child's brief (E3)."""
@@ -712,8 +1109,81 @@ class CtoMode(ProjectionMode):
             return code
         spec = json.loads(printed)
         spec["brief"] = record
+        if record["kind"] == "auditor":
+            spec["audit_verdict_template"] = AUDIT_VERDICT_TEMPLATE
+            session = spec.get("create_session") or {}
+            prompt = session.get("append_system_prompt")
+            if isinstance(prompt, str):
+                session["append_system_prompt"] = (
+                    prompt.rstrip("\n") + "\n" + AUDIT_VERDICT_INSTRUCTION
+                )
         print(json.dumps(spec, indent=2, sort_keys=True))
         return 0
+
+    def load_contract(self, path: Path | None = None) -> dict[str, Any]:
+        doc = super().load_contract(path)
+        check_sv_appraisals(doc.get(SV_APPRAISALS_KEY, SV_APPRAISALS))
+        protocol = doc.get("operating_protocol") or {}
+        check_operator_reporting(protocol.get("operator_reporting"))
+        check_decisions(protocol.get("decisions"))
+        return doc
+
+    def evaluate(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:
+        report = self._evaluate_bounded(workspace, **kwargs)
+        if report.get("mode") != "ACTIVE":
+            return report
+        contract = self.load_contract(kwargs.get("contract_path"))
+        section = contract.get(SV_APPRAISALS_KEY, SV_APPRAISALS)
+        projected = report["projected_operating_protocol"]
+        projected["strategic_value_appraisals"] = sv_appraisal_entries(
+            report, section, projected["bounded_replanning"]
+        )
+        return report
+
+    def _evaluate_bounded(self, workspace: Path, **kwargs: Any) -> dict[str, Any]:
+        """/lcto status plus the bound bounded-replanning entry when ACTIVE.
+
+        The entry is read from the loaded technical-coordination projection. If that
+        projection loads without the invariant, the mode is BLOCKED with a named blocker,
+        never ACTIVE with the entry silently omitted. If the projection is optional and did
+        not load, the entry is named UNAVAILABLE.
+        """
+        report = super().evaluate(workspace, **kwargs)
+        if report.get("mode") != "ACTIVE":
+            return report
+        composed = next(
+            (
+                Path(item["composed_view"])
+                for item in report.get("load") or []
+                if item.get("ref") == BOUNDED_REPLANNING_PROJECTION and item.get("composed_view")
+            ),
+            None,
+        )
+        if composed is None:
+            # An optional technical-coordination projection that did not load: the entry is
+            # named unavailable, never silently omitted, and the contract's optionality holds.
+            report["projected_operating_protocol"] = {
+                "bounded_replanning": {
+                    "invariant": BOUNDED_REPLANNING_INVARIANT,
+                    "status": "UNAVAILABLE",
+                    "reason": f"{BOUNDED_REPLANNING_PROJECTION} is not loaded",
+                }
+            }
+            return report
+        entry = bounded_replanning(composed)
+        if entry is None:
+            blocker = {
+                "ref": BOUNDED_REPLANNING_PROJECTION,
+                "required": True,
+                "status": BOUNDED_REPLANNING_ABSENT,
+                "reason": (
+                    f"{BOUNDED_REPLANNING_INVARIANT} is not in the loaded "
+                    f"{BOUNDED_REPLANNING_PROJECTION} {BOUNDED_REPLANNING_SOURCE_CLASS}"
+                ),
+            }
+            return {**report, "mode": "BLOCKED", "blockers": [blocker], "load": []}
+        report["projected_operating_protocol"] = {"bounded_replanning": entry}
+        return report
 
     # --- /lcto-pec: reached only with --mode lcto-pec -------------------------------------
 
@@ -811,10 +1281,44 @@ evaluate = MODE.evaluate
 request = MODE.request
 release = MODE.release
 state_path = MODE.state_path
-main = MODE.main
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["appraise"]:
+        return appraisal_main(argv[1:])
+    return MODE.main(argv)
+
+
+def appraisal_main(argv: list[str]) -> int:
+    """cto_mode.py appraise --boundary B --request FILE: one normalized boundary appraisal."""
+    import yaml  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(prog="cto_mode.py appraise")
+    parser.add_argument("--boundary", choices=SV_BOUNDARIES, required=True)
+    parser.add_argument("--request", type=Path, required=True)
+    args = parser.parse_args(argv)
+    planner = _planner()
+    try:
+        MODE.load_contract()
+        request = yaml.safe_load(args.request.read_text(encoding="utf-8"))
+        record = appraise_boundary(args.boundary, request)
+    except (ContractError, planner.AppraisalError, OSError, yaml.YAMLError) as exc:
+        print(json.dumps({"status": "REJECTED", "reason": str(exc)}, sort_keys=True))
+        return 1
+    print(json.dumps(record, indent=2, sort_keys=True))
+    return 0
+
 
 __all__ = [
     "ADMITTED",
+    "BOUNDED_REPLANNING_ABSENT",
+    "BOUNDED_REPLANNING_INVARIANT",
+    "bounded_replanning",
+    "SV_APPRAISALS",
+    "SV_BOUNDARIES",
+    "appraise_boundary",
+    "check_sv_appraisals",
     "BRIEF_KINDS",
     "BRIEF_REFUSED_EXIT",
     "MODE",

@@ -38,7 +38,7 @@ ROOT = TOOLS.parent
 # validator run on a mutated pack names the repository's projection explicitly,
 # so a case fails only for the violation it introduces.
 PROJECTION = ROOT.parent.parent / "generated" / "governance" / "canonical_identity.yaml"
-AGENTS = ["cursor", "claude-code", "manus", "codex", "gemini"]
+AGENTS = ["cursor", "claude-code", "manus", "codex", "gemini", "chatgpt"]
 PY = sys.executable
 results: list[tuple[str, bool, str]] = []
 

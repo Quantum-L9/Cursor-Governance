@@ -45,6 +45,14 @@ HEAL_LOCK_REL = Path(".l9/memory-env-heal.lock")
 #: The writer's own lock (ops/scripts/ensure_uv_environment.sh, venv_ready.py).
 UV_ENV_LOCK_REL = Path(".l9/uv-environment.lock")
 
+
+def uv_env_lock(root: Path) -> Path:
+    """The writer's lock, in the state directory ops/memory/venv_ready.py resolves."""
+    from ops.memory.venv_ready import uv_lock_path  # noqa: PLC0415 - one resolver
+
+    return uv_lock_path(root)
+
+
 HEAL_HEALED = "healed"
 HEAL_FAILED = "failed"
 HEAL_SKIPPED_PREFIX = "skipped:"
@@ -220,7 +228,7 @@ def install_in_progress(root: Path) -> bool:
     """True while ``ensure_uv_environment.sh`` holds the environment lock."""
 
     try:
-        fd = os.open(root / UV_ENV_LOCK_REL, os.O_RDONLY)
+        fd = os.open(uv_env_lock(root), os.O_RDONLY)
     except OSError:
         return False
     try:
@@ -289,7 +297,7 @@ def heal_environment(
         # Drift observed DURING an install is the install, not drift. Healing
         # would delete the fingerprint and queue a second full resync behind it.
         return f"{HEAL_SKIPPED_PREFIX}install-in-progress", [
-            f"{root / UV_ENV_LOCK_REL} is held by a running install"
+            f"{uv_env_lock(root)} is held by a running install"
         ]
     budget = timeout if timeout is not None else heal_timeout(env)
     started = time.monotonic()

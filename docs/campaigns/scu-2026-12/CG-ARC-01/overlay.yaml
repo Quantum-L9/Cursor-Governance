@@ -1,0 +1,172 @@
+# Effective-plan overlay: the revision 3.1 deltas and the revision 3.2 corrections, applied to history/revision-3.yaml.
+# Merge rule (scripts/build_and_validate.py): mappings merge recursively; a scalar or list in the overlay
+# replaces the base value; a key under `_append` extends the base list with no duplicates.
+campaign:
+  revision: "3.2"
+  status: approved_G0_execution_only
+  supersedes:
+    - CG-ARC-01-v2
+    - Claude-Code-Part-A-proposed-plan
+    - CG-ARC-01-revision-3
+    - CG-ARC-01-revision-3.1
+  execution_status:
+    builder_delegation: not_authorized
+    repository_mutation: G0_campaign_pack_only_local
+    policy_admission: not_granted
+    memory_activation: not_granted
+    authorized_scope: G0_only
+
+operator_decisions:
+  OD1: protected_root_normalization_direction_approved_per_change_issue_first_proof_and_applicable_authorization_no_blanket_waiver_or_merge_grant
+  OD2: production_trust_root_enrollment_separate_operator_action_not_blocking_G0_or_candidate_preparation_qualify_existing_mechanism_first
+  OD3: live_cross_actor_memory_witness_deferred_until_exact_subject_namespace_actors_endpoint_operation_cleanup_established_not_blocking_G0
+  OD4: route_private_source_census_through_existing_authorized_owners_memory_and_conformance_separately_no_unnecessary_access_widening
+
+operator_constraints:
+  foundation_execution:
+    earliest_candidate_semantics_release: "v3.50.0"
+    release_floor_not_promise: true
+    select_next_compatible_release_by_actual_semantic_closure: true
+  memory:
+    hooks:
+      current_baseline_observed_active: >
+        At G0 start, this session's own SessionStart reported hook_carrier=hosted,
+        with hook records written to the shared store and Stop-hook relay draining.
+        The dormancy target is not yet realized. This is recorded as baseline
+        evidence; no configuration was changed.
+
+G0_authority_and_microscope_census:
+  resolved_coordinates:
+    governance: 59302a88929285aaaa496f909586c86a03f89061
+    foundation: 62055483679ba84c9dc94a375a351f70e01a5939
+    roadmap_PR_1518: e5f04d2c619890a4b8629e0b9cabe7cc353c24b6
+    resolved_at: "2026-12-06"
+    open_overlap_candidates:
+      governance: [1555, 1554, 1553, 1552, 1522, 1518, 1503, 1502]
+      foundation: [308, 296, 295, 294, 293, 288, 287, 282]
+  baselines_are_not_limits: true
+  historical_baselines:
+    org_invariants_L9_ORG: 13
+    org_invariants_L9_CTRL: 8
+    org_invariants_other_top_level_sections: 20
+    ADRs_highest: ADR-0057
+    memory_entrypoint_non_test_files: 67
+    hook_envelope_surfaces: 10
+  required_inventory:
+    _append:
+      - org_invariants_protected_paths_as_root_protection_ownership_map
+      - four_CG_duplicate_grammar_files
+      - predecessor_campaign_L9_Governance_Authority_Migration_Campaign_v1_lane_dispositions
+      - validator_policy_state_status_dual_field
+      - current_automatic_memory_IO_per_surface
+  assignments:
+    Governance_CTO: {session: session_01FYrDGW2Q8cMDHfRpVvLxCH, scope: all_CG_owned_sources, execution: read_only}
+    Memory_CTO: {session: session_01FYrDGZHGum2Z11gbqJjW8n, scope: memory_owned_sources, execution: read_only}
+    Foundation_session: {session: session_01FYrDGWNMBWPxrBWFPkxGFP, scope: foundation_material_closure, execution: read_only, launch_prompt_needed: false}
+    Conformance_owner: {session: session_01FYrDGZtEMK2zjLKwa2m6y3, scope: conformance_owned_sources, execution: read_only, unresolvable_fallback: explicit_UNKNOWN}
+    independent_assessor: {session: session_01FYrDGZkHcvjgANpYL5TGsc, authored_census: false, verifies_underlying_sources: true}
+  evidence_handling:
+    sensitive_memory_records_credentials_private_ops_data_in_tracked_pack: forbidden
+    use: ids_and_digests_and_authorized_references
+  completion:
+    material_unknown_blocking_classification_or_migration_safety: not_complete_for_affected_scope
+    continue_unaffected_work: true
+  return:
+    - exact_authority_resolution
+    - actionable_semantic_transplant_register
+    - exact_upstream_equivalence_mappings
+    - material_counterexamples
+    - affected_consumer_dependency_graph
+    - minimum_necessary_deltas
+    - minimum_remaining_decisions
+    - evidence_grounded_G1_G6_refinement
+
+G1_semantic_selection:
+  governing_direction_relayed_to_foundation_session: "2026-12-06 operator direction items 1-9, verbatim"
+
+G2_lawful_compilation_and_candidate_realization:
+  workstreams:
+    policy_grammar:
+      cg_duplicate_grammar_files:
+        - schemas/org-invariants.schema.json
+        - governance/policy/contracts/org-invariants.compiled.v1.schema.json
+        - governance/ASSERTION_TYPES.yaml
+        - releases/POLICY_RELEASE.schema.yaml
+      reconcile_validator_dual_field_policy_state_status: true
+      reconcile_existing_4_1_0_candidate_not_repeat_november_migration: true
+    release_verification:
+      candidate_qualification:
+        use_isolated_test_trust_fixtures: true
+        production_trust_root_required: false
+        independent_verification: required
+      production_trust_enrollment:
+        authorization: separate_operator_decision
+        test_keys_in_production: forbidden
+      material_subject:
+        freeze_exact_candidate_and_dependency_closure: required
+        verify_final_subject_before_admission: required
+      owner_admission:
+        authenticated_exact_subject_decision: required
+      release_checks:
+        verify_actual_production_trust_root: required
+        verify_all_material_companion_artifacts: required
+        verify_admission_and_publication_provenance: required
+      material_post_admission_change: invalidate_affected_authority_and_evidence
+    successor_ADRs:
+      numbers_free_at_resolution: [ADR-0058, ADR-0059]
+      recheck_open_PRs_at_allocation: true
+    effective_root_doctrine:
+      files: [AGENTS.md, CANONICAL_LAW.md, ORG_INVARIANTS.yaml, INVARIANTS.md, CLAUDE.md, ARCHITECTURE.md]
+      protection:
+        contract: ops/config/root-file-protection.json
+        additive_only: [AGENTS.md, CANONICAL_LAW.md, ORG_INVARIANTS.yaml, CODEOWNERS]
+        managed: [INVARIANTS.md, CLAUDE.md, ARCHITECTURE.md]
+        procedure: [github_issue_first, ALLOW-ROOT-DELETION_marker_with_proof, L9_PROTECTED_ROOT_PR_stamp, applicable_exact_head_merge_authorization]
+        codeowners_review_mechanically_enforced: false
+        blanket_protection_waiver: forbidden
+        protected_paths_migration:
+          classify_each_entry_by_semantic_owner: required
+          preserve_existing_effective_protection: required
+          retire_old_mapping_after_verified_cutover: true
+
+G3_memory_candidate_alignment:
+  live_witness:
+    status: deferred_OD3
+
+G5_admission_publication_and_consumer_cutover:
+  dependencies:
+    _append:
+      - OD2_production_trust_root_enrollment
+  plan_integrity:
+    merged_candidate_is_admitted_authority: false
+
+plan_integrity:
+  syntax_validation: required
+  duplicate_mapping_keys: reject
+  semantic_consistency_validation: required
+  dependency_cycles: reject
+  unresolved_permission_expansion: reject
+  normalized_plan_digest: required
+  invent_new_campaign_schema: forbidden
+  persistence: tracked_campaign_pack_docs_campaigns_not_gitignored_runtime_state
+
+gate_dependencies:
+  G0_authority_and_microscope_census: []
+  G1_semantic_selection: [G0_authority_and_microscope_census]
+  G2_lawful_compilation_and_candidate_realization: [G1_semantic_selection]
+  G3_memory_candidate_alignment: [G1_semantic_selection]
+  G4_independent_verification: [G2_lawful_compilation_and_candidate_realization, G3_memory_candidate_alignment]
+  G5_admission_publication_and_consumer_cutover: [G4_independent_verification]
+  G6_integrated_closure: [G5_admission_publication_and_consumer_cutover]
+
+execution_authorization:
+  scope: G0_only
+  forbidden:
+    - implementation_builder_delegation
+    - canonical_semantic_mutation
+    - trust_root_provisioning
+    - campaign_implementation_PR_publication
+    - production_deployment_change
+    - permission_modification
+    - memory_hook_activation
+  part_B: separate_no_implicit_approval

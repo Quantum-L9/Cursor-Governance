@@ -43,6 +43,10 @@ LEGACY_CAMPAIGN_SCHEMAS = frozenset(
 PROGRAM_INTENT_SCHEMA = "program-execution.intent.v1"
 ARCHITECTURE_INTENT_SCHEMA = "l9.program-execution.architecture-intent.v1"
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.S)
+#: The task run_campaign arms first (run_campaign.FIRST_TASK_ID). The runner
+#: refuses a program lock that does not start with it, so a source without it
+#: is refused here, before isolation, compile and bootstrap.
+FIRST_TASK_ID = "TASK-001"
 
 REJECTION_CODE = "PE_CAMPAIGN_INPUT_REJECTED"
 BYPASS_DIAGNOSTIC = "PUBLIC_CAMPAIGN_FRONT_DOOR_REJECTED"
@@ -758,6 +762,150 @@ def target_trees(document: dict[str, Any], target_checkout: Path | None) -> dict
     return {identity: Path(host)}
 
 
+def _require_first_task(classification: Classification, document: dict[str, Any]) -> None:
+    """Refuse a source whose lowest task id is not the one the runner arms first.
+
+    run_campaign.locked_tasks sorts the program lock by id before it checks the
+    first entry against FIRST_TASK_ID, so the source's list order is irrelevant
+    (dependency_edges are the only ordering authority): only the lowest id is.
+    """
+    tasks = document.get("tasks")
+    items = tasks if isinstance(tasks, list) else []
+    ids = sorted(str(t.get("id")) for t in items if isinstance(t, dict))
+    if ids and ids[0] == FIRST_TASK_ID:
+        return
+    found = ", ".join(ids[:5]) + (", ..." if len(ids) > 5 else "") if ids else "no tasks"
+    raise CampaignInputRejected(
+        detected=classification.kind,
+        schema=classification.schema,
+        reason=(
+            f"the lowest task id must be {FIRST_TASK_ID}: the runner sorts the program lock "
+            f"by id and refuses one that does not start with it; task ids sort as {found}"
+        ),
+        fix=f"Number the tasks from {FIRST_TASK_ID}. Nothing was executed and no workspace "
+        "was created.",
+        path=classification.path,
+    )
+
+
+#: Per-target validations every task must declare for the paths it may write
+#: (registry/TARGET_VALIDATION_DEFAULTS.yaml).
+TARGET_VALIDATION_DEFAULTS = (
+    Path(__file__).resolve().parents[1] / "registry" / "TARGET_VALIDATION_DEFAULTS.yaml"
+)
+
+
+def _target_validation_defaults() -> dict[str, Any]:
+    """The registry's per-target rules. A missing or unreadable registry is refused.
+
+    An absent file used to read as "no rules", so deleting it silently switched
+    the lint gate off for every target (audit observation on #1550).
+    """
+    if yaml is None or not TARGET_VALIDATION_DEFAULTS.is_file():
+        raise RuntimeError(f"target validation defaults unreadable: {TARGET_VALIDATION_DEFAULTS}")
+    data = yaml.safe_load(TARGET_VALIDATION_DEFAULTS.read_text(encoding="utf-8")) or {}
+    targets = data.get("targets") if isinstance(data, dict) else None
+    if not isinstance(targets, dict):
+        raise RuntimeError(
+            f"target validation defaults have no targets map: {TARGET_VALIDATION_DEFAULTS}"
+        )
+    return targets
+
+
+_SCOPE_GLOB_CHARS = frozenset("*?[")
+
+
+def _lint_target(entry: str, patterns: list[str]) -> str | None:
+    """The path a required validation must cover for one writable-scope entry, or None.
+
+    The Controller's scope gate reads a glob-less entry as one exact path and a
+    glob as every path it matches. So an exact path owes the validations when it
+    matches a registry pattern. A glob owes them unless its last segment pins a
+    literal extension that no pattern can match (``docs/**/*.md``); its
+    validations cover the glob's literal directory prefix (``src/pkg/**`` ->
+    ``src/pkg``), which holds every file it can write. Decided from what the
+    entry can match, not from how it is spelled.
+    """
+    import fnmatch
+
+    text = entry.strip().replace("\\", "/")
+    if not text:
+        return None
+    if not any(char in _SCOPE_GLOB_CHARS for char in text):
+        name = text.rsplit("/", 1)[-1]
+        matched = any(fnmatch.fnmatch(name, p) or fnmatch.fnmatch(text, p) for p in patterns)
+        return text if matched else None
+    tail = text.rsplit("/", 1)[-1]
+    if "." in tail:
+        extension = tail.rsplit(".", 1)[1]
+        if extension and not any(char in _SCOPE_GLOB_CHARS for char in extension):
+            if not any(fnmatch.fnmatch(f"x.{extension}", p) for p in patterns):
+                return None
+    first = min(text.index(char) for char in _SCOPE_GLOB_CHARS if char in text)
+    prefix = text[:first]
+    root = prefix.rsplit("/", 1)[0] if "/" in prefix else ""
+    return root or "."
+
+
+def _require_target_validation_defaults(
+    classification: Classification, document: dict[str, Any]
+) -> None:
+    """Refuse a task that omits a validation its target requires for a path it may write."""
+    try:
+        defaults = _target_validation_defaults()
+    except RuntimeError as exc:
+        raise CampaignInputRejected(
+            detected=classification.kind,
+            schema=classification.schema,
+            reason=str(exc),
+            fix="Restore environment/program-execution/registry/TARGET_VALIDATION_DEFAULTS.yaml. "
+            "Nothing was executed and no workspace was created.",
+            path=classification.path,
+        ) from exc
+    target_ids = {
+        str(t.get("id")): str(t.get("repository_id") or "")
+        for t in document.get("targets") or []
+        if isinstance(t, dict)
+    }
+    missing: list[str] = []
+    for task in document.get("tasks") or []:
+        if not isinstance(task, dict):
+            continue
+        rule = defaults.get(target_ids.get(str(task.get("target_id")), ""))
+        if not isinstance(rule, dict):
+            continue
+        patterns = [str(p) for p in rule.get("paths") or []]
+        required = [str(r) for r in rule.get("required") or []]
+        exact_only = [str(r) for r in rule.get("required_on_exact_paths") or []]
+        declared = {
+            " ".join(str(v.get("command_or_inspection") or "").split())
+            for v in task.get("validation") or []
+            if isinstance(v, dict)
+        }
+        for path in task.get("paths") or []:
+            target = _lint_target(str(path), patterns)
+            if target is None:
+                continue
+            exact = target == str(path).strip().replace("\\", "/")
+            for template in required + (exact_only if exact else []):
+                command = template.format(path=target)
+                if command not in declared:
+                    missing.append(f"{task.get('id')}: {command}")
+    if not missing:
+        return
+    raise CampaignInputRejected(
+        detected=classification.kind,
+        schema=classification.schema,
+        reason=(
+            "tasks omit validations their target requires for the paths they write "
+            f"(registry/TARGET_VALIDATION_DEFAULTS.yaml): {'; '.join(missing)}"
+        ),
+        fix="Add each listed command as its own validation entry of that task. Nothing was "
+        "executed and no workspace was created.",
+        path=classification.path,
+    )
+
+
 def preflight(classification: Classification, *, target_checkout: Path | None = None) -> list[str]:
     """Prove a direct campaign source is executable, not merely well-named.
 
@@ -783,6 +931,8 @@ def preflight(classification: Classification, *, target_checkout: Path | None = 
     document = classification.document
     if not isinstance(document, dict):  # pragma: no cover - classify guarantees this
         return []
+    _require_first_task(classification, document)
+    _require_target_validation_defaults(classification, document)
     module = _compile_module()
     trees = target_trees(document, target_checkout)
     try:

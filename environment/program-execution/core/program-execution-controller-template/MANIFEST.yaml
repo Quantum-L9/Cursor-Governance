@@ -101,7 +101,7 @@ files:
 - path: scripts/pec/common.py
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
 - path: scripts/pec/contracts.py
-  sha256: 9cb3777e9e337b657c926a9788adec3762f6dea7b6f93e7efd4deefb6b9e67e6
+  sha256: d78233b1a0a9c154423beb0a3e7716647acd0a841f9bd5e0ad3a3c5016a3ed25
 - path: scripts/pec/controller.py
   sha256: b167e707cb702e3884a09171c9df722f07f3186613e1afa67b84605b66e0267b
 - path: scripts/pec/dispatch.py
@@ -124,6 +124,8 @@ files:
   sha256: 181df8e54d5edd133ba000dc55df46b9459d623085f4d560e142d1f16f4e928b
 - path: scripts/pec/state.py
   sha256: f7b0aa599c8e73778b4661c18d5f381bf5aaccfc403246cb991ea98bcf5f08e2
+- path: scripts/pec/validation_ceiling.py
+  sha256: 3f0b5ea7cefedd171951a61585df0deed3012842947b208e157df0e7b05d11c1
 - path: scripts/pec/workspace_reset.py
   sha256: 514ed27b962fe5590117b1bf2b5cbe81eef4b553bf024e59c6e5162e82c30bdf
 - path: scripts/pec.py

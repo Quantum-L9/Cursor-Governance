@@ -4,13 +4,19 @@ artifact_type: assertion_type_registry
 status: active
 canonical: false
 metadata:
-  registry_id: quantum-l9.org-invariant-assertions
+  registry_id: cursor-governance.consumer-mirror.org-invariant-assertions
   title: Quantum-L9 Organization-Invariant Assertion Types
   role: local_evaluation_vocabulary
   owner_repository: Quantum-L9/Cursor-Governance
   policy_source_repository: Quantum-L9/.github
   policy_source_path: policies/ORG_INVARIANTS.yaml
   policy_source_revision: ec3f5c6734530a3a90438a80827ebd8edd876734
+  derived_artifact:
+    role: consumer_mirror_registry
+    upstream_repository: Quantum-L9/.github
+    upstream_path: policies/ASSERTION_TYPES.yaml
+    upstream_revision: ec3f5c6734530a3a90438a80827ebd8edd876734
+    upstream_sha256: c9fe11f8886ba5851e6497131f8984d4628008d780bfa2f77529ec759566aa93
   compatibility:
     unknown_critical_assertion: reject
     unknown_high_assertion: reject

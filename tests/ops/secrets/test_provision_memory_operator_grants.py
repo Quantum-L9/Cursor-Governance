@@ -219,8 +219,8 @@ EXISTING = {
         CLAUDE: {"actor_ref": "l9.actor-registry/global@1#claude-code"},
     }
 }
-ACTORS = frozenset({"cursor", "claude-code", "manus", "codex", "gemini"})
-SURFACES = frozenset({"cursor-ide", "manus-cloud", "codex-cli", "gemini-cli"})
+ACTORS = frozenset({"cursor", "claude-code", "manus", "codex", "gemini", "chatgpt"})
+SURFACES = frozenset({"cursor-ide", "manus-cloud", "codex-cli", "gemini-cli", "chatgpt-web"})
 
 
 def _onboarding() -> dict[str, Any]:
@@ -235,6 +235,7 @@ def _onboarding() -> dict[str, Any]:
     # onboarding records the real ids, which the fakes never hold.
     document["clients"]["codex-native"]["client_id"] = None
     document["clients"]["gemini-native"]["client_id"] = None
+    document["clients"]["chatgpt-account-connector"]["client_id"] = None
     return document
 
 
@@ -335,10 +336,12 @@ def test_dry_run_plans_every_change_and_writes_nothing() -> None:
     text = "\n".join(log)
     assert "auth0 app codex-native: absent — would create" in text
     assert "auth0 app gemini-native: absent — would create" in text
+    assert "auth0 app chatgpt-account-connector: absent — would create" in text
     assert '"subject_type": "user"' in text
     assert "manus-native …blic: absent — would bind manus on manus-cloud" in text
     assert "codex-native (client pending): would bind codex on codex-cli" in text
     assert "gemini-native (client pending): would bind gemini on gemini-cli" in text
+    assert "chatgpt-account-connector (client pending): would bind chatgpt on chatgpt-web" in text
     assert "2 existing binding(s) kept unchanged" in text
     assert "stored form is canonical JSON" in text
     for value in (MGMT_SECRET, NATIVE_SUBJECT, CURSOR, CLAUDE, MANUS, "synthetic-management-token"):
@@ -360,7 +363,11 @@ def test_apply_creates_public_apps_user_grants_and_appends_bindings() -> None:
         for method, path, payload in auth0.calls
         if (method, path) == ("POST", "/api/v2/clients")
     ]
-    assert [c["name"] for c in created] == ["L9 Memory - Codex Native", "L9 Memory - Gemini Native"]
+    assert [c["name"] for c in created] == [
+        "L9 Memory - Codex Native",
+        "L9 Memory - Gemini Native",
+        "L9 Memory - ChatGPT Account Connector",
+    ]
     for app in created:
         assert app["app_type"] == "native"
         assert app["token_endpoint_auth_method"] == "none"
@@ -368,6 +375,7 @@ def test_apply_creates_public_apps_user_grants_and_appends_bindings() -> None:
         assert "client_secret" not in app
     assert created[0]["callbacks"] == ["http://127.0.0.1:8788/callback"]
     assert created[1]["callbacks"] == ["http://localhost:8789/oauth/callback"]
+    assert created[2]["callbacks"] == ["https://chatgpt.com/connector_platform_oauth_redirect"]
     grants = [p for m, path, p in auth0.calls if (m, path) == ("POST", "/api/v2/client-grants")]
     assert grants == [
         {
@@ -376,7 +384,7 @@ def test_apply_creates_public_apps_user_grants_and_appends_bindings() -> None:
             "subject_type": "user",
             "scope": ["memory.read", "memory.write"],
         }
-        for n in (1, 2)
+        for n in (1, 2, 3)
     ]
     assert len(infisical.writes) == 1
     written = json.loads(infisical.writes[0]["secretValue"])
@@ -388,6 +396,9 @@ def test_apply_creates_public_apps_user_grants_and_appends_bindings() -> None:
     }
     assert written[NATIVE_SUBJECT]["synthetic-new-client-01"]["actor_ref"].endswith("#codex")
     assert written[NATIVE_SUBJECT]["synthetic-new-client-02"]["surface_ref"].endswith("#gemini-cli")
+    assert written[NATIVE_SUBJECT]["synthetic-new-client-03"]["actor_ref"].endswith("#chatgpt")
+    chatgpt_binding = written[NATIVE_SUBJECT]["synthetic-new-client-03"]
+    assert chatgpt_binding["surface_ref"].endswith("#chatgpt-web")
     assert MGMT_SECRET not in "\n".join(log)
 
 
@@ -397,7 +408,7 @@ def test_second_apply_is_idempotent() -> None:
     log: list[str] = []
     assert _native(auth0, infisical, apply=True, log=log).run() == prov.EXIT_OK
     assert len(infisical.writes) == 1
-    assert auth0.created == 2
+    assert auth0.created == 3
     assert "nothing (already provisioned)" in log[-1]
 
 

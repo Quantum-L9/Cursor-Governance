@@ -29,8 +29,9 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
 
 ## In-container steps
 
-1. **Tools.** Every `runtime.required_commands` entry is on PATH (for example
-   `zip`), plus Node when the target needs it.
+1. **Tools.** Every `runtime.required_commands` entry is on PATH (bash, git,
+   make), plus Node when the target needs it. List only a tool the container
+   calls and the image carries; a listed tool the image lacks blocks every run.
 2. **Bootstrap.** `cli/bootstrap.sh`: governance clone-if-absent, the shared
    installer, and the authority checkout. Step 2b then checks every tool
    `make pr` needs.
@@ -51,7 +52,12 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
 - **Targets (B1, B3).** `targets` is chosen by the WS checkout's origin
   (`owner/name`), with `default` otherwise. Each target sets its Python
   packages, requirements files, validation command, and whether it needs
-  Node. The host's Node install is mounted read-only when it does.
+  Node. The host's Node install is mounted read-only when it does. An
+  optional `pythonpath` names relative import roots (a `src` layout); it is
+  exported as `PYTHONPATH` for the baseline and the campaign, and each
+  validation resolves it inside its own task worktree.
+  `Quantum-L9/l9-graphiti-memory` uses it, because that repository ships no
+  requirements file and its tests import from `src`.
 - **Plumbing (B4).**
   - `--network host`; proxy and CA variables, including `UV_NATIVE_TLS=1`.
   - The Claude binary is mounted read-only.
@@ -103,9 +109,18 @@ backend.
 `<WS>/.l9/pec-container/receipt.json` (`l9.pec-container.receipt/v1`) records:
 
 - `container_id`, `container_name` and `status`: `dry_run`, `blocked`,
-  `running`, `succeeded`, `failed` or `timeout`;
+  `running`, `succeeded`, `failed`, `timeout` or `interrupted` (the runner was
+  stopped by SIGTERM, SIGHUP or Ctrl-C and stopped its container first; Ctrl-C
+  then re-raises KeyboardInterrupt);
 - the campaign path and its sha256;
-- the image, workers, budget, stage, blockers and exit code.
+- the image, workers, budget, stage, blockers and exit code;
+- `run_dir` and `program_worktrees`: where the campaign's commits land.
+
+Program Execution never writes the target checkout in WS. For an existing
+repository it clones the target into `<run_dir>/.l9/program-worktrees/<campaign_id>`
+and commits verified tasks on `campaign/<campaign_id>` there. With
+`until: execute`, read or fetch the results from that clone; WS is used only
+for the preflight, toolchain and baseline steps.
 
 The container is kept after it exits so it can be inspected. Remove it with
 `docker rm <container_id>`.

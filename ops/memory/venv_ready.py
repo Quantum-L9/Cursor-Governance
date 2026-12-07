@@ -11,8 +11,8 @@ died with ``ModuleNotFoundError: No module named
 'l9_graphite_memory.contracts.review'`` — reported as a canonical
 ``INVALID_RECEIPT`` although memory itself was never reached.
 
-The writer side holds an exclusive ``flock`` on ``.l9/uv-environment.lock`` for
-the whole mutation and leaves ``.l9/uv-environment.installing`` behind only if
+The writer side holds an exclusive ``flock`` on ``uv-environment.lock`` for
+the whole mutation and leaves ``uv-environment.installing`` behind only if
 the install was interrupted or could not be verified. This module is the reader
 side: take the same lock SHARED before a runtime is spawned, hold it for the
 call so no sync can start underneath it, and refuse a venv whose install never
@@ -37,6 +37,24 @@ from pathlib import Path
 
 LOCK_REL = Path(".l9/uv-environment.lock")
 IN_PROGRESS_REL = Path(".l9/uv-environment.installing")
+#: Relocates the writer's state directory (lock, marker, logs) out of a
+#: governance clone mounted read-only. Unset or empty: ``<root>/.l9``.
+STATE_DIR_ENV = "L9_UV_ENV_STATE_DIR"
+
+
+def state_dir(root: Path, env: Mapping[str, str] | None = None) -> Path:
+    """The writer's state directory, resolved exactly as ensure_uv_environment.sh does."""
+    value = (os.environ if env is None else env).get(STATE_DIR_ENV, "")
+    return Path(value) if value else root / LOCK_REL.parent
+
+
+def uv_lock_path(root: Path, env: Mapping[str, str] | None = None) -> Path:
+    return state_dir(root, env) / LOCK_REL.name
+
+
+def uv_in_progress_path(root: Path, env: Mapping[str, str] | None = None) -> Path:
+    return state_dir(root, env) / IN_PROGRESS_REL.name
+
 
 ENV_WAIT = "L9_VENV_READY_WAIT_S"
 #: Seconds. Sized under the memory_prefetch.py SessionStart registration (25 s)
@@ -72,7 +90,7 @@ def wait_budget(env: Mapping[str, str] | None = None) -> float:
 
 def _install_token(root: Path) -> str:
     try:
-        return (root / IN_PROGRESS_REL).read_text(encoding="utf-8").strip()
+        return uv_in_progress_path(root).read_text(encoding="utf-8").strip()
     except OSError:
         return ""
 
@@ -93,7 +111,7 @@ def governance_root_for_cli(cli: str | os.PathLike[str] | None) -> Path | None:
 
 
 def _interrupted(root: Path) -> VenvReadiness | None:
-    marker = root / IN_PROGRESS_REL
+    marker = uv_in_progress_path(root)
     if not marker.exists():
         return None
     return VenvReadiness(
@@ -107,7 +125,7 @@ def _interrupted(root: Path) -> VenvReadiness | None:
 def venv_ready(root: Path, *, timeout: float | None = None) -> Iterator[VenvReadiness]:
     """Yield the environment's readiness, holding the shared lock while ready."""
 
-    lock_path = root / LOCK_REL
+    lock_path = uv_lock_path(root)
     try:
         # Created, not merely opened: with no lock file a reader would skip the
         # wait entirely, and the first install after this contract lands (or

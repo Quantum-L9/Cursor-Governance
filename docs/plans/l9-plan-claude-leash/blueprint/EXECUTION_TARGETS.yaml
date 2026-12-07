@@ -1,0 +1,15 @@
+schema: program-execution-blueprint.execution-targets.v2
+schema_version: 2.0.0
+targets:
+- id: TARGET-001
+  name: Quantum-L9/Cursor-Governance
+  kind: git_repository
+  authority_owner: Quantum-L9/Cursor-Governance
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/Cursor-Governance
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: UNKNOWN

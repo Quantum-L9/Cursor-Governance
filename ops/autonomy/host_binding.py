@@ -60,14 +60,18 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import projection_mode  # noqa: E402
 from projection_mode import (  # noqa: E402
     ADMITTED,
+    CODING_BINDING_SCHEMA,
     REPO,
     ContractError,
+    authority_main_checkout,
     binding_profile,
     binding_views,
+    coding_verdict,
     resolve_authority,
-    run_verifier,
+    resolve_verifier,
 )
 
 try:
@@ -137,6 +141,52 @@ def load_contract(path: Path) -> dict[str, Any]:
     if not isinstance(manual, list) or not all(isinstance(m, str) and m for m in manual):
         raise ContractError("MANUAL_BINDINGS_MALFORMED")
     return doc
+
+
+def run_verifier(binding: Path, authority_root: Path | None) -> dict[str, Any]:
+    """The binding's own verifier, judged against *this* binding.
+
+    A coding-projection binding's status reader defaults to the coding-agent execution
+    binding, so it is always told which binding to judge (``--binding``): a successor
+    binding is never reported with another binding's verdict while its own views load.
+    The verdict names the binding the reader judged. Every other binding shape goes to the
+    shared ``projection_mode`` reader, which already passes its binding.
+    """
+    doc = yaml.safe_load(binding.read_text(encoding="utf-8")) or {}
+    if doc.get("schema") != CODING_BINDING_SCHEMA:
+        return projection_mode.run_verifier(binding, authority_root)
+    _ref, reader = binding_profile(doc)
+    with authority_main_checkout(authority_root) as pinned:
+        cmd = [
+            sys.executable,
+            str(resolve_verifier(binding, str(reader))),
+            "--format",
+            "json",
+            "--binding",
+            str(binding),
+        ]
+        if pinned is not None:
+            cmd += ["--authority-root", str(pinned)]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    try:
+        report = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        report = None
+    if not isinstance(report, dict) or not isinstance(report.get("status"), str):
+        return {
+            "status": "BLOCKED",
+            "reason": "VERIFIER_OUTPUT_UNREADABLE",
+            "exit": proc.returncode,
+            "binding": str(binding),
+        }
+    if report.get("binding") != str(binding):
+        # A reader that did not judge this binding gives no verdict about it.
+        return {
+            "status": "BLOCKED",
+            "reason": f"BINDING_NOT_JUDGED: reader judged {report.get('binding')}",
+            "binding": str(binding),
+        }
+    return {**coding_verdict(report), "binding": report["binding"]}
 
 
 def run_base(
@@ -242,6 +292,8 @@ def evaluate(
             continue
         result = verify(REPO / entry["binding"], authority)
         record.update(status=result.get("status"), reason=result.get("reason"))
+        if "binding" in result:
+            record["judged_binding"] = result["binding"]
         if result.get("status") == ADMITTED:
             doc = yaml.safe_load((REPO / entry["binding"]).read_text("utf-8"))
             views = [str(path) for path in binding_views(doc)]
