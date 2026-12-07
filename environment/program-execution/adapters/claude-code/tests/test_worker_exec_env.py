@@ -199,7 +199,11 @@ class WorkerExecEnvTests(unittest.TestCase):
             resolved = self.exec_env.resolve_exec_env(self.worktree).env
             environment = worker_environment(self.provider, self.worktree)
             merged = _merge_environment(os.environ, environment)
-        self.assertEqual(merged["PYTHONPATH"], resolved["PYTHONPATH"])
+        # The resolution strips an inherited PYTHONPATH (pec.exec_env, #1399), so the key
+        # may be absent there. Python reads an empty PYTHONPATH as unset, so the worker's
+        # effective value must equal the resolution's, and the inherited one never survives.
+        self.assertEqual(merged.get("PYTHONPATH") or None, resolved.get("PYTHONPATH") or None)
+        self.assertNotIn("/inherited/site", merged.get("PYTHONPATH", ""))
 
     def test_route_lock_and_authority_variables_are_unchanged(self) -> None:
         venv = self._venv()

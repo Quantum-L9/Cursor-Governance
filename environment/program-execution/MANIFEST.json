@@ -135,7 +135,7 @@
     },
     {
       "path": "adapters/claude-code/provider.py",
-      "sha256": "f85b0afe925b07ae8f5de3fef1e3ed5658a47920fe6d675d40e4763e5c63af7b"
+      "sha256": "db20c052cfb745a7cc987bf97f353d9c58c269273556f705d0d87ce51549e77f"
     },
     {
       "path": "adapters/claude-code/stream_parser.py",
@@ -155,7 +155,7 @@
     },
     {
       "path": "adapters/claude-code/tests/test_worker_exec_env.py",
-      "sha256": "0a4aaff51a1c7a11e337beec1cc1bd5cb7c2dea9f3b90d5ded9eda349b4514a8"
+      "sha256": "60b65801921168ff72c810cfae4559c8a614c7850e8193c0d3cffefa2b5fae25"
     },
     {
       "path": "adapters/claude-code/tests/test_worker_exec_env_audit.py",
@@ -2355,7 +2355,7 @@
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes.py",
-      "sha256": "d44705162e897b675eeeaa919ff591841e11e8c4f2b63fad5ae7d38d7f10054e"
+      "sha256": "3b465580890d65526db7cad677ff6a6df1669af2a85b9b404c7d03eca335b3a3"
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes_audit.py",
