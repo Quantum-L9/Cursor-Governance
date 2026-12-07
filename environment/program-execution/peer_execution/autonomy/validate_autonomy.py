@@ -28,6 +28,8 @@ REQUIRED_FILES = (
     "worker_lane.py",
     "join_controller.py",
     "merge_coordinator.py",
+    "scope_disjoint.py",
+    "sequence_allocator.py",
     "bootstrap.py",
     "cli.py",
     "action-graph.schema.json",
@@ -75,7 +77,23 @@ def _concurrency_policy_failures() -> list[str]:
             "max_mutating_dispatches_per_target_lineage is enforced by exclusive "
             f"target-lineage write locks; only 1 is enforceable, got {lineage}"
         )
+    # The scope-disjoint opt-in is the only way past 1, and it is judged by the
+    # same function the campaign runner applies, so the two cannot disagree.
+    failures.extend(_scope_disjoint_module().scope_disjoint_policy_failures(policy))
     return failures
+
+
+def _scope_disjoint_module():
+    """Load the sibling module by path: this file also runs as a script."""
+    import importlib.util  # noqa: PLC0415
+
+    path = HERE / "scope_disjoint.py"
+    spec = importlib.util.spec_from_file_location("pe_autonomy_scope_disjoint", path)
+    if spec is None or spec.loader is None:  # pragma: no cover - defensive
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def main() -> int:

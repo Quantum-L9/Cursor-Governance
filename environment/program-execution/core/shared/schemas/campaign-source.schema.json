@@ -257,6 +257,15 @@
         "type": "object",
         "additionalProperties": true,
         "properties": {
+          "allowed_commands": {
+            "type": "array",
+            "description": "Commands the task's worker may run beyond validation (P1-F): exact commands, or composites of exact commands joined by &&. The worker allow-list grants each component exactly and nothing else. No other shell operator, substitution, expansion or glob; no absolute, home-relative or .. path.",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?!.*(?:^|[\\s=])/)(?!.*(?:^|[\\s=/])\\.\\.(?:/|\\s|$))\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?(?:\\s*&&\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?)*\\s*$"
+            }
+          },
           "consumers": {
             "type": "array",
             "items": {
@@ -269,6 +278,49 @@
             "items": {
               "type": "string",
               "minLength": 1
+            }
+          },
+          "git_sources": {
+            "description": "Repositories besides the task's own that pec write-from-git may copy a file from byte-exactly (lane P1-B).",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "repository_id"
+              ],
+              "properties": {
+                "repository_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "generators": {
+            "description": "Commands pec run-generator may run; outputs it produces inside these patterns and the write scope are attributed to the task (lane P1-B).",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "command",
+                "outputs"
+              ],
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "outputs": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
             }
           },
           "validation": {

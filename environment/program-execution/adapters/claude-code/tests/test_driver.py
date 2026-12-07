@@ -120,9 +120,12 @@ class ClaudeProviderSourceTests(unittest.TestCase):
             self.assertIsNotNone(binding)
             path, env = binding
             self.assertTrue(path.is_file())
+            # G3b (P1-F): the excludes name the untracked wiring present at launch, each
+            # path anchored at the root -- not the whole .l9/, .cursor/ and .cursor-commands
+            # roots, which also hid every file a worker later wrote under them.
             self.assertEqual(
                 path.read_text(encoding="utf-8"),
-                ".cursor-commands\n.cursor/\n.l9/\n",
+                "/.cursor-commands/probe\n/.cursor/probe\n/.l9/probe\n",
             )
             self.assertEqual(env["GIT_CONFIG_COUNT"], "1")
             self.assertEqual(env["GIT_CONFIG_KEY_0"], "core.excludesfile")
