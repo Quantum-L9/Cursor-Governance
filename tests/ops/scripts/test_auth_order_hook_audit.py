@@ -53,6 +53,4 @@ def test_generated_authority_chain_ranks_rung_0_before_canonical_law(
     assert LAW in section, f"{heading} no longer names {LAW}"
     org = section.find(RUNG_0)
     assert org >= 0, f"{heading} names {LAW} without rung 0 ({RUNG_0})"
-    assert org < section.find(LAW), (
-        f"{heading} ranks {LAW} above rung 0 ({RUNG_0}): {section!r}"
-    )
+    assert org < section.find(LAW), f"{heading} ranks {LAW} above rung 0 ({RUNG_0}): {section!r}"
