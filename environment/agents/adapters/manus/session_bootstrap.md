@@ -26,7 +26,7 @@ not credentials or native OAuth admission. Set `L9_GOVERNANCE_SURFACE=manus`
 exactly. Non-secret Memory labels do not select an authenticated actor. Never
 impersonate Cursor/Claude; genuine unresolved runtime evidence remains unknown.
 
-Apply authority in this order: `CANONICAL_LAW.md`, then the Autonomy Surface Profile `ops/autonomy/surface_profile.yaml`, then `AGENTS.md`, then the applicable `SKILL.md`, then repository-local instructions, then this document. A lower rung never overrides a higher one. This adapter does not fork shared limits, gates or authority.
+Apply authority in this order: `Quantum-L9/.github` org global semantics and org policy, then `CANONICAL_LAW.md`, then the Autonomy Surface Profile `ops/autonomy/surface_profile.yaml`, then `AGENTS.md`, then the applicable `SKILL.md`, then repository-local instructions, then this document. A lower rung never overrides a higher one. This adapter does not fork shared limits, gates or authority.
 
 ## Shared bootstrap and secret authority
 

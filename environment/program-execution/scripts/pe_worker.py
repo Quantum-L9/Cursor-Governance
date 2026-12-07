@@ -181,14 +181,95 @@ def configured_worker_command() -> str:
     return os.environ.get(WORKER_COMMAND_ENV, "").strip()
 
 
-def worker_timeout_s(workspace: Path, task_id: str) -> int:
+#: Seconds of task lease a worker must leave unused (lane P-LEASE). The worker's
+#: window is capped at the remaining lease minus this margin, so it ends -- and
+#: its claim is recorded -- before the lease it runs under expires; past that
+#: point every effect is refused with PROGRAM_PARENT_EXPIRED.
+LEASE_SAFETY_MARGIN_S = 120
+
+
+class LeaseExhausted(WorkerError):
+    """The task lease has too little time left to dispatch a worker at all."""
+
+
+def lease_capped_timeout_s(
+    timeout_s: int,
+    lease_expires_at: str | None,
+    *,
+    now: Any = None,
+    margin_s: int = LEASE_SAFETY_MARGIN_S,
+) -> int:
+    """The worker timeout capped so the worker never outlives its task lease.
+
+    Lower-only: the result is ``min(timeout_s, remaining lease - margin)`` and is
+    never above ``timeout_s``; the lease itself is not touched. With no lease
+    expiry known, ``timeout_s`` is returned unchanged. A lease whose remaining
+    time is not above the margin raises ``LeaseExhausted`` naming the lease: the
+    task fails closed before dispatch rather than starting a worker that the
+    lease will cut off.
+    """
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    if not lease_expires_at:
+        return int(timeout_s)
+    try:
+        expires = datetime.fromisoformat(str(lease_expires_at).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise LeaseExhausted(
+            f"LEASE_EXHAUSTED: the task lease expiry {lease_expires_at!r} is unreadable"
+        ) from exc
+    if expires.tzinfo is None:
+        raise LeaseExhausted(
+            f"LEASE_EXHAUSTED: the task lease expiry {lease_expires_at!r} has no timezone"
+        )
+    current = now if now is not None else datetime.now(UTC)
+    remaining = (expires - current).total_seconds()
+    if remaining <= margin_s:
+        raise LeaseExhausted(
+            f"LEASE_EXHAUSTED: the task lease expires at {lease_expires_at} "
+            f"({max(0, int(remaining))}s left), not more than the {margin_s}s safety "
+            "margin; no worker is dispatched"
+        )
+    return max(1, min(int(timeout_s), int(remaining - margin_s)))
+
+
+def task_lease_expires_at(workspace: Path, task_id: str) -> str | None:
+    """When the task lease the worker runs under expires, from the task's grant receipt.
+
+    The grant receipt records the Program parent -- the Controller's task lease --
+    whose expiry is exactly what PROGRAM_PARENT_EXPIRED is judged against. None
+    when the task has no grant receipt (no root autonomy), so nothing is capped.
+    """
+    import importlib.util  # noqa: PLC0415
+
+    grant_path = (
+        Path(__file__).resolve().parents[1] / "integrations/autonomy-control-plane/grant.py"
+    )
+    spec = importlib.util.spec_from_file_location("pe_worker_grant", grant_path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _generation, receipt = module.latest_grant_receipt(workspace, task_id)
+    parent = (receipt or {}).get("program_parent") or {}
+    expires = parent.get("expires_at") if isinstance(parent, dict) else None
+    return str(expires) if expires else None
+
+
+def worker_timeout_s(workspace: Path, task_id: str, *, lease_expires_at: str | None = None) -> int:
     """The worker's cap: the task's declared dispatch_seconds, else the default.
 
     The declared value was checked against the registry ceiling when the
     campaign resolved its budgets. `L9_PE_WORKER_TIMEOUT_S` may only lower the
     cap, never raise it past the declared or default value: it is not a way
-    around the ceiling. A malformed override is refused, not ignored.
+    around the ceiling. A malformed override is refused, not ignored. The cap is
+    then held under the task lease (``lease_capped_timeout_s``), lower-only.
     """
+    return lease_capped_timeout_s(_configured_timeout_s(workspace, task_id), lease_expires_at)
+
+
+def _configured_timeout_s(workspace: Path, task_id: str) -> int:
+    """The declared or default cap, lowered by `L9_PE_WORKER_TIMEOUT_S` when set."""
     pe_root = Path(__file__).resolve().parents[1]
     if str(pe_root) not in sys.path:
         sys.path.append(str(pe_root))
@@ -253,7 +334,9 @@ def invoke_worker(
             "L9_PE_CONTRACT": json.dumps(contract, sort_keys=True),
         }
     )
-    timeout = worker_timeout_s(workspace, task_id)
+    timeout = worker_timeout_s(
+        workspace, task_id, lease_expires_at=task_lease_expires_at(workspace, task_id)
+    )
     before = worktree_fingerprint(worktree)
     started = time.monotonic()
     try:

@@ -29,6 +29,8 @@ Extract durable value from conversation — lessons, patterns, errors, preferenc
 
 ## Authority Order
 
+0. `Quantum-L9/.github` org global semantics and org policy rank above every item
+   below (`rules/01-authority-chain.mdc` rung 0).
 1. `CANONICAL_LAW.md` §8.2 / §8.3 as amended by `docs/decisions/ADR-0033-two-lanes-one-memoryservice.md` (agent lane; ADR-0030 items 7–9 for the optional governed pair) — agent write contract
 2. `docs/MEMORY_PIPELINE_MAP.md` — canonical write path
 3. `.cursor/rules/03-graphiti-memory.mdc`, `.cursor/rules/87-cursor-memory-kernel.mdc` — write tiers and memory write format

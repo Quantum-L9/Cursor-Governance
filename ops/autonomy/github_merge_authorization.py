@@ -2,13 +2,24 @@
 """Human merge authorization recorded on GitHub, bound to one head.
 
 Ordinary authority for an agent-executed merge is a GitHub identity, not a
-local file and not a controlling terminal (CANONICAL_LAW §6.2.13). Two records
+local file and not a controlling terminal (CANONICAL_LAW §6.2.13). The GitHub
+record is the primary evidence channel (CG-ARC-01 D02-E, .github L9-ORG-007):
+the operator's recorded prompt instruction is a Claude-surface convenience that
+mints the same head binding and is never the only path. Two GitHub records
 count, and only when they name the pull request's current head:
 
 * an ``APPROVED`` review by a human with write access whose ``commit_id`` is
   that head, or
-* a review or issue comment by such a human whose body contains the exact line
+* an issue comment by such a human whose body contains the exact line
   ``authorize merge <owner>/<repo>#<pr>@<40-hex>``.
+
+A record GitHub marks ``performed_via_github_app`` was posted by an app on a
+user's behalf, so it shows the operator's own login with type ``User`` even
+when an agent wrote it. It is refused whoever the login is: an agent may
+execute a merge but never provide, fabricate or relay its authorization.
+Review objects carry no ``performed_via_github_app`` field over REST, so the
+authorization line counts only in an issue comment, where that provenance is
+always reported; a line in a review body is not evidence.
 
 Since CANONICAL_LAW §6.2.14 an authorized repository owner may authorize their own
 pull request, protected paths included (L9-ORG-007 as amended): what counts is a
@@ -66,6 +77,15 @@ def _is_human_identity(user: Any) -> bool:
         return False
     folded = login.casefold()
     return not folded.endswith("[bot]") and folded not in _BOT_LOGINS
+
+
+def app_mediated(record: dict[str, Any]) -> bool:
+    """True when GitHub reports the record was posted through a GitHub App.
+
+    The app acts with the user's identity, so login and ``type`` cannot tell an
+    agent from the person. Absent or null means GitHub reports no app.
+    """
+    return record.get("performed_via_github_app") is not None
 
 
 def record_permission(record: dict[str, Any]) -> str:
@@ -166,6 +186,8 @@ def evaluate_evidence(
         user = review.get("user")
         if not _is_human_identity(user) or not _write_capable(review):
             continue
+        if app_mediated(review):
+            continue
         login = _login(user)
         state = str(review.get("state") or "")
         if state in _REVOKED:
@@ -196,28 +218,36 @@ def evaluate_evidence(
         if accepted:
             return accepted
 
-    def _consider_body(record: dict[str, Any], commit_id: str | None) -> dict[str, Any] | None:
+    app_refused = False
+
+    def _consider_comment(record: dict[str, Any]) -> dict[str, Any] | None:
+        nonlocal app_refused
+        if not _line_authorizes(str(record.get("body") or ""), repo, number, sha):
+            return None
+        if app_mediated(record):
+            # Posted through a GitHub App (an agent's integration acts as the
+            # operator's own login): never a human's authorization.
+            app_refused = True
+            return None
         user = record.get("user")
         if not _is_human_identity(user) or not _write_capable(record):
             return None
-        if commit_id is not None and commit_id.strip().lower() not in {"", sha}:
-            return None
-        if not _line_authorizes(str(record.get("body") or ""), repo, number, sha):
-            return None
         return _accept(_login(user), "authorization_line")
 
-    for review in reviews:
-        if isinstance(review, dict):
-            accepted = _consider_body(review, str(review.get("commit_id") or ""))
-            if accepted:
-                return accepted
+    # Review bodies are not read for the line: GitHub reports no app provenance
+    # on a review, so an agent's review could not be told from a person's.
     for comment in comments:
         if isinstance(comment, dict):
-            accepted = _consider_body(comment, None)
+            accepted = _consider_comment(comment)
             if accepted:
                 return accepted
 
-    if evidence.get("truncated"):
+    if app_refused:
+        denied["reason"] = (
+            "the authorization line was posted through a GitHub App "
+            "(performed_via_github_app), not by a person"
+        )
+    elif evidence.get("truncated"):
         denied["reason"] = (
             "GitHub authorization page was full and no matching human authorization was visible"
         )
