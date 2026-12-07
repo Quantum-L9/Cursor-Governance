@@ -103,3 +103,52 @@ def test_a_push_whose_command_word_is_an_expansion_fails_closed(
 def test_a_literal_fast_forward_beside_an_unrelated_assignment_is_allowed(ff_repo: Path) -> None:
     """The other direction: an assignment that is not the command word changes nothing."""
     assert not _denied("note=done; git push origin HEAD:agent/x/P1-F", ff_repo)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(f". ./vars.sh; $X {FF_FORCE} origin HEAD:diverged", id="sourced-command-word"),
+        pytest.param(
+            f"read X <<< 'git push'; $X {FF_FORCE} origin HEAD:diverged", id="read-command-word"
+        ),
+        pytest.param(
+            f"X=`echo git push`; $X {FF_FORCE} origin HEAD:diverged", id="backtick-assignment"
+        ),
+        pytest.param(
+            f"git ${{SUB:-push}} {FF_FORCE} origin HEAD:diverged", id="default-subcommand"
+        ),
+    ],
+)
+def test_an_unreadable_command_word_carrying_a_forcing_flag_fails_closed(
+    ff_repo: Path, command: str
+) -> None:
+    """An expansion the line does not assign literally (sourced, read, substituted, or a
+    `${v:-default}` form) is undeterminable; followed by a forcing flag it is denied."""
+    (ff_repo / "vars.sh").write_text('X="git push"\n', encoding="utf-8")
+    assert _denied(command, ff_repo), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(f"echo 'git push {FF_FORCE} origin HEAD:diverged' | sh", id="pipe-to-sh"),
+        pytest.param(f"echo 'git push {FF_FORCE} origin HEAD:diverged' | bash", id="pipe-to-bash"),
+        pytest.param(
+            f"sh -s <<'EOF'\ngit push {FF_FORCE} origin HEAD:diverged\nEOF", id="heredoc-to-sh"
+        ),
+        pytest.param(
+            f"shopt -s expand_aliases; alias g='git push {FF_FORCE}'; g origin HEAD:diverged",
+            id="shell-alias",
+        ),
+    ],
+)
+def test_shell_code_handed_to_a_shell_is_classified(ff_repo: Path, command: str) -> None:
+    """Text on a shell's standard input, or an alias body, is executed: it is not the
+    inert quoted data or heredoc the spec exempts."""
+    assert _denied(command, ff_repo), command
+
+
+def test_an_unrelated_unresolved_command_word_stays_allowed(ff_repo: Path) -> None:
+    """The other direction (the builder's narrowness): `$EDITOR notes.md` is no push."""
+    assert not _denied("$EDITOR notes.md", ff_repo)
