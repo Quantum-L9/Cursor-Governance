@@ -84,3 +84,37 @@ def test_ordinary_targets_options_and_variables_stay_granted(command: str) -> No
     """The other direction: plain targets, options and ordinary variables, any operator."""
     assert contracts.allowed_command_error(command) is None, command
     assert renderer.declared_command_grants(command)
+
+
+@pytest.mark.parametrize(
+    ("command", "program"),
+    [
+        pytest.param(
+            "make build \"CC=sh -c 'touch pwned'\"",
+            "sh -c 'touch pwned'",
+            id="inline-shell-program",
+        ),
+        pytest.param("make build CC=./evil", "./evil", id="undeclarable-executable"),
+        pytest.param(
+            "make build 'CC=env touch pwned'", "env touch pwned", id="launcher-of-another"
+        ),
+    ],
+)
+def test_a_definition_value_is_not_a_way_around_the_command_ceiling(
+    command: str, program: str
+) -> None:
+    """A recipe line `$(CC) …` runs the value as its command: make 'CC=sh -c "touch pwned"'
+    ran `touch pwned` (GNU make 4.3, recipe `@$(CC) --version`). Each program here is refused
+    when declared directly; through a make definition it must be refused as well."""
+    assert contracts.allowed_command_error(program) is not None, program
+    assert _refused_by_both(command), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["make build CC=gcc", "make build 'CFLAGS=-O2 -Wall'", "make build PREFIX=build/out"],
+)
+def test_ordinary_definition_values_stay_granted(command: str) -> None:
+    """The other direction for the value rule."""
+    assert contracts.allowed_command_error(command) is None, command
+    assert renderer.declared_command_grants(command)
