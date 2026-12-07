@@ -59,3 +59,4 @@ L4 at CG@59302a8 and were re-verified at that head before any edit.
 | L15 | INVARIANTS.md | lines 28–29 cite `AGENTS.md` `TESTS_ONCE_AND_PUBLISH_V1` (it is in CANONICAL_LAW.md §6.2.5) | edited in place |
 | L16 | INVARIANTS.md / ARCHITECTURE.md | workflow counts 13 / 14; actual 17 | edited in place |
 | L17 | rules 03, 98 | "package pin stays 2.6.0"; bound pin is 3.4.5 | edited + regenerated |
+| L18 | AGENTS.md | `MEMORY_RELEASE_300_HOSTED_V1` (2585–2586) names 2.6.0 as bound; bound pin is 3.4.5 (audit F1, PR #1562) | corrected (A6); auditor test `tests/ops/scripts/test_arc_l_memory_pin_consumers_audit.py` |
