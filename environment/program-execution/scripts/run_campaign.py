@@ -1815,9 +1815,38 @@ def donor_matches_repository(donor: Path, repository_id: str) -> bool:
     )
     if url.returncode != 0:
         return False
-    text = (url.stdout or "").strip().lower()
-    wanted = repository_id.lower()
-    return wanted in text
+    named = repository_of_remote_url((url.stdout or "").strip())
+    return named is not None and named == repository_id.strip().lower()
+
+
+_SCP_REMOTE = re.compile(r"^[^/:@]+@[^/:]+:(?P<path>[^:]+)$")
+
+
+def repository_of_remote_url(url: str) -> str | None:
+    """``<owner>/<name>`` named by a GitHub-style remote URL, lowercased, or None.
+
+    Accepts ``https://host/<owner>/<name>[.git]`` and scp form
+    ``user@host:<owner>/<name>[.git]``. The path must be exactly two segments,
+    so a lookalike (``<name>-fork``, a longer name, or another owner's nested
+    path ending in ``<owner>/<name>``) names a different repository (PEC-13
+    audit).
+    """
+    text = url.strip()
+    scp = _SCP_REMOTE.match(text)
+    if scp:
+        path = scp.group("path")
+    else:
+        parsed = urllib.parse.urlsplit(text)
+        if not parsed.scheme or not parsed.netloc:
+            return None
+        path = parsed.path
+    path = path.strip("/")
+    if path.endswith(".git"):
+        path = path[: -len(".git")]
+    parts = path.split("/")
+    if len(parts) != 2 or not all(parts):
+        return None
+    return "/".join(parts).lower()
 
 
 def fetch_stack_refs(dest: Path, campaign_id: str) -> None:
