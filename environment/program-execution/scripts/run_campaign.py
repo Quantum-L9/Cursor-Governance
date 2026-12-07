@@ -2917,6 +2917,108 @@ def task_budget(workspace: Path, task_id: str | None, key: str) -> int:
     return int(values.get(key, default))
 
 
+def _pe_worker() -> Any:
+    """`pe_worker`: owner of the worker-timeout derivation and the lease margin."""
+    if str(PE_ROOT) not in sys.path:
+        sys.path.append(str(PE_ROOT))
+    from peer_execution.imports import pe_script  # noqa: PLC0415
+
+    return pe_script("pe_worker")
+
+
+def _profile_dispatch_seconds(module: Any) -> tuple[int, int]:
+    """(lowest, highest) dispatch_seconds any execution profile applies undeclared.
+
+    The runner does not know which profile the front door will bind. A cap it
+    writes for an undeclared task is therefore needed only when the highest
+    profile value could outrun the lease, and is then held at or below the
+    lowest: a lease cap can only lower a worker's window, never raise it.
+    """
+    registry = module.load_profile_registry(module.subsystem_root())
+    values = [
+        int((profile.get("timeout_budget") or {}).get("dispatch_seconds"))
+        for profile in (registry.get("profiles") or {}).values()
+        if isinstance(profile, Mapping)
+        and (profile.get("timeout_budget") or {}).get("dispatch_seconds") is not None
+    ]
+    if not values:
+        raise CampaignError("EXECUTION_PROFILE_REGISTRY.yaml declares no dispatch_seconds")
+    return min(values), max(values)
+
+
+@contextmanager
+def _budgets_lock(workspace: Path) -> Iterator[None]:
+    """Serialize read-modify-write of runtime/budgets.json across concurrent tasks."""
+    import fcntl  # noqa: PLC0415
+
+    lock_path = workspace / "runtime" / ".budgets.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("w", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def cap_dispatch_to_lease(
+    workspace: Path,
+    task_id: str,
+    autonomy_authority: Mapping[str, Any] | None,
+    *,
+    now: datetime | None = None,
+) -> int | None:
+    """Hold the peer worker's dispatch cap under the task lease (lane P-LEASE).
+
+    The worker runs under the Controller's task lease (the Program parent in the
+    task's autonomy authority); once that lease expires every effect it attempts
+    is refused with PROGRAM_PARENT_EXPIRED. Its window is therefore
+    ``min(dispatch cap, remaining lease - pe_worker.LEASE_SAFETY_MARGIN_S)``,
+    recorded as this task's `dispatch_seconds` in runtime/budgets.json, which the
+    peer adapter applies. Lower-only: the task lease and TASK_BUDGET_MINUTES are
+    never changed, and a cap is written only when it is below what would apply.
+    A lease with no more than the margin left fails the task closed before
+    dispatch, naming the lease. Returns the cap applied, or None with no lease.
+    """
+    parent = (autonomy_authority or {}).get("program_parent")
+    expires_at = parent.get("expires_at") if isinstance(parent, Mapping) else None
+    if not task_id or not expires_at:
+        return None
+    worker = _pe_worker()
+    module = _budgets()
+    with _budgets_lock(workspace):
+        try:
+            resolved = module.load_resolved_budgets(workspace)
+        except module.BudgetError as exc:
+            raise _budget_refused(exc) from exc
+        if resolved is None:
+            resolved = {
+                "schema": module.RESOLVED_BUDGETS_SCHEMA,
+                "ceilings": module.budget_ceilings(),
+                "campaign": budget_defaults(),
+                "tasks": {},
+            }
+        campaign = dict(resolved.get("campaign") or {})
+        tasks = dict(resolved.get("tasks") or {})
+        entry = dict(tasks.get(task_id) or campaign)
+        declared = entry.get("dispatch_seconds")
+        if declared is not None:
+            current, floor = int(declared), int(declared)
+        else:
+            floor, current = _profile_dispatch_seconds(module)
+        try:
+            capped = worker.lease_capped_timeout_s(current, str(expires_at), now=now)
+        except worker.LeaseExhausted as exc:
+            raise CampaignError(f"{task_id}: {exc}", error_code="LEASE_EXHAUSTED") from exc
+        if capped >= current:
+            return current if declared is not None else None
+        applied = min(capped, floor)
+        entry["dispatch_seconds"] = applied
+        tasks[task_id] = entry
+        module.write_resolved_budgets(workspace, {**resolved, "tasks": tasks})
+    return applied
+
+
 def pec_verify_timeout(workspace: Path, task_id: str | None) -> int:
     """The outer budget for `pec verify`: every command's own budget, plus RPC.
 
@@ -3890,6 +3992,9 @@ def _run_peer_execution(
         projection = None
     agent_ref, surface, provider_override = _peer_identity()
     task_id = contract.get("task_id")
+    # The worker never outlives its task lease (P-LEASE): cap its window, or fail
+    # closed here -- before dispatch -- when the lease is too close to expiry.
+    cap_dispatch_to_lease(workspace, str(task_id or ""), autonomy_authority)
     attempt = _live_controller_attempt(workspace, str(task_id or ""))
     request = front_door.PeerExecutionRequest(
         workspace=workspace,
