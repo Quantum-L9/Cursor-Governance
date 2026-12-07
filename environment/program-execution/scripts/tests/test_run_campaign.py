@@ -631,6 +631,61 @@ class RunCampaignTests(unittest.TestCase):
             with self.assertRaises(self.mod.CampaignError, msg=unusable):
                 self.mod.declared_expected_revision(document, "Quantum-L9/l9-graphiti-memory")
 
+    def test_a_linked_worktree_donor_supplies_its_unpublished_head(self) -> None:
+        """PEC-12: a workspace that is a linked worktree cannot seed clone --local.
+
+        Its unpublished commits must still reach the target clone, or a campaign
+        whose expected_revision is that workspace's HEAD has no tree to start on.
+        """
+        with tempfile.TemporaryDirectory() as raw:
+            temp = Path(raw)
+            env = _isolated_git_env()
+
+            def git(*args: str, cwd: Path) -> str:
+                return subprocess.run(
+                    ["git", *_GIT_IDENTITY, "-C", str(cwd), *args],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                ).stdout.strip()
+
+            origin = temp / "origin"
+            origin.mkdir()
+            _git_init(origin)
+            primary = temp / "primary"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(primary)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            git("remote", "set-url", "origin", "https://github.com/Org/repo.git", cwd=primary)
+            donor = temp / "donor"
+            git("worktree", "add", "-q", "-b", "campaign/worker", str(donor), cwd=primary)
+            (donor / "worker.py").write_text("x = 1\n", encoding="utf-8")
+            git("add", "worker.py", cwd=donor)
+            git("commit", "-qm", "worker", cwd=donor)
+            unpublished = git("rev-parse", "HEAD", cwd=donor)
+            self.assertTrue(self.mod.is_linked_worktree(donor))
+            self.assertFalse(self.mod.may_clone_local(donor))
+
+            dest = temp / "dest"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(dest)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            self.assertEqual(self.mod.fetch_donor_head(dest, donor, "Org/repo"), unpublished)
+            branch = self.mod.ensure_integration_branch(
+                dest, "lintfix", expected_revision=unpublished
+            )
+            self.assertEqual(git("rev-parse", branch, cwd=dest), unpublished)
+            # A donor of another repository contributes nothing.
+            self.assertEqual(self.mod.fetch_donor_head(dest, donor, "Other/repo"), "")
+            self.assertEqual(self.mod.fetch_donor_head(dest, None, "Org/repo"), "")
+
     def test_stub_heuristic_applies_to_the_primary_output_only(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             temp = Path(raw)

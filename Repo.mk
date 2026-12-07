@@ -242,6 +242,9 @@ REPO_TEST_FAST_PATHS += \
 	environment/program-execution/conformance \
 	autonomy/tests \
 	tests/environment
+# scu-2026-12 (#1563): the campaign handoff audit runs on its own pull request.
+# Literal file only; tests/governance/policy stays on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/governance/test_scu_2026_12_handoff_audit.py
 # CG-ARC-01 ARC-G (2026-12-07): tests/org_policy (the org-policy validator,
 # the D5 grammar-identity witnesses and the auditor's digest-binding tests) ran
 # only in validate-org-policy, which is not a required check. Literal path.
