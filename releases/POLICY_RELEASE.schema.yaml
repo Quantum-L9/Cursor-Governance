@@ -1,6 +1,26 @@
 ---
 $schema: https://json-schema.org/draft/2020-12/schema
-$id: https://quantum-l9.github.io/schemas/org-policy-release.schema.json
+$id: https://quantum-l9.github.io/schemas/cursor-governance/consumer-mirror/org-policy-release.schema.json
+x-l9-derived-artifact:
+  role: consumer_mirror_snapshot
+  release_schema: false
+  owner_repository: Quantum-L9/Cursor-Governance
+  upstream_repository: Quantum-L9/.github
+  upstream_path: policies/POLICY_RELEASE.schema.yaml
+  upstream_revision: ec3f5c6734530a3a90438a80827ebd8edd876734
+  upstream_sha256: 35bc73b7020e81d4cb1aee101d48e39748f270896d43d00a2fefd4065decbd2a
+  governing_schema:
+    repository: Quantum-L9/.github
+    path: policies/POLICY_RELEASE.schema.yaml
+    revision: aa10386465ed4945be11b1ce4c37678c8219fd39
+    sha256: 6256b1f82710c0b48220a18b4f1346b263576dfb51c7991dcdda6be7d8b11094
+  relation: >-
+    NOT the release schema. The canonical Quantum-L9/.github
+    policies/POLICY_RELEASE.schema.yaml named in governing_schema governs
+    every release record. This file is a snapshot of that schema at the
+    revision the ORG_INVARIANTS.yaml mirror pins; its optional
+    signing_or_attestation is weaker than the governing schema, so no
+    consumer may validate a release record against it.
 title: Quantum-L9 Organization Policy Release Record
 description: >-
   Contract for an immutable release record. This schema is not itself a
