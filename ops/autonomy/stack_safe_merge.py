@@ -267,24 +267,17 @@ def authorization_status(
             "channel": "enforcement_disabled",
             "authorizer": "operator",
         }
-    elif grant is not None and (revoked := _revocation(repo, pr, since=since)) is not None:
-        reason = omi.revocation_reason(revoked)
-    elif grant is not None:
-        raw_provenance = grant.get("provenance")
-        provenance: dict[str, Any] = raw_provenance if isinstance(raw_provenance, dict) else {}
-        channel = str(provenance.get("channel") or "human_grant")
-        return {
-            **record,
-            "status": "AUTHORIZED",
-            "reason": f"human grant ({channel}) matches live head",
-            "channel": channel,
-            "authorizer": "operator" if channel == "operator_prompt" else "human",
-            "grant_provenance": provenance or None,
-        }
     else:
+        # The GitHub record is the primary evidence channel (D02-E); the grant
+        # transcribed from the operator's recorded prompt instruction is the
+        # Claude-surface convenience that mints the same head binding. Either
+        # authorizes on its own, and each yields to the operator's later
+        # cancellation exactly as before; only the order (and so the channel
+        # reported when both exist) changes.
         github = _github_authorization(repo, str(pr), live)
-        revoked = _revocation(repo, pr) if github.get("authorized") else None
-        if github.get("authorized") and revoked is None:
+        github_revoked = _revocation(repo, pr) if github.get("authorized") else None
+        grant_revoked = _revocation(repo, pr, since=since) if grant is not None else None
+        if github.get("authorized") and github_revoked is None:
             return {
                 **record,
                 "status": "AUTHORIZED",
@@ -294,8 +287,22 @@ def authorization_status(
                 "channel": github.get("channel"),
                 "authorizer": github.get("authorizer"),
             }
-        if revoked is not None:
-            reason = omi.revocation_reason(revoked)
+        if grant is not None and grant_revoked is None:
+            raw_provenance = grant.get("provenance")
+            provenance: dict[str, Any] = raw_provenance if isinstance(raw_provenance, dict) else {}
+            channel = str(provenance.get("channel") or "human_grant")
+            return {
+                **record,
+                "status": "AUTHORIZED",
+                "reason": f"human grant ({channel}) matches live head",
+                "channel": channel,
+                "authorizer": "operator" if channel == "operator_prompt" else "human",
+                "grant_provenance": provenance or None,
+            }
+        if grant_revoked is not None:
+            reason = omi.revocation_reason(grant_revoked)
+        elif github_revoked is not None:
+            reason = omi.revocation_reason(github_revoked)
         else:
             reason = str(
                 github.get("reason")
