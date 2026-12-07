@@ -89,10 +89,16 @@ pick_base() {
 
 working_files() {
   # Unstaged vs HEAD, staged, and untracked (exclude-standard).
+  # Untracked `.l9/` is governance runtime state (.l9/pr/pr-intent.json,
+  # .l9/autonomy/), never a change: a consumer whose .gitignore does not cover
+  # it handed the author's PR intent to the pre-commit fixers (#1254, #1146,
+  # #1002). Only UNTRACKED `.l9/` is dropped, so a tracked `.l9/` contract file
+  # (.l9/ci.json, .l9/bindings.yaml) the branch changes is still gated; for that
+  # reason `.l9/` is not a SCRATCH_PREFIXES entry.
   {
     git -c core.quotePath=false diff --no-renames --name-only --diff-filter=ACMR HEAD 2>/dev/null || true
     git -c core.quotePath=false diff --cached --no-renames --name-only --diff-filter=ACMR 2>/dev/null || true
-    git -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null || true
+    git -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null | grep -v '^\.l9/' || true
   } | awk 'NF' | sort -u
 }
 
