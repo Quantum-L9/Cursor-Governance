@@ -1678,8 +1678,32 @@ def default_ensure_target_checkout(
     tree = _ensure_target_checkout_tree(
         dest, repository_id, donor=donor, source_of_truth=source_of_truth
     )
-    fetch_donor_head(tree, donor, repository_id)
+    for candidate in donor_candidates(donor):
+        if fetch_donor_head(tree, candidate, repository_id):
+            break
     return tree
+
+
+#: The workspace a campaign was invoked for (``make campaign WS=``). It is the
+#: same name ``campaign_authority`` reads.
+MODE_WORKSPACE_ENV = "L9_PE_MODE_WORKSPACE"
+
+
+def donor_candidates(donor: Path | None) -> list[Path]:
+    """Workspaces that may hold the target's unpublished HEAD, in order.
+
+    The caller's donor is the campaign's write root, which for a cross-repository
+    campaign is the governance worktree, not the target. The target's commits
+    live in the invoking workspace (``WS=``), so that workspace is tried too
+    (scu-2026-12 lane M, PEC-13). ``fetch_donor_head`` still refuses any
+    candidate whose origin is not the target repository.
+    """
+    out: list[Path] = []
+    raw = os.environ.get(MODE_WORKSPACE_ENV, "").strip()
+    for candidate in (donor, Path(raw) if raw else None):
+        if candidate is not None and candidate not in out:
+            out.append(candidate)
+    return out
 
 
 def _ensure_target_checkout_tree(
@@ -1835,9 +1859,38 @@ def donor_matches_repository(donor: Path, repository_id: str) -> bool:
     )
     if url.returncode != 0:
         return False
-    text = (url.stdout or "").strip().lower()
-    wanted = repository_id.lower()
-    return wanted in text
+    named = repository_of_remote_url((url.stdout or "").strip())
+    return named is not None and named == repository_id.strip().lower()
+
+
+_SCP_REMOTE = re.compile(r"^[^/:@]+@[^/:]+:(?P<path>[^:]+)$")
+
+
+def repository_of_remote_url(url: str) -> str | None:
+    """``<owner>/<name>`` named by a GitHub-style remote URL, lowercased, or None.
+
+    Accepts ``https://host/<owner>/<name>[.git]`` and scp form
+    ``user@host:<owner>/<name>[.git]``. The path must be exactly two segments,
+    so a lookalike (``<name>-fork``, a longer name, or another owner's nested
+    path ending in ``<owner>/<name>``) names a different repository (PEC-13
+    audit).
+    """
+    text = url.strip()
+    scp = _SCP_REMOTE.match(text)
+    if scp:
+        path = scp.group("path")
+    else:
+        parsed = urllib.parse.urlsplit(text)
+        if not parsed.scheme or not parsed.netloc:
+            return None
+        path = parsed.path
+    path = path.strip("/")
+    if path.endswith(".git"):
+        path = path[: -len(".git")]
+    parts = path.split("/")
+    if len(parts) != 2 or not all(parts):
+        return None
+    return "/".join(parts).lower()
 
 
 def fetch_stack_refs(dest: Path, campaign_id: str) -> None:
