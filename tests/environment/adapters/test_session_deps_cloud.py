@@ -248,6 +248,47 @@ def test_proof_does_not_collapse_outdated_into_the_plain_resolution() -> None:
     assert 'rc" -ne 0' in body
 
 
+def test_plain_uv_lock_sync_and_proof_keep_extraneous_packages(tmp_path: Path) -> None:
+    """#1303: an exact `uv sync` on resume stripped session tools (pytest, ruff)
+    that were installed into the venv outside the lock. Both the install and the
+    proof must be inexact, so extra packages survive and do not read as OUTDATED.
+    """
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = make_repo(workspace, "plain-uv")
+    (repo / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+    (repo / "pyproject.toml").write_text('[project]\nname="p"\n', encoding="utf-8")
+    venv_bin = repo / ".venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    (venv_bin / "python").symlink_to(shutil.which("python3") or "/usr/bin/python3")
+    calls = tmp_path / "calls.log"
+    shims = tmp_path / "bin"
+    shims.mkdir()
+    (shims / "uv").write_text(
+        f'#!/usr/bin/env bash\necho "uv $*" >> "{calls}"\n'
+        '[ "${1:-}" = "--version" ] && { echo "uv 9.9.9"; exit 0; }\n'
+        # A check without --inexact reports the extra session tools as drift.
+        'case " $* " in *" --check "*)\n'
+        '  case " $* " in *" --inexact "*) exit 0 ;; esac; exit 1 ;; esac\n'
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    (shims / "uv").chmod(0o755)
+    home = tmp_path / "home"
+    result = run(workspace, home, budget="20", path_prefix=shims)
+    assert result.returncode == 0
+    syncs = [
+        line
+        for line in calls.read_text(encoding="utf-8").splitlines()
+        if line.startswith("uv sync")
+    ]
+    assert syncs, result.stdout + result.stderr
+    exact = [line for line in syncs if "--inexact" not in line.split()]
+    assert exact == [], f"exact uv sync strips session tools: {exact}"
+    assert [line for line in syncs if "--check" not in line.split()], "an install ran"
+    assert _stamps(home), result.stdout + result.stderr
+
+
 def test_unapplied_pip_manifest_is_not_reported_ready(tmp_path: Path) -> None:
     """pyproject.toml / requirements.txt without uv.lock must not stamp ready
     when .venv is absent — pip install in install_repo is best-effort."""
@@ -295,7 +336,7 @@ def test_a_governance_checkout_syncs_through_its_locked_writer(tmp_path: Path) -
     assert result.returncode == 0
     lines = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
     assert f"ensure {repo} apply" in lines, lines
-    assert not [line for line in lines if line.startswith("uv sync --locked --extra dev")], lines
+    assert not [line for line in lines if line.startswith("uv sync")], lines
 
 
 def _governance_checkout(workspace: Path, calls: Path, check_rc: int) -> Path:
@@ -345,7 +386,7 @@ def test_a_governance_checkout_is_proven_by_its_venv_owner(tmp_path: Path) -> No
     assert "UNPROVEN" not in combined, combined
     lines = calls.read_text(encoding="utf-8").splitlines()
     assert f"ensure {repo} check" in lines, lines
-    assert not [line for line in lines if line.startswith("uv sync --locked --extra dev --check")]
+    assert not [line for line in lines if line.startswith("uv sync") and "--check" in line.split()]
     assert list((home / ".l9" / "claude").glob("deps-*.stamp")), "proven checkout must stamp"
 
 
