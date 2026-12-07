@@ -182,3 +182,29 @@ CEILING_ADMITTED = [
 def test_the_ceiling_still_admits_what_it_should(entry: str) -> None:
     assert contracts.allowed_command_error(entry) is None, entry
     assert renderer.declared_command_grants(entry)
+
+
+# -- the ceiling is not a list of known launchers (#1502 re-audit at a93329e) --------------
+
+CEILING_REFUSED_MORE = [
+    pytest.param("watch git push", id="watch-git-write"),
+    pytest.param("flock lockfile git push", id="flock-git-write"),
+    pytest.param("ionice git push", id="ionice-git-write"),
+    pytest.param("taskset 1 git push", id="taskset-git-write"),
+    pytest.param("chrt 1 git push", id="chrt-git-write"),
+    pytest.param("unbuffer git push", id="unbuffer-git-write"),
+    pytest.param("parallel git push ::: origin", id="parallel-git-write"),
+    pytest.param("script -c 'make build'", id="script-inline-shell"),
+    pytest.param("git grep -Ohook foo", id="git-grep-open-files-in-pager-short"),
+    pytest.param("git grep --open-files-in-pager=hook foo", id="git-grep-open-files-in-pager"),
+]
+
+
+@pytest.mark.parametrize("entry", CEILING_REFUSED_MORE)
+def test_any_launcher_or_git_program_option_is_held_to_the_ceiling(entry: str) -> None:
+    """A command that runs another command (or a program git starts for it) is judged by
+    what it runs: a launcher not on a known list must not carry a git write, and a
+    read-only git subcommand must not be handed a program to execute."""
+    assert contracts.allowed_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
