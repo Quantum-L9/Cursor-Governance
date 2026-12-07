@@ -2015,7 +2015,7 @@
     },
     {
       "path": "peer_execution/tests/test_validation_command.py",
-      "sha256": "be979edda444824fb79ef3b371dd68d382e569ba981684e963419e5eb3dc5674"
+      "sha256": "35bf20665c581b0f29beefb0c3d28694a08b04d9ec500d43c2d6a3a2cd5f9364"
     },
     {
       "path": "peer_execution/tests/test_worktree_observation.py",
@@ -2023,7 +2023,7 @@
     },
     {
       "path": "peer_execution/validation_command.py",
-      "sha256": "3f0b5ea7cefedd171951a61585df0deed3012842947b208e157df0e7b05d11c1"
+      "sha256": "e0c051bb4b79a03557ad63dfc94722607a5af2c8b992ed4bcf90c56cc22c09c5"
     },
     {
       "path": "program_policy.py",
@@ -2279,15 +2279,39 @@
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist.py",
-      "sha256": "fae010efcf2c8f1aa63ed46441e529d5e98f6bd66815dbc424fefb99ca4b90d6"
+      "sha256": "9544d02fa544d6d27dc7bacc73404316cf67458e1233ddb57789331fd32cd49b"
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist_audit.py",
       "sha256": "06026ed382c47640f4f2417003d33bece80d593ebc4f01b355f7e34ac42e3863"
     },
     {
+      "path": "scripts/tests/test_declared_commands_make_assign_audit.py",
+      "sha256": "b0995adf740c162bd4f3b440642ffed5a6186e2258b2b125a4c543d3521c5ca7"
+    },
+    {
+      "path": "scripts/tests/test_declared_commands_make_brace_audit.py",
+      "sha256": "c7ed4137f3ade758101847ce7fb69892be3ccb55efcd1de65a023d6118f60547"
+    },
+    {
+      "path": "scripts/tests/test_declared_commands_make_isspace_audit.py",
+      "sha256": "9f10c1614a11a970ac68a623fcda000aa58c323fa9908783bc00f8e8f2cc09ed"
+    },
+    {
+      "path": "scripts/tests/test_declared_commands_make_recipe_meta_audit.py",
+      "sha256": "e68ac2d1f4fad63a9fa5ba0f857b3116ac9aa295e2e98f76fabd25eb9228b752"
+    },
+    {
+      "path": "scripts/tests/test_declared_commands_make_space_audit.py",
+      "sha256": "d4d84d858eec902e97fb59f0213e7198d481fa9d3e397be058aadef6fa6fd1a8"
+    },
+    {
       "path": "scripts/tests/test_declared_effects.py",
       "sha256": "70ac81814302354a294a67539016cfe823b04273129cb4aeff72a40f42b5c381"
+    },
+    {
+      "path": "scripts/tests/test_declared_make_programs_audit.py",
+      "sha256": "a40e1d168e453409e7ea2e03728259a6f059d3e80d92b0af0e26b3d5f7155944"
     },
     {
       "path": "scripts/tests/test_evidence_causality.py",

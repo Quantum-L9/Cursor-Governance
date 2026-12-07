@@ -209,5 +209,32 @@ class SynthesisInvariantTests(unittest.TestCase):
                     self.assertEqual(validate_validation_command(command), command)
 
 
+class MakeInlineProgramTests(unittest.TestCase):
+    """P1-F2: make given a makefile (`--eval` / `-E`) or a shell (`SHELL`,
+    `MAKEFLAGS`) runs code no grammar here can see, however it is spelled."""
+
+    REFUSED = (
+        "make --eval=x",
+        "make -E x",
+        "make --ev=x",
+        "make build --eval=x",
+        "make -sE x",
+        "make SHELL=./tools/sh build",
+        "SHELL=./tools/sh make build",
+        "make build MAKEFLAGS=-Ex",
+    )
+    ADMITTED = ("make build", "make -C build test", "make -j4 build", "make -e build")
+
+    def test_make_inline_programs_are_refused(self) -> None:
+        for command in self.REFUSED:
+            with self.subTest(command=command):
+                self.assertIsNotNone(validation_command_error(command))
+
+    def test_plain_make_targets_pass(self) -> None:
+        for command in self.ADMITTED:
+            with self.subTest(command=command):
+                self.assertEqual(validate_validation_command(command), command)
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
