@@ -25,8 +25,8 @@ Named pointers only. One line + path. Bind from live law at refresh time.
 | Root files are classified; new root files must be registered; `additive_only` files are append-only | `AGENTS.md` §14; [`ops/config/root-file-protection.json`](ops/config/root-file-protection.json) |
 | One mutating agent per worktree; stage explicit pathspecs only | `AGENTS.md` + `rules/49-shared-worktree-isolation.mdc` |
 | Org repository birth under `Quantum-L9` | `ORG_INVARIANTS.yaml` `invariants:`; `docs/governance/ORG_INVARIANTS.md` |
-| Tests run once locally (same worktree digest + `PR_BASE`); full corpus is `make pr-full` / nightly / push-to-`main` | `AGENTS.md` `TESTS_ONCE_AND_PUBLISH_V1`; `CANONICAL_LAW.md` §6.2.5 |
-| Commit finished work when done, then `make pr` (remediates=1; `PR_REMEDIATE=0` opt-out) | `AGENTS.md` `TESTS_ONCE_AND_PUBLISH_V1`; `rules/48-make-pr-remediation.mdc` |
+| Tests run once locally (same worktree digest + `PR_BASE`); full corpus is `make pr-full` / nightly / push-to-`main` | `CANONICAL_LAW.md` §6.2.5 (`TESTS_ONCE_AND_PUBLISH_V1`) |
+| Commit finished work when done, then `make pr` (remediates=1; `PR_REMEDIATE=0` opt-out) | `CANONICAL_LAW.md` §6.2.5 (`TESTS_ONCE_AND_PUBLISH_V1`); `rules/48-make-pr-remediation.mdc` |
 | `make pr` is the single publication ceremony; Diagnose is `OPEN_PR=0 make pr`; `precommit-repo` is remediation-local verification only | `AGENTS.md` `MAKE_PR_SINGLE_GATE_SURFACE_V2`; `rules/48-make-pr-remediation.mdc` |
 | Repository documentation closure is obligation-based: a receipt may be `PASS` only when every applicable `DocumentationObligation` is terminal and its required validation is evidenced; any required non-terminal obligation remains `PARTIAL`, and a blocked obligation yields `BLOCKED` | `skills/l9-update-agent-docs/contracts/documentation-obligation.schema.json`; `skills/l9-update-agent-docs/scripts/doc_obligations.py` |
 | Semantic documentation obligations require admitted, change-bound `l9-intelligence-harvest` evidence; the Harvest input must bind the evaluated repository, required surfaces, and semantic source digest before it may qualify an obligation | `skills/l9-update-agent-docs/scripts/repo_docs.py`; `skills/l9-update-agent-docs/scripts/compile_semantic_obligations.py` |
@@ -60,7 +60,7 @@ Invariant → workflow or script that actually checks it. Local procedure remain
 | Maximum-velocity execution profile | pre-commit `max-velocity` → `ops/scripts/validate_max_velocity.py`; `tests/ops/scripts/test_validate_max_velocity.py` |
 | `/ff` overwrite-untracked high-velocity | `skills/l9-repo-sync/scripts/validate_pack_structure.py`; `skills/l9-repo-sync/scripts/self_test.py` `ignored_colliding` |
 
-Workflow file count at write time: **13** under `.github/workflows/`. Recount from that directory on refresh. Blocking vs janitor split: [`ARCHITECTURE.md`](ARCHITECTURE.md) CI/CD architecture.
+Workflow file count at write time: **17** under `.github/workflows/`. Recount from that directory on refresh. Blocking vs janitor split: [`ARCHITECTURE.md`](ARCHITECTURE.md) CI/CD architecture.
 
 ## False positives
 

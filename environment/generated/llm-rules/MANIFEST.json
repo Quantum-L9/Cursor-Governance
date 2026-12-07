@@ -15,9 +15,9 @@
       "alias": null,
       "class": "always",
       "output": "01-authority-chain.md",
-      "output_sha256": "2ad1494fcb16c118505edee13930f8158abc64a99b6a812952d5e8d23952ece2",
+      "output_sha256": "8a44950f58174222e90a70076c2621b620b1c230c5914d39f30d93e347fd198b",
       "source": "rules/01-authority-chain.mdc",
-      "source_sha256": "a2f5f3993a026f0891d36c1ac704c91435d92bdf3975610ed0721255b51292e4",
+      "source_sha256": "42a3d1f1d8b449673d71f8e12850a1d45eeab5e93b9308c8ce24ec1596205bad",
       "stem": "01-authority-chain"
     },
     {
@@ -33,9 +33,9 @@
       "alias": null,
       "class": "always",
       "output": "03-graphiti-memory.md",
-      "output_sha256": "730528a9d5540dc6a0bee4c323525c133643a842402bc6ea83fb76bd3cb7113e",
+      "output_sha256": "2363aca25f9c46056bbd2a7e1059ea4a2fe4657ecf6e6abcac6c37ff9fba3b68",
       "source": "rules/03-graphiti-memory.mdc",
-      "source_sha256": "d68d2515993400440a18e8bbc856dc69b70f04b86d7d398bb01b4242baf02112",
+      "source_sha256": "df33276a2b0926069c6e222b94f9b15dcf8c49225f1a77357e437e80f45bad42",
       "stem": "03-graphiti-memory"
     },
     {
@@ -87,9 +87,9 @@
       "alias": null,
       "class": "always",
       "output": "09-execute-as-instructed.md",
-      "output_sha256": "aab6750c69451964588aa07a7a00a617b7730b7456353c2ee01e404715062970",
+      "output_sha256": "b89b5c85d5abe968f3ed9670b6467bde4353b3db1363240ed91d6cb3ef015e39",
       "source": "rules/09-execute-as-instructed.mdc",
-      "source_sha256": "13d3fb35583701052ed812f7253a4ac95b110cf6a81ab2301a11351286299a69",
+      "source_sha256": "eef7521903b9d1b5e745d8909835d73cffe200fdc6fcb7a5b33953f306a51cc2",
       "stem": "09-execute-as-instructed"
     },
     {
@@ -600,9 +600,9 @@
       "alias": null,
       "class": "always",
       "output": "98-graphiti-memory-gate.md",
-      "output_sha256": "49647cbc5213fd164c93f81283dcba38c669c19ec8885f0ac426873470d5cb86",
+      "output_sha256": "d02682ba8b152667d6895fc05b995a76300e98036c669d582fb680eabb641c53",
       "source": "rules/98-graphiti-memory-gate.mdc",
-      "source_sha256": "8407ac326638d559cc18b77a98cc6f3646a6aee4bd3fee62b9bf6100e52561af",
+      "source_sha256": "4a278321f4b51527bef1eda837dad5266e047c3b7dd802bc63e84a8758ebd4d3",
       "stem": "98-graphiti-memory-gate"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "5d5315ab5349689106b4b7468c4150a79a44d7231293ecbe2351e8e06eb836a8"
+  "tree_sha256": "3b192032aafc68430d96810a3e6b7bc82e19ead3db4511fea1e796186d59c9f4"
 }

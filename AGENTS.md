@@ -2774,3 +2774,129 @@ The permanent path between them is placeholder-first:
 
 Letting the gate itself admit auditor test paths would amend CANONICAL_LAW §6.2.10 item 2, and would need an auditor
 identity that is not self-declared. That remains an owner option and is not adopted here.
+
+<!-- AGENTS_STRUCTURAL_CORRECTIONS_V1 -->
+## Structural correction amendment (2026-12-06) — CG-ARC-01 MD-08; corrects citations and facts, changes no doctrine
+
+Append-only. Campaign CG-ARC-01 r3.2, lane ARC-L
+(`docs/campaigns/CG-ARC-01/lanes/ARC-L.md`). Every paragraph above stays on
+disk as written. This amendment grants no authority and changes no status.
+Each entry names a defect, its coordinate at `59302a8`, and the reading that
+applies from now on. The companion law entries are in `CANONICAL_LAW.md`
+`LAW_STRUCTURAL_CORRECTIONS_V1`.
+
+1. **A1 — `SESSIONSTART_SECRETS_PLANE_V1` appears twice.** "SessionStart owns
+   the secrets plane (2026-09-07)" appears at lines 1452–1474 and again at
+   lines 1510–1532, and the two bodies are identical. Corrected reading: it is
+   one section. The second copy adds nothing and supersedes nothing. Cite the
+   first.
+2. **A2 — `ops/autonomy/kernel_gate.py` does not exist.** It is named at lines
+   1000, 1021, 1066, 1482, 1563, 1665, 1670, 1676 and 1679 (`precommit`,
+   `record`, `apply-report-template`, "tree latch"). Corrected reading: there
+   is no such file, so no tree-kernel latch, receipt or record step runs.
+   Those instructions are inert, and they were already superseded by "L4 /
+   publication assurance correction (2026-10-06)"
+   (`PUBLISH_ASSURANCE_DECOUPLING_V1`, this file) and `CANONICAL_LAW.md`
+   `PUBLISH_ASSURANCE_DECOUPLING_V1` item 2 (the latch is retired). The finish
+   path is `l4_local.py authorize-release` then `PR_REMEDIATE=0 make pr`.
+3. **A3 — Wrong hook filename.** Line 958 reads
+   "kernel hook: `ops/hooks/plan-kernel-gate.py`". Corrected reading: the file
+   is `ops/hooks/plan_kernel_gate.py`.
+4. **A4 — "Claude Code desktop" and "Claude Code Mobile" are not surfaces.**
+   "One finish path (2026-08-29)" names them as surfaces at line 1061, and
+   again as "Desktop and Mobile" at lines 1066–1067. The canonical surface
+   registry (`generated/governance/canonical_identity.yaml`, projected from
+   `Quantum-L9/.github`) records exactly two Claude Code surfaces,
+   `claude-code-cli` and `claude-code-web`. It records `claude-code-desktop`
+   and `claude-code-mobile` only as historical actor aliases of
+   `claude-code`. Corrected reading: at those lines, read "Claude Code
+   desktop", "Claude Code Mobile" and "Desktop and Mobile" as "Claude Code
+   (`claude-code-cli` and `claude-code-web`)". The finish-path instruction
+   already applies to every surface, so no obligation changes. The tree-kernel
+   sentence at lines 1066–1067 is inert under A2.
+5. **A5 — "Do not invent root `ARCHITECTURE.md` or `INVARIANTS.md`" (lines
+   793–794).** Both files exist and are registered as `managed` in
+   `ops/config/root-file-protection.json`. Corrected reading: they are the
+   repository's architecture index and invariant index. The prohibition means
+   do not create competing copies, and it does not deny that they exist. Edit
+   them in place under the `managed` rule and refresh them through skill
+   `l9-update-agent-docs`.
+6. **A6 — A superseded memory pin in `MEMORY_RELEASE_300_HOSTED_V1`.** Lines
+   2585–2586 name 2.6.0 as this checkout's bound package "until a separate
+   rebind". The rebind has since happened, and the 2.6.0 statement is
+   superseded. Corrected reading, a
+   version-pin fact only and the same reading as `CANONICAL_LAW.md`
+   `LAW_STRUCTURAL_CORRECTIONS_V1` item C7: this checkout's bound package is
+   `l9-graphite-memory==3.4.5`, with the `postgres` extra at the same pin
+   (`pyproject.toml:32,36`; `uv.lock`). `ops/config/memory-binding.json`
+   `source.ref` is `e2784039bdd65c998af249dea46c3f91cd7ee08f`, at tag `v3.4.5`.
+   The rest of that section stands: the hosted v3.0.0 release, the Streamable
+   HTTP transport, and "do not install 3.0.0". The binding file is the live
+   pin.
+
+This amendment changes no rule, gate, test, status or admission field.
+
+<!-- ORG_LAW_CONFLICT_RULINGS_V1 -->
+## Org-law conflict rulings (2026-12-06) — CG-ARC-01 ARC-C; CF-01, CF-02, CF-03, CF-05
+
+Append-only. Lane ARC-C (`docs/campaigns/CG-ARC-01/lanes/ARC-C.md`). The
+`.github` Foundation CTO ruled AGREE on each item below. Org law is cited by
+id at `Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39` and is
+not restated here. The paragraphs named below stay on disk. Each entry gives
+the reading that governs from now on. This section grants no authority, admits
+nothing, and changes no status. Where an entry names code, this lane did not
+change that code, and whether the code conforms is UNKNOWN until it is shown.
+
+1. **O1 — CF-01, audit holds (AG-A62).** `L9_PR_REMEDIATE_AUDIT_VELOCITY_V1`
+   (lines 1915–1919) says "Absent or stale is not a hold." That sentence
+   conflicts with L9-AUDIT-001 (`semantics/invariants.yaml:359-376`) and is
+   superseded. Corrected reading:
+   - Where a change requires an audit, an absent or stale same-head audit
+     verdict sets `hold_merge`, and so does an unresolved one.
+   - A change that does not require an audit carries an explicit
+     no-audit-required declaration. Absence of an audit is never read as that
+     declaration.
+   - The concurrency sentences at lines 1920–1921 (independent
+     non-overlapping remediations) are unchanged. Merge is what holds, not
+     remediation.
+   - Realizers: `skills/l9-pr-remediation/scripts/require_audit.py` and
+     `ops/autonomy/pr_fleet.py plan --audit-bind`.
+2. **O2 — CF-02, retirement banner (AG-004-08).** RETIRED: the sentence
+   "Fail-open on missing `gh` telemetry" (lines 302–303). It conflicts with
+   L9-UNKNOWN-001 (`semantics/invariants.yaml:84-92`): an undeterminable
+   collision state cannot be treated as no collision. The governing text is
+   `rules/53-pr-overlap-guardrail.mdc:62` (autonomous publication fails closed
+   on missing telemetry) and rule 96 invariant E6. The rest of that paragraph
+   stands, and so does its fail-closed clause.
+3. **O3 — CF-03, vault capability contract (AG-A88).** "A vault name is the
+   grant" (`INFISICAL_VAULT_IS_THE_GRANT_V1`, lines 2590–2595) is replaced, as
+   a reading, by this contract. It is an OPERATING-REALIZATION that narrows
+   L9-CAPABILITY-001 (`semantics/invariants.yaml:173-179`). It adds no global
+   primitive. A vault name is a declaration, never a grant. The contract has
+   four distinct states:
+   - **declared:** the name is in `allowed_names()`, meaning the committed
+     `root_env_keys` mirror or the `viewSecretValue=false` listing.
+   - **authorized-to-bind:** declared **and** needed by the current task. It
+     holds iff both hold. Need is shown by the task, not by the name.
+   - **available:** the value resolves in-process from Infisical project
+     `cursor-governance` as this surface's machine identity.
+   - **invocable:** the bound capability may be exercised by the command or
+     tool in question under every gate that applies to it.
+
+   Authorized-to-bind contains declared by its own definition. No other state
+   implies another. Available does not make a capability invocable, and
+   declared does not make it authorized-to-bind. Admission is not a state this
+   repository asserts. The refused identity secrets, the empty
+   `operator_only_keys` and the SessionStart probe list in that section are
+   unchanged.
+4. **O4 — CF-05, where this file sits.** The order in lines 8–9
+   ("`CANONICAL_LAW.md` > `ops/autonomy/surface_profile.yaml` > this file >
+   skills") is the order inside the org `authority_order` tier
+   `repository_governance_files` (`policies/ORG_INVARIANTS.yaml:82-89`).
+   - `.github` global semantics (ADR-001:6-8) and org policy rank above it.
+   - Workspace conduct stays in `CANONICAL_LAW.md` (ADR-035:58-64).
+   - This file may only narrow or strengthen org law (L9-MONOTONIC-001).
+   - See `CANONICAL_LAW.md` `ORG_AUTHORITY_ABOVE_CG_LAW_V1`.
+
+CF-04 is in `AGENTS_STRUCTURAL_CORRECTIONS_V1`. CF-06 is realized in
+`rules/09-execute-as-instructed.mdc`.

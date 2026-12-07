@@ -168,6 +168,9 @@ deletes, renumbers, or supersedes an ADR.
 
 ## Evidence and authority order
 
+0. `Quantum-L9/.github` global semantics and org policy rank above every item
+   below. Items 1–3 form the `repository_governance_files` tier of the org
+   `authority_order` (`CANONICAL_LAW.md` `ORG_AUTHORITY_ABOVE_CG_LAW_V1`).
 1. `CANONICAL_LAW.md`
 2. `ops/autonomy/surface_profile.yaml`
 3. `AGENTS.md`

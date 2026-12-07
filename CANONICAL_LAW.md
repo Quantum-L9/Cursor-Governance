@@ -2401,3 +2401,165 @@ written; this section narrows it for the three roots named below.
 
 SSOT: this section; `Repo.mk` `REPO_TEST_FAST_PATHS`;
 `tests/ops/scripts/test_required_ci_collects_all_tests.py`.
+
+<!-- LAW_STRUCTURAL_CORRECTIONS_V1 -->
+## Structural correction amendment (2026-12-06) — CG-ARC-01 MD-08; corrects citations and facts, changes no doctrine
+
+Append-only. Campaign CG-ARC-01 r3.2, lane ARC-L
+(`docs/campaigns/CG-ARC-01/lanes/ARC-L.md`), operator direction D4 and D7
+relayed by the master CTO. Every section above stays on disk exactly as
+written. This amendment takes no section number, grants no authority, admits
+nothing, and changes no status. Each entry names a structural defect, its
+coordinate at `59302a8`, and the reading that applies from now on. Where two
+texts conflict, the higher rung of the authority chain wins. Where recording
+that precedence would itself change what an operating plane does, the entry
+corrects nothing and records escalation condition (1).
+
+1. **C1 — §6.2.10 is used twice.** Line 1193, "Single Make publication
+   ceremony (2026-09-21)" (`PR_CHECK_TARGET_REMOVED_V2`), and line 1236,
+   "Scope-invariant PR remediation and publication gate (2026-10-04)"
+   (`UNIVERSAL_PUBLICATION_AND_IMMUTABLE_PR_REMEDIATION_V1`). Both stand. They
+   govern different subjects and neither supersedes the other. Corrected
+   reading: a bare "§6.2.10" is ambiguous. Cite them as "§6.2.10 (2026-09-21)"
+   and "§6.2.10 (2026-10-04)", or by marker.
+2. **C2 — §5.1 is used twice.** Line 587, "SessionStart tip activation +
+   symlink notes (2026-08-12)" (`GOVERNANCE_ACTIVATE_FRESH_SESSIONSTART_V1`),
+   and line 1053, "SessionEnd does not push or sweep dirt (2026-09-13)"
+   (`SESSION_END_PRESERVE_V1`). Both stand. Corrected reading: cite them as
+   "§5.1 (2026-08-12)" and "§5.1 (2026-09-13)". "Cursor plans store
+   (2026-08-20) — supersedes §5.1 `.cursor/plans` row" refers to §5.1
+   (2026-08-12), the only one with that row.
+3. **C3 — §6.2.18 and §6.2.19 do not exist.** §6.2.17 (line 2297) is followed
+   by §6.2.20 (line 2307). No text is missing. The two numbers were reserved
+   for drafts that were never appended (campaign record
+   `docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/handoff/`,
+   PIN-LAW §6.2.18, recorded there as approved and unpublished). Corrected
+   reading: no law exists at §6.2.18 or §6.2.19. A citation of either names
+   nothing. An unpublished draft carries no authority because it holds a
+   reserved number.
+4. **C4 — §6.2.13 lists item 9 before item 8.** "9. BLOCKED_HOST_ORIGIN"
+   (line 1561) appears above "8. Fail closed" (line 1568). Corrected reading:
+   an item's number identifies it, and its position on disk does not. Item 8
+   is "Fail closed" and item 9 is "BLOCKED_HOST_ORIGIN". Neither item takes
+   precedence over the other because of where it sits.
+5. **C5 — "Diagnose First kernel path" is three sections.** Line 649
+   (2026-08-14, `DIAGNOSE_FIRST_KERNEL_PATH_V1`), line 672 (2026-08-14,
+   `..._V2`) and line 826 (2026-08-28, `..._V3`) form a chain, and each later
+   section supersedes part of the earlier ones by its own words. Corrected
+   reading, one live statement: the full Diagnose First kernel SSOT is
+   `kernels/Diagnose First Kernel.md`. `WIP/Diagnose First Kernel.md`,
+   `WIP/backlog/kernels/diagnose-first/Diagnose First Kernel.md` and
+   `prompts/10X Kernels/` are retired (§6.2.11 also evicted `WIP/`). V1 and
+   V2 items 1–3 survive only as history.
+6. **C6 — The `FIRST_PUBLICATION_PLANE_V1` marker is above the wrong
+   section.** It sits at line 997, directly above "## 8.5 Memory release
+   2.4.0". Its subject is "## 6.2.8 First publication is gated by effect"
+   (line 1015), which has no marker of its own. Corrected reading:
+   `FIRST_PUBLICATION_PLANE_V1` identifies §6.2.8. §8.5 carries no marker.
+   Tooling and citations that resolve the marker must resolve it to §6.2.8.
+7. **C7 — §8.17 names a superseded memory pin.** §8.17 (line 2340) states
+   that `l9-graphite-memory==3.4.0` is "the live package pin". The repository
+   binding was moved after it (commit `07e4212`, recorded in
+   `ops/config/memory-binding.json` `release_evidence.rebound_at`, 2026-12-03).
+   Corrected reading, a version-pin fact only:
+   `ops/config/memory-binding.json` `source.ref` and
+   `release_evidence.memory_sha` are
+   `e2784039bdd65c998af249dea46c3f91cd7ee08f`. The annotated tag is `v3.4.5`
+   with tag object `b53e0137e3e637233409714e033dcf1c2e21d19e`. The package is
+   `l9-graphite-memory==3.4.5`, with the `postgres` extra at the same pin
+   (`pyproject.toml`, `uv.lock`). The official wheel is
+   `l9_graphite_memory-3.4.5-py3-none-any.whl`, sha256
+   `7fe9b36f1c3d980ce065d63c2af817d0f7c5e4c853e8d6e69150f6e4d09ee5fc`. The
+   sdist sha256 is
+   `7ecd82a67e7ea0b9be4fd0a9c55f914acdcdbe56a72cd8e0935050b19b5d260b`, from
+   publish run `47229926519`. `SOURCE_DATE_EPOCH=1784592000` and
+   `setuptools==84.2.1` are unchanged. §8.17 items 3 and 4 (contract, schema
+   `2.2.0`, store) are memory doctrine and are untouched. §8.17 stays the
+   historical record of the 3.4.0 pin. The binding file is the live pin, and
+   a later pin move updates the binding, not this entry.
+8. **C8 — §6.2.7 conflicts with the operating planes. Escalation condition
+   (1); not corrected.** §6.2.7 (line 811, 2026-08-28) tells Cursor to
+   **STOP** after `make precommit-repo` and a scoped commit, unless the human
+   typed `make pr`. Rung 2 (`ops/autonomy/surface_profile.yaml`
+   `session_start_block`, about line 392), rung 3 (`AGENTS.md` "One finish
+   path (2026-08-29)") and rules 48, 88 and 99 say instead "one finish, all
+   surfaces", ending in `authorize-release` then `PR_REMEDIATE=0 make pr`. No
+   later section of this document supersedes §6.2.7. On its face the chain
+   ranks §6.2.7 (rung 1) above all of them. Recording that precedence would
+   make the implemented Cursor finish path non-binding, and so would
+   withdrawing §6.2.7. Either one changes semantics, which this amendment may
+   not do. §6.2.7 stays as written and this conflict is escalated to the
+   owner. Recommendation: the owner appends a dated section that supersedes
+   §6.2.7 for Cursor with the one-finish path that rung 2 already implements.
+9. **C9 — §5.1 (2026-08-12) conflicts with activation contract C3.
+   Escalation condition (1); not corrected.** The row "Activate (session
+   start) | `governance_activate_fresh.sh` — foreground tip authority
+   (ff-or-swap)" (line 596) says session start may fast-forward or swap the
+   clone. `ops/scripts/governance_activate_fresh.sh` contract C3 ("existing
+   clone is never fetched, pulled, reset, or swapped") and rule 55 say it
+   never does. No later section of this document amends that row. On its face
+   the chain ranks the row (rung 1) above rule 55, and the script is not a
+   rung. Making the row match C3 would change law, and making it bind would
+   change the script. This amendment may do neither. The row stays as written
+   and the conflict is escalated. Recommendation: the owner appends a dated
+   section that supersedes the §5.1 (2026-08-12) "Activate" row with contract
+   C3, matching rule 55 and the script as it is implemented.
+
+This amendment changes no rule, gate, test, status or admission field.
+Escalations C8 and C9 remain open until the owner decides them.
+
+<!-- ORG_AUTHORITY_ABOVE_CG_LAW_V1 -->
+## Org semantics and org policy rank above this law; one finish and no session-start catch-up (2026-12-06) — CG-ARC-01 ARC-C; amends the §6.1 "Authority order (adapters)" line, supersedes §6.2.7 and the §5.1 (2026-08-12) "ff-or-swap" row
+
+Append-only. Lane ARC-C (`docs/campaigns/CG-ARC-01/lanes/ARC-C.md`). Items 1–3
+realize CF-05, ruled AGREE by the `.github` Foundation CTO. Item 4 realizes
+master ruling CG-D66. Org law is cited at
+`Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39` and is not
+restated here. §6.1 and the sections above stay on disk as written. This
+section grants no authority and changes no status or admission field.
+
+1. **L1 — Where this law sits.** `.github` global semantics (ADR-001:6-8) and
+   org policy (`policies/ORG_INVARIANTS.yaml`) rank above every rung of
+   Cursor-Governance's authority chain. That chain, with this document at its
+   top, is the `repository_governance_files` tier of the org
+   `authority_order` (`policies/ORG_INVARIANTS.yaml:82-89`). This document
+   stays the workspace policy for agent conduct and wiring (ADR-035:58-64).
+2. **Corrected reading of §6.1.** The line "Authority order (adapters):
+   CANONICAL_LAW … → agent-invented contracts (lowest)" (lines 244–245) orders
+   sources inside `repository_governance_files` only. The org tiers above
+   that tier are not displaced by it. Where this law permits subordinate
+   extension, the extension may only narrow or strengthen org law
+   (L9-MONOTONIC-001). A conflict with org law is resolved for org law and
+   recorded as a defect of this document.
+3. **Scope.** The order among this document, the Autonomy Surface Profile,
+   `AGENTS.md`, skills and agent-invented contracts is unchanged. The lower
+   rungs' rows (`rules/01-authority-chain.mdc`, `CLAUDE.md`) carry the same
+   placement.
+4. **L2 — Superseding amendment (2026-12-06): it supersedes §6.2.7 "Cursor
+   stops after catalog + commit" (line 811) and the §5.1 (2026-08-12) row
+   "Activate (session start) … (ff-or-swap)" (line 596).** The master CTO
+   ruled this as class 1, recorded as CG-D66, on escalations C8 and C9 of
+   `LAW_STRUCTURAL_CORRECTIONS_V1`. It brings both rows into line with
+   implemented practice. The superseded text stays on disk byte-identical, and
+   nothing else in this document changes.
+   - **One finish on every surface (supersedes §6.2.7).** On Cursor and on
+     every adapter surface, finished work is a scoped commit, then
+     `l4_local.py authorize-release`, then `PR_REMEDIATE=0 make pr` (or
+     `l9 pr`). Cursor does not stop after the commit. The rungs that
+     implement it: `ops/autonomy/surface_profile.yaml:392`
+     (`session_start_block`, "One finish, all surfaces"),
+     `rules/48-make-pr-remediation.mdc:27`, `rules/88-l4-local-autonomy.mdc:40`
+     and `rules/99-no-auto-commit.mdc:31-33`.
+   - **No catch-up at session start (supersedes the §5.1 row).** Session start
+     never fetches, pulls, resets or swaps an existing governance clone. It
+     only compares the clone with the tip and reports the result, and it
+     installs a clone only when no valid one exists. Catch-up happens only
+     through `/ff`. The rungs that implement it:
+     `ops/scripts/governance_activate_fresh.sh:7` (contract C3) and
+     `rules/55-ff-only-ssot-sync.mdc:15`.
+   - **Why the old rows were insufficient.** Under §6.2.7, a Cursor session
+     that has finished its work can obey rule 99 (finished work goes
+     `authorize-release` then `make pr`) or §6.2.7 (STOP after the commit),
+     but never both. The §5.1 row likewise allowed a swap that contract C3
+     forbids. A law that its own operating rungs cannot all satisfy at once
+     does not determine conduct.

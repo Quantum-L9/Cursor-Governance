@@ -1,7 +1,7 @@
 # Cursor-Governance — architecture index
 
-**Version:** 1.2.0
-**Updated:** 2026-09-15
+**Version:** 1.3.0
+**Updated:** 2026-12-06
 **Role:** this-repo map. Not Program Execution architecture. Not the L9 Coding Control Plane kernel doc.
 
 This file indexes live trees and owners so an agent can find the right SSOT. It does **not** outrank the authority chain. Do not copy CI tables, skill registries, or PE Controller law here — refresh those from the cited files.
@@ -10,6 +10,10 @@ This file indexes live trees and owners so an agent can find the right SSOT. It 
 
 Highest first. This file is an index, not a rung.
 
+0. `Quantum-L9/.github` global semantics and org policy rank above every rung
+   below. Rungs 1–4 form the `repository_governance_files` tier of the org
+   `authority_order` (`CANONICAL_LAW.md` `ORG_AUTHORITY_ABOVE_CG_LAW_V1`;
+   [`rules/01-authority-chain.mdc`](rules/01-authority-chain.mdc)).
 1. [`CANONICAL_LAW.md`](CANONICAL_LAW.md) — constitution
 2. [`ops/autonomy/surface_profile.yaml`](ops/autonomy/surface_profile.yaml) — autonomy / L4 / campaign / overlap
 3. [`AGENTS.md`](AGENTS.md) — operating instructions
@@ -72,7 +76,7 @@ PR_REMEDIATE=0 make pr  sole path to GitHub (gate + open_pr_after_gate.sh)
 
 There is no git commit hook. Do not run `pre-commit install`. Live hook list and toolchain pins stay in `AGENTS.md` §4–6 and [`.pre-commit-config.yaml`](.pre-commit-config.yaml).
 
-### Workflow map (14 files under `.github/workflows/`)
+### Workflow map (17 files under `.github/workflows/`)
 
 Index only. Job tables and pin versions live in the workflow files and `AGENTS.md`.
 
@@ -89,12 +93,17 @@ Index only. Job tables and pin versions live in the workflow files and `AGENTS.m
 - `memory-cross-repo.yml` — job `proof` (exact-head memory lifecycle against the
   wheel rebuilt from `ops/config/memory-binding.json` `source.ref`; required
   mode, never skips — see `ops/memory/README.md` "Proof")
+- `claude-preservation.yml` — job `claude-preservation` (also push, dispatch)
+- `l9-canonical-identity-projection.yml` — jobs `verify`, `refresh` (also push, schedule, dispatch, `repository_dispatch`)
+- `l9-projection-bundle-verify.yml` — job `verify` (also push, schedule, dispatch, `repository_dispatch`)
+- `l9-projection-bundle-trusted-replay.yml` — jobs `replay`, `status` (`pull_request_target`; also push, dispatch)
 
 **Not a PR merge gate** (schedule, dispatch, or post-merge janitor):
 
 - `branch-hygiene.yml` — schedule / dispatch
 - `codeql-reusable.yml` — `workflow_call` only (not a standalone trigger)
 - `codeql-nightly.yml` — schedule / dispatch on `main` only. Runs `security-extended`. Not a pull-request check and not a required check.
+- `sonarcloud.yml` — job `sonarqube`; `workflow_dispatch` only.
 
 ### Verified exclusions (do not treat as silent skips)
 

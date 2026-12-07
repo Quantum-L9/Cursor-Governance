@@ -1118,12 +1118,14 @@ def ready_check(
     fetch: Callable[[str, int], dict[str, Any]] | None = None,
     verdict_client: Any = None,
     checks_client: Any = None,
+    merge_facts: Any = None,
 ) -> dict[str, Any]:
     """Item 2: may ``CTO-STATUS: ready-to-merge`` stand for ``repo#pr`` at its live head?
 
     Only when ``merge_policy.evaluate`` (the merge precondition's own reader) finds a
-    well-formed ``AUDIT PASS <repo>#<pr>@<head>`` comment at the live head and every
-    required check green there. Anything else refuses the ready line, naming each finding.
+    well-formed ``AUDIT PASS <repo>#<pr>@<head>`` comment at the live head (or a proven pure
+    merge of the base into an audited head, B2) and every required check green there.
+    Anything else refuses the ready line, naming each finding.
     Read-only: it merges nothing and grants nothing.
     """
     import audit_verdict  # noqa: PLC0415 - sibling modules
@@ -1149,6 +1151,7 @@ def ready_check(
         pull["head"],
         verdict_client=verdict_client or audit_verdict.GhRestClient(),
         checks_client=checks_client,
+        merge_facts=merge_facts or merge_policy.GhMergeFacts(),
     )
     return {
         "repo": repo,
