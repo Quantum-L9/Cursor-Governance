@@ -164,7 +164,6 @@ _NAVIGATION = frozenset({"cd", "pushd", "popd"})
 #: Wall-clock budget for the whole Bash auditor decision, well under the hook's 12 s
 #: timeout so the gate decides (and fails closed) itself instead of the host timing it out.
 BASH_DECISION_BUDGET_S = 4.0
-_SEGMENT_SPLIT = re.compile(r"\|\||&&|;|\||\n")
 
 
 @dataclass(frozen=True)
@@ -414,7 +413,26 @@ def _campaign_cto_paths(workspace: Path) -> list[str]:
     return [p for p in paths if isinstance(p, str) and p.strip()] if isinstance(paths, list) else []
 
 
-def role_scope_decision(path: Path, role: str | None, roles: Any, cwd: Path) -> Decision | None:
+#: Where a session's own end-session briefs live (docs/roadmap/end-session-briefs/<id>/**).
+END_SESSION_BRIEFS = "docs/roadmap/end-session-briefs"
+
+
+def _own_brief_path(rel: str, session_ids: tuple[str, ...]) -> bool:
+    """True for a path under this session's own end-session briefs directory."""
+    prefix = END_SESSION_BRIEFS + "/"
+    if not rel.startswith(prefix):
+        return False
+    owner, _sep, rest = rel[len(prefix) :].partition("/")
+    return bool(rest) and owner in {sid for sid in session_ids if sid}
+
+
+def role_scope_decision(
+    path: Path,
+    role: str | None,
+    roles: Any,
+    cwd: Path,
+    session_ids: tuple[str, ...] = (),
+) -> Decision | None:
     """Where an auditor or a registered CTO may write at all (None = no ruling)."""
     if role == roles.ROLE_AUDITOR:
         rel = roles.scope_path(path)
@@ -429,6 +447,10 @@ def role_scope_decision(path: Path, role: str | None, roles: Any, cwd: Path) -> 
         rel = roles.scope_path(path)
         if rel == ".l9" or rel.startswith(".l9/") or "/.l9/" in f"/{rel}":
             return None
+        if _own_brief_path(rel, session_ids):
+            # A CTO writes its own end-session briefs (witness: brief writes refused, relayed
+            # by session_01FYrDGW2Q8cMDHfRpVvLxCH for PR-G). Only its own session's directory.
+            return None
         workspace = cwd
         try:
             located = roles._repo_of(path)
@@ -441,8 +463,9 @@ def role_scope_decision(path: Path, role: str | None, roles: Any, cwd: Path) -> 
                 return None
         return Decision(
             False,
-            f"a CTO does not code: it writes only .l9/** and the campaign's declared cto_paths; "
-            f"{rel} is neither. Dispatch a builder lane. {ROLE_LAW}.",
+            f"a CTO does not code: it writes only .l9/**, its own "
+            f"{END_SESSION_BRIEFS}/<session-id>/** and the campaign's declared cto_paths; "
+            f"{rel} is none of them. Dispatch a builder lane. {ROLE_LAW}.",
         )
     return None
 
@@ -1044,6 +1067,8 @@ def _named_test_paths(
     stdin: str | None = None,
     loose: bool = False,
     variables: dict[str, list[str]] | None = None,
+    programs: bool = True,
+    workspaces: _Workspaces | None = None,
 ) -> tuple[list[Path], list[Path]]:
     """(test paths a write segment names, auditor-authored files under a directory it names).
 
@@ -1054,6 +1079,7 @@ def _named_test_paths(
     named: list[Path] = []
     under_directories: list[Path] = []
     seen: set[str] = set()
+    workspaces = workspaces if workspaces is not None else _Workspaces([cwd])
 
     def add(path: Path) -> None:
         key = path.as_posix()
@@ -1065,10 +1091,10 @@ def _named_test_paths(
     program_index: int | None = None
     if command and _command_parse().is_interpreter(command[0]):
         program, program_index = _interpreter_program(command)
-        if program is not None:
+        if programs and program is not None:
             for path in _program_test_paths(program, cwd, roles):
                 add(path)
-        if stdin is not None:
+        if programs and stdin is not None:
             for path in _program_test_paths(stdin, cwd, roles):
                 add(path)
     elif command and _command_parse().is_shell(command[0]):
@@ -1104,11 +1130,14 @@ def _named_test_paths(
                 # Checked first: ``tests/`` is test-shaped but names a directory, and judging
                 # it as one path let ``rm -r tests/`` through.
                 try:
+                    _check_expansion(candidate, workspaces, deadline, clock)
                     protected = roles.auditor_authored_under(
                         candidate, deadline=deadline, clock=clock
                     )
                 except roles.AuthorshipBudgetExceeded as exc:
                     raise _BudgetSpent(str(candidate), str(exc)) from exc
+                except _OutsideWorkspace as exc:
+                    raise roles.AuthorshipUnknown(str(exc)) from exc
                 except OSError as exc:
                     # The walk met a path it may not read (``/proc/1/cwd``): refuse, naming
                     # it, rather than crash the hook (G7a, #1416, #1422).
@@ -1317,6 +1346,147 @@ def _narrowed_writes(
     return None
 
 
+def _tolerant_words(segment: str) -> list[str]:
+    """Words of a segment ``shlex`` could not close, split the way bash quotes them.
+
+    A quoted run stays one word (``jq '.a // .b | .c'`` gives the word ``.a // .b | .c``,
+    never ``//``); ``$'…'`` takes backslash escapes; an unclosed quote runs to the end of
+    the segment as one word. The caller still judges every test-shaped run of the raw
+    text (fail closed); only the word split changes (witness: EIE CTO
+    session_01FYrDGXxmuAZbwsn2XV6M1m, ``coding-binding-gate-rglob-root``: a whitespace
+    split turned jq's ``//`` into a word that named ``/``)."""
+    words: list[str] = []
+    buf: list[str] = []
+    started = False
+    i, n = 0, len(segment)
+    while i < n:
+        ch = segment[i]
+        if ch.isspace():
+            if started:
+                words.append("".join(buf))
+                buf, started = [], False
+            i += 1
+            continue
+        if ch == "#" and not started:
+            break
+        started = True
+        if ch == "\\" and i + 1 < n:
+            buf.append(segment[i + 1])
+            i += 2
+        elif ch == "$" and segment.startswith("$'", i):
+            i += 2
+            while i < n and segment[i] != "'":
+                if segment[i] == "\\" and i + 1 < n:
+                    buf.append(segment[i + 1])
+                    i += 2
+                else:
+                    buf.append(segment[i])
+                    i += 1
+            i += 1
+        elif ch == "'":
+            end = segment.find("'", i + 1)
+            end = n if end < 0 else end
+            buf.append(segment[i + 1 : end])
+            i = end + 1
+        elif ch == '"':
+            i += 1
+            while i < n and segment[i] != '"':
+                if segment[i] == "\\" and i + 1 < n and segment[i + 1] in '"\\$`':
+                    buf.append(segment[i + 1])
+                    i += 2
+                else:
+                    buf.append(segment[i])
+                    i += 1
+            i += 1
+        else:
+            buf.append(ch)
+            i += 1
+    if started:
+        words.append("".join(buf))
+    return words
+
+
+def _git_toplevel(path: Path, deadline: float, clock: Callable[[], float]) -> Path | None:
+    """The work tree holding ``path``, or None; one bounded ``git rev-parse``."""
+    left = deadline - clock()
+    if left <= 0:
+        raise _BudgetSpent(str(path), f"git rev-parse in {path} had no budget left")
+    try:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(path), "-c", "core.quotepath=off", "rev-parse", "--show-toplevel"],  # noqa: S607
+            capture_output=True,
+            check=False,
+            timeout=left,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise _BudgetSpent(str(path), f"git rev-parse in {path} ran past the budget") from exc
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        return Path(proc.stdout.decode().strip()).resolve()
+    except (OSError, RuntimeError):
+        return None
+
+
+class _Workspaces:
+    """The session's workspaces: the work tree (else the directory) of the hook's cwd and of
+    a leading ``cd <dir> &&``; resolved once, on the first directory outside them a write
+    names."""
+
+    def __init__(self, starts: list[Path]) -> None:
+        self.starts = starts
+        self._roots: tuple[Path, ...] | None = None
+
+    def roots(self, deadline: float, clock: Callable[[], float]) -> tuple[Path, ...]:
+        if self._roots is None:
+            roots: list[Path] = []
+            for start in self.starts:
+                top = _git_toplevel(start, deadline, clock)
+                try:
+                    root = top or start.resolve()
+                except (OSError, RuntimeError):
+                    continue
+                if root not in roots:
+                    roots.append(root)
+            self._roots = tuple(roots)
+        return self._roots
+
+
+class _OutsideWorkspace(Exception):
+    """A write names a directory that contains the session's workspace."""
+
+
+def _check_expansion(
+    directory: Path, workspaces: _Workspaces, deadline: float, clock: Callable[[], float]
+) -> None:
+    """Raise _OutsideWorkspace when expanding ``directory`` would walk around a workspace.
+
+    A directory inside a workspace or any git work tree is listed by ``git ls-files``. A
+    plain directory elsewhere is walked as before (a repository nested in it keeps its
+    protection). A directory that contains a workspace (``/``, ``$HOME``, any ancestor) is
+    never walked: the walk would cover the filesystem around the session, and the gate
+    refuses it with that reason instead (witness: EIE CTO session_01FYrDGXxmuAZbwsn2XV6M1m,
+    ``coding-binding-gate-rglob-root``: ``rglob`` over ``/`` met ``/proc/1/cwd`` and the
+    hook crashed; the jq ``//`` that named ``/`` is no longer a word, see _tolerant_words)."""
+    try:
+        resolved = directory.resolve()
+        starts = [start.resolve() for start in workspaces.starts]
+    except (OSError, RuntimeError):
+        return
+    if any(resolved == start or start in resolved.parents for start in starts):
+        return
+    for root in workspaces.roots(deadline, clock):
+        if resolved == root or root in resolved.parents:
+            return
+        if resolved in root.parents:
+            raise _OutsideWorkspace(
+                f"{directory} contains the workspace {root}; the gate never walks the "
+                "filesystem around a workspace"
+            )
+
+
 def _is_directory(path: Path) -> bool:
     """``path.is_dir()``, where a path the hook may not stat is not a directory it expands.
 
@@ -1341,6 +1511,31 @@ def _budget_denial(subject: str, detail: str, budget_s: float) -> Decision:
 _LIST_SOURCES = frozenset({"cat", "head", "tail", "sort", "uniq", "tac"})
 #: Bytes read from one list file feeding `xargs`; a longer file is judged on its head.
 _LIST_READ_BYTES = 65536
+
+
+#: `cd <absolute dir> &&` opening a command: the directory every later segment runs from.
+_LEADING_CD = re.compile(r"\A\s*(?:cd|pushd)\s+(?P<dir>/[^\s;&|<>$`'\"\\()*?\[\]{}~]+)\s*&&")
+#: Anything that can take a command back to the directory it started in.
+_RETURNS_TO_START = re.compile(r"\bcd\s+-(?:\s|$|;|&|\|)|\bpopd\b|OLDPWD|\bcd\s*(?:$|;|&|\|)")
+
+
+def _leading_cd(command: str) -> Path | None:
+    """The directory a command opens with `cd <absolute dir> &&` into, else None.
+
+    Only a literal absolute directory that exists, only when every later command is chained
+    with `&&`, and only when nothing can return to the starting directory (`cd -`, `popd`,
+    `OLDPWD`, a bare `cd`); otherwise the hook's cwd stays judged too (fail closed).
+    """
+    match = _LEADING_CD.match(command)
+    if match is None:
+        return None
+    rest = command[match.end() :]
+    # Only `&&` chains: after `;`, `||`, a newline or `&` a later command runs even when
+    # the cd failed, in the starting directory.
+    if _RETURNS_TO_START.search(rest) or re.search(r";|\|\||\n|(?<!&)&(?!&)", rest):
+        return None
+    target = Path(os.path.normpath(match.group("dir")))
+    return target if _is_directory(target) else None
 
 
 def _cd_targets(words: list[str], cwds: list[Path], variables: dict[str, list[str]]) -> list[Path]:
@@ -1456,6 +1651,15 @@ def bash_auditor_decision(
     """
     if role == roles.ROLE_AUDITOR or not command.strip():
         return Decision(True, "no auditor-authored write in this command")
+    # The interpreter-program heuristic (_PROGRAM_WRITES: a test path an interpreter program
+    # merely mentions next to any process or IO call counts as written) is the builder's
+    # guard. A CTO does not code; its `python - <<EOF` status, launch-spec and receipt
+    # programs mention test paths as data and were refused (witness: master CTO
+    # session_01FYrDGZqNxLcMEnYvoD6VhW, binding-gate-launch-spec-false-positive; ~7 refused
+    # CTO commands in l9c relayed by session_01FYrDGW2Q8cMDHfRpVvLxCH). A CTO's explicit
+    # writes (redirections, rm/mv/cp/sed -i, patches) to an auditor-authored test are still
+    # judged and refused below.
+    judge_programs = role != roles.ROLE_CTO
     deadline = clock() + budget_s
     try:
         judged = _executed_segments(command)
@@ -1471,7 +1675,13 @@ def bash_auditor_decision(
     variables = _command_variables(judged, cwd)
     # Every directory the command `cd`s into before a segment: a relative path after
     # `cd tests &&` names a file there. Judged against each (over-approximation, fail closed).
-    cwds: list[Path] = [cwd]
+    # A command that opens with `cd <absolute dir> &&` runs nothing else when that cd fails,
+    # so its own cwd is that directory and the hook's cwd is not one it can write relative
+    # paths in (witness: relative paths judged against the hook cwd, relayed by
+    # session_01FYrDGW2Q8cMDHfRpVvLxCH for PR-G). Kept when the command can return there.
+    leading = _leading_cd(command)
+    cwds: list[Path] = [leading or cwd]
+    workspaces = _Workspaces([cwd] + ([leading] if leading is not None else []))
 
     def judge(
         segment: str, stdin: str | None, words: list[str], loose: bool, here: Path
@@ -1489,11 +1699,12 @@ def bash_auditor_decision(
             # Its arguments are not written: only redirections, and the program text an
             # interpreter runs, can name a write target (G7g, #1487).
             named = _redirected_test_paths(segment, here, roles, variables)
-            named.extend(
-                path
-                for path in _interpreter_test_paths(words, stdin, here, roles)
-                if path not in named
-            )
+            if judge_programs:
+                named.extend(
+                    path
+                    for path in _interpreter_test_paths(words, stdin, here, roles)
+                    if path not in named
+                )
         else:
             narrowed = None if loose else _narrowed_writes(words, here, variables)
             write_words, write_here, keep = narrowed or (words, here, None)
@@ -1508,6 +1719,8 @@ def bash_auditor_decision(
                     stdin=stdin,
                     loose=loose,
                     variables=variables,
+                    programs=judge_programs,
+                    workspaces=workspaces,
                 )
                 if keep is not None:
                     under_directories = [path for path in under_directories if keep(path)]
@@ -1555,8 +1768,8 @@ def bash_auditor_decision(
             words = shlex.split(segment, comments=True)
         except ValueError:
             # Quoting the shell parser could not close: judge every word and every
-            # test-shaped run of the raw text, as before this gate read quotes (fail closed).
-            words = segment.split()
+            # test-shaped run of the raw text (fail closed), with quoted runs kept whole.
+            words = _tolerant_words(segment)
             loose = True
         for here in list(cwds):
             verdict = judge(segment, stdin, words, loose, here)
@@ -1601,7 +1814,8 @@ def evaluate(
     if not anchor.is_absolute():
         anchor = cwd / anchor
     if target is not None:
-        ruling = role_scope_decision(anchor, role, roles, cwd) or auditor_file_decision(
+        own_ids = (session_id or "", roles.remote_session_id())
+        ruling = role_scope_decision(anchor, role, roles, cwd, own_ids) or auditor_file_decision(
             tool_name, tool_input, anchor, role, roles
         )
         if ruling is not None and not ruling.allow:

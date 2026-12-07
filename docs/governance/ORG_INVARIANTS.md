@@ -70,13 +70,20 @@ is currently enforced.
 |---|---|
 | `CANONICAL_LAW.md` | Constitutional governance authority |
 | `ORG_INVARIANTS.yaml` | Mandatory organization policy |
-| `governance/ASSERTION_TYPES.yaml` | Versioned assertion semantics |
-| `schemas/org-invariants.schema.json` | Structural policy grammar |
+| `governance/ASSERTION_TYPES.yaml` | Consumer-mirror assertion registry (derived from `.github` `policies/ASSERTION_TYPES.yaml`; distinct `registry_id`) |
+| `schemas/org-invariants.schema.json` | Consumer-mirror policy grammar (derived from `.github` `policies/org-invariants.schema.json`; distinct `$id`) |
 | `governance/POLICY_MODEL.md` | Policy, control, and assurance model |
 | `governance/TRUST_MODEL.md` | Trust and authority boundaries |
 | `governance/CHANGE_PROCESS.md` | Policy-change procedure |
-| `releases/POLICY_RELEASE.schema.yaml` | Immutable release-record contract |
+| `releases/POLICY_RELEASE.schema.yaml` | Consumer-mirror release-record contract (snapshot of `.github` `policies/POLICY_RELEASE.schema.yaml` at the pinned revision; distinct `$id`) |
 | `ops/scripts/validate_org_policy.py` | Repository-local normative validation |
+
+The three grammar files above are derived consumer artifacts. `Quantum-L9/.github`
+owns the canonical grammars; each local copy carries a consumer-mirror identity
+under `https://quantum-l9.github.io/schemas/cursor-governance/consumer-mirror/`
+(or `cursor-governance.consumer-mirror.*`) and a derived-artifact header naming
+the upstream path, revision and SHA-256. `validate_org_policy.py` rejects a copy
+that reuses the upstream identity or omits that header.
 
 ## Invariant anatomy
 

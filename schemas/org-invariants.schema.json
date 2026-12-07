@@ -1,6 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://quantum-l9.github.io/schemas/org-invariants.schema.json",
+  "$id": "https://quantum-l9.github.io/schemas/cursor-governance/consumer-mirror/org-invariants.schema.json",
+  "x-l9-derived-artifact": {
+    "role": "consumer_mirror_schema",
+    "owner_repository": "Quantum-L9/Cursor-Governance",
+    "upstream_repository": "Quantum-L9/.github",
+    "upstream_path": "policies/org-invariants.schema.json",
+    "upstream_revision": "ec3f5c6734530a3a90438a80827ebd8edd876734",
+    "upstream_sha256": "ba69d5712d893dce7b43229e88a2656465949c3bbbb01ab6a45f12e0f6ca5832",
+    "relation": "Validates the Cursor-Governance consumer mirror (canonical false, pinned canonical_source). It is not the upstream grammar and is not canonical."
+  },
   "title": "Quantum-L9 Organization Invariants",
   "description": "Structural contract for the Cursor-Governance consumer mirror of organization policy. Quantum-L9/.github authors that policy.",
   "type": "object",
