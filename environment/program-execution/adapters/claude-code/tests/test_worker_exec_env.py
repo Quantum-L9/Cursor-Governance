@@ -244,26 +244,18 @@ class WorkerExecEnvTests(unittest.TestCase):
         self.assertFalse(set(EXEC_KEYS) & set(environment))
 
     def test_nothing_resolved_differently_matches_the_base_revision(self) -> None:
-        root = PE_ROOT.parents[1]
-        shown = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(root),
-                "show",
-                "origin/main:environment/program-execution/adapters/claude-code/provider.py",
-            ],
-            capture_output=True,
-            check=False,
-        )
-        if shown.returncode != 0:
-            self.skipTest("origin/main is not available in this checkout")
-        base = _load(PROVIDER, "claude_provider_exec_env_base", source=shown.stdout)
+        """With nothing resolving differently, the exec_env merge adds nothing at all.
+
+        The baseline is this same provider with the merge switched off, not the
+        provider at origin/main: that one also differs by every deliberate change a
+        PR makes to the worker environment, which is not what this test is about.
+        """
         with patch.dict(os.environ, self._inherited_already_resolved()):
             if "VIRTUAL_ENV" not in self.exec_env.resolve_exec_env(self.worktree).env:
                 os.environ.pop("VIRTUAL_ENV", None)
             now = worker_environment(self.provider, self.worktree)
-            then = worker_environment(base, self.worktree)
+            with patch.object(self.provider, "worker_exec_environment", lambda _w: {}):
+                then = worker_environment(self.provider, self.worktree)
         self.assertEqual(now, then)
 
 

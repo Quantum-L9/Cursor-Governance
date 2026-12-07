@@ -1074,6 +1074,251 @@ def assert_has(errors: list[str], needle: str) -> None:
         raise AssertionError(f"expected error containing {needle!r}; got {errors}")
 
 
+def check_dependency_delta_ids_unique() -> None:
+    """PRA-1 D1: repeated identical lockfile lines get unique, run-deterministic closure ids.
+
+    Lockfiles repeat lines such as ``"dev": true``; an id derived from the text alone made
+    make_seed() emit duplicate CLOSE-* seeds, and finalize failed with
+    "observed_closure_ids has non-unique elements".
+    """
+    patch = "".join(
+        [
+            "@@ -1,2 +1,8 @@\n",
+            '+    "dev": true,\n',
+            '+    "license": "MIT",\n',
+            '+    "dev": true,\n',
+            '+    "license": "MIT",\n',
+            '+    "dev": true,\n',
+            '-    "dev": true,\n',
+        ]
+    )
+
+    def closure_ids() -> list[str]:
+        deps = dc.dependency_delta_lines("package-lock.json", patch, 173)
+        return [
+            dc.make_seed(173, "DEPENDENCY_CAUSALITY", d["dependency_delta_id"], d)["closure_id"]
+            for d in deps
+        ]
+
+    first, second = closure_ids(), closure_ids()
+    assert len(first) == 6, first
+    assert len(set(first)) == len(first), f"duplicate DEPENDENCY_CAUSALITY closure ids: {first}"
+    assert first == second, "DEPENDENCY_CAUSALITY closure ids must be deterministic across runs"
+    deps = dc.dependency_delta_lines("package-lock.json", patch, 173)
+    single = dc.dependency_delta_lines("package-lock.json", '+    "dev": true,\n', 173)
+    # The first occurrence keeps the text-only id, so a patch with no repeats is unchanged.
+    assert deps[0]["dependency_delta_id"] == single[0]["dependency_delta_id"]
+
+
+def check_finalize_without_receipt(script_root: Path) -> None:
+    """PRA-1 D2: no verification-run receipt and zero change-discipline findings.
+
+    finalize must PASS and report NOT_CONVERGED. A PASS domain mirrors SUPPORTED only when
+    its material claim's probes all SURVIVED; without the receipt they do not, so it mirrors
+    UNKNOWN, and no SUPPORTED domain claim carries an unsurvived probe.
+    """
+    env = {**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    main_sha, head_sha = "a" * 40, "b" * 40
+
+    def run(*args: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, *map(str, args)], capture_output=True, text=True, env=env
+        )
+
+    head = "def a():\n    return 2\n"
+    test_body = "def test_a():\n    assert True\n"
+    files = [
+        {
+            "path": "src/a.py",
+            "previous_path": None,
+            "status": "modified",
+            "additions": 2,
+            "deletions": 0,
+            "patch": "".join(f"+{x}\n" for x in head.splitlines()),
+            "base_content": "def a():\n    return 1\n",
+            "head_content": head,
+        },
+        {
+            "path": "tests/test_a.py",
+            "previous_path": None,
+            "status": "added",
+            "additions": 2,
+            "deletions": 0,
+            "patch": "".join(f"+{x}\n" for x in test_body.splitlines()),
+            "base_content": None,
+            "head_content": test_body,
+        },
+    ]
+    snapshot = {
+        "repository": "Quantum-L9/example",
+        "pr_number": 1,
+        "base_sha": main_sha,
+        "head_sha": head_sha,
+        "base_ref": "main",
+        "base_ref_sha": main_sha,
+        "head_ref": "feature-1",
+        "title": "PR 1",
+        "draft": False,
+        "author": "dev",
+        "intent": {"source_kind": "PR_BODY", "original_pr_prompt_available": False, "pr_body": ""},
+        "files": files,
+        "check_runs": [{"id": 1, "name": "ci", "status": "completed", "conclusion": "success"}],
+        "ci_failures": [],
+        "review_threads": [],
+        "approvals": [],
+        "workflow_runs": [],
+        "merge_rules": {
+            "branch": "main",
+            "source": "repos/x/rules/branches/main",
+            "required_status_checks": ["ci"],
+            "required_workflows": [],
+            "required_approving_review_count": 0,
+            "required_review_thread_resolution": True,
+            "classic_protection": {
+                "status": "ABSENT",
+                "source": "repos/x/branches/main/protection",
+                "required_status_checks": [],
+            },
+        },
+    }
+    with tempfile.TemporaryDirectory(prefix="l9-pr-audit-no-receipt-") as tmp:
+        root = Path(tmp)
+        for sub in ("snapshots", "ledgers", "lanes"):
+            (root / sub).mkdir()
+        (root / "snapshots" / "pr-1.json").write_text(json.dumps(snapshot))
+        ledger = root / "ledgers" / "pr-1-ledger.json"
+        done = run(
+            script_root / "build_change_ledger.py",
+            "--snapshot",
+            root / "snapshots" / "pr-1.json",
+            "--output",
+            ledger,
+        )
+        assert done.returncode == 0, done.stderr
+        (root / "frozen-pr-set.json").write_text(
+            json.dumps(
+                {
+                    "repository": "Quantum-L9/example",
+                    "default_branch": "main",
+                    "default_branch_sha": main_sha,
+                    "prs": [
+                        {"pr": 1, "head_sha": head_sha, "base_ref": "main", "stacked_on": None}
+                    ],
+                }
+            )
+        )
+        binding = run(script_root / "verify_canonical_authority.py", "--mode", "admitted")
+        (root / "canonical-binding.json").write_text(binding.stdout)
+        done = run(
+            script_root / "build_audit_bundle.py",
+            "--materialize-machine-rows",
+            root / "machine-rows.json",
+            "--authority-id",
+            "AUTH-LAW",
+            "--change-ledger",
+            ledger,
+        )
+        assert done.returncode == 0, done.stdout + done.stderr
+        # No runs/verification/receipt.json: the verification run never executed.
+        lane = {
+            "pr": 1,
+            "head_sha": head_sha,
+            "objective": "objective of PR 1",
+            "objective_source": "USER",
+            "requirements": [
+                {
+                    "id": "R1",
+                    "text": "PR 1 does what was asked",
+                    "status": "MET",
+                    "evidence": "diff",
+                }
+            ],
+            "probes": {
+                "adversarial_input": {"status": "DONE", "evidence": "fed malformed payloads"},
+                "base_discrimination": {"status": "DONE", "evidence": "new test fails on base"},
+                "merged_tree": {"status": "NOT_APPLICABLE", "evidence": "no stack or overlap"},
+                "ci_causality": {"status": "NOT_APPLICABLE", "evidence": "no failing checks"},
+                "ingress_reachability": {"status": "DONE", "evidence": "traced from the entry"},
+            },
+            "scope_fidelity": [
+                {"path": "src/a.py", "disposition": "REQUIRED", "basis": "named by the objective"},
+                {
+                    "path": "tests/test_a.py",
+                    "disposition": "VALIDATION_REQUIRED",
+                    "basis": "named by the objective",
+                },
+            ],
+            "ci": [],
+            "review_threads": [],
+            "validation_runs": [
+                {
+                    "command": "pytest -q",
+                    "tested_revision": head_sha,
+                    "result": "PASS",
+                    "properties_discriminated": "new test fails on base",
+                }
+            ],
+            "merge_conflict_with_main": False,
+            "readiness": "READY",
+            "readiness_basis": "lane verdict",
+        }
+        (root / "lanes" / "all.json").write_text(
+            json.dumps(
+                {"lane": "all", "prs": [lane], "findings": [], "cross_pr": [], "unknowns": []}
+            )
+        )
+        (root / "judgment.json").write_text(
+            json.dumps(
+                {
+                    "audit_id": "audit.pra1.no-receipt",
+                    "validation_authority": "AUTH-LAW",
+                    "mutation_guard": "AUTH-GUARD",
+                    "authorities": [
+                        {
+                            "authority_id": "AUTH-LAW",
+                            "kind": "REPOSITORY_LAW",
+                            "source": "LAW.md",
+                            "scope": "public API is stable",
+                            "precedence": 1,
+                        },
+                        {
+                            "authority_id": "AUTH-GUARD",
+                            "kind": "MUTATION_GUARD",
+                            "source": "LAW.md#guard",
+                            "scope": "who may edit",
+                            "precedence": 1,
+                        },
+                    ],
+                    "components": [
+                        {
+                            "component_id": "core",
+                            "responsibilities": ["core logic"],
+                            "path_prefixes": ["src/", "tests/"],
+                            "authority_ids": ["AUTH-LAW"],
+                        }
+                    ],
+                    "boundaries": [],
+                    "reconcile": {},
+                    "merge_order": [],
+                }
+            )
+        )
+        done = run(script_root / "run_audit.py", "finalize", "--run-dir", root)
+        assert done.returncode == 0, (
+            "finalize without a receipt must PASS:\n" + done.stdout[-3000:] + done.stderr[-3000:]
+        )
+        audit = json.loads((root / "audit.json").read_text())
+        assert audit["executive_verdict"]["convergence_status"] == "NOT_CONVERGED"
+        assert not any(f["finding_class"] == "CHANGE_DISCIPLINE" for f in audit["findings"])
+        fals = {f["falsification_id"]: f["result"] for f in audit["falsification_ledger"]}
+        for claim in audit["claim_validation_matrix"]:
+            if claim["claim_kind"] == "AUDIT_DOMAIN" and claim["status"] == "SUPPORTED":
+                results = [fals.get(fid) for fid in claim["falsification_ids"]]
+                assert results and all(r == "SURVIVED" for r in results), (
+                    f"SUPPORTED domain claim {claim['claim_id']} has unsurvived probes {results}"
+                )
+
+
 def main() -> int:
     script_root = Path(__file__).resolve().parent
     residue = sorted(
@@ -2703,6 +2948,9 @@ def main() -> int:
         raise AssertionError(
             "validation created bytecode/cache residue: " + ", ".join(sorted(residue_after))
         )
+    check_dependency_delta_ids_unique()
+    check_finalize_without_receipt(script_root)
+
     bab.CANONICAL_BUNDLE_ROOT = None
     canonical_td.cleanup()
     print("PASS: l9-pr-audit self-test passed")

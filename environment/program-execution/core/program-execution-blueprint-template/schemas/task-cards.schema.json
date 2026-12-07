@@ -93,6 +93,15 @@
           "projection_context": {
             "type": "boolean"
           },
+          "allowed_commands": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?!.*(?:^|[\\s=])/)(?!.*(?:^|[\\s=/])\\.\\.(?:/|\\s|$))\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?(?:\\s*&&\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?)*\\s*$"
+            }
+          },
           "objective": {
             "type": "string",
             "minLength": 1

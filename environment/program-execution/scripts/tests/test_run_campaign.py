@@ -686,6 +686,75 @@ class RunCampaignTests(unittest.TestCase):
             self.assertEqual(self.mod.fetch_donor_head(dest, donor, "Other/repo"), "")
             self.assertEqual(self.mod.fetch_donor_head(dest, None, "Org/repo"), "")
 
+    def test_the_invoking_workspace_donates_when_the_write_root_is_another_repo(self) -> None:
+        """PEC-13: a cross-repository campaign's write root is the governance worktree.
+
+        The target's unpublished HEAD lives in the workspace the campaign was
+        invoked for (``L9_PE_MODE_WORKSPACE``), so that workspace must donate it.
+        """
+        with tempfile.TemporaryDirectory() as raw:
+            temp = Path(raw)
+            env = _isolated_git_env()
+
+            def git(*args: str, cwd: Path) -> str:
+                return subprocess.run(
+                    ["git", *_GIT_IDENTITY, "-C", str(cwd), *args],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                ).stdout.strip()
+
+            origin = temp / "origin"
+            origin.mkdir()
+            _git_init(origin)
+            primary = temp / "primary"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(primary)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            git("remote", "set-url", "origin", "https://github.com/Org/repo.git", cwd=primary)
+            workspace = temp / "workspace"
+            git("worktree", "add", "-q", "-b", "campaign/worker", str(workspace), cwd=primary)
+            (workspace / "worker.py").write_text("x = 1\n", encoding="utf-8")
+            git("add", "worker.py", cwd=workspace)
+            git("commit", "-qm", "worker", cwd=workspace)
+            unpublished = git("rev-parse", "HEAD", cwd=workspace)
+
+            governance = temp / "governance"
+            governance.mkdir()
+            _git_init(governance)
+            git(
+                "remote",
+                "set-url",
+                "origin",
+                "https://github.com/Org/governance.git",
+                cwd=governance,
+            )
+
+            dest = temp / "dest"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(dest)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            with patch.dict(os.environ, {"L9_PE_MODE_WORKSPACE": str(workspace)}):
+                self.assertEqual(self.mod.donor_candidates(governance), [governance, workspace])
+                self.assertEqual(self.mod.fetch_donor_head(dest, governance, "Org/repo"), "")
+                for candidate in self.mod.donor_candidates(governance):
+                    if self.mod.fetch_donor_head(dest, candidate, "Org/repo"):
+                        break
+            branch = self.mod.ensure_integration_branch(
+                dest, "lintfix", expected_revision=unpublished
+            )
+            self.assertEqual(git("rev-parse", branch, cwd=dest), unpublished)
+            with patch.dict(os.environ, {"L9_PE_MODE_WORKSPACE": ""}):
+                self.assertEqual(self.mod.donor_candidates(governance), [governance])
+                self.assertEqual(self.mod.donor_candidates(None), [])
+
     def test_stub_heuristic_applies_to_the_primary_output_only(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             temp = Path(raw)
