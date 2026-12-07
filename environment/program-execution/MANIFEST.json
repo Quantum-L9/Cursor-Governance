@@ -1899,7 +1899,7 @@
     },
     {
       "path": "peer_execution/execution.py",
-      "sha256": "ba963736b5646070cdff1438ffc38a153499ef74920f27f4799c4c0f2452f2e2"
+      "sha256": "bc791f612e9be3a7636cc654b15afaa1927f60e98b9eeb13c5c507a86ad019ff"
     },
     {
       "path": "peer_execution/front_door.py",
@@ -2343,11 +2343,11 @@
     },
     {
       "path": "scripts/tests/test_pec_lease_cap.py",
-      "sha256": "911573a9bb3d57579effb79d6ebaa0fb50870fba549a345e7508becf87e80e4c"
+      "sha256": "eeb5c57692fe641aafb3c22c9bdb29575a602f09f38d0cc30169247b381b97c8"
     },
     {
       "path": "scripts/tests/test_pec_lease_cap_audit.py",
-      "sha256": "823ccef68325619a4326931b662b8ec38cd7dc09a9d7660921f8429146b935a1"
+      "sha256": "1825f92cdb81dc80d2be70cf2f92407df05136124750a07bb7bd437fa22fd86a"
     },
     {
       "path": "scripts/tests/test_pec_owner_decisions.py",

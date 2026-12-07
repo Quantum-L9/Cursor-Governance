@@ -30,8 +30,12 @@ PE_ROOT = Path(__file__).resolve().parents[2]
 if str(PE_ROOT) not in sys.path:
     sys.path.append(str(PE_ROOT))
 
+from peer_execution.errors import AdapterFailure, CanonicalErrorCode  # noqa: E402
 from peer_execution.execution import PeerExecutionAdapter  # noqa: E402
-from peer_execution.provider import CanonicalProviderResult  # noqa: E402
+from peer_execution.provider import (  # noqa: E402
+    AUTONOMY_AUTHORITY_SCHEMA,
+    CanonicalProviderResult,
+)
 
 NOW = datetime(2026, 12, 7, 4, 0, tzinfo=UTC)
 
@@ -246,6 +250,86 @@ def test_a_pass_blocked_for_another_reason_is_a_fail_without_a_lease_code(
     assert "error_codes" not in record
     cause = next(item for item in evidence if item["type"] == "provider_claim_not_completed")
     assert cause["cause"] == "the worker claimed blocked"
+
+
+def test_a_failed_dispatch_keeps_the_code_its_provider_reported(tmp_path: Path) -> None:
+    """A FAIL already carrying the provider's own code is not relabelled."""
+    adapter = _attempt_adapter(tmp_path)
+    contract = {
+        "task_id": "TASK-1",
+        "program_digest": "a" * 64,
+        "contract_digest": "b" * 64,
+        "base_sha": "c" * 40,
+        "worktree": str(tmp_path),
+    }
+    result = CanonicalProviderResult(
+        execution_id="exec-1", status="FAIL", structured_payload=BLOCKED_BY_LEASE
+    )
+    record: dict[str, Any] = {
+        "contract": contract,
+        "admitting_probe": {"program_lock_digest": "d" * 64, "capabilities": []},
+    }
+    invocation = types.SimpleNamespace(
+        status="FAIL",
+        state={},
+        evidence=(),
+        adapter_error_code="DISPATCH_TIMEOUT",
+        result=result,
+    )
+    request = types.SimpleNamespace(program_lock_digest="d" * 64)
+    with (
+        patch("peer_execution.execution.validate_provider_invocation", lambda *_a: None),
+        patch.object(adapter.schemas, "validate_provider_result", lambda _value: []),
+    ):
+        status, evidence = adapter._apply_invocation(record, request, invocation)
+    assert status == "FAIL"
+    assert record["error_codes"]["adapter"] == "DISPATCH_TIMEOUT"
+    assert [item for item in evidence if item["type"] == "provider_lease_expired"]
+
+
+# ------------------------------------- every dispatch, retries included (F-LEASE-1)
+
+
+def _bound(root: Path, *, lease_seconds: float, task_id: str = "TASK-1") -> PeerExecutionAdapter:
+    adapter = _attempt_adapter(root)
+    adapter.execution_profile["timeout_budget"]["dispatch_seconds"] = 1800
+    adapter.bind_autonomy_authority(
+        {
+            "schema": AUTONOMY_AUTHORITY_SCHEMA,
+            "task_id": task_id,
+            "adapter_session_id": "session-1",
+            "lease_id": "lease-1",
+            "agent_id": "agent-1",
+            "runtime_database": str(root / "runtime.db"),
+            "owns_program_state": False,
+            "program_parent": {
+                "task_id": task_id,
+                "expires_at": (datetime.now(UTC) + timedelta(seconds=lease_seconds)).isoformat(),
+            },
+        }
+    )
+    return adapter
+
+
+def test_each_dispatch_window_is_what_is_left_of_the_lease(tmp_path: Path) -> None:
+    adapter = _bound(tmp_path, lease_seconds=15 * 60)
+    window = adapter.timeout_budget_for("TASK-1")["dispatch_seconds"]
+    assert window <= 15 * 60 - pe_worker.LEASE_SAFETY_MARGIN_S
+    assert window > 15 * 60 - pe_worker.LEASE_SAFETY_MARGIN_S - 30
+
+
+def test_a_dispatch_under_the_margin_is_refused_with_lease_exhausted(tmp_path: Path) -> None:
+    adapter = _bound(tmp_path, lease_seconds=60)
+    with pytest.raises(AdapterFailure) as refused:
+        adapter.timeout_budget_for("TASK-1")
+    assert refused.value.code is CanonicalErrorCode.LEASE_EXPIRED
+    assert refused.value.adapter_code == "LEASE_EXHAUSTED"
+    assert "lease" in str(refused.value)
+
+
+def test_another_tasks_lease_does_not_cap_this_task(tmp_path: Path) -> None:
+    adapter = _bound(tmp_path, lease_seconds=60, task_id="TASK-2")
+    assert adapter.timeout_budget_for("TASK-1")["dispatch_seconds"] == 1800
 
 
 def test_an_ordinary_pass_is_unaffected(tmp_path: Path) -> None:
