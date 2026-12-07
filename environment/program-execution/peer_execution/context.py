@@ -139,6 +139,32 @@ def _projection_record(projection: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _reserved_sequence_instruction(reserved: Mapping[str, Any] | None) -> list[str]:
+    """One line naming the sequence numbers reserved for this task; none when empty.
+
+    The numbers travel beside the sealed rendered contract (never inside it or its
+    digest); this line is how the worker learns them, and the manifest digest
+    covers it.
+    """
+    parts: list[str] = []
+    for sequence in sorted(reserved or {}):
+        numbers = (reserved or {})[sequence]
+        if isinstance(numbers, (str, bytes)) or not isinstance(numbers, (list, tuple)):
+            raise ValueError(f"reserved {sequence} numbers must be a list")
+        if any(isinstance(n, bool) or not isinstance(n, int) or n < 1 for n in numbers):
+            raise ValueError(f"reserved {sequence} numbers must be positive integers")
+        if numbers:
+            parts.append(f"{sequence}: " + ", ".join(str(n) for n in sorted(set(numbers))))
+    if not parts:
+        return []
+    return [
+        "Reserved sequence numbers for this task (use exactly these for any new numbered "
+        "file of that sequence, such as a new ADR; never pick another number): "
+        + "; ".join(parts)
+        + "."
+    ]
+
+
 def _safe_execution_id(value: str) -> str:
     execution_id = _require_string("execution_id", value)
     if execution_id in {".", ".."} or any(char in execution_id for char in ("/", "\\", "\x00")):
@@ -149,6 +175,7 @@ def _safe_execution_id(value: str) -> str:
 def build_context_manifest(
     contract: Mapping[str, Any],
     projection: Mapping[str, Any] | None = None,
+    reserved_sequence_numbers: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     rendered = dict(contract)
     task_id = _require_string("task_id", rendered.get("task_id") or rendered.get("id"))
@@ -224,6 +251,7 @@ def build_context_manifest(
             ),
             "Do not claim independent verification or program convergence.",
             *(_projection_instruction(projection) if projection is not None else ()),
+            *_reserved_sequence_instruction(reserved_sequence_numbers),
             compact_contract,
         ]
     )
@@ -251,6 +279,7 @@ def write_context_manifest(
     execution_id: str,
     contract: Mapping[str, Any],
     projection: Mapping[str, Any] | None = None,
+    reserved_sequence_numbers: Mapping[str, Any] | None = None,
 ) -> Path:
     safe_id = _safe_execution_id(execution_id)
     runtime = Path(runtime_root).expanduser().resolve()
@@ -263,7 +292,7 @@ def write_context_manifest(
     path = root / f"{safe_id}.json"
     if path.is_symlink():
         raise ValueError(f"refusing symlinked context manifest: {path}")
-    manifest = build_context_manifest(contract, projection)
+    manifest = build_context_manifest(contract, projection, reserved_sequence_numbers)
     if path.is_file():
         existing = load_context_manifest(path)
         if existing.get("manifest_digest") != manifest["manifest_digest"]:

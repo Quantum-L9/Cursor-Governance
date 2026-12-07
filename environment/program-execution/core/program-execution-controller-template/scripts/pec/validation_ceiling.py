@@ -121,6 +121,19 @@ _INTERPRETERS: dict[str, _Interpreter] = {
     "ruby": _Interpreter("e", valued="IrCEFKx", numeric="0WT"),
 }
 
+#: GNU make reads a makefile from its own arguments with `--eval` / `-E`, and runs
+#: recipes through whatever `SHELL` names; `MAKEFLAGS` re-enters both as options.
+#: make permutes its arguments (`make build --eval=x`) and accepts any unique
+#: abbreviation of a long option (`--ev=x`), so every argument is read.
+_MAKE_EVAL_LONG = "--eval"
+_MAKE_VALUED_SHORT = frozenset("CfIoW")
+#: Characters that may precede `=` as part of a make assignment operator
+#: (`:=`, `::=`, `:::=`, `+=`, `?=`, `!=`).
+_MAKE_OPERATOR_PREFIX = frozenset(":+?!")
+_MAKE_RESERVED_VARIABLES = frozenset(
+    {"SHELL", ".SHELLFLAGS", "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKE", "MAKESHELL"}
+)
+
 _GIT_PREFIX_FLAGS = frozenset({"-C", "--git-dir", "--work-tree", "--namespace"})
 _GIT_PREFIX_ASSIGNMENTS = ("--git-dir=", "--work-tree=", "--namespace=")
 #: The only global options a git command may carry besides the prefix flags.
@@ -341,6 +354,159 @@ def _inline_program_option(interpreter: _Interpreter, tail: tuple[str, ...]) -> 
     return None
 
 
+def _make_variable(token: str) -> str | None:
+    """The variable a make command-line definition sets, or None.
+
+    GNU make reads any argument that contains an assignment operator as a
+    definition: every operator (`=`, `:=`, `::=`, `:::=`, `+=`, `?=`, `!=`),
+    names that begin with a dot (`.SHELLFLAGS`), and whitespace before the name
+    and around the operator (`' MAKEFLAGS += x'`). So the name is whatever
+    precedes the operator, with all whitespace stripped (make also skips
+    a vertical tab or a form feed); no spelling of the
+    name or the operator is enumerated.
+    """
+    equals = token.find("=")
+    if equals < 0:
+        return None
+    start = equals
+    while start > 0 and token[start - 1] in _MAKE_OPERATOR_PREFIX:
+        start -= 1
+    name = token[:start].strip()
+    return name or None
+
+
+def _make_definition_runs_code(token: str) -> bool:
+    """Whether a make command-line definition makes make run something.
+
+    A reserved variable (`SHELL`, `MAKEFLAGS`, ...) hands make a shell or its
+    own options; a `!=` definition runs its right-hand side through the shell
+    before any target, whatever the variable is called
+    (`make 'X!=touch pwned' build`); and make expands a definition's value, so
+    any `$` in it can run code (a `shell` function in `$(...)` or `${...}`, or
+    `$` before a single character). `$$` is refused too: it stores a literal
+    `$`, which a recipe then hands to its shell, so `CFLAGS=$$(cmd)` runs `cmd`
+    wherever `$(CFLAGS)` appears in a recipe line. For the same reason a value
+    that reaches a recipe must not carry shell control: see
+    `_recipe_shell_control`.
+    """
+    name = _make_variable(token)
+    if name is None:
+        return False
+    if name in _MAKE_RESERVED_VARIABLES:
+        return True
+    equals = token.find("=")
+    if token[equals - 1] == "!":
+        return True
+    value = token[equals + 1 :]
+    return _recipe_shell_control(value) or _value_names_a_refused_program(value)
+
+
+def _value_names_a_refused_program(value: str) -> bool:
+    """Whether a make definition's value would run a program the ceiling refuses.
+
+    A recipe line such as `$(CC) ...` runs the value as its command, so a value
+    must not carry a program that is refused when declared directly
+    (`CC=sh -c '...'`, `CC=env touch x`, `CC=./evil`):
+
+    * a value led by a non-option could be a program, so it is judged exactly as
+      a declared command (`declared_command_error`, the executable allow-list):
+      `CC=gcc` passes because gcc is declarable. Two single-word shapes are data,
+      not programs: a number (`VERBOSE=1`) and a repository-relative path that
+      does not start with `./` (`PREFIX=build/out`). A command word is refused
+      even alone (`CC=sh`), since `$(CC) -c x.c` would run `x.c` as a script;
+    * a value led by an option is a flag list, refused when any non-option word
+      in it names a program or an interpreter, or is a `./` or `/` path.
+    """
+    try:
+        words = shlex.split(value)
+    except ValueError:
+        return True
+    if not words:
+        return False
+    if words[0].startswith("-"):
+        return any(_names_a_program(word) for word in words if not word.startswith("-"))
+    if len(words) == 1:
+        word = words[0]
+        if _family(word) in _COMMAND_WORDS or word.startswith(("./", "/")):
+            return True
+        if word.isdigit() or "/" in word:
+            return False
+    return declared_command_error(value) is not None
+
+
+def _names_a_program(word: str) -> bool:
+    """Whether a word in a make flag list names a program to run."""
+    return (
+        word.startswith(("./", "/"))
+        or _family(word) in _COMMAND_WORDS
+        or _family(word) in DECLARED_EXECUTABLES
+        or _interpreter(Path(word).name) is not None
+    )
+
+
+#: Characters that let a make variable's value run a command once a recipe
+#: hands it to the shell: expansion (`$`, backtick), command separators and
+#: pipes (`;`, `|`, `&`, newline) and redirections (`<`, `>`).
+_RECIPE_SHELL_CONTROL = frozenset("$`;|&<>\n\r")
+
+
+def _recipe_shell_control(value: str) -> bool:
+    """Whether a make definition's value can run a command in a recipe shell.
+
+    Any character of `_RECIPE_SHELL_CONTROL`, anywhere. A parenthesis outside
+    quotes too: a recipe line that is only `$(X)` puts the value at the start
+    of a command, where `(touch pwned)` is a subshell. Quoted parentheses
+    (`-DX="(a)"`) stay literal text.
+    """
+    if any(char in _RECIPE_SHELL_CONTROL for char in value):
+        return True
+    quote = ""
+    for char in value:
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in ("'", '"'):
+            quote = char
+        elif char in "()":
+            return True
+    return False
+
+
+def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str | None:
+    """A make argument that hands make a makefile or a shell to run, if any."""
+    for token in tokens[:executable_index]:
+        if _make_definition_runs_code(token):
+            return token
+    arguments = tokens[executable_index + 1 :]
+    index = 0
+    while index < len(arguments):
+        token = arguments[index]
+        index += 1
+        if token == "--":
+            break
+        if _make_definition_runs_code(token):
+            return token
+        if token.startswith("--"):
+            name = token.split("=", 1)[0]
+            if len(name) >= len("--ev") and _MAKE_EVAL_LONG.startswith(name):
+                return token
+            continue
+        if not token.startswith("-") or token == "-":
+            continue
+        letters = token[1:]
+        for position, letter in enumerate(letters):
+            if letter == "E":
+                return token
+            if letter in _MAKE_VALUED_SHORT:
+                if position == len(letters) - 1:
+                    index += 1  # the value is the next argument
+                break
+    for token in arguments[index:]:
+        if _make_definition_runs_code(token):
+            return token
+    return None
+
+
 def _git_subcommand(tokens: tuple[str, ...], executable_index: int) -> tuple[str | None, int]:
     """The subcommand and its index. Global options are allow-listed: `-c`,
     `--config-env`, `--exec-path`, `-p` / `--paginate` and anything else that
@@ -422,6 +588,12 @@ def validate_validation_command(command: str) -> str:
         any(flag in tail for flag in ("-c", "-e")) or _inline_program_option(interpreter, tail)
     ):
         raise ValidationCommandError("validation command must not execute inline code")
+    if Path(tokens[executable_index]).name in {"make", "gmake"}:
+        refused = _make_program_option(tokens, executable_index)
+        if refused is not None:
+            raise ValidationCommandError(
+                "validation command must not hand make a makefile or shell to run: " + refused
+            )
     if executable == "git":
         subcommand, position = _git_subcommand(tokens, executable_index)
         if subcommand not in SAFE_GIT_VALIDATION_COMMANDS:

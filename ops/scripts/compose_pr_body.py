@@ -301,6 +301,12 @@ class PrIntent:
     title: str = ""
     problem: str = ""
     reviewer_focus: str = ""
+    #: Optional (COMPOSE-INTENT-2): the exact Problem text an earlier intent
+    #: wrote into a body composed before the PROBLEM-INTENT region existed
+    #: (#1574). Such text carries no marker, so only the author can name it;
+    #: the composer replaces it only on an exact match (see
+    #: _replace_legacy_intent_problem). A person's edit cannot match and stays.
+    supersedes_problem: str = ""
 
 
 #: Subjects of the commits the publish machinery itself adds after the author
@@ -390,7 +396,10 @@ def load_intent(path: Path | None, head: str, *, workspace: Path | None = None) 
         return value.strip() if isinstance(value, str) else ""
 
     return PrIntent(
-        title=text("title"), problem=text("problem"), reviewer_focus=text("reviewer_focus")
+        title=text("title"),
+        problem=text("problem"),
+        reviewer_focus=text("reviewer_focus"),
+        supersedes_problem=text("supersedes_problem"),
     )
 
 
@@ -2624,9 +2633,14 @@ def _refresh_body_once(
                     start, end = span[0] - len(open_marker), span[1] + len(close_marker)
                     body = body[:start] + _problem_intent_region(facts.intent.problem) + body[end:]
             else:
-                body = _replace_composed_problem(
+                replaced = _replace_composed_problem(
                     body, facts, _problem_intent_region(facts.intent.problem)
                 )
+                if replaced == body and facts.intent.supersedes_problem:
+                    replaced = _replace_legacy_intent_problem(
+                        body, facts.intent.supersedes_problem, facts.intent.problem
+                    )
+                body = replaced
         if facts.intent.reviewer_focus:
             # The composer's ranked region (or the older unresolved marker) is
             # the composer's own text; the author's focus replaces it inside an
@@ -2668,6 +2682,54 @@ def _problem_intent_owned(body: str) -> bool:
     if match is None:
         return False
     return match.group(1) == _section_digest(content[match.end() :])
+
+
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+_LEGACY_PROBLEM_RE = re.compile(
+    r"\A(?P<lead>\s*(?:<!--.*?-->\s*)*)(?P<text>.*?)(?P<tail>(?:\n+Closes #[^\n]*)?\s*)\Z",
+    re.S,
+)
+
+
+def _normalized_block(text: str) -> str:
+    return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").strip().splitlines())
+
+
+def _replace_legacy_intent_problem(body: str, supersedes: str, problem: str) -> str:
+    """Migrate a pre-#1574 intent-written Problem to the stamped intent region.
+
+    A body composed before the PROBLEM-INTENT region existed holds an earlier
+    intent's Problem as plain text, which nothing in the body distinguishes from
+    a person's. The evidence rule is therefore the narrowest one that proves
+    authorship without guessing:
+
+    * the body is composer-managed: it carries COMPOSER_MARKER and the
+      composer's ``l9-derived`` stamp, both written only by this composer; and
+    * the new HEAD-bound intent names the exact text it supersedes, and the
+      Problem section holds exactly that text and nothing else besides the
+      template's HTML comments and a measured ``Closes #n`` line.
+
+    Any other content in the section (a person's added or edited words) fails
+    the match and the section stays as written (rule 48).
+    """
+    if COMPOSER_MARKER not in body or DERIVED_STAMP_RE.search(body) is None:
+        return body
+    span = _heading_span(body, "## Problem")
+    if span is None:
+        return body
+    start, end = span
+    heading_end = body.index("\n", start) + 1 if "\n" in body[start:end] else end
+    section = body[heading_end:end]
+    match = _LEGACY_PROBLEM_RE.match(section)
+    if match is None:
+        return body
+    written = match.group("text")
+    if _HTML_COMMENT_RE.search(written) or not written.strip():
+        return body
+    if _normalized_block(written) != _normalized_block(supersedes):
+        return body
+    fresh = match.group("lead") + _problem_intent_region(problem) + match.group("tail")
+    return body[:heading_end] + fresh + body[end:]
 
 
 def _replace_composed_problem(body: str, facts: MechanicalFacts, problem: str) -> str:

@@ -43,3 +43,4 @@ commands/COMMANDS_MANIFEST.yaml merge=l9-generated
 environment/program-execution/MANIFEST.json merge=l9-generated
 environment/program-execution/core/MANIFEST.yaml merge=l9-generated
 environment/program-execution/core/program-execution-controller-template/MANIFEST.yaml merge=l9-generated
+environment/program-execution/core/program-execution-blueprint-template/MANIFEST.yaml merge=l9-generated
