@@ -14,13 +14,17 @@ Two checks, both cheap:
    already current — so this is safe to run on a live tree.
 2. The writer declaration for ``sync-generated-artifacts`` in
    ops/config/precommit-hook-contract.json covers the same prefixes, so the two
-   lists cannot drift apart silently.
+   lists cannot drift apart silently. A prefix another generator owns
+   (``GENERATED_ELSEWHERE``, e.g. ``docs/decisions/README.md`` from
+   validate_adr_identity.py) is not a sync output; it passes only when its own
+   generator's check proves the committed file current.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -29,6 +33,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from sync_generated_artifacts import (  # noqa: E402
+    GENERATED_ELSEWHERE,
     GENERATED_PATH_PREFIXES,
     is_generated_path,
     sync,
@@ -44,12 +49,51 @@ def check_contract_prefixes(root: Path) -> list[str]:
 
     entry = (contract.get("hooks") or {}).get("sync-generated-artifacts") or {}
     declared = set(entry.get("output_prefixes") or [])
-    missing = set(GENERATED_PATH_PREFIXES) - declared
-    return [
+    errors = [
+        f"{prefix!r} is in GENERATED_ELSEWHERE but not in GENERATED_PATH_PREFIXES"
+        for prefix in sorted(set(GENERATED_ELSEWHERE) - set(GENERATED_PATH_PREFIXES))
+    ]
+    errors += [
+        f"{prefix!r} is declared both as an output of sync-generated-artifacts and as "
+        "GENERATED_ELSEWHERE; it has one generator"
+        for prefix in sorted(set(GENERATED_ELSEWHERE) & declared)
+    ]
+    missing = set(GENERATED_PATH_PREFIXES) - declared - set(GENERATED_ELSEWHERE)
+    errors += [
         f"prefix {prefix!r} is in GENERATED_PATH_PREFIXES but not declared as an "
-        "output_prefix of sync-generated-artifacts in the hook contract"
+        "output_prefix of sync-generated-artifacts in the hook contract, nor as "
+        "GENERATED_ELSEWHERE with its own generator"
         for prefix in sorted(missing)
     ]
+    return errors
+
+
+def check_generated_elsewhere(root: Path) -> list[str]:
+    """Each GENERATED_ELSEWHERE path is what its own generator produces (exit 0)."""
+    errors: list[str] = []
+    for prefix, argv in sorted(GENERATED_ELSEWHERE.items()):
+        generator = root / argv[0]
+        if not generator.is_file():
+            errors.append(f"{prefix!r}: its generator {argv[0]} does not exist")
+            continue
+        try:
+            proc = subprocess.run(  # noqa: S603 - fixed argv from the allowlist source
+                [sys.executable, str(generator), *argv[1:], "--root", str(root)],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            errors.append(f"{prefix!r}: its generator {argv[0]} did not run ({exc})")
+            continue
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout).strip().splitlines()
+            errors.append(
+                f"{prefix!r}: {argv[0]} reports it is not current"
+                + (f" ({detail[-1][:200]})" if detail else "")
+            )
+    return errors
 
 
 def check_forced_sync(root: Path) -> list[str]:
@@ -79,6 +123,7 @@ def main() -> int:
     root = args.root.resolve()
 
     errors = check_contract_prefixes(root)
+    errors.extend(check_generated_elsewhere(root))
     if not args.no_sync:
         errors.extend(check_forced_sync(root))
 

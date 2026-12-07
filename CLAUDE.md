@@ -8,6 +8,12 @@ It is **not** a second doctrine source.
 
 Read and apply these in order; a lower source never overrides a higher source.
 
+0. `Quantum-L9/.github` global semantics and org policy rank above everything
+   below (ADR-001:6-8; `policies/ORG_INVARIANTS.yaml` `authority_order:82-89`,
+   at `.github@aa10386465ed4945be11b1ce4c37678c8219fd39`). Items 1–5 form the
+   `repository_governance_files` tier of that order. They may only narrow or
+   strengthen org law (L9-MONOTONIC-001). Workspace conduct stays in
+   `CANONICAL_LAW.md` (ADR-035:58-64).
 1. [`CANONICAL_LAW.md`](CANONICAL_LAW.md) — binding governance, trust, memory,
    publication, and secret-plane law. Read it before changing those surfaces.
 2. [`ops/autonomy/surface_profile.yaml`](ops/autonomy/surface_profile.yaml) —
