@@ -197,6 +197,9 @@ def test_adopt_lanes_cli_reads_the_role_record_and_campaign(
     out = json.loads(capsys.readouterr().out)
     assert out["transfer"] == {"from": MASTER, "to": REPORTING, "time": out["transfer"]["time"]}
     # A CTO whose role record reports to someone else is refused through the CLI too.
+    # A reparent now needs a recorded operator instruction (PR-P2 F2), so the fixture writes
+    # the other reporting line as a fresh registration.
+    session_role.record_path(REPORTING).unlink()
     session_role.register_cto(OTHER, session_id=REPORTING)
     argv[argv.index("A1")] = "X9"
     assert cto_claims.main(argv, rest=rest) == 2
