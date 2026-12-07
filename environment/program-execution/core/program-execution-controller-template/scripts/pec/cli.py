@@ -27,6 +27,7 @@ from .controller import (
     export_handoff,
     fail_task,
     fresh_workspace,
+    mediated_write_attributions,
     next_tasks,
     open_runtime,
     prepare_worktree,
@@ -37,6 +38,7 @@ from .controller import (
     recover_execution,
     release_lease,
     relock_definitions,
+    run_generator,
     set_decision,
     set_halt,
     set_unknown,
@@ -44,6 +46,7 @@ from .controller import (
     status,
     validate_runtime,
     verify_attempt,
+    write_from_git,
 )
 from .dispatch import dispatch_rendered_contract
 from .exec_env import resolve_exec_env
@@ -53,9 +56,39 @@ def print_json(value) -> None:
     print(json.dumps(value, indent=2, sort_keys=True))
 
 
+class _Once(argparse.Action):
+    """An option that may be given once: a repeat is refused, never last-one-wins.
+
+    A worker is granted `pec write-from-git <task> --workspace <ws>` as a prefix
+    (P1-B). Were a later `--workspace` to override the granted one, an appended
+    flag would move the write and its receipt to a workspace the grant never named.
+    """
+
+    def __call__(self, parser, namespace, values, option_string=None) -> None:  # noqa: ANN001
+        if getattr(namespace, f"_once_{self.dest}", False):
+            parser.error(f"argument {option_string}: given more than once")
+        setattr(namespace, f"_once_{self.dest}", True)
+        setattr(namespace, self.dest, values)
+
+
+class _StrictParser(argparse.ArgumentParser):
+    """A subcommand parser that takes no option abbreviation and no second `--workspace`."""
+
+    def __init__(self, *args, **kwargs) -> None:  # noqa: ANN002, ANN003
+        kwargs.setdefault("allow_abbrev", False)
+        super().__init__(*args, **kwargs)
+
+    def add_argument(self, *names, **kwargs):  # noqa: ANN002, ANN003, ANN201
+        if "--workspace" in names and "action" not in kwargs:
+            kwargs["action"] = _Once
+        return super().add_argument(*names, **kwargs)
+
+
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="pec", description="Program Execution Controller")
-    sub = p.add_subparsers(dest="command", required=True)
+    p = argparse.ArgumentParser(
+        prog="pec", description="Program Execution Controller", allow_abbrev=False
+    )
+    sub = p.add_subparsers(dest="command", required=True, parser_class=_StrictParser)
 
     cmd = sub.add_parser("bootstrap")
     cmd.add_argument("--workspace", required=True, type=Path)
@@ -188,6 +221,43 @@ def parser() -> argparse.ArgumentParser:
     cmd.add_argument("--workspace", required=True, type=Path)
     cmd.add_argument("--provider-execution-id", required=True)
     cmd.add_argument("--provider-ref", default=None)
+
+    cmd = sub.add_parser(
+        "write-from-git",
+        help="write one git object byte-exactly into the task write scope, with a receipt",
+    )
+    cmd.add_argument("task_id")
+    cmd.add_argument("--workspace", required=True, type=Path)
+    cmd.add_argument(
+        "--source", required=True, action=_Once, help="git:<repository_id>@<rev>:<path>"
+    )
+    cmd.add_argument(
+        "--dest", required=True, action=_Once, help="repo-relative destination in the write scope"
+    )
+    cmd.add_argument(
+        "--source-checkout",
+        action=_Once,
+        type=Path,
+        default=None,
+        help="local clone of a declared git_sources repository (not needed for the task's own)",
+    )
+
+    cmd = sub.add_parser(
+        "run-generator",
+        help="run a declared generator and attribute its in-scope outputs",
+    )
+    cmd.add_argument("task_id")
+    cmd.add_argument("--workspace", required=True, type=Path)
+    cmd.add_argument(
+        "--generator", required=True, type=int, action=_Once, help="index into generators"
+    )
+
+    cmd = sub.add_parser(
+        "attributions",
+        help="the live attempt's mediated-write receipts, re-verified against the tree",
+    )
+    cmd.add_argument("task_id")
+    cmd.add_argument("--workspace", required=True, type=Path)
 
     cmd = sub.add_parser("record-attempt")
     cmd.add_argument("task_id")
@@ -515,6 +585,18 @@ def main(argv: list[str] | None = None, *, template_root: Path) -> int:
                 provider_execution_id=args.provider_execution_id,
                 provider_ref=args.provider_ref,
             )
+        elif args.command == "write-from-git":
+            value = write_from_git(
+                args.workspace,
+                args.task_id,
+                source=args.source,
+                dest=args.dest,
+                source_checkout=args.source_checkout,
+            )
+        elif args.command == "run-generator":
+            value = run_generator(args.workspace, args.task_id, index=args.generator)
+        elif args.command == "attributions":
+            value = mediated_write_attributions(args.workspace, args.task_id)
         elif args.command == "record-attempt":
             value = record_attempt(args.workspace, args.task_id, args.receipt)
         elif args.command == "verify":

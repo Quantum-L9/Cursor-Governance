@@ -22,7 +22,7 @@
 #                     exit code and output pass through unchanged (memory_writeback
 #                     blocks one post-publish Stop to request the handoff).
 #                     skill_usage_logger, user_prompt_skill_router,
-#                     context7_stack_pretool, memory_prefetch, memory_writeback,
+#                     memory_prefetch, memory_writeback,
 #                     governance_handoff_writeback, session_end_close,
 #                     session_authored_paths_wrap.
 #                     If it cannot run it exits 0 — but it appends a timestamped
@@ -91,11 +91,18 @@ l9_required_class() {
   esac
 }
 
+# A registration whose class disagrees with the table runs in the table's class.
+# The table names gates only, so this can only ever UPGRADE an observer to a
+# gate: the hook still runs, its own verdict (a deny included) still passes
+# through, and if it cannot run it now fails closed. Refusing outright (exit 2
+# before the hook ran) blocked every matching tool call — e.g. every Write/Edit
+# in a Program Execution worker whose consumer repository still commits a
+# pre-2026-11-15 `--class observer context7_stack_pretool.py` (#1447).
 _L9_REQUIRED="$(l9_required_class "$HOOK_NAME")"
 if [ -n "$_L9_REQUIRED" ] && [ "$_L9_REQUIRED" != "$HOOK_CLASS" ]; then
-  printf 'l9-hook: %s is registered --class %s but is a %s — refusing to downgrade it\n' \
-    "$HOOK_NAME" "$HOOK_CLASS" "$_L9_REQUIRED" >&2
-  exit 2
+  printf 'l9-hook: %s is registered --class %s but is a %s — running it as a %s; fix the registration (re-project, or update the repository .claude/settings.json)\n' \
+    "$HOOK_NAME" "$HOOK_CLASS" "$_L9_REQUIRED" "$_L9_REQUIRED" >&2
+  HOOK_CLASS="$_L9_REQUIRED"
 fi
 unset _L9_REQUIRED
 

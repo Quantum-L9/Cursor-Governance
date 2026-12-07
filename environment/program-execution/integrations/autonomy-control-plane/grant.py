@@ -943,6 +943,7 @@ def unmediated_changed_paths(
     *,
     capability: str = "repository.write_scoped",
     phase: str = AUTHORIZATION_PHASE_EFFECT,
+    attributed: Iterable[str] = (),
 ) -> list[str]:
     """Changed paths with no pre-effect root authorization under this lease.
 
@@ -955,6 +956,12 @@ def unmediated_changed_paths(
     writable path, so before the phase distinction existed a provider could
     write that path directly, with no hook in the loop at all, and coverage
     would still report full mediation.
+
+    `attributed` names paths a sanctioned Controller operation wrote (lane
+    P1-B: `pec write-from-git`, `pec run-generator`) and the caller has
+    re-verified against the tree; the Controller, not the hook, mediated them.
+    The default is empty, so a caller that verifies nothing keeps the
+    hook-only answer.
     """
     if not phase:
         # `phase=None` on this function would mean "count any decision", which
@@ -963,6 +970,7 @@ def unmediated_changed_paths(
             "COVERAGE_PHASE_REQUIRED: mediation coverage must name an authorization phase"
         )
     authorized = authorized_resources(grant, capability=capability, phase=phase)
+    authorized |= {str(path).replace("\\", "/").strip() for path in attributed}
     missing: list[str] = []
     for path in changed_paths:
         normalized = str(path).replace("\\", "/").strip()
