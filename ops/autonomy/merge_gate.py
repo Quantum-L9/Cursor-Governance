@@ -104,8 +104,8 @@ if str(_HERE) not in sys.path:
 import merge_authority_switch  # noqa: E402
 import session_role  # noqa: E402
 from command_parse import (  # noqa: E402
+    ENV_ASSIGN_RE,
     segment_words,
-    segments_with_directories,
     split_segments,
     strip_heredoc_bodies,
     unwrap_command,
@@ -189,10 +189,6 @@ REST_MERGE_PATH = re.compile(r"(?:^|/)repos/[^/\s]+/[^/\s]+/pulls/\d+/merge/?$",
 #: path is preceded by a space rather than a slash or the string start.
 REST_MERGE_TARGET = re.compile(r"\brepos/([\w.-]+)/([\w.-]+)/pulls/(\d+)/merge\b", re.I)
 ADMIN_MERGE_BASH = re.compile(r"\bgh\s+pr\s+merge\b.*--admin\b", re.I)
-#: The old whole-line force-push match. It read `-F` in a branch name (`…/P1-F`) and
-#: the word "push" inside a quoted `gh api -f body=…` as a force-push (#1505), so it
-#: now decides only a command whose wrappers cannot be read (fail closed); every
-#: readable `git push` is classified from its argv and ancestry (_force_push_detail).
 FORCE_PUSH_BASH = re.compile(r"\bgit\s+push\s+.*(--force|-f)\b", re.I)
 HARD_RESET_BASH = re.compile(r"\bgit\s+reset\s+--hard\b", re.I)
 CLEAN_FD_BASH = re.compile(r"\bgit\s+clean\s+-fd\b", re.I)
@@ -1592,247 +1588,109 @@ def _shell_merge_reason(command: str, tool_name: str) -> str | None:
     return None
 
 
-#: `git` options before the subcommand that take the next word as their value.
+#: git global options that take the next word as their value.
 _GIT_GLOBAL_VALUED = frozenset(
-    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
+    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 )
-#: `git push` options that take the next word as their value (when not `--opt=value`).
-_PUSH_VALUED = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
-#: `git push` options that name every ref of a kind; their ancestry is not decided here.
-_PUSH_ALL_REFS = frozenset({"--all", "--branches", "--tags", "--mirror", "--prune"})
-_PUSH_GIT_TIMEOUT_SECONDS = 20
+#: `git push` options that force, whatever else the command says.
+_FORCE_PUSH_OPTS = frozenset({"--force", "--force-with-lease", "--force-if-includes"})
+#: Short `git push` options that take a value, so their value is not read as a flag cluster.
+_PUSH_SHORT_VALUED = frozenset({"-o"})
 
 
-def _push_args(words: list[str]) -> list[str] | None:
-    """The words after `push` when ``words`` invoke `git … push`, else None."""
-    words = _argv_skip_env(words)
-    if not words or Path(words[0]).name != "git":
-        return None
-    index = 1
-    while index < len(words):
-        word = words[index]
-        if word in _GIT_GLOBAL_VALUED:
-            index += 2
-            continue
-        if word.startswith("-"):
-            index += 1
-            continue
-        break
-    if index < len(words) and words[index] == "push":
-        return words[index + 1 :]
-    return None
-
-
-def _git_out(cwd: Path, *args: str) -> tuple[int, str]:
-    try:
-        proc = subprocess.run(
-            ["git", "-C", str(cwd), *args],
-            capture_output=True,
-            text=True,
-            timeout=_PUSH_GIT_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return 1, ""
-    return proc.returncode, proc.stdout.strip()
-
-
-def _full_dst(cwd: Path, src: str, dst: str) -> str | None:
-    """The remote ref a refspec updates, qualified as git qualifies it."""
-    if dst.startswith("refs/"):
-        return dst
-    if dst == "HEAD":
-        code, branch = _git_out(cwd, "symbolic-ref", "--quiet", "HEAD")
-        return branch if code == 0 and branch else None
-    code, full = _git_out(cwd, "rev-parse", "--symbolic-full-name", src)
-    if code == 0 and full.startswith("refs/tags/"):
-        return f"refs/tags/{dst}"
-    return f"refs/heads/{dst}"
-
-
-def _default_push_target(cwd: Path, remote: str | None) -> tuple[str, str] | None:
-    """(remote, remote ref) a refspec-less `git push` updates, from git's push config."""
-    code, branch = _git_out(cwd, "symbolic-ref", "--quiet", "HEAD")
-    if code != 0 or not branch:
-        return None
-    code, line = _git_out(
-        cwd, "for-each-ref", "--format=%(push:remotename) %(push:remoteref)", branch
-    )
-    parts = line.split()
-    if code != 0 or len(parts) != 2:
-        return None
-    if remote is not None and parts[0] != remote:
-        return None
-    return parts[0], parts[1]
-
-
-def _fast_forward_detail(cwd: Path | None, remote: str, src: str, dst_ref: str) -> str | None:
-    """None when updating ``dst_ref`` on ``remote`` to ``src`` is a fast-forward.
-
-    Ancestry comes from git alone: the remote ref is read (`ls-remote`), fetched, and
-    must be an ancestor of the source commit (`merge-base --is-ancestor`). Anything
-    that cannot be decided is forced (fail closed). A ref the remote does not have is
-    created, not overwritten; the first-publication gate still governs that push.
-    """
-    if cwd is None:
-        return f"cannot tell which repository pushes {dst_ref} (directory unknown)"
-    code, src_sha = _git_out(cwd, "rev-parse", "--verify", "--quiet", f"{src}^{{commit}}")
-    if code != 0 or not src_sha:
-        return f"source {src!r} does not resolve to a commit"
-    code, listing = _git_out(cwd, "ls-remote", remote, dst_ref)
-    if code != 0:
-        return f"cannot read {dst_ref} on {remote!r}"
-    remote_sha = ""
-    for line in listing.splitlines():
-        sha, _, ref = line.partition("\t")
-        if ref == dst_ref:
-            remote_sha = sha
-    if not remote_sha:
-        return None
-    code, _ = _git_out(
-        cwd, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, dst_ref
-    )
-    if code != 0:
-        return f"cannot fetch {dst_ref} from {remote!r}"
-    code, _ = _git_out(cwd, "merge-base", "--is-ancestor", remote_sha, src_sha)
-    if code == 0:
-        return None
-    if code == 1:
-        return f"{remote!r} {dst_ref} at {remote_sha[:12]} is not an ancestor of {src}"
-    return f"cannot decide whether {dst_ref} on {remote!r} is an ancestor of {src}"
-
-
-def _push_force_detail(args: list[str], cwd: Path | None) -> str | None:
-    """Why this push (its words after `push`) is forced, or None for a fast-forward.
-
-    Forced: --force, -f (alone or in a short-option cluster), --force-with-lease, a
-    +refspec, a deletion, an every-ref push, or a remote ref that is not an ancestor
-    of the source commit. Never decided from the branch name or the command's prose.
-    """
-    positional: list[str] = []
+def _git_subcommand(words: list[str]) -> tuple[str | None, list[str]]:
+    """(git subcommand, its arguments) for a git argv, else (None, [])."""
     index = 0
-    while index < len(args):
-        word = args[index]
+    while index < len(words) and ENV_ASSIGN_RE.match(words[index]):
         index += 1
-        if word == "--":
-            positional.extend(args[index:])
-            break
-        if word.startswith("--"):
-            name, has_value, value = word.partition("=")
-            if name in ("--force", "--force-with-lease"):
-                return name
-            if name == "--delete":
-                return "--delete removes a remote ref"
-            if name in _PUSH_ALL_REFS:
-                return f"{name} updates refs whose ancestry is not checked here"
-            if name in _PUSH_VALUED and not has_value and index < len(args):
-                if name == "--repo":
-                    positional.insert(0, args[index])
-                index += 1
-            elif name == "--repo" and has_value:
-                positional.insert(0, value)
-            continue
-        if word.startswith("-") and len(word) > 1:
-            cluster = word[1:]
-            if "f" in cluster:
-                return "-f"
-            if "d" in cluster:
-                return "-d removes a remote ref"
-            if cluster.endswith("o") and index < len(args):
-                index += 1
-            continue
-        positional.append(word)
-    remote = positional[0] if positional else None
-    refspecs = positional[1:]
-    if not refspecs:
-        if cwd is None:
-            return "cannot tell which ref a refspec-less push updates (directory unknown)"
-        target = _default_push_target(cwd, remote)
-        if target is None:
-            return "cannot tell which ref a refspec-less push updates"
-        return _fast_forward_detail(cwd, target[0], "HEAD", target[1])
-    for refspec in refspecs:
-        if refspec.startswith("+"):
-            return f"+refspec {refspec}"
-        src, _, dst = refspec.partition(":")
-        if not src:
-            return f"refspec {refspec} deletes a remote ref"
-        if "*" in refspec:
-            return f"refspec {refspec} names refs whose ancestry is not checked here"
-        dst_ref = _full_dst(cwd, src, dst or src) if cwd is not None else None
-        if dst_ref is None or remote is None:
-            return f"cannot tell which remote ref {refspec} updates"
-        detail = _fast_forward_detail(cwd, remote, src, dst_ref)
-        if detail:
-            return detail
-    return None
+    if index >= len(words) or Path(words[index]).name != "git":
+        return None, []
+    index += 1
+    while index < len(words) and words[index].startswith("-"):
+        index += 2 if words[index] in _GIT_GLOBAL_VALUED else 1
+    if index >= len(words):
+        return None, []
+    return words[index], words[index + 1 :]
 
 
-def _git_dash_c_dir(words: list[str], cwd: Path) -> Path:
-    """The directory a `git` argv runs in after its own `-C` options."""
-    index = 1
-    here = cwd
-    while index < len(words):
-        word = words[index]
-        if word == "-C" and index + 1 < len(words):
-            here = here / words[index + 1]
-            index += 2
+def _push_args_force(args: list[str]) -> bool:
+    """True when a `git push` argument list forces: a force option, a short-option cluster
+    holding ``f`` (``-f``, ``-fu``), or a ``+`` refspec."""
+    skip = False
+    for arg in args:
+        if skip:
+            skip = False
             continue
-        if word in _GIT_GLOBAL_VALUED:
-            index += 2
+        if arg == "--":
+            return any(rest.startswith("+") for rest in args[args.index(arg) + 1 :])
+        base = arg.split("=", 1)[0]
+        if base in _FORCE_PUSH_OPTS:
+            return True
+        if arg.startswith("--"):
             continue
-        if word.startswith("-"):
-            index += 1
-            continue
-        break
-    return here
-
-
-def _force_push_detail(command: str, root: Path | None = None) -> str | None:
-    """Why ``command`` force-pushes, or None (lane G-FF, #1505).
-
-    Only executed `git push` invocations count: a heredoc body or a quoted argument
-    (`gh api … -f body='…'`) is data, whatever words it holds. Wrappers are peeled
-    (`bash -c`, `env`, `nice`, `eval`, …); a segment whose wrappers cannot be read
-    falls back to the old whole-line match, so an unreadable command fails closed.
-    """
-    for segment, here in segments_with_directories(command, root, nested=False):
-        unwrapped = unwrap_command(segment)
-        if unwrapped.unparseable and FORCE_PUSH_BASH.search(segment):
-            return "a push inside a wrapper that cannot be read"
-        commands = list(unwrapped.commands)
-        # A `cd` inside a wrapped string moves later commands where this walk cannot
-        # follow; their directory is then unknown, which fails closed below.
-        moved = any(_argv_skip_env(segment_words(inner))[:1] == ["cd"] for inner in commands)
-        for inner in commands:
-            args = _push_args(segment_words(inner))
-            if args is None:
+        if arg.startswith("-") and len(arg) > 1:
+            if arg in _PUSH_SHORT_VALUED:
+                skip = True
                 continue
-            cwd = None if moved else here
-            if cwd is not None and inner != segment:
-                cwd = _git_dash_c_dir(_argv_skip_env(segment_words(inner)), cwd)
-            detail = _push_force_detail(args, cwd)
-            if detail:
-                return detail
-    return None
+            if "f" in arg[1:]:
+                return True
+            continue
+        if arg.startswith("+"):
+            return True
+    return False
 
 
-def _never_waive_detail(command: str, root: Path | None = None) -> str | None:
-    """What in ``command`` the Autonomy Surface Profile never waives, or None."""
-    force = _force_push_detail(command, root)
-    if force:
-        return f"force-push: {force}"
-    if HARD_RESET_BASH.search(command):
-        return "hard-reset"
-    if CLEAN_FD_BASH.search(command):
-        return "destructive clean"
-    if ADMIN_MERGE_BASH.search(command):
-        return "admin-merge"
-    return None
+def _forces_push(command: str) -> bool:
+    """True when a git push this command executes forces the remote ref (#1505).
+
+    Judged on each executed push's own arguments, never on the text around it: a branch
+    named ``…/P1-F``, a later ``rm -f`` or a heredoc body that mentions force made an
+    auditor's fast-forward of a lane branch read as a force-push (witness: issue #1505,
+    campaign pec-hardening-2026-12, PRs #1501-#1503). A git word that is not a builtin
+    (an alias) is still judged by the pattern on its own command (fail closed), and a
+    command the parser cannot read falls back to the pattern on the whole line.
+    """
+    try:
+        commands = unwrap_command(strip_heredoc_bodies(command)).commands
+    except Exception:  # noqa: BLE001 - an unreadable command keeps the old, wider rule
+        return bool(FORCE_PUSH_BASH.search(command))
+    builtins = None
+    for inner in commands:
+        try:
+            words = segment_words(inner)
+        except ValueError:
+            if FORCE_PUSH_BASH.search(inner):
+                return True
+            continue
+        sub, args = _git_subcommand(words)
+        if sub is None:
+            continue
+        if sub == "push":
+            if _push_args_force(args):
+                return True
+            continue
+        if builtins is None:
+            builtins = _git_builtin_names()
+        if sub not in builtins and FORCE_PUSH_BASH.search(inner):
+            return True
+    return False
 
 
-def _never_waive_command(command: str, root: Path | None = None) -> bool:
-    return _never_waive_detail(command, root) is not None
+def _git_builtin_names() -> frozenset[str]:
+    try:
+        from first_publication_gate import _git_builtins
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.first_publication_gate import _git_builtins
+    return _git_builtins()
+
+
+def _never_waive_command(command: str) -> bool:
+    return bool(
+        _forces_push(command)
+        or HARD_RESET_BASH.search(command)
+        or CLEAN_FD_BASH.search(command)
+        or ADMIN_MERGE_BASH.search(command)
+    )
 
 
 def _never_waive_tool(tool_name: str, tool_input: dict[str, Any]) -> bool:
@@ -2219,6 +2077,200 @@ def _enqueue_route_reason(
     return None
 
 
+# --- Lane G-FF (#1505): a push is forced when it is not a fast-forward ---------------
+#
+# `_never_waive_command` (#1560) decides from a push's own flags (--force, -f,
+# --force-with-lease, +refspec). This layer adds what flags cannot show: a push whose
+# remote ref is not an ancestor of its source commit, decided by git alone (ls-remote,
+# fetch, `merge-base --is-ancestor`), never by the branch name or the command's prose.
+# Undeterminable ancestry, a deletion, a glob refspec and every-ref pushes are forced.
+
+#: `git push` options that take the next word as their value (when not `--opt=value`).
+_FF_PUSH_VALUED = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
+#: `git push` options that name every ref of a kind; their ancestry is not decided here.
+_FF_PUSH_ALL_REFS = frozenset({"--all", "--branches", "--tags", "--mirror", "--prune"})
+_FF_GIT_TIMEOUT_SECONDS = 20
+_FF_PUSH_WORDS = re.compile(r"\bgit\b.*\bpush\b")
+
+
+def _ff_git(cwd: Path, *args: str) -> tuple[int, str]:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), *args],
+            capture_output=True,
+            text=True,
+            timeout=_FF_GIT_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
+    return proc.returncode, proc.stdout.strip()
+
+
+def _ff_full_dst(cwd: Path, src: str, dst: str) -> str | None:
+    """The remote ref a refspec updates, qualified as git qualifies it."""
+    if dst.startswith("refs/"):
+        return dst
+    if dst == "HEAD":
+        code, branch = _ff_git(cwd, "symbolic-ref", "--quiet", "HEAD")
+        return branch if code == 0 and branch else None
+    code, full = _ff_git(cwd, "rev-parse", "--symbolic-full-name", src)
+    if code == 0 and full.startswith("refs/tags/"):
+        return f"refs/tags/{dst}"
+    return f"refs/heads/{dst}"
+
+
+def _ff_default_target(cwd: Path, remote: str | None) -> tuple[str, str] | None:
+    """(remote, remote ref) a refspec-less `git push` updates, from git's push config."""
+    code, branch = _ff_git(cwd, "symbolic-ref", "--quiet", "HEAD")
+    if code != 0 or not branch:
+        return None
+    code, line = _ff_git(
+        cwd, "for-each-ref", "--format=%(push:remotename) %(push:remoteref)", branch
+    )
+    parts = line.split()
+    if code != 0 or len(parts) != 2:
+        return None
+    if remote is not None and parts[0] != remote:
+        return None
+    return parts[0], parts[1]
+
+
+def _ff_ancestry_detail(cwd: Path | None, remote: str, src: str, dst_ref: str) -> str | None:
+    """None when updating ``dst_ref`` on ``remote`` to ``src`` is a fast-forward.
+
+    The remote ref is read (`ls-remote`), fetched, and must be an ancestor of the
+    source commit (`merge-base --is-ancestor`). Anything undecidable is forced. A ref
+    the remote does not have is created, not overwritten; the first-publication gate
+    still governs that push.
+    """
+    if cwd is None:
+        return f"cannot tell which repository pushes {dst_ref} (directory unknown)"
+    code, src_sha = _ff_git(cwd, "rev-parse", "--verify", "--quiet", f"{src}^{{commit}}")
+    if code != 0 or not src_sha:
+        return f"source {src!r} does not resolve to a commit"
+    code, listing = _ff_git(cwd, "ls-remote", remote, dst_ref)
+    if code != 0:
+        return f"cannot read {dst_ref} on {remote!r}"
+    remote_sha = ""
+    for line in listing.splitlines():
+        sha, _, ref = line.partition("\t")
+        if ref == dst_ref:
+            remote_sha = sha
+    if not remote_sha:
+        return None
+    code, _ = _ff_git(
+        cwd, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, dst_ref
+    )
+    if code != 0:
+        return f"cannot fetch {dst_ref} from {remote!r}"
+    code, _ = _ff_git(cwd, "merge-base", "--is-ancestor", remote_sha, src_sha)
+    if code == 0:
+        return None
+    if code == 1:
+        return f"{remote!r} {dst_ref} at {remote_sha[:12]} is not an ancestor of {src}"
+    return f"cannot decide whether {dst_ref} on {remote!r} is an ancestor of {src}"
+
+
+def _ff_push_detail(args: list[str], cwd: Path | None) -> str | None:
+    """Why a push without a forcing flag still rewrites or removes a remote ref, or None."""
+    positional: list[str] = []
+    index = 0
+    while index < len(args):
+        word = args[index]
+        index += 1
+        if word == "--":
+            positional.extend(args[index:])
+            break
+        if word.startswith("--"):
+            name, has_value, value = word.partition("=")
+            if name == "--delete":
+                return "--delete removes a remote ref"
+            if name in _FF_PUSH_ALL_REFS:
+                return f"{name} updates refs whose ancestry is not checked here"
+            if name in _FF_PUSH_VALUED and not has_value and index < len(args):
+                if name == "--repo":
+                    positional.insert(0, args[index])
+                index += 1
+            elif name == "--repo" and has_value:
+                positional.insert(0, value)
+            continue
+        if word.startswith("-") and len(word) > 1:
+            if "d" in word[1:]:
+                return "-d removes a remote ref"
+            if word.endswith("o") and index < len(args):
+                index += 1
+            continue
+        positional.append(word)
+    remote = positional[0] if positional else None
+    refspecs = positional[1:]
+    if not refspecs:
+        target = _ff_default_target(cwd, remote) if cwd is not None else None
+        if target is None:
+            return "cannot tell which ref a refspec-less push updates"
+        return _ff_ancestry_detail(cwd, target[0], "HEAD", target[1])
+    for refspec in refspecs:
+        src, _, dst = refspec.lstrip("+").partition(":")
+        if not src:
+            return f"refspec {refspec} deletes a remote ref"
+        if "*" in refspec:
+            return f"refspec {refspec} names refs whose ancestry is not checked here"
+        dst_ref = _ff_full_dst(cwd, src, dst or src) if cwd is not None else None
+        if dst_ref is None or remote is None:
+            return f"cannot tell which remote ref {refspec} updates"
+        detail = _ff_ancestry_detail(cwd, remote, src, dst_ref)
+        if detail:
+            return detail
+    return None
+
+
+def _ff_dash_c(words: list[str], cwd: Path) -> Path:
+    """The directory a `git` argv runs in after its own `-C` options."""
+    index = 1
+    here = cwd
+    while index < len(words) and words[index].startswith("-"):
+        if words[index] == "-C" and index + 1 < len(words):
+            here = here / words[index + 1]
+        index += 2 if words[index] in _GIT_GLOBAL_VALUED else 1
+    return here
+
+
+def _push_ancestry_detail(command: str, root: Path | None = None) -> str | None:
+    """Why an executed `git push` in ``command`` is not a fast-forward, or None.
+
+    Only executed pushes count: a heredoc body or a quoted argument is data. Wrappers
+    are peeled with ``unwrap_command``; a segment whose wrappers cannot be read and that
+    names a push fails closed. A `cd` inside a wrapped string makes the directory
+    unknown, which fails closed too.
+    """
+    from command_parse import segments_with_directories  # noqa: PLC0415 - G-FF layer
+
+    for segment, here in segments_with_directories(command, root, nested=False):
+        unwrapped = unwrap_command(segment)
+        if unwrapped.unparseable and _FF_PUSH_WORDS.search(segment):
+            return "a push inside a wrapper that cannot be read"
+        commands = list(unwrapped.commands)
+        moved = any(
+            _git_subcommand(segment_words(inner))[0] is None and segment_words(inner)[:1] == ["cd"]
+            for inner in commands
+        )
+        for inner in commands:
+            words = segment_words(inner)
+            sub, args = _git_subcommand(words)
+            if sub != "push":
+                continue
+            cwd = None if moved else here
+            if cwd is not None and inner != segment:
+                start = 0
+                while start < len(words) and ENV_ASSIGN_RE.match(words[start]):
+                    start += 1
+                cwd = _ff_dash_c(words[start:], cwd)
+            detail = _ff_push_detail(args, cwd)
+            if detail:
+                return detail
+    return None
+
+
 def evaluate(
     tool_name: str,
     tool_input: dict[str, Any],
@@ -2269,11 +2321,14 @@ def _evaluate_authority(
 
     if merge_authority_switch.disabled():
         command = str(tool_input.get("command") or tool_input.get("cmd") or "")
-        if _never_waive_tool(tool_name, tool_input):
+        if _never_waive_tool(tool_name, tool_input) or (
+            tool_name in SHELL_TOOL_NAMES and _never_waive_command(command)
+        ):
             return NEVER_WAIVE_REASON
-        detail = _never_waive_detail(command, root) if tool_name in SHELL_TOOL_NAMES else None
-        if detail:
-            return f"{NEVER_WAIVE_REASON} ({detail})"
+        if tool_name in SHELL_TOOL_NAMES:
+            detail = _push_ancestry_detail(command, root)
+            if detail:
+                return f"{NEVER_WAIVE_REASON} (force-push: {detail})"
         return None
 
     if tool_name in FILE_TOOL_NAMES:
@@ -2318,9 +2373,11 @@ def _evaluate_authority(
 
     if tool_name in SHELL_TOOL_NAMES:
         command = str(tool_input.get("command") or tool_input.get("cmd") or "")
-        detail = _never_waive_detail(command, root)
+        if _never_waive_command(command):
+            return NEVER_WAIVE_REASON
+        detail = _push_ancestry_detail(command, root)
         if detail:
-            return f"{NEVER_WAIVE_REASON} ({detail})"
+            return f"{NEVER_WAIVE_REASON} (force-push: {detail})"
         # _command_is_pr_merge covers the REST endpoint reached by curl, which
         # is not a git/gh event and so lands here.
         if MERGE_BASH.search(command) or _command_is_pr_merge(command):
