@@ -9,7 +9,6 @@ asked of each lane. They are not operating law and grant no authority.
 | Directory | CTO | Session |
 |---|---|---|
 | `compiler-cto/` | Compiler CTO (l9-semantic-compiler-engine, Website-Bot lanes) | session_01FYrDGWqhjEWLQJ6VRnx46H |
-| `memory-cto/` | Memory CTO (lane M, l9-graphiti-memory) | session_01FYrDGZHGum2Z11gbqJjW8n |
 
 Other CTOs add their own `<cto>/` directory to this same pull request branch,
 `agent/compiler-cto/scu-cto-briefs`, and a row to this table.

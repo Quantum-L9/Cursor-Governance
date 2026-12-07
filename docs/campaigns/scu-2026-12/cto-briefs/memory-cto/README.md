@@ -39,4 +39,8 @@ Lane M's workers were DeepSeek PEC agents in Docker containers. A PEC worker get
 ## State at stand-down (2026-12-07)
 
 - `Quantum-L9/l9-graphiti-memory#282` at `8de1f1d2edb563bab5b7eecfd29be4b88f1b0d05` (M8 REFTIME: forwards `temporal.valid_from` to Graphiti as `reference_time`). It has audit PASS and green CI. It is held for operator exact-head authorization, because it adds three entries to `tools/assurance/suite_declared_removals.json`, an L9-ORG-007 exemption list.
+- Held local branches (unpublished, nothing unique to lose):
+  - `memory-cto/briefs`: this archive, published through the stacked docs PR onto #1591.
+  - `agent/memory-lcto-pec/pec-combined-run` @0a8cbb6b: a local test integration of PEC PRs #1539, #1540 and #1543, all merged; every merged-in parent is on `main`.
+  - `fix/m8-reference-time`: identical to #282's head.
 - The `memory-reference-time-dropped-at-transport` finding listed in M7-CONVERGENCE §4 is fixed by #282 once it merges.
