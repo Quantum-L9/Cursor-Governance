@@ -179,9 +179,19 @@ class ConsumerIdentityTests(unittest.TestCase):
 
 class DerivedHeaderTests(unittest.TestCase):
     CASES = (
-        (POLICY_SCHEMA, "x-l9-derived-artifact", "policies/org-invariants.schema.json"),
-        (RELEASE_SCHEMA, "x-l9-derived-artifact", "policies/POLICY_RELEASE.schema.yaml"),
-        (ASSERTIONS, "derived_artifact", "policies/ASSERTION_TYPES.yaml"),
+        (
+            POLICY_SCHEMA,
+            "x-l9-derived-artifact",
+            "policies/org-invariants.schema.json",
+            "policy_schema",
+        ),
+        (
+            RELEASE_SCHEMA,
+            "x-l9-derived-artifact",
+            "policies/POLICY_RELEASE.schema.yaml",
+            "release_schema",
+        ),
+        (ASSERTIONS, "derived_artifact", "policies/ASSERTION_TYPES.yaml", "assertion_registry"),
     )
 
     def _header(self, path: Path, key: str) -> dict[str, Any]:
@@ -191,7 +201,7 @@ class DerivedHeaderTests(unittest.TestCase):
         return document[key]
 
     def test_each_kept_copy_names_upstream_path_revision_and_digest(self) -> None:
-        for path, key, upstream_path in self.CASES:
+        for path, key, upstream_path, kind in self.CASES:
             with self.subTest(path=path.name):
                 header = self._header(path, key)
                 self.assertEqual(
@@ -199,7 +209,7 @@ class DerivedHeaderTests(unittest.TestCase):
                 )
                 self.assertEqual(upstream_path, header["upstream_path"])
                 self.assertEqual(validator.CONSUMER_SOURCE_REVISION, header["upstream_revision"])
-                self.assertRegex(header["upstream_sha256"], r"^[0-9a-f]{64}$")
+                self.assertEqual(validator.DERIVED_UPSTREAM_SHA256[kind], header["upstream_sha256"])
 
     def test_missing_or_wrong_header_fails(self) -> None:
         findings: list[Any] = []
@@ -211,7 +221,7 @@ class DerivedHeaderTests(unittest.TestCase):
                 "upstream_repository": "Quantum-L9/.github",
                 "upstream_path": "policies/org-invariants.schema.json",
                 "upstream_revision": "0" * 40,
-                "upstream_sha256": "a" * 64,
+                "upstream_sha256": validator.DERIVED_UPSTREAM_SHA256["policy_schema"],
             },
             "policy_schema",
             "x",
@@ -245,8 +255,8 @@ class ReleaseSnapshotIsNotTheReleaseSchemaTests(unittest.TestCase):
         governing = self.header["governing_schema"]
         self.assertEqual("Quantum-L9/.github", governing["repository"])
         self.assertEqual("policies/POLICY_RELEASE.schema.yaml", governing["path"])
-        self.assertRegex(governing["revision"], r"^[0-9a-f]{40}$")
-        self.assertRegex(governing["sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(validator.GOVERNING_RELEASE_SCHEMA_REVISION, governing["revision"])
+        self.assertEqual(validator.GOVERNING_RELEASE_SCHEMA_SHA256, governing["sha256"])
         self.assertIn("NOT the release schema", self.header["relation"])
         self.assertIn("governs", self.header["relation"])
 

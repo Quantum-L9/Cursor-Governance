@@ -57,6 +57,17 @@ DERIVED_UPSTREAM_PATHS = {
     "release_schema": "policies/POLICY_RELEASE.schema.yaml",
     "assertion_registry": "policies/ASSERTION_TYPES.yaml",
 }
+# sha256 of the upstream bytes at CONSUMER_SOURCE_REVISION. A derived header
+# must bind these exact digests; a format-valid but different digest fails.
+DERIVED_UPSTREAM_SHA256 = {
+    "policy_schema": "ba69d5712d893dce7b43229e88a2656465949c3bbbb01ab6a45f12e0f6ca5832",
+    "release_schema": "35bc73b7020e81d4cb1aee101d48e39748f270896d43d00a2fefd4065decbd2a",
+    "assertion_registry": "c9fe11f8886ba5851e6497131f8984d4628008d780bfa2f77529ec759566aa93",
+}
+# The canonical release schema that governs every release record, which the
+# local snapshot must name (Quantum-L9/.github policies/POLICY_RELEASE.schema.yaml).
+GOVERNING_RELEASE_SCHEMA_REVISION = "aa10386465ed4945be11b1ce4c37678c8219fd39"
+GOVERNING_RELEASE_SCHEMA_SHA256 = "6256b1f82710c0b48220a18b4f1346b263576dfb51c7991dcdda6be7d8b11094"
 
 ALLOWED_SEVERITIES = {"critical", "high", "medium", "low"}
 ALLOWED_POLICY_STATES = {"proposed", "active", "deprecated", "retired"}
@@ -176,12 +187,11 @@ def validate_derived_header(header: Any, kind: str, location: str, findings: lis
                     f"{location}.{key}",
                 )
             )
-    digest = header.get("upstream_sha256")
-    if not isinstance(digest, str) or not SHA256.fullmatch(digest):
+    if header.get("upstream_sha256") != DERIVED_UPSTREAM_SHA256[kind]:
         findings.append(
             Finding(
                 "DERIVED_HEADER_INVALID",
-                "derived artifact upstream_sha256 must be a lowercase SHA-256 digest",
+                f"derived artifact upstream_sha256 must be {DERIVED_UPSTREAM_SHA256[kind]}",
                 f"{location}.upstream_sha256",
             )
         )
@@ -209,16 +219,8 @@ def validate_release_snapshot_governance(
     checks = (
         ("repository", governing.get("repository") == CONSUMER_SOURCE_REPOSITORY),
         ("path", governing.get("path") == DERIVED_UPSTREAM_PATHS["release_schema"]),
-        (
-            "revision",
-            isinstance(governing.get("revision"), str)
-            and bool(FULL_SHA.fullmatch(governing["revision"])),
-        ),
-        (
-            "sha256",
-            isinstance(governing.get("sha256"), str)
-            and bool(SHA256.fullmatch(governing["sha256"])),
-        ),
+        ("revision", governing.get("revision") == GOVERNING_RELEASE_SCHEMA_REVISION),
+        ("sha256", governing.get("sha256") == GOVERNING_RELEASE_SCHEMA_SHA256),
     )
     for key, ok in checks:
         if not ok:
@@ -226,7 +228,7 @@ def validate_release_snapshot_governance(
                 Finding(
                     "RELEASE_SNAPSHOT_GOVERNOR_MISSING",
                     "local release-schema copy must name the governing upstream schema "
-                    "repository, path, full revision and sha256",
+                    "repository, path, pinned revision and pinned sha256",
                     f"{location}.governing_schema.{key}",
                 )
             )

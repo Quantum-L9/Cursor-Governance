@@ -56,6 +56,18 @@ never read as the release schema. The copy therefore:
   shape/identity validator, which has no JSON Schema engine. Pinned by
   `ReleaseSnapshotIsNotTheReleaseSchemaTests`.
 
+## Audit remediation (F1, audit FAIL at `1b88f146`)
+
+The digest fields were format-checked only, so a wrong digest passed. The
+validator now pins `DERIVED_UPSTREAM_SHA256` (per kind, at `ec3f5c67`) and
+`GOVERNING_RELEASE_SCHEMA_REVISION` / `GOVERNING_RELEASE_SCHEMA_SHA256`
+(`aa103864`, `6256b1f8…`) and fails on any other value. The auditor's
+`tests/org_policy/test_grammar_identity_digest_audit.py` is committed unchanged
+(sha256 `3a4cf0aaabbfe0073139e2c541a122cf94bd5cb2e922aa93813ee51ab0a3af0c`).
+`tests/org_policy` is appended to `Repo.mk` `REPO_TEST_FAST_PATHS`, so the
+required `Analyze (central Core)` check collects it, and leaves the P-CI
+shrink-only uncollected allowlist.
+
 ## Retirement decision
 
 Nothing is retired. `validate_org_policy.py` (run by
