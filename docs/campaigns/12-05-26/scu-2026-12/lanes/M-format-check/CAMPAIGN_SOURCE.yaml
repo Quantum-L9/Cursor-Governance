@@ -3,7 +3,7 @@ schema_version: 2.0.0
 metadata:
   campaign_id: scu-2026-12-m-format-check
   title: 'Format check: repo-check enforces ruff format so main cannot drift again'
-  version: 1.0.0
+  version: 1.1.0
   created_at: '2026-12-07T06:00:00Z'
   status: operator_intake
   owner: memory-lcto-pec
@@ -55,7 +55,7 @@ operator_directive:
 program:
   id: scu-2026-12-m-format-check
   name: 'Format check: repo-check enforces ruff format so main cannot drift again'
-  version: 1.0.0
+  version: 1.1.0
   owner: memory-lcto-pec
   definition_status: draft
   snapshot_at: '2026-12-07'
@@ -224,6 +224,11 @@ tasks:
   - id: VAL-TASK-001-DRY-RUN
     method: command
     command_or_inspection: make -n repo-check
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-NOTHING-ELSE
+    method: command
+    command_or_inspection: git diff --exit-code f596deccc8d3fe67b364517db3e90796d8ba4ef4 -- Repo.mk
     environment: repo_local
     expected_result: PASS
   negative_cases:
