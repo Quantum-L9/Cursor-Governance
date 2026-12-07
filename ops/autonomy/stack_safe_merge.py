@@ -1872,10 +1872,17 @@ def _queue_method_refusal(
     return None
 
 
+#: Set by ``main`` from ``--preserve-ancestry``; queue admission reads it when no explicit
+#: value is passed, so every enqueue of that invocation demands a merge commit (#1420).
+_PRESERVE_ANCESTRY = False
+
+
 def admit_for_queue(
-    repo: str, pr: str, head: str, *, preserve_ancestry: bool = False
+    repo: str, pr: str, head: str, *, preserve_ancestry: bool | None = None
 ) -> dict[str, Any] | None:
     """None when ``repo#pr`` may be enqueued at ``head``; otherwise its MERGE_PENDING record."""
+    if preserve_ancestry is None:
+        preserve_ancestry = _PRESERVE_ANCESTRY
     try:
         base = pr_base(repo, pr)
         rule = queue_rule(repo, base, pr)
@@ -2107,7 +2114,6 @@ def run_queue(
     timeout: float = QUEUE_TIMEOUT_SECONDS,
     sleep: Any = None,
     clock: Any = None,
-    preserve_ancestry: bool = False,
 ) -> list[dict[str, Any]]:
     """Enqueue ``items`` in the given order, then watch them with one watcher."""
     import time  # noqa: PLC0415
@@ -2134,7 +2140,7 @@ def run_queue(
         if stopped:
             results[pr] = _pending(repo, pr, head, "not enqueued: an earlier item is unbound")
             continue
-        refusal = admit_for_queue(repo, pr, head, preserve_ancestry=preserve_ancestry)
+        refusal = admit_for_queue(repo, pr, head)
         outcome = refusal or enqueue_one(repo, pr, head)
         results[pr] = outcome
         if outcome["status"] == "QUEUED":
@@ -2200,6 +2206,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="omit --delete-branch",
     )
+    parser.add_argument(
+        "--preserve-ancestry",
+        action="store_true",
+        help=(
+            "require a merge commit (never squash), e.g. a release PR whose commit must "
+            "remain an ancestor of the base; applies to --run and --queue (#1420)"
+        ),
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--print", action="store_true", dest="print_argv", help="print argv")
     mode.add_argument("--json", action="store_true", help="print selection JSON")
@@ -2216,14 +2230,6 @@ def main(argv: list[str] | None = None) -> int:
         help="exact head the human grant covers; required by --run",
     )
     parser.add_argument(
-        "--preserve-ancestry",
-        action="store_true",
-        help=(
-            "require a merge commit (never squash), e.g. a release PR whose commit must "
-            "remain an ancestor of the base; applies to --run and --queue (#1420)"
-        ),
-    )
-    parser.add_argument(
         "--long-lived-base",
         action="append",
         default=[],
@@ -2231,6 +2237,8 @@ def main(argv: list[str] | None = None) -> int:
         help="a base that is meant to last besides the default (repeatable); never a dead base",
     )
     args = parser.parse_args(argv)
+    global _PRESERVE_ANCESTRY  # noqa: PLW0603 - one CLI invocation, one setting (#1420)
+    _PRESERVE_ANCESTRY = bool(args.preserve_ancestry)
 
     if args.queue:
         try:
@@ -2255,7 +2263,7 @@ def main(argv: list[str] | None = None) -> int:
                 for pr, head in items
             ]
             return _report_queue(args.repo, outcomes)
-        outcomes = run_queue(args.repo, items, preserve_ancestry=args.preserve_ancestry)
+        outcomes = run_queue(args.repo, items)
         return _report_queue(args.repo, outcomes)
     if not args.pr:
         parser.error("--pr is required unless --queue is given")
@@ -2348,9 +2356,7 @@ def main(argv: list[str] | None = None) -> int:
             if drift is not None:
                 print(f"WARN: {drift[1]}", file=sys.stderr)
         if on_queue:
-            outcomes = run_queue(
-                args.repo, [(str(args.pr), bound_sha)], preserve_ancestry=args.preserve_ancestry
-            )
+            outcomes = run_queue(args.repo, [(str(args.pr), bound_sha)])
             return _report_queue(args.repo, outcomes)
 
     plan = merge_commit_plan(args.repo, args.pr, selection) if (args.run or args.json) else None

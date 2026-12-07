@@ -91,18 +91,25 @@ def test_merge_queue_admits_with_the_flag(tmp_path, monkeypatch) -> None:
     assert ssm._queue_method_refusal(REPO, PR, HEAD, rule, preserve_ancestry=True) is None
 
 
-def test_main_queue_and_run_hand_the_flag_to_the_queue(tmp_path, monkeypatch) -> None:
+def test_main_queue_with_the_flag_refuses_a_squash_queue(tmp_path, monkeypatch) -> None:
+    """End to end through run_queue: the CLI flag reaches queue admission."""
     _probe(tmp_path, monkeypatch)
-    seen: list[dict] = []
+    monkeypatch.setattr(ssm, "_PRESERVE_ANCESTRY", False)  # restored after the test
     monkeypatch.setattr(ssm, "merge_precondition", lambda repo, pr, head: None)
-
-    def _queue(repo, items, **kw):
-        seen.append(kw)
-        return [{"status": "MERGED", "repo": repo, "pr": int(p)} for p, _ in items]
-
-    monkeypatch.setattr(ssm, "run_queue", _queue)
-    assert ssm.main(["--repo", REPO, "--queue", f"{PR}@{HEAD}", "--preserve-ancestry"]) == 0
-    assert seen == [{"preserve_ancestry": True}]
+    monkeypatch.setattr(ssm, "unbound_blockers", lambda repo, **_: [])
+    monkeypatch.setattr(ssm, "pr_base", lambda repo, pr: "main")
+    monkeypatch.setattr(
+        ssm,
+        "queue_rule",
+        lambda repo, base, pr="": {"type": "merge_queue", "parameters": {"merge_method": "SQUASH"}},
+    )
+    monkeypatch.setattr(ssm, "queue_drift", lambda repo, base, live: None)
+    monkeypatch.setattr(
+        ssm, "enqueue_one", lambda *a, **k: pytest.fail("enqueued into a squash queue")
+    )
+    rc = ssm.main(["--repo", REPO, "--queue", f"{PR}@{HEAD}", "--preserve-ancestry"])
+    assert rc == ssm.MERGE_PENDING_EXIT
+    assert ssm._PRESERVE_ANCESTRY is True
 
 
 @pytest.mark.parametrize(
