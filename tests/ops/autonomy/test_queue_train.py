@@ -34,6 +34,7 @@ class World:
         self.tips: dict[str, dict[str, Any] | None] = {}
         self.refresh_result: dict[str, dict[str, Any]] = {}
         self.calls: list[str] = []
+        self.stalled: set[str] = set()
 
     def board(self, repo: str, pr: str) -> dict[str, Any]:
         script = self.boards[pr]
@@ -70,7 +71,14 @@ class World:
             watch=self.watch,
             eject_cause=lambda repo, pr, head: dict(self.causes.get(pr, {})),
             refresh=self.refresh,
+            stalled=lambda repo, pr, verdict: pr in self.stalled,
+            catch_up=self.catch_up,
         )
+
+    def catch_up(self, repo: str, pr: str) -> dict[str, Any]:
+        self.calls.append(f"catch-up {pr}")
+        self.heads[pr] = self.heads[pr] + "+"
+        return {"status": "REFRESHED", "reason": "merged main"}
 
 
 MERGE = {"board": "merge"}
@@ -195,6 +203,25 @@ def test_timeout_reports_what_is_left() -> None:
     train = _run(world, ["1"], rounds=3)
     assert _states(train) == {"1": qt.WAITING}
     assert "timed out" in train.lanes["1"].log[-1]
+
+
+def test_a_stalled_required_check_gets_one_catch_up_then_the_pr_merges() -> None:
+    """#1557: the org-required workflow never started on its head; it read 'wait' for hours."""
+    world = World()
+    world.boards["1557"], world.heads["1557"] = [WAIT, WAIT, WAIT, MERGE], "h"
+    world.stalled.add("1557")
+    world.queue_script["1557"] = [MERGED]
+    train = _run(world, ["1557"])
+    assert _states(train) == {"1557": qt.MERGED}
+    assert world.calls == ["catch-up 1557", "enqueue 1557@h+"], "exactly one catch-up"
+
+
+def test_a_pending_check_that_did_start_is_just_waited_for() -> None:
+    world = World()
+    world.boards["1"], world.heads["1"] = [WAIT, MERGE], "h"
+    world.queue_script["1"] = [MERGED]
+    _run(world, ["1"])
+    assert world.calls == ["enqueue 1@h"]
 
 
 # --- merge_gate judges --train like --queue ---------------------------------------------

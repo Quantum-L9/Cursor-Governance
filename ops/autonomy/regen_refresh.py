@@ -22,7 +22,13 @@ This tool does exactly that and nothing more:
 * It re-probes the result the way GitHub merges (``github_merge_probe``) and refuses
   to push a merge that GitHub would still call conflicted.
 
-    regen_refresh.py --repo <owner/name> --pr <n> [--dry-run] [--json]
+    regen_refresh.py --repo <owner/name> --pr <n> [--catch-up] [--dry-run] [--json]
+
+``--catch-up`` also refreshes a PR that is clean but behind its base, when a required
+check never started on its head (2026-12-07, #1557: the org-required workflow had no run
+at all on its head, so the board read "pending" for hours and the queue could not take
+it). A real merge of the base is the only change that re-triggers it without an empty
+commit or a close/reopen, both of which are forbidden.
 
 Exit 0: refreshed (or nothing to do). 1: refused (reason printed). 2: could not run.
 Run it from a clone of the repository, or set ``L9_QUEUE_REPO_PATH``.
@@ -198,7 +204,9 @@ def _queued(repo: str, pr: str) -> bool | None:
     return ssm.queue_state(repo, pr).get("queued")
 
 
-def refresh(repo: str, pr: str, *, clone: Path, dry_run: bool = False) -> Report:
+def refresh(
+    repo: str, pr: str, *, clone: Path, dry_run: bool = False, catch_up: bool = False
+) -> Report:
     report = Report(repo=repo, pr=int(pr))
     view = _pull(repo, pr)
     head = view.get("head") or {}
@@ -232,7 +240,13 @@ def refresh(repo: str, pr: str, *, clone: Path, dry_run: bool = False) -> Report
 
     before = github_merge_probe.probe(clone, f"origin/{base}", report.old_head)
     report.conflicts = before.conflicts
-    if before.clean:
+    behind = (
+        _run(
+            ["git", "merge-base", "--is-ancestor", f"origin/{base}", report.old_head], clone
+        ).returncode
+        != 0
+    )
+    if before.clean and not (catch_up and behind):
         report.status, report.reason = "NOTHING_TO_DO", "merges onto the base as GitHub would"
         return report
     check_conflicts(before.conflicts, before.generated)
@@ -325,6 +339,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--pr", required=True, help="pull request number")
     parser.add_argument("--dry-run", action="store_true", help="refresh locally, do not push")
+    parser.add_argument(
+        "--catch-up",
+        action="store_true",
+        help="also merge the base into a clean PR that is behind it (a stalled required check)",
+    )
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     args = parser.parse_args(argv)
     import stack_safe_merge as ssm  # noqa: PLC0415
@@ -337,7 +356,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     try:
-        report = refresh(args.repo, args.pr, clone=clone, dry_run=args.dry_run)
+        report = refresh(
+            args.repo, args.pr, clone=clone, dry_run=args.dry_run, catch_up=args.catch_up
+        )
         code = 0
     except Refused as exc:
         report = Report(repo=args.repo, pr=int(args.pr), status="REFUSED", reason=str(exc))

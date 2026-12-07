@@ -213,3 +213,30 @@ def test_the_pe_table_names_all_three_attributed_manifests() -> None:
     assert all(owner(path) is not None for path in rr.PE_MANIFESTS)
     assert owner("ops/generated/skill-registry.json").name == "sync-generated-artifacts"
     assert owner("docs/decisions/README.md") is None, "generated elsewhere: not ours to run"
+
+
+# --- --catch-up: a clean PR behind its base whose required check never started (#1557) ---
+
+
+def test_catch_up_merges_the_base_into_a_clean_pr_that_is_behind(origin, monkeypatch) -> None:
+    old = origin.change("feature", "pe/a.py", "a = 2\n")
+    origin.change("main", "gen.py", "# unrelated\n" + rr_gen_text())
+    monkeypatch.setattr(rr, "_pull", _view(origin, "feature"))
+    assert rr.refresh(REPO, "7", clone=origin.clone).status == "NOTHING_TO_DO"
+    report = rr.refresh(REPO, "7", clone=origin.clone, catch_up=True)
+    assert report.status == "REFRESHED" and report.pushed
+    new = origin.head("feature")
+    _git(origin.clone, "fetch", "-q", "origin")
+    _git(origin.clone, "merge-base", "--is-ancestor", old, new)
+    _git(origin.clone, "merge-base", "--is-ancestor", "origin/main", new)
+
+
+def test_catch_up_on_an_up_to_date_pr_does_nothing(origin, monkeypatch) -> None:
+    old = origin.change("feature", "pe/a.py", "a = 2\n")
+    monkeypatch.setattr(rr, "_pull", _view(origin, "feature"))
+    assert rr.refresh(REPO, "7", clone=origin.clone, catch_up=True).status == "NOTHING_TO_DO"
+    assert origin.head("feature") == old
+
+
+def rr_gen_text() -> str:
+    return GEN

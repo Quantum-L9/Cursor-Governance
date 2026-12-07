@@ -18,7 +18,10 @@ Per round, for every PR still open:
     board=merge ...................... enqueue, unless it collides with the queue tip
                                        (held: tried again once the blocker leaves)
     board=fix, generated-only ........ regen_refresh, then wait for CI on the new head
-    board=wait ....................... next round
+    board=wait ....................... next round, unless a required check never started
+                                       on a head older than STALL_MINUTES: then one
+                                       catch-up merge of the base (regen_refresh
+                                       --catch-up) re-triggers it
     anything else, a refused regen,
     a red merge-group check .......... stopped, with the reason; nothing more is tried
 
@@ -52,6 +55,8 @@ if str(_HERE) not in sys.path:
 POLL_SECONDS = 60
 DEFAULT_TIMEOUT = 6 * 3600
 DEFAULT_ATTEMPTS = 3
+#: A required check with no run at all on a head this old is stalled, not pending.
+STALL_MINUTES = 20
 
 MERGED = "MERGED"
 STOPPED = "STOPPED"
@@ -68,6 +73,7 @@ class Lane:
     head: str = ""
     attempts: int = 0
     refreshes: int = 0
+    catch_ups: int = 0
     held_by: list[str] = field(default_factory=list)
     log: list[str] = field(default_factory=list)
 
@@ -91,6 +97,38 @@ class Tools:
     watch: Callable[[str, str, str], dict[str, Any] | None]
     eject_cause: Callable[[str, str, str], dict[str, Any]]
     refresh: Callable[[str, str], dict[str, Any]]
+    #: True when a pending required check never started on the PR's head (and the head is
+    #: older than STALL_MINUTES). Default: never.
+    stalled: Callable[[str, str, dict[str, Any]], bool] = lambda repo, pr, verdict: False
+    catch_up: Callable[[str, str], dict[str, Any]] = lambda repo, pr: {"status": "NOTHING_TO_DO"}
+
+
+def _stalled_live(repo: str, pr: str, verdict: dict[str, Any]) -> bool:
+    """A required check that has no check run or status at all on a head this old."""
+    import datetime as dt  # noqa: PLC0415
+
+    import stack_safe_merge as ssm  # noqa: PLC0415
+
+    pending = [str(name) for name in verdict.get("pending_required") or []]
+    if not pending:
+        return False
+    try:
+        head = ssm.live_head_sha(repo, pr)
+        commit = ssm._gh_rest_json(f"repos/{repo}/commits/{head}")
+        runs = ssm._gh_rest_json(f"repos/{repo}/commits/{head}/check-runs?per_page=100")
+        statuses = ssm._gh_rest_json(f"repos/{repo}/commits/{head}/status")
+    except Exception:  # noqa: BLE001 - unknown is not stalled
+        return False
+    started = {str(r.get("name")) for r in (runs or {}).get("check_runs") or []}
+    started |= {str(s.get("context")) for s in (statuses or {}).get("statuses") or []}
+    if not [name for name in pending if name not in started]:
+        return False
+    stamp = str((((commit or {}).get("commit") or {}).get("committer") or {}).get("date") or "")
+    try:
+        when = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return dt.datetime.now(dt.UTC) - when > dt.timedelta(minutes=STALL_MINUTES)
 
 
 def live_tools() -> Tools:
@@ -98,12 +136,12 @@ def live_tools() -> Tools:
     import regen_refresh  # noqa: PLC0415
     import stack_safe_merge as ssm  # noqa: PLC0415
 
-    def _refresh(repo: str, pr: str) -> dict[str, Any]:
+    def _refresh(repo: str, pr: str, *, catch_up: bool = False) -> dict[str, Any]:
         clone = ssm.queue_repo_clone(repo)
         if clone is None:
             return {"status": "REFUSED", "reason": f"no local clone of {repo}"}
         try:
-            return regen_refresh.refresh(repo, pr, clone=clone).to_dict()
+            return regen_refresh.refresh(repo, pr, clone=clone, catch_up=catch_up).to_dict()
         except regen_refresh.Refused as exc:
             return {"status": "REFUSED", "reason": str(exc)}
         except Exception as exc:  # noqa: BLE001 - one PR's failure must not stop the train
@@ -121,6 +159,8 @@ def live_tools() -> Tools:
         watch=ssm.watch_step,
         eject_cause=ssm.eject_cause,
         refresh=_refresh,
+        stalled=_stalled_live,
+        catch_up=lambda repo, pr: _refresh(repo, pr, catch_up=True),
     )
 
 
@@ -177,6 +217,16 @@ class Train:
             return
         if board != "merge":
             if board == "wait":
+                if lane.catch_ups < 1 and self.tools.stalled(repo, pr, verdict):
+                    lane.catch_ups += 1
+                    result = self.tools.catch_up(repo, pr)
+                    status = str(result.get("status"))
+                    lane.note(
+                        f"required check never started; catch-up {status}: "
+                        + str(result.get("reason"))
+                    )
+                    if status not in ("REFRESHED", "NOTHING_TO_DO"):
+                        self._stop(lane, f"catch-up {status}: {result.get('reason')}")
                 return
             self._stop(lane, f"board={board}: {verdict.get('reason')}")
             return
@@ -233,6 +283,7 @@ class Train:
                     "state": lane.state,
                     "attempts": lane.attempts,
                     "refreshes": lane.refreshes,
+                    "catch_ups": lane.catch_ups,
                     "log": lane.log,
                 }
                 for lane in self.lanes.values()
