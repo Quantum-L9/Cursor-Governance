@@ -255,6 +255,18 @@ def authorization_status(
     since = (
         float(issued) if isinstance(issued, (int, float)) and not isinstance(issued, bool) else None
     )
+    if requested and requested == live and merge_authority_switch.routine(repo, pr):
+        # Scoped mode, L9-ORG-007: no governance class touched, so no human step at the
+        # named live head. The routine bar (audit PASS + required CI at the head) is
+        # enforced by merge_precondition, which runs in enforce mode for a routine merge.
+        # routine() is False under disabled and strict, so neither branch below changes.
+        return {
+            **record,
+            "status": "AUTHORIZED",
+            "reason": "scoped merge authority: routine PR (no governance class touched)",
+            "channel": "scoped_routine",
+            "authorizer": None,
+        }
     if not requested:
         reason = "no --head-sha named; authorization binds an exact head"
     elif requested != live:
@@ -1249,6 +1261,10 @@ def merge_precondition(repo: str, pr: str, head: str) -> dict[str, Any] | None:
     when any condition is unmet. The policy is ``ops/config/merge-policy.json``.
     """
     mode, note = merge_policy.mode_for(repo)
+    if merge_authority_switch.routine(repo, pr):
+        # Scoped merge authority waives the human step only for a routine PR; its bar is
+        # an audit PASS plus required CI green at the head, so the precondition binds.
+        mode, note = "enforce", "scoped merge authority: routine PR carries the audit bar"
     if mode == "off":
         return None
     result = merge_policy.evaluate(

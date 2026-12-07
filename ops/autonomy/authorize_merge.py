@@ -404,6 +404,20 @@ def operator_verdict(
             "authorizer": None,
             "lineage": None,
         }
+    if merge_authority_switch.routine(repo, pr):
+        # Scoped mode (L9-ORG-007): a PR that touches no governance class needs no human
+        # step; the open PR and the live head were proved above.
+        found = omi.instruction_verdict(repo, pr, path=store, now=stamp)
+        recorded = found.get("instruction") if found.get("authorized") else None
+        return {
+            "authorized": True,
+            "reason": "scoped merge authority: routine PR (no governance class touched)",
+            "instruction": recorded
+            or {"id": "scoped-routine", "expires_at": stamp + MAX_TTL_SECONDS},
+            "pull_request": summary,
+            "authorizer": None,
+            "lineage": None,
+        }
     verdict = omi.instruction_verdict(repo, pr, path=store, now=stamp)
     lineage: dict[str, Any] | None = None
     if not verdict["authorized"]:
@@ -610,6 +624,9 @@ def main(
         if merge_authority_switch.disabled():
             # §6.2.16: no /dev/tty confirmation while enforcement is disabled.
             provenance = {"channel": "enforcement_disabled"}
+        elif merge_authority_switch.routine(args.repo, pr):
+            # Scoped mode: a routine PR needs no human step (L9-ORG-007).
+            provenance = {"channel": "scoped_routine"}
         elif not (confirm or confirm_on_terminal)(token):
             print(
                 "REFUSED: no human confirmed this grant on a controlling terminal, and no "
