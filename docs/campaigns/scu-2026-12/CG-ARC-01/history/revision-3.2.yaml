@@ -1,0 +1,170 @@
+# CG-ARC-01 revision 3.2: operator corrections, decisions, execution authorization and safeguards.
+# Preserved verbatim as predecessor history. It inherits revision 3.1 (history/revision-3.1.md),
+# which inherits revision 3 (history/revision-3.yaml).
+revision: 3.2
+inherits: CG-ARC-01-revision-3.1
+
+operator_decisions:
+  OD1: >
+    The architectural direction of protected-root normalization is approved.
+    Use the existing issue-first, proof-of-necessity, protected-root and
+    applicable authorization mechanisms for each consequential change.
+    Preserve historical meaning. No blanket deletion waiver or merge
+    authorization is granted.
+  OD2: >
+    Production trust-root enrollment remains a separately authorized operator
+    action. It does not block G0 or candidate preparation. Independently
+    qualify the existing admission mechanism first.
+  OD3: >
+    The live cross-actor Memory witness remains deferred until its exact
+    authorized subject, namespace, actor bindings, endpoint, operation and
+    cleanup obligations are established. It does not block G0.
+  OD4: >
+    Route private-source census work through existing authorized owners.
+    Memory CTO resolves Memory-owned sources; the Conformance owner resolves
+    Conformance-owned sources. Do not assume one CTO has authority over both.
+    Do not widen repository access unnecessarily.
+
+corrections:
+  R01_campaign_persistence:
+    observed: ".l9/* is Git-ignored"
+    action:
+      - resolve_existing_campaign_continuity_mechanism
+      - distinguish_campaign_specification_from_runtime_state
+      - preserve_exact_approved_plan_digest
+    force_add_ignored_files: forbidden
+    gitignore_change_for_campaign: forbidden
+
+  R02_admission_sequence:
+    candidate_qualification:
+      use_isolated_test_trust_fixtures: true
+      production_trust_root_required: false
+      independent_verification: required
+
+    production_trust_enrollment:
+      authorization: separate_operator_decision
+      test_keys_in_production: forbidden
+
+    material_subject:
+      freeze_exact_candidate_and_dependency_closure: required
+      verify_final_subject_before_admission: required
+
+    owner_admission:
+      authenticated_exact_subject_decision: required
+
+    release_verification:
+      verify_actual_production_trust_root: required
+      verify_all_material_companion_artifacts: required
+      verify_admission_and_publication_provenance: required
+
+    material_post_admission_change:
+      action: invalidate_affected_authority_and_evidence
+
+  R03_root_protection:
+    additive_only:
+      - AGENTS.md
+      - CANONICAL_LAW.md
+      - ORG_INVARIANTS.yaml
+      - CODEOWNERS
+
+    managed:
+      - INVARIANTS.md
+      - CLAUDE.md
+      - ARCHITECTURE.md
+
+    apply_actual_protection_contract: required
+    blanket_protection_waiver: forbidden
+
+    protected_paths_migration:
+      classify_each_entry_by_semantic_owner: required
+      preserve_existing_effective_protection: required
+      retire_old_mapping_after_verified_cutover: true
+
+  R04_revision_currentness:
+    previous_coordinates: historical_review_evidence
+    resolve_current_exact_coordinates_at_G0: required
+    preserve_unaffected_valid_receipts: true
+
+    concurrent_work:
+      - F-ACTIVATE
+      - SCU_foundation_candidates
+      - discovered_material_PRs
+
+    merged_candidate_is_admitted_authority: false
+    existing_single_catalog_writer: preserve
+
+  R05_plan_integrity:
+    syntax_validation: required
+    duplicate_mapping_keys: reject
+    semantic_consistency_validation: required
+    dependency_cycles: reject
+    unresolved_permission_expansion: reject
+    normalized_plan_digest: required
+    invent_new_campaign_schema: forbidden
+
+  R06_authority_access:
+    Memory_sources: authorized_Memory_owner
+    Conformance_sources: authorized_Conformance_owner
+    Foundation_sources: existing_operator_launched_session
+    inaccessible_material_sources: explicit_UNKNOWN
+    scope_expansion_by_default: forbidden
+
+  R07_G0_evidence:
+    complete_file_disposition: required
+    complete_material_consumer_closure: required
+    preliminary_clause_level_dispositions: required
+    existing_upstream_equivalence_mapping: required
+    surviving_residual_meaning_inventory: required
+    minimum_candidate_delta_per_gap: required
+    distinguish_confirmed_from_proposed: required
+
+    independent_assessment:
+      census_completeness: required
+      source_coordinate_accuracy: required
+      ownership_classification_support: required
+      unknown_scope_and_impact: required
+
+    reuse_existing_harvest_and_assessment_contracts: true
+
+    return:
+      - exact_authority_resolution
+      - actionable_semantic_transplant_register
+      - material_counterexamples
+      - affected_consumer_dependency_graph
+      - minimum_remaining_decisions
+      - evidence_grounded_G1_G6_refinement
+
+execution_authorization:
+  scope: G0_only
+  authorized:
+    - local_preparation_and_validation_of_consolidated_campaign_plan
+    - bounded_read_only_census_assignments
+    - independent_assessment_of_census_results
+  forbidden:
+    - implementation_builder_delegation
+    - canonical_semantic_mutation
+    - trust_root_provisioning
+    - campaign_implementation_PR_publication
+    - production_deployment_change
+    - permission_modification
+    - memory_hook_activation
+  foundation: existing_authorized_session_and_single_catalog_writer
+  part_B: separate_no_implicit_approval
+
+execution_safeguards:
+  S1: resolve_inherited_revisions_into_one_effective_plan_before_digest_preserve_history_separately
+  S2: observed_counts_are_historical_baselines_not_discovery_limits
+  S3: verify_worktree_and_session_tooling_introduce_no_prohibited_external_mutation_or_automatic_memory_activity
+  S4: assessor_verifies_underlying_source_evidence_not_author_conclusions_preserve_explicit_unknowns
+  S5: G0_not_complete_while_a_material_unknown_prevents_ownership_classification_or_migration_safety
+  S6: no_sensitive_memory_records_credentials_or_private_operational_data_in_tracked_pack
+
+return_condition: >
+  Return once G0 has been independently assessed, with the independently
+  assessed semantic transplant register, exact upstream equivalence mappings,
+  minimum necessary deltas, and only genuinely unresolved architectural or
+  authority decisions.
+
+standing:
+  memory_hooks: all_automatic_disabled
+  memory_destination: shared_postgresql_backed_l9_graphiti_memory_on_c1_exclusive

@@ -1,0 +1,31 @@
+# G0 census receipt: Memory-owned sources (OD4 routing). Not the census body:
+# the full document (138942 bytes) stays with its author per safeguard S6 and is
+# referenced by digest. Independent assessment pending (session_01FYrDGZkHcvjgANpYL5TGsc).
+schema: g0-census-receipt@draft
+scope: memory
+answered_by: session_01FYrDGZHGum2Z11gbqJjW8n
+requested_by: session_01FYrDGY19Xaq4HRy7MFRg3g
+received: 2026-12-06T21:46Z
+transport: 3 send_message chunks; reassembly = strip header line of each, concatenate 1..3
+document:
+  sha256: bac179ed8bc2dda9ed69469f253013df00c9200747ab486698a57f452623a7d8
+  bytes: 138942
+  author_copy: .l9/cto-mode/g0/CG-ARC-01_G0_memory_census.yaml (author workspace, untracked)
+pins:
+  memory: Quantum-L9/l9-graphiti-memory@7e6568b2c77dd0c170902a052e655804200621a3
+  governance: Quantum-L9/Cursor-Governance@59302a88929285aaaa496f909586c86a03f89061
+sections: [authority_resolution, clause_register, residual_meaning, minimum_deltas, counterexamples, consumer_graph, unknowns, minimum_remaining_decisions]
+register_ids:
+  transplant_governance_to_memory: [G2M-01, G2M-02, G2M-03, G2M-04, G2M-05, G2M-06, G2M-07, G2M-08, G2M-09, G2M-10, G2M-11, G2M-12]
+  transplant_memory_to_governance: [M2G-01, M2G-02, M2G-03, M2G-04, M2G-05, M2G-06]
+  findings: [F1, F2, F3, F4, F5, F6, F7, F8, F9, F5-1, F5-2, F5-3, F5-4, F5-5, F5-6, F5-7]
+  residual_meaning: [RM-1, RM-2, RM-3, RM-4, RM-5]
+  minimum_deltas_all_proposed: [D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12]
+  counterexamples: [CX-1, CX-2, CX-3, CX-4, CX-5, CX-6, CX-7, CX-8]
+  unknowns_item7: [U-01, U-02, U-03, U-04, U-05, U-06]
+  remaining_decisions: [MD1, MD2, MD3, MD4, MD5, MD6, MD7]
+author_premise_corrections:
+  - ADR-108 governs the hook principal only (status Proposed); no ADR owns record_reuse.
+  - Witness labels: af1e6aa4 original, 002b342f correction; the supersede was refused (no MAINTAIN grant).
+sensitive_data_excluded: [oauth_subjects, credentials, live_grant_maps]
+assessment: pending

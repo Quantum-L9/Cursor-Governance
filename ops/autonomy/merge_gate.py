@@ -104,9 +104,11 @@ if str(_HERE) not in sys.path:
 import merge_authority_switch  # noqa: E402
 import session_role  # noqa: E402
 from command_parse import (  # noqa: E402
+    ENV_ASSIGN_RE,
     segment_words,
     split_segments,
     strip_heredoc_bodies,
+    unwrap_command,
     wrapper_subcommands,
 )
 from git_execution_exemption import event_is_git_or_gh  # noqa: E402
@@ -1586,9 +1588,105 @@ def _shell_merge_reason(command: str, tool_name: str) -> str | None:
     return None
 
 
+#: git global options that take the next word as their value.
+_GIT_GLOBAL_VALUED = frozenset(
+    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+)
+#: `git push` options that force, whatever else the command says.
+_FORCE_PUSH_OPTS = frozenset({"--force", "--force-with-lease", "--force-if-includes"})
+#: Short `git push` options that take a value, so their value is not read as a flag cluster.
+_PUSH_SHORT_VALUED = frozenset({"-o"})
+
+
+def _git_subcommand(words: list[str]) -> tuple[str | None, list[str]]:
+    """(git subcommand, its arguments) for a git argv, else (None, [])."""
+    index = 0
+    while index < len(words) and ENV_ASSIGN_RE.match(words[index]):
+        index += 1
+    if index >= len(words) or Path(words[index]).name != "git":
+        return None, []
+    index += 1
+    while index < len(words) and words[index].startswith("-"):
+        index += 2 if words[index] in _GIT_GLOBAL_VALUED else 1
+    if index >= len(words):
+        return None, []
+    return words[index], words[index + 1 :]
+
+
+def _push_args_force(args: list[str]) -> bool:
+    """True when a `git push` argument list forces: a force option, a short-option cluster
+    holding ``f`` (``-f``, ``-fu``), or a ``+`` refspec."""
+    skip = False
+    for arg in args:
+        if skip:
+            skip = False
+            continue
+        if arg == "--":
+            return any(rest.startswith("+") for rest in args[args.index(arg) + 1 :])
+        base = arg.split("=", 1)[0]
+        if base in _FORCE_PUSH_OPTS:
+            return True
+        if arg.startswith("--"):
+            continue
+        if arg.startswith("-") and len(arg) > 1:
+            if arg in _PUSH_SHORT_VALUED:
+                skip = True
+                continue
+            if "f" in arg[1:]:
+                return True
+            continue
+        if arg.startswith("+"):
+            return True
+    return False
+
+
+def _forces_push(command: str) -> bool:
+    """True when a git push this command executes forces the remote ref (#1505).
+
+    Judged on each executed push's own arguments, never on the text around it: a branch
+    named ``…/P1-F``, a later ``rm -f`` or a heredoc body that mentions force made an
+    auditor's fast-forward of a lane branch read as a force-push (witness: issue #1505,
+    campaign pec-hardening-2026-12, PRs #1501-#1503). A git word that is not a builtin
+    (an alias) is still judged by the pattern on its own command (fail closed), and a
+    command the parser cannot read falls back to the pattern on the whole line.
+    """
+    try:
+        commands = unwrap_command(strip_heredoc_bodies(command)).commands
+    except Exception:  # noqa: BLE001 - an unreadable command keeps the old, wider rule
+        return bool(FORCE_PUSH_BASH.search(command))
+    builtins = None
+    for inner in commands:
+        try:
+            words = segment_words(inner)
+        except ValueError:
+            if FORCE_PUSH_BASH.search(inner):
+                return True
+            continue
+        sub, args = _git_subcommand(words)
+        if sub is None:
+            continue
+        if sub == "push":
+            if _push_args_force(args):
+                return True
+            continue
+        if builtins is None:
+            builtins = _git_builtin_names()
+        if sub not in builtins and FORCE_PUSH_BASH.search(inner):
+            return True
+    return False
+
+
+def _git_builtin_names() -> frozenset[str]:
+    try:
+        from first_publication_gate import _git_builtins
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.first_publication_gate import _git_builtins
+    return _git_builtins()
+
+
 def _never_waive_command(command: str) -> bool:
     return bool(
-        FORCE_PUSH_BASH.search(command)
+        _forces_push(command)
         or HARD_RESET_BASH.search(command)
         or CLEAN_FD_BASH.search(command)
         or ADMIN_MERGE_BASH.search(command)

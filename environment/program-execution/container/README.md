@@ -109,7 +109,9 @@ backend.
 `<WS>/.l9/pec-container/receipt.json` (`l9.pec-container.receipt/v1`) records:
 
 - `container_id`, `container_name` and `status`: `dry_run`, `blocked`,
-  `running`, `succeeded`, `failed` or `timeout`;
+  `running`, `succeeded`, `failed`, `timeout` or `interrupted` (the runner was
+  stopped by SIGTERM, SIGHUP or Ctrl-C and stopped its container first; Ctrl-C
+  then re-raises KeyboardInterrupt);
 - the campaign path and its sha256;
 - the image, workers, budget, stage, blockers and exit code;
 - `run_dir` and `program_worktrees`: where the campaign's commits land.
