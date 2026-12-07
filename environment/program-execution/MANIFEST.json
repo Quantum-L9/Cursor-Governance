@@ -131,7 +131,7 @@
     },
     {
       "path": "adapters/claude-code/permission_renderer.py",
-      "sha256": "5d4fc25e457f386c811cd676e8e3658ac8bde45a934fb7f5438d731d8df49ee8"
+      "sha256": "0590d2775f63d2fa7267664c3ebda98daad83f1c28fab3b08c2cb8bc9157f578"
     },
     {
       "path": "adapters/claude-code/provider.py",

@@ -27,6 +27,7 @@ Neither the generator's own script nor any copying command is granted.
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
