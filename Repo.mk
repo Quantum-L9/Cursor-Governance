@@ -263,3 +263,26 @@ repo-test-fast: venv ## Run the bounded pull-request test selection (literal pat
 		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider \
 		--cov=. --cov-report=xml --cov-report=term \
 		--cov-fail-under=$(REPO_TEST_FAST_COV_FAIL_UNDER)
+# ---------------------------------------------------------------------------
+# CI-LAT-1 (2026-12-07, campaign ci-core-analyze-01): nightly home for the
+# test-fast paths the registry suites do not collect. Appended because Repo.mk is
+# additive_only. The Program Execution roots below are in REPO_TEST_FAST_PATHS
+# (P-CI) but the root conftest.py collect_ignores them and no registry suite owns
+# them, so they ran on every pull request and in no nightly. Core's scoped
+# pull-request selection (l9-ci-core docs/pr-test-scope.md) leaves unaffected
+# files out of a pull request; Core's nightly-full-suite.yml runs `make test`,
+# so `repo-test` now runs them after the registry suites. Proof:
+# ops/scripts/fast_selection_nightly_coverage.py, which fails while any
+# test-fast file has no nightly target. Literal paths only.
+# ---------------------------------------------------------------------------
+REPO_TEST_NIGHTLY_PATHS := \
+	environment/program-execution/conformance \
+	environment/program-execution/scripts/tests \
+	environment/program-execution/tests
+L9_TARGETS += \
+	repo-test-nightly-supplement
+.PHONY: repo-test-nightly-supplement
+repo-test-nightly-supplement: venv ## Run the test-fast paths no registry suite collects
+	TESTING=true PYTHONPATH="$(CURDIR)" $(PYTHON) -m pytest $(REPO_TEST_NIGHTLY_PATHS) \
+		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider
+repo-test: repo-test-nightly-supplement
