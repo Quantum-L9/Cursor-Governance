@@ -57,3 +57,8 @@ practice.
 8. No status or admission field changes, and no test is skipped or weakened.
 9. §6.2.7 and the §5.1 row are superseded only by an appended dated section
    citing the implementing rungs; the original text is byte-identical.
+10. No consumer that draws the authority chain ranks CG law above org policy.
+    Audit F1 at 37582a9f covered `governance/POLICY_MODEL.md`. Also reconciled:
+    `governance/TRUST_MODEL.md`, `ARCHITECTURE.md` and
+    `skills/l9-update-agent-docs/SKILL.md`. The auditor's test is
+    `tests/ops/scripts/test_arc_c_authority_consumers_audit.py`.
