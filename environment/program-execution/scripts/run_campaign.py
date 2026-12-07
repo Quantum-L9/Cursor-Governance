@@ -1043,6 +1043,50 @@ def campaign_input_module() -> Any:
     return _load_script("campaign_input", CAMPAIGN_INPUT)
 
 
+def campaign_stack_module() -> Any:
+    return _load_script("campaign_stack", PE_ROOT / "scripts" / "campaign_stack.py")
+
+
+def campaign_publish_module() -> Any:
+    return _load_script("campaign_publish", PE_ROOT / "scripts" / "campaign_publish.py")
+
+
+#: ``STACK_ON=<pr>``: the open pull request a campaign stacks on (lane P2-C, #1485).
+STACK_ON_ENV = "STACK_ON"
+
+
+def campaign_stack_base(
+    pec_workspace: Path, campaign_source: Any, *, resolver: Any = None
+) -> dict[str, Any] | None:
+    """The campaign's stack base: recorded once, then reused for the life of the campaign.
+
+    The first run resolves ``targets[].base_ref`` / ``STACK_ON`` to one commit
+    (refusing an expected_revision that disagrees) and records it in
+    ``runtime/STACK_BASE.json``. A resume reuses that record rather than
+    re-resolving: the campaign was isolated and admitted at that commit.
+    """
+    module = campaign_stack_module()
+    try:
+        recorded = module.read_record(pec_workspace)
+        if recorded is not None:
+            return recorded
+        if not isinstance(campaign_source, dict):
+            if os.environ.get(STACK_ON_ENV, "").strip():
+                raise module.StackError(
+                    "STACK_BASE_UNDECLARABLE",
+                    f"{STACK_ON_ENV} is set but this campaign input has no campaign source",
+                )
+            return None
+        resolved = campaign_input_module().stack_base(
+            campaign_source, stack_on=os.environ.get(STACK_ON_ENV), resolver=resolver
+        )
+    except module.StackError as exc:
+        raise CampaignError(str(exc), error_code=exc.code) from exc
+    if resolved is not None:
+        module.write_record(pec_workspace, resolved)
+    return resolved
+
+
 def classify_campaign_input(path: Path) -> Any:
     """Classify the operator's input once, before anything can have side effects.
 
@@ -1996,8 +2040,14 @@ def ensure_integration_branch(
     repository_id: str = "",
     source_of_truth: str = "",
     expected_revision: str = "",
+    source_record: Path | None = None,
 ) -> str:
     """Create ``campaign/<id>`` once, at the tree the campaign was written against.
+
+    ``source_record`` is the Program Execution workspace. When the branch is
+    created here, the exact commit it starts from is recorded there
+    (``runtime/INTEGRATION_SOURCE.json``, ledger G4d): publication refuses a
+    branch that no longer descends from it.
 
     ``expected_revision`` is the target revision the campaign source declares.
     When the remote has no ``campaign/<id>`` yet, the branch starts there: a
@@ -2052,6 +2102,18 @@ def ensure_integration_branch(
         if created.returncode != 0:
             raise CampaignError(
                 f"cannot create {branch} from {start}: {(created.stderr or created.stdout).strip()}"
+            )
+        if source_record is not None:
+            started = run_cmd(
+                ["git", "-C", str(target_path), "rev-parse", f"{branch}^{{commit}}"],
+                timeout=GIT_TIMEOUT_S,
+                env=git_env(),
+            )
+            started_sha = started.stdout.strip()
+            if started.returncode != 0 or len(started_sha) != 40:
+                raise CampaignError(f"cannot read the commit {branch} was created from ({start})")
+            campaign_publish_module().write_integration_source(
+                source_record, branch=branch, source_ref=start, source_revision=started_sha
             )
     return branch
 
@@ -2274,6 +2336,7 @@ def default_arm(
         repository_id=repository_id,
         source_of_truth=source_of_truth,
         expected_revision=expected_revision,
+        source_record=workspace,
     )
     align_checkout_with_integration_branch(target_path, branch, expected_revision=expected_revision)
     with traced(trace, "reconcile", "reconcile", metadata={"repository": repository_id}):
@@ -2331,9 +2394,109 @@ def default_make_pr(pec_workspace: Path, campaign_id: str) -> dict[str, Any]:
             blueprint=blueprint,
             base_ref=remote_lineage_ref(target),
             authority=authority,
+            stack=publication_stack(pec_workspace),
         )
     except module.PublicationError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
+
+
+def publication_stack(pec_workspace: Path) -> dict[str, Any] | None:
+    """The recorded stack base, re-read from GitHub for publication; None when unstacked.
+
+    Publication targets the recorded PR's head branch. The PR must still be
+    open on the same branch; campaign_publish then re-checks the campaign at
+    that base (descends from it; a later move of the PR head is disjoint).
+    """
+    module = campaign_stack_module()
+    try:
+        recorded = module.read_record(pec_workspace)
+        return None if recorded is None else module.refresh_for_publication(recorded)
+    except module.StackError as exc:
+        raise CampaignError(str(exc), error_code=exc.code) from exc
+
+
+def _launch_target(pec_workspace: Path) -> tuple[Path, Path]:
+    launch_path = pec_workspace / "runtime" / "LAUNCH.json"
+    try:
+        launch = json.loads(launch_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise CampaignError(f"cannot publish: launch pointer unreadable at {launch_path}") from exc
+    target = Path(str(launch.get("target_worktree") or launch.get("target_tree") or ""))
+    blueprint = Path(str(launch.get("blueprint") or ""))
+    if not target.is_dir() or not blueprint.is_dir():
+        raise CampaignError(
+            f"cannot publish: launch pointer names no target/blueprint ({launch_path})"
+        )
+    return target, blueprint
+
+
+def default_publish_task(pec_workspace: Path, campaign_id: str, task_id: str) -> dict[str, Any]:
+    """Publish ONE task from its own campaign_sha through the SSOT `make pr` (ledger C3).
+
+    The same ceremony as a whole campaign; only the tree differs: the
+    publication base plus exactly the commits the Controller integrated for
+    the task (campaign_publish.publish_task).
+    """
+    module = campaign_publish_module()
+    target, blueprint = _launch_target(pec_workspace)
+    authority, _invocation = admit_operator_invocation()
+    try:
+        return module.publish_task(
+            pec_workspace=pec_workspace,
+            campaign_id=campaign_id,
+            task_id=task_id,
+            target=target,
+            blueprint=blueprint,
+            base_ref=remote_lineage_ref(target),
+            authority=authority,
+            stack=publication_stack(pec_workspace),
+        )
+    except module.PublicationError as exc:
+        raise CampaignError(str(exc), error_code=exc.code) from exc
+
+
+def build_publish_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="run_campaign.py publish",
+        description=(
+            "Publish a campaign, or one of its tasks, through the governance SSOT make pr. "
+            "Resolves programs/<cid>/integration/campaign__<cid> itself."
+        ),
+    )
+    parser.add_argument("--campaign", required=True, help="campaign id")
+    parser.add_argument("--task", default=None, help="publish only this task (TASK-NNN)")
+    parser.add_argument("--l9-root", type=Path, default=None)
+    return parser
+
+
+def publish_command(argv: list[str]) -> int:
+    """`run_campaign.py publish`: the documented PEC publish entrypoint (ledger H2, #1482)."""
+    args = build_publish_parser().parse_args(argv)
+    campaign_id = str(args.campaign).strip()
+    try:
+        refuse_hash_campaign_id(campaign_id)
+        root = (args.l9_root or campaign_runtime_root()).expanduser().resolve()
+        pec_workspace = root / "programs" / campaign_id
+        if not (pec_workspace / "runtime").is_dir():
+            raise CampaignError(
+                f"no campaign {campaign_id} under {root / 'programs'}",
+                error_code="CAMPAIGN_MISSING",
+            )
+        if args.task:
+            record = default_publish_task(pec_workspace, campaign_id, str(args.task).strip())
+        else:
+            if not all_required_tasks_completed(pec_workspace):
+                raise CampaignError(
+                    f"{campaign_id} has required tasks that are not COMPLETED; publish one task "
+                    "with --task, or finish the campaign",
+                    error_code="CAMPAIGN_NOT_COMPLETE",
+                )
+            record = default_make_pr(pec_workspace, campaign_id)
+    except CampaignError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return exc.exit_code
+    print(json.dumps(record, indent=2, sort_keys=True))
+    return 0
 
 
 def default_pr_status(host_repo: str, number: int | None) -> dict[str, Any]:
@@ -8021,6 +8184,17 @@ def _stage_admit(run: _CampaignRun) -> CampaignReport | None:
                             source_of_truth=source_of_truth,
                         )
                 checkout.value = {"path": str(target_path)}
+        # A stacked campaign isolates, measures admission evidence and starts
+        # campaign/<id> at its declared base, never at the remote default
+        # (ledger H3, #1485). Outside the provisioning cache: it is re-bound
+        # every time, because the checkout above returns to the remote default.
+        stack = campaign_stack_base(Path(report.pec_workspace), run.campaign_source_doc)
+        if stack is not None:
+            try:
+                bound = campaign_stack_module().bind_checkout(target_path, stack)
+            except campaign_stack_module().StackError as exc:
+                raise CampaignError(str(exc), error_code=exc.code) from exc
+            log(f"stack base #{stack['pull_request']} {stack['head_ref']}@{bound}")
 
     with timer.stage("admission_evidence") as entry:
         if hooks.admit is None:
@@ -8212,8 +8386,15 @@ def _stage_runtime(run: _CampaignRun) -> CampaignReport:
                     repository_id=repository_id,
                     target_path=target_path,
                     source_of_truth=source_of_truth,
-                    expected_revision=declared_expected_revision(
-                        run.campaign_source_doc, repository_id
+                    expected_revision=(
+                        str(stack_record["base_sha"])
+                        if (
+                            stack_record := campaign_stack_base(
+                                Path(report.pec_workspace), run.campaign_source_doc
+                            )
+                        )
+                        is not None
+                        else declared_expected_revision(run.campaign_source_doc, repository_id)
                     ),
                     trace=trace,
                 )
@@ -8777,6 +8958,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--stack-on",
+        default=None,
+        help=(
+            "Open pull request this campaign stacks on (also STACK_ON=); the campaign isolates "
+            "at its head and publishes against its branch"
+        ),
+    )
+    parser.add_argument(
         "--until",
         choices=list(UNTIL_STAGES) + list(UNTIL_ALIASES),
         default=AUTONOMOUS_LAST_STAGE,
@@ -8921,12 +9110,20 @@ def main(argv: list[str] | None = None) -> int:
         return trace_command(raw[1:])
     if raw and raw[0] == "attest-resume-source":
         return attest_command(raw[1:])
+    if raw and raw[0] == "publish":
+        return publish_command(raw[1:])
     parser = build_parser()
     args = parser.parse_args(raw)
+    if args.stack_on:
+        # One declaration for every stage of this process: preflight, admit,
+        # arm and publication all read STACK_ON (campaign_stack_base).
+        os.environ[STACK_ON_ENV] = str(args.stack_on)
     if args.check_input is not None:
         check_argv = [str(args.check_input)]
         if args.target_checkout is not None:
             check_argv += ["--target-checkout", str(args.target_checkout)]
+        if args.stack_on:
+            check_argv += ["--stack-on", str(args.stack_on)]
         return campaign_input_module().main(check_argv)
     if args.intent is None:
         parser.error("--intent is required (or use --check-input PATH)")
