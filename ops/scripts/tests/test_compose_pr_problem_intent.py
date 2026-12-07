@@ -100,3 +100,19 @@ def test_an_intent_for_another_head_is_ignored_and_the_problem_kept(tmp_path: Pa
     body, _ = refresh_body(composed, _facts(CHANGED, head=current, intent=intent))
     assert FIRST in _section(body, "Problem")
     assert SECOND not in body
+
+
+def test_an_intent_region_without_its_digest_stamp_is_kept() -> None:
+    # A region whose stamp is missing proves nothing about who wrote its text,
+    # so a newer intent must not overwrite it.
+    unstamped = (
+        "## Problem\n\n<!-- PROBLEM-INTENT:START -->\n" + HUMAN + "\n<!-- PROBLEM-INTENT:END -->\n"
+    )
+    composed = compose_pr_body(
+        _facts(CHANGED, head="b" * 40, intent=_intent(FIRST)), CANONICAL_TEMPLATE
+    ).body
+    before = _section(composed, "Problem")
+    edited = composed.replace(before, unstamped.split("\n", 2)[2], 1)
+    body, _ = refresh_body(edited, _facts(CHANGED, head="c" * 40, intent=_intent(SECOND)))
+    assert HUMAN in _section(body, "Problem")
+    assert SECOND not in body

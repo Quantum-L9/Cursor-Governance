@@ -33,6 +33,19 @@ the narrowest marker is the same shape: a `PROBLEM-INTENT` machine region.
 - `Closes #n` is written after the region's END marker, so it survives a
   replacement.
 
+## Audit remediation (F1, audit FAIL at `02728014`)
+
+A person editing the Problem in GitHub's editor keeps the region's HTML-comment
+markers, so a newer intent overwrote their words. The region's first line is now
+a digest stamp, `<!-- l9-problem-intent: <16 hex> -->`, of the text the composer
+wrote. `refresh_body` replaces the region only while its text still matches that
+digest. A missing stamp or a mismatch means the text is a person's, and it stays.
+The auditor's `ops/scripts/tests/test_compose_pr_problem_intent_audit.py` is
+committed unchanged (sha256
+`dadc0550de3ff58c4acbf8d1fd4dd6ff818090a14f35b9d813f16b5a717f6c7a`) and
+registered in `Repo.mk`. The same pattern in `REVIEWER-FOCUS-INTENT` (#912) is
+out of scope and recorded as session debt `reviewer-focus-intent-overwrite`.
+
 ## Limitation
 
 A body composed before this change carries an intent Problem with no marker.
@@ -49,7 +62,9 @@ future intent is written into a body that already has the region.
       `test_an_intent_problem_that_replaced_the_composed_one_is_replaceable_too`).
 - [x] A test where human-authored Problem text is preserved unchanged under a
       newer current-head intent (`test_human_problem_text_is_preserved_under_a_newer_intent`,
-      `test_human_text_beside_the_intent_problem_survives`).
+      `test_human_text_beside_the_intent_problem_survives`,
+      `test_an_intent_region_without_its_digest_stamp_is_kept`, and the auditor's
+      `test_a_problem_edited_inside_the_intent_markers_is_kept`).
 - [x] A test where an intent whose head is not the current HEAD is ignored and
       the existing Problem is kept
       (`test_an_intent_for_another_head_is_ignored_and_the_problem_kept`).

@@ -181,6 +181,11 @@ REGION_REVIEWER_INTENT = "REVIEWER-FOCUS-INTENT"
 #: indistinguishable from a person's on the next publish, so a newer intent
 #: bound to the current head could not replace it.
 REGION_PROBLEM_INTENT = "PROBLEM-INTENT"
+#: First line of the PROBLEM-INTENT region: a digest of the Problem text the
+#: composer wrote there. A refresh replaces the region only while its text
+#: still matches; a person who edits the text in place (keeping the HTML
+#: comment markers, as GitHub's editor does) owns it from then on (rule 48).
+PROBLEM_INTENT_STAMP_RE = re.compile(r"\A<!-- l9-problem-intent: ([0-9a-f]{16}) -->\n?")
 MACHINE_REGIONS = (
     REGION_PROTECTED_PATHS,
     REGION_EVIDENCE,
@@ -2215,11 +2220,7 @@ def _fill_template(template: str, facts: MechanicalFacts) -> str:
     intent = facts.intent or PrIntent()
     # An intent's Problem is wrapped in its own region so a later intent can
     # replace it; the composer's commit-derived Problem is matched by content.
-    problem = (
-        wrap_region(REGION_PROBLEM_INTENT, intent.problem)
-        if intent.problem
-        else range_problem(facts)
-    )
+    problem = _problem_intent_region(intent.problem) if intent.problem else range_problem(facts)
     fix = range_fix(facts)
     text = _fill_protected_root(text, facts)
     problem_written = False
@@ -2614,11 +2615,17 @@ def _refresh_body_once(
     # person already wrote in those sections is theirs and stays.
     if facts.intent is not None:
         if facts.intent.problem:
-            if _region_span(body, REGION_PROBLEM_INTENT) is not None:
-                body = set_region(body, REGION_PROBLEM_INTENT, facts.intent.problem)
+            # Replace the intent region only while it still holds the
+            # composer's own text; a person's in-place edit stays (rule 48).
+            span = _region_span(body, REGION_PROBLEM_INTENT)
+            if span is not None:
+                if _problem_intent_owned(body):
+                    open_marker, close_marker = region_markers(REGION_PROBLEM_INTENT)
+                    start, end = span[0] - len(open_marker), span[1] + len(close_marker)
+                    body = body[:start] + _problem_intent_region(facts.intent.problem) + body[end:]
             else:
                 body = _replace_composed_problem(
-                    body, facts, wrap_region(REGION_PROBLEM_INTENT, facts.intent.problem)
+                    body, facts, _problem_intent_region(facts.intent.problem)
                 )
         if facts.intent.reviewer_focus:
             # The composer's ranked region (or the older unresolved marker) is
@@ -2640,6 +2647,27 @@ def _refresh_body_once(
     if status == "updated" and body == existing.replace("\r\n", "\n"):
         return existing, "unchanged"
     return body, status
+
+
+def _problem_intent_region(problem: str) -> str:
+    """The author's Problem in its intent-owned region, stamped with its digest."""
+    stamp = f"<!-- l9-problem-intent: {_section_digest(problem)} -->"
+    return wrap_region(REGION_PROBLEM_INTENT, stamp + "\n" + problem.strip("\n"))
+
+
+def _problem_intent_owned(body: str) -> bool:
+    """True while the PROBLEM-INTENT region still holds exactly what the composer wrote.
+
+    A region without the digest stamp, or whose text no longer matches it, is a
+    person's and stays as written.
+    """
+    content = region_content(body, REGION_PROBLEM_INTENT)
+    if content is None:
+        return False
+    match = PROBLEM_INTENT_STAMP_RE.match(content)
+    if match is None:
+        return False
+    return match.group(1) == _section_digest(content[match.end() :])
 
 
 def _replace_composed_problem(body: str, facts: MechanicalFacts, problem: str) -> str:
