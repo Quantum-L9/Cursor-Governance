@@ -2600,3 +2600,15 @@ Implemented by `ops/autonomy/github_merge_authorization.py` and
 `ops/autonomy/stack_safe_merge.py` (`authorization_status`); tested by
 `tests/ops/autonomy/test_d02e_merge_authorization_evidence.py`. The
 merge-authority switch (§6.2.16) is unchanged.
+
+## 6.2.21 Queue tooling probes as GitHub merges and closes its own loop (2026-12-07) — amends 6.2.17 items 1 and 2 for branches with a GitHub merge queue only
+
+Operator instruction (2026-12-07): merge-queue friction blocks downstream work and the queue cannot be rolled out to other repositories until it is resolved.
+
+1. **GitHub semantics.** A conflict check whose answer decides queue admission, a board verdict or a refresh runs without the clone-local `l9-generated` merge driver (`ops/autonomy/github_merge_probe.py`), because GitHub never runs it. A clone-configured merge is not evidence that GitHub can merge.
+2. **Tip admission.** `stack_safe_merge.py --queue` enqueues only a PR that merges onto the queue tip (base, live merge groups of open PRs, earlier items of the same run). A PR that would not is held with the blocking PR named. A tip that cannot be probed is not enqueued.
+3. **Eject cause.** An ejected entry is reported with its cause; only an eject with no visible cause may be re-enqueued automatically, and only a bounded number of times.
+4. **Refresh.** A PR whose only conflict with its base is in regenerated files may be refreshed by `ops/autonomy/regen_refresh.py`: one fast-forward merge commit of the base plus the output of the owning generators, validated and re-probed, pushed to the PR's own branch. It never pushes to a fork, to a PR in the queue, or past any conflict in a non-generated path. This is the in-scope remediation push of rule 48; it is not a publication.
+5. **Train.** `stack_safe_merge.py --train` composes 2-4 and stays the only enqueue route of 6.2.17. Because it enqueues heads that a refresh creates, merge_gate admits it only where no per-head grant is required: the merge-authority switch is disabled (6.2.16), or every named PR is routine. Under strict enforcement, `--queue <pr>@<sha>` per granted head remains the route.
+6. **Unchanged.** Merge authority, `--admin`, force-push, hard reset, the queue's required checks and thread resolution. The rollout bar for another repository is section 7 of `docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/facts/merge-queue-activation-runbook.md`.
+

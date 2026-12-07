@@ -52,7 +52,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -769,9 +768,7 @@ def collect(repo: str, pr: str) -> dict[str, Any]:
     conflicts: list[str] = []
     generated: list[str] = []
     if str(view.get("mergeable") or "").upper() == "CONFLICTING":
-        conflicts, generated = conflict_facts(
-            f"origin/{base}", str(view.get("headRefOid") or "")
-        )
+        conflicts, generated = conflict_facts(f"origin/{base}", str(view.get("headRefOid") or ""))
     workflow_names, unresolved_names = resolve_workflow_names(
         repo, workflow_rules, str(view.get("headRefOid") or "")
     )

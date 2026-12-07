@@ -93,3 +93,27 @@ A queued PR that needs a fix is a CTO-BLOCKER to the master, and from the master
 
 Remove the `merge_queue` rule and restore `strict_required_status_checks_policy: true`. Nothing in the repository
 changes; `stack_safe_merge.py` detects the base live and returns to the non-queue path.
+
+## 7. First live day (2026-12-07) and the org rollout bar
+
+What went wrong on Cursor-Governance, and what now holds it:
+
+| Friction | Cause | Fix |
+|---|---|---|
+| Batches of up to 4 PRs ejected together, no failed check | grouping was HEADGREEN, not the ALLGREEN this runbook specifies: the queue merged entries whose own checks were still running | operator set ALLGREEN ("Require all queue entries to pass required checks") |
+| #1573, #1585 ejected twice each | both regenerated `environment/program-execution/*/MANIFEST.*`; GitHub runs no `l9-generated` driver, so their merge group could not be built | `github_merge_probe.py`; `--queue` holds a PR that conflicts with the queue tip; `regen_refresh.py`; `--train` |
+| Every two PE PRs conflicted | `core/MANIFEST.yaml` carried a `summary` total every PR rewrote | summary removed; `make pr` regenerates PE manifests |
+| Ejects reported only "remediate, then re-enqueue" | the tool read no cause | `eject_cause`: conflict / check_failed / no_visible_cause / undetermined |
+| A person re-enqueued and re-merged all afternoon | nothing closed the loop | `stack_safe_merge.py --train <pr>...` |
+
+**Bar for enabling a queue on another repository.** All of these, or do not enable it:
+
+1. `merge_queue` rule with grouping ALLGREEN and merge method MERGE (a stack needs it).
+2. `strict_required_status_checks_policy` off in the same change (section 3).
+3. Every file the repository regenerates is either declared `merge=l9-generated` in its
+   own `.gitattributes` and owned by a generator in `regen_refresh.REGENERATORS`, or not
+   committed. A committed derived file with an aggregate line (a total, a count, a hash
+   of the whole) conflicts between any two PRs that touch its inputs: remove the line.
+4. The repository is listed in `ops/config/merge-queue.json`.
+5. The three proofs of section 4 are run there and recorded.
+
