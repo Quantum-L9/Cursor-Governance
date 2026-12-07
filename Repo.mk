@@ -242,6 +242,10 @@ REPO_TEST_FAST_PATHS += \
 	environment/program-execution/conformance \
 	autonomy/tests \
 	tests/environment
+# CG-ARC-01 ARC-G (2026-12-07): tests/org_policy (the org-policy validator,
+# the D5 grammar-identity witnesses and the auditor's digest-binding tests) ran
+# only in validate-org-policy, which is not a required check. Literal path.
+REPO_TEST_FAST_PATHS += tests/org_policy
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
