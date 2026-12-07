@@ -64,8 +64,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import pwd
 import re
 import sys
 import time
@@ -78,6 +76,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import account_home  # noqa: E402
 import merge_authority_switch  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
 from github_merge_authorization import (  # noqa: E402
@@ -116,7 +115,7 @@ REPO_WIDE_REFUSAL = (
 def auth_path(explicit: str) -> Path:
     if explicit:
         return Path(explicit).expanduser()
-    return Path.home() / ".l9" / "autonomy" / "merge-authorization.json"
+    return account_home.autonomy_store("merge-authorization.json")
 
 
 def account_instruction_path() -> Path:
@@ -125,11 +124,7 @@ def account_instruction_path() -> Path:
     Not ``$HOME`` and not an environment override: this process's environment
     belongs to whoever runs it, and in operator mode that is the agent.
     """
-    try:
-        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
-    except (KeyError, OSError):
-        home = Path.home()
-    return home / ".l9" / "autonomy" / omi.INSTRUCTION_FILE_NAME
+    return account_home.autonomy_store(omi.INSTRUCTION_FILE_NAME)
 
 
 def _normalize_pr(pr: str | int) -> int:

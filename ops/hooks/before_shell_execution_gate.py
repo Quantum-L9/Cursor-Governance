@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""One beforeShellExecution process: Graphiti shell + L4 + plan-kernel.
+"""One beforeShellExecution process: Graphiti shell + merge gate + L4 + plan-kernel.
+
+The merge gate is ``ops/autonomy/merge_gate.py``, the same brain Claude PreToolUse runs
+(D-02 F4: Cursor had no merge gate); it fails closed like the L4 step.
 
 Reads stdin once. First deny wins. Does not install a git commit hook.
 
@@ -158,6 +161,26 @@ def _l4(raw: str, event: dict[str, object], ops: Path) -> tuple[str, str | None]
         return "deny", INTERNAL_EVALUATION_ERROR
 
 
+#: The tool name merge_gate.evaluate judges a Cursor shell command under.
+CURSOR_SHELL_TOOL = "Shell"
+
+
+def _merge(event: dict[str, object], ops: Path) -> tuple[str, str | None]:
+    """merge_gate.py's verdict on a Cursor shell command (D-02 F4: parity with Claude)."""
+    gate = ops / "autonomy" / "merge_gate.py"
+    try:
+        module = _load_module(gate, "l9_merge_gate")
+        command = str(event.get("command") or event.get("full_command") or "")
+        root = module.workspace_from_event(event)
+        reason = module.evaluate(
+            CURSOR_SHELL_TOOL, {"command": command}, root=root, event=dict(event)
+        )
+    except Exception as exc:  # noqa: BLE001 — hook must fail closed
+        _record_fault(f"merge_gate:{type(exc).__name__}:{exc}")
+        return "deny", INTERNAL_EVALUATION_ERROR
+    return ("deny", reason) if reason else ("allow", None)
+
+
 def _plan_kernel(raw: str, event: dict[str, object]) -> tuple[str, str]:
     import plan_kernel_gate as pk
 
@@ -185,6 +208,9 @@ def _main() -> int:
     perm, msg = _graphiti(raw)
     if perm == "deny":
         return _emit("deny", msg or "Graphiti gate denied")
+    perm, msg = _merge(event, ops)
+    if perm == "deny":
+        return _emit("deny", msg or INTERNAL_EVALUATION_ERROR)
     perm, msg = _l4(raw, event, ops)
     if perm == "deny":
         return _emit("deny", msg or INTERNAL_EVALUATION_ERROR)

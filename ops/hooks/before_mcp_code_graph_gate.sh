@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Cursor beforeMCPExecution hook — deny chat indexing / get_graph on PlasticOS.
-# Fail-open on hook errors.
+# Cursor beforeMCPExecution hook — the merge gate (fail closed, D-02 F4), then deny chat
+# indexing / get_graph on PlasticOS (that code-graph step stays fail-open on hook errors).
 set -uo pipefail
 
 REAL_HOOK="$(python3 -c "import os,sys; print(os.path.realpath(sys.argv[1]))" "${BASH_SOURCE[0]}")"
@@ -16,6 +16,20 @@ else
 fi
 
 INPUT="$(cat)"
+
+# D-02 F4: the merge gate runs first, fail closed (its own gate is never fail-open).
+# A deny prints one {"permission":"deny",...} line and ends the hook; an allow prints nothing.
+MERGE_GATE="$(dirname "$REAL_HOOK")/before_mcp_merge_gate.py"
+if [ ! -f "$MERGE_GATE" ]; then
+  echo '{"permission":"deny","user_message":"merge gate missing at '"$MERGE_GATE"' (D-02 F4, fail closed)"}'
+  exit 0
+fi
+MERGE_VERDICT="$(printf '%s' "$INPUT" | python3 "$MERGE_GATE")" || MERGE_VERDICT='{"permission":"deny","user_message":"merge gate exited non-zero (D-02 F4, fail closed)"}'
+if [ -n "$MERGE_VERDICT" ]; then
+  printf '%s\n' "$MERGE_VERDICT"
+  exit 0
+fi
+
 if [ ! -f "$GATE_LIB" ]; then
   echo '{"permission":"allow"}'
   exit 0

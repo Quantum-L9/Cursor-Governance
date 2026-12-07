@@ -107,7 +107,6 @@ def test_env_override_wins_when_valid(tmp_path: Path, monkeypatch: pytest.Monkey
     [
         _bash("gh pr merge 12 --merge"),
         _bash(f"gh api -X PUT repos/{REPO_SLUG}/pulls/12/merge -f merge_method=merge"),
-        _bash(f"gh pr merge 12 --auto --merge --match-head-commit {SHA}"),
         _bash(
             f"python ops/autonomy/authorize_merge.py --repo {REPO_SLUG} --pr 12 --head-sha {SHA}"
         ),
@@ -131,6 +130,15 @@ def test_env_override_wins_when_valid(tmp_path: Path, monkeypatch: pytest.Monkey
 )
 def test_disabled_gate_allows_every_merge_and_grant_path(event: dict) -> None:
     assert not _denied(event, "disabled")
+
+
+def test_disabled_gate_denies_auto_merge_without_the_breakglass() -> None:
+    """D-02 F19: auto-merge merges at a future head, so it is gated in every switch mode.
+
+    Moved out of the allowed set above, where the disabled switch used to let it through."""
+    event = _bash(f"gh pr merge 12 --auto --merge --match-head-commit {SHA}")
+    assert _denied(event, "disabled")
+    assert _denied({"tool_name": "mcp__github__enable_pr_auto_merge", "tool_input": {}}, "disabled")
 
 
 @pytest.mark.parametrize(
