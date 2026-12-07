@@ -5,8 +5,13 @@ Contract: governance/cto-mode/MODE.yaml (`l9.cursor-governance.cto-mode/v1`).
 State: <workspace>/.l9/cto-mode/session.json (`l9.cto-mode-session/v1`, gitignored).
 Entrypoint: commands/lcto.md. The implementation is ops/autonomy/projection_mode.py.
 
-Commands: on | off | status | child-prompt | launch-spec. launch-spec prints the
-create_session arguments and the child's add_repo list (CTO mode only).
+Commands: on | off | status | child-prompt | launch-spec | assign-spec. launch-spec prints the
+create_session arguments and the child's add_repo list (CTO mode only). assign-spec renders a
+CTO ASSIGN for an idle pool session with the brief inline, judged as launch-spec judges it
+(item 15) and carries ``brief_delivery`` (B7): a committed, pushed brief is cited by
+``path@sha``, anything else travels inline; a container-local path is never what is sent.
+launch-spec's own output is unchanged (its acceptance test fixes its keys); the brief of a
+launched child is sent with assign-spec.
 ``--mode lcto-pec`` selects /lcto-pec (governance/lcto-pec-mode/MODE.yaml): launch-spec --role cto
 renders the one sub-CTO from that contract and refuses a brief or --role coding-agent; on/off/status
 also record/remove the sub-CTO receipt under .l9/lcto-pec-mode/. Without the flag every command is
@@ -43,6 +48,7 @@ import json
 import os
 import posixpath
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -389,6 +395,105 @@ AUDIT_VERDICT_INSTRUCTION = (
 def _refuse(reason: str) -> int:
     print(json.dumps({"mode": "REFUSED", "reason": reason}, sort_keys=True))
     return BRIEF_REFUSED_EXIT
+
+
+# --- B7: brief delivery ------------------------------------------------------------------
+# A child reads its brief as inline text or at a committed, pushed path. A path that exists
+# only in the CTO's container never reaches the child, so it is never what the CTO sends.
+
+
+def _git_out(cwd: Path, *args: str) -> tuple[int, str]:
+    try:
+        done = subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, text=True, check=False, timeout=30
+        )
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+    return done.returncode, done.stdout.strip()
+
+
+def committed_brief_ref(path: Path) -> str | None:
+    """``<path>@<sha>`` when the brief is tracked, clean and its commit is on a remote ref.
+
+    Local git only (no network): a commit contained in a remote-tracking branch has been
+    pushed. Anything else is container-local and is delivered inline instead.
+    """
+    try:
+        absolute = path.resolve()
+    except OSError:
+        return None
+    cwd = absolute.parent
+    code, top = _git_out(cwd, "rev-parse", "--show-toplevel")
+    if code != 0 or not top:
+        return None
+    rel = absolute.relative_to(Path(top).resolve()).as_posix()
+    if _git_out(Path(top), "ls-files", "--error-unmatch", "--", rel)[0] != 0:
+        return None
+    code, dirty = _git_out(Path(top), "status", "--porcelain", "--", rel)
+    if code != 0 or dirty:
+        return None
+    code, sha = _git_out(Path(top), "log", "-1", "--format=%H", "HEAD", "--", rel)
+    if code != 0 or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        return None
+    code, remotes = _git_out(Path(top), "branch", "-r", "--contains", sha)
+    if code != 0 or not remotes:
+        return None
+    return f"{rel}@{sha}"
+
+
+def brief_delivery(path: Path, text: str) -> dict[str, Any]:
+    """How the brief reaches the child (B7): a committed ref, else the text inline."""
+    ref = committed_brief_ref(path)
+    if ref is not None:
+        return {"mode": "committed", "ref": ref, "container_local_path_sent": False}
+    return {"mode": "inline", "text": text, "container_local_path_sent": False}
+
+
+def assign_spec_main(argv: list[str]) -> int:
+    """``assign-spec --session S --brief FILE [--lane L]``: a CTO ASSIGN, brief inline (item 15).
+
+    The brief is judged exactly as launch-spec judges it; the message carries the brief text
+    (or its committed ref), never a container-local path (B7).
+    """
+    parser = argparse.ArgumentParser(prog="cto_mode.py assign-spec")
+    parser.add_argument("--session", required=True, help="the idle pool session to assign")
+    parser.add_argument("--brief", type=Path, required=True)
+    parser.add_argument("--lane", default=None, help="lane id named in the ASSIGN line")
+    args = parser.parse_args(argv)
+    if not args.session.strip():
+        parser.error("assign-spec requires --session")
+    try:
+        raw = args.brief.read_bytes()
+        text = raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return _refuse("BRIEF_UNREADABLE")
+    reason, kind = judge_brief(text)
+    if reason:
+        return _refuse(reason)
+    delivery = brief_delivery(args.brief, text)
+    lane = (args.lane or "").strip() or args.brief.stem
+    body = (
+        delivery["text"]
+        if delivery["mode"] == "inline"
+        else f"Your brief is committed at {delivery['ref']}; read it at that commit."
+    )
+    if kind == "auditor":
+        body = body.rstrip("\n") + "\n\n" + AUDIT_VERDICT_INSTRUCTION
+    spec = {
+        "send_message": {
+            "session_id": args.session.strip(),
+            "message": f"CTO ASSIGN {lane}\n\n{body}",
+        },
+        "brief": {
+            "path": str(args.brief),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "kind": kind,
+        },
+        "brief_delivery": {k: v for k, v in delivery.items() if k != "text"},
+        "grants_permission": False,
+    }
+    print(json.dumps(spec, indent=2, sort_keys=True))
+    return 0
 
 
 # --- /lcto-pec mode (governance/lcto-pec-mode/MODE.yaml) -----------------------------------
@@ -1287,6 +1392,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["appraise"]:
         return appraisal_main(argv[1:])
+    if argv[:1] == ["assign-spec"]:
+        return assign_spec_main(argv[1:])
     return MODE.main(argv)
 
 
