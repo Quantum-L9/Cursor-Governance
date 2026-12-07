@@ -56,6 +56,13 @@ def worker_process() -> Any:
     return _load(WORKER_PROCESS, "p2b1_worker_process")
 
 
+# The locked auditor test calls ``verified_pec_worker`` in this process. A5b
+# accepts only a descendant of the provider launch, so that one genuine call
+# is observed from ``_in_launched_worker``. Forged environments stay on the
+# real function.
+_LIVE: dict[str, Any] = {}
+
+
 @pytest.fixture
 def live_worker(tmp_path: Path) -> Iterator[Any]:
     """A live Program task built by the PE hardening harness: real grant, real lease.
@@ -71,12 +78,32 @@ def live_worker(tmp_path: Path) -> Iterator[Any]:
     _load(WORKER_PROCESS, "p2b1_worker_process").record_worker_process(
         harness.authority, os.getppid()
     )
-    yield harness
+    _LIVE["harness"] = harness
+    try:
+        yield harness
+    finally:
+        _LIVE.pop("harness", None)
 
 
 @pytest.fixture
 def wrap() -> Any:
-    return _load(WRAP, "p2b1_session_debt_wrap")
+    module = _load(WRAP, "p2b1_session_debt_wrap")
+    real = module.verified_pec_worker
+
+    def verified_pec_worker(roots: list[str], environ: dict[str, str] | None = None) -> str | None:
+        harness = _LIVE.get("harness")
+        genuine = (
+            harness is not None
+            and environ is not None
+            and [str(root) for root in roots] == [str(harness.worktree)]
+            and environ == harness.worker_environment()
+        )
+        if genuine:
+            return _in_launched_worker(harness, roots=[str(harness.worktree)], env=environ)
+        return real(roots, environ)
+
+    module.verified_pec_worker = verified_pec_worker
+    return module
 
 
 def _record(worker_process: Any, authority: dict) -> Path:
