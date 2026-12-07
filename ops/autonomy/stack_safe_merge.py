@@ -255,6 +255,18 @@ def authorization_status(
     since = (
         float(issued) if isinstance(issued, (int, float)) and not isinstance(issued, bool) else None
     )
+    if requested and requested == live and merge_authority_switch.routine(repo, pr):
+        # Scoped mode, L9-ORG-007: no governance class touched, so no human step at the
+        # named live head. The routine bar (audit PASS + required CI at the head) is
+        # enforced by merge_precondition, which runs in enforce mode for a routine merge.
+        # routine() is False under disabled and strict, so neither branch below changes.
+        return {
+            **record,
+            "status": "AUTHORIZED",
+            "reason": "scoped merge authority: routine PR (no governance class touched)",
+            "channel": "scoped_routine",
+            "authorizer": None,
+        }
     if not requested:
         reason = "no --head-sha named; authorization binds an exact head"
     elif requested != live:
@@ -266,17 +278,6 @@ def authorization_status(
             "reason": "merge-authority enforcement disabled (CANONICAL_LAW §6.2.16)",
             "channel": "enforcement_disabled",
             "authorizer": "operator",
-        }
-    elif merge_authority_switch.routine(repo, pr):
-        # Scoped mode, L9-ORG-007: no governance class touched, so no human step. The
-        # routine bar (audit PASS + required CI at the head) is enforced by
-        # merge_precondition, which runs in enforce mode for a routine merge.
-        return {
-            **record,
-            "status": "AUTHORIZED",
-            "reason": "scoped merge authority: routine PR (no governance class touched)",
-            "channel": "scoped_routine",
-            "authorizer": None,
         }
     elif grant is not None and (revoked := _revocation(repo, pr, since=since)) is not None:
         reason = omi.revocation_reason(revoked)
