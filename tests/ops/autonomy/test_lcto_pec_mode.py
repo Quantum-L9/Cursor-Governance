@@ -442,22 +442,14 @@ def test_lcto_output_is_byte_identical_to_origin_main(tmp_path: Path) -> None:
         # revision). test_lcto_output_without_the_mode_is_the_contract_rendering still runs
         # there; this comparison runs wherever origin/main exists (make pr, local, deep CI).
         pytest.skip("origin/main is not available in this checkout")
-    unchanged = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(REPO),
-            "diff",
-            "--quiet",
-            base,
-            "--",
-            "governance/cto-mode/MODE.yaml",
-            "commands/lcto.md",
-            "ops/autonomy/projection_mode.py",
-        ],
-        check=False,
-    )
-    assert unchanged.returncode == 0, "/lcto's contract, command or renderer changed"
+    # The comparison below runs origin/main's cto_mode.py and this branch's against the same
+    # current contract (MODE.yaml) and renderer (projection_mode.py), so it proves exactly
+    # what /lcto-pec promised: cto_mode.py's code does not change /lcto's output. A file-diff
+    # precondition on MODE.yaml / commands/lcto.md used to sit here; it forbade every later
+    # /lcto contract change, including the operator-directed CTO protocol changes (PR-P,
+    # 2026-12-06), so it was dropped under the B9 rule that no acceptance criterion may
+    # forbid the change it requires. test_lcto_output_without_the_mode_is_the_contract_rendering
+    # still pins /lcto's output to the contract.
     base_dir = tmp_path / "base"
     base_dir.mkdir()
     base_script = base_dir / "cto_mode.py"
