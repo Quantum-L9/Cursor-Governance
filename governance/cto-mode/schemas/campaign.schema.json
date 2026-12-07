@@ -49,6 +49,11 @@
       }
     },
     "updated_at": { "type": "string", "minLength": 1 },
+    "decision_prefix": {
+      "description": "Item 11: every decision id this campaign asks starts with this prefix, so two campaigns cannot mint the same id (EIE and Pack #535 both used D15).",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+    },
     "adopted_from": {
       "description": "Set by `adopt`: the CTO session this campaign was handed over from (MODE.yaml handoff). `cto_claims.py adopt --from` transfers a registry claim only when --from equals this value and the claim's current cto_session.",
       "type": "string",
@@ -91,8 +96,19 @@
             "ready-to-merge",
             "idle",
             "stood-down",
+            "parked-on",
             "unknown"
           ]
+        },
+        "parked_on": {
+          "description": "With state parked-on (B9): the agent's published PR waits only on merge; the agent counts as eligible for a CTO ASSIGN.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "introduces_invariant": {
+          "description": "Item 13: the repo-wide invariant this lane introduces (a selection guard, lint rule or pin). The CTO serializes the lane or pre-applies the invariant to its siblings.",
+          "type": "string",
+          "minLength": 1
         },
         "prs": {
           "type": "array",
