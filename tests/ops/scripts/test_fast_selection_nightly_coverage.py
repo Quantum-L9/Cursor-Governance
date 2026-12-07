@@ -269,3 +269,88 @@ def test_a_non_literal_conftest_is_unknown(tmp_path: Path) -> None:
         "collect_ignore = sorted(NAMES)\n",
     )
     assert cov.evaluate(root).status == "UNKNOWN"
+
+
+# --- AUDITOR SECTION (lane CI-LAT-1; by the campaign auditor) -----------------
+# Builders never edit, move or delete anything from this marker to the end of
+# the file. It is here, not in its own module, because the publication plane
+# refuses a new file on this PR (ADR-0052 file scope).
+#
+# Finding F1 (audited head 908d11524cbc6825b405b400a53759c47209de65): the
+# coverage proof attributes a test-fast file to a non-root registry suite on
+# ``owned_paths`` alone. ``owned_paths`` is a declaration the registry runner
+# uses for change scoping, not evidence that the suite collects the file. The
+# lane claims every file leaving the pull-request path provably runs in a named
+# nightly suite, and the proof must fail closed (L9-UNKNOWN-001): a file is
+# covered by a suite only when that suite is a pytest suite whose nightly argv
+# collects it. A suite whose kind the proof cannot model (``command``,
+# ``command_sequence``) never turns the verdict PASS.
+
+_AUDIT_PYPROJECT = '[tool.pytest.ini_options]\naddopts = "--import-mode=importlib"\n'
+_AUDIT_REPO_MK = "REPO_TEST_FAST_PATHS := owned\n"
+_AUDIT_ROOT_SUITE = {
+    "id": "repo-root",
+    "kind": "pytest",
+    "owned_paths": ["."],
+    "profiles": {"local": {"argv": [".", "--ignore=owned"]}},
+}
+
+
+def _audit_repo(tmp_path: Path, owning_suite: dict[str, object]) -> Path:
+    root = tmp_path / "audit-repo"
+    root.mkdir()
+    (root / "Repo.mk").write_text(_AUDIT_REPO_MK, encoding="utf-8")
+    (root / "pyproject.toml").write_text(_AUDIT_PYPROJECT, encoding="utf-8")
+    (root / "ops/config").mkdir(parents=True)
+    (root / "ops/config/python-contract.json").write_text(
+        json.dumps({"suites": [_AUDIT_ROOT_SUITE, owning_suite]}), encoding="utf-8"
+    )
+    for name in ("owned/a/test_a.py", "owned/b/test_b.py"):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("def test_x():\n    pass\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    return root
+
+
+def test_audit_f1_pytest_suite_owning_a_root_its_argv_does_not_collect_is_not_coverage(
+    tmp_path: Path,
+) -> None:
+    # The suite declares the whole root but its nightly argv collects only
+    # owned/a. owned/b/test_b.py runs on a pull request and in no nightly.
+    root = _audit_repo(
+        tmp_path,
+        {
+            "id": "partial",
+            "kind": "pytest",
+            "owned_paths": ["owned"],
+            "profiles": {"local": {"argv": ["owned/a"]}, "ci": {"argv": ["owned/a"]}},
+        },
+    )
+    report = cov.evaluate(root)
+    assert report.status == "FAIL", (report.status, report.owners, report.detail)
+    assert "owned/b/test_b.py" in report.uncovered
+    assert report.owners.get("owned/a/test_a.py") == "suite:partial"
+
+
+def test_audit_f1_non_pytest_suite_owned_paths_never_prove_a_pytest_file_runs(
+    tmp_path: Path,
+) -> None:
+    # An opaque command suite (the registry's `command` / `command_sequence`
+    # kinds, e.g. subagent-generated-data-wave3, skill-contracts) owns the
+    # root. The proof cannot show the command collects these pytest files, so
+    # the verdict must not be PASS.
+    argv = ["${PYTHON}", "owned/run_something.py"]
+    root = _audit_repo(
+        tmp_path,
+        {
+            "id": "opaque",
+            "kind": "command",
+            "owned_paths": ["owned"],
+            "profiles": {"local": {"argv": argv}, "ci": {"argv": argv}},
+        },
+    )
+    report = cov.evaluate(root)
+    assert report.status != "PASS", (report.status, report.owners)
+    assert "suite:opaque" not in set(report.owners.values()), report.owners
