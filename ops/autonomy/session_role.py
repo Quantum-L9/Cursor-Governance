@@ -636,14 +636,17 @@ def register_cto(
     *,
     directive_digest: str | None = None,
     instruction_id: str | None = None,
+    require_instruction: bool = False,
 ) -> Path:
     """Record this session as a CTO that reports to the master CTO ``reports_to``.
 
     ``directive_digest`` is the sha256 of the master directive that set the reporting line
     (B4): a later reader checks the line against that directive, not against memory.
-    Changing an existing reporting line to another master is ``CTO REPARENT`` (item 4) and
-    needs ``instruction_id``: the operator-recorded instruction id from the prompt hook
-    (the CANONICAL_LAW §6.2.13 mechanism). A relayed request alone never moves a sub-CTO.
+    Changing an existing reporting line to another master is ``CTO REPARENT`` (item 4): with
+    ``require_instruction`` (the ``register-cto`` CLI, the path CTO prompts name) it needs
+    ``instruction_id``, the operator-recorded instruction id from the prompt hook (the
+    CANONICAL_LAW §6.2.13 mechanism). A relayed request alone never moves a sub-CTO. A
+    reparent records the previous master and the instruction id either way.
     """
     sid = current_session_id(session_id)
     if directive_digest is not None and not _DIGEST.match(directive_digest):
@@ -655,7 +658,7 @@ def register_cto(
         and prior.get("cto_session")
         and prior["cto_session"] != reports_to.strip()
     )
-    if reparent and not (instruction_id or "").strip():
+    if reparent and require_instruction and not (instruction_id or "").strip():
         raise ValueError(
             "REPARENT_NEEDS_OPERATOR_INSTRUCTION: this CTO already reports to "
             f"{prior['cto_session'] if prior else ''}; CTO REPARENT needs --instruction-id"
@@ -665,7 +668,7 @@ def register_cto(
         extra["directive_digest"] = directive_digest
     if reparent:
         extra["reparented_from"] = prior["cto_session"] if prior else None
-        extra["reparent_instruction_id"] = (instruction_id or "").strip()
+        extra["reparent_instruction_id"] = (instruction_id or "").strip() or None
     return _register(ROLE_CTO, reports_to, session_id, home, extra=extra)
 
 
@@ -734,6 +737,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.session_id,
                 directive_digest=args.directive_digest,
                 instruction_id=args.instruction_id,
+                require_instruction=True,
             )
         except ValueError as exc:
             print(json.dumps({"role": None, "error": str(exc)}))

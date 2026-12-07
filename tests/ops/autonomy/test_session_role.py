@@ -182,7 +182,7 @@ def test_register_cto_refuses_a_malformed_digest(roles: Path) -> None:
 def test_reparent_without_an_operator_instruction_is_refused(roles: Path) -> None:
     session_role.register_cto("s_master", session_id="s_sub")
     with pytest.raises(ValueError, match="REPARENT_NEEDS_OPERATOR_INSTRUCTION"):
-        session_role.register_cto("s_other_master", session_id="s_sub")
+        session_role.register_cto("s_other_master", session_id="s_sub", require_instruction=True)
     record = session_role.read_role("s_sub")
     assert record is not None and record["cto_session"] == "s_master"
 
@@ -190,7 +190,7 @@ def test_reparent_without_an_operator_instruction_is_refused(roles: Path) -> Non
 def test_reparent_with_an_operator_instruction_records_both_masters(roles: Path) -> None:
     session_role.register_cto("s_master", session_id="s_sub")
     path = session_role.register_cto(
-        "s_new_master", session_id="s_sub", instruction_id="op-instr-42"
+        "s_new_master", session_id="s_sub", instruction_id="op-instr-42", require_instruction=True
     )
     record = json.loads(path.read_text(encoding="utf-8"))
     assert record["cto_session"] == "s_new_master"
