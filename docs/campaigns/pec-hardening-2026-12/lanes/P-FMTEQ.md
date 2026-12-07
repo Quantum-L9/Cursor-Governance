@@ -48,6 +48,19 @@ Recorded by the builder; the CTO (session_01FYrDGZjJbJujMWivKHEk5R) owns any cha
   - per path: `BASE_ABSENT` (a new file is not format-only), `HEAD_ABSENT`
     (a deleted file is not format-only either), `FORMATTER_FAILED`,
     `NOT_FORMAT_ONLY`.
+- **Bytes come from git objects (F-FMT-2).** Base bytes come from `base_sha`'s
+  tree, and head bytes from a tree object written from the worktree's declared
+  paths. The tree is built through a throwaway index (`GIT_INDEX_FILE` in a
+  temporary directory, on top of `HEAD`), because the worker never commits.
+  - Only a regular-file blob (mode 100644 or 100755) counts.
+  - A symlink entry is refused at either side, and git refuses to add a path
+    beyond a symbolic link. A file under a symlinked directory is therefore
+    `HEAD_ABSENT`.
+  - No ref, no real index and no worktree file changes. The only effect is
+    unreferenced, content-addressed objects.
+- **Pinned version (F-FMT-1).** The formatter's version output must name the pin
+  as a whole version token. A substring such as `1.2.30` or `1.2.3-rc1` for
+  `1.2.3`, or output with no version, is `FORMATTER_VERSION_MISMATCH`.
 - **Write scope.** Checked with the Controller's own root-anchored matcher
   (`pec.contracts.normalize_repo_path` and `path_allowed`). A path the matcher
   cannot parse counts as outside the scope.

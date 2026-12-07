@@ -24,9 +24,11 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -174,40 +176,67 @@ def _result(formatter: str, status: str, code: str, reason: str, **extra: Any) -
     }
 
 
-def _base_bytes(repo: Path, base_sha: str, path: str) -> bytes | None:
-    kind = subprocess.run(  # noqa: S603 - fixed argv, read-only
-        ["git", "-C", str(repo), "cat-file", "-t", f"{base_sha}:{path}"],
+#: Git modes of a regular file. A symlink (120000), a submodule (160000) or a
+#: tree is never file content.
+_FILE_MODES = frozenset({"100644", "100755"})
+
+
+def _git(repo: Path, *args: str, env: Mapping[str, str] | None = None, text: bool = True):
+    return subprocess.run(  # noqa: S603 - fixed argv, no shell
+        ["git", "-C", str(repo), *args],
         capture_output=True,
-        text=True,
+        text=text,
         timeout=GIT_TIMEOUT_S,
         check=False,
+        env=None if env is None else dict(env),
     )
-    if kind.returncode != 0 or kind.stdout.strip() != "blob":
+
+
+def _blob_bytes(repo: Path, rev: str, path: str) -> bytes | None:
+    """``path``'s bytes in the git object ``rev`` (a commit or tree), or None.
+
+    Read from the object database, never the working tree. Only a regular
+    file counts: ``ls-tree`` finds no entry for a path that runs through a
+    symlinked directory in that tree, and a symlink entry itself is refused.
+    """
+    listed = _git(repo, "ls-tree", "-z", "--full-tree", rev, "--", path)
+    if listed.returncode != 0 or not listed.stdout:
         return None
-    shown = subprocess.run(  # noqa: S603 - fixed argv, read-only
-        ["git", "-C", str(repo), "show", f"{base_sha}:{path}"],
-        capture_output=True,
-        timeout=GIT_TIMEOUT_S,
-        check=False,
-    )
+    entries = [item for item in listed.stdout.split("\0") if item]
+    if len(entries) != 1:
+        return None
+    meta, _, name = entries[0].partition("\t")
+    mode, kind, blob = (meta.split() + ["", "", ""])[:3]
+    if name != path or kind != "blob" or mode not in _FILE_MODES:
+        return None
+    shown = _git(repo, "cat-file", "blob", blob, text=False)
     return shown.stdout if shown.returncode == 0 else None
 
 
-def _head_bytes(worktree: Path, path: str) -> bytes | None:
-    """The path's bytes in the worktree itself, or None.
+def _head_tree(worktree: Path, paths: Sequence[str]) -> tuple[str | None, set[str]]:
+    """The worktree's declared paths as a git tree object, and the paths it could not take.
 
-    Every component is checked, not only the last: a symlinked parent directory
-    would read bytes from outside the worktree and present them as the head.
+    The worker never commits, so the head exists only in the worktree. It is
+    recorded into a throwaway index (``GIT_INDEX_FILE`` in a temporary
+    directory) on top of ``HEAD`` and written as a tree, and the head bytes are
+    then read from that tree like the base bytes. Git refuses a path beyond a
+    symbolic link, so a file reached through a symlinked directory never enters
+    the tree. No ref, no real index and no worktree file changes: the only
+    effect is unreferenced, content-addressed objects.
     """
-    root = worktree.resolve()
-    current = root
-    for part in Path(path).parts:
-        current = current / part
-        if current.is_symlink():
-            return None
-    if not current.is_file() or root not in current.resolve().parents:
-        return None
-    return current.read_bytes()
+    refused: set[str] = set()
+    with tempfile.TemporaryDirectory() as scratch:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"):
+            env.pop(key, None)
+        if _git(worktree, "read-tree", "HEAD", env=env).returncode != 0:
+            return None, set(paths)
+        for path in paths:
+            if _git(worktree, "add", "--", path, env=env).returncode != 0:
+                refused.add(path)
+        written = _git(worktree, "write-tree", env=env)
+    tree = written.stdout.strip() if written.returncode == 0 else ""
+    return (tree or None), refused
 
 
 #: A version-shaped token in a tool's version output (``v`` prefix allowed).
@@ -305,9 +334,14 @@ def verify_formatter_equivalence(
         )
     checked: list[dict[str, Any]] = []
     failures: list[str] = []
+    head_tree, refused = _head_tree(worktree, paths)
     for path in paths:
-        base = _base_bytes(repo, base_sha, path)
-        head = _head_bytes(worktree, path)
+        base = _blob_bytes(repo, base_sha, path)
+        head = (
+            _blob_bytes(worktree, head_tree, path)
+            if head_tree is not None and path not in refused
+            else None
+        )
         if base is None or head is None:
             missing = "base" if base is None else "head"
             checked.append({"path": path, "status": "FAIL", "code": f"{missing.upper()}_ABSENT"})

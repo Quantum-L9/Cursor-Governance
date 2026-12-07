@@ -200,6 +200,60 @@ class FailClosedTests(_Case):
         self.assertEqual(self._verify(paths=())["code"], "NO_PATHS")
 
 
+class GitObjectBytesTests(_Case):
+    """Base and head bytes come from git objects, never through a symlink (F-FMT-2)."""
+
+    def test_a_symlinked_head_file_is_refused(self) -> None:
+        outside = self.root / "outside.py"
+        outside.write_text("x = 1\ny = 2\n", encoding="utf-8")
+        (self.repo / "src" / "a.py").unlink()
+        (self.repo / "src" / "a.py").symlink_to(outside)
+        result = self._verify()
+        self.assertEqual(result["paths"][0]["code"], "HEAD_ABSENT")
+        self.assertEqual(result["status"], "FAIL")
+
+    def test_a_symlink_at_the_base_is_refused(self) -> None:
+        (self.repo / "src" / "link.py").symlink_to("a.py")
+        _git(self.repo, "add", "src/link.py")
+        _git(self.repo, "commit", "-q", "-m", "link")
+        self.base = _git(self.repo, "rev-parse", "HEAD")
+        result = self._verify(paths=("src/link.py",))
+        self.assertEqual(result["paths"][0]["code"], "BASE_ABSENT")
+
+    def test_the_real_index_and_refs_are_untouched(self) -> None:
+        self._format_only()
+        (self.repo / "src" / "b.py").write_text("z = 3   \n", encoding="utf-8")
+        _git(self.repo, "add", "src/b.py")  # something staged before the run
+        index = (self.repo / ".git" / "index").read_bytes()
+        refs = _git(self.repo, "for-each-ref")
+        head = _git(self.repo, "rev-parse", "HEAD")
+        self.assertEqual(self._verify()["status"], "PASS")
+        self.assertEqual((self.repo / ".git" / "index").read_bytes(), index)
+        self.assertEqual(_git(self.repo, "for-each-ref"), refs)
+        self.assertEqual(_git(self.repo, "rev-parse", "HEAD"), head)
+
+
+class VersionTokenTests(unittest.TestCase):
+    """The pin is matched as a whole version token, never a substring (F-FMT-1)."""
+
+    def test_only_the_exact_version_matches(self) -> None:
+        for output, version in (
+            ("ruff 0.16.1\n", "0.16.1"),
+            ("Version: 2.5.8", "2.5.8"),
+            ("tool v2.5.8 (abc)", "2.5.8"),
+        ):
+            self.assertTrue(vm.reports_version(output, version), output)
+        for output, version in (
+            *((f"ruff 0.16.1{n}", "0.16.1") for n in range(10)),
+            ("ruff 10.16.1", "0.16.1"),
+            ("ruff 0.16.1-rc1", "0.16.1"),
+            ("ruff", "0.16.1"),
+            ("", "0.16.1"),
+            ("ruff 0.16.1", ""),
+        ):
+            self.assertFalse(vm.reports_version(output, version), (output, version))
+
+
 # -- the declaration and its dispatch -----------------------------------------
 
 
