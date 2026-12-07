@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -649,3 +650,57 @@ def test_plain_make_targets_are_still_granted_by_renderer_and_intake(entry: str)
     assert declared_command_error(entry) is None, entry
     assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]
     assert contracts.allowed_command_error(entry) is None, entry
+
+
+# -- P1-F2: a make definition is read by its operator, whatever the whitespace --------------
+
+_MAKE_OPERATORS = ("=", ":=", "::=", ":::=", "+=", "?=", "!=")
+_MAKE_RESERVED = (
+    "SHELL",
+    ".SHELLFLAGS",
+    "MAKEFLAGS",
+    "MFLAGS",
+    "GNUMAKEFLAGS",
+    "MAKE",
+    "MAKESHELL",
+)
+
+
+def _spaced_definitions(names: tuple[str, ...], seed: int, count: int) -> list[str]:
+    """Definitions with random whitespace before the name and around the operator.
+
+    Seeded, so a failure names a reproducible spelling.
+    """
+    import random
+
+    rng = random.Random(seed)
+    blanks = ("", " ", "  ", "\t", " \t")
+    spellings = []
+    for _ in range(count):
+        name = rng.choice(names)
+        operator = rng.choice(_MAKE_OPERATORS)
+        spellings.append(
+            f"{rng.choice(blanks)}{name}{rng.choice(blanks)}{operator}{rng.choice(blanks)}value"
+        )
+    return spellings
+
+
+@pytest.mark.parametrize("definition", _spaced_definitions(_MAKE_RESERVED, seed=1575, count=40))
+def test_a_reserved_make_definition_is_refused_whatever_its_whitespace(definition: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "build", definition])
+    assert declared_command_error(entry) is not None, entry
+    assert contracts.allowed_command_error(entry) is not None, entry
+
+
+@pytest.mark.parametrize(
+    "definition", _spaced_definitions(("PREFIX", "CFLAGS", "X", "VERBOSE"), seed=1575, count=20)
+)
+def test_an_ordinary_make_definition_stays_declarable_whatever_its_whitespace(
+    definition: str,
+) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "build", definition])
+    assert declared_command_error(entry) is None, entry

@@ -32,7 +32,6 @@ the shell and each program read their arguments, not by exact token match:
 
 from __future__ import annotations
 
-import re
 import shlex
 from pathlib import Path
 
@@ -128,9 +127,9 @@ _INTERPRETERS: dict[str, _Interpreter] = {
 #: abbreviation of a long option (`--ev=x`), so every argument is read.
 _MAKE_EVAL_LONG = "--eval"
 _MAKE_VALUED_SHORT = frozenset("CfIoW")
-#: A make variable definition: a name (dots allowed), then one of make's
-#: assignment operators. Longest operators first, so `::=` is not read as `:`.
-_MAKE_DEFINITION = re.compile(r"^([A-Za-z_.][A-Za-z0-9_.-]*)(?::::=|::=|:=|\+=|\?=|!=|=)")
+#: Characters that may precede `=` as part of a make assignment operator
+#: (`:=`, `::=`, `:::=`, `+=`, `?=`, `!=`).
+_MAKE_OPERATOR_PREFIX = frozenset(":+?!")
 _MAKE_RESERVED_VARIABLES = frozenset(
     {"SHELL", ".SHELLFLAGS", "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKE", "MAKESHELL"}
 )
@@ -358,12 +357,21 @@ def _inline_program_option(interpreter: _Interpreter, tail: tuple[str, ...]) -> 
 def _make_variable(token: str) -> str | None:
     """The variable a make command-line definition sets, or None.
 
-    GNU make takes every assignment operator on its command line (`V=x`,
-    `V:=x`, `V::=x`, `V:::=x`, `V+=x`, `V?=x`, `V!=cmd`), and a variable name
-    may begin with a dot (`.SHELLFLAGS`).
+    GNU make reads any argument that contains an assignment operator as a
+    definition: every operator (`=`, `:=`, `::=`, `:::=`, `+=`, `?=`, `!=`),
+    names that begin with a dot (`.SHELLFLAGS`), and whitespace before the name
+    and around the operator (`' MAKEFLAGS += x'`). So the name is whatever
+    precedes the operator, with spaces and tabs stripped; no spelling of the
+    name or the operator is enumerated.
     """
-    match = _MAKE_DEFINITION.match(token)
-    return match.group(1) if match else None
+    equals = token.find("=")
+    if equals < 0:
+        return None
+    start = equals
+    while start > 0 and token[start - 1] in _MAKE_OPERATOR_PREFIX:
+        start -= 1
+    name = token[:start].strip(" \t")
+    return name or None
 
 
 def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str | None:
