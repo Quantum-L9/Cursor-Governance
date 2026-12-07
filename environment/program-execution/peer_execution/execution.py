@@ -38,6 +38,22 @@ _CLAIMED_STATUSES = {"completed", "failed", "blocked", "stopped"}
 #: artifact_production and none declares commit. Declaring it there would assert
 #: a capability that does not exist and widen what the worker may do.
 PE_RETAINED_ACTIONS = frozenset({"commit"})
+#: What a worker reports when its task lease ended under it (P-LEASE):
+#: program_authority's PROGRAM_PARENT_EXPIRED refusal, or the canonical code.
+_LEASE_EXPIRY_MARKERS = ("PROGRAM_PARENT_EXPIRED", "LEASE_EXPIRED")
+
+
+def _lease_cause(result: CanonicalProviderResult) -> str | None:
+    """The lease expiry a provider result reports, or None when it reports none."""
+    text = json.dumps(
+        {"payload": result.structured_payload, "errors": list(result.errors)},
+        sort_keys=True,
+        default=str,
+    )
+    for marker in _LEASE_EXPIRY_MARKERS:
+        if marker in text:
+            return f"{marker}: the task lease expired while the worker ran"
+    return None
 
 
 def delegated_actions(requested: tuple[str, ...] | list[str]) -> tuple[str, ...]:
@@ -498,8 +514,11 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
         )
         if claimed_status not in _CLAIMED_STATUSES:
             raise ValueError(f"provider payload claimed_status is invalid: {claimed_status}")
-        if result.status == "PASS" and claimed_status != "completed":
-            raise ValueError("PASS provider result must claim completed status")
+        # A PASS whose worker claims it did not complete (P-LEASE): the window ran,
+        # so this is not a refusal before dispatch. The worker's own claim is kept
+        # and `_apply_invocation` turns the dispatch FAIL, naming the lease when
+        # the worker reports it expired. It used to raise here, and the front door
+        # reported the raise as SAFE_BEFORE_DISPATCH, hiding the cause.
         if result.status != "PASS" and claimed_status == "completed":
             claimed_status = "failed"
         candidate_sha = payload.get("candidate_sha")
@@ -646,6 +665,19 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
             record["provider_result"] = provider_result
             record["result"] = self._terminal_receipt(record["contract"], invocation.result)
             evidence.append(self._provider_evidence(invocation.result))
+            claimed = (record["result"] or {}).get("claimed_status")
+            if invocation.status == "PASS" and claimed not in (None, "completed"):
+                lease_cause = _lease_cause(invocation.result)
+                if lease_cause:
+                    record_error_codes(record, "LEASE_EXPIRED")
+                evidence.append(
+                    {
+                        "type": "provider_claim_not_completed",
+                        "claimed_status": claimed,
+                        "cause": lease_cause or f"the worker claimed {claimed}",
+                    }
+                )
+                return "FAIL", evidence
         return invocation.status, evidence
 
     def _dispatch_record(self, record: dict[str, Any]):
