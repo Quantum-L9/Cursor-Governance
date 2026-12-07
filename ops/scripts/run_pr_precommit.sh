@@ -257,7 +257,48 @@ _run_locked_ruff_writer() {
   # fixtures their own ruff config protects.
   # Null-delimit so a path with spaces (campaign folders) is one ruff argument.
   tr '\n' '\0' <"$py_list" | xargs -0 "${RUFF_CMD[@]}" check --fix --force-exclude
-  tr '\n' '\0' <"$py_list" | xargs -0 "${RUFF_CMD[@]}" format --force-exclude
+  local fmt_list
+  fmt_list="$(mktemp)"
+  _ruff_format_scope "$py_list" "$fmt_list"
+  if [[ -s "$fmt_list" ]]; then
+    tr '\n' '\0' <"$fmt_list" | xargs -0 "${RUFF_CMD[@]}" format --force-exclude
+  else
+    echo "OK: no changed Python file in ruff format scope"
+  fi
+  rm -f "$fmt_list"
+}
+
+# #890: `ruff format` rewrites whole files. A file its owner never formatted
+# would come back fully reformatted, burying the authored hunk under churn the
+# PR did not intend. Format only files that were already clean at the merge
+# base (checked on the base blob through stdin) or are new to this branch.
+# A base blob ruff cannot judge (parse error, exit 2), or no resolvable merge
+# base (PR_STAGED, no PR_BASE), keeps the previous behaviour: format it.
+_ruff_format_scope() {
+  local in="$1" out="$2" mb="" path rc
+  if [[ -n "${PR_BASE:-}" ]]; then
+    mb="$(git -C "$WS" merge-base HEAD "$PR_BASE" 2>/dev/null || true)"
+  fi
+  if [[ -z "$mb" ]]; then
+    cp "$in" "$out"
+    return 0
+  fi
+  : >"$out"
+  while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    if ! git -C "$WS" cat-file -e "${mb}:${path}" 2>/dev/null; then
+      printf '%s\n' "$path" >>"$out"
+      continue
+    fi
+    git -C "$WS" show "${mb}:${path}" 2>/dev/null \
+      | "${RUFF_CMD[@]}" format --check --force-exclude --stdin-filename "$path" - \
+        >/dev/null 2>&1 && rc=0 || rc=$?
+    if [[ "$rc" -eq 1 ]]; then
+      echo "NOTE: ruff format skipped for $path (unformatted at merge base ${mb:0:12}; #890)"
+    else
+      printf '%s\n' "$path" >>"$out"
+    fi
+  done <"$in"
 }
 
 # The ruff that formats a workspace is the one that workspace pins. Governance's
