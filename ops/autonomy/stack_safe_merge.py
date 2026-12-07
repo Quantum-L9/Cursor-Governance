@@ -195,6 +195,16 @@ MERGE_PENDING_EXIT = 3
 MERGE_UNVERIFIED_EXIT = 4
 
 
+#: The human session breakglass merge_gate.py reads from the hook environment (D-02 F7).
+BREAKGLASS_ENV = "L9_MERGE_AUTHORIZED"
+BREAKGLASS_NOTE = (
+    f"{BREAKGLASS_ENV} is set, but it is a hook-environment breakglass for the direct "
+    "transports merge_gate.py judges; this tool's environment belongs to whoever runs it, "
+    "so it never authorizes a stack_safe_merge.py merge (merge_gate.py does not waive one "
+    "on it either)"
+)
+
+
 def _account_grant_path() -> Path:
     """The grant file under the account's home from the password database."""
     home = Path(pwd.getpwuid(os.getuid()).pw_dir)
@@ -301,6 +311,8 @@ def authorization_status(
                 github.get("reason")
                 or "no human GitHub merge authorization for this repository, PR and head"
             )
+    if os.environ.get(BREAKGLASS_ENV, "").strip():
+        reason += f"; {BREAKGLASS_NOTE}"
     return {
         **record,
         "status": "MERGE_PENDING",

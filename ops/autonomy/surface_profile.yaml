@@ -46,10 +46,16 @@ forbid:
   # doctrine but is not mechanically denied — see the git/gh note above.
   - mid_execution_push
   - mid_execution_pr_create
-  - merge_without_human_grant # any transport; repo+PR+exact head, expiring (§6.2.12)
-  - agent_issued_merge_grant # running authorize_merge.py / writing the grant file
-  - repository_wide_merge_authority
-  - auto_merge_enablement_without_human_breakglass
+  # Merge-authority chain (§6.2.12–§6.2.15): the next three apply only while
+  # ops/config/merge-authority.json `enforcement` is `strict` (CANONICAL_LAW
+  # §6.2.16). While it is `disabled` (the shipped value) merge authorization is
+  # not checked on any surface and an agent merges a ready PR when the operator
+  # asks; the never-waive set below (admin_merge, force_push, hard_reset) and
+  # auto-merge enablement stay denied in every mode (§6.2.16 item 3, §6.2.17).
+  - merge_without_human_grant # strict only: any transport; repo+PR+exact head, expiring (§6.2.12)
+  - agent_issued_merge_grant # strict only: running authorize_merge.py / writing the grant file
+  - repository_wide_merge_authority # strict only
+  - auto_merge_enablement_without_human_breakglass # every mode (§6.2.16 item 3, §6.2.17)
   - admin_merge
   - force_push
   - hard_reset
