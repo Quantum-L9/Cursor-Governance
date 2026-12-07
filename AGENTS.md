@@ -2821,5 +2821,17 @@ applies from now on. The companion law entries are in `CANONICAL_LAW.md`
    do not create competing copies, and it does not deny that they exist. Edit
    them in place under the `managed` rule and refresh them through skill
    `l9-update-agent-docs`.
+6. **A6 — A superseded memory pin in `MEMORY_RELEASE_300_HOSTED_V1`.** Lines
+   2585–2586 name 2.6.0 as this checkout's bound package "until a separate
+   rebind". The rebind has since happened, and the 2.6.0 statement is
+   superseded. Corrected reading, a
+   version-pin fact only and the same reading as `CANONICAL_LAW.md`
+   `LAW_STRUCTURAL_CORRECTIONS_V1` item C7: this checkout's bound package is
+   `l9-graphite-memory==3.4.5`, with the `postgres` extra at the same pin
+   (`pyproject.toml:32,36`; `uv.lock`). `ops/config/memory-binding.json`
+   `source.ref` is `e2784039bdd65c998af249dea46c3f91cd7ee08f`, at tag `v3.4.5`.
+   The rest of that section stands: the hosted v3.0.0 release, the Streamable
+   HTTP transport, and "do not install 3.0.0". The binding file is the live
+   pin.
 
 This amendment changes no rule, gate, test, status or admission field.
