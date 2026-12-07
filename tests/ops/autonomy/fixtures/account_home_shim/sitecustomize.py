@@ -18,6 +18,8 @@ from pathlib import Path
 
 _HERE = str(Path(__file__).resolve().parent)
 _real_getpwuid = pwd.getpwuid
+#: Position of ``pw_dir`` in ``pwd.struct_passwd``.
+_HOME_FIELD = 5
 
 
 def _getpwuid(uid: int) -> pwd.struct_passwd:
@@ -25,17 +27,10 @@ def _getpwuid(uid: int) -> pwd.struct_passwd:
     home = os.environ.get("HOME", "")
     if not home or uid != os.getuid():
         return entry
-    return pwd.struct_passwd(
-        (
-            entry.pw_name,
-            entry.pw_passwd,
-            entry.pw_uid,
-            entry.pw_gid,
-            entry.pw_gecos,
-            home,
-            entry.pw_shell,
-        )
-    )
+    # Copy the entry and replace only its home field (index 5, ``pw_dir``).
+    fields = list(entry)
+    fields[_HOME_FIELD] = home
+    return pwd.struct_passwd(fields)
 
 
 pwd.getpwuid = _getpwuid
