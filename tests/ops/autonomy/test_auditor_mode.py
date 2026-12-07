@@ -8,6 +8,7 @@ verifier still fails closed with BINDING_VERIFIER_UNDECLARED.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -184,3 +185,293 @@ def test_undeclared_or_missing_verifier_fails_closed(
     contract = _write_tree(tmp_path, binding_rel, declared, created)
     with pytest.raises(projection_mode.ContractError, match="BINDING_VERIFIER_UNDECLARED"):
         projection_mode.ProjectionMode("auditor").load_contract(contract)
+
+
+# --- G1 (scu-2026-12): the auditor-execution authority binding -------------------------
+#
+# GV2-01 (#1408) merged "incomplete" with MODE.yaml selecting
+# governance/authority-bindings/auditor-execution.yaml, which it never wrote; #1419 then
+# committed only the bundle. On main 2ff6c4a every `auditor_mode.py on` was
+# REJECTED (BINDING_ABSENT). These tests pin the binding to the committed bundle and keep
+# every failure mode closed and named.
+
+AUDITOR_REF = "l9.projection/auditor-execution@1"
+AUDITOR_BINDING = "governance/authority-bindings/auditor-execution.yaml"
+CODING_BINDING = "governance/authority-bindings/coding-agent-execution.yaml"
+ADMITTED_AT = "acbd296b0714d83000e4262c737e4aa34ace32d3"
+
+
+def _yaml(rel: str) -> dict:
+    return yaml.safe_load((REPO / rel).read_text(encoding="utf-8"))
+
+
+def test_committed_contract_loads_with_its_auditor_binding() -> None:
+    # main 2ff6c4a: ContractError("BINDING_ABSENT: <AUDITOR_BINDING>")
+    doc = auditor_mode.load_contract()
+    assert AUDITOR_REF in {p["ref"] for p in doc["selection"]["projections"]}
+
+
+def test_auditor_binding_has_the_sibling_shape_and_pins_the_committed_bundle() -> None:
+    binding = _yaml(AUDITOR_BINDING)
+    sibling = _yaml(CODING_BINDING)
+    assert binding["schema"] == sibling["schema"] == projection_mode.CODING_BINDING_SCHEMA
+    assert set(sibling) - {"enforcement"} <= set(binding)
+    lock = json.loads(
+        (REPO / binding["bundle"]["path"] / binding["bundle"]["lock"]).read_text("utf-8")
+    )
+    upstream = binding["upstream"]
+    assert binding["bundle"]["path"] == "generated/governance/auditor_execution"
+    assert upstream["profile_ref"] == AUDITOR_REF == lock["projection_profile"]["ref"]
+    assert upstream["profile_digest"] == lock["projection_profile"]["digest"]
+    assert upstream["admitted_revision"] == ADMITTED_AT == lock["authority"]["revision"]
+    assert upstream["source_classes"] == [c["source_class"] for c in lock["components"]]
+    (decision,) = binding["admission"]["decisions"]
+    assert decision["candidate_ref"] == AUDITOR_REF
+    assert decision["candidate_digest"] == upstream["profile_digest"]
+    assert decision["decision"] == "admit"
+    assert decision["admitted_revision"] == ADMITTED_AT
+    assert decision["authority_ref"].startswith("Quantum-L9/.github ADR-043")
+
+
+def test_auditor_binding_grants_no_authority() -> None:
+    enforcement = _yaml(AUDITOR_BINDING)["enforcement"]
+    assert enforcement["grants"] == "none"
+    for key in ("execution_authority", "publication_authority", "merge_authority"):
+        assert enforcement[key] is False
+    # It gates nothing: no mutation gate, unlike the coding-agent binding.
+    assert "coding_agent_mutation" not in enforcement
+    assert enforcement["status_surface"]["mode"] == "report_only"
+
+
+def test_auditor_views_are_the_auditor_bundle_not_the_coding_bundle() -> None:
+    views = projection_mode.binding_views(_yaml(AUDITOR_BINDING))
+    assert views and all(
+        v.parent.parent == REPO / "generated/governance/auditor_execution" for v in views
+    )
+
+
+def _real_tree(tmp_path: Path, binding_text: str | None) -> Path:
+    """The committed auditor contract with the auditor binding replaced (None: removed)."""
+    contract = tmp_path / "governance/auditor-mode/MODE.yaml"
+    contract.parent.mkdir(parents=True)
+    contract.write_bytes(auditor_mode.MODE_CONTRACT.read_bytes())
+    for rel in (
+        PR_AUDIT_BINDING,
+        "skills/l9-pr-audit/scripts/verify_canonical_authority.py",
+        "ops/scripts/coding_projection_status.py",
+    ):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_bytes((REPO / rel).read_bytes())
+    if binding_text is not None:
+        (tmp_path / AUDITOR_BINDING).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / AUDITOR_BINDING).write_text(binding_text, encoding="utf-8")
+    return contract
+
+
+_OTHER_REF = "<committed binding re-pointed at another profile>"
+
+
+@pytest.mark.parametrize(
+    ("binding_text", "reason"),
+    [
+        (None, f"BINDING_ABSENT: {AUDITOR_BINDING}"),
+        ("schema: [unterminated\n", f"BINDING_MALFORMED: {AUDITOR_BINDING}"),
+        ("- a list, not a mapping\n", f"BINDING_MALFORMED: {AUDITOR_BINDING}"),
+        ("", f"BINDING_MALFORMED: {AUDITOR_BINDING}"),
+        (_OTHER_REF, f"BINDING_REF_MISMATCH: {AUDITOR_BINDING}"),
+    ],
+)
+def test_removed_or_malformed_binding_is_rejected_with_a_named_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, binding_text: str | None, reason: str
+) -> None:
+    if binding_text is _OTHER_REF:
+        # The committed binding, re-pointed at another profile than MODE.yaml selects.
+        binding_text = (
+            (REPO / AUDITOR_BINDING)
+            .read_text(encoding="utf-8")
+            .replace(f"profile_ref: {AUDITOR_REF}", "profile_ref: l9.projection/other@1")
+        )
+    monkeypatch.setattr(projection_mode, "REPO", tmp_path)
+    contract = _real_tree(tmp_path, binding_text)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    report = auditor_mode.AuditorMode("auditor").evaluate(
+        ws, contract_path=contract, session_id="s"
+    )
+    assert (report["mode"], report["reason"]) == ("REJECTED", reason)
+
+
+def _classifier(profile_ref: str) -> dict:
+    return {
+        "status": "BOUND",
+        "detail": "bundle verifies",
+        "profile_ref": profile_ref,
+        "admission": {"status": projection_mode.ADMITTED},
+    }
+
+
+def test_a_coding_verdict_is_never_lent_to_the_auditor_binding() -> None:
+    # The status reader judges the binding it was written for; a report naming the coding
+    # profile must not admit the auditor profile (observed fail-open before G1).
+    leaked = auditor_mode.held_to_its_profile(
+        _classifier("l9.projection/coding-agent-execution@1"), AUDITOR_REF
+    )
+    assert leaked["status"] == "BLOCKED"
+    assert leaked["reason"].startswith("VERIFIER_JUDGED_ANOTHER_BINDING")
+    own = auditor_mode.held_to_its_profile(_classifier(AUDITOR_REF), AUDITOR_REF)
+    assert own["status"] == projection_mode.ADMITTED
+
+
+def test_verify_points_the_shared_classifier_at_the_auditor_binding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reader = auditor_mode._status_reader()
+    before = (reader.BINDING_PATH, reader.BUNDLE_PATH)
+    seen: list[tuple[Path, Path]] = []
+
+    def classify(**_kw):
+        seen.append((reader.BINDING_PATH, reader.BUNDLE_PATH))
+        return _classifier(AUDITOR_REF)
+
+    monkeypatch.setattr(reader, "classify", classify)
+    assert auditor_mode.verify(REPO / AUDITOR_BINDING, None)["status"] == projection_mode.ADMITTED
+    assert seen == [(Path(AUDITOR_BINDING), Path("generated/governance/auditor_execution"))]
+    # The reader's own constants are restored: the coding agent's verdict is untouched.
+    assert (reader.BINDING_PATH, reader.BUNDLE_PATH) == before
+    assert before[0] == Path(CODING_BINDING)
+
+
+def test_verify_blocks_a_verdict_for_another_profile(monkeypatch: pytest.MonkeyPatch) -> None:
+    reader = auditor_mode._status_reader()
+    monkeypatch.setattr(
+        reader, "classify", lambda **_kw: _classifier("l9.projection/coding-agent-execution@1")
+    )
+    verdict = auditor_mode.verify(REPO / AUDITOR_BINDING, None)
+    assert verdict["status"] == "BLOCKED"
+    assert "VERIFIER_JUDGED_ANOTHER_BINDING" in verdict["reason"]
+
+
+def test_a_wrong_auditor_digest_is_never_admitted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Before G1 the coding verdict was lent to this binding, so this was ADMITTED_AND_CURRENT.
+    # Judged against its own (unchanged) bundle, a binding pinning another digest is STALE.
+    tree = tmp_path / "repo"
+    for rel in (AUDITOR_BINDING, "generated/governance/auditor_execution/bundle.lock.json"):
+        (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tree / rel).write_bytes((REPO / rel).read_bytes())
+    binding = tree / AUDITOR_BINDING
+    binding.write_text(
+        binding.read_text(encoding="utf-8").replace("sha256:67dc9b", "sha256:00009b"), "utf-8"
+    )
+    monkeypatch.setattr(projection_mode, "REPO", tree)
+    verdict = auditor_mode.verify(binding, None)
+    assert verdict["status"] != projection_mode.ADMITTED
+    assert verdict["status"] == "STALE"
+
+
+def test_auditor_binding_pins_the_profile_class_and_consumer_the_catalog_declares() -> None:
+    upstream = _yaml(AUDITOR_BINDING)["upstream"]
+    # Quantum-L9/.github semantics/projection_profiles.yaml at acbd296:
+    # l9.projection/auditor-execution@1 {class: runtime, consumer: Cursor-Governance}.
+    assert (upstream["profile_class"], upstream["profile_consumer"]) == (
+        "runtime",
+        "Cursor-Governance",
+    )
+
+
+def test_verify_restores_every_name_it_points_at_the_auditor_binding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reader = auditor_mode._status_reader()
+    before = (reader.BINDING_PATH, reader.BUNDLE_PATH, reader.verify_bundle)
+    monkeypatch.setattr(reader, "classify", lambda **_kw: 1 / 0)
+    verdict = auditor_mode.verify(REPO / AUDITOR_BINDING, None)
+    assert verdict["status"] == "BLOCKED"
+    assert (reader.BINDING_PATH, reader.BUNDLE_PATH, reader.verify_bundle) == before
+
+
+def test_verify_blocks_a_coding_shape_binding_without_a_profile_spec(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tree = tmp_path / "repo"
+    (tree / AUDITOR_BINDING).parent.mkdir(parents=True)
+    text = (REPO / AUDITOR_BINDING).read_text(encoding="utf-8")
+    (tree / AUDITOR_BINDING).write_text(
+        text.replace("  profile_consumer: Cursor-Governance\n", ""), encoding="utf-8"
+    )
+    monkeypatch.setattr(projection_mode, "REPO", tree)
+    verdict = auditor_mode.verify(tree / AUDITOR_BINDING, None)
+    assert verdict == {
+        "status": "BLOCKED",
+        "reason": "BINDING_PROFILE_SPEC_UNDECLARED: profile_consumer",
+    }
+
+
+def test_active_report_cites_each_bundle_digest(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    auditor_mode.MODE.request(ws, session_id="s")
+
+    def admitted(_binding, _root):
+        return {"status": projection_mode.ADMITTED, "reason": "test"}
+
+    report = auditor_mode.MODE.evaluate(ws, verify=admitted, session_id="s")
+    assert report["mode"] == "ACTIVE"
+    digests = {item["ref"]: item["digests"] for item in report["load"]}
+    auditor_lock = json.loads(
+        (REPO / "generated/governance/auditor_execution/bundle.lock.json").read_text("utf-8")
+    )
+    pr_lock = json.loads(
+        (REPO / "generated/governance/pr_audit/bundle.lock.json").read_text("utf-8")
+    )
+    assert digests[AUDITOR_REF]["projection_profile"] == auditor_lock["projection_profile"]
+    assert digests[AUDITOR_REF]["composition"] is None  # upstream composes no auditor view
+    assert set(digests[AUDITOR_REF]["components"]) == {"invariants", "contracts", "authority_model"}
+    assert digests[PR_AUDIT_REF]["composition"] == {
+        "profile": pr_lock["composition_profile"],
+        "digest": pr_lock["composed"]["composition_digest"],
+    }
+
+
+# --- Audit (scu-2026-12, independent auditor): G1-3 for a schema-invalid mapping ----------
+#
+# Lane spec G1-3: "a removed or malformed binding still yields REJECTED with a named reason".
+# A mapping that parses but lacks a field the binding schema requires is malformed. At
+# e3183167 it is reported BLOCKED, and the shared classifier's own reason
+# ("binding.upstream.<field> is required") is replaced by
+# "VERIFIER_JUDGED_ANOTHER_BINDING: ... verifier judged None", which names a fault that did
+# not occur and hides the one that did.
+
+
+@pytest.mark.parametrize(
+    "drop",
+    [
+        "  profile_digest: sha256:67dc9b094ae69554c40349213122739777dc9b783"
+        "91a2b4708d880e52b854937\n",
+        "  source_classes: [invariants, contracts, authority_model]\n",
+    ],
+    ids=["no-profile-digest", "no-source-classes"],
+)
+def test_audit_schema_invalid_binding_is_rejected_as_malformed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, drop: str
+) -> None:
+    text = (REPO / AUDITOR_BINDING).read_text(encoding="utf-8")
+    assert drop in text
+    monkeypatch.setattr(projection_mode, "REPO", tmp_path)
+    contract = _real_tree(tmp_path, text.replace(drop, ""))
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    mode = auditor_mode.AuditorMode("auditor")
+    try:  # a requested session, so the binding's verifier is reached, not only the contract
+        mode.request(ws, contract_path=contract, session_id="s")
+    except projection_mode.ContractError as exc:
+        assert str(exc).startswith(f"BINDING_MALFORMED: {AUDITOR_BINDING}")
+        return
+    report = mode.evaluate(ws, contract_path=contract, session_id="s")
+    reasons = [str(report.get("reason"))] + [
+        str(p.get("reason")) for p in report.get("projections") or []
+    ]
+    assert not any("VERIFIER_JUDGED_ANOTHER_BINDING" in r for r in reasons), reasons
+    assert report["mode"] == "REJECTED"
+    assert str(report["reason"]).startswith(f"BINDING_MALFORMED: {AUDITOR_BINDING}")

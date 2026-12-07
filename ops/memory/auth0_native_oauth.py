@@ -37,6 +37,10 @@ CLAUDE_ACCOUNT_REDIRECT_URI = "https://claude.ai/api/mcp/auth_callback"
 # Manus runs the OAuth flow on its own servers, so its callback is a hosted
 # endpoint rather than a loopback or custom-scheme URI.
 MANUS_REDIRECT_URI = "https://manus.im/api/webhook/mcp/callback"
+# ChatGPT Business custom MCP connector. The live authorization server
+# advertises authorization_response_iss_parameter_supported, so ChatGPT uses
+# this stable callback rather than a per-connector callback id.
+CHATGPT_ACCOUNT_REDIRECT_URI = "https://chatgpt.com/connector_platform_oauth_redirect"
 REGISTRATIONS = ("cursor-native", "claude-account-connector", "manus-native")
 # Codex (CLI, IDE extension, desktop app) and Gemini CLI run the MCP OAuth flow
 # on the user's machine and receive the code on a loopback listener. The tenant
@@ -56,7 +60,7 @@ GEMINI_CALLBACK_PORT = 8789
 GEMINI_REDIRECT_URI = f"http://localhost:{GEMINI_CALLBACK_PORT}/oauth/callback"
 # Declared registrations whose Auth0 application does not exist yet. Their null
 # client id is reported as pending, not as a binding gap of the tenant.
-PENDING_REGISTRATIONS = ("codex-native", "gemini-native")
+PENDING_REGISTRATIONS = ("codex-native", "gemini-native", "chatgpt-account-connector")
 # Loopback-callback public clients: Auth0 app type, callback and host config.
 LOOPBACK_CLIENTS: dict[str, dict[str, Any]] = {
     "codex-native": {
@@ -198,6 +202,25 @@ def structural_errors(document: Mapping[str, Any]) -> list[str]:
             continue
         errors.extend(_client_shape(name, client, spec["redirect_uris"]))
         errors.extend(_loopback_shape(name, client, spec))
+    chatgpt = clients.get("chatgpt-account-connector")
+    if not isinstance(chatgpt, dict):
+        errors.append("chatgpt-account-connector.registration")
+    else:
+        errors.extend(
+            _client_shape(
+                "chatgpt-account-connector",
+                chatgpt,
+                (CHATGPT_ACCOUNT_REDIRECT_URI,),
+            )
+        )
+        if chatgpt.get("app_type") != "native":
+            errors.append("chatgpt-account-connector.app_type")
+        if chatgpt.get("grant_subject_type") != "user":
+            errors.append("chatgpt-account-connector.grant_subject_type")
+        if chatgpt.get("project_mcp_entry") is not False:
+            errors.append("chatgpt-account-connector.project_mcp_entry")
+        if chatgpt.get("hosted_credential_injection") is not False:
+            errors.append("chatgpt-account-connector.hosted_credential_injection")
     if claude.get("project_mcp_entry") is not False:
         errors.append("claude.project_mcp_entry")
     if claude.get("hosted_credential_injection") is not False:

@@ -1,0 +1,40 @@
+schema: program-execution-blueprint.risk-register.v2
+schema_version: 2.0.0
+risks:
+- id: RISK-001
+  risk: The local Cursor-Governance checkout is feat/codeql-merge-bind and dirty, so a worker that starts there
+    publishes the wrong tree and leaves the L4 receipt stale
+  severity: high
+  likelihood: UNKNOWN
+  owner: program_owner
+  trigger: The local Cursor-Governance checkout is feat/codeql-merge-bind and dirty, so a worker that starts there
+    publishes the wrong tree and leaves the L4 receipt stale
+  preventive_controls:
+  - Stop unless the work tree is a clean checkout of origin/main 6106fece3ce5469a1c983d27faefdff0dd226482
+  contingency:
+  - halt_named_subgraph
+  - preserve_previous_valid_plan
+  related_tasks:
+  - TASK-001
+  related_gates:
+  - GATE-001
+  acceptance_decision_id: null
+  status: open
+- id: RISK-002
+  risk: generate_commands_manifest.py rewrites more than the /l9-plan row
+  severity: high
+  likelihood: UNKNOWN
+  owner: program_owner
+  trigger: generate_commands_manifest.py rewrites more than the /l9-plan row
+  preventive_controls:
+  - Run it once and commit only commands/COMMANDS_MANIFEST.yaml if the diff is the manifest regeneration. Stand
+    down if it edits any other path.
+  contingency:
+  - halt_named_subgraph
+  - preserve_previous_valid_plan
+  related_tasks:
+  - TASK-001
+  related_gates:
+  - GATE-001
+  acceptance_decision_id: null
+  status: open

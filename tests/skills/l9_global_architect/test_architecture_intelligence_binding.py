@@ -125,7 +125,9 @@ def test_committed_bundle_verifies_as_a_non_authoritative_candidate() -> None:
     assert state["authority_revision"] == lock["authority"]["revision"]
     assert state["fallback_used"] is False
     composed = json.loads((BUNDLE / "composed.json").read_text())
-    assert list(composed["payload"]) == sorted(pins["expected_source_classes"])
+    # The composer emits namespaces in the profile's declared source order, which the binding's
+    # expected_source_classes must equal exactly (the shared verifier enforces that order).
+    assert list(composed["payload"]) == pins["expected_source_classes"]
 
 
 def test_absent_bundle_blocks_without_fallback(tmp_path: Path) -> None:

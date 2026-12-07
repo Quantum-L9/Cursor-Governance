@@ -27,13 +27,13 @@ Neither the generator's own script nor any copying command is granted.
 
 from __future__ import annotations
 
-import shlex
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from peer_execution.validation_command import (
     ValidationCommandError,
+    path_outside_repository,
     validate_validation_command,
 )
 
@@ -63,15 +63,11 @@ def declared_command_grants(command: Any) -> list[str]:
             raise ValueError(
                 f"allowed_commands entry {command!r} must be exact: no glob or expansion"
             )
-        for token in shlex.split(component):
-            # `--prefix=/x`, `DESTDIR=/x` and `FOO=/x make` all hand a path over in the
-            # value of an assignment, so the value is checked as well as the token.
-            for body in (token, token.split("=", 1)[1]) if "=" in token else (token,):
-                if body.startswith("/") or ".." in body.split("/"):
-                    raise ValueError(
-                        f"allowed_commands entry {command!r} names a path outside the "
-                        f"repository: {token}"
-                    )
+        outside = path_outside_repository(component)
+        if outside is not None:
+            raise ValueError(
+                f"allowed_commands entry {command!r} names a path outside the repository: {outside}"
+            )
         grants.append(f"Bash({component})")
     return grants
 

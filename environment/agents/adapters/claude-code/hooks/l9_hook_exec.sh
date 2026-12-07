@@ -191,7 +191,7 @@ _l9_t_maybe_rotate() {
   case "$every" in '' | *[!0-9]* | 0) every=64 ;; esac
   case "$max" in '' | *[!0-9]*) max=5242880 ;; esac
   [ $((RANDOM % every)) -eq 0 ] || return 0
-  size="$(wc -c < "$_L9_T_LOG" 2>/dev/null | tr -d ' ')"
+  size="$({ wc -c < "$_L9_T_LOG"; } 2>/dev/null | tr -d ' ')"
   case "$size" in '' | *[!0-9]*) return 0 ;; esac
   [ "$size" -gt "$max" ] || return 0
   mv -f "$_L9_T_LOG" "$_L9_T_LOG.1" 2>/dev/null || :
