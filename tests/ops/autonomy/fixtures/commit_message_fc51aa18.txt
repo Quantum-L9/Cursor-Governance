@@ -18,4 +18,3 @@ Spec: docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/lanes/G13_ROLE_
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_0144YsS5RueB8oWTwPWsGeNB
-
