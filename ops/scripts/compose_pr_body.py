@@ -176,6 +176,11 @@ REGION_REVIEWER = "REVIEWER-FOCUS"
 #: (#912). Without its own markers the first intent's text became
 #: indistinguishable from a person's and froze on re-publish.
 REGION_REVIEWER_INTENT = "REVIEWER-FOCUS-INTENT"
+#: The author's Problem from pr-intent.json, intent-owned like the Reviewer
+#: focus above (COMPOSER-INTENT). Without markers an intent's Problem was
+#: indistinguishable from a person's on the next publish, so a newer intent
+#: bound to the current head could not replace it.
+REGION_PROBLEM_INTENT = "PROBLEM-INTENT"
 MACHINE_REGIONS = (
     REGION_PROTECTED_PATHS,
     REGION_EVIDENCE,
@@ -183,6 +188,7 @@ MACHINE_REGIONS = (
     REGION_FILES,
     REGION_REVIEWER,
     REGION_REVIEWER_INTENT,
+    REGION_PROBLEM_INTENT,
 )
 #: Headings and regions the canonical template must carry. A template that
 #: lacks one cannot be refreshed safely, so resolution fails closed on it.
@@ -2207,7 +2213,13 @@ ERROR_FENCE = (
 def _fill_template(template: str, facts: MechanicalFacts) -> str:
     text = template
     intent = facts.intent or PrIntent()
-    problem = intent.problem or range_problem(facts)
+    # An intent's Problem is wrapped in its own region so a later intent can
+    # replace it; the composer's commit-derived Problem is matched by content.
+    problem = (
+        wrap_region(REGION_PROBLEM_INTENT, intent.problem)
+        if intent.problem
+        else range_problem(facts)
+    )
     fix = range_fix(facts)
     text = _fill_protected_root(text, facts)
     problem_written = False
@@ -2602,7 +2614,12 @@ def _refresh_body_once(
     # person already wrote in those sections is theirs and stays.
     if facts.intent is not None:
         if facts.intent.problem:
-            body = _replace_composed_problem(body, facts, facts.intent.problem)
+            if _region_span(body, REGION_PROBLEM_INTENT) is not None:
+                body = set_region(body, REGION_PROBLEM_INTENT, facts.intent.problem)
+            else:
+                body = _replace_composed_problem(
+                    body, facts, wrap_region(REGION_PROBLEM_INTENT, facts.intent.problem)
+                )
         if facts.intent.reviewer_focus:
             # The composer's ranked region (or the older unresolved marker) is
             # the composer's own text; the author's focus replaces it inside an
