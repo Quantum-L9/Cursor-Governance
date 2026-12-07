@@ -1,0 +1,18 @@
+# G0 evidence: corrections to the plan's historical baselines (S2: baselines are not limits).
+# The approved plan (overlay.yaml) is left unchanged, so its normalized digest stays as approved.
+schema: g0-baseline-corrections@draft
+corrections:
+  - baseline: historical_baselines.org_invariants_other_top_level_sections
+    plan_value: 20
+    observed: 29
+    definition: "top-level keys of ORG_INVARIANTS.yaml (yaml.safe_load) at Cursor-Governance@59302a88929285aaaa496f909586c86a03f89061, excluding invariants and control_registry; 31 total"
+    cause: "the directive's list omitted l9_schema, artifact_type, status, canonical, metadata, trust_model, time_policy, validation_profiles, test_contract, provenance_policy"
+    found_by: session_01FYrDGZkHcvjgANpYL5TGsc (assessor, independent derivation)
+    confirmed_by: session_01FYrDGW2Q8cMDHfRpVvLxCH (census lane L2 dispositions all 31 keys, 109 clauses)
+    status: CONFIRMED
+  - baseline: historical_baselines.memory_entrypoint_non_test_files
+    plan_value: 67
+    observed: 65
+    definition: "non-test .py/.sh files matching the Memory entry-point grep at 59302a88; list sha16 aa7b49bc514e413c"
+    found_by: session_01FYrDGZkHcvjgANpYL5TGsc
+    status: "CONFIRMED count under the assessor's grep; the plan's selector was approximate (~67)"
