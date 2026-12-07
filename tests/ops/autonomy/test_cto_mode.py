@@ -1435,3 +1435,47 @@ def test_lcto_describes_no_separate_acceptance_pr() -> None:
     text = (REPO / "commands" / "lcto.md").read_text(encoding="utf-8")
     assert not _SEPARATE_TEST_PR.search(text), _SEPARATE_TEST_PR.search(text)
     assert "one_pr_per_lane" in text
+
+
+# --- Item 18: decide downstream (operator requirement relayed 2026-12-06) -----------------
+
+
+def test_mode_carries_the_three_condition_escalation_test() -> None:
+    decisions = cto_mode.load_contract()["operating_protocol"]["decisions"]
+    assert [c["id"] for c in decisions["escalate_only_when"]] == [
+        "authority_exceeded",
+        "context_held_by_master",
+        "operator_decision",
+    ]
+    tests = " ".join(c["test"] for c in decisions["escalate_only_when"])
+    for needle in ("protected path", "only the master holds", "credentials", "production action"):
+        assert needle in tests
+    assert "never escalates it for confirmation" in decisions["settled_downstream"]
+    assert decisions["upward_question_states"][:2] == ["condition", "why_the_cto_cannot_close_it"]
+    assert "decision ledger" in decisions["precedent"]
+    assert "OPERATOR-ESCALATION" in decisions["two_way_liveness"]
+
+
+def test_child_prompt_carries_the_downstream_first_rule() -> None:
+    text = projection_mode.render_child_prompt(cto_mode.load_contract(), "s")
+    assert "Decide downstream" in text
+    assert "the CTO answers it in the same check-in" in text
+    assert "you keep working every lane that does not depend on it" in text
+
+
+@pytest.mark.parametrize(
+    ("mutate", "code"),
+    [
+        (lambda d: d["escalate_only_when"].pop(), "DECISIONS_ESCALATION_CONDITIONS"),
+        (lambda d: d["upward_question_states"].remove("counterexample"), "UPWARD_QUESTION_STATES"),
+        (lambda d: d.pop("precedent"), "DECISIONS_INCOMPLETE"),
+        (lambda d: d.update(two_way_liveness="answer soon"), "DECISIONS_TWO_WAY_LIVENESS"),
+    ],
+)
+def test_malformed_decisions_section_fails_closed(mutate, code: str) -> None:  # type: ignore[no-untyped-def]
+    import copy
+
+    decisions = copy.deepcopy(cto_mode.load_contract()["operating_protocol"]["decisions"])
+    mutate(decisions)
+    with pytest.raises(projection_mode.ContractError, match=code):
+        cto_mode.check_decisions(decisions)

@@ -46,11 +46,12 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +62,7 @@ if str(_HERE) not in sys.path:
 
 import campaign_pack  # noqa: E402 - sibling module (G27)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
+import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
 DECISIONS_SCHEMA = "l9.cto-decisions/v1"
@@ -903,12 +905,269 @@ def checkin_text(workspace: Path) -> str:
     return f'CTO check-in: run "{py}" "{script}" --workspace {ws} tick and act on its delta.'
 
 
+# --------------------------------------------------------------------------
+# B2: the only valid PASS evidence is an audit_verdict.py comment at the exact head
+
+
+def audit_at_head(repo: str, pr: int, head: str) -> str:
+    """``yes`` when a well-formed PASS verdict comment names ``repo#pr@head``, else ``no``.
+
+    Read through ``audit_verdict.verify`` (the merge precondition's own reader). An
+    unreadable verdict read is ``unknown``, never ``yes``.
+    """
+    try:
+        import audit_verdict  # noqa: PLC0415 - sibling module
+
+        record = audit_verdict.verify(repo, pr, head, audit_verdict.GhRestClient())
+    except Exception:  # noqa: BLE001 - reported as unknown
+        return "unknown"
+    return "yes" if getattr(record, "verdict", None) == "PASS" else "no"
+
+
+def audit_lines(
+    observations: dict[str, dict[str, Any]],
+    checker: Callable[[str, int, str], str] | None = None,
+) -> list[str]:
+    """``tick --audit``: one ``AUDIT`` line per open PR, every time it is asked for.
+
+    Not part of the delta digest: a verdict read never makes an unchanged tick noisy.
+    """
+    check = checker or audit_at_head
+    lines = []
+    for key, obs in sorted(observations.items()):
+        if obs.get("state") != "open" or not obs.get("head"):
+            continue
+        repo, _, number = key.rpartition("#")
+        lines.append(
+            f"AUDIT {key} head={_short(obs['head'])} "
+            f"audit_comment_at_head={check(repo, int(number), obs['head'])}"
+        )
+    return lines
+
+
+def ready_check(
+    repo: str,
+    pr: int,
+    *,
+    fetch: Callable[[str, int], dict[str, Any]] | None = None,
+    verdict_client: Any = None,
+    checks_client: Any = None,
+) -> dict[str, Any]:
+    """Item 2: may ``CTO-STATUS: ready-to-merge`` stand for ``repo#pr`` at its live head?
+
+    Only when ``merge_policy.evaluate`` (the merge precondition's own reader) finds a
+    well-formed ``AUDIT PASS <repo>#<pr>@<head>`` comment at the live head and every
+    required check green there. Anything else refuses the ready line, naming each finding.
+    Read-only: it merges nothing and grants nothing.
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling modules
+    import merge_policy  # noqa: PLC0415
+
+    pull = (fetch or fetch_pull)(repo, pr)
+    if pull.get("state") != "open":
+        return {
+            "repo": repo,
+            "pr": pr,
+            "head": pull.get("head"),
+            "ready": False,
+            "findings": [f"PR_NOT_OPEN: state {pull.get('state')}"],
+            "grants_permission": False,
+        }
+    if checks_client is None:
+        import stack_safe_merge  # noqa: PLC0415 - reuse its live required-check reader
+
+        checks_client = stack_safe_merge.LiveRequiredChecks()
+    result = merge_policy.evaluate(
+        repo,
+        pr,
+        pull["head"],
+        verdict_client=verdict_client or audit_verdict.GhRestClient(),
+        checks_client=checks_client,
+    )
+    return {
+        "repo": repo,
+        "pr": pr,
+        "head": pull["head"],
+        "ready": bool(result.met),
+        "findings": [f"{f.code}: {f.detail}" for f in result.findings],
+        "verdict_comment": result.verdict_comment,
+        "grants_permission": False,
+    }
+
+
+# --------------------------------------------------------------------------
+# B1: liveness: stalled children, usage-limit wakes, unacknowledged sends
+
+#: Pool states that mean a lane still has work in flight.
+OPEN_WORK_STATES = frozenset({"assigned", "working", "question", "blocked"})
+SENDS_SCHEMA = "l9.cto-sends/v1"
+SEND_KINDS = ("ASSIGN", "ANSWER", "DIRECTIVE", "REMEDIATE", "TRANSFER")
+#: A wake after a usage-limit reset waits this long past the reset (MODE.yaml check_in).
+USAGE_RESET_GRACE_MIN = 2
+_SEND_ID = re.compile(r"^[A-Za-z][A-Za-z0-9._-]{0,63}$")
+
+
+def sends_path(workspace: Path) -> Path:
+    return state_dir(workspace) / "sends.json"
+
+
+def load_sends(workspace: Path) -> dict[str, Any]:
+    path = sends_path(workspace)
+    if not path.is_file():
+        return {"schema": SENDS_SCHEMA, "sends": []}
+    document = _read_json(path)
+    if not isinstance(document, dict) or document.get("schema") != SENDS_SCHEMA:
+        raise CampaignError(f"{path} is not a {SENDS_SCHEMA} ledger")
+    if not isinstance(document.get("sends"), list):
+        raise CampaignError(f"{path} has no sends list")
+    return document
+
+
+def record_send(workspace: Path, *, send_id: str, to: str, kind: str) -> dict[str, Any]:
+    """Record one ANSWER/DIRECTIVE/... the CTO sent; its id must be echoed back (B1)."""
+    if not _SEND_ID.match(send_id):
+        raise CampaignError(f"send id {send_id!r} must match {_SEND_ID.pattern}")
+    if kind not in SEND_KINDS:
+        raise CampaignError(f"send kind {kind!r} is not one of {', '.join(SEND_KINDS)}")
+    if not to.strip():
+        raise CampaignError("--to names the receiving session")
+    document = load_sends(workspace)
+    if any(s.get("id") == send_id for s in document["sends"]):
+        raise CampaignError(f"send id {send_id} already recorded")
+    entry = {"id": send_id, "to": to.strip(), "kind": kind, "sent_at_utc": now_iso(), "acked": None}
+    document["sends"].append(entry)
+    _write_json(sends_path(workspace), document)
+    return entry
+
+
+def ack_send(workspace: Path, send_id: str, *, how: str) -> bool:
+    document = load_sends(workspace)
+    for entry in document["sends"]:
+        if entry.get("id") == send_id and not entry.get("acked"):
+            entry["acked"] = {"how": how, "at_utc": now_iso()}
+            _write_json(sends_path(workspace), document)
+            return True
+    return False
+
+
+def _acked_in_events(lines: Sequence[str], send: dict[str, Any]) -> bool:
+    """True when a CTO-* line from the receiving session names the send id."""
+    token = re.compile(rf"(?<![A-Za-z0-9._-]){re.escape(str(send['id']))}(?![A-Za-z0-9._-])")
+    for line in lines:
+        session, _, rest = line.partition(" ")
+        if session == send["to"] and token.search(rest):
+            return True
+    return False
+
+
+def unacked_lines(
+    workspace: Path,
+    *,
+    cadence_min: int,
+    event_lines: Sequence[str] = (),
+    now: datetime | None = None,
+) -> list[str]:
+    """``UNACKED`` for every send not echoed within one cadence; acks found are recorded."""
+    document = load_sends(workspace)
+    moment = now or datetime.now(UTC)
+    lines: list[str] = []
+    changed = False
+    for entry in document["sends"]:
+        if entry.get("acked"):
+            continue
+        if event_lines and _acked_in_events(event_lines, entry):
+            entry["acked"] = {"how": "echoed in a CTO-* line", "at_utc": now_iso()}
+            changed = True
+            continue
+        sent = _parse_time(str(entry.get("sent_at_utc") or ""))
+        if sent is None:
+            lines.append(
+                f"UNACKED {entry['id']} {entry['kind']} to {entry['to']} (send time unreadable)"
+            )
+            continue
+        if (moment - sent).total_seconds() > cadence_min * 60:
+            lines.append(
+                f"UNACKED {entry['id']} {entry['kind']} to {entry['to']} "
+                f"sent {operator_time.format_operator_time(sent)}, not echoed within "
+                f"{cadence_min} min"
+            )
+    if changed:
+        _write_json(sends_path(workspace), document)
+    return lines
+
+
+def _rows_of(dump: Any) -> list[dict[str, Any]]:
+    rows = dump.get("data") if isinstance(dump, dict) else dump
+    if not isinstance(rows, list):
+        raise CampaignError("children dump is neither a list_sessions response nor a list")
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def stalled_children(dump: Any, pool: Sequence[dict[str, Any]]) -> list[str]:
+    """``STALLED`` lines from a saved ``list_sessions(children: true)`` response.
+
+    A child is stalled when its last turn failed, when its worker disconnected, or when it
+    is idle while its pool lane still has open work. Every tick wakes each one (MODE.yaml
+    check_in). A child absent from the pool is reported as such, never ignored.
+    """
+    by_session = {str(entry.get("session")): entry for entry in pool if entry.get("session")}
+    lines: list[str] = []
+    for row in _rows_of(dump):
+        session = str(row.get("id") or row.get("session_id") or "")
+        if not session:
+            continue
+        entry = by_session.get(session)
+        lane = (entry or {}).get("lane") or "-"
+        state = (entry or {}).get("state") or "-"
+        bucket = str(row.get("status_bucket") or "")
+        status = str(row.get("status") or "")
+        if bucket == "failed":
+            lines.append(f"STALLED {session} failed (lane {lane}); wake it")
+        elif row.get("connection_status") == "disconnected":
+            lines.append(f"STALLED {session} disconnected (lane {lane}); wake it")
+        elif (status == "idle" or bucket == "completed") and state in OPEN_WORK_STATES:
+            lines.append(
+                f"STALLED {session} idle with open work (lane {lane}, state {state}); wake it"
+            )
+        elif entry is None:
+            lines.append(f"UNPOOLED {session} {bucket or status or 'unknown'}: not in the pool")
+    return lines
+
+
+def usage_wake_lines(resets: Sequence[str]) -> tuple[list[str], list[dict[str, str]]]:
+    """``SESSION=ISO`` usage-limit resets -> the wake time, reset plus the grace period."""
+    lines: list[str] = []
+    wakes: list[dict[str, str]] = []
+    for raw in resets:
+        session, sep, when = raw.partition("=")
+        stamp = _parse_time(when.strip()) if sep else None
+        if not session.strip() or stamp is None:
+            raise CampaignError(f"--usage-reset must be SESSION=ISO-8601 with a zone, got {raw!r}")
+        wake = stamp + timedelta(minutes=USAGE_RESET_GRACE_MIN)
+        wakes.append(
+            {
+                "session": session.strip(),
+                "wake_at_utc": wake.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            }
+        )
+        lines.append(
+            f"WAKE {session.strip()} at {operator_time.format_operator_time(wake)} "
+            f"(usage-limit reset + {USAGE_RESET_GRACE_MIN} min): schedule send_later"
+        )
+    return lines, wakes
+
+
 def tick(
     workspace: Path,
     *,
     observer: Callable[[str, int], dict[str, Any]] | None = None,
     all_open: bool = False,
     lane_matrix: Path | None = None,
+    children: Any = None,
+    usage_resets: Sequence[str] = (),
+    events: Any = None,
+    audit: bool = False,
+    audit_checker: Callable[[str, int, str], str] | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     # Parsed before anything is observed or written: a bad matrix changes no state.
@@ -931,6 +1190,20 @@ def tick(
     fresh = [key for key in sorted(notices) if key not in seen]
     lines.extend(notices[key] for key in fresh)
     lines.extend(unknown)
+    # B1 liveness: reported every tick it is asked for, never part of the delta digest.
+    liveness: list[str] = []
+    if children is not None:
+        liveness.extend(stalled_children(children, campaign.get("pool") or []))
+    wake_lines, wakes = usage_wake_lines(usage_resets)
+    liveness.extend(wake_lines)
+    event_lines = digest_dump(events, since=None, session=None) if events is not None else []
+    liveness.extend(
+        unacked_lines(
+            workspace,
+            cadence_min=int(campaign["checkin"]["cadence_min"]),
+            event_lines=event_lines,
+        )
+    )
 
     campaign["checkin"]["last_tick_at"] = now_iso()
     campaign["checkin"]["last_digest"] = current
@@ -953,6 +1226,9 @@ def tick(
         "digest": current,
         "previous_digest": previous_digest,
         "lines": lines,
+        "audit_lines": audit_lines(observations, audit_checker) if audit else [],
+        "liveness": liveness,
+        "wakes": wakes,
         "observations": observations,
         "triage_available": triage_available(),
         "reminder": POOL_REMINDER,
@@ -1339,11 +1615,57 @@ def build_parser() -> argparse.ArgumentParser:
         "--all-open", action="store_true", help="also list open PRs on the base not in the campaign"
     )
     p_tick.add_argument(
+        "--audit",
+        action="store_true",
+        help="print audit_comment_at_head yes|no|unknown for each open PR: a PASS verdict "
+        "comment at the exact head is the only valid PASS evidence (B2)",
+    )
+    p_tick.add_argument(
+        "--children",
+        type=Path,
+        default=None,
+        help="saved list_sessions(children: true) response: report failed, disconnected and "
+        "idle-with-open-work children to wake (B1)",
+    )
+    p_tick.add_argument(
+        "--usage-reset",
+        action="append",
+        default=[],
+        dest="usage_resets",
+        help="SESSION=ISO usage-limit reset time: print the wake time, reset + 2 min (B1)",
+    )
+    p_tick.add_argument(
+        "--events",
+        type=Path,
+        default=None,
+        help="saved list_events dump ({session: response}): sends echoed there are acked (B1)",
+    )
+    p_tick.add_argument(
         "--lane-matrix",
         type=Path,
         default=None,
         help="LANE_MATRIX.md to report as a lane graph (ready / blocked lanes)",
     )
+
+    p_ready = sub.add_parser(
+        "ready-check",
+        help="refuse a ready-to-merge line unless AUDIT PASS is at the live head and required "
+        "CI is green there (item 2)",
+    )
+    p_ready.add_argument("--repo", required=True)
+    p_ready.add_argument("--pr", required=True, type=int)
+    p_ready.add_argument("--json", action="store_true")
+
+    p_send = sub.add_parser("send", help="ledger of ids carried by ANSWER/DIRECTIVE sends (B1)")
+    send_sub = p_send.add_subparsers(dest="send_command", required=True)
+    p_srec = send_sub.add_parser("record", help="record a send; its id must be echoed back")
+    p_srec.add_argument("--id", required=True, dest="send_id")
+    p_srec.add_argument("--to", required=True)
+    p_srec.add_argument("--kind", required=True, choices=SEND_KINDS)
+    p_srec.add_argument("--json", action="store_true")
+    p_sack = send_sub.add_parser("ack", help="mark a send acknowledged by hand")
+    p_sack.add_argument("--id", required=True, dest="send_id")
+    p_sack.add_argument("--json", action="store_true")
 
     p_close = sub.add_parser("close", help="close the campaign when no tracked PR is left unowned")
     p_close.add_argument(
@@ -1469,18 +1791,61 @@ def run(args: argparse.Namespace) -> int:
             else:
                 print(text)
             return 0
-        result = tick(workspace, all_open=args.all_open, lane_matrix=args.lane_matrix)
+        result = tick(
+            workspace,
+            all_open=args.all_open,
+            lane_matrix=args.lane_matrix,
+            children=_read_json(args.children) if args.children else None,
+            usage_resets=args.usage_resets,
+            events=_read_json(args.events) if args.events else None,
+            audit=args.audit,
+        )
         if json_out:
             _emit(result)
             return 0
         if result["lines"]:
             print("\n".join(result["lines"]))
             print(result["reminder"])
+        if result["liveness"]:
+            print("\n".join(result["liveness"]))
+        if result["audit_lines"]:
+            print("\n".join(result["audit_lines"]))
         if result.get("foreign"):
             print("\n".join(result["foreign"]))
         if result.get("lane_lines"):
             print("\n".join(result["lane_lines"]))
         return 0
+    if args.command == "ready-check":
+        verdict = ready_check(args.repo, args.pr)
+        if json_out:
+            _emit(verdict)
+        elif verdict["ready"]:
+            print(
+                f"READY {args.repo}#{args.pr}@{verdict['head']}: audit PASS and required CI green"
+            )
+        else:
+            print(
+                f"NOT READY {args.repo}#{args.pr}@{verdict.get('head')}: "
+                + "; ".join(verdict["findings"])
+            )
+        return 0 if verdict["ready"] else 3
+    if args.command == "send":
+        if args.send_command == "record":
+            entry = record_send(workspace, send_id=args.send_id, to=args.to, kind=args.kind)
+            if json_out:
+                _emit(entry)
+            else:
+                print(
+                    f"recorded {entry['kind']} {entry['id']} to {entry['to']}; the receiver "
+                    f"echoes {entry['id']} in its next CTO-* line"
+                )
+            return 0
+        found = ack_send(workspace, args.send_id, how="acknowledged by hand")
+        if json_out:
+            _emit({"id": args.send_id, "acked": found})
+        elif not found:
+            print(f"cto_campaign: no unacknowledged send {args.send_id}", file=sys.stderr)
+        return 0 if found else 1
     if args.command == "close":
         outcome = close_campaign(workspace, owners=args.owners)
         if json_out:
