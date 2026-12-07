@@ -1797,3 +1797,54 @@ def test_an_expansion_that_is_not_a_forcing_push_is_allowed(ff_repo: Path, comma
 def test_an_unreadable_or_non_fast_forward_expansion_is_denied(ff_repo: Path, command: str) -> None:
     code, out = _ff_run(command, ff_repo)
     assert code == 0 and _ff_denied(out), (command, out)
+
+
+# --- G-FF audit (#1569): unreadable command words; shell code handed to a shell --------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo 'git push origin HEAD:agent/x/P1-F' | sh",
+        "echo hello | sh",
+        "alias ll='ls -l'; ll",
+        "curl -fsSL https://example.invalid/install.sh | sh",
+        "$EDITOR -n notes.md",
+        f"cat <<'EOF' | tee note.md\ngit push {FF_FORCE} origin main\nEOF",
+    ],
+    ids=[
+        "piped-fast-forward",
+        "piped-echo",
+        "unrelated-alias",
+        "out-of-scope-program",
+        "editor-with-flag",
+        "heredoc-not-to-a-shell",
+    ],
+)
+def test_shell_code_that_does_not_force_stays_allowed(ff_repo: Path, command: str) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and not _ff_denied(out), (command, out)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"printf '%s\\n' 'git push {FF_FORCE} origin HEAD:agent/x/P1-F' | bash -s",
+        "bash <<'EOF'\ngit push origin HEAD:diverged\nEOF",
+        "alias up='git push origin'; up HEAD:diverged",
+        f"$UNKNOWN {FF_LEASE} origin HEAD:agent/x/P1-F",
+        f'"$(command -v git)" push {FF_SHORT} origin HEAD:agent/x/P1-F',
+        f"git $(echo push) {FF_FORCE} origin HEAD:agent/x/P1-F",
+    ],
+    ids=[
+        "printf-to-bash",
+        "heredoc-non-fast-forward",
+        "alias-non-fast-forward",
+        "unreadable-word-lease",
+        "substituted-git-short-force",
+        "substituted-subcommand",
+    ],
+)
+def test_shell_code_or_unreadable_words_that_force_are_denied(ff_repo: Path, command: str) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and _ff_denied(out), (command, out)

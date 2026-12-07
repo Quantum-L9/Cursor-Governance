@@ -2341,6 +2341,68 @@ _FF_EXPANSION = re.compile(r"^\$(?:\{([A-Za-z_]\w*)(\[[@*]\])?\}|([A-Za-z_]\w*))
 _FF_ARRAY_ASSIGN = re.compile(r"^\s*([A-Za-z_]\w*)=\((.*)\)\s*$", re.S)
 
 
+#: Words that force a push wherever they appear after the command word (CTO decision).
+_FF_FORCING_WORDS = frozenset({"--force", "-f", "--force-with-lease", "--mirror", "--delete", "-d"})
+_FF_SHORT_CLUSTER_WITH_F = re.compile(r"^-[A-Za-z]*f[A-Za-z]*$")
+#: Shells that read a command line from standard input when given no script or `-c`.
+_FF_STDIN_SHELLS = frozenset({"sh", "bash", "dash", "zsh"})
+
+
+def _ff_forcing_word(word: str) -> bool:
+    return (
+        word in _FF_FORCING_WORDS
+        or word.startswith("--force-with-lease=")
+        or (word.startswith("+") and len(word) > 1)
+        or bool(_FF_SHORT_CLUSTER_WITH_F.match(word))
+    )
+
+
+def _ff_unreadable(word: str) -> bool:
+    """A word whose value the line does not show: any expansion or substitution."""
+    return "$" in word or "`" in word
+
+
+def _ff_stdin_shell(words: list[str]) -> bool:
+    """True when ``words`` run a shell that reads its commands from standard input."""
+    if not words or Path(words[0]).name not in _FF_STDIN_SHELLS:
+        return False
+    for word in words[1:]:
+        if word.startswith("<"):
+            continue
+        if word.startswith("-"):
+            if "c" in word.lstrip("-") and not word.startswith("--"):
+                return False
+            if word == "-s":
+                return True
+            continue
+        return False
+    return True
+
+
+def _ff_piped_text(words: list[str]) -> str | None:
+    """The literal text an `echo` / `printf` writes, or None for any other producer."""
+    if not words:
+        return None
+    name, args = Path(words[0]).name, words[1:]
+    if name == "echo":
+        while args and args[0] in ("-n", "-e", "-E", "-ne", "-en"):
+            args = args[1:]
+        return " ".join(args)
+    if name == "printf" and args:
+        if "%" in args[0]:
+            return "\n".join(args[1:])
+        return args[0].replace("\\n", "\n")
+    return None
+
+
+def _ff_shell_code_detail(text: str, cwd: Path | None, depth: int) -> str | None:
+    """Classify ``text`` handed to a shell as the command line it is."""
+    detail = _push_ancestry_detail(text, cwd, _depth=depth + 1)
+    if detail is None and _forces_push(text):
+        detail = "shell code handed to a shell force-pushes"
+    return detail
+
+
 def _ff_record_assignments(segment: str, variables: dict[str, list[str]]) -> bool:
     """Record what an assignment-only statement sets; True when ``segment`` is one.
 
@@ -2391,6 +2453,14 @@ def _ff_expand(words: list[str], variables: dict[str, list[str]]) -> tuple[list[
     if not head:
         return words, None
     match = _FF_EXPANSION.match(head[0])
+    resolvable = bool(match) and (match.group(1) or match.group(3)) in variables
+    if (
+        _ff_unreadable(head[0])
+        and not resolvable
+        and Path(head[0]).name not in _FF_PUSH_PROGRAMS
+        and any(_ff_forcing_word(word) for word in head[1:])
+    ):
+        return words, f"command word {head[0]} cannot be read and carries a forcing flag"
     if match:
         name = match.group(1) or match.group(3)
         value = variables.get(name)
@@ -2406,8 +2476,10 @@ def _ff_expand(words: list[str], variables: dict[str, list[str]]) -> tuple[list[
             return words, None
     if head and Path(head[0]).name == "git":
         index, _ = _ff_git_globals(head)
-        if index < len(head):
+        if index < len(head) and _ff_unreadable(head[index]):
             match = _FF_EXPANSION.match(head[index])
+            if match is None:
+                return words, f"git subcommand {head[index]} cannot be read"
             if match:
                 value = variables.get(match.group(1) or match.group(3))
                 if value is None:
@@ -2427,12 +2499,49 @@ def _push_ancestry_detail(command: str, root: Path | None = None, *, _depth: int
     names a push fails closed. A `cd` inside a wrapped string makes the directory
     unknown, which fails closed too.
     """
-    from command_parse import segments_with_directories  # noqa: PLC0415 - G-FF layer
+    from command_parse import (  # noqa: PLC0415 - G-FF layer
+        heredoc_bodies,
+        heredoc_delimiter_in,
+        segments_with_directories,
+    )
 
+    if _depth > _FF_ALIAS_DEPTH:
+        return "shell code nested deeper than can be followed"
     variables: dict[str, list[str]] = {}
+    aliases: dict[str, str] = {}
+    bodies = heredoc_bodies(command)
+    previous: str | None = None
     for segment, here in segments_with_directories(command, root, nested=False):
+        prior, previous = previous, segment
         if _ff_record_assignments(segment, variables):
             continue
+        seg_words = segment_words(segment)
+        if seg_words[:1] == ["alias"]:
+            for definition in seg_words[1:]:
+                name, has_value, value = definition.partition("=")
+                if has_value and name:
+                    aliases[name] = value
+            continue
+        if seg_words and seg_words[0] in aliases:
+            line = " ".join([aliases[seg_words[0]], *(shlex.quote(w) for w in seg_words[1:])])
+            detail = _ff_shell_code_detail(line, here, _depth)
+            if detail:
+                return detail
+            continue
+        if _ff_stdin_shell(seg_words):
+            delimiter = heredoc_delimiter_in(segment)
+            if delimiter and delimiter in bodies:
+                detail = _ff_shell_code_detail(bodies[delimiter], here, _depth)
+                if detail:
+                    return detail
+            if prior is not None and re.search(
+                re.escape(prior) + r"\s*\|(?!\|)\s*" + re.escape(segment), command
+            ):
+                text = _ff_piped_text(segment_words(prior))
+                if text is not None:
+                    detail = _ff_shell_code_detail(text, here, _depth)
+                    if detail:
+                        return detail
         unwrapped = unwrap_command(segment)
         if unwrapped.unparseable and _FF_PUSH_WORDS.search(segment):
             return "a push inside a wrapper that cannot be read"
