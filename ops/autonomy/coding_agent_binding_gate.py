@@ -415,18 +415,35 @@ def _is_grant_file(rel: str) -> bool:
     return rel == CTO_GRANT_FILE or rel.endswith("/" + CTO_GRANT_FILE)
 
 
-def _names_grant_file(text: str) -> bool:
-    return "cto-mode/campaign.json" in text.replace("\\", "/")
+#: A path-shaped run of text ending in ``campaign.json`` (a word, a redirect target, or a path
+#: inside an interpreter's program text).
+_CAMPAIGN_REF = re.compile(r"[^\s'\"()=,;<>|&]*campaign\.json")
 
 
-def cto_grant_file_bash_decision(command: str, role: str | None, roles: Any) -> Decision | None:
+def _resolves_to_grant_file(token: str, cwds: list[Path]) -> bool:
+    """True when a ``campaign.json`` reference, taken from any known cwd, is the grant file."""
+    for ref in _CAMPAIGN_REF.findall(token):
+        ref = os.path.expanduser(ref)
+        for here in cwds:
+            resolved = Path(os.path.normpath(ref if Path(ref).is_absolute() else here / ref))
+            if _is_grant_file(resolved.as_posix()):
+                return True
+    return False
+
+
+def cto_grant_file_bash_decision(
+    command: str, cwd: Path, role: str | None, roles: Any
+) -> Decision | None:
     """A CTO's Bash write to the grant file is refused (None = no ruling).
 
-    A segment that redirects into it, or names it in anything but a pure reader (``cat``,
+    Every ``campaign.json`` reference is resolved against each directory the command can be
+    in (the hook's cwd, a leading ``cd <dir> &&``, and every ``cd``/``pushd`` before the
+    segment), so ``cd .l9/cto-mode && echo x > campaign.json`` is caught. A segment that
+    redirects into the grant file, or names it in anything but a pure reader (``cat``,
     ``grep``, ``git show``...) or ``cto_campaign.py``, is a write (fail closed): an
     interpreter program, ``cp``, ``tee``, ``sed -i`` and the like are all refused.
     """
-    if role != roles.ROLE_CTO or not _names_grant_file(command):
+    if role != roles.ROLE_CTO or "campaign.json" not in command:
         return None
     denial = Decision(
         False,
@@ -438,21 +455,30 @@ def cto_grant_file_bash_decision(command: str, role: str | None, roles: Any) -> 
         judged = _executed_segments(command)
     except _TooDeep:
         return denial
+    variables = _command_variables(judged, cwd)
+    leading = _leading_cd(command)
+    cwds: list[Path] = [cwd] + ([leading] if leading is not None else [])
     for segment, stdin in judged:
-        if not (_names_grant_file(segment) or (stdin and _names_grant_file(stdin))):
-            continue
-        if any(_names_grant_file(target) for target in _redirect_targets(segment)):
-            return denial
         try:
             words = shlex.split(segment, comments=True)
         except ValueError:
-            return denial
-        command_words = _command_words(list(words))
-        if any(Path(word).name == "cto_campaign.py" for word in command_words[:3]):
+            if _resolves_to_grant_file(segment, cwds):
+                return denial
             continue
-        if stdin is None and _segment_reads(words):
-            continue
-        return denial
+        named = _resolves_to_grant_file(segment, cwds) or bool(
+            stdin and _resolves_to_grant_file(stdin, cwds)
+        )
+        if named:
+            if any(_resolves_to_grant_file(t, cwds) for t in _redirect_targets(segment)):
+                return denial
+            command_words = _command_words(list(words))
+            if not any(Path(w).name == "cto_campaign.py" for w in command_words[:3]) and not (
+                stdin is None and _segment_reads(words)
+            ):
+                return denial
+        for target in _cd_targets(words, cwds, variables):
+            if target not in cwds:
+                cwds.append(target)
     return None
 
 
@@ -1965,7 +1991,7 @@ def evaluate(
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        grant_write = cto_grant_file_bash_decision(str(command or ""), role, roles)
+        grant_write = cto_grant_file_bash_decision(str(command or ""), cwd, role, roles)
         if grant_write is not None:
             return grant_write
         return bash_auditor_decision(str(command or ""), cwd, role, roles)
