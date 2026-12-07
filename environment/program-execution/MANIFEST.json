@@ -1899,7 +1899,7 @@
     },
     {
       "path": "peer_execution/execution.py",
-      "sha256": "62e02d14074cdad62b667bb1f50143f5181224398c5d8796b13e25055fa158bc"
+      "sha256": "bc791f612e9be3a7636cc654b15afaa1927f60e98b9eeb13c5c507a86ad019ff"
     },
     {
       "path": "peer_execution/front_door.py",
@@ -2139,7 +2139,7 @@
     },
     {
       "path": "scripts/pe_worker.py",
-      "sha256": "c0de9e833aff2320d38b209b8410463954c92c2281e91e3ead950159afb17612"
+      "sha256": "2806092f25c500f1f73269f5718f934a8c6692628c73a8524a80fe8a6afdf168"
     },
     {
       "path": "scripts/peer_execution_cli.py",
@@ -2175,7 +2175,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "be9c0459e01132156a89ce93e8f708d1685fd3516530cc7aec3c36e44429c8ab"
+      "sha256": "251892fda0038f50ce6f6c175cb37eab43d19bfb9405d3590e0245d686dd8d2f"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2364,6 +2364,14 @@
     {
       "path": "scripts/tests/test_pec_donor_foreign_origin_audit.py",
       "sha256": "210c92aef9823c5fd5b71721ab030d186c905dacf2a11a4e25ee3e21c40f8557"
+    },
+    {
+      "path": "scripts/tests/test_pec_lease_cap.py",
+      "sha256": "eeb5c57692fe641aafb3c22c9bdb29575a602f09f38d0cc30169247b381b97c8"
+    },
+    {
+      "path": "scripts/tests/test_pec_lease_cap_audit.py",
+      "sha256": "1825f92cdb81dc80d2be70cf2f92407df05136124750a07bb7bd437fa22fd86a"
     },
     {
       "path": "scripts/tests/test_pec_owner_decisions.py",
