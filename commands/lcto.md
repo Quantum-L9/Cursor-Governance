@@ -1,6 +1,6 @@
 ---
 name: lcto
-version: "1.8.0"
+version: "1.9.0"
 description: "L CTO mode — strategic technical decisions"
 auto_chain: ynp
 ---
@@ -140,7 +140,10 @@ Bound projections (all required):
      `ci_triage.py classify` before routing it (code to the lane owner, everything else
      upstream or to the operator). While a campaign PR head awaits audit, check in at most
      every seven minutes and send the auditor `CTO AUDIT <pr> <head>` for every new head;
-     a pure merge of the base onto an audited head needs no re-audit.
+     a pure merge of the base onto an audited head needs no re-audit. While `tick` reports
+     `AWAITING_AUDIT` (a non-empty `pending_audit`) or any lane is open, the no-activity
+     stop never applies; re-relay a head still without a verdict one cadence after its relay
+     when the auditor is idle, and report a failed or archived auditor as CTO-BLOCKER.
    - **Merge readiness:** required CI green on the PR's live head, and the head not behind
      its base where the base branch's rules require it to be up to date (GitHub
      mergeable_state neither `behind` nor `blocked`); under a merge queue the queue's
@@ -294,6 +297,51 @@ session today.
 The remedy is a PROPOSAL only, listed in `operating_protocol.protocol_lessons`: a
 governed operator-broadcast record, one exact subject recorded once and verified by each
 root session. It is not implemented and grants no authority.
+
+**Reporting lines and pool moves (B4, item 4).**
+
+- **One master.** A sub-CTO answers only the master its role record names
+  (`session_role.py register-cto --reports-to <m> --directive-digest <sha256>`). Another
+  master reaches it only through that coordinator.
+- **TRANSFER-PACKET.** A pool moves only by `CTO TRANSFER` plus the output of
+  `cto_campaign.py transfer-packet --to <new> --audit`. The packet covers lanes, PRs with
+  heads, audit state, decisions, schedule and the merge bar. The receiver runs
+  `transfer-packet --check <file>` and refuses an incomplete packet.
+- **REPARENT.** `CTO REPARENT <new master>` needs an operator-recorded instruction id
+  from the prompt hook (`register-cto --instruction-id <id>`); without it, CTO-BLOCKER.
+- **Addressing.** An operator directive carries `TO: <session-id>`; one addressed
+  elsewhere is forwarded, never recorded or acted on.
+- **Halted sessions.** A halted session's PR moves by `pool set --agent <new> --pr <n>`
+  plus `CTO REMEDIATE <pr>` naming the head.
+
+**Ledger, pool and briefs (B7, B9, items 11, 13 and 15).**
+
+- **Restate open decisions (B3).** Every operator report restates each outstanding
+  decision from `decide pending` until it is answered; a host question tool alone is never
+  the ask.
+- **Decision ids.** `init --decision-prefix <P>` gives the campaign its own id space;
+  `decide ask` refuses an id the registry mirror holds; `decide retract --id --reason`
+  keeps a tombstone.
+- **Invariant lanes.** A lane that introduces a repo-wide invariant (selection guard, lint
+  rule, pin) declares `introduces_invariant` (`pool set --introduces-invariant`,
+  `campaign.schema.json`). Serialize it or pre-apply the invariant to its siblings;
+  tick prints SERIALIZE until you do.
+- **Pool states.** `pool set --spec` accepts `<owner>/<repo>:<path>@<sha>` for a spec on a
+  pending PR. `pool set --parked-on <pr>` marks an agent whose PR waits only on merge;
+  it is ASSIGN-eligible. Stand-down is `pool reconcile --final-line … --unpushed …`.
+- **Spec self-check.** No acceptance criterion may forbid the change the spec requires;
+  fix the spec before launch.
+- **Briefs.** `cto_mode.py assign-spec --session <s> --brief <file>` sends the brief
+  inline, or as `path@sha` once committed and pushed; never a container-local path. A
+  session with no cross-session messaging sends `CTO-CHUNK <id> <i>/<n> sha256=<hex>`
+  blocks, reassembled with `cto_campaign.py digest --chunks`.
+- **Tick.** `tick --children … --events …` also prints POOL needs_action and
+  status_category per pool session and every UNANSWERED CTO-QUESTION with its age.
+
+**Shared coordinator (C).** Liveness, the merge bar, audit, publication and brief delivery
+are one section, `operating_protocol.coordinator`, followed by `/lcto` and `/lcto-pec`
+alike. Executor choice, worker trust, write mediation, worker timeouts, PATCH_LEDGER and
+container lifecycle stay mode-specific.
 
 ---
 

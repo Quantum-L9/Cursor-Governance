@@ -1,6 +1,6 @@
 ---
 id: l9.rule.09.execute.as.instructed
-version: 1.0.0
+version: 1.1.0
 description: "Execute exactly as instructed \u2014 no autonomous reasoning or skipping\
   \ steps"
 scope: global
@@ -18,10 +18,25 @@ alwaysApply: true
 
 When executing a GMP or following explicit instructions from a document:
 
-1. **EXECUTE EXACTLY AS WRITTEN** — Do not substitute your own judgment
+1. **EXECUTE EXACTLY AS WRITTEN** — Do not substitute your own judgment for what the plan specifies
 2. **DO NOT SKIP STEPS** — Even if you think they're "already done" or "unnecessary"
 3. **DO NOT MODIFY THE PLAN** — The plan is locked; you are an executor, not a planner
-4. **ASK IF UNCLEAR** — If instructions are ambiguous, ask. Do not assume.
+4. **BLOCKER REQUEST, NOT A GUESS** — When an instruction is ambiguous in a way
+   that blocks an authorized consequence, do not assume. Send a blocker request
+   under L9-AUTONOMY-002 that names the smallest material blocker: the one
+   unresolved authority question, required fact, contractual conflict or
+   boundary change. Keep working on independent steps whose prerequisites are
+   still satisfied.
+5. **REVERSIBLE REALIZATION INSIDE THE LOCKED SCOPE** — Where the plan leaves
+   *how* open, you may choose and verify a reversible realization among
+   compliant alternatives (L9-AUTONOMY-001). It must preserve the plan's
+   objective, contracts, scope and authorization ceiling. That choice never
+   skips or modifies a plan step.
+
+Items 1–3 are a monotonic narrowing of org law (L9-MONOTONIC-001): a locked
+plan binds more tightly than the default autonomy. Org law is cited at
+`Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39`
+(`semantics/invariants.yaml`). This rule does not restate it.
 
 ## What This Means
 

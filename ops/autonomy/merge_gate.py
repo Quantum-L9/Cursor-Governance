@@ -90,6 +90,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -2077,6 +2078,501 @@ def _enqueue_route_reason(
     return None
 
 
+# --- Lane G-FF (#1505): a push is forced when it is not a fast-forward ---------------
+#
+# `_never_waive_command` (#1560) decides from a push's own flags (--force, -f,
+# --force-with-lease, +refspec). This layer adds what flags cannot show: a push whose
+# remote ref is not an ancestor of its source commit, decided by git alone (ls-remote,
+# fetch, `merge-base --is-ancestor`), never by the branch name or the command's prose.
+# Undeterminable ancestry, a deletion, a glob refspec and every-ref pushes are forced.
+
+#: `git push` options that take the next word as their value (when not `--opt=value`).
+_FF_PUSH_VALUED = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
+#: `git push` options that name every ref of a kind; their ancestry is not decided here.
+_FF_PUSH_ALL_REFS = frozenset({"--all", "--branches", "--tags", "--mirror", "--prune", "--stdin"})
+#: Git subcommands that update remote refs, and the programs that run them directly
+#: (`"$(git --exec-path)/git-push"`, `/usr/lib/git-core/git-send-pack`).
+_FF_PUSH_SUBCOMMANDS = frozenset({"push", "send-pack"})
+_FF_PUSH_PROGRAMS = frozenset({"git-push", "git-send-pack"})
+#: How deep an alias may expand into another alias before the expansion is undeterminable.
+_FF_ALIAS_DEPTH = 5
+_FF_GIT_TIMEOUT_SECONDS = 20
+_FF_PUSH_WORDS = re.compile(r"\bgit\b.*\bpush\b")
+
+
+def _ff_git(cwd: Path, *args: str) -> tuple[int, str]:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), *args],
+            capture_output=True,
+            text=True,
+            timeout=_FF_GIT_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
+    return proc.returncode, proc.stdout.strip()
+
+
+def _ff_full_dst(cwd: Path, src: str, dst: str) -> str | None:
+    """The remote ref a refspec updates, qualified as git qualifies it."""
+    if dst.startswith("refs/"):
+        return dst
+    if dst == "HEAD":
+        code, branch = _ff_git(cwd, "symbolic-ref", "--quiet", "HEAD")
+        return branch if code == 0 and branch else None
+    code, full = _ff_git(cwd, "rev-parse", "--symbolic-full-name", src)
+    if code == 0 and full.startswith("refs/tags/"):
+        return f"refs/tags/{dst}"
+    return f"refs/heads/{dst}"
+
+
+def _ff_default_target(cwd: Path, remote: str | None) -> tuple[str, str] | None:
+    """(remote, remote ref) a refspec-less `git push` updates, from git's push config."""
+    code, branch = _ff_git(cwd, "symbolic-ref", "--quiet", "HEAD")
+    if code != 0 or not branch:
+        return None
+    code, line = _ff_git(
+        cwd, "for-each-ref", "--format=%(push:remotename) %(push:remoteref)", branch
+    )
+    parts = line.split()
+    if code != 0 or len(parts) != 2:
+        return None
+    if remote is not None and parts[0] != remote:
+        return None
+    return parts[0], parts[1]
+
+
+def _ff_ancestry_detail(cwd: Path | None, remote: str, src: str, dst_ref: str) -> str | None:
+    """None when updating ``dst_ref`` on ``remote`` to ``src`` is a fast-forward.
+
+    The remote ref is read (`ls-remote`), fetched, and must be an ancestor of the
+    source commit (`merge-base --is-ancestor`). Anything undecidable is forced. A ref
+    the remote does not have is created, not overwritten; the first-publication gate
+    still governs that push.
+    """
+    if cwd is None:
+        return f"cannot tell which repository pushes {dst_ref} (directory unknown)"
+    code, src_sha = _ff_git(cwd, "rev-parse", "--verify", "--quiet", f"{src}^{{commit}}")
+    if code != 0 or not src_sha:
+        return f"source {src!r} does not resolve to a commit"
+    code, listing = _ff_git(cwd, "ls-remote", remote, dst_ref)
+    if code != 0:
+        return f"cannot read {dst_ref} on {remote!r}"
+    remote_sha = ""
+    for line in listing.splitlines():
+        sha, _, ref = line.partition("\t")
+        if ref == dst_ref:
+            remote_sha = sha
+    if not remote_sha:
+        return None
+    code, _ = _ff_git(
+        cwd, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", remote, dst_ref
+    )
+    if code != 0:
+        return f"cannot fetch {dst_ref} from {remote!r}"
+    code, _ = _ff_git(cwd, "merge-base", "--is-ancestor", remote_sha, src_sha)
+    if code == 0:
+        return None
+    if code == 1:
+        return f"{remote!r} {dst_ref} at {remote_sha[:12]} is not an ancestor of {src}"
+    return f"cannot decide whether {dst_ref} on {remote!r} is an ancestor of {src}"
+
+
+def _ff_push_detail(args: list[str], cwd: Path | None) -> str | None:
+    """Why a push without a forcing flag still rewrites or removes a remote ref, or None."""
+    positional: list[str] = []
+    index = 0
+    while index < len(args):
+        word = args[index]
+        index += 1
+        if word == "--":
+            positional.extend(args[index:])
+            break
+        if word.startswith("--"):
+            name, has_value, value = word.partition("=")
+            if name == "--delete":
+                return "--delete removes a remote ref"
+            if name in _FF_PUSH_ALL_REFS:
+                return f"{name} updates refs whose ancestry is not checked here"
+            if name in _FF_PUSH_VALUED and not has_value and index < len(args):
+                if name == "--repo":
+                    positional.insert(0, args[index])
+                index += 1
+            elif name == "--repo" and has_value:
+                positional.insert(0, value)
+            continue
+        if word.startswith("-") and len(word) > 1:
+            if "d" in word[1:]:
+                return "-d removes a remote ref"
+            if word.endswith("o") and index < len(args):
+                index += 1
+            continue
+        positional.append(word)
+    remote = positional[0] if positional else None
+    refspecs = positional[1:]
+    if not refspecs:
+        target = _ff_default_target(cwd, remote) if cwd is not None else None
+        if target is None:
+            return "cannot tell which ref a refspec-less push updates"
+        return _ff_ancestry_detail(cwd, target[0], "HEAD", target[1])
+    for refspec in refspecs:
+        src, _, dst = refspec.lstrip("+").partition(":")
+        if not src:
+            return f"refspec {refspec} deletes a remote ref"
+        if "*" in refspec:
+            return f"refspec {refspec} names refs whose ancestry is not checked here"
+        dst_ref = _ff_full_dst(cwd, src, dst or src) if cwd is not None else None
+        if dst_ref is None or remote is None:
+            return f"cannot tell which remote ref {refspec} updates"
+        detail = _ff_ancestry_detail(cwd, remote, src, dst_ref)
+        if detail:
+            return detail
+    return None
+
+
+def _ff_dash_c(words: list[str], cwd: Path) -> Path:
+    """The directory a `git` argv runs in after its own `-C` options."""
+    index = 1
+    here = cwd
+    while index < len(words) and words[index].startswith("-"):
+        if words[index] == "-C" and index + 1 < len(words):
+            here = here / words[index + 1]
+        index += 2 if words[index] in _GIT_GLOBAL_VALUED else 1
+    return here
+
+
+def _ff_git_globals(words: list[str]) -> tuple[int, list[str]]:
+    """(index of the subcommand, the global options before it minus `-C`) for a git argv."""
+    index = 1
+    kept: list[str] = []
+    while index < len(words) and words[index].startswith("-"):
+        word = words[index]
+        takes_value = word in _GIT_GLOBAL_VALUED and index + 1 < len(words)
+        if word != "-C":
+            kept.extend(words[index : index + (2 if takes_value else 1)])
+        index += 2 if takes_value else 1
+    return index, kept
+
+
+def _ff_alias(
+    cwd: Path | None, name: str, globals_: list[str], env: dict[str, str]
+) -> tuple[str | None, str | None]:
+    """(alias expansion or None, why it is undeterminable or None) for `git <name>`.
+
+    Read from git's own config as this command would see it: the repository's config,
+    the command's `-c` / `--config-env` options and its GIT_* environment assignments.
+    """
+    if cwd is None:
+        return None, f"cannot read alias {name!r} (directory unknown)"
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), *globals_, "config", "--get", f"alias.{name}"],
+            capture_output=True,
+            text=True,
+            timeout=_FF_GIT_TIMEOUT_SECONDS,
+            check=False,
+            env={**os.environ, **env},
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None, f"cannot read alias {name!r}"
+    if proc.returncode == 1:
+        return None, None
+    if proc.returncode != 0:
+        return None, f"cannot read alias {name!r}"
+    return proc.stdout.strip(), None
+
+
+def _ff_push_invocation(
+    words: list[str], cwd: Path | None, depth: int = 0
+) -> tuple[list[str] | None, str | None]:
+    """(push arguments or None, why undeterminable or None) for one executed argv.
+
+    A push is `git push`, `git send-pack`, the `git-push` / `git-send-pack` program run
+    directly, or a git alias that expands to one of those. A shell alias (`!…`) is a
+    command line of its own and is classified as one. Undeterminable expansion is forced.
+    """
+    if depth > _FF_ALIAS_DEPTH:
+        return None, "an alias expands deeper than can be followed"
+    start = 0
+    env: dict[str, str] = {}
+    while start < len(words) and ENV_ASSIGN_RE.match(words[start]):
+        key, _, value = words[start].partition("=")
+        if key.startswith("GIT_"):
+            env[key] = value
+        start += 1
+    words = words[start:]
+    if not words:
+        return None, None
+    program = Path(words[0]).name
+    if program in _FF_PUSH_PROGRAMS:
+        return words[1:], None
+    if program != "git":
+        return None, None
+    index, globals_ = _ff_git_globals(words)
+    if index >= len(words):
+        return None, None
+    sub, rest = words[index], words[index + 1 :]
+    if sub in _FF_PUSH_SUBCOMMANDS:
+        return rest, None
+    if sub in _git_builtin_names():
+        return None, None
+    expansion, why = _ff_alias(cwd, sub, globals_, env)
+    if why:
+        return None, why
+    if expansion is None:
+        return None, None
+    if expansion.startswith("!"):
+        line = " ".join([expansion[1:], *(shlex.quote(word) for word in rest)])
+        detail = _push_ancestry_detail(line, cwd, _depth=depth + 1)
+        if detail is None and _forces_push(line):
+            detail = "a shell alias that force-pushes"
+        return None, detail
+    try:
+        expanded = shlex.split(expansion)
+    except ValueError:
+        return None, f"cannot read alias {sub!r}"
+    return _ff_push_invocation(["git", *globals_, *expanded, *rest], cwd, depth + 1)
+
+
+#: A word that is one parameter expansion: `$v`, `${v}`, `${a[@]}`, `${a[*]}`.
+_FF_EXPANSION = re.compile(r"^\$(?:\{([A-Za-z_]\w*)(\[[@*]\])?\}|([A-Za-z_]\w*))$")
+#: A statement that assigns an array literal: `a=(git push origin)`.
+_FF_ARRAY_ASSIGN = re.compile(r"^\s*([A-Za-z_]\w*)=\((.*)\)\s*$", re.S)
+
+
+#: Words that force a push wherever they appear after the command word (CTO decision).
+_FF_FORCING_WORDS = frozenset({"--force", "-f", "--force-with-lease", "--mirror", "--delete", "-d"})
+_FF_SHORT_CLUSTER_WITH_F = re.compile(r"^-[A-Za-z]*f[A-Za-z]*$")
+#: Shells that read a command line from standard input when given no script or `-c`.
+_FF_STDIN_SHELLS = frozenset({"sh", "bash", "dash", "zsh"})
+
+
+def _ff_forcing_word(word: str) -> bool:
+    return (
+        word in _FF_FORCING_WORDS
+        or word.startswith("--force-with-lease=")
+        or (word.startswith("+") and len(word) > 1)
+        or bool(_FF_SHORT_CLUSTER_WITH_F.match(word))
+    )
+
+
+def _ff_unreadable(word: str) -> bool:
+    """A word whose value the line does not show: any expansion or substitution."""
+    return "$" in word or "`" in word
+
+
+def _ff_stdin_shell(words: list[str]) -> bool:
+    """True when ``words`` run a shell that reads its commands from standard input."""
+    if not words or Path(words[0]).name not in _FF_STDIN_SHELLS:
+        return False
+    for word in words[1:]:
+        if word.startswith("<"):
+            continue
+        if word.startswith("-"):
+            if "c" in word.lstrip("-") and not word.startswith("--"):
+                return False
+            if word == "-s":
+                return True
+            continue
+        return False
+    return True
+
+
+def _ff_piped_text(words: list[str]) -> str | None:
+    """The literal text an `echo` / `printf` writes, or None for any other producer."""
+    if not words:
+        return None
+    name, args = Path(words[0]).name, words[1:]
+    if name == "echo":
+        while args and args[0] in ("-n", "-e", "-E", "-ne", "-en"):
+            args = args[1:]
+        return " ".join(args)
+    if name == "printf" and args:
+        if "%" in args[0]:
+            return "\n".join(args[1:])
+        return args[0].replace("\\n", "\n")
+    return None
+
+
+def _ff_shell_code_detail(text: str, cwd: Path | None, depth: int) -> str | None:
+    """Classify ``text`` handed to a shell as the command line it is."""
+    detail = _push_ancestry_detail(text, cwd, _depth=depth + 1)
+    if detail is None and _forces_push(text):
+        detail = "shell code handed to a shell force-pushes"
+    return detail
+
+
+def _ff_record_assignments(segment: str, variables: dict[str, list[str]]) -> bool:
+    """Record what an assignment-only statement sets; True when ``segment`` is one.
+
+    Only literal values are recorded. A value that holds an expansion or a substitution
+    is unknown here, so the variable is dropped and later reads of it stay unresolved.
+    """
+    array = _FF_ARRAY_ASSIGN.match(segment)
+    if array:
+        try:
+            items = shlex.split(array.group(2))
+        except ValueError:
+            items = None
+        if items is None or any("$" in item or "`" in item for item in items):
+            variables.pop(array.group(1), None)
+        else:
+            variables[array.group(1)] = items
+        return True
+    words = segment_words(segment)
+    if words[:1] == ["export"]:
+        words = words[1:]
+    if not words or not all(ENV_ASSIGN_RE.match(word) for word in words):
+        return False
+    for word in words:
+        name, _, value = word.partition("=")
+        if "$" in value or "`" in value:
+            variables.pop(name, None)
+        else:
+            # An unquoted expansion splits on whitespace and does not re-read quotes.
+            variables[name] = value.split()
+    return True
+
+
+def _ff_expand(words: list[str], variables: dict[str, list[str]]) -> tuple[list[str], str | None]:
+    """(words with resolvable expansions in the command or git-subcommand position
+    substituted, why a remaining one cannot be classified or None).
+
+    An expansion the line itself assigned a literal is replaced by that literal and the
+    result is classified like any command. One that cannot be read is undeterminable,
+    and fails closed where it could carry a push: a bare expansion as the whole command,
+    an array expansion, a command word followed by `push` / `send-pack`, or any git
+    subcommand. An unrelated expansion with literal arguments (`$EDITOR notes.md`,
+    `"$PYTHON" -m pytest`) is not a push and stays allowed.
+    """
+    start = 0
+    while start < len(words) and ENV_ASSIGN_RE.match(words[start]):
+        start += 1
+    head = words[start:]
+    if not head:
+        return words, None
+    match = _FF_EXPANSION.match(head[0])
+    resolvable = bool(match) and (match.group(1) or match.group(3)) in variables
+    if (
+        _ff_unreadable(head[0])
+        and not resolvable
+        and Path(head[0]).name not in _FF_PUSH_PROGRAMS
+        and any(_ff_forcing_word(word) for word in head[1:])
+    ):
+        return words, f"command word {head[0]} cannot be read and carries a forcing flag"
+    if match:
+        name = match.group(1) or match.group(3)
+        value = variables.get(name)
+        if value is not None:
+            head = [*value, *head[1:]]
+        elif match.group(2):
+            return words, f"command word {head[0]} is an array expansion that cannot be read"
+        elif len(head) == 1:
+            return words, f"command {head[0]} is an expansion that cannot be read"
+        elif any(word in _FF_PUSH_SUBCOMMANDS for word in head[1:]):
+            return words, f"command word {head[0]} before a push cannot be read"
+        else:
+            return words, None
+    if head and Path(head[0]).name == "git":
+        index, _ = _ff_git_globals(head)
+        if index < len(head) and _ff_unreadable(head[index]):
+            match = _FF_EXPANSION.match(head[index])
+            if match is None:
+                return words, f"git subcommand {head[index]} cannot be read"
+            if match:
+                value = variables.get(match.group(1) or match.group(3))
+                if value is None:
+                    return (
+                        words,
+                        f"git subcommand {head[index]} is an expansion that cannot be read",
+                    )
+                head = [*head[:index], *value, *head[index + 1 :]]
+    return [*words[:start], *head], None
+
+
+def _push_ancestry_detail(command: str, root: Path | None = None, *, _depth: int = 0) -> str | None:
+    """Why an executed `git push` in ``command`` is not a fast-forward, or None.
+
+    Only executed pushes count: a heredoc body or a quoted argument is data. Wrappers
+    are peeled with ``unwrap_command``; a segment whose wrappers cannot be read and that
+    names a push fails closed. A `cd` inside a wrapped string makes the directory
+    unknown, which fails closed too.
+    """
+    from command_parse import (  # noqa: PLC0415 - G-FF layer
+        heredoc_bodies,
+        heredoc_delimiter_in,
+        segments_with_directories,
+    )
+
+    if _depth > _FF_ALIAS_DEPTH:
+        return "shell code nested deeper than can be followed"
+    variables: dict[str, list[str]] = {}
+    aliases: dict[str, str] = {}
+    bodies = heredoc_bodies(command)
+    previous: str | None = None
+    for segment, here in segments_with_directories(command, root, nested=False):
+        prior, previous = previous, segment
+        if _ff_record_assignments(segment, variables):
+            continue
+        seg_words = segment_words(segment)
+        if seg_words[:1] == ["alias"]:
+            for definition in seg_words[1:]:
+                name, has_value, value = definition.partition("=")
+                if has_value and name:
+                    aliases[name] = value
+            continue
+        if seg_words and seg_words[0] in aliases:
+            line = " ".join([aliases[seg_words[0]], *(shlex.quote(w) for w in seg_words[1:])])
+            detail = _ff_shell_code_detail(line, here, _depth)
+            if detail:
+                return detail
+            continue
+        if _ff_stdin_shell(seg_words):
+            delimiter = heredoc_delimiter_in(segment)
+            if delimiter and delimiter in bodies:
+                detail = _ff_shell_code_detail(bodies[delimiter], here, _depth)
+                if detail:
+                    return detail
+            if prior is not None and re.search(
+                re.escape(prior) + r"\s*\|(?!\|)\s*" + re.escape(segment), command
+            ):
+                text = _ff_piped_text(segment_words(prior))
+                if text is not None:
+                    detail = _ff_shell_code_detail(text, here, _depth)
+                    if detail:
+                        return detail
+        unwrapped = unwrap_command(segment)
+        if unwrapped.unparseable and _FF_PUSH_WORDS.search(segment):
+            return "a push inside a wrapper that cannot be read"
+        commands = list(unwrapped.commands)
+        moved = any(
+            _git_subcommand(segment_words(inner))[0] is None and segment_words(inner)[:1] == ["cd"]
+            for inner in commands
+        )
+        for inner in commands:
+            words, why = _ff_expand(segment_words(inner), variables)
+            if why:
+                return why
+            cwd = None if moved else here
+            if cwd is not None and inner != segment:
+                start = 0
+                while start < len(words) and ENV_ASSIGN_RE.match(words[start]):
+                    start += 1
+                cwd = _ff_dash_c(words[start:], cwd)
+            args, why = _ff_push_invocation(words, cwd, _depth)
+            if why:
+                return why
+            if args is None:
+                continue
+            if _push_args_force(args):
+                return "a forcing flag or +refspec"
+            detail = _ff_push_detail(args, cwd)
+            if detail:
+                return detail
+    return None
+
+
 def evaluate(
     tool_name: str,
     tool_input: dict[str, Any],
@@ -2117,7 +2613,6 @@ def _evaluate_authority(
     While the merge-authority switch is ``disabled`` (§6.2.16) only the
     never-waive set is denied.
     """
-    del root  # signature kept for hook callers
 
     # A registered swarm child never merges, whatever the switch says: the role
     # narrows authority (L9-MONOTONIC-001), so it applies before the disabled
@@ -2132,6 +2627,10 @@ def _evaluate_authority(
             tool_name in SHELL_TOOL_NAMES and _never_waive_command(command)
         ):
             return NEVER_WAIVE_REASON
+        if tool_name in SHELL_TOOL_NAMES:
+            detail = _push_ancestry_detail(command, root)
+            if detail:
+                return f"{NEVER_WAIVE_REASON} (force-push: {detail})"
         return None
 
     if tool_name in FILE_TOOL_NAMES:
@@ -2178,6 +2677,9 @@ def _evaluate_authority(
         command = str(tool_input.get("command") or tool_input.get("cmd") or "")
         if _never_waive_command(command):
             return NEVER_WAIVE_REASON
+        detail = _push_ancestry_detail(command, root)
+        if detail:
+            return f"{NEVER_WAIVE_REASON} (force-push: {detail})"
         # _command_is_pr_merge covers the REST endpoint reached by curl, which
         # is not a git/gh event and so lands here.
         if MERGE_BASH.search(command) or _command_is_pr_merge(command):

@@ -55,7 +55,9 @@ For governance-sensitive changes:
 ## Authority separation
 
 Local operating law remains `CANONICAL_LAW.md`. Organization policy is authored
-at `Quantum-L9/.github` `policies/ORG_INVARIANTS.yaml`. This repository's
+at `Quantum-L9/.github` `policies/ORG_INVARIANTS.yaml` and ranks above local
+operating law. `CANONICAL_LAW.md` is the `repository_governance_files` tier of
+the org `authority_order` (`CANONICAL_LAW.md` `ORG_AUTHORITY_ABOVE_CG_LAW_V1`). This repository's
 `ORG_INVARIANTS.yaml` is the consumer mirror of that file. Registered
 assertion semantics here are the local evaluation vocabulary. An approved
 release record is not claimed for the pinned candidate: its signature is

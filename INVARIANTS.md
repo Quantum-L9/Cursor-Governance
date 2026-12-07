@@ -6,7 +6,7 @@
 
 This file does **not** replace [`ORG_INVARIANTS.yaml`](ORG_INVARIANTS.yaml). That YAML is the machine-readable organization policy SSOT. The operator note for org policy is [`docs/governance/ORG_INVARIANTS.md`](docs/governance/ORG_INVARIANTS.md). Do not copy `L9-ORG-*` requirement bodies into this file.
 
-Authority for day-to-day work: `CANONICAL_LAW.md` > `ops/autonomy/surface_profile.yaml` > `AGENTS.md` > skills. This index does not outrank them.
+Authority for day-to-day work: `Quantum-L9/.github` org global semantics and org policy > `CANONICAL_LAW.md` > `ops/autonomy/surface_profile.yaml` > `AGENTS.md` > skills. This index does not outrank them.
 
 ## Invariant list
 

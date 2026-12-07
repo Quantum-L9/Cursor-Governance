@@ -136,6 +136,22 @@ targets:
     requirements_files: []
     validation_command: "python -m pytest -q -p no:cacheprovider tests/unit tests/regression tests/security"
     node: false
+  # Governance itself (pec-hardening-2026-12 lane D15-B, gap 2). It ships no
+  # requirements-ci.txt, so the `default` target left the toolchain venv
+  # without pytest. requirements.txt carries the analysis pins (ruff, mypy,
+  # pytest); the runtime dependencies tests import are pinned to uv.lock at
+  # 91b5004. langgraph and l9-graphite-memory are left out: no container
+  # campaign has needed them, and a worker cannot pip install one it lacks.
+  Quantum-L9/Cursor-Governance:
+    python_packages:
+      - pydantic==2.14.3
+      - PyYAML==6.0.3
+      - structlog==26.1.0
+      - jsonschema==4.26.0
+      - cryptography==50.0.2
+    requirements_files: [requirements.txt]
+    validation_command: ""
+    node: false
 
 tools:
   # Static binaries mounted read-only from the host at a pinned version (H1).

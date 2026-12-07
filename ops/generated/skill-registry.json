@@ -1,5 +1,5 @@
 {
-  "generation_id": "b8562968e6c4438011dc34a2b4032c71657413c5b12d9a613def5ec38b2ae005",
+  "generation_id": "2d7e10b667886a3cd29564bded9c146c625d3ef7ff33d2df5e105d89a80989b3",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -914,7 +914,7 @@
       "path": "skills/l9-chat-extraction",
       "reason": "",
       "skill_md": "skills/l9-chat-extraction/SKILL.md",
-      "skill_sha256": "2cbe7a0d9f54ce082797489e3eb3f1bbb9c94e2bdb1fe50af8232e2d27a82e40",
+      "skill_sha256": "3cabada934578b9628b01769dc51183004b9353b723daaebb383763be0c24ea7",
       "user_invocable": true,
       "when_to_use": "a user correction, lesson, pattern, error, or decision should reach memory \u2014 rules/87-cursor-memory-kernel.mdc requires extracting a lesson immediately, not at session end"
     },
@@ -1135,7 +1135,7 @@
       "path": "skills/l9-graphiti-memory",
       "reason": "",
       "skill_md": "skills/l9-graphiti-memory/SKILL.md",
-      "skill_sha256": "b7ff4a5c5d988c438ac4e6478440fa012fc24c4e0cacf7d4a3776f15a164b76e",
+      "skill_sha256": "b5dc94b030332a306c2335aec417f6796ee13af2190d1ab5bd90a16d7996ac0f",
       "user_invocable": true,
       "when_to_use": "wiring memory, debugging prefetch/bootstrap, GMP Phase 0 MEMORY_PREFETCH, episode/T0 memory-bank writes, or checking Graphiti health"
     },
@@ -1538,7 +1538,7 @@
       "path": "skills/l9-update-agent-docs",
       "reason": "",
       "skill_md": "skills/l9-update-agent-docs/SKILL.md",
-      "skill_sha256": "879d437a651d177abb458150decfd211ad9f131b8e6ed2f367327b9c2561399c",
+      "skill_sha256": "c28f0b431376503d27527e3c20c1f3b21c3cde044bf630cac2f4eb3fd1f8d89e",
       "user_invocable": true,
       "when_to_use": "refreshing AGENTS.md, CLAUDE.md, or README.md as a pointer stack after CI, hook, or registry changes, or creating root CLAUDE.md / INVARIANTS.md when missing"
     },
@@ -1584,5 +1584,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "e7ae181aef1e3f854747c18f1f373b6a209eaad5ce99db3e9c2a21467d67eba0",
-  "source_skill_corpus_sha256": "2743c075fb87f5f325ef475dd4046a95a57b1542c7ade64f8a7092dd4e5dd644"
+  "source_skill_corpus_sha256": "08160e38ce74bb284dc1199724b1a4ef2f4be84324bd4e9d8b42bfd6bbb17b13"
 }

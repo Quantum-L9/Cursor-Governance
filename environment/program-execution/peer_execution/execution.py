@@ -15,6 +15,7 @@ from .context import write_context_manifest
 from .contracts import ContractBinding, validate_contract
 from .core_receipts import attempt_receipt, verification_receipt
 from .errors import AdapterFailure, CanonicalErrorCode
+from .imports import pe_script
 from .permissions import resolve_permission_profile
 from .provider import (
     CanonicalExecutionRequest,
@@ -38,6 +39,22 @@ _CLAIMED_STATUSES = {"completed", "failed", "blocked", "stopped"}
 #: artifact_production and none declares commit. Declaring it there would assert
 #: a capability that does not exist and widen what the worker may do.
 PE_RETAINED_ACTIONS = frozenset({"commit"})
+#: What a worker reports when its task lease ended under it (P-LEASE):
+#: program_authority's PROGRAM_PARENT_EXPIRED refusal, or the canonical code.
+_LEASE_EXPIRY_MARKERS = ("PROGRAM_PARENT_EXPIRED", "LEASE_EXPIRED")
+
+
+def _lease_cause(result: CanonicalProviderResult) -> str | None:
+    """The lease expiry a provider result reports, or None when it reports none."""
+    text = json.dumps(
+        {"payload": result.structured_payload, "errors": list(result.errors)},
+        sort_keys=True,
+        default=str,
+    )
+    for marker in _LEASE_EXPIRY_MARKERS:
+        if marker in text:
+            return f"{marker}: the task lease expired while the worker ran"
+    return None
 
 
 def delegated_actions(requested: tuple[str, ...] | list[str]) -> tuple[str, ...]:
@@ -236,18 +253,51 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
         )
         self._provider_observed_capabilities: tuple[str, ...] = ()
 
-    def timeout_budget_for(self, task_id: str) -> dict[str, Any]:
+    def _declared_timeout_budget(self, task_id: str) -> dict[str, Any]:
         """The profile's timeout budget with the campaign-declared dispatch cap applied.
 
-        Task value, else campaign value, else the profile's own. Both the
-        request this adapter builds and the drift check it runs on reload use
-        this, so a declared cap is applied rather than reported as drift.
+        Task value, else campaign value, else the profile's own.
         """
         budget = dict(self.execution_profile.get("timeout_budget") or {})
         tasks = self.dispatch_overrides.get("tasks") or {}
         declared = tasks.get(str(task_id), self.dispatch_overrides.get("campaign"))
         if declared is not None:
             budget["dispatch_seconds"] = int(declared)
+        return budget
+
+    def _lease_expires_at(self, task_id: str) -> str | None:
+        """The task lease this adapter's bound authority runs under, if any."""
+        authority = getattr(self, "autonomy_authority", None)
+        if not isinstance(authority, Mapping) or str(authority.get("task_id")) != str(task_id):
+            return None
+        parent = authority.get("program_parent")
+        expires_at = parent.get("expires_at") if isinstance(parent, Mapping) else None
+        return str(expires_at) if expires_at else None
+
+    def timeout_budget_for(self, task_id: str) -> dict[str, Any]:
+        """The window the next dispatch of this task gets (lane P-LEASE).
+
+        The declared budget, with `dispatch_seconds` held under what is left of
+        the task lease at this moment: ``min(declared, remaining lease -
+        pe_worker.LEASE_SAFETY_MARGIN_S)``. It is evaluated at every dispatch,
+        so a retry inside one front-door call gets only what is left of the
+        lease, never the first dispatch's window again. Lower-only: the lease
+        and the declared cap are never raised. With no more than the margin
+        left, the dispatch is refused before the provider receives work:
+        AdapterFailure LEASE_EXPIRED, adapter code LEASE_EXHAUSTED.
+        """
+        budget = self._declared_timeout_budget(task_id)
+        expires_at = self._lease_expires_at(task_id)
+        if expires_at is None or budget.get("dispatch_seconds") is None:
+            return budget
+        worker = pe_script("pe_worker")
+        try:
+            capped = worker.lease_capped_timeout_s(int(budget["dispatch_seconds"]), expires_at)
+        except worker.LeaseExhausted as exc:
+            raise AdapterFailure(
+                CanonicalErrorCode.LEASE_EXPIRED, str(exc), "LEASE_EXHAUSTED"
+            ) from exc
+        budget["dispatch_seconds"] = capped
         return budget
 
     def bind_autonomy_authority(self, authority: Mapping[str, Any] | None) -> None:
@@ -444,7 +494,22 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
             self.execution_profile.get("inference_budget") or {}
         ):
             raise ValueError("canonical execution request inference_budget drift")
-        if dict(request.timeout_budget) != self.timeout_budget_for(binding.task_id):
+        # The lease cap was fixed when this request was built and recorded beside
+        # it; time has passed since, so the drift check compares against that
+        # recorded cap, which may only lower the declared window.
+        expected_budget = self._declared_timeout_budget(binding.task_id)
+        leased = record.get("lease_dispatch_seconds")
+        if leased is not None:
+            declared_seconds = expected_budget.get("dispatch_seconds")
+            if (
+                not isinstance(leased, int)
+                or isinstance(leased, bool)
+                or declared_seconds is None
+                or not 0 < leased <= int(declared_seconds)
+            ):
+                raise ValueError("canonical execution request lease dispatch cap drift")
+            expected_budget["dispatch_seconds"] = leased
+        if dict(request.timeout_budget) != expected_budget:
             raise ValueError("canonical execution request timeout_budget drift")
         expected_context = (
             self.runtime.root / "contexts" / f"{request.execution_id}.json"
@@ -510,8 +575,11 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
         )
         if claimed_status not in _CLAIMED_STATUSES:
             raise ValueError(f"provider payload claimed_status is invalid: {claimed_status}")
-        if result.status == "PASS" and claimed_status != "completed":
-            raise ValueError("PASS provider result must claim completed status")
+        # A PASS whose worker claims it did not complete (P-LEASE): the window ran,
+        # so this is not a refusal before dispatch. The worker's own claim is kept
+        # and `_apply_invocation` turns the dispatch FAIL, naming the lease when
+        # the worker reports it expired. It used to raise here, and the front door
+        # reported the raise as SAFE_BEFORE_DISPATCH, hiding the cause.
         if result.status != "PASS" and claimed_status == "completed":
             claimed_status = "failed"
         candidate_sha = payload.get("candidate_sha")
@@ -658,6 +726,25 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
             record["provider_result"] = provider_result
             record["result"] = self._terminal_receipt(record["contract"], invocation.result)
             evidence.append(self._provider_evidence(invocation.result))
+            claimed = (record["result"] or {}).get("claimed_status")
+            lease_cause = _lease_cause(invocation.result)
+            if invocation.status != "PASS" and lease_cause:
+                # A failed dispatch whose worker reports its lease ended names the
+                # lease too, unless the provider already reported its own code.
+                if not record.get("error_codes"):
+                    record_error_codes(record, "LEASE_EXPIRED")
+                evidence.append({"type": "provider_lease_expired", "cause": lease_cause})
+            if invocation.status == "PASS" and claimed not in (None, "completed"):
+                if lease_cause:
+                    record_error_codes(record, "LEASE_EXPIRED")
+                evidence.append(
+                    {
+                        "type": "provider_claim_not_completed",
+                        "claimed_status": claimed,
+                        "cause": lease_cause or f"the worker claimed {claimed}",
+                    }
+                )
+                return "FAIL", evidence
         return invocation.status, evidence
 
     def _dispatch_record(self, record: dict[str, Any]):
@@ -668,6 +755,10 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
         if request_errors:
             raise ValueError(f"canonical execution request schema errors: {request_errors}")
         record["canonical_execution_request"] = request_value
+        declared_seconds = self._declared_timeout_budget(binding.task_id).get("dispatch_seconds")
+        applied_seconds = request.timeout_budget.get("dispatch_seconds")
+        if applied_seconds is not None and applied_seconds != declared_seconds:
+            record["lease_dispatch_seconds"] = int(applied_seconds)
         record["status"] = "DISPATCHING"
         self.runtime.save(request.execution_id, record)
         try:

@@ -1516,3 +1516,335 @@ def test_f03_revocation_also_withdraws_a_github_record(tmp_path: Path) -> None:
     code, out, err = _run(_bound(command, event), env=env)
     assert code == 0, err
     assert "MERGE_PENDING" in out and "revoked" in out
+
+
+# --- Lane G-FF (#1505): a true fast-forward is not a force-push ----------------------
+#
+# The merge-authority switch ships `disabled`, and on that path every shell command
+# still meets the never-waive set. A push counts as forced only from its argv
+# (--force, -f, --force-with-lease, +refspec, a deletion) or from ancestry decided by
+# `git merge-base --is-ancestor` after fetching the remote ref; never from the branch
+# name or the command's prose. Undeterminable ancestry fails closed.
+
+FF_FORCE = "--" + "force"
+FF_LEASE = FF_FORCE + "-with-lease"
+FF_SHORT = "-" + "f"
+
+
+def _ff_git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _ff_commit(cwd: Path, name: str) -> str:
+    (cwd / name).write_text(name + "\n", encoding="utf-8")
+    _ff_git(cwd, "add", name)
+    _ff_git(cwd, "commit", "-q", "-m", name)
+    return _ff_git(cwd, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def ff_repo(tmp_path: Path) -> Path:
+    """A clone whose HEAD is one commit ahead of the remote's `agent/x/P1-F` branch.
+
+    The remote also has `diverged`, a sibling of HEAD, so pushing HEAD there is not a
+    fast-forward. The branch name ends in `-F`, which the old whole-line match read as
+    a forcing flag.
+    """
+    remote = tmp_path / "remote.git"
+    _ff_git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
+    work = tmp_path / "work"
+    _ff_git(tmp_path, "init", "-q", "-b", "main", str(work))
+    _ff_git(work, "config", "user.email", "ff@example.invalid")
+    _ff_git(work, "config", "user.name", "FF Test")
+    _ff_git(work, "remote", "add", "origin", str(remote))
+    base = _ff_commit(work, "base.txt")
+    _ff_git(work, "push", "-q", "origin", f"{base}:refs/heads/main")
+    _ff_git(work, "push", "-q", "origin", f"{base}:refs/heads/agent/x/P1-F")
+    _ff_git(work, "checkout", "-q", "-b", "side")
+    sibling = _ff_commit(work, "side.txt")
+    _ff_git(work, "push", "-q", "origin", f"{sibling}:refs/heads/diverged")
+    _ff_git(work, "checkout", "-q", "main")
+    _ff_commit(work, "ahead.txt")
+    return work
+
+
+def _ff_run(command: str, cwd: Path) -> tuple[int, str]:
+    code, out, _err = _run(
+        {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)},
+        env={"L9_MERGE_AUTHORITY_MODE": "disabled"},
+    )
+    return code, out
+
+
+def _ff_denied(out: str) -> bool:
+    return "never waives" in out
+
+
+def test_a_fast_forward_to_another_agents_branch_is_allowed(ff_repo: Path) -> None:
+    code, out = _ff_run("git push origin HEAD:agent/x/P1-F", ff_repo)
+    assert code == 0 and not _ff_denied(out), out
+
+
+def test_a_fast_forward_through_git_dash_c_is_allowed(ff_repo: Path) -> None:
+    code, out = _ff_run(
+        f"git -C {ff_repo} push origin HEAD:refs/heads/agent/x/P1-F", ff_repo.parent
+    )
+    assert code == 0 and not _ff_denied(out), out
+
+
+def test_a_new_remote_branch_is_created_not_forced(ff_repo: Path) -> None:
+    code, out = _ff_run("git push origin HEAD:agent/x/brand-new", ff_repo)
+    assert code == 0 and not _ff_denied(out), out
+
+
+def test_a_non_fast_forward_is_denied(ff_repo: Path) -> None:
+    code, out = _ff_run("git push origin HEAD:diverged", ff_repo)
+    assert code == 0 and _ff_denied(out), out
+    assert "not an ancestor" in out
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"git push {FF_FORCE} origin HEAD:agent/x/P1-F",
+        f"git push {FF_SHORT} origin HEAD:agent/x/P1-F",
+        f"git push -u{FF_SHORT[1:]} origin HEAD:agent/x/P1-F",
+        f"git push {FF_LEASE} origin HEAD:agent/x/P1-F",
+        f"git push {FF_LEASE}=agent/x/P1-F origin HEAD:agent/x/P1-F",
+        "git push origin +HEAD:agent/x/P1-F",
+        f"bash -c 'git push {FF_SHORT} origin HEAD:agent/x/P1-F'",
+        f"nice git push {FF_FORCE} origin HEAD:agent/x/P1-F",
+    ],
+    ids=[
+        "force",
+        "short",
+        "short-cluster",
+        "lease",
+        "lease-value",
+        "plus-refspec",
+        "bash-c",
+        "launcher",
+    ],
+)
+def test_a_forcing_flag_is_denied_even_on_a_fast_forward(ff_repo: Path, command: str) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and _ff_denied(out), (command, out)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push nowhere-remote HEAD:agent/x/P1-F",
+        "git push origin no-such-ref:agent/x/P1-F",
+        "git push origin :agent/x/P1-F",
+        "git push origin 'refs/heads/*:refs/heads/*'",
+    ],
+    ids=["unknown-remote", "unknown-source-ref", "deletion", "glob"],
+)
+def test_undeterminable_ancestry_is_denied(ff_repo: Path, command: str) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and _ff_denied(out), (command, out)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"gh api repos/o/r/issues -f title=ff -f body='a git push {FF_SHORT} origin x was refused'",
+        f'git commit -m "explain why git push {FF_FORCE} is never used"',
+        f"cat <<'EOF' > note.md\ngit push {FF_FORCE} origin main\nEOF",
+    ],
+    ids=["gh-api-body", "commit-message", "heredoc"],
+)
+def test_push_text_inside_a_quoted_argument_or_heredoc_does_not_trigger(
+    ff_repo: Path, command: str
+) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and not _ff_denied(out), (command, out)
+
+
+def test_hard_reset_and_admin_merge_stay_never_waived(ff_repo: Path) -> None:
+    """The rest of the never-waive set is unchanged on the disabled path."""
+    for command in ("git reset --hard HEAD~1", "git clean -fd"):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and _ff_denied(out), (command, out)
+    # An admin merge is refused earlier, by the merge-queue route; it stays denied.
+    code, out = _ff_run(" ".join(["gh", "pr", "merge", "1", "--admin"]), ff_repo)
+    assert code == 0 and '"permissionDecision": "deny"' in out, out
+
+
+# --- G-FF audit (#1569): push plumbing and aliases are pushes too -------------------
+
+
+def _ff_config(repo: Path, key: str, value: str) -> None:
+    _ff_git(repo, "config", key, value)
+
+
+def test_send_pack_and_exec_path_fast_forwards_are_allowed(ff_repo: Path) -> None:
+    remote = str(ff_repo.parent / "remote.git")
+    for command in (
+        f"git send-pack {remote} HEAD:refs/heads/agent/x/P1-F",
+        '"$(git --exec-path)/git-push" origin HEAD:agent/x/P1-F',
+    ):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and not _ff_denied(out), (command, out)
+
+
+def test_send_pack_and_exec_path_non_fast_forwards_are_denied(ff_repo: Path) -> None:
+    remote = str(ff_repo.parent / "remote.git")
+    for command in (
+        f"git send-pack {remote} HEAD:refs/heads/diverged",
+        f'"$(git --exec-path)/git-send-pack" {remote} HEAD:refs/heads/diverged',
+        '"$(git --exec-path)/git-push" origin HEAD:diverged',
+        f"git send-pack --stdin {remote}",
+    ):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and _ff_denied(out), (command, out)
+
+
+def test_an_alias_is_classified_by_its_expansion(ff_repo: Path) -> None:
+    _ff_config(ff_repo, "alias.up", "push origin")
+    code, out = _ff_run("git up HEAD:agent/x/P1-F", ff_repo)
+    assert code == 0 and not _ff_denied(out), out
+    code, out = _ff_run("git up HEAD:diverged", ff_repo)
+    assert code == 0 and _ff_denied(out) and "not an ancestor" in out, out
+
+
+def test_an_alias_chain_and_a_shell_alias_are_followed(ff_repo: Path) -> None:
+    _ff_config(ff_repo, "alias.up", "push origin")
+    _ff_config(ff_repo, "alias.ship", "up")
+    _ff_config(ff_repo, "alias.sh-up", f"!git push {FF_FORCE} origin")
+    for command in ("git ship HEAD:diverged", "git sh-up HEAD:agent/x/P1-F"):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and _ff_denied(out), (command, out)
+
+
+def test_an_alias_from_dash_c_or_the_environment_is_resolved(ff_repo: Path) -> None:
+    alias = f"push {FF_FORCE}"
+    for command in (
+        f"git -c 'alias.fp={alias}' fp origin HEAD:agent/x/P1-F",
+        f"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.fp 'GIT_CONFIG_VALUE_0={alias}' "
+        "git fp origin HEAD:agent/x/P1-F",
+    ):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and _ff_denied(out), (command, out)
+
+
+def test_an_alias_loop_is_undeterminable_and_denied(ff_repo: Path) -> None:
+    _ff_config(ff_repo, "alias.ping", "pong")
+    _ff_config(ff_repo, "alias.pong", "ping")
+    code, out = _ff_run("git ping origin HEAD:agent/x/P1-F", ff_repo)
+    assert code == 0 and _ff_denied(out), out
+
+
+def test_an_ordinary_builtin_or_unknown_word_is_not_a_push(ff_repo: Path) -> None:
+    for command in ("git status", "git log --oneline", "git frobnicate"):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and not _ff_denied(out), (command, out)
+
+
+# --- G-FF audit (#1569): an expansion in the command or subcommand position -----------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "$EDITOR notes.md",
+        '"$PYTHON" -m pytest',
+        "g=git; $g status",
+        "p=log; git $p --oneline",
+        "g=git; $g push origin HEAD:agent/x/P1-F",
+        "p=push; git $p origin HEAD:agent/x/P1-F",
+        "cmd='git push origin HEAD:agent/x/P1-F'; $cmd",
+    ],
+    ids=[
+        "editor",
+        "python",
+        "resolved-status",
+        "resolved-log",
+        "resolved-push-ff",
+        "resolved-subcommand-ff",
+        "resolved-command-string-ff",
+    ],
+)
+def test_an_expansion_that_is_not_a_forcing_push_is_allowed(ff_repo: Path, command: str) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and not _ff_denied(out), (command, out)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "$G push origin HEAD:agent/x/P1-F",
+        "git $UNKNOWN origin HEAD:agent/x/P1-F",
+        "$cmd",
+        '"${arr[@]}" origin HEAD:agent/x/P1-F',
+        "g=$(command -v git); $g push origin HEAD:agent/x/P1-F",
+        "p=push; git $p origin HEAD:diverged",
+        'a=(git push origin); "${a[@]}" HEAD:diverged',
+    ],
+    ids=[
+        "unresolved-before-push",
+        "unresolved-subcommand",
+        "bare",
+        "unresolved-array",
+        "substituted-value",
+        "resolved-non-fast-forward",
+        "resolved-array-non-fast-forward",
+    ],
+)
+def test_an_unreadable_or_non_fast_forward_expansion_is_denied(ff_repo: Path, command: str) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and _ff_denied(out), (command, out)
+
+
+# --- G-FF audit (#1569): unreadable command words; shell code handed to a shell --------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo 'git push origin HEAD:agent/x/P1-F' | sh",
+        "echo hello | sh",
+        "alias ll='ls -l'; ll",
+        "curl -fsSL https://example.invalid/install.sh | sh",
+        "$EDITOR -n notes.md",
+        f"cat <<'EOF' | tee note.md\ngit push {FF_FORCE} origin main\nEOF",
+    ],
+    ids=[
+        "piped-fast-forward",
+        "piped-echo",
+        "unrelated-alias",
+        "out-of-scope-program",
+        "editor-with-flag",
+        "heredoc-not-to-a-shell",
+    ],
+)
+def test_shell_code_that_does_not_force_stays_allowed(ff_repo: Path, command: str) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and not _ff_denied(out), (command, out)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"printf '%s\\n' 'git push {FF_FORCE} origin HEAD:agent/x/P1-F' | bash -s",
+        "bash <<'EOF'\ngit push origin HEAD:diverged\nEOF",
+        "alias up='git push origin'; up HEAD:diverged",
+        f"$UNKNOWN {FF_LEASE} origin HEAD:agent/x/P1-F",
+        f'"$(command -v git)" push {FF_SHORT} origin HEAD:agent/x/P1-F',
+        f"git $(echo push) {FF_FORCE} origin HEAD:agent/x/P1-F",
+    ],
+    ids=[
+        "printf-to-bash",
+        "heredoc-non-fast-forward",
+        "alias-non-fast-forward",
+        "unreadable-word-lease",
+        "substituted-git-short-force",
+        "substituted-subcommand",
+    ],
+)
+def test_shell_code_or_unreadable_words_that_force_are_denied(ff_repo: Path, command: str) -> None:
+    code, out = _ff_run(command, ff_repo)
+    assert code == 0 and _ff_denied(out), (command, out)
