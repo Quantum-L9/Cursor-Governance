@@ -2056,6 +2056,50 @@ def ensure_integration_branch(
     return branch
 
 
+def align_checkout_with_integration_branch(
+    target_path: Path, branch: str, *, expected_revision: str = ""
+) -> str:
+    """Detach a declared-revision campaign's checkout at its integration head.
+
+    Reconcile records the checkout's HEAD as the repository record, and every
+    lease refuses an integration branch that does not descend from that record.
+    A campaign started at a declared ``expected_revision`` on an unmerged branch
+    (PEC-9) sits beside a remote default that has since moved on, so HEAD on the
+    default is not an ancestor of ``campaign/<id>`` and the first claim failed
+    (scu-2026-12 lane M, PEC-14). Detaching at the branch head records the
+    campaign's own lineage; the branch ref is left where it is.
+
+    Only a campaign that declares ``expected_revision``, whose branch descends
+    from that revision, is aligned. Every other campaign keeps HEAD on the
+    re-bound default, so the lease guard still refuses a same-default branch
+    that lags the default (#1576 audit). When HEAD is already an ancestor
+    nothing changes. Returns the recorded HEAD sha.
+    """
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return run_cmd(["git", "-C", str(target_path), *args], timeout=GIT_TIMEOUT_S, env=git_env())
+
+    head = git("rev-parse", "HEAD")
+    tip = git("rev-parse", "--verify", f"refs/heads/{branch}^{{commit}}")
+    if head.returncode != 0 or tip.returncode != 0:
+        raise CampaignError(f"cannot read HEAD or {branch} in {target_path}")
+    head_sha, tip_sha = head.stdout.strip(), tip.stdout.strip()
+    if head_sha == tip_sha or git("merge-base", "--is-ancestor", head_sha, tip_sha).returncode == 0:
+        return head_sha
+    declared = expected_revision.strip()
+    if not declared:
+        return head_sha
+    if git("merge-base", "--is-ancestor", declared, tip_sha).returncode != 0:
+        return head_sha
+    detached = git("checkout", "--quiet", "--detach", tip_sha)
+    if detached.returncode != 0:
+        raise CampaignError(
+            f"cannot detach {target_path} at {branch} ({tip_sha}): "
+            f"{(detached.stderr or detached.stdout).strip()}"
+        )
+    return tip_sha
+
+
 def register_task_contract(workspace: Path, task_id: str) -> Path:
     contract = workspace / "runtime" / f"{task_id}.source.json"
     contract.parent.mkdir(parents=True, exist_ok=True)
@@ -2224,13 +2268,14 @@ def default_arm(
     # origin/Staging (or origin/campaign/<id>) already carries the remote
     # lineage puts every later lease and verification on the wrong tree.
     fetch_stack_refs(target_path, campaign_id)
-    ensure_integration_branch(
+    branch = ensure_integration_branch(
         target_path,
         campaign_id,
         repository_id=repository_id,
         source_of_truth=source_of_truth,
         expected_revision=expected_revision,
     )
+    align_checkout_with_integration_branch(target_path, branch, expected_revision=expected_revision)
     with traced(trace, "reconcile", "reconcile", metadata={"repository": repository_id}):
         reconciled = default_reconcile(workspace, repository_id, target_path)
     tasks = locked_tasks(workspace)
@@ -2870,6 +2915,108 @@ def task_budget(workspace: Path, task_id: str | None, key: str) -> int:
     except module.BudgetError as exc:
         raise _budget_refused(exc) from exc
     return int(values.get(key, default))
+
+
+def _pe_worker() -> Any:
+    """`pe_worker`: owner of the worker-timeout derivation and the lease margin."""
+    if str(PE_ROOT) not in sys.path:
+        sys.path.append(str(PE_ROOT))
+    from peer_execution.imports import pe_script  # noqa: PLC0415
+
+    return pe_script("pe_worker")
+
+
+def _profile_dispatch_seconds(module: Any) -> tuple[int, int]:
+    """(lowest, highest) dispatch_seconds any execution profile applies undeclared.
+
+    The runner does not know which profile the front door will bind. A cap it
+    writes for an undeclared task is therefore needed only when the highest
+    profile value could outrun the lease, and is then held at or below the
+    lowest: a lease cap can only lower a worker's window, never raise it.
+    """
+    registry = module.load_profile_registry(module.subsystem_root())
+    values = [
+        int((profile.get("timeout_budget") or {}).get("dispatch_seconds"))
+        for profile in (registry.get("profiles") or {}).values()
+        if isinstance(profile, Mapping)
+        and (profile.get("timeout_budget") or {}).get("dispatch_seconds") is not None
+    ]
+    if not values:
+        raise CampaignError("EXECUTION_PROFILE_REGISTRY.yaml declares no dispatch_seconds")
+    return min(values), max(values)
+
+
+@contextmanager
+def _budgets_lock(workspace: Path) -> Iterator[None]:
+    """Serialize read-modify-write of runtime/budgets.json across concurrent tasks."""
+    import fcntl  # noqa: PLC0415
+
+    lock_path = workspace / "runtime" / ".budgets.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("w", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def cap_dispatch_to_lease(
+    workspace: Path,
+    task_id: str,
+    autonomy_authority: Mapping[str, Any] | None,
+    *,
+    now: datetime | None = None,
+) -> int | None:
+    """Hold the peer worker's dispatch cap under the task lease (lane P-LEASE).
+
+    The worker runs under the Controller's task lease (the Program parent in the
+    task's autonomy authority); once that lease expires every effect it attempts
+    is refused with PROGRAM_PARENT_EXPIRED. Its window is therefore
+    ``min(dispatch cap, remaining lease - pe_worker.LEASE_SAFETY_MARGIN_S)``,
+    recorded as this task's `dispatch_seconds` in runtime/budgets.json, which the
+    peer adapter applies. Lower-only: the task lease and TASK_BUDGET_MINUTES are
+    never changed, and a cap is written only when it is below what would apply.
+    A lease with no more than the margin left fails the task closed before
+    dispatch, naming the lease. Returns the cap applied, or None with no lease.
+    """
+    parent = (autonomy_authority or {}).get("program_parent")
+    expires_at = parent.get("expires_at") if isinstance(parent, Mapping) else None
+    if not task_id or not expires_at:
+        return None
+    worker = _pe_worker()
+    module = _budgets()
+    with _budgets_lock(workspace):
+        try:
+            resolved = module.load_resolved_budgets(workspace)
+        except module.BudgetError as exc:
+            raise _budget_refused(exc) from exc
+        if resolved is None:
+            resolved = {
+                "schema": module.RESOLVED_BUDGETS_SCHEMA,
+                "ceilings": module.budget_ceilings(),
+                "campaign": budget_defaults(),
+                "tasks": {},
+            }
+        campaign = dict(resolved.get("campaign") or {})
+        tasks = dict(resolved.get("tasks") or {})
+        entry = dict(tasks.get(task_id) or campaign)
+        declared = entry.get("dispatch_seconds")
+        if declared is not None:
+            current, floor = int(declared), int(declared)
+        else:
+            floor, current = _profile_dispatch_seconds(module)
+        try:
+            capped = worker.lease_capped_timeout_s(current, str(expires_at), now=now)
+        except worker.LeaseExhausted as exc:
+            raise CampaignError(f"{task_id}: {exc}", error_code="LEASE_EXHAUSTED") from exc
+        if capped >= current:
+            return current if declared is not None else None
+        applied = min(capped, floor)
+        entry["dispatch_seconds"] = applied
+        tasks[task_id] = entry
+        module.write_resolved_budgets(workspace, {**resolved, "tasks": tasks})
+    return applied
 
 
 def pec_verify_timeout(workspace: Path, task_id: str | None) -> int:
@@ -4146,6 +4293,48 @@ def _task_autonomy_authority(
     return dict(authority) if isinstance(authority, dict) else None
 
 
+def _cited_sequence_reservation(workspace: Path, task_id: str) -> dict[str, tuple[int, ...]]:
+    """The sequence numbers P1-D reserved for this task, from its dispatch citation.
+
+    No citation means no reservation. A citation that is unreadable, names another
+    task, or carries malformed numbers fails closed: the worker would otherwise pick
+    its own number and fan-in would refuse the batch after the fact.
+    """
+    unsafe = any(char in task_id for char in ("/", "\\", "\x00")) or task_id in {".", ".."}
+    if not task_id or unsafe:
+        return {}
+    citation = workspace / "receipts" / "sequence-allocations" / "dispatch" / f"{task_id}.json"
+    if not citation.is_file():
+        return {}
+    try:
+        value = json.loads(citation.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise CampaignError(
+            f"{task_id}: sequence-allocation citation {citation} is unreadable: {exc}",
+            error_code="SEQUENCE_RESERVATION_INVALID",
+        ) from exc
+    if not isinstance(value, dict) or value.get("task_id") != task_id:
+        raise CampaignError(
+            f"{task_id}: sequence-allocation citation {citation} does not name this task",
+            error_code="SEQUENCE_RESERVATION_INVALID",
+        )
+    sequence = value.get("sequence")
+    numbers = value.get("numbers")
+    valid = (
+        isinstance(sequence, str)
+        and bool(sequence.strip())
+        and isinstance(numbers, list)
+        and all(isinstance(n, int) and not isinstance(n, bool) and n >= 1 for n in numbers)
+    )
+    if not valid:
+        raise CampaignError(
+            f"{task_id}: sequence-allocation citation {citation} carries a malformed "
+            "sequence or numbers",
+            error_code="SEQUENCE_RESERVATION_INVALID",
+        )
+    return {sequence: tuple(sorted(set(numbers)))} if numbers else {}
+
+
 def _run_peer_execution(
     workspace: Path,
     contract: dict[str, Any],
@@ -4170,6 +4359,9 @@ def _run_peer_execution(
         projection = None
     agent_ref, surface, provider_override = _peer_identity()
     task_id = contract.get("task_id")
+    # The worker never outlives its task lease (P-LEASE): cap its window, or fail
+    # closed here -- before dispatch -- when the lease is too close to expiry.
+    cap_dispatch_to_lease(workspace, str(task_id or ""), autonomy_authority)
     attempt = _live_controller_attempt(workspace, str(task_id or ""))
     request = front_door.PeerExecutionRequest(
         workspace=workspace,
@@ -4181,6 +4373,7 @@ def _run_peer_execution(
         attempt_id=(attempt or {}).get("attempt_id"),
         lease_id=(attempt or {}).get("lease_id"),
         projection=projection,
+        reserved_sequence_numbers=_cited_sequence_reservation(workspace, str(task_id or "")),
     )
     try:
         outcome = front_door.execute(request)

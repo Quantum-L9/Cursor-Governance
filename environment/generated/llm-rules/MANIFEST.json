@@ -15,9 +15,9 @@
       "alias": null,
       "class": "always",
       "output": "01-authority-chain.md",
-      "output_sha256": "2ad1494fcb16c118505edee13930f8158abc64a99b6a812952d5e8d23952ece2",
+      "output_sha256": "8a44950f58174222e90a70076c2621b620b1c230c5914d39f30d93e347fd198b",
       "source": "rules/01-authority-chain.mdc",
-      "source_sha256": "a2f5f3993a026f0891d36c1ac704c91435d92bdf3975610ed0721255b51292e4",
+      "source_sha256": "42a3d1f1d8b449673d71f8e12850a1d45eeab5e93b9308c8ce24ec1596205bad",
       "stem": "01-authority-chain"
     },
     {
@@ -87,9 +87,9 @@
       "alias": null,
       "class": "always",
       "output": "09-execute-as-instructed.md",
-      "output_sha256": "aab6750c69451964588aa07a7a00a617b7730b7456353c2ee01e404715062970",
+      "output_sha256": "b89b5c85d5abe968f3ed9670b6467bde4353b3db1363240ed91d6cb3ef015e39",
       "source": "rules/09-execute-as-instructed.mdc",
-      "source_sha256": "13d3fb35583701052ed812f7253a4ac95b110cf6a81ab2301a11351286299a69",
+      "source_sha256": "eef7521903b9d1b5e745d8909835d73cffe200fdc6fcb7a5b33953f306a51cc2",
       "stem": "09-execute-as-instructed"
     },
     {
@@ -213,9 +213,9 @@
       "alias": null,
       "class": "always",
       "output": "48-make-pr-remediation.md",
-      "output_sha256": "820185404d2828934b9edd17abdded90cf7b488ab8554e0ed1ed2ea2bee0d625",
+      "output_sha256": "4d54727c65c8a64d9af1e1992ce8cd3e48d0f625b14013940f383af51eb5846d",
       "source": "rules/48-make-pr-remediation.mdc",
-      "source_sha256": "1ec8c61c2f36a241f851d9157cf96c1314f1fd48feb29847c257b2dfdd4dd252",
+      "source_sha256": "c7dbc3bcf3b979f9b62df56398a62506cd76c55f9fcf2a8f807c08f5a6e416ea",
       "stem": "48-make-pr-remediation"
     },
     {
@@ -620,7 +620,7 @@
       "output": "zz-autonomy-surface-override.md",
       "output_sha256": "ceb1283a8d2dba934224c421afd27317303bc4d61678dea71292d9149e1ba3d8",
       "source": "ops/autonomy/surface_profile.yaml",
-      "source_sha256": "1a0c5d1ff82198feca322e25712b14120f8fa2593c4ff0310a9c7b35ce1d9414",
+      "source_sha256": "ad9c2ef63d18246fdc12ce4ebf3dfeb0fa2b57a7ff4e1f81018ae55f7abc089c",
       "stem": "zz-autonomy-surface-override"
     }
   ],
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "b35fe15f128afd4b4681931eee8c1bdabc93acdbed795a02ea4479fc11eafd15"
+  "tree_sha256": "be5a47593c031dbc1f45e846a912764ee7218a55d4260d5a5d8157a7f1899fbd"
 }

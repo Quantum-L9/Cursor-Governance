@@ -27,10 +27,12 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import authorize_merge  # noqa: E402
 import merge_gate  # noqa: E402
 import operator_merge_instruction as omi  # noqa: E402
+from account_home_isolation import isolate_account_home  # noqa: E402
 
 MEMORY = "Quantum-L9/l9-graphiti-memory"
 GOV = "Quantum-L9/Cursor-Governance"
@@ -742,7 +744,7 @@ def test_recorder_process_answers_on_the_expansion_event(tmp_path: Path) -> None
         input=json.dumps(_expansion(MEMORY, transcript)),
         text=True,
         capture_output=True,
-        env=env,
+        env=isolate_account_home(env),
         check=False,
         timeout=30,
     )

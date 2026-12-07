@@ -524,7 +524,7 @@ if GOV=$(resolve_governance_dir); then
       say "governance rev: ${br}@${sha}"
     fi
   fi
-  say "authority order: CANONICAL_LAW.md > Autonomy Surface Profile > AGENTS.md > skills > agent-invented contracts"
+  say "authority order: Quantum-L9/.github org global semantics and org policy > CANONICAL_LAW.md > Autonomy Surface Profile > AGENTS.md > skills > agent-invented contracts"
 
   # Two-clone topology: workspace checkout vs live SSOT SessionStart loaded.
   if git -C "$WORKSPACE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then

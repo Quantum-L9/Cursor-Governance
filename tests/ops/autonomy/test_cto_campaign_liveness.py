@@ -252,7 +252,9 @@ class _Result:
 
 
 def _stub(monkeypatch: pytest.MonkeyPatch, result: _Result, seen: list) -> None:
-    def evaluate(repo, pr, head, *, verdict_client, checks_client):  # type: ignore[no-untyped-def]
+    def evaluate(repo, pr, head, *, verdict_client, checks_client, merge_facts):  # type: ignore[no-untyped-def]
+        # B2: ready-check reads the same pure-merge facts the merge path does.
+        assert isinstance(merge_facts, merge_policy.GhMergeFacts)
         seen.append((repo, pr, head))
         return result
 

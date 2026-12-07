@@ -605,6 +605,74 @@ class RunCampaignTests(unittest.TestCase):
                 self.mod.ensure_integration_branch(clone, "unheld", expected_revision="f" * 40)
             self.assertIn("expected_revision", str(caught.exception))
 
+    def test_the_checkout_is_aligned_when_the_default_moved_past_the_declared_revision(
+        self,
+    ) -> None:
+        """PEC-14: reconcile records HEAD; the integration branch must descend from it.
+
+        The declared revision sits on an unmerged branch while the remote default
+        has moved on. HEAD on the default is then not an ancestor of
+        campaign/<id>, and the controller refuses the first lease.
+        """
+        with tempfile.TemporaryDirectory() as raw:
+            temp = Path(raw)
+            env = _isolated_git_env()
+
+            def git(*args: str, cwd: Path) -> str:
+                return subprocess.run(
+                    ["git", *_GIT_IDENTITY, "-C", str(cwd), *args],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                ).stdout.strip()
+
+            clone = temp / "clone"
+            clone.mkdir()
+            _git_init(clone)
+            default = git("symbolic-ref", "--short", "HEAD", cwd=clone)
+            base = git("rev-parse", "HEAD", cwd=clone)
+            git("checkout", "-q", "-b", "campaign/worker", cwd=clone)
+            (clone / "worker.py").write_text("x = 1\n", encoding="utf-8")
+            git("add", "worker.py", cwd=clone)
+            git("commit", "-qm", "worker", cwd=clone)
+            declared = git("rev-parse", "HEAD", cwd=clone)
+            git("checkout", "-q", default, cwd=clone)
+            (clone / "later.py").write_text("y = 2\n", encoding="utf-8")
+            git("add", "later.py", cwd=clone)
+            git("commit", "-qm", "default moved on", cwd=clone)
+            moved = git("rev-parse", "HEAD", cwd=clone)
+            self.assertNotEqual(moved, base)
+
+            branch = self.mod.ensure_integration_branch(
+                clone, "lintfix", expected_revision=declared
+            )
+            # Without the declaration the guard keeps its say: nothing moves.
+            self.assertEqual(self.mod.align_checkout_with_integration_branch(clone, branch), moved)
+            self.assertEqual(
+                self.mod.align_checkout_with_integration_branch(
+                    clone, branch, expected_revision=declared
+                ),
+                declared,
+            )
+            self.assertEqual(git("rev-parse", "HEAD", cwd=clone), declared)
+            self.assertEqual(git("rev-parse", branch, cwd=clone), declared)
+            git(
+                "merge-base",
+                "--is-ancestor",
+                git("rev-parse", "HEAD", cwd=clone),
+                declared,
+                cwd=clone,
+            )
+
+            # Already an ancestor: nothing moves.
+            git("checkout", "-q", default, cwd=clone)
+            git("branch", "-q", "campaign/ahead", moved, cwd=clone)
+            self.assertEqual(
+                self.mod.align_checkout_with_integration_branch(clone, "campaign/ahead"), moved
+            )
+            self.assertEqual(git("symbolic-ref", "--short", "HEAD", cwd=clone), default)
+
     def test_declared_expected_revision_reads_the_matching_target(self) -> None:
         document = {
             "targets": [

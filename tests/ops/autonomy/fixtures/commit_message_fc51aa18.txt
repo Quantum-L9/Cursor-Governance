@@ -1,0 +1,20 @@
+feat(g13): role gates — auditor-authored tests, auditor role, pool, campaign HOLD
+
+- Builders (and every non-auditor session) cannot change an auditor-authored
+  test file: a test path touched by an 'L9-Session-Role: auditor' commit or
+  carrying the l9-auditor-authored marker. Write/Edit/MultiEdit/NotebookEdit
+  and Bash segments that name it and are not reads are refused, except a
+  byte-identical apply of the newest auditor commit. Unknown authorship or an
+  unreadable role record fails closed.
+- session_role: register-auditor, trailer, role_of (unknown), pool records.
+- swarm_role_gate: auditor denied cross-session tools; auditor launch for any
+  CTO; one auditor per pool; steering only inside pool or toward the master;
+  HOLD from the G04b registry refuses create_session and CTO ASSIGN.
+- coding_agent_binding_gate: auditor writes only test paths; a registered CTO
+  writes only .l9/** and campaign cto_paths; Bash registered on this gate.
+- swarm_pool_posttool.py observer records launches and archives.
+
+Spec: docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/lanes/G13_ROLE_GATES_AUDITOR_POOL_HOLD.md
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0144YsS5RueB8oWTwPWsGeNB

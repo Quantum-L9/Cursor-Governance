@@ -36,7 +36,8 @@ Pools (G13, D6): a CTO's pool record ``$HOME/.l9/cto/pools/<CTO session id>.json
 ``swarm_pool_posttool.py``. ``swarm_role_gate.py`` refuses steering outside it.
 
 CLI: ``register-child --cto-session ID [--session-id ID]`` |
-``register-cto --reports-to ID [--session-id ID]`` |
+``register-cto --reports-to ID [--directive-digest SHA256] [--instruction-id ID]
+[--session-id ID]`` |
 ``register-auditor --cto-session ID [--session-id ID]`` | ``trailer [--session-id ID]`` |
 ``status [--session-id ID]`` | ``clear [--session-id ID]``. ``status`` exits 0 for a
 registered child, auditor or reporting CTO, 1 otherwise; ``trailer`` exits 1 for any
@@ -274,6 +275,95 @@ def _repo_of(path: Path) -> tuple[Path, str] | None:
     return top, rel.as_posix()
 
 
+_TRAILER_TOKEN, _, _TRAILER_VALUE = AUDITOR_TRAILER.partition(": ")
+# Trailers git itself generates; one of them lets a block hold some non-trailer lines.
+_GIT_GENERATED_PREFIXES = ("Signed-off-by: ", "(cherry picked from commit ")
+
+
+def _separator_at(line: str) -> int:
+    """Position of the ``:`` that ends a trailer token, or -1 (git's find_separator):
+    token characters, optional whitespace after them, then the separator."""
+    whitespace_found = False
+    for pos, char in enumerate(line):
+        if char == ":":
+            return pos
+        if not whitespace_found and (char.isascii() and char.isalnum() or char == "-"):
+            continue
+        if pos and char in " \t":
+            whitespace_found = True
+            continue
+        return -1
+    return -1
+
+
+def _trailer_block(lines: list[str]) -> list[str]:
+    """The lines of the message's final trailer block, by git's rule.
+
+    A port of git's ``find_trailer_block_start`` (trailer.c), as
+    ``git interpret-trailers --parse --no-divider`` applies it to a commit body. The
+    title paragraph is never trailers. The candidate is the last paragraph. It
+    counts when every line in it is a trailer, or when it holds a git-generated
+    trailer and at least a quarter of its lines are trailers. Lines starting with
+    whitespace continue the trailer above them."""
+    end = len(lines)
+    while end and (not lines[end - 1].strip() or lines[end - 1].startswith("#")):
+        end -= 1
+    end_of_title = 0
+    while end_of_title < end and lines[end_of_title].strip():
+        end_of_title += 1
+    trailer_lines = non_trailer_lines = continuation_lines = 0
+    recognized_prefix = False
+    for index in range(end - 1, end_of_title - 1, -1):
+        line = lines[index]
+        if line.startswith("#"):
+            continue
+        if not line.strip():
+            qualifies = (recognized_prefix and trailer_lines * 3 >= non_trailer_lines) or (
+                trailer_lines and not non_trailer_lines
+            )
+            return lines[index + 1 : end] if qualifies else []
+        if line.startswith(_GIT_GENERATED_PREFIXES):
+            trailer_lines += 1
+            continuation_lines = 0
+            recognized_prefix = True
+        elif _separator_at(line) >= 1 and not line[0].isspace():
+            trailer_lines += 1
+            continuation_lines = 0
+        elif line[0].isspace():
+            continuation_lines += 1
+        else:
+            non_trailer_lines += continuation_lines + 1
+            continuation_lines = 0
+    return []
+
+
+def _carries_auditor_trailer(body: str) -> bool:
+    """True when ``body`` carries ``L9-Session-Role: auditor`` as a real git trailer.
+
+    Only the final trailer block counts, found the way
+    ``git interpret-trailers --parse`` finds it (``_trailer_block``). The same words
+    quoted in prose, mid-body, or in a non-final paragraph do not make a commit
+    auditor-authored. The parse runs in-process, so the authorship budget of one
+    ``git log`` per decision is unchanged; a body git could not read has already
+    raised AuthorshipUnknown at the ``git log`` call, and callers fail closed."""
+    if _TRAILER_TOKEN.lower() not in body.lower():
+        return False
+    block = _trailer_block(body.split("\n"))
+    for index, line in enumerate(block):
+        separator = _separator_at(line)
+        if separator < 1 or line[0].isspace():
+            continue
+        value = line[separator + 1 :]
+        for follow in block[index + 1 :]:
+            if not follow[:1].isspace():
+                break
+            value += " " + follow.strip()
+        token = line[:separator].strip()
+        if token.lower() == _TRAILER_TOKEN.lower() and value.strip() == _TRAILER_VALUE:
+            return True
+    return False
+
+
 def auditor_commits(path: Path) -> list[str]:
     """Commits reachable from HEAD that touch ``path`` and carry the auditor trailer,
     newest first. Raises AuthorshipUnknown when git fails inside a repository."""
@@ -290,7 +380,7 @@ def auditor_commits(path: Path) -> list[str]:
     found: list[str] = []
     for entry in proc.stdout.decode(errors="replace").split("\x01"):
         sha, _, body = entry.strip("\n").partition("\x00")
-        if sha and any(line.strip() == AUDITOR_TRAILER for line in body.splitlines()):
+        if sha and _carries_auditor_trailer(body):
             found.append(sha.strip())
     return found
 
@@ -385,7 +475,7 @@ def _auditor_touched(
     for entry in proc.stdout.decode(errors="replace").split("\x01")[1:]:
         _sha, _, rest = entry.partition("\x00")
         body, _, names = rest.partition("\x02")
-        if not any(line.strip() == AUDITOR_TRAILER for line in body.splitlines()):
+        if not _carries_auditor_trailer(body):
             continue
         for name in names.splitlines():
             name = name.strip()
@@ -625,13 +715,110 @@ def register_child(
     return _register(ROLE_CHILD, cto_session, session_id, home)
 
 
-def register_cto(reports_to: str, session_id: str | None = None, home: Path | None = None) -> Path:
-    """Record this session as a CTO that reports to the master CTO ``reports_to``."""
-    return _register(ROLE_CTO, reports_to, session_id, home)
+_DIGEST = re.compile(r"^[0-9a-f]{64}$")
+
+
+def recorded_instruction(
+    instruction_id: str, *, store: Path | None = None, now: float | None = None
+) -> dict[str, Any] | None:
+    """The live operator instruction the host prompt hook recorded under ``instruction_id``.
+
+    The reader of the §6.2.13 receipt store (``operator_merge_instruction``): the entry must
+    carry that exact id, be an authorization written by the host prompt hook with valid
+    provenance and still be in force (``is_live``), and no cancellation from the same session
+    may be recorded at or after it. ``store`` defaults to the account's store, the path a
+    reader an agent may run looks at. Anything else, an unreadable store included, is None.
+    """
+    wanted = (instruction_id or "").strip()
+    if not wanted:
+        return None
+    try:
+        import operator_merge_instruction as omi  # noqa: PLC0415 - sibling, loaded when used
+
+        entries = omi.load_instructions(store or omi.account_store_path())
+        stamp = time.time() if now is None else now
+        match = next(
+            (
+                e
+                for e in entries
+                if e.get("id") == wanted
+                and e.get("kind") == omi.KIND_AUTHORIZE
+                and omi.is_live(e, stamp)
+            ),
+            None,
+        )
+        if match is None:
+            return None
+        revoked = any(
+            e.get("kind") == omi.KIND_REVOKE
+            and e.get("session_id") == match.get("session_id")
+            and omi.is_live(e, stamp)
+            and float(e["recorded_at"]) >= float(match["recorded_at"])
+            for e in entries
+        )
+    except Exception:  # noqa: BLE001 - an unreadable store is no instruction, never a pass
+        return None
+    return None if revoked else dict(match)
+
+
+def register_cto(
+    reports_to: str,
+    session_id: str | None = None,
+    home: Path | None = None,
+    *,
+    directive_digest: str | None = None,
+    instruction_id: str | None = None,
+    require_instruction: bool = True,
+    instruction_store: Path | None = None,
+) -> Path:
+    """Record this session as a CTO that reports to the master CTO ``reports_to``.
+
+    ``directive_digest`` is the sha256 of the master directive that set the reporting line
+    (B4): a later reader checks the line against that directive, not against memory.
+    Changing an existing reporting line to another master is ``CTO REPARENT`` (item 4). It
+    needs ``instruction_id``, an instruction the host prompt hook recorded and that is still in
+    force (:func:`recorded_instruction`, the CANONICAL_LAW §6.2.13 store), on the CLI and in
+    the library alike. A relayed request or a made-up id never moves a sub-CTO. A first
+    registration, or re-registering under the same master, needs none. ``require_instruction``
+    is kept for callers that name it; passing False does not lift the check.
+    """
+    sid = current_session_id(session_id)
+    if directive_digest is not None and not _DIGEST.match(directive_digest):
+        raise ValueError("DIRECTIVE_DIGEST_MALFORMED: expected 64 lowercase hex (sha256)")
+    prior = read_role(sid, home) if sid else None
+    reparent = bool(
+        prior
+        and prior.get("role") == ROLE_CTO
+        and prior.get("cto_session")
+        and prior["cto_session"] != reports_to.strip()
+    )
+    del require_instruction  # the check below is unconditional (CTO ruling, F2)
+    if reparent and not (instruction_id or "").strip():
+        raise ValueError(
+            "REPARENT_NEEDS_OPERATOR_INSTRUCTION: this CTO already reports to "
+            f"{prior['cto_session'] if prior else ''}; CTO REPARENT needs --instruction-id"
+        )
+    if reparent and recorded_instruction(str(instruction_id), store=instruction_store) is None:
+        raise ValueError(
+            f"REPARENT_INSTRUCTION_NOT_RECORDED: no live operator instruction {instruction_id!r} "
+            "recorded by the host prompt hook; CTO REPARENT needs the operator's own record"
+        )
+    extra: dict[str, Any] = {}
+    if directive_digest:
+        extra["directive_digest"] = directive_digest
+    if reparent:
+        extra["reparented_from"] = prior["cto_session"] if prior else None
+        extra["reparent_instruction_id"] = (instruction_id or "").strip()
+    return _register(ROLE_CTO, reports_to, session_id, home, extra=extra)
 
 
 def _register(
-    role: str, cto_session: str, session_id: str | None = None, home: Path | None = None
+    role: str,
+    cto_session: str,
+    session_id: str | None = None,
+    home: Path | None = None,
+    *,
+    extra: dict[str, Any] | None = None,
 ) -> Path:
     sid = current_session_id(session_id)
     if not sid:
@@ -648,6 +835,7 @@ def _register(
         "cto_session": cto_session.strip(),
         "registered_at": _dt.datetime.now(_dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "effect": _EFFECTS[role],
+        **(extra or {}),
     }
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -670,7 +858,32 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--cto-session", "--reports-to", dest="cto_session", default="")
     parser.add_argument("--session-id", default=None)
+    parser.add_argument(
+        "--directive-digest",
+        default=None,
+        help="register-cto: sha256 of the master directive that set the reporting line (B4)",
+    )
+    parser.add_argument(
+        "--instruction-id",
+        default=None,
+        help="register-cto under a new master (CTO REPARENT): the operator-recorded "
+        "instruction id from the prompt hook (item 4)",
+    )
     args = parser.parse_args(argv)
+    if args.command == "register-cto":
+        try:
+            path = register_cto(
+                args.cto_session,
+                args.session_id,
+                directive_digest=args.directive_digest,
+                instruction_id=args.instruction_id,
+                require_instruction=True,
+            )
+        except ValueError as exc:
+            print(json.dumps({"role": None, "error": str(exc)}))
+            return 2
+        print(json.dumps({"role": ROLE_CTO, "record": str(path)}))
+        return 0
     if args.command in ("register-child", "register-cto", "register-auditor"):
         role = {
             "register-child": ROLE_CHILD,

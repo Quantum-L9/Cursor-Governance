@@ -393,8 +393,8 @@ files:
   sha256: f7b0aa599c8e73778b4661c18d5f381bf5aaccfc403246cb991ea98bcf5f08e2
   bytes: 53779
 - path: program-execution-controller-template/scripts/pec/validation_ceiling.py
-  sha256: 3f0b5ea7cefedd171951a61585df0deed3012842947b208e157df0e7b05d11c1
-  bytes: 21033
+  sha256: e0c051bb4b79a03557ad63dfc94722607a5af2c8b992ed4bcf90c56cc22c09c5
+  bytes: 28076
 - path: program-execution-controller-template/scripts/pec/workspace_reset.py
   sha256: 514ed27b962fe5590117b1bf2b5cbe81eef4b553bf024e59c6e5162e82c30bdf
   bytes: 7903
@@ -618,8 +618,8 @@ files:
   sha256: f6d7dce38cac015d0549f1c4d499d840c99d9a9b7e350fd81f171a1f9956b31b
   bytes: 981
 - path: shared/schemas/campaign-source.schema.json
-  sha256: eddb45bbf37c3fd14fb7f7e41a7fa69021b5d1a474bb54b82f80a2550ea178b8
-  bytes: 14890
+  sha256: f8ed8556c68b4d3d8d287170111deb39b8c658988c8b8ca8092def6fcecb7095
+  bytes: 15957
 - path: shared/schemas/evidence-reference.schema.json
   sha256: a40c5ddc764d4c99bfe0c501def26ac26ad025d5cc799e9aa0bf412cdf125ba8
   bytes: 2076
@@ -676,4 +676,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 223
-  total_bytes: 1265545
+  total_bytes: 1273655

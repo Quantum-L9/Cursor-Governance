@@ -144,7 +144,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import pwd
 import re
 import subprocess
 import sys
@@ -156,6 +155,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import account_home  # noqa: E402
 import audit_verdict  # noqa: E402
 import merge_authority_switch  # noqa: E402
 import merge_policy  # noqa: E402
@@ -195,10 +195,19 @@ MERGE_PENDING_EXIT = 3
 MERGE_UNVERIFIED_EXIT = 4
 
 
+#: The human session breakglass merge_gate.py reads from the hook environment (D-02 F7).
+BREAKGLASS_ENV = "L9_MERGE_AUTHORIZED"
+BREAKGLASS_NOTE = (
+    f"{BREAKGLASS_ENV} is set, but it is a hook-environment breakglass for the direct "
+    "transports merge_gate.py judges; this tool's environment belongs to whoever runs it, "
+    "so it never authorizes a stack_safe_merge.py merge (merge_gate.py does not waive one "
+    "on it either)"
+)
+
+
 def _account_grant_path() -> Path:
     """The grant file under the account's home from the password database."""
-    home = Path(pwd.getpwuid(os.getuid()).pw_dir)
-    return home / ".l9" / "autonomy" / GRANT_FILE_NAME
+    return account_home.autonomy_store(GRANT_FILE_NAME)
 
 
 def _instruction_store_path() -> Path:
@@ -255,6 +264,18 @@ def authorization_status(
     since = (
         float(issued) if isinstance(issued, (int, float)) and not isinstance(issued, bool) else None
     )
+    if requested and requested == live and merge_authority_switch.routine(repo, pr):
+        # Scoped mode, L9-ORG-007: no governance class touched, so no human step at the
+        # named live head. The routine bar (audit PASS + required CI at the head) is
+        # enforced by merge_precondition, which runs in enforce mode for a routine merge.
+        # routine() is False under disabled and strict, so neither branch below changes.
+        return {
+            **record,
+            "status": "AUTHORIZED",
+            "reason": "scoped merge authority: routine PR (no governance class touched)",
+            "channel": "scoped_routine",
+            "authorizer": None,
+        }
     if not requested:
         reason = "no --head-sha named; authorization binds an exact head"
     elif requested != live:
@@ -267,24 +288,17 @@ def authorization_status(
             "channel": "enforcement_disabled",
             "authorizer": "operator",
         }
-    elif grant is not None and (revoked := _revocation(repo, pr, since=since)) is not None:
-        reason = omi.revocation_reason(revoked)
-    elif grant is not None:
-        raw_provenance = grant.get("provenance")
-        provenance: dict[str, Any] = raw_provenance if isinstance(raw_provenance, dict) else {}
-        channel = str(provenance.get("channel") or "human_grant")
-        return {
-            **record,
-            "status": "AUTHORIZED",
-            "reason": f"human grant ({channel}) matches live head",
-            "channel": channel,
-            "authorizer": "operator" if channel == "operator_prompt" else "human",
-            "grant_provenance": provenance or None,
-        }
     else:
+        # The GitHub record is the primary evidence channel (D02-E); the grant
+        # transcribed from the operator's recorded prompt instruction is the
+        # Claude-surface convenience that mints the same head binding. Either
+        # authorizes on its own, and each yields to the operator's later
+        # cancellation exactly as before; only the order (and so the channel
+        # reported when both exist) changes.
         github = _github_authorization(repo, str(pr), live)
-        revoked = _revocation(repo, pr) if github.get("authorized") else None
-        if github.get("authorized") and revoked is None:
+        github_revoked = _revocation(repo, pr) if github.get("authorized") else None
+        grant_revoked = _revocation(repo, pr, since=since) if grant is not None else None
+        if github.get("authorized") and github_revoked is None:
             return {
                 **record,
                 "status": "AUTHORIZED",
@@ -294,13 +308,29 @@ def authorization_status(
                 "channel": github.get("channel"),
                 "authorizer": github.get("authorizer"),
             }
-        if revoked is not None:
-            reason = omi.revocation_reason(revoked)
+        if grant is not None and grant_revoked is None:
+            raw_provenance = grant.get("provenance")
+            provenance: dict[str, Any] = raw_provenance if isinstance(raw_provenance, dict) else {}
+            channel = str(provenance.get("channel") or "human_grant")
+            return {
+                **record,
+                "status": "AUTHORIZED",
+                "reason": f"human grant ({channel}) matches live head",
+                "channel": channel,
+                "authorizer": "operator" if channel == "operator_prompt" else "human",
+                "grant_provenance": provenance or None,
+            }
+        if grant_revoked is not None:
+            reason = omi.revocation_reason(grant_revoked)
+        elif github_revoked is not None:
+            reason = omi.revocation_reason(github_revoked)
         else:
             reason = str(
                 github.get("reason")
                 or "no human GitHub merge authorization for this repository, PR and head"
             )
+    if os.environ.get(BREAKGLASS_ENV, "").strip():
+        reason += f"; {BREAKGLASS_NOTE}"
     return {
         **record,
         "status": "MERGE_PENDING",
@@ -1242,6 +1272,10 @@ def merge_precondition(repo: str, pr: str, head: str) -> dict[str, Any] | None:
     when any condition is unmet. The policy is ``ops/config/merge-policy.json``.
     """
     mode, note = merge_policy.mode_for(repo)
+    if merge_authority_switch.routine(repo, pr):
+        # Scoped merge authority waives the human step only for a routine PR; its bar is
+        # an audit PASS plus required CI green at the head, so the precondition binds.
+        mode, note = "enforce", "scoped merge authority: routine PR carries the audit bar"
     if mode == "off":
         return None
     result = merge_policy.evaluate(
@@ -1250,6 +1284,9 @@ def merge_precondition(repo: str, pr: str, head: str) -> dict[str, Any] | None:
         head,
         verdict_client=_verdict_client(),
         checks_client=_checks_client(),
+        # PR-P B2: a head that only merges the base into an audited head carries its PASS,
+        # proven by merge_policy.pure_merge_carry; unproven carries nothing.
+        merge_facts=merge_policy.GhMergeFacts(),
     )
     for line in merge_policy.report_lines(result, mode, note):
         print(line, file=sys.stderr)
@@ -1667,8 +1704,7 @@ def board_verdict(repo: str, pr: str) -> dict[str, Any]:
 
 
 def _unbound_ledger_path() -> Path:
-    home = Path(pwd.getpwuid(os.getuid()).pw_dir)
-    return home / ".l9" / "autonomy" / UNBOUND_LEDGER_NAME
+    return account_home.autonomy_store(UNBOUND_LEDGER_NAME)
 
 
 def _read_ledger(path: Path) -> dict[str, Any]:

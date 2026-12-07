@@ -906,6 +906,19 @@ def test_the_shipped_memory_target_declares_its_src_layout(setup) -> None:
     assert plan.container_env["PEC_PYTHONPATH"] == "src"
 
 
+def test_the_shipped_governance_target_carries_its_test_toolchain(setup) -> None:
+    """D15-B gap 2: a governance workspace gets pytest and its runtime imports."""
+    shipped = pec.load_config(pec.DEFAULT_CONFIG)
+    target = shipped["targets"]["Quantum-L9/Cursor-Governance"]
+    assert target["requirements_files"] == ["requirements.txt"]
+    assert {"structlog==26.1.0", "PyYAML==6.0.3"} <= set(target["python_packages"])
+    _with_origin(setup.ws, "https://github.com/Quantum-L9/Cursor-Governance.git")
+    plan = _plan(setup, config=json.loads(json.dumps(shipped)))
+    assert plan.target == "Quantum-L9/Cursor-Governance"
+    assert plan.container_env["PEC_REQUIREMENTS_FILES"] == "requirements.txt"
+    assert "structlog==26.1.0" in plan.container_env["PEC_PYTHON_PACKAGES"].split()
+
+
 def test_the_toolchain_step_exports_the_target_pythonpath(tmp_path: Path) -> None:
     text = (CONTAINER / "inner.sh").read_text(encoding="utf-8")
     start = text.index('export L9_PE_PYTHON="$TOOL_PY"')

@@ -24,7 +24,7 @@
 - GH_TOKEN (bot PAT), L9_GOVERNANCE_DIR, GRAPHITI_MCP_URL, GRAPHITI_MCP_TOKEN, USER_ID, L9_MEMORY_AGENT_ID, L9_MEMORY_SOURCE
 - mcp.template.json: Graphiti MCP (`graphiti-memory`) with `Authorization: Bearer ${GRAPHITI_MCP_TOKEN}`, url `${GRAPHITI_MCP_URL}`
 - Forbidden residue: `L9_MEMORY_HTTP_URL`, `L9_MEMORY_CLIENT_TOKEN`, `l9-shared-memory` (ADR-0006)
-- SessionStart hook: fail-open bash, locates governance clone, emits additionalContext JSON. Authority order: CANONICAL_LAW.md -> AGENTS.md -> SKILL.md.
+- SessionStart hook: fail-open bash, locates governance clone, emits additionalContext JSON. Authority order: `Quantum-L9/.github` org global semantics and org policy -> CANONICAL_LAW.md -> AGENTS.md -> SKILL.md.
 
 ## Memory infra live state
 - C1 VPS (Hetzner 46.62.243.82): graphiti-mcp container zepai/knowledge-graph-mcp:1.0.2, Neo4j; Cursor connects via SSH tunnel localhost:8100/mcp/

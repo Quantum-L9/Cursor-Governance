@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -388,7 +389,7 @@ def test_a_composite_with_one_inadmissible_component_is_refused_at_intake() -> N
 
 ASSIGNMENT_CASES = [
     ("make build PREFIX=build/out", True),
-    ("BUILD_DIR=build make build", True),
+    ("BUILD_DIR=build/out make build", True),
     ("make install DESTDIR=/etc", False),
     ("FOO=/etc/passwd make build", False),
     ("make build PREFIX=../outside", False),
@@ -540,7 +541,7 @@ LAUNCHER_ADMITTED = [
     "python3 -B tools/build_rehearsal_venv.py",
     ".venv/bin/python -m pytest -q",
     "bash scripts/build.sh",
-    "BUILD_DIR=build make build",
+    "BUILD_DIR=build/out make build",
     "git merge-base --is-ancestor main HEAD",
     "git status --porcelain",
     "git grep -n -w needle",
@@ -586,3 +587,320 @@ def test_the_declared_allow_list_does_not_narrow_validation_commands(command: st
     from peer_execution.validation_command import validation_command_error
 
     assert validation_command_error(command) is None, command
+
+
+# -- P1-F2: make's inline makefile and shell are refused by the renderer as by intake ------
+
+MAKE_REFUSED = [
+    "make --eval='x: ; git push'",
+    "make -E 'x: ; git push'",
+    "make --eval=x",
+    "make -E x",
+    "make --ev=x",  # GNU make accepts a unique abbreviation of a long option
+    "make build --eval=x",  # make reads options after targets
+    "make -sE x",
+    "make -C sub -E x",
+    "make SHELL=./tools/sh build",
+    "SHELL=./tools/sh make build",
+    "env MAKEFLAGS=--eval=x make",
+    "make build MAKEFLAGS=-Ex",
+    # every make assignment operator, and a reserved name that begins with a dot;
+    # values that neither the path rule nor the command-word rule would catch
+    "make build SHELL:=mysh",
+    "make build SHELL::=mysh",
+    "make build SHELL:::=mysh",
+    "make build SHELL+=mysh",
+    "make build SHELL?=mysh",
+    "make build MAKEFLAGS+=--eval=x",
+    "make build .SHELLFLAGS=-ec",
+    "make build .SHELLFLAGS:=-ec",
+]
+
+MAKE_GRANTED = [
+    "make build",
+    "make test",
+    "make -C build",
+    "make -j4 build",
+    "make -f Makefile.ci test",
+    "make -s build",
+    "make -e build",
+    "make build PREFIX=build/out",
+    "make build PREFIX:=build/out",
+    "make build CFLAGS+=-O2",
+    "make build VERBOSE=1",
+]
+
+
+@pytest.mark.parametrize("entry", MAKE_REFUSED)
+def test_make_inline_makefile_or_shell_is_refused_by_renderer_and_intake(entry: str) -> None:
+    """One verdict, from `declared_command_error`: the renderer must not grant what
+    intake refuses, whichever way make is handed a makefile or a shell to run."""
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+    assert contracts.allowed_command_error(entry) is not None, entry
+
+
+@pytest.mark.parametrize("entry", MAKE_GRANTED)
+def test_plain_make_targets_are_still_granted_by_renderer_and_intake(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]
+    assert contracts.allowed_command_error(entry) is None, entry
+
+
+# -- P1-F2: a make definition is read by its operator, whatever the whitespace --------------
+
+_MAKE_OPERATORS = ("=", ":=", "::=", ":::=", "+=", "?=", "!=")
+_MAKE_RESERVED = (
+    "SHELL",
+    ".SHELLFLAGS",
+    "MAKEFLAGS",
+    "MFLAGS",
+    "GNUMAKEFLAGS",
+    "MAKE",
+    "MAKESHELL",
+)
+
+
+def _spaced_definitions(
+    names: tuple[str, ...],
+    seed: int,
+    count: int,
+    operators: tuple[str, ...] = _MAKE_OPERATORS,
+    value: str = "value",
+) -> list[str]:
+    """Definitions with random whitespace before the name and around the operator.
+
+    Seeded, so a failure names a reproducible spelling.
+    """
+    import random
+
+    rng = random.Random(seed)
+    blanks = ("", " ", "  ", "\t", " \t", "\v", "\f", " \f\v")
+    spellings = []
+    for _ in range(count):
+        name = rng.choice(names)
+        operator = rng.choice(operators)
+        spellings.append(
+            f"{rng.choice(blanks)}{name}{rng.choice(blanks)}{operator}{rng.choice(blanks)}{value}"
+        )
+    return spellings
+
+
+@pytest.mark.parametrize("definition", _spaced_definitions(_MAKE_RESERVED, seed=1575, count=40))
+def test_a_reserved_make_definition_is_refused_whatever_its_whitespace(definition: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "build", definition])
+    assert declared_command_error(entry) is not None, entry
+    assert contracts.allowed_command_error(entry) is not None, entry
+
+
+@pytest.mark.parametrize(
+    "definition",
+    _spaced_definitions(
+        ("PREFIX", "CFLAGS", "X", "VERBOSE"),
+        seed=1575,
+        count=20,
+        # `!=` runs its right-hand side through the shell whatever the name (F2),
+        # so it is never an ordinary definition.
+        operators=tuple(op for op in _MAKE_OPERATORS if op != "!="),
+        # A bare word is judged as a program (F5); a relative path is data.
+        value="build/out",
+    ),
+)
+def test_an_ordinary_make_definition_stays_declarable_whatever_its_whitespace(
+    definition: str,
+) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "build", definition])
+    assert declared_command_error(entry) is None, entry
+
+
+# -- P1-F2 F2: a `!=` definition makes make run a shell command, whatever the name ---------
+
+
+def _shell_definitions(seed: int, count: int) -> list[str]:
+    """`NAME != command` with random names and whitespace around the operator."""
+    import random
+
+    rng = random.Random(seed)
+    blanks = ("", " ", "  ", "\t", "\v", "\f")
+    names = ("X", "OUT", "VERSION", "build_id", "Q")
+    commands = ("touch pwned", "git push", "date", "ls")
+    return [
+        f"{rng.choice(blanks)}{rng.choice(names)}{rng.choice(blanks)}!="
+        f"{rng.choice(blanks)}{rng.choice(commands)}"
+        for _ in range(count)
+    ]
+
+
+@pytest.mark.parametrize("definition", _shell_definitions(seed=1575, count=20))
+def test_a_shell_assignment_is_refused_for_any_variable_name(definition: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", definition, "build"])
+    assert declared_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["make build VERBOSE=1", "make build CC:=gcc", "make -C docs html", "make -j4 test"],
+)
+def test_ordinary_definitions_and_options_survive_the_shell_assignment_rule(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]
+
+
+def test_bang_equals_inside_a_value_is_not_a_shell_assignment() -> None:
+    """`MSG=out/a!=b` defines MSG with a plain `=`; the `!=` is part of its value."""
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error("make build 'MSG=out/a!=b'") is None
+
+
+# -- P1-F2 F3: make expands a definition's value, so a `$` in it is refused -----------------
+
+_DOLLAR = "$"
+
+MAKE_EXPANDING_DEFINITIONS = [
+    f"make build 'X:={_DOLLAR}{{shell touch marker}}'",
+    f"make build 'X={_DOLLAR}{{shell touch marker}}'",
+    f"make build 'X={_DOLLAR}(shell touch marker)'",
+    f"make build 'X+={_DOLLAR}(MAKE)'",
+    f"make build 'X={_DOLLAR}x'",
+    f"make build 'X={_DOLLAR}@'",
+    # `$$` is a literal `$` to make, but the stored text reaches a recipe's shell:
+    # refused (decision recorded in docs/campaigns/pec-hardening-2026-12/lanes/P1-F2.md).
+    f"make build 'CFLAGS={_DOLLAR}{_DOLLAR}(touch marker)'",
+    f"make build 'X=a{_DOLLAR}{_DOLLAR}b'",
+    f"X='{_DOLLAR}{{shell touch marker}}' make build",
+]
+
+MAKE_LITERAL_DEFINITIONS = [
+    "make build VERBOSE=1",
+    "make build CC:=gcc",
+    "make build PREFIX:=build/out",
+    "make build CFLAGS+=-O2",
+    "make build 'MSG=out/a!=b'",
+]
+
+
+@pytest.mark.parametrize("entry", MAKE_EXPANDING_DEFINITIONS)
+def test_a_make_definition_with_a_dollar_in_its_value_is_refused(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+
+
+@pytest.mark.parametrize("entry", MAKE_LITERAL_DEFINITIONS)
+def test_a_make_definition_without_a_dollar_stays_declarable(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is None, entry
+
+
+# -- P1-F2 F4: a definition's value reaches the recipe shell, so shell control is refused ----
+
+RECIPE_CONTROL_VALUES = [
+    "CC=touch marker;",
+    "CC=cc | sh",
+    "CC=cc & sh",
+    "LDFLAGS=-lm > marker",
+    "CFLAGS=-O2 < marker",
+    "X=a\nb",
+    "X=`id`",
+    # a bare parenthesis is reachable: a recipe line that is only `$(X)` starts with
+    # the value, where `(touch marker)` is a subshell (decision recorded in the spec)
+    "X=(touch marker)",
+    "CFLAGS=-O2 )",
+]
+
+RECIPE_LITERAL_VALUES = [
+    "PREFIX=build/out",
+    "CC=gcc",
+    "CFLAGS=-O2 -Wall",
+    'CFLAGS=-DX="(a)"',
+    "CFLAGS=-DX='(a)'",
+    'CFLAGS=-DMSG="a b"',
+]
+
+
+@pytest.mark.parametrize("definition", RECIPE_CONTROL_VALUES)
+def test_shell_control_in_a_make_definition_is_refused(definition: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "-s", "build", definition])
+    assert declared_command_error(entry) is not None, entry
+
+
+@pytest.mark.parametrize("definition", RECIPE_LITERAL_VALUES)
+def test_quotes_and_quoted_parentheses_in_a_make_definition_stay_declarable(
+    definition: str,
+) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "-s", "build", definition])
+    assert declared_command_error(entry) is None, entry
+
+
+# -- P1-F2 F5: a definition value used as a recipe's command is held to the ceiling ---------
+
+VALUE_PROGRAMS_REFUSED = [
+    "CC=sh -c 'touch marker'",
+    "CC=env touch marker",
+    "CC=python3 -c 1",
+    "CC=touch marker",
+    "CC=./evil",
+    "CC=sh",
+    "CC=git",
+    # a bare word is judged as a declared command: `demo` is not declarable
+    "CC=demo",
+    # a flag list may not carry a program, an interpreter or a ./ or / path
+    "CFLAGS=-O2 sh",
+    "CFLAGS=-O2 python3",
+    "CFLAGS=-O2 ./evil",
+    "LDFLAGS=-lm /usr/bin/x",
+]
+
+VALUE_DATA_GRANTED = [
+    "CC=gcc",
+    "CC=gcc -std=c11",
+    "CC=clang",
+    "VERBOSE=1",
+    "PREFIX=build/out",
+    "CFLAGS=-O2 -Wall",
+    'CFLAGS=-DMSG="a b"',
+    "CFLAGS=-O2 -Iinclude",
+]
+
+
+@pytest.mark.parametrize("definition", VALUE_PROGRAMS_REFUSED)
+def test_a_definition_value_naming_a_refused_program_is_refused(definition: str) -> None:
+    """`$(CC) ...` in a recipe runs the value as its command."""
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "build", definition])
+    assert declared_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+
+
+@pytest.mark.parametrize("definition", VALUE_DATA_GRANTED)
+def test_declarable_programs_flags_and_data_values_stay_granted(definition: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "build", definition])
+    assert declared_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]

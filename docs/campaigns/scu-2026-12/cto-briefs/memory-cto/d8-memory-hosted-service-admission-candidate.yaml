@@ -1,0 +1,53 @@
+schema: l9.cto.admission-candidate.draft/v2
+status: CANDIDATE_NOT_ADMITTED   # never inferred from deployment (ADR-094 L391-L397)
+holding_position: DEPLOYED_BUT_UNADMITTED   # master CTO ANSWER D8(c); no consumer treats the service as admitted; hooks stay off
+authority:   # Quantum-L9/.github@aa103864 (read by master)
+  kind_exception: l9.product-kind-exception/memory-hosted-service@1 (semantics/product_kinds.yaml; status admitted; decision_ref ADR-011 amendment 2026-10-14)
+  decision_authority: applicable_target_class_authority (semantics/authority_model.yaml product_admission_authority)
+  delegated_target_class_authority: none recorded in .github; authority = operator (no delegate named or invented)
+  self_admission_without_target_class_authority_forbidden: true
+global_requirements:   # admission_rules.global_requirements
+  exact_subject_identity: Quantum-L9/l9-graphiti-memory hosted Memory service instance, production on c1 (l9-deploy request 84317e37-a3b3-43b4-89b7-ae1b8179a5ff)
+  exact_revision_or_digest: source e2784039bdd65c998af249dea46c3f91cd7ee08f; image sha256:fa2124e4d63ad3ba14c50022269c536c2c259e2dd3d51b609392149ecd9e2daf
+  target_class: memory hosted service (product-kind exception memory-hosted-service@1)
+  target_class_authority: operator
+  explicit_decision_record: ABSENT (to be written by the operator; this candidate is not one)
+  compatibility_contract: NOT_APPLICABLE (no prior service admission is being reused; the 3.0.0 deployment was never service-admitted)
+product: Quantum-L9/l9-graphiti-memory
+target: c1 hosted memory service (production), the only agent memory, PostgreSQL-backed
+finding: hosted_service_admission MISSING in l9-graphiti-memory and l9-deploy; Quantum-L9/.github unreadable here (REST 403), so UNKNOWN there
+running_release:
+  version: 3.4.5
+  source_revision: e2784039bdd65c998af249dea46c3f91cd7ee08f
+  tree: 041bd6bc16ef1b071973aa501dfb471a5b994aaa
+  wheel_sha256: 7fe9b36f1c3d980ce065d63c2af817d0f7c5e4c853e8d6e69150f6e4d09ee5fc
+  sdist_sha256: 7ecd82a67e7ea0b9be4fd0a9c55f914acdcdbe56a72cd8e0935050b19b5d260b
+  release_admission: receipt docs/receipts/l9-memory-release-3.4.5.md merged via PR #266 (7e6568b2c77d); gate PASS job 144694330301
+  image: ghcr.io/quantum-l9/l9-graphiti-memory@sha256:fa2124e4d63ad3ba14c50022269c536c2c259e2dd3d51b609392149ecd9e2daf
+  attestation: 76092332
+deployment:
+  request_id: 84317e37-a3b3-43b4-89b7-ae1b8179a5ff
+  profile_digest: sha256:fe68707e4108c27d1e86847b6621d7b252645caf15e67b83d13863fcb2b1dc80
+  l9_deploy_run: 47231333997 (deploy job 144706392179, success 2026-12-04T00:09:43Z)
+  deployment_receipt: 310997ab-3463-484f-b99e-066ae3cc4b88 (sha256:ac506540b70e39d5a43ed9d9db2b445c308833e039140ad17bc3836b7f53e6af), PASS
+  plan_digest: sha256:f6af651edc18c28883e6bf83bf4e18555ddaac7a032bd77fc10bdac47e7b7832
+  approval: 16325370-4426-4868-a50b-4711a54bd374 (production protected-environment review, human, 2026-12-04T00:07:00Z)
+  previous_release: 3.0.0 @ d8b33870, image sha256:73aae7ae...
+state_ladder:   # hosted_service_admission.states of memory-hosted-service@1 (.github@aa103864)
+  deployed: EVIDENCED (deployment receipt)
+  release_identity_bound: EVIDENCED (request/profile/image/source chain); image-to-wheel byte binding UNKNOWN
+  runtime_identity_bound: UNKNOWN (no /readyz version+revision from the running instance)
+  authentication_enforced: UNKNOWN (profile pins oauth + AUTH_REQUIRED; no deployed 401 / authenticated-write proof)
+  health_ready: PARTIAL (platform reachability only; receipt disclaims semantic readiness)
+  service_admitted: MISSING (operator decision record required)
+  degraded_or_current: UNKNOWN (no running-instance observation)
+  withdrawn: NOT_APPLICABLE (never admitted)
+evidence_to_collect:
+  - authority text and grantor of memory-hosted-service@1 (Quantum-L9/.github)
+  - deployed /readyz reports 3.4.5@e2784039 and the postgres store as healthy
+  - unauthenticated /mcp returns 401; authenticated write carries server-derived attribution
+  - postgres persistence across container replace; backup-verify and restore-test on target
+  - installed-package digest in image fa2124e4 equals admitted wheel
+stale_documents:
+  - l9-memory-release-3.4.5.md L55 "hosted service still runs 3.0.0" (superseded 32 min later by run 47231333997)
+  - REMAINING_PRODUCTION_PROOF.md L28 "No deployment of 3.4.x exists"

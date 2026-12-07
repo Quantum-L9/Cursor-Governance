@@ -1,0 +1,7 @@
+OPERATOR DECISIONS (verbatim from decisions.json; binding on this lane; a superseded decision is omitted):
+D1 [2026-12-03T22:19:53Z] P1-e: how are owner decisions recorded so a PEC task with required_decision_ids can be claimed?
+  Answer: C — both, each labelled relayed or direct; agents set pending/rejected never accepted; set-decision --actor operator needs hook-receipt corroboration
+  Note: Owner verbatim "1C 2A" (2026-12-03 ~22:20Z), relayed by master CTO session_01FYrDGZqNxLcMEnYvoD6VhW
+D2 [2026-12-03T22:19:54Z] P1-d: scope-disjoint parallel mutation on one target lineage?
+  Answer: A — adopt: opt-in scope_disjoint_mutation N<=8, recorded disjointness proof at base tree, fail-closed fallback to lineage lock, glob-aware per-scope locks, combined-head re-validation after each batch; default 1 unchanged
+  Note: Owner verbatim "1C 2A" (2026-12-03 ~22:20Z), relayed by master CTO session_01FYrDGZqNxLcMEnYvoD6VhW

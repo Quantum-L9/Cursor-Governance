@@ -81,6 +81,11 @@ class PeerExecutionRequest:
     #: The verified projection the program is bound to
     #: (`peer_execution.context.projection_context`). Handed to every window.
     projection: Mapping[str, Any] | None = None
+    #: Sequence numbers (e.g. ADR numbers) the Controller reserved for this
+    #: task in a shared batch: {sequence: (number, ...)}. They travel beside the
+    #: sealed rendered contract, never inside it or its digest, and reach the
+    #: worker as one instruction line. Empty means no reservation.
+    reserved_sequence_numbers: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
 
     @property
     def task_id(self) -> str:
@@ -218,16 +223,57 @@ def bind_projection(*, adapter: Any, projection: Mapping[str, Any] | None) -> No
     binder(dict(projection))
 
 
+def normalize_reserved_sequence_numbers(
+    reserved: Mapping[str, Any] | None,
+) -> dict[str, tuple[int, ...]]:
+    """{sequence: sorted unique positive ints}; anything else is refused."""
+    normalized: dict[str, tuple[int, ...]] = {}
+    for sequence, numbers in (reserved or {}).items():
+        if not isinstance(sequence, str) or not sequence.strip():
+            raise ValueError("RESERVED_SEQUENCE_INVALID: a sequence name must be a string")
+        if isinstance(numbers, (str, bytes)) or not isinstance(numbers, (list, tuple)):
+            raise ValueError(f"RESERVED_SEQUENCE_INVALID: {sequence} numbers must be a list")
+        values: set[int] = set()
+        for number in numbers:
+            if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+                raise ValueError(
+                    f"RESERVED_SEQUENCE_INVALID: {sequence} number {number!r} is not positive"
+                )
+            values.add(number)
+        if values:
+            normalized[sequence] = tuple(sorted(values))
+    return normalized
+
+
+def bind_reserved_sequence_numbers(*, adapter: Any, reserved: Mapping[str, Any] | None) -> None:
+    """Attach this task's reserved sequence numbers to the adapter, or fail closed."""
+    normalized = normalize_reserved_sequence_numbers(reserved)
+    binder = getattr(adapter, "bind_reserved_sequence_numbers", None)
+    if not normalized:
+        # Clear a carrier that served an earlier task, so its numbers never leak.
+        if callable(binder):
+            binder({})
+        return
+    if not callable(binder):
+        raise ValueError(
+            "ADAPTER_CANNOT_CARRY_RESERVED_SEQUENCES: "
+            f"{type(adapter).__name__} has no reserved-sequence carrier"
+        )
+    binder(normalized)
+
+
 def dispatch_provider(
     *,
     contract: Mapping[str, Any],
     adapter: Any,
     autonomy_authority: Mapping[str, Any] | None = None,
     projection: Mapping[str, Any] | None = None,
+    reserved_sequence_numbers: Mapping[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any], dict[str, Any]]:
     """prepare + dispatch. Returns (dispatch_id, prepared, dispatched)."""
     bind_root_authority(adapter=adapter, contract=contract, autonomy_authority=autonomy_authority)
     bind_projection(adapter=adapter, projection=projection)
+    bind_reserved_sequence_numbers(adapter=adapter, reserved=reserved_sequence_numbers)
     prepared = adapter.prepare(dict(contract))
     dispatched = adapter.dispatch({"dispatch_id": prepared.dispatch_id})
     return str(prepared.dispatch_id), prepared.to_dict(), dispatched.to_dict()
@@ -506,6 +552,7 @@ def execute(
                     adapter=adapter,
                     autonomy_authority=request.autonomy_authority,
                     projection=request.projection,
+                    reserved_sequence_numbers=request.reserved_sequence_numbers,
                 )
             except AdapterFailure as exc:
                 code = exc.code.value

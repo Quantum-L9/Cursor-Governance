@@ -176,6 +176,16 @@ REGION_REVIEWER = "REVIEWER-FOCUS"
 #: (#912). Without its own markers the first intent's text became
 #: indistinguishable from a person's and froze on re-publish.
 REGION_REVIEWER_INTENT = "REVIEWER-FOCUS-INTENT"
+#: The author's Problem from pr-intent.json, intent-owned like the Reviewer
+#: focus above (COMPOSER-INTENT). Without markers an intent's Problem was
+#: indistinguishable from a person's on the next publish, so a newer intent
+#: bound to the current head could not replace it.
+REGION_PROBLEM_INTENT = "PROBLEM-INTENT"
+#: First line of the PROBLEM-INTENT region: a digest of the Problem text the
+#: composer wrote there. A refresh replaces the region only while its text
+#: still matches; a person who edits the text in place (keeping the HTML
+#: comment markers, as GitHub's editor does) owns it from then on (rule 48).
+PROBLEM_INTENT_STAMP_RE = re.compile(r"\A<!-- l9-problem-intent: ([0-9a-f]{16}) -->\n?")
 MACHINE_REGIONS = (
     REGION_PROTECTED_PATHS,
     REGION_EVIDENCE,
@@ -183,6 +193,7 @@ MACHINE_REGIONS = (
     REGION_FILES,
     REGION_REVIEWER,
     REGION_REVIEWER_INTENT,
+    REGION_PROBLEM_INTENT,
 )
 #: Headings and regions the canonical template must carry. A template that
 #: lacks one cannot be refreshed safely, so resolution fails closed on it.
@@ -290,6 +301,12 @@ class PrIntent:
     title: str = ""
     problem: str = ""
     reviewer_focus: str = ""
+    #: Optional (COMPOSE-INTENT-2): the exact Problem text an earlier intent
+    #: wrote into a body composed before the PROBLEM-INTENT region existed
+    #: (#1574). Such text carries no marker, so only the author can name it;
+    #: the composer replaces it only on an exact match (see
+    #: _replace_legacy_intent_problem). A person's edit cannot match and stays.
+    supersedes_problem: str = ""
 
 
 #: Subjects of the commits the publish machinery itself adds after the author
@@ -379,7 +396,10 @@ def load_intent(path: Path | None, head: str, *, workspace: Path | None = None) 
         return value.strip() if isinstance(value, str) else ""
 
     return PrIntent(
-        title=text("title"), problem=text("problem"), reviewer_focus=text("reviewer_focus")
+        title=text("title"),
+        problem=text("problem"),
+        reviewer_focus=text("reviewer_focus"),
+        supersedes_problem=text("supersedes_problem"),
     )
 
 
@@ -2207,7 +2227,9 @@ ERROR_FENCE = (
 def _fill_template(template: str, facts: MechanicalFacts) -> str:
     text = template
     intent = facts.intent or PrIntent()
-    problem = intent.problem or range_problem(facts)
+    # An intent's Problem is wrapped in its own region so a later intent can
+    # replace it; the composer's commit-derived Problem is matched by content.
+    problem = _problem_intent_region(intent.problem) if intent.problem else range_problem(facts)
     fix = range_fix(facts)
     text = _fill_protected_root(text, facts)
     problem_written = False
@@ -2602,7 +2624,23 @@ def _refresh_body_once(
     # person already wrote in those sections is theirs and stays.
     if facts.intent is not None:
         if facts.intent.problem:
-            body = _replace_composed_problem(body, facts, facts.intent.problem)
+            # Replace the intent region only while it still holds the
+            # composer's own text; a person's in-place edit stays (rule 48).
+            span = _region_span(body, REGION_PROBLEM_INTENT)
+            if span is not None:
+                if _problem_intent_owned(body):
+                    open_marker, close_marker = region_markers(REGION_PROBLEM_INTENT)
+                    start, end = span[0] - len(open_marker), span[1] + len(close_marker)
+                    body = body[:start] + _problem_intent_region(facts.intent.problem) + body[end:]
+            else:
+                replaced = _replace_composed_problem(
+                    body, facts, _problem_intent_region(facts.intent.problem)
+                )
+                if replaced == body and facts.intent.supersedes_problem:
+                    replaced = _replace_legacy_intent_problem(
+                        body, facts.intent.supersedes_problem, facts.intent.problem
+                    )
+                body = replaced
         if facts.intent.reviewer_focus:
             # The composer's ranked region (or the older unresolved marker) is
             # the composer's own text; the author's focus replaces it inside an
@@ -2623,6 +2661,75 @@ def _refresh_body_once(
     if status == "updated" and body == existing.replace("\r\n", "\n"):
         return existing, "unchanged"
     return body, status
+
+
+def _problem_intent_region(problem: str) -> str:
+    """The author's Problem in its intent-owned region, stamped with its digest."""
+    stamp = f"<!-- l9-problem-intent: {_section_digest(problem)} -->"
+    return wrap_region(REGION_PROBLEM_INTENT, stamp + "\n" + problem.strip("\n"))
+
+
+def _problem_intent_owned(body: str) -> bool:
+    """True while the PROBLEM-INTENT region still holds exactly what the composer wrote.
+
+    A region without the digest stamp, or whose text no longer matches it, is a
+    person's and stays as written.
+    """
+    content = region_content(body, REGION_PROBLEM_INTENT)
+    if content is None:
+        return False
+    match = PROBLEM_INTENT_STAMP_RE.match(content)
+    if match is None:
+        return False
+    return match.group(1) == _section_digest(content[match.end() :])
+
+
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+_LEGACY_PROBLEM_RE = re.compile(
+    r"\A(?P<lead>\s*(?:<!--.*?-->\s*)*)(?P<text>.*?)(?P<tail>(?:\n+Closes #[^\n]*)?\s*)\Z",
+    re.S,
+)
+
+
+def _normalized_block(text: str) -> str:
+    return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").strip().splitlines())
+
+
+def _replace_legacy_intent_problem(body: str, supersedes: str, problem: str) -> str:
+    """Migrate a pre-#1574 intent-written Problem to the stamped intent region.
+
+    A body composed before the PROBLEM-INTENT region existed holds an earlier
+    intent's Problem as plain text, which nothing in the body distinguishes from
+    a person's. The evidence rule is therefore the narrowest one that proves
+    authorship without guessing:
+
+    * the body is composer-managed: it carries COMPOSER_MARKER and the
+      composer's ``l9-derived`` stamp, both written only by this composer; and
+    * the new HEAD-bound intent names the exact text it supersedes, and the
+      Problem section holds exactly that text and nothing else besides the
+      template's HTML comments and a measured ``Closes #n`` line.
+
+    Any other content in the section (a person's added or edited words) fails
+    the match and the section stays as written (rule 48).
+    """
+    if COMPOSER_MARKER not in body or DERIVED_STAMP_RE.search(body) is None:
+        return body
+    span = _heading_span(body, "## Problem")
+    if span is None:
+        return body
+    start, end = span
+    heading_end = body.index("\n", start) + 1 if "\n" in body[start:end] else end
+    section = body[heading_end:end]
+    match = _LEGACY_PROBLEM_RE.match(section)
+    if match is None:
+        return body
+    written = match.group("text")
+    if _HTML_COMMENT_RE.search(written) or not written.strip():
+        return body
+    if _normalized_block(written) != _normalized_block(supersedes):
+        return body
+    fresh = match.group("lead") + _problem_intent_region(problem) + match.group("tail")
+    return body[:heading_end] + fresh + body[end:]
 
 
 def _replace_composed_problem(body: str, facts: MechanicalFacts, problem: str) -> str:
