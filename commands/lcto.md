@@ -140,7 +140,10 @@ Bound projections (all required):
      `ci_triage.py classify` before routing it (code to the lane owner, everything else
      upstream or to the operator). While a campaign PR head awaits audit, check in at most
      every seven minutes and send the auditor `CTO AUDIT <pr> <head>` for every new head;
-     a pure merge of the base onto an audited head needs no re-audit.
+     a pure merge of the base onto an audited head needs no re-audit. While `tick` reports
+     `AWAITING_AUDIT` (a non-empty `pending_audit`) or any lane is open, the no-activity
+     stop never applies; re-relay a head still without a verdict one cadence after its relay
+     when the auditor is idle, and report a failed or archived auditor as CTO-BLOCKER.
    - **Merge readiness:** required CI green on the PR's live head, and the head not behind
      its base where the base branch's rules require it to be up to date (GitHub
      mergeable_state neither `behind` nor `blocked`); under a merge queue the queue's
