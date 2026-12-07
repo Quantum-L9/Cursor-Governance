@@ -2900,3 +2900,30 @@ change that code, and whether the code conforms is UNKNOWN until it is shown.
 
 CF-04 is in `AGENTS_STRUCTURAL_CORRECTIONS_V1`. CF-06 is realized in
 `rules/09-execute-as-instructed.mdc`.
+
+## GitHub merge-authorization record: issue comments only, app-posted records refused (2026-12-07) — CG-ARC-01 D-02 R2a (#1578); supersedes the GitHub-record wording of "Human merge authorization on GitHub or in the operator's prompt, agent execution (2026-10-15)" (lines 2232-2235)
+
+Operating form of `CANONICAL_LAW.md` "GitHub merge-authorization record: issue
+comments only, app-posted records refused (2026-12-07)". The 2026-10-15
+section above stays on disk. Where it counts "a review or comment whose body
+contains the exact line", this section is current.
+
+- The line `authorize merge <owner>/<name>#<n>@<40-hex>` counts only in an
+  issue comment on the pull request, never in a review body: a REST review
+  carries no `performed_via_github_app` field, so its author cannot be proven
+  human.
+- A comment or review GitHub marks `performed_via_github_app` is refused
+  whatever its login. An agent posting through the claude App shows the
+  operator's own login with type `User`.
+- The commenter needs `admin`, `maintain` or `write`, read from the
+  collaborator-permission API (`repos/{owner}/{repo}/collaborators/{login}/permission`),
+  never from `author_association`.
+- An `APPROVED` review at the exact current head by such a human stays valid;
+  a moved head voids it.
+- The GitHub record is the primary evidence channel; the operator-prompt
+  record is a Claude-surface convenience minting the same head binding, never
+  the only path.
+
+An agent never posts the line, never approves, and never relays a human's
+authorization (`.github` L9-ORG-007). Code:
+`ops/autonomy/github_merge_authorization.py`, `ops/autonomy/stack_safe_merge.py`.
