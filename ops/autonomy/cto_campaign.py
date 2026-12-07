@@ -1026,6 +1026,91 @@ def audit_lines(
     return lines
 
 
+# AUDIT-LIVENESS: an auditor is never idle while a campaign head lacks a verdict. Level-triggered:
+# every tick re-reads every open head, outside the delta digest, so an unchanged head that is only
+# waiting for audit is reported every time and keeps the check-in from stopping.
+AUDIT_PRESENT = ("PASS", "FAIL", "PRESENT")
+
+
+def audit_state(repo: str, pr: int, head: str, client: Any = None) -> str:
+    """The verdict state of ``repo#pr`` at its live ``head``.
+
+    ``PASS`` / ``FAIL``: a well-formed ``AUDIT PASS|FAIL <repo>#<pr>@<head>`` comment.
+    ``PRESENT``: a verdict comment names that head but is refused for another reason
+    (contradicted, malformed, lane spec, required CI); the auditor has acted on it.
+    ``MISSING``: no verdict names the live head, or the head is no longer live.
+    ``UNREADABLE``: the head or the comments could not be read. Unknown is never "audited".
+    A verdict recorded for an older head never counts for the live one.
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling module
+
+    try:
+        result = audit_verdict.verify(
+            repo, pr, head, client or audit_verdict.GhRestClient(), require_pass=False
+        )
+    except Exception:  # noqa: BLE001 - an unreadable verdict is reported, never "audited"
+        return "UNREADABLE"
+    verdict = getattr(result, "verdict", None)
+    if verdict in ("PASS", "FAIL"):
+        return str(verdict)
+    code = getattr(result, "code", None) or getattr(result, "reason", None)
+    if code in (audit_verdict.VERDICT_MISSING, audit_verdict.HEAD_NOT_LIVE):
+        return "MISSING"
+    if code in (audit_verdict.HEAD_UNREADABLE, audit_verdict.COMMENTS_UNREADABLE):
+        return "UNREADABLE"
+    return "PRESENT"
+
+
+def _age(since: datetime, now: datetime) -> str:
+    minutes = max(0, int((now - since).total_seconds() // 60))
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h{minutes:02d}m" if hours else f"{minutes}m"
+
+
+def pending_audit(
+    observations: dict[str, dict[str, Any]],
+    reader: Callable[[str, int, str], str],
+    since: dict[str, str],
+    now: datetime,
+) -> tuple[list[str], list[dict[str, Any]], dict[str, str]]:
+    """``AWAITING_AUDIT`` lines and entries for every open head with no verdict at that head.
+
+    ``since`` maps ``repo#pr@head`` to when that head was first seen waiting; it carries over
+    between ticks so the age grows, and a head that moved starts again from now.
+    """
+    lines: list[str] = []
+    entries: list[dict[str, Any]] = []
+    waiting: dict[str, str] = {}
+    for key, obs in sorted(observations.items()):
+        head = obs.get("head")
+        if obs.get("state") != "open" or not head:
+            continue
+        repo, _, number = key.rpartition("#")
+        state = reader(repo, int(number), head)
+        if state in AUDIT_PRESENT:
+            continue
+        slot = f"{key}@{head}"
+        first = since.get(slot) or now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        waiting[slot] = first
+        parsed = _parse_time(first) or now
+        line = f"AWAITING_AUDIT {key} head {_short(head)} since {_age(parsed, now)}"
+        if state == "UNREADABLE":
+            line += " (verdict unreadable: treated as awaiting)"
+        lines.append(line)
+        entries.append({"pr": key, "head": head, "since": first, "state": state})
+    return lines, entries, waiting
+
+
+def _awaiting_since(workspace: Path) -> dict[str, str]:
+    """First-seen times of heads awaiting audit, from the last snapshot whatever its digest."""
+    try:
+        document = _read_json(snapshot_path(workspace))
+    except (FileNotFoundError, CampaignError):
+        return {}
+    found = document.get("awaiting_since") if isinstance(document, dict) else None
+    return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
+
+
 def ready_check(
     repo: str,
     pr: int,
@@ -1352,6 +1437,7 @@ def tick(
     events: Any = None,
     audit: bool = False,
     audit_checker: Callable[[str, int, str], str] | None = None,
+    audit_reader: Callable[[str, int, str], str] | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     # Parsed before anything is observed or written: a bad matrix changes no state.
@@ -1394,6 +1480,15 @@ def tick(
 
     # Item 1: the previous check-in, reported so a master can see a dormant CTO. The registry
     # copy (cto_claims put_checkin) is PR-G's; this is the campaign's own record.
+    # AUDIT-LIVENESS, level-triggered and outside the delta digest. The tick CLI always reads
+    # verdicts; a library call that passes no reader is NOT_EVALUATED, never "nothing pending".
+    awaiting_lines: list[str] = []
+    pending: list[dict[str, Any]] | None = None
+    waiting_since: dict[str, str] = {}
+    if audit_reader is not None:
+        awaiting_lines, pending, waiting_since = pending_audit(
+            observations, audit_reader, _awaiting_since(workspace), datetime.now(UTC)
+        )
     previous_tick = campaign["checkin"].get("last_tick_at")
     previous_stamp = _parse_time(str(previous_tick)) if previous_tick else None
     last_checkin = operator_time.format_operator_time(previous_stamp) if previous_stamp else "never"
@@ -1409,6 +1504,7 @@ def tick(
             "digest": current,
             "observations": observations,
             "notices_seen": sorted(seen | set(fresh)),
+            "awaiting_since": waiting_since,
         },
     )
     result: dict[str, Any] = {
@@ -1421,6 +1517,12 @@ def tick(
         "previous_digest": previous_digest,
         "lines": lines,
         "audit_lines": audit_lines(observations, audit_checker) if audit else [],
+        "awaiting_audit": awaiting_lines,
+        "pending_audit": pending,
+        "audit_liveness": "EVALUATED" if pending is not None else "NOT_EVALUATED",
+        # The no-activity stop never applies while a head awaits audit, or while that could
+        # not be determined (MODE.yaml transport.claude-code.cto_wakeup).
+        "stoppable": pending == [],
         "liveness": liveness,
         "last_checkin": last_checkin,
         "last_checkin_utc": previous_tick,
@@ -2290,6 +2392,7 @@ def run(args: argparse.Namespace) -> int:
             usage_resets=args.usage_resets,
             events=_read_json(args.events) if args.events else None,
             audit=args.audit,
+            audit_reader=audit_state,
         )
         if json_out:
             _emit(result)
@@ -2299,6 +2402,12 @@ def run(args: argparse.Namespace) -> int:
             print(result["reminder"])
         if result["liveness"]:
             print("\n".join(result["liveness"]))
+        if result["awaiting_audit"]:
+            print("\n".join(result["awaiting_audit"]))
+            print(
+                f"CHECK-IN NOT STOPPABLE: {len(result['awaiting_audit'])} campaign head(s) "
+                "await audit; relay each to the auditor and keep the 7-minute cadence"
+            )
         if result["audit_lines"]:
             print("\n".join(result["audit_lines"]))
         if result.get("foreign"):
