@@ -760,3 +760,46 @@ def test_bang_equals_inside_a_value_is_not_a_shell_assignment() -> None:
     from peer_execution.validation_command import declared_command_error
 
     assert declared_command_error("make build 'MSG=a!=b'") is None
+
+
+# -- P1-F2 F3: make expands a definition's value, so a `$` in it is refused -----------------
+
+_DOLLAR = "$"
+
+MAKE_EXPANDING_DEFINITIONS = [
+    f"make build 'X:={_DOLLAR}{{shell touch marker}}'",
+    f"make build 'X={_DOLLAR}{{shell touch marker}}'",
+    f"make build 'X={_DOLLAR}(shell touch marker)'",
+    f"make build 'X+={_DOLLAR}(MAKE)'",
+    f"make build 'X={_DOLLAR}x'",
+    f"make build 'X={_DOLLAR}@'",
+    # `$$` is a literal `$` to make, but the stored text reaches a recipe's shell:
+    # refused (decision recorded in docs/campaigns/pec-hardening-2026-12/lanes/P1-F2.md).
+    f"make build 'CFLAGS={_DOLLAR}{_DOLLAR}(touch marker)'",
+    f"make build 'X=a{_DOLLAR}{_DOLLAR}b'",
+    f"X='{_DOLLAR}{{shell touch marker}}' make build",
+]
+
+MAKE_LITERAL_DEFINITIONS = [
+    "make build VERBOSE=1",
+    "make build CC:=gcc",
+    "make build PREFIX:=build/out",
+    "make build CFLAGS+=-O2",
+    "make build 'MSG=a!=b'",
+]
+
+
+@pytest.mark.parametrize("entry", MAKE_EXPANDING_DEFINITIONS)
+def test_a_make_definition_with_a_dollar_in_its_value_is_refused(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+
+
+@pytest.mark.parametrize("entry", MAKE_LITERAL_DEFINITIONS)
+def test_a_make_definition_without_a_dollar_stays_declarable(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is None, entry

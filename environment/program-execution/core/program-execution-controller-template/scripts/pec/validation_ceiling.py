@@ -379,14 +379,21 @@ def _make_definition_runs_code(token: str) -> bool:
     """Whether a make command-line definition makes make run something.
 
     A reserved variable (`SHELL`, `MAKEFLAGS`, ...) hands make a shell or its
-    own options, and a `!=` definition runs its right-hand side through the
-    shell before any target, whatever the variable is called
-    (`make 'X!=touch pwned' build`).
+    own options; a `!=` definition runs its right-hand side through the shell
+    before any target, whatever the variable is called
+    (`make 'X!=touch pwned' build`); and make expands a definition's value, so
+    any `$` in it can run code (a `shell` function in `$(...)` or `${...}`, or
+    `$` before a single character). `$$` is refused too: it stores a literal
+    `$`, which a recipe then hands to its shell, so `CFLAGS=$$(cmd)` runs `cmd`
+    wherever `$(CFLAGS)` appears in a recipe line.
     """
-    if _make_variable(token) in _MAKE_RESERVED_VARIABLES:
+    name = _make_variable(token)
+    if name is None:
+        return False
+    if name in _MAKE_RESERVED_VARIABLES:
         return True
     equals = token.find("=")
-    return equals > 0 and token[equals - 1] == "!" and _make_variable(token) is not None
+    return token[equals - 1] == "!" or "$" in token[equals + 1 :]
 
 
 def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str | None:

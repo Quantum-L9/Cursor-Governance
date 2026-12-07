@@ -2011,7 +2011,7 @@
     },
     {
       "path": "peer_execution/validation_command.py",
-      "sha256": "8d49aa8d1957e6cf5ffacd8f783339c5e761a4a9b5f274d8f3931a0a224eb79f"
+      "sha256": "cb34080fb9134685d2a02b1ac56b23cf1bad5648aa6f5a6d02e2a59199783404"
     },
     {
       "path": "program_policy.py",
@@ -2267,7 +2267,7 @@
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist.py",
-      "sha256": "640a7c2e0a758ed5746b1b32af55da5864814a4b6451e5d40f7a171485f132d4"
+      "sha256": "db6c56fbb1405b1439c22b41ccaf6dd6b561cfe7be7993cf4124f92d16c5ce6f"
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist_audit.py",
@@ -2276,6 +2276,10 @@
     {
       "path": "scripts/tests/test_declared_commands_make_assign_audit.py",
       "sha256": "b0995adf740c162bd4f3b440642ffed5a6186e2258b2b125a4c543d3521c5ca7"
+    },
+    {
+      "path": "scripts/tests/test_declared_commands_make_brace_audit.py",
+      "sha256": "c7ed4137f3ade758101847ce7fb69892be3ccb55efcd1de65a023d6118f60547"
     },
     {
       "path": "scripts/tests/test_declared_commands_make_isspace_audit.py",
