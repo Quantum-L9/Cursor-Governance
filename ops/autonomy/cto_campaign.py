@@ -1392,6 +1392,13 @@ def tick(
     liveness.extend(unanswered_question_lines(workspace, event_lines))
     liveness.extend(invariant_lines(campaign))
 
+    # Item 1: the previous check-in, reported so a master can see a dormant CTO. The registry
+    # copy (cto_claims put_checkin) is PR-G's; this is the campaign's own record.
+    previous_tick = campaign["checkin"].get("last_tick_at")
+    previous_stamp = _parse_time(str(previous_tick)) if previous_tick else None
+    last_checkin = operator_time.format_operator_time(previous_stamp) if previous_stamp else "never"
+    if children is not None:
+        liveness.insert(0, f"LAST_CHECKIN {last_checkin}")
     campaign["checkin"]["last_tick_at"] = now_iso()
     campaign["checkin"]["last_digest"] = current
     save_campaign(workspace, campaign)
@@ -1415,6 +1422,8 @@ def tick(
         "lines": lines,
         "audit_lines": audit_lines(observations, audit_checker) if audit else [],
         "liveness": liveness,
+        "last_checkin": last_checkin,
+        "last_checkin_utc": previous_tick,
         "wakes": wakes,
         "observations": observations,
         "triage_available": triage_available(),

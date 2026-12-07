@@ -298,3 +298,21 @@ def test_mirror_check_refuses_an_id_the_registry_already_holds(
     records[GH] = {"status": "unknown", "reason": "403", "decisions": None}
     with pytest.raises(cto_campaign.CampaignError, match="cannot check"):
         _ask(ws, "C1-D4", check)
+
+
+# ---------------------------------------------------------------- item 1: last_checkin
+
+
+def test_tick_reports_the_previous_checkin_in_operator_time(
+    ws: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cto_campaign, "campaign_notices", lambda campaign: ({}, []))
+    monkeypatch.setattr(cto_campaign, "triage_available", lambda: False)
+    first = cto_campaign.tick(ws, children={"data": []})
+    assert first["last_checkin"] == "never" and first["liveness"][0] == "LAST_CHECKIN never"
+    second = cto_campaign.tick(ws, children={"data": []})
+    assert second["last_checkin_utc"] == first["ticked_at"]
+    assert second["last_checkin"].endswith((" EST", " EDT"))
+    assert second["liveness"][0] == f"LAST_CHECKIN {second['last_checkin']}"
+    # Without --children the default output is unchanged.
+    assert not any(line.startswith("LAST_CHECKIN") for line in cto_campaign.tick(ws)["liveness"])
