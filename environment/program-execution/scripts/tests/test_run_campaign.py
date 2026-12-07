@@ -647,8 +647,13 @@ class RunCampaignTests(unittest.TestCase):
             branch = self.mod.ensure_integration_branch(
                 clone, "lintfix", expected_revision=declared
             )
+            # Without the declaration the guard keeps its say: nothing moves.
+            self.assertEqual(self.mod.align_checkout_with_integration_branch(clone, branch), moved)
             self.assertEqual(
-                self.mod.align_checkout_with_integration_branch(clone, branch), declared
+                self.mod.align_checkout_with_integration_branch(
+                    clone, branch, expected_revision=declared
+                ),
+                declared,
             )
             self.assertEqual(git("rev-parse", "HEAD", cwd=clone), declared)
             self.assertEqual(git("rev-parse", branch, cwd=clone), declared)

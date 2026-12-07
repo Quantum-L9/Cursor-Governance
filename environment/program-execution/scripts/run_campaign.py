@@ -2056,8 +2056,10 @@ def ensure_integration_branch(
     return branch
 
 
-def align_checkout_with_integration_branch(target_path: Path, branch: str) -> str:
-    """Detach the target checkout at the integration head when HEAD is not its ancestor.
+def align_checkout_with_integration_branch(
+    target_path: Path, branch: str, *, expected_revision: str = ""
+) -> str:
+    """Detach a declared-revision campaign's checkout at its integration head.
 
     Reconcile records the checkout's HEAD as the repository record, and every
     lease refuses an integration branch that does not descend from that record.
@@ -2065,8 +2067,13 @@ def align_checkout_with_integration_branch(target_path: Path, branch: str) -> st
     (PEC-9) sits beside a remote default that has since moved on, so HEAD on the
     default is not an ancestor of ``campaign/<id>`` and the first claim failed
     (scu-2026-12 lane M, PEC-14). Detaching at the branch head records the
-    campaign's own lineage; the branch ref is left where it is. When HEAD is
-    already an ancestor nothing changes. Returns the recorded HEAD sha.
+    campaign's own lineage; the branch ref is left where it is.
+
+    Only a campaign that declares ``expected_revision``, whose branch descends
+    from that revision, is aligned. Every other campaign keeps HEAD on the
+    re-bound default, so the lease guard still refuses a same-default branch
+    that lags the default (#1576 audit). When HEAD is already an ancestor
+    nothing changes. Returns the recorded HEAD sha.
     """
 
     def git(*args: str) -> subprocess.CompletedProcess[str]:
@@ -2078,6 +2085,11 @@ def align_checkout_with_integration_branch(target_path: Path, branch: str) -> st
         raise CampaignError(f"cannot read HEAD or {branch} in {target_path}")
     head_sha, tip_sha = head.stdout.strip(), tip.stdout.strip()
     if head_sha == tip_sha or git("merge-base", "--is-ancestor", head_sha, tip_sha).returncode == 0:
+        return head_sha
+    declared = expected_revision.strip()
+    if not declared:
+        return head_sha
+    if git("merge-base", "--is-ancestor", declared, tip_sha).returncode != 0:
         return head_sha
     detached = git("checkout", "--quiet", "--detach", tip_sha)
     if detached.returncode != 0:
@@ -2263,7 +2275,7 @@ def default_arm(
         source_of_truth=source_of_truth,
         expected_revision=expected_revision,
     )
-    align_checkout_with_integration_branch(target_path, branch)
+    align_checkout_with_integration_branch(target_path, branch, expected_revision=expected_revision)
     with traced(trace, "reconcile", "reconcile", metadata={"repository": repository_id}):
         reconciled = default_reconcile(workspace, repository_id, target_path)
     tasks = locked_tasks(workspace)
