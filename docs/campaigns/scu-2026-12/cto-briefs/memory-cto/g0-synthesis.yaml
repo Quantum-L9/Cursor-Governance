@@ -1,0 +1,159 @@
+authority_resolution:
+  directive: CG-ARC-01 rev 3.2, G0 census, Memory-owned sources, read-only
+  author: memory-lcto-pec (sub-CTO, lane M)
+  pins:
+    memory: "Quantum-L9/l9-graphiti-memory@7e6568b2c77dd0c170902a052e655804200621a3 (main; merge of PR 266, 2026-12-03)"
+    governance: Quantum-L9/Cursor-Governance@59302a88929285aaaa496f909586c86a03f89061 (main; transplant cross-reference only)
+  method: >-
+    Exact git-archive export of the memory pin, four read-only recon agents (items 1+3, 4+6, 5, 7),
+    item 2 from this session's own connector receipts. Every agent claim marked CONFIRMED was
+    re-checked by spot reads of load-bearing citations; one off-by-one citation was corrected
+    (class_vocabulary.py lesson alias is L41).
+  authority_findings:
+    - claim: >-
+        ADR-108 governs the envelope-bound hook principal, NOT the record_reuse contract, and its
+        status at the pin is Proposed (unaccepted). Its only reuse clause forbids hooks from
+        naming record_reuse.
+      status: CONFIRMED
+      cite: ["l9-graphiti-memory@7e6568b:docs/adr/ADR-108-envelope-bound-hook-principal.md:L12-L18", "l9-graphiti-memory@7e6568b:docs/adr/ADR-108-envelope-bound-hook-principal.md:L76-L85"]
+    - claim: >-
+        No ADR owns memory_record_reuse. Its contract is distributed across a non-normative handoff
+        document, the generated-data capability manifest, and code.
+      status: CONFIRMED
+      cite: ["l9-graphiti-memory@7e6568b:docs/generated-data-waves/handoff.md:L462-L473", "l9-graphiti-memory@7e6568b:deployment/generated-data/capability-manifest.yaml:L63-L80", "l9-graphiti-memory@7e6568b:src/l9_graphite_memory/services/generated_data.py:L242-L288"]
+    - claim: >-
+        ADR-007 (MAINTAIN required to supersede; no hook exception) is the binding rule for
+        correction-by-retirement, and it contradicts Cursor-Governance CANONICAL_LAW §8.12 item 6,
+        which says a continuation admitted by either carrier supersedes the other's.
+      status: CONFIRMED
+      cite: ["l9-graphiti-memory@7e6568b:docs/adr/ADR-007-admission-and-quarantine.md:L147-L154", "Cursor-Governance@59302a8:CANONICAL_LAW.md:L2120-L2122"]
+    - claim: >-
+        The memory repo's memory_guard gates repository edits on a phase-lock receipt, which
+        contradicts Cursor-Governance CANONICAL_LAW §8.1 (a phase-lock never authorizes or denies
+        repository mutation).
+      status: CONFIRMED
+      cite: ["l9-graphiti-memory@7e6568b:src/l9_graphite_memory/memory_guard.py:L186-L189", "Cursor-Governance@59302a8:CANONICAL_LAW.md:L734-L760"]
+    - claim: >-
+        Release identity is the tuple (PACKAGE_VERSION 3.4.5, 40-hex source revision, wheel and
+        sdist sha256), admitted by a merged per-version receipt. The 3.4.5 receipt states the hosted
+        service still runs 3.0.0.
+      status: CONFIRMED
+      cite: ["l9-graphiti-memory@7e6568b:release-work/product-release-binding.yaml:L69-L81", "l9-graphiti-memory@7e6568b:docs/receipts/l9-memory-release-3.4.5.md:L51-L57"]
+  open_lane_overlap:
+    - claim: >-
+        GAP-R3 (RECORDED hides QUARANTINED) is the M6 fix carried by open memory PR #274
+        (head ad3c75e, green CI, awaiting re-audit). At the pin it is still present.
+      status: CONFIRMED
+      cite: ["l9-graphiti-memory@7e6568b:src/l9_graphite_memory/services/generated_data.py:L283-L288"]
+
+residual_meaning:
+  summary: What the Memory clauses leave unstated or contradictory, after the census.
+  items:
+    - id: RM-1
+      text: >-
+        "Reuse" has no single meaning. The manifest says selection and injection are not proven
+        reuse but a finalized outcome is, yet the outcome is a free string self-attested by the
+        caller, mixing influence, action change, benefit and record-validity verdicts. Only
+        retrieval is server-witnessed, and only in logs.
+      status: PROPOSED
+      basis: [item1.five_claims, item1.owner_change]
+    - id: RM-2
+      text: >-
+        "Corrected" has no state. A correction is an ordinary write; the corrected record stays
+        ACTIVE, searchable and projected, distinguished only by a read-time ranking mark that the
+        generated-data context and graph tools ignore. False, obsolete and contested are not
+        distinguished.
+      status: PROPOSED
+      basis: [item3.currentness_canonical_retrieval, item3.false_vs_obsolete_vs_contested, item2.consequences]
+    - id: RM-3
+      text: >-
+        "Exclusive PostgreSQL destination" is enforced only by the carrier entrypoint guard. The
+        package defaults (sqlite store, bearer auth, local Tier-3 principal) and the repo hooks
+        (memory-bank file write, local CLI) remain legitimate non-PostgreSQL destinations outside
+        the carrier, and /readyz does not distinguish them.
+      status: PROPOSED
+      basis: [item4.d_postgresql_persistence_binding, item6.findings.F1-F2, item6.findings.F6, item6.findings.F8]
+    - id: RM-4
+      text: >-
+        "Which build is serving" is not observable: the server reports package_version only; the
+        source revision the image carries is never read; no client binds the version to an
+        admitted release.
+      status: CONFIRMED
+      basis: [item4.b_runtime_identity, item6.findings.F5]
+    - id: RM-5
+      text: >-
+        Memory semantics are split across two repositories with live drift in at least the class
+        alias table, forbidden namespaces, namespace grammar, path-hint matching, registry content,
+        idempotency-key bounds, hook-envelope class vocabulary, continuation supersession and
+        repository gating.
+      status: CONFIRMED
+      basis: [item7.duplicated_semantics_with_drift]
+
+minimum_deltas:
+  note: All deltas are PROPOSED. None is executed under G0. Owner column names the repository whose source changes.
+  items:
+    - {id: D1, owner: memory, delta: "Adopt an ADR that owns memory_record_reuse and splits the five claims into separate fields with an authority and evidence kind each (server: retrieval; host: delivery; agent: influence self-report; execution evidence: action change; independent assessor: benefit). Reclassify finalized_outcome_is_proven_reuse.", closes: [GAP-R1, GAP-R5, RM-1]}
+    - {id: D2, owner: memory, delta: "record_reuse: reject same event_id with a different body or outcome; validate outcome against supported_outcomes; return a typed REJECTED receipt for deleted/quarantined targets; persist or explicitly refuse producer fields; add tests for duplicate/collision/rejection/quarantine.", closes: [GAP-R2, GAP-R4, GAP-R8, GAP-R9]}
+    - {id: D3, owner: memory, delta: "Land the RECORDED->QUARANTINED mapping (open PR #274).", closes: [GAP-R3]}
+    - {id: D4, owner: memory, delta: "Store reuse events outside the ACTIVE searchable/projected corpus (dedicated class or table), and route negative outcomes into an invalidation candidate.", closes: [GAP-R6, GAP-R7]}
+    - {id: D5, owner: memory, delta: "Add a correction lifecycle: a correction-consuming maintenance path (or a correction state) that retires or marks the corrected record and emits the projection retire intent; make generated-data context and graph tools honour it; require evidence on corrections; distinguish false / obsolete / contested.", closes: [GAP-C1, GAP-C2, GAP-C3, GAP-C4, RM-2]}
+    - {id: D6, owner: memory, delta: "Report source revision (L9_SOURCE_REVISION) and image digest on /healthz, /readyz and memory.capabilities; make the Python and TS clients able to require an admitted release tuple.", closes: [F5, RM-4]}
+    - {id: D7, owner: memory, delta: "Make /readyz (or a dedicated probe) fail when the store is not the shared PostgreSQL store in a hosted profile.", closes: [F6]}
+    - {id: D8, owner: memory, delta: "Remove the memory-bank write from hooks/graphiti-session-end.sh; make the repo hooks fail closed (not write locally) when the canonical write fails; add inject to the remote command set or drop it from prefetch.", closes: [F1, F5-1]}
+    - {id: D9, owner: memory, delta: "Remove the phase-lock repository-gating policy (memory_guard, rules/98-memory-receipt-guard, same-named hooks); reduce memory rule 03 to invariants.", closes: [M2G-01, M2G-02, M2G-06]}
+    - {id: D10, owner: memory then governance, delta: "Export one authoritative set for class vocabulary/aliases, forbidden write namespaces, namespace grammar, path-hint matching, idempotency-key derivation and bounds, provenance-tag rules, redaction patterns and search canonicalization; Cursor-Governance imports them and deletes its private tables.", closes: [G2M-01, G2M-02, G2M-03, G2M-04, G2M-06, G2M-11, G2M-12]}
+    - {id: D11, owner: governance, delta: "Amend CANONICAL_LAW §8.12 item 6 to defer continuation supersession to memory ADR-007; fix the stale class lists in rules 03 and 87.", closes: [G2M-10, G2M-06]}
+    - {id: D12, owner: memory then governance, delta: "Make the memory hook-principal config the single source for hook envelopes; separate candidate type from memory class; Cursor-Governance generates or drops its client-side precheck.", closes: [G2M-08]}
+
+counterexamples:
+  - id: CX-1
+    scenario: An agent writes record A, then a correction C naming A, without a MAINTAIN grant.
+    observed: >-
+      Live: af1e6aa4 (original) and 002b342f (correction) are both admitted; the supersede attempt was
+      refused (authorization, maintain). A remains ACTIVE and projected.
+    status: CONFIRMED
+    cite: [item2.events.W1-original, item2.events.W2-supersede-refused, item2.events.W3-correction]
+  - id: CX-2
+    scenario: A caller replays reuse event E with the same event_id but a different body.
+    observed: Returns DUPLICATE (body is outside the content digest); the handoff contract requires rejection.
+    status: PROPOSED
+    cite: ["l9-graphiti-memory@7e6568b:src/l9_graphite_memory/services/generated_data.py:L257-L288", "l9-graphiti-memory@7e6568b:docs/generated-data-waves/handoff.md:L462-L473"]
+  - id: CX-3
+    scenario: A reuse event is admitted but quarantined by admission policy.
+    observed: The caller receives RECORDED.
+    status: CONFIRMED
+    cite: ["l9-graphiti-memory@7e6568b:src/l9_graphite_memory/services/generated_data.py:L283-L288"]
+  - id: CX-4
+    scenario: The memory session-end hook runs while the canonical service is unreachable.
+    observed: The summary is written to memory-bank/activeContext.md and the hook exits 0.
+    status: CONFIRMED
+    cite: ["l9-graphiti-memory@7e6568b:hooks/graphiti-session-end.sh:L36-L51"]
+  - id: CX-5
+    scenario: The wheel is run outside the carrier with no configuration.
+    observed: SQLite store, bearer auth mode, local principal; /readyz answers 200.
+    status: CONFIRMED
+    cite: ["l9-graphiti-memory@7e6568b:src/l9_graphite_memory/config/models.py:L85", "l9-graphiti-memory@7e6568b:src/l9_graphite_memory/config/models.py:L171-L181", "l9-graphiti-memory@7e6568b:src/l9_graphite_memory/runtime.py:L160-L172"]
+  - id: CX-6
+    scenario: Two builds of the same version are deployed.
+    observed: The server reports the same package_version for both; no surface reports source revision or digest.
+    status: CONFIRMED
+    cite: ["l9-graphiti-memory@7e6568b:Dockerfile:L185", "l9-graphiti-memory@7e6568b:src/l9_graphite_memory/public_probe.py:L84-L98"]
+  - id: CX-7
+    scenario: A legacy 'lesson' record is reconciled by Cursor-Governance and an agent writes 'lesson' through memory.
+    observed: Reconciliation maps lesson to insight; memory maps lesson to procedural. The same input lands in two classes.
+    status: CONFIRMED
+    cite: ["Cursor-Governance@59302a8:ops/memory/legacy_reconciliation.py:L56", "l9-graphiti-memory@7e6568b:src/l9_graphite_memory/contracts/class_vocabulary.py:L41"]
+  - id: CX-8
+    scenario: Phase B session close names the Phase A continuation in supersedes, as CANONICAL_LAW §8.12 expects.
+    observed: Rejected by design under ADR-007; continuation capsules accumulate.
+    status: CONFIRMED
+    cite: ["l9-graphiti-memory@7e6568b:docs/adr/ADR-007-admission-and-quarantine.md:L147-L154", "Cursor-Governance@59302a8:CANONICAL_LAW.md:L2120-L2122"]
+
+minimum_remaining_decisions:
+  - {id: MD1, owner: memory decision owner, decision: "Accept, amend or reject ADR-108 (status Proposed at the pin while the hook lane is live in code)."}
+  - {id: MD2, owner: memory decision owner, decision: "Who owns each of the five reuse claims, and whether the server may continue to label a self-reported outcome as proven reuse (D1)."}
+  - {id: MD3, owner: memory decision owner, decision: "Correction lifecycle: auto-retire on correction, a correction state, or ranking-only (the EXECUTABLE_SPEC option (c) defer). Plus the false/obsolete/contested vocabulary (D5)."}
+  - {id: MD4, owner: operator, decision: "Whether agent principals receive MAINTAIN on their namespaces (would let CX-1 resolve structurally) or retirement stays maintenance-only."}
+  - {id: MD5, owner: operator + memory, decision: "Whether 'exclusive PostgreSQL destination' is a package property (change defaults, refuse sqlite in non-test profiles) or a carrier-only property (D7, D8)."}
+  - {id: MD6, owner: governance (master CTO / operator), decision: "Direction of each transplant in item7, starting with the two contradictions (continuation supersession; phase-lock repository gating) (D9, D11)."}
+  - {id: MD7, owner: operator / l9-deploy, decision: "Provide live evidence for the hosted service: admitted release tuple, entrypoint in use, store binding, grant maps (all UNKNOWN from the repo)."}
