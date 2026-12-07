@@ -619,6 +619,46 @@ def _require_owner_decisions(classification: Classification) -> None:
         )
 
 
+def _campaign_stack_module() -> Any:
+    """Load campaign_stack, which owns the stack-base declaration (lane P2-C, #1485)."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent / "campaign_stack.py"
+    # One module object per file, shared with run_campaign's loader, so both
+    # callers see the same StackError class.
+    cached = sys.modules.get("campaign_stack")
+    if cached is not None and getattr(cached, "__file__", None) == str(path):
+        return cached
+    spec = importlib.util.spec_from_file_location("campaign_stack", path)
+    if spec is None or spec.loader is None:  # pragma: no cover - defensive
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def stack_base(
+    document: dict[str, Any], *, stack_on: str | None = None, resolver: Any = None
+) -> dict[str, Any] | None:
+    """The declared stack base resolved to one commit, or None when not stacked.
+
+    ``targets[].base_ref`` or ``STACK_ON`` declares it. The resolved base is
+    the isolation base of the run: an ``expected_revision`` that names any
+    other commit is refused here, naming both, because the run would isolate
+    and bind admission evidence at the base, not at the revision the campaign
+    names (ledger H3). Resolving ``pull/<N>/head`` reads that pull request
+    from GitHub (REST GET); nothing else leaves the machine.
+    """
+    module = _campaign_stack_module()
+    declaration = module.declared_stack(document, stack_on)
+    if declaration is None:
+        return None
+    resolved = (resolver or module.resolve_stack)(declaration)
+    module.require_agreement(declaration, resolved)
+    return resolved
+
+
 def _compile_module() -> Any:
     """Load the campaign-source compiler, which owns source preflight.
 
@@ -906,7 +946,13 @@ def _require_target_validation_defaults(
     )
 
 
-def preflight(classification: Classification, *, target_checkout: Path | None = None) -> list[str]:
+def preflight(
+    classification: Classification,
+    *,
+    target_checkout: Path | None = None,
+    stack_on: str | None = None,
+    stack_resolver: Any = None,
+) -> list[str]:
     """Prove a direct campaign source is executable, not merely well-named.
 
     Classification answers "which route"; it does not answer "will this run".
@@ -936,7 +982,9 @@ def preflight(classification: Classification, *, target_checkout: Path | None = 
     module = _compile_module()
     trees = target_trees(document, target_checkout)
     try:
-        return list(module.preflight_campaign_source_document(document, target_trees=trees))
+        warnings = list(module.preflight_campaign_source_document(document, target_trees=trees))
+        stack_base(document, stack_on=stack_on, resolver=stack_resolver)
+        return warnings
     except Exception as exc:  # noqa: BLE001 - re-raised as the terminal refusal
         if isinstance(exc, CampaignInputRejected):
             raise
@@ -1060,6 +1108,11 @@ def main(argv: list[str] | None = None) -> int:
             "directory scope entry from a file (also TARGET_CHECKOUT=)"
         ),
     )
+    parser.add_argument(
+        "--stack-on",
+        default=os.environ.get("STACK_ON") or None,
+        help="Open pull request the campaign stacks on (also STACK_ON=); see targets[].base_ref",
+    )
     args = parser.parse_args(argv)
     try:
         found = classify(args.path)
@@ -1072,7 +1125,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(exc.to_dict(), indent=2) if args.json else exc.render())
         return exc.exit_code
     try:
-        warnings = preflight(found, target_checkout=args.target_checkout)
+        warnings = preflight(found, target_checkout=args.target_checkout, stack_on=args.stack_on)
     except CampaignInputRejected as exc:
         print(json.dumps(exc.to_dict(), indent=2) if args.json else exc.render())
         return exc.exit_code

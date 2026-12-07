@@ -14,14 +14,19 @@ digest it was started for. ``launched_ancestor`` then holds only when:
 * the record names exactly the authority being verified (a record copied with
   its workspace, or left over from another attempt, names something else), and
 * a strict ancestor of the calling process has that PID **and** that start time
-  (a recycled PID has a different start time).
+  (a recycled PID has a different start time), and
+* that ancestor was started as the worker the provider launches (A5b): its
+  ``/proc/<pid>/environ`` -- the environment it was exec'd with, which no
+  running session can change for its ancestor -- carries
+  ``L9_AUTONOMY_AUTHORITY_DIGEST`` equal to the grant's, and its cmdline carries
+  the ``--settings`` the provider launches with, registering this checkout's
+  ``worker_effect_hook.py``.
+
+A record a session rewrites to name one of its own ancestors therefore fails:
+that ancestor was not started with this grant's digest and settings.
 
 The process table is read from ``/proc``. Where it cannot be read, nothing is
 an ancestor: the gate fails closed and keeps blocking, never defers.
-
-Same-user residual: a process that rewrites the record to name one of its own
-ancestors still passes. Closing that needs an isolation boundary the user
-cannot cross (the worker container); a key the worker could read would not.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -38,6 +44,11 @@ _PROC = Path("/proc")
 #: Deep enough for any hook chain (hook <- sh <- launcher <- claude <- node ...),
 #: bounded so a corrupt table cannot loop.
 _MAX_DEPTH = 64
+DIGEST_VARIABLE = "L9_AUTONOMY_AUTHORITY_DIGEST"
+#: Repository-relative path of the effect hook the provider's ``--settings`` registers.
+WORKER_EFFECT_HOOK = (
+    "environment/program-execution/integrations/autonomy-control-plane/worker_effect_hook.py"
+)
 
 
 def _stat_fields(pid: int) -> list[str] | None:
@@ -68,6 +79,74 @@ def parent_pid(pid: int) -> int | None:
         return int(fields[1])
     except ValueError:
         return None
+
+
+def _proc_strings(pid: int, name: str) -> list[str] | None:
+    """A NUL-separated ``/proc/<pid>/<name>`` file, or None when unreadable."""
+    try:
+        raw = (_PROC / str(pid) / name).read_bytes()
+    except OSError:
+        return None
+    return [item.decode("utf-8", errors="replace") for item in raw.split(b"\0") if item]
+
+
+def launched_environment(pid: int) -> dict[str, str] | None:
+    """The environment ``pid`` was started with, or None when unreadable."""
+    items = _proc_strings(pid, "environ")
+    if items is None:
+        return None
+    environment: dict[str, str] = {}
+    for item in items:
+        key, sep, value = item.partition("=")
+        if sep:
+            environment[key] = value
+    return environment
+
+
+def _settings_register_hook(settings: str, hook: Path) -> bool:
+    """Whether a ``--settings`` value registers ``hook`` as a PreToolUse command."""
+    try:
+        parsed = json.loads(settings)
+        groups = parsed["hooks"]["PreToolUse"]
+        commands = [
+            str(entry["command"])
+            for group in groups
+            for entry in group.get("hooks", [])
+            if isinstance(entry, dict) and "command" in entry
+        ]
+    except (TypeError, KeyError, ValueError, AttributeError):
+        return False
+    for command in commands:
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            continue
+        if any(Path(word).resolve() == hook for word in words if word.endswith(".py")):
+            return True
+    return False
+
+
+def launched_as_worker(pid: int, authority: Mapping[str, Any]) -> bool:
+    """Whether ``pid`` was started as the worker for this grant (A5b).
+
+    Its exec-time environment names this grant's digest, and its command line
+    carries the provider's ``--settings`` registering this checkout's effect
+    hook. Unreadable ``/proc`` is False: fail closed.
+    """
+    environment = launched_environment(pid)
+    if environment is None:
+        return False
+    digest = str(authority.get("authority_digest") or "")
+    if not digest or environment.get(DIGEST_VARIABLE) != digest:
+        return False
+    argv = _proc_strings(pid, "cmdline")
+    if not argv:
+        return False
+    hook = (Path(str(authority["repository_root"])) / WORKER_EFFECT_HOOK).resolve()
+    return any(
+        flag == "--settings" and _settings_register_hook(value, hook)
+        for flag, value in zip(argv, argv[1:], strict=False)
+    )
 
 
 def record_path(workspace: str, task_id: str, attempt_number: int) -> Path:
@@ -139,6 +218,11 @@ def launched_ancestor(authority: Mapping[str, Any], *, start_pid: int | None = N
         if current is None or current <= 0:
             return None
         if current == pid:
-            return pid if process_start(pid) == start else None
+            if process_start(pid) != start:
+                return None
+            try:
+                return pid if launched_as_worker(pid, authority) else None
+            except (KeyError, TypeError, ValueError, OSError):
+                return None
         current = parent_pid(current)
     return None

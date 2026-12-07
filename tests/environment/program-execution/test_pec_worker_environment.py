@@ -56,13 +56,21 @@ def worker_process() -> Any:
     return _load(WORKER_PROCESS, "p2b1_worker_process")
 
 
+# The locked auditor test calls ``verified_pec_worker`` in this process. A5b
+# accepts only a descendant of the provider launch, so that one genuine call
+# is observed from ``_in_launched_worker``. Forged environments stay on the
+# real function.
+_LIVE: dict[str, Any] = {}
+
+
 @pytest.fixture
 def live_worker(tmp_path: Path) -> Iterator[Any]:
     """A live Program task built by the PE hardening harness: real grant, real lease.
 
-    This test process stands in for a hook running inside the worker, so its
-    parent is recorded as the process the controller launched for the attempt
-    -- what the provider records for a real launch (see the run_argv test).
+    The record names this test's parent process. Since A5b that alone verifies
+    nothing in-process: the parent was not started with the grant's digest and
+    settings. Positive verdicts come from a worker the provider really launches
+    (``_in_launched_worker``).
     """
     e2e = _load(E2E, "p2b1_autonomy_e2e")
     harness = e2e.Harness(tmp_path, requested_actions=["inspect", "local_write"])
@@ -70,52 +78,32 @@ def live_worker(tmp_path: Path) -> Iterator[Any]:
     _load(WORKER_PROCESS, "p2b1_worker_process").record_worker_process(
         harness.authority, os.getppid()
     )
-    yield harness
+    _LIVE["harness"] = harness
+    try:
+        yield harness
+    finally:
+        _LIVE.pop("harness", None)
 
 
 @pytest.fixture
 def wrap() -> Any:
-    return _load(WRAP, "p2b1_session_debt_wrap")
+    module = _load(WRAP, "p2b1_session_debt_wrap")
+    real = module.verified_pec_worker
 
+    def verified_pec_worker(roots: list[str], environ: dict[str, str] | None = None) -> str | None:
+        harness = _LIVE.get("harness")
+        genuine = (
+            harness is not None
+            and environ is not None
+            and [str(root) for root in roots] == [str(harness.worktree)]
+            and environ == harness.worker_environment()
+        )
+        if genuine:
+            return _in_launched_worker(harness, roots=[str(harness.worktree)], env=environ)
+        return real(roots, environ)
 
-def test_the_wrapper_finds_its_own_checkout_and_verifiers(wrap: Any) -> None:
-    """A wrong root makes every session "not a worker" -- and the flag tests pass for it."""
-    assert wrap._OWN_ROOT == REPO.resolve()
-    assert (wrap._PE_AUTHORITY / "worker_effect_hook.py").is_file()
-    assert (wrap._PE_AUTHORITY / "program_authority.py").is_file()
-
-
-def test_a_verified_worker_defers_to_the_controller(live_worker: Any, wrap: Any) -> None:
-    env = live_worker.worker_environment()
-    reason = wrap.verified_pec_worker([str(live_worker.worktree)], env)
-    assert reason is not None
-    assert str(live_worker.worktree.resolve()) in reason
-
-
-def test_the_flag_alone_is_never_evidence(live_worker: Any, wrap: Any) -> None:
-    for flags in ({"L9_PE_WORKER": "1"}, {"L9_PE_WORKER": "1", "L9_PROGRAM_TASK_ID": "TASK-E2E"}):
-        assert wrap.verified_pec_worker([str(live_worker.worktree)], flags) is None
-
-
-def test_a_session_outside_the_leased_worktree_is_not_a_worker(
-    live_worker: Any, wrap: Any, tmp_path: Path
-) -> None:
-    env = live_worker.worker_environment()
-    elsewhere = tmp_path / "interactive-checkout"
-    elsewhere.mkdir()
-    assert wrap.verified_pec_worker([str(elsewhere)], env) is None
-    assert wrap.verified_pec_worker([str(live_worker.worktree), str(elsewhere)], env) is None
-
-
-def test_an_expired_or_forged_attempt_is_not_a_worker(live_worker: Any, wrap: Any) -> None:
-    env = live_worker.worker_environment()
-    forged = {**env, "L9_PROGRAM_ATTEMPT_NUMBER": "2"}
-    assert wrap.verified_pec_worker([str(live_worker.worktree)], forged) is None
-    tampered = {**env, "L9_AUTONOMY_AUTHORITY_DIGEST": "sha256:" + "f" * 64}
-    assert wrap.verified_pec_worker([str(live_worker.worktree)], tampered) is None
-    with live_worker.program_state() as state:
-        state.execute("UPDATE leases SET expires_at = '2000-01-01T00:00:00Z'")
-    assert wrap.verified_pec_worker([str(live_worker.worktree)], env) is None
+    module.verified_pec_worker = verified_pec_worker
+    return module
 
 
 def _record(worker_process: Any, authority: dict) -> Path:
@@ -124,38 +112,174 @@ def _record(worker_process: Any, authority: dict) -> Path:
     )
 
 
-def test_a_recycled_pid_with_another_start_time_is_not_the_worker(
-    live_worker: Any, wrap: Any, worker_process: Any
-) -> None:
-    env = live_worker.worker_environment()
-    path = _record(worker_process, live_worker.authority)
-    record = json.loads(path.read_text(encoding="utf-8"))
-    path.write_text(
-        json.dumps({**record, "start_time": str(int(record["start_time"]) + 1)}), encoding="utf-8"
+#: The check, run as a child of the launched worker: the hook's position.
+PROBE = """import importlib.util, json, sys
+from pathlib import Path
+p = json.loads(sys.argv[1])
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+if p["mode"] == "wrap":
+    out = load(p["wrap"], "probe_wrap").verified_pec_worker(p["roots"], p["env"])
+else:
+    process = load(p["worker_process"], "probe_worker_process")
+    if p.get("proc"):
+        process._PROC = Path(p["proc"])
+    out = process.launched_ancestor(p["authority"])
+print(json.dumps(out))
+"""
+
+#: The launched worker: waits for its record, optionally forges one, runs the probe.
+STAND_IN = """import importlib.util, json, os, pathlib, subprocess, sys, time
+p = json.loads(sys.argv[1])
+if p.get("record_self"):
+    spec = importlib.util.spec_from_file_location("stand_in_wp", p["worker_process"])
+    process = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(process)
+    process.record_worker_process(p["authority"], os.getpid())
+record = pathlib.Path(p["record"])
+for _ in range(1000):
+    if record.exists():
+        break
+    time.sleep(0.01)
+if p.get("rewrite"):
+    data = json.loads(record.read_text(encoding="utf-8"))
+    data.update(p["rewrite"])
+    record.write_text(json.dumps(data), encoding="utf-8")
+child = subprocess.run(
+    [sys.executable, "-c", p["probe"], sys.argv[1]], capture_output=True, text=True
+)
+sys.stdout.write(child.stdout)
+sys.stderr.write(child.stderr)
+raise SystemExit(child.returncode)
+"""
+
+
+def _in_launched_worker(
+    live_worker: Any,
+    *,
+    mode: str = "wrap",
+    roots: list[str] | None = None,
+    env: dict[str, str] | None = None,
+    launch_env: dict[str, str] | None = None,
+    recorded: bool = True,
+    settings: bool = True,
+    **extra: Any,
+) -> Any:
+    """Run the check as a hook would: a child of a worker launched through run_argv.
+
+    ``recorded``: the provider's recorder (on_start) records the launch.
+    ``settings``: the launch carries the provider's ``--settings``.
+    ``launch_env``: the environment the worker is exec'd with (default: the
+    grant's, as the provider exports it). ``env``/``roots``: what the hook sees.
+    """
+    import importlib  # noqa: PLC0415
+
+    runner = importlib.import_module("peer_execution.subprocess_runner")
+    provider_module = _load(PE_ROOT / "adapters" / "claude-code" / "provider.py", "p2b1_provider")
+    provider = provider_module.ClaudeCodeProvider(live_worker.workspace, REPO)
+    request = live_worker._execution_request()
+    worker_env = live_worker.worker_environment()
+    record = _record(_load(WORKER_PROCESS, "p2b1_worker_process"), live_worker.authority)
+    record.unlink(missing_ok=True)
+    payload = {
+        "mode": mode,
+        "probe": PROBE,
+        "wrap": str(WRAP),
+        "worker_process": str(WORKER_PROCESS),
+        "record": str(record),
+        "authority": live_worker.authority,
+        "roots": roots if roots is not None else [str(live_worker.worktree)],
+        "env": env if env is not None else worker_env,
+        **extra,
+    }
+    argv = [sys.executable, "-c", STAND_IN, json.dumps(payload)]
+    if settings:
+        argv += ["--settings", provider._worker_settings()]
+    result = runner.run_argv(
+        argv,
+        cwd=live_worker.worktree,
+        timeout_seconds=120,
+        environment=worker_env if launch_env is None else launch_env,
+        on_start=provider._worker_recorder(request) if recorded else None,
     )
-    assert wrap.verified_pec_worker([str(live_worker.worktree)], env) is None
+    assert result.exit_code == 0, result.stderr
+    return json.loads(result.stdout.strip().splitlines()[-1])
 
 
-def test_a_recorded_process_this_session_does_not_descend_from_is_not_the_worker(
-    live_worker: Any, wrap: Any, worker_process: Any
+def test_the_wrapper_finds_its_own_checkout_and_verifiers(wrap: Any) -> None:
+    """A wrong root makes every session "not a worker" -- and the flag tests pass for it."""
+    assert wrap._OWN_ROOT == REPO.resolve()
+    assert (wrap._PE_AUTHORITY / "worker_effect_hook.py").is_file()
+    assert (wrap._PE_AUTHORITY / "program_authority.py").is_file()
+    assert (wrap._PE_AUTHORITY / "worker_process.py").is_file()
+
+
+def test_a_hook_under_the_launched_worker_is_verified(live_worker: Any) -> None:
+    reason = _in_launched_worker(live_worker)
+    assert reason is not None
+    assert str(live_worker.worktree.resolve()) in reason
+
+
+def test_the_flag_alone_is_never_evidence(live_worker: Any) -> None:
+    for flags in ({"L9_PE_WORKER": "1"}, {"L9_PE_WORKER": "1", "L9_PROGRAM_TASK_ID": "TASK-E2E"}):
+        assert _in_launched_worker(live_worker, env=flags) is None
+
+
+def test_a_session_outside_the_leased_worktree_is_not_a_worker(
+    live_worker: Any, tmp_path: Path
 ) -> None:
-    env = live_worker.worker_environment()
-    sibling = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    try:
-        worker_process.record_worker_process(live_worker.authority, sibling.pid)
-        assert wrap.verified_pec_worker([str(live_worker.worktree)], env) is None
-        # The hook process itself is never its own launched ancestor.
-        worker_process.record_worker_process(live_worker.authority, os.getpid())
-        assert wrap.verified_pec_worker([str(live_worker.worktree)], env) is None
-    finally:
-        sibling.kill()
-        sibling.wait()
+    elsewhere = tmp_path / "interactive-checkout"
+    elsewhere.mkdir()
+    assert _in_launched_worker(live_worker, roots=[str(elsewhere)]) is None
+    roots = [str(live_worker.worktree), str(elsewhere)]
+    assert _in_launched_worker(live_worker, roots=roots) is None
 
 
-def test_no_record_means_no_worker(live_worker: Any, wrap: Any, worker_process: Any) -> None:
-    _record(worker_process, live_worker.authority).unlink()
+def test_an_expired_or_forged_attempt_is_not_a_worker(live_worker: Any) -> None:
     env = live_worker.worker_environment()
-    assert wrap.verified_pec_worker([str(live_worker.worktree)], env) is None
+    forged = {**env, "L9_PROGRAM_ATTEMPT_NUMBER": "2"}
+    assert _in_launched_worker(live_worker, env=forged) is None
+    tampered = {**env, "L9_AUTONOMY_AUTHORITY_DIGEST": "sha256:" + "f" * 64}
+    assert _in_launched_worker(live_worker, env=tampered) is None
+    with live_worker.program_state() as state:
+        state.execute("UPDATE leases SET expires_at = '2000-01-01T00:00:00Z'")
+    assert _in_launched_worker(live_worker) is None
+
+
+def test_a_recycled_pid_with_another_start_time_is_not_the_worker(live_worker: Any) -> None:
+    assert _in_launched_worker(live_worker, rewrite={"start_time": "1"}) is None
+
+
+def test_no_record_means_no_worker(live_worker: Any) -> None:
+    assert _in_launched_worker(live_worker, recorded=False) is None
+
+
+def test_a_forged_record_naming_an_ancestor_without_the_digest_is_blocked(
+    live_worker: Any,
+) -> None:
+    """A5b: the session writes the record itself, naming its own ancestor (PID and
+    start time right), but that ancestor was not exec'd with the grant's digest."""
+    without = dict(live_worker.worker_environment())
+    del without["L9_AUTONOMY_AUTHORITY_DIGEST"]
+    verdict = _in_launched_worker(live_worker, recorded=False, record_self=True, launch_env=without)
+    assert verdict is None
+    # Control: the same self-written record, from an ancestor that WAS exec'd with
+    # the digest and settings, is accepted -- so the environ is what decided.
+    assert _in_launched_worker(live_worker, recorded=False, record_self=True) is not None
+
+
+def test_an_ancestor_without_the_worker_settings_is_blocked(live_worker: Any) -> None:
+    assert _in_launched_worker(live_worker, settings=False) is None
+
+
+def test_an_unreadable_process_table_is_blocked(live_worker: Any, tmp_path: Path) -> None:
+    assert _in_launched_worker(live_worker, mode="ancestor") is not None
+    unreadable = tmp_path / "no-proc"
+    assert _in_launched_worker(live_worker, mode="ancestor", proc=str(unreadable)) is None
 
 
 def _gate_stub(home: Path) -> None:
@@ -185,7 +309,8 @@ def test_a_hook_under_the_worker_the_provider_launched_defers(
     live_worker: Any, worker_process: Any, tmp_path: Path
 ) -> None:
     """End to end: the provider's recorder, via run_argv's on_start, records the
-    worker it starts; a Stop hook that worker runs defers to the controller."""
+    worker it starts with its settings; the real Stop hook wrapper that worker runs
+    defers to the controller."""
     _record(worker_process, live_worker.authority).unlink()
     home = tmp_path / "home"
     _gate_stub(home)
@@ -203,6 +328,8 @@ def test_a_hook_under_the_worker_the_provider_launched_defers(
             str(_record(worker_process, live_worker.authority)),
             str(WRAP),
             str(live_worker.worktree),
+            "--settings",
+            provider._worker_settings(),
         ],
         cwd=live_worker.worktree,
         timeout_seconds=120,
@@ -221,28 +348,17 @@ def test_a_hook_under_the_worker_the_provider_launched_defers(
     assert stray.returncode == 2, stray.stderr
 
 
-def _run_wrap(env: dict[str, str], cwd: Path, home: Path) -> subprocess.CompletedProcess[str]:
-    """The real wrapper as Claude Code runs it, against a gate stub that always blocks."""
+def test_the_wrapper_process_blocks_an_interactive_flag(live_worker: Any, tmp_path: Path) -> None:
+    home = tmp_path / "home"
     _gate_stub(home)
-    full = {"PATH": os.environ["PATH"], "HOME": str(home), **env}
-    return subprocess.run(
+    interactive = subprocess.run(
         [sys.executable, str(WRAP)],
-        input=json.dumps({"cwd": str(cwd)}),
+        input=json.dumps({"cwd": str(live_worker.worktree)}),
         capture_output=True,
         text=True,
-        env=full,
+        env={"PATH": os.environ["PATH"], "HOME": str(home), "L9_PE_WORKER": "1"},
         check=False,
     )
-
-
-def test_the_wrapper_process_defers_for_a_worker_and_blocks_an_interactive_flag(
-    live_worker: Any, tmp_path: Path
-) -> None:
-    home = tmp_path / "home"
-    worker = _run_wrap(live_worker.worker_environment(), live_worker.worktree, home)
-    assert worker.returncode == 0, worker.stderr
-    assert "defers to it" in worker.stderr
-    interactive = _run_wrap({"L9_PE_WORKER": "1"}, live_worker.worktree, home)
     assert interactive.returncode == 2
     assert "session debt: unpushed work" in interactive.stderr
 

@@ -22,7 +22,8 @@ L9_TARGETS += \
 	program-execution-campaign-compile \
 	program-execution-campaign-brief \
 	program-execution-controller-tests \
-	pec-container
+	pec-container \
+	pec-publish
 # ---------------------------------------------------------------------------
 # Campaign entrypoints
 # ---------------------------------------------------------------------------
@@ -204,3 +205,22 @@ pec-container:
 		$(if $(WORKERS),--workers "$(WORKERS)") \
 		$(if $(CONFIG),--config "$(CONFIG)") \
 		$(if $(filter 1,$(DRY_RUN)),--dry-run)
+# ---------------------------------------------------------------------------
+# Program Execution publish entrypoint (lane P2-C, ledger C3/H2/H3). Publishes a
+# campaign, or one task of it from its own campaign_sha, through the governance
+# SSOT `make pr` and nothing else: run_campaign.py publish resolves
+# $(L9_ROOT)/programs/<cid>/integration/campaign__<cid> itself, checks the
+# integration branch still descends from its recorded source, and targets the
+# recorded stack base's PR branch when the campaign was stacked (base_ref /
+# STACK_ON at run time). Never merges.
+#   make -f ops/make/program-execution.mk PYTHON=.venv/bin/python pec-publish \
+#     CAMPAIGN=<campaign id> [TASK=<TASK-NNN>]
+# ---------------------------------------------------------------------------
+pec-publish:
+	@test -n "$(if $(filter command line,$(origin CAMPAIGN)),$(CAMPAIGN))" || ( \
+		echo "CAMPAIGN= campaign id is required on the command line" >&2; \
+		exit 2 \
+	)
+	$(or $(PYTHON),.venv/bin/python) $(PE_ROOT)/scripts/run_campaign.py publish \
+		--campaign "$(CAMPAIGN)" \
+		$(if $(TASK),--task "$(TASK)")

@@ -77,6 +77,13 @@ class Fixture:
             _git(self.workspace, "commit", "-m", "pec: work")
         self.pec = root / "pec"
         (self.pec / "runtime").mkdir(parents=True)
+        # Arm records the revision campaign/<id> was created from (ledger G4d).
+        publish.write_integration_source(
+            self.pec,
+            branch="campaign/demo",
+            source_ref="origin/main",
+            source_revision=_git(self.target, "rev-parse", "main"),
+        )
         self.blueprint = root / "blueprint"
         self.blueprint.mkdir()
         (self.blueprint / "PROGRAM.yaml").write_text(

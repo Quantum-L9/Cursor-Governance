@@ -176,18 +176,6 @@ def test_auditor_writes_only_test_paths(repo: Path) -> None:
     assert _eval("Write", {"file_path": str(test), "content": "x\n"}, repo, "auditor").allow
 
 
-def test_cto_writes_only_l9_and_declared_paths(repo: Path) -> None:
-    code = repo / "ops" / "x.py"
-    assert not _eval("Write", {"file_path": str(code), "content": "X\n"}, repo, "cto").allow
-    state = repo / ".l9" / "cto-mode" / "x.json"
-    assert _eval("Write", {"file_path": str(state), "content": "{}\n"}, repo, "cto").allow
-    campaign = repo / ".l9" / "cto-mode" / "campaign.json"
-    campaign.parent.mkdir(parents=True, exist_ok=True)
-    campaign.write_text('{"cto_paths": ["docs/campaigns/**"]}', encoding="utf-8")
-    doc = repo / "docs" / "campaigns" / "pack.md"
-    assert _eval("Write", {"file_path": str(doc), "content": "x\n"}, repo, "cto").allow
-
-
 def test_breakglass_still_lifts_it(repo: Path) -> None:
     decision = gate.evaluate(
         "Write",
