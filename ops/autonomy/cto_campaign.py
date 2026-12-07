@@ -208,6 +208,65 @@ def save_decisions(workspace: Path, document: dict[str, Any]) -> None:
 # campaign + pool
 
 
+def granting_session() -> str:
+    """The id a grant names as its grantor: this session's remote id, else its local id.
+
+    A lane CTO records its master with ``session_role.py register-cto --reports-to`` in the
+    id form the master gave it (the remote ``session_...`` id), so the grantor is stamped in
+    that form whenever the host exposes it.
+    """
+    import session_role  # noqa: PLC0415 - sibling module, loaded when used
+
+    return session_role.remote_session_id() or session_role.current_session_id()
+
+
+def _clean_grant_path(raw: str) -> str:
+    path = raw.strip()
+    parts = path.split("/")
+    if not path or path.startswith("/") or ".." in parts or "\\" in path:
+        raise CampaignError(f"--path {raw!r} must be a repo-relative glob without '..'")
+    return path
+
+
+def grant_paths(
+    workspace: Path,
+    *,
+    grantee: str,
+    paths: Sequence[str],
+    grantor: str | None = None,
+) -> dict[str, Any]:
+    """Record a master CTO's path grant to a lane CTO in campaign.json (CTO-PATHS-GRANT).
+
+    The grantor is the session running this (``granting_session``), never a flag, so only the
+    granting master can write a grant that names it. A self-grant is refused here and again at
+    the gate. Repeating a grant for the same grantor and grantee adds its paths.
+    """
+    who = (grantor if grantor is not None else granting_session()).strip()
+    target = grantee.strip()
+    if not who:
+        raise CampaignError("cannot tell this session's id; a grant names its grantor")
+    if not target:
+        raise CampaignError("--grantee names the lane CTO session being granted paths")
+    if who == target:
+        raise CampaignError(f"self-grant refused: {who} cannot grant paths to itself")
+    cleaned = list(dict.fromkeys(_clean_grant_path(raw) for raw in paths))
+    if not cleaned:
+        raise CampaignError("a grant needs at least one --path")
+    document = load_campaign(workspace)
+    grants = document.setdefault("cto_paths", [])
+    entry = next(
+        (g for g in grants if g.get("grantor") == who and g.get("grantee") == target), None
+    )
+    if entry is None:
+        entry = {"grantor": who, "grantee": target, "paths": cleaned, "granted_at": now_iso()}
+        grants.append(entry)
+    else:
+        entry["paths"] = list(dict.fromkeys([*entry["paths"], *cleaned]))
+        entry["granted_at"] = now_iso()
+    save_campaign(workspace, document)
+    return entry
+
+
 def adopt_campaign(workspace: Path, *, from_session: str, cto_session: str) -> dict[str, Any]:
     """Record that ``cto_session`` takes this campaign over from ``from_session``.
 
@@ -2302,6 +2361,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_go.add_argument("--decision", required=True, dest="decision_id")
     p_go.add_argument("--json", action="store_true")
 
+    p_grant = sub.add_parser(
+        "grant-paths",
+        help="record a path grant to a lane CTO; run by the granting (master) CTO session, "
+        "which is stamped as grantor (CTO-PATHS-GRANT)",
+    )
+    p_grant.add_argument("--grantee", required=True, help="the lane CTO session granted the paths")
+    p_grant.add_argument(
+        "--path", action="append", required=True, dest="paths", help="repo-relative glob"
+    )
+    p_grant.add_argument("--json", action="store_true")
+
     p_adopt = sub.add_parser("adopt", help="record a handoff of this campaign to a new CTO")
     p_adopt.add_argument("--from", required=True, dest="from_session")
     p_adopt.add_argument("--cto-session", required=True, help="the adopting (new) CTO session")
@@ -2613,6 +2683,16 @@ def run(args: argparse.Namespace) -> int:
                 print("\n".join(lines) if lines else "local ledger matches the registry mirror")
             return 5 if lines else 0
         _emit(load_decisions(workspace))
+        return 0
+    if args.command == "grant-paths":
+        entry = grant_paths(workspace, grantee=args.grantee, paths=args.paths)
+        if json_out:
+            _emit({"grant": entry})
+        else:
+            print(
+                f"granted {', '.join(entry['paths'])} to {entry['grantee']} "
+                f"(grantor {entry['grantor']})"
+            )
         return 0
     if args.command == "adopt":
         document = adopt_campaign(

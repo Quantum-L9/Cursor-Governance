@@ -61,7 +61,8 @@ Role gates (G13, amendment 2026-12-02):
   The Bash check reads the command text only; a write that names the file indirectly is
   not seen, and the CTO's byte-identity proof at audit remains the backstop.
 * An ``auditor`` writes only test paths (``tests/**``, ``**/tests/**``, ``**/test_*.py``).
-* A registered ``cto`` writes only ``.l9/**`` and the campaign's declared ``cto_paths``.
+* A registered ``cto`` writes only ``.l9/**``, its own end-session briefs, and the
+  ``cto_paths`` its registered master granted it (``cto_campaign.py grant-paths``).
 
 Operator breakglass (human/ops only, a reason, never a bare flag):
 ``L9_CODING_BINDING_AUTHORIZED=<reason>``.
@@ -402,15 +403,58 @@ def auditor_file_decision(
     )
 
 
-def _campaign_cto_paths(workspace: Path) -> list[str]:
+#: The exact shape of one ``cto_paths`` grant (campaign.schema.json ``$defs.cto_path_grant``).
+_GRANT_KEYS = frozenset({"grantor", "grantee", "paths", "granted_at"})
+
+
+def _valid_grant(entry: Any) -> bool:
+    """Schema shape of one grant: the four keys, non-empty strings, a non-empty path list."""
+    if not isinstance(entry, dict) or set(entry) != _GRANT_KEYS:
+        return False
+    if not all(isinstance(entry[k], str) and entry[k].strip() for k in _GRANT_KEYS - {"paths"}):
+        return False
+    paths = entry["paths"]
+    return (
+        isinstance(paths, list)
+        and bool(paths)
+        and all(isinstance(p, str) and p.strip() for p in paths)
+        and len(set(paths)) == len(paths)
+    )
+
+
+def _campaign_cto_paths(
+    workspace: Path, session_ids: tuple[str, ...], reports_to: str | None
+) -> list[str]:
+    """Paths granted to this CTO session by its registered master (CTO-PATHS-GRANT).
+
+    Only a schema-valid grant counts, and only when its grantee is this session and its
+    grantor is the master this session registered with ``session_role.py register-cto
+    --reports-to``. A self-grant, a grant from anyone else, a legacy bare path, or a CTO with
+    no registered master yields nothing (fail closed).
+    """
+    master = (reports_to or "").strip()
+    own = {sid for sid in session_ids if sid}
+    if not master or not own:
+        return []
     try:
         data = json.loads(
             (workspace / ".l9" / "cto-mode" / "campaign.json").read_text(encoding="utf-8")
         )
     except (OSError, ValueError):
         return []
-    paths = data.get("cto_paths") if isinstance(data, dict) else None
-    return [p for p in paths if isinstance(p, str) and p.strip()] if isinstance(paths, list) else []
+    grants = data.get("cto_paths") if isinstance(data, dict) else None
+    if not isinstance(grants, list):
+        return []
+    granted: list[str] = []
+    for entry in grants:
+        if not _valid_grant(entry):
+            continue
+        if entry["grantor"] == entry["grantee"]:
+            continue
+        if entry["grantee"] not in own or entry["grantor"] != master:
+            continue
+        granted.extend(entry["paths"])
+    return granted
 
 
 #: Where a session's own end-session briefs live (docs/roadmap/end-session-briefs/<id>/**).
@@ -458,13 +502,16 @@ def role_scope_decision(
             located = None
         if located:
             workspace = located[0]
-        for pattern in _campaign_cto_paths(workspace):
+        record = roles.reporting_cto_record(next((sid for sid in session_ids if sid), None))
+        master = record.get("cto_session") if isinstance(record, dict) else None
+        for pattern in _campaign_cto_paths(workspace, session_ids, master):
             if fnmatch.fnmatch(rel, pattern) or rel.startswith(pattern.rstrip("/") + "/"):
                 return None
         return Decision(
             False,
             f"a CTO does not code: it writes only .l9/**, its own "
-            f"{END_SESSION_BRIEFS}/<session-id>/** and the campaign's declared cto_paths; "
+            f"{END_SESSION_BRIEFS}/<session-id>/** and the cto_paths its registered master "
+            f"granted it (cto_campaign.py grant-paths); "
             f"{rel} is none of them. Dispatch a builder lane. {ROLE_LAW}.",
         )
     return None
