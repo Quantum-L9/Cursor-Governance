@@ -1531,7 +1531,7 @@
     },
     {
       "path": "container/pec-container.yaml",
-      "sha256": "86a94cfeaf7096cee5b69484875f7e7d40f2d52b921604ee75e721b54788aa62"
+      "sha256": "a1a37277203ecfa6b3a8d335b56c7482f378433955142077484ae6d50218cbd6"
     },
     {
       "path": "container/pec_container.py",
