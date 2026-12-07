@@ -30,3 +30,16 @@ environment/agents/adapters/claude-code/generated/skill-registry.json merge=l9-g
 environment/agents/adapters/claude-code/settings.template.json merge=l9-generated
 .claude/settings.json merge=l9-generated
 commands/COMMANDS_MANIFEST.yaml merge=l9-generated
+# Program Execution digest manifests. Every PE lane rewrites them, so independent lanes
+# conflicted and had to be stacked into one chain (PEC hardening CTO
+# session_01FYrDGZjJbJujMWivKHEk5R, digest-manifests-serialize-all-pec-lanes). Program
+# Execution owns their regeneration (#696), not sync_generated_artifacts.py: after a
+# keep-ours merge, rerun the generators in this order and commit the result:
+#   python3 environment/program-execution/core/scripts/generate_manifest.py \
+#     environment/program-execution/core/program-execution-controller-template
+#   python3 environment/program-execution/core/scripts/generate_manifest.py \
+#     environment/program-execution/core
+#   python3 environment/program-execution/scripts/generate_manifest.py
+environment/program-execution/MANIFEST.json merge=l9-generated
+environment/program-execution/core/MANIFEST.yaml merge=l9-generated
+environment/program-execution/core/program-execution-controller-template/MANIFEST.yaml merge=l9-generated
