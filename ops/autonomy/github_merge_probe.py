@@ -199,6 +199,45 @@ def _commit_tree(gitdir: Path, tree: str, *parents: str) -> str:
     return sha
 
 
+#: How far a shallow clone is deepened, per attempt and in total, to find a merge base.
+DEEPEN_STEP = 200
+DEEPEN_ATTEMPTS = 8
+
+
+def _is_shallow(repo: Path) -> bool:
+    proc = _run(["git", "-C", str(repo), "rev-parse", "--is-shallow-repository"])
+    return (proc.stdout or "").strip() == "true"
+
+
+def ensure_merge_base(repo: Path, ours: str, theirs: str) -> str:
+    """The merge base of two commits, deepening a shallow clone until it exists.
+
+    A shallow clone (CI checkouts, cloud sessions) often lacks the common ancestor, and git
+    then merges as if the two sides were unrelated: the answer looks like one but is not.
+    Never answer from that state. Raises ProbeError when no merge base can be found.
+    """
+    for attempt in range(DEEPEN_ATTEMPTS + 1):
+        proc = _run(["git", "-C", str(repo), "merge-base", ours, theirs])
+        sha = (proc.stdout or "").strip()
+        if proc.returncode == 0 and len(sha) == 40:
+            return sha
+        if attempt == DEEPEN_ATTEMPTS or not _is_shallow(repo):
+            break
+        _run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "fetch",
+                "-q",
+                "--no-tags",
+                f"--deepen={DEEPEN_STEP}",
+                "origin",
+            ]
+        )
+    raise ProbeError(f"no merge base for {ours[:12]} and {theirs[:12]} in {repo}")
+
+
 def generated_subset(repo: Path, base: str, paths: Sequence[str]) -> list[str]:
     """The members of ``paths`` that the BASE tree treats as regenerated."""
     import pr_overlap_check  # noqa: PLC0415 - heavy import, only when there is a conflict
@@ -220,6 +259,8 @@ def probe(repo: Path, base: str, head: str, ahead: Sequence[str] = ()) -> ProbeR
     head_sha = resolve(repo, head)
     ahead_shas = [(rev, resolve(repo, rev)) for rev in ahead]
     result = ProbeResult(against="tip" if ahead_shas else "base")
+    for _, sha in [*ahead_shas, (head, head_sha)]:
+        ensure_merge_base(repo, base_sha, sha)
     with scratch_git(repo) as gitdir:
         tip = base_sha
         for rev, sha in ahead_shas:

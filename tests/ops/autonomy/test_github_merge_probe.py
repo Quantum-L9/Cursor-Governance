@@ -165,3 +165,53 @@ def test_board_probe_uses_github_semantics(repo: Path, monkeypatch: pytest.Monke
     conflicts, generated = pr_board.conflict_facts(a, b)
     assert conflicts == [MANIFEST]
     assert generated == [MANIFEST]
+
+
+def test_a_shallow_clone_is_deepened_until_the_merge_base_exists(
+    repo: Path, tmp_path: Path
+) -> None:
+    """2026-12-07: a shallow governance clone had no merge base for #1599 and main; git then
+    merges as if the sides were unrelated, so the probe must deepen first or refuse."""
+    for n in range(5):
+        (repo / "code.py").write_text(f"x = {n}\n\n\n\n\ny = 1\n", encoding="utf-8")
+        _git(repo, "commit", "-qam", f"main {n}")
+    a = _commit(repo, "a", "main~4", MANIFEST, "summary: 6", "summary: 7")
+    _git(repo, "branch", "-f", "main", "main")
+    shallow = tmp_path / "shallow"
+    subprocess.run(
+        [
+            "git",
+            "clone",
+            "-q",
+            "--depth",
+            "1",
+            "--no-single-branch",
+            f"file://{repo}",
+            str(shallow),
+        ],
+        check=True,
+    )
+    assert _git(shallow, "rev-parse", "--is-shallow-repository") == "true"
+    no_base = subprocess.run(
+        ["git", "-C", str(shallow), "merge-base", "origin/main", "origin/a"], capture_output=True
+    )
+    assert no_base.returncode != 0, "precondition: the shallow clone lacks the merge base"
+    result = probe_mod.probe(shallow, "origin/main", "origin/a")
+    assert result.clean, result
+    assert probe_mod.ensure_merge_base(shallow, "origin/main", "origin/a") == _git(
+        repo, "merge-base", "main", a
+    )
+
+
+def test_unrelated_histories_are_refused_not_answered(repo: Path, tmp_path: Path) -> None:
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q", "-b", "main")
+    _git(other, "config", "user.email", "t@example.com")
+    _git(other, "config", "user.name", "t")
+    (other / "z.txt").write_text("z\n", encoding="utf-8")
+    _git(other, "add", ".")
+    _git(other, "commit", "-qm", "root")
+    _git(repo, "fetch", "-q", str(other), "main:refs/heads/unrelated")
+    with pytest.raises(probe_mod.ProbeError, match="no merge base"):
+        probe_mod.probe(repo, "main", "unrelated")

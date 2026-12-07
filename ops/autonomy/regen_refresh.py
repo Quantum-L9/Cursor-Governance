@@ -250,7 +250,7 @@ def refresh(
         report.status, report.reason = "NOTHING_TO_DO", "merges onto the base as GitHub would"
         return report
     check_conflicts(before.conflicts, before.generated)
-    merge_base = _git(clone, "merge-base", f"origin/{base}", report.old_head)
+    merge_base = github_merge_probe.ensure_merge_base(clone, f"origin/{base}", report.old_head)
     touched = _git(clone, "diff", "--name-only", merge_base, report.old_head).splitlines()
     plan = plan_regenerators(before.conflicts, touched)
 
