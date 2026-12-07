@@ -620,7 +620,7 @@
       "output": "zz-autonomy-surface-override.md",
       "output_sha256": "ceb1283a8d2dba934224c421afd27317303bc4d61678dea71292d9149e1ba3d8",
       "source": "ops/autonomy/surface_profile.yaml",
-      "source_sha256": "aaa8ba4c26617f3fb5afd783a43caee37a378c8da599a5bd552db29190896d3b",
+      "source_sha256": "ad9c2ef63d18246fdc12ce4ebf3dfeb0fa2b57a7ff4e1f81018ae55f7abc089c",
       "stem": "zz-autonomy-surface-override"
     }
   ],
