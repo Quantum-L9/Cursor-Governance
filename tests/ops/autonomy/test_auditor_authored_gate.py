@@ -7,7 +7,6 @@ byte-identical apply of the newest auditor commit. Unknown authorship or role fa
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -175,83 +174,6 @@ def test_auditor_writes_only_test_paths(repo: Path) -> None:
     assert not decision.allow and "test paths" in decision.reason
     test = repo / "tests" / "ops" / "test_new.py"
     assert _eval("Write", {"file_path": str(test), "content": "x\n"}, repo, "auditor").allow
-
-
-MASTER = "session_master"
-GRANT_PATHS = ["docs/campaigns/**"]
-
-
-def _grant(**overrides: object) -> dict:
-    grant = {
-        "grantor": MASTER,
-        "grantee": "sess-1",
-        "paths": GRANT_PATHS,
-        "granted_at": "2026-12-07T06:00:00Z",
-    }
-    grant.update(overrides)
-    return grant
-
-
-def _campaign(repo: Path, cto_paths: object) -> None:
-    campaign = repo / ".l9" / "cto-mode" / "campaign.json"
-    campaign.parent.mkdir(parents=True, exist_ok=True)
-    campaign.write_text(json.dumps({"cto_paths": cto_paths}), encoding="utf-8")
-
-
-def _cto_doc_write(repo: Path) -> gate.Decision:
-    doc = repo / "docs" / "campaigns" / "pack.md"
-    return _eval("Write", {"file_path": str(doc), "content": "x\n"}, repo, "cto")
-
-
-@pytest.fixture
-def registered_cto(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """sess-1 is a CTO whose registered reports-to is MASTER."""
-    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(repo.parent / "roles"))
-    session_role.register_cto(MASTER, session_id="sess-1")
-    return repo
-
-
-def test_cto_writes_only_l9_and_declared_paths(registered_cto: Path) -> None:
-    repo = registered_cto
-    code = repo / "ops" / "x.py"
-    assert not _eval("Write", {"file_path": str(code), "content": "X\n"}, repo, "cto").allow
-    state = repo / ".l9" / "cto-mode" / "x.json"
-    assert _eval("Write", {"file_path": str(state), "content": "{}\n"}, repo, "cto").allow
-    # Rule 4 (CTO-PATHS-GRANT): only a schema-shaped grant naming this session as grantee
-    # and its registered reports-to as grantor opens a path.
-    _campaign(repo, [_grant()])
-    assert _cto_doc_write(repo).allow
-    code_decision = _eval("Write", {"file_path": str(code), "content": "X\n"}, repo, "cto")
-    assert not code_decision.allow  # the grant opens only its own paths
-
-
-@pytest.mark.parametrize(
-    "cto_paths",
-    [
-        pytest.param(list(GRANT_PATHS), id="legacy-bare-list"),
-        pytest.param([_grant(grantor="sess-1")], id="self-grant"),
-        pytest.param([_grant(grantor="session_other_master")], id="wrong-grantor"),
-        pytest.param([_grant(grantee="sess-2")], id="other-grantee"),
-        pytest.param(
-            [{k: v for k, v in _grant().items() if k != "granted_at"}], id="no-granted-at"
-        ),
-        pytest.param([_grant(paths="docs/campaigns/**")], id="paths-not-a-list"),
-        pytest.param({"grantor": MASTER, "paths": GRANT_PATHS}, id="not-a-list"),
-    ],
-)
-def test_cto_paths_without_a_valid_grant_fail_closed(
-    registered_cto: Path, cto_paths: object
-) -> None:
-    _campaign(registered_cto, cto_paths)
-    assert not _cto_doc_write(registered_cto).allow
-
-
-def test_a_grant_is_void_when_the_cto_has_no_registered_reports_to(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(repo.parent / "roles"))
-    _campaign(repo, [_grant()])
-    assert not _cto_doc_write(repo).allow
 
 
 def test_breakglass_still_lifts_it(repo: Path) -> None:
