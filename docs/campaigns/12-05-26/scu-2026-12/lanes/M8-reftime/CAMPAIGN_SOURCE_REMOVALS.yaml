@@ -324,6 +324,11 @@ tasks:
     command_or_inspection: python -m pytest -q -p no:cacheprovider tests/regression/test_validation_evidence_v001.py
     environment: repo_local
     expected_result: PASS
+  - id: VAL-TASK-001-PINNED-OUTPUT
+    method: command
+    command_or_inspection: git diff --exit-code 8de1f1d2edb563bab5b7eecfd29be4b88f1b0d05 -- tools/assurance/suite_declared_removals.json
+    environment: repo_local
+    expected_result: PASS
   negative_cases:
   - write_outside_declared_scope
   - weakened_or_skipped_test

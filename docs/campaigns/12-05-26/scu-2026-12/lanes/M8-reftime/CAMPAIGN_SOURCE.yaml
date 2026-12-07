@@ -373,6 +373,11 @@ tasks:
       src/l9_graphite_memory/transport.py
     environment: repo_local
     expected_result: PASS
+  - id: VAL-TASK-001-PINNED-OUTPUT
+    method: command
+    command_or_inspection: git diff --exit-code a87747e6da2cfc72a38dbdaf1fb30e936894b9aa -- src/l9_graphite_memory/transport.py src/l9_graphite_memory/adapters/graphiti_projection.py tests/unit/test_transport_reference_time.py docs/campaigns/SCU_2026_12_MEMORY/M3_NATIVE_CENSUS.yaml
+    environment: repo_local
+    expected_result: PASS
   negative_cases:
   - write_outside_declared_scope
   - weakened_or_skipped_test
