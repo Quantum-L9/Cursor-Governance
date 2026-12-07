@@ -3,7 +3,7 @@ schema_version: 2.0.0
 metadata:
   campaign_id: scu-2026-12-m8-reftime
   title: 'M8 REFTIME: forward the canonical event time to Graphiti add_memory as reference_time'
-  version: 1.0.0
+  version: 1.1.0
   created_at: '2026-12-07T06:55:00Z'
   status: operator_intake
   owner: memory-lcto-pec
@@ -40,7 +40,7 @@ operator_directive:
     name, episode_body, source, source_description and group_id in _ADD_MEMORY_ARGUMENTS and refuses any
     other keyword, so the projection never sends an event time and Graphiti stamps every episode at ingestion.
     Fix exactly this, in four places. (1) src/l9_graphite_memory/transport.py: keep _ADD_MEMORY_ARGUMENTS
-    as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({''reference_time''}). In HttpMcpTransport.write,
+    as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({"reference_time"}). In HttpMcpTransport.write,
     pop an optional keyword `reference_time`; when it is not None it must be a timezone-aware datetime.datetime
     (refuse a naive datetime or any other type with ProjectionError naming reference_time, before any
     tool call), and its .isoformat() is added to the arguments as ''reference_time''. Change the drift
@@ -74,7 +74,7 @@ operator_directive:
 program:
   id: scu-2026-12-m8-reftime
   name: 'M8 REFTIME: forward the canonical event time to Graphiti add_memory as reference_time'
-  version: 1.0.0
+  version: 1.1.0
   owner: memory-lcto-pec
   definition_status: draft
   snapshot_at: '2026-12-07'
@@ -89,7 +89,7 @@ program:
     name, episode_body, source, source_description and group_id in _ADD_MEMORY_ARGUMENTS and refuses any
     other keyword, so the projection never sends an event time and Graphiti stamps every episode at ingestion.
     Fix exactly this, in four places. (1) src/l9_graphite_memory/transport.py: keep _ADD_MEMORY_ARGUMENTS
-    as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({''reference_time''}). In HttpMcpTransport.write,
+    as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({"reference_time"}). In HttpMcpTransport.write,
     pop an optional keyword `reference_time`; when it is not None it must be a timezone-aware datetime.datetime
     (refuse a naive datetime or any other type with ProjectionError naming reference_time, before any
     tool call), and its .isoformat() is added to the arguments as ''reference_time''. Change the drift
@@ -116,7 +116,7 @@ program:
     name, episode_body, source, source_description and group_id in _ADD_MEMORY_ARGUMENTS and refuses any
     other keyword, so the projection never sends an event time and Graphiti stamps every episode at ingestion.
     Fix exactly this, in four places. (1) src/l9_graphite_memory/transport.py: keep _ADD_MEMORY_ARGUMENTS
-    as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({''reference_time''}). In HttpMcpTransport.write,
+    as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({"reference_time"}). In HttpMcpTransport.write,
     pop an optional keyword `reference_time`; when it is not None it must be a timezone-aware datetime.datetime
     (refuse a naive datetime or any other type with ProjectionError naming reference_time, before any
     tool call), and its .isoformat() is added to the arguments as ''reference_time''. Change the drift
@@ -222,7 +222,7 @@ workstreams:
     name, episode_body, source, source_description and group_id in _ADD_MEMORY_ARGUMENTS and refuses any
     other keyword, so the projection never sends an event time and Graphiti stamps every episode at ingestion.
     Fix exactly this, in four places. (1) src/l9_graphite_memory/transport.py: keep _ADD_MEMORY_ARGUMENTS
-    as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({''reference_time''}). In HttpMcpTransport.write,
+    as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({"reference_time"}). In HttpMcpTransport.write,
     pop an optional keyword `reference_time`; when it is not None it must be a timezone-aware datetime.datetime
     (refuse a naive datetime or any other type with ProjectionError naming reference_time, before any
     tool call), and its .isoformat() is added to the arguments as ''reference_time''. Change the drift
@@ -266,7 +266,7 @@ tasks:
     name, episode_body, source, source_description and group_id in _ADD_MEMORY_ARGUMENTS and refuses any
     other keyword, so the projection never sends an event time and Graphiti stamps every episode at ingestion.
     Fix exactly this, in four places. (1) src/l9_graphite_memory/transport.py: keep _ADD_MEMORY_ARGUMENTS
-    as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({''reference_time''}). In HttpMcpTransport.write,
+    as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({"reference_time"}). In HttpMcpTransport.write,
     pop an optional keyword `reference_time`; when it is not None it must be a timezone-aware datetime.datetime
     (refuse a naive datetime or any other type with ProjectionError naming reference_time, before any
     tool call), and its .isoformat() is added to the arguments as ''reference_time''. Change the drift
@@ -308,21 +308,20 @@ tasks:
       name, episode_body, source, source_description and group_id in _ADD_MEMORY_ARGUMENTS and refuses
       any other keyword, so the projection never sends an event time and Graphiti stamps every episode
       at ingestion. Fix exactly this, in four places. (1) src/l9_graphite_memory/transport.py: keep _ADD_MEMORY_ARGUMENTS
-      as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({''reference_time''}). In
-      HttpMcpTransport.write, pop an optional keyword `reference_time`; when it is not None it must be
-      a timezone-aware datetime.datetime (refuse a naive datetime or any other type with ProjectionError
-      naming reference_time, before any tool call), and its .isoformat() is added to the arguments as
-      ''reference_time''. Change the drift check so the argument keys must equal the required set plus,
-      optionally, reference_time. Do not accept any other new keyword; `valid_from` and `uuid` stay refused.
-      (2) src/l9_graphite_memory/adapters/graphiti_projection.py: in both GraphitiProjection.project and
-      project_rendered, pass reference_time=record.temporal.valid_from to self.transport.write. Change
-      nothing else there. (3) tests/unit/test_transport_reference_time.py: this file pinned the old false
-      premise. Keep test_write_never_maps_valid_from_to_reference_time and the no-event-time case (a write
-      with no reference_time sends exactly the five required arguments). Replace the tests that assert
-      reference_time is never forwarded or is refused with: a tz-aware reference_time is forwarded as
-      its isoformat string; a naive datetime and a str are each refused with ProjectionError and no tool
-      call; and GraphitiProjection.project and project_rendered each send reference_time equal to record.temporal.valid_from.isoformat()
-      (these two fail on the base revision). (4) docs/campaigns/SCU_2026_12_MEMORY/M3_NATIVE_CENSUS.yaml:
+      as the required set and add _ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({"reference_time"}). In HttpMcpTransport.write,
+      pop an optional keyword `reference_time`; when it is not None it must be a timezone-aware datetime.datetime
+      (refuse a naive datetime or any other type with ProjectionError naming reference_time, before any
+      tool call), and its .isoformat() is added to the arguments as ''reference_time''. Change the drift
+      check so the argument keys must equal the required set plus, optionally, reference_time. Do not
+      accept any other new keyword; `valid_from` and `uuid` stay refused. (2) src/l9_graphite_memory/adapters/graphiti_projection.py:
+      in both GraphitiProjection.project and project_rendered, pass reference_time=record.temporal.valid_from
+      to self.transport.write. Change nothing else there. (3) tests/unit/test_transport_reference_time.py:
+      this file pinned the old false premise. Keep test_write_never_maps_valid_from_to_reference_time
+      and the no-event-time case (a write with no reference_time sends exactly the five required arguments).
+      Replace the tests that assert reference_time is never forwarded or is refused with: a tz-aware reference_time
+      is forwarded as its isoformat string; a naive datetime and a str are each refused with ProjectionError
+      and no tool call; and GraphitiProjection.project and project_rendered each send reference_time equal
+      to record.temporal.valid_from.isoformat() (these two fail on the base revision). (4) docs/campaigns/SCU_2026_12_MEMORY/M3_NATIVE_CENSUS.yaml:
       correct the reference_time_mapping finding to state that v0.30.2 add_memory declares reference_time,
       that the projection now forwards temporal.valid_from as reference_time, and that valid_from/valid_to/recorded_at
       also remain in the episode body. Change no other file. No noqa, no suppression, no ruff configuration
@@ -370,7 +369,8 @@ tasks:
     expected_result: PASS
   - id: VAL-TASK-001-OPTIONAL-SET
     method: command
-    command_or_inspection: grep -qF "_ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({'reference_time'})" src/l9_graphite_memory/transport.py
+    command_or_inspection: grep -qF -e '_ADD_MEMORY_OPTIONAL_ARGUMENTS = frozenset({"reference_time"})'
+      src/l9_graphite_memory/transport.py
     environment: repo_local
     expected_result: PASS
   negative_cases:
