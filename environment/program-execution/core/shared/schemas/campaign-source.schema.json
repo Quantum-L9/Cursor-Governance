@@ -129,6 +129,11 @@
             "type": "string",
             "minLength": 1
           },
+          "base_ref": {
+            "description": "The open pull request head this campaign stacks on: pull/<N>/head, or that head's commit id (lane P2-C, #1485). Isolation, admission evidence and campaign/<id> start there; publication targets that PR's head branch.",
+            "type": "string",
+            "pattern": "^(pull/[1-9][0-9]*/head|[0-9a-f]{7,40})$"
+          },
           "workspace_path": {
             "type": "string",
             "minLength": 1

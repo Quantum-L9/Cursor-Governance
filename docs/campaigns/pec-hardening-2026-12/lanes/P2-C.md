@@ -24,3 +24,54 @@ Ledger rows are in docs/campaigns/12-03-26/pec-hardening/PATCH_LEDGER.md. Read e
 ## Lane decisions
 
 Recorded by the builder; the CTO (session_01FYrDGZjJbJujMWivKHEk5R) owns any change.
+
+- **Entrypoint.** `run_campaign.py publish --campaign <cid> [--task <TASK>]`, also
+  `make -f ops/make/program-execution.mk pec-publish CAMPAIGN=<cid> [TASK=<TASK>]`.
+  It calls `campaign_publish`, which runs only the governance SSOT
+  `make -C <ssot> pr WS=<tree>`. A whole-campaign publish still requires every
+  required task COMPLETED.
+- **Integration worktree.** `programs/<cid>/integration/campaign__<cid>` is reused when
+  it is a worktree of the target on `campaign/<cid>`. A path there that is anything else
+  is refused (`INTEGRATION_WORKTREE_FOREIGN`) and left untouched. When it is absent, a
+  worktree that already has the branch checked out is reused; otherwise the canonical
+  worktree is created on the existing branch. A missing workspace or branch is
+  `CAMPAIGN_MISSING`.
+- **Source record.** `ensure_integration_branch` writes
+  `runtime/INTEGRATION_SOURCE.json` (`l9.program-execution.integration-source.v1`) with
+  the exact commit `campaign/<cid>` was created from. It is written only when the branch
+  is created: a branch that already existed gets no made-up source. Publication refuses
+  a missing record (`INTEGRATION_SOURCE_UNRECORDED`) and a head that no longer descends
+  from it (`INTEGRATION_SOURCE_DRIFT`, naming both SHAs). Campaigns armed before this
+  lane have no record and must be re-armed to publish.
+- **One task.** The source is the Controller's integration receipt
+  `receipts/integration/<TASK>.json`. Its `campaign_sha` must be on `campaign/<cid>`
+  (`TASK_NOT_INTEGRATED` otherwise). The task branch `pec/<cid>/<task>` is created once,
+  in `programs/<cid>/publish/<TASK>`, at the publication base plus exactly the task's
+  `integrated_commits`. A task that does not apply alone is refused
+  (`TASK_NOT_INDEPENDENT`), as is a branch or path this publisher did not prepare
+  (`TASK_BRANCH_FOREIGN`). Records go in `runtime/publications/<TASK>.json`.
+- **Stack declaration.** `targets[].base_ref` (`pull/<N>/head` or a commit id; added to
+  `campaign-source.schema.json`) or `STACK_ON=<pr>` / `--stack-on`. The two spellings
+  must agree. `STACK_ON` with several targets is ambiguous. A commit id must be the head
+  of exactly one open PR of the same repository, because publication needs a PR branch.
+  Resolution is read-only: `gh api --method GET repos/<o>/<r>/pulls/<n>`.
+- **Record and binding.** The first run records the resolved base in
+  `runtime/STACK_BASE.json` (`l9.program-execution.stack-base.v1`), and a resume reuses
+  it. The admit stage checks the target clone out at that commit, so EVID-001 binds to
+  the stack base, not the remote default. Arm starts `campaign/<cid>` there.
+- **Check-input.** A declared `expected_revision` that is not the resolved stack base is
+  refused, naming both SHAs. A sentinel (`UNKNOWN`) is accepted and binds to the base.
+  An unstacked campaign reads nothing from GitHub. Pending a CTO answer: whether an
+  unstacked campaign's `expected_revision` must also equal the remote default tip.
+- **Publication on a stack.** `PR_BASE=origin/<pr head ref>`, with `PR_STACK` empty so
+  `make pr` does not re-resolve to another chain tip, and `L9_TASK_BASE_AUTHORIZED`
+  naming the declared base, the explicit non-main declaration the main-bound gate (E4)
+  accepts. At publish time the PR is re-read: it must be open on the same branch, and
+  its reported head must equal the fetched branch.
+- **Disjointness re-check.** The integration branch must have been built from the
+  recorded base and must descend from it. If the PR head moved since the record, the
+  move must descend from the recorded base and change no file the campaign changed
+  (`STACK_BASE_NOT_DISJOINT`, naming the files). Otherwise it is refused.
+- **Unchanged.** No credential handling, no new publisher, no merge.
+  `campaign_publish.py` still carries no `gh`, `push` or `create` token; the GitHub
+  reads live in `campaign_stack.py`.
