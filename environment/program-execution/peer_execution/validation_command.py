@@ -397,7 +397,32 @@ def _make_definition_runs_code(token: str) -> bool:
     equals = token.find("=")
     if token[equals - 1] == "!":
         return True
-    return _recipe_shell_control(token[equals + 1 :])
+    value = token[equals + 1 :]
+    return _recipe_shell_control(value) or _value_names_a_refused_program(value)
+
+
+def _value_names_a_refused_program(value: str) -> bool:
+    """Whether a make definition's value would run a program the ceiling refuses.
+
+    A recipe line such as `$(CC) ...` runs the value as its command, so a value
+    must not carry a program that is refused when declared directly
+    (`CC=sh -c '...'`, `CC=env touch x`, `CC=./evil`). A value is read as a
+    command when it has that shape: several words led by a non-option are a
+    command line and must pass `declared_command_error`; a single word is
+    refused when it names a program (a command word) or an explicitly relative
+    executable (`./x`). Flags (`-O2 -Wall`) and single data words (`gcc`, `1`,
+    `build/out`) stay ordinary values.
+    """
+    try:
+        words = shlex.split(value)
+    except ValueError:
+        return True
+    if not words or words[0].startswith("-"):
+        return False
+    if len(words) > 1:
+        return declared_command_error(value) is not None
+    word = words[0]
+    return _family(word) in _COMMAND_WORDS or word.startswith("./")
 
 
 #: Characters that let a make variable's value run a command once a recipe

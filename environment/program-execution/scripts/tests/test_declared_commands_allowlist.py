@@ -847,3 +847,46 @@ def test_quotes_and_quoted_parentheses_in_a_make_definition_stay_declarable(
 
     entry = shlex.join(["make", "-s", "build", definition])
     assert declared_command_error(entry) is None, entry
+
+
+# -- P1-F2 F5: a definition value used as a recipe's command is held to the ceiling ---------
+
+VALUE_PROGRAMS_REFUSED = [
+    "CC=sh -c 'touch marker'",
+    "CC=env touch marker",
+    "CC=python3 -c 1",
+    "CC=touch marker",
+    "CC=./evil",
+    "CC=sh",
+    "CC=git",
+]
+
+VALUE_DATA_GRANTED = [
+    "CC=gcc",
+    "CC=gcc -std=c11",
+    "CC=clang",
+    "VERBOSE=1",
+    "PREFIX=build/out",
+    "CFLAGS=-O2 -Wall",
+    'CFLAGS=-DMSG="a b"',
+]
+
+
+@pytest.mark.parametrize("definition", VALUE_PROGRAMS_REFUSED)
+def test_a_definition_value_naming_a_refused_program_is_refused(definition: str) -> None:
+    """`$(CC) ...` in a recipe runs the value as its command."""
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "build", definition])
+    assert declared_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+
+
+@pytest.mark.parametrize("definition", VALUE_DATA_GRANTED)
+def test_declarable_programs_flags_and_data_values_stay_granted(definition: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "build", definition])
+    assert declared_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]

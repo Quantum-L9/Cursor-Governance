@@ -125,7 +125,7 @@ files:
 - path: scripts/pec/state.py
   sha256: f7b0aa599c8e73778b4661c18d5f381bf5aaccfc403246cb991ea98bcf5f08e2
 - path: scripts/pec/validation_ceiling.py
-  sha256: 388bbc13fe4311ecf9f1665cf1b859acfa846ce8e6fc734ca0bf61265085647a
+  sha256: 49a5acfdc5b0d643eee91a2f509fe4a6f614ccb4a4c2e2e2160cc499a45bfdb8
 - path: scripts/pec/workspace_reset.py
   sha256: 514ed27b962fe5590117b1bf2b5cbe81eef4b553bf024e59c6e5162e82c30bdf
 - path: scripts/pec.py

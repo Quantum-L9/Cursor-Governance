@@ -2011,7 +2011,7 @@
     },
     {
       "path": "peer_execution/validation_command.py",
-      "sha256": "388bbc13fe4311ecf9f1665cf1b859acfa846ce8e6fc734ca0bf61265085647a"
+      "sha256": "49a5acfdc5b0d643eee91a2f509fe4a6f614ccb4a4c2e2e2160cc499a45bfdb8"
     },
     {
       "path": "program_policy.py",
@@ -2267,7 +2267,7 @@
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist.py",
-      "sha256": "ebe433c2261a83f40744d7e7cd3cc6d7746d0d0e792aeeb0851670516d1ef94c"
+      "sha256": "996b38308a18b401fc737567742e85b7fb9be0c342e09daadc15911ea089c379"
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist_audit.py",
@@ -2299,7 +2299,7 @@
     },
     {
       "path": "scripts/tests/test_declared_make_programs_audit.py",
-      "sha256": "08f2d5109d27d0a5fdeadd77d994ce5fa58479c3a6bd397b64dc855b8a6e9163"
+      "sha256": "a40e1d168e453409e7ea2e03728259a6f059d3e80d92b0af0e26b3d5f7155944"
     },
     {
       "path": "scripts/tests/test_evidence_causality.py",
