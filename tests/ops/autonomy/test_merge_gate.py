@@ -1672,3 +1672,73 @@ def test_hard_reset_and_admin_merge_stay_never_waived(ff_repo: Path) -> None:
     # An admin merge is refused earlier, by the merge-queue route; it stays denied.
     code, out = _ff_run(" ".join(["gh", "pr", "merge", "1", "--admin"]), ff_repo)
     assert code == 0 and '"permissionDecision": "deny"' in out, out
+
+
+# --- G-FF audit (#1569): push plumbing and aliases are pushes too -------------------
+
+
+def _ff_config(repo: Path, key: str, value: str) -> None:
+    _ff_git(repo, "config", key, value)
+
+
+def test_send_pack_and_exec_path_fast_forwards_are_allowed(ff_repo: Path) -> None:
+    remote = str(ff_repo.parent / "remote.git")
+    for command in (
+        f"git send-pack {remote} HEAD:refs/heads/agent/x/P1-F",
+        '"$(git --exec-path)/git-push" origin HEAD:agent/x/P1-F',
+    ):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and not _ff_denied(out), (command, out)
+
+
+def test_send_pack_and_exec_path_non_fast_forwards_are_denied(ff_repo: Path) -> None:
+    remote = str(ff_repo.parent / "remote.git")
+    for command in (
+        f"git send-pack {remote} HEAD:refs/heads/diverged",
+        f'"$(git --exec-path)/git-send-pack" {remote} HEAD:refs/heads/diverged',
+        '"$(git --exec-path)/git-push" origin HEAD:diverged',
+        f"git send-pack --stdin {remote}",
+    ):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and _ff_denied(out), (command, out)
+
+
+def test_an_alias_is_classified_by_its_expansion(ff_repo: Path) -> None:
+    _ff_config(ff_repo, "alias.up", "push origin")
+    code, out = _ff_run("git up HEAD:agent/x/P1-F", ff_repo)
+    assert code == 0 and not _ff_denied(out), out
+    code, out = _ff_run("git up HEAD:diverged", ff_repo)
+    assert code == 0 and _ff_denied(out) and "not an ancestor" in out, out
+
+
+def test_an_alias_chain_and_a_shell_alias_are_followed(ff_repo: Path) -> None:
+    _ff_config(ff_repo, "alias.up", "push origin")
+    _ff_config(ff_repo, "alias.ship", "up")
+    _ff_config(ff_repo, "alias.sh-up", f"!git push {FF_FORCE} origin")
+    for command in ("git ship HEAD:diverged", "git sh-up HEAD:agent/x/P1-F"):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and _ff_denied(out), (command, out)
+
+
+def test_an_alias_from_dash_c_or_the_environment_is_resolved(ff_repo: Path) -> None:
+    alias = f"push {FF_FORCE}"
+    for command in (
+        f"git -c 'alias.fp={alias}' fp origin HEAD:agent/x/P1-F",
+        f"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.fp 'GIT_CONFIG_VALUE_0={alias}' "
+        "git fp origin HEAD:agent/x/P1-F",
+    ):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and _ff_denied(out), (command, out)
+
+
+def test_an_alias_loop_is_undeterminable_and_denied(ff_repo: Path) -> None:
+    _ff_config(ff_repo, "alias.ping", "pong")
+    _ff_config(ff_repo, "alias.pong", "ping")
+    code, out = _ff_run("git ping origin HEAD:agent/x/P1-F", ff_repo)
+    assert code == 0 and _ff_denied(out), out
+
+
+def test_an_ordinary_builtin_or_unknown_word_is_not_a_push(ff_repo: Path) -> None:
+    for command in ("git status", "git log --oneline", "git frobnicate"):
+        code, out = _ff_run(command, ff_repo)
+        assert code == 0 and not _ff_denied(out), (command, out)

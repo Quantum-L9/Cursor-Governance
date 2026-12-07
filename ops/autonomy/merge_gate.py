@@ -90,6 +90,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -2088,7 +2089,13 @@ def _enqueue_route_reason(
 #: `git push` options that take the next word as their value (when not `--opt=value`).
 _FF_PUSH_VALUED = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
 #: `git push` options that name every ref of a kind; their ancestry is not decided here.
-_FF_PUSH_ALL_REFS = frozenset({"--all", "--branches", "--tags", "--mirror", "--prune"})
+_FF_PUSH_ALL_REFS = frozenset({"--all", "--branches", "--tags", "--mirror", "--prune", "--stdin"})
+#: Git subcommands that update remote refs, and the programs that run them directly
+#: (`"$(git --exec-path)/git-push"`, `/usr/lib/git-core/git-send-pack`).
+_FF_PUSH_SUBCOMMANDS = frozenset({"push", "send-pack"})
+_FF_PUSH_PROGRAMS = frozenset({"git-push", "git-send-pack"})
+#: How deep an alias may expand into another alias before the expansion is undeterminable.
+_FF_ALIAS_DEPTH = 5
 _FF_GIT_TIMEOUT_SECONDS = 20
 _FF_PUSH_WORDS = re.compile(r"\bgit\b.*\bpush\b")
 
@@ -2235,7 +2242,100 @@ def _ff_dash_c(words: list[str], cwd: Path) -> Path:
     return here
 
 
-def _push_ancestry_detail(command: str, root: Path | None = None) -> str | None:
+def _ff_git_globals(words: list[str]) -> tuple[int, list[str]]:
+    """(index of the subcommand, the global options before it minus `-C`) for a git argv."""
+    index = 1
+    kept: list[str] = []
+    while index < len(words) and words[index].startswith("-"):
+        word = words[index]
+        takes_value = word in _GIT_GLOBAL_VALUED and index + 1 < len(words)
+        if word != "-C":
+            kept.extend(words[index : index + (2 if takes_value else 1)])
+        index += 2 if takes_value else 1
+    return index, kept
+
+
+def _ff_alias(
+    cwd: Path | None, name: str, globals_: list[str], env: dict[str, str]
+) -> tuple[str | None, str | None]:
+    """(alias expansion or None, why it is undeterminable or None) for `git <name>`.
+
+    Read from git's own config as this command would see it: the repository's config,
+    the command's `-c` / `--config-env` options and its GIT_* environment assignments.
+    """
+    if cwd is None:
+        return None, f"cannot read alias {name!r} (directory unknown)"
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), *globals_, "config", "--get", f"alias.{name}"],
+            capture_output=True,
+            text=True,
+            timeout=_FF_GIT_TIMEOUT_SECONDS,
+            check=False,
+            env={**os.environ, **env},
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None, f"cannot read alias {name!r}"
+    if proc.returncode == 1:
+        return None, None
+    if proc.returncode != 0:
+        return None, f"cannot read alias {name!r}"
+    return proc.stdout.strip(), None
+
+
+def _ff_push_invocation(
+    words: list[str], cwd: Path | None, depth: int = 0
+) -> tuple[list[str] | None, str | None]:
+    """(push arguments or None, why undeterminable or None) for one executed argv.
+
+    A push is `git push`, `git send-pack`, the `git-push` / `git-send-pack` program run
+    directly, or a git alias that expands to one of those. A shell alias (`!…`) is a
+    command line of its own and is classified as one. Undeterminable expansion is forced.
+    """
+    if depth > _FF_ALIAS_DEPTH:
+        return None, "an alias expands deeper than can be followed"
+    start = 0
+    env: dict[str, str] = {}
+    while start < len(words) and ENV_ASSIGN_RE.match(words[start]):
+        key, _, value = words[start].partition("=")
+        if key.startswith("GIT_"):
+            env[key] = value
+        start += 1
+    words = words[start:]
+    if not words:
+        return None, None
+    program = Path(words[0]).name
+    if program in _FF_PUSH_PROGRAMS:
+        return words[1:], None
+    if program != "git":
+        return None, None
+    index, globals_ = _ff_git_globals(words)
+    if index >= len(words):
+        return None, None
+    sub, rest = words[index], words[index + 1 :]
+    if sub in _FF_PUSH_SUBCOMMANDS:
+        return rest, None
+    if sub in _git_builtin_names():
+        return None, None
+    expansion, why = _ff_alias(cwd, sub, globals_, env)
+    if why:
+        return None, why
+    if expansion is None:
+        return None, None
+    if expansion.startswith("!"):
+        line = " ".join([expansion[1:], *(shlex.quote(word) for word in rest)])
+        detail = _push_ancestry_detail(line, cwd, _depth=depth + 1)
+        if detail is None and _forces_push(line):
+            detail = "a shell alias that force-pushes"
+        return None, detail
+    try:
+        expanded = shlex.split(expansion)
+    except ValueError:
+        return None, f"cannot read alias {sub!r}"
+    return _ff_push_invocation(["git", *globals_, *expanded, *rest], cwd, depth + 1)
+
+
+def _push_ancestry_detail(command: str, root: Path | None = None, *, _depth: int = 0) -> str | None:
     """Why an executed `git push` in ``command`` is not a fast-forward, or None.
 
     Only executed pushes count: a heredoc body or a quoted argument is data. Wrappers
@@ -2256,15 +2356,19 @@ def _push_ancestry_detail(command: str, root: Path | None = None) -> str | None:
         )
         for inner in commands:
             words = segment_words(inner)
-            sub, args = _git_subcommand(words)
-            if sub != "push":
-                continue
             cwd = None if moved else here
             if cwd is not None and inner != segment:
                 start = 0
                 while start < len(words) and ENV_ASSIGN_RE.match(words[start]):
                     start += 1
                 cwd = _ff_dash_c(words[start:], cwd)
+            args, why = _ff_push_invocation(words, cwd, _depth)
+            if why:
+                return why
+            if args is None:
+                continue
+            if _push_args_force(args):
+                return "a forcing flag or +refspec"
             detail = _ff_push_detail(args, cwd)
             if detail:
                 return detail
