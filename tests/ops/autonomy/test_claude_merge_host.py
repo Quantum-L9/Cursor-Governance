@@ -15,6 +15,10 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from account_home_isolation import isolate_account_home  # noqa: E402
+
 WRAP = REPO / "environment" / "agents" / "adapters" / "claude-code" / "hooks" / "merge_gate_wrap.py"
 SHA = "c" * 40
 SLUG = "Quantum-L9/SEO-Bot"
@@ -53,7 +57,7 @@ def _run(tmp_path: Path, event: dict, *, review: bool) -> subprocess.CompletedPr
     gov = home / ".cursor-governance"
     gov.parent.mkdir(parents=True, exist_ok=True)
     gov.symlink_to(REPO)
-    env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home)}
+    env = isolate_account_home({**os.environ, "HOME": str(home), "USERPROFILE": str(home)})
     env.pop("L9_MERGE_AUTHORIZED", None)
     env.pop("L9_STACK_PROBE_FILE", None)
     env.pop("L9_MERGE_AUTHORIZATION_FILE", None)
@@ -107,7 +111,7 @@ def test_wrapper_denies_when_no_human_authorization_exists(tmp_path: Path) -> No
 def test_wrapper_blocks_when_the_gate_is_missing(tmp_path: Path) -> None:
     home = tmp_path / "home"
     (home / ".cursor-governance" / "ops" / "autonomy").mkdir(parents=True)
-    env = {**os.environ, "HOME": str(home)}
+    env = isolate_account_home({**os.environ, "HOME": str(home)})
     proc = subprocess.run(
         [sys.executable, str(WRAP)],
         input=json.dumps(_merge_event()),
@@ -183,7 +187,7 @@ def _run_with_instruction(
     gov = home / ".cursor-governance"
     gov.parent.mkdir(parents=True, exist_ok=True)
     gov.symlink_to(REPO)
-    env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home)}
+    env = isolate_account_home({**os.environ, "HOME": str(home), "USERPROFILE": str(home)})
     for key in (
         "L9_MERGE_AUTHORIZED",
         "L9_STACK_PROBE_FILE",

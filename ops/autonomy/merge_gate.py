@@ -102,6 +102,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import account_home  # noqa: E402
 import merge_authority_switch  # noqa: E402
 import session_role  # noqa: E402
 from command_parse import (  # noqa: E402
@@ -745,7 +746,7 @@ def _auth_file_path() -> Path:
     override = os.environ.get("L9_MERGE_AUTHORIZATION_FILE", "").strip()
     if override:
         return Path(override).expanduser()
-    return Path.home() / ".l9" / "autonomy" / "merge-authorization.json"
+    return account_home.autonomy_store(GRANT_FILE_NAME)
 
 
 def _instruction_file_path() -> Path:
@@ -753,7 +754,7 @@ def _instruction_file_path() -> Path:
     override = os.environ.get("L9_OPERATOR_INSTRUCTION_FILE", "").strip()
     if override:
         return Path(override).expanduser()
-    return Path.home() / ".l9" / "autonomy" / INSTRUCTION_FILE_NAME
+    return account_home.autonomy_store(INSTRUCTION_FILE_NAME)
 
 
 def _session_binding(event: dict[str, Any] | None) -> tuple[str, str]:

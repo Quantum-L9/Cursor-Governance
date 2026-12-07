@@ -329,3 +329,63 @@ def test_surface_profile_conditions_the_merge_chain_on_the_switch() -> None:
     forbid = yaml.safe_load(text)["forbid"]
     for key in ("admin_merge", "force_push", "hard_reset", "merge_without_human_grant"):
         assert key in forbid
+
+
+# --- F15: one resolver, the password-database home, for every merge-authority store ------
+
+
+def test_every_merge_authority_store_resolves_under_the_account_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib.util
+
+    import account_home
+
+    def fresh(name: str) -> Any:
+        # tests/ops/autonomy/conftest.py patches the receipt readers of the imported
+        # modules to a temporary store; judge unpatched copies of them here.
+        spec = importlib.util.spec_from_file_location(f"d02p_fresh_{name}", AUTONOMY / f"{name}.py")
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    authorize_merge = fresh("authorize_merge")
+    omi = fresh("operator_merge_instruction")
+    # stack_safe_merge._instruction_store_path delegates to omi.account_store_path.
+    monkeypatch.setattr(stack_safe_merge.omi, "account_store_path", omi.account_store_path)
+    elsewhere = tmp_path / "agent-chosen-home"
+    elsewhere.mkdir()
+    monkeypatch.setenv("HOME", str(elsewhere))
+    monkeypatch.delenv("L9_MERGE_AUTHORIZATION_FILE", raising=False)
+    monkeypatch.delenv("L9_OPERATOR_INSTRUCTION_FILE", raising=False)
+    store = account_home.account_home() / ".l9" / "autonomy"
+    assert elsewhere not in store.parents
+    grants = {
+        merge_gate._auth_file_path(),
+        authorize_merge.auth_path(""),
+        stack_safe_merge._account_grant_path(),
+    }
+    receipts = {
+        merge_gate._instruction_file_path(),
+        omi.default_store_path(),
+        omi.account_store_path(),
+        authorize_merge.account_instruction_path(),
+        stack_safe_merge._instruction_store_path(),
+    }
+    assert grants == {store / merge_gate.GRANT_FILE_NAME}
+    assert receipts == {store / omi.INSTRUCTION_FILE_NAME}
+    assert stack_safe_merge._unbound_ledger_path().parent == store
+
+
+def test_the_test_shim_isolates_a_subprocess_account_home(tmp_path: Path) -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from account_home_isolation import isolate_account_home
+
+    code = "import account_home; print(account_home.autonomy_store('x'))"
+    env = isolate_account_home({**os.environ, "HOME": str(tmp_path)})
+    env["PYTHONPATH"] += os.pathsep + str(AUTONOMY)
+    out = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    assert out == str(tmp_path / ".l9" / "autonomy" / "x")

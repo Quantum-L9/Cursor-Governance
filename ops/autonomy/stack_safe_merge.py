@@ -144,7 +144,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import pwd
 import re
 import subprocess
 import sys
@@ -156,6 +155,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import account_home  # noqa: E402
 import audit_verdict  # noqa: E402
 import merge_authority_switch  # noqa: E402
 import merge_policy  # noqa: E402
@@ -207,8 +207,7 @@ BREAKGLASS_NOTE = (
 
 def _account_grant_path() -> Path:
     """The grant file under the account's home from the password database."""
-    home = Path(pwd.getpwuid(os.getuid()).pw_dir)
-    return home / ".l9" / "autonomy" / GRANT_FILE_NAME
+    return account_home.autonomy_store(GRANT_FILE_NAME)
 
 
 def _instruction_store_path() -> Path:
@@ -1682,8 +1681,7 @@ def board_verdict(repo: str, pr: str) -> dict[str, Any]:
 
 
 def _unbound_ledger_path() -> Path:
-    home = Path(pwd.getpwuid(os.getuid()).pw_dir)
-    return home / ".l9" / "autonomy" / UNBOUND_LEDGER_NAME
+    return account_home.autonomy_store(UNBOUND_LEDGER_NAME)
 
 
 def _read_ledger(path: Path) -> dict[str, Any]:
