@@ -187,15 +187,69 @@ def test_reparent_without_an_operator_instruction_is_refused(roles: Path) -> Non
     assert record is not None and record["cto_session"] == "s_master"
 
 
-def test_reparent_with_an_operator_instruction_records_both_masters(roles: Path) -> None:
+def _recorded_instruction(tmp: Path) -> tuple[Path, str]:
+    """A live instruction written by the real host prompt hook recorder (the §6.2.13 store)."""
+    import time  # noqa: PLC0415
+
+    import operator_merge_instruction as omi  # noqa: PLC0415
+
+    store = tmp / "operator-merge-instructions.json"
+    recorded = omi.record_instructions(
+        "merge Quantum-L9/Cursor-Governance#1568 once its checks pass",
+        host="claude-code",
+        session_id="sess-operator",
+        cwd=None,
+        path=store,
+        now=time.time(),
+        cwd_repo=None,
+        open_pull_requests=lambda repo: [1568],
+        provenance={
+            "hook_event_name": "UserPromptSubmit",
+            "session_id": "sess-operator",
+            "transcript_path": str(tmp / "transcript.jsonl"),
+            "cwd": None,
+        },
+    )
+    assert recorded, "the recorder wrote no instruction"
+    return store, str(recorded[0]["id"])
+
+
+def test_reparent_with_a_recorded_instruction_records_both_masters(
+    roles: Path, tmp_path: Path
+) -> None:
+    store, instruction = _recorded_instruction(tmp_path)
     session_role.register_cto("s_master", session_id="s_sub")
     path = session_role.register_cto(
-        "s_new_master", session_id="s_sub", instruction_id="op-instr-42", require_instruction=True
+        "s_new_master", session_id="s_sub", instruction_id=instruction, instruction_store=store
     )
     record = json.loads(path.read_text(encoding="utf-8"))
     assert record["cto_session"] == "s_new_master"
     assert record["reparented_from"] == "s_master"
-    assert record["reparent_instruction_id"] == "op-instr-42"
+    assert record["reparent_instruction_id"] == instruction
+
+
+def test_reparent_with_an_unknown_id_is_refused_even_when_the_store_has_others(
+    roles: Path, tmp_path: Path
+) -> None:
+    store, _ = _recorded_instruction(tmp_path)
+    session_role.register_cto("s_master", session_id="s_sub")
+    with pytest.raises(ValueError, match="REPARENT_INSTRUCTION_NOT_RECORDED"):
+        session_role.register_cto(
+            "s_new_master",
+            session_id="s_sub",
+            instruction_id="op-instr-42",
+            instruction_store=store,
+        )
+    with pytest.raises(ValueError, match="REPARENT_INSTRUCTION_NOT_RECORDED"):
+        session_role.register_cto(
+            "s_new_master",
+            session_id="s_sub",
+            instruction_id="op-instr-42",
+            instruction_store=store,
+            require_instruction=False,
+        )
+    record = session_role.read_role("s_sub")
+    assert record is not None and record["cto_session"] == "s_master"
 
 
 def test_re_registering_under_the_same_master_needs_no_instruction(roles: Path) -> None:
