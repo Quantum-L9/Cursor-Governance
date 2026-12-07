@@ -406,23 +406,42 @@ def _value_names_a_refused_program(value: str) -> bool:
 
     A recipe line such as `$(CC) ...` runs the value as its command, so a value
     must not carry a program that is refused when declared directly
-    (`CC=sh -c '...'`, `CC=env touch x`, `CC=./evil`). A value is read as a
-    command when it has that shape: several words led by a non-option are a
-    command line and must pass `declared_command_error`; a single word is
-    refused when it names a program (a command word) or an explicitly relative
-    executable (`./x`). Flags (`-O2 -Wall`) and single data words (`gcc`, `1`,
-    `build/out`) stay ordinary values.
+    (`CC=sh -c '...'`, `CC=env touch x`, `CC=./evil`):
+
+    * a value led by a non-option could be a program, so it is judged exactly as
+      a declared command (`declared_command_error`, the executable allow-list):
+      `CC=gcc` passes because gcc is declarable. Two single-word shapes are data,
+      not programs: a number (`VERBOSE=1`) and a repository-relative path that
+      does not start with `./` (`PREFIX=build/out`). A command word is refused
+      even alone (`CC=sh`), since `$(CC) -c x.c` would run `x.c` as a script;
+    * a value led by an option is a flag list, refused when any non-option word
+      in it names a program or an interpreter, or is a `./` or `/` path.
     """
     try:
         words = shlex.split(value)
     except ValueError:
         return True
-    if not words or words[0].startswith("-"):
+    if not words:
         return False
-    if len(words) > 1:
-        return declared_command_error(value) is not None
-    word = words[0]
-    return _family(word) in _COMMAND_WORDS or word.startswith("./")
+    if words[0].startswith("-"):
+        return any(_names_a_program(word) for word in words if not word.startswith("-"))
+    if len(words) == 1:
+        word = words[0]
+        if _family(word) in _COMMAND_WORDS or word.startswith(("./", "/")):
+            return True
+        if word.isdigit() or "/" in word:
+            return False
+    return declared_command_error(value) is not None
+
+
+def _names_a_program(word: str) -> bool:
+    """Whether a word in a make flag list names a program to run."""
+    return (
+        word.startswith(("./", "/"))
+        or _family(word) in _COMMAND_WORDS
+        or _family(word) in DECLARED_EXECUTABLES
+        or _interpreter(Path(word).name) is not None
+    )
 
 
 #: Characters that let a make variable's value run a command once a recipe

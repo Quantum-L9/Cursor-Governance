@@ -2011,7 +2011,7 @@
     },
     {
       "path": "peer_execution/validation_command.py",
-      "sha256": "49a5acfdc5b0d643eee91a2f509fe4a6f614ccb4a4c2e2e2160cc499a45bfdb8"
+      "sha256": "e0c051bb4b79a03557ad63dfc94722607a5af2c8b992ed4bcf90c56cc22c09c5"
     },
     {
       "path": "program_policy.py",
@@ -2267,7 +2267,7 @@
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist.py",
-      "sha256": "996b38308a18b401fc737567742e85b7fb9be0c342e09daadc15911ea089c379"
+      "sha256": "9544d02fa544d6d27dc7bacc73404316cf67458e1233ddb57789331fd32cd49b"
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist_audit.py",

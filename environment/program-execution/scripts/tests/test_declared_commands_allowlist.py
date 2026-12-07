@@ -389,7 +389,7 @@ def test_a_composite_with_one_inadmissible_component_is_refused_at_intake() -> N
 
 ASSIGNMENT_CASES = [
     ("make build PREFIX=build/out", True),
-    ("BUILD_DIR=build make build", True),
+    ("BUILD_DIR=build/out make build", True),
     ("make install DESTDIR=/etc", False),
     ("FOO=/etc/passwd make build", False),
     ("make build PREFIX=../outside", False),
@@ -541,7 +541,7 @@ LAUNCHER_ADMITTED = [
     "python3 -B tools/build_rehearsal_venv.py",
     ".venv/bin/python -m pytest -q",
     "bash scripts/build.sh",
-    "BUILD_DIR=build make build",
+    "BUILD_DIR=build/out make build",
     "git merge-base --is-ancestor main HEAD",
     "git status --porcelain",
     "git grep -n -w needle",
@@ -667,7 +667,11 @@ _MAKE_RESERVED = (
 
 
 def _spaced_definitions(
-    names: tuple[str, ...], seed: int, count: int, operators: tuple[str, ...] = _MAKE_OPERATORS
+    names: tuple[str, ...],
+    seed: int,
+    count: int,
+    operators: tuple[str, ...] = _MAKE_OPERATORS,
+    value: str = "value",
 ) -> list[str]:
     """Definitions with random whitespace before the name and around the operator.
 
@@ -682,7 +686,7 @@ def _spaced_definitions(
         name = rng.choice(names)
         operator = rng.choice(operators)
         spellings.append(
-            f"{rng.choice(blanks)}{name}{rng.choice(blanks)}{operator}{rng.choice(blanks)}value"
+            f"{rng.choice(blanks)}{name}{rng.choice(blanks)}{operator}{rng.choice(blanks)}{value}"
         )
     return spellings
 
@@ -705,6 +709,8 @@ def test_a_reserved_make_definition_is_refused_whatever_its_whitespace(definitio
         # `!=` runs its right-hand side through the shell whatever the name (F2),
         # so it is never an ordinary definition.
         operators=tuple(op for op in _MAKE_OPERATORS if op != "!="),
+        # A bare word is judged as a program (F5); a relative path is data.
+        value="build/out",
     ),
 )
 def test_an_ordinary_make_definition_stays_declarable_whatever_its_whitespace(
@@ -756,10 +762,10 @@ def test_ordinary_definitions_and_options_survive_the_shell_assignment_rule(entr
 
 
 def test_bang_equals_inside_a_value_is_not_a_shell_assignment() -> None:
-    """`MSG=a!=b` defines MSG with a plain `=`; the `!=` is part of its value."""
+    """`MSG=out/a!=b` defines MSG with a plain `=`; the `!=` is part of its value."""
     from peer_execution.validation_command import declared_command_error
 
-    assert declared_command_error("make build 'MSG=a!=b'") is None
+    assert declared_command_error("make build 'MSG=out/a!=b'") is None
 
 
 # -- P1-F2 F3: make expands a definition's value, so a `$` in it is refused -----------------
@@ -785,7 +791,7 @@ MAKE_LITERAL_DEFINITIONS = [
     "make build CC:=gcc",
     "make build PREFIX:=build/out",
     "make build CFLAGS+=-O2",
-    "make build 'MSG=a!=b'",
+    "make build 'MSG=out/a!=b'",
 ]
 
 
@@ -859,6 +865,13 @@ VALUE_PROGRAMS_REFUSED = [
     "CC=./evil",
     "CC=sh",
     "CC=git",
+    # a bare word is judged as a declared command: `demo` is not declarable
+    "CC=demo",
+    # a flag list may not carry a program, an interpreter or a ./ or / path
+    "CFLAGS=-O2 sh",
+    "CFLAGS=-O2 python3",
+    "CFLAGS=-O2 ./evil",
+    "LDFLAGS=-lm /usr/bin/x",
 ]
 
 VALUE_DATA_GRANTED = [
@@ -869,6 +882,7 @@ VALUE_DATA_GRANTED = [
     "PREFIX=build/out",
     "CFLAGS=-O2 -Wall",
     'CFLAGS=-DMSG="a b"',
+    "CFLAGS=-O2 -Iinclude",
 ]
 
 
