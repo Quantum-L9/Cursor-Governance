@@ -32,6 +32,10 @@ probes, and judging the PR against what the requester asked for, are the lane's 
 >
 > Repository law: discover it (AGENTS.md, CLAUDE.md, ARCHITECTURE/INVARIANTS docs, ADRs, CODEOWNERS,
 > contracts, enforcing tests) and cite the file. Use the authority ids `[ids from judgment draft]`.
+>
+> Merge gates: the snapshot's `merge_rules.required_workflows` gate readiness exactly like
+> `merge_rules.required_status_checks`. Every required workflow needs a `success` conclusion on the
+> head, and every required check a passing run, or the PR is not READY.
 
 ## Hard rules
 
@@ -64,9 +68,27 @@ probes, and judging the PR against what the requester asked for, are the lane's 
 | `review_threads` | Every thread, resolved or not, with a semantic disposition proven on the head. UI state is evidence, not closure. |
 | `validation_runs` | Exact `tested_revision` (40-hex) or `UPSTREAM` for out-of-repo checks. A claimed `PASS` is prose until the verification-run receipt proves a separate run executed it on the head; the assembler records it `NOT_EXECUTED` without the receipt. |
 | `objective_source` | Where the requester's ask came from: `ISSUE` (linked by "Closes #N"; required when the snapshot lists linked issues, unless an `ORIGINAL_PROMPT` or `USER` ask outranks it), `ORIGINAL_PROMPT`, `USER`, or `PR_BODY` when only the author's own description exists (recorded as a gap). |
-| `requirements` | The requester's ask broken into checkable requirements, each `MET`, `PARTIAL`, `NOT_MET` or `UNKNOWN` with evidence on the head. `PARTIAL`/`NOT_MET` must name a `COMPLETENESS` or `SCOPE` finding. This is the completeness verdict; there is no separate one. |
+| `requirements` | The requester's ask broken into checkable requirements, each `MET`, `PARTIAL`, `NOT_MET` or `UNKNOWN` with evidence on the head. `PARTIAL`/`NOT_MET` must name a `COMPLETENESS` or `SCOPE` finding. This is the completeness verdict; there is no separate one. See "Linking a requirement gap to its root cause" below. |
 | `probes` | All five probes below, each `DONE` (with the command, input or locator and what it showed), `NOT_APPLICABLE` (with why), or `NOT_DONE` (with why). A `NOT_DONE` probe withholds READY and is recorded as a gap. A `DONE` sentence is prose: it never projects SURVIVED or PASS by itself — only the verification-run receipt does. |
-| `readiness` | `READY` only when you found nothing blocking and judged the head mergeable. The assembler still checks the ruleset gates, classic branch protection resolution and the verification-run receipt on the head before projecting READY. |
+| `readiness` | `READY` only when you found nothing blocking and judged the head mergeable. The assembler still checks the ruleset gates, classic branch protection resolution and the verification-run receipt on the head before projecting READY. The ruleset gates are `merge_rules.required_status_checks` and `merge_rules.required_workflows`. A required workflow whose conclusion on the head is not `success` withholds READY exactly as a failing required status check does. |
+
+## Linking a requirement gap to its root cause
+
+Every `PARTIAL` or `NOT_MET` requirement must name a `COMPLETENESS` or `SCOPE` finding in its
+`finding_ids`. That holds even when the root cause is a `CORRECTNESS`, `CONTRACT` or `CROSS_PR`
+finding. The assembler counts only `COMPLETENESS` and `SCOPE` findings toward this rule, and
+refuses a gap that names none (`requirement ... names no COMPLETENESS/SCOPE finding`). This rule is
+deliberate. Record both findings:
+
+1. The root-cause finding, in its own class (for example `CORRECTNESS`), with its evidence.
+2. A `COMPLETENESS` (the ask is not delivered) or `SCOPE` (the ask is exceeded or misplaced)
+   finding for the requirement. Its `observed` names the root-cause finding's id, and its
+   `evidence` cites the same locator. Its `implementation_surfaces` are the same paths.
+3. In the requirement, list both ids in `finding_ids`: the gap finding satisfies the
+   completeness rule, and the root-cause finding stays the one that explains the defect.
+
+A finding has no separate "caused by" field; the id in `observed` and the shared evidence are the
+link.
 
 ## The five probes
 

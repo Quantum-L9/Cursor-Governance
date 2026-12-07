@@ -12,13 +12,14 @@ from __future__ import annotations
 import fnmatch
 import importlib.util
 import json
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
 
 PE_ROOT = Path(__file__).resolve().parents[2]
 if str(PE_ROOT) not in sys.path:
-    sys.path.insert(0, str(PE_ROOT))
+    sys.path.append(str(PE_ROOT))
 
 
 def _load(name: str, path: Path) -> Any:
@@ -102,3 +103,23 @@ def test_a_plain_copy_is_still_not_granted(started: dict[str, Any]) -> None:
         "python3 tools/gen_ok.py",
     ):
         assert not _granted(command, allowed), (command, allowed)
+
+
+def test_the_granted_prefix_cannot_redirect_the_controller_workspace(
+    started: dict[str, Any],
+) -> None:
+    """`write-from-git` is granted as a prefix that pins this task's controller workspace.
+    Whatever the worker appends must not name another one: argparse keeps the last
+    `--workspace` (or an abbreviation such as `--works`), so an appended flag would move
+    the write and its receipt to a workspace the grant never named."""
+    allowed = _allowed(started)
+    template = _rendered(started)["mediated_writes"]["operations"][0]["command"]
+    prefix = template.split(" --source ", 1)[0]
+    workspace = str(started["workspace"])
+    source = f"git:repo-a@{started['base']}:authority/spec.md"
+    for flag in ("--workspace", "--works"):
+        command = f"{prefix} --source {source} --dest docs/copied.md {flag} {workspace}"
+        assert _granted(command, allowed), command  # the prefix admits it
+        code, payload = builder.pec(*shlex.split(command)[2:])
+        assert code != 0, (flag, payload)
+        assert not (started["worktree"] / "docs/copied.md").exists(), flag

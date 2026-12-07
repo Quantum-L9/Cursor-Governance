@@ -17,13 +17,21 @@ more:
   records   read this campaign's notices, decisions, verdicts and hold back
   adopt     a successor CTO takes this campaign's claim over from the session its
             campaign.json records as ``adopted_from`` (MODE.yaml handoff)
+  adopt-lanes  a reporting CTO moves named lanes of its master's claim into its own
+            existing campaign; the master is the one its role record reports to
+  gate-change  compare the base branch's required gates (status checks and required
+            workflows) with this workspace's last snapshot; when they grew (a Core
+            rollout or a ruleset change), record a ``gate-change`` notice on ``**``
 
 The registry comment is the one remote, durable store a CTO can write and the
 master can read, so it also carries the campaign's operator decisions (a mirror
 of the decision ledger), audit verdicts and hold state (schema v2, G04b). The
 exported writers are ``put_decisions``, ``add_verdict`` and ``set_hold``; the
 reader is ``read_records``. ``release`` needs the child's own
-``CTO-STATUS: stood-down`` line for every lane it releases, and records it.
+``CTO-STATUS: stood-down`` line for every lane it releases, and records it. The one
+other release is ``release --superseded-by C2 --reason TEXT``: a claim record superseded by
+a renamed campaign ``C2`` of the same CTO session, whose live lanes cover every path of the
+released lanes.
 
 Storage: one per-repository GitHub issue labelled ``l9-cto-registry`` and
 titled "L9 CTO lane registry", created on first register. Each campaign owns
@@ -62,6 +70,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -501,9 +510,15 @@ def release(
     session: str,
     lane: str | None = None,
     stood_down: Mapping[str, str] | None = None,
+    superseded_by: str | None = None,
+    reason: str | None = None,
     now: Callable[[], str] = _now,
 ) -> dict[str, Any]:
     """Release one lane, or every lane, once each child has stood down.
+
+    With ``superseded_by`` the release is instead a supersession: see
+    ``_release_superseded``. That is the only release that does not take a
+    stood-down line, and it is refused unless its own conditions hold.
 
     ``stood_down`` maps a lane to its child's own ``CTO-STATUS: stood-down``
     line. Every lane this call releases that is not already released needs one,
@@ -518,6 +533,22 @@ def release(
     targets = [row for row in doc["lanes"] if lane is None or row["lane"] == lane]
     if lane is not None and not targets:
         raise ClaimsError(f"campaign {campaign} has no lane {lane}")
+    if superseded_by is not None:
+        return _release_superseded(
+            rest,
+            repo=repo,
+            issue=issue,
+            comment=comment,
+            doc=doc,
+            targets=targets,
+            session=session,
+            superseded_by=superseded_by,
+            reason=reason,
+            stood_down=stood_down,
+            now=now,
+        )
+    if reason is not None:
+        raise ClaimsError("--reason is recorded only with --superseded-by")
     lines = dict(stood_down or {})
     missing = [
         row["lane"]
@@ -541,6 +572,92 @@ def release(
         issue=issue,
         comment_id=comment_id,
         released=[row["lane"] for row in targets],
+        claim=doc,
+    )
+
+
+def _covers(cover: str, path: str) -> bool:
+    """Whether glob ``cover`` covers every file glob ``path`` can name. Conservative:
+    it may say no for a pair that does cover, never yes for one that does not."""
+    c, p = _normalize_glob(cover), _normalize_glob(path)
+    if c == p:
+        return True
+    if not _WILD.search(p):
+        return glob_matches(c, p)
+    if c.endswith("/**") or c == "**":
+        root = c[: -len("**")]
+        return _static_prefix(p).startswith(root)
+    return False
+
+
+def _release_superseded(
+    rest: Rest,
+    *,
+    repo: str,
+    issue: int,
+    comment: Comment,
+    doc: dict[str, Any],
+    targets: list[dict[str, Any]],
+    session: str,
+    superseded_by: str,
+    reason: str | None,
+    stood_down: Mapping[str, str] | None,
+    now: Callable[[], str],
+) -> dict[str, Any]:
+    """Release lanes of a claim superseded by a renamed campaign of the same session.
+
+    Allowed only when ``superseded_by`` is another campaign whose claim on ``repo``
+    is held by this same CTO session and whose live lanes cover every path of the
+    released lanes, and a reason is given. No child stood-down line is taken or
+    fabricated: the work did not stop, it is claimed under the superseding record.
+    """
+    campaign = doc["campaign"]
+    if not superseded_by.strip() or superseded_by == campaign:
+        raise ClaimsError(f"--superseded-by must name another campaign than {campaign}")
+    if not (reason or "").strip():
+        raise ClaimsError("a supersession release needs --reason")
+    if stood_down:
+        raise ClaimsError("--superseded-by takes no --stood-down line; it is not a stand-down")
+    successor = _own_comment(load_comments(rest, repo, issue), superseded_by)
+    if successor is None or successor.doc is None:
+        raise ClaimsError(f"superseding campaign {superseded_by} has no claim on {repo}")
+    if successor.doc["cto_session"] != session:
+        raise ClaimsError(
+            f"SUPERSEDING_CAMPAIGN_NOT_THIS_SESSION: {superseded_by} is held by "
+            f"{successor.doc['cto_session']}, not {session}"
+        )
+    covering = [
+        p for row in successor.doc["lanes"] if row["state"] in LIVE_STATES for p in row["paths"]
+    ]
+    uncovered = {
+        row["lane"]: missing
+        for row in targets
+        if row["state"] != "released"
+        and (missing := [p for p in row["paths"] if not any(_covers(c, p) for c in covering)])
+    }
+    if uncovered:
+        raise ClaimsError(
+            f"SUPERSEDING_CAMPAIGN_DOES_NOT_COVER: {superseded_by}'s live lanes do not "
+            f"cover {json.dumps(uncovered, sort_keys=True)}"
+        )
+    released = [row["lane"] for row in targets if row["state"] != "released"]
+    for row in targets:
+        row["state"] = "released"
+    doc["updated_at"] = now()
+    comment_id = _write(rest, repo, issue, comment, doc)
+    return _envelope(
+        "release",
+        repo,
+        issue=issue,
+        comment_id=comment_id,
+        released=[row["lane"] for row in targets],
+        superseded_by={
+            "campaign": superseded_by,
+            "cto_session": session,
+            "reason": reason.strip() if reason else "",
+            "lanes": released,
+            "comment_id": successor.id,
+        },
         claim=doc,
     )
 
@@ -759,6 +876,133 @@ def notice(
 
 
 # ---------------------------------------------------------------------------
+# gate-change: required gates that grew (PR-G B8)
+# ---------------------------------------------------------------------------
+
+GATES_SCHEMA = "l9.cto-required-gates/v1"
+#: The workspace-local snapshot of each repository's required gates, by ``repo@base``.
+GATES_REL = Path(".l9") / "cto-mode" / "required-gates.json"
+#: GitHub's 404 texts for a branch with no classic protection (stack_safe_merge reads the same).
+_NO_CLASSIC = ("Branch not protected", "Branch protection has been disabled")
+
+
+def required_gates(rest: Rest, repo: str, base: str) -> list[str]:
+    """Every gate a pull request into ``base`` must pass, sorted.
+
+    ``check:<context>`` for a required status check (rulesets and classic protection) and
+    ``workflow:<repository_id>/<path>`` for a workflow a ruleset requires (the way a Core
+    rollout requires its workflow). Raises ClaimsError when any source cannot be read.
+    """
+    branch = urllib.parse.quote(base, safe="")
+    gates: set[str] = set()
+    for rule in _pages(rest, f"repos/{repo}/rules/branches/{branch}"):
+        if not isinstance(rule, dict):
+            raise ClaimsError(f"a branch rule on '{base}' was not an object")
+        params = rule.get("parameters") or {}
+        if rule.get("type") == "required_status_checks":
+            for check in params.get("required_status_checks") or []:
+                context = str((check or {}).get("context") or "")
+                if context:
+                    gates.add(f"check:{context}")
+        elif rule.get("type") == "workflows":
+            for workflow in params.get("workflows") or []:
+                path = str((workflow or {}).get("path") or "")
+                if path:
+                    gates.add(f"workflow:{(workflow or {}).get('repository_id', '')}/{path}")
+    try:
+        classic = rest.get(f"repos/{repo}/branches/{branch}/protection")
+    except ClaimsError as exc:
+        if not any(text in str(exc) for text in _NO_CLASSIC):
+            raise
+        classic = None
+    if isinstance(classic, dict):
+        checks = classic.get("required_status_checks") or {}
+        named = [str(c) for c in checks.get("contexts") or []]
+        named += [str((c or {}).get("context") or "") for c in checks.get("checks") or []]
+        gates.update(f"check:{context}" for context in named if context)
+    return sorted(gates)
+
+
+def _read_gates(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"schema": GATES_SCHEMA, "repos": {}}
+    except (OSError, ValueError) as exc:
+        raise ClaimsError(f"{path}: unreadable gate snapshot ({exc})") from exc
+    if not isinstance(data, dict) or data.get("schema") != GATES_SCHEMA:
+        raise ClaimsError(f"{path}: not {GATES_SCHEMA}")
+    if not isinstance(data.get("repos"), dict):
+        raise ClaimsError(f"{path}: no repos mapping")
+    return data
+
+
+def gate_change(
+    rest: Rest,
+    *,
+    repo: str,
+    campaign: str,
+    session: str,
+    base: str,
+    state_path: Path,
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """Record a ``gate-change`` notice when ``base``'s required gates grew since the snapshot.
+
+    Witness: PR-G B8 (relayed by CTO session_01FYrDGW2Q8cMDHfRpVvLxCH): a Core rollout
+    that tightens required checks reached every open lane only as a red build. The first
+    run only records a baseline; a set that only shrank updates the snapshot with no
+    notice; an unreadable rule or snapshot raises ClaimsError and writes nothing. The
+    notice names ``**`` because a new gate applies to every lane on the base.
+    """
+    snapshot = _read_gates(state_path)
+    current = required_gates(rest, repo, base)
+    key = f"{repo}@{base}"
+    previous = snapshot["repos"].get(key)
+    added = sorted(set(current) - set(previous or []))
+    removed = sorted(set(previous or []) - set(current))
+    notice_result: dict[str, Any] | None = None
+    if previous is None:
+        status = "baseline"
+    elif added:
+        status = "tightened"
+        notice_result = notice(
+            rest,
+            repo=repo,
+            campaign=campaign,
+            session=session,
+            kind="gate-change",
+            paths=["**"],
+            text=(
+                f"Required gates on {base} tightened (a Core rollout or a ruleset change): "
+                f"added {', '.join(added)}. Every open lane on {base} must pass them; "
+                "re-run each lane's head before treating it as ready."
+            ),
+            base=base,
+            now=now,
+        )
+    elif removed:
+        status = "loosened"
+    else:
+        status = "unchanged"
+    snapshot["repos"][key] = current
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps(snapshot, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return _envelope(
+        "gate-change",
+        repo,
+        status=status,
+        base=base,
+        gates=current,
+        added=added,
+        removed=removed,
+        notice=(notice_result or {}).get("notice"),
+        messages=(notice_result or {}).get("messages", []),
+        sent=False,
+    )
+
+
+# ---------------------------------------------------------------------------
 # records: decisions, verdicts, hold (G04b)
 # ---------------------------------------------------------------------------
 
@@ -928,6 +1172,102 @@ def adopt(
     )
 
 
+def adopt_lanes(
+    rest: Rest,
+    *,
+    repo: str,
+    campaign: str,
+    session: str,
+    from_campaign: str,
+    lanes: Sequence[str],
+    role_record: Mapping[str, Any] | None,
+    campaign_record: Mapping[str, Any],
+    now: Callable[[], str] = _now,
+) -> dict[str, Any]:
+    """Move named lanes of the master's claim into this reporting CTO's own campaign.
+
+    The authority is the caller's role record (``session_role.py register-cto
+    --reports-to M``): it must name ``session`` as a CTO reporting to M, and the
+    claim of ``from_campaign`` must be held by M. The caller's campaign record must
+    name ``campaign`` and ``session``. The lanes leave the master's claim and join
+    the caller's, unchanged (paths, PR, state); both claims gain a ``transfers``
+    entry ``{from: M, to: session}``. No child stood-down line is involved.
+    """
+    names = [lane.strip() for lane in lanes if lane.strip()]
+    if not names or len(set(names)) != len(names):
+        raise ClaimsError("adopt-lanes needs one or more distinct --lanes")
+    if from_campaign == campaign:
+        raise ClaimsError(f"adopt-lanes --from-campaign {from_campaign} is this campaign")
+    role = dict(role_record or {})
+    master = str(role.get("cto_session") or "").strip()
+    if role.get("role") != "cto" or role.get("session_id") != session or not master:
+        raise ClaimsError(
+            f"ADOPT_NOT_A_REPORTING_CTO: no `session_role.py register-cto --reports-to` "
+            f"record for {session}"
+        )
+    if master == session:
+        raise ClaimsError(f"ADOPT_NOT_A_REPORTING_CTO: {session} reports to itself")
+    if campaign_record.get("campaign") != campaign or campaign_record.get("cto_session") != session:
+        raise ClaimsError(
+            f"campaign record names {campaign_record.get('campaign')!r} run by "
+            f"{campaign_record.get('cto_session')!r}, not {campaign} run by {session}"
+        )
+    issue = find_registry(rest, repo)
+    if issue is None:
+        raise ClaimsError(f"{repo} has no registry; nothing to adopt")
+    comments = load_comments(rest, repo, issue)
+    source = _own_comment(comments, from_campaign)
+    if source is None or source.doc is None:
+        raise ClaimsError(f"campaign {from_campaign} has no claim on {repo}; nothing to adopt")
+    holder = source.doc["cto_session"]
+    if holder != master:
+        raise ClaimsError(
+            f"ADOPT_NOT_REPORTING_TO_HOLDER: claim {from_campaign} is held by {holder}; "
+            f"{session} reports to {master}"
+        )
+    source_doc = json.loads(json.dumps(source.doc))
+    by_name = {row["lane"]: row for row in source_doc["lanes"]}
+    absent = [name for name in names if name not in by_name]
+    if absent:
+        raise ClaimsError(f"campaign {from_campaign} has no lane(s) {', '.join(absent)}")
+    released = [name for name in names if by_name[name]["state"] == "released"]
+    if released:
+        raise ClaimsError(f"lane(s) {', '.join(released)} of {from_campaign} are released")
+    stamp = now()
+    target = _own_comment(comments, campaign)
+    if target is None:
+        doc = _new_doc(campaign, session, repo, source_doc.get("base") or "main", stamp)
+    else:
+        doc = json.loads(json.dumps(_require_owner(target, session)))
+    clash = [name for name in names if any(row["lane"] == name for row in doc["lanes"])]
+    if clash:
+        raise ClaimsError(f"campaign {campaign} already has lane(s) {', '.join(clash)}")
+    entry = {"from": master, "to": session, "time": stamp}
+    doc["lanes"].extend(json.loads(json.dumps(by_name[name])) for name in names)
+    doc.setdefault("transfers", []).append(dict(entry))
+    doc["updated_at"] = stamp
+    source_doc["lanes"] = [row for row in source_doc["lanes"] if row["lane"] not in names]
+    source_doc.setdefault("transfers", []).append(dict(entry))
+    source_doc["updated_at"] = stamp
+    validate_doc({**source_doc, "schema": CLAIMS_SCHEMA})
+    # The lanes are written into the receiving claim first: a failure between the two
+    # writes leaves them claimed twice (visible to `check`), never claimed by no one.
+    target_id = _write(rest, repo, issue, target, doc)
+    source_id = _write(rest, repo, issue, source, source_doc)
+    return _envelope(
+        "adopt-lanes",
+        repo,
+        issue=issue,
+        comment_id=target_id,
+        source_comment_id=source_id,
+        campaign=campaign,
+        from_campaign=from_campaign,
+        lanes=names,
+        transfer=entry,
+        claim=doc,
+    )
+
+
 def parse_verdict_line(line: str) -> dict[str, Any]:
     """The fields of one ``l9-audit-verdict`` line, or ClaimsError."""
     match = VERDICT_LINE.match(line.strip())
@@ -1082,6 +1422,12 @@ def _parser() -> argparse.ArgumentParser:
         help="the child's own `CTO-STATUS: stood-down` line; LANE= names its lane "
         "(optional with --lane). Repeat once per lane released.",
     )
+    rel.add_argument(
+        "--superseded-by",
+        help="release a record superseded by this renamed campaign of the same CTO "
+        "session, whose live lanes cover every released path (no stood-down line)",
+    )
+    rel.add_argument("--reason", help="why the record is superseded (with --superseded-by)")
 
     rec = sub.add_parser("records", help="read a campaign's notices, decisions, verdicts, hold")
     rec.add_argument("--repo", required=True)
@@ -1121,7 +1467,42 @@ def _parser() -> argparse.ArgumentParser:
         default=Path.cwd(),
         help="workspace holding .l9/cto-mode/campaign.json (default: cwd)",
     )
+    adl = sub.add_parser(
+        "adopt-lanes",
+        help="move named lanes of the master's claim into this reporting CTO's campaign",
+    )
+    adl.add_argument("--repo", required=True)
+    adl.add_argument("--campaign", required=True, help="the calling CTO's own campaign")
+    adl.add_argument("--cto-session", required=True, help="the calling (reporting) CTO session")
+    adl.add_argument("--from-campaign", required=True, help="the master's campaign")
+    adl.add_argument("--lanes", nargs="+", required=True)
+    adl.add_argument(
+        "--workspace",
+        type=Path,
+        default=Path.cwd(),
+        help="workspace holding .l9/cto-mode/campaign.json (default: cwd)",
+    )
+    gch = sub.add_parser(
+        "gate-change",
+        help="record a gate-change notice when the base branch's required gates grew",
+    )
+    gch.add_argument("--repo", required=True)
+    gch.add_argument("--campaign", required=True)
+    gch.add_argument("--cto-session", required=True)
+    gch.add_argument("--base", default="main")
+    gch.add_argument(
+        "--state",
+        type=Path,
+        default=None,
+        help=f"gate snapshot file (default: <cwd>/{GATES_REL})",
+    )
     return parser
+
+
+def _role_record(session: str) -> dict[str, Any] | None:
+    import session_role  # noqa: PLC0415 - sibling module
+
+    return session_role.read_role(session)
 
 
 def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
@@ -1148,6 +1529,8 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                 session=args.cto_session,
                 lane=args.lane,
                 stood_down=_stood_down_args(args.stood_down, args.lane),
+                superseded_by=args.superseded_by,
+                reason=args.reason,
             )
         elif args.command == "records":
             result = read_records(client, repo=args.repo, campaign=args.campaign)
@@ -1164,6 +1547,17 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                 from_session=args.from_session,
                 campaign_record=load_campaign_record(args.workspace.expanduser().resolve()),
             )
+        elif args.command == "adopt-lanes":
+            result = adopt_lanes(
+                client,
+                repo=args.repo,
+                campaign=args.campaign,
+                session=args.cto_session,
+                from_campaign=args.from_campaign,
+                lanes=args.lanes,
+                role_record=_role_record(args.cto_session),
+                campaign_record=load_campaign_record(args.workspace.expanduser().resolve()),
+            )
         elif args.command == "label":
             result = label(
                 client,
@@ -1171,6 +1565,15 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
                 pr=args.pr,
                 campaign=args.campaign,
                 session=args.cto_session,
+            )
+        elif args.command == "gate-change":
+            result = gate_change(
+                client,
+                repo=args.repo,
+                campaign=args.campaign,
+                session=args.cto_session,
+                base=args.base,
+                state_path=args.state or Path.cwd() / GATES_REL,
             )
         else:
             result = notice(
@@ -1191,6 +1594,8 @@ def main(argv: Sequence[str] | None = None, rest: Rest | None = None) -> int:
         return {"clear": 0, "overlap": 1}.get(result["status"], 2)
     if args.command == "records":
         return {"ok": 0, "absent": 1}.get(result["status"], 2)
+    if args.command == "gate-change":
+        return 1 if result["status"] == "tightened" else 0
     return 0
 
 

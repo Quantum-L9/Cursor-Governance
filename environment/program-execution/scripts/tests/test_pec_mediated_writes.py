@@ -20,8 +20,10 @@ import json
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -926,9 +928,11 @@ def test_generator_stdout_never_enters_the_receipt_or_the_ledger(
 
 @pytest.fixture
 def renderer() -> Any:
+    # Appended, never prepended: `scripts` is a top-level name both Program
+    # Execution and the repository root define (test_pe_scripts_package_binding).
     for path in (str(PE_ROOT), str(CONTROLLER / "scripts")):
         if path not in sys.path:
-            sys.path.insert(0, path)
+            sys.path.append(path)
     return _load(
         "pec_mediated_writes_renderer", PE_ROOT / "adapters/claude-code/permission_renderer.py"
     )
@@ -1061,3 +1065,131 @@ def test_every_mediated_write_refusal_code_is_in_the_taxonomy() -> None:
         "MEDIATED_WRITE_REFUSED",
     }
     assert emitted and emitted <= reasons.ALL_REASON_CODES, emitted - reasons.ALL_REASON_CODES
+
+
+# ------------------------------------------- the granted prefix pins its flags (#1503)
+
+
+def _pec_stderr(*args: str) -> tuple[int, str]:
+    completed = subprocess.run(
+        [sys.executable, str(PEC), *args],
+        cwd=CONTROLLER,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=120,
+        env={**os.environ, "L9_ALLOW_PEC_DIRECT": "1"},
+    )
+    return completed.returncode, completed.stderr
+
+
+@pytest.mark.parametrize(
+    ("extra", "named"),
+    [
+        (["--workspace", "{ws}"], "argument --workspace: given more than once"),
+        (["--works", "{ws}"], "unrecognized arguments: --works"),
+        (["--dest", "docs/other.md"], "argument --dest: given more than once"),
+        (["--source", "{src}"], "argument --source: given more than once"),
+    ],
+)
+def test_a_flag_appended_to_the_granted_prefix_is_refused_by_name(
+    started: dict[str, Any], extra: list[str], named: str
+) -> None:
+    source = f"git:repo-a@{started['base']}:authority/spec.md"
+    fill = {"{ws}": str(started["workspace"]), "{src}": source}
+    code, stderr = _pec_stderr(
+        "write-from-git",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--source",
+        source,
+        "--dest",
+        "docs/copied.md",
+        *(fill.get(item, item) for item in extra),
+    )
+    assert code != 0 and named in stderr, stderr
+    assert not (started["worktree"] / "docs/copied.md").exists()
+
+
+def test_a_repeated_generator_index_is_refused(started: dict[str, Any]) -> None:
+    code, stderr = _pec_stderr(
+        "run-generator",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--generator",
+        "0",
+        "--generator",
+        "1",
+    )
+    assert code != 0 and "argument --generator: given more than once" in stderr, stderr
+    assert not (started["worktree"] / "gen/out.txt").exists()
+
+
+def test_the_granted_prefix_with_each_flag_once_still_writes(started: dict[str, Any]) -> None:
+    """The other direction: the exact granted form, each flag once, is accepted."""
+    code, receipt = pec(
+        "write-from-git",
+        TASK,
+        "--workspace",
+        str(started["workspace"]),
+        "--source",
+        f"git:repo-a@{started['base']}:authority/spec.md",
+        "--dest",
+        "docs/copied.md",
+    )
+    assert code == 0, receipt
+    assert receipt["dest"] == "docs/copied.md"
+
+
+# ------------------------- the worker never inherits a PYTHONPATH (#1503, CTO answer b)
+
+
+class _Resolution:
+    def __init__(self, env: dict[str, str]) -> None:
+        self.env = env
+
+
+def _provider_with_resolution(env: dict[str, str]) -> Any:
+    """The Claude provider module, its exec_env resolution replaced by ``env``."""
+    for path in (str(PE_ROOT), str(CONTROLLER / "scripts")):
+        if path not in sys.path:
+            sys.path.append(path)
+    provider = _load("pec_mediated_writes_provider", PE_ROOT / "adapters/claude-code/provider.py")
+    fake = types.SimpleNamespace(
+        resolve_exec_env=lambda _worktree: _Resolution(env),
+        ExecEnvError=RuntimeError,
+        _IMPORT_PATH_INJECTORS=("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE"),
+    )
+    provider.load_module = lambda _path, _name: fake
+    return provider
+
+
+def test_an_inherited_pythonpath_never_reaches_the_worker(tmp_path: Path) -> None:
+    provider = _provider_with_resolution({"PATH": "/venv/bin", "VIRTUAL_ENV": "/venv"})
+    inherited = {"L9_PE_PYTHON": "/venv/bin/python3", "PYTHONPATH": "/inherited/site"}
+    with patch.dict(os.environ, inherited):
+        overrides = provider.worker_exec_environment(tmp_path)
+        merged = {**os.environ, **overrides}
+    assert overrides["PYTHONPATH"] == ""
+    assert merged["PYTHONPATH"] == ""
+    assert overrides["VIRTUAL_ENV"] == "/venv"
+
+
+def test_a_pythonpath_the_resolution_sets_is_kept(tmp_path: Path) -> None:
+    """The other direction: a PYTHONPATH the resolution itself sets reaches the worker."""
+    provider = _provider_with_resolution(
+        {"PATH": "/venv/bin", "VIRTUAL_ENV": "/venv", "PYTHONPATH": "/resolved/src"}
+    )
+    inherited = {"L9_PE_PYTHON": "/venv/bin/python3", "PYTHONPATH": "/inherited/site"}
+    with patch.dict(os.environ, inherited):
+        overrides = provider.worker_exec_environment(tmp_path)
+    assert overrides["PYTHONPATH"] == "/resolved/src"
+
+
+def test_outside_a_pec_context_the_worker_environment_is_untouched(tmp_path: Path) -> None:
+    provider = _provider_with_resolution({"PATH": "/venv/bin"})
+    with patch.dict(os.environ, {"PYTHONPATH": "/inherited/site"}):
+        os.environ.pop("L9_PE_PYTHON", None)
+        assert provider.worker_exec_environment(tmp_path) == {}

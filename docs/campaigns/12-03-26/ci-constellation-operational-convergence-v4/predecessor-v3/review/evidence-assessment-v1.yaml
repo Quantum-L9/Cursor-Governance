@@ -1,0 +1,319 @@
+schema: evidence.assessment/v1
+target:
+  locator: CTO-CI-Constellation-Operational-Convergence.zip
+  artifact_type: spec
+  sha256: 8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+review_mode: hardening_review
+authority_basis: []
+adapters:
+- Exact original ZIP read via local container; all original members
+- GitHub connector pinned source files from dated reconnaissance
+- Local comparison of plan DAG, matrix and narrative
+findings:
+- finding_id: F-001
+  finding_fingerprint: 8bedc3f5686e3c5dc8f496bb58e5d14ac77afbc7fbccd2eed8b15f9644f06595
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: planning/campaign.json /edges; planning/01-execution.md
+    finding_type: contradiction
+    rule_key: AR01
+  title: Broad stabilization dependencies
+  artifact_type: spec
+  finding_type: contradiction
+  basis_class: observational
+  severity: 4
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: confirmed
+  evidence:
+    source: Predecessor ZIP, sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: planning/campaign.json /edges; planning/01-execution.md
+    support_type: direct
+    excerpt_or_summary: V1 requires I/R/H/Q to depend on S, while prose says only applicable baseline and independent lanes.
+      Coarse machine dependency can hold unrelated work.
+    fact_or_inference: fact
+  impact: 'Potential false proof or blocked execution: Broad stabilization dependencies.'
+  status: open
+- finding_id: F-002
+  finding_fingerprint: 2565e69a333b49cc3d150279e7917f195af9c6e3e4df6f35d78a4cd6b97f1da8
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: Resolver JSONSDKValidationGateway, F21
+    finding_type: gap
+    rule_key: AR02
+  title: Offline validation can self-confirm
+  artifact_type: spec
+  finding_type: gap
+  basis_class: observational
+  severity: 5
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: confirmed
+  evidence:
+    source: Predecessor ZIP, pinned source locators in successor 02-source-baseline.md F21-F26
+    location: Resolver JSONSDKValidationGateway, F21
+    support_type: cross_source
+    excerpt_or_summary: graph_delta step returns passed; expected package/contract/dependency fields copied from remediation
+      plan; supplied validation_result_id accepted. No independent graph change proof in this adapter.
+    fact_or_inference: fact
+  impact: 'Potential false proof or blocked execution: Offline validation can self-confirm.'
+  status: open
+- finding_id: F-003
+  finding_fingerprint: dcc315ab31f9b7d9a2919239d4c0b36242beccbeeb2e84f0a0247498189c62c5
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: Intelligence compilation/emitters.py, regression.py, publication/assembler.py, F22
+    finding_type: gap
+    rule_key: AR03
+  title: Historical event matching is not source prevention
+  artifact_type: spec
+  finding_type: gap
+  basis_class: observational
+  severity: 5
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: confirmed
+  evidence:
+    source: Predecessor ZIP, pinned source locators in successor 02-source-baseline.md F21-F26
+    location: Intelligence compilation/emitters.py, regression.py, publication/assembler.py, F22
+    support_type: cross_source
+    excerpt_or_summary: Placeholder regex and event-based SDK candidate selector; fixture compares event keys; assembler admits
+      promotion_eligible based on event regressions.
+    fact_or_inference: fact
+  impact: 'Potential false proof or blocked execution: Historical event matching is not source prevention.'
+  status: open
+- finding_id: F-004
+  finding_fingerprint: d6cfa09a835c2bad9f8597cc62751c493db4c2ac3f4481d41c62dbbb781f2a4e
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: LSP runtime/analysis_service.py, analysis/models.py, F23
+    finding_type: gap
+    rule_key: AR04
+  title: Pack activation is not real evaluator binding
+  artifact_type: spec
+  finding_type: gap
+  basis_class: observational
+  severity: 4
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: confirmed
+  evidence:
+    source: Predecessor ZIP, pinned source locators in successor 02-source-baseline.md F21-F26
+    location: LSP runtime/analysis_service.py, analysis/models.py, F23
+    support_type: cross_source
+    excerpt_or_summary: Default runtime UnavailableAnalysisSession; PackContext carries metadata. Actual startup/pack-member
+      evaluator path remains unproved.
+    fact_or_inference: fact
+  impact: 'Potential false proof or blocked execution: Pack activation is not real evaluator binding.'
+  status: open
+- finding_id: F-005
+  finding_fingerprint: 38580d550eea5b8abd5841b96380699988ba493a6a89a3be216da28fe3b32d29
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: Intelligence ingestion/http_ingress.py, lsp_telemetry.py, effectiveness-outcome.schema.json, CLI, F24
+    finding_type: gap
+    rule_key: AR05
+  title: Corpus ingress is not effectiveness admission
+  artifact_type: spec
+  finding_type: gap
+  basis_class: observational
+  severity: 4
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: confirmed
+  evidence:
+    source: Predecessor ZIP, pinned source locators in successor 02-source-baseline.md F21-F26
+    location: Intelligence ingestion/http_ingress.py, lsp_telemetry.py, effectiveness-outcome.schema.json, CLI, F24
+    support_type: cross_source
+    excerpt_or_summary: Native LSP input projected to corpus; P6 is separate store/CLI and pack/rule mandatory for outcome,
+      not all native events.
+    fact_or_inference: fact
+  impact: 'Potential false proof or blocked execution: Corpus ingress is not effectiveness admission.'
+  status: open
+- finding_id: F-006
+  finding_fingerprint: decdbbdd2457d2ace89ee473e300acf980afcfda2f73fa983f16aa1e9a50f95e
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: Intelligence compilation/candidates.py, publication/assembler.py, F25
+    finding_type: risk
+    rule_key: AR06
+  title: Per-rule attribution may mix unmatched data or identities
+  artifact_type: spec
+  finding_type: risk
+  basis_class: observational
+  severity: 3
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: confirmed
+  evidence:
+    source: Predecessor ZIP, pinned source locators in successor 02-source-baseline.md F21-F26
+    location: Intelligence compilation/candidates.py, publication/assembler.py, F25
+    support_type: cross_source
+    excerpt_or_summary: Fallback to unattributed effectiveness; candidate identity contains analysis/snapshot, published rule
+      ID derives from candidate.
+    fact_or_inference: fact
+  impact: 'Potential false proof or blocked execution: Per-rule attribution may mix unmatched data or identities.'
+  status: open
+- finding_id: F-007
+  finding_fingerprint: 9217ac39e7ea0975a8613d569818d3c22b33932231e200e10516d6b66ef7a9f7
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: Resolver pinned workflow, F26
+    finding_type: gap
+    rule_key: AR07
+  title: Ephemeral workflow outbox durability unproven
+  artifact_type: spec
+  finding_type: gap
+  basis_class: observational
+  severity: 3
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: confirmed
+  evidence:
+    source: Predecessor ZIP, pinned source locators in successor 02-source-baseline.md F21-F26
+    location: Resolver pinned workflow, F26
+    support_type: cross_source
+    excerpt_or_summary: Failure artifact upload is not re-drive proof after runner exit/expiry/lost response.
+    fact_or_inference: fact
+  impact: 'Potential false proof or blocked execution: Ephemeral workflow outbox durability unproven.'
+  status: open
+- finding_id: F-008
+  finding_fingerprint: 03991cdc5f87d604d651307fb46372d4d31d9d6bedc94ec9de90f8a772956136
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: 'V1 R03 and CO-03; Core #423/#424/#419, F02/F04'
+    finding_type: risk
+    rule_key: AR08
+  title: Selected-green repair could omit original failure
+  artifact_type: spec
+  finding_type: risk
+  basis_class: observational
+  severity: 4
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: likely
+  evidence:
+    source: Predecessor ZIP, sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: 'V1 R03 and CO-03; Core #423/#424/#419, F02/F04'
+    support_type: direct
+    excerpt_or_summary: V1 requires actual required checks but selected PR coverage can omit original failing deep/profile
+      witness.
+    fact_or_inference: inference
+  impact: 'Potential false proof or blocked execution: Selected-green repair could omit original failure.'
+  status: open
+- finding_id: F-009
+  finding_fingerprint: b25d8f45f29c3b116d59b09f8683fcf2d333287cf74ca2e7e4eb8f43e0b6e849
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: V1 AS-06, A04/H01, release rollout
+    finding_type: risk
+    rule_key: AR09
+  title: Release sequencing needs explicit prerequisite separation
+  artifact_type: spec
+  finding_type: risk
+  basis_class: observational
+  severity: 3
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: likely
+  evidence:
+    source: Predecessor ZIP, sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: V1 AS-06, A04/H01, release rollout
+    support_type: direct
+    excerpt_or_summary: Repeat integrated SDK/Assurance/Harness as applicable near Assurance release can be read as waiting
+      for its own dependent consumer.
+    fact_or_inference: inference
+  impact: 'Potential false proof or blocked execution: Release sequencing needs explicit prerequisite separation.'
+  status: open
+- finding_id: F-010
+  finding_fingerprint: 10072a559afbbe53cbc567b5d1db9811ae2387fde94cdcf4953af5d517724d3a
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: V1 S/Z and F01/F19
+    finding_type: gap
+    rule_key: AR10
+  title: No explicit all-nine actual CI closeout row set
+  artifact_type: spec
+  finding_type: gap
+  basis_class: observational
+  severity: 3
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: likely
+  evidence:
+    source: Predecessor ZIP, sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: V1 S/Z and F01/F19
+    support_type: direct
+    excerpt_or_summary: Inherited org ruleset is not actual CI verification or deployed consumer readiness; V1 census but
+      not clearly explicit per-repo end disposition.
+    fact_or_inference: inference
+  impact: 'Potential false proof or blocked execution: No explicit all-nine actual CI closeout row set.'
+  status: open
+- finding_id: F-011
+  finding_fingerprint: 671ae624f4f14e1020c01c0c3206a8aa220c8520f0041ff83cfbb598e654603c
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: V1 acceptance matrix note, S includes PR Repair but P independent
+    finding_type: contradiction
+    rule_key: AR11
+  title: Case applicability and phase ownership ambiguous
+  artifact_type: spec
+  finding_type: contradiction
+  basis_class: observational
+  severity: 3
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: confirmed
+  evidence:
+    source: Predecessor ZIP, sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: V1 acceptance matrix note, S includes PR Repair but P independent
+    support_type: direct
+    excerpt_or_summary: No per-case gate class; optional quick fix may appear mandatory, unrelated independent success may
+      look required.
+    fact_or_inference: fact
+  impact: 'Potential false proof or blocked execution: Case applicability and phase ownership ambiguous.'
+  status: open
+- finding_id: F-012
+  finding_fingerprint: 60910c175421aff99a5d69dcc8d1dffa33f056ea5c422b50c3615fda1892b9ea
+  fingerprint_basis:
+    subject: CTO-CI-Constellation-Operational-Convergence.zip@sha256:8411187df2d8e80268346014d2748e50e46d8d6a8252231dbe75c9a76be0056d
+    location: V1 design/01; native LSP telemetry schema, F24
+    finding_type: risk
+    rule_key: AR12
+  title: Privacy and efficacy terms too broad
+  artifact_type: spec
+  finding_type: risk
+  basis_class: observational
+  severity: 3
+  blast_radius: Unknown
+  recurrence: Unknown
+  confidence: likely
+  evidence:
+    source: Predecessor ZIP, pinned source locators in successor 02-source-baseline.md F21-F26
+    location: V1 design/01; native LSP telemetry schema, F24
+    support_type: cross_source
+    excerpt_or_summary: Saying no identity can obscure valid opaque installation/session IDs; diagnostic exposure or dismissal
+      not causal prevention or confirmed false positive.
+    fact_or_inference: inference
+  impact: 'Potential false proof or blocked execution: Privacy and efficacy terms too broad.'
+  status: open
+unknowns:
+- item: Current canonical authority and compiled execution/projection binding
+  reason: No producer-validated AuthorityResolution or GAR/PEC projection available for this review. Findings restricted to
+    observational plan/source consistency.
+  material: true
+- item: Actual live repair, rule execution, corpus, release and installed Cursor proof
+  reason: Product/runtime cases not executed; source inspection only.
+  material: true
+- item: Independent cognition
+  reason: Single model session reviewed predecessor and revised candidate; no independently isolated reviewer.
+  material: true
+convergence:
+  status: partial
+  passes: 2
+  material_changes_after_final_pass: true
+  improvement_estimate_remaining_percent: Unknown
+  final_confidence: Unknown
+  stop_condition: Two bounded inspection/reconciliation passes identified concrete gaps; scope-authority and runtime/independent
+    proofs unavailable. Predecessor assessment remains partial; successor checked structurally separately.
+assessment_status: partial

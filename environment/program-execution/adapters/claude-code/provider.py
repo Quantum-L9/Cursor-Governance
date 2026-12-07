@@ -453,6 +453,12 @@ class ClaudeCodeProvider:
         excludes = self._worker_git_excludes(Path(request.worktree_ref).resolve())
         if excludes is not None:
             environment.update(excludes[1])
+        # The interpreter the controller validates with (pec.exec_env, PEC-7); the route,
+        # lock, authority and excludes variables above always win over it.
+        environment = {
+            **worker_exec_environment(Path(request.worktree_ref).resolve()),
+            **environment,
+        }
         result = run_argv(
             argv,
             cwd=Path(request.worktree_ref).resolve(),
@@ -589,3 +595,59 @@ class ClaudeCodeProvider:
 
 
 PROVIDER_CLASS = ClaudeCodeProvider
+
+
+# --- PEC-7: the worker resolves the interpreter the controller validates with --------------
+# Kept at the end of the module so the change stays clear of the other lanes' hunks above.
+
+#: The one execution-environment resolution the PE controller validates with.
+EXEC_ENV_MODULE = (
+    Path(__file__).resolve().parents[2]
+    / "core/program-execution-controller-template/scripts/pec/exec_env.py"
+)
+#: The PEC context signal: the validation interpreter the container exports
+#: (environment/program-execution/container/inner.sh, `export L9_PE_PYTHON`).
+PEC_PYTHON_ENV = "L9_PE_PYTHON"
+
+
+def worker_exec_environment(worktree: Path) -> dict[str, str]:
+    """The interpreter variables pec.exec_env resolves for *worktree*, as overrides.
+
+    The controller re-runs every validation command through
+    ``pec.exec_env.resolve_exec_env`` (one resolution for both sides, per that module's
+    contract). The worker must see the same interpreter, or its own ``python -m pytest``
+    resolves another environment and the controller's ``worker_validation_claim`` fails the
+    batch. Only PATH and VIRTUAL_ENV, plus PYTHONPATH when the resolution sets it, and only
+    where they differ from the inherited environment: with nothing different, the worker
+    environment is exactly what it was. A resolution that cannot be made leaves the inherited
+    values; the controller reports that failure on its own side.
+
+    Outside a PEC context nothing is resolved at all, so an ordinary host's worker
+    environment is byte-identical to before: the signal is ``L9_PE_PYTHON``, which the PEC
+    container exports before the campaign (``container/inner.sh``) and which
+    ``pec.exec_env`` itself treats as the campaign's interpreter (``_ENV_OVERRIDE``).
+    """
+    if not os.environ.get(PEC_PYTHON_ENV, "").strip():
+        return {}
+    exec_env = load_module(EXEC_ENV_MODULE, "pes_claude_pec_exec_env")
+    try:
+        resolved = exec_env.resolve_exec_env(worktree).env
+    except exec_env.ExecEnvError:
+        return {}
+    keys = ["PATH", "VIRTUAL_ENV"]
+    if resolved.get("PYTHONPATH"):
+        keys.append("PYTHONPATH")
+    overrides = {
+        key: resolved[key]
+        for key in keys
+        if key in resolved and resolved[key] != os.environ.get(key)
+    }
+    # The resolution strips the variables that steer Python's imports from what it
+    # inherited (pec.exec_env._IMPORT_PATH_INJECTORS); the worker must not get them back
+    # from the environment it is merged onto. The runner can only add over os.environ, so
+    # an inherited one the resolution did not set is blanked: Python treats an empty
+    # PYTHONPATH / PYTHONHOME / PYTHONSTARTUP / PYTHONUSERBASE exactly as an unset one.
+    for name in getattr(exec_env, "_IMPORT_PATH_INJECTORS", ("PYTHONPATH",)):
+        if os.environ.get(name) and not resolved.get(name):
+            overrides[name] = ""
+    return overrides

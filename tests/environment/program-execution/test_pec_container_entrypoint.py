@@ -815,6 +815,20 @@ def test_the_runs_governance_and_authority_are_read_only_to_the_worker(setup) ->
     assert plan.container_env["PYTHONDONTWRITEBYTECODE"] == "1"
 
 
+def test_installer_state_goes_to_the_run_home_not_the_read_only_clone(setup) -> None:
+    """PEC-4: the governance clone stays read-only; its installer state lives in the run home."""
+    plan = _plan(setup)
+    home = setup.config["runtime"]["home"]
+    state = plan.container_env["L9_UV_ENV_STATE_DIR"]
+    assert state == f"{home}/.pec-uv-state"
+    writable = sorted(
+        (m["container"] for m in plan.mounts if not m["read_only"]), key=len, reverse=True
+    )
+    owner = next(c for c in writable if state == c or state.startswith(f"{c}/"))
+    assert owner == home
+    assert not state.startswith(f"{home}/.cursor-governance")
+
+
 def test_a_blueprint_holding_a_deeper_governance_tree_or_the_authority_is_refused(
     setup, tmp_path
 ) -> None:
@@ -853,6 +867,69 @@ def test_target_settings_are_selected_by_workspace_origin(setup) -> None:
     assert plan.container_env["PEC_REQUIREMENTS_FILES"] == "requirements-dev.txt"
     _with_origin(setup.ws, "git@github.com:Example-Org/Typed-App.git")
     assert _plan(setup, config=config).target == "Example-Org/Typed-App"
+
+
+def test_a_target_pythonpath_reaches_the_container_and_defaults_to_none(setup) -> None:
+    config = json.loads(json.dumps(setup.config))
+    assert _plan(setup, config=config).container_env["PEC_PYTHONPATH"] == ""
+    config["targets"]["Example-Org/Src-Layout"] = {
+        "pythonpath": ["src", "tools/lib"],
+        "python_packages": [],
+        "requirements_files": [],
+        "validation_command": "",
+        "node": False,
+    }
+    _with_origin(setup.ws, "https://github.com/Example-Org/Src-Layout.git")
+    assert _plan(setup, config=config).container_env["PEC_PYTHONPATH"] == "src:tools/lib"
+
+
+@pytest.mark.parametrize("entry", ["/abs/src", "../escape", "a:b", "has space"])
+def test_schema_refuses_a_pythonpath_that_is_not_one_relative_root(entry: str) -> None:
+    import jsonschema
+
+    config = json.loads(json.dumps(pec.load_config(pec.DEFAULT_CONFIG)))
+    config["targets"]["default"]["pythonpath"] = [entry]
+    schema = json.loads((CONTAINER / "pec-container.schema.json").read_text(encoding="utf-8"))
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(config, schema)
+
+
+def test_the_shipped_memory_target_declares_its_src_layout(setup) -> None:
+    """scu-2026-12 lane M: the memory repository tests import from src, as its CI does."""
+    shipped = pec.load_config(pec.DEFAULT_CONFIG)
+    target = shipped["targets"]["Quantum-L9/l9-graphiti-memory"]
+    assert target["pythonpath"] == ["src"]
+    assert {"pytest==9.1.1", "pydantic==2.13.4", "build==1.5.0"} <= set(target["python_packages"])
+    _with_origin(setup.ws, "https://github.com/Quantum-L9/l9-graphiti-memory.git")
+    plan = _plan(setup, config=json.loads(json.dumps(shipped)))
+    assert plan.target == "Quantum-L9/l9-graphiti-memory"
+    assert plan.container_env["PEC_PYTHONPATH"] == "src"
+
+
+def test_the_toolchain_step_exports_the_target_pythonpath(tmp_path: Path) -> None:
+    text = (CONTAINER / "inner.sh").read_text(encoding="utf-8")
+    start = text.index('export L9_PE_PYTHON="$TOOL_PY"')
+    end = text.index('step "7 baseline"')
+    fragment = tmp_path / "pythonpath.sh"
+    fragment.write_text(
+        "set -uo pipefail\nTOOL_PY=/x/python\n" + text[start:end] + 'echo "PP=${PYTHONPATH:-}"\n',
+        encoding="utf-8",
+    )
+    base = {"PATH": os.environ["PATH"]}
+    for extra, expected in (
+        ({}, "PP="),
+        ({"PEC_PYTHONPATH": "src"}, "PP=src"),
+        ({"PEC_PYTHONPATH": "src", "PYTHONPATH": "/inherited"}, "PP=src:/inherited"),
+    ):
+        proc = subprocess.run(
+            ["bash", str(fragment)],
+            env={**base, **extra},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr
+        assert proc.stdout.strip().splitlines()[-1] == expected
 
 
 def test_a_node_target_mounts_node_or_is_blocked(setup, tmp_path) -> None:
@@ -1127,3 +1204,29 @@ def test_make_target_reaches_the_runner_with_command_line_values(tmp_path: Path)
     )
     assert "CAMPAIGN_MISSING" in proc.stdout
     assert "docker run --detach" in proc.stdout
+
+
+# --- run identity -----------------------------------------------------------------------
+
+
+def test_launches_in_the_same_second_get_distinct_runs(setup, monkeypatch) -> None:
+    """scu-2026-12 lane M: two containers started in one second shared a run directory.
+
+    The second container's authority staging then failed (HOST_PROVISION_FAILED).
+    """
+
+    class FrozenClock:
+        @staticmethod
+        def now(tz=None):
+            import datetime as _dt
+
+            return _dt.datetime(2026, 12, 6, 14, 27, 20, tzinfo=tz)
+
+    monkeypatch.setattr(pec, "datetime", FrozenClock)
+    first, second = _plan(setup), _plan(setup)
+    assert first.container_name != second.container_name
+    assert first.run_dir != second.run_dir
+    for plan in (first, second):
+        assert plan.container_name.startswith("pec-")
+        assert "-20261206T142720Z-" in plan.container_name
+        assert re.fullmatch(r"[0-9a-f]{6}", plan.container_name.rsplit("-", 1)[1])

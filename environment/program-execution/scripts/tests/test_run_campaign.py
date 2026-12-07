@@ -521,6 +521,240 @@ class RunCampaignTests(unittest.TestCase):
             ).stdout.strip()
             self.assertEqual(local, integrated)
 
+    def test_integration_branch_starts_at_the_declared_expected_revision(self) -> None:
+        """PEC-9: a fix campaign for code on an unmerged branch starts on that code.
+
+        The lint-fix campaigns of scu-2026-12 lane M declared the revision of the
+        worker branch they repair. The runner started campaign/<id> from the
+        remote default instead, so the files under repair did not exist and every
+        gate failed. A clone made from a donor holds the donor's commits.
+        """
+        with tempfile.TemporaryDirectory() as raw:
+            temp = Path(raw)
+            origin = temp / "origin"
+            origin.mkdir()
+            _git_init(origin)
+            env = _isolated_git_env()
+            donor = temp / "donor"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(donor)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            subprocess.run(
+                ["git", "-C", str(donor), "checkout", "-q", "-b", "campaign/worker"],
+                check=True,
+                env=env,
+            )
+            (donor / "worker.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(donor), "add", "worker.py"], check=True, env=env)
+            subprocess.run(
+                ["git", *_GIT_IDENTITY, "-C", str(donor), "commit", "-qm", "worker"],
+                check=True,
+                env=env,
+            )
+            declared = subprocess.run(
+                ["git", "-C", str(donor), "rev-parse", "HEAD"],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=env,
+            ).stdout.strip()
+            clone = temp / "clone"
+            subprocess.run(
+                ["git", "clone", "-q", "--local", str(donor), str(clone)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            subprocess.run(
+                ["git", "-C", str(clone), "remote", "set-url", "origin", str(origin)],
+                check=True,
+                env=env,
+            )
+            subprocess.run(["git", "-C", str(clone), "fetch", "-q", "origin"], check=True, env=env)
+            default = subprocess.run(
+                ["git", "-C", str(origin), "symbolic-ref", "--short", "HEAD"],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=env,
+            ).stdout.strip()
+            # The clone sits on the remote default, as an exclusive checkout does.
+            subprocess.run(
+                ["git", "-C", str(clone), "checkout", "-q", "-B", default, f"origin/{default}"],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+
+            branch = self.mod.ensure_integration_branch(
+                clone, "lintfix", expected_revision=declared
+            )
+            started = subprocess.run(
+                ["git", "-C", str(clone), "rev-parse", branch],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=env,
+            ).stdout.strip()
+            self.assertEqual(started, declared)
+
+            with self.assertRaises(self.mod.CampaignError) as caught:
+                self.mod.ensure_integration_branch(clone, "unheld", expected_revision="f" * 40)
+            self.assertIn("expected_revision", str(caught.exception))
+
+    def test_declared_expected_revision_reads_the_matching_target(self) -> None:
+        document = {
+            "targets": [
+                {"repository_id": "Other/repo", "expected_revision": "a" * 40},
+                {"repository_id": "Quantum-L9/l9-graphiti-memory", "expected_revision": "b" * 40},
+            ]
+        }
+        self.assertEqual(
+            self.mod.declared_expected_revision(document, "quantum-l9/l9-graphiti-memory"),
+            "b" * 40,
+        )
+        self.assertEqual(self.mod.declared_expected_revision(document, "absent/repo"), "")
+        self.assertEqual(self.mod.declared_expected_revision(None, "absent/repo"), "")
+        for sentinel in ("UNKNOWN", "collect_at_admission", ""):
+            document["targets"][1]["expected_revision"] = sentinel
+            self.assertEqual(
+                self.mod.declared_expected_revision(document, "Quantum-L9/l9-graphiti-memory"),
+                "",
+                sentinel,
+            )
+        # A branch name, HEAD or a typo is refused, never read as "undeclared".
+        for unusable in ("main", "HEAD", "campaign/scu-2026-12-m-native", "unknown"):
+            document["targets"][1]["expected_revision"] = unusable
+            with self.assertRaises(self.mod.CampaignError, msg=unusable):
+                self.mod.declared_expected_revision(document, "Quantum-L9/l9-graphiti-memory")
+
+    def test_a_linked_worktree_donor_supplies_its_unpublished_head(self) -> None:
+        """PEC-12: a workspace that is a linked worktree cannot seed clone --local.
+
+        Its unpublished commits must still reach the target clone, or a campaign
+        whose expected_revision is that workspace's HEAD has no tree to start on.
+        """
+        with tempfile.TemporaryDirectory() as raw:
+            temp = Path(raw)
+            env = _isolated_git_env()
+
+            def git(*args: str, cwd: Path) -> str:
+                return subprocess.run(
+                    ["git", *_GIT_IDENTITY, "-C", str(cwd), *args],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                ).stdout.strip()
+
+            origin = temp / "origin"
+            origin.mkdir()
+            _git_init(origin)
+            primary = temp / "primary"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(primary)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            git("remote", "set-url", "origin", "https://github.com/Org/repo.git", cwd=primary)
+            donor = temp / "donor"
+            git("worktree", "add", "-q", "-b", "campaign/worker", str(donor), cwd=primary)
+            (donor / "worker.py").write_text("x = 1\n", encoding="utf-8")
+            git("add", "worker.py", cwd=donor)
+            git("commit", "-qm", "worker", cwd=donor)
+            unpublished = git("rev-parse", "HEAD", cwd=donor)
+            self.assertTrue(self.mod.is_linked_worktree(donor))
+            self.assertFalse(self.mod.may_clone_local(donor))
+
+            dest = temp / "dest"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(dest)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            self.assertEqual(self.mod.fetch_donor_head(dest, donor, "Org/repo"), unpublished)
+            branch = self.mod.ensure_integration_branch(
+                dest, "lintfix", expected_revision=unpublished
+            )
+            self.assertEqual(git("rev-parse", branch, cwd=dest), unpublished)
+            # A donor of another repository contributes nothing.
+            self.assertEqual(self.mod.fetch_donor_head(dest, donor, "Other/repo"), "")
+            self.assertEqual(self.mod.fetch_donor_head(dest, None, "Org/repo"), "")
+
+    def test_the_invoking_workspace_donates_when_the_write_root_is_another_repo(self) -> None:
+        """PEC-13: a cross-repository campaign's write root is the governance worktree.
+
+        The target's unpublished HEAD lives in the workspace the campaign was
+        invoked for (``L9_PE_MODE_WORKSPACE``), so that workspace must donate it.
+        """
+        with tempfile.TemporaryDirectory() as raw:
+            temp = Path(raw)
+            env = _isolated_git_env()
+
+            def git(*args: str, cwd: Path) -> str:
+                return subprocess.run(
+                    ["git", *_GIT_IDENTITY, "-C", str(cwd), *args],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                ).stdout.strip()
+
+            origin = temp / "origin"
+            origin.mkdir()
+            _git_init(origin)
+            primary = temp / "primary"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(primary)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            git("remote", "set-url", "origin", "https://github.com/Org/repo.git", cwd=primary)
+            workspace = temp / "workspace"
+            git("worktree", "add", "-q", "-b", "campaign/worker", str(workspace), cwd=primary)
+            (workspace / "worker.py").write_text("x = 1\n", encoding="utf-8")
+            git("add", "worker.py", cwd=workspace)
+            git("commit", "-qm", "worker", cwd=workspace)
+            unpublished = git("rev-parse", "HEAD", cwd=workspace)
+
+            governance = temp / "governance"
+            governance.mkdir()
+            _git_init(governance)
+            git(
+                "remote",
+                "set-url",
+                "origin",
+                "https://github.com/Org/governance.git",
+                cwd=governance,
+            )
+
+            dest = temp / "dest"
+            subprocess.run(
+                ["git", "clone", "-q", str(origin), str(dest)],
+                check=True,
+                capture_output=True,
+                env=env,
+            )
+            with patch.dict(os.environ, {"L9_PE_MODE_WORKSPACE": str(workspace)}):
+                self.assertEqual(self.mod.donor_candidates(governance), [governance, workspace])
+                self.assertEqual(self.mod.fetch_donor_head(dest, governance, "Org/repo"), "")
+                for candidate in self.mod.donor_candidates(governance):
+                    if self.mod.fetch_donor_head(dest, candidate, "Org/repo"):
+                        break
+            branch = self.mod.ensure_integration_branch(
+                dest, "lintfix", expected_revision=unpublished
+            )
+            self.assertEqual(git("rev-parse", branch, cwd=dest), unpublished)
+            with patch.dict(os.environ, {"L9_PE_MODE_WORKSPACE": ""}):
+                self.assertEqual(self.mod.donor_candidates(governance), [governance])
+                self.assertEqual(self.mod.donor_candidates(None), [])
+
     def test_stub_heuristic_applies_to_the_primary_output_only(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             temp = Path(raw)

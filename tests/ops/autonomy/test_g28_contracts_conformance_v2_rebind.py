@@ -236,14 +236,39 @@ def test_all_fifteen_bundles_are_produced_none_excluded() -> None:
     assert on_disk == {d.name for d in produced.values()}, sorted(on_disk)
 
 
+# Bundles re-produced at a later Quantum-L9/.github main because a source they select changed
+# there while their profile digest did not, so the admission recorded in their binding still
+# binds. Each entry names the binding that holds that admission. Amended 2026-12-04 on the
+# operator's instruction: .github 7ed3ac5 (v3.48.0, chatgpt actor and surface) changed
+# actor_registry and surface_registry, so identity-attribution@1 at acbd296 was
+# NOT_CURRENT_AT_AUTHORITY_MAIN and /lcto was BLOCKED. Any other bundle still pins the
+# admitted head exactly.
+REPINNED = {
+    "l9.projection/identity-attribution@1": (
+        "7ed3ac561c24443b4d687511beab8be940ef527f",
+        "governance/projection-bindings/identity-attribution.yaml",
+    ),
+}
+
+
 @pytest.mark.parametrize("profile", sorted(_driver().BUNDLES))
 def test_each_produced_lock_pins_the_admitted_head_and_compiler(profile: str) -> None:
     produced = _produced()
     lock = json.loads((produced[profile] / "bundle.lock.json").read_text(encoding="utf-8"))
     assert lock["projection_profile"]["ref"] == profile
+    revision = _admitted_revision()
+    if profile in REPINNED:
+        revision, binding_rel = REPINNED[profile]
+        decisions = (_yaml(binding_rel).get("admission") or {}).get("decisions") or []
+        admitted = {d["candidate_ref"]: d["candidate_digest"] for d in decisions}
+        # The re-pin carries no new admission: the profile digest is the one already admitted.
+        assert admitted[profile] == lock["projection_profile"]["digest"]
+        if lock.get("composition_profile"):
+            composition = lock["composition_profile"]
+            assert admitted[composition["ref"]] == composition["digest"]
     assert lock["authority"] == {
         "repository": "Quantum-L9/.github",
-        "revision": _admitted_revision(),
+        "revision": revision,
     }
     producer = lock["producer"]
     assert producer["compiler"] == "l9-semantic-compiler"

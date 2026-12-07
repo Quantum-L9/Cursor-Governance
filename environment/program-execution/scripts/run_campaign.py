@@ -932,6 +932,53 @@ def ensure_workspace_wired(workspace: Path) -> None:
     run_cmd(["bash", str(script), str(workspace)], timeout=60, env=env)
 
 
+# A writable root for isolation when the primary governance clone is read-only (PEC container,
+# design C6 / HX3: the executor's governance is mounted read-only). Authority inputs are still
+# read from the primary; only the git state isolation must write (FETCH_HEAD, the worktree's
+# admin directory, branches) moves to a writable clone under this root.
+ISOLATE_ROOT_ENV = "L9_CAMPAIGN_ISOLATE_ROOT"
+ISOLATE_CLONES_DIR = "isolate-clones"
+
+
+def isolate_repository(primary: Path, writable_root: Path | None) -> Path | None:
+    """The writable clone to isolate from, or None to isolate from *primary* as always.
+
+    None (today's behaviour, byte-identical) unless ``L9_CAMPAIGN_ISOLATE_ROOT`` names a root or
+    the primary clone's ``.git`` exists and is not writable. Then the clone lives under that
+    root, or under *writable_root* (the run's L9 home) when no root is named.
+    """
+    override = os.environ.get(ISOLATE_ROOT_ENV, "").strip()
+    git_dir = primary / ".git"
+    if not override and (not git_dir.exists() or os.access(git_dir, os.W_OK)):
+        return None
+    root = Path(override).expanduser() if override else writable_root
+    if root is None:
+        raise CampaignError(
+            f"primary governance clone {primary} is read-only and no writable isolate root "
+            f"is known; set {ISOLATE_ROOT_ENV}"
+        )
+    return root.resolve() / ISOLATE_CLONES_DIR / primary.name
+
+
+def ensure_isolate_clone(primary: Path, clone: Path) -> Path:
+    """A writable clone of *primary* whose origin is primary's origin. Reads primary only."""
+    if (clone / ".git").is_dir():
+        return clone
+    url = run_cmd(
+        ["git", "-C", str(primary), "remote", "get-url", "origin"],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    if url.returncode != 0 or not url.stdout.strip():
+        raise CampaignError(f"primary governance clone {primary} has no origin remote")
+    clone.parent.mkdir(parents=True, exist_ok=True)
+    # --no-hardlinks: objects are copied, so the clone never depends on the read-only store.
+    _git(clone.parent, "clone", "--no-checkout", "--no-hardlinks", str(primary), str(clone))
+    _git(clone, "remote", "set-url", "origin", url.stdout.strip())
+    log(f"isolate clone {clone} (primary {primary} is read-only)")
+    return clone
+
+
 def isolate_worktree(
     primary: Path,
     campaign_id: str,
@@ -939,14 +986,21 @@ def isolate_worktree(
     *,
     git_fn: Callable[..., str] | None = None,
     trace: pe_trace.ExecutionTrace | None = None,
+    writable_root: Path | None = None,
 ) -> Path:
-    """Create an exclusive host isolate from origin/main. Never attach a leftover local feat/."""
-    git = git_fn or (lambda *args, repo=primary: _git(repo, *args))
+    """Create an exclusive host isolate from origin/main. Never attach a leftover local feat/.
+
+    The isolate's git writes go to *primary* unless it is read-only (``isolate_repository``);
+    then they go to a writable clone, and *primary* is only ever read.
+    """
+    clone = isolate_repository(primary, writable_root)
+    repo = primary if clone is None else ensure_isolate_clone(primary, clone)
+    git = git_fn or (lambda *args, repo=repo: _git(repo, *args))
     git("fetch", "origin", "main")
     worktree.parent.mkdir(parents=True, exist_ok=True)
     branch = f"feat/{campaign_id}"
     origin = run_cmd(
-        ["git", "-C", str(primary), "rev-parse", "origin/main"],
+        ["git", "-C", str(repo), "rev-parse", "origin/main"],
         timeout=GIT_TIMEOUT_S,
         env=git_env(),
     )
@@ -959,7 +1013,7 @@ def isolate_worktree(
         log(f"isolate quarantine leftover or unexpected worktree {worktree}")
         quarantine_occupied(worktree, trace=trace)
         git("worktree", "prune")
-    occupants = feat_branch_occupants(primary, branch)
+    occupants = feat_branch_occupants(repo, branch)
     if occupants:
         raise CampaignError(
             f"{branch} is checked out in {occupants[0]}; "
@@ -1526,7 +1580,89 @@ def _bind_exclusive_remote_lineage(
         )
 
 
+#: Where the donor workspace's HEAD is fetched into an exclusive target clone.
+DONOR_HEAD_REF = "refs/l9/donor/HEAD"
+
+
+def fetch_donor_head(dest: Path, donor: Path | None, repository_id: str) -> str:
+    """Fetch the donor workspace's HEAD into ``dest``; return its sha, or ``""``.
+
+    A linked worktree cannot seed ``clone --local`` (it yields a hollow store),
+    so such a donor used to contribute nothing and the target was cloned from
+    the remote alone. A campaign written against the workspace's unpublished
+    commits then had no tree to start on (scu-2026-12 lane M, PEC-12). An
+    ordinary fetch from the worktree transfers complete objects, so it is safe
+    where ``--local`` is not. Shallow donors are skipped: their history is not
+    whole. Nothing but ``DONOR_HEAD_REF`` is written; a failure is logged and
+    left to the declared-revision check, which refuses an unheld commit.
+    """
+    if donor is None or not is_git_repo(donor) or is_shallow_repo(donor):
+        return ""
+    if not donor_matches_repository(donor, repository_id):
+        return ""
+    fetched = run_cmd(
+        [
+            "git",
+            "-C",
+            str(dest),
+            "fetch",
+            "--no-tags",
+            str(donor.resolve()),
+            f"+HEAD:{DONOR_HEAD_REF}",
+        ],
+        timeout=CLONE_TIMEOUT_S,
+        env=git_env(),
+    )
+    if fetched.returncode != 0:
+        log(f"donor fetch from {donor} failed: {(fetched.stderr or fetched.stdout).strip()}")
+        return ""
+    head = run_cmd(
+        ["git", "-C", str(dest), "rev-parse", DONOR_HEAD_REF],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    return (head.stdout or "").strip() if head.returncode == 0 else ""
+
+
 def default_ensure_target_checkout(
+    dest: Path,
+    repository_id: str,
+    *,
+    donor: Path | None = None,
+    source_of_truth: str = "",
+) -> Path:
+    tree = _ensure_target_checkout_tree(
+        dest, repository_id, donor=donor, source_of_truth=source_of_truth
+    )
+    for candidate in donor_candidates(donor):
+        if fetch_donor_head(tree, candidate, repository_id):
+            break
+    return tree
+
+
+#: The workspace a campaign was invoked for (``make campaign WS=``). It is the
+#: same name ``campaign_authority`` reads.
+MODE_WORKSPACE_ENV = "L9_PE_MODE_WORKSPACE"
+
+
+def donor_candidates(donor: Path | None) -> list[Path]:
+    """Workspaces that may hold the target's unpublished HEAD, in order.
+
+    The caller's donor is the campaign's write root, which for a cross-repository
+    campaign is the governance worktree, not the target. The target's commits
+    live in the invoking workspace (``WS=``), so that workspace is tried too
+    (scu-2026-12 lane M, PEC-13). ``fetch_donor_head`` still refuses any
+    candidate whose origin is not the target repository.
+    """
+    out: list[Path] = []
+    raw = os.environ.get(MODE_WORKSPACE_ENV, "").strip()
+    for candidate in (donor, Path(raw) if raw else None):
+        if candidate is not None and candidate not in out:
+            out.append(candidate)
+    return out
+
+
+def _ensure_target_checkout_tree(
     dest: Path,
     repository_id: str,
     *,
@@ -1679,9 +1815,38 @@ def donor_matches_repository(donor: Path, repository_id: str) -> bool:
     )
     if url.returncode != 0:
         return False
-    text = (url.stdout or "").strip().lower()
-    wanted = repository_id.lower()
-    return wanted in text
+    named = repository_of_remote_url((url.stdout or "").strip())
+    return named is not None and named == repository_id.strip().lower()
+
+
+_SCP_REMOTE = re.compile(r"^[^/:@]+@[^/:]+:(?P<path>[^:]+)$")
+
+
+def repository_of_remote_url(url: str) -> str | None:
+    """``<owner>/<name>`` named by a GitHub-style remote URL, lowercased, or None.
+
+    Accepts ``https://host/<owner>/<name>[.git]`` and scp form
+    ``user@host:<owner>/<name>[.git]``. The path must be exactly two segments,
+    so a lookalike (``<name>-fork``, a longer name, or another owner's nested
+    path ending in ``<owner>/<name>``) names a different repository (PEC-13
+    audit).
+    """
+    text = url.strip()
+    scp = _SCP_REMOTE.match(text)
+    if scp:
+        path = scp.group("path")
+    else:
+        parsed = urllib.parse.urlsplit(text)
+        if not parsed.scheme or not parsed.netloc:
+            return None
+        path = parsed.path
+    path = path.strip("/")
+    if path.endswith(".git"):
+        path = path[: -len(".git")]
+    parts = path.split("/")
+    if len(parts) != 2 or not all(parts):
+        return None
+    return "/".join(parts).lower()
 
 
 def fetch_stack_refs(dest: Path, campaign_id: str) -> None:
@@ -1788,13 +1953,59 @@ def write_pr_stack(workspace: Path, stack: dict[str, Any]) -> Path:
     return path
 
 
+#: A declared revision is a commit id. ``UNKNOWN`` and ``collect_at_admission``
+#: declare none, exactly as container/campaign_preflight.py reads them.
+DECLARED_REVISION = re.compile(r"[0-9a-f]{7,40}")
+UNDECLARED_REVISIONS = frozenset({"UNKNOWN", "collect_at_admission"})
+
+
+def declared_expected_revision(document: Any, repository_id: str) -> str:
+    """The commit id a campaign source declares as ``expected_revision``, or ``""``.
+
+    A hex commit id is a declaration. An absent value or a known sentinel
+    (``UNKNOWN``, ``collect_at_admission``) declares none and leaves the start
+    point to the remote default. Anything else (a branch name, ``HEAD``, a
+    typo) is refused: reading it as "no declaration" would silently start the
+    campaign on a tree its author did not name, which is the PEC-9 defect.
+    """
+    if not isinstance(document, dict):
+        return ""
+    wanted = repository_id.strip().lower()
+    for target in document.get("targets") or []:
+        if not isinstance(target, dict):
+            continue
+        if str(target.get("repository_id") or "").strip().lower() != wanted:
+            continue
+        value = str(target.get("expected_revision") or "").strip()
+        if not value or value in UNDECLARED_REVISIONS:
+            return ""
+        if DECLARED_REVISION.fullmatch(value.lower()):
+            return value.lower()
+        raise CampaignError(
+            f"target {repository_id} expected_revision {value!r} is neither a commit id nor "
+            f"one of {sorted(UNDECLARED_REVISIONS)}; name the commit the campaign was written "
+            "against, or UNKNOWN when there is none"
+        )
+    return ""
+
+
 def ensure_integration_branch(
     target_path: Path,
     campaign_id: str,
     *,
     repository_id: str = "",
     source_of_truth: str = "",
+    expected_revision: str = "",
 ) -> str:
+    """Create ``campaign/<id>`` once, at the tree the campaign was written against.
+
+    ``expected_revision`` is the target revision the campaign source declares.
+    When the remote has no ``campaign/<id>`` yet, the branch starts there: a
+    campaign whose files exist only on an unmerged branch (a follow-up fix to
+    worker code, scu-2026-12 lane M PEC-9) would otherwise start from the
+    remote default, lack every file it names, and fail every gate. A declared
+    revision the checkout does not hold is refused, never silently replaced.
+    """
     branch = f"campaign/{campaign_id}"
     exists = run_cmd(
         ["git", "-C", str(target_path), "rev-parse", "--verify", branch],
@@ -1810,8 +2021,22 @@ def ensure_integration_branch(
             timeout=GIT_TIMEOUT_S,
             env=git_env(),
         )
+        revision = expected_revision.strip()
         if remote.returncode == 0:
             start = f"origin/{branch}"
+        elif revision:
+            held = run_cmd(
+                ["git", "-C", str(target_path), "rev-parse", "--verify", f"{revision}^{{commit}}"],
+                timeout=GIT_TIMEOUT_S,
+                env=git_env(),
+            )
+            if held.returncode != 0:
+                raise CampaignError(
+                    f"cannot start {branch} at the declared expected_revision {revision}: "
+                    f"{target_path} does not hold that commit. Publish it, or run from a "
+                    "workspace whose HEAD is that revision so the target clone inherits it."
+                )
+            start = held.stdout.strip()
         else:
             try:
                 start = remote_lineage_ref(
@@ -1989,6 +2214,7 @@ def default_arm(
     repository_id: str,
     target_path: Path,
     source_of_truth: str = "",
+    expected_revision: str = "",
     trace: pe_trace.ExecutionTrace | None = None,
 ) -> dict[str, Any]:
     refuse_hash_campaign_id(campaign_id)
@@ -2003,6 +2229,7 @@ def default_arm(
         campaign_id,
         repository_id=repository_id,
         source_of_truth=source_of_truth,
+        expected_revision=expected_revision,
     )
     with traced(trace, "reconcile", "reconcile", metadata={"repository": repository_id}):
         reconciled = default_reconcile(workspace, repository_id, target_path)
@@ -7280,6 +7507,7 @@ def _stage_isolate_and_emit(run: _CampaignRun) -> CampaignReport | None:
                     write_root,
                     git_fn=hooks.git,
                     trace=trace,
+                    writable_root=l9_home,
                 ).resolve()
     refuse_write_to_dirty_primary(primary, write_root)
 
@@ -7791,6 +8019,9 @@ def _stage_runtime(run: _CampaignRun) -> CampaignReport:
                     repository_id=repository_id,
                     target_path=target_path,
                     source_of_truth=source_of_truth,
+                    expected_revision=declared_expected_revision(
+                        run.campaign_source_doc, repository_id
+                    ),
                     trace=trace,
                 )
     assert_blueprint_immutable(blueprint, accepted_blueprint_inventory, phase="arm")

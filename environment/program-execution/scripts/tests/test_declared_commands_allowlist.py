@@ -406,3 +406,183 @@ def test_assignment_values_are_held_to_the_repository_path_rule(entry: str, admi
     else:
         with pytest.raises(ValueError):
             renderer.declared_command_grants(entry)
+
+
+# -- the shared worker command ceiling reads commands the way the shell does ------------------
+
+CEILING_REFUSED = [
+    # inline code through combined or long options
+    "bash -lc 'make build'",
+    "sh -ec 'make build'",
+    "python3 -Ic 'print(1)'",
+    "python3.12 -c 'print(1)'",
+    "python3 -W error -c 'print(1)'",
+    "node --eval 'x'",
+    "node --eval=x",
+    "node -p 'x'",
+    "node -pe 'x'",
+    "perl -E 'say 1'",
+    "perl -lne 'print'",
+    "ruby -we 'p 1'",
+    # a git or gh write behind a wrapper
+    "nice git push",
+    "nice -n 5 git push",
+    "timeout 5 git push",
+    "timeout -s KILL 5 git push",
+    "xargs git push",
+    "exec git push",
+    "command gh api",
+    "env FOO=1 git push",
+    "env -S 'git push'",
+    "eval pytest",
+    "sudo make build",
+    # command execution through git configuration or options
+    "git -c core.fsmonitor=./evil status",
+    "git -ccore.fsmonitor=./evil status",
+    "git --config-env=core.pager=X log",
+    "git --exec-path=./bin status",
+    "git diff --ext-diff",
+    "git diff --output=out.txt",
+]
+
+CEILING_ADMITTED = [
+    "pytest -q",
+    "python3 tools/build_rehearsal_venv.py",
+    "python3 -m pytest -q tests/rehearsal",
+    "python3 -W error -m pytest -q",
+    "npm run build",
+    "make build",
+    "node scripts/build.js",
+    "perl scripts/check.pl",
+    "timeout 600 pytest -q",
+    "nice -n 5 make build",
+    "env FOO=1 make test",
+    "git status",
+    "git log -c",
+    "git diff --stat",
+    "git -C sub status",
+]
+
+
+@pytest.mark.parametrize("component", CEILING_REFUSED)
+def test_the_ceiling_refuses_disguised_inline_code_wrapped_writes_and_git_config(
+    component: str,
+) -> None:
+    """Each gate refuses it: the shared ceiling, intake, and the worker allow-list."""
+    from peer_execution.validation_command import validation_command_error
+
+    assert validation_command_error(component) is not None, component
+    assert contracts.allowed_command_error(component) is not None, component
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(component)
+
+
+@pytest.mark.parametrize("component", CEILING_ADMITTED)
+def test_the_ceiling_still_admits_ordinary_commands(component: str) -> None:
+    from peer_execution.validation_command import validation_command_error
+
+    assert validation_command_error(component) is None, component
+    assert contracts.allowed_command_error(component) is None, component
+    assert renderer.declared_command_grants(component) == [f"Bash({component})"]
+
+
+def test_check_input_refuses_a_wrapped_git_write() -> None:
+    errors = _schema_errors(["nice git push", "make -C/etc build"])
+    assert len(errors) == 2, errors
+
+
+GLUED_ADMITTED = ["make -C build", "make -Cbuild all", "make -j4 build", "cc -Iinclude -o out x.c"]
+
+
+@pytest.mark.parametrize("entry", GLUED_ADMITTED)
+def test_a_repository_path_glued_to_a_short_option_is_admitted(entry: str) -> None:
+    assert contracts.allowed_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]
+
+
+def test_the_controller_carries_the_ceiling_byte_for_byte() -> None:
+    """The template cannot import peer_execution, so it ships the module itself."""
+    shared = PE_ROOT / "peer_execution/validation_command.py"
+    vendored = CONTROLLER_SCRIPTS / "pec/validation_ceiling.py"
+    assert vendored.read_bytes() == shared.read_bytes()
+
+
+# -- declared commands: an allow-list of executables, not a list of known launchers ---------
+
+LAUNCHER_REFUSED = [
+    "watch git push",
+    "flock lockfile git push",
+    "ionice git push",
+    "taskset 1 git push",
+    "chrt 1 git push",
+    "unbuffer git push",
+    "parallel git push ::: origin",
+    "script -c 'make build'",
+    "npm exec git",
+    "make build SHELL=bash",
+    "./tools/run.sh git push",
+    # a leading assignment does not hide the executable from the ceiling
+    "FOO=1 git push",
+    "X=1 gh api",
+    "A=1 B=2 bash -c x",
+    # read-only git takes an allow-list of options: none hands git a program
+    "git grep -Ohook foo",
+    "git grep --open-files-in-pager=hook foo",
+    "git -p log",
+    "git --paginate log",
+    "git log --textconv",
+    "git log -p",
+    "git show --ext-diff HEAD",
+]
+
+LAUNCHER_ADMITTED = [
+    "python3 -m pytest -q tests",
+    "python3 -B tools/build_rehearsal_venv.py",
+    ".venv/bin/python -m pytest -q",
+    "bash scripts/build.sh",
+    "BUILD_DIR=build make build",
+    "git merge-base --is-ancestor main HEAD",
+    "git status --porcelain",
+    "git grep -n -w needle",
+    "git log --oneline -5",
+    "git diff --check",
+    "git log --diff-filter=A --name-only",
+]
+
+
+@pytest.mark.parametrize("entry", LAUNCHER_REFUSED)
+def test_an_unlisted_launcher_or_a_program_handed_to_git_is_refused(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is not None, entry
+    assert contracts.allowed_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+    assert _schema_errors([entry]), entry
+
+
+@pytest.mark.parametrize("entry", LAUNCHER_ADMITTED)
+def test_listed_executables_and_read_only_git_stay_declarable(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is None, entry
+    assert contracts.allowed_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]
+    assert _schema_errors([entry]) == [], entry
+
+
+VALIDATION_UNCHANGED = [
+    "uv run pytest -q tests/unit",
+    "bash ops/scripts/run_pr_precommit.sh",
+    "npm test",
+    "ls -1 a b",
+]
+
+
+@pytest.mark.parametrize("command", VALIDATION_UNCHANGED)
+def test_the_declared_allow_list_does_not_narrow_validation_commands(command: str) -> None:
+    """The executable allow-list is the declared-command layer; validation commands
+    the repository already uses keep passing the shared ceiling."""
+    from peer_execution.validation_command import validation_command_error
+
+    assert validation_command_error(command) is None, command

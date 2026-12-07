@@ -442,6 +442,221 @@ def render_handoffs(repo_brief: dict[str, Any], governance_brief: dict[str, Any]
     )
 
 
+#: The end-session brief files of one session folder (docs/roadmap/end-session-briefs layout).
+REPOSITORY_BRIEF = "01-repository-handoff.md"
+GOVERNANCE_BRIEF = "02-governance-friction-handoff.md"
+CTO_PROTOCOL_BRIEF = "03-cto-protocol-brief.md"
+#: A1: brief 3's fixed outline, in order: (input key, heading).
+CTO_BRIEF_SECTIONS: tuple[tuple[str, str], ...] = (
+    ("run_outcome", "Run outcome and timeline"),
+    ("coordination_stalls", "Where coordination stalled"),
+    ("waste", "Waste in time, tokens and sessions"),
+    ("scaled", "What scaled"),
+    ("protocol_gaps", "Gaps in MODE.yaml, commands, hooks and gates"),
+    ("ranked_changes", "Changes ranked by leverage, each naming its files"),
+    ("lcto_vs_lcto_pec", "/lcto vs /lcto-pec: converge or separate"),
+)
+UNRECORDED = "UNKNOWN: this CTO session recorded nothing for this section."
+#: /lcto vs /lcto-pec: a mode this session did not run is UNKNOWN, never inferred.
+NOT_RUN = "UNKNOWN for anything this session did not run."
+
+
+def _sibling(name: str) -> Any:
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import importlib  # noqa: PLC0415
+
+    return importlib.import_module(name)
+
+
+def cto_protocol_mode(workspace: Path, session_id: str | None = None) -> str | None:
+    """``lcto-pec``, ``lcto`` or None: the CTO role ``session_role.py`` reports (A1).
+
+    Delegates to ``session_role.cto_session_mode``: a registered ``cto`` role, or this
+    session's existing /lcto marker, or the /lcto-pec receipt. No new marker.
+    """
+    return _sibling("session_role").cto_session_mode(session_id, workspace)
+
+
+def render_repository_brief(repo_brief: dict[str, Any], *, total: int) -> str:
+    session_handoff, _ = _contracts()
+    return "\n".join(
+        [
+            f"# End-session brief 1 of {total} — Repository handoff "
+            f"(PR #{repo_brief['pr_number']})",
+            "",
+            "## Still to do",
+            "",
+            "```text",
+            session_handoff.render(repo_brief),
+            "```",
+            "",
+        ]
+    )
+
+
+def render_governance_brief(governance_brief: dict[str, Any], *, total: int) -> str:
+    _, governance_handoff = _contracts()
+    lines = governance_handoff.render_sections(governance_brief)
+    return "\n".join(
+        [
+            f"# End-session brief 2 of {total} — Governance friction handoff "
+            f"(PR #{governance_brief['pr_number']})",
+            "",
+            "## Environment friction (Cursor-Governance)",
+            "",
+            "```text",
+            "\n".join(lines) if lines else "none",
+            "```",
+            "",
+        ]
+    )
+
+
+def load_cto_brief_input(path: Path | None) -> dict[str, Any]:
+    """The CTO's findings for brief 3: a JSON object keyed by ``CTO_BRIEF_SECTIONS``.
+
+    Each section is a list of strings, except ``ranked_changes``: a list of
+    ``{"change": ..., "files": [...]}`` objects, highest value first. A missing section is
+    rendered UNKNOWN rather than invented; a malformed one is refused.
+    """
+    if path is None:
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"CTO brief input unreadable: {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError("CTO brief input must be a JSON object")
+    unknown = sorted(set(data) - {key for key, _ in CTO_BRIEF_SECTIONS})
+    if unknown:
+        raise ValueError(f"CTO brief input has unknown sections: {unknown}")
+    for key, value in data.items():
+        if not isinstance(value, list):
+            raise ValueError(f"CTO brief section {key} must be a list")
+        for item in value:
+            if key == "ranked_changes":
+                if not isinstance(item, dict):
+                    raise ValueError("every ranked change needs a non-empty change and files list")
+                files = item.get("files")
+                if not (
+                    isinstance(item.get("change"), str)
+                    and item["change"].strip()
+                    and isinstance(files, list)
+                    and files
+                    and all(isinstance(f, str) and f.strip() for f in files)
+                ):
+                    raise ValueError("every ranked change needs a non-empty change and files list")
+            elif not (isinstance(item, str) and item.strip()):
+                raise ValueError(f"CTO brief section {key} holds an empty or non-text item")
+    return data
+
+
+def standing_lessons() -> list[str]:
+    """MODE.yaml's ``operating_protocol.protocol_lessons``, ranked, as brief-3 lines.
+
+    The lessons live in the owning contract and are only rendered here. An unreadable
+    contract or list is UNKNOWN, never an empty list that reads as "no lessons".
+    """
+    try:
+        protocol = _sibling("cto_mode").load_contract()["operating_protocol"]
+        lessons = protocol.get("protocol_lessons")
+    except Exception as exc:  # noqa: BLE001 - reported as UNKNOWN in the brief
+        return [f"UNKNOWN: the CTO mode contract could not be read ({type(exc).__name__})."]
+    if not isinstance(lessons, list) or not lessons:
+        return ["UNKNOWN: governance/cto-mode/MODE.yaml carries no protocol_lessons list."]
+    lines = []
+    for rank, lesson in enumerate(lessons, start=1):
+        if not isinstance(lesson, dict):
+            return ["UNKNOWN: a protocol_lessons entry is malformed."]
+        change = " ".join(str(lesson.get("change", "")).split())
+        lines.append(
+            f"{rank}. {lesson.get('id', '?')} [{lesson.get('status', '?')}] {change} — "
+            f"`{lesson.get('file', '?')}`"
+        )
+    return lines
+
+
+def render_cto_protocol_brief(
+    *, session_id: str, mode: str, pr_number: int, findings: dict[str, Any]
+) -> str:
+    """Brief 3 of 3: the CTO operating lens turned on the CTO protocol itself (CP-1)."""
+    written = _sibling("operator_time").operator_now()
+    lines = [
+        "# End-session brief 3 of 3 — CTO protocol brief",
+        "",
+        f"Session `{session_id}` · mode `/{mode}` · PR #{pr_number} · written {written}",
+        "",
+        "**Contract.** This brief ranks above briefs 1 and 2 in value. It turns the CTO "
+        "operating lens on the protocol itself: `/lcto` (`governance/cto-mode/MODE.yaml`) "
+        "and `/lcto-pec` (`governance/lcto-pec-mode/MODE.yaml`), with their commands, hooks "
+        "and gates. Proposals here are proposals: none is admitted, and each needs the "
+        "owner's decision before it changes a MODE file.",
+        "",
+    ]
+    lines += [
+        "## Standing protocol lessons (governance/cto-mode/MODE.yaml protocol_lessons)",
+        "",
+        *standing_lessons(),
+        "",
+    ]
+    for key, heading in CTO_BRIEF_SECTIONS:
+        lines += [f"## {heading}", ""]
+        items = findings.get(key) or []
+        if not items:
+            lines.append(UNRECORDED)
+            if key == "lcto_vs_lcto_pec":
+                lines.append(NOT_RUN)
+        elif key == "ranked_changes":
+            lines += [
+                f"{rank}. {item['change'].strip()} — "
+                + ", ".join(f"`{f.strip()}`" for f in item["files"])
+                for rank, item in enumerate(items, start=1)
+            ]
+        else:
+            lines += [f"- {item.strip()}" for item in items]
+        lines.append("")
+    return "\n".join(lines)
+
+
+def write_session_briefs(
+    root: Path,
+    session_id: str,
+    repo_brief: dict[str, Any],
+    governance_brief: dict[str, Any],
+    *,
+    cto_mode: str | None,
+    cto_findings: dict[str, Any],
+) -> list[Path]:
+    """Write ``<root>/<session-id>/``: briefs 1 and 2 always, brief 3 only in a CTO session."""
+    folder = root / session_id
+    folder.mkdir(parents=True, exist_ok=True)
+    total = 3 if cto_mode else 2
+    pages = [
+        (REPOSITORY_BRIEF, render_repository_brief(repo_brief, total=total)),
+        (GOVERNANCE_BRIEF, render_governance_brief(governance_brief, total=total)),
+    ]
+    if cto_mode:
+        pages.append(
+            (
+                CTO_PROTOCOL_BRIEF,
+                render_cto_protocol_brief(
+                    session_id=session_id,
+                    mode=cto_mode,
+                    pr_number=int(repo_brief["pr_number"]),
+                    findings=cto_findings,
+                ),
+            )
+        )
+    written = []
+    for name, text in pages:
+        path = folder / name
+        path.write_text(text, encoding="utf-8")
+        written.append(path)
+    return written
+
+
 def _render_findings(findings: list[dict[str, Any]]) -> str:
     lines: list[str] = []
     for item in findings:
@@ -548,6 +763,30 @@ def cmd_handoff(args: argparse.Namespace) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(render_handoffs(repo_brief, governance_brief), encoding="utf-8")
         print(f"wrote {out}")
+    if args.briefs_root:
+        session_id = _sibling("cto_mode").resolve_session_id(args.session_id)
+        if session_id is None:
+            print(
+                "ERROR: --briefs-root needs the session id (--session-id or a host session)",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            findings = load_cto_brief_input(
+                Path(args.cto_brief_input) if args.cto_brief_input else None
+            )
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        for path in write_session_briefs(
+            Path(args.briefs_root),
+            session_id,
+            repo_brief,
+            governance_brief,
+            cto_mode=cto_protocol_mode(workspace, session_id),
+            cto_findings=findings,
+        ):
+            print(f"wrote {path}")
     return 0
 
 
@@ -665,6 +904,17 @@ def main() -> int:
     handoff.add_argument("--next", action="append", help="a next step (repeatable)")
     handoff.add_argument("--workspace", help="the published workspace (default: cwd)")
     handoff.add_argument("--out", help="also write both briefs as one Markdown page here")
+    handoff.add_argument(
+        "--briefs-root",
+        help="also write <root>/<session-id>/ end-session briefs: 01 and 02 always, and "
+        "03-cto-protocol-brief.md when this session holds /lcto or /lcto-pec",
+    )
+    handoff.add_argument("--session-id", help="the session folder name (default: host session)")
+    handoff.add_argument(
+        "--cto-brief-input",
+        help="JSON findings for brief 3, keyed run_outcome, coordination_stalls, waste, "
+        "scaled, protocol_gaps, ranked_changes ([{change, files}]), lcto_vs_lcto_pec",
+    )
     handoff.set_defaults(func=cmd_handoff)
 
     friction = sub.add_parser(

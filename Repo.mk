@@ -224,6 +224,11 @@ REPO_TEST_FAST_PATHS := \
 REPO_TEST_FAST_PATHS += \
 	tests/test_coding_projection_evaluator_unavailable_audit.py \
 	skills/l9-coding-agent/tests/test_selection_currency.py
+# W4-DOG (#1511): the selection-partition test and the baseline-count audit ran in
+# no required pull-request check; collect them here, never on the allowlist.
+REPO_TEST_FAST_PATHS += \
+	skills/l9-coding-agent/tests/test_selection_partition.py \
+	tests/ops/audit
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
 # P-CI (2026-12-03, campaign pec-hardening-2026-12): the Program Execution,
 # autonomy and environment test roots ran in no required pull-request check, so
@@ -237,6 +242,13 @@ REPO_TEST_FAST_PATHS += \
 	environment/program-execution/conformance \
 	autonomy/tests \
 	tests/environment
+# scu-2026-12 (#1563): the campaign handoff audit runs on its own pull request.
+# Literal file only; tests/governance/policy stays on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/governance/test_scu_2026_12_handoff_audit.py
+# CG-ARC-01 ARC-G (2026-12-07): tests/org_policy (the org-policy validator,
+# the D5 grammar-identity witnesses and the auditor's digest-binding tests) ran
+# only in validate-org-policy, which is not a required check. Literal path.
+REPO_TEST_FAST_PATHS += tests/org_policy
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast

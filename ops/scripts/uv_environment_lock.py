@@ -2,7 +2,7 @@
 """POSIX lock and session adapter for ensure_uv_environment.sh.
 
 Process safety only. The shell script remains the only uv sync owner. This
-module acquires the existing ``.l9/uv-environment.lock`` with ``fcntl.flock``
+module acquires the existing ``uv-environment.lock`` with ``fcntl.flock``
 and runs that script in a new session so a SIGTERM to the caller does not
 kill the mutation or drop the lock early.
 
@@ -15,6 +15,10 @@ They do not create the lock file. ``exec-shared`` keeps the shared lock open
 across the replacement image so a writer cannot enter between the check and
 the exec. Its failure codes are 80, 81, and 82 so a hook's own 0 or 2 is
 never read as "did not run".
+
+It never resolves a path itself: the lock, marker and log directory are passed
+by the caller from its state directory (``<root>/.l9``, or ``L9_UV_ENV_STATE_DIR``
+when set). ``state-dir --root ROOT`` prints that resolution for callers and tests.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ import sys
 import time
 from pathlib import Path
 
+STATE_DIR_ENV = "L9_UV_ENV_STATE_DIR"
 LOCK_FD = 8
 _POLL_S = 0.05
 _LOG_PREFIX = "uv-environment."
@@ -243,6 +248,20 @@ def _option(args: list[str], name: str) -> str | None:
     return args[index + 1]
 
 
+def state_dir(root: Path, env: dict[str, str] | None = None) -> Path:
+    """The writer's state directory, resolved exactly as ensure_uv_environment.sh does."""
+    value = (os.environ if env is None else env).get(STATE_DIR_ENV, "")
+    return Path(value) if value else root / ".l9"
+
+
+def _state_dir_main(args: list[str]) -> int:
+    raw = _option(args, "--root")
+    if raw is None:
+        return _fail("UV: state-dir requires --root PATH", 2)
+    print(state_dir(Path(raw)))
+    return 0
+
+
 def _probe_main(args: list[str]) -> int:
     raw = _option(args, "--lock")
     if raw is None:
@@ -286,6 +305,8 @@ def _reader_main(args: list[str], *, replace: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == ["state-dir"]:
+        return _state_dir_main(args[1:])
     if not args or args[0] not in {"probe-shared", "launch", "wait-shared", "exec-shared"}:
         return _fail(
             "usage: uv_environment_lock.py probe-shared --lock PATH"

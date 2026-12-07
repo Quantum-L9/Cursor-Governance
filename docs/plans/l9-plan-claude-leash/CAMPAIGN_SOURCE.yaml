@@ -1,0 +1,315 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+plan_status: Ready
+metadata:
+  campaign_id: l9-plan-claude-leash
+  title: L9 plan Claude worker leash
+  version: 1.0.0
+  created_at: '2026-11-22T01:08:03Z'
+  status: operator_intake
+  owner: program_owner
+  intended_host: Quantum-L9/Cursor-Governance
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+  rendered_by: skills/l9-plan/scripts/render_campaign_source.py
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+operator_directive:
+  objective: 'Change /l9-plan so every PE plan it renders keeps a Claude Code CLI worker on a short leash.
+    Before planning, the skill and the slash command bind /architect and stop unless architect mode is
+    ACTIVE and each composed view was read. The pe-campaign renderer emits a Worker leash section: each
+    Claude Code session bootstraps with a stale L4 receipt; renew that stale L4 receipt by starting and
+    executing the work from a clean work tree of the plan baseline so the make pr gates will be open;
+    a definition of done; one PR_REMEDIATE=0 make pr; then the SessionEnd hook session_end_close.py; then
+    stand down; a hard stop outside write_allow. cursor-build and embedded renders do not get that section.
+    MEMORY_PREFETCH namespace cursor-governance snapshot_digest 2ec96cffff07f4f3067efb3a5f1f21c7e5e5b222055ea46cad95a545a9448643
+    checked_record_count 436 conflicts 0 policy_version memory-phase-lock/v2. Architect mode ACTIVE. Composition
+    digests: architecture sha256:ac3b440f654543fc8c3d547b1910041835e86277da636ac9b0d8d36739d4df28; governance
+    sha256:c5d80dbdb7d99eccebdaac663c5f1db8a24252db89b8135205e841d5468d1794; evidence sha256:3eec77f93453af484e53504a7119938aa34d854f61822e77ed6f09730c2ca1d0;
+    contracts sha256:e499a076e3f406506a6bbe38208805aa9fea9f92dc22995331f34cc0a49a9ab1; capabilities sha256:a42f2987ac439d21b151db242b4bd782c3e591c2786f3a83a35f287e06b7f830;
+    strategic sha256:cc362f794d51799fa223b3924f50be8aa116ffd8281beae2d697615cd231277b; signals sha256:a6b4d4480a5964b19b02059e2813ad624999b28166e765a3be53740df2b611f2.
+    Binding law from those views: L9-HARD-001 makes architect-before-plan non-compensable; L9-MONOTONIC-001
+    allows the leash only as a narrowing; L9-AUTH-001 grants no merge or deploy; L9-PROJECTION-001 keeps
+    the leash a declared selection from the plan envelope plus this skill law.'
+  mode: controlled_autonomous_until_material_boundary
+program:
+  id: l9-plan-claude-leash
+  name: L9 plan Claude worker leash
+  version: 1.0.0
+  owner: program_owner
+  definition_status: ready
+  snapshot_at: '2026-11-22'
+  target_repository_id: Quantum-L9/Cursor-Governance
+  objective: 'Change /l9-plan so every PE plan it renders keeps a Claude Code CLI worker on a short leash.
+    Before planning, the skill and the slash command bind /architect and stop unless architect mode is
+    ACTIVE and each composed view was read. The pe-campaign renderer emits a Worker leash section: each
+    Claude Code session bootstraps with a stale L4 receipt; renew that stale L4 receipt by starting and
+    executing the work from a clean work tree of the plan baseline so the make pr gates will be open;
+    a definition of done; one PR_REMEDIATE=0 make pr; then the SessionEnd hook session_end_close.py; then
+    stand down; a hard stop outside write_allow. cursor-build and embedded renders do not get that section.
+    MEMORY_PREFETCH namespace cursor-governance snapshot_digest 2ec96cffff07f4f3067efb3a5f1f21c7e5e5b222055ea46cad95a545a9448643
+    checked_record_count 436 conflicts 0 policy_version memory-phase-lock/v2. Architect mode ACTIVE. Composition
+    digests: architecture sha256:ac3b440f654543fc8c3d547b1910041835e86277da636ac9b0d8d36739d4df28; governance
+    sha256:c5d80dbdb7d99eccebdaac663c5f1db8a24252db89b8135205e841d5468d1794; evidence sha256:3eec77f93453af484e53504a7119938aa34d854f61822e77ed6f09730c2ca1d0;
+    contracts sha256:e499a076e3f406506a6bbe38208805aa9fea9f92dc22995331f34cc0a49a9ab1; capabilities sha256:a42f2987ac439d21b151db242b4bd782c3e591c2786f3a83a35f287e06b7f830;
+    strategic sha256:cc362f794d51799fa223b3924f50be8aa116ffd8281beae2d697615cd231277b; signals sha256:a6b4d4480a5964b19b02059e2813ad624999b28166e765a3be53740df2b611f2.
+    Binding law from those views: L9-HARD-001 makes architect-before-plan non-compensable; L9-MONOTONIC-001
+    allows the leash only as a narrowing; L9-AUTH-001 grants no merge or deploy; L9-PROJECTION-001 keeps
+    the leash a declared selection from the plan envelope plus this skill law.'
+  problem_statement: 'Change /l9-plan so every PE plan it renders keeps a Claude Code CLI worker on a
+    short leash. Before planning, the skill and the slash command bind /architect and stop unless architect
+    mode is ACTIVE and each composed view was read. The pe-campaign renderer emits a Worker leash section:
+    each Claude Code session bootstraps with a stale L4 receipt; renew that stale L4 receipt by starting
+    and executing the work from a clean work tree of the plan baseline so the make pr gates will be open;
+    a definition of done; one PR_REMEDIATE=0 make pr; then the SessionEnd hook session_end_close.py; then
+    stand down; a hard stop outside write_allow. cursor-build and embedded renders do not get that section.
+    MEMORY_PREFETCH namespace cursor-governance snapshot_digest 2ec96cffff07f4f3067efb3a5f1f21c7e5e5b222055ea46cad95a545a9448643
+    checked_record_count 436 conflicts 0 policy_version memory-phase-lock/v2. Architect mode ACTIVE. Composition
+    digests: architecture sha256:ac3b440f654543fc8c3d547b1910041835e86277da636ac9b0d8d36739d4df28; governance
+    sha256:c5d80dbdb7d99eccebdaac663c5f1db8a24252db89b8135205e841d5468d1794; evidence sha256:3eec77f93453af484e53504a7119938aa34d854f61822e77ed6f09730c2ca1d0;
+    contracts sha256:e499a076e3f406506a6bbe38208805aa9fea9f92dc22995331f34cc0a49a9ab1; capabilities sha256:a42f2987ac439d21b151db242b4bd782c3e591c2786f3a83a35f287e06b7f830;
+    strategic sha256:cc362f794d51799fa223b3924f50be8aa116ffd8281beae2d697615cd231277b; signals sha256:a6b4d4480a5964b19b02059e2813ad624999b28166e765a3be53740df2b611f2.
+    Binding law from those views: L9-HARD-001 makes architect-before-plan non-compensable; L9-MONOTONIC-001
+    allows the leash only as a narrowing; L9-AUTH-001 grants no merge or deploy; L9-PROJECTION-001 keeps
+    the leash a declared selection from the plan envelope plus this skill law.'
+  target_state: A pe-campaign render of fixtures/plan_pass.json contains Worker leash (binding), stale
+    L4 receipt, session_end_close.py, and PR_REMEDIATE=0; A cursor-build render of fixtures/plan_pass.json
+    does not contain Worker leash (binding); skills/l9-plan/SKILL.md runs architect_mode.py and stops
+    unless mode is ACTIVE before Memory prefetch; commands/l9-plan.md exists and commands/COMMANDS_MANIFEST.yaml
+    lists slash /l9-plan
+  scope:
+    include:
+    - skills/l9-plan/SKILL.md
+    - skills/l9-plan/references/plan-workflow-pe-autonomy.md
+    - skills/l9-plan/scripts/render_plan_pe_autonomy.py
+    - skills/l9-plan/scripts/self_test.py
+    - commands/l9-plan.md
+    - commands/COMMANDS_MANIFEST.yaml
+    exclude:
+    - l9-plan-simple cursor-build behavior beyond asserting the leash section is absent
+    - product repositories other than Quantum-L9/Cursor-Governance
+    - merge, deploy, Graphiti writes, and Neo4j writes
+    - hand-editing commands/COMMANDS_MANIFEST.yaml
+    - any path outside the six files above
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+targets:
+- id: TARGET-001
+  name: Quantum-L9/Cursor-Governance
+  kind: git_repository
+  authority_owner: Quantum-L9/Cursor-Governance
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/Cursor-Governance
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: UNKNOWN
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: program_owner
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: The target repository identity and pre-execution revision are recorded.
+  source_type: repository_inspection
+  source_location: Quantum-L9/Cursor-Governance
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: plan_execution
+  objective: 'Change /l9-plan so every PE plan it renders keeps a Claude Code CLI worker on a short leash.
+    Before planning, the skill and the slash command bind /architect and stop unless architect mode is
+    ACTIVE and each composed view was read. The pe-campaign renderer emits a Worker leash section: each
+    Claude Code session bootstraps with a stale L4 receipt; renew that stale L4 receipt by starting and
+    executing the work from a clean work tree of the plan baseline so the make pr gates will be open;
+    a definition of done; one PR_REMEDIATE=0 make pr; then the SessionEnd hook session_end_close.py; then
+    stand down; a hard stop outside write_allow. cursor-build and embedded renders do not get that section.
+    MEMORY_PREFETCH namespace cursor-governance snapshot_digest 2ec96cffff07f4f3067efb3a5f1f21c7e5e5b222055ea46cad95a545a9448643
+    checked_record_count 436 conflicts 0 policy_version memory-phase-lock/v2. Architect mode ACTIVE. Composition
+    digests: architecture sha256:ac3b440f654543fc8c3d547b1910041835e86277da636ac9b0d8d36739d4df28; governance
+    sha256:c5d80dbdb7d99eccebdaac663c5f1db8a24252db89b8135205e841d5468d1794; evidence sha256:3eec77f93453af484e53504a7119938aa34d854f61822e77ed6f09730c2ca1d0;
+    contracts sha256:e499a076e3f406506a6bbe38208805aa9fea9f92dc22995331f34cc0a49a9ab1; capabilities sha256:a42f2987ac439d21b151db242b4bd782c3e591c2786f3a83a35f287e06b7f830;
+    strategic sha256:cc362f794d51799fa223b3924f50be8aa116ffd8281beae2d697615cd231277b; signals sha256:a6b4d4480a5964b19b02059e2813ad624999b28166e765a3be53740df2b611f2.
+    Binding law from those views: L9-HARD-001 makes architect-before-plan non-compensable; L9-MONOTONIC-001
+    allows the leash only as a narrowing; L9-AUTH-001 grants no merge or deploy; L9-PROJECTION-001 keeps
+    the leash a declared selection from the plan envelope plus this skill law.'
+  owner: program_owner
+  target_id: TARGET-001
+dependency_edges: []
+waves:
+- id: W0
+  name: wave_0
+  task_ids:
+  - TASK-001
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: 'Activate /coding-agent before the first edit and read the admitted views. If mode is not ACTIVE,
+    stop. Each Claude Code '
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: CHANGE
+  objective: 'Activate /coding-agent before the first edit and read the admitted views. If mode is not
+    ACTIVE, stop. Each Claude Code session bootstraps with a stale L4 receipt. Renew that stale L4 receipt
+    by starting and executing this work from a clean work tree of origin/main 6106fece3ce5469a1c983d27faefdff0dd226482,
+    so the make pr gates will be open. The checkout at /Users/ib-mac/Cursor-Governance on feat/codeql-merge-bind
+    is not that work tree. Do not start there. Edit only skills/l9-plan/SKILL.md, skills/l9-plan/references/plan-workflow-pe-autonomy.md,
+    skills/l9-plan/scripts/render_plan_pe_autonomy.py, skills/l9-plan/scripts/self_test.py, commands/l9-plan.md,
+    and commands/COMMANDS_MANIFEST.yaml. In SKILL.md insert a hard step before Memory prefetch: run architect_mode.py
+    on for the workspace, read each load composed view, and stop unless mode is ACTIVE. In plan-workflow-pe-autonomy.md
+    require that same architect step and require the pe-campaign projection to contain a Worker leash
+    section. In render_plan_pe_autonomy.py emit that section only for pe-campaign, immediately after the
+    title. The section states that each Claude Code session bootstraps with a stale L4 receipt, that the
+    worker renews it by starting and executing from a clean work tree of the plan baseline so the make
+    pr gates will be open, that the definition of done is the write_allow diff plus the plan success properties,
+    that publication is one PR_BASE=origin/main PR_REMEDIATE=0 make -C $HOME/.cursor-governance pr with
+    WS set to that clean work tree, that when that command returns, including nonzero, the worker runs
+    bash $HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh --class
+    observer session_end_close.py once and stands down, and that a hard stop forbids opening, searching,
+    or editing any path outside write_allow, and forbids pytest, ruff, make lint, make validate, gh pr
+    create, a second make pr, remediation, looking around, and fixes outside the whitelist. cursor-build
+    and embedded renders omit the section. In self_test.py assert the pe-campaign render of fixtures/plan_pass.json
+    contains Worker leash (binding), stale L4 receipt, session_end_close.py, and PR_REMEDIATE=0, and assert
+    the cursor-build render omits Worker leash (binding). Create commands/l9-plan.md as the live slash
+    command with the architect-before-planning hard step and a pointer to skills/l9-plan/SKILL.md. Then
+    run python3 ops/scripts/generate_commands_manifest.py once so COMMANDS_MANIFEST.yaml lists /l9-plan.
+    Do not hand-edit the manifest list. Do not open, search, or edit any other path. When those files
+    are committed, run PR_BASE=origin/main PR_REMEDIATE=0 make -C $HOME/.cursor-governance pr WS=<that
+    clean work tree> once. When it returns, including nonzero, run the SessionEnd hook once, then stand
+    down. Do not remediate. END.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - skills/l9-plan/SKILL.md
+  - skills/l9-plan/references/plan-workflow-pe-autonomy.md
+  - skills/l9-plan/scripts/render_plan_pe_autonomy.py
+  - skills/l9-plan/scripts/self_test.py
+  - commands/l9-plan.md
+  - commands/COMMANDS_MANIFEST.yaml
+  consumers:
+  - program_execution_controller
+  - campaign_operator
+  entrypoints:
+  - make campaign
+  actions:
+  - change_declared_paths
+  acceptance:
+  - id: AC-001
+    statement: self_test.py exits 0, the pe-campaign render contains the Worker leash markers, the cursor-build
+      render omits Worker leash (binding), and commands/COMMANDS_MANIFEST.yaml lists slash /l9-plan.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-001-01
+    method: command
+    command_or_inspection: python3 skills/l9-plan/scripts/self_test.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - declared_validation_fails
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T3
+    reversibility: reversible
+    blast_radius: skills/l9-plan/SKILL.md, skills/l9-plan/references/plan-workflow-pe-autonomy.md, skills/l9-plan/scripts/render_plan_pe_autonomy.py,
+      skills/l9-plan/scripts/self_test.py, commands/l9-plan.md, commands/COMMANDS_MANIFEST.yaml
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: task-001_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids:
+  - TASK-001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - TASK-001 is complete with its declared validation passing.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: The local Cursor-Governance checkout is feat/codeql-merge-bind and dirty, so a worker that
+    starts there publishes the wrong tree and leaves the L4 receipt stale
+  owner: program_owner
+  mitigations:
+  - Stop unless the work tree is a clean checkout of origin/main 6106fece3ce5469a1c983d27faefdff0dd226482
+  acceptance_status: accepted
+- id: RISK-002
+  statement: generate_commands_manifest.py rewrites more than the /l9-plan row
+  owner: program_owner
+  mitigations:
+  - Run it once and commit only commands/COMMANDS_MANIFEST.yaml if the diff is the manifest regeneration.
+    Stand down if it edits any other path.
+  acceptance_status: accepted
