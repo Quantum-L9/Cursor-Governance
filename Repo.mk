@@ -249,6 +249,9 @@ REPO_TEST_FAST_PATHS += tests/governance/test_scu_2026_12_handoff_audit.py
 # the D5 grammar-identity witnesses and the auditor's digest-binding tests) ran
 # only in validate-org-policy, which is not a required check. Literal path.
 REPO_TEST_FAST_PATHS += tests/org_policy
+# COMPOSER-INTENT (2026-12-07): the intent-written Problem replacement tests
+# run on their own pull request. Literal file only.
+REPO_TEST_FAST_PATHS += ops/scripts/tests/test_compose_pr_problem_intent.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
