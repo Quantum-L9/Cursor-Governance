@@ -45,7 +45,7 @@ No Core `Organization CI` run is recorded on push for this repository.
 
 | Where | What | State |
 |---|---|---|
-| Core `nightly-full-suite.yml` 10:13 UTC | `make test` (`repo-test`: registry suites) | — |
+| Core `nightly-full-suite.yml` 10:13 UTC | `make test` (`repo-test`: registry suites, including `program-execution-fast-roots` from this PR) | — |
 | `l9-lint-test.yml` schedule 06:37 UTC | registry runner `--profile ci` (whole suite with coverage) | **red**: 47767718327 (12m07s) and 47619312941 (14m58s), suite `program-execution-controller` exit 123 |
 | `codeql-nightly.yml` | security-extended | green, about 2m |
 
@@ -58,7 +58,7 @@ No Core `Organization CI` run is recorded on push for this repository.
 | D3 | `tests/ops/memory/test_cross_repo_lifecycle.py`: in `test-fast` (`tests/ops/memory`) and in `memory-cross-repo.yml` | judge lists both | **Open, same reasoning as D2.** The workflow also uploads a junit receipt, which `test-fast` does not produce. |
 | D4 | Whole suite nightly twice: local `l9-lint-test.yml` schedule (`--profile ci`) and Core `nightly-full-suite.yml` (`make test`) | — | **Open.** Core is the declared owner (`docs/nightly-full-suite.md`). The local nightly is the only one with coverage XML. Retiring it is a workflow edit outside this lane's paths. |
 | D5 | `test-fast` on push: local `l9-lint-test.yml` push step | no Core push run recorded | **Not a duplicate.** It is the sole push owner. |
-| D6 | Program Execution roots: in `test-fast`, absent from every nightly | `fast_selection_nightly_coverage.py` on `ea11dc9`: FAIL, 125 of 512 files uncovered (21 conformance, 77 scripts/tests, 27 tests) | **Open, Q4.** The owner should be a registry suite in `ops/config/python-contract.json`, which is outside this lane's paths. Frozen shrink-only in the guard test meanwhile. Run alone with the PE import root on `PYTHONPATH`: 1744 passed, 15 xfailed, 139 s. |
+| D6 | Program Execution roots: in `test-fast`, absent from every nightly | `fast_selection_nightly_coverage.py` on `ea11dc9`: FAIL, 125 of 512 files uncovered (21 conformance, 77 scripts/tests, 27 tests) | **Fixed (A-CL-001 Q4).** Registry suite `program-execution-fast-roots` owns them, and both nightlies run it. Through the runner: 1744 passed, 15 xfailed, 145 s. |
 
 ## Counts
 

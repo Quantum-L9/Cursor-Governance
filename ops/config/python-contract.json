@@ -271,6 +271,46 @@
         }
       },
       "rationale": "The Wave 3 generated-data suite is globally ignored by root pytest and driven by its own unittest orchestrator (run_wave3_tests.py), which shells out to `python -m unittest discover` over the conformance/routing/negative/golden directories. Run as an opaque command in both profiles: no pytest arguments are appended and any nonzero result fails the whole runner."
+    },
+    {
+      "id": "program-execution-fast-roots",
+      "kind": "pytest",
+      "working_directory": ".",
+      "owned_paths": [
+        "environment/program-execution/conformance",
+        "environment/program-execution/scripts/tests",
+        "environment/program-execution/tests"
+      ],
+      "env": {
+        "TESTING": "true",
+        "PYTHONPATH": "${REPO_ROOT}:${REPO_ROOT}/environment/program-execution"
+      },
+      "append_user_pytest_args": true,
+      "allow_exit_5": false,
+      "profiles": {
+        "local": {
+          "argv": [
+            "environment/program-execution/conformance",
+            "environment/program-execution/scripts/tests",
+            "environment/program-execution/tests"
+          ]
+        },
+        "ci": {
+          "argv": [
+            "environment/program-execution/conformance",
+            "environment/program-execution/scripts/tests",
+            "environment/program-execution/tests",
+            "-n",
+            "auto",
+            "--dist",
+            "loadgroup",
+            "--timeout=300",
+            "--tb=short",
+            "-v"
+          ]
+        }
+      },
+      "rationale": "CI-LAT-1 (CTO answer A-CL-001): these three Program Execution roots are in Repo.mk REPO_TEST_FAST_PATHS (P-CI), but the root conftest.py collect_ignores them, so before this suite they ran on pull requests and in no nightly. Core's scoped pull-request selection may leave them out of a pull request, so the nightly registry owns them (proof: ops/scripts/fast_selection_nightly_coverage.py). cwd is the repository root so the root conftest.py fixtures apply as in test-fast. PYTHONPATH names environment/program-execution explicitly: it is the import root of the conformance tests' `adapters` package, which test-fast reaches only because scripts/tests modules insert it into sys.path before conformance is collected. Exit 5 is a failure: these roots always hold tests. The ci profile keeps xdist loadgroup and the 300s timeout, with no coverage arguments."
     }
   ]
 }

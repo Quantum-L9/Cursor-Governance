@@ -71,46 +71,55 @@ Owned by Core and already fail-closed toward more tests (see above). On
    `test-fast` set equals pytest's (511 files against 512, the extra one an empty
    auditor module), and its `repo-root` verdict equals pytest's collection of
    `tests environment ops skills autonomy`.
-2. **The gap the proof found, recorded and frozen.** Measured on `ea11dc9`:
-   `environment/program-execution/{conformance,scripts/tests,tests}` (125 files)
-   are named in `REPO_TEST_FAST_PATHS` (P-CI), but the root `conftest.py`
-   `collect_ignore`s them and no registry suite owns them. They run on every PR
-   today and in no nightly. The fix is a registry suite in
-   `ops/config/python-contract.json` (Q4), which is outside this lane's paths.
-   A `Repo.mk` target was tried and withdrawn: `test_makefile_capability_graph`
-   pins the root's own rules, because capability logic belongs in fragments and
-   suite topology in the registry. Until Q4 lands,
-   `tests/ops/scripts/test_fast_selection_nightly_coverage.py` holds the three
-   roots on a frozen, shrink-only list (the pattern of
-   `test_required_ci_collects_all_tests.py`). A new uncovered root fails, and
-   a covered root must leave the list. Run on their own, the three roots need
-   `environment/program-execution` on `PYTHONPATH`: the conformance tests import
-   `adapters` from there. Measured that way: 1744 passed, 15 xfailed, 139 s.
+2. **The gap the proof found, closed (CTO answer A-CL-001, Q4).** Measured on
+   `ea11dc9`: `environment/program-execution/{conformance,scripts/tests,tests}`
+   (125 files) are named in `REPO_TEST_FAST_PATHS` (P-CI), but the root
+   `conftest.py` `collect_ignore`s them and no registry suite owned them. They ran
+   on every PR and in no nightly. `ops/config/python-contract.json` now has the
+   pytest suite `program-execution-fast-roots`, which owns the three roots. Core's
+   `nightly-full-suite.yml` (`make test`) and the repository's own nightly
+   (`--profile ci`) both run the registry. Its `PYTHONPATH` names
+   `environment/program-execution` explicitly, because that is the import root of
+   the conformance tests' `adapters` package; in `test-fast` it is reached only
+   because scripts/tests modules insert it into `sys.path` first. Run through the
+   registry runner: 1744 passed, 15 xfailed, 145 s. The guard's frozen
+   shrink-only list is now empty: the live proof must PASS, and the three roots
+   must stay owned by that suite.
+   Decision, recorded: in local `make pr` changed-file mode, a change under these
+   roots now runs the whole suite (about 2.5 min), as `claude-code-autonomy`
+   already does for its root. The repo-root suite no longer runs them
+   file-by-file there. An earlier `Repo.mk` target was withdrawn:
+   `test_makefile_capability_graph` pins the root's own rules, and suite
+   topology belongs in the registry.
 3. **Census**: `docs/campaigns/ci-core-analyze-01/CI-LAT-1-census.md`.
 
 ## Acceptance (as this lane can prove it)
 
 | # | Criterion | State |
 |---|---|---|
-| 1 | PR run with the new selection, duration and counts next to 47861501060 | BLOCKED on Q1 (Core pin advance); the shadow line above is the measured prediction (35 of 891 files) |
-| 2 | Expense judge verdict on the recipe, not UNKNOWN | `BOUNDED_FAST` on this PR's own run (the recipe is unchanged; the scope rides `PYTEST_ADDOPTS`) |
+| 1 | PR run with the new selection, duration and counts next to 47861501060 | **Gated on Q1** (operator-reserved Core pin advance, §16; A-CL-001). This PR's own run 47881005053 is the "before" on an unchanged recipe: 11,016 passed in 835.6 s (Analyze 14m35s), with the shadow line `would run 1 of 898 test file(s)` as the measured prediction. On #1585 the line read 35 of 891 |
+| 2 | Expense judge verdict on the recipe, not UNKNOWN | `BOUNDED_FAST`, `selected_suite=bounded:6`, on this PR's run 47881005053 (the recipe is unchanged; the scope rides `PYTEST_ADDOPTS`) |
 | 3 | Tests: changed tests selected; auditor tests selected; undeterminable selection falls back to full; budget fails an overrun | Selection and fallback: Core's tests own them (`tests/tools/test_pr_test_scope*.py` in l9-ci-core). Budget: Q3. This lane's tests cover the coverage proof |
-| 4 | Coverage proof | `tests/ops/scripts/test_fast_selection_nightly_coverage.py`. The proof runs on every PR. It reports FAIL, 125 files under three frozen roots, until Q4 lands; every other `test-fast` file is covered |
+| 4 | Coverage proof | `tests/ops/scripts/test_fast_selection_nightly_coverage.py`: PASS, 513 `test-fast` files, 388 owned by `repo-root` and 125 by `program-execution-fast-roots`, none uncovered. It runs on every PR |
 | 5 | Each census duplicate has an owner decision or is open with a reason | census |
 
-## CTO questions (Core changes, not made here)
+## CTO questions and answers (A-CL-001)
 
 - **Q1**: a §16 pin advance of `run-repository-verification` (and its rendered
   copies) to a commit at or after `e59d14c`, so the `on` policy reaches
-  Cursor-Governance.
+  Cursor-Governance. *Answer:* reserved for the operator (activation, §16;
+  D2 condition 2 needs canary evidence). Criterion 1 is gated on it.
 - **Q2**: scope `merge_group` by `MERGE_GROUP_BASE..HEAD`, the base L10
   already designs; keep `push` and nightly whole. Without it the queue stays
   at about one merge per 10–15 minutes.
 - **Q3**: `pr_test_budget_seconds` should bound only a scoped `pull_request`
   phase, or be adopted after Q2.
+  *Answer (Q2, Q3):* Core changes, assigned as lane CI-LAT-2 in
+  Quantum-L9/l9-ci-core.
 - **Q4** (scope of this lane): add `ops/config/python-contract.json` to this
   lane's write paths for one pytest suite owning the three frozen roots. Q1 must
-  not land before Q4, or those 125 files run only in merge groups.
+  not land before Q4, or those 125 files run only in merge groups. *Answer:*
+  approved. Done in this PR (item 2).
 
 ## Known residual
 
@@ -118,4 +127,4 @@ The repository's own nightly `L9 Lint and Test` (schedule) has been red since
 at least run 47619312941 (2026-12-06) on registry suite
 `program-execution-controller` (exit 123). A red nightly is weaker evidence than
 a green one. That suite lives outside this lane's paths, so it is recorded as a
-finding and not repaired here.
+finding and not repaired here. The CTO carries it as a campaign finding (A-CL-001).

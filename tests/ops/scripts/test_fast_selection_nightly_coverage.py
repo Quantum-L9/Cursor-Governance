@@ -67,45 +67,48 @@ def _repo(tmp_path: Path, repo_mk: str, files: list[str], conftest: str = "") ->
 # --- the live repository ----------------------------------------------------
 
 # The test-fast roots no nightly registry suite collected when this guard was
-# taken (2026-12-07, main @ ea11dc9): the root conftest.py collect_ignores them
-# and no suite in ops/config/python-contract.json owns them (125 files). Frozen
-# and shrink-only, the pattern of test_required_ci_collects_all_tests.py: a new
-# uncovered root fails, and a listed root that becomes covered must leave the
-# list. The fix is a registry suite owning these roots (CI-LAT-1 CTO-QUESTION
-# Q4); Core's pull-request scope must not leave them out of a pull request
-# before it lands.
-FROZEN_UNCOVERED_ROOTS = frozenset(
-    {
-        "environment/program-execution/conformance",
-        "environment/program-execution/scripts/tests",
-        "environment/program-execution/tests",
-    }
+# taken (2026-12-07, main @ ea11dc9: 125 files; the root conftest.py
+# collect_ignores them). CTO answer A-CL-001 gave them a registry suite, so
+# the frozen shrink-only list this guard started with is empty and the proof
+# must PASS outright. They must stay owned by that named nightly suite.
+PE_FAST_ROOTS = (
+    "environment/program-execution/conformance",
+    "environment/program-execution/scripts/tests",
+    "environment/program-execution/tests",
 )
+PE_SUITE = "suite:program-execution-fast-roots"
 
 
-def test_live_repository_uncovered_files_stay_inside_the_frozen_roots() -> None:
+def test_live_repository_every_fast_file_has_a_nightly_suite() -> None:
     report = cov.evaluate(REPO)
-    assert report.status in {"PASS", "FAIL"}, report.detail
-    assert report.owners, "the proof covered no file"
-    outside = [
-        path
-        for path in report.uncovered
-        if not any(cov._under(path, root) for root in FROZEN_UNCOVERED_ROOTS)
-    ]
-    assert outside == [], f"test-fast files with no nightly suite: {outside[:20]}"
+    assert report.status == "PASS", (report.detail, report.uncovered[:20])
+    assert report.uncovered == ()
 
 
-def test_live_repository_frozen_roots_only_shrink() -> None:
+def test_live_program_execution_roots_are_owned_by_the_named_nightly_suite() -> None:
     report = cov.evaluate(REPO)
-    still_uncovered = {
-        root
-        for root in FROZEN_UNCOVERED_ROOTS
-        if any(cov._under(path, root) for path in report.uncovered)
+    pe_files = {
+        path: owner
+        for path, owner in report.owners.items()
+        if any(cov._under(path, root) for root in PE_FAST_ROOTS)
     }
-    assert still_uncovered == FROZEN_UNCOVERED_ROOTS, (
-        "now covered nightly; remove from FROZEN_UNCOVERED_ROOTS: "
-        f"{sorted(FROZEN_UNCOVERED_ROOTS - still_uncovered)}"
-    )
+    assert len(pe_files) >= 125, len(pe_files)
+    assert set(pe_files.values()) == {PE_SUITE}
+    for root in PE_FAST_ROOTS:
+        assert any(cov._under(path, root) for path in pe_files), root
+
+
+def test_live_registry_suite_names_its_import_root_explicitly() -> None:
+    contract = json.loads((REPO / "ops/config/python-contract.json").read_text(encoding="utf-8"))
+    suite = next(s for s in contract["suites"] if s["id"] == PE_SUITE.removeprefix("suite:"))
+    assert suite["kind"] == "pytest"
+    assert sorted(suite["owned_paths"]) == sorted(PE_FAST_ROOTS)
+    assert suite["working_directory"] == "."
+    assert suite["allow_exit_5"] is False
+    assert "${REPO_ROOT}/environment/program-execution" in suite["env"]["PYTHONPATH"].split(":")
+    for profile in ("local", "ci"):
+        argv = suite["profiles"][profile]["argv"]
+        assert [token for token in argv if token in PE_FAST_ROOTS] == list(PE_FAST_ROOTS)
 
 
 def test_live_cli_exit_code_and_report_agree() -> None:
@@ -117,7 +120,8 @@ def test_live_cli_exit_code_and_report_agree() -> None:
     )
     data = json.loads(result.stdout)
     assert data["schema"] == cov.SCHEMA
-    assert result.returncode == {"PASS": 0, "FAIL": 1}[data["status"]]
+    assert data["status"] == "PASS"
+    assert result.returncode == 0, result.stdout + result.stderr
     assert sum(data["covered_by"].values()) + len(data["uncovered"]) == data["fast_file_count"]
 
 
