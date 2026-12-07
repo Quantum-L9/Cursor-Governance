@@ -152,6 +152,16 @@ class RefreshStateTests(unittest.TestCase):
             evaluate(receipt(commits_behind=-1, origin_sha=SHA_B), now=NOW)["state"], STALE
         )
 
+    def test_fetch_failed_carries_its_stderr_detail_without_changing_state(self) -> None:
+        """#1138: the reason a fetch failed is reported, and changes nothing else."""
+        detail = "attempts=3: fatal: Connection reset by peer"
+        result = evaluate(
+            receipt(outcome="fetch-failed", origin_sha="unknown", outcome_detail=detail), now=NOW
+        )
+        self.assertEqual(result["state"], UNKNOWN)
+        self.assertEqual(result["outcome_detail"], detail)
+        self.assertIn("Connection reset by peer", result["reason"])
+
     def test_reset_failed_is_stale_and_fetch_failed_is_unknown(self) -> None:
         self.assertEqual(evaluate(receipt(outcome="reset-failed"), now=NOW)["state"], STALE)
         self.assertEqual(
