@@ -2003,7 +2003,7 @@
     },
     {
       "path": "peer_execution/tests/test_validation_command.py",
-      "sha256": "be979edda444824fb79ef3b371dd68d382e569ba981684e963419e5eb3dc5674"
+      "sha256": "35bf20665c581b0f29beefb0c3d28694a08b04d9ec500d43c2d6a3a2cd5f9364"
     },
     {
       "path": "peer_execution/tests/test_worktree_observation.py",
@@ -2011,7 +2011,7 @@
     },
     {
       "path": "peer_execution/validation_command.py",
-      "sha256": "3f0b5ea7cefedd171951a61585df0deed3012842947b208e157df0e7b05d11c1"
+      "sha256": "49444ef93945109856c8dfce36efd151b112e0531345d8b28773b8a69add0abe"
     },
     {
       "path": "program_policy.py",
@@ -2267,7 +2267,7 @@
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist.py",
-      "sha256": "fae010efcf2c8f1aa63ed46441e529d5e98f6bd66815dbc424fefb99ca4b90d6"
+      "sha256": "42f4b105864dbfd439c6d880bed7d74e3e9709208ffd4914b3a515cf33dc0b14"
     },
     {
       "path": "scripts/tests/test_declared_commands_allowlist_audit.py",

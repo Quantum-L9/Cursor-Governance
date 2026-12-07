@@ -121,6 +121,16 @@ _INTERPRETERS: dict[str, _Interpreter] = {
     "ruby": _Interpreter("e", valued="IrCEFKx", numeric="0WT"),
 }
 
+#: GNU make reads a makefile from its own arguments with `--eval` / `-E`, and runs
+#: recipes through whatever `SHELL` names; `MAKEFLAGS` re-enters both as options.
+#: make permutes its arguments (`make build --eval=x`) and accepts any unique
+#: abbreviation of a long option (`--ev=x`), so every argument is read.
+_MAKE_EVAL_LONG = "--eval"
+_MAKE_VALUED_SHORT = frozenset("CfIoW")
+_MAKE_RESERVED_VARIABLES = frozenset(
+    {"SHELL", ".SHELLFLAGS", "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKE", "MAKESHELL"}
+)
+
 _GIT_PREFIX_FLAGS = frozenset({"-C", "--git-dir", "--work-tree", "--namespace"})
 _GIT_PREFIX_ASSIGNMENTS = ("--git-dir=", "--work-tree=", "--namespace=")
 #: The only global options a git command may carry besides the prefix flags.
@@ -341,6 +351,41 @@ def _inline_program_option(interpreter: _Interpreter, tail: tuple[str, ...]) -> 
     return None
 
 
+def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str | None:
+    """A make argument that hands make a makefile or a shell to run, if any."""
+    for token in tokens[:executable_index]:
+        if _is_assignment(token) and token.split("=", 1)[0] in _MAKE_RESERVED_VARIABLES:
+            return token
+    arguments = tokens[executable_index + 1 :]
+    index = 0
+    while index < len(arguments):
+        token = arguments[index]
+        index += 1
+        if token == "--":
+            break
+        if _is_assignment(token) and token.split("=", 1)[0] in _MAKE_RESERVED_VARIABLES:
+            return token
+        if token.startswith("--"):
+            name = token.split("=", 1)[0]
+            if len(name) >= len("--ev") and _MAKE_EVAL_LONG.startswith(name):
+                return token
+            continue
+        if not token.startswith("-") or token == "-":
+            continue
+        letters = token[1:]
+        for position, letter in enumerate(letters):
+            if letter == "E":
+                return token
+            if letter in _MAKE_VALUED_SHORT:
+                if position == len(letters) - 1:
+                    index += 1  # the value is the next argument
+                break
+    for token in arguments[index:]:
+        if _is_assignment(token) and token.split("=", 1)[0] in _MAKE_RESERVED_VARIABLES:
+            return token
+    return None
+
+
 def _git_subcommand(tokens: tuple[str, ...], executable_index: int) -> tuple[str | None, int]:
     """The subcommand and its index. Global options are allow-listed: `-c`,
     `--config-env`, `--exec-path`, `-p` / `--paginate` and anything else that
@@ -422,6 +467,12 @@ def validate_validation_command(command: str) -> str:
         any(flag in tail for flag in ("-c", "-e")) or _inline_program_option(interpreter, tail)
     ):
         raise ValidationCommandError("validation command must not execute inline code")
+    if Path(tokens[executable_index]).name in {"make", "gmake"}:
+        refused = _make_program_option(tokens, executable_index)
+        if refused is not None:
+            raise ValidationCommandError(
+                "validation command must not hand make a makefile or shell to run: " + refused
+            )
     if executable == "git":
         subcommand, position = _git_subcommand(tokens, executable_index)
         if subcommand not in SAFE_GIT_VALIDATION_COMMANDS:

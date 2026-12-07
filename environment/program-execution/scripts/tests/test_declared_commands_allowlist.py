@@ -586,3 +586,53 @@ def test_the_declared_allow_list_does_not_narrow_validation_commands(command: st
     from peer_execution.validation_command import validation_command_error
 
     assert validation_command_error(command) is None, command
+
+
+# -- P1-F2: make's inline makefile and shell are refused by the renderer as by intake ------
+
+MAKE_REFUSED = [
+    "make --eval='x: ; git push'",
+    "make -E 'x: ; git push'",
+    "make --eval=x",
+    "make -E x",
+    "make --ev=x",  # GNU make accepts a unique abbreviation of a long option
+    "make build --eval=x",  # make reads options after targets
+    "make -sE x",
+    "make -C sub -E x",
+    "make SHELL=./tools/sh build",
+    "SHELL=./tools/sh make build",
+    "env MAKEFLAGS=--eval=x make",
+    "make build MAKEFLAGS=-Ex",
+]
+
+MAKE_GRANTED = [
+    "make build",
+    "make test",
+    "make -C build",
+    "make -j4 build",
+    "make -f Makefile.ci test",
+    "make -s build",
+    "make -e build",
+    "make build PREFIX=build/out",
+]
+
+
+@pytest.mark.parametrize("entry", MAKE_REFUSED)
+def test_make_inline_makefile_or_shell_is_refused_by_renderer_and_intake(entry: str) -> None:
+    """One verdict, from `declared_command_error`: the renderer must not grant what
+    intake refuses, whichever way make is handed a makefile or a shell to run."""
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+    assert contracts.allowed_command_error(entry) is not None, entry
+
+
+@pytest.mark.parametrize("entry", MAKE_GRANTED)
+def test_plain_make_targets_are_still_granted_by_renderer_and_intake(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]
+    assert contracts.allowed_command_error(entry) is None, entry
