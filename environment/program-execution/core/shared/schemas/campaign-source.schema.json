@@ -252,6 +252,15 @@
         "type": "object",
         "additionalProperties": true,
         "properties": {
+          "allowed_commands": {
+            "type": "array",
+            "description": "Commands the task's worker may run beyond validation (P1-F): exact commands, or composites of exact commands joined by &&. The worker allow-list grants each component exactly and nothing else. No other shell operator, substitution, expansion or glob; no absolute, home-relative or .. path.",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?!.*(?:^|[\\s=])/)(?!.*(?:^|[\\s=/])\\.\\.(?:/|\\s|$))\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?(?:\\s*&&\\s*[^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00\\s][^;|&><$`(){}*?\\[\\]~\\\\\\r\\n\\x00]*?)*\\s*$"
+            }
+          },
           "consumers": {
             "type": "array",
             "items": {
