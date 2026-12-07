@@ -17,8 +17,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[3]
 SOURCE = (
-    REPO
-    / "docs/campaigns/12-05-26/scu-2026-12/lanes/M-evidence-correction/CAMPAIGN_SOURCE.yaml"
+    REPO / "docs/campaigns/12-05-26/scu-2026-12/lanes/M-evidence-correction/CAMPAIGN_SOURCE.yaml"
 )
 RECEIPT = "docs/receipts/l9-memory-release-3.4.5.md"
 PROOF = "docs/REMAINING_PRODUCTION_PROOF.md"
