@@ -123,10 +123,94 @@ _INTERPRETERS: dict[str, _Interpreter] = {
 
 _GIT_PREFIX_FLAGS = frozenset({"-C", "--git-dir", "--work-tree", "--namespace"})
 _GIT_PREFIX_ASSIGNMENTS = ("--git-dir=", "--work-tree=", "--namespace=")
-#: Global git options that make any subcommand run a configured program.
-_GIT_REFUSED_GLOBAL = ("-c", "--config-env", "--exec-path")
-#: Options that run an external program or write a file, wherever they appear.
-_GIT_REFUSED_ANYWHERE = ("--exec-path", "--ext-diff", "--output")
+#: The only global options a git command may carry besides the prefix flags.
+_GIT_GLOBAL_OPTIONS = frozenset({"--no-pager", "--no-replace-objects", "--literal-pathspecs"})
+#: Options a read-only subcommand may take: an allow-list, so an option that
+#: hands git a program to run (`-O`, `--open-files-in-pager`, `--textconv`,
+#: `--ext-diff`, `--exec`, ...) or a file to write (`--output`) is refused by
+#: not being on it. A value goes after `=` or in the next argument, which the
+#: check reads as an operand.
+_GIT_SUBCOMMAND_OPTIONS = frozenset(
+    {
+        "--abbrev",
+        "--abbrev-commit",
+        "--abbrev-ref",
+        "--all",
+        "--all-match",
+        "--ancestry-path",
+        "--author",
+        "--basic-regexp",
+        "--batch-check",
+        "--branch",
+        "--cached",
+        "--committer",
+        "--contains",
+        "--count",
+        "--date",
+        "--decorate",
+        "--deleted",
+        "--dirstat",
+        "--exclude",
+        "--exclude-standard",
+        "--exit-code",
+        "--extended-regexp",
+        "--files-with-matches",
+        "--first-parent",
+        "--fixed-strings",
+        "--format",
+        "--full-name",
+        "--git-dir",
+        "--graph",
+        "--grep",
+        "--heads",
+        "--ignore-case",
+        "--ignored",
+        "--invert-grep",
+        "--is-ancestor",
+        "--is-inside-work-tree",
+        "--line-number",
+        "--long",
+        "--max-count",
+        "--merges",
+        "--modified",
+        "--name-only",
+        "--name-status",
+        "--no-color",
+        "--no-merges",
+        "--no-renames",
+        "--no-textconv",
+        "--no-ext-diff",
+        "--null",
+        "--numstat",
+        "--oneline",
+        "--others",
+        "--porcelain",
+        "--pretty",
+        "--quiet",
+        "--reverse",
+        "--short",
+        "--shortstat",
+        "--show-toplevel",
+        "--since",
+        "--sort",
+        "--stage",
+        "--staged",
+        "--stat",
+        "--summary",
+        "--symbolic-full-name",
+        "--tags",
+        "--until",
+        "--untracked-files",
+        "--verify",
+        "--word-regexp",
+        "--batch",
+        "--check",
+        "--diff-filter",
+    }
+)
+#: Short options a read-only subcommand may take, alone or clustered (`-nw`).
+#: `-O` (open files in a pager program) and `-p` are deliberately absent.
+_GIT_SUBCOMMAND_SHORT = frozenset("abcEeFhHiIlLmnoqstuvwz")
 
 # Read-only git subcommands a worker may run to prove its own work. A command
 # that writes the index, the worktree or a remote is not validation.
@@ -195,11 +279,26 @@ def _skip_wrapper(tokens: tuple[str, ...], index: int, wrapper: str) -> int:
     return index
 
 
+def _is_assignment(token: str) -> bool:
+    """`NAME=value`, which the shell applies to the command that follows."""
+    name, sep, _value = token.partition("=")
+    return bool(sep) and name.replace("_", "a").isalnum() and not name[:1].isdigit()
+
+
 def _executable_index(tokens: tuple[str, ...]) -> int:
-    """Index of the executable that really runs, looking through wrappers."""
+    """Index of the executable that really runs.
+
+    Leading `NAME=value` assignments are not the executable (`FOO=1 git push`
+    runs git), and a wrapper is looked through to the command it runs.
+    """
     index = 0
-    while index < len(tokens) and Path(tokens[index]).name in _WRAPPERS:
-        index = _skip_wrapper(tokens, index + 1, Path(tokens[index]).name)
+    while index < len(tokens):
+        if _is_assignment(tokens[index]):
+            index += 1
+        elif Path(tokens[index]).name in _WRAPPERS:
+            index = _skip_wrapper(tokens, index + 1, Path(tokens[index]).name)
+        else:
+            break
     return index
 
 
@@ -242,24 +341,44 @@ def _inline_program_option(interpreter: _Interpreter, tail: tuple[str, ...]) -> 
     return None
 
 
-def _git_subcommand(tokens: tuple[str, ...], executable_index: int) -> str | None:
+def _git_subcommand(tokens: tuple[str, ...], executable_index: int) -> tuple[str | None, int]:
+    """The subcommand and its index. Global options are allow-listed: `-c`,
+    `--config-env`, `--exec-path`, `-p` / `--paginate` and anything else that
+    could make the subcommand run a program are refused by not being on it."""
     index = executable_index + 1
     while index < len(tokens):
         token = tokens[index]
-        if token.startswith(_GIT_REFUSED_GLOBAL):
-            raise ValidationCommandError(
-                "validation git command must not set configuration or an exec path: " + token
-            )
         if token in _GIT_PREFIX_FLAGS:
             index += 2
             continue
-        if token.startswith(_GIT_PREFIX_ASSIGNMENTS):
+        if token.startswith(_GIT_PREFIX_ASSIGNMENTS) or token in _GIT_GLOBAL_OPTIONS:
             index += 1
             continue
         if token.startswith("-"):
-            index += 1
+            raise ValidationCommandError(
+                "validation git command uses a global option outside the allowlist: " + token
+            )
+        return token, index
+    return None, index
+
+
+def _git_option_outside_allowlist(arguments: tuple[str, ...]) -> str | None:
+    for token in arguments:
+        if token == "--":
+            return None
+        if not token.startswith("-") or token == "-":
             continue
-        return token
+        if token.startswith("--"):
+            if token.split("=", 1)[0] not in _GIT_SUBCOMMAND_OPTIONS:
+                return token
+            continue
+        letters = token[1:]
+        if letters.isdigit():  # `-1`, `-20`: a commit count
+            continue
+        if letters[:1] == "n" and letters[1:].isdigit():  # `-n5`
+            continue
+        if not set(letters) <= _GIT_SUBCOMMAND_SHORT:
+            return token
     return None
 
 
@@ -304,16 +423,15 @@ def validate_validation_command(command: str) -> str:
     ):
         raise ValidationCommandError("validation command must not execute inline code")
     if executable == "git":
-        refused = next((token for token in tail if token.startswith(_GIT_REFUSED_ANYWHERE)), None)
-        if refused is not None:
-            raise ValidationCommandError(
-                "validation git command must not run an external program or write a file: "
-                + refused
-            )
-        subcommand = _git_subcommand(tokens, executable_index)
+        subcommand, position = _git_subcommand(tokens, executable_index)
         if subcommand not in SAFE_GIT_VALIDATION_COMMANDS:
             raise ValidationCommandError(
                 "validation git command is not in the read-only validation allowlist: " + value
+            )
+        refused = _git_option_outside_allowlist(tokens[position + 1 :])
+        if refused is not None:
+            raise ValidationCommandError(
+                "validation git command uses an option outside the read-only allowlist: " + refused
             )
     return value
 
@@ -345,6 +463,135 @@ def path_outside_repository(command: str) -> str | None:
                 or ".." in body.replace("\\", "/").split("/")
             ):
                 return token
+    return None
+
+
+#: Executables a declared command (P1-F) may start, by family (`python3.12` is
+#: `python`). An allow-list: a launcher nobody listed (`watch`, `flock`,
+#: `ionice`, `taskset`, `chrt`, `unbuffer`, `parallel`, `script`, ...) is refused
+#: because it is not on it, not because someone remembered to deny it. The
+#: wrappers the ceiling looks through stay usable in front of these.
+DECLARED_EXECUTABLES = frozenset(
+    {
+        "bash",
+        "cargo",
+        "cc",
+        "clang",
+        "gcc",
+        "git",
+        "go",
+        "ls",
+        "make",
+        "mypy",
+        "node",
+        "nodejs",
+        "npm",
+        "perl",
+        "pypy",
+        "pytest",
+        "python",
+        "ruby",
+        "ruff",
+        "sh",
+        "tox",
+    }
+)
+
+#: Words that name a program. In the arguments of a declared command one of these
+#: is another command being handed over to run (`watch git push`,
+#: `npm exec git`), so it is refused. Test runners stay usable as module names
+#: (`python3 -m pytest`).
+_COMMAND_WORDS = frozenset(
+    {
+        "ash",
+        "bash",
+        "busybox",
+        "cargo",
+        "chrt",
+        "command",
+        "csh",
+        "curl",
+        "dash",
+        "doas",
+        "docker",
+        "env",
+        "eval",
+        "exec",
+        "fish",
+        "flock",
+        "gh",
+        "git",
+        "go",
+        "ionice",
+        "ksh",
+        "kubectl",
+        "make",
+        "mksh",
+        "nice",
+        "node",
+        "nodejs",
+        "nohup",
+        "npm",
+        "npx",
+        "parallel",
+        "perl",
+        "pip",
+        "pnpm",
+        "podman",
+        "pypy",
+        "python",
+        "rsync",
+        "ruby",
+        "scp",
+        "script",
+        "setsid",
+        "sh",
+        "ssh",
+        "stdbuf",
+        "su",
+        "sudo",
+        "taskset",
+        "tcsh",
+        "time",
+        "timeout",
+        "unbuffer",
+        "uv",
+        "uvx",
+        "watch",
+        "wget",
+        "xargs",
+        "yarn",
+        "zsh",
+    }
+)
+
+
+def _family(word: str) -> str:
+    return Path(word).name.rstrip("0123456789.")
+
+
+def declared_command_error(command: str) -> str | None:
+    """Why ``command`` is not a declarable worker command (P1-F), or None.
+
+    On top of the validation ceiling: the executable that really runs (after
+    leading assignments and the wrappers the ceiling looks through) must be on
+    `DECLARED_EXECUTABLES`, and no argument after it may name another program.
+    Repository-path rules are `path_outside_repository`'s.
+    """
+    problem = validation_command_error(command)
+    if problem is not None:
+        return problem
+    tokens = _shell_tokens(command.strip())
+    index = _executable_index(tokens)
+    executable = _family(tokens[index])
+    if executable not in DECLARED_EXECUTABLES and Path(tokens[index]).name not in (
+        DECLARED_EXECUTABLES
+    ):
+        return f"declared command starts {tokens[index]!r}, which is not a declarable executable"
+    for token in tokens[index + 1 :]:
+        for word in (token, token.split("=", 1)[1]) if "=" in token else (token,):
+            if word and not word.startswith("-") and _family(word) in _COMMAND_WORDS:
+                return f"declared command hands another program to run: {token!r}"
     return None
 
 

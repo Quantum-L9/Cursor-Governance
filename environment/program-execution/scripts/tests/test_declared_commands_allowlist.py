@@ -505,3 +505,84 @@ def test_the_controller_carries_the_ceiling_byte_for_byte() -> None:
     shared = PE_ROOT / "peer_execution/validation_command.py"
     vendored = CONTROLLER_SCRIPTS / "pec/validation_ceiling.py"
     assert vendored.read_bytes() == shared.read_bytes()
+
+
+# -- declared commands: an allow-list of executables, not a list of known launchers ---------
+
+LAUNCHER_REFUSED = [
+    "watch git push",
+    "flock lockfile git push",
+    "ionice git push",
+    "taskset 1 git push",
+    "chrt 1 git push",
+    "unbuffer git push",
+    "parallel git push ::: origin",
+    "script -c 'make build'",
+    "npm exec git",
+    "make build SHELL=bash",
+    "./tools/run.sh git push",
+    # a leading assignment does not hide the executable from the ceiling
+    "FOO=1 git push",
+    "X=1 gh api",
+    "A=1 B=2 bash -c x",
+    # read-only git takes an allow-list of options: none hands git a program
+    "git grep -Ohook foo",
+    "git grep --open-files-in-pager=hook foo",
+    "git -p log",
+    "git --paginate log",
+    "git log --textconv",
+    "git log -p",
+    "git show --ext-diff HEAD",
+]
+
+LAUNCHER_ADMITTED = [
+    "python3 -m pytest -q tests",
+    "python3 -B tools/build_rehearsal_venv.py",
+    ".venv/bin/python -m pytest -q",
+    "bash scripts/build.sh",
+    "BUILD_DIR=build make build",
+    "git merge-base --is-ancestor main HEAD",
+    "git status --porcelain",
+    "git grep -n -w needle",
+    "git log --oneline -5",
+    "git diff --check",
+    "git log --diff-filter=A --name-only",
+]
+
+
+@pytest.mark.parametrize("entry", LAUNCHER_REFUSED)
+def test_an_unlisted_launcher_or_a_program_handed_to_git_is_refused(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is not None, entry
+    assert contracts.allowed_command_error(entry) is not None, entry
+    with pytest.raises(ValueError):
+        renderer.declared_command_grants(entry)
+    assert _schema_errors([entry]), entry
+
+
+@pytest.mark.parametrize("entry", LAUNCHER_ADMITTED)
+def test_listed_executables_and_read_only_git_stay_declarable(entry: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    assert declared_command_error(entry) is None, entry
+    assert contracts.allowed_command_error(entry) is None, entry
+    assert renderer.declared_command_grants(entry) == [f"Bash({entry})"]
+    assert _schema_errors([entry]) == [], entry
+
+
+VALIDATION_UNCHANGED = [
+    "uv run pytest -q tests/unit",
+    "bash ops/scripts/run_pr_precommit.sh",
+    "npm test",
+    "ls -1 a b",
+]
+
+
+@pytest.mark.parametrize("command", VALIDATION_UNCHANGED)
+def test_the_declared_allow_list_does_not_narrow_validation_commands(command: str) -> None:
+    """The executable allow-list is the declared-command layer; validation commands
+    the repository already uses keep passing the shared ceiling."""
+    from peer_execution.validation_command import validation_command_error
+
+    assert validation_command_error(command) is None, command

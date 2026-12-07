@@ -257,9 +257,9 @@ def _declared_component_ceiling(component: str) -> str | None:
     peer_execution, so it carries that module byte for byte as
     `pec/validation_ceiling.py`; a P1-F test holds the two identical.
     """
-    from .validation_ceiling import validation_command_error  # local: shared import block
+    from .validation_ceiling import declared_command_error  # local: shared import block
 
-    return validation_command_error(component)
+    return declared_command_error(component)
 
 
 def validate_allowed_commands(value: Any) -> list[str]:
