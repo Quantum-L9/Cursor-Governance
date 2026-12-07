@@ -2563,3 +2563,40 @@ section grants no authority and changes no status or admission field.
      but never both. The §5.1 row likewise allowed a swap that contract C3
      forbids. A law that its own operating rungs cannot all satisfy at once
      does not determine conduct.
+
+## GitHub merge-authorization record: issue comments only, app-posted records refused (2026-12-07) — CG-ARC-01 D-02 R2a (#1578); supersedes the GitHub-record wording of §6.2.13 item 2 (lines 1445-1451)
+
+The §6.2.13 text above stays on disk byte-identical. Where its item 2 counts
+"a review or issue comment by such a human whose body contains the exact line",
+this section is current. It realizes `.github` L9-ORG-007 (candidate 4.1.0): a
+governance-sensitive merge needs authorization from one authenticated human
+holding `admin`, `maintain` or `write` on the repository, and an agent may
+execute the merge but never provide, fabricate or relay that authorization. It
+narrows the evidence that counts; it adds no channel and no authority.
+
+1. **The authorization line counts only in an issue comment.** The exact line
+   `authorize merge <owner>/<repo>#<pr>@<40-hex>` authorizes only when it
+   appears in an issue comment on that pull request. A line in a pull-request
+   review body is not evidence: GitHub's REST review object carries no
+   `performed_via_github_app` field, so an agent's review cannot be told from
+   a person's.
+2. **App-posted records are refused, whatever the login.** A comment, or a
+   review, that GitHub marks `performed_via_github_app` (non-null) is refused.
+   An agent posting through a GitHub App, such as the claude App, appears as
+   the operator's own login with user type `User`; that field is the only
+   thing that tells the two apart.
+3. **The commenter holds write or higher.** The permission is read from the
+   repository collaborator-permission API
+   (`repos/{owner}/{repo}/collaborators/{login}/permission`), never from
+   `author_association`.
+4. **An `APPROVED` review stays valid.** An `APPROVED` review whose
+   `commit_id` is the pull request's exact current head, by a human with write
+   or higher, still authorizes. A moved head voids it, as before.
+5. **The GitHub record is the primary channel.** The operator-prompt record of
+   §6.2.13 item 2 stays a Claude-surface convenience that mints the same head
+   binding; it is never the only path and never outranks the GitHub record.
+
+Implemented by `ops/autonomy/github_merge_authorization.py` and
+`ops/autonomy/stack_safe_merge.py` (`authorization_status`); tested by
+`tests/ops/autonomy/test_d02e_merge_authorization_evidence.py`. The
+merge-authority switch (§6.2.16) is unchanged.
