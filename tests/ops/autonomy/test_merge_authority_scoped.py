@@ -38,7 +38,6 @@ CLASS_EXAMPLES = {
     "policy_schemas": [
         "schemas/org-invariants.schema.json",
         "governance/ASSERTION_TYPES.yaml",
-        "releases/POLICY_RELEASE.schema.yaml",
     ],
     "validators": [
         "ops/scripts/validate_max_velocity.py",

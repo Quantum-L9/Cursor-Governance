@@ -12,16 +12,13 @@
         "ORG_INVARIANTS.yaml",
         "CANONICAL_LAW.md",
         "governance/authority-bindings/**",
-        "governance/policy/**"
+        "governance/policy/**",
+        "ops/autonomy/surface_profile.yaml"
       ]
     },
     {
       "class": "policy_schemas",
-      "paths": [
-        "schemas/org-invariants.schema.json",
-        "governance/ASSERTION_TYPES.yaml",
-        "releases/POLICY_RELEASE.schema.yaml"
-      ]
+      "paths": ["schemas/org-invariants.schema.json", "governance/ASSERTION_TYPES.yaml"]
     },
     {
       "class": "validators",
@@ -33,7 +30,9 @@
         "ops/autonomy/stack_safe_merge.py",
         "ops/autonomy/github_merge_authorization.py",
         "ops/autonomy/operator_merge_instruction.py",
-        "ops/autonomy/merge_authority_switch.py"
+        "ops/autonomy/merge_authority_switch.py",
+        "ops/autonomy/merge_policy.py",
+        "ops/autonomy/audit_verdict.py"
       ]
     },
     {
@@ -58,7 +57,11 @@
     },
     {
       "class": "bypass_configuration",
-      "paths": ["ops/config/merge-authority.json", "ops/config/root-file-protection.json"]
+      "paths": [
+        "ops/config/merge-authority.json",
+        "ops/config/root-file-protection.json",
+        "ops/config/merge-policy.json"
+      ]
     },
     {
       "class": "exemption_policy",
