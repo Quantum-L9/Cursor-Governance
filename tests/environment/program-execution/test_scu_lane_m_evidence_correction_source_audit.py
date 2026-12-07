@@ -1,4 +1,4 @@
-"""Auditor test (scu-2026-12 lane M, PR #1566): the evidence correction refuses a kept stale sentence.
+"""Auditor test (scu-2026-12 lane M, PR #1566): a kept stale sentence is refused.
 
 The task must replace "No deployment of 3.4.x exists." in REMAINING_PRODUCTION_PROOF.md.
 Its validations bind the corrected lines exactly, but only by presence: a worker that
