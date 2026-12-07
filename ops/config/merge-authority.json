@@ -2,6 +2,86 @@
   "schema": "l9.merge-authority-switch.v1",
   "enforcement": "disabled",
   "reason": "Operator decision 2026-10-20: the merge-authority chain blocked agent merges on every surface (Cursor and Claude Code); agents merge on explicit operator request or a typed /l9-pr-remediation. Accepted gap, tracked in TODO.md (Merge authority disabled).",
-  "reenable": "Set enforcement to \"strict\" (or delete this file) to restore CANONICAL_LAW §6.2.12-§6.2.15 unchanged. \"chat\" is reserved for agent-attested grants and reads as strict until implemented.",
-  "authority": "CANONICAL_LAW.md §6.2.16"
+  "reenable": "Set enforcement to \"strict\" (or delete this file) to restore CANONICAL_LAW §6.2.12-§6.2.15 unchanged. \"scoped\" (implemented, not active) requires a human only for a PR whose changed files match governance_classes (L9-ORG-007); every other merge is routine: required CI green plus an audit PASS through stack_safe_merge.py. Activating any mode is the operator's decision (CG-ARC-01 R5). \"chat\" is reserved for agent-attested grants and reads as strict until implemented.",
+  "authority": "CANONICAL_LAW.md §6.2.16",
+  "governance_classes_source": "Quantum-L9/.github L9-ORG-007 (policies/ORG_INVARIANTS.yaml:705-777, candidate 4.1.0): human authorization only for these classes; protected filenames alone never demand a second human. Read only in scoped mode, through merge_authority_switch.human_required.",
+  "governance_classes": [
+    {
+      "class": "canonical_policy",
+      "paths": [
+        "ORG_INVARIANTS.yaml",
+        "CANONICAL_LAW.md",
+        "governance/authority-bindings/**",
+        "governance/policy/**"
+      ]
+    },
+    {
+      "class": "policy_schemas",
+      "paths": [
+        "schemas/org-invariants.schema.json",
+        "governance/ASSERTION_TYPES.yaml",
+        "releases/POLICY_RELEASE.schema.yaml"
+      ]
+    },
+    {
+      "class": "validators",
+      "paths": [
+        "ops/scripts/validate_*.py",
+        "ops/autonomy/*gate*.py",
+        "ops/autonomy/merge_gate.py",
+        "ops/autonomy/authorize_merge.py",
+        "ops/autonomy/stack_safe_merge.py",
+        "ops/autonomy/github_merge_authorization.py",
+        "ops/autonomy/operator_merge_instruction.py",
+        "ops/autonomy/merge_authority_switch.py"
+      ]
+    },
+    {
+      "class": "renderers",
+      "paths": [
+        "ops/scripts/project_llm_rules.py",
+        "ops/scripts/sync_generated_artifacts.py",
+        "tools/authority/**"
+      ]
+    },
+    {
+      "class": "governance_workflows",
+      "paths": [
+        ".github/workflows/**"
+      ]
+    },
+    {
+      "class": "codeowners",
+      "paths": [
+        "CODEOWNERS",
+        ".github/CODEOWNERS",
+        "docs/CODEOWNERS"
+      ]
+    },
+    {
+      "class": "release_controls",
+      "paths": [
+        "releases/**"
+      ]
+    },
+    {
+      "class": "bypass_configuration",
+      "paths": [
+        "ops/config/merge-authority.json",
+        "ops/config/root-file-protection.json"
+      ]
+    },
+    {
+      "class": "exemption_policy",
+      "paths": [
+        ".github/governance/waivers.yaml",
+        "ops/autonomy/*_exemption.py"
+      ]
+    },
+    {
+      "class": "ruleset_bindings",
+      "paths": [],
+      "note": "platform only: GitHub rulesets carry no repository path; a ruleset change is made on the platform and is outside this file map"
+    }
+  ]
 }

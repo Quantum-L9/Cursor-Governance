@@ -267,6 +267,17 @@ def authorization_status(
             "channel": "enforcement_disabled",
             "authorizer": "operator",
         }
+    elif merge_authority_switch.routine(repo, pr):
+        # Scoped mode, L9-ORG-007: no governance class touched, so no human step. The
+        # routine bar (audit PASS + required CI at the head) is enforced by
+        # merge_precondition, which runs in enforce mode for a routine merge.
+        return {
+            **record,
+            "status": "AUTHORIZED",
+            "reason": "scoped merge authority: routine PR (no governance class touched)",
+            "channel": "scoped_routine",
+            "authorizer": None,
+        }
     elif grant is not None and (revoked := _revocation(repo, pr, since=since)) is not None:
         reason = omi.revocation_reason(revoked)
     elif grant is not None:
@@ -1242,6 +1253,10 @@ def merge_precondition(repo: str, pr: str, head: str) -> dict[str, Any] | None:
     when any condition is unmet. The policy is ``ops/config/merge-policy.json``.
     """
     mode, note = merge_policy.mode_for(repo)
+    if merge_authority_switch.routine(repo, pr):
+        # Scoped merge authority waives the human step only for a routine PR; its bar is
+        # an audit PASS plus required CI green at the head, so the precondition binds.
+        mode, note = "enforce", "scoped merge authority: routine PR carries the audit bar"
     if mode == "off":
         return None
     result = merge_policy.evaluate(

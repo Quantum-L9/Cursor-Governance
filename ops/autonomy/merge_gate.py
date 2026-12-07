@@ -1507,6 +1507,7 @@ def _stack_safe_run_reason(argv: list[str]) -> str | None:
             if not (
                 _file_authorizes(repo, item_pr, item_sha)
                 or _github_authorizes(repo, item_pr, item_sha)
+                or merge_authority_switch.routine(repo, item_pr)
             ):
                 detail = _missing_detail(repo, item_pr, item_sha)
                 return (
@@ -1518,6 +1519,11 @@ def _stack_safe_run_reason(argv: list[str]) -> str | None:
     pr = _argv_value(argv, "--pr")
     head_sha = _argv_value(argv, "--head-sha")
     if _file_authorizes(repo, pr, head_sha) or _github_authorizes(repo, pr, head_sha):
+        return None
+    # Scoped merge authority (L9-ORG-007): a routine PR needs no human grant. Only this
+    # transport is waived, because stack_safe_merge.py enforces the routine bar (audit PASS
+    # plus required CI at the head); raw gh/REST/MCP merges stay under the grant check.
+    if merge_authority_switch.routine(repo, pr):
         return None
     detail = _missing_detail(repo, pr, head_sha)
     return (
