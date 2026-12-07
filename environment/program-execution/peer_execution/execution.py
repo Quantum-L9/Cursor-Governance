@@ -213,6 +213,8 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
         #: window this adapter opens. Like root authority it travels beside the
         #: rendered contract, never inside it or its digest.
         self.projection: dict[str, Any] | None = None
+        #: Sequence numbers reserved for this task (P1-D2), carried the same way.
+        self.reserved_sequence_numbers: dict[str, tuple[int, ...]] = {}
         self.adapter_id = _required_string("adapter_id", self.descriptor.get("adapter_id"))
         self.adapter_version = _required_string(
             "adapter_version",
@@ -313,6 +315,12 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
         """Carry the program's verified projection into the windows this adapter opens."""
         self.projection = dict(projection) if projection is not None else None
 
+    def bind_reserved_sequence_numbers(self, reserved: Mapping[str, Any] | None) -> None:
+        """Carry this task's reserved sequence numbers into the window's context."""
+        self.reserved_sequence_numbers = {
+            str(sequence): tuple(numbers) for sequence, numbers in (reserved or {}).items()
+        }
+
     def _authority_for(self, contract: Mapping[str, Any]) -> dict[str, Any] | None:
         """This adapter's authority, refused when it belongs to another task."""
         if self.autonomy_authority is None:
@@ -385,7 +393,11 @@ class PeerExecutionAdapter(BaseExecutionAdapter):
         contract = binding.raw
         dispatch_id = _required_string("dispatch_id", record.get("dispatch_id"))
         context_path = write_context_manifest(
-            self.runtime.root, dispatch_id, contract, self.projection
+            self.runtime.root,
+            dispatch_id,
+            contract,
+            self.projection,
+            getattr(self, "reserved_sequence_numbers", None),
         )
         context_value = json.loads(context_path.read_text(encoding="utf-8"))
         context_errors = self.schemas.validate_context_manifest(context_value)

@@ -292,10 +292,30 @@ EXPECTED: dict[tuple[str, bool, str], str | None] = {
     ("disabled", False, "cli-merge-0"): None,
     ("disabled", False, "cli-merge-1"): None,
     ("disabled", False, "cli-merge-2"): None,
-    ("disabled", False, "cli-merge-3"): None,
-    ("disabled", False, "auto-merge-put-0"): None,
-    ("disabled", False, "auto-merge-put-1"): None,
-    ("disabled", False, "auto-merge-put-2"): None,
+    # D-02 F19: auto-merge is gated in every switch mode (the strict row's reason).
+    (
+        "disabled",
+        False,
+        "cli-merge-3",
+    ): "eb1b681b60c6f16a398efde86f379065419ac3fc9735dedb21abce1e3b952de5",
+    # D-02 F19: auto-merge is gated in every switch mode (the strict row's reason).
+    (
+        "disabled",
+        False,
+        "auto-merge-put-0",
+    ): "eb1b681b60c6f16a398efde86f379065419ac3fc9735dedb21abce1e3b952de5",
+    # D-02 F19: auto-merge is gated in every switch mode (the strict row's reason).
+    (
+        "disabled",
+        False,
+        "auto-merge-put-1",
+    ): "eb1b681b60c6f16a398efde86f379065419ac3fc9735dedb21abce1e3b952de5",
+    # D-02 F19: auto-merge is gated in every switch mode (the strict row's reason).
+    (
+        "disabled",
+        False,
+        "auto-merge-put-2",
+    ): "eb1b681b60c6f16a398efde86f379065419ac3fc9735dedb21abce1e3b952de5",
     ("disabled", False, "auto-merge-put-3"): None,
     ("disabled", False, "rest-merge"): None,
     ("disabled", False, "auto-merge-delete"): None,

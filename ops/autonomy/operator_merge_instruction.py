@@ -108,7 +108,6 @@ import argparse
 import hashlib
 import json
 import os
-import pwd
 import re
 import subprocess
 import sys
@@ -116,6 +115,11 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import account_home  # noqa: E402
 
 SCHEMA = "l9.operator-merge-instruction.v1"
 INSTRUCTION_FILE_NAME = "operator-merge-instructions.json"
@@ -1830,17 +1834,13 @@ def parse_fleet_invocation(
 
 def default_store_path() -> Path:
     """Where the host hooks write: the hook environment's home."""
-    return Path.home() / ".l9" / "autonomy" / INSTRUCTION_FILE_NAME
+    return account_home.autonomy_store(INSTRUCTION_FILE_NAME)
 
 
 def account_store_path() -> Path:
     """Where readers that an agent may run look: the account's home from the
     password database, not ``$HOME`` and not an environment override."""
-    try:
-        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
-    except (KeyError, OSError):
-        home = Path.home()
-    return home / ".l9" / "autonomy" / INSTRUCTION_FILE_NAME
+    return account_home.autonomy_store(INSTRUCTION_FILE_NAME)
 
 
 def prompt_digest(prompt: str) -> str:

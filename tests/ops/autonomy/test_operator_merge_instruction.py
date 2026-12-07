@@ -20,8 +20,10 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import operator_merge_instruction as omi  # noqa: E402
+from account_home_isolation import isolate_account_home  # noqa: E402
 
 SLUG = "Quantum-L9/Cursor-Governance"
 OTHER = "Quantum-L9/SEO-Bot"
@@ -307,7 +309,7 @@ def test_claude_wrapper_records_from_a_user_prompt_submit_payload(tmp_path: Path
         input=json.dumps(payload),
         text=True,
         capture_output=True,
-        env={**os.environ, "HOME": str(home), "USERPROFILE": str(home)},
+        env=isolate_account_home({**os.environ, "HOME": str(home), "USERPROFILE": str(home)}),
         check=False,
         timeout=60,
     )
@@ -331,7 +333,7 @@ def test_claude_wrapper_is_silent_for_a_prompt_without_an_instruction(tmp_path: 
         input=json.dumps(payload),
         text=True,
         capture_output=True,
-        env={**os.environ, "HOME": str(home), "USERPROFILE": str(home)},
+        env=isolate_account_home({**os.environ, "HOME": str(home), "USERPROFILE": str(home)}),
         check=False,
         timeout=60,
     )
@@ -362,12 +364,14 @@ def test_cursor_hook_records_and_never_blocks(tmp_path: Path) -> None:
         input=json.dumps(payload),
         text=True,
         capture_output=True,
-        env={
-            **os.environ,
-            "HOME": str(home),
-            "L9_GOVERNANCE_DIR": str(REPO),
-            "PATH": str(no_tools),
-        },
+        env=isolate_account_home(
+            {
+                **os.environ,
+                "HOME": str(home),
+                "L9_GOVERNANCE_DIR": str(REPO),
+                "PATH": str(no_tools),
+            }
+        ),
         check=False,
         timeout=60,
     )
@@ -393,7 +397,7 @@ def test_cursor_hook_fails_open_on_garbage(tmp_path: Path) -> None:
         input="not json",
         text=True,
         capture_output=True,
-        env={**os.environ, "HOME": str(home), "L9_GOVERNANCE_DIR": str(REPO)},
+        env=isolate_account_home({**os.environ, "HOME": str(home), "L9_GOVERNANCE_DIR": str(REPO)}),
         check=False,
         timeout=60,
     )
@@ -652,7 +656,7 @@ def test_f03_revocation_persists_across_processes(tmp_path: Path) -> None:
         [sys.executable, str(MODULE), "show", "--repo", SLUG, "--pr", "735"],
         capture_output=True,
         text=True,
-        env={**os.environ, "HOME": str(home)},
+        env=isolate_account_home({**os.environ, "HOME": str(home)}),
         check=False,
         timeout=60,
     )
@@ -738,7 +742,7 @@ def test_f01_payload_without_hook_provenance_records_nothing(tmp_path: Path) -> 
         input=json.dumps({"session_id": "s", "prompt": f"Merge {SLUG}#735."}),
         capture_output=True,
         text=True,
-        env={**os.environ, "HOME": str(home)},
+        env=isolate_account_home({**os.environ, "HOME": str(home)}),
         check=False,
         timeout=60,
     )
@@ -828,7 +832,7 @@ def test_f01_claude_wrapper_records_hook_provenance(tmp_path: Path) -> None:
         input=json.dumps(_claude_payload(prompt, transcript)),
         text=True,
         capture_output=True,
-        env={**os.environ, "HOME": str(home), "USERPROFILE": str(home)},
+        env=isolate_account_home({**os.environ, "HOME": str(home), "USERPROFILE": str(home)}),
         check=False,
         timeout=60,
     )
@@ -1191,7 +1195,9 @@ def _run_wrapper(home: Path, payload: dict) -> subprocess.CompletedProcess[str]:
         input=json.dumps(payload),
         text=True,
         capture_output=True,
-        env={**os.environ, "HOME": str(home), "USERPROFILE": str(home), "PATH": "/usr/bin:/bin"},
+        env=isolate_account_home(
+            {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "PATH": "/usr/bin:/bin"}
+        ),
         check=False,
         timeout=60,
     )
@@ -1235,7 +1241,9 @@ def test_gar_cohort_snapshot_failure_is_reported_as_covering_nothing(tmp_path: P
         input=json.dumps(_claude_payload(FAILED_PROMPT, transcript, cwd=str(tmp_path))),
         text=True,
         capture_output=True,
-        env={**os.environ, "HOME": str(home), "PATH": str(tmp_path / "no-tools")},
+        env=isolate_account_home(
+            {**os.environ, "HOME": str(home), "PATH": str(tmp_path / "no-tools")}
+        ),
         check=False,
         timeout=60,
     )

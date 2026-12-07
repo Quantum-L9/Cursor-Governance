@@ -164,6 +164,13 @@ field. On an already-open PR, `make pr` replaces only text the composer wrote
 (a commit-derived Problem, an unresolved Reviewer focus) and retitles the PR
 only from `title`; text a person wrote stays. Do not PATCH the title or body over REST instead.
 
+Optional `supersedes_problem` (2026-12-07, #1583): a Problem an intent wrote
+before #1574 carries no marker, so a newer `problem` cannot replace it. Quote
+that current Problem text exactly in `supersedes_problem` and the composer
+replaces it with the new `problem`. It never replaces text that does not match
+exactly (a person's edit stays), and never touches a body the composer did not
+write (no composer marker or `l9-derived` stamp).
+
 ## Report what the publish shipped (MUST, every `make pr`)
 
 `Opened: <url>` is not a report. Every publish MUST be followed by a summary

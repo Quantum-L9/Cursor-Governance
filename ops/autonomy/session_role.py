@@ -275,6 +275,95 @@ def _repo_of(path: Path) -> tuple[Path, str] | None:
     return top, rel.as_posix()
 
 
+_TRAILER_TOKEN, _, _TRAILER_VALUE = AUDITOR_TRAILER.partition(": ")
+# Trailers git itself generates; one of them lets a block hold some non-trailer lines.
+_GIT_GENERATED_PREFIXES = ("Signed-off-by: ", "(cherry picked from commit ")
+
+
+def _separator_at(line: str) -> int:
+    """Position of the ``:`` that ends a trailer token, or -1 (git's find_separator):
+    token characters, optional whitespace after them, then the separator."""
+    whitespace_found = False
+    for pos, char in enumerate(line):
+        if char == ":":
+            return pos
+        if not whitespace_found and (char.isascii() and char.isalnum() or char == "-"):
+            continue
+        if pos and char in " \t":
+            whitespace_found = True
+            continue
+        return -1
+    return -1
+
+
+def _trailer_block(lines: list[str]) -> list[str]:
+    """The lines of the message's final trailer block, by git's rule.
+
+    A port of git's ``find_trailer_block_start`` (trailer.c), as
+    ``git interpret-trailers --parse --no-divider`` applies it to a commit body. The
+    title paragraph is never trailers. The candidate is the last paragraph. It
+    counts when every line in it is a trailer, or when it holds a git-generated
+    trailer and at least a quarter of its lines are trailers. Lines starting with
+    whitespace continue the trailer above them."""
+    end = len(lines)
+    while end and (not lines[end - 1].strip() or lines[end - 1].startswith("#")):
+        end -= 1
+    end_of_title = 0
+    while end_of_title < end and lines[end_of_title].strip():
+        end_of_title += 1
+    trailer_lines = non_trailer_lines = continuation_lines = 0
+    recognized_prefix = False
+    for index in range(end - 1, end_of_title - 1, -1):
+        line = lines[index]
+        if line.startswith("#"):
+            continue
+        if not line.strip():
+            qualifies = (recognized_prefix and trailer_lines * 3 >= non_trailer_lines) or (
+                trailer_lines and not non_trailer_lines
+            )
+            return lines[index + 1 : end] if qualifies else []
+        if line.startswith(_GIT_GENERATED_PREFIXES):
+            trailer_lines += 1
+            continuation_lines = 0
+            recognized_prefix = True
+        elif _separator_at(line) >= 1 and not line[0].isspace():
+            trailer_lines += 1
+            continuation_lines = 0
+        elif line[0].isspace():
+            continuation_lines += 1
+        else:
+            non_trailer_lines += continuation_lines + 1
+            continuation_lines = 0
+    return []
+
+
+def _carries_auditor_trailer(body: str) -> bool:
+    """True when ``body`` carries ``L9-Session-Role: auditor`` as a real git trailer.
+
+    Only the final trailer block counts, found the way
+    ``git interpret-trailers --parse`` finds it (``_trailer_block``). The same words
+    quoted in prose, mid-body, or in a non-final paragraph do not make a commit
+    auditor-authored. The parse runs in-process, so the authorship budget of one
+    ``git log`` per decision is unchanged; a body git could not read has already
+    raised AuthorshipUnknown at the ``git log`` call, and callers fail closed."""
+    if _TRAILER_TOKEN.lower() not in body.lower():
+        return False
+    block = _trailer_block(body.split("\n"))
+    for index, line in enumerate(block):
+        separator = _separator_at(line)
+        if separator < 1 or line[0].isspace():
+            continue
+        value = line[separator + 1 :]
+        for follow in block[index + 1 :]:
+            if not follow[:1].isspace():
+                break
+            value += " " + follow.strip()
+        token = line[:separator].strip()
+        if token.lower() == _TRAILER_TOKEN.lower() and value.strip() == _TRAILER_VALUE:
+            return True
+    return False
+
+
 def auditor_commits(path: Path) -> list[str]:
     """Commits reachable from HEAD that touch ``path`` and carry the auditor trailer,
     newest first. Raises AuthorshipUnknown when git fails inside a repository."""
@@ -291,7 +380,7 @@ def auditor_commits(path: Path) -> list[str]:
     found: list[str] = []
     for entry in proc.stdout.decode(errors="replace").split("\x01"):
         sha, _, body = entry.strip("\n").partition("\x00")
-        if sha and any(line.strip() == AUDITOR_TRAILER for line in body.splitlines()):
+        if sha and _carries_auditor_trailer(body):
             found.append(sha.strip())
     return found
 
@@ -386,7 +475,7 @@ def _auditor_touched(
     for entry in proc.stdout.decode(errors="replace").split("\x01")[1:]:
         _sha, _, rest = entry.partition("\x00")
         body, _, names = rest.partition("\x02")
-        if not any(line.strip() == AUDITOR_TRAILER for line in body.splitlines()):
+        if not _carries_auditor_trailer(body):
             continue
         for name in names.splitlines():
             name = name.strip()

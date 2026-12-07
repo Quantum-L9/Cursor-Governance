@@ -102,6 +102,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import account_home  # noqa: E402
 import merge_authority_switch  # noqa: E402
 import session_role  # noqa: E402
 from command_parse import (  # noqa: E402
@@ -131,6 +132,25 @@ DENY_TOOL_NAMES = {
 #: Any MCP server's merge tool (plugin-namespaced GitHub servers included).
 MERGE_TOOL_SUFFIX = "__merge_pull_request"
 AUTO_MERGE_TOOL_SUFFIX = "__enable_pr_auto_merge"
+#: D-02 F13: an MCP tool is judged by what its action does, never by its server's name.
+#: The action is the part after ``mcp__<server>__``, split on ``_`` / ``-`` and camel case.
+#: A merge action starts with one of these verbs and names something that merges
+#: (``merge_pull_request``, ``merge_pr``, GitLab's ``merge_merge_request`` and
+#: ``accept_merge_request``, ``squash_merge``, ``merge_branch``).
+_MCP_MERGE_VERBS = frozenset({"merge", "accept", "squash"})
+_MCP_MERGE_NOUNS = frozenset(
+    {"merge", "pull", "pr", "request", "branch", "mr", "change", "changes"}
+)
+#: Enabling auto-merge: ``enable_pr_auto_merge``, ``enable_auto_merge``, ``set_auto_merge``,
+#: ``auto_merge``, ``enableAutoMerge``. ``disable_auto_merge`` merges nothing.
+_MCP_AUTO_MERGE_VERBS = frozenset({"enable", "set", "turn", "auto", "automerge", "schedule"})
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+#: D-02 F14: the reason a hook event the gate cannot read is denied with.
+MALFORMED_EVENT_REASON = (
+    "MERGE_GATE_MALFORMED_EVENT: the merge gate could not read this hook event ({detail}), "
+    "so it cannot tell whether the call merges; it is refused (fail closed, D-02 F14). "
+    "This is an event-shape fault, not a policy decision about the call."
+)
 
 #: Human merge grants (authorize_merge.py writes these).
 GRANT_ISSUER = "human"
@@ -726,7 +746,7 @@ def _auth_file_path() -> Path:
     override = os.environ.get("L9_MERGE_AUTHORIZATION_FILE", "").strip()
     if override:
         return Path(override).expanduser()
-    return Path.home() / ".l9" / "autonomy" / "merge-authorization.json"
+    return account_home.autonomy_store(GRANT_FILE_NAME)
 
 
 def _instruction_file_path() -> Path:
@@ -734,7 +754,7 @@ def _instruction_file_path() -> Path:
     override = os.environ.get("L9_OPERATOR_INSTRUCTION_FILE", "").strip()
     if override:
         return Path(override).expanduser()
-    return Path.home() / ".l9" / "autonomy" / INSTRUCTION_FILE_NAME
+    return account_home.autonomy_store(INSTRUCTION_FILE_NAME)
 
 
 def _session_binding(event: dict[str, Any] | None) -> tuple[str, str]:
@@ -1445,13 +1465,40 @@ def _command_enables_auto_merge(command: str) -> bool:
     return False
 
 
+def _mcp_action_words(tool_name: str) -> list[str]:
+    """Lower-case words of an MCP tool's action (``mcp__<server>__<action>``), else []."""
+    if not tool_name.startswith("mcp__"):
+        return []
+    action = tool_name.split("__")[-1]
+    return [w for w in re.split(r"[_\-\s]+", _CAMEL.sub("_", action).lower()) if w]
+
+
+def _is_auto_merge_tool(tool_name: str) -> bool:
+    """An MCP tool that turns auto-merge on, whatever its server is called (F13)."""
+    if tool_name.endswith(AUTO_MERGE_TOOL_SUFFIX):
+        return True
+    words = _mcp_action_words(tool_name)
+    joined = "_".join(words)
+    if not ("auto_merge" in joined or "automerge" in words):
+        return False
+    return words[0] in _MCP_AUTO_MERGE_VERBS
+
+
 def _is_merge_tool(tool_name: str) -> bool:
-    return tool_name in DENY_TOOL_NAMES or tool_name.endswith(MERGE_TOOL_SUFFIX)
+    """Any merge transport exposed as a tool, judged by its action, not its server (F13)."""
+    if tool_name in DENY_TOOL_NAMES or tool_name.endswith(MERGE_TOOL_SUFFIX):
+        return True
+    words = _mcp_action_words(tool_name)
+    if not words or _is_auto_merge_tool(tool_name) or words[0] not in _MCP_MERGE_VERBS:
+        return False
+    if words[0] == "merge":
+        return len(words) == 1 or any(word in _MCP_MERGE_NOUNS for word in words[1:])
+    return "merge" in words[1:]
 
 
 def _is_merge_attempt(tool_name: str, tool_input: dict[str, Any]) -> bool:
     """Any merge transport or merge-authorizing step, in any switch mode."""
-    if _is_merge_tool(tool_name) or tool_name.endswith(AUTO_MERGE_TOOL_SUFFIX):
+    if _is_merge_tool(tool_name) or _is_auto_merge_tool(tool_name):
         return True
     if tool_name not in SHELL_TOOL_NAMES:
         return False
@@ -1499,14 +1546,18 @@ def _stack_safe_run_reason(argv: list[str]) -> str | None:
     queued = _queue_items(argv)
     if "--run" not in argv and not queued:
         return None
-    if _human_breakglass():
-        return None
+    # D-02 F7: L9_MERGE_AUTHORIZED is not read here. stack_safe_merge.py never honours it
+    # (its environment belongs to whoever runs it), so a gate that waived the grant on it
+    # let through a run the tool then refused. The breakglass still covers the direct
+    # transports this hook judges; the merge tool needs a grant or a GitHub record.
+    _LAST_EFFECTIVE["L9_MERGE_AUTHORIZED"] = "not honoured by stack_safe_merge.py"
     repo = _argv_value(argv, "--repo")
     if queued:
         for item_pr, item_sha in queued:
             if not (
                 _file_authorizes(repo, item_pr, item_sha)
                 or _github_authorizes(repo, item_pr, item_sha)
+                or merge_authority_switch.routine(repo, item_pr)
             ):
                 detail = _missing_detail(repo, item_pr, item_sha)
                 return (
@@ -1518,6 +1569,11 @@ def _stack_safe_run_reason(argv: list[str]) -> str | None:
     pr = _argv_value(argv, "--pr")
     head_sha = _argv_value(argv, "--head-sha")
     if _file_authorizes(repo, pr, head_sha) or _github_authorizes(repo, pr, head_sha):
+        return None
+    # Scoped merge authority (L9-ORG-007): a routine PR needs no human grant. Only this
+    # transport is waived, because stack_safe_merge.py enforces the routine bar (audit PASS
+    # plus required CI at the head); raw gh/REST/MCP merges stay under the grant check.
+    if merge_authority_switch.routine(repo, pr):
         return None
     detail = _missing_detail(repo, pr, head_sha)
     return (
@@ -2627,6 +2683,15 @@ def _evaluate_authority(
             tool_name in SHELL_TOOL_NAMES and _never_waive_command(command)
         ):
             return NEVER_WAIVE_REASON
+        # D-02 F19: auto-merge merges at a future head nobody has seen, so it is gated in
+        # every switch mode. The sanctioned queue route (stack_safe_merge.py --queue/--run,
+        # CANONICAL_LAW §6.2.17) is a stack_safe_merge invocation, not an auto-merge
+        # enablement, and stays allowed.
+        if (
+            _is_auto_merge_tool(tool_name)
+            or (tool_name in SHELL_TOOL_NAMES and _command_enables_auto_merge(command))
+        ) and not _human_breakglass():
+            return AUTO_MERGE_DENY_REASON
         if tool_name in SHELL_TOOL_NAMES:
             detail = _push_ancestry_detail(command, root)
             if detail:
@@ -2686,7 +2751,7 @@ def _evaluate_authority(
             return _shell_merge_reason(command, tool_name)
         return None
 
-    if tool_name.endswith(AUTO_MERGE_TOOL_SUFFIX):
+    if _is_auto_merge_tool(tool_name):
         return None if _human_breakglass() else AUTO_MERGE_DENY_REASON
 
     if _is_merge_tool(tool_name):
@@ -2696,16 +2761,34 @@ def _evaluate_authority(
     return None
 
 
+def malformed_event_detail(event: Any) -> str | None:
+    """Why a hook event cannot be judged, or None when it can (D-02 F14).
+
+    A JSON object with a non-empty string ``tool_name`` and an object (or absent)
+    ``tool_input``. Anything else used to be allowed silently.
+    """
+    if not isinstance(event, dict):
+        return f"the event is a {type(event).__name__}, not a JSON object"
+    name = event.get("tool_name")
+    if not isinstance(name, str) or not name.strip():
+        return "the event names no tool (tool_name missing or empty)"
+    tool_input = event.get("tool_input")
+    if tool_input is not None and not isinstance(tool_input, dict):
+        return f"tool_input is a {type(tool_input).__name__}, not an object"
+    return None
+
+
 def main() -> int:
     raw = sys.stdin.read()
     try:
         event = json.loads(raw)
-    except (json.JSONDecodeError, ValueError):
-        return 0
-    tool_name = str(event.get("tool_name", ""))
+    except (json.JSONDecodeError, ValueError) as exc:
+        return _deny(MALFORMED_EVENT_REASON.format(detail=f"not JSON: {exc}"))
+    detail = malformed_event_detail(event)
+    if detail:
+        return _deny(MALFORMED_EVENT_REASON.format(detail=detail))
+    tool_name = str(event["tool_name"])
     tool_input = event.get("tool_input") or {}
-    if not isinstance(tool_input, dict):
-        tool_input = {}
     root = workspace_from_event(event)
     reason = evaluate(tool_name, tool_input, root=root, event=event)
     if reason:
