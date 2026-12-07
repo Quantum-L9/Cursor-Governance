@@ -1,8 +1,8 @@
 $schema: l9.cursor-rules-manifest/v2
-generated_utc: '2026-12-03T02:03:17Z'
+generated_utc: '2026-12-06T22:48:21Z'
 generator: ops/scripts/generate_rules_manifest.py
 rules_directory: rules
-source_tree_digest: sha256:781126b21858be549b1b06ba81a2b4a9c404b135ad955a1e6e0675ff63bff612
+source_tree_digest: sha256:30bd33e10cc6522713e0dba7c9d715f0e41fcd4e811a3ba662d03f9274b2114f
 summary:
   total_mdc_files: 68
   always_apply_true: 36
@@ -91,8 +91,8 @@ rules:
   globs: null
   first_heading: Graphiti Memory (SSOT)
   has_yaml_frontmatter: true
-  line_count: 131
-  content_digest: sha256:d68d2515993400440a18e8bbc856dc69b70f04b86d7d398bb01b4242baf02112
+  line_count: 132
+  content_digest: sha256:df33276a2b0926069c6e222b94f9b15dcf8c49225f1a77357e437e80f45bad42
   authority: canonical_global
   context_cost: moderate
   deprecated: false
@@ -1562,8 +1562,8 @@ rules:
   globs: null
   first_heading: Memory Gate (canonical control plane)
   has_yaml_frontmatter: true
-  line_count: 91
-  content_digest: sha256:8407ac326638d559cc18b77a98cc6f3646a6aee4bd3fee62b9bf6100e52561af
+  line_count: 92
+  content_digest: sha256:4a278321f4b51527bef1eda837dad5266e047c3b7dd802bc63e84a8758ebd4d3
   authority: canonical_global
   context_cost: moderate
   deprecated: false
