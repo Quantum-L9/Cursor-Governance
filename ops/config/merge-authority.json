@@ -46,37 +46,23 @@
     },
     {
       "class": "governance_workflows",
-      "paths": [
-        ".github/workflows/**"
-      ]
+      "paths": [".github/workflows/**"]
     },
     {
       "class": "codeowners",
-      "paths": [
-        "CODEOWNERS",
-        ".github/CODEOWNERS",
-        "docs/CODEOWNERS"
-      ]
+      "paths": ["CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"]
     },
     {
       "class": "release_controls",
-      "paths": [
-        "releases/**"
-      ]
+      "paths": ["releases/**"]
     },
     {
       "class": "bypass_configuration",
-      "paths": [
-        "ops/config/merge-authority.json",
-        "ops/config/root-file-protection.json"
-      ]
+      "paths": ["ops/config/merge-authority.json", "ops/config/root-file-protection.json"]
     },
     {
       "class": "exemption_policy",
-      "paths": [
-        ".github/governance/waivers.yaml",
-        "ops/autonomy/*_exemption.py"
-      ]
+      "paths": [".github/governance/waivers.yaml", "ops/autonomy/*_exemption.py"]
     },
     {
       "class": "ruleset_bindings",
