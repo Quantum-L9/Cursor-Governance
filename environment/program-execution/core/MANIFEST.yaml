@@ -393,8 +393,8 @@ files:
   sha256: f7b0aa599c8e73778b4661c18d5f381bf5aaccfc403246cb991ea98bcf5f08e2
   bytes: 53779
 - path: program-execution-controller-template/scripts/pec/validation_ceiling.py
-  sha256: cb34080fb9134685d2a02b1ac56b23cf1bad5648aa6f5a6d02e2a59199783404
-  bytes: 25057
+  sha256: 388bbc13fe4311ecf9f1665cf1b859acfa846ce8e6fc734ca0bf61265085647a
+  bytes: 26203
 - path: program-execution-controller-template/scripts/pec/workspace_reset.py
   sha256: 514ed27b962fe5590117b1bf2b5cbe81eef4b553bf024e59c6e5162e82c30bdf
   bytes: 7903
@@ -676,4 +676,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 223
-  total_bytes: 1218157
+  total_bytes: 1219303

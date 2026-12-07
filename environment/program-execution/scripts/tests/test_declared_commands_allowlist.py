@@ -803,3 +803,47 @@ def test_a_make_definition_without_a_dollar_stays_declarable(entry: str) -> None
     from peer_execution.validation_command import declared_command_error
 
     assert declared_command_error(entry) is None, entry
+
+
+# -- P1-F2 F4: a definition's value reaches the recipe shell, so shell control is refused ----
+
+RECIPE_CONTROL_VALUES = [
+    "CC=touch marker;",
+    "CC=cc | sh",
+    "CC=cc & sh",
+    "LDFLAGS=-lm > marker",
+    "CFLAGS=-O2 < marker",
+    "X=a\nb",
+    "X=`id`",
+    # a bare parenthesis is reachable: a recipe line that is only `$(X)` starts with
+    # the value, where `(touch marker)` is a subshell (decision recorded in the spec)
+    "X=(touch marker)",
+    "CFLAGS=-O2 )",
+]
+
+RECIPE_LITERAL_VALUES = [
+    "PREFIX=build/out",
+    "CC=gcc",
+    "CFLAGS=-O2 -Wall",
+    'CFLAGS=-DX="(a)"',
+    "CFLAGS=-DX='(a)'",
+    'CFLAGS=-DMSG="a b"',
+]
+
+
+@pytest.mark.parametrize("definition", RECIPE_CONTROL_VALUES)
+def test_shell_control_in_a_make_definition_is_refused(definition: str) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "-s", "build", definition])
+    assert declared_command_error(entry) is not None, entry
+
+
+@pytest.mark.parametrize("definition", RECIPE_LITERAL_VALUES)
+def test_quotes_and_quoted_parentheses_in_a_make_definition_stay_declarable(
+    definition: str,
+) -> None:
+    from peer_execution.validation_command import declared_command_error
+
+    entry = shlex.join(["make", "-s", "build", definition])
+    assert declared_command_error(entry) is None, entry

@@ -385,7 +385,9 @@ def _make_definition_runs_code(token: str) -> bool:
     any `$` in it can run code (a `shell` function in `$(...)` or `${...}`, or
     `$` before a single character). `$$` is refused too: it stores a literal
     `$`, which a recipe then hands to its shell, so `CFLAGS=$$(cmd)` runs `cmd`
-    wherever `$(CFLAGS)` appears in a recipe line.
+    wherever `$(CFLAGS)` appears in a recipe line. For the same reason a value
+    that reaches a recipe must not carry shell control: see
+    `_recipe_shell_control`.
     """
     name = _make_variable(token)
     if name is None:
@@ -393,7 +395,37 @@ def _make_definition_runs_code(token: str) -> bool:
     if name in _MAKE_RESERVED_VARIABLES:
         return True
     equals = token.find("=")
-    return token[equals - 1] == "!" or "$" in token[equals + 1 :]
+    if token[equals - 1] == "!":
+        return True
+    return _recipe_shell_control(token[equals + 1 :])
+
+
+#: Characters that let a make variable's value run a command once a recipe
+#: hands it to the shell: expansion (`$`, backtick), command separators and
+#: pipes (`;`, `|`, `&`, newline) and redirections (`<`, `>`).
+_RECIPE_SHELL_CONTROL = frozenset("$`;|&<>\n\r")
+
+
+def _recipe_shell_control(value: str) -> bool:
+    """Whether a make definition's value can run a command in a recipe shell.
+
+    Any character of `_RECIPE_SHELL_CONTROL`, anywhere. A parenthesis outside
+    quotes too: a recipe line that is only `$(X)` puts the value at the start
+    of a command, where `(touch pwned)` is a subshell. Quoted parentheses
+    (`-DX="(a)"`) stay literal text.
+    """
+    if any(char in _RECIPE_SHELL_CONTROL for char in value):
+        return True
+    quote = ""
+    for char in value:
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in ("'", '"'):
+            quote = char
+        elif char in "()":
+            return True
+    return False
 
 
 def _make_program_option(tokens: tuple[str, ...], executable_index: int) -> str | None:
