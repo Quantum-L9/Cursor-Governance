@@ -4,15 +4,15 @@
 Core's pull-request scope (l9-ci-core ``tools/pr_test_scope.py``) may run only
 the test files a change affects. A file it leaves out must still run
 somewhere. Core's ``nightly-full-suite.yml`` runs ``make test`` here, which is
-``repo-test``: the registry suites of ``ops/config/python-contract.json``, then
-``REPO_TEST_NIGHTLY_PATHS``. This check answers, for every test file
-``REPO_TEST_FAST_PATHS`` collects, which of those collects it:
+``repo-test``: the registry suites of ``ops/config/python-contract.json`` (the
+repository's own nightly ``l9-lint-test.yml`` runs the same registry). This
+check answers, for every test file ``REPO_TEST_FAST_PATHS`` collects, which
+suite collects it:
 
 * ``repo-root``: the registry's root suite, ``.`` minus its ``--ignore``s, the
   ``pyproject.toml`` ``--ignore``s and ``norecursedirs``, and the root
   ``conftest.py`` ``collect_ignore``;
-* ``suite:<id>``: another registry suite whose ``owned_paths`` hold it;
-* ``nightly-supplement``: a literal path of ``REPO_TEST_NIGHTLY_PATHS``.
+* ``suite:<id>``: another registry suite whose ``owned_paths`` hold it.
 
 pytest semantics the check models: a path named on the command line is an
 initial path, and an ignore entry never removes an initial path or anything
@@ -43,7 +43,6 @@ from pathlib import Path, PurePosixPath
 
 SCHEMA = "l9.fast-selection-nightly-coverage/v1"
 FAST_VAR = "REPO_TEST_FAST_PATHS"
-NIGHTLY_VAR = "REPO_TEST_NIGHTLY_PATHS"
 ROOT_SUITE = "repo-root"
 DEFAULT_PYTHON_FILES = ("test_*.py", "*_test.py")
 
@@ -56,7 +55,6 @@ class CoverageUnknown(Exception):
 class Report:
     status: str
     fast_paths: tuple[str, ...]
-    nightly_paths: tuple[str, ...]
     owners: dict[str, str]
     uncovered: tuple[str, ...]
     detail: str = ""
@@ -70,7 +68,6 @@ class Report:
             "status": self.status,
             "detail": self.detail,
             "fast_paths": list(self.fast_paths),
-            "nightly_paths": list(self.nightly_paths),
             "fast_file_count": len(self.owners) + len(self.uncovered),
             "covered_by": dict(sorted(counts.items())),
             "uncovered": list(self.uncovered),
@@ -272,7 +269,6 @@ def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
     try:
         makefile = (root / "Repo.mk").read_text(encoding="utf-8")
         fast = make_list(makefile, FAST_VAR)
-        nightly = make_list(makefile, NIGHTLY_VAR)
         conftest = root / "conftest.py"
         conftest_ignores = (
             conftest_collect_ignore(conftest.read_text(encoding="utf-8"))
@@ -288,22 +284,17 @@ def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
         root_ignores, owned = _registry(contract)
         files = list(files) if files is not None else tracked_files(root)
     except (OSError, ValueError, CoverageUnknown) as error:
-        return Report("UNKNOWN", (), (), {}, (), detail=str(error))
+        return Report("UNKNOWN", (), {}, (), detail=str(error))
     if not fast:
-        return Report("UNKNOWN", fast, nightly, {}, (), detail=f"{FAST_VAR} is empty")
-    missing = [p for p in (*fast, *nightly) if not any(_under(f, p) for f in files)]
+        return Report("UNKNOWN", fast, {}, (), detail=f"{FAST_VAR} is empty")
+    missing = [p for p in fast if not any(_under(f, p) for f in files)]
     if missing:
-        return Report(
-            "UNKNOWN", fast, nightly, {}, (), detail=f"paths hold no tracked file: {missing}"
-        )
+        return Report("UNKNOWN", fast, {}, (), detail=f"paths hold no tracked file: {missing}")
 
     fast_files: set[str] = set()
     for path in fast:
         fast_files |= collected(files, path, config)
     root_files = collected(files, ".", config, root_ignores)
-    supplement: set[str] = set()
-    for path in nightly:
-        supplement |= collected(files, path, config)
 
     owners: dict[str, str] = {}
     uncovered: list[str] = []
@@ -314,12 +305,10 @@ def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
             owners[path] = "suite:" + next(
                 s for s, ps in owned.items() if any(_under(path, p) for p in ps)
             )
-        elif path in supplement:
-            owners[path] = "nightly-supplement"
         else:
             uncovered.append(path)
     status = "FAIL" if uncovered else "PASS"
-    return Report(status, fast, nightly, owners, tuple(uncovered))
+    return Report(status, fast, owners, tuple(uncovered))
 
 
 def main(argv: Sequence[str] | None = None) -> int:

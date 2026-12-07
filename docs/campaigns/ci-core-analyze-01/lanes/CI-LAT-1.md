@@ -62,21 +62,30 @@ Owned by Core and already fail-closed toward more tests (see above). On
 1. **Nightly coverage proof**: `ops/scripts/fast_selection_nightly_coverage.py`.
    It is a static, file-level check that reads `Repo.mk`, `pyproject.toml`, the
    root `conftest.py` and `ops/config/python-contract.json`. It states, for every
-   test file `make test-fast` collects, which nightly target collects it: the
-   registry suite `repo-root`, another registry suite by `owned_paths`, or
-   `REPO_TEST_NIGHTLY_PATHS`. Exit 0 PASS, 1 uncovered files, 2 unknown (a
-   non-literal Make value or `collect_ignore`, an unreadable input): it fails
-   closed. The check is static because the execution gate refuses a pytest
-   collection over `.` in a chat turn, and because a file-level answer is what
-   the claim needs.
-2. **The gap the proof found, closed.** Measured on `ea11dc9`: the Program
-   Execution roots `environment/program-execution/{tests,conformance,scripts/tests}`
-   are named in `REPO_TEST_FAST_PATHS` (P-CI) but the root `conftest.py`
-   `collect_ignore`s them, and no registry suite owns them. They run on every PR
-   today and in no nightly. If Core's scope moved them off the PR path, they
-   would run only in merge groups. `Repo.mk` gains `REPO_TEST_NIGHTLY_PATHS` and
-   `repo-test-nightly-supplement`, a prerequisite of `repo-test`, which is what
-   Core's `nightly-full-suite.yml` runs as `make test`. The change is append-only.
+   test file `make test-fast` collects, which nightly registry suite collects it:
+   `repo-root`, or another suite by `owned_paths`. Exit 0 PASS, 1 uncovered files,
+   2 unknown (a non-literal Make value or `collect_ignore`, an unreadable input):
+   it fails closed. The check is static because the execution gate refuses a
+   pytest collection over `.` in a chat turn, and because a file-level answer is
+   what the claim needs. It was checked against real collection: the static
+   `test-fast` set equals pytest's (511 files against 512, the extra one an empty
+   auditor module), and its `repo-root` verdict equals pytest's collection of
+   `tests environment ops skills autonomy`.
+2. **The gap the proof found, recorded and frozen.** Measured on `ea11dc9`:
+   `environment/program-execution/{conformance,scripts/tests,tests}` (125 files)
+   are named in `REPO_TEST_FAST_PATHS` (P-CI), but the root `conftest.py`
+   `collect_ignore`s them and no registry suite owns them. They run on every PR
+   today and in no nightly. The fix is a registry suite in
+   `ops/config/python-contract.json` (Q4), which is outside this lane's paths.
+   A `Repo.mk` target was tried and withdrawn: `test_makefile_capability_graph`
+   pins the root's own rules, because capability logic belongs in fragments and
+   suite topology in the registry. Until Q4 lands,
+   `tests/ops/scripts/test_fast_selection_nightly_coverage.py` holds the three
+   roots on a frozen, shrink-only list (the pattern of
+   `test_required_ci_collects_all_tests.py`). A new uncovered root fails, and
+   a covered root must leave the list. Run on their own, the three roots need
+   `environment/program-execution` on `PYTHONPATH`: the conformance tests import
+   `adapters` from there. Measured that way: 1744 passed, 15 xfailed, 139 s.
 3. **Census**: `docs/campaigns/ci-core-analyze-01/CI-LAT-1-census.md`.
 
 ## Acceptance (as this lane can prove it)
@@ -86,7 +95,7 @@ Owned by Core and already fail-closed toward more tests (see above). On
 | 1 | PR run with the new selection, duration and counts next to 47861501060 | BLOCKED on Q1 (Core pin advance); the shadow line above is the measured prediction (35 of 891 files) |
 | 2 | Expense judge verdict on the recipe, not UNKNOWN | `BOUNDED_FAST` on this PR's own run (the recipe is unchanged; the scope rides `PYTEST_ADDOPTS`) |
 | 3 | Tests: changed tests selected; auditor tests selected; undeterminable selection falls back to full; budget fails an overrun | Selection and fallback: Core's tests own them (`tests/tools/test_pr_test_scope*.py` in l9-ci-core). Budget: Q3. This lane's tests cover the coverage proof |
-| 4 | Coverage proof | `tests/ops/scripts/test_fast_selection_nightly_coverage.py`, and the proof passes on this head |
+| 4 | Coverage proof | `tests/ops/scripts/test_fast_selection_nightly_coverage.py`. The proof runs on every PR. It reports FAIL, 125 files under three frozen roots, until Q4 lands; every other `test-fast` file is covered |
 | 5 | Each census duplicate has an owner decision or is open with a reason | census |
 
 ## CTO questions (Core changes, not made here)
@@ -99,6 +108,9 @@ Owned by Core and already fail-closed toward more tests (see above). On
   at about one merge per 10–15 minutes.
 - **Q3**: `pr_test_budget_seconds` should bound only a scoped `pull_request`
   phase, or be adopted after Q2.
+- **Q4** (scope of this lane): add `ops/config/python-contract.json` to this
+  lane's write paths for one pytest suite owning the three frozen roots. Q1 must
+  not land before Q4, or those 125 files run only in merge groups.
 
 ## Known residual
 
