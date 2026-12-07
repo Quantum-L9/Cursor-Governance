@@ -1,0 +1,442 @@
+---
+title: Quantum-L9 | Master CTO Daily Intelligence Delta
+recipient: Quantum-L9 Master CTO
+status: advisory_non_admitted
+intent: Decision support derived from the Daily Executive Intelligence Brief; not an execution contract.
+grants_permission: false
+execution_performed: false
+reporting:
+  timezone: America/New_York
+  window_start_utc: '2026-12-06T10:35:39Z'
+  window_end_utc: '2026-12-07T10:35:39Z'
+  window_start_et: '2026-12-06T05:35:39-05:00'
+  window_end_et: '2026-12-07T05:35:39-05:00'
+  comparison_cutoff_utc: '2026-12-07T09:14:06Z'
+  incremental_start_utc: '2026-12-07T09:14:06Z'
+  evidence_cutoff_utc: '2026-12-07T10:35:39Z'
+  post_cutoff_policy: Targeted rechecks after cutoff are separately labeled. Exact individual retrieval times were not captured; event timestamps and revisions are given where known.
+  novelty_policy: Compared with the earlier briefing and executive assessment, not actual recipient knowledge. Repeats appear only for changed actionability, contradiction or persistence on a newer subject.
+  post_cutoff_recheck_latest_known_event_utc: '2026-12-07T10:48:09Z'
+  individual_observed_at_utc: null
+baseline:
+  executive_48h:
+    revision: 5c68c94141047ab3ec272780f65eaaf6aeff6dbf
+    url: https://github.com/Quantum-L9/Cursor-Governance/blob/5c68c94141047ab3ec272780f65eaaf6aeff6dbf/docs/progress-reports/12-06-26/01-quantum-l9-executive-48-hour-briefing.md
+    authority_status: historical_briefing_in_open_documentation_pr
+  executive_assessment:
+    revision: 5c68c94141047ab3ec272780f65eaaf6aeff6dbf
+    url: https://github.com/Quantum-L9/Cursor-Governance/blob/5c68c94141047ab3ec272780f65eaaf6aeff6dbf/docs/progress-reports/12-06-26/02-executive-assessment-december-7.md
+    authority_status: advisory_assessment_not_a_grant
+    direction: Convergence and operational leverage; shared verification integrity before expanded autonomy; release already-qualified compiler capabilities without waiting for Cog; preserve automatic Memory-hook stand-down.
+  daily_executive_brief:
+    reference: Immediate preceding manual test run in this conversation.
+    evidence_cutoff_utc: '2026-12-07T10:35:39Z'
+    source_class: investigation_and_derived_analysis
+recipient_reconciliation:
+  knowledge_state: unknown
+  active_claims: unknown
+  memory_retrieval: not_performed
+  live_cto_workspace: not_accessible
+  continuity_owner: Cursor-Governance CTO campaign machinery
+  existing_mechanisms:
+  - name: CTO campaign state, decision ledger and tick delta
+    source: https://github.com/Quantum-L9/Cursor-Governance/blob/c61f6ee1698b36b045edd087216f24b8ffcf150f/ops/autonomy/cto_campaign.py
+    verified_revision: c61f6ee1698b36b045edd087216f24b8ffcf150f
+    existing_state_files:
+    - .l9/cto-mode/campaign.json
+    - .l9/cto-mode/decisions.json
+    - .l9/cto-mode/tick-snapshot.json
+    existing_contracts:
+    - l9.cto-campaign/v1
+    - l9.cto-decisions/v1
+    - l9.cto-campaign-tick/v1
+    boundary: Reference only; no state copied, mutated, or purportedly hydrated.
+  - name: CTO operating mode
+    source: https://github.com/Quantum-L9/Cursor-Governance/blob/c61f6ee1698b36b045edd087216f24b8ffcf150f/governance/cto-mode/MODE.yaml
+    boundary: Current applicable bindings must be resolved by recipient; relayed requests do not confer operator authority.
+  - name: SCU governance lane handoff
+    source: https://github.com/Quantum-L9/Cursor-Governance/blob/c61f6ee1698b36b045edd087216f24b8ffcf150f/docs/campaigns/12-05-26/scu-2026-12/handoff/cursor-governance.md
+    boundary: Historical lane-specific scope; not a new grant.
+  - name: Consolidated CTO briefs
+    source: https://github.com/Quantum-L9/Cursor-Governance/pull/1591
+    boundary: Open documentation PR at latest targeted observation, not canonical campaign state.
+  deduplication: Reconcile stable IDs with live claims, decisions, existing PRs and authorized Memory before any action. Reuse existing owners and lanes; do not reopen without changed evidence.
+hard_constraints:
+- id: control-plane-integrity
+  status: unresolved_carried_forward
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/l9-ci-core/actions/runs/47749324050', revision: 186a2f95e13fb92535b8285621fea77e13af54cc, event_at_utc: '2026-12-07T04:26:46Z', fact: Attestation reported missing authorized administrative-read credential and loose required-status freshness.}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1579', head: 5f7f5e3b12e56e3114d521b4d50df93ec841be42, fact: Scoped merge mode candidate; not activated.}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1580', head: 70999af3864d1e1d8ca87d4803ba8405f26e607b}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1588', head: b47097491ac17569fd6f3f6a77dfa3b3b36359d1}
+  constraint: No expanded merge autonomy without verified effective protections, freshness, authenticated authorization and applicable explicit activation. Never weaken checks to improve throughput. Actual settings and grants require owner verification.
+- id: immutable-semantic-authority
+  constraint: Candidate preparation, qualification, admission and explicit consumer adoption are separate. Preserve admitted predecessors and use exact version selection.
+- id: memory-activation
+  constraint: Automatic Memory hooks remain off per the recorded D12 handoff and earlier assessment. Hosted admission and authorized direct operations precede any separate activation decision.
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1594', inspected_head: b8a0db8927f2ef6316577dd92ac69aa1c286825d}
+  - {url: 'https://github.com/Quantum-L9/l9-graphiti-memory/issues/269', fact: 'Open hosted authorization defect, reported December 4; live grant not independently inspected.'}
+- id: stand-down-and-ownership
+  constraint: Preserve recorded stand-down, existing lane ownership, protected paths and exact-subject authorization. Neither this packet nor an audit PASS permits work resumption or merge.
+- id: org-ci-scope
+  constraint: Do not make Meta-Injector/Topology mandatory organization-CI dependencies without separate authority; pursue bounded integration evidence.
+  source_class: operator_direction_in_prior_context_not_freshly_resolved_as_canonical_authority
+signals:
+- id: cursor-governance:scu-2026-12:consolidated-cto-handoff
+  classification: changed_dependency_state
+  temporal_scope: post_cutoff_recheck
+  recipient_novelty: unknown
+  observed_facts:
+  - 'Five of six newly opened handoff PRs merged after cutoff into #1591''s branch, not main. #1595 remained open and changed head; #1591 remained open.'
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1593', head: 428f6c21f93e9ef29f9f3827f9d87649eebd02d0, merged_at_utc: '2026-12-07T10:45:44Z', merge_commit: f39db666f4ee98b71a3d62033dabe2ee1a320d9d}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1592', head: fa23eb1945fdfebe0cc5b8f17f9b66c433ea51c7, merged_at_utc: '2026-12-07T10:46:17Z', merge_commit: 1d851e57f7b64fa007cabc5b6d6bdcb0762ff220}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1594', head: b8a0db8927f2ef6316577dd92ac69aa1c286825d, merged_at_utc: '2026-12-07T10:46:49Z', merge_commit: bdb8929899eb8192ea9089291350443e4fff1999}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1596', head: 95b205aa2540354b5fd40a3a8b1ec4be6a5a0e78, merged_at_utc: '2026-12-07T10:47:19Z', merge_commit: a9a6f80c41e2fc9424450b677f952e6e0312f437}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1597', head: 1bb753955eefe5b2152baf76bbbbdd4eb6556d19, merged_at_utc: '2026-12-07T10:47:50Z', merge_commit: ca18c0fe33372ec408a80c82a2463e2fa7f86816}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1595', inspected_head: d7c3488269e7e1745979efac063398fc60cd29d6, latest_rechecked_head: a0c29893650e5440dbd6d246eb68a966596a3064, latest_state: open}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1591', latest_rechecked_head: ca18c0fe33372ec408a80c82a2463e2fa7f86816, latest_state: open}
+  inference: Complete consolidation without redispatching the five merged documentation lanes.
+  affected_objectives:
+  - independent campaign resumption
+  - retained decisions
+  - stand-down continuity
+  existing_work: 'scu-2026-12; CG-ARC-01; PEC hardening handoff; #1591 and its stacked PRs'
+  proposed_transition:
+    owner: Master CTO and Foundation CTO
+    kind: complete_existing_acceptance
+    prerequisites: Reconcile latest heads, decision ledger, ownership and stand-down.
+    outcome: Complete remaining handoff obligation.
+    acceptance: One independently resumable revision-bound handoff, with decisions and obligations preserved.
+    authorization_boundary: Revalidate existing documentation publication/resumption authority.
+  priority: {urgency: high, dependency_impact: multiple_CTO_lanes, leverage: high, confidence: high_for_PR_metadata, cost: low_relative_to_relaunch, reversibility: high_for_review, delay: repeated_discovery_and_stale_relay}
+  unknowns:
+  - Actual recipient ingestion
+  - 'latest #1595 content delta'
+  - 'final audit and merge readiness of #1591'
+- id: foundation:320:repository-spec-upstream-witness
+  classification: newly_satisfied_factual_dependency
+  temporal_scope: evidence_discovered_after_cutoff_for_pre_cutoff_subjects
+  recipient_novelty: unknown
+  observed_facts:
+  - '#320 auditor has NO VERDICT: upstream specimen inaccessible in its session. Independent retrieval in this investigation found identical 17,436-character contents and blob 2f39d9e703ff3426719e28d161a1c7181754a24c. #320 remains open at the same head.'
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/l9-state/blob/354a177e0fa7e3e50d7954df00ea9b5f796fccf7/repository-spec.yaml', revision: 354a177e0fa7e3e50d7954df00ea9b5f796fccf7, blob: 2f39d9e703ff3426719e28d161a1c7181754a24c}
+  - {url: 'https://github.com/Quantum-L9/.github/blob/e789a0607ed79c07bea10c683d16d90366cd22c0/ops/fixtures/repository-spec/specimens/l9-state-354a177e.repository-spec.yaml', revision: e789a0607ed79c07bea10c683d16d90366cd22c0, blob: 2f39d9e703ff3426719e28d161a1c7181754a24c}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/320#issuecomment-7473509178', evidence_class: auditor_witness_not_verdict, head: e789a0607ed79c07bea10c683d16d90366cd22c0}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1595', inspected_head: d7c3488269e7e1745979efac063398fc60cd29d6}
+  inference: Factual criterion (iv) is supported; designated audit acceptance is still needed.
+  affected_objectives:
+  - RepositorySpec qualification
+  - Foundation successor train
+  - Cog W2 generic repository projection
+  existing_work: 'scu-2026-12 Foundation #320; F03/RG-06 witness obligation'
+  proposed_transition:
+    owner: Foundation CTO and designated auditor
+    kind: resume_blocked_acceptance
+    prerequisites: Authorized bounded read access or admissible independent evidence handoff.
+    outcome: Close criterion (iv) through existing audit.
+    acceptance: Admissible witness disposition and exact-head verdict covering remaining criteria.
+    authorization_boundary: Operator acceptance of this witness or auditor read grant; no merge/admission implied.
+  priority: {urgency: high, dependency_impact: successor_train, leverage: high, confidence: high_for_factual_identity, cost: low, reversibility: high, delay: idle_qualified_or_near_qualified_lanes}
+  unknowns:
+  - Whether recipient already has identical evidence
+  - whether this evidence producer is admissible
+  - final audit verdict
+- id: foundation:admission:subject-integrity-324
+  classification: contradictory_acceptance_evidence
+  temporal_scope: in_window_evidence_plus_incremental_rehearsal_disposition
+  recipient_novelty: unknown
+  observed_facts:
+  - '#322 audit PASS; #325 audit PASS with required Central Core not run on its stacked base.'
+  - '#331 integrated Core passed, but its auditor reported four v3.48.0 admission gaps attributable to #324; isolated #320 passed admission verification.'
+  - '#324 latest retrieved audit PASS is at an older head. #331 closed without merge; updated 09:16:44Z.'
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/.github/pull/322#issuecomment-7467735640', head: 45e64892e48beb61a2075eaaf6bd628b1886342b, result: audit_pass}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/325#issuecomment-7468865085', head: 7a6c54985ca2d7c7915f7309acdb0937da33f0ea, result: audit_pass_core_not_run}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/320#issuecomment-7473501389', integrated_head: c70ee89097df55ce7ce6a40d65a1d99336f09fd6, result: core_pass_admission_evidence_fail}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/324#issuecomment-7470050375', audited_head: 2755b8097e580c0b792e440c8165498d6d41cc86}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/324', latest_rechecked_head: 2cce853bd92f418c479904d3b9c7944ac0ceaf42}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/331#issuecomment-7477369004', head: c70ee89097df55ce7ce6a40d65a1d99336f09fd6, updated_at_utc: '2026-12-07T09:16:44Z'}
+  inference: Integrated green CI does not prove semantic predecessor integrity or audit carry-over.
+  affected_objectives:
+  - semantic admission convergence
+  - explicit consumer adoption
+  - identity assurance
+  - compiler candidate qualification
+  existing_work: '.github #322 -> #325; #320 -> #324 -> #321/#326-329; #330 separate candidate. Foundation CTO reports a pending master A/C ruling.'
+  proposed_transition:
+    owner: Foundation CTO, designated auditor and master CTO
+    kind: complete_existing_acceptance
+    prerequisites: Resolve governing successor/admission rule and actual pending A/C ruling; reconcile heads.
+    outcome: Preserve admitted predecessor and qualify successor train.
+    acceptance: Predecessor evidence PASS, integrated inventory accounted for, applicable exact-subject audit/CI, explicit consumer pins.
+    authorization_boundary: Reserved semantic treatment must be ruled by authority owner; A/C meaning not inferred.
+  priority: {urgency: high, dependency_impact: multiple_foundation_and_compiler_lanes, leverage: high, confidence: high_for_recorded_contradiction, cost: not_estimated, reversibility: high_before_admission, delay: qualification_and_adoption_backlog}
+  unknowns:
+  - Current A/C decision text and disposition
+  - 'whether current #324 delta supports a legitimate audit carry'
+  - integrated predecessor verification after correction
+- id: cursor-governance:pec:decision-receipt-and-reason-taxonomy
+  classification: confirmed_persistent_shared_failure
+  temporal_scope: in_window_run_and_post_cutoff_result
+  recipient_novelty: unknown
+  observed_facts:
+  - CG nightly failed DecisionUnknownTest and ReasonCodeTests. Central full suite reproduced both on newer consumer c61f6ee; completion after cutoff.
+  - Acceptance refused without operator corroboration; DECISION_ACCEPTANCE_REQUIRES_OPERATOR and DECISION_OPERATOR_UNCORROBORATED absent from pec.reasons.
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/actions/runs/47767718327/job/146456653138', revision: e261947d740c3bb22a705e60a0436f7e3b051c73, event_at_utc: '2026-12-07T06:55:59Z', result: failure}
+  - {url: 'https://github.com/Quantum-L9/l9-ci-core/actions/runs/47798768974/job/146559225672', core_revision: 186a2f95e13fb92535b8285621fea77e13af54cc, consumer_revision: c61f6ee1698b36b045edd087216f24b8ffcf150f, created_at_utc: '2026-12-07T10:18:13Z', completed_at_utc: '2026-12-07T10:36:36Z', result: failure}
+  inference: Consumer-owned contract/taxonomy inconsistency persists, not a reason to bypass CI or operator corroboration.
+  affected_objectives:
+  - corroborated operator decisions
+  - reliable governed execution
+  - full-suite qualification
+  existing_work: Existing PEC controller and reason-taxonomy machinery; no specific corrective PR verified for this failure pair.
+  proposed_transition:
+    owner: CG execution-controller and taxonomy owners
+    kind: repair_shared_upstream_cause
+    prerequisites: Reconcile active claims and authoritative receipt requirements.
+    outcome: Coherent corroborated acceptance and complete reason taxonomy.
+    acceptance: Authorized positive and uncorroborated negative cases, both regressions and local/central full suites pass.
+    authorization_boundary: No weakening or authority changes without separate approval.
+  priority: {urgency: high, dependency_impact: governed_execution_and_shared_verification, leverage: high, confidence: high_for_reproduced_failures, cost: not_estimated, reversibility: high_for_bounded_candidate, delay: repeated_nightly_failures_and_unqualified_execution}
+  unknowns:
+  - Whether a newer existing fix is already claimed
+  - exact authoritative receipt design
+  - root cause beyond observed refusal and taxonomy mismatch
+- id: pec-hardening-2026-12:exact-head-authorization-cohort
+  classification: newly_actionable_handoff_cohort
+  temporal_scope: pre_cutoff_candidates_consolidated_by_new_handoff
+  recipient_novelty: unknown
+  observed_facts:
+  - PEC handoff lists five open candidates held for exact-head authorization; retrieved audit PASS at each head. Required CI green is handoff-reported, not freshly verified for all five.
+  - '#437 addresses part of #287; remaining expense-budget question unknown. #438 supplies D15-A locks; D15-B acceptance outstanding.'
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1575#issuecomment-7474024085', head: 112fd947ef6c721b7af544d4595f3a1d5d0f6d60, purpose: command_boundary}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1585#issuecomment-7473848709', head: 6bdbb10bd40cd2a8a8ea3a68b4b8997b0251c017, purpose: formatter_equivalence}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1590#issuecomment-7475551739', head: 33805dbd6dd93b8b4d5344b9bab3a1459f83d796, purpose: generated_file_classification}
+  - {url: 'https://github.com/Quantum-L9/l9-ci-core/pull/437#issuecomment-7473890286', head: 5cfbee5917b10f5303cbf5260a4d4b72ef462bb2, purpose: content_pinned_tool_judge}
+  - {url: 'https://github.com/Quantum-L9/l9-ci-core/pull/438#issuecomment-7472251898', head: 2ca07485c2c69e551324b973a9ed457766270ca0, purpose: integrity_verified_binary_locks}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1597', inspected_head: 1bb753955eefe5b2152baf76bbbbdd4eb6556d19}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/287', rechecked_in_briefing_head: 012288fd793a3805f293b2a4462c1ff5ca49798f, remaining_budget_obligation: unknown}
+  inference: Existing decisions and acceptance are the next transitions; avoid duplicate implementation.
+  affected_objectives:
+  - PEC hardening
+  - deterministic local validation
+  - governed publication
+  - Foundation expense-guard convergence
+  existing_work: pec-hardening-2026-12; CORE-JUDGE, CORE-PINS, P1-F2, P-FMTEQ, GEN-CLASS, D15-A/B
+  proposed_transition:
+    owner: Master CTO, PEC and Core CTOs
+    kind: complete_existing_acceptance
+    prerequisites: Reconcile grants, live heads, security, base and required checks individually; preserve stand-down.
+    outcome: Dispose of held candidates and remaining D15 joins.
+    acceptance: Applicable exact-head audits/checks, operator grants, downstream qualification; separately authorized D15-B container-native make pr with no host intermediary.
+    authorization_boundary: Individual exact-head authorization where required; personal D15-B invocation if still pending.
+  priority: {urgency: high, dependency_impact: multiple_existing_lanes, leverage: high, confidence: high_for_heads_and_recorded_audits, cost: low_for_reconciliation, reversibility: decision_and_candidate_review_only, delay: idle_qualified_work_and_publication_blockers}
+  unknowns:
+  - Current complete required-check status
+  - current applicable operator grants
+  - 'remaining #287 test-budget disposition'
+  - actual D15-B runtime outcome
+- id: cursor-governance:1503:history-security-and-merge-hold
+  classification: actionable_security_and_integration_hold
+  temporal_scope: pre_cutoff_facts_newly_consolidated_in_handoff
+  recipient_novelty: unknown
+  observed_facts:
+  - '#1503 has two exact-head audit PASS records but is currently not mergeable. History scanner hit at 023587f; validity unknown.'
+  - 'PEC handoff holds #1556/#1557/#1573 and P-GITMV/P2-B2 on this disposition.'
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1503#issuecomment-7470285065', finding_commit_prefix: 023587f, evidence_class: reported_history_scanner_finding}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1503#issuecomment-7470647270', head: 48c22e9670fda14fdf649ac8d7b3b1f17b83a9ef, result: audit_pass}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1503#issuecomment-7470731363', head: 48c22e9670fda14fdf649ac8d7b3b1f17b83a9ef, result: audit_pass}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1503', head: 48c22e9670fda14fdf649ac8d7b3b1f17b83a9ef, latest_mergeable: false}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1597', inspected_head: 1bb753955eefe5b2152baf76bbbbdd4eb6556d19}
+  inference: Security classification and conflict reconciliation are distinct from audit PASS.
+  affected_objectives:
+  - mediated attributed writes
+  - reserved ADR handoff
+  - task publication
+  - PEC worker attribution
+  existing_work: 'pec-hardening-2026-12 P1-B, P1-D, P2-B1; #1503, #1556, #1557, #1573'
+  proposed_transition:
+    owner: Security owner, PEC CTO, operator for reserved remedies
+    kind: resolve_existing_constraint
+    prerequisites: Authorized inspection of exact finding and integration conflict.
+    outcome: Approved narrow security disposition, then exact-head integration.
+    acceptance: Classify exposure; remediate genuine finding or justify scoped false-positive disposition; re-audit and verify gates.
+    authorization_boundary: No blanket waiver, red-check merge or history rewrite authorized.
+  priority: {urgency: high, dependency_impact: multiple_PEC_lanes, leverage: high, confidence: high_for_hold_unknown_for_credential_validity, cost: not_estimated, reversibility: low_for_history_mutation, delay: blocked_mediated_write_and_publication_work}
+  unknowns:
+  - Credential validity
+  - current security check status
+  - correct history remedy
+  - exact latest conflicts on dependent PRs
+- id: memory:282:graphiti-reference-time-acceptance
+  classification: actionable_existing_correction
+  temporal_scope: pre_cutoff_implementation_new_handoff_reconciliation
+  recipient_novelty: unknown
+  observed_facts:
+  - '#282 forwards temporal.valid_from to Graphiti reference_time. Earlier head failed V-001 over three undeclared test replacements.'
+  - Current audited head records PASS, required CI 1/1 and seven tests passing; handoff holds protected declared-removals change for exact-head authorization. Still open.
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/l9-graphiti-memory/pull/282#issuecomment-7474949757', head: a87747e6da2cfc72a38dbdaf1fb30e936894b9aa, result: audit_fail}
+  - {url: 'https://github.com/Quantum-L9/l9-graphiti-memory/pull/282#issuecomment-7475274943', head: 8de1f1d2edb563bab5b7eecfd29be4b88f1b0d05, result: audit_pass}
+  - {url: 'https://github.com/Quantum-L9/l9-graphiti-memory/pull/282', head: 8de1f1d2edb563bab5b7eecfd29be4b88f1b0d05}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1594', inspected_head: b8a0db8927f2ef6316577dd92ac69aa1c286825d}
+  inference: Native temporal correction is actionable; hosted admission and learning remain separate.
+  affected_objectives:
+  - native Graphiti fidelity
+  - Memory qualification
+  - trustworthy historical retrieval
+  existing_work: 'scu-2026-12 Memory M8 REFTIME; CG #1589; Memory #282'
+  proposed_transition:
+    owner: Memory CTO and designated auditor
+    kind: complete_existing_acceptance
+    prerequisites: Recheck head, applicable checks, protected authorization and stand-down.
+    outcome: Dispose of existing M8 correction; separately qualify applicable release.
+    acceptance: Exact-head authorization/checks, regression evidence; artifact and hosted temporal proof separately.
+    authorization_boundary: 'Operator #282 disposition only; no release/deploy/hook authorization.'
+  priority: {urgency: medium_high, dependency_impact: Memory_temporal_correctness, leverage: high_relative_to_small_existing_change, confidence: high_for_audited_source, cost: low_for_disposition, reversibility: high_before_merge, delay: continued_temporal_representation_error_if_path_is_used}
+  unknowns:
+  - Current authorization
+  - live projection behavior
+  - service admission
+  - whether historical episodes need separate authorized reconciliation
+- id: foundation:policy:label-sync-environment
+  classification: fresh_confirmation_of_existing_governance_blocker
+  temporal_scope: incremental_window
+  recipient_novelty: unknown
+  observed_facts:
+  - '09:36:12Z label-sync run failed after previous cutoff: client ID unavailable. #294 binds governance-distribution and client-id; #293 supplies tests. #295/#296 address truthful vulnerability-alert settings. All remain open.'
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/.github/actions/runs/47791645014/job/146535072725', revision: aa10386465ed4945be11b1ce4c37678c8219fd39, event_at_utc: '2026-12-07T09:36:12Z', result: failure}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/293', head: 4422b6d5ffe740eda546343f449e982329dfd22a}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/294', head: d4186acf24e4485a54a413d64d41d2a2559ab510}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/295', head: 8fea09dc7897ac975d9a653c708b109df2c25ef2}
+  - {url: 'https://github.com/Quantum-L9/.github/pull/296', head: 0b95999589c294ab04db5268094e05f0f79cb4c3}
+  inference: Known POLICY correction is still actionable; do not invent another credential mechanism.
+  affected_objectives:
+  - governance distribution
+  - accurate vulnerability-alert enforcement
+  - organization automation
+  existing_work: 'CG-ARC-01 POLICY; Foundation #293-296; D19/D20 and reported D19W grant'
+  proposed_transition:
+    owner: Foundation policy and org control-plane owners
+    kind: complete_existing_acceptance
+    prerequisites: Resolve D19W scope, audits/checks and vulnerability-alert correction before any live mutation.
+    outcome: Qualified governance-distribution and truthful policy settings verification.
+    acceptance: Correct context/credential, negative tests, verified settings effects and separately accepted live run.
+    authorization_boundary: D19W bounded grant if pending; separate activation authority.
+  priority: {urgency: medium_high, dependency_impact: organization_policy_automation, leverage: high, confidence: high_for_actual_failure_and_existing_patch, cost: low_for_existing_correction_review, reversibility: lower_for_live_org_mutation, delay: dormant_governance_automation}
+  unknowns:
+  - Current grant text
+  - actual administrative configuration
+  - exact-head audit readiness for the cohort
+- id: ceg:domain-neutral-dogfood:D19-disposition
+  classification: actionable_negative_outcome
+  temporal_scope: historical_negative_result_with_incremental_wrapper_confirmation
+  recipient_novelty: unknown
+  observed_facts:
+  - 'Historical S4-R token ratio 0.98 vs required <=0.70; hypothesis refuted. S5 unadmitted and #703 parked.'
+  - 09:42:25Z nightly wrapper confirms already-known admitted A20 deep failure, not another defect. D19 unresolved in historical handoff; current ledger unknown.
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/Cognitive.Engine.Graphs/pull/735', inspected_handoff_revision: 978b9840c5a33a601935d07bab7325b62476fca9, handoff_at_utc: '2026-12-05T14:45:00Z'}
+  - {url: 'https://github.com/Quantum-L9/Cognitive.Engine.Graphs/actions/runs/47771525638', revision: d5493ec9ae6acf6c48d861595fc43a7add952a38, test: test_a20_contract_request_lowers_to_facts_direction_and_top_n_only, result: expected_ValidationError_not_raised}
+  - {url: 'https://github.com/Quantum-L9/Cognitive.Engine.Graphs/actions/runs/47792694131', revision: d5493ec9ae6acf6c48d861595fc43a7add952a38, event_at_utc: '2026-12-07T09:42:25Z', result: wrapper_reports_underlying_deep_plan_failure}
+  inference: Close/refocus only if D19 permits; generic commercial qualification is independent.
+  affected_objectives:
+  - CEG domain-general activation
+  - commercial scoring and matching
+  - honest experimental closure
+  existing_work: 'CEG-DOMAIN-NEUTRAL-DOGFOOD; #735; parked #703; existing match-intelligence activation plan'
+  proposed_transition:
+    owner: CEG CTO and master CTO
+    kind: reallocate_existing_authorized_capacity
+    prerequisites: 'Verify D19; if still open, obtain ruling (handoff recommends A: close/redirect).'
+    outcome: Record experimental closure; if authorized, focus on A20 and combined activation profile.
+    acceptance: Recorded D19, no S5 merge, correct contract owner disposition and combined real-Neo4j proof before activation.
+    authorization_boundary: No new hypothesis, feature flag or deployment authority.
+  priority: {urgency: medium, dependency_impact: CEG_specific_not_global_prerequisite, leverage: high_for_avoiding_repeated_work, confidence: high_for_recorded_negative_result_and_log, cost: not_estimated, reversibility: high_before_activation, delay: idle_CEG_capacity_or_repeated_refuted_experiment}
+  unknowns:
+  - Current D19 ledger state
+  - consumer-contract owner disposition
+  - runtime activation status
+  - actual commercial effect
+- id: cursor-governance:pec:unbound-campaign-constraints
+  classification: cross_lane_repeated_failure_mechanism
+  temporal_scope: newly_surfaced_handoff_evidence
+  recipient_novelty: unknown
+  observed_facts:
+  - Memory handoff reports recurring audit FAILs on unbound objective constraints (#1566/#1582/#1584/#1586/#1589) and pinned-output equivalence as a successful correction class.
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1594', inspected_head: b8a0db8927f2ef6316577dd92ac69aa1c286825d, evidence_class: CTO_handoff_not_independent_measurement}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/pull/1597', inspected_head: 1bb753955eefe5b2152baf76bbbbdd4eb6556d19, evidence_class: CTO_handoff}
+  - {url: 'https://github.com/Quantum-L9/Cursor-Governance/blob/c61f6ee1698b36b045edd087216f24b8ffcf150f/governance/cto-mode/MODE.yaml', revision: c61f6ee1698b36b045edd087216f24b8ffcf150f}
+  inference: An intake/prepublication prevention witness may reduce recurrence; actual intake insufficiency is unproven.
+  affected_objectives:
+  - CI failure-to-prevention witness
+  - PEC reliability
+  - fewer avoidable audit rounds
+  existing_work: PEC campaign intake, existing declared validation machinery, CTO protocol; P-FMTEQ candidate is relevant to equivalence proofs but is not a complete solution.
+  proposed_transition:
+    owner: CG campaign-intake owner with CI CTO coordination
+    kind: qualify_existing_prevention_before_new_implementation
+    prerequisites: Reconcile existing prevention claims and current declared-validation machinery.
+    outcome: Qualify one real defect-to-prevention witness; propose code only on proven insufficiency.
+    acceptance: Historical defect refused before dispatch/publication, valid bound objective still accepted, traceable measured outcome.
+    authorization_boundary: No new campaign/contract/hook authorization.
+  priority: {urgency: medium, dependency_impact: recurring_cross_lane_quality, leverage: potentially_high, confidence: medium_for_systemic_cause, cost: low_for_discriminating_probe, reversibility: high_for_read_only_assessment, delay: repeated_remediation_if_hypothesis_holds}
+  unknowns:
+  - Current intake behavior
+  - independent verification of the recurring class
+  - existing overlapping prevention work
+  - measured benefit
+retained_dependencies_not_new_dispatches:
+- id: compiler-conformance:factory-release-chain
+  reason: Already prioritized in both baseline documents; persistence confirmed, no new publication established in the selected release recheck.
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/l9-repo-template/actions/runs/47765724641', revision: 2e4fed79dc43b693513c3d896da2e1dad69d8b48, event_at_utc: '2026-12-07T06:41:08Z', result: NO_RELEASE for compiler and conformance; TAG_MISMATCH for topology}
+  - {url: 'https://github.com/Quantum-L9/l9-semantic-compiler-engine/releases', result: no_formal_release_returned_in_briefing}
+  - {url: 'https://github.com/Quantum-L9/l9-conformance/releases', result: no_formal_release_returned_in_briefing}
+  reconciliation_note: Freeze and qualify an already-supported compiler scope; do not make Cog completion an artificial release prerequisite. Reconcile Topology tag/pin identity separately. Confirm actual downstream installation and acceptance.
+- id: compiler:Cog-W2-unresolved
+  reason: Previously known negative witness; no new successful successor witness observed.
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/l9-semantic-compiler-engine/pull/143', measured_head: null, note: 'Recorded W2 measurement: no ImplementationIR, unresolved manifest, zero realized fixture cases. See PR artifacts; exact run pin must be read before replay.'}
+  - {url: 'https://github.com/Quantum-L9/l9-semantic-compiler-engine/pull/144', head: 22319e444fc99eb042374eedae04f636c41b90e3}
+  - {url: 'https://github.com/Quantum-L9/l9-semantic-compiler-engine/pull/145', head: b085c071323efca27dc3a0ad09be539550461346}
+  reconciliation_note: Keep generic Dependency witness; rerun only after its actual authority and realization prerequisites converge; no product-specific compiler exceptions.
+- id: ci:known-corrections
+  reason: Existing fixes were already explicitly prioritized; no material new disposition in this projection.
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/l9-ci-core/pull/420', latest_rechecked_head: 67c075829035020f51a95445c420759c09f011b2, status: open}
+  - {url: 'https://github.com/Quantum-L9/l9-ci-core/pull/418', status_in_briefing: open}
+  - {url: 'https://github.com/Quantum-L9/Website-Bot/pull/407', latest_rechecked_head: 2e3dfec1830db173bfd09cd1da219cb8dcb21484, status: open}
+  reconciliation_note: Complete existing exact-head qualification rather than duplicate repairs. SARIF configuration conflict and expired toolchain exception remain known constraints, not fresh closure or new directives.
+- id: memory:hosted-grant-and-learning
+  reason: Existing objective and explicit hook-off restriction remain in force as recorded; no new live behavior proof.
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/l9-graphiti-memory/issues/269', status_at_targeted_recheck: open}
+  - {url: 'https://github.com/Quantum-L9/l9-graphiti-memory/pull/276', fact: CI-derived deployed-not-service-admitted evidence correction}
+  reconciliation_note: Qualify hosted authorization and deliberate retrieval; measure changed behavior; do not turn on automatic hooks or create another Memory store.
+- id: meta-topology:conformance-freshness
+  reason: Earlier briefing identified the same stale evidence; no new implementation insufficiency established.
+  evidence:
+  - {url: 'https://github.com/Quantum-L9/l9-meta-injector/actions/runs/47765759052', topology_consumer_revision: 1fc2660b3ccd21821cc9340e5363f40d245f17a3, result: stale_recorded_conformance_evidence}
+  reconciliation_note: Existing producer-consumer qualification first; no org-CI adoption implied.
+priority_basis:
+  method: qualitative_only
+  numeric_strategic_value_claim: none
+  hard_constraints_first: true
+  suggested_frontier: Control-plane integrity before expanded autonomy; resolve Foundation witness/admission blockers and exact-subject holds. Frozen compiler/conformance release qualification may proceed independently when its own prerequisites permit.
+  final_priority_owner: Master CTO after governing-context reconciliation
+  note: No score, ROI estimate, inferred execution budget, or canonical Strategic Value receipt claimed.
+coverage_and_unknowns:
+- 'Underlying investigation: 61 repository enumeration and scheduled-run queries; selective diffs, logs and 14 release inventories; direct commits, all Actions events and expected schedules incomplete.'
+- 'Projection: targeted read-only rechecks, not a fresh org census or complete merge-readiness audit. No direct host, administrative, current grant, Memory, local decision ledger or active-claim access.'
+- Audit comments are cited records, not re-executed independent audits. Reconcile current exact subjects before action.
+- No specifically admitted daily-delta contract was located in bounded search; local YAML field names and IDs are non-authoritative interchange, not new L9 semantic identities.
+- No automatic dispatch, repository or campaign mutation, publication, deployment, or task schedule change.
