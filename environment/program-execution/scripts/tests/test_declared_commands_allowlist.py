@@ -676,7 +676,7 @@ def _spaced_definitions(
     import random
 
     rng = random.Random(seed)
-    blanks = ("", " ", "  ", "\t", " \t")
+    blanks = ("", " ", "  ", "\t", " \t", "\v", "\f", " \f\v")
     spellings = []
     for _ in range(count):
         name = rng.choice(names)
@@ -724,7 +724,7 @@ def _shell_definitions(seed: int, count: int) -> list[str]:
     import random
 
     rng = random.Random(seed)
-    blanks = ("", " ", "  ", "\t")
+    blanks = ("", " ", "  ", "\t", "\v", "\f")
     names = ("X", "OUT", "VERSION", "build_id", "Q")
     commands = ("touch pwned", "git push", "date", "ls")
     return [

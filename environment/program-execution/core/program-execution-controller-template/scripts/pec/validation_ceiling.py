@@ -361,7 +361,8 @@ def _make_variable(token: str) -> str | None:
     definition: every operator (`=`, `:=`, `::=`, `:::=`, `+=`, `?=`, `!=`),
     names that begin with a dot (`.SHELLFLAGS`), and whitespace before the name
     and around the operator (`' MAKEFLAGS += x'`). So the name is whatever
-    precedes the operator, with spaces and tabs stripped; no spelling of the
+    precedes the operator, with all whitespace stripped (make also skips
+    a vertical tab or a form feed); no spelling of the
     name or the operator is enumerated.
     """
     equals = token.find("=")
@@ -370,7 +371,7 @@ def _make_variable(token: str) -> str | None:
     start = equals
     while start > 0 and token[start - 1] in _MAKE_OPERATOR_PREFIX:
         start -= 1
-    name = token[:start].strip(" \t")
+    name = token[:start].strip()
     return name or None
 
 
