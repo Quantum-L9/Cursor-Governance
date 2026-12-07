@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -70,9 +71,8 @@ class PinnedTool:
     version: str
     #: The executable at the pinned version, or None when it is not installed.
     binary: Path | None
+    #: The version command must print ``version`` as a whole token (reports_version).
     version_cmd: tuple[str, ...] = ("--version",)
-    #: Text the version command must print; defaults to ``version``.
-    expect: str = ""
 
 
 #: ``pin name -> PinnedTool``, or None when the manifest pins no such tool.
@@ -130,7 +130,6 @@ def manifest_pin(pin: str) -> PinnedTool | None:
         version=str(tool.version),
         binary=loaded.resolve(pin),
         version_cmd=tuple(tool.version_cmd or ("--version",)),
-        expect=str(tool.expect or tool.version),
     )
 
 
@@ -195,10 +194,36 @@ def _base_bytes(repo: Path, base_sha: str, path: str) -> bytes | None:
 
 
 def _head_bytes(worktree: Path, path: str) -> bytes | None:
-    target = worktree / path
-    if target.is_symlink() or not target.is_file():
+    """The path's bytes in the worktree itself, or None.
+
+    Every component is checked, not only the last: a symlinked parent directory
+    would read bytes from outside the worktree and present them as the head.
+    """
+    root = worktree.resolve()
+    current = root
+    for part in Path(path).parts:
+        current = current / part
+        if current.is_symlink():
+            return None
+    if not current.is_file() or root not in current.resolve().parents:
         return None
-    return target.read_bytes()
+    return current.read_bytes()
+
+
+#: A version-shaped token in a tool's version output (``v`` prefix allowed).
+_VERSION_TOKEN = re.compile(
+    r"(?<![0-9A-Za-z.+-])v?([0-9]+(?:\.[0-9A-Za-z]+)*(?:[-+][0-9A-Za-z.]+)?)"
+)
+
+
+def reports_version(output: str, version: str) -> bool:
+    """True only when ``output`` names exactly ``version`` as a whole token.
+
+    A substring is not a match: ``1.2.30``, ``11.2.3`` and ``1.2.3-rc1`` are
+    other versions than ``1.2.3``.
+    """
+    wanted = version.strip().removeprefix("v")
+    return bool(wanted) and wanted in {match.group(1) for match in _VERSION_TOKEN.finditer(output)}
 
 
 def verify_formatter_equivalence(
@@ -270,8 +295,7 @@ def verify_formatter_equivalence(
             pinned_version=pinned.version,
         )
     reported = f"{probe.stdout}\n{probe.stderr}"
-    expect = pinned.expect or pinned.version
-    if probe.returncode != 0 or expect not in reported:
+    if probe.returncode != 0 or not reports_version(reported, pinned.version):
         return _result(
             formatter,
             "FAIL",

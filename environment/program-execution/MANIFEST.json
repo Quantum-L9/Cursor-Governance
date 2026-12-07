@@ -2015,7 +2015,7 @@
     },
     {
       "path": "peer_execution/validation_methods.py",
-      "sha256": "90bc1a6c210c8a2471ea4fed7234f0563a9f67cbad6efecb18a7fc1d749ad3bb"
+      "sha256": "b739cd22d6d4d4540ff49708831d5aa28ee7830740c52bd36bc2b80fec799729"
     },
     {
       "path": "program_policy.py",
@@ -2351,7 +2351,7 @@
     },
     {
       "path": "scripts/tests/test_pec_formatter_equivalence_audit.py",
-      "sha256": "3b001b212932ad8da1a186d2bbc8a19d2a30f0a0da5fd472e5e5ee01a20824d5"
+      "sha256": "a99d0c4c0c541fced180f83d23a77e19f0d76358ab4de08b5149f3dce626a2e7"
     },
     {
       "path": "scripts/tests/test_pec_owner_decisions.py",
