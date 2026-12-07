@@ -273,7 +273,10 @@ repo-test-fast: venv ## Run the bounded pull-request test selection (literal pat
 # files out of a pull request; Core's nightly-full-suite.yml runs `make test`,
 # so `repo-test` now runs them after the registry suites. Proof:
 # ops/scripts/fast_selection_nightly_coverage.py, which fails while any
-# test-fast file has no nightly target. Literal paths only.
+# test-fast file has no nightly target. Literal paths only. PYTHONPATH names
+# environment/program-execution, the import root of the conformance tests'
+# `adapters` package: in test-fast it is only reached because scripts/tests
+# modules insert it at import time before conformance is collected.
 # ---------------------------------------------------------------------------
 REPO_TEST_NIGHTLY_PATHS := \
 	environment/program-execution/conformance \
@@ -283,6 +286,6 @@ L9_TARGETS += \
 	repo-test-nightly-supplement
 .PHONY: repo-test-nightly-supplement
 repo-test-nightly-supplement: venv ## Run the test-fast paths no registry suite collects
-	TESTING=true PYTHONPATH="$(CURDIR)" $(PYTHON) -m pytest $(REPO_TEST_NIGHTLY_PATHS) \
+	TESTING=true PYTHONPATH="$(CURDIR):$(CURDIR)/environment/program-execution" $(PYTHON) -m pytest $(REPO_TEST_NIGHTLY_PATHS) \
 		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider
 repo-test: repo-test-nightly-supplement
