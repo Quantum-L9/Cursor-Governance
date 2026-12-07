@@ -1,0 +1,102 @@
+{
+  "decisions": [
+    {
+      "answer": "C",
+      "answered_at": "2026-12-03T22:19:53Z",
+      "asked_at": "2026-12-03T22:19:53Z",
+      "id": "D1",
+      "note": "Owner verbatim \"1C 2A\" (2026-12-03 ~22:20Z), relayed by master CTO session_01FYrDGZqNxLcMEnYvoD6VhW",
+      "options": [
+        {
+          "key": "A",
+          "text": "relayed quote in the master CTO ledger suffices"
+        },
+        {
+          "key": "B",
+          "text": "direct host prompt-hook receipt only"
+        },
+        {
+          "key": "C",
+          "text": "both, each labelled relayed or direct; agents set pending/rejected never accepted; set-decision --actor operator needs hook-receipt corroboration"
+        }
+      ],
+      "question": "P1-e: how are owner decisions recorded so a PEC task with required_decision_ids can be claimed?",
+      "recommended": "C",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-03T22:19:54Z",
+      "asked_at": "2026-12-03T22:19:53Z",
+      "id": "D2",
+      "note": "Owner verbatim \"1C 2A\" (2026-12-03 ~22:20Z), relayed by master CTO session_01FYrDGZqNxLcMEnYvoD6VhW",
+      "options": [
+        {
+          "key": "A",
+          "text": "adopt: opt-in scope_disjoint_mutation N<=8, recorded disjointness proof at base tree, fail-closed fallback to lineage lock, glob-aware per-scope locks, combined-head re-validation after each batch; default 1 unchanged"
+        },
+        {
+          "key": "B",
+          "text": "as A but re-validate per task"
+        },
+        {
+          "key": "C",
+          "text": "keep 1; parallelism only via separate campaigns"
+        }
+      ],
+      "question": "P1-d: scope-disjoint parallel mutation on one target lineage?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-03T22:46:04Z",
+      "asked_at": "2026-12-03T22:46:02Z",
+      "id": "D3",
+      "note": "Owner verbatim: \"make sure your agents leave all pr's in https://github.com/Quantum-L9/Cursor-Governance GREEN and Mergeable and OPEN so i can use a merge que later and merge the entire lot together - do NOT merge https://github.com/Quantum-L9/Cursor-Governance pr's\" (relayed by master CTO session_01FYrDGZqNxLcMEnYvoD6VhW, 2026-12-03 ~22:45Z)",
+      "options": [
+        {
+          "key": "A",
+          "text": "no merges: every PR stays OPEN, required CI green, mergeable (not behind or blocked), 0 unresolved threads, audit PASS at live head; kept current by merging main in (never rebase); stacks stay stacked with bottom-up order recorded in PATCH_LEDGER; ledger close = ready or rejected plus a campaign_close combined-head proof"
+        },
+        {
+          "key": "B",
+          "text": "merge on master CTO DIRECTIVE as before"
+        }
+      ],
+      "question": "Do campaign PRs in Quantum-L9/Cursor-Governance merge during the campaign?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    },
+    {
+      "answer": "A",
+      "answered_at": "2026-12-03T23:51:40Z",
+      "asked_at": "2026-12-03T23:51:37Z",
+      "id": "D4",
+      "note": "Owner verbatim \"A: amend law\" (2026-12-03 ~23:51Z), relayed by master CTO session_01FYrDGZqNxLcMEnYvoD6VhW",
+      "options": [
+        {
+          "key": "A",
+          "text": "amend law: append a dated CANONICAL_LAW section; PEC test roots environment/program-execution/{scripts/tests,tests,conformance} run in REPO_TEST_FAST_PATHS; nightly python-contract suites unchanged"
+        },
+        {
+          "key": "B",
+          "text": "own python-contract suite plus a required PR check (workflow/Core change)"
+        },
+        {
+          "key": "C",
+          "text": "suite declared now, PR evidence deferred"
+        }
+      ],
+      "question": "Q12: may root pytest collect the PEC test roots despite CANONICAL_LAW 'Program Execution eviction withdrawn (2026-11-13)' item 3?",
+      "recommended": "A",
+      "state": "answered",
+      "supersedes": null
+    }
+  ],
+  "grants_permission": false,
+  "schema": "l9.cto-decisions/v1"
+}
