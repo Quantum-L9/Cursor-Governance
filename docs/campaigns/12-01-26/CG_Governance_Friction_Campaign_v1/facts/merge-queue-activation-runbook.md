@@ -116,4 +116,3 @@ What went wrong on Cursor-Governance, and what now holds it:
    of the whole) conflicts between any two PRs that touch its inputs: remove the line.
 4. The repository is listed in `ops/config/merge-queue.json`.
 5. The three proofs of section 4 are run there and recorded.
-
