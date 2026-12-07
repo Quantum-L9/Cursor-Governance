@@ -225,3 +225,74 @@ def test_the_grant_widens_nothing_else(ws: Path) -> None:
     assert _write_allowed(ws, f"docs/roadmap/end-session-briefs/{LANE}/03.md")
     assert not _write_allowed(ws, "docs/roadmap/end-session-briefs/session_other/03.md")
     assert not _write_allowed(ws, "governance/cto-mode/MODE.yaml")
+
+
+# --- audit F1, gate half: the grantee never writes the grant file ------------------------
+
+
+def _bash_allowed(ws: Path, command: str, role: str = "cto") -> bool:
+    return gate.evaluate(
+        "Bash",
+        {"command": command},
+        cwd=ws,
+        env={},
+        session_id=LANE,
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: role,
+    ).allow
+
+
+def test_a_cto_file_tool_write_to_the_grant_file_is_denied(ws: Path) -> None:
+    session_role.register_cto(MASTER, session_id=LANE)
+    assert not _write_allowed(ws, ".l9/cto-mode/campaign.json")
+    edit = gate.evaluate(
+        "Edit",
+        {
+            "file_path": str(ws / ".l9/cto-mode/campaign.json"),
+            "old_string": "{",
+            "new_string": "{",
+        },
+        cwd=ws,
+        env={},
+        session_id=LANE,
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: "cto",
+    )
+    assert not edit.allow
+    # The rest of .l9 stays the CTO's to write.
+    assert _write_allowed(ws, ".l9/cto-mode/decisions.json")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo '{}' > .l9/cto-mode/campaign.json",
+        "printf x >> ./.l9/cto-mode/campaign.json",
+        "cd .l9 && echo x > cto-mode/campaign.json",
+        "echo x | tee .l9/cto-mode/campaign.json",
+        "cp /tmp/forged.json .l9/cto-mode/campaign.json",
+        "sed -i s/a/b/ .l9/cto-mode/campaign.json",
+        "python3 - <<'PY'\nopen('.l9/cto-mode/campaign.json', 'w').write('{}')\nPY",
+    ],
+    ids=["redirect", "append", "relative-after-cd", "tee", "cp", "sed-i", "python-heredoc"],
+)
+def test_a_cto_bash_write_to_the_grant_file_is_denied(ws: Path, command: str) -> None:
+    assert not _bash_allowed(ws, command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat .l9/cto-mode/campaign.json",
+        "grep cto_paths .l9/cto-mode/campaign.json",
+        "python3 ops/autonomy/cto_campaign.py pool show",
+        "git show HEAD:.l9/cto-mode/campaign.json",
+    ],
+    ids=["cat", "grep", "cto-campaign", "git-show"],
+)
+def test_a_cto_may_still_read_the_grant_file(ws: Path, command: str) -> None:
+    assert _bash_allowed(ws, command)
+
+
+def test_the_grant_file_rule_binds_only_a_cto(ws: Path) -> None:
+    assert _bash_allowed(ws, "echo '{}' > .l9/cto-mode/campaign.json", role="swarm_child")

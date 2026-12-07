@@ -403,6 +403,58 @@ def auditor_file_decision(
     )
 
 
+#: The campaign record that carries ``cto_paths``. A CTO never writes it by hand: a grant the
+#: grantee could write is no grant (CTO-PATHS-GRANT audit F1). ``cto_campaign.py`` writes it
+#: from its own process, which no file-tool or Bash hook sees.
+CTO_GRANT_FILE = ".l9/cto-mode/campaign.json"
+
+
+def _is_grant_file(rel: str) -> bool:
+    rel = rel.replace("\\", "/")
+    return rel == CTO_GRANT_FILE or rel.endswith("/" + CTO_GRANT_FILE)
+
+
+def _names_grant_file(text: str) -> bool:
+    return "cto-mode/campaign.json" in text.replace("\\", "/")
+
+
+def cto_grant_file_bash_decision(command: str, role: str | None, roles: Any) -> Decision | None:
+    """A CTO's Bash write to the grant file is refused (None = no ruling).
+
+    A segment that redirects into it, or names it in anything but a pure reader (``cat``,
+    ``grep``, ``git show``...) or ``cto_campaign.py``, is a write (fail closed): an
+    interpreter program, ``cp``, ``tee``, ``sed -i`` and the like are all refused.
+    """
+    if role != roles.ROLE_CTO or not _names_grant_file(command):
+        return None
+    denial = Decision(
+        False,
+        f"a CTO never writes {CTO_GRANT_FILE} itself: a grant the grantee could write is no "
+        f"grant. Its master records it with cto_campaign.py grant-paths; read it with "
+        f"cto_campaign.py pool show or cat. {ROLE_LAW}.",
+    )
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        return denial
+    for segment, stdin in judged:
+        if not (_names_grant_file(segment) or (stdin and _names_grant_file(stdin))):
+            continue
+        if any(_names_grant_file(target) for target in _redirect_targets(segment)):
+            return denial
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            return denial
+        command_words = _command_words(list(words))
+        if any(Path(word).name == "cto_campaign.py" for word in command_words[:3]):
+            continue
+        if stdin is None and _segment_reads(words):
+            continue
+        return denial
+    return None
+
+
 #: The exact shape of one ``cto_paths`` grant (campaign.schema.json ``$defs.cto_path_grant``).
 _GRANT_KEYS = frozenset({"grantor", "grantee", "paths", "granted_at"})
 
@@ -489,6 +541,13 @@ def role_scope_decision(
         )
     if role == roles.ROLE_CTO:
         rel = roles.scope_path(path)
+        if _is_grant_file(rel):
+            return Decision(
+                False,
+                f"a CTO never writes {CTO_GRANT_FILE} itself: a grant the grantee could write "
+                f"is no grant. Its master records it with cto_campaign.py grant-paths. "
+                f"{ROLE_LAW}.",
+            )
         if rel == ".l9" or rel.startswith(".l9/") or "/.l9/" in f"/{rel}":
             return None
         if _own_brief_path(rel, session_ids):
@@ -1854,6 +1913,9 @@ def evaluate(
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        grant_write = cto_grant_file_bash_decision(str(command or ""), role, roles)
+        if grant_write is not None:
+            return grant_write
         return bash_auditor_decision(str(command or ""), cwd, role, roles)
 
     target = mutated_path(tool_name, tool_input)
