@@ -272,7 +272,8 @@ operating_protocol:
       Send Later is never used for PR watching): the CTO's own check-in, at a cadence of
       at most seven minutes while a campaign PR head awaits audit, reads the open
       campaign PR heads over REST and relays every new head to the auditor (CTO AUDIT
-      <pr> <head>), and the auditor audits every relayed head itself, in its own session
+      <pr> <head>), re-relaying any head still without a verdict while the auditor is idle
+      (transport audit_relay), and the auditor audits every relayed head itself, in its own session
       (operator ruling 2026-12-02): the auditor is the independent reviewer, so it never
       launches a review subagent and never delegates an audit or any part of one to
       another agent or session. Relayed heads are audited one at a time, in the order
@@ -513,8 +514,8 @@ operating_protocol:
       cto_to_swarm: mcp__claude-code-remote__send_message
       continuation: the CTO's send_message reply arrives in the child session as a new turn and wakes it
       swarm_to_cto: transcript lines read with mcp__claude-code-remote__get_session and list_events
-      cto_wakeup: one recurring mcp__claude-code-remote__create_trigger (cron) bound to the CTO session itself, replacing any chain of one-shot send_later calls (item 1; witnessed when four CTOs reported the same dormancies, about 7 hours and then about 2.5 days, after a one-shot chain broke), firing about every 20 minutes while any lane is open, and at most every 7 minutes while a campaign PR head awaits audit (that check-in relays new heads to the auditor); stop after three consecutive check-ins with no activity
-      audit_relay: the CTO's check-in sends the auditor CTO AUDIT <pr> <head> with mcp__claude-code-remote__send_message for every new campaign PR head; the auditor never schedules itself and never calls send_later
+      cto_wakeup: one recurring mcp__claude-code-remote__create_trigger (cron) bound to the CTO session itself, replacing any chain of one-shot send_later calls (item 1; witnessed when four CTOs reported the same dormancies, about 7 hours and then about 2.5 days, after a one-shot chain broke), firing about every 20 minutes while any lane is open, and at most every 7 minutes while a campaign PR head awaits audit (that check-in relays new heads to the auditor); stop after three consecutive check-ins with no activity, except that the no-activity stop never applies while any campaign PR head lacks an AUDIT verdict at its live head (tick pending_audit non-empty, the check-in not stoppable) or while any lane is open; the 7-minute cadence holds until every live head carries AUDIT PASS or FAIL (AUDIT-LIVENESS; witnessed when an auditor sat idle 18:50-20:58 EST behind a stopped trigger)
+      audit_relay: event-driven plus level-triggered. Event-driven, the CTO sends the auditor CTO AUDIT <pr> <head> with mcp__claude-code-remote__send_message immediately when a campaign PR is published, reported ready for audit, or moves to a new head. Level-triggered, every check-in re-relays CTO AUDIT <pr> <head> for any head in tick pending_audit (AWAITING_AUDIT) still without a verdict one cadence after its relay, when the auditor is idle (read with list_sessions or get_session). A failed or archived auditor is reported as CTO-BLOCKER to the master in the same turn. The auditor never schedules itself and never calls send_later
       pool_legibility: mcp__claude-code-remote__archive_session, set_session_title and set_session_tags on the CTO's own pool sessions only (invariants.pool_legibility)
       child_launch: mcp__claude-code-remote__create_session with source_url = Quantum-L9/Cursor-Governance for every lane, model, effort, permission_mode, tags and append_system_prompt = `cto_mode.py child-prompt` output, all as printed by `cto_mode.py launch-spec`; the child bootstraps through the environment's Setup and SessionStart exactly like the CTO session and attaches its lane repository and any further campaign repository with add_repo (push), never Cursor-Governance; extra_allowed_tools may list the child's work tools (effective only for tools pre-approved for the CTO) and never a cross-session send tool
       scope_correction_priority: now
@@ -572,6 +573,16 @@ operating_protocol:
       relay every new head to the auditor as CTO AUDIT <pr> <head> (transport
       audit_relay); a pure merge of the base onto an audited head needs no re-audit
       (invariants.audit_runs_alongside_ci).
+    - >-
+      Auditor liveness, every check-in. Read tick's AWAITING_AUDIT lines and its
+      pending_audit list, and the auditor's status with list_sessions or get_session. A
+      head in pending_audit is never left unrelayed while the auditor is idle: re-relay CTO
+      AUDIT <pr> <head> one cadence after its last relay. A failed or archived auditor is a
+      CTO-BLOCKER to the master in the same turn. A non-empty pending_audit makes the
+      check-in non-stoppable, so the no-activity stop of cto_wakeup never applies. Master
+      protocol: the master's check-in reads each CTO's pending_audit and auditor status, and
+      wakes the CTO when its auditor is idle with a backlog. Witness: an auditor idle
+      18:50-20:58 EST on 2026-12-06 while relayable heads lacked a verdict (AUDIT-LIVENESS).
     - A PR whose required CI is green and whose audit PASS is recorded at the same live
       head is ready to merge; act on it when it arrives, never batch it for a check-in.
     - Keep the pool legible (invariants.pool_legibility); archive a finished slot with
