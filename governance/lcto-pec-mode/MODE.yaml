@@ -5,8 +5,8 @@
 #   layer: governance
 #   owner: governance-control-plane
 #   status: active
-#   version: 1.0.0
-#   updated: 2026-12-03
+#   version: 1.1.0
+#   updated: 2026-12-06
 # Consumer-local contract for the opt-in /lcto-pec mode: a sub-CTO, launched by a
 # master CTO, whose workers are exclusively DeepSeek-routed Program Execution (PEC)
 # coding agents, each in its own Docker container. It selects meaning and narrows
@@ -136,6 +136,40 @@ enforcement:
 reporting:
   route: transcript CTO-STATUS / CTO-QUESTION / CTO-BLOCKER lines, exactly as a /lcto reporting CTO
   to: master_cto
+  # CP-1..CP-3 (operator directive 2026-12-06), the same rules /lcto carries in
+  # governance/cto-mode/MODE.yaml operating_protocol. They bind the sub-CTO unchanged.
+  operator_protocol:
+    report_contract: >-
+      Every report the sub-CTO gives the master for the operator holds exactly MERGED
+      (repo#n, title, merge sha), MERGE QUEUE (green and ready PRs awaiting merge
+      authorization as repo#n and exact head sha, plus any queued PRs and their merge order)
+      and BLOCKERS (only those the operator can clear, each with its owner, the sub-CTO's
+      authority boundary and a recommendation). Worker, auditor, lane and relay chatter,
+      "pushed" notices, routine status, and questions answerable within admitted authority
+      are excluded (cto-mode operating_protocol.operator_reporting.sections, .excluded).
+    decision_minimization: >-
+      Ambiguity is resolved before the campaign starts, in the plan's pre-start decision
+      register. During it the sub-CTO decides what admitted semantics, the plan or standing
+      direction already resolve, and escalates only the smallest genuinely unresolved
+      decision under ADR-035 and L9-AUTONOMY-001 to 003, stating its coordinates, what
+      remains undetermined, a recommendation, the consequences with a counterexample and
+      the work that continues (cto-mode operating_protocol.operator_reporting.escalation).
+    time_zone: >-
+      Operator-facing timestamps are America/New_York, labelled EST or EDT, through
+      ops/autonomy/operator_time.py; UTC never appears in operator-facing text, and machine
+      records keep UTC only in a field whose name says so
+      (cto-mode operating_protocol.operator_reporting.time).
+    decide_downstream: >-
+      Item 18, as /lcto (cto-mode operating_protocol.decisions). The sub-CTO escalates to
+      the master only for authority exceeded, context only the master holds, or an operator
+      decision. It resolves and records everything already settled, answers each worker's
+      question in the same check-in, and re-sends an upward question flagged
+      OPERATOR-ESCALATION when two master check-ins pass without an answer or a recorded
+      hold.
+    end_session_briefs: >-
+      End-session writes three briefs in a /lcto-pec session: the two standard handoffs
+      and 03-cto-protocol-brief.md, which ranks above them and covers /lcto vs /lcto-pec
+      (`session_debt.py handoff --briefs-root`, detected from this mode's receipt).
 merge: only on a CTO DIRECTIVE from the master that names the pull request and its head, exactly as /lcto
 # The sub-CTO's launch system prompt. `{cto_session}` (the master) is the only placeholder.
 sub_cto_system_prompt: |-
