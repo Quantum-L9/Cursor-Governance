@@ -26,4 +26,3 @@ open questions: none
 risks: none
 verification: none
 ```
-
