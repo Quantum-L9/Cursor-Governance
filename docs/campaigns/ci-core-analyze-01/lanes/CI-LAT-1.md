@@ -63,9 +63,13 @@ Owned by Core and already fail-closed toward more tests (see above). On
    It is a static, file-level check that reads `Repo.mk`, `pyproject.toml`, the
    root `conftest.py` and `ops/config/python-contract.json`. It states, for every
    test file `make test-fast` collects, which nightly registry suite collects it:
-   `repo-root`, or another suite by `owned_paths`. Exit 0 PASS, 1 uncovered files,
-   2 unknown (a non-literal Make value or `collect_ignore`, an unreadable input):
-   it fails closed. The check is static because the execution gate refuses a
+   `repo-root`, or another `pytest` suite whose argv collects the file under every
+   profile it declares. `owned_paths` alone is not evidence (auditor finding F1,
+   CTO REMEDIATE R-CL-005). A file that only a `command` or `command_sequence`
+   suite claims is unproven, and the verdict is UNKNOWN. Exit codes: 0 PASS;
+   1 uncovered files; 2 unknown, meaning a non-literal Make value,
+   `collect_ignore` or suite argv, an unreadable input, or unproven files. It
+   fails closed. The check is static because the execution gate refuses a
    pytest collection over `.` in a chat turn, and because a file-level answer is
    what the claim needs. It was checked against real collection: the static
    `test-fast` set equals pytest's (511 files against 512, the extra one an empty

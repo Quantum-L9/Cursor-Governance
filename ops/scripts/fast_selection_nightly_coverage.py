@@ -12,7 +12,14 @@ suite collects it:
 * ``repo-root``: the registry's root suite, ``.`` minus its ``--ignore``s, the
   ``pyproject.toml`` ``--ignore``s and ``norecursedirs``, and the root
   ``conftest.py`` ``collect_ignore``;
-* ``suite:<id>``: another registry suite whose ``owned_paths`` hold it.
+* ``suite:<id>``: another registry ``pytest`` suite whose nightly argv
+  collects it, under every profile the suite declares (Core's nightly runs
+  ``local``; the repository's own nightly runs ``ci``).
+
+``owned_paths`` is a change-scoping declaration, not proof that a suite collects
+a file (auditor finding F1). A file that only a ``command`` or
+``command_sequence`` suite owns is *unproven*: the proof cannot see what an
+opaque command collects, so the verdict is UNKNOWN, never PASS.
 
 pytest semantics the check models: a path named on the command line is an
 initial path, and an ignore entry never removes an initial path or anything
@@ -23,7 +30,8 @@ The check is static and file-level. It runs no test and imports no test
 module. Every input it cannot read literally (a Make value with ``$``, a
 non-literal ``collect_ignore``, a missing file) is UNKNOWN, never PASS.
 
-Exit status: 0 PASS, 1 FAIL (uncovered files listed), 2 UNKNOWN.
+Exit status: 0 PASS, 1 FAIL (uncovered files listed), 2 UNKNOWN (an input
+the check cannot read, or files only an opaque suite claims).
 """
 
 from __future__ import annotations
@@ -58,6 +66,7 @@ class Report:
     owners: dict[str, str]
     uncovered: tuple[str, ...]
     detail: str = ""
+    unproven: tuple[str, ...] = ()
 
     def as_json(self) -> dict[str, object]:
         counts: dict[str, int] = {}
@@ -68,9 +77,10 @@ class Report:
             "status": self.status,
             "detail": self.detail,
             "fast_paths": list(self.fast_paths),
-            "fast_file_count": len(self.owners) + len(self.uncovered),
+            "fast_file_count": len(self.owners) + len(self.uncovered) + len(self.unproven),
             "covered_by": dict(sorted(counts.items())),
             "uncovered": list(self.uncovered),
+            "unproven": list(self.unproven),
         }
 
 
@@ -228,30 +238,126 @@ def collected(
     return out
 
 
-def _registry(contract: dict[str, object]) -> tuple[list[str], dict[str, list[str]]]:
-    """The root suite's ``--ignore``s (local profile) and other suites' owned paths."""
+# pytest options whose value is the next argv token. A bare token after any
+# other option is a collection path; an option the proof does not know that
+# could take a value makes the suite's collection UNKNOWN (fail closed).
+_VALUE_OPTIONS = frozenset(
+    {
+        "-n",
+        "--numprocesses",
+        "--dist",
+        "-o",
+        "--override-ini",
+        "-k",
+        "-m",
+        "-p",
+        "-c",
+        "--rootdir",
+        "--confcutdir",
+        "--basetemp",
+        "--timeout",
+        "--tb",
+        "--maxfail",
+        "--durations",
+        "--cov",
+        "--cov-report",
+        "--cov-fail-under",
+        "--import-mode",
+    }
+)
+_FLAG_OPTIONS = frozenset({"-v", "-vv", "-q", "-qq", "-x", "-s", "-rA", "-ra", "--strict-markers"})
+
+
+@dataclass(frozen=True)
+class SuiteArgv:
+    paths: tuple[str, ...]
+    ignores: tuple[str, ...]
+
+
+def suite_argv(argv: object, working_directory: str, where: str) -> SuiteArgv:
+    """Collection paths and ``--ignore``s of one pytest argv, repository-relative."""
+
+    if not isinstance(argv, list) or not all(isinstance(t, str) for t in argv):
+        raise CoverageUnknown(f"{where} argv is not a list of strings")
+    base = _normal(working_directory)
+    paths: list[str] = []
+    ignores: list[str] = []
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        index += 1
+        if "$" in token:
+            raise CoverageUnknown(f"{where} argv token {token!r} is not literal")
+        if token.startswith("--ignore="):
+            ignores.append(_normal(str(PurePosixPath(base) / token.split("=", 1)[1])))
+        elif token in ("--ignore", "--deselect") or token.startswith(
+            ("--ignore-glob", "--deselect", "--pyargs")
+        ):
+            raise CoverageUnknown(f"{where} argv option {token} is not modelled")
+        elif token.startswith("-"):
+            name = token.split("=", 1)[0]
+            if "=" in token or name in _FLAG_OPTIONS:
+                continue
+            if name in _VALUE_OPTIONS:
+                index += 1
+                continue
+            raise CoverageUnknown(f"{where} argv option {token} is not modelled")
+        else:
+            paths.append(_normal(str(PurePosixPath(base) / token)))
+    return SuiteArgv(tuple(paths), tuple(ignores))
+
+
+@dataclass(frozen=True)
+class Registry:
+    root_ignores: tuple[str, ...]
+    #: pytest suites: id -> one SuiteArgv per declared profile.
+    pytest_suites: dict[str, tuple[SuiteArgv, ...]]
+    #: command / command_sequence suites: id -> owned paths.
+    opaque_suites: dict[str, tuple[str, ...]]
+
+
+def _registry(contract: dict[str, object]) -> Registry:
+    """The root suite's ``--ignore``s and every other suite's collection."""
 
     suites = contract.get("suites")
     if not isinstance(suites, list):
         raise CoverageUnknown("python-contract.json has no suites list")
     root_ignores: list[str] | None = None
-    owned: dict[str, list[str]] = {}
+    pytest_suites: dict[str, tuple[SuiteArgv, ...]] = {}
+    opaque: dict[str, tuple[str, ...]] = {}
     for suite in suites:
         if not isinstance(suite, dict) or not isinstance(suite.get("id"), str):
             raise CoverageUnknown("python-contract.json suite without an id")
-        if suite["id"] == ROOT_SUITE:
+        suite_id = suite["id"]
+        if suite_id == ROOT_SUITE:
             argv = suite.get("profiles", {}).get("local", {}).get("argv")
             if not isinstance(argv, list) or "." not in argv:
                 raise CoverageUnknown("repo-root local profile does not collect '.'")
             root_ignores = _addopts_ignores(argv)
-        else:
-            paths = suite.get("owned_paths")
-            if not isinstance(paths, list):
-                raise CoverageUnknown(f"suite {suite['id']} has no owned_paths")
-            owned[suite["id"]] = [_normal(p) for p in paths]
+            continue
+        paths = suite.get("owned_paths")
+        if not isinstance(paths, list):
+            raise CoverageUnknown(f"suite {suite_id} has no owned_paths")
+        if suite.get("kind") != "pytest":
+            opaque[suite_id] = tuple(_normal(p) for p in paths)
+            continue
+        profiles = suite.get("profiles")
+        if not isinstance(profiles, dict) or not profiles:
+            raise CoverageUnknown(f"suite {suite_id} declares no profiles")
+        workdir = suite.get("working_directory", ".")
+        if not isinstance(workdir, str):
+            raise CoverageUnknown(f"suite {suite_id} working_directory is not a string")
+        pytest_suites[suite_id] = tuple(
+            suite_argv(
+                (profile or {}).get("argv") if isinstance(profile, dict) else None,
+                workdir,
+                f"suite {suite_id} profile {name}",
+            )
+            for name, profile in sorted(profiles.items())
+        )
     if root_ignores is None:
         raise CoverageUnknown("python-contract.json has no repo-root suite")
-    return root_ignores, owned
+    return Registry(tuple(root_ignores), pytest_suites, opaque)
 
 
 def tracked_files(root: Path) -> list[str]:
@@ -281,7 +387,7 @@ def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
         contract = json.loads(
             (root / "ops/config/python-contract.json").read_text(encoding="utf-8")
         )
-        root_ignores, owned = _registry(contract)
+        registry = _registry(contract)
         files = list(files) if files is not None else tracked_files(root)
     except (OSError, ValueError, CoverageUnknown) as error:
         return Report("UNKNOWN", (), {}, (), detail=str(error))
@@ -294,21 +400,44 @@ def evaluate(root: Path, files: Sequence[str] | None = None) -> Report:
     fast_files: set[str] = set()
     for path in fast:
         fast_files |= collected(files, path, config)
-    root_files = collected(files, ".", config, root_ignores)
+    root_files = collected(files, ".", config, registry.root_ignores)
+    suite_files: dict[str, set[str]] = {}
+    for suite_id, profiles in registry.pytest_suites.items():
+        per_profile = []
+        for argv in profiles:
+            got: set[str] = set()
+            for path in argv.paths:
+                got |= collected(files, path, config, argv.ignores)
+            per_profile.append(got)
+        # Covered only when every nightly profile collects the file.
+        suite_files[suite_id] = set.intersection(*per_profile) if per_profile else set()
 
     owners: dict[str, str] = {}
     uncovered: list[str] = []
+    unproven: list[str] = []
     for path in sorted(fast_files):
         if path in root_files:
             owners[path] = ROOT_SUITE
-        elif any(_under(path, p) for suite_paths in owned.values() for p in suite_paths):
-            owners[path] = "suite:" + next(
-                s for s, ps in owned.items() if any(_under(path, p) for p in ps)
-            )
+            continue
+        suite = next((s for s, got in sorted(suite_files.items()) if path in got), None)
+        if suite is not None:
+            owners[path] = f"suite:{suite}"
+        elif any(_under(path, p) for owned in registry.opaque_suites.values() for p in owned):
+            unproven.append(path)
         else:
             uncovered.append(path)
-    status = "FAIL" if uncovered else "PASS"
-    return Report(status, fast, owners, tuple(uncovered))
+    if uncovered:
+        status = "FAIL"
+    elif unproven:
+        status = "UNKNOWN"
+    else:
+        status = "PASS"
+    detail = (
+        f"{len(unproven)} file(s) claimed only by a command suite the proof cannot read"
+        if unproven
+        else ""
+    )
+    return Report(status, fast, owners, tuple(uncovered), detail, tuple(unproven))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -328,6 +457,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         for path in report.uncovered:
             print(f"  UNCOVERED {path}")
+        for path in report.unproven:
+            print(f"  UNPROVEN  {path}")
     return {"PASS": 0, "FAIL": 1}.get(report.status, 2)
 
 

@@ -41,7 +41,13 @@ addopts = "--import-mode=importlib --ignore=skip/test_skip.py"
 CONTRACT = {
     "suites": [
         {"id": "repo-root", "profiles": {"local": {"argv": [".", "--ignore=gen/tests"]}}},
-        {"id": "owned-suite", "owned_paths": ["owned"]},
+        {
+            "id": "owned-suite",
+            "kind": "pytest",
+            "working_directory": ".",
+            "owned_paths": ["owned"],
+            "profiles": {"local": {"argv": ["owned"]}, "ci": {"argv": ["owned", "-n", "auto"]}},
+        },
     ]
 }
 
@@ -267,6 +273,96 @@ def test_a_non_literal_conftest_is_unknown(tmp_path: Path) -> None:
         "REPO_TEST_FAST_PATHS := tests\n",
         ["tests/test_a.py"],
         "collect_ignore = sorted(NAMES)\n",
+    )
+    assert cov.evaluate(root).status == "UNKNOWN"
+
+
+# --- F1 (auditor) repair: collection, not owned_paths -----------------------
+
+
+def _suite_repo(tmp_path: Path, suite: dict[str, object]) -> Path:
+    root = _repo(
+        tmp_path,
+        "REPO_TEST_FAST_PATHS := pe/tests\n",
+        ["pe/tests/test_a.py", "pe/tests/deep/test_b.py"],
+        'collect_ignore = ["pe"]\n',
+    )
+    contract = {"suites": [CONTRACT["suites"][0], suite]}
+    (root / "ops/config/python-contract.json").write_text(json.dumps(contract), encoding="utf-8")
+    return root
+
+
+def test_a_file_only_an_opaque_suite_claims_is_unknown_not_fail_or_pass(
+    tmp_path: Path,
+) -> None:
+    for kind in ("command", "command_sequence"):
+        (tmp_path / kind).mkdir()
+        root = _suite_repo(
+            tmp_path / kind,
+            {"id": "opaque", "kind": kind, "owned_paths": ["pe"], "profiles": {}},
+        )
+        report = cov.evaluate(root)
+        assert report.status == "UNKNOWN", report
+        assert report.unproven == ("pe/tests/deep/test_b.py", "pe/tests/test_a.py")
+        assert report.uncovered == ()
+        assert cov.main(["--root", str(root)]) == 2
+
+
+def test_every_declared_profile_must_collect_the_file(tmp_path: Path) -> None:
+    root = _suite_repo(
+        tmp_path,
+        {
+            "id": "split",
+            "kind": "pytest",
+            "working_directory": ".",
+            "owned_paths": ["pe"],
+            "profiles": {
+                "local": {"argv": ["pe/tests"]},
+                "ci": {"argv": ["pe/tests", "--ignore=pe/tests/deep", "-n", "auto"]},
+            },
+        },
+    )
+    report = cov.evaluate(root)
+    assert report.status == "FAIL"
+    assert report.owners == {"pe/tests/test_a.py": "suite:split"}
+    assert report.uncovered == ("pe/tests/deep/test_b.py",)
+
+
+def test_suite_argv_paths_are_relative_to_its_working_directory(tmp_path: Path) -> None:
+    root = _suite_repo(
+        tmp_path,
+        {
+            "id": "nested",
+            "kind": "pytest",
+            "working_directory": "pe",
+            "owned_paths": ["pe/tests"],
+            "profiles": {"local": {"argv": ["tests", "-o", "addopts="]}},
+        },
+    )
+    report = cov.evaluate(root)
+    assert report.status == "PASS", report
+    assert set(report.owners.values()) == {"suite:nested"}
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["pe/tests", "--unknown-option", "value"],
+        ["pe/tests", "--deselect", "pe/tests/test_a.py"],
+        ["${REPO_ROOT}/pe/tests"],
+        "pe/tests",
+    ],
+)
+def test_an_argv_the_proof_cannot_model_is_unknown(tmp_path: Path, argv: object) -> None:
+    root = _suite_repo(
+        tmp_path,
+        {
+            "id": "odd",
+            "kind": "pytest",
+            "working_directory": ".",
+            "owned_paths": ["pe"],
+            "profiles": {"local": {"argv": argv}},
+        },
     )
     assert cov.evaluate(root).status == "UNKNOWN"
 
