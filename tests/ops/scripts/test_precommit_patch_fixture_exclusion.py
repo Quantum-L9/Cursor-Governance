@@ -3,7 +3,9 @@
 A `.patch` / `.diff` file is byte-exact: a hunk that ends on a blank context
 line is a line holding one space. trailing-whitespace emptied it and
 end-of-file-fixer then dropped it, so `git apply` reported "corrupt patch".
-Both hooks exclude `\\.(patch|diff)$` and keep their earlier exclusions.
+Both hooks exclude identify type `diff` (`.patch`, `.diff`) and keep their
+earlier exclusions. `exclude_types` is purely additive: the config is an
+additive-only root file.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from identify import identify
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CONFIG = REPO_ROOT / ".pre-commit-config.yaml"
@@ -29,8 +32,12 @@ def _hook(hook_id: str) -> dict:
 
 
 def _excluded(hook_id: str, path: str) -> bool:
-    pattern = _hook(hook_id).get("exclude")
-    return bool(pattern) and re.search(pattern, path) is not None
+    """Mirror pre-commit's filter: the `exclude` regex or any `exclude_types` tag."""
+    hook = _hook(hook_id)
+    pattern = hook.get("exclude")
+    if pattern and re.search(pattern, path) is not None:
+        return True
+    return bool(set(hook.get("exclude_types") or ()) & identify.tags_from_filename(path))
 
 
 @pytest.mark.parametrize("hook_id", FIXERS)
