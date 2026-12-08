@@ -501,16 +501,64 @@ def test_5_projection_mode_itself_is_unchanged() -> None:
     ).stdout.strip()
     if not base:
         pytest.skip("origin/main is not available in this checkout")
-    then = _definitions(
-        subprocess.run(
-            ["git", "-C", str(ROOT), "show", f"{base}:ops/autonomy/projection_mode.py"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-    )
-    now = _definitions((ROOT / "ops" / "autonomy" / "projection_mode.py").read_text("utf-8"))
+    then = subprocess.run(
+        ["git", "-C", str(ROOT), "show", f"{base}:ops/autonomy/projection_mode.py"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    now = (ROOT / "ops" / "autonomy" / "projection_mode.py").read_text("utf-8")
+    assert _unexpected_changes(then, now) == []
+
+
+def _unexpected_changes(then_source: str, now_source: str) -> list[str]:
+    """Every definition changed, removed or added outside the named A1 set."""
+    then, now = _definitions(then_source), _definitions(now_source)
     changed = {name for name in then.keys() & now.keys() if then[name] != now[name]}
-    assert changed <= A1_CHANGED, sorted(changed - A1_CHANGED)
-    assert then.keys() - now.keys() == set(), sorted(then.keys() - now.keys())
-    assert now.keys() - then.keys() <= A1_ADDED, sorted(now.keys() - then.keys() - A1_ADDED)
+    return sorted(
+        [f"changed {name}" for name in changed - A1_CHANGED]
+        + [f"removed {name}" for name in then.keys() - now.keys()]
+        + [f"added {name}" for name in now.keys() - then.keys() - A1_ADDED]
+    )
+
+
+_PM_SOURCE = (ROOT / "ops" / "autonomy" / "projection_mode.py").read_text("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "finding"),
+    [
+        # a method body outside the A1 set (the reuse path: evaluate's verify parameter)
+        ("    def evaluate(", "    def evaluate_renamed(", "removed ProjectionMode.evaluate"),
+        (
+            'LAUNCH_SPEC_SCHEMA = "l9.cto-child-launch-spec/v1"',
+            'LAUNCH_SPEC_SCHEMA = "l9.cto-child-launch-spec/v2"',
+            "changed LAUNCH_SPEC_SCHEMA",
+        ),
+        (
+            "def render_child_prompt(",
+            "def _extra_helper() -> None:\n    return None\n\n\ndef render_child_prompt(",
+            "added _extra_helper",
+        ),
+        (
+            '        raise ContractError("CHILD_SYSTEM_PROMPT_UNDECLARED")',
+            '        raise ContractError("CHILD_PROMPT_UNDECLARED")',
+            "changed render_child_prompt",
+        ),
+    ],
+)
+def test_5_narrowed_guard_still_fails_outside_the_a1_set(old: str, new: str, finding: str) -> None:
+    # CTO ANSWER M-A1-4 (B9 ruling, option a): the narrowed guard must still catch any change
+    # outside the named A1 definitions.
+    assert _PM_SOURCE.count(old) == 1, old
+    assert finding in _unexpected_changes(_PM_SOURCE, _PM_SOURCE.replace(old, new))
+
+
+def test_5_narrowed_guard_allows_only_the_a1_set() -> None:
+    assert _unexpected_changes(_PM_SOURCE, _PM_SOURCE) == []
+    edited = _PM_SOURCE.replace(
+        "LAUNCH_ROLES = (ROLE_CODING_AGENT, ROLE_CTO, ROLE_AUDITOR)",
+        "LAUNCH_ROLES = (ROLE_CTO, ROLE_CODING_AGENT, ROLE_AUDITOR)",
+    )
+    assert edited != _PM_SOURCE
+    assert _unexpected_changes(_PM_SOURCE, edited) == []
