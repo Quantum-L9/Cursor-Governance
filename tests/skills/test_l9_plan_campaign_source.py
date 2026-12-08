@@ -349,10 +349,15 @@ def test_skill_self_test_stamp_contract_is_executed(tmp_path: Path) -> None:
     module = _self_test_module()
     errors: list[str] = []
     plan_md = module.campaign_stamp_plan(str(tmp_path))
-    module.campaign_stamp_next_line(
-        errors, f"ADMITTED\nmake campaign {plan_md.resolve()}\n", plan_md
-    )
+    next_line = f'make -C "$HOME/.cursor-governance" campaign INTENT={plan_md.resolve()} WS="$PWD"'
+    module.campaign_stamp_next_line(errors, f"ADMITTED\n{next_line}\n", plan_md)
     assert errors == []
+    # The retired form (CL16) no longer satisfies the contract.
+    retired: list[str] = []
+    module.campaign_stamp_next_line(
+        retired, f"ADMITTED\nmake campaign {plan_md.resolve()}\n", plan_md
+    )
+    assert retired
     module.campaign_stamp_requires_plan_md(errors, str(tmp_path))
     assert errors == []
 
