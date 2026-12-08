@@ -195,7 +195,7 @@ index 0000000..a4cf575
 +34. `5ad6ec6fbf5dca671a3ad5a7cdada5f9794fbaba` — build(Repo.mk): list repo-test-fast modules one per line (scu-2026-12/R1) (#116) — Igor Beylin — Sat Dec 5 17:28:20 2026 -0500
 +35. `42d2f107fac8b05fdc3c8994206f4d338a62f7a1` — docs(scu-2026-12/A5): comparative witness census for pattern-to-port derivation (#113) — Igor Beylin — Sat Dec 5 17:11:32 2026 -0500
 +36. `2b9ea51aa2d406d7209f5466e5cf454e13ffc130` — test(scu-p0): witness the auditor-admission membership regression (#115) — Igor Beylin — Sat Dec 5 17:10:57 2026 -0500
--- 
+--
 2.43.0
 
 
@@ -296,7 +296,7 @@ index 0000000..fe1360f
 +## Consumer pins
 +
 +UNKNOWN
--- 
+--
 2.43.0
 
 ````
