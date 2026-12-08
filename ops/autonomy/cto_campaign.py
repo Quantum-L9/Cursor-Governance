@@ -1783,6 +1783,42 @@ def usage_wake_lines(resets: Sequence[str]) -> tuple[list[str], list[dict[str, s
     return lines, wakes
 
 
+def parentage_lines(dump: Any, pool: Sequence[dict[str, Any]], cto_session: str) -> list[str]:
+    """PROTO-NEST: each pool session's host parent, from a saved ``list_sessions`` response.
+
+    Operator directive 2026-12-08: "surgically add to cto protocol: master cto must nest all
+    sub-cto children under master cto to keep the workspace organized... and each sub-cto
+    must nest their coding-agent children under them". A pool session is the campaign CTO's
+    child, so its ``parent_session_id`` is ``cto_session``:
+
+    * ``MISPARENTED`` when it names another session: launched from the wrong parent or for
+      another CTO's pool (a finding);
+    * ``OPERATOR-LAUNCHED`` when it has none: the operator started it directly (the desktop
+      app, a Foundation writer). It is recorded, never failed.
+    A pool session the dump does not list is left to ``pool_summary_lines`` (UNKNOWN)."""
+    rows = {str(r.get("id") or r.get("session_id") or ""): r for r in _rows_of(dump)}
+    lines: list[str] = []
+    for entry in pool:
+        session = str(entry.get("session") or "")
+        row = rows.get(session)
+        if not session or row is None:
+            continue
+        lane = entry.get("lane") or "-"
+        parent = str(row.get("parent_session_id") or "").strip()
+        if not parent:
+            lines.append(
+                f"OPERATOR-LAUNCHED {session} (lane {lane}): no parent session; recorded, "
+                "not a finding"
+            )
+        elif parent != cto_session:
+            lines.append(
+                f"MISPARENTED {session} (lane {lane}): parent {parent}, not this campaign's CTO "
+                f"{cto_session}; launch its replacement from {cto_session} or move the lane to "
+                "the campaign of its parent"
+            )
+    return lines
+
+
 def pool_summary_lines(dump: Any, pool: Sequence[dict[str, Any]]) -> list[str]:
     """Item 15: per pool session, ``post_turn_summary.needs_action`` and ``status_category``.
 
@@ -1932,6 +1968,9 @@ def tick(
     if children is not None:
         liveness.extend(stalled_children(children, campaign.get("pool") or []))
         liveness.extend(pool_summary_lines(children, campaign.get("pool") or []))
+        liveness.extend(
+            parentage_lines(children, campaign.get("pool") or [], str(campaign["cto_session"]))
+        )
     wake_lines, wakes = usage_wake_lines(usage_resets)
     liveness.extend(wake_lines)
     event_lines = digest_dump(events, since=None, session=None) if events is not None else []
