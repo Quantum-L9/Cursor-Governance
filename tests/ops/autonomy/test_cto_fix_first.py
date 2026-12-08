@@ -253,3 +253,57 @@ def test_audit_a_failing_status_past_the_first_page_refuses(
 
 
 # AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN
+# CTO ANSWER (2026-12-08): under fix-first ANY red check is red, required or not, so
+# pr_board must not report MERGE while any check on the head is red (lane PROTO-FIXFIRST).
+
+
+def _audit_board_facts(rollup: list[dict[str, str]], merge_state: str) -> dict[str, Any]:
+    return {
+        "view": {
+            "number": 1,
+            "headRefName": "agent/example",
+            "baseRefName": "main",
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": merge_state,
+            "reviewDecision": "APPROVED",
+            "statusCheckRollup": rollup,
+            "reviewThreads": {"nodes": []},
+        },
+        "required": ["Analyze (central Core)"],
+        "strict": False,
+        "conflicted_paths": [],
+    }
+
+
+@pytest.mark.parametrize(
+    "red",
+    [
+        {"name": "GitGuardian Security Checks", "conclusion": "FAILURE"},
+        {"name": "Lint and Type Check", "conclusion": "TIMED_OUT"},
+        {"context": "ext/scan", "state": "ERROR"},
+    ],
+)
+def test_audit_pr_board_never_merges_over_a_red_non_required_check(red: dict[str, str]) -> None:
+    import pr_board  # noqa: PLC0415
+
+    rollup = [{"name": "Analyze (central Core)", "conclusion": "SUCCESS"}, red]
+    verdict = pr_board.decide(_audit_board_facts(rollup, "UNSTABLE"))
+    assert verdict["board"] != pr_board.MERGE, verdict
+
+
+def test_audit_pr_board_still_merges_when_every_check_is_green() -> None:
+    import pr_board  # noqa: PLC0415
+
+    rollup = [
+        {"name": "Analyze (central Core)", "conclusion": "SUCCESS"},
+        {"name": "Scorecard", "conclusion": "NEUTRAL"},
+        {"name": "Deep Sonar admission", "conclusion": "SKIPPED"},
+    ]
+    verdict = pr_board.decide(_audit_board_facts(rollup, "CLEAN"))
+    assert verdict["board"] == pr_board.MERGE, verdict
+
+
+# AUDITOR-SECTION-2-END
