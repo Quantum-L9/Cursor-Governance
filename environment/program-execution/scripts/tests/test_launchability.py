@@ -685,7 +685,7 @@ class RenderedPlanCampaignTest(unittest.TestCase):
                     runner, "_admit_resume", return_value={"decision": "EXACT_MATCH"}
                 ):
                     with unittest.mock.patch.object(
-                        runner, "admit_operator_invocation", return_value=({}, {"by": "test"})
+                        runner, "admit_invocation", return_value=({}, {"by": "test"})
                     ):
                         return runner._run_campaign_stages(
                             plan,

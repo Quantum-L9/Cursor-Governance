@@ -276,6 +276,17 @@ operating_protocol:
       records the byte-identity check of each auditor-authored test file at the audited
       head. Enforcement is procedural: this protocol and the audit verdict; no
       mechanical check exists yet.
+    auditor_patch_route: >-
+      AUD-PATCH-ROUTE. On a lane with no pull request yet, the auditor delivers its commit
+      as a git format-patch and the builder applies it with git am. The binding gate
+      accepts it only as a registered auditor's own commit: it carries the auditor trailer
+      and exactly one Claude-Session naming an auditor in the auditors field of the
+      campaign's committed docs/campaigns/<campaign>/cto-grants.json at origin/main
+      (written by a docs-only PR from one of that CTO's builders, never by the auditor
+      itself), its author is that auditor's registered author, and it changes test paths
+      only. The applied commit is the new auditor baseline. A builder never writes the
+      auditor trailer itself, and every commit carrying it that enters HEAD's history must
+      verify the same way.
     cto_integrates_never_remediates: >-
       The CTO reviews every lane diff against its brief and merges on the operator's
       authority. The proof for one merge is required CI green on the PR's live head, and
