@@ -250,6 +250,8 @@
       "Bash(git add --:*)",
       "Bash(git commit:*)",
       "Bash(make pr:*)",
+      "Bash(\"$HOME/.cursor-governance/.venv/bin/python\" \"$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py\" --repo * --run)",
+      "Bash(\"$HOME/.cursor-governance/.venv/bin/python\" \"$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py\" --repo * --queue *)",
       "Bash(gh api --method GET:*)",
       "Bash(python3 ops/scripts/pr_threads.py:*)",
       "Bash(python3 -u ops/scripts/pr_threads.py:*)",

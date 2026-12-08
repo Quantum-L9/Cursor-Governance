@@ -194,6 +194,37 @@ MERGE_PENDING_EXIT = 3
 #: Exit status for "the merge call returned success but GitHub does not show it merged".
 MERGE_UNVERIFIED_EXIT = 4
 
+#: Repositories no agent merges into, whatever any grant or switch says (operator
+#: directive 2026-12-08, lane MERGE-PERM: agent merges are authorized in every
+#: repository except the org authority repository). Compared case-insensitively.
+#: This tool enforces it; no permission rule is relied on.
+EXCLUDED_MERGE_REPOSITORIES = frozenset({"quantum-l9/.github"})
+#: Exit code of a refusal under EXCLUDED_MERGE_REPOSITORIES: never waiting on a grant.
+EXCLUDED_REPOSITORY_EXIT = 6
+
+
+def excluded_repository_refusal(repo: str) -> dict[str, str] | None:
+    """The refusal for a merge or enqueue into an excluded repository, or None.
+
+    Decided from ``--repo`` alone, before any GitHub call, so a refused run issues
+    no request at all.
+    """
+    normalized = str(repo or "").strip().strip("'\"").strip("/").lower()
+    if normalized.endswith(".git") and not normalized.endswith("/.git"):
+        normalized = normalized[: -len(".git")]
+    if normalized not in EXCLUDED_MERGE_REPOSITORIES:
+        return None
+    return {
+        "status": "REFUSED",
+        "code": "MERGE_REPOSITORY_EXCLUDED",
+        "repo": str(repo),
+        "reason": (
+            f"{repo} is outside agent merge authority: the operator authorized agent "
+            "merges in every repository except Quantum-L9/.github (directive 2026-12-08). "
+            "A human merges there."
+        ),
+    }
+
 
 #: The human session breakglass merge_gate.py reads from the hook environment (D-02 F7).
 BREAKGLASS_ENV = "L9_MERGE_AUTHORIZED"
@@ -2528,6 +2559,12 @@ def main(argv: list[str] | None = None) -> int:
         help="with --train: stop waiting after this long",
     )
     args = parser.parse_args(argv)
+    if args.run or args.queue or args.train:
+        excluded = excluded_repository_refusal(args.repo)
+        if excluded is not None:
+            print(json.dumps(excluded, indent=2, sort_keys=True))
+            print(f"REFUSED: {excluded['reason']}", file=sys.stderr)
+            return EXCLUDED_REPOSITORY_EXIT
     global _PRESERVE_ANCESTRY  # noqa: PLW0603 - one CLI invocation, one setting (#1420)
     _PRESERVE_ANCESTRY = bool(args.preserve_ancestry)
 
