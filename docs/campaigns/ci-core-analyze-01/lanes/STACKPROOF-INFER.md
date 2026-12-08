@@ -45,6 +45,26 @@ The fence is `context7_stack_proof.py`, `compile_campaign_source.py` (the bind
 caller) and their tests. The publish and receipt files belong to PE-B and
 PEC-VELOCITY and are not touched.
 
+## Pinned on the relayed sources
+
+CTO-PEC relayed both campaign sources, and they are committed byte-for-byte under
+`environment/program-execution/scripts/tests/fixtures/stackproof/`. The sha256 of
+each matches the relayed value.
+
+- `sdk-156.CAMPAIGN_SOURCE.yaml` (`840af861…`, 14068 bytes) failed the bind.
+  - It names `Semgrep` first in `metadata.title`. The stage reads the title
+    first, so the receipt recorded `Semgrep`.
+  - The bind read no title. Its first mention was the dotted token
+    `l9_ci.rulesets.semgrep.python.l9.routing` in `program.objective`, which
+    gives `semgrep`.
+  - The names differ in case, so the bind reported `missing tool semgrep`.
+- `sdk-157.CAMPAIGN_SOURCE.yaml` (`73c5c507…`, 14175 bytes) passed.
+  - It never names Semgrep in its title, and every mention is spelled
+    `Semgrep`, so both stages agreed.
+
+On `main`, the relayed SDK-156 test fails with that exact error, and SDK-157
+passes, which matches production.
+
 ## Tests
 
 `environment/program-execution/scripts/tests/test_stack_proof_inference_parity.py`

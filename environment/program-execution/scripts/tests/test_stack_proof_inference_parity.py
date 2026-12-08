@@ -5,9 +5,12 @@ the stack-proof stage passed, then compile failed with "stack-proof bind failed:
 missing tool semgrep". Both stages call ``context7_stack_proof.infer_tools``, but over
 different seeds: the stage reads the campaign's seed view (title, objective, problem,
 tasks, target, stack_tools), the bind rebuilt its own (objective with a top-level
-fallback, problem, tasks). ``infer_tools`` judged negation over one string of every
-field joined, so a negation word in the title negated the objective's first mention
-for the stage, while the bind, which had no title, saw it unnegated.
+fallback, problem, tasks) without the title. ``infer_tools`` named a tool by the first
+matched spelling and ``validate_receipt`` matches names exactly, so the relayed SDK-156
+source (``RelayedCampaignSourceTests``) recorded "Semgrep" from its title while the bind
+looked for "semgrep" from the objective's dotted ruleset token. A second, latent
+divergence: negation was judged over every field joined, so a negation word ending one
+field could negate the next field's first mention for one stage and not the other.
 
 These tests run the real stage (``prove_stack``, tool evidence from a cache stub, no
 network) and the real bind (``compile_campaign_source._bind_stack_proof``) on one
@@ -209,6 +212,98 @@ class StackProofBindParityTests(unittest.TestCase):
         path.write_text(json.dumps(stripped), encoding="utf-8")
         with self.assertRaisesRegex(compiler.CompileError, "missing tool"):
             compiler._bind_stack_proof(SDK_156, path)
+
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "stackproof"
+# The two sources CTO-PEC ran on governance b973fb0 against l9-ci-sdk@342f80b,
+# committed byte-for-byte (sha256 as relayed).
+RELAYED = {
+    "sdk-156": "840af86160b577d3202226c206db47bf9c89dd51f844f478ca576d5ab11ac4d4",
+    "sdk-157": "73c5c50767b3f1f887d0d057c9604b4888ea46663d44d35cabf9ee500ee4d6f5",
+}
+
+
+def _relayed_source(name: str) -> dict[str, Any]:
+    import hashlib
+
+    import yaml
+
+    raw = (FIXTURES / f"{name}.CAMPAIGN_SOURCE.yaml").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != RELAYED[name]:
+        raise AssertionError(f"{name} fixture is not the relayed source")
+    return yaml.safe_load(raw.decode("utf-8"))
+
+
+def _real_seed_view(source: dict[str, Any]) -> dict[str, Any]:
+    """The stage's real seed: run_campaign hands prove_stack campaign_input.seed_view."""
+    import sys
+
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    name = "stackproof_parity_campaign_input"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, SCRIPTS / "campaign_input.py")
+        if spec is None or spec.loader is None:
+            raise RuntimeError("cannot load campaign_input")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name].seed_view(source)
+
+
+class RelayedCampaignSourceTests(unittest.TestCase):
+    """SDK-156 failed the bind after its stack proof passed; its twin SDK-157 did not.
+
+    The divergence, pinned: SDK-156 names "Semgrep" first in ``metadata.title``. The
+    stage reads the title first and recorded the tool as "Semgrep". The bind read no
+    title, so its first mention was the dotted token
+    ``l9_ci.rulesets.semgrep.python.l9.routing`` in ``program.objective``, which named
+    "semgrep"; ``validate_receipt`` matches names exactly, so the bind reported
+    "missing tool semgrep". SDK-157 never names Semgrep in its title and spells every
+    mention "Semgrep", so both stages agreed.
+    """
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.primed = Path(self.tmp.name)
+
+    def _stage_then_bind(self, source: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+        receipt = _prove(_real_seed_view(source), self.primed)
+        bound = compiler._bind_stack_proof(source, Path(str(receipt["path"])))
+        return receipt, bound
+
+    def test_sdk_156_binds_after_its_stack_proof_passed(self) -> None:
+        receipt, bound = self._stage_then_bind(_relayed_source("sdk-156"))
+        self.assertEqual(receipt["status"], "pass")
+        self.assertEqual([t["name"] for t in receipt["tools"]], ["semgrep"])
+        self.assertEqual(bound["status"], "pass")
+
+    def test_sdk_157_twin_keeps_passing(self) -> None:
+        receipt, bound = self._stage_then_bind(_relayed_source("sdk-157"))
+        self.assertEqual(receipt["status"], "pass")
+        self.assertIn("semgrep", _names(receipt["tools"]))
+        self.assertEqual(bound["status"], "pass")
+
+    def test_both_stages_infer_one_exact_name_set_for_each_source(self) -> None:
+        for name in RELAYED:
+            source = _relayed_source(name)
+            with self.subTest(campaign=name):
+                seed = _real_seed_view(source)
+                stage = {t["name"] for t in proof.infer_tools(proof.inference_seed(seed))}
+                bind = {t["name"] for t in proof.infer_tools(proof.inference_seed(source))}
+                self.assertEqual(stage, bind)
+
+    def test_the_diverging_field_and_token_name_one_tool(self) -> None:
+        """The title's "Semgrep" and the objective's dotted ruleset token are one tool."""
+        source = _relayed_source("sdk-156")
+        title_only = {"campaign_id": "t", "title": source["metadata"]["title"]}
+        dotted_only = {"campaign_id": "o", "objective": source["program"]["objective"]}
+        self.assertIn("l9_ci.rulesets.semgrep.python.l9.routing", dotted_only["objective"])
+        self.assertEqual(
+            [t["name"] for t in proof.infer_tools(title_only)],
+            [t["name"] for t in proof.infer_tools(dotted_only)],
+        )
 
 
 if __name__ == "__main__":
