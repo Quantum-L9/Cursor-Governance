@@ -1,0 +1,1782 @@
+{
+  "rows": [
+    {
+      "first_sha": "a0269968334d92469ba72497916c9ebd5602ea12",
+      "pr": 1566,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "4139a105256f359b415dc7d7f8f3bb3de4977505",
+      "pr": 1565,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "7594e476ddc22f0f0fe065ed3e4c9e4bfa0ecb39",
+      "pr": 1564,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "a6fab802eb20e1031f22ad9d41a75cc10e447bb7",
+      "pr": 1563,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "6e119778499463a9f8b6aeccffe6b9369744e1a1",
+      "pr": 1562,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "bb8933795980a6743d73933999b099f9bd68fa6e",
+      "pr": 1561,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "101e3fad52d3404e3b620d0355e9c46c780e53da",
+      "pr": 1560,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "28258f2a2038ac2d329e8c358651871a9bfd5b04",
+      "pr": 1559,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "33c24eca828bc9cf43162c8be2aae90983dba582",
+      "pr": 1557,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "f867d7089b43d8c82e29d820c5e04d63d767e5df",
+      "pr": 1556,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "67e21967ed0190874ef4cdc855534b76af4c7a94",
+      "pr": 1554,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "aa8778df5be2d49bc6c793d7ac5f40b20d802d15",
+      "pr": 1553,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "1a32efc722332cee3085651553fa46bc679c7cbd",
+      "pr": 1552,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "a5c4cd6650b6b5bc49dd24ea077132aa11a29460",
+      "pr": 1551,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "3eb6c6f1798a30206a664eed499ed449c1f558ad",
+      "pr": 1550,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "f8924368d05ab6fac00524cbe81b1fb06a4e7ffe",
+      "pr": 1549,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "9a82a4e38b41fd0e9f01a750aad7a17348b0c88f",
+      "pr": 1548,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2cca668d8819ca50d87c7edc16588ddd9cd719c7",
+      "pr": 1547,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "85f5bd87ccfb806fadec320baef4bc1c2f9bef02",
+      "pr": 1546,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "72171bf45d382f5b05ce62c803302c756005fee0",
+      "pr": 1545,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "b6e7b04cb3fd37dd0253508855ccced795da6613",
+      "pr": 1544,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "fa47146288c5b6c3bc7a741734d9fff605113d34",
+      "pr": 1543,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "d43c903a002a28166c1990c62b34ef3049f87867",
+      "pr": 1542,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "058e50bc85b0c3022c94d8b810b7cb7476406c51",
+      "pr": 1540,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "46b4aaf8481fa5b727e1ee7f5751fa07d730a638",
+      "pr": 1539,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "ff80770f82f255ffafb08f3dddb0f7ae4cf514a7",
+      "pr": 1538,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "bc7654e149c2e4d17428b0e09e9dbbd263bdf466",
+      "pr": 1537,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "9080c6820f80b2ef3a2008e58a4552e92bf7f51e",
+      "pr": 1536,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e4ab0faf367b27052cad8f3f59f35a3bae0bd5c0",
+      "pr": 1535,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "851fa3e26fe3bd8ae11d3851fc1c210641c65024",
+      "pr": 1534,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "36287d2bc4b46fe04a9d8ace7356fe877134b233",
+      "pr": 1533,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "7605d368afa463f510a9af04d168bd7bebf8f057",
+      "pr": 1532,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "4e2c6987e12c5724d5811ba6f59e363459e4a2a2",
+      "pr": 1531,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "0baba23fabbb6522433c6e7cdac6ed96368042ad",
+      "pr": 1530,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2985c578e9e80ee0ec3bc5b027bf94e991fe03e5",
+      "pr": 1529,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "07f547410a94687e694d67e758bb0eac41346def",
+      "pr": 1528,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "8ca5e96e8f923197e2df6bd0f8b6ded435d9e1f4",
+      "pr": 1527,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "1cb706e13193a47431cc6937b203e04ba626982b",
+      "pr": 1526,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "9b2b3328e203318038f794c463f31562854d7f8e",
+      "pr": 1525,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "55e8041e2384aa6f7d301c7ae8409f305ace23d8",
+      "pr": 1524,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e3183167affc23b8b301fa5f817628c527e74f39",
+      "pr": 1523,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e89bdadcfeeafc34be6162699c24f2831bb8c050",
+      "pr": 1520,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "bf25706f7afbedc77d16ad7aacad8e2f71a24046",
+      "pr": 1519,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "12947f82873988cbb17f3421b24b2bc34b5e4ae8",
+      "pr": 1516,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "07dc70c4c74755b6ddab9ad65de22016d07527f6",
+      "pr": 1514,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2ac4fc2a586d074d70b86e0b5540d548f7cabe32",
+      "pr": 1512,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e3c40743da800008a9a95dd3d5ab97b54b3eac88",
+      "pr": 1508,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "f016ef89e5497e9b73a741f066ad695bd0e06e35",
+      "pr": 1507,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "17af15a375db4b25578dec5fc42426c65dcc8b70",
+      "pr": 1506,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "0cdd455e57f20c7cbe15948f2928808829540ec2",
+      "pr": 1504,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "b95ae898afd7a86ad13c42d4a42513cc174deaed",
+      "pr": 1503,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "7bf9dadc8ad625048e2d1a39968773247ae42e62",
+      "pr": 1502,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "10319fbe2f84c75b186795e7d56fea7104ba15a5",
+      "pr": 1501,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "4a56401acc48146e653197d25dd082c6ef0dc838",
+      "pr": 1500,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "aa30fcacf5a691e29d1910a1a1c36d5945ba2456",
+      "pr": 1497,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "c1aa4cfe14b189bd5724b794b6de466c47c319f1",
+      "pr": 1496,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "dbbe865de187d22720d51447b7b41440fcbc43a7",
+      "pr": 1495,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "fc3dd47fd138729c577d00b01e56da16e0e1ce0b",
+      "pr": 1494,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e52da40f6e979c1658cd7585df207e9b280752ef",
+      "pr": 1493,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "360363c851ae7f435dc7d0b89fd1ea249df9d29d",
+      "pr": 1492,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "091a5769d91b14d9714c594a520c764b2c5a61f5",
+      "pr": 1491,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "068f95ac0922840c5a2f51e95acfa26740c9f130",
+      "pr": 1490,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "509df4c18fa0db8d16b593759b5c3f7ec6797f36",
+      "pr": 1488,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "c3fa93e0ea01bc0d5a0c181bed88aab343334d05",
+      "pr": 1486,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "268ecf2ec514154d15d19a8d9d49a28d6c060b8e",
+      "pr": 1479,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "db27cae75abe81c45a847175240495a2aadc9fe9",
+      "pr": 1478,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "dd82673167644bf9fd223387bfb35694ac7c22bf",
+      "pr": 1455,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "42e34ceff5bbd41f8ead3c27d20afc8630d0805d",
+      "pr": 1454,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "8133fa02bfb0d643bd15de5d2e82bdc10f4a49e0",
+      "pr": 1453,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "6cc9aa4418ec42c1cb97b5f6fcc259f1e7e0cba1",
+      "pr": 1435,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "ed28cd699b35b2b38db9bebc9082c17dec97daa8",
+      "pr": 1434,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "579811ad93ebe6076fa6f560f0d91a0d424739b5",
+      "pr": 1432,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "81bb3dc1bff92fe512911920b43f8d4fd6c9b3d1",
+      "pr": 1429,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "7f85a67556abc2ecd0f5a9591bd72b6fbac1d61b",
+      "pr": 1428,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "6b3a904257440b66ff2e0381c66a2c6ea409a7f7",
+      "pr": 1427,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e1c0d1884040ca0fad8f8b3ea58899416cc791a1",
+      "pr": 1423,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "7779f34ea37ba0cc6f94f87810a657879496ed5f",
+      "pr": 1415,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "551df16dd6ea517c6760884ea1c9692ce3507f94",
+      "pr": 1413,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "8c09e37552379a0bcb829d11dd77ed354724cf7c",
+      "pr": 1409,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "501ec90f603a2ede84c448fb656110b8de40d6b0",
+      "pr": 1408,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "f9c1f5558c77d6a34e45e863b270e55cf305d47f",
+      "pr": 1407,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "a6e908c14b132fd48440c39065adccc815b4fe42",
+      "pr": 1406,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "3b02c1b259cddedeffd5e1c24600fed34c5abe5e",
+      "pr": 1405,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "3dd6ec224af29929c87418814d62d8851eae1b25",
+      "pr": 1404,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "a251ae674a52bd39d93a4a25963ec0204f49d6cb",
+      "pr": 1403,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "65fdc5c0ab3f3883e825b0c621742599d81c41b8",
+      "pr": 1402,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "3f68773d94f4dc9270e420453e3a2cb50ee455ed",
+      "pr": 1388,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "637ba21ccf8eaac05df268b085db744b3208886d",
+      "pr": 1387,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "32fb09a3bf8e923fb9083a5deef2c1b3218a3cf9",
+      "pr": 1386,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "001b3a2da6a33e9cfeb36a0a00e3bb1b1b514043",
+      "pr": 1385,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "83efe15b27a9f914b81ddaadf762c710d1c4c9ea",
+      "pr": 1384,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "93ccac213f2c65ec786c6db2ddd204fe606247f7",
+      "pr": 1383,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "6d8930b38666602a44e7abe9c6db7dc9e9d6f93f",
+      "pr": 1381,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "98464e534b31a4ec900abf955b1bc430c5758bc4",
+      "pr": 1377,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "24494dee0bbc8527dc285887c6a36b01239c14af",
+      "pr": 1376,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "bebd562126b9ecdad2f45f8813966fa2303eee4f",
+      "pr": 1375,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "4248d7e77bbddfb136de484e4b29d52625a01392",
+      "pr": 1374,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "65aab6fad74760bcaff7373b976bb8aedb532f80",
+      "pr": 1373,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "98bb96405b88335b43f8fae0242228deac609a5c",
+      "pr": 1372,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2f9db704e09e08217ef21b472966afc6e13308e0",
+      "pr": 1371,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "2b95af3ebec7405ee14fe6ddfcf3392da5c6fb99",
+      "pr": 1370,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "bef756802c945fcdef96fab2cd5619311430dce9",
+      "pr": 1369,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "7cfbbf68f48db340256bbdbf826c05428af89be4",
+      "pr": 1368,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "6aa085db1597969e70997e1eb4544fcb40a232bf",
+      "pr": 1367,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "072f21fc52d11bf219428541ae99a6ded5efb325",
+      "pr": 1366,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "7df298990f24b31d4fe718028c2967e79792b213",
+      "pr": 1365,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "b96e569f304b43337b328f73e2758dbe5a0c84fe",
+      "pr": 1364,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "3d96bef77f67db66367f9619ae9c373f198caf08",
+      "pr": 1363,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "daee3e8cfa54c1581486726e03af2e97436aaff7",
+      "pr": 1362,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "9d03dcfdaa9444abb89d06fd39efb75bbcf2d131",
+      "pr": 1361,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "3510b606013eeee79cea72107df7feb86a78934b",
+      "pr": 1360,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "b0f5ee20f317eb2e0a196a6c9b8394d50e93d293",
+      "pr": 1359,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "17558b94e6a66c3f9938b9a23ea1cbb04ab6f837",
+      "pr": 1358,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "263ff8d08dba9b2fef29470ab7f51391f13e55b9",
+      "pr": 1357,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "1e52189908450f4708a079b630baf26ca54cffb9",
+      "pr": 1356,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "78fc391c43eb91fd2c5a83022b2cb4d4e1458425",
+      "pr": 1355,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "3f1932b6757000d2a3ab98dc17e07e9cec38cbbb",
+      "pr": 1354,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "13938a442231889f9b45f41bf0e0721ee7da7b37",
+      "pr": 1353,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "b614bcd8a07401103a1d1dbe3acea79406b89082",
+      "pr": 1347,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "1b6be76bcfb7821ea89d05ba145d66f95bceafdd",
+      "pr": 1345,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "5fdf909c27c68f6b4a9e773744235b43f442e81b",
+      "pr": 1344,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "db84d329978d63d85750455bb9d28cee675fba68",
+      "pr": 1343,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "84ea443cb0ab2b098350ab0e98f49413276ba8fb",
+      "pr": 1342,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e63d70ebac2add055350f6aecbb37f02dc6cf395",
+      "pr": 1341,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "7466304e97ed58383a16c520d7cac97989394c43",
+      "pr": 1340,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "0959e695bdae2f07aecb495d76dad18c4a8d59ec",
+      "pr": 1339,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2baaa031bbf3c5aa0bb022f7b22a6054c590de4a",
+      "pr": 1338,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2241b6e9381ed5cc5171a1a80f5ca21cd4d08061",
+      "pr": 1337,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "b54a702a00340fe652d8dcb157bc6a2eac2c68a2",
+      "pr": 1336,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "49b1113713af3912517100abe3f6ac058d1a0071",
+      "pr": 1335,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "5cf0359f6ffa39b4f2bfa4497b8907461ecf3c1a",
+      "pr": 1334,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e9ea427c1e1ed3fbeb8f693334571bfe445b2578",
+      "pr": 1333,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "0e1963843eedb6dd5f90c4b35847274983b568e9",
+      "pr": 1332,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "f17e5fc90be877af604568d2e4cf94d3d7486536",
+      "pr": 1331,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "bd52b77be98b1e506d48a32c644fd39de70c7a68",
+      "pr": 1330,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "caf3e1f437b9fd4a62b321fd4ff7133c0dc43ea5",
+      "pr": 1329,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "761875e502cac44e4787c50d7943ede707ebb4d5",
+      "pr": 1326,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2ed159ad699198dcbbd6a9c76a4d008d8e08f151",
+      "pr": 1325,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "f96830a824c428dcd7a31b8283ad5beea6dc8b7a",
+      "pr": 1324,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "43d3948c6456cd04256454fbe70bd68cf337f89a",
+      "pr": 1323,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "37d5fa3a5672c38c9ffef703dce7bca3cd1c2b8e",
+      "pr": 1322,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "768be773e724d04cf22b437fbdf85eb882548217",
+      "pr": 1321,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "80f20921efc91c1b88fd5740ebc1360999e1bebd",
+      "pr": 1320,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "3899253ee06320bf253b6965401910e30e8b8691",
+      "pr": 1319,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "d65bf2cd240088cfdeac68450dba81d581313664",
+      "pr": 1318,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "4c1d41d86ab2d43c7e0df9c8b65e5576cbd482eb",
+      "pr": 1317,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "ccf4777ba5a9d471a89e4f499380ae4a3b752f92",
+      "pr": 1316,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "fbddac5ba3b192bcf709a838dd1aaa2a9eef6af6",
+      "pr": 1315,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "7b3f8bbd1db2d26330da0eb52d960760309d1f84",
+      "pr": 1314,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "c0fd099d269bca39c585fa88b5daa8e541644fc7",
+      "pr": 1313,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "6f8f56ce885a8674dfe052e40f1c73243ff51df1",
+      "pr": 1312,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "13272e5fc73afa41281cf663e82bffb7fa99f221",
+      "pr": 1311,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2cba0538f5d5ac297655f84740593deced7362b0",
+      "pr": 1307,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "5fb06be032f77d437f85e7ac0b582c3511007d5d",
+      "pr": 1306,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "35ef1e361772ca46cf156f7d1d9adf443c8c371d",
+      "pr": 1305,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "6d641b81fe67bbfde6780460e7a926dbabc26861",
+      "pr": 1304,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "9c042e19e1a6ba9e842f8877e2951acbdc20967a",
+      "pr": 1302,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "c9084116b201b0ac7455ba5cea4a8e8bb637acab",
+      "pr": 1301,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "4dccc8c0adb834978360c124a806c89625da2190",
+      "pr": 1300,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "754eb4cd966edb6f8ea1d860674320abff956323",
+      "pr": 1299,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "fc41a6afbbdce56d3886c5d93cb4c48f3e0d7c7b",
+      "pr": 1298,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "9c0e5fc93a74eef590f6b38a5d6ec4f91921b89c",
+      "pr": 1297,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "02fb9956fd5a6994accbb27a21106bd01394e0c5",
+      "pr": 1296,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e4e105e1ca8518c66fa5ce72dc613f554920d3bc",
+      "pr": 1295,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "8481b33daaa55ae025379699e21e9652e7f52e14",
+      "pr": 1294,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "d75b5be75fe52687f0a4beca4846436a4009eaa9",
+      "pr": 1293,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "b0b86cc0d559d65cf6bc328e3a9bdf8cebb386cc",
+      "pr": 1292,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "bfc14fe14951696532c921509c805295bb36decc",
+      "pr": 1287,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "6e1adb2d0459eb9cc5e051d1dc81828bf3f1d840",
+      "pr": 1286,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "5f532476875b96cdf1bcd2f250dc8fb2d5fbb110",
+      "pr": 1285,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "b8cc1dff536f11d91fec1d32074c623babe35821",
+      "pr": 1283,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "b7c1bc83f746728d16dfa9ca44fd49e927e92d11",
+      "pr": 1282,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "e90928445d77ca1f1f43b58c0b484fa0594a71dc",
+      "pr": 1281,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "1c46a57e19183f600a4f7ef758c6c081535c0741",
+      "pr": 1278,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "983c90c7a9440911c7f66bb17d575728813b34e9",
+      "pr": 1274,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "c82d46508d923ac7e5ff3ad88af735222bc118a0",
+      "pr": 1273,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "36285c09c99e47369aa0433a8992d60ef85300ff",
+      "pr": 1272,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e29bac62dbe1fe6271ad3867c2f7a4295e6dc986",
+      "pr": 1271,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "35f4bc38e4cfcbd9d8567ee707b260e77f426147",
+      "pr": 1270,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "289488eb8cfaa42ebc74f8496f47a98a35b5f908",
+      "pr": 1269,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "a329a8ef7448010152b10b1dc42c0c477dcfec82",
+      "pr": 1268,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "9ba6eabf802ebc7051713cf61fde1a344f77235a",
+      "pr": 1265,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "f8ce76728a371fbb4ae0d20cbb1cafe281179f37",
+      "pr": 1263,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "210a0babdf4468d83933aff3219d60b31e68bfe2",
+      "pr": 1262,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "35ca9081bb92469e3f0df3b3cb09a755b4cda053",
+      "pr": 1261,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "a1aab293da6e1436f35052a5c4ac1caca2927300",
+      "pr": 1260,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "3e8f6624648d8e5600a06cbd7cad5f62bcd38838",
+      "pr": 1258,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "e8c2b632ff46737e62b89f98e95eb0985e1428b1",
+      "pr": 1255,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "69de9cfdb99fddb329985181babea515744d0010",
+      "pr": 1252,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "396d6380cebfa5fea17228e579e96929d57809a8",
+      "pr": 1250,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "ff8d2fe506a3cad422336b321bd6339f96b1ef44",
+      "pr": 1249,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "a58c4ff7becae900039da444c7c89b9b8389f023",
+      "pr": 1248,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "1e3583e650bec11000ecf08dae63b409165c5c12",
+      "pr": 1247,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "d0157d7f4107e5f64d28cc0432a9b37c81c00855",
+      "pr": 1246,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "0a66e974e02dd520c0a5079b992bdb21c53a82ed",
+      "pr": 1245,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "af9c78d2b725cd9be20e1b58ae10e5244875437e",
+      "pr": 1241,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "47aef5f51d1b2938ffeaedf1046840b9344a2002",
+      "pr": 1240,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "150e5f1221bb39ca81a33cfbe81042679ea66238",
+      "pr": 1239,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e0dc08ca66eb90388b398f7fe63fba33c48bbda0",
+      "pr": 1238,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "b7f719439b9c9d5ec51932142764574d3a91c693",
+      "pr": 1236,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "8c23655f7dc9fadfd7d7512eb5c25034f589b75d",
+      "pr": 1235,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "d7daf20069ac09a41383013854a6b2f0d27704bf",
+      "pr": 1234,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "8892dfe87b8d54dfb0711383262384255f9944e9",
+      "pr": 1233,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2d01ae67e6b9611727a2de648e6e0780f9fc7c4e",
+      "pr": 1232,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "93143154e1edc8c60b49d2caeb63f576b2d72065",
+      "pr": 1231,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "4ef1927ce2f0a13c5ad62e819795f47113921e8f",
+      "pr": 1230,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "cf1db42f669ca170b2070f6be52170e343d4f14c",
+      "pr": 1228,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "f175f20639604a1a0173dee8a245b51b6e76cd5c",
+      "pr": 1227,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "0684470b38f51bc1ab16c2f73b9fca49bb3cf44c",
+      "pr": 1226,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "0bb5ef13fc404503ad23e0e3ffd6215934f92a5b",
+      "pr": 1225,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "ddd6c56af3ee7a31e75ec360c874f007214cf50c",
+      "pr": 1224,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "54fdf19bac327f4ef4214a4ace7447b90ae7019c",
+      "pr": 1221,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "d71be95c8dbe91181755b3a2c393fb2e63edbc5b",
+      "pr": 1214,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "fe3b24ade14feabc0fafa023f1d79031c2dd2667",
+      "pr": 1213,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "06c64e094254b73e06315b693725f777357d78c8",
+      "pr": 1212,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "23dfe552a6aa477cdc66961611d30a78ad4c21cf",
+      "pr": 1211,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "fe185beaf3325fe144d2405f9c5e4a4e8c1fa89f",
+      "pr": 1210,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "0e9b211ca1fad7f3cfeedeccfef887ab3a174f29",
+      "pr": 1209,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2141865a32eb14b37587b4cd4c1b783d1a4baff2",
+      "pr": 1208,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "0b6782a0c9026a5a8644058bd893296321bb2fed",
+      "pr": 1207,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "451b29a05bc2f49262ff7e46f00516abef3299a8",
+      "pr": 1206,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "6f3d591062b7108553207a9181938a74eaa280a8",
+      "pr": 1205,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "a0a3b891ab86b093bcd84f5356f657105b33e81e",
+      "pr": 1204,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "08a222e6c9d0659bb7cc1ac443a22c74de9492d3",
+      "pr": 1203,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "84bbacf8b2d8f23fdd933e81350f60df4083b8b8",
+      "pr": 1199,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "f6332a9e1ca06a39698f34aea0d5f244e16f6fef",
+      "pr": 1193,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "f9b75a2f705238d95aec8f66b9626be936c7b295",
+      "pr": 1192,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "05622aabcd38b75eb79f04ac946b6982fc8d53d4",
+      "pr": 1191,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "a1ce65b8301532e509ddd1a11bff896eb9f8cedf",
+      "pr": 1187,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "f13be1350efbc5e187fe4332e664ff43318b66ea",
+      "pr": 1185,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "8295a3ce815737db36dde384ce434f7c41296daa",
+      "pr": 1166,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "pass"
+    },
+    {
+      "first_sha": "b4958d8af3d32555074b966843d8857ba6697bff",
+      "pr": 1165,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "88e9f12d25229965ff51ab86c2fd1571a72ce18f",
+      "pr": 1163,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "2e9c13c7e3aaea1b75ad046c7cd8b6ef21aa1d0b",
+      "pr": 1161,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "96cd80bbc7a3ca2903f355eff406c19197d1893c",
+      "pr": 1159,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "f03a85cb33706b2e2d57bda4a61f31f92a24b1e1",
+      "pr": 1158,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "94df5fb32e16e22043576286c1cb1a2298a266ff",
+      "pr": 1157,
+      "repo": "Quantum-L9/Cursor-Governance",
+      "result": "fail"
+    },
+    {
+      "first_sha": "ec80dff490a26337690609be6ccc9e5e423110b7",
+      "pr": 436,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "43a382887b4d46938f0e10d08fdba9587792aaab",
+      "pr": 435,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "6b2fdc150e4d11c9a9c41af8a36b198e51ddd976",
+      "pr": 434,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "3335e787c13e108f800ccec55d4ddcc58b203b58",
+      "pr": 433,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "9baa91e8543f9945c29ea3fbea90940bc30e1ac0",
+      "pr": 431,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "b6d572651dc54af9e4b86bf9e8b0936354bf298e",
+      "pr": 430,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "0d6b9f15273b3c1f5fa30c261bf8fdfdaa0b75f5",
+      "pr": 428,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "4aa0c361ef7ee15a16bf1f493ee165e055f3fa62",
+      "pr": 425,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "8031df50312de5571951229885b777e0ae0ef0f6",
+      "pr": 424,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "c60c157163b98339d6a1d3532b320e146ec4f17d",
+      "pr": 423,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "b7a8de242098c32f817e0b1a4d966f157c385cc9",
+      "pr": 422,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "ad1f9e6df2d94ed3e3c10f4159cef479fa81373d",
+      "pr": 420,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "03a0b79c8ee12c457dfa8acc3787fd7772815b35",
+      "pr": 418,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "f5f5c7c4cc29c9a0b1466ef5c0a0ea077fe44b00",
+      "pr": 417,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "2c9867d9fb2e01766dc0ba1c73546c21552cfe7c",
+      "pr": 416,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "6b56371d45ee1febd51feecd6fdc1abbd103b625",
+      "pr": 413,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "bf680024814ed3d3107296856d6fcdd9a816eccd",
+      "pr": 412,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "dd88724157776cacb663c144673d69a7d6682eb5",
+      "pr": 411,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "8c5e334b472da35f0ba2e3efc4ac947b95268320",
+      "pr": 409,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "6eb98ffc3278ee4930afdfdd4e3abb0f0b64dd2e",
+      "pr": 408,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "64aeb45174c916e7b25365cf2364f7aee49296fc",
+      "pr": 407,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "07ffc89065ae2d71856aa9f081c580d9ee14a89c",
+      "pr": 406,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "8a2a6bd3f1dd5033d81b6c3a6e97944b0f1f4042",
+      "pr": 405,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "f60841833cc853a49f7feff91125725614134fe0",
+      "pr": 404,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "c6da73d18255c136e63d2e110ee224884cc01bda",
+      "pr": 403,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "b549b9fd9c495db11e37fcbdd97990d6892a5eda",
+      "pr": 402,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "388501cf49598b5c0d5c27699db7e85bfa8d004f",
+      "pr": 401,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "695cceafbb92f6fd54113b9d8ed14569ab08e0fa",
+      "pr": 400,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "f745718c416dbca6bc691d6d99bfb6af48e3784f",
+      "pr": 398,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "3d1697dd7b097b0f8cc260b70808ce6faed5925f",
+      "pr": 397,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "6b3db05c39b3b7990cb715d51c623f2ce4fd83ac",
+      "pr": 396,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "ec624f27e0975e3fb3c2cca2178ac4793723e133",
+      "pr": 395,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "dd187da99c4d34ec189f4758391d1bae21530a51",
+      "pr": 394,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "6d07dcdaae3dfe6ed2bc26172d8606be25edde33",
+      "pr": 393,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "72df9c177d7f3c9c52e7bc6664948e0bebf529d5",
+      "pr": 392,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "14203e7d476e7456529f5154174e55e9878ba342",
+      "pr": 391,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "e3d0c1b2764146d383fe04247c00437fd049c0e0",
+      "pr": 390,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "fad069de80fff373de9f7e8d476f94b20d3a5db7",
+      "pr": 388,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "c2f94a340bbab7100742b95958c737cd6ddca2c1",
+      "pr": 385,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "3cf1a8f5df0e655c479ffd5bb3134a7709afb6e8",
+      "pr": 384,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "unknown"
+    },
+    {
+      "first_sha": "6dba13d2d1ba1f7ca8b837523f0fefd50726c870",
+      "pr": 383,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "ec93f0e36401953c1f63f73069d9cca6381423d0",
+      "pr": 382,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "d7d7174cd78739b8271efa90903ae7de912a1009",
+      "pr": 381,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "pass"
+    },
+    {
+      "first_sha": "cef90422b412a6e3bc72a69ed8f07703d2941388",
+      "pr": 379,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "1592618a765e6827227c65a15166a3b250e9f280",
+      "pr": 366,
+      "repo": "Quantum-L9/l9-ci-core",
+      "result": "fail"
+    },
+    {
+      "first_sha": "f2429486dd9b744996fbec5a3e18626acaf02c7f",
+      "pr": 163,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "pass"
+    },
+    {
+      "first_sha": "625c02d5d75d0f913ef6544ed8d8f6a4effc2310",
+      "pr": 162,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "pass"
+    },
+    {
+      "first_sha": "0f84363d089cbd2f3a3dbabffa7a9f367616c789",
+      "pr": 161,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "fail"
+    },
+    {
+      "first_sha": "c712b15e60a056e18ef19b7c15ff0b926a82b50f",
+      "pr": 160,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "fail"
+    },
+    {
+      "first_sha": "ca50cf5443f02e0a725a8973d3146668e69ea118",
+      "pr": 159,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "fail"
+    },
+    {
+      "first_sha": "eda2bd595f26f8fca835b420f98d0769f8bb7026",
+      "pr": 154,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "fail"
+    },
+    {
+      "first_sha": "8031e5f6fba3ac3fa181f338041fe49c691063a0",
+      "pr": 153,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "fail"
+    },
+    {
+      "first_sha": "8d91dcc75ef80364c272ea26e8f719fab38fa271",
+      "pr": 152,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "pass"
+    },
+    {
+      "first_sha": "4e8d81e2aa0e18cc8a3d7a8ed122972f3796ea32",
+      "pr": 151,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "fail"
+    },
+    {
+      "first_sha": "ad68448c07837185a198496ef16f0d95da928ccc",
+      "pr": 150,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "pass"
+    },
+    {
+      "first_sha": "4501ef3bd1191728c411bec333cefb4c5397bd30",
+      "pr": 149,
+      "repo": "Quantum-L9/l9-ci-sdk",
+      "result": "fail"
+    }
+  ],
+  "summary": {
+    "Quantum-L9/Cursor-Governance": {
+      "fail": 62,
+      "first_pass_rate": 0.736,
+      "pass": 173,
+      "unknown": 2
+    },
+    "Quantum-L9/l9-ci-core": {
+      "fail": 11,
+      "first_pass_rate": 0.686,
+      "pass": 24,
+      "unknown": 10
+    },
+    "Quantum-L9/l9-ci-sdk": {
+      "fail": 7,
+      "first_pass_rate": 0.364,
+      "pass": 4
+    }
+  },
+  "window": ["2026-11-23T00:00:00Z", "2026-12-06T23:59:59Z"]
+}
