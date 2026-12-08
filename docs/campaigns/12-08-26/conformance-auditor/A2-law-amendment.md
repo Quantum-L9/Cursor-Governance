@@ -32,8 +32,8 @@ closed; #1484 and #1266 are open.
 
 ## Decisions (lane-local)
 
-1. **No section number.** Open PR #1599 claims §6.2.21, and C3 records that
-   reserved numbers cause drift. The section is cited by its marker.
+1. **Section §6.2.22.** Open PR #1599 appends §6.2.21; CTO ANSWER M-A2-2
+   numbers this amendment after it. It is also cited by its marker.
 2. **AGENTS.md applies, it does not restate.** The AGENTS.md section points at
    the law section's items and states only the operating consequences, so the
    two cannot drift.

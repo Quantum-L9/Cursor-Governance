@@ -2932,8 +2932,8 @@ authorization (`.github` L9-ORG-007). Code:
 ## Authorized independent verification contributions (2026-12-08) — conformance-auditor-2026-12-08 lane A2; supersedes "Auditor tests reach a lane PR placeholder-first (2026-12-03, pec-hardening-2026-12 Q14)" only for verified, authorized independent verification contributions
 
 Append-only. Operator decision D4 of campaign conformance-auditor-2026-12-08.
-The governing text is `CANONICAL_LAW.md`
-`AUTHORIZED_INDEPENDENT_VERIFICATION_CONTRIBUTIONS_V1`, which this section
+The governing text is `CANONICAL_LAW.md` §6.2.22
+(`AUTHORIZED_INDEPENDENT_VERIFICATION_CONTRIBUTIONS_V1`), which this section
 applies and does not restate. Org law: L9-AUDIT-001 and
 `l9.contract/independent-audit@1` at
 `Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39`. The

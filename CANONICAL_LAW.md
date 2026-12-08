@@ -2602,7 +2602,7 @@ Implemented by `ops/autonomy/github_merge_authorization.py` and
 merge-authority switch (§6.2.16) is unchanged.
 
 <!-- AUTHORIZED_INDEPENDENT_VERIFICATION_CONTRIBUTIONS_V1 -->
-## Authorized independent verification contributions (2026-12-08) — conformance-auditor-2026-12-08 lane A2; supersedes §6.2.10 (2026-10-04) item 2 and the §6.2.20 item 1 refusal route only for verified, authorized independent verification contributions; takes effect only when the publication gate realizes it
+## 6.2.22 Authorized independent verification contributions (2026-12-08) — conformance-auditor-2026-12-08 lane A2; supersedes §6.2.10 (2026-10-04) item 2 and the §6.2.20 item 1 refusal route only for verified, authorized independent verification contributions; takes effect only when the publication gate realizes it
 
 Append-only. Operator decision D4 of campaign conformance-auditor-2026-12-08
 approved this text for authoring and publication. Spec:
