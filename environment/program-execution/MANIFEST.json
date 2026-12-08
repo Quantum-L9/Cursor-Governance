@@ -19,7 +19,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c2d57f8642b43ec5dcdbb8409641e83550769cff2fe56d8a6d811c1d8baf32c4"
+      "sha256": "2c94c8b4aa72621d65399f1bbc9a7d3a3a1517c582bc355b0eb1c323f4dfd6a3"
     },
     {
       "path": "Run 1 Agent Feedback Analysis.md",
@@ -131,7 +131,7 @@
     },
     {
       "path": "adapters/claude-code/permission_renderer.py",
-      "sha256": "8f8691ba097fb7b0393bd4a12e253573b4acc9435726d55747abe5025e57cd36"
+      "sha256": "d56976fa4729e8332c864ecb219a731ff8c63c18c3a73262bad271d842ab869f"
     },
     {
       "path": "adapters/claude-code/provider.py",
@@ -1515,7 +1515,7 @@
     },
     {
       "path": "container/README.md",
-      "sha256": "8da35bdb852bdd8542570ec87255ab9f36a8bf5bcf7eb448a63f32d6b0b819e6"
+      "sha256": "f0ce24df07e89d6bdda3b03a1b5d7b4e9c0176d2ee18a538394a45131edf7883"
     },
     {
       "path": "container/campaign_preflight.py",
@@ -1539,7 +1539,7 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "cbf622737fdeeed905319cdf8e9ace95a9e8b2fc0fd34f749b316e5ffcc2c130"
+      "sha256": "4ec15d20b9f18f314ce73ae3874680cff94e975a0c1a0bc7f50656e947993bb1"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -1778,6 +1778,10 @@
       "sha256": "ca4ce8b178ff9b28729fe9ac49ebac63143001d2f412b60ae98fa190b72d1d51"
     },
     {
+      "path": "peer_execution/autonomy/campaign_host.py",
+      "sha256": "ea53da72a78121a8cf92ec8caff43bc5c8497017b5882d135641a5feccde4a68"
+    },
+    {
       "path": "peer_execution/autonomy/claim_lease.py",
       "sha256": "8bd413d168912a1e6f3fabe9d8db27d28779ba7c870ba37877fcd0f78e408423"
     },
@@ -1883,7 +1887,7 @@
     },
     {
       "path": "peer_execution/autonomy/validate_autonomy.py",
-      "sha256": "2a5e751f9da62267889e370240c89b732ad32baa2ae4e0f64cfda7db92142ab0"
+      "sha256": "9076fa6c19884f3962791b560c380201941684a11d04d1ae0af55c8853454137"
     },
     {
       "path": "peer_execution/autonomy/worker_lane.py",
@@ -2059,7 +2063,7 @@
     },
     {
       "path": "registry/EXECUTION_CONCURRENCY_POLICY.yaml",
-      "sha256": "70af766f7e4318e1196fa568650d9097bf12322442ad20c7b88c182aa02cebfb"
+      "sha256": "c5cfc8a09bc249116407ce0e8562bf2b3fce641d9a6635fdd1752e8732ecd4b0"
     },
     {
       "path": "registry/EXECUTION_ERROR_MAPPING.yaml",
@@ -2167,11 +2171,11 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "3c850afa0553cdae4707f9dfc68bcc09496cb8a68026b6f4f635941a0c153038"
+      "sha256": "27d5f5b6ea9b44fbec5bd43168676b690bc1dcf46ce5061e31c34ea781906839"
     },
     {
       "path": "scripts/context7_stack_proof.py",
-      "sha256": "3ab83e3c2b2194961e8c8ac0c86c802e96b937854780ed8b894a94ed35920dba"
+      "sha256": "1be305635b346b6bbf4d313702c7c0859142befc878dd945009259b5a46e9dd9"
     },
     {
       "path": "scripts/evidence_causality.py",
@@ -2256,6 +2260,14 @@
     {
       "path": "scripts/tests/fixtures/architecture-intent-llm-router.md",
       "sha256": "016b9eb4b1cad343658fc913011d17c70c4ad4773f52047a25f54db2a7130a35"
+    },
+    {
+      "path": "scripts/tests/fixtures/stackproof/sdk-156.CAMPAIGN_SOURCE.yaml",
+      "sha256": "840af86160b577d3202226c206db47bf9c89dd51f844f478ca576d5ab11ac4d4"
+    },
+    {
+      "path": "scripts/tests/fixtures/stackproof/sdk-157.CAMPAIGN_SOURCE.yaml",
+      "sha256": "73c5c50767b3f1f887d0d057c9604b4888ea46663d44d35cabf9ee500ee4d6f5"
     },
     {
       "path": "scripts/tests/pe_prepare_bench.py",
@@ -2454,6 +2466,10 @@
       "sha256": "a99d0c4c0c541fced180f83d23a77e19f0d76358ab4de08b5149f3dce626a2e7"
     },
     {
+      "path": "scripts/tests/test_pec_generators_dispatch.py",
+      "sha256": "1e52c7e7f2348eb70b597fe90d965e97c75f287e7b6d2cbd410cf23664d4f749"
+    },
+    {
       "path": "scripts/tests/test_pec_host_publish.py",
       "sha256": "5039d8d7f6191ca827a66cdcb08ab8d0c7cbf2299a9a3acaf909a8204f7eac5f"
     },
@@ -2515,7 +2531,7 @@
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel.py",
-      "sha256": "043fa3b6dcff6b45b03d74877da50d25dafda06b54ed261f7b577f9c417d3ad5"
+      "sha256": "69cf6281639d81a8ca8dbb45f4aef7a4d91b93b6d0131c2b6a21a751d10647d6"
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel_audit.py",
@@ -2592,6 +2608,10 @@
     {
       "path": "scripts/tests/test_stack_docs_records.py",
       "sha256": "7d826cefc960a518623d90d3e6ba3fedaa4382378cba190f6c5ad0dc18bdd13f"
+    },
+    {
+      "path": "scripts/tests/test_stack_proof_inference_parity.py",
+      "sha256": "f939f0e155d6c4a70bebfefbdde1b51445e7c231a56a67e8bd1b9432139399bb"
     },
     {
       "path": "scripts/tests/test_universal_architecture_ingress.py",
