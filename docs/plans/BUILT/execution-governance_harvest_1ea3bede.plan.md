@@ -7,22 +7,22 @@ todos:
     status: completed
   - id: inventory
     content: Run inventory_source.py against execution-governance, then transform the probe rows into IR-shaped inventory items with real classification, action, and evidence_ids
-    status: in_progress
+    status: cancelled
   - id: reconstruct
     content: "Reconstruct the donor system: populate system, surfaces, drift, and evidence, resolving the dead execution/ import paths, the archived rule-registry.json, the unloaded LaunchAgent, and the never-importable operational-oversight.py wrapper"
-    status: pending
+    status: cancelled
   - id: concepts
     content: Extract concept candidates, compare each against its live beneficiary owner, assign exactly one disposition, and derive given/when/then/must_not acceptance tests
-    status: pending
+    status: cancelled
   - id: qualify-rank
     content: Run qualify_nuggets.py then rank_nuggets.py to close qualification and set highest_leverage_nugget
-    status: pending
+    status: cancelled
   - id: validate-render
     content: Run validate_harvest.py to emit harvest-receipt.json, then render_brief.py to emit DONOR-HARVEST-BRIEF.md; do not advance on a failing receipt
-    status: pending
+    status: cancelled
   - id: commit
     content: Scoped commit of the four WIP artifacts with explicit pathspecs
-    status: pending
+    status: cancelled
 isProject: false
 kind: simple
 execute_via: cursor-build
@@ -44,7 +44,8 @@ kernel_pass:
       - "Same bound path. No exclusive-list ellipsis. No unresolved exclusive lock."
       - "Probe inventory rows must be transformed before harvest.json; bytes/sha256 are evidence locators only."
       - "validate_harvest.py must PASS before render_brief.py writes."
-status: partially-built
+status: built
+closed_by: D5-HARVEST (docs/campaigns/ci-core-analyze-01/lanes/D5-HARVEST.md)
 ---
 
 # Intelligence harvest: execution-governance to Cursor-Governance
@@ -146,3 +147,25 @@ Scoped commit with explicit pathspecs for `WIP/8-28-26/execution-governance-harv
 ## Out of scope
 
 Literal code extraction, wiring any harvested concept into the beneficiary, and the `execution-governance/` delete itself. The pack forbids all three; a follow-up would route through `l9-wire-into-repo` or a normal change plan.
+
+## Close-out (D5-HARVEST, 2026-12-08)
+
+The WIP harvest pipeline above was not run to completion. Its question, what
+of `execution-governance/` is worth keeping, is answered directly by lane
+D5-HARVEST (decision CL6=A): every donor concept is dispositioned against its
+live canonical owner as **already present** or **obsolete**, and nothing is
+ported. The full table, the grep proof of no active consumers and the CodeQL
+note are in `docs/campaigns/ci-core-analyze-01/lanes/D5-HARVEST.md`.
+
+| Donor | Disposition |
+|---|---|
+| `api/governance-api.py` (status, validate, rules GET, health, learning extract) | already present (receipts and `make claude-env`, the `make pr` validators, the rules/commands/skills manifests, `l9-chat-extraction`) |
+| `api/governance-api.py` (rules POST, metrics, learning auto-process, the Flask server) | obsolete; **file deleted** in this lane |
+| `validation/governance-validator.py` | already present (live validators via `make pr`) |
+| `testing/governance-test-suite.py` | already present (pytest catalog, required CI) |
+| `api/registry-viewer-intelligence.py` | already present (manifests and skill registry) |
+| `monitoring/governance-monitor.py`, `dashboard/governance-dashboard.html` | obsolete (LaunchAgent unloaded; no HTTP surface) |
+| `README.md` utilization self-audit | already present per artifact (`l9-wire-into-repo`, `audit_rule_references.py`); its figures are obsolete |
+
+The remaining todos are cancelled: their WIP artifacts are superseded by this
+disposition record. Issue #1106 stays open.
