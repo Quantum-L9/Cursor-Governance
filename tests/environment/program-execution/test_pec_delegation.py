@@ -13,7 +13,6 @@ Each refusal below carries its own named reason.
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import json
 import os
@@ -410,75 +409,3 @@ def test_in_container_invocation_records_the_delegation_receipt() -> None:
     assert record["delegation_receipt"] == "abc123def4567890"
     direct = authority_mod.operator_invocation(AUTHORITY, {INVOCATION_ENV: "run it now please"})
     assert direct["mode"] == "direct" and "delegation_receipt" not in direct
-
-
-# --- route init ------------------------------------------------------------------
-
-
-def _bound(name: str) -> dict:
-    return {"name": name, "bound": True, "source": "infisical"}
-
-
-def test_route_init_is_idempotent_and_names_the_credential_only(tmp_path: Path) -> None:
-    target = tmp_path / "pe" / "inference-route.json"
-    first = route_init.ensure(target, status=_bound)
-    content = target.read_bytes()
-    second = route_init.ensure(target, status=_bound)
-    assert (first["status"], second["status"]) == ("written", "unchanged")
-    assert target.read_bytes() == content
-    assert first["sha256"] == second["sha256"] == hashlib.sha256(content).hexdigest()
-    document = json.loads(content)
-    entry = document["providers"]["claude-code-direct"]
-    assert entry["credential"] == {"name": "DEEPSEEK_API_KEY", "env": "ANTHROPIC_AUTH_TOKEN"}
-    assert first["credential"] == "DEEPSEEK_API_KEY" and first["credential_bound"] is True
-
-
-def test_route_file_holds_no_secret_value(tmp_path: Path) -> None:
-    sentinel = "SENTINEL-DEEPSEEK-KEY-c0de"
-    calls: list[str] = []
-
-    def status(name: str) -> dict:
-        calls.append(name)
-        return {"name": name, "bound": True, "source": "infisical"}
-
-    target = tmp_path / "route.json"
-    report = route_init.ensure(target, status=status)
-    assert calls == ["DEEPSEEK_API_KEY"]
-    text = target.read_text(encoding="utf-8")
-    assert sentinel not in text and sentinel not in json.dumps(report)
-    # Every value is a committed constant: the file is the canonical document, byte for byte.
-    assert target.read_bytes() == route_init.canonical_bytes()
-    entry = json.loads(text)["providers"]["claude-code-direct"]
-    assert set(entry) == {"env", "credential", "clear_env"}
-    assert set(entry["credential"].values()) == {"DEEPSEEK_API_KEY", "ANTHROPIC_AUTH_TOKEN"}
-
-
-def test_route_init_refuses_an_unbound_credential(tmp_path: Path) -> None:
-    target = tmp_path / "route.json"
-    with pytest.raises(route_init.RouteInitError) as caught:
-        route_init.ensure(target, status=lambda n: {"name": n, "bound": False, "source": "unbound"})
-    assert caught.value.code == "ROUTE_CREDENTIAL_UNBOUND"
-    assert not target.exists()
-
-
-def test_route_init_never_silently_overwrites_a_diverged_file(tmp_path: Path) -> None:
-    target = tmp_path / "route.json"
-    target.write_text("{}", encoding="utf-8")
-    with pytest.raises(route_init.RouteInitError) as caught:
-        route_init.ensure(target, status=_bound)
-    assert caught.value.code == "ROUTE_FILE_DIVERGED"
-    assert target.read_text(encoding="utf-8") == "{}"
-    assert route_init.ensure(target, status=_bound, replace=True)["status"] == "replaced"
-    assert route_init.ensure(target, status=_bound)["status"] == "unchanged"
-
-
-def test_route_init_check_writes_nothing(tmp_path: Path) -> None:
-    target = tmp_path / "route.json"
-    assert route_init.ensure(target, status=_bound, check_only=True)["status"] == "would_write"
-    assert not target.exists()
-
-
-def test_canonical_route_is_what_the_worker_reader_accepts() -> None:
-    route = route_init.validate(route_init.canonical_bytes())
-    assert route.credential_name == "DEEPSEEK_API_KEY"
-    assert route.env["ANTHROPIC_BASE_URL"] == "https://api.deepseek.com/anthropic"

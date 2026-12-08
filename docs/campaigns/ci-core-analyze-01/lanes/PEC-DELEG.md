@@ -61,11 +61,52 @@ governance control is weakened, and no operator invocation is fabricated.
 | Reuse | The grant is not spent per run: one sentence covers every run of that campaign by that session until it expires or is withdrawn. That per-lane typing is what it replaces. |
 | Standalone | A session without a CTO role record (standalone, a swarm child, an auditor) gets no delegation and still needs `L9_PE_OPERATOR_INVOCATION` with the operator's own words. The direct path is unchanged; its record now says `mode: direct`. |
 | Limits | Nothing is widened. Workers (`WORKERS_NOT_ENFORCEABLE`, `max_active_dispatches`), budget, provider, repositories, paths, publication (`make pr` only) and verification are checked exactly as for a standalone run. |
-| Route | `container/route_init.py` is the one writer of `~/.l9/pe/inference-route.json`. It writes the committed canonical document `container/inference-route.json`, serialized one fixed way: two runs give identical bytes, the second reports `unchanged`. It validates through `inference_route.load_route`, checks the credential with `capability_bind.bind_status` (name and source only) and refuses `ROUTE_CREDENTIAL_UNBOUND`. It never overwrites a diverged file silently (`ROUTE_FILE_DIVERGED`; `--replace`). `pec_container.py` still refuses `INFERENCE_ROUTE_FILE_MISSING` and now names that command. |
-| Route fields | Only documented fields: provider `claude-code-direct`, `ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic`, `ANTHROPIC_MODEL=deepseek-v4-pro[1m]`, credential `DEEPSEEK_API_KEY → ANTHROPIC_AUTH_TOKEN`, `clear_env [ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN]`. No committed source maps `deepseek-flash[1m]` (MODE.yaml: read-only recon sub-agents) to a variable, so it is left out pending the CTO. |
+| Route | A separate deliverable: see **DeepSeek route initialization** below. |
 | Invariant | `INV-CAMPAIGN-DELEGATION-01` in `INVARIANTS.md`. |
 
-## Acceptance criteria → tests
+## DeepSeek route initialization (separate deliverable)
+
+CTO ANSWER 2026-12-08: route initialization is its own deliverable inside this
+lane, with its own tests.
+
+**Writer.** `environment/program-execution/container/route_init.py` is the one
+writer of the host route file `pec-container.yaml` mounts
+(`inference_route.host_path`, `~/.l9/pe/inference-route.json`). No agent
+hand-writes it, and `pec_container.py` never writes it: an absent file is still
+`INFERENCE_ROUTE_FILE_MISSING`, and the refusal names this command.
+
+**Content.** The committed canonical document
+`environment/program-execution/container/inference-route.json`
+(schema `l9.pe-inference-route.v1`), serialized one fixed way
+(`json.dumps(indent=2, sort_keys=True)` plus a newline). Only documented fields:
+provider `claude-code-direct`, `ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic`,
+`ANTHROPIC_MODEL=deepseek-v4-pro[1m]`, credential `DEEPSEEK_API_KEY` delivered as
+`ANTHROPIC_AUTH_TOKEN`, `clear_env [ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN]`.
+`deepseek-flash[1m]` waits on CTO-QUESTION Q2.
+
+**Behaviour.**
+
+| Step | Rule |
+|---|---|
+| Validate | The bytes are loaded by the worker's own reader (`inference_route.load_route`) before anything is written; an invalid document is `ROUTE_CANONICAL_INVALID`. |
+| Bind | `capability_bind.bind_status(DEEPSEEK_API_KEY)`, which reports name and source only. Unbound is `ROUTE_CREDENTIAL_UNBOUND`, and nothing is written. |
+| Idempotent | Identical bytes on disk are `unchanged` (no write). Absent is `written`, atomically (temporary file, then `os.replace`). |
+| Diverged | A different file is never overwritten silently (`ROUTE_FILE_DIVERGED`). `--replace` rewrites it to the canonical bytes and reports `replaced`. |
+| Check | `--check` reports `would_write` / `would_replace` and writes nothing. |
+| Secret | The file, the report and the log name the credential and hold no value. |
+
+Usage: `python3 environment/program-execution/container/route_init.py [--check] [--replace] [--target PATH]`.
+Exit 0 written or unchanged, 3 refused.
+
+**Tests** (`tests/environment/program-execution/test_pec_route_init.py`):
+`test_route_init_is_idempotent_and_names_the_credential_only`,
+`test_route_file_holds_no_secret_value`, `test_route_init_refuses_an_unbound_credential`,
+`test_route_init_never_silently_overwrites_a_diverged_file`,
+`test_route_init_check_writes_nothing`, `test_canonical_route_is_what_the_worker_reader_accepts`,
+`test_binding_goes_through_capability_bind`,
+`test_the_container_entrypoint_never_writes_the_route`.
+
+## Acceptance criteria → tests (delegation)
 
 `tests/environment/program-execution/test_pec_delegation.py`:
 
@@ -81,7 +122,6 @@ governance control is weakened, and no operator invocation is fabricated.
 | env override of the receipt store | `test_env_override_of_the_receipt_store_is_ignored` (and of the role directory) |
 | valid chain dispatches without per-lane invocation | `test_cto_pec_dispatches_on_the_delegation_without_a_per_run_invocation`, `test_one_grant_serves_every_run_of_the_campaign` |
 | limits preserved | `test_delegated_run_keeps_every_other_limit` |
-| route init idempotent, no secret, named and bound | `test_route_init_is_idempotent_and_names_the_credential_only`, `test_route_file_holds_no_secret_value`, `test_route_init_refuses_an_unbound_credential` |
 | standalone still needs the direct invocation | `test_standalone_execution_still_needs_the_operators_words` |
 
 Acceptance witness (after merge, arranged by the CTO): an actual CTO-PEC
