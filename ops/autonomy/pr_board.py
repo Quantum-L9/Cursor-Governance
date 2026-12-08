@@ -209,15 +209,20 @@ def _check_run_rank(run: dict[str, Any]) -> tuple[int, str, int]:
     )
 
 
-def _latest_check_runs(runs: list[Any]) -> list[dict[str, Any]]:
-    """Keep only the latest run per (name, app id) (#797).
+def _latest_check_runs(
+    runs: list[Any], workflow_of: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
+    """Keep only the latest run per (name, app id, workflow) (#797).
 
     Every workflow run is its own check suite, so the endpoint's default
     `filter=latest` does not merge a concurrency-cancelled run with the run that
     superseded it. Branch protection judges each check by its latest run; so
-    does the board.
+    does the board. ``workflow_of`` maps a check-suite id to its workflow: two
+    workflows of one app that report the same check name are two checks, and a
+    green run of one never hides a red run of the other (fix-first).
     """
-    latest: dict[tuple[str, str], dict[str, Any]] = {}
+    workflows = workflow_of or {}
+    latest: dict[tuple[str, str, str], dict[str, Any]] = {}
     for run in runs:
         if not isinstance(run, dict):
             continue
@@ -226,7 +231,10 @@ def _latest_check_runs(runs: list[Any]) -> list[dict[str, Any]]:
             continue
         app = run.get("app")
         app_id = str(app.get("id")) if isinstance(app, dict) and app.get("id") is not None else ""
-        key = (name, app_id)
+        suite = run.get("check_suite")
+        suite_id = suite.get("id") if isinstance(suite, dict) else None
+        workflow = workflows.get(str(suite_id), "") if suite_id is not None else ""
+        key = (name, app_id, workflow)
         prior = latest.get(key)
         if prior is None or _check_run_rank(run) >= _check_run_rank(prior):
             latest[key] = run
@@ -241,7 +249,7 @@ def _rest_rollup(repo: str, sha: str) -> list[dict[str, Any]]:
     except RuntimeError as exc:
         raise BoardError(f"check-runs probe failed: {exc}") from exc
     nodes: list[dict[str, Any]] = []
-    for run in _latest_check_runs((payload or {}).get("check_runs") or []):
+    for run in _latest_check_runs((payload or {}).get("check_runs") or [], workflow_names):
         name = str(run.get("name") or "").strip()
         if not name:
             continue
@@ -609,6 +617,29 @@ def _rollup_states(
                 continue
         if name not in pinned_hit:
             states[name] = state
+    return states
+
+
+def _fix_first_states(view: dict[str, Any], required_names: set[str]) -> dict[str, str]:
+    """Map each non-required check, keyed by (workflow, name), to its state.
+
+    ``_rollup_states`` keys by name alone, so a green run in workflow B would
+    overwrite a red run of the same name in workflow A. Fix-first counts every
+    check on the head, so each workflow's check keeps its own state; the label
+    names the workflow when one is known.
+    """
+    states: dict[str, str] = {}
+    for node in view.get("statusCheckRollup") or []:
+        if not isinstance(node, dict):
+            continue
+        name = str(node.get("name") or node.get("context") or "").strip()
+        if not name or name in required_names:
+            continue
+        state = str(node.get("conclusion") or node.get("state") or node.get("status") or "").upper()
+        if not state:
+            state = "PENDING"
+        workflow = str(node.get("workflowName") or "").strip()
+        states[f"{workflow} / {name}" if workflow else name] = state
     return states
 
 
@@ -1041,17 +1072,9 @@ def decide(
     # cto protocol and fix l9-ci-core#444"). Every check on the head counts, required or not,
     # and one red at base is red here too: it is a fix, never a merge with a known failure.
     # A check still running is a wait. A declared leftover (human decision) is decided above.
-    required_names = set(required)
-    red_other = sorted(
-        name
-        for name, state in states.items()
-        if name not in required_names and state in FAILING_STATES
-    )
-    pending_other = sorted(
-        name
-        for name, state in states.items()
-        if name not in required_names and state in PENDING_STATES
-    )
+    other = _fix_first_states(view, set(required))
+    red_other = sorted(label for label, state in other.items() if state in FAILING_STATES)
+    pending_other = sorted(label for label, state in other.items() if state in PENDING_STATES)
     verdict["failing_other"] = red_other
     verdict["pending_other"] = pending_other
     if red_other or merge_state == "UNSTABLE":

@@ -119,3 +119,24 @@ def test_an_unreadable_workflow_run_raises(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(cto_campaign, "_gh_api", fake)
     with pytest.raises(cto_campaign.CampaignError, match="workflow of Actions run 100"):
         cto_campaign.live_head_checks("o/r", HEAD)
+
+
+def test_pr_board_latest_runs_keep_each_workflow() -> None:
+    """pr_board's REST rollup: one name, two workflows, two checks."""
+    import pr_board  # noqa: PLC0415
+
+    def run(run_id: int, suite: int, conclusion: str) -> dict[str, Any]:
+        return {
+            "id": run_id,
+            "name": "Test Suite",
+            "app": {"id": 15368},
+            "check_suite": {"id": suite},
+            "conclusion": conclusion,
+            "started_at": f"2026-12-08T08:0{run_id}:00Z",
+        }
+
+    runs = [run(1, 11, "failure"), run(2, 22, "success"), run(3, 33, "success")]
+    kept = pr_board._latest_check_runs(runs, {"11": "A", "22": "B", "33": "A"})
+    assert sorted(r["id"] for r in kept) == [2, 3]
+    kept = pr_board._latest_check_runs(runs[:2], {"11": "A", "22": "B"})
+    assert sorted(r["conclusion"] for r in kept) == ["failure", "success"]
