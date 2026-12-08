@@ -5,21 +5,29 @@ schema: l9.peer-execution.concurrency-policy.v1
 #   max_mutating_dispatches_per_target_lineage -> target-lineage write locks
 #     (the lock mechanism admits exactly one mutating holder, so 1 is the only
 #      enforceable value)
+# PEC maximum concurrency (lane PEC-CONCURRENCY-ON, operator directive "PEC Maximum
+# Velocity", 2026-12-08): concurrency is the default wherever work is independently
+# executable; work serializes only on a demonstrated dependency, a resource
+# constraint, an overlapping mutation scope or an applicable authority restriction.
+# Eight concurrent coding workers per PEC execution instance. The per-lineage limit
+# stays 1: the exclusive lineage lock is the fallback for every overlapping or
+# unproven write scope.
 limits:
-  max_active_dispatches: 4
-  max_mutating_dispatches: 2
+  max_active_dispatches: 8
+  max_mutating_dispatches: 8
   max_mutating_dispatches_per_target_lineage: 1
-# Opt-in scope-disjoint mutation (owner decision D2 = A, 2026-12-03). Off by
-# default, so one lineage keeps admitting exactly one mutating task. When on,
-# up to max_concurrent_per_lineage (1..8, owner bound HX5) mutating tasks may
-# share a lineage in one batch, but only with a recorded
-# l9.campaign-scope-disjointness.v1 proof at the batch base tree; without a
-# proof a task keeps the exclusive lineage lock. Enforced by the runner and by
+# Scope-disjoint mutation (owner decision D2 = A, 2026-12-03; on by default since
+# PEC-CONCURRENCY-ON). Up to max_concurrent_per_lineage (1..8, owner bound HX5)
+# mutating tasks may share a lineage in one batch, but only with a recorded
+# l9.campaign-scope-disjointness.v1 proof at the batch base tree; without a proof
+# (overlapping scopes, a whole-repository pattern, no campaign base, no validation
+# command) a task keeps the exclusive lineage lock, and every parallel batch is held
+# by the combined-head fan-in barrier. Enforced by the runner and by
 # validate_autonomy.py through peer_execution/autonomy/scope_disjoint.py; an
 # unknown field or an out-of-range value is refused.
 scope_disjoint_mutation:
-  enabled: false
-  max_concurrent_per_lineage: 1
+  enabled: true
+  max_concurrent_per_lineage: 8
 profile_weights:
   worker-default:
     dispatch: 1
