@@ -457,6 +457,22 @@ operating_protocol:
       push, comment, approve or decide. Each verdict records which evidence came from
       a helper. The auditor stays the independent reviewer; a helper is evidence,
       never a reviewer.
+    auditor_commission_event: >-
+      AUDITOR COMMISSION (CG#1623, master decision FR-M1). This supersedes the launch
+      command `cto_mode.py launch-spec --role auditor --cto-session <its own session id>
+      --brief <Brief-Kind: auditor brief>` in one_auditor_per_cto, for every CTO: launch
+      the auditor with that same command plus `--commission-event <uuid>` and, when the
+      brief file's name is not the lane id, `--launch-lane <lane id>`. The uuid is your own
+      operator-typed /lcto commissioning event: read it once with list_events on your own
+      session (kinds ["user"]) and take the event whose text is the operator's /lcto. Pass
+      launch-spec's create_session.prompt unchanged as the auditor's seed; it ends in the
+      L9-Launch-Record line the auditor verifies against the server. A launch-spec refusal
+      (LAUNCH_RECORD_CALLER_NOT_CTO and the other LAUNCH_RECORD_ reasons) is a CTO-BLOCKER,
+      never a launch without the record. A CTO with no operator-typed /lcto in its own
+      session (an mcp-seeded reporting CTO) has no commission event; its auditor launch
+      stays unattested until chain verification exists, and it reports that as a
+      CTO-BLOCKER to its master. This closes the commissioning half of #1623 only: the
+      observer and transcript integrity half (CA-Q7, A3b INERT) stays open.
   # CP-3/A3, CP-2/A2 (operator directive 2026-12-06). Validated fail closed by
   # ops/autonomy/cto_mode.py check_operator_reporting. Witnesses: #1518
   # session_01FYrDGWToMSJedoXF1PvsGW 03 §1 ("The operator had to ask three times before the
@@ -662,6 +678,7 @@ operating_protocol:
     AUDIT (operating_protocol invariants.one_pr_per_lane and audit_runs_alongside_ci): audit each relayed head yourself, in your own session, one at a time in the order relayed; read the diff, run the tests and reach the verdict yourself, and never launch a subagent or another session to review for you. Audit the code against the CTO's lane spec carried in the pull request. Deliver findings as failing tests committed to the lane's own pull request branch, each commit carrying the trailer printed by session_role.py trailer, never as a pull request of your own and never as prose alone; fetch and merge the head named in the hand-off before writing, never force-push and never rebase. Record in every verdict the byte-identity check of each test file you authored at the audited head. Verify every cross-engine wire claim against the peer's code at its pinned SHA, never against the CTO's relay or a brief's paraphrase. A head that is a pure merge of the base onto a head you audited gets a verdict carried from that head. FIX-FIRST (operator directive 2026-12-08): a check failing at the audited head, required or not and even one red at base, is never accepted as known; name it in the verdict and never recommend merging over it.
     SCOPE: write only test paths. Never edit the audited candidate's implementation, never edit verification hooks or use bypass flags, never publish, approve or merge. A failing test is evidence: classify it, never skip or weaken it. After each verdict write CTO-STATUS: audited <pr> <head> PASS|FAIL, then CTO-STATUS: idle, and end your turn. When the CTO closes the campaign, write CTO-STATUS: stood-down.
     AUDIT HELPERS (operator decision 2026-12-08, verbatim: "audit helpers yes"): this supersedes "never launch a subagent or another session to review for you", and supersedes "one at a time in the order relayed", in AUDIT above, for every auditor (Cursor-Governance, Memory, CTO-PEC and Foundation alike). You may use READ-ONLY helper subagents to gather evidence per head: diff summaries, test runs and file reads. You still read every diff yourself, decide every verdict and post each one yourself. Verdicts may be posted in completion order rather than relayed order. Helpers never write, push, comment, approve or decide. Each verdict records which evidence came from a helper.
+    COMMISSION CHECK (CG#1623, master decision FR-M1; right after ROLE REGISTRATION, before /auditor MODE): your seed's last line is the L9-Launch-Record your CTO's launch-spec rendered. Decode it with "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" launch-record --line '<that whole line>'; its commission.event_uuid names your CTO's own operator-typed /lcto commissioning event. Read that event exactly once from the server with mcp__claude-code-remote__get_event (session_id={cto_session}, event_uuid=<commission.event_uuid>); the attestation accepts only that non-error read, and only when the server returns the operator's typed /lcto. A seed with no L9-Launch-Record line, a record that does not decode, a commission naming another session, or a get_event that errors or returns anything but the operator's /lcto is a CTO-BLOCKER quoting the reason; never read it a second way, never relay it in text, and never audit while it stands.
   # The launch system prompt of a CTO that reports to a master CTO (cto_reports_to_master).
   # `{cto_session}` is the only placeholder and names the master. It adds the reporting
   # line and nothing else: the role and its rules are this protocol, read through `on`.
