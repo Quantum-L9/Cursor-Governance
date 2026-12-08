@@ -648,3 +648,41 @@ def test_sections_only_caller_derives_context_sections() -> None:
 def test_packet_compiler_never_zips_record_ids_with_sections() -> None:
     source = Path(comp.__file__).read_text(encoding="utf-8")
     assert "zip(" not in source
+
+
+def test_audit_mem_g2_packet_with_many_sections_validates_against_declared_schema(
+    monkeypatch, tmp_path
+) -> None:
+    """Auditor finding (MEM-G2): the rewritten ``fact_previews`` stays in contract.
+
+    ``session_hydration_packet.schema.yaml`` declares ``fact_previews`` with
+    ``maxItems: 3`` (and ``additionalProperties: false`` at the packet root).
+    Hydration routinely returns more than three sections: ordinary classes plus
+    the agent-lane extras. The packet compiled from such a result must still
+    validate against the schema the packet declares, whatever the preview
+    shape is.
+    """
+
+    import jsonschema
+    import yaml
+
+    sections = tuple(
+        hyd.HydratedSection(
+            "semantic", f"section {index}", (f"{index}" * 8 + "-0000-0000-0000-000000000000",)
+        )
+        for index in range(1, 6)
+    )
+    result = hyd.CanonicalHydration(
+        status="OK",
+        namespace_context=_context(),
+        requested_namespaces=("cursor-governance",),
+        repository_state_digest=HEAD,
+        task_signature="sig",
+        sections=sections,
+        record_ids=tuple(s.record_ids[0] for s in sections),
+    )
+    packet = _packet_for(monkeypatch, tmp_path, result)
+    hydration_dir = ROOT / "ops" / "graphiti" / "hydration"
+    schema_path = hydration_dir / "session_hydration_packet.schema.yaml"
+    schema = yaml.safe_load(schema_path.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(schema).validate(packet)
