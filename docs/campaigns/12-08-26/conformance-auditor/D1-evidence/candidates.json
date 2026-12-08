@@ -19,18 +19,13 @@
       "eligible_first_pass_cases": 19,
       "excluded_by_kind": {},
       "failed_pr_runs_agent_branch": 75,
-      "required_contexts": [
-        "Analyze (central Core)"
-      ]
+      "required_contexts": ["Analyze (central Core)"]
     },
     "Quantum-L9/l9-ci-sdk": {
       "eligible_first_pass_cases": 7,
       "excluded_by_kind": {},
       "failed_pr_runs_agent_branch": 31,
-      "required_contexts": [
-        "Analyze (central Core)",
-        "Lint, type-check, test, coverage"
-      ]
+      "required_contexts": ["Analyze (central Core)", "Lint, type-check, test, coverage"]
     }
   },
   "pool": {
@@ -149,9 +144,7 @@
         "run_id": 46545784826,
         "triage": {
           "evidence": "FAILED tests/ops/scripts/test_pr_overlap_pagination.py::test_open_prs_paginates_the_same_way - AssertionError: assert {'number': 99...sha': '', ...} == {'number': 99...base': 'main'}",
-          "failing_paths": [
-            "tests/ops/scripts/test_pr_overlap_pagination.py"
-          ],
+          "failing_paths": ["tests/ops/scripts/test_pr_overlap_pagination.py"],
           "verdict": "code"
         },
         "workflow": "L9 Lint and Test"
@@ -168,9 +161,7 @@
         "run_id": 46563109879,
         "triage": {
           "evidence": "FAILED environment/agents/adapters/claude-code/tests/test_install_mounts.py::InstallMountTests::test_check_mode_uses_live_ssot_not_workspace_clone - AssertionError: 'BLOCKED' == 'BLOCKED'",
-          "failing_paths": [
-            "environment/agents/adapters/claude-code/tests/test_install_mounts.py"
-          ],
+          "failing_paths": ["environment/agents/adapters/claude-code/tests/test_install_mounts.py"],
           "verdict": "code"
         },
         "workflow": "governance-self-check"
@@ -223,9 +214,7 @@
         "run_id": 46727188281,
         "triage": {
           "evidence": "FAILED tests/ops/scripts/test_core_contract.py::test_no_functional_file_carries_the_literal_name - AssertionError: functional files carry the literal 'Analyze (central Core)'; read it with ops/script\u2026",
-          "failing_paths": [
-            "tests/ops/scripts/test_core_contract.py"
-          ],
+          "failing_paths": ["tests/ops/scripts/test_core_contract.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -262,9 +251,7 @@
         "run_id": 46755736281,
         "triage": {
           "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 1 collected test files run in no CI job that triggers on pull\u2026",
-          "failing_paths": [
-            "tests/ops/scripts/test_pr_ci_test_coverage.py"
-          ],
+          "failing_paths": ["tests/ops/scripts/test_pr_ci_test_coverage.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -281,9 +268,7 @@
         "run_id": 46769515158,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py::test_modes_and_the_cursor_host_select_v2[governance/architect-mode/MODE.yaml-selection] - AssertionError: ('governance/architect\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py"],
           "verdict": "code"
         },
         "workflow": "L9 Lint and Test"
@@ -317,9 +302,7 @@
         "run_id": 46797259744,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_stack_safe_merge_queue_r01_readback_head.py::test_watch_final_readback_of_another_head_is_not_certified - AssertionError: {'repo': 'Quantum-L9/Cursor-Governance', 'pr':\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_stack_safe_merge_queue_r01_readback_head.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_stack_safe_merge_queue_r01_readback_head.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -336,9 +319,7 @@
         "run_id": 46797380033,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_cto_train_queue_r05_r09.py::test_r05_row_without_a_head_is_not_merged - AssertionError: [{'pr': 1, 'head': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'head_ref': 'feat\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_cto_train_queue_r05_r09.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_cto_train_queue_r05_r09.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -355,9 +336,7 @@
         "run_id": 46797575851,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_cto_land_r02_r04.py::test_r04_a_second_row_for_the_pr_at_another_head_is_not_dropped - AssertionError: {'schema': 'l9.cto-land.v1', 'status': 'MERGED', 'repo': 'Quantum\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_cto_land_r02_r04.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_cto_land_r02_r04.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -374,9 +353,7 @@
         "run_id": 46797754814,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_cto_mode_launch_spec_docs_scope_audit.py::test_docs_brief_listing_a_code_path_is_refused[asterisk-item] - AssertionError: (0, '{\\n \"add_repo\": [\\n {\\n \"access\": \"push\",\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_cto_mode_launch_spec_docs_scope_audit.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_cto_mode_launch_spec_docs_scope_audit.py"],
           "verdict": "code"
         },
         "workflow": "L9 Lint and Test"
@@ -393,9 +370,7 @@
         "run_id": 46798393424,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_lane_graph_r13_sequencing.py::test_real_matrix_has_no_hard_edge_cycle - AssertionError: ['G03a', 'G26', 'G28', 'G03a']",
-          "failing_paths": [
-            "tests/ops/autonomy/test_lane_graph_r13_sequencing.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_lane_graph_r13_sequencing.py"],
           "verdict": "code"
         },
         "workflow": "L9 Lint and Test"
@@ -412,9 +387,7 @@
         "run_id": 46799228405,
         "triage": {
           "evidence": "FAILED tests/ops/memory/test_run_memory_mcp_hosted_stale_keys_audit.py::test_hosted_container_with_stale_keys_does_not_open_stdio - AssertionError: (0, 'claude-code L9_MEMORY_AGENTS_DOOR_SECRET L9_ME\u2026",
-          "failing_paths": [
-            "tests/ops/memory/test_run_memory_mcp_hosted_stale_keys_audit.py"
-          ],
+          "failing_paths": ["tests/ops/memory/test_run_memory_mcp_hosted_stale_keys_audit.py"],
           "verdict": "code"
         },
         "workflow": "L9 Lint and Test"
@@ -431,9 +404,7 @@
         "run_id": 46813201128,
         "triage": {
           "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 235 collected test files run in no CI job that triggers on pu\u2026",
-          "failing_paths": [
-            "tests/ops/scripts/test_pr_ci_test_coverage.py"
-          ],
+          "failing_paths": ["tests/ops/scripts/test_pr_ci_test_coverage.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -450,9 +421,7 @@
         "run_id": 46813227380,
         "triage": {
           "evidence": "FAILED environment/agents/tools/test_validators.py::test_validators_self_test - AssertionError: ['T2 principals render with role-correct grants', 'T2b gemini planned excluded by default', 'T2b gemini\u2026",
-          "failing_paths": [
-            "environment/agents/tools/test_validators.py"
-          ],
+          "failing_paths": ["environment/agents/tools/test_validators.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -489,9 +458,7 @@
         "run_id": 46866427291,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_audit_verdict_malformed_fail_audit.py::test_a_malformed_fail_at_the_head_after_a_pass_is_not_a_pass[auditor-missing] - AssertionError: VerdictRecord(repo='acme/widgets'\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_audit_verdict_malformed_fail_audit.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_audit_verdict_malformed_fail_audit.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -508,9 +475,7 @@
         "run_id": 46872999867,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_gate_wrapper_unlisted_audit.py::test_an_unlisted_wrapper_does_not_hide_the_full_suite[A-here-string] - AssertionError: bash <<< 'make test'",
-          "failing_paths": [
-            "tests/ops/autonomy/test_gate_wrapper_unlisted_audit.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_gate_wrapper_unlisted_audit.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -527,9 +492,7 @@
         "run_id": 46903209492,
         "triage": {
           "evidence": "FAILED tests/ops/scripts/test_core_contract.py::test_no_functional_file_carries_the_literal_name - AssertionError: functional files carry the literal 'Analyze (central Core)'; read it with ops/script\u2026",
-          "failing_paths": [
-            "tests/ops/scripts/test_core_contract.py"
-          ],
+          "failing_paths": ["tests/ops/scripts/test_core_contract.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -546,9 +509,7 @@
         "run_id": 46905272656,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_gate_wrapper_residual_class_b_audit.py::test_a_data_heads_command_running_subcommand_is_read[git-bisect-run] - AssertionError: git bisect run make test",
-          "failing_paths": [
-            "tests/ops/autonomy/test_gate_wrapper_residual_class_b_audit.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_gate_wrapper_residual_class_b_audit.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -565,9 +526,7 @@
         "run_id": 46906690017,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_auditor_authored_gate_bypass_audit.py::test_a_non_identical_patch_to_the_auditor_file_is_refused[git apply {p}] - AssertionError: Decision(allow=True, reason='no audito\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_auditor_authored_gate_bypass_audit.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_auditor_authored_gate_bypass_audit.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -584,9 +543,7 @@
         "run_id": 46909120614,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_campaign_pack_spec_is_a_file_audit.py::test_a_directory_is_not_a_published_spec[docs] - AssertionError: PackSpec(repo='acme/widgets', path='docs', commit='ddddddddddddd\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_campaign_pack_spec_is_a_file_audit.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_campaign_pack_spec_is_a_file_audit.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -620,9 +577,7 @@
         "run_id": 46923212019,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_gate_queued_push_audit.py::test_a_push_onto_a_queued_pr_is_denied[timeout] - AssertionError: ('timeout 30 git push origin agent/x/lane', [])",
-          "failing_paths": [
-            "tests/ops/autonomy/test_gate_queued_push_audit.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_gate_queued_push_audit.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -639,9 +594,7 @@
         "run_id": 47012730793,
         "triage": {
           "evidence": "FAILED tests/test_coding_projection_evaluator_unavailable_audit.py::test_an_unloadable_evaluator_at_main_is_a_named_status_not_an_exception - tools.authority.verify_coding_projection.Unobserved: cont\u2026",
-          "failing_paths": [
-            "tests/test_coding_projection_evaluator_unavailable_audit.py"
-          ],
+          "failing_paths": ["tests/test_coding_projection_evaluator_unavailable_audit.py"],
           "verdict": "code"
         },
         "workflow": "L9 Lint and Test"
@@ -675,9 +628,7 @@
         "run_id": 47041696367,
         "triage": {
           "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 1 collected test files run in no CI job that triggers on pull\u2026",
-          "failing_paths": [
-            "tests/ops/scripts/test_pr_ci_test_coverage.py"
-          ],
+          "failing_paths": ["tests/ops/scripts/test_pr_ci_test_coverage.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -694,9 +645,7 @@
         "run_id": 47044002457,
         "triage": {
           "evidence": "FAILED tests/ops/scripts/test_refusal_commands_runnable.py::test_branch_refusal_does_not_suggest_a_checkout[detached] - AssertionError: open_pr_after_gate.sh detached refusal still suggests a branch \u2026",
-          "failing_paths": [
-            "tests/ops/scripts/test_refusal_commands_runnable.py"
-          ],
+          "failing_paths": ["tests/ops/scripts/test_refusal_commands_runnable.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -713,9 +662,7 @@
         "run_id": 47044323805,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_worktree_isolation_scope.py::test_env_named_repository_outside_scratch_is_not_exempt_for_switch[GIT_DIR={foreign}/.git GIT_WORK_TREE={foreign}] - AssertionError: GIT_DI\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_worktree_isolation_scope.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_worktree_isolation_scope.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -766,9 +713,7 @@
         "run_id": 47217710597,
         "triage": {
           "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 1 collected test files run in no CI job that triggers on pull\u2026",
-          "failing_paths": [
-            "tests/ops/scripts/test_pr_ci_test_coverage.py"
-          ],
+          "failing_paths": ["tests/ops/scripts/test_pr_ci_test_coverage.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -785,9 +730,7 @@
         "run_id": 47220522943,
         "triage": {
           "evidence": "tests/ops/scripts/test_validate_cited_commits_audit.py:1:101: E501 Line too long (101 > 100)",
-          "failing_paths": [
-            "tests/ops/scripts/test_validate_cited_commits_audit.py"
-          ],
+          "failing_paths": ["tests/ops/scripts/test_validate_cited_commits_audit.py"],
           "verdict": "code"
         },
         "workflow": "L9 Lint and Test"
@@ -821,9 +764,7 @@
         "run_id": 47223504522,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_lcto_pec_mode_audit.py::test_sub_cto_cannot_lift_its_own_restriction_by_switching_off - AssertionError: (0, '{",
-          "failing_paths": [
-            "tests/ops/autonomy/test_lcto_pec_mode_audit.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_lcto_pec_mode_audit.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -840,9 +781,7 @@
         "run_id": 47224360365,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_gate_prose_and_proc_cwd_audit.py::test_removal_of_an_auditor_test_is_refused[xargs-I-rm] - AssertionError: printf '%s\\n' tests/test_coding_projection_evaluator_unavaila\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_gate_prose_and_proc_cwd_audit.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_gate_prose_and_proc_cwd_audit.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -859,9 +798,7 @@
         "run_id": 47232532404,
         "triage": {
           "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 2 collected test files run in no CI job that triggers on pull\u2026",
-          "failing_paths": [
-            "tests/ops/scripts/test_pr_ci_test_coverage.py"
-          ],
+          "failing_paths": ["tests/ops/scripts/test_pr_ci_test_coverage.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -994,9 +931,7 @@
         "run_id": 47577421272,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_cto_mode_bounded_replanning.py::test_cli_on_is_unaffected_for_launch_and_child_prompt - AssertionError:",
-          "failing_paths": [
-            "tests/ops/autonomy/test_cto_mode_bounded_replanning.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_cto_mode_bounded_replanning.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1131,9 +1066,7 @@
         "run_id": 47710854336,
         "triage": {
           "evidence": "FAILED tests/ops/autonomy/test_cto_campaign_liveness.py::test_auditor_launch_spec_emits_the_template_in_spec_and_prompt - AssertionError: {\"mode\": \"REFUSED\", \"preflight\": {\"check\": \"stub_revision\", \"\u2026",
-          "failing_paths": [
-            "tests/ops/autonomy/test_cto_campaign_liveness.py"
-          ],
+          "failing_paths": ["tests/ops/autonomy/test_cto_campaign_liveness.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1193,10 +1126,7 @@
         "run_id": 45221330765,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1213,10 +1143,7 @@
         "run_id": 46558428528,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1233,10 +1160,7 @@
         "run_id": 46563978638,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1253,10 +1177,7 @@
         "run_id": 46702332092,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1273,10 +1194,7 @@
         "run_id": 46715454392,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1293,10 +1211,7 @@
         "run_id": 46741698903,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1313,10 +1228,7 @@
         "run_id": 46750690331,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1333,10 +1245,7 @@
         "run_id": 46756010477,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1353,10 +1262,7 @@
         "run_id": 46766113756,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1373,10 +1279,7 @@
         "run_id": 46806174493,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1393,10 +1296,7 @@
         "run_id": 46864040220,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1430,10 +1330,7 @@
         "run_id": 46915869069,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1450,10 +1347,7 @@
         "run_id": 47146565390,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1470,10 +1364,7 @@
         "run_id": 47176192680,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1490,10 +1381,7 @@
         "run_id": 47433050055,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1510,10 +1398,7 @@
         "run_id": 47447061596,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1530,10 +1415,7 @@
         "run_id": 47465900071,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1550,10 +1432,7 @@
         "run_id": 47472702891,
         "triage": {
           "evidence": "Process completed with exit code 1.",
-          "failing_paths": [
-            "x.py",
-            "src/x.py"
-          ],
+          "failing_paths": ["x.py", "src/x.py"],
           "verdict": "code"
         },
         "workflow": "Organization CI (Core)"
@@ -1640,9 +1519,7 @@
         "run_id": 47421774362,
         "triage": {
           "evidence": "FAILED tests/repository/test_pr_test_coverage.py::test_audit_a_file_hidden_by_a_conftest_fails_the_guard - AssertionError: deselect hook: tests/yaml/test_auditprobe.py runs on no pull request, yet th\u2026",
-          "failing_paths": [
-            "tests/repository/test_pr_test_coverage.py"
-          ],
+          "failing_paths": ["tests/repository/test_pr_test_coverage.py"],
           "verdict": "code"
         },
         "workflow": "SDK self-validation"
@@ -1676,9 +1553,7 @@
         "run_id": 47452016339,
         "triage": {
           "evidence": "FAILED tests/commands/test_observation_cli.py::test_observation_build_cli - AssertionError: assert '2.1.0' == '2.0.0'",
-          "failing_paths": [
-            "tests/commands/test_observation_cli.py"
-          ],
+          "failing_paths": ["tests/commands/test_observation_cli.py"],
           "verdict": "code"
         },
         "workflow": "SDK self-validation"

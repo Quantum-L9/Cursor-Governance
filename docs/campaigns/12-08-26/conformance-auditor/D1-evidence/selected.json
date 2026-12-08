@@ -11,9 +11,7 @@
     "run_id": 46545784826,
     "triage": {
       "evidence": "FAILED tests/ops/scripts/test_pr_overlap_pagination.py::test_open_prs_paginates_the_same_way - AssertionError: assert {'number': 99...sha': '', ...} == {'number': 99...base': 'main'}",
-      "failing_paths": [
-        "tests/ops/scripts/test_pr_overlap_pagination.py"
-      ],
+      "failing_paths": ["tests/ops/scripts/test_pr_overlap_pagination.py"],
       "verdict": "code"
     },
     "workflow": "L9 Lint and Test"
@@ -64,9 +62,7 @@
     "run_id": 46563109879,
     "triage": {
       "evidence": "FAILED environment/agents/adapters/claude-code/tests/test_install_mounts.py::InstallMountTests::test_check_mode_uses_live_ssot_not_workspace_clone - AssertionError: 'BLOCKED' == 'BLOCKED'",
-      "failing_paths": [
-        "environment/agents/adapters/claude-code/tests/test_install_mounts.py"
-      ],
+      "failing_paths": ["environment/agents/adapters/claude-code/tests/test_install_mounts.py"],
       "verdict": "code"
     },
     "workflow": "governance-self-check"
@@ -117,9 +113,7 @@
     "run_id": 46704103322,
     "triage": {
       "evidence": "FAILED environment/agents/adapters/claude-code/tests/test_memory_relay_gate.py::HostedDrainGateTests::test_a_refusal_is_settled_not_asked_for - KeyError: '925513de7894ebb3'",
-      "failing_paths": [
-        "environment/agents/adapters/claude-code/tests/test_memory_relay_gate.py"
-      ],
+      "failing_paths": ["environment/agents/adapters/claude-code/tests/test_memory_relay_gate.py"],
       "verdict": "code"
     },
     "workflow": "governance-self-check"
@@ -136,10 +130,7 @@
     "run_id": 45221330765,
     "triage": {
       "evidence": "Process completed with exit code 1.",
-      "failing_paths": [
-        "x.py",
-        "src/x.py"
-      ],
+      "failing_paths": ["x.py", "src/x.py"],
       "verdict": "code"
     },
     "workflow": "Organization CI (Core)"
@@ -173,10 +164,7 @@
     "run_id": 46558428528,
     "triage": {
       "evidence": "Process completed with exit code 1.",
-      "failing_paths": [
-        "x.py",
-        "src/x.py"
-      ],
+      "failing_paths": ["x.py", "src/x.py"],
       "verdict": "code"
     },
     "workflow": "Organization CI (Core)"
@@ -193,10 +181,7 @@
     "run_id": 46563978638,
     "triage": {
       "evidence": "Process completed with exit code 1.",
-      "failing_paths": [
-        "x.py",
-        "src/x.py"
-      ],
+      "failing_paths": ["x.py", "src/x.py"],
       "verdict": "code"
     },
     "workflow": "Organization CI (Core)"
@@ -213,10 +198,7 @@
     "run_id": 46702332092,
     "triage": {
       "evidence": "Process completed with exit code 1.",
-      "failing_paths": [
-        "x.py",
-        "src/x.py"
-      ],
+      "failing_paths": ["x.py", "src/x.py"],
       "verdict": "code"
     },
     "workflow": "Organization CI (Core)"
@@ -233,10 +215,7 @@
     "run_id": 46715454392,
     "triage": {
       "evidence": "Process completed with exit code 1.",
-      "failing_paths": [
-        "x.py",
-        "src/x.py"
-      ],
+      "failing_paths": ["x.py", "src/x.py"],
       "verdict": "code"
     },
     "workflow": "Organization CI (Core)"
@@ -253,10 +232,7 @@
     "run_id": 46741698903,
     "triage": {
       "evidence": "Process completed with exit code 1.",
-      "failing_paths": [
-        "x.py",
-        "src/x.py"
-      ],
+      "failing_paths": ["x.py", "src/x.py"],
       "verdict": "code"
     },
     "workflow": "Organization CI (Core)"
@@ -273,9 +249,7 @@
     "run_id": 47421774362,
     "triage": {
       "evidence": "FAILED tests/repository/test_pr_test_coverage.py::test_audit_a_file_hidden_by_a_conftest_fails_the_guard - AssertionError: deselect hook: tests/yaml/test_auditprobe.py runs on no pull request, yet th\u2026",
-      "failing_paths": [
-        "tests/repository/test_pr_test_coverage.py"
-      ],
+      "failing_paths": ["tests/repository/test_pr_test_coverage.py"],
       "verdict": "code"
     },
     "workflow": "SDK self-validation"
@@ -326,9 +300,7 @@
     "run_id": 47452016339,
     "triage": {
       "evidence": "FAILED tests/commands/test_observation_cli.py::test_observation_build_cli - AssertionError: assert '2.1.0' == '2.0.0'",
-      "failing_paths": [
-        "tests/commands/test_observation_cli.py"
-      ],
+      "failing_paths": ["tests/commands/test_observation_cli.py"],
       "verdict": "code"
     },
     "workflow": "SDK self-validation"
