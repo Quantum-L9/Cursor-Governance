@@ -364,3 +364,29 @@ Re-check each live head; these are as last seen.
 | AUDITOR-ATTEST | Asks about an additive `--commission-event` flag and the close scope for #1623. Next session decides. |
 | PE-B | Blocked on CTO-PEC for the auditor brief digest. CTO-PEC has halted, so re-route next session. |
 | Memory P3, P4, P5, MEM-AUDIT | Not archived, pending their briefs. P3 holds MEM-G6 unpushed @3a2c6efd. |
+
+## Child briefs: index (by reference)
+
+Each Cursor-Governance child that stood down holds its two briefs, in full, in its final transcript reply as `FILE:` blocks. Archived sessions stay readable: use `list_events(session_id, kinds ["assistant"])`.
+
+| Child | Session | Key state |
+|---|---|---|
+| PE-A | session_01X2K62KrA2WVAaxeUkDm9Fz | #1693 READY. The latent `test_core_binary_lock` fixture fix is auditor-2's commit 122b4f46 (mbox sha256 9ad3a142…cfd58). It is still unlanded: the G13 gate blocks the builder and `git am` was denied, so it needs an auditor session. |
+| PE-C | session_01X2K62JfrP4k9HwjLjw1EBH | #1704 is superseded by #1709; close it |
+| WB-DEDUPE | session_01X2K62GpVyeuGyCM2j1ZE7B | core#463 is red only on the canary 403. CG#1654 is READY but held for CodeQL. |
+| CORE-CANARY | session_01X2K62JuuE1hf91oxUojJ9P | core#454 receipts are posted (complete:false). Re-run its canary after #1693 merges. |
+| OPS-1499 | session_01X2K62L4MFTeCccQjdyUD8f | core#470 is red on the Promotion canary |
+| PEC-VELOCITY | session_01X2K62GCEA7ibxCM6LTFWyJ | #1691 FAIL; #1712 CI pending |
+| PROTO-PERSIST | session_01X2K62LGE8KbMtj911mdiXv | Content is on #1670 and #1705–#1707. Branch PROTO-PERSIST-O is unpushed. |
+| PEC-GENERATORS | session_01X2K62Gm9aRj6LzvNLxqDsG | #1696 Test Suite fails on the latent binary-lock defect |
+| NIGHTLY-FIX | session_01X2K62KqxP3otTgUHRG8sSK | CG#1697 @da8afecb, CI not green yet |
+| auditor-2 | session_01X2K62G6jmAuLWXbkvyD69v | PASSed #1693, #1709, and #1710 @5a283dad |
+| PE-B | session_01X2K62J3i14j96Qffsy3nNx | Standing down. Its grant PRs are blocked on the auditor digest. |
+| AUDITOR-ATTEST | session_01X2K62GRi2WdJRqogerxkDg | Standing down. Three open questions; see below. |
+| Memory P3, P4, P5, MEM-AUDIT | see the Memory handoff | Briefs sent to the master as `FILE: memory-12-07-26-<slot>-*.md` |
+| CTO-PEC auditor | session_01X2K62HosK9puf815PMUYDz | Briefs sent to the master as `FILE:` messages |
+
+AUDITOR-ATTEST's open questions for the next session:
+1. Approve an additive `--commission-event` flag?
+2. Add a parent-event read step to MODE.yaml?
+3. Does #1623 close when the fix merges?
