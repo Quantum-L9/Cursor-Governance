@@ -833,15 +833,16 @@ EXPECTED: dict[str, dict[str, Any]] = {
         ],
     },
     # Contract change, not a weakened pin: operator directive 2026-12-08 (lane MERGE-PERM,
-    # CTO ANSWER Q2) puts Quantum-L9/.github outside agent merge authority, so the merge tool
-    # refuses it before any GitHub call. Every other expectation is unchanged.
+    # amended by lane DOTGITHUB-QUEUE) never lets an agent merge Quantum-L9/.github
+    # directly, so --run is still refused before any GitHub call; only --queue on the
+    # operator's recorded instruction may pass. Every other expectation is unchanged.
     "org-only-.github:clean": {
         "exit": 6,
         "status": "REFUSED",
         "reason": (
-            "Quantum-L9/.github is outside agent merge authority: the operator authorized "
-            "agent merges in every repository except Quantum-L9/.github (directive "
-            "2026-12-08). A human merges there."
+            "Quantum-L9/.github is never merged directly by an agent: on the operator's "
+            "explicit recorded instruction naming the pull request, enqueue it with --queue "
+            "(operator directive 2026-12-08: use the queue, do not merge manually)."
         ),
         "method": None,
         "writes": [],

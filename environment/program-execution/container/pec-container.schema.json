@@ -12,7 +12,7 @@
     "ca_bundle",
     "infisical",
     "inference_route",
-    "operator",
+    "invocation_record",
     "governance",
     "runtime",
     "workers",
@@ -199,15 +199,15 @@
         }
       }
     },
-    "operator": {
+    "invocation_record": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "invocation_env_name"
+        "instruction_env_names"
       ],
       "properties": {
-        "invocation_env_name": {
-          "$ref": "#/$defs/envName"
+        "instruction_env_names": {
+          "$ref": "#/$defs/envNames"
         }
       }
     },
@@ -424,7 +424,10 @@
               },
               "core_lock": {
                 "type": "string",
-                "enum": ["gh", "gitleaks"]
+                "enum": [
+                  "gh",
+                  "gitleaks"
+                ]
               },
               "version_args": {
                 "type": "array",

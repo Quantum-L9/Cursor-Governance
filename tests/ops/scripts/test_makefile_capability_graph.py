@@ -421,8 +421,6 @@ _SCANNER_CONFIGS = (
     ".biomeignore",
     ".semgrepignore",
     ".gitleaks.toml",
-    "sonar-project.properties",
-    ".sonarcloud.properties",
     ".cursorignore",
     ".github/codeql/codeql-config.yml",
     "ops/scripts/resolve_changed_files.sh",

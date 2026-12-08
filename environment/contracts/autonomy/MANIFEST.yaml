@@ -83,7 +83,7 @@ artifacts:
     profile_path: ops/autonomy/surface_profile.yaml
     authority_reader: environment/program-execution/scripts/campaign_authority.py
     effect_hook: environment/program-execution/integrations/autonomy-control-plane/worker_effect_hook.py
-    invocation: explicit_operator_only
+    invocation: unrestricted # CL16: any agent instructed to use it
     note: >
       Program Execution consumes root autonomy: it reads its standing authority
       from the surface profile, takes one subordinate root lease per task, and

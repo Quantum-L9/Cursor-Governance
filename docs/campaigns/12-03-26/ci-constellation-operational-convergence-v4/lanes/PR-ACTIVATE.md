@@ -15,7 +15,7 @@
 - l9-pr-repair#104: merged as `ccbff104189c846392e6e8813957ad0493fc4396` into main; PR head `58e7563394e2175c7308c824f33fe48075bdd3db`, audited head `58e7563394e2175c7308c824f33fe48075bdd3db`
 - Note: Merged, but the first main-push L9 Analysis run 47445242651 at ccbff104 fails: "resolve-governance: event 'push' is not allowed for profile 'pr_fast'" (job 145432908705). S08 is FAIL (NF31).
 
-## Frontier (amendment A2)
+## Frontier (amendment A3)
 
 - Rank: 4 (with PR-ACTIVATE, CORE-DEEP-ADMIT)
 - Objective: Standalone PR Repair CI (bounded proof)
