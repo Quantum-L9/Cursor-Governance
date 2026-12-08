@@ -639,6 +639,16 @@ class PipelineStateStore:
             ).fetchone()
         return (dict(row) if row is not None else {"event_id": event_id}), created
 
+    def get_reuse_event(self, event_id: str) -> dict[str, Any] | None:
+        """The locally recorded reuse lifecycle event, or None when absent."""
+
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM reuse_events WHERE event_id = ?",
+                (event_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
     def record_context_selection(
         self,
         *,
