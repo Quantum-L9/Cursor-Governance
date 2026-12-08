@@ -260,6 +260,40 @@ else
   DEGRADED=$((DEGRADED + 1))
 fi
 
+# l9-semantic-compiler at the consumer pin (#931). The pin is the producer revision
+# every committed bundle lock records (ops/scripts/semantic_compiler_pin.py); nothing
+# here writes or chooses one. The compiler repository is private, so the source is a
+# session-attached checkout of Quantum-L9/l9-semantic-compiler-engine (beside the
+# workspace, inside it, or L9_SEMANTIC_COMPILER_SRC). An absent compiler with no
+# source is reported, not counted: most sessions never produce a projection bundle.
+# An install that fails, or a compiler that is installed but off the pin, is DEGRADED.
+SC_PIN="$GOV_DIR/ops/scripts/semantic_compiler_pin.py"
+if [ -f "$SC_PIN" ]; then
+  if sc_ok=$("$GOV_PY" -B "$SC_PIN" check 2>&1); then
+    say "${sc_ok#OK: }"
+  else
+    sc_src=""
+    for sc_try in "${L9_SEMANTIC_COMPILER_SRC:-}" \
+      "$(dirname "$WORKSPACE")/l9-semantic-compiler-engine" \
+      "$WORKSPACE/l9-semantic-compiler-engine"; do
+      [ -n "$sc_try" ] && [ -e "$sc_try/.git" ] && { sc_src="$sc_try"; break; }
+    done
+    if [ "$CHECK" != "1" ] && [ -n "$sc_src" ]; then
+      if sc_out=$("$GOV_PY" -B "$SC_PIN" install --source "$sc_src" 2>&1); then
+        say "$(printf '%s\n' "$sc_out" | tail -n 1 | sed 's/^OK: //')"
+      else
+        warn "l9-semantic-compiler install from $sc_src FAILED: $sc_out"
+        DEGRADED=$((DEGRADED + 1))
+      fi
+    elif printf '%s' "$sc_ok" | grep -q "ABSENT"; then
+      say "${sc_ok#ERROR: } — attach Quantum-L9/l9-semantic-compiler-engine to install it"
+    else
+      warn "l9-semantic-compiler is off the consumer pin: ${sc_ok#ERROR: }"
+      DEGRADED=$((DEGRADED + 1))
+    fi
+  fi
+fi
+
 # pre-commit is the CANONICAL_LAW §12 `make pr` gate, on every surface.
 # `make pr` is the ONLY sanctioned route to GitHub and ops/scripts/run_pr_precommit.sh
 # hard-exits when the binary is absent, so a surface without pre-commit cannot publish
