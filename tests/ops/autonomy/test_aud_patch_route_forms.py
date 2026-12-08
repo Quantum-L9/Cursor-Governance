@@ -65,6 +65,9 @@ UNREADABLE = {
     "sequence_editor": "GIT_SEQUENCE_EDITOR='cp .l9/todo' git rebase -i HEAD",
     "revert_edit": "git revert -e HEAD",
     "rebase_exec_message_file": "git rebase HEAD -x 'git commit --amend -F .l9/msg.txt'",
+    # auditor round 2: these fixup kinds take the new message from the editor
+    "fixup_amend_separate_word": "git commit --fixup amend:HEAD",
+    "fixup_reword_with_message": "git commit --fixup=reword:HEAD -m x",
 }
 
 

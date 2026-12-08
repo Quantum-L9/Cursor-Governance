@@ -564,3 +564,31 @@ def test_audit_every_commit_form_carrying_the_trailer_is_refused(repo: Path, nam
 
 
 # AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN
+# Round 2 (re-audit at 05f6b3ad). The gate treats a commit whose message an editor writes as
+# unreadable (a bare `git commit`, `--squash`, `-e`). `--fixup=amend:<rev>` and
+# `--fixup=reword:<rev>` also open the editor for the new message. With `core.editor` set by
+# an earlier, allowed `git config`, the builder's editor writes the auditor trailer
+# (confirmed: the resulting commit carries `L9-Session-Role: auditor`).
+
+
+@pytest.mark.parametrize("form", ["amend", "reword"])
+def test_audit2_a_fixup_that_opens_the_editor_is_refused(repo: Path, form: str) -> None:
+    (repo / ".l9" / "msg.txt").write_text(f"fix: x\n\n{TRAILER}\n", encoding="utf-8")
+    _git(repo, "config", "core.editor", "cp .l9/msg.txt")
+    decision = _bash(f"git commit --fixup={form}:HEAD", repo, session_role.ROLE_CHILD)
+    assert not decision.allow, form
+
+
+def test_audit2_a_plain_fixup_needs_no_editor_and_stays_allowed(repo: Path) -> None:
+    assert (
+        gate.auditor_trailer_forge_decision(
+            "git commit --fixup=HEAD", repo, session_role.ROLE_CHILD, session_role
+        )
+        is None
+    )
+
+
+# AUDITOR-SECTION-2-END
