@@ -234,3 +234,26 @@ def test_auditor_first_action_binding_from_1611_still_renders() -> None:
 def test_mode_yaml_parses_and_keeps_protocol_version() -> None:
     doc = yaml.safe_load(MODE_YAML.read_text(encoding="utf-8"))
     assert doc["operating_protocol"]["version"] == 8
+
+
+# --- auditor-contributed criteria (audit of PR #1636 @ 6261bc8c, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). Acceptance A3: a push attach is NOT covered by the
+# pre-authorization. The auditor prompt's old line ("A repository outside your brief's
+# campaign set is a CTO-QUESTION.") was replaced by the read-only rule alone, so the auditor
+# prompt no longer routes write or push access to a repository outside its campaign set
+# anywhere; the child prompt keeps that carve-out. Failed at the audited head. The producer
+# satisfies this by changing the candidate, never by editing this section.
+# AUDITOR-SECTION-BEGIN
+
+
+def test_audit_the_auditor_prompt_keeps_push_access_outside_the_pre_authorization() -> None:
+    import re as _re
+
+    auditor = _rendered()["auditor"]
+    sentences = _re.split(r"(?<=[.;])\s+", auditor)
+    assert any(
+        "push access" in sentence.lower() and "CTO-QUESTION" in sentence for sentence in sentences
+    ), "the auditor prompt must route write or push access outside its set as a CTO-QUESTION"
+
+
+# AUDITOR-SECTION-END
