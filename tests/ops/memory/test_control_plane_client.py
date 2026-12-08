@@ -12,6 +12,7 @@ from memory_boundary_fixtures import (
     error_stderr,
     health_payload,
     hydration_payload,
+    search_payload,
 )
 
 from ops.memory.control_plane_client import (
@@ -474,3 +475,138 @@ def test_no_carrier_sends_a_caller_reserved_provenance_tag(
     assert operation == "write"
     assert arguments["tags"] == ["topic:memory", f"carrier:{carrier}"]
     assert not any(t.startswith(_RESERVED) for t in arguments["tags"])
+
+
+# ---------------------------------------------------------------------------
+# MEM-G1: retrieval truth. A receipt that served nothing says "no memory
+# exists" (NO_HITS) only when it proves it: complete, and nothing dropped or
+# cut off. Every other empty answer is degraded or timed out, never absence.
+# ---------------------------------------------------------------------------
+
+
+def _empty_hydration(status: str = "complete", *, dropped: list[str] | None = None) -> dict:
+    payload = hydration_payload(status=status)
+    payload["sections"] = [
+        {
+            "memory_class": "semantic",
+            "content": "",
+            "record_ids": [],
+            "tokens_estimated": 0,
+            "highest_score": 0.0,
+            **({} if dropped is None else {"dropped_record_ids": dropped}),
+        }
+    ]
+    return payload
+
+
+def _hydrate(bound, fake_cli, payload):
+    fake_cli.reply("hydrate", 0, payload)
+    return client(bound, fake_cli).hydrate(
+        "t", workspace=WS, write_namespace_hint="ns", read_namespace_hints=("ns",)
+    )
+
+
+def _search(bound, fake_cli, payload):
+    fake_cli.reply("search", 0, payload)
+    return client(bound, fake_cli).search(
+        "task",
+        workspace=WS,
+        write_namespace_hint="cursor-governance",
+        read_namespace_hints=("cursor-governance",),
+    )
+
+
+def test_hydrate_complete_zero_hits_zero_dropped_is_no_hits(bound, fake_cli) -> None:
+    outcome = _hydrate(bound, fake_cli, _empty_hydration(dropped=[]))
+    assert outcome.status is OutcomeStatus.NO_HITS
+    assert outcome.error is None
+
+
+def test_hydrate_partial_zero_hits_is_degraded_not_no_hits(bound, fake_cli) -> None:
+    outcome = _hydrate(bound, fake_cli, _empty_hydration("partial", dropped=[]))
+    assert outcome.status is OutcomeStatus.PARTIAL_PROJECTION_DEGRADED
+    assert "status=partial" in (outcome.error or "")
+    assert outcome.fault_class == FAULT_NONE
+
+
+def test_hydrate_dropped_records_are_never_no_hits(bound, fake_cli) -> None:
+    """A budget-truncated complete receipt served nothing but memory exists."""
+
+    outcome = _hydrate(bound, fake_cli, _empty_hydration(dropped=["r8", "r9"]))
+    assert outcome.status is not OutcomeStatus.NO_HITS
+    assert outcome.status is OutcomeStatus.PARTIAL_PROJECTION_DEGRADED
+    assert "2 matching record(s) dropped" in (outcome.error or "")
+
+
+def test_hydrate_unreported_dropped_is_unknown_not_no_hits(bound, fake_cli) -> None:
+    outcome = _hydrate(bound, fake_cli, _empty_hydration())
+    assert outcome.status is OutcomeStatus.PARTIAL_PROJECTION_DEGRADED
+    assert "dropped_record_ids not reported" in (outcome.error or "")
+
+
+def test_hydrate_deadline_hit_is_timeout(bound, fake_cli) -> None:
+    payload = _empty_hydration("deferred", dropped=["r7"])
+    payload["deadline_ms"] = 250
+    outcome = _hydrate(bound, fake_cli, payload)
+    assert outcome.status is OutcomeStatus.TIMEOUT
+    assert outcome.fault_class == FAULT_CANONICAL
+    assert "deadline" in (outcome.error or "")
+
+
+def test_hydrate_hits_stay_ok_whatever_was_dropped(bound, fake_cli) -> None:
+    payload = hydration_payload("r1")
+    payload["sections"][0]["dropped_record_ids"] = ["r2"]
+    assert _hydrate(bound, fake_cli, payload).status is OutcomeStatus.OK
+
+
+def test_search_complete_zero_hits_untruncated_is_no_hits(bound, fake_cli) -> None:
+    payload = dict(search_payload(), candidate_window_truncated=False)
+    outcome = _search(bound, fake_cli, payload)
+    assert outcome.status is OutcomeStatus.NO_HITS
+    assert outcome.error is None
+
+
+def test_search_partial_zero_hits_is_degraded_not_no_hits(bound, fake_cli) -> None:
+    payload = dict(search_payload(status="partial"), candidate_window_truncated=False)
+    outcome = _search(bound, fake_cli, payload)
+    assert outcome.status is OutcomeStatus.PARTIAL_PROJECTION_DEGRADED
+
+
+def test_search_truncated_window_is_never_no_hits(bound, fake_cli) -> None:
+    payload = dict(search_payload(), candidate_window_truncated=True)
+    outcome = _search(bound, fake_cli, payload)
+    assert outcome.status is OutcomeStatus.PARTIAL_PROJECTION_DEGRADED
+    assert "candidate window truncated" in (outcome.error or "")
+
+
+def test_search_unreported_truncation_is_unknown_not_no_hits(bound, fake_cli) -> None:
+    outcome = _search(bound, fake_cli, search_payload())
+    assert outcome.status is OutcomeStatus.PARTIAL_PROJECTION_DEGRADED
+    assert "candidate_window_truncated not reported" in (outcome.error or "")
+
+
+def test_search_deadline_hit_is_timeout(bound, fake_cli) -> None:
+    payload = dict(search_payload(status="deferred"), candidate_window_truncated=False)
+    assert _search(bound, fake_cli, payload).status is OutcomeStatus.TIMEOUT
+
+
+def test_outcome_status_enum_is_unchanged() -> None:
+    """MEM-G1 maps onto existing statuses; it adds none."""
+
+    assert {member.value for member in OutcomeStatus} == {
+        "OK",
+        "NO_HITS",
+        "CANONICAL_UNAVAILABLE",
+        "UNAUTHORIZED_NAMESPACE",
+        "PARTIAL_PROJECTION_DEGRADED",
+        "TIMEOUT",
+        "INVALID_RECEIPT",
+        "REJECTED",
+        "QUARANTINED",
+        "NOT_COMMITTED",
+        "BINDING_FAILED",
+        "IDEMPOTENCY_CONFLICT",
+        "VALIDATION_UNAVAILABLE",
+        "REQUEST_IDENTITY_UNPROVEN",
+        "RELAYED",
+    }
