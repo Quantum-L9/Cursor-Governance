@@ -21,6 +21,11 @@ never a fall-back to the default backend.
 Receipt: ``<WS>/.l9/pec-container/receipt.json`` names the container id, the
 campaign and the status (dry_run | blocked | running | succeeded | failed |
 timeout | interrupted).
+
+Route (PEC-DELEG). The route file is written by one governed, idempotent
+command, ``route_init.py`` (the committed canonical document, the credential
+named only and checked for binding). This runner never writes it: an absent
+route is INFERENCE_ROUTE_FILE_MISSING, and the blocker names that command.
 """
 
 from __future__ import annotations
@@ -504,6 +509,9 @@ def build_plan(
         )
     forwarded = [*identity, invocation]
     forwarded += [name for name in config["proxy"]["env_names"] if environ.get(name)]
+    # The stack-proof's Context7 key, by NAME only and only when the caller holds
+    # it; without it the container binds it from Infisical (context7_stack_proof).
+    forwarded += [name for name in config["context7"]["credential_env_names"] if environ.get(name)]
     # GitHub credentials reach the container only for a run that publishes.
     if config["campaign"]["until"] == "pr":
         names = config["github"]["credential_env_names"]
@@ -521,7 +529,9 @@ def build_plan(
     if not route_host.is_file():
         plan.block(
             "INFERENCE_ROUTE_FILE_MISSING",
-            f"route file {route_host} absent; without it the worker would use the default backend",
+            f"route file {route_host} absent; without it the worker would use the default "
+            "backend. Initialize it with python3 "
+            "environment/program-execution/container/route_init.py",
         )
     cli_host = (
         config["claude_cli"]["host_path"] or shutil.which("claude", path=environ.get("PATH")) or ""
