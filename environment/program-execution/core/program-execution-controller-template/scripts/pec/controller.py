@@ -2902,8 +2902,15 @@ def _blob_equals_findings(
     worktree: Path,
     contract: Mapping[str, Any],
     source_checkouts: Mapping[str, Path] | None,
+    base_sha: str,
 ) -> list[dict[str, str]]:
-    """#1450: each declared file equals the git blob its source names."""
+    """#1450: each declared file equals the git blob its source names.
+
+    For the task's own repository the revision resolves in the task worktree,
+    whose HEAD and branch refs the worker moves. A revision that is not already
+    contained in the task base would let the candidate define its own expected
+    blob (L9-CORRECTNESS-001), so it fails as unresolved.
+    """
     findings: list[dict[str, str]] = []
     for item in contract.get("git_blob_equals") or []:
         rel, source = str(item.get("path") or ""), str(item.get("source") or "")
@@ -2920,12 +2927,21 @@ def _blob_equals_findings(
             checkout = _source_checkout(
                 contract, worktree, repository_id, (source_checkouts or {}).get(repository_id)
             )
-            _rev_sha, blob_sha, mode = _resolve_git_object(
+            rev_sha, blob_sha, mode = _resolve_git_object(
                 checkout, match.group("rev"), match.group("path")
             )
         except ControllerError as exc:
             fail(f"source {source} does not resolve: {exc}")
             continue
+        if repository_id == str(contract.get("repository_id") or ""):
+            contained = _git_bytes(checkout, "merge-base", "--is-ancestor", rev_sha, base_sha)
+            if contained.returncode != 0:
+                fail(
+                    f"source {source} does not resolve to a commit in the task base "
+                    f"{base_sha[:12]}: revision {rev_sha[:12]} is the candidate's, not a "
+                    "declared source"
+                )
+                continue
         if mode == "120000":
             fail(f"source {source} is a symlink, not a file blob")
             continue
@@ -3563,7 +3579,9 @@ def verify_attempt(
             base_sha = str(task["base_sha"])
             check_findings.extend(_invariant_findings(worktree, contract, base_sha))
             gates["invariant_paths"] = _gate_from(check_findings, "invariant_paths")
-            check_findings.extend(_blob_equals_findings(worktree, contract, source_checkouts))
+            check_findings.extend(
+                _blob_equals_findings(worktree, contract, source_checkouts, base_sha)
+            )
             gates["git_blob_equals"] = _gate_from(check_findings, "git_blob_equals")
             check_findings.extend(_pin_findings(worktree, contract, base_sha, changed))
             gates["pins_resolvable"] = _gate_from(check_findings, "pins_resolvable")

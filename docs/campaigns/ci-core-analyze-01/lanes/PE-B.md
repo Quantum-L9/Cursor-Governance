@@ -38,6 +38,12 @@ schema-owned at each stage (`campaign-source`, `task-cards`, `source-contract`,
   through the worktree's object store. A declared `git_sources` repository
   resolves only through `pec verify --source-checkout <repository_id>=<path>`,
   whose origin must match; without it the check FAILs as unresolved.
+- **An own-repository source revision must be in the task base.** The worker
+  moves the worktree's HEAD and branch refs, so `git:<own repo>@HEAD:<path>`
+  would let a committed candidate define its own expected blob
+  (L9-CORRECTNESS-001; auditor criterion on #1627). The revision must resolve
+  to a commit that `git merge-base --is-ancestor` places in the task base;
+  otherwise the check FAILs as unresolved.
 - **Pins and scratch are always on.** Neither needs a declaration to run;
   `declared_pins` only widens what `pins_resolvable` accepts. A pin already in
   the same file at the base is not an addition. Deleting a scratch file is not
