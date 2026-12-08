@@ -59,7 +59,7 @@ from .contracts import (
     path_allowed,
     validate_source_contract,
 )
-from .exec_env import resolve_exec_env, run_validation_command
+from .exec_env import ExecEnv, ExecEnvError, resolve_exec_env, run_validation_command
 from .gates import GATE_EXPECTATION_MISMATCH, REASON_TEXT, derive_gate_result
 from .ledger import EventLedger
 from .runtime import (
@@ -3135,10 +3135,23 @@ def _generator_findings(
                 }
                 for item in generators
             ]
+        try:
+            replay_env = _replay_exec_env(resolve_exec_env(worktree), worktree, checkout)
+        except ExecEnvError as exc:
+            return [
+                {
+                    "gate": "generators_reproducible",
+                    "path": str(item.get("command") or ""),
+                    "detail": f"no target environment to re-run it in: {exc}",
+                }
+                for item in generators
+            ]
         for item in generators:
             command = str(item.get("command") or "")
             network = [str(host) for host in item.get("network") or []]
-            run = _run_declared_generator(shlex.split(command), checkout, network)
+            run = _run_declared_generator(
+                shlex.split(command), checkout, network, exec_env=replay_env
+            )
             if run["refused_hosts"]:
                 findings.append(
                     {
@@ -5646,8 +5659,58 @@ def _undeclared_network_reason(command: str, hosts: list[str]) -> str:
     return f"generator {command!r} needs network host(s) {hosts} it does not declare"
 
 
-def _run_declared_generator(argv: list[str], cwd: Path, network: list[str]) -> dict[str, Any]:
+def _generator_argv(command: str) -> list[str]:
+    import shlex
+
+    return shlex.split(command)
+
+
+def _generator_exec_env(worktree: Path) -> ExecEnv:
+    """The target's own interpreter and environment for a generator ([M-123]).
+
+    Resolved by ``pec.exec_env`` exactly as ``run_declared_validations`` resolves it,
+    once from the task worktree, so the worker's run and the verify replay use the
+    same interpreter and environment. Unresolvable is a named refusal, never a fall
+    back to the controller's own environment.
+    """
+    try:
+        return resolve_exec_env(worktree)
+    except ExecEnvError as exc:
+        raise _mediated_refusal(
+            "GENERATOR_EXEC_ENV_UNRESOLVED",
+            f"no target environment for the generator in {worktree}: {exc}",
+        ) from exc
+
+
+def _replay_exec_env(resolved: ExecEnv, worktree: Path, checkout: Path) -> ExecEnv:
+    """The worker's resolved environment, re-anchored to the clean checkout.
+
+    Import roots ``exec_env`` declared inside the task worktree (``PYTHONPATH`` from
+    the target's own CI) point at the same relative roots of the checkout, so the
+    replay imports the result it judges. Interpreter and PATH stay the worker's.
+    """
+    import os
+
+    env = dict(resolved.env)
+    roots = env.get("PYTHONPATH")
+    if roots:
+        base = str(worktree)
+        rebased = []
+        for root in roots.split(os.pathsep):
+            if root == base or root.startswith(base + os.sep):
+                root = str(checkout) + root[len(base) :]
+            rebased.append(root)
+        env["PYTHONPATH"] = os.pathsep.join(rebased)
+    return ExecEnv(python=resolved.python, env=env)
+
+
+def _run_declared_generator(
+    argv: list[str], cwd: Path, network: list[str], *, exec_env: ExecEnv | None = None
+) -> dict[str, Any]:
     """Run one declared generator in its sandbox, behind its network guard.
+
+    The base environment is the target's resolved ``exec_env`` ([M-123]): its
+    interpreter heads PATH, so ``python3`` is the target's, never the controller's.
 
     HOME, TMPDIR and the XDG directories point into a private directory for the
     run, so a write to any of them is seen and refused rather than landing
@@ -5666,9 +5729,10 @@ def _run_declared_generator(argv: list[str], cwd: Path, network: list[str]) -> d
         for label in _GENERATOR_OUTSIDE_ROOTS:
             (sandbox / label).mkdir()
         home, tmp = str(sandbox / "home"), str(sandbox / "tmp")
+        base = (exec_env or resolve_exec_env(cwd)).env
         with GeneratorNetwork(network, os.environ) as guard:
             environment = {
-                **os.environ,
+                **base,
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "HOME": home,
                 "TMPDIR": tmp,
@@ -5733,11 +5797,12 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
             if script
             else {"path": None, "provenance": "declared_command", "sha256": None}
         )
+        resolved = _generator_exec_env(worktree)
         before = _worktree_fingerprint(worktree)
         saved = _snapshot_dirty(worktree, before)
         dirs_before = _worktree_directories(worktree)
         network = [str(host) for host in generator.get("network") or []]
-        run = _run_declared_generator(argv, worktree, network)
+        run = _run_declared_generator(argv, worktree, network, exec_env=resolved)
         exit_code, failure, outside = run["exit_code"], run["failure"], run["outside"]
         after = _worktree_fingerprint(worktree)
         # A path absent from a fingerprint was clean then; a deleted path is

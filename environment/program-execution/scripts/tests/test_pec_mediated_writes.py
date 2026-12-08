@@ -1398,3 +1398,104 @@ def test_the_reproducibility_rerun_stays_intact_for_a_pip_backed_generator(
     assert [(f["gate"], f["path"]) for f in findings] == [
         ("generators_reproducible", "gen/pip.txt")
     ]
+
+
+# ------------------------------------------------ [M-123] scope addition (c)
+# Evidence: run 20261208T202535Z-3dbb62, gate generators_reproducible. Both generator
+# paths ran with the controller's {**os.environ} and the caller's PATH, so a generator
+# that needs the target's own dependencies passed run-generator in one interpreter and
+# failed the verify replay in another. Both now run through pec.exec_env.
+
+GENERATOR_TARGET_DEP = (
+    "import target_only_dependency\n"
+    "from pathlib import Path\n"
+    "Path('gen').mkdir(exist_ok=True)\n"
+    "Path('gen/target.txt').write_text(target_only_dependency.VALUE + '\\n')\n"
+)
+
+
+def _target_venv(root: Path) -> Path:
+    """A venv holding a module importable ONLY from it; returns its python3."""
+    import venv  # noqa: PLC0415
+
+    home = root / "target-venv"
+    venv.EnvBuilder(with_pip=False, symlinks=True).create(home)
+    python = home / "bin" / "python3"
+    site = subprocess.run(
+        [str(python), "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    Path(site, "target_only_dependency.py").write_text("VALUE = 'from the target venv'\n")
+    return python
+
+
+def test_a_generator_needing_the_targets_dependencies_passes_run_and_replay(
+    started: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    python = _target_venv(started["tmp"])
+    worktree = started["worktree"]
+    (worktree / "tools/gen_target_dep.py").write_text(GENERATOR_TARGET_DEP, encoding="utf-8")
+    command = "python3 tools/gen_target_dep.py"
+    # The controller's own interpreter cannot import it: only the target's can.
+    assert (
+        subprocess.run(
+            [sys.executable, "-c", "import target_only_dependency"], capture_output=True
+        ).returncode
+        != 0
+    )
+    monkeypatch.setenv("L9_PE_PYTHON", str(python))
+    scripts = str(CONTROLLER / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from pec import controller  # noqa: PLC0415
+
+    # run-generator side: the worker's run, in the task worktree.
+    run = controller._run_declared_generator(
+        controller._generator_argv(command),
+        worktree,
+        [],
+        exec_env=controller.resolve_exec_env(worktree),
+    )
+    assert run["exit_code"] == 0, run
+    assert (worktree / "gen/target.txt").read_text() == "from the target venv\n"
+    # Verify side: the replay in a clean checkout of the result, same environment.
+    contract = {"generators": [{"command": command, "outputs": ["gen/**"]}]}
+    findings = controller._generator_findings(
+        worktree, contract, ["tools/gen_target_dep.py", "gen/target.txt"]
+    )
+    assert findings == [], findings
+
+
+def test_both_generator_sides_resolve_one_environment(
+    started: dict[str, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Like with like: the replay's interpreter and PATH head are the worker run's."""
+    python = _target_venv(started["tmp"])
+    monkeypatch.setenv("L9_PE_PYTHON", str(python))
+    scripts = str(CONTROLLER / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from pec import controller  # noqa: PLC0415
+
+    probe = (
+        "import os, sys, json; json.dump({'python': sys.executable, "
+        "'path_head': os.environ['PATH'].split(os.pathsep)[0]}, open('probe.json', 'w'))"
+    )
+    worktree = started["worktree"]
+    resolved = controller.resolve_exec_env(worktree)
+    controller._run_declared_generator(["python3", "-c", probe], worktree, [], exec_env=resolved)
+    worker = json.loads((worktree / "probe.json").read_text())
+    (worktree / "probe.json").unlink()
+    replay_dir = tmp_path / "checkout"
+    replay_dir.mkdir()
+    controller._run_declared_generator(
+        ["python3", "-c", probe],
+        replay_dir,
+        [],
+        exec_env=controller._replay_exec_env(resolved, worktree, replay_dir),
+    )
+    replay = json.loads((replay_dir / "probe.json").read_text())
+    assert worker == replay
+    assert worker["path_head"] == str(python.parent)
