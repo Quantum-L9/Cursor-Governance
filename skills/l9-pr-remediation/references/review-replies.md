@@ -145,13 +145,17 @@ The helper:
 - refuses to post when any reply body or batch summary cites a commit origin
   does not carry (#1473). Before any GitHub write it runs
   `ops/scripts/validate_cited_commits.py` over every text it would post,
-  judged against the checkout named by `--repo-path` (default: the current
-  directory) and its `refs/remotes/origin/*`. A `--evidence-ref <ref>` also
-  counts as published. A check that cannot run (not a git repository, no
-  origin ref, an unresolvable evidence ref) refuses too: nothing is posted.
+  judged in the checkout named by `--repo-path` (default: the current
+  directory) against what origin advertises now (`git ls-remote origin`). A
+  commit counts as published only when it is, or is an ancestor of, a tip
+  origin serves; a local branch, `HEAD`, or a hand-made remote-tracking or
+  `refs/l9/evidence/*` ref vouches for nothing. A `--evidence-ref <ref>` must
+  itself be served by origin. A check that cannot run (not a git repository,
+  origin unreachable, an evidence ref origin does not serve) refuses too:
+  nothing is posted.
   Push the commit, `git fetch origin`, then rerun. A single hand-written reply
   is checked the same way:
-  `python3 ops/scripts/validate_cited_commits.py --body-file reply.md`
+  `python3 ops/scripts/validate_cited_commits.py --live-origin --body-file reply.md`
   (or `--stdin`)
 - **selects its transport itself** — `protocol.rest_only()` — and prints it
   as the first line (`transport: GraphQL (batched)` or
