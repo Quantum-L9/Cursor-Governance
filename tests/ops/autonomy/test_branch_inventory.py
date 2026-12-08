@@ -310,3 +310,29 @@ def test_audit_a_pushed_tag_does_not_block(repo: Path) -> None:
 
 
 # AUDITOR-SECTION-END
+
+
+# --- auditor-contributed criteria, round 2 (re-audit of PR #1642 @ 414ee8d1, auditor
+# session session_01X2K62G6jmAuLWXbkvyD69v). Lane task 2: commits reachable from no origin
+# ref are UNPUSHED. Rule 49's SessionEnd preserve keeps a session's unpushed authored work
+# on refs/l9/preserved/session/<id>; a commit held only there is reported clean at
+# 414ee8d1, so an archive on that report discards exactly the work the preserve exists to
+# keep. The producer satisfies this by changing the candidate, never by editing this
+# section.
+# AUDITOR-SECTION-2-BEGIN
+
+
+def test_audit2_work_held_only_by_a_preserved_session_ref_is_not_clean(repo: Path) -> None:
+    sha = commit(repo, "preserved.py", "z = 1\n")
+    git(repo, "update-ref", "refs/l9/preserved/session/s-1", sha)
+    git(repo, "reset", "-q", "--hard", "HEAD~1")
+    report = branch_inventory.inventory(repo)
+    assert report["clean"] is False, report
+
+
+def test_audit2_a_preserved_ref_already_on_origin_does_not_block(repo: Path) -> None:
+    git(repo, "update-ref", "refs/l9/preserved/session/s-2", "HEAD")
+    assert branch_inventory.inventory(repo)["clean"] is True
+
+
+# AUDITOR-SECTION-2-END
