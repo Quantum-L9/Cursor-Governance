@@ -33,6 +33,14 @@ Commands:
          [--allow-rebuild --rebuild-command CMD]
   check  --receipt R --heads pr=sha,... [--open-heads pr=sha,...]
 
+Merged train PRs (lane INTEGRATE-MERGED): a train PR that GitHub reports merged is
+verified in place, never merged again. Its merge (or squash) commit must be an ancestor
+of the base, and its file footprint must be on the base (each changed path present, each
+removed path absent). The verdict is recorded under `merged_prs`; a merged PR that fails
+it stops the build with exit 1. PR state is read live over REST (`GET /pulls/<n>` and its
+paged `/files`), or from a reviewed --pr-states-file; state that cannot be read stops the
+build. Unmerged PRs are merged into the candidate as before.
+
 Exit codes: 0 success / pass, 1 verdict fail or check mismatch, 2 usage or
 invalid input, 3 build stopped on a conflict that needs a reviewed resolution.
 
@@ -647,6 +655,75 @@ def merge_open_prs(
     return entries
 
 
+def read_pr_states(
+    repo: str, numbers: list[int], states_file: Path | None
+) -> dict[int, dict[str, Any]]:
+    """Each train PR's merge state and file footprint, live over REST or from a reviewed
+    file mapping "<n>" to {"pull": <GET /pulls/n>, "files": [<GET /pulls/n/files>...]}.
+    Unreadable state raises IntegrateError: it is never taken as "not merged"."""
+    if states_file is not None:
+        try:
+            doc = json.loads(states_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise IntegrateError(f"PR states file {states_file} unreadable: {exc}") from exc
+        found: dict[int, dict[str, Any]] = {}
+        for n in numbers:
+            entry = doc.get(str(n)) if isinstance(doc, dict) else None
+            if not isinstance(entry, dict) or not isinstance(entry.get("pull"), dict):
+                raise IntegrateError(f"PR states file has no pull state for #{n}")
+            found[n] = {"pull": entry["pull"], "files": list(entry.get("files") or [])}
+        return found
+    found = {}
+    for n in numbers:
+        pull = _gh_api(f"repos/{repo}/pulls/{n}")
+        files: list[dict[str, Any]] = []
+        if isinstance(pull, dict) and pull.get("merged"):
+            page = 1
+            while True:
+                batch = _gh_api(f"repos/{repo}/pulls/{n}/files?per_page=100&page={page}")
+                if not isinstance(batch, list):
+                    raise IntegrateError(f"PR #{n} file listing is not a list")
+                files.extend(batch)
+                if len(batch) < 100:
+                    break
+                page += 1
+        if not isinstance(pull, dict):
+            raise IntegrateError(f"PR #{n} state is not an object")
+        found[n] = {"pull": pull, "files": files}
+    return found
+
+
+def verify_merged_pr(clone: Path, number: int, state: dict[str, Any]) -> dict[str, Any]:
+    """Verify a merged PR in place against refs/l9/base; never merge it again."""
+    pull = state["pull"]
+    commit = str(pull.get("merge_commit_sha") or "")
+    reasons: list[str] = []
+    if not commit:
+        reasons.append("GitHub reports it merged but names no merge commit")
+    else:
+        anc = _git(clone, "merge-base", "--is-ancestor", commit, "refs/l9/base", check=False)
+        if anc.returncode != 0:
+            reasons.append(f"merge commit {commit[:12]} is not an ancestor of the base")
+    missing: list[str] = []
+    for item in state["files"]:
+        path = str(item.get("filename") or "")
+        if not path:
+            continue
+        present = _git(clone, "cat-file", "-e", f"refs/l9/base:{path}", check=False).returncode == 0
+        removed = str(item.get("status") or "") == "removed"
+        if present == removed:
+            missing.append(f"{path} ({'still present' if removed else 'absent'} on the base)")
+    if missing:
+        reasons.append("file footprint not on the base: " + ", ".join(sorted(missing)))
+    return {
+        "number": number,
+        "merge_commit": commit or None,
+        "files_checked": len(state["files"]),
+        "verdict": "fail" if reasons else "pass",
+        "reasons": reasons,
+    }
+
+
 def build(args: argparse.Namespace) -> int:
     workspace = _workspace_root(Path(args.workspace))
     train_path = Path(args.train or workspace / ".l9/cto-mode/train.json").resolve()
@@ -683,6 +760,10 @@ def build(args: argparse.Namespace) -> int:
         if not got:
             raise IntegrateError(f"clone {clone} is busy (another build or run holds it)")
         fetch_refs(clone, train["base"], order)
+        pr_states = read_pr_states(
+            repo, order, Path(args.pr_states_file) if args.pr_states_file else None
+        )
+        merged = [n for n in order if pr_states[n]["pull"].get("merged")]
         drivers = register_drivers(clone, Path(args.driver_registrar).resolve())
         base_sha = _rev(clone, "refs/l9/base")
         heads = {str(n): _rev(clone, f"refs/l9/pr/{n}") for n in order}
@@ -701,7 +782,7 @@ def build(args: argparse.Namespace) -> int:
         moved = {
             str(n): {"proven_head": proven[n], "fetched": heads[str(n)]}
             for n in order
-            if proven[n] and proven[n] != heads[str(n)]
+            if n not in merged and proven[n] and proven[n] != heads[str(n)]
         }
         candidate = args.candidate or default_candidate(
             train["campaign"],
@@ -729,6 +810,17 @@ def build(args: argparse.Namespace) -> int:
             "unclassified_driver_merges": [],
             "created_at": _now(),
         }
+        state["merged_prs"] = [verify_merged_pr(clone, n, pr_states[n]) for n in merged]
+        failed = [m for m in state["merged_prs"] if m["verdict"] != "pass"]
+        if failed:
+            state.update(
+                status="stopped",
+                reason="merged_pr_not_on_base",
+                failed=[m["number"] for m in failed],
+            )
+            _write_json(state_path, state)
+            _emit({**state, "state": str(state_path)})
+            return EXIT_FAIL
         if moved:
             state.update(status="stopped", reason="head_moved", moved=moved)
             _write_json(state_path, state)
@@ -738,6 +830,8 @@ def build(args: argparse.Namespace) -> int:
         reset_to(clone, state["branch"], base_sha)
         used: set[tuple[int, str]] = set()
         for n in order:
+            if n in merged:
+                continue  # verified in place above; a merged PR's old head is never re-merged
             pre = _rev(clone, "HEAD")
             head = heads[str(n)]
             proc = _git(
@@ -1241,6 +1335,11 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument(
         "--open-prs-file",
         help="reviewed open-PR listing (GitHub REST pulls JSON) instead of the live API",
+    )
+    b.add_argument(
+        "--pr-states-file",
+        help='reviewed PR states ({"<n>": {"pull": GET /pulls/n, "files": [...]}}) '
+        "instead of the live API",
     )
     b.add_argument(
         "--exclude-open",
