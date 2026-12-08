@@ -115,6 +115,33 @@ overlapping PR; a requirement that is not `MET` must be backed by a finding; a l
 a linked issue in favor of the PR body; and a merge-blocking finding blocks only after a different
 lane reproduces it.
 
+## Profiles
+
+The workflow above is the `deep-audit` profile and is unchanged. The `swarm-auditor` profile
+reuses its deterministic, read-only machinery (change census, deterministic closure, mutation
+probes, the five beyond-CI probes) for one PR head in one process and one session, through
+`scripts/swarm_audit.py run` / `verify`. Load
+[references/swarm-auditor-profile.md](references/swarm-auditor-profile.md) before using it.
+Its conflicts with the CTO swarm auditor role are resolved as follows:
+
+- **A, delegation.** The swarm profile never spawns semantic lanes or an independent verifier.
+  Its output is labelled `topology: single-auditor` and never claims independent-verifier
+  evidence. `swarm_audit.py verify` rejects a bundle that does, and `assemble_audit.py` refuses
+  to assemble a swarm bundle into `audit.json`.
+- **B, mutation.** The audit phase stays read-only: no git or GitHub command, no write outside
+  its output directory. Writing failing tests is the auditor role's separate realization phase.
+- **C, integration.** Merged-tree claims consume the CTO combined proof (`cto_integrate.py`
+  receipt) instead of rebuilding it, and are `UNKNOWN` when that evidence is absent or does not
+  bind the frozen heads.
+- **D, activation.** The profile runs in an auditor session started by the `/auditor` launch
+  (campaign lane A1), never ad hoc.
+
+Where the repository has admitted subjects, the profile also emits composition obligations
+(a)–(f): admitted subjects still verify, owner authority, predecessor identity, candidate versus
+admitted classification, native compiler/consumer resolution, and integrated-subject review from
+the CTO combined proof. Each closes only on the output of an existing verifier mechanism, and is
+`UNKNOWN` without it, never PASS.
+
 ## Mutation eligibility for Fable
 
 A work unit receives `mutation_eligible: true` only when all are true:
@@ -144,6 +171,7 @@ Load only what the current stage needs:
 - Derived handoff schema: [schemas/remediation-handoff.schema.json](schemas/remediation-handoff.schema.json)
 - Bundle manifest schema: [schemas/bundle-manifest.schema.json](schemas/bundle-manifest.schema.json)
 - Pipeline entry point: [scripts/run_audit.py](scripts/run_audit.py) (`prepare` / `finalize`)
+- Swarm-auditor profile (single auditor, one process): [references/swarm-auditor-profile.md](references/swarm-auditor-profile.md) + [scripts/swarm_audit.py](scripts/swarm_audit.py) + [schemas/swarm-audit.schema.json](schemas/swarm-audit.schema.json)
 - Read-only PR collector: [scripts/collect_snapshot.py](scripts/collect_snapshot.py)
 - Semantic lane contract: [references/semantic-lane.md](references/semantic-lane.md) + [schemas/lane-findings.schema.json](schemas/lane-findings.schema.json)
 - Independent verification of merge-blocking findings: [schemas/finding-verification.schema.json](schemas/finding-verification.schema.json)

@@ -96,10 +96,31 @@ and the transcript alike — the §6.2.12 item 7 gap. Cursor exposes no PreToolU
 merge gate and no transcript this module can read, so a Cursor receipt is
 recorded for audit but never becomes a grant: BLOCKED_HOST_ORIGIN.
 
+One more kind, which is not merge authority (issue #1499, decision CL11=A):
+an **operator decision acceptance**, typed as its own sentence,
+
+    accept decision CL11
+    accept decision D1 in pec-hardening-2026-12
+
+records a receipt bound to one Program Execution decision id, the program
+(scope) that holds it, a digest of that decision's record (its material
+revision) and the session. It is recorded whatever the merge-authority switch
+says, because it is not merge authority. An unknown id, an id that more than
+one program holds without the program being named, a superseded decision, or
+an unreadable program store records nothing and says why.
+:func:`decision_acceptance_verdict` is its only reader: it refuses a receipt
+already used (replay), a decision whose record changed since (stale revision),
+another program or session, a host whose transcript cannot be read, and any
+receipt no human turn of the host transcript carries (agent-generated
+evidence). The receipt authorizes accepting that one decision and nothing
+else: it is never a merge instruction (:func:`receipt_verdict` refuses it,
+:func:`find_instruction` never covers it), never publication, execution,
+admission or deployment authority (INV-DECISION-ACCEPT-01).
+
 Metadata:
   layer: ops
   role: merge_authorization
-  version: 4.0.0
+  version: 4.1.0
 """
 
 from __future__ import annotations
@@ -162,6 +183,17 @@ RECORDER = "host_prompt_hook"
 KIND_AUTHORIZE = "authorize"
 KIND_REVOKE = "revoke"
 KINDS = (KIND_AUTHORIZE, KIND_REVOKE)
+#: An operator's acceptance of one Program Execution decision (#1499). Not a
+#: merge kind: it is kept out of ``KINDS`` so no merge reader can take it.
+KIND_ACCEPT_DECISION = "accept_decision"
+DECISION_KINDS = (KIND_ACCEPT_DECISION,)
+SCOPE_DECISION = "pe_decision"
+SOURCE_DECISION = "decision_acceptance"
+#: What a decision-acceptance receipt authorizes; stored on the receipt.
+DECISION_AUTHORIZES = ("pec set-decision <id> accepted --actor operator",)
+#: Program Execution workspaces live at ``<L9_ROOT>/programs/<program>/``.
+PROGRAMS_DIR = "programs"
+DECISION_DB = Path("runtime") / "state.sqlite"
 #: Hosts whose receipts can be bound to a live session and corroborated by a
 #: host-written transcript. Cursor is not one yet (see module docstring).
 GRANTABLE_HOSTS = ("claude-code",)
@@ -1862,6 +1894,11 @@ def _instruction_id(host: str, session_id: str, digest: str, item: dict[str, Any
             str(item.get("repo")),
             str(item.get("pr")),
         ]
+        + (
+            [str(item.get("decision_id")), str(item.get("program"))]
+            if item["kind"] in DECISION_KINDS
+            else []
+        )
     )
     return hashlib.sha256(seed.encode("utf-8")).hexdigest()[:16]
 
@@ -1899,7 +1936,7 @@ def is_live(entry: dict[str, Any], now: float) -> bool:
     recorded = entry.get("recorded_at")
     if not isinstance(recorded, (int, float)) or isinstance(recorded, bool):
         return False
-    if entry.get("recorder") != RECORDER or entry.get("kind") not in KINDS:
+    if entry.get("recorder") != RECORDER or entry.get("kind") not in KINDS + DECISION_KINDS:
         return False
     host = str(entry.get("host") or "")
     if not _valid_provenance(host, entry.get("provenance"), str(entry.get("session_id") or "")):
@@ -1917,6 +1954,9 @@ def _retained(entries: list[dict[str, Any]], now: float) -> list[dict[str, Any]]
     live = [entry for entry in entries if is_live(entry, now)]
     authorizations = [e for e in live if e.get("kind") == KIND_AUTHORIZE][-MAX_RECORDS:]
     revocations = [e for e in live if e.get("kind") == KIND_REVOKE]
+    # Decision acceptances are capped on their own; a used one stays until it
+    # lapses so its reuse is refused as a replay, not as a missing receipt.
+    acceptances = [e for e in live if e.get("kind") in DECISION_KINDS][-MAX_RECORDS:]
     if len(revocations) > MAX_REVOCATIONS:
         # Drop cancellations a later grantable authorization has superseded
         # first; one still in force goes only when the cap leaves no choice.
@@ -1924,7 +1964,7 @@ def _retained(entries: list[dict[str, Any]], now: float) -> list[dict[str, Any]]
         excess = len(revocations) - MAX_REVOCATIONS
         drop = {id(e) for e in spent[:excess]}
         revocations = [e for e in revocations if id(e) not in drop][-MAX_REVOCATIONS:]
-    keep = {id(entry) for entry in authorizations + revocations}
+    keep = {id(entry) for entry in authorizations + revocations + acceptances}
     return [entry for entry in live if id(entry) in keep]
 
 
@@ -2452,6 +2492,29 @@ def receipt_verdict(
     """Whether ``entry`` may become authority: live, grantable host, bound to the
     live session and transcript when those are known, and corroborated."""
     stamp = time.time() if now is None else now
+    if entry.get("kind") not in KINDS:
+        return {
+            "ok": False,
+            "reason": (
+                f"receipt kind {entry.get('kind')!r} is not a merge instruction; it authorizes "
+                "no merge (INV-DECISION-ACCEPT-01)"
+            ),
+        }
+    return _bound_and_corroborated(
+        entry, now=stamp, session_id=session_id, transcript_path=transcript_path
+    )
+
+
+def _bound_and_corroborated(
+    entry: dict[str, Any],
+    *,
+    now: float,
+    session_id: str | None,
+    transcript_path: str | None,
+) -> dict[str, Any]:
+    """Live, grantable host, bound to the live session and transcript when those
+    are known, and carried by a human turn of the host transcript."""
+    stamp = now
     if not is_live(entry, stamp):
         return {"ok": False, "reason": "receipt is expired, malformed, or lacks hook provenance"}
     host = str(entry.get("host") or "")
@@ -2481,6 +2544,322 @@ def receipt_verdict(
     if not ok:
         return {"ok": False, "reason": f"not corroborated by the host transcript: {reason}"}
     return {"ok": True, "reason": reason}
+
+
+# --- operator decision acceptance (#1499, decision CL11=A) ------------------------
+#
+# INV-DECISION-ACCEPT-01: a decision-acceptance receipt authorizes accepting the
+# one Program Execution decision it names, at the revision it names, once. It is
+# never merge, publication, execution, admission or deployment authority.
+
+#: The whole sentence, nothing else: "accept decision <id>" with an optional
+#: "in|for <program>". A question, a negation, a report or quoted text never
+#: matches, because the sentence must start with the verb and end at the id.
+_ACCEPT_DECISION = re.compile(
+    r"(?:please\s+)?accept\s+decision\s+(?P<id>[A-Za-z0-9][A-Za-z0-9._:-]{0,127}?)"
+    r"(?:\s+(?:in|for|of)\s+(?:(?:the\s+)?(?:program|campaign)\s+)?"
+    r"(?P<program>[A-Za-z0-9][A-Za-z0-9._-]{0,127}?))?"
+    r"\s*[.!]?",
+    re.I,
+)
+#: Any mention of accepting a decision, for notes and failure reporting.
+_DECISION_MENTION = re.compile(r"\baccept\s+decision\b", re.I)
+
+
+def parse_decision_acceptances(prompt: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """``(acceptances, notes)`` for ``prompt``: one item per sentence that is
+    exactly an ``accept decision <id>`` instruction. Pasted, quoted and relayed
+    text is removed first (:func:`sanitize_prompt`), as for merge instructions."""
+    cleaned = sanitize_prompt(prompt)
+    if cleaned is None:
+        return [], []
+    items: list[dict[str, Any]] = []
+    notes: list[str] = []
+    seen: set[tuple[str, str | None]] = set()
+    for sentence in _sentences(cleaned):
+        text = sentence.strip()
+        if not text:
+            continue
+        match = _ACCEPT_DECISION.fullmatch(text)
+        if match is None:
+            if _DECISION_MENTION.search(text):
+                notes.append(
+                    f"{text[:120]!r} is not exactly 'accept decision <id>' as its own sentence"
+                )
+            continue
+        decision_id = match.group("id")
+        program = match.group("program")
+        key = (decision_id, program)
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(
+            {
+                "kind": KIND_ACCEPT_DECISION,
+                "scope": SCOPE_DECISION,
+                "repo": None,
+                "pr": None,
+                "decision_id": decision_id,
+                "program": program,
+                "source": SOURCE_DECISION,
+                "excerpt": text[:EXCERPT_CHARS],
+            }
+        )
+    return items, notes
+
+
+def default_programs_root() -> Path:
+    """``<L9_ROOT>/programs``, the account's ``~/.l9/programs`` by default."""
+    override = os.environ.get("L9_ROOT", "").strip()
+    base = Path(override).expanduser() if override else account_home.account_home() / ".l9"
+    return base / PROGRAMS_DIR
+
+
+def decision_revision(source: Any) -> str:
+    """The material revision of a decision record: sha256 of its canonical JSON."""
+    canonical = json.dumps(source, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def read_decision(workspace: Path, decision_id: str) -> dict[str, Any] | None:
+    """``{"status", "source", "revision"}`` of one decision in a Program Execution
+    workspace, read-only, else None. Raises RuntimeError when the store is unreadable."""
+    import sqlite3  # noqa: PLC0415 - only the decision reader needs it
+
+    db = Path(workspace) / DECISION_DB
+    if not db.is_file():
+        return None
+    try:
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            row = conn.execute(
+                "SELECT status, source FROM decisions WHERE id=?", (decision_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise RuntimeError(f"{db}: {exc}") from exc
+    if row is None:
+        return None
+    try:
+        source = json.loads(row[1])
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"{db}: decision {decision_id} record is not JSON") from exc
+    return {"status": str(row[0]), "source": source, "revision": decision_revision(source)}
+
+
+def resolve_decision(
+    decision_id: str, program: str | None, *, programs_root: Path | None = None
+) -> tuple[dict[str, Any] | None, str]:
+    """``(binding, reason)``: the one program workspace holding ``decision_id``.
+
+    Fails closed: an unknown id, an id more than one program holds (unless the
+    operator named the program), a superseded decision, or a store that cannot
+    be read (so uniqueness cannot be established) binds nothing.
+    """
+    root = programs_root or default_programs_root()
+    if program is not None:
+        candidates = [root / program]
+    else:
+        candidates = sorted(p for p in root.glob("*") if p.is_dir()) if root.is_dir() else []
+    found: list[tuple[Path, dict[str, Any]]] = []
+    for workspace in candidates:
+        try:
+            record = read_decision(workspace, decision_id)
+        except RuntimeError as exc:
+            return (
+                None,
+                f"a program store could not be read, so {decision_id} is unresolved ({exc})",
+            )
+        if record is not None:
+            found.append((workspace, record))
+    if not found:
+        where = f"program {program}" if program else f"any program under {root}"
+        return None, f"unknown decision: {decision_id} is not in {where}"
+    if len(found) > 1:
+        names = ", ".join(w.name for w, _ in found)
+        return None, (
+            f"ambiguous decision id: {decision_id} is held by {names}; "
+            f"say 'accept decision {decision_id} in <program>'"
+        )
+    workspace, record = found[0]
+    if record["status"] == "superseded":
+        return None, f"decision {decision_id} in {workspace.name} is superseded"
+    return {
+        "program": workspace.name,
+        "workspace": str(workspace.resolve()),
+        "revision": record["revision"],
+        "status": record["status"],
+    }, "resolved"
+
+
+def capture_decision_acceptances(
+    prompt: str,
+    *,
+    host: str,
+    session_id: str,
+    provenance: dict[str, Any] | None,
+    cwd: str | None = None,
+    path: Path | None = None,
+    now: float | None = None,
+    ttl_seconds: int = DEFAULT_TTL_SECONDS,
+    programs_root: Path | None = None,
+) -> dict[str, Any]:
+    """Record one receipt per ``accept decision <id>`` in ``prompt``.
+
+    Host prompt hooks only: without the hook's provenance this is a
+    ``ValueError``, never a receipt, and the typed-command expansion event is
+    not a decision channel. A receipt already used is never rewritten by a
+    repeat of the same prompt (that would launder a replay).
+    """
+    if host not in HOSTS:
+        raise ValueError(f"host must be one of {HOSTS}")
+    if ttl_seconds <= 0 or ttl_seconds > DEFAULT_TTL_SECONDS:
+        raise ValueError(f"ttl_seconds must be in 1..{DEFAULT_TTL_SECONDS}")
+    if not _valid_provenance(host, provenance, session_id) or (
+        isinstance(provenance, dict) and provenance.get("hook_event_name") == EXPANSION_EVENT
+    ):
+        raise ValueError(
+            "a decision acceptance needs the host prompt-submission hook's provenance; "
+            "an agent-shaped payload records nothing"
+        )
+    assert provenance is not None
+    items, notes = parse_decision_acceptances(prompt)
+    if not items:
+        return {"recorded": [], "notes": notes}
+    stamp = float(now) if now is not None else time.time()
+    digest = prompt_digest(prompt)
+    target = path or default_store_path()
+    kept = _retained(load_instructions(target), stamp)
+    written: list[dict[str, Any]] = []
+    for item in items:
+        binding, reason = resolve_decision(
+            item["decision_id"], item["program"], programs_root=programs_root
+        )
+        if binding is None:
+            notes.append(f"decision {item['decision_id']} NOT accepted: {reason}")
+            continue
+        entry_id = _instruction_id(host, session_id, digest, item)
+        prior = next((k for k in kept if k.get("id") == entry_id), None)
+        if prior is not None and prior.get("consumed_at") is not None:
+            notes.append(
+                f"decision {item['decision_id']} NOT re-recorded: receipt {entry_id} was "
+                "already used (replay)"
+            )
+            continue
+        entry: dict[str, Any] = {
+            "id": entry_id,
+            "schema": SCHEMA,
+            "recorder": RECORDER,
+            "kind": KIND_ACCEPT_DECISION,
+            "host": host,
+            "session_id": session_id,
+            "cwd": str(cwd) if cwd else None,
+            "recorded_at": stamp,
+            "expires_at": stamp + int(ttl_seconds),
+            "scope": SCOPE_DECISION,
+            "repo": None,
+            "pr": None,
+            "source": SOURCE_DECISION,
+            "decision_id": item["decision_id"],
+            "program": binding["program"],
+            "workspace": binding["workspace"],
+            "decision_revision_sha256": binding["revision"],
+            "decision_status_at_recording": binding["status"],
+            "authorizes": list(DECISION_AUTHORIZES),
+            "consumed_at": None,
+            "excerpt": item["excerpt"],
+            "prompt_sha256": digest,
+            "provenance": dict(provenance),
+        }
+        kept = [k for k in kept if k.get("id") != entry_id]
+        kept.append(entry)
+        written.append(entry)
+    if written:
+        _write_store(target, _retained(kept, stamp))
+    return {"recorded": written, "notes": notes}
+
+
+def decision_acceptance_verdict(
+    decision_id: str,
+    *,
+    workspace: str | Path,
+    path: Path | None = None,
+    now: float | None = None,
+    session_id: str | None = None,
+    transcript_path: str | None = None,
+    consume: bool = False,
+) -> dict[str, Any]:
+    """Whether a host-recorded operator receipt accepts ``decision_id`` in ``workspace``.
+
+    ``{"ok", "code", "reason", "receipt"}``. Refused: no receipt, another program
+    (scope), a used receipt (``REPLAY``), a decision record that changed since
+    (``STALE_REVISION``) or vanished (``UNKNOWN_DECISION``), another session or
+    transcript, and a receipt no human turn of the host transcript carries
+    (``UNCORROBORATED``: agent-generated evidence). ``consume=True`` marks the
+    receipt used when, and only when, the verdict is ok.
+    """
+    stamp = time.time() if now is None else now
+    store = path or account_store_path()
+
+    def refuse(code: str, reason: str, receipt: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {"ok": False, "code": code, "reason": f"{code}: {reason}", "receipt": receipt}
+
+    candidates = [
+        e
+        for e in load_instructions(store)
+        if e.get("kind") == KIND_ACCEPT_DECISION
+        and e.get("decision_id") == decision_id
+        and is_live(e, stamp)
+    ]
+    if not candidates:
+        return refuse(
+            "NO_RECEIPT", f"no live host-recorded 'accept decision {decision_id}' receipt"
+        )
+    target = str(Path(workspace).expanduser().resolve())
+    scoped = [e for e in candidates if str(e.get("workspace") or "") == target]
+    if not scoped:
+        return refuse(
+            "SCOPE_MISMATCH",
+            f"the receipts for {decision_id} name another program, not {target}",
+        )
+    entry = _latest(scoped)
+    assert entry is not None
+    if entry.get("consumed_at") is not None:
+        return refuse("REPLAY", f"receipt {entry.get('id')} was already used", entry)
+    try:
+        record = read_decision(Path(target), decision_id)
+    except RuntimeError as exc:
+        return refuse("UNKNOWN_DECISION", f"decision store unreadable ({exc})", entry)
+    if record is None:
+        return refuse("UNKNOWN_DECISION", f"{decision_id} is not in {target}", entry)
+    if record["revision"] != entry.get("decision_revision_sha256"):
+        return refuse(
+            "STALE_REVISION",
+            f"decision {decision_id} changed since the operator accepted it "
+            f"({str(entry.get('decision_revision_sha256'))[:12]} -> {record['revision'][:12]})",
+            entry,
+        )
+    bound = _bound_and_corroborated(
+        entry, now=stamp, session_id=session_id, transcript_path=transcript_path
+    )
+    if not bound.get("ok"):
+        return refuse("UNCORROBORATED", str(bound.get("reason")), entry)
+    if consume:
+        entries = load_instructions(store)
+        for item in entries:
+            if item.get("id") == entry.get("id") and item.get("kind") == KIND_ACCEPT_DECISION:
+                if item.get("consumed_at") is not None:
+                    return refuse("REPLAY", f"receipt {entry.get('id')} was already used", item)
+                item["consumed_at"] = stamp
+        _write_store(store, entries)
+    return {
+        "ok": True,
+        "code": "ACCEPTED",
+        "reason": f"operator accepted {decision_id} at revision {record['revision'][:12]}: "
+        + str(bound.get("reason")),
+        "receipt": dict(entry),
+    }
 
 
 # --- hook entrypoint -----------------------------------------------------------
@@ -2537,12 +2916,40 @@ def capture_from_payload(payload: dict[str, Any], host: str) -> dict[str, Any]:
 
     On Claude Code the conversation context comes from the host transcript the
     payload names, read here in the hook process — never from anything the
-    agent supplies. While the merge-authority switch is disabled nothing is
-    recorded and no note is emitted, on either host.
+    agent supplies. While the merge-authority switch is disabled no merge
+    instruction is recorded and no merge note is emitted, on either host.
+
+    A decision acceptance (#1499) is read first and whatever the switch says:
+    it is not merge authority. Its receipts join ``recorded``; its notes are
+    ``decision_notes``, kept apart from the merge notes. A prompt with no
+    decision acceptance returns exactly the merge result.
     """
+    provenance = host_provenance(host, payload)
+    decisions: dict[str, Any] = {"recorded": [], "notes": []}
+    if provenance is not None and provenance.get("hook_event_name") != EXPANSION_EVENT:
+        decisions = capture_decision_acceptances(
+            _payload_prompt(payload),
+            host=host,
+            session_id=str(provenance["session_id"]),
+            provenance=provenance,
+            cwd=provenance.get("cwd"),
+        )
+    merged = _capture_merge_from_payload(payload, host, provenance)
+    if not decisions["recorded"] and not decisions["notes"]:
+        return merged
+    return {
+        **merged,
+        "recorded": [*merged["recorded"], *decisions["recorded"]],
+        "decision_notes": decisions["notes"],
+    }
+
+
+def _capture_merge_from_payload(
+    payload: dict[str, Any], host: str, provenance: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The merge-instruction half of :func:`capture_from_payload`."""
     if _enforcement_disabled():
         return {"recorded": [], "notes": [], "provenance": None}
-    provenance = host_provenance(host, payload)
     if provenance is None:
         return {"recorded": [], "notes": [], "provenance": None}
     prompt = _payload_prompt(payload)
@@ -2593,7 +3000,12 @@ def record_from_payload(payload: dict[str, Any], host: str) -> list[dict[str, An
     return capture_from_payload(payload, host)["recorded"]
 
 
-def hook_context(recorded: list[dict[str, Any]], notes: list[str], failure: str | None) -> str:
+def hook_context(
+    recorded: list[dict[str, Any]],
+    notes: list[str],
+    failure: str | None,
+    decision_notes: list[str] | None = None,
+) -> str:
     """The ``additionalContext`` the agent sees. Empty when the prompt had no merge intent.
 
     It never claims a capture that did not happen: a failure or an unresolved
@@ -2605,6 +3017,25 @@ def hook_context(recorded: list[dict[str, Any]], notes: list[str], failure: str 
             "L9 operator merge instruction recorder FAILED on this prompt "
             f"({failure}). NO merge authorization was captured from it; do not report one. "
             "Tell the operator the recorder failed and why."
+        )
+    accepted = [e for e in recorded if e.get("kind") == KIND_ACCEPT_DECISION]
+    if accepted:
+        parts.append(
+            "L9 operator decision acceptance recorded (#1499): "
+            + "; ".join(
+                f"decision {e.get('decision_id')} of program {e.get('program')} at revision "
+                f"{str(e.get('decision_revision_sha256'))[:12]} [id {e.get('id')}]"
+                for e in accepted
+            )
+            + ". It authorizes accepting exactly that decision, once, in this session "
+            "(pec set-decision <id> accepted --actor operator); a changed decision record "
+            "voids it. It authorizes NO execution, publication, merge, admission or deployment."
+        )
+    if decision_notes:
+        parts.append(
+            "Decision acceptance NOT recorded, so nothing was accepted: "
+            + "; ".join(decision_notes)
+            + ". Tell the operator why; do not record or claim the acceptance yourself."
         )
     bound = [e for e in recorded if e.get("kind") == KIND_AUTHORIZE and e.get("repo")]
     authorized = [e for e in bound if pending_condition(e) is None]
@@ -2727,12 +3158,14 @@ def main(argv: list[str] | None = None) -> int:
         failure = f"{type(exc).__name__}: {exc}"[:300]
         print(f"WARN: operator merge instruction recorder degraded: {failure}", file=sys.stderr)
         prompt = _payload_prompt(payload) if host_provenance(args.host, payload) else ""
-        if not (prompt and _MERGE_VERB.search(prompt)):
+        if not (prompt and (_MERGE_VERB.search(prompt) or _DECISION_MENTION.search(prompt))):
             failure = None
     if args.host == "cursor":
         print(json.dumps({"continue": True}))
         return 0
-    context = hook_context(captured["recorded"], captured["notes"], failure)
+    context = hook_context(
+        captured["recorded"], captured["notes"], failure, captured.get("decision_notes")
+    )
     if context:
         event = str(payload.get("hook_event_name") or "")
         if event not in RECORDING_EVENTS["claude-code"]:
