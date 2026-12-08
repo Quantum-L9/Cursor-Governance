@@ -359,3 +359,46 @@ def test_publish_path_rebinds_after_the_heal_commit_and_before_the_remote_check(
     assert heal < rebind < check
     assert "rebind-generated" in text
     assert "extend-release" not in text[heal:check]
+
+
+# --- auditor-contributed criteria (audit of PR #1618 @ c96a47ac, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). Lane spec task: a prior authorization is preserved
+# only when independent verification establishes material equivalence, with "the changed
+# paths exclusively generated outputs of those generators". A path under a declared output
+# prefix whose bytes the generator does not produce from the unchanged inputs is not
+# generated output; the real prefixes include .claude/settings.json and the Claude
+# settings template, which configure the enforcement hooks. Each case below was rebound at
+# the audited head. The producer satisfies these by changing the candidate, never by
+# editing this section.
+# AUDITOR-SECTION-BEGIN
+
+
+def test_audit_a_hand_edit_under_an_output_prefix_is_not_rebound(ws: Path, gov_root: Path) -> None:
+    original = _authorize_without_heal(ws, gov_root)
+    (ws / REGISTRY).write_text(json.dumps({"skills": ["forged"]}) + "\n", encoding="utf-8")
+    _git(ws, "commit", "-q", "-am", "hand edit inside a generated output")
+    with pytest.raises(RuntimeError, match="L4 receipt stale"):
+        rebind_generated(ws, from_head=original["head_sha"], gov_root=gov_root)
+    assert load_receipt(ws)["receipt_id"] == original["receipt_id"]
+    allowed, reason = release_allows_remote(ws)
+    assert not allowed and "L4 receipt stale" in reason
+
+
+def test_audit_a_hand_edit_after_a_genuine_heal_is_not_rebound(ws: Path, gov_root: Path) -> None:
+    original = _authorize_without_heal(ws, gov_root)
+    _heal_and_commit(ws, gov_root)
+    (ws / REGISTRY).write_text(json.dumps({"skills": ["alpha", "forged"]}) + "\n", encoding="utf-8")
+    _git(ws, "commit", "-q", "-am", "edit the regenerated output by hand")
+    with pytest.raises(RuntimeError, match="L4 receipt stale"):
+        rebind_generated(ws, from_head=original["head_sha"], gov_root=gov_root)
+
+
+def test_audit_a_genuine_heal_is_still_rebound(ws: Path, gov_root: Path) -> None:
+    original = _authorize_without_heal(ws, gov_root)
+    _heal_and_commit(ws, gov_root)
+    rebound = rebind_generated(ws, from_head=original["head_sha"], gov_root=gov_root)
+    assert rebound["head_sha"] == current_head(ws)
+    assert release_allows_remote(ws)[0]
+
+
+# AUDITOR-SECTION-END
