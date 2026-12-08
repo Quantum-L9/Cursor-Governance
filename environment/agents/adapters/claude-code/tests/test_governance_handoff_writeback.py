@@ -28,7 +28,7 @@ import time
 import types
 import unittest
 import unittest.mock as mock
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 CLAUDE_DIR = Path(__file__).resolve().parent.parent
@@ -103,6 +103,9 @@ class GovernanceHandoffHookTest(unittest.TestCase):
         self.clients: list[dict] = []
         self.write_ok = True
         self.bootstrap: dict | None = None
+        # The governance write is publish-path and default off since MEM16
+        # (§8.18, MEM-G12); the contract tests pin main's behaviour with it on.
+        self.switch = "1"
 
     def _env(self) -> dict[str, str]:
         return {
@@ -113,6 +116,7 @@ class GovernanceHandoffHookTest(unittest.TestCase):
             "CLAUDE_CODE_ENTRYPOINT": "cli",
             "CURSOR_AGENT": "",
             "L9_HOOK_SKIP_LOG": str(self.skip_log),
+            "L9_MEMORY_PR_PUBLISH_WRITES": self.switch,
         }
 
     def _prefetch(self, degraded: bool = False) -> None:
@@ -186,6 +190,43 @@ class GovernanceHandoffHookTest(unittest.TestCase):
             )
         text = out.getvalue().strip()
         return (json.loads(text) if text else None), receipt
+
+    # -- MEM-G12: the governance write is off by default (MEM3, MEM16) -------
+    def test_governance_write_is_off_by_default_and_makes_no_memory_call(self) -> None:
+        self.switch = ""
+        self.bootstrap = {"state": "DEGRADED", "not_ready": {"memory_mcp": "DEGRADED"}}
+        self._prefetch()
+        self._publish()
+        self._write_brief(_brief())
+        relay = self.repo / ".l9" / "memory" / "relay"
+        relay.mkdir(parents=True)
+        (relay / "outbox.jsonl").write_text('{"id": "owed-1"}\n', encoding="utf-8")
+        before = {p.name: p.read_bytes() for p in relay.iterdir()}
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            output, receipt = self._stop()
+
+        self.assertEqual(self.clients, [], "no Memory client is even built")
+        self.assertEqual(self.writes, [])
+        assert output is not None
+        message = output["systemMessage"]
+        self.assertIn("L9 GOVERNANCE HANDOFF — OFF", message)
+        self.assertIn("automatic writes off", message)
+        self.assertEqual(receipt["status"], "ran")
+        notes = [
+            line for line in stderr.getvalue().splitlines() if "L9_MEMORY_PR_PUBLISH_WRITES" in line
+        ]
+        self.assertEqual(len(notes), 1)
+        self.assertEqual({p.name: p.read_bytes() for p in relay.iterdir()}, before)
+
+    def test_governance_write_runs_as_main_did_with_the_switch_on(self) -> None:
+        self.switch = "1"
+        self._prefetch()
+        self._publish()
+        self._write_brief(_brief())
+        self._stop()
+        self.assertEqual(len(self.writes), 1)
+        self.assertEqual(self.writes[0]["namespace"], "cursor-governance")
 
     # -- contract -----------------------------------------------------------
     def test_no_publication_is_silent_and_writes_nothing(self) -> None:
