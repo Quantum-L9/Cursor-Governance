@@ -281,3 +281,21 @@ def test_launch_spec_renders_the_persisted_rules(extra: tuple[str, ...]) -> None
     for rule, tokens in RULES.items():
         for token in tokens:
             assert _flat(token) in prompt, (extra, rule, token)
+
+
+#: Rule d/l addition (operator reminder 2026-12-08, relayed by the CTO, verbatim).
+ARCHIVE_REMINDER = (
+    "reminder: once coding agents publish their briefs and stand down they should be archived"
+)
+ARCHIVE_SAME_TURN = (
+    "archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a "
+    "clean inventory"
+)
+NEVER_LEFT_IDLE = "a stood-down session is never left idle"
+
+
+@pytest.mark.parametrize("surface", ["master", "reporting", "pec", "lcto_md", "lcto_pec_md"])
+def test_stood_down_builder_is_archived_in_the_same_turn(surface: str) -> None:
+    text = SURFACES[surface]()
+    for token in (ARCHIVE_REMINDER, ARCHIVE_SAME_TURN, NEVER_LEFT_IDLE):
+        assert _flat(token) in text, (surface, token)
