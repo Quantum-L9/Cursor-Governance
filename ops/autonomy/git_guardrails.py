@@ -2436,7 +2436,13 @@ def command_requires_human(command: str, *, root: Path | None = None) -> str | N
         command = resolve_literal_variables(command)
         groups = _repository_groups(command, root)
         for group_root, group_command in groups:
-            ctx = live_context(group_root)
+            if group_root is not None and group_root in fresh_clone_targets(command, root):
+                # F1 (lane AUD-FRICTION): a checkout this command creates into a new,
+                # empty directory holds nothing but what the clone wrote; judge it as a
+                # disposable checkout with nothing at risk, never by the session root.
+                ctx = live_context(group_root, probe=StaticProbe(), disposable_repo=True)
+            else:
+                ctx = live_context(group_root)
             decision = evaluate_command(group_command, ctx, resolve_variables=False)
             result = run_guards(decision, ctx)
             if not result.allowed:
@@ -2453,6 +2459,117 @@ def command_requires_human(command: str, *, root: Path | None = None) -> str | N
     return None
 
 
+#: ``git clone`` options that take a separate value word.
+_CLONE_VALUE_OPTIONS = frozenset(
+    {
+        "-b",
+        "--branch",
+        "-o",
+        "--origin",
+        "-c",
+        "--config",
+        "-u",
+        "--upload-pack",
+        "-j",
+        "--jobs",
+        "--depth",
+        "--reference",
+        "--reference-if-able",
+        "--filter",
+        "--template",
+        "--shallow-since",
+        "--shallow-exclude",
+        "--server-option",
+        "--bundle-uri",
+        "--ref-format",
+    }
+)
+#: ``git clone`` shapes that leave no ordinary worktree at the target.
+_CLONE_NOT_A_WORKTREE = frozenset({"--bare", "--mirror", "--separate-git-dir", "--no-checkout"})
+
+
+def _clone_target(segment: str, directory: Path | None) -> Path | None:
+    """The explicit, literal target directory of a ``git clone`` segment, resolved."""
+    words = _strip_env_prefix(segment_words(segment))
+    if not words or PurePosixPath(words[0]).name != "git":
+        return None
+    sub, args = _git_subcommand(words)
+    if sub != "clone":
+        return None
+    positional: list[str] = []
+    index = 0
+    while index < len(args):
+        word = args[index]
+        if word == "--":
+            positional.extend(args[index + 1 :])
+            break
+        name = word.split("=", 1)[0]
+        if name in _CLONE_NOT_A_WORKTREE:
+            return None
+        if word.startswith("-"):
+            if word in _CLONE_VALUE_OPTIONS:
+                index += 1
+            index += 1
+            continue
+        positional.append(word)
+        index += 1
+    if len(positional) != 2:
+        return None
+    raw = positional[1]
+    if any(char in raw for char in "$`*?[]{}~") or not raw:
+        return None
+    target = Path(raw)
+    if not target.is_absolute():
+        if directory is None:
+            return None
+        target = directory / target
+    return Path(os.path.normpath(target))
+
+
+def _is_new_and_empty(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return False
+        if not path.exists():
+            return True
+        return path.is_dir() and not any(path.iterdir())
+    except OSError:
+        return False
+
+
+def fresh_clone_targets(command: str, root: Path | None) -> frozenset[Path]:
+    """Targets this command clones into that are new, empty directories (AUD-FRICTION F1).
+
+    A target qualifies when its ``git clone`` names it literally, it does not exist or is
+    an empty directory now, and no segment before the clone runs in it. Anything else --
+    an existing directory with content, a dynamic target, a bare or no-checkout clone --
+    is not fresh, and is judged as before.
+    """
+    seen: set[Path] = set()
+    fresh: set[Path] = set()
+    for segment, directory in segments_with_directories(command, root, nested=False):
+        target = _clone_target(segment, directory)
+        if target is not None and target not in seen and _is_new_and_empty(target):
+            fresh.add(target)
+        if directory is not None:
+            seen.add(Path(os.path.normpath(directory)))
+    return frozenset(fresh)
+
+
+def _fresh_target_of(segment: str, directory: Path | None, fresh: frozenset[Path]) -> Path | None:
+    """The fresh clone a segment runs in (or creates), or None."""
+    target = _clone_target(segment, directory)
+    if target is not None and target in fresh:
+        return target
+    if directory is None:
+        return None
+    here = Path(os.path.normpath(directory))
+    for candidate in fresh:
+        if here == candidate or candidate in here.parents:
+            return candidate
+    return None
+
+
 def _repository_groups(command: str, root: Path | None) -> list[tuple[Path | None, str]]:
     """The command split by the repository each segment actually runs in (#971).
 
@@ -2466,9 +2583,13 @@ def _repository_groups(command: str, root: Path | None) -> list[tuple[Path | Non
     """
     order: list[Path | None] = []
     segments: dict[Path | None, list[str]] = {}
+    fresh = fresh_clone_targets(command, root)
     for segment, directory in segments_with_directories(command, root, nested=False):
         key: Path | None = root
-        if directory is not None and directory != root:
+        clone = _fresh_target_of(segment, directory, fresh)
+        if clone is not None:
+            key = clone
+        elif directory is not None and directory != root:
             key = git_toplevel(directory) or root
         if key not in segments:
             order.append(key)
