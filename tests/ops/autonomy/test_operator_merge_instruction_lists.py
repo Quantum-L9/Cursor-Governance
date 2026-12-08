@@ -166,3 +166,29 @@ def test_the_hook_output_names_the_unbound_prs_to_the_operator() -> None:
     context = omi.hook_context([], notes, None)
     assert "#400" in context and "#401" in context
     assert "NOT recorded" in context
+
+
+# AUDITOR-SECTION-BEGIN (auditor session_01X2K62G6jmAuLWXbkvyD69v, lane MERGE-INSTRUCTION-PARSE)
+# Spec: "No widening of authority ... A batch header records only when the same prompt
+# directs a merge and cancels nothing." An operator who limits the merge to one PR, or
+# forbids any other merge, has not directed the batch list; a header that withholds its
+# list in other words ("needs review") does not authorize it either. On main none of
+# these prompts records a batch PR.
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Merge #1 only.\nBatch 2: eligible: #9, #10",
+        "Merge #1. Do not merge anything else.\nBatch 2: eligible: #9, #10",
+        "Merge #1.\nBatch 2 needs review: #9, #10",
+    ],
+    ids=["only", "nothing-else", "needs-review"],
+)
+def test_audit_a_limited_or_withheld_batch_records_nothing_beyond_the_named_merge(
+    prompt: str,
+) -> None:
+    assert _bound(prompt) == {(CWD, 1)}
+
+
+# AUDITOR-SECTION-END
