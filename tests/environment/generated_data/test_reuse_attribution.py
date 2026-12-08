@@ -172,3 +172,104 @@ def test_event_validates_against_the_installed_memory_schema(recorder) -> None:
         assert model.attribution() == expected
     else:
         assert {n: getattr(model, n, None) for n in expected} == expected
+
+
+CALLER_FIELDS = ("action_ref", "benefit_ref")
+
+
+def _finalization_with(**refs: Any) -> Any:
+    return recorder_mod.ReuseFinalization(
+        outcome="reduced_discovery",
+        evidence={"test": True},
+        correction_required=False,
+        validity_confirmed=True,
+        **refs,
+    )
+
+
+@pytest.mark.parametrize("name", CALLER_FIELDS)
+def test_caller_ref_absent_stays_absent(recorder, name: str) -> None:
+    rec, transport = recorder
+    rec.finalize_outcome(_pending(), _finalization_with(**{name: None}))
+    assert name not in _sent(transport)
+
+
+@pytest.mark.parametrize("name", CALLER_FIELDS)
+def test_caller_ref_valid_passes_through_verbatim(recorder, name: str) -> None:
+    rec, transport = recorder
+    value = {"action_ref": "Quantum-L9/Cursor-Governance#1650", "benefit_ref": "ci:run/123"}[name]
+    rec.finalize_outcome(_pending(), _finalization_with(**{name: value}))
+    event = _sent(transport)
+    assert event[name] == value
+    other = next(n for n in CALLER_FIELDS if n != name)
+    assert other not in event, "one caller field never implies the other"
+
+
+def test_both_caller_refs_in_ladder_order(recorder) -> None:
+    rec, transport = recorder
+    pending = _pending()
+    rec.record_selection(pending, evidence={})
+    rec.record_injection(pending, evidence={})
+    rec.finalize_outcome(
+        pending, _finalization_with(action_ref="commit:abc", benefit_ref="verdict:1")
+    )
+    event = _sent(transport)
+    assert [n for n in event if n.endswith("_ref")] == list(MEMORY_290_FIELDS)
+
+
+@pytest.mark.parametrize("name", CALLER_FIELDS)
+@pytest.mark.parametrize(
+    "bad",
+    ["", "x" * (MEMORY_290_MAX_LENGTH + 1), 7, True, {"ref": "x"}],
+    ids=["empty", "too-long", "int", "bool", "object"],
+)
+def test_caller_ref_invalid_is_rejected(recorder, name: str, bad: Any) -> None:
+    rec, transport = recorder
+    with pytest.raises(ValueError, match=name):
+        _finalization_with(**{name: bad})
+    assert transport.events == []
+
+
+def test_caller_ref_at_the_bound_is_accepted(recorder) -> None:
+    rec, transport = recorder
+    value = "x" * MEMORY_290_MAX_LENGTH
+    rec.finalize_outcome(_pending(), _finalization_with(action_ref=value))
+    assert _sent(transport)["action_ref"] == value
+
+
+def test_cli_passes_caller_refs_through_and_omits_absent(tmp_path: Path, monkeypatch) -> None:
+    import json
+
+    captured: list[dict[str, Any]] = []
+
+    class Capture:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def record(self, event: Any) -> dict[str, str]:
+            captured.append(dict(event))
+            return {"status": "recorded"}
+
+    monkeypatch.setattr(recorder_mod, "CommandReuseTransport", Capture)
+    monkeypatch.chdir(tmp_path)
+    payload = {
+        "record_id": "6f1c2a52-6a6b-4c5a-9b0e-2f9f0d0b7a11",
+        "consumer": {
+            "repository": "r",
+            "campaign_id": "c",
+            "action_id": "a",
+            "agent_id": "g",
+            "role": "verifier",
+        },
+        "use": {"context_pack_id": "p", "query": "q"},
+        "outcome": "reduced_discovery",
+        "occurred_at": "2026-12-08T00:00:00Z",
+        "action_ref": "commit:abc",
+    }
+    (tmp_path / "event.json").write_text(json.dumps(payload), encoding="utf-8")
+    code = recorder_mod.main(
+        ["--database", str(tmp_path / "db.sqlite3"), "--event", "event.json", "--command", "x"]
+    )
+    assert code == 0
+    assert captured[0]["action_ref"] == "commit:abc"
+    assert "benefit_ref" not in captured[0]
