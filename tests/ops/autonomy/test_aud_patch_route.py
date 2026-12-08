@@ -444,3 +444,92 @@ def test_the_validator_passes_a_valid_file(tmp_path: Path) -> None:
 )
 def test_the_validator_fails_a_malformed_file(tmp_path: Path, text: str, campaign: str) -> None:
     assert validate_cto_grants.validate(_validator_root(tmp_path, text, campaign))
+
+
+# --- ACCEPTANCE CASE (CTO DIRECTIVE, P1): Memory MEM-G6 ---------------------------------------
+# Live case: auditor commit 0f3cfd75 (tests/ops/memory/test_hook_envelope.py, blob c96f4156)
+# onto the unpublished branch agent/p3-mem-cg-a/MEM-G6 @3b61a45. The gate refused the builder's
+# `git am` of that patch (G13 byte identity against the older auditor commit). The live commit
+# is not reachable from here (the lane is unpublished), so this fixture rebuilds the case from
+# the real file at origin/main: the same path, an auditor baseline, a Memory-campaign auditors
+# entry, the same branch name, and an auditor commit that changes the file. The live landing is
+# documented in the lane spec (Acceptance case).
+
+MEMORY_FILE = "tests/ops/memory/test_hook_envelope.py"
+MEMORY_CAMPAIGN = "memory-campaign"
+MEMORY_CTO = "session_memcto"
+MEMORY_AUDITOR = "session_memaudit"
+MEMORY_BRANCH = "agent/p3-mem-cg-a/MEM-G6"
+
+
+@pytest.fixture
+def mem_g6(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "cg"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "agent@example.invalid")
+    _git(root, "config", "user.name", "agent")
+    base = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "show", f"origin/main:{MEMORY_FILE}"],
+        capture_output=True,
+        check=False,
+    )
+    text = (
+        base.stdout.decode()
+        if base.returncode == 0 and base.stdout
+        else "def test_x():\n    pass\n"
+    )
+    (root / MEMORY_FILE).parent.mkdir(parents=True)
+    (root / MEMORY_FILE).write_text(text, encoding="utf-8")
+    (root / ".l9").mkdir()
+    (root / ".gitignore").write_text(".l9/\n", encoding="utf-8")
+    message = f"test: hook envelope audit\n\n{TRAILER}\nClaude-Session: https://claude.ai/code/{MEMORY_AUDITOR}"
+    _commit_as(root, AUDITOR_AUTHOR, message, MEMORY_FILE, ".gitignore")
+    grants = f"docs/campaigns/{MEMORY_CAMPAIGN}/cto-grants.json"
+    (root / grants).parent.mkdir(parents=True)
+    (root / grants).write_text(
+        _registry([_auditor(session=MEMORY_AUDITOR, cto=MEMORY_CTO)], campaign=MEMORY_CAMPAIGN),
+        encoding="utf-8",
+    )
+    _git(root, "add", grants)
+    _git(root, "commit", "-q", "-m", "docs: Memory CTO seeds its auditors entry")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "checkout", "-q", "-b", MEMORY_BRANCH)
+    monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: MEMORY_CTO)
+    return root
+
+
+def _memory_auditor_patch(
+    root: Path, author: str = AUDITOR_AUTHOR, session: str = MEMORY_AUDITOR
+) -> tuple[str, bytes]:
+    _git(root, "checkout", "-q", "-b", "auditor")
+    path = root / MEMORY_FILE
+    changed = (
+        path.read_text(encoding="utf-8") + "\n\ndef test_mem_g6_envelope_case():\n    assert True\n"
+    )
+    path.write_text(changed, encoding="utf-8")
+    message = f"test(audit): MEM-G6 hook envelope\n\n{TRAILER}\nClaude-Session: https://claude.ai/code/{session}"
+    _commit_as(root, author, message, MEMORY_FILE)
+    out = _git(root, "format-patch", "-1", "HEAD", "-o", str(root / ".l9")).strip()
+    _git(root, "checkout", "-q", MEMORY_BRANCH)
+    return Path(out).name, changed.encode()
+
+
+def test_mem_g6_the_auditor_patch_lands_through_the_route(mem_g6: Path) -> None:
+    patch, expected = _memory_auditor_patch(mem_g6)
+    before = _bash(f"git am .l9/{patch}", mem_g6, session_role.ROLE_CHILD)
+    assert before.allow, before.reason
+    _git(mem_g6, "am", "-q", f".l9/{patch}")
+    blob = _git(mem_g6, "rev-parse", f"HEAD:{MEMORY_FILE}").strip()
+    assert blob == _git(mem_g6, "rev-parse", "auditor:" + MEMORY_FILE).strip()
+    assert session_role.auditor_bytes(mem_g6 / MEMORY_FILE) == expected
+
+
+@pytest.mark.parametrize(
+    ("author", "session"),
+    [(BUILDER_AUTHOR, MEMORY_AUDITOR), (AUDITOR_AUTHOR, AUDITOR)],
+    ids=["author_mismatch", "auditor_of_another_cto"],
+)
+def test_mem_g6_an_unverified_patch_stays_refused(mem_g6: Path, author: str, session: str) -> None:
+    patch, _ = _memory_auditor_patch(mem_g6, author, session)
+    assert not _bash(f"git am .l9/{patch}", mem_g6, session_role.ROLE_CHILD).allow
