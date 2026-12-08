@@ -411,6 +411,9 @@ def forged_elsewhere(repo: Path, tmp_path: Path) -> tuple[Path, str]:
     """A trailered commit made in another repository and fetched into this one."""
     scratch = tmp_path / "scratch"
     subprocess.run(["git", "clone", "-q", str(repo), str(scratch)], check=True)
+    # a clone does not copy repository-local config, and a CI runner has no global identity
+    _git(scratch, "config", "user.email", "agent@example.invalid")
+    _git(scratch, "config", "user.name", "agent")
     (scratch / "ops" / "x.py").write_text("X = 99\n", encoding="utf-8")
     _git(scratch, "add", "ops/x.py")
     _git(scratch, "commit", "-q", "-m", f"forged\n\n{TRAILER}")
