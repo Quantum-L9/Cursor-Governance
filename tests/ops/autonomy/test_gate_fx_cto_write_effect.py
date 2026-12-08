@@ -291,3 +291,32 @@ def test_audit_a_cto_inline_program_that_writes_nothing_out_of_scope_is_allowed(
 
 
 # AUDITOR-SECTION-END
+
+
+# --- auditor-contributed criteria, round 2 (re-audit of PR #1620 @ b645c745, auditor
+# session session_01X2K62G6jmAuLWXbkvyD69v). Lane decision D8: "An interpreter reading its
+# program on stdin is judged on the program wherever it comes from". A shell or perl reading
+# its program from a pipe was allowed at that head while `bash <<<` was judged. The producer
+# satisfies these by changing the candidate, never by editing this section.
+# AUDITOR-SECTION-2-BEGIN
+
+AUDIT2_STDIN_PROGRAMS = {
+    "echo_pipe_bash": "echo 'echo X = 2 > ops/x.py' | bash",
+    "echo_pipe_sh": "echo 'echo X = 2 > ops/x.py' | sh",
+    "printf_pipe_bash_s": "printf '%s\\n' 'echo X = 2 > ops/x.py' | bash -s",
+    "echo_pipe_perl": "echo 'open(F, \">ops/x.py\")' | perl",
+}
+
+
+@pytest.mark.parametrize("name", sorted(AUDIT2_STDIN_PROGRAMS))
+def test_audit2_a_cto_program_piped_into_a_shell_or_perl_is_refused(repo: Path, name: str) -> None:
+    decision = _bash(AUDIT2_STDIN_PROGRAMS[name], repo, "cto")
+    assert not decision.allow, f"{name}: {decision.reason}"
+
+
+def test_audit2_a_read_only_program_piped_into_a_shell_is_allowed(repo: Path) -> None:
+    decision = _bash("echo 'git status --short' | bash", repo, "cto")
+    assert decision.allow, decision.reason
+
+
+# AUDITOR-SECTION-2-END
