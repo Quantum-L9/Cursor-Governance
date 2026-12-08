@@ -34,31 +34,6 @@ DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MO
 | Shared coordinator (C) | Liveness, merge bar, audit, publication and brief delivery follow `governance/cto-mode/MODE.yaml` `operating_protocol.coordinator`; worker trust, write mediation, timeouts, PATCH_LEDGER and container lifecycle stay this mode's |
 | End-session (CP-1) | Three briefs: the two standard handoffs plus `03-cto-protocol-brief.md` (ranks above them; includes /lcto vs /lcto-pec), via `session_debt.py handoff --briefs-root` |
 
-## Execution
-
-**Master CTO** (in `/lcto` mode) launches the sub-CTO:
-
-1. `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" launch-spec --role cto --mode lcto-pec --cto-session <master session id> --lane-repo <owner/name> --model <model>`
-2. Call `create_session` with the printed `create_session` fields, then `add_repo` per the
-   printed list. Never hand-write the prompt: `--brief` is refused with this mode, and so is
-   `--role coding-agent` (`LCTO_PEC_NO_CLOUD_CODING_AGENTS`).
-
-**Sub-CTO** (its launch prompt says this too):
-
-1. `session_role.py register-cto --reports-to <master session id>`.
-2. `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --mode lcto-pec --workspace "$PWD"`.
-   It turns `/lcto` mode on for the session and records the restriction in
-   `.l9/lcto-pec-mode/session.json` and in a session-keyed record under
-   `~/.l9/lcto-pec-mode/sessions/`. From then on `cto_mode.py launch-spec` refuses every
-   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`), and the
-   PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its `create_session` calls,
-   in any working directory.
-3. Read the JSON `mode` exactly as `/lcto`; `lcto_pec` carries this mode's state.
-   `status --mode lcto-pec` works the same way. `off --mode lcto-pec` turns `/lcto` mode
-   off but keeps the restriction: the session cannot lift it (L9-AUTH-001).
-
-`child-prompt --mode lcto-pec` prints the sub-CTO launch prompt alone.
-
 ## Protocol changes persisted (2026-12-08)
 
 Operator directive, verbatim: "i want all changes to cto protocol and cto-pec protocol
@@ -112,5 +87,30 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
 - **CTO-PEC auditor.** ONE AUDITOR PER CTO supersedes "you launch no auditor" in the
   sub-CTO prompt. Until `launch-spec` and `swarm_role_gate.py` admit that one launch from
   a `/lcto-pec` session, a refused auditor launch is a CTO-BLOCKER to the master.
+
+## Execution
+
+**Master CTO** (in `/lcto` mode) launches the sub-CTO:
+
+1. `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" launch-spec --role cto --mode lcto-pec --cto-session <master session id> --lane-repo <owner/name> --model <model>`
+2. Call `create_session` with the printed `create_session` fields, then `add_repo` per the
+   printed list. Never hand-write the prompt: `--brief` is refused with this mode, and so is
+   `--role coding-agent` (`LCTO_PEC_NO_CLOUD_CODING_AGENTS`).
+
+**Sub-CTO** (its launch prompt says this too):
+
+1. `session_role.py register-cto --reports-to <master session id>`.
+2. `"$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --mode lcto-pec --workspace "$PWD"`.
+   It turns `/lcto` mode on for the session and records the restriction in
+   `.l9/lcto-pec-mode/session.json` and in a session-keyed record under
+   `~/.l9/lcto-pec-mode/sessions/`. From then on `cto_mode.py launch-spec` refuses every
+   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`), and the
+   PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its `create_session` calls,
+   in any working directory.
+3. Read the JSON `mode` exactly as `/lcto`; `lcto_pec` carries this mode's state.
+   `status --mode lcto-pec` works the same way. `off --mode lcto-pec` turns `/lcto` mode
+   off but keeps the restriction: the session cannot lift it (L9-AUTH-001).
+
+`child-prompt --mode lcto-pec` prints the sub-CTO launch prompt alone.
 
 --- End Command ---
