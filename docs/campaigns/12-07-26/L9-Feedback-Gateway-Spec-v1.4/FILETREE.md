@@ -71,13 +71,19 @@ Freeze v1.4 at the specification level. Runtime artifacts must be traceable to t
 
 ## Executable draft (2026-12-07)
 
-`workflow.json` is the secret-free export of inactive workflow `QY3Mc3owBeNuxPGU` on `https://ibeylin.app.n8n.cloud`, version `aab03f6a-f685-4693-b86b-68e4483a1467`. It is not an employee link. Chat Trigger `public` is false. No GitHub node and no agent tool is connected. The publication gate sets `publication_enabled` false. The requirements-analyst system message is the frozen `INTAKE_PROMPT.md` body plus a workflow authorization block that says publication is closed.
+`workflow.json` is the secret-free export of inactive workflow `QY3Mc3owBeNuxPGU` on `https://ibeylin.app.n8n.cloud`, version `602e7e29-0306-4e84-9626-184f5d5d2f52`. It is not an employee link. Chat Trigger `public` is false. No GitHub node and no agent tool is connected. The publication gate sets `publication_enabled` false. The requirements-analyst system message is the frozen `INTAKE_PROMPT.md` body plus a workflow authorization block that says publication is closed.
 
 Employee release stays **NOT READY** until these receipts exist:
 
 - `origin:user` and the applicable pilot labels are admitted by the `.github` owner and synced to `cryptoxdog/IB-Odoo_19`
 - an evidence-only ref is proven not to build or deploy Odoo
-- an approved vision-model credential and hosted-chat authentication are bound in n8n
+- hosted-chat authentication is bound (`basicAuth` or `n8nUserAuth`; `none` stays forbidden)
 - the n8n server version is read from the API (this account's API reported `unknown`)
 
-The n8n validator returned valid, with warnings. The missing-tool warning is intentional. The missing-systemMessage warning does not match the readback: the frozen instruction is stored at `parameters.options.systemMessage`. Node versions are the ones this account accepted (`chatTrigger` 1.3, agent 1.7, OpenAI chat model 1, window memory 1.3).
+The n8n validator returned valid, with warnings. The missing-tool warning is intentional. The missing-systemMessage warning does not match the readback: the frozen instruction is stored at `parameters.options.systemMessage`. Node versions this account accepts are `chatTrigger` 1.3, agent 1.7, OpenAI-compatible chat model 1.2, and window memory 1.3.
+
+## Model slot and publisher (2026-12-07)
+
+The Language model node is the swap slot. Its credential is `DeepSeek - L9 Feedback` (`94mCZUDR7weAjiq2`, type `openAiApi`, URL `https://api.deepseek.com/v1`). The model id is `parameters.model.value`. The default is `deepseek-flash` because `GET /models` reports image input for Flash and text-only input for `deepseek-v4-pro`. Changing that one value is the experiment. Do not paste the key into the export.
+
+`GITHUB_TOKEN` in Infisical is login `cryptoxdog` and can administer private `cryptoxdog/IB-Odoo_19`. n8n stores that identity as `GitHub cryptoxdog - L9 Feedback` (`5kFfsCCPBwaNa8dz`). No workflow node references it. Publication stays closed.

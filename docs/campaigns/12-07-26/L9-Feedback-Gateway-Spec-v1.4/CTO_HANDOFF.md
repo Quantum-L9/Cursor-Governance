@@ -175,3 +175,12 @@ The final review re-read the conversation and all seven v1.3 archive entries, pr
 | IdeaOS concept ends with CTO/architect specification; no code or downstream execution skill | CONCEPT; FILETREE; evidence register | Archive contains seven Markdown specifications only; Cursor performs later realization. |
 
 The package is final at the concept/specification boundary. It deliberately does not claim live release readiness or expand the approved scope. The founder's latest instruction assigns Cursor the bounded realization, API deployment and test/debug work; access and canonical authority still require the verified scope. No further conceptual decisions are needed unless live evidence contradicts a frozen requirement. Keep the hedgehog: listen, clarify, normalize, publish, stop.
+
+## Observed bindings (2026-12-07)
+
+Live checks, not a release claim:
+
+- DeepSeek `GET /models` on Infisical `DEEPSEEK_API_KEY`: `deepseek-v4-pro` is text only; `deepseek-flash` accepts text and image. A text completion to `https://api.deepseek.com/v1/chat/completions` with `deepseek-flash` returned `ok`.
+- The Language model on inactive workflow `QY3Mc3owBeNuxPGU` is that Flash id, credential `DeepSeek - L9 Feedback` (`94mCZUDR7weAjiq2`). Swap `parameters.model.value` only.
+- Infisical `GITHUB_TOKEN` is GitHub login `cryptoxdog` with admin on private `cryptoxdog/IB-Odoo_19`. n8n credential `GitHub cryptoxdog - L9 Feedback` (`5kFfsCCPBwaNa8dz`) stores it and is not attached to a node.
+- Hosted chat is still not public. Publication is still closed. An image through the n8n chat node has not been executed.

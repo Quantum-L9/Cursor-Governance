@@ -76,3 +76,22 @@ Cursor owns realization and the iterative test/debug loop. Use the detailed `CTO
 ## Executable draft (2026-12-07)
 
 Founder instruction after the freeze: make this pack executable. `workflow.json` is now an inactive fail-closed draft on the existing n8n account, id `QY3Mc3owBeNuxPGU`. It interviews under the frozen prompt and cannot publish. Employee release remains NOT READY. The frozen requirements, destination, and intake-only boundary are unchanged. `FILETREE.md` records the draft identity and the receipts that still block release.
+
+## Model slot (2026-12-07)
+
+The founder asked for DeepSeek Pro instead of OpenAI when it can read images, and for the model to stay swappable.
+
+Live `GET https://api.deepseek.com/models` on the Infisical `DEEPSEEK_API_KEY` returned two models:
+
+| Model id | Name | Input |
+|---|---|---|
+| `deepseek-v4-pro` | DeepSeek-V4-Pro | text |
+| `deepseek-flash` | DeepSeek-V4.1-Flash | text and image |
+
+DeepSeek Pro cannot read a screenshot. The default slot is `deepseek-flash`, which the same key accepted at `https://api.deepseek.com/v1/chat/completions`. JPEG, PNG, GIF, and WebP are the formats that API documents for Flash. A live image round-trip through n8n is still unproven.
+
+Swap by changing one field on the Language model node: `parameters.model.value`. Leave the credential in place. `deepseek-v4-pro` is the text-only experiment. The node type stays the OpenAI-compatible chat model because this account already runs that node at typeVersion 1.2, and the native DeepSeek node only offers the older `deepseek-chat` choice. The credential `DeepSeek - L9 Feedback` (`94mCZUDR7weAjiq2`) is an `openAiApi` credential whose URL is `https://api.deepseek.com/v1`. The key is not in the export.
+
+## Publisher (2026-12-07)
+
+Infisical `GITHUB_TOKEN` authenticates as GitHub login `cryptoxdog` and can read the private repository `cryptoxdog/IB-Odoo_19` with admin, maintain, push, triage, and pull. That is broader than issue-and-contents. No narrower token is bound. The same identity is stored in n8n as `GitHub cryptoxdog - L9 Feedback` (`5kFfsCCPBwaNa8dz`) and is not attached to any node. The publication gate still does not call GitHub.
