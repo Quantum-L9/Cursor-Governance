@@ -2556,8 +2556,33 @@ def fresh_clone_targets(command: str, root: Path | None) -> frozenset[Path]:
     return frozenset(fresh)
 
 
+#: What points a git command at a repository other than its cwd: a global option,
+#: a ``-c core.worktree=…`` override, or a GIT_* location variable.
+_REPOSITORY_REDIRECT_OPTIONS = ("--git-dir", "--work-tree")
+_REPOSITORY_REDIRECT_ENV = re.compile(
+    r"^(?:GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY)="
+)
+
+
+def _names_another_repository(segment: str) -> bool:
+    """True when a segment says which repository it acts on other than by its cwd.
+
+    Such a segment is never judged as part of a fresh clone, whatever its cwd: it can
+    name an existing worktree (``--git-dir``/``--work-tree``, ``GIT_DIR``/``GIT_WORK_TREE``),
+    and it is judged as it would be without the clone (auditor finding on #1685).
+    """
+    for word in segment_words(segment):
+        if _REPOSITORY_REDIRECT_ENV.match(word) or word.startswith(_REPOSITORY_REDIRECT_OPTIONS):
+            return True
+        if "core.worktree" in word.casefold() or "core.bare" in word.casefold():
+            return True
+    return False
+
+
 def _fresh_target_of(segment: str, directory: Path | None, fresh: frozenset[Path]) -> Path | None:
     """The fresh clone a segment runs in (or creates), or None."""
+    if _names_another_repository(segment):
+        return None
     target = _clone_target(segment, directory)
     if target is not None and target in fresh:
         return target
