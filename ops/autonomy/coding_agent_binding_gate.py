@@ -2650,17 +2650,28 @@ def _resolves(repo: Path, rev: str) -> str | None:
 _ENTERING_LIMIT = 2000
 
 
+#: The one published history the entry rule trusts without re-judging (GATE-FX-2 item 4,
+#: CTO ANSWER A+C): merged history has passed audit and merge. Any other origin ref is a
+#: branch a builder can push, so a forged trailered commit on it is judged like any other.
+_TRUSTED_ORIGIN_REF = "refs/remotes/origin/main"
+
+
 def _entering_reason(repo: Path, target: str, base: str, roles: Any) -> str | None:
     """Why moving ``base`` to ``target`` would bring an unverified auditor commit, or None.
 
-    The commits judged are those ``target`` brings that are in neither ``base`` nor anything
-    published on ``origin`` (``rev-list <target> --not <base> --remotes=origin``). Each one
-    carrying the auditor trailer must verify as the registered auditor's own (D2). A target
-    that does not resolve brings nothing (git refuses the move itself)."""
+    The commits judged are those ``target`` brings that are in neither ``base`` nor
+    ``origin/main`` (``rev-list <target> --not <base> origin/main``). Each one carrying the
+    auditor trailer must verify as the registered auditor's own (D2) AND be reachable from a
+    head that auditor named in a published verdict on the lane PR
+    (``auditor_verdict_provenance``; GATE-FX-2 item 4). Another origin branch is not
+    trusted: a builder can push one. A target that does not resolve brings nothing (git
+    refuses the move itself)."""
     sha = _resolves(repo, target)
     if sha is None:
         return None
     exclude = [base] if _resolves(repo, base) else []
+    if _resolves(repo, _TRUSTED_ORIGIN_REF):
+        exclude.append(_TRUSTED_ORIGIN_REF)
     try:
         proc = subprocess.run(
             [
@@ -2672,7 +2683,6 @@ def _entering_reason(repo: Path, target: str, base: str, roles: Any) -> str | No
                 sha,
                 "--not",
                 *exclude,
-                "--remotes=origin",
             ],
             capture_output=True,
             timeout=10,
@@ -2695,10 +2705,116 @@ def _entering_reason(repo: Path, target: str, base: str, roles: Any) -> str | No
         if registered is None:
             cto = _lane_cto_session(roles)
             registered = registered_auditors(repo, cto, roles) if cto else {}
-        reason = verify_auditor_commit(commit, registered, roles)
+        reason = verify_auditor_commit(commit, registered, roles) or (
+            auditor_verdict_provenance(repo, entering, commit, roles)
+        )
         if reason is not None:
             return f"{entering[:12]} is marked {roles.AUDITOR_TRAILER!r} but {reason}"
     return None
+
+
+# --- auditor-commit provenance (GATE-FX-2 item 4, CTO ANSWER A+C) ---------------------------
+# Every Claude session commits as the same author (``Claude <noreply@anthropic.com>``), so the
+# author check of verify_auditor_commit is not a discriminator, and the Claude-Session trailer
+# is text. Provenance carries it: an auditor commit that is not on origin/main enters history
+# only when the auditor itself named a head containing it in a published verdict.
+
+_ORIGIN_SLUG = re.compile(r"github\.com[:/](?P<slug>[^/\s]+/[^/\s]+?)(?:\.git)?/?$")
+
+
+def _gh_api_json(path: str) -> Any:
+    """One ``gh api`` GET (REST), parsed; raises on any failure."""
+    proc = subprocess.run(
+        ["gh", "api", "--method", "GET", path],
+        capture_output=True,
+        timeout=20,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.decode(errors="replace").strip()[:200] or "gh api failed")
+    return json.loads(proc.stdout.decode("utf-8", errors="replace"))
+
+
+def _git_out(repo: Path, *args: str) -> str | None:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), *args], capture_output=True, timeout=5, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = proc.stdout.decode(errors="replace").strip()
+    return out if proc.returncode == 0 and out else None
+
+
+def _lane_pulls(repo: Path) -> tuple[str, list[int]] | None:
+    """(owner/name, PR numbers) of the lane: every PR whose head is the current branch."""
+    url = _git_out(repo, "remote", "get-url", "origin")
+    branch = _git_out(repo, "symbolic-ref", "--short", "-q", "HEAD")
+    match = _ORIGIN_SLUG.search(url or "")
+    if match is None or not branch:
+        return None
+    slug = match.group("slug")
+    owner = slug.split("/", 1)[0]
+    pulls = _gh_api_json(f"repos/{slug}/pulls?head={owner}:{branch}&state=all&per_page=100")
+    if not isinstance(pulls, list):
+        raise RuntimeError("the pulls listing is not a list")
+    return slug, [int(pull["number"]) for pull in pulls if isinstance(pull, dict)]
+
+
+def _verdict_heads(slug: str, pulls: list[int], auditor: str) -> set[str]:
+    """Heads ``auditor`` named in a well-formed AUDIT PASS|FAIL verdict on ``pulls``.
+
+    The verdict's auditor is its ``Auditor:`` line (audit_verdict.parse_comment), the
+    campaign's identity convention: GitHub authorship carries none on this surface."""
+    import audit_verdict  # noqa: PLC0415 - read only when an auditor commit is entering
+
+    heads: set[str] = set()
+    for number in pulls:
+        for page in range(1, 51):
+            batch = _gh_api_json(f"repos/{slug}/issues/{number}/comments?per_page=100&page={page}")
+            if not isinstance(batch, list):
+                raise RuntimeError("the comments listing is not a list")
+            for comment in batch:
+                record = audit_verdict.parse_comment(comment)
+                if isinstance(record, audit_verdict.VerdictRecord) and record.auditor == auditor:
+                    heads.add(record.head_sha)
+            if len(batch) < 100:
+                break
+    return heads
+
+
+def auditor_verdict_provenance(
+    repo: Path, sha: str, commit: _AuditorCommit, roles: Any
+) -> str | None:
+    """None when ``sha`` is reachable from a head its auditor named in a published verdict on
+    the lane PR (the PR whose head is the current branch); else why not.
+
+    The auditor is the commit's one ``Claude-Session`` trailer (verify_auditor_commit has
+    already required exactly one, naming a registered auditor). Unreadable GitHub, no lane
+    PR, or a named head this clone does not hold counts as no provenance (fail closed)."""
+    sessions = [
+        value.rstrip("/").rsplit("/", 1)[-1]
+        for value in _trailer_values(commit.message, _SESSION_TRAILER, roles)
+    ]
+    if len(sessions) != 1:
+        return f"it names {len(sessions)} {_SESSION_TRAILER} trailers, not exactly one"
+    auditor = sessions[0]
+    try:
+        lane = _lane_pulls(repo)
+        heads = _verdict_heads(lane[0], lane[1], auditor) if lane else set()
+    except Exception as exc:  # noqa: BLE001 - unreadable provenance is no provenance
+        return f"its provenance cannot be read ({type(exc).__name__}: {exc}) (fail closed)"
+    if lane is None:
+        return "this branch has no lane PR on origin, so no verdict can vouch for it"
+    for head in sorted(heads):
+        if _resolves(repo, head) and _is_ancestor(repo, sha, head):
+            return None
+    return (
+        f"no AUDIT PASS|FAIL verdict by auditor {auditor} on {lane[0]} "
+        f"#{', #'.join(str(n) for n in lane[1]) or '(none)'} names a head that contains it; "
+        "an auditor commit off origin/main enters history only from a head its auditor "
+        "published a verdict on (GATE-FX-2)"
+    )
 
 
 def _history_entry_decision(
