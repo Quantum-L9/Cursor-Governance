@@ -2819,6 +2819,77 @@ _PROGRAM_OPTION_WORDS = frozenset({"-c", "-e", "-E", "--eval", "--command", "--e
 _SED_WRITES = re.compile(r"\b[wW]\s+\S|(?:^|[;\n{])\s*[\d,$!/^.*\\]*e(?:\s|$)")
 
 
+#: An editor-style write command and the file it names (``w f``, ``wq f``, ``:saveas f``).
+_EDITOR_WRITE = re.compile(
+    r"(?:^|[\n|;:])\s*[\d,.$%'+\-]*\s*(?:wq?a?|W|x|write|saveas|sav|update|up)!?"
+    r"(?:\s+(?P<target>[^\s|;]+))?\s*(?=$|[\n|;])",
+    re.MULTILINE,
+)
+
+
+def _program_option(word: str) -> bool:
+    """A word that hands the program its next argument as a program text (``-c``,
+    ``--eval``, or a short-option cluster ending in one: ``ex -sc``)."""
+    if word in _PROGRAM_OPTION_WORDS:
+        return True
+    return bool(re.fullmatch(r"-[A-Za-z]+", word)) and word[-1] in "ceE"
+
+
+def _fed_program_targets(
+    program: str,
+    args: list[str],
+    segment: str,
+    stdin: str | None,
+    piped: str | None,
+    fed: bool,
+) -> list[str]:
+    """Write targets of a program that is not judged by name and is not a data consumer.
+
+    If it is fed no program (no stdin, here-string, input file or program option) it
+    writes only what its arguments' writers say elsewhere: nothing here. If it is fed one,
+    it can write its file arguments and any file a write command in the visible program
+    names; a program it is fed but the command does not show, a shell escape (``!``), or a
+    fed program with no file to write is undeterminable (fail closed)."""
+    texts: list[str] = []
+    files: list[str] = []
+    skip = False
+    for index, word in enumerate(args):
+        if skip:
+            skip = False
+            continue
+        if _program_option(word):
+            if index + 1 < len(args):
+                texts.append(args[index + 1])
+            skip = True
+        elif word.startswith(("<", ">")) or re.match(r"\d*>|&>", word):
+            break
+        elif not word.startswith(("-", "+")):
+            files.append(word)
+    here_string = _here_string(segment)
+    for source in (stdin, here_string):
+        if source is not None:
+            texts.append(source)
+    if fed:
+        if piped is None:
+            raise _Undeterminable(f"{program} is fed a program on a pipe the command does not show")
+        texts.append(piped)
+    if _input_files(segment):
+        raise _Undeterminable(f"{program} reads a program from a file on stdin")
+    if not texts:
+        return []
+    for text in texts:
+        if "!" in text:
+            raise _Undeterminable(f"the program fed to {program} can run a shell command")
+    if not files and not any(_EDITOR_WRITE.search(text) for text in texts):
+        raise _Undeterminable(f"{program} is fed a program and names no file it writes")
+    targets = list(files)
+    for text in texts:
+        for match in _EDITOR_WRITE.finditer(text):
+            if match.group("target"):
+                targets.append(match.group("target"))
+    return targets
+
+
 def _pipe_fed_segments(text: str) -> set[str] | None:
     """Top-level segments of ``text`` whose stdin is a pipe (None when the text cannot
     be scanned: every segment is then treated as fed, fail closed)."""
@@ -2926,14 +2997,9 @@ def _segment_write_targets(
             or program in {"git", "find", "dd", "xargs", "sed"}
         )
         if not judged_by_name and program not in _DATA_CONSUMERS:
-            # CTO ANSWER round 2: any program fed a program (stdin, here-string, an input
-            # file, or a program option) is undeterminable unless judged by name above.
-            if fed or stdin is not None or _here_string(segment) is not None:
-                raise _Undeterminable(f"{program} is fed text on stdin it may run as a program")
-            if _input_files(segment):
-                raise _Undeterminable(f"{program} reads a file on stdin it may run as a program")
-            if _PROGRAM_OPTION_WORDS.intersection(args):
-                raise _Undeterminable(f"{program} is given a program in its arguments")
+            # CTO ANSWER round 2: a program fed a program (stdin, a here-string, an input
+            # file, or a program option) is judged on what that program can write.
+            raw.extend(_fed_program_targets(program, args, segment, stdin, piped, fed))
         if program == "sed":
             scripts = [
                 args[index + 1]

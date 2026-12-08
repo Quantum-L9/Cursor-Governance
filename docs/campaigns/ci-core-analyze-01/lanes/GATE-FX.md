@@ -109,10 +109,15 @@ code from CTO sessions on 2026-12-08 (#1610).
   A program judged by name (a script run, an interpreter, a shell, awk, an argument
   writer, an in-place editor, git, find, dd, xargs, sed) is judged as above. A program in
   the data-consumer set (`_DATA_CONSUMERS`: readers, filters, printers, `jq`, `gh`, shell
-  builtins and keywords) never runs what it is fed. Any other program fed a pipe, a
-  heredoc, a here-string or `< file`, or given a program option (`-c`, `-e`, `-E`,
-  `--eval`, `--command`, `--exec`), is undeterminable, so ed, ex, vim, dc and the next
-  interpreter are refused without being named. Data consumers' own writes are judged too:
+  builtins and keywords) never runs what it is fed. Any other program fed a program (a
+  pipe, a heredoc, a here-string, or a program option: `-c`, `-e`, `-E`, `--eval`,
+  `--command`, `--exec`, or a short cluster ending in one, `ex -sc`) is judged on what
+  that program can write: its file arguments plus any file an editor-style write command
+  (`w`, `wq`, `x`, `write`, `saveas`, `update`) in the visible program names. It is
+  undeterminable when the program is not visible (an unseen pipe, `< file`), contains a
+  shell escape (`!`), or names no file to write. So ed, ex, vim, dc and the next
+  interpreter are judged without being named, and a scripted editor on an `.l9` file
+  stays allowed (auditor round 3 at `1406403`). Data consumers' own writes are judged too:
   `sed` `w`/`W`/`e` commands and `-f` scripts, `sort -o`, and `uniq`'s output argument.
   Tests: `tests/ops/autonomy/test_gate_fx_program_feed.py`.
 - **Path fence (CTO ANSWER GATE-FX).** This lane edits nothing under `ops/memory/**`,
