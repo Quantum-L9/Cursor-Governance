@@ -22,7 +22,7 @@ after it.
 | Lane | Kind | State at halt | Artifacts |
 |---|---|---|---|
 | REL20-NOTES | PEC | Running at halt. First run `f7179e` was rejected before any work: a YAML defect in the spec plus no PyYAML in the toolchain, both fixed. Status of the second run is below. | Spec at `.l9/pec-fill/specs/REL20-NOTES/CAMPAIGN_SOURCE.yaml`, under the compiler checkout's gitignored `.l9`. Writes `docs/release/v0.20.0/DELTA.md` and `docs/release/v0.20.0/RELEASE-NOTES.md`. |
-| DEPLOCK | PEC | Running at halt. FIX-FIRST fix for the pip-audit failure "no uv.lock, requirements.txt or requirements/*.lock" on #110/#111 (run 48161836807, job 147816134444). | Spec at `.l9/pec-fill/specs/DEPLOCK/CAMPAIGN_SOURCE.yaml`. Writes `requirements/runtime.lock` (uv pip compile, hash-pinned) and `docs/campaigns/sce-rel/DEPLOCK/REPORT.md`. |
+| DEPLOCK | PEC | **NOT_CONVERGED, nothing written.** Run `6ba220` stopped at the campaign stack-proof step with "FAIL: Context7 miss and no validated official docs for install" (the `uv pip compile` install path), before any worker ran. Not relaunched because of the halt. Next run: give the spec the Context7 library (uv / pip-tools) or an official-docs reference for the resolver command. Earlier state: running at halt. FIX-FIRST fix for the pip-audit failure "no uv.lock, requirements.txt or requirements/*.lock" on #110/#111 (run 48161836807, job 147816134444). | Spec at `.l9/pec-fill/specs/DEPLOCK/CAMPAIGN_SOURCE.yaml`. Writes `requirements/runtime.lock` (uv pip compile, hash-pinned) and `docs/campaigns/sce-rel/DEPLOCK/REPORT.md`. |
 | REL20-RESTAMP | Claude (master-launched) | Published as compiler PR #149, branch `claude/rel20-restamp`, head `0cbcb496` at halt. Needs NOTES' RELEASE-NOTES.md to stack on. | Session `session_01X2K62GurhTsBsvE431z6ZN`. Spec at `docs/campaigns/scu-2026-12/specs/REL20-RESTAMP.md`. Changes: version 0.19.0→0.20.0 in pyproject, `engine/compiler.py`, CHANGELOG, specimen manifest and pinned test digests. CLAUDE.md and AGENTS.md change through self-host. |
 | REL20-BUILD | Claude | Not launched (halt: no new work). | Gate: NOTES and RESTAMP both merged with audit PASS and green CI. Then `tools/release_build.py`, an annotated v0.20.0 tag, and wheel and sdist attached through the existing mechanism. |
 
@@ -38,6 +38,12 @@ spec names the revision but not that exact line form, so check it before relayin
   `proxy.env_names`.
 - Run with `CONFIG=` and `L9_ARCHITECTURE_EXTRACTOR=deterministic` exported.
 - Queue: `<compiler checkout>/.l9/pec-fill/queue.json`.
+- Known scratch-target defect: the baseline `make test-fast` ran 2104 passed and 1 failed. The
+  failure is `tests/test_sce_gdr_e1_missing_input.py::test_product_build_from_a_directory_without_declarations_refuses`,
+  where a subprocess reports "No module named l9_semantic_compiler": a relative `src` PYTHONPATH
+  does not survive a changed cwd. Fix: install the package (`pip install -e .`, i.e. installable)
+  or use an absolute import root. This is environment-only; the test passes in the repository's
+  own CI.
 - These files are local to this container. A successor CTO rebuilds them from this description.
 - Proposed follow-up: add the compiler target to the governance `pec-container.yaml` through a
   governance lane.
