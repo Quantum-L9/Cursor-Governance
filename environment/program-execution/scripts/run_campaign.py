@@ -2538,27 +2538,40 @@ def _launch_dir(
         )
     path = Path(raw)
     if root_map is not None:
+        # The pointer was written elsewhere, so its paths name that machine, not this
+        # one. Only a path inside the recorded root has a meaning here, and only once
+        # re-rooted: a path outside it, or one whose ``..`` climbs out of it, is never
+        # looked up on this filesystem, even when something happens to exist there.
         recorded_root, host_root = root_map
-        if path.is_relative_to(recorded_root):
-            mapped = host_root / path.relative_to(recorded_root)
-            if mapped.is_dir():
-                return mapped
+        if not path.is_absolute() or ".." in path.parts or not path.is_relative_to(recorded_root):
             raise CampaignError(
-                f"cannot publish: launch pointer {field} {raw} re-roots from {recorded_root} "
-                f"to {mapped}, which is not a directory on this machine ({launch_path}); "
+                f"cannot publish: launch pointer {field} {raw} is not inside the root "
+                f"{recorded_root} the pointer was written under, so it names nothing on this "
+                f"machine ({launch_path}); refusing to guess; {LAUNCH_PATH_UNRESOLVED}",
+                error_code=LAUNCH_PATH_UNRESOLVED,
+            )
+        mapped = host_root / path.relative_to(recorded_root)
+        if not mapped.resolve().is_relative_to(host_root.resolve()):
+            raise CampaignError(
+                f"cannot publish: launch pointer {field} {raw} re-roots to {mapped}, which "
+                f"resolves outside the run root {host_root} ({launch_path}); "
                 f"{LAUNCH_PATH_UNRESOLVED}",
                 error_code=LAUNCH_PATH_UNRESOLVED,
             )
+        if mapped.is_dir():
+            return mapped
+        raise CampaignError(
+            f"cannot publish: launch pointer {field} {raw} re-roots from {recorded_root} "
+            f"to {mapped}, which is not a directory on this machine ({launch_path}); "
+            f"{LAUNCH_PATH_UNRESOLVED}",
+            error_code=LAUNCH_PATH_UNRESOLVED,
+        )
     if path.is_dir():
         return path
-    where = (
-        f"not under the recorded root {root_map[0]}"
-        if root_map is not None
-        else "and the pointer records no pec_workspace this machine can re-root from"
-    )
     raise CampaignError(
         f"cannot publish: launch pointer {field} {raw} is not a directory on this machine, "
-        f"{where} ({launch_path}); refusing to guess; {LAUNCH_PATH_UNRESOLVED}",
+        "and the pointer records no pec_workspace this machine can re-root from "
+        f"({launch_path}); refusing to guess; {LAUNCH_PATH_UNRESOLVED}",
         error_code=LAUNCH_PATH_UNRESOLVED,
     )
 

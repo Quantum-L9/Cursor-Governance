@@ -2239,7 +2239,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "65b438e5d06f03943683c98638229d8fc07aa0156ebd463757805c2168a5ecff"
+      "sha256": "e2c1bc95beabddaa6adc4efb03d810b2a95ca688aa251af284549c984abc1b62"
     },
     {
       "path": "scripts/run_conformance.py",
