@@ -1103,3 +1103,50 @@ def test_unchanged_head_after_a_canonical_close_is_still_an_idempotent_skip(
 ) -> None:
     _close(workspace)
     assert _close(workspace)["status"] == "idempotent_skip"
+
+
+# ---------------------------------------------------------------------------
+# MEM-G4: a session close never fabricates a source SHA
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("unresolved", [None, ""])
+def test_unresolved_head_writes_no_continuation_and_leaves_the_close_incomplete(
+    workspace, scripted, fake_cli, monkeypatch, unresolved
+) -> None:
+    monkeypatch.setattr(cs, "repository_state_digest", lambda _p: unresolved)
+    report = _close(workspace)
+    assert report["status"] == STATUS_CLOSE_INCOMPLETE
+    assert report["incomplete_reason"] == "head unresolved; continuation not written"
+    assert "head unresolved; continuation not written" in report["warnings"]
+    assert report["continuation"] is None and report["writes"] == []
+    assert _ingest_calls(fake_cli) == [], "no continuation may be ingested"
+    assert fake_cli.calls == [], "no Memory call for an unresolved head"
+    receipt = load_close_receipt(workspace, "sess")
+    assert receipt["status"] == STATUS_CLOSE_INCOMPLETE
+    assert receipt["failure_class"] == "head_unresolved"
+    assert receipt_is_close_gap(receipt), "SessionStart must surface it as a CLOSE_GAP"
+
+
+def test_unresolved_head_dry_run_persists_no_obligation(
+    workspace, scripted, fake_cli, monkeypatch
+) -> None:
+    monkeypatch.setattr(cs, "repository_state_digest", lambda _p: None)
+    report = _close(workspace, dry_run=True)
+    assert report["status"] == STATUS_CLOSE_INCOMPLETE
+    assert fake_cli.calls == []
+    assert load_close_receipt(workspace, "sess") is None
+
+
+def test_resolved_head_is_the_candidate_source_sha_unchanged(workspace, scripted, fake_cli) -> None:
+    report = _close(workspace)
+    assert report["status"] == STATUS_CLOSED_CANONICALLY
+    (candidate,) = _ingest_calls(fake_cli)
+    assert candidate["source"]["sha"] == "c" * 40
+    assert "incomplete_reason" not in report
+
+
+def test_close_session_holds_no_placeholder_sha() -> None:
+    source = Path(cs.__file__).read_text(encoding="utf-8")
+    assert '"0" * 40' not in source
+    assert "0" * 40 not in source
