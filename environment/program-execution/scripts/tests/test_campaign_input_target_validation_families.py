@@ -278,3 +278,37 @@ class ExcludedWritableScopeTests(_Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- auditor-contributed criteria (audit of PR #1617 @ 9a6bd16c, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). Spec task 3 (#1468): intake refuses a writable scope
+# under .l9/, .cursor-commands/, .git/, .venv/, node_modules/ or __pycache__/. The Controller
+# reads a glob entry as every path `fnmatchcase` matches (pec/contracts.py), so a glob
+# segment that matches an excluded directory name is a scope under that directory. Each
+# entry below was accepted at the audited head. The producer satisfies these by changing
+# the candidate, never by editing this section.
+# AUDITOR-SECTION-BEGIN
+
+
+class AuditExcludedScopeGlobTests(_Base):
+    ENTRIES = (
+        "?l9/state.json",
+        ".[l]9/state.json",
+        ".l?/state.json",
+        ".g?t/description.md",
+        "node_module?/pkg/readme.md",
+        ".cursor-command[s]/notes.md",
+        "docs/__pycache_?/x.md",
+    )
+
+    def test_audit_a_glob_segment_matching_an_excluded_directory_is_refused(self) -> None:
+        for entry in self.ENTRIES:
+            with self.subTest(entry=entry):
+                reason = self._refusal(_source([entry], []))
+                self.assertIn("writable scope enters", reason)
+
+    def test_audit_a_glob_segment_that_cannot_match_one_is_not_refused_for_it(self) -> None:
+        self._accepted_by_defaults(_source(["docs/?otes.md"], []))
+
+
+# AUDITOR-SECTION-END
