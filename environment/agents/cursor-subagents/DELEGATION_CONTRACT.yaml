@@ -52,7 +52,7 @@ authority:
   campaign_execution:
     canonical_path: environment/program-execution/
     stage: manual # CANONICAL_LAW PROGRAM_EXECUTION_MANUAL_STAGE_V1
-    invocation: explicit_operator_only
+    invocation: unrestricted # CL16: any agent instructed to use it
     owns_when_active:
       - formal_campaign_task_readiness
       - campaign_lock
