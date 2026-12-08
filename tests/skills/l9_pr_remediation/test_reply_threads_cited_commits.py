@@ -170,3 +170,26 @@ def test_a_clone_with_no_origin_ref_fails_closed(tmp_path: Path, posted: list[li
         run(ledger(tmp_path, "**Acknowledged**"), bare)
     assert exc.value.code == 1
     assert posted == []
+
+
+# --- auditor-contributed criteria (audit of PR #1619 @ 3c8c8a50, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). Spec #1473: "An unpublished citation is refused". The
+# defect is a reply citing a commit that exists only in the remediating session's clone. A
+# local branch or HEAD names exactly such a commit, so passing it as --evidence-ref must not
+# make the citation count as published. Each case below was posted at the audited head. The
+# producer satisfies these by changing the candidate, never by editing this section.
+# AUDITOR-SECTION-BEGIN
+
+
+@pytest.mark.parametrize("ref", ["HEAD", "main", "refs/heads/main"])
+def test_audit_a_local_ref_does_not_publish_an_off_origin_citation(
+    tmp_path: Path, checkout: dict[str, Any], posted: list[list[str]], ref: str
+) -> None:
+    body = f"**Fixed** in `{checkout['local'][:7]}`"
+    with pytest.raises(SystemExit) as exc:
+        run(ledger(tmp_path, body), checkout["path"], "--evidence-ref", ref)
+    assert exc.value.code == 1
+    assert posted == [], "a commit only the local clone carries is not published"
+
+
+# AUDITOR-SECTION-END
