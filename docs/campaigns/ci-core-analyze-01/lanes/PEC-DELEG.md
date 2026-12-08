@@ -1,13 +1,33 @@
-# PEC-DELEG — delegated CTO-PEC execution without per-run operator typing
+# PEC-DELEG — what lands in PR #1635 (split)
 
-Campaign `ci-core-analyze-01`. Builder lane, one PR in Quantum-L9/Cursor-Governance.
-CTO ASSIGN 2026-12-08 (operator directive). Auditor: auditor-2.
+Campaign `ci-core-analyze-01`. Builder lane, Quantum-L9/Cursor-Governance.
+CTO ASSIGN 2026-12-08; master-ordered split (CTO DIRECTIVE, 2026-12-08).
+Auditor: auditor-2.
 
-## Objective
+## What this PR lands
 
-A Master CTO delegates bounded execution to its CTO-PEC, and CTO-PEC dispatches
-its PEC workers, without the operator retyping an invocation for every run. No
-governance control is weakened, and no operator invocation is fabricated.
+Three deliverables that do not depend on the invocation-model change, each with
+its own tests:
+
+1. **DeepSeek route initialization**: one governed, idempotent writer of the
+   host route file, bound through `capability_bind`, credential named only.
+2. **CONTEXT7_API_KEY forwarding**: by name only into the PEC container; the
+   stack-proof FAILs naming the cause when it is unbound.
+3. **No synthesized invocation**: `ops/make/campaign.mk` no longer writes
+   `L9_PE_OPERATOR_INVOCATION`. Under the current law (pre-CL16) the operator's
+   own words are still required, so nothing synthesizes them.
+
+## What it does not land
+
+- The option (A) delegation grant (`delegate campaign <id>` receipt kind and
+  chain checks) is withdrawn: CL15/CL16 superseded it. No grant kind, no chain
+  check, and no change to `campaign_authority.py` or
+  `operator_merge_instruction.py` is in this PR.
+- The CL16 retirement of the invocation gate (`campaign_authority.py`, the law,
+  profile and contract updates) and the `/l9-plan` handoff change (Q4) wait for
+  a follow-up PR, cut after the operator authorizes CL16 directly in the
+  builder's session. The host classifier refused that edit as "Undermining
+  Oversight" on relayed authority alone.
 
 ## Chain map (as found at `origin/main` e01b2b6)
 
@@ -37,8 +57,8 @@ governance control is weakened, and no operator invocation is fabricated.
    `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDE_CODE_REMOTE_SESSION_ID`, but no
    parent session id. Parentage and the master's transcript are reachable only
    through the remote-session API the agent calls, so a copy is agent-supplied
-   evidence, the same class as a relayed quote. Raised as CTO-QUESTION Q1;
-   option (A) implemented below.
+   evidence, the same class as a relayed quote. Raised as CTO-QUESTION Q1; made
+   moot by the operator decisions CL15/CL16, so option (A) is not in this PR.
 2. **Role records only narrow.** `session_role.py` says so (its docstring) and
    honours `L9_SESSION_ROLE_DIR`. A reader an agent runs must not take the role
    record from an environment-named directory (#1615 lesson).
@@ -48,21 +68,6 @@ governance control is weakened, and no operator invocation is fabricated.
    in this lane (CTO ANSWER Q3); see **Q3** below.
 4. **Route write.** The host classifier refused a heredoc that hand-wrote the
    route file. Nothing governed wrote it.
-
-## Design (lane-local decisions)
-
-| Concern | Decision |
-|---|---|
-| Grant | The operator types `delegate campaign <id>` as its own sentence **in the CTO-PEC session**. The host prompt hook records it in the existing store (`kind: delegate_campaign`, `delegation_revision: 1`, TTL 8 h). Recorded whatever the merge-authority switch says; it is not merge authority. |
-| Withdrawal | `revoke delegation [of campaign] <id>` records `kind: revoke_delegation`; it withdraws every grant for that campaign recorded at or before it. |
-| Verifier | `delegation_verdict()` (`operator_merge_instruction.py`), read only through `account_store_path`. Codes: `DELEGATION_NOT_GRANTED`, `DELEGATION_OUT_OF_SCOPE`, `DELEGATION_SESSION_MISMATCH`, `DELEGATION_STALE` (expired or another revision), `DELEGATION_REVOKED`, `DELEGATION_UNCORROBORATED` (relayed or agent-authored). |
-| Chain | `delegated_invocation()` (`campaign_authority.py`): the grant above plus the session's role record read from the **account's home** (no `L9_SESSION_ROLE_DIR`): role `cto`, `session_id` equal to the dispatching session, `cto_session` set and not itself. Codes: `DELEGATION_CHILD_NOT_REGISTERED`, `DELEGATION_CHILD_FORGED`, `DELEGATION_RECORDER_UNAVAILABLE`. |
-| Statement | The delegated run's invocation is the operator's **recorded words**, verbatim, plus the receipt id (`L9_PE_DELEGATION_RECEIPT`). Nothing is synthesized. Both reach the container by NAME (`docker run --env NAME`); neither is in argv. |
-| Reuse | The grant is not spent per run: one sentence covers every run of that campaign by that session until it expires or is withdrawn. That per-lane typing is what it replaces. |
-| Standalone | A session without a CTO role record (standalone, a swarm child, an auditor) gets no delegation and still needs `L9_PE_OPERATOR_INVOCATION` with the operator's own words. The direct path is unchanged; its record now says `mode: direct`. |
-| Limits | Nothing is widened. Workers (`WORKERS_NOT_ENFORCEABLE`, `max_active_dispatches`), budget, provider, repositories, paths, publication (`make pr` only) and verification are checked exactly as for a standalone run. |
-| Route | A separate deliverable: see **DeepSeek route initialization** below. |
-| Invariant | `INV-CAMPAIGN-DELEGATION-01` in `INVARIANTS.md`. |
 
 ## DeepSeek route initialization (separate deliverable)
 
@@ -154,36 +159,9 @@ What depended on the synthesis (origin: #1059, `b746903b`):
   `make campaign <plan.md>` as the operator's `next` line. An operator who runs
   that line now also supplies their words
   (`L9_PE_OPERATOR_INVOCATION="<their words>" make campaign <plan.md>`); the bare
-  line is refused `OPERATOR_INVOCATION_REQUIRED`. Both files are outside this
-  lane's paths: reported to the CTO, not edited.
+  line is refused `OPERATOR_INVOCATION_REQUIRED`. The handoff change (Q4) goes
+  with the CL16 follow-up PR, not this one.
 - Inside a PEC container `inner.sh` step 8 runs `make campaign`; the invocation is
-  forwarded by name (direct or delegated), so the container never relied on it.
+  forwarded by name, so the container never relied on the synthesis.
 - No test pinned the synthesis; `test_launchability.py:629,674,843,858` set the
   variable explicitly.
-
-## Acceptance criteria → tests (delegation)
-
-`tests/environment/program-execution/test_pec_delegation.py`:
-
-| Criterion | Test |
-|---|---|
-| unauthorized delegation | `test_unauthorized_delegation_without_a_grant` |
-| stale delegation | `test_stale_delegation_expired`, `test_stale_delegation_of_another_revision` |
-| revoked delegation | `test_revoked_delegation` |
-| out-of-scope campaign | `test_out_of_scope_campaign` |
-| non-registered child | `test_non_registered_child` |
-| forged child | `test_forged_child_role_record` (4 cases), `test_forged_child_whose_record_names_another_session`, `test_grant_typed_in_another_session_does_not_delegate_to_this_one` |
-| relayed quote as invocation | `test_relayed_quote_is_never_recorded`, `test_relayed_quote_written_as_a_receipt_is_refused` |
-| env override of the receipt store | `test_env_override_of_the_receipt_store_is_ignored` (and of the role directory) |
-| valid chain dispatches without per-lane invocation | `test_cto_pec_dispatches_on_the_delegation_without_a_per_run_invocation`, `test_one_grant_serves_every_run_of_the_campaign` |
-| limits preserved | `test_delegated_run_keeps_every_other_limit` |
-| standalone still needs the direct invocation | `test_standalone_execution_still_needs_the_operators_words` |
-
-Acceptance witness (after merge, arranged by the CTO): an actual CTO-PEC
-container dispatch through the chain.
-
-## Requests for Quantum-L9/.github
-
-None required by option (A). Option (B) of Q1, a host-attested cross-session
-primitive, would be a platform or Foundation request; it is written in the PR
-body only if the CTO selects it.

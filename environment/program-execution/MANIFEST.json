@@ -1539,7 +1539,7 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "ba196c5aa3e4bb715729ede09f9132aa00945f25a67951d7fd4131ca424ebea6"
+      "sha256": "12c0d2f5a11ba5165a59f133c9478658cfc5537106267f2bd7a0aa9b7dc08884"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -2103,7 +2103,7 @@
     },
     {
       "path": "scripts/campaign_authority.py",
-      "sha256": "a727f42a69a7f72e54abc18264cb1814268bede92c38ba8fe74e66b12f450326"
+      "sha256": "c5fdb95b9a81a744c0feff02f64a2ef2420aacf0262beafd2c2cfb20e4eebbf6"
     },
     {
       "path": "scripts/campaign_exec.py",

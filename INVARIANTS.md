@@ -1,6 +1,6 @@
 # Cursor-Governance — invariants index
 
-**Version:** 1.8.0
+**Version:** 1.7.0
 **Updated:** 2026-12-08
 **Role:** this-repo operating-invariant index plus a CI enforcement map.
 
@@ -119,24 +119,3 @@ agent-authored receipt is refused (issue #1499, decision CL11=A).
 Authority: [`ops/autonomy/operator_merge_instruction.py`](ops/autonomy/operator_merge_instruction.py)
 (`capture_decision_acceptances`, `decision_acceptance_verdict`); suite
 [`tests/ops/autonomy/test_operator_decision_acceptance.py`](tests/ops/autonomy/test_operator_decision_acceptance.py).
-
-<!-- CAMPAIGN_DELEGATION_RECEIPT_V1 -->
-## Operator campaign delegation (2026-12-08)
-
-Additive index row only. Do not fold the table.
-**INV-CAMPAIGN-DELEGATION-01.** A host-recorded `delegate campaign <id>` receipt
-lets the session the operator typed it in dispatch that one Program Execution
-campaign, while the receipt is live, of the current revision and unwithdrawn,
-and while that session's role record (read from the account's home) is a CTO
-reporting to a master. The run's invocation is the operator's recorded words,
-never synthesized. It widens no repository, path, budget, provider,
-concurrency, publication or verification limit, and it is never merge,
-admission or deployment authority. Every reader an agent runs reads the
-receipt store and role record from the account's home, never through an
-environment override. Standalone execution still needs the operator's own
-words for the run (PEC-DELEG).
-Authority: [`ops/autonomy/operator_merge_instruction.py`](ops/autonomy/operator_merge_instruction.py)
-(`capture_campaign_delegations`, `delegation_verdict`);
-[`environment/program-execution/scripts/campaign_authority.py`](environment/program-execution/scripts/campaign_authority.py)
-(`delegated_invocation`); suite
-[`tests/environment/program-execution/test_pec_delegation.py`](tests/environment/program-execution/test_pec_delegation.py).

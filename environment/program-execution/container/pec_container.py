@@ -22,16 +22,6 @@ Receipt: ``<WS>/.l9/pec-container/receipt.json`` names the container id, the
 campaign and the status (dry_run | blocked | running | succeeded | failed |
 timeout | interrupted).
 
-Invocation (PEC-DELEG). A standalone run needs the operator's own words in the
-invocation variable, exactly as before. When that variable is empty, a session
-that is a registered CTO reporting to a master may run on the operator's
-host-recorded ``delegate campaign <id>`` grant for this campaign
-(``campaign_authority.delegated_invocation``, read from the account's store and
-role record, never from an environment override). The container then receives
-the operator's recorded words and the receipt id, forwarded by name. The grant
-widens no limit: workers, budget, provider, publication and verification are
-checked exactly as for a standalone run.
-
 Route (PEC-DELEG). The route file is written by one governed, idempotent
 command, ``route_init.py`` (the committed canonical document, the credential
 named only and checked for binding). This runner never writes it: an absent
@@ -97,9 +87,6 @@ SESSION_ENVS = (
     "CLAUDE_CODE_REMOTE_SESSION_ID",
 )
 CONTAINER_SESSION_ENV = "CLAUDE_CODE_SESSION_ID"
-CAMPAIGN_AUTHORITY = GOV_ROOT / "environment/program-execution/scripts/campaign_authority.py"
-#: Carries a verified delegation receipt id into the container (campaign_authority).
-DELEGATION_RECEIPT_ENV = "L9_PE_DELEGATION_RECEIPT"
 
 # Host steps of a real run, before the container starts. GitHub credentials stay
 # on the host: the container never receives one, so the model-driven worker
@@ -214,10 +201,6 @@ class Plan:
     run_dir: str | None = None
     session_id: str | None = None
     session_source: str | None = None
-    #: The verified operator delegation this run starts on, else None (standalone).
-    delegation: dict[str, Any] | None = None
-    #: Values the docker client forwards by name for a delegated run (never in argv).
-    delegated_env: dict[str, str] = field(default_factory=dict)
 
     def block(self, code: str, detail: str) -> None:
         self.blockers.append({"code": code, "detail": detail})
@@ -446,46 +429,6 @@ def select_target(config: dict[str, Any], workspace: Path) -> tuple[str, dict[st
     return "default", config["targets"]["default"]
 
 
-def campaign_id_of(campaign: Path) -> str | None:
-    """The campaign id a campaign input declares, else None.
-
-    campaign-source.v2 keeps it under ``metadata``; an activate seed at the top
-    level; a rendered plan in its front matter.
-    """
-    try:
-        text = campaign.read_text(encoding="utf-8")
-        if campaign.suffix == ".md":
-            match = _PLAN_FRONTMATTER.match(text)
-            raw = (yaml.safe_load(match.group(1)) or {}) if match else {}
-        else:
-            raw = yaml.safe_load(text) or {}
-    except (OSError, yaml.YAMLError):
-        return None
-    if not isinstance(raw, dict):
-        return None
-    metadata = raw.get("metadata") if isinstance(raw.get("metadata"), dict) else {}
-    value = str(metadata.get("campaign_id") or raw.get("campaign_id") or "").strip()
-    return value or None
-
-
-def default_delegation(campaign_id: str, session_id: str) -> dict[str, Any]:
-    """The operator's delegation of ``campaign_id`` to ``session_id``; raises on refusal."""
-    import importlib.util  # noqa: PLC0415
-
-    spec = importlib.util.spec_from_file_location("pec_campaign_authority", CAMPAIGN_AUTHORITY)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"DELEGATION_UNAVAILABLE: cannot load {CAMPAIGN_AUTHORITY}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    try:
-        authority = module.load_campaign_authority(GOV_ROOT)
-        return module.delegated_invocation(
-            GOV_ROOT, authority, campaign_id=campaign_id, session_id=session_id
-        )
-    except module.CampaignAuthorityError as exc:
-        raise RuntimeError(str(exc)) from exc
-
-
 def _container_name(campaign: Path) -> str:
     """A run name unique per launch: it names the container and its run directory.
 
@@ -509,12 +452,8 @@ def build_plan(
     image_override: str | None = None,
     policy_path: Path = CONCURRENCY_POLICY,
     version_of=None,
-    delegation=None,
 ) -> Plan:
-    """Render the docker command and collect every blocker. Runs nothing.
-
-    ``delegation`` replaces :func:`default_delegation` in tests.
-    """
+    """Render the docker command and collect every blocker. Runs nothing."""
     campaign = campaign.expanduser().absolute()
     workspace = workspace.expanduser().absolute()
     image = resolve_image(config, image_override)
@@ -562,33 +501,13 @@ def build_plan(
             "(no fall-back to the default backend)",
         )
     invocation = config["operator"]["invocation_env_name"]
-    forwarded = [*identity, invocation]
     if not environ.get(invocation, "").strip():
-        # No words for this run: only a host-recorded operator delegation of this
-        # campaign to this registered CTO session stands in for them.
-        caller = next((environ[n] for n in SESSION_ENVS if environ.get(n)), "")
-        campaign_id = campaign_id_of(campaign) if campaign.is_file() else None
-        why = ""
-        if not campaign_id:
-            why = "the campaign input declares no campaign_id to delegate"
-        else:
-            try:
-                granted = (delegation or default_delegation)(campaign_id, caller)
-            except RuntimeError as exc:
-                why = str(exc)
-            else:
-                plan.delegation = dict(granted.get("delegation") or {})
-                plan.delegated_env = {
-                    invocation: str(granted.get("statement") or ""),
-                    DELEGATION_RECEIPT_ENV: str(plan.delegation.get("receipt_id") or ""),
-                }
-                forwarded.append(DELEGATION_RECEIPT_ENV)
-        if plan.delegation is None:
-            plan.block(
-                "OPERATOR_INVOCATION_REQUIRED",
-                f"set {invocation} to the operator's own words for this run; "
-                f"the runner never writes it (no delegation: {why})",
-            )
+        plan.block(
+            "OPERATOR_INVOCATION_REQUIRED",
+            f"set {invocation} to the operator's own words for this run; "
+            "the runner never writes it",
+        )
+    forwarded = [*identity, invocation]
     forwarded += [name for name in config["proxy"]["env_names"] if environ.get(name)]
     # The stack-proof's Context7 key, by NAME only and only when the caller holds
     # it; without it the container binds it from Infisical (context7_stack_proof).
@@ -844,10 +763,6 @@ def _receipt(
         "until": config["campaign"]["until"],
         "config": {"path": str(config_path), "sha256": _sha256(config_path)},
         "forwarded_env_names": plan.forwarded_env_names,
-        "invocation": {
-            "mode": "delegated" if plan.delegation is not None else "direct",
-            "delegation": plan.delegation,
-        },
         "blockers": plan.blockers,
         "exit_code": exit_code,
         "started_at": started_at,
@@ -915,12 +830,7 @@ def provision(plan: Plan, config: dict[str, Any]) -> str | None:
 
 
 def _start(plan: Plan) -> tuple[str, str | None, int | None]:
-    # A delegated run's invocation travels by NAME: the docker client reads it
-    # from this environment, so it is never in argv or the receipt.
-    environment = {**os.environ, **plan.delegated_env} if plan.delegated_env else None
-    created = subprocess.run(
-        plan.argv, capture_output=True, text=True, check=False, env=environment
-    )
+    created = subprocess.run(plan.argv, capture_output=True, text=True, check=False)
     if created.returncode != 0:
         print(created.stderr, file=sys.stderr)
         return "failed", None, created.returncode
