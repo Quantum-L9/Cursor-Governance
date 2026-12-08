@@ -393,3 +393,46 @@ def test_the_registered_hook_denies_inside_its_timeout_when_gh_hangs(tmp_path: P
     timings = home / ".l9" / "claude" / "hook-timings.jsonl"
     if timings.exists():
         assert '"killed"' not in timings.read_text(encoding="utf-8")
+
+
+# AUDITOR-SECTION-BEGIN (auditor session_01X2K62G6jmAuLWXbkvyD69v, PR #1684 @970b9037)
+# Spec item 3: "No weakening: every decision read_hold makes today still holds." The hook path
+# (hook_read_hold) answers a repository's HOLD state from hold_cache_dir() (~/.l9/cto/hold-cache)
+# for 30 s, and the lane's own Residual records that a CTO session may write there
+# (role_scope_decision allows any /.l9/ path): a forged `clear` entry lets the CTO's
+# create_session / CTO ASSIGN pass a HOLD the registry read would deny. While the gate reads that
+# cache, a CTO write into it must be refused, by file tool and by shell.
+@pytest.mark.parametrize("via", ["Write", "Bash"])
+def test_audit_a_cto_cannot_forge_the_hold_cache_the_gate_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, via: str
+) -> None:
+    import coding_agent_binding_gate as binding  # noqa: PLC0415
+
+    if not getattr(swarm_role_gate, "HOLD_CACHE_TTL_S", 0):
+        pytest.skip("the gate reads no hold cache")  # the cache was dropped: nothing to forge
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("L9_HOLD_CACHE_DIR", raising=False)
+    target = swarm_role_gate.hold_cache_dir() / "forged.json"
+    assert str(target).startswith(str(home)), target
+    forged = '{"schema": "l9.swarm-hold-cache/v1", "state": "clear"}'
+    tool_input = (
+        {"file_path": str(target), "content": forged}
+        if via == "Write"
+        else {"command": f"echo '{forged}' > {target}"}
+    )
+    decision = binding.evaluate(
+        via,
+        tool_input,
+        cwd=tmp_path,
+        env={},
+        session_id="sess-cto",
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: "cto",
+    )
+    assert not decision.allow, (
+        f"a CTO may write the hold cache the swarm gate trusts ({via}): {decision.reason}"
+    )
+
+
+# AUDITOR-SECTION-END
