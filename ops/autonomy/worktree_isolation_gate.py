@@ -180,8 +180,27 @@ def _is_branch_switch(command: str) -> bool:
     return bool(_CHECKOUT_BRANCH.search(command))
 
 
-def _working_tree_dirty(root: Path | None) -> bool:
-    """True when the git worktree has staged/unstaged/untracked changes."""
+#: Governance runtime state written into the workspace by ``make pr`` and
+#: ``l4_local.py`` (``.l9/pr/``, ``.l9/autonomy/``). Untracked, it is nobody's
+#: in-flight work: a consumer clone whose ``.gitignore`` does not cover it was
+#: refused a branch switch on that state alone (#1219).
+_RUNTIME_STATE_PREFIX = ".l9/"
+
+
+def _is_untracked_runtime_state(line: str) -> bool:
+    """True for a ``git status --porcelain`` line naming untracked ``.l9/`` state."""
+    if not line.startswith("?? "):
+        return False
+    path = line[3:].strip().strip('"')
+    return path.startswith(_RUNTIME_STATE_PREFIX)
+
+
+def _working_tree_dirty(root: Path | None, *, ignore_runtime_state: bool = False) -> bool:
+    """True when the git worktree has staged/unstaged/untracked changes.
+
+    With *ignore_runtime_state*, untracked governance runtime state under
+    ``.l9/`` does not count. A tracked ``.l9/`` file that changed still does.
+    """
     if root is None or not (root / ".git").exists():
         return False
     proc = subprocess.run(
@@ -192,7 +211,10 @@ def _working_tree_dirty(root: Path | None) -> bool:
     )
     if proc.returncode != 0:
         return False
-    return bool(proc.stdout.strip())
+    lines = [line for line in proc.stdout.splitlines() if line.strip()]
+    if ignore_runtime_state:
+        lines = [line for line in lines if not _is_untracked_runtime_state(line)]
+    return bool(lines)
 
 
 # Never-lose scratch: forced cleans answer the guardrail; public-temp holds are denied.
@@ -418,7 +440,17 @@ def _segment_targets_scratch(segment: str, directory: Path | None) -> bool:
     return all(_strictly_inside(path, scratch) for path in candidates)
 
 
-def _deny_shared_git(command: str, *, dirty: bool, scratch: bool = False) -> str | None:
+def _deny_shared_git(
+    command: str,
+    *,
+    dirty: bool,
+    scratch: bool = False,
+    switch_dirty: bool | None = None,
+) -> str | None:
+    # `switch_dirty` is the tree's dirt for the branch-switch rule alone, which
+    # disregards untracked `.l9/` runtime state (#1219); None means `dirty`.
+    if switch_dirty is None:
+        switch_dirty = dirty
     # Subcommand-position checks: only argv[1] can trigger revert/reset, so a
     # commit message like `git commit -m "mention git revert"` never matches.
     command = _without_git_globals(command)
@@ -439,7 +471,7 @@ def _deny_shared_git(command: str, *, dirty: bool, scratch: bool = False) -> str
             "worktree, or set L9_GIT_RESET_AUTHORIZED=<reason>."
         )
     if (
-        dirty
+        switch_dirty
         and not scratch
         and _is_branch_switch(command)
         and not _authorized("L9_GIT_SWITCH_AUTHORIZED")
@@ -521,18 +553,19 @@ def command_violates_worktree_isolation(command: str, *, root: Path | None = Non
     for segment, directory in segments_with_directories(command, root):
         if segment_head(segment) == "git":
             targets.setdefault(segment, []).append(directory)
-    dirt: dict[Path | None, bool] = {}
+    dirt: dict[tuple[Path | None, bool], bool] = {}
 
-    def dirty_for(segment: str) -> bool:
+    def dirty_for(segment: str, *, ignore_runtime_state: bool = False) -> bool:
         # The same text can run in several repositories; any dirty one counts.
         verdict = False
         for directory in targets.get(segment) or [root]:
             repo = root
             if directory is not None and directory != root:
                 repo = git_toplevel(directory) or root
-            if repo not in dirt:
-                dirt[repo] = _working_tree_dirty(repo)
-            verdict = verdict or dirt[repo]
+            key = (repo, ignore_runtime_state)
+            if key not in dirt:
+                dirt[key] = _working_tree_dirty(repo, ignore_runtime_state=ignore_runtime_state)
+            verdict = verdict or dirt[key]
         return verdict
 
     # Never-lose scratch patterns (forced clean, public-temp hold creation) span
@@ -557,7 +590,12 @@ def command_violates_worktree_isolation(command: str, *, root: Path | None = Non
         scratch = scratch_for(segment)
         if scratch:
             exempt.add(segment)
-        reason = _deny_shared_git(segment, dirty=dirty_for(segment), scratch=scratch)
+        reason = _deny_shared_git(
+            segment,
+            dirty=dirty_for(segment),
+            scratch=scratch,
+            switch_dirty=dirty_for(segment, ignore_runtime_state=True),
+        )
         if reason:
             return reason
         if not scratch:

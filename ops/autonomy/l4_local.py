@@ -365,6 +365,23 @@ def load_receipt(root: Path) -> dict[str, Any] | None:
     return load_json(receipt_path(root))
 
 
+#: Where rule 48 has the author write ``pr-intent.json`` before ``make pr``.
+PR_STATE_RELPATH = Path(".l9") / "pr"
+
+
+def ensure_pr_state_dir(root: Path) -> Path:
+    """Create ``<workspace>/.l9/pr`` so the PR intent can be written (#1279).
+
+    Only ``make pr`` (pr_preflight.sh) used to create it, after the point where
+    rule 48 asks for the intent, so a fresh clone could not hold one. Every
+    surface runs ``begin`` / ``authorize-release`` first; an empty directory is
+    invisible to git and to the release's tree digest.
+    """
+    path = root / PR_STATE_RELPATH
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def begin(
     root: Path,
     *,
@@ -398,6 +415,7 @@ def begin(
     rp = receipt_path(root)
     if rp.is_file():
         rp.unlink()
+    ensure_pr_state_dir(root)
     return state
 
 
@@ -442,6 +460,7 @@ def authorize_release(root: Path) -> dict[str, Any]:
         "doctrine": "l4_local_autonomy",
     }
     write_autonomy_json(root, RECEIPT_FILENAME, receipt)
+    ensure_pr_state_dir(root)
     return receipt
 
 
