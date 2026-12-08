@@ -1183,7 +1183,9 @@ class MemoryControlPlaneClient:
         # Read the target namespace before the guard so the hook envelope's
         # namespace bound (ADR-0033 B7) applies to candidate ingest too (MEM-G5).
         # An unnamed candidate stays ``None``: the bound checks only a named one.
-        namespace = str((candidate.get("source") or {}).get("namespace") or "")
+        # A non-mapping ``source`` names no namespace; the guard then refuses it
+        # exactly as on main (no provenance), never a crash here.
+        namespace = str(source.get("namespace") or "") if isinstance(source, Mapping) else ""
         namespaces = (namespace,) if namespace else ()
         if guard := self._guard(
             "ingest_candidate",
