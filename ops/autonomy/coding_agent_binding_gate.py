@@ -2327,6 +2327,11 @@ def auditor_trailer_forge_decision(
         if not words or Path(words[0]).name != "git":
             continue
         verb = _git_verb(words)
+        if verb in _OBJECT_WRITERS:
+            ruling = _object_write_decision(verb, words, stdin, here, who, segment, roles)
+            if ruling is not None:
+                return ruling
+            continue
         if verb not in _COMMIT_CREATORS:
             continue
         if (
@@ -2425,6 +2430,102 @@ _TODO_INERT = frozenset(
     {"break", "b", "drop", "d", "label", "l", "reset", "t", "update-ref", "u", "noop"}
 )
 _MAIL_SHA = re.compile(r"^From ([0-9a-f]{40}) ", re.MULTILINE)
+
+
+#: git plumbing that writes objects (auditor round 5). A commit object written this way
+#: becomes history with no commit-creating verb (a fast-forward, `update-ref`), so the commit
+#: is judged where its text enters the object store.
+_OBJECT_WRITERS = frozenset({"hash-object", "replace", "unpack-objects", "index-pack"})
+
+
+def _commit_object_message(text: str) -> str:
+    """The message of a raw commit object: everything after its header's first blank line."""
+    _header, _sep, message = text.partition("\n\n")
+    return message
+
+
+def _object_write_decision(
+    verb: str,
+    words: list[str],
+    stdin: str | None,
+    repo: Path,
+    who: str,
+    segment: str,
+    roles: Any,
+) -> Decision | None:
+    """Judge git plumbing that writes objects, by the objects it writes (auditor round 5).
+
+    * ``hash-object -w`` of type ``commit`` (``-t commit``, ``-tcommit``, ``--type=commit``)
+      writes a commit object whose whole text the command chose. Each object it writes (its
+      file arguments, ``--stdin`` from a heredoc or ``< file``) is read and judged on its
+      message like a ``commit -m``. An object the command does not show (unseen stdin,
+      ``--stdin-paths``, an unreadable file) is refused. Other types, and ``hash-object``
+      without ``-w``, write no commit.
+    * ``replace`` makes git show one object in place of another, so a forged commit could
+      stand in for a real one. Only listing (``-l``/``--list``, no arguments) and deleting
+      (``-d``/``--delete``) are allowed.
+    * ``unpack-objects`` and ``index-pack`` write every object of a pack the gate cannot read.
+      They are refused."""
+    args = words[words.index(verb) + 1 :]
+    if verb == "replace":
+        if not args or {"-l", "--list", "-d", "--delete"}.intersection(args):
+            return None
+        return Decision(
+            False,
+            f"git replace makes git show one object in place of another "
+            f"({segment.strip()[:80]!r}); "
+            f"{who} could stand a forged {roles.AUDITOR_TRAILER!r} commit in for a real one. "
+            f"{ROLE_LAW}.",
+        )
+    if verb in {"unpack-objects", "index-pack"}:
+        return Decision(
+            False,
+            f"git {verb} writes every object of a pack the gate cannot read "
+            f"({segment.strip()[:80]!r}); {who} may not write commits it cannot judge. "
+            f"{ROLE_LAW}.",
+        )
+    if "-w" not in args:
+        return None
+    kinds = _option_values(args, frozenset({"-t", "--type"}))
+    if kinds and all(kind != "commit" for kind in kinds):
+        return None
+    if not kinds:
+        return None  # hash-object's type defaults to blob
+    if "--stdin-paths" in args:
+        return _unreadable(who, segment, roles)
+    texts: list[str] = []
+    valued = frozenset({"-t", "--type", "--path"})
+    operands = [w for w in _non_options(args, valued) if w != "<"]
+    redirect = None
+    if "<" in words:
+        at = words.index("<")
+        redirect = words[at + 1] if at + 1 < len(words) else None
+        operands = [w for w in operands if w != redirect]
+    elif any(w.startswith("<") and not w.startswith("<<") for w in words):
+        redirect = next(w[1:] for w in words if w.startswith("<") and not w.startswith("<<"))
+    sources = list(operands)
+    if "--stdin" in args:
+        if stdin is not None:
+            texts.append(stdin)
+        elif redirect:
+            sources.append(redirect)
+        else:
+            return _unreadable(who, segment, roles)
+    for name in sources:
+        path = Path(os.path.expanduser(name))
+        text = _read(path if path.is_absolute() else repo / path)
+        if text is None:
+            return _unreadable(who, segment, roles)
+        texts.append(text)
+    if not texts:
+        return _unreadable(who, segment, roles)
+    for text in texts:
+        message = _commit_object_message(text)
+        if _RUNTIME_TEXT.search(message) and stdin is None:
+            return _unreadable(who, segment, roles)
+        if roles._carries_auditor_trailer(message.strip()):
+            return _forged(who, segment, roles)
+    return None
 
 
 def _resumes(verb: str, args: list[str]) -> bool:

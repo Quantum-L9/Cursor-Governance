@@ -113,6 +113,22 @@ moves the baseline itself.
     The same round fixed `_mails`. A patch with no diff, such as an empty commit, has no `---`
     line, and its message, trailer included, had been read as diff text. Tests: the round-4
     section of `test_aud_patch_route_forms.py`.
+  - Round 5 (auditor at `737e212`): `git hash-object -t commit -w` writes a commit object
+    whose whole text the builder chose. A fast-forward then lands it with no
+    commit-creating verb. Object plumbing is now judged by the objects it writes
+    (`_object_write_decision`):
+    - `hash-object -w` of type `commit` has each object it writes read and judged on its
+      message, like a `commit -m`. That covers file arguments and `--stdin` from a heredoc
+      or `< file`. Unseen stdin, `--stdin-paths` and an unreadable file are refused.
+    - `replace` is allowed only to list or delete, since it can stand a forged commit in for
+      a real one.
+    - `unpack-objects` and `index-pack` write objects from a pack the gate cannot read. They
+      are refused.
+
+    Limit: a program that writes loose objects into `.git/objects` itself is outside what a
+    command's text shows. Only the CTO's write-effect rule constrains it, and the audit's
+    byte-identity check stays the backstop. Tests: the round-5 section of
+    `test_aud_patch_route_forms.py`.
 
   Tests: the auditor's `test_audit_every_commit_form_carrying_the_trailer_is_refused[*]`, and
   `tests/ops/autonomy/test_aud_patch_route_forms.py` for the adjacent forms. The lane's test

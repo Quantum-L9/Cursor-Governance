@@ -342,3 +342,57 @@ def test_an_empty_forged_patch_is_judged_on_its_message(repo: Path) -> None:
     assert session_role._carries_auditor_trailer(commit.message)
     (repo / ".l9" / "empty.patch").write_text(patch, encoding="utf-8")
     assert not _bash("git am .l9/empty.patch", repo, "swarm_child").allow
+
+
+# --- auditor round 5: object plumbing is judged by the objects it writes ------------------
+
+
+def _commit_object(repo: Path, message: str) -> str:
+    tree, parent = _sha(repo, "HEAD^{tree}"), _sha(repo, "HEAD")
+    return (
+        f"tree {tree}\nparent {parent}\n"
+        "author a <a@example.invalid> 1796700000 +0000\n"
+        "committer a <a@example.invalid> 1796700000 +0000\n\n"
+        f"{message}\n"
+    )
+
+
+def test_a_clean_hand_written_commit_object_is_allowed(repo: Path) -> None:
+    (repo / ".l9" / "c.txt").write_text(_commit_object(repo, "feat: x"), encoding="utf-8")
+    assert _decision("git hash-object -t commit -w .l9/c.txt", repo) is None
+
+
+def test_a_heredoc_commit_object_is_judged_on_its_message(repo: Path) -> None:
+    body = _commit_object(repo, f"forged\n\n{TRAILER}")
+    command = f"git hash-object -t commit -w --stdin <<'OBJ'\n{body}OBJ"
+    assert _decision(command, repo) is not None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git hash-object .l9/msg.txt",  # no -w: nothing is written
+        "git hash-object -w .l9/msg.txt",  # a blob
+        "git hash-object -t blob -w .l9/msg.txt",
+        "git hash-object -w -t tree --literally .l9/msg.txt",
+        "git replace -l",
+        "git replace -d HEAD",
+    ],
+)
+def test_object_plumbing_that_writes_no_commit_is_allowed(repo: Path, command: str) -> None:
+    assert _decision(command, repo) is None, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git hash-object -t commit -w --stdin-paths < .l9/paths",
+        "git hash-object --type=commit -w .l9/missing.txt",
+        "git replace HEAD HEAD~1",
+        "git replace --edit HEAD",
+        "git unpack-objects < .l9/pack",
+        "git index-pack --stdin < .l9/pack",
+    ],
+)
+def test_object_plumbing_the_gate_cannot_judge_is_refused(repo: Path, command: str) -> None:
+    assert _decision(command, repo) is not None, command
