@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "l9.pr-audit.swarm-audit/v1",
+  "title": "l9-pr-audit swarm-auditor profile output",
+  "description": "Written by scripts/swarm_audit.py run: the deterministic census, closure seeds and beyond-CI probe dispositions for one PR head, produced by one auditor in one session. It is evidence for that auditor's own verdict, not an assembled audit.json: it projects no readiness or convergence and grants no permission. Its topology is fixed to single-auditor and it can never carry independent-verifier evidence (SKILL.md, swarm-auditor profile, Conflict A).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "profile",
+    "topology",
+    "semantic_lanes",
+    "independent_verification",
+    "grants_permission",
+    "repository",
+    "pr_number",
+    "base_sha",
+    "head_sha",
+    "inputs",
+    "census",
+    "probes",
+    "mutation_probes",
+    "mutation_candidates_unexecuted",
+    "auditor_judgment_required"
+  ],
+  "properties": {
+    "schema": { "const": "l9.pr-audit.swarm-audit/v1" },
+    "profile": { "const": "swarm-auditor" },
+    "topology": { "const": "single-auditor" },
+    "semantic_lanes": { "const": 0 },
+    "independent_verification": { "const": "NOT_PERFORMED" },
+    "grants_permission": { "const": false },
+    "repository": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" },
+    "pr_number": { "type": "integer", "minimum": 1 },
+    "base_sha": { "$ref": "#/$defs/sha" },
+    "head_sha": { "$ref": "#/$defs/sha" },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshot", "frozen_set", "combined_proof"],
+      "properties": {
+        "snapshot": { "$ref": "#/$defs/file" },
+        "frozen_set": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/file" }] },
+        "combined_proof": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/file" }] }
+      }
+    },
+    "census": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ledger",
+        "ledger_sha256",
+        "ledger_schema_version",
+        "changed_files",
+        "changed_symbols",
+        "obligations",
+        "claim_seeds",
+        "falsification_seeds",
+        "closure_seeds_by_kind"
+      ],
+      "properties": {
+        "ledger": { "type": "string", "pattern": "^ledgers/pr-[0-9]+-ledger\\.json$" },
+        "ledger_sha256": { "$ref": "#/$defs/sha256" },
+        "ledger_schema_version": { "type": "string", "minLength": 1 },
+        "changed_files": { "$ref": "#/$defs/count" },
+        "changed_symbols": { "$ref": "#/$defs/count" },
+        "obligations": { "$ref": "#/$defs/count" },
+        "claim_seeds": { "$ref": "#/$defs/count" },
+        "falsification_seeds": { "$ref": "#/$defs/count" },
+        "closure_seeds_by_kind": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/count" }
+        }
+      }
+    },
+    "probes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "adversarial_input",
+        "base_discrimination",
+        "merged_tree",
+        "ci_causality",
+        "ingress_reachability"
+      ],
+      "properties": {
+        "adversarial_input": { "$ref": "#/$defs/probe" },
+        "base_discrimination": { "$ref": "#/$defs/probe" },
+        "merged_tree": { "$ref": "#/$defs/probe" },
+        "ci_causality": { "$ref": "#/$defs/probe" },
+        "ingress_reachability": { "$ref": "#/$defs/probe" }
+      }
+    },
+    "mutation_probes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mutation_id", "result"],
+        "properties": {
+          "mutation_id": { "type": "string", "minLength": 1 },
+          "result": {
+            "enum": ["KILLED", "SURVIVED", "BASELINE_FAILED", "EXECUTION_ERROR", "NOT_EXECUTED"]
+          },
+          "result_path": { "type": "string", "pattern": "^probes/mutations/[^/]+\\.json$" },
+          "result_sha256": { "$ref": "#/$defs/sha256" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "mutation_candidates_unexecuted": { "$ref": "#/$defs/count" },
+    "auditor_judgment_required": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "adversarial_input",
+          "base_discrimination",
+          "merged_tree",
+          "ci_causality",
+          "ingress_reachability"
+        ]
+      },
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "sha": { "type": "string", "pattern": "^[0-9a-fA-F]{40,64}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "count": { "type": "integer", "minimum": 0 },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": { "type": "string", "pattern": "^(inputs|evidence)/[^/]+\\.json$" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "probe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason", "outcome"],
+      "properties": {
+        "status": {
+          "description": "DONE: executed here or consumed from CTO combined-proof evidence. NOT_APPLICABLE: the semantic-lane rule decides it deterministically. NOT_DONE: the auditor's own judgment is owed. UNKNOWN: required evidence is absent or does not bind the frozen heads.",
+          "enum": ["DONE", "NOT_APPLICABLE", "NOT_DONE", "UNKNOWN"]
+        },
+        "reason": { "type": "string", "minLength": 1 },
+        "outcome": { "enum": [null, "PASS", "FAIL", "FAILS_ON_BASE", "PASSES_ON_BASE"] },
+        "owner": { "const": "auditor" },
+        "seeds": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "required_heads": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+          "additionalProperties": { "$ref": "#/$defs/sha" }
+        },
+        "evidence": {
+          "type": "object",
+          "description": "What this run or the consumed CTO receipt observed. Never a verifier-lane record."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "DONE" } } },
+          "then": {
+            "required": ["evidence"],
+            "properties": { "outcome": { "not": { "const": null } } }
+          },
+          "else": { "properties": { "outcome": { "const": null } } }
+        }
+      ]
+    }
+  }
+}
