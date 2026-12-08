@@ -1326,7 +1326,18 @@ _BATCH_HEADER = re.compile(r"\b(?:batch|wave|tranche)\s*#?\d+[a-z]?\b|\beligible
 _HEADER_WITHHELD = re.compile(
     r"\b(?:not|no|never|ineligible|blocked|block|hold|held|on\s+hold|skip(?:ped)?|"
     r"exclude[sd]?|excluding|defer(?:red)?|wait(?:ing)?|don'?t|do\s+not|draft|red|"
-    r"failing|pending)\b",
+    r"failing|pending|needs?|requires?|await(?:s|ing)?|review(?:s|ed|ing)?|"
+    r"approv\w*|unapproved|todo|tbd|later|maybe|candidates?)\b",
+    re.I,
+)
+#: A prompt that limits its merge direction ("Merge #1 only", "do not merge anything
+#: else", "just #1"): its batch lines are not directed, whatever they say (auditor
+#: finding on #1690). Read on the prompt's own sentences, batch lines excluded.
+_MERGE_RESTRICTED = re.compile(
+    r"\b(?:only|solely|exclusively|just\s+(?:#|pr|pull)|nothing\s+else|"
+    r"(?:anything|everything|any\s+other|all\s+other|the\s+rest)\s+(?:else\s+)?"
+    r"(?:else|stays?|waits?|remains?|is\s+on\s+hold|on\s+hold)|no\s+other|"
+    r"(?:anything|everything)\s+else)\b",
     re.I,
 )
 
@@ -1615,6 +1626,11 @@ def parse_prompt(
     # merge and cancels nothing; a withheld header ("Blocked:", "not eligible") never does.
     directed = list_headed or any(item["kind"] == KIND_AUTHORIZE for item in found)
     cancelled = any(item["kind"] == KIND_REVOKE for item in found)
+    batch_lines = {line for line, _refs_unused, _withheld in batches}
+    restricted = any(
+        _MERGE_RESTRICTED.search(sentence) for sentence in sentences if sentence not in batch_lines
+    )
+    cancelled = cancelled or restricted
     for line, refs, withheld in batches:
         if withheld or not directed or cancelled:
             continue
