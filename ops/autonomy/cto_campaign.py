@@ -453,14 +453,36 @@ def assignable_entry(entry: dict[str, Any]) -> bool:
     return entry.get("state") in ASSIGNABLE_STATES
 
 
+def inventory_branch_states(inventory: dict[str, Any]) -> dict[str, str]:
+    """Branch name -> inventory status, across one or several repositories' reports."""
+    reports = inventory.get("repositories") or [inventory]
+    states: dict[str, str] = {}
+    for report in reports:
+        for item in report.get("branches") or []:
+            name, status = str(item.get("branch") or ""), str(item.get("status") or "")
+            if name and states.get(name, "CLEAN") == "CLEAN":
+                states[name] = status
+    return states
+
+
 def reconcile_stand_down(
-    workspace: Path, *, agent: str, final_line: str, unpushed: Sequence[str]
+    workspace: Path,
+    *,
+    agent: str,
+    final_line: str,
+    unpushed: Sequence[str],
+    inventory: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Match the host's unpushed work against the child's final ``stood-down`` line (B9).
 
     The host (``get_session`` / the worker) reports ``unpushed`` branches; the child's last
     line must be ``CTO-STATUS: stood-down`` and must name every one of them. Only a match
     moves the pool entry to ``stood-down``; a mismatch leaves it and names each gap.
+
+    ARCHIVE-CHECK: the host flag counts a merged branch whose remote was deleted as
+    unpushed. With the child's ``branch_inventory.py`` report (``l9.branch-inventory/v1``),
+    the inventory is the gate and the host flag is advisory: the report must be clean, and
+    a host-reported branch the inventory proves CLEAN is no longer a gap.
     """
     document = load_campaign(workspace)
     entry = next((e for e in document["pool"] if e["agent"] == agent), None)
@@ -470,8 +492,22 @@ def reconcile_stand_down(
     gaps: list[str] = []
     if not line.startswith("CTO-STATUS: stood-down"):
         gaps.append(f"final line is not `CTO-STATUS: stood-down`: {line[:120]!r}")
+    advisory: list[str] = []
+    states: dict[str, str] = {}
+    if inventory is not None:
+        if inventory.get("schema") != "l9.branch-inventory/v1":
+            schema = inventory.get("schema")
+            gaps.append(f"inventory schema is {schema!r}, not l9.branch-inventory/v1")
+        elif not inventory.get("clean"):
+            blocking = [str(item) for item in inventory.get("blocking") or []]
+            for report in inventory.get("repositories") or []:
+                blocking += [str(item) for item in report.get("blocking") or []]
+            gaps.append("branch inventory is not clean: " + ("; ".join(blocking) or "unknown"))
+        states = inventory_branch_states(inventory)
     for branch in dict.fromkeys(b.strip() for b in unpushed if b.strip()):
-        if branch not in line:
+        if states.get(branch) == "CLEAN":
+            advisory.append(branch)
+        elif branch not in line:
             gaps.append(f"host reports unpushed {branch}, the final line does not list it")
     if not gaps:
         entry["state"] = "stood-down"
@@ -483,6 +519,8 @@ def reconcile_stand_down(
         "reconciled": not gaps,
         "gaps": gaps,
         "unpushed": list(unpushed),
+        "inventory_checked": inventory is not None,
+        "host_unpushed_cleared_by_inventory": advisory,
     }
 
 
@@ -2155,6 +2193,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_prec.add_argument(
         "--unpushed", action="append", default=[], help="branch the host reports unpushed"
     )
+    p_prec.add_argument(
+        "--inventory",
+        type=Path,
+        default=None,
+        help="the child's branch_inventory.py JSON report; it gates, the host flag is advisory",
+    )
     p_prec.add_argument("--json", action="store_true")
     p_pshow = pool_sub.add_parser("show", help="print the pool")
     p_pshow.add_argument("--json", action="store_true")
@@ -2364,8 +2408,15 @@ def run(args: argparse.Namespace) -> int:
                 print(json.dumps(entry, sort_keys=True))
             return 0
         if args.pool_command == "reconcile":
+            inventory_doc = (
+                json.loads(args.inventory.read_text(encoding="utf-8")) if args.inventory else None
+            )
             outcome = reconcile_stand_down(
-                workspace, agent=args.agent, final_line=args.final_line, unpushed=args.unpushed
+                workspace,
+                agent=args.agent,
+                final_line=args.final_line,
+                unpushed=args.unpushed,
+                inventory=inventory_doc,
             )
             if json_out:
                 _emit(outcome)
