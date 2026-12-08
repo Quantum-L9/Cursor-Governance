@@ -71,7 +71,8 @@ The master ran update-branch on #110, #111, #63 and #64 on 2026-12-08.
 
 - **SonarCloud:** fails on every commit in the compiler, Meta and Topology repos because of the org
   quota ("maximum allowed lines limit of 50000. Current LOC usage is: 189515+"). It is not fixable
-  in-repo and is not a required check. The master carries it as one operator blocker.
+  in-repo and is not a required check. It is routed once to the shared CI owner as
+  Quantum-L9/l9-ci-core#472. Do not change the compiler's scanning config.
 - **9294e4e:** a direct-to-main commit with no PR that sits inside the next release. Its post-hoc
   audit is pending at AUD-PAIR (`session_01X2K62GKdAPoELy353ptQVk`), with the verdict to be posted
   as a commit comment.
