@@ -2611,3 +2611,115 @@ Operator instruction (2026-12-07): merge-queue friction blocks downstream work a
 4. **Refresh.** A PR whose only conflict with its base is in regenerated files may be refreshed by `ops/autonomy/regen_refresh.py`: one fast-forward merge commit of the base plus the output of the owning generators, validated and re-probed, pushed to the PR's own branch. It never pushes to a fork, to a PR in the queue, or past any conflict in a non-generated path. This is the in-scope remediation push of rule 48; it is not a publication.
 5. **Train.** `stack_safe_merge.py --train` composes 2-4 and stays the only enqueue route of 6.2.17. Because it enqueues heads that a refresh creates, merge_gate admits it only where no per-head grant is required: the merge-authority switch is disabled (6.2.16), or every named PR is routine. Under strict enforcement, `--queue <pr>@<sha>` per granted head remains the route.
 6. **Unchanged.** Merge authority, `--admin`, force-push, hard reset, the queue's required checks and thread resolution. The rollout bar for another repository is section 7 of `docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/facts/merge-queue-activation-runbook.md`.
+
+<!-- AUTHORIZED_INDEPENDENT_VERIFICATION_CONTRIBUTIONS_V1 -->
+## 6.2.22 Authorized independent verification contributions (2026-12-08) — conformance-auditor-2026-12-08 lane A2; supersedes §6.2.10 (2026-10-04) items 2 and 3 and the §6.2.20 item 1 refusal route only for verified, authorized independent verification contributions; takes effect only when the publication gate realizes it
+
+Append-only. Operator decision D4 of campaign conformance-auditor-2026-12-08
+approved this text for authoring and publication. Spec:
+`docs/campaigns/12-08-26/conformance-auditor/A2-law-amendment.md`. Org law is
+cited at `Quantum-L9/.github@aa10386465ed4945be11b1ce4c37678c8219fd39` and is
+not restated here: L9-AUDIT-001 (`semantics/invariants.yaml:359-376`) and
+`l9.contract/independent-audit@1` (`semantics/contracts.yaml:1454-1521`).
+§6.2.10 (2026-10-04), §6.2.20 and every section above stay on disk as written.
+This section narrows a local restriction within the scope those org texts
+already admit (L9-MONOTONIC-001). It adds no publication path, grants no merge
+authority, and admits nothing.
+
+1. **A verification contribution is not scope expansion.** Under L9-AUDIT-001
+   and `l9.contract/independent-audit@1`, an independently authored
+   executable correctness criterion that evaluates an obligation the lane is
+   already authorized to meet is a contribution to the subject's verification
+   criteria. It is not product implementation, and it does not expand the
+   lane's authorized objective. A new test file can enlarge a pull request's
+   physical file footprint without enlarging what the lane is authorized to
+   change.
+2. **What an authorized auditor may publish.** A verified auditor acting under
+   an explicitly authorized, bounded assignment may contribute such criteria
+   to the lane's existing pull request, including new repository-native test
+   files, through the canonical `make pr` ceremony and no other route.
+3. **Identity, assignment, authorization and evidence must all agree.** The
+   contribution is eligible only when all four hold for the exact outgoing
+   change, at the moment it takes effect, including the publisher's
+   preparation and retry paths:
+   - **Identity:** the executing instance is attributed to an auditor by
+     trustworthy evidence that resolves through the org identity model, not
+     by the session's own statement.
+   - **Assignment:** an assignment authorized outside the auditing session
+     names this lane, this pull request and the auditor responsibility.
+   - **Authorization:** the effects the assignment permits cover this change.
+   - **Evidence:** the change actually published is confined to verification
+     contributions, against the current head, the authorized tree and the
+     conflict checks.
+
+   A self-declared role, a session id, a commit trailer, an `auditor=true`
+   field or a digest, alone or together, is none of these.
+   `ops/autonomy/session_role.py` registration only narrows a session and
+   never grants this effect. A builder that registers itself as an auditor
+   acquires nothing.
+4. **A test path is not test semantics.** A file under a test directory is not
+   for that reason a verification contribution. Path classification is a
+   mechanical boundary, not proof of purpose:
+
+   | Change | Disposition |
+   |---|---|
+   | New regression test reproducing an in-scope defect | Eligible |
+   | Necessary test-only fixture within authorized scope | Eligible |
+   | Test encoding an unapproved product requirement | Denied |
+   | Test configuration disabling existing checks | Denied |
+   | Product implementation hidden inside a test directory | Denied |
+   | Auditor changing CI requiredness or publication policy | Denied |
+
+   The eligible profile starts narrow: repository-native regression tests.
+   Broader fixtures, test infrastructure and production code go through their
+   existing owners and authority.
+5. **What the auditor still may not do.** The auditor may not modify product
+   implementation, introduce a new product requirement, weaken an existing
+   verification criterion, alter enforcement policy, self-authorize
+   publication, or merge the audited change.
+6. **Intentional red.** A contributed criterion can be VALID while the
+   implementation it evaluates is REJECTED, and both statements stand at
+   once. An expected failure is specific to the contributed criterion,
+   reproducible on the defective subject, and distinguishable from a broken
+   test, an infrastructure failure or an unrelated regression. Publishing a
+   valid criterion does not establish that the implementation is correct. No
+   blanket test skip, no CI reported green, and no waiver of the merge gate
+   follows from it; a rejected verdict still precludes integration.
+7. **Criterion preservation.** A contributed criterion survives remediation
+   and integration as executable, repository-owned regression protection.
+   During remediation the builder does not edit, remove or disable it,
+   including by leaving its bytes intact and disabling its collection. After
+   integration, what is preserved is the correctness obligation, not
+   necessarily the filename: modification, replacement or retirement requires
+   authorized evolution that keeps the obligation. Four proofs are kept: the
+   failure on the defective revision, the published criterion's identity,
+   bytes and provenance bound to its finding, its pass on the corrected
+   revision, and its presence in the integrated tree's applicable test path.
+   Existing Git provenance, audit verdicts and test protection carry them; no
+   new registry is created.
+8. **What is superseded, and only for these contributions.** For a verified,
+   authorized independent verification contribution (items 1–3), and for
+   nothing else:
+   - the §6.2.10 (2026-10-04) item 2 rule that a file outside the original
+     pull request's footprint requires a new stacked pull request does not
+     apply, and item 3's scope-expansion denial does not apply to it;
+   - the placeholder-first path in `AGENTS.md` ("Auditor tests reach a lane PR
+     placeholder-first (2026-12-03, pec-hardening-2026-12 Q14)") is not
+     required, as recorded in `AGENTS.md`
+     `AUTHORIZED_INDEPENDENT_VERIFICATION_CONTRIBUTIONS_V1`;
+   - §6.2.20 item 1 is satisfied on the lane's own pull request, so no second
+     pull request is opened for it.
+
+   Every other scope restriction, publication control, security control,
+   concurrency check and authority boundary stays in force. No alternate
+   publication mechanism and no general-purpose bypass is authorized.
+9. **Precondition of effect.** Items 2 and 8 take effect only where the
+   publication gate (`ops/autonomy/first_publication_gate.py` and the
+   canonical `make pr` publisher, campaign lane A3) realizes the identity,
+   assignment and contribution-scope checks of items 3 and 4 on the actual
+   outgoing change. Until that realization is merged, placeholder-first
+   remains the operating path, and the gate's current refusal of a new file
+   on an open pull request stands. Whether a given gate realizes this section
+   is UNKNOWN until it is shown.
+
+This section changes no gate, test, status or admission field.
