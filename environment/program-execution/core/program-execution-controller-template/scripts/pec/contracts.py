@@ -73,6 +73,9 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
     ``.github/**`` matches ``.github/workflows/x.yml`` and never
     ``authority/admitted/.github/x.yml``.
 
+    A path under a FORBIDDEN_WRITE_DIRECTORIES name, at any depth, matches no
+    pattern.
+
     ``PurePosixPath.match`` used to be a fallback here. It is right-anchored
     (it matches a suffix of the path's segments), so a pattern also matched the
     same name under any parent directory. For a root-anchored match it accepts
@@ -81,6 +84,12 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
     matches.
     """
     normalized = normalize_repo_path(path, allow_glob=False)
+    # No scope grants a path under a forbidden directory (#1468): a broad glob
+    # such as `**/*.md` stays a valid scope, and `*` crosses `/`, so without this
+    # it would also match `.l9/notes.md`. Refused here, where every write-scope
+    # check (verify gate, mediated writes, generator outputs) asks.
+    if forbidden_write_directory(normalized) is not None:
+        return False
     for raw in patterns:
         directory_scope = isinstance(raw, str) and raw.strip().replace("\\", "/").endswith("/")
         pattern = normalize_repo_path(raw, allow_glob=True)
@@ -89,6 +98,31 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
         if fnmatch.fnmatchcase(normalized, pattern):
             return True
     return False
+
+
+#: Directory names no worker write may land under, at any depth (#1468, lane PE-A).
+#: Control state (.l9, .git), the governance symlink plane (.cursor-commands) and
+#: tool caches (.venv, node_modules, __pycache__): formatters and linters ignore
+#: them, so a write there is never checked, and some are not the repository's.
+#: environment/program-execution/scripts/campaign_input.py refuses a scope that can
+#: name one at intake and restates this tuple; a test holds the two equal.
+FORBIDDEN_WRITE_DIRECTORIES = (
+    ".l9",
+    ".cursor-commands",
+    ".git",
+    ".venv",
+    "node_modules",
+    "__pycache__",
+)
+
+
+def forbidden_write_directory(path: str) -> str | None:
+    """The forbidden directory a repository path lies under, or None."""
+    parts = str(path).replace("\\", "/").split("/")
+    for part in parts:
+        if part in FORBIDDEN_WRITE_DIRECTORIES:
+            return part
+    return None
 
 
 #: Optional Source Contract fields for mediated writes (lane P1-B). A task may

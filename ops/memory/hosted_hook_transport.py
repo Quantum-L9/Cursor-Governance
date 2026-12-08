@@ -76,6 +76,9 @@ DEFAULT_TIMEOUT = 10.0
 #: Seconds shaved off ``expires_in`` so a token is never presented at its edge.
 TOKEN_SKEW = 60.0
 #: Statuses a receipt can carry that are the service's verdict, not a fault.
+#: They decide REFUSED only; what counts as committed is the per-operation
+#: allowlist ``relay.settled_statuses`` (MEM-G3). A status in neither set is
+#: not a settlement: the record stays owed.
 REFUSED_STATUSES = frozenset({"rejected", "quarantined", "failed"})
 #: At most this many owed entries per drain: a Stop hook has a time budget.
 DRAIN_LIMIT = 25
@@ -179,6 +182,8 @@ class HostedResult:
     receipt_id: str | None = None
     reason: str | None = None
     latency_ms: int = 0
+    #: The settled status an OK result carried (``relay.settled_statuses``).
+    status: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -595,7 +600,7 @@ class HostedHookTransport:
             return HostedResult(
                 VERDICT_UNAVAILABLE, tool, reason=_clip(exc), latency_ms=self._ms(started)
             )
-        status = str(payload.get("status") or "").lower()
+        status = str(payload.get("status") or "").strip().lower()
         if status in REFUSED_STATUSES:
             reason = payload.get("reason") or payload.get("error") or f"receipt status {status}"
             return HostedResult(
@@ -603,6 +608,24 @@ class HostedHookTransport:
                 tool,
                 payload=payload,
                 reason=_clip(f"{status}: {reason}"),
+                latency_ms=self._ms(started),
+            )
+        from ops.memory import relay  # noqa: PLC0415
+
+        if not relay.is_settled(operation, arguments, status):
+            # Allowlist, not denylist (MEM-G3): an unknown or future status, or
+            # one that does not fit the operation (``superseded`` for a write
+            # that superseded nothing), is not a commit. Keep it owed.
+            allowed = sorted(relay.settled_statuses(operation, arguments))
+            return HostedResult(
+                VERDICT_UNAVAILABLE,
+                tool,
+                payload=payload,
+                reason=_clip(
+                    f"hosted receipt does not prove a commit: status {status or '<none>'!r} "
+                    f"does not settle {operation!r} (settled statuses: {allowed}); "
+                    "record stays owed"
+                ),
                 latency_ms=self._ms(started),
             )
         receipt = receipt_id_of(payload)
@@ -615,7 +638,12 @@ class HostedHookTransport:
                 latency_ms=self._ms(started),
             )
         return HostedResult(
-            VERDICT_OK, tool, payload=payload, receipt_id=receipt, latency_ms=self._ms(started)
+            VERDICT_OK,
+            tool,
+            payload=payload,
+            receipt_id=receipt,
+            status=status,
+            latency_ms=self._ms(started),
         )
 
     def _ms(self, started: float) -> int:
@@ -790,7 +818,15 @@ def drain(
         ident = str(entry.get("id"))
         result = carrier.call(str(entry.get("operation")), entry.get("arguments") or {})
         if result.ok and result.receipt_id:
-            relay.ack(workspace, ident, result.receipt_id)
+            try:
+                # The ack re-checks the status against the entry's allowlist
+                # (MEM-G3): an OK without a settled status is never delivered.
+                relay.ack(
+                    workspace, ident, result.receipt_id, getattr(result, "status", None) or ""
+                )
+            except relay.RelayError as exc:
+                report["stopped"] = _clip(f"ack refused, entry stays owed: {exc}")
+                break
             report["acked"].append(ident)
         elif result.refused:
             relay.reject(workspace, ident, result.reason or "refused by the hosted service")
