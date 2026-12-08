@@ -8049,6 +8049,18 @@ def _stage_blueprint(run: _CampaignRun) -> CampaignReport | None:
                 # drift is absorbable.
                 "source": shape,
             }
+    if not staged.reused and staged.value is not None:
+        # The stage cache is enabled only under --fast, so a plain prepare never
+        # persisted the shape a resume reads back, and the next `make campaign`
+        # stopped at RESUME_SOURCE_UNVERIFIED (#1393). Record it whatever the
+        # mode, against the key this compile just ran under.
+        record_compiled_source(
+            run.primed_root / campaign_id,
+            reuse.state,
+            key=compile_input,
+            value=dict(staged.value),
+            reason="compiled",
+        )
     compile_generation = str((staged.value or {}).get("generation") or compile_input)
 
     # The edited definitions are adopted after compile, because the relock reads
