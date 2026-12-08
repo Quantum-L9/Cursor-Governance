@@ -73,6 +73,7 @@ def stub_body_drift(path: Path | None = None) -> str:
         )
     return ""
 
+
 #: Keys the example file documents as deliberately ABSENT. Their presence is the
 #: drift, not their absence — so they are never reported as missing.
 DELIBERATELY_ABSENT = frozenset(
