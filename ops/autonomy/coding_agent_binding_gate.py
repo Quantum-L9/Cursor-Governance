@@ -2337,7 +2337,10 @@ _FOREIGN_PROGRAM_WRITES = re.compile(
     r"""child_process|\bspawn|\bexecSync|\bsystem\b|\bexec\b|`|File\.(?:write|delete|open)|"""
     r"""\bFileUtils\b|\bIO\.(?:write|popen)|\bfs\.|"""
     # perl/ruby open modes: open(F, ">x"), open(F, '>>', $x), open(F, "| cmd"), qx//
-    r"""\bopen\s*\(?[^;]*?['"]\s*\+?(?:>|\|)|\|\s*['"]\s*\)|\bqx\b|\bsysopen\b""",
+    r"""\bopen\s*\(?[^;]*?['"]\s*\+?(?:>|\|)|\|\s*['"]\s*\)|\bqx\b|\bsysopen\b|"""
+    # any file-writing API by its name: file_put_contents, writeTextFileSync, fwrite, ...
+    r"""\w*put_?contents|\bwrite\w*|\w+write\w*|\bfopen\b|\bfputs\b|\btouch\b|"""
+    r"""\bsave\w*|\bcopy\w*|\bremove\w*|\bdelete\w*|\btruncate\w*""",
     re.IGNORECASE,
 )
 
@@ -2640,6 +2643,8 @@ def _program_targets(
             break
         argv.append(word)
     program, _index = _interpreter_program(argv)
+    if program is None and len(argv) >= 3 and argv[1] in {"eval", "e"}:
+        program = argv[2]  # `deno eval '<program>'`
     if program is None:
         scripts = _non_options(argv[1:])
         reads_stdin = (not scripts or scripts[0] == "-") and not (
@@ -2667,14 +2672,22 @@ def _program_targets(
     return []
 
 
+#: Runners that run the tool named after them (``uvx black``, ``pipx run black``,
+#: ``npx prettier``, ``poetry run ruff``): the tool is judged as if run directly.
+_TOOL_RUNNERS = frozenset(
+    {"uv", "uvx", "pipx", "npx", "bunx", "pnpx", "poetry", "pdm", "hatch", "pipenv", "pnpm"}
+    | {"yarn", "npm"}
+)
+
+
 def _script_tool(command: list[str]) -> tuple[str, list[str]] | None:
     """(script basename, its arguments) for a script run directly or by an interpreter."""
     if not command:
         return None
     name = Path(command[0]).name
-    if _command_parse().is_interpreter(command[0]) or name in {"bash", "sh", "uv", "uvx"}:
+    if _command_parse().is_interpreter(command[0]) or name in {"bash", "sh"} | _TOOL_RUNNERS:
         rest = command[1:]
-        if name in {"uv", "uvx"} and rest[:1] == ["run"]:
+        if name in _TOOL_RUNNERS and rest[:1] and rest[0] in {"run", "exec", "dlx", "x"}:
             rest = rest[1:]
         index = 0
         while index < len(rest) and rest[index].startswith("-"):
@@ -2821,8 +2834,8 @@ _SED_WRITES = re.compile(r"\b[wW]\s+\S|(?:^|[;\n{])\s*[\d,$!/^.*\\]*e(?:\s|$)")
 
 #: An editor-style write command and the file it names (``w f``, ``wq f``, ``:saveas f``).
 _EDITOR_WRITE = re.compile(
-    r"(?:^|[\n|;:])\s*[\d,.$%'+\-]*\s*(?:wq?a?|W|x|write|saveas|sav|update|up)!?"
-    r"(?:\s+(?P<target>[^\s|;]+))?\s*(?=$|[\n|;])",
+    r"(?:^|[\n|;:])[ \t]*[\d,.$%'+\-]*[ \t]*(?:wq?a?|W|x|write|saveas|sav|update|up)!?"
+    r"(?:[ \t]+(?P<target>[^\s|;]+))?[ \t]*(?=$|[\n|;])",
     re.MULTILINE,
 )
 
@@ -2835,6 +2848,19 @@ def _program_option(word: str) -> bool:
     return bool(re.fullmatch(r"-[A-Za-z]+", word)) and word[-1] in "ceE"
 
 
+#: Words a program text uses to change state: a mutation verb in any language or
+#: data-language (SQL, ed, a DSL). Judged only for programs not judged by name.
+_MUTATION_WORDS = re.compile(
+    r"\b(?:write\w*|\w*put_?contents|save\w*|insert|update|delete|create|drop|alter|"
+    r"replace|truncate|attach|vacuum|copy|move|rename|remove|unlink|mkdir|rmdir|touch|"
+    r"chmod|chown|exec\w*|system|spawn\w*|popen|output|dump|backup|commit)\b",
+    re.IGNORECASE,
+)
+#: Dot-commands (sqlite3 and alike) that write the file they name, and those that run one.
+_DOT_WRITE = re.compile(r"(?m)^\s*\.(?:output|once|save|backup|excel|log)\s+(?:-\S+\s+)*(\S+)")
+_DOT_RUNS = re.compile(r"(?m)^\s*\.(?:shell|system|import)\b")
+
+
 def _fed_program_targets(
     program: str,
     args: list[str],
@@ -2845,11 +2871,14 @@ def _fed_program_targets(
 ) -> list[str]:
     """Write targets of a program that is not judged by name and is not a data consumer.
 
-    If it is fed no program (no stdin, here-string, input file or program option) it
-    writes only what its arguments' writers say elsewhere: nothing here. If it is fed one,
-    it can write its file arguments and any file a write command in the visible program
-    names; a program it is fed but the command does not show, a shell escape (``!``), or a
-    fed program with no file to write is undeterminable (fail closed)."""
+    Its program texts are what it is fed (a pipe, a heredoc, a here-string), what follows
+    a program option (``-c``, ``ex -sc``), and any argument that reads as a program
+    (whitespace or ``;`` in it: ``sqlite3 db "select 1;"``). With no program text it
+    writes nothing this rule sees. A program text it is fed but the command does not show,
+    a shell escape (``!``) or a command-running dot-command is undeterminable. A visible
+    write (an editor write command, a writing dot-command, or a mutation word) makes its
+    file arguments and the named files its targets; a write with no target is
+    undeterminable (fail closed)."""
     texts: list[str] = []
     files: list[str] = []
     skip = False
@@ -2863,6 +2892,8 @@ def _fed_program_targets(
             skip = True
         elif word.startswith(("<", ">")) or re.match(r"\d*>|&>", word):
             break
+        elif re.search(r"[\s;]", word):
+            texts.append(word)
         elif not word.startswith(("-", "+")):
             files.append(word)
     here_string = _here_string(segment)
@@ -2877,16 +2908,28 @@ def _fed_program_targets(
         raise _Undeterminable(f"{program} reads a program from a file on stdin")
     if not texts:
         return []
+    # printf / echo -e / $'…' escapes the shell decodes before the program sees them.
+    texts = [text.replace("\\n", "\n").replace("\\t", "\t") for text in texts]
     for text in texts:
-        if "!" in text:
-            raise _Undeterminable(f"the program fed to {program} can run a shell command")
-    if not files and not any(_EDITOR_WRITE.search(text) for text in texts):
-        raise _Undeterminable(f"{program} is fed a program and names no file it writes")
-    targets = list(files)
+        if "!" in text or _DOT_RUNS.search(text):
+            raise _Undeterminable(f"the program fed to {program} can run a command")
+    named: list[str] = []
+    writes = False
     for text in texts:
         for match in _EDITOR_WRITE.finditer(text):
+            writes = True
             if match.group("target"):
-                targets.append(match.group("target"))
+                named.append(match.group("target"))
+        for match in _DOT_WRITE.finditer(text):
+            writes = True
+            named.append(match.group(1))
+        if _MUTATION_WORDS.search(text):
+            writes = True
+    if not writes:
+        return []
+    targets = named + files
+    if not targets:
+        raise _Undeterminable(f"the program fed to {program} writes, and names no file")
     return targets
 
 

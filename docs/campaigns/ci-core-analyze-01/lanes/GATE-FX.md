@@ -120,6 +120,18 @@ code from CTO sessions on 2026-12-08 (#1610).
   stays allowed (auditor round 3 at `1406403`). Data consumers' own writes are judged too:
   `sed` `w`/`W`/`e` commands and `-f` scripts, `sort -o`, and `uniq`'s output argument.
   Tests: `tests/ops/autonomy/test_gate_fx_program_feed.py`.
+- **D10 — round 4 (auditor at `b855ad7`): programs in arguments and tools behind runners.**
+  A program text is also any positional argument that reads as one (whitespace or `;`
+  in it: `sqlite3 db "select 1;"`). With a visible write (an editor write command, a
+  writing dot-command `.output`/`.once`/`.save`/`.backup`, or a mutation word: `insert`,
+  `update`, `delete`, `create`, `write`, `save`, ...) its file arguments and the files it
+  names are its targets; `.shell`/`.system`/`.import` and `!` are undeterminable; a read
+  (`select 1`) writes nothing. printf/`$'…'` escapes are decoded before judging. A
+  non-Python interpreter program is a write when it names a file-writing API by name
+  (`file_put_contents`, `write*`, `fwrite`, `save*`, ...); `deno eval '<program>'` reads
+  the program after its `eval` subcommand. A tool behind a runner (`uvx`, `pipx run`,
+  `npx`, `bunx`, `pnpx`, `poetry`/`pdm`/`hatch`/`pipenv run`, `pnpm`/`yarn`/`npm`
+  `exec|dlx`) is judged as if run directly, so `pipx run black` is a formatter.
 - **Path fence (CTO ANSWER GATE-FX).** This lane edits nothing under `ops/memory/**`,
   `tests/ops/memory/**`, `ops/config/memory-hook-envelopes.json`,
   `ops/graphiti/hydration/**`, `ops/hooks/plan_memory_prefetch.py`,
