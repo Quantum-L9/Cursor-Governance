@@ -65,6 +65,10 @@ FED_PROGRAMS = {
     "ruby_herestring_writes": 'ruby <<< \'File.write("ops/x.py", "X")\'',
     "node_herestring_writes": "node <<< \"require('fs').writeFileSync('ops/x.py','X')\"",
     "shell_pipe_unseen": "gh api x | bash",
+    # a fed program in an unknown language that opens a file it computes is fail-closed,
+    # even when its only file argument is under .l9 (auditor round 5 regression class)
+    "tcl_open_with_l9_arg": "echo 'set f [open ops/x.py w]' | tclsh .l9/data.txt",
+    "fed_mutation_word": "echo 'save ops/x.py' | newlang .l9/data.txt",
     # writes a data consumer makes through its own options
     "sed_w_command": "sed -n 'w ops/x.py' .l9/data.txt",
     "sort_o": "sort -o ops/x.py .l9/data.txt",

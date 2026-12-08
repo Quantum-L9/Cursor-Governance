@@ -2879,7 +2879,8 @@ def _fed_program_targets(
     write (an editor write command, a writing dot-command, or a mutation word) makes its
     file arguments and the named files its targets; a write with no target is
     undeterminable (fail closed)."""
-    texts: list[str] = []
+    fed_texts: list[str] = []  # stdin, a pipe, a here-string, a program option
+    arg_texts: list[str] = []  # positional arguments that read as a program
     files: list[str] = []
     skip = False
     for index, word in enumerate(args):
@@ -2888,28 +2889,30 @@ def _fed_program_targets(
             continue
         if _program_option(word):
             if index + 1 < len(args):
-                texts.append(args[index + 1])
+                fed_texts.append(args[index + 1])
             skip = True
         elif word.startswith(("<", ">")) or re.match(r"\d*>|&>", word):
             break
         elif re.search(r"[\s;]", word):
-            texts.append(word)
+            arg_texts.append(word)
         elif not word.startswith(("-", "+")):
             files.append(word)
     here_string = _here_string(segment)
     for source in (stdin, here_string):
         if source is not None:
-            texts.append(source)
+            fed_texts.append(source)
     if fed:
         if piped is None:
             raise _Undeterminable(f"{program} is fed a program on a pipe the command does not show")
-        texts.append(piped)
+        fed_texts.append(piped)
     if _input_files(segment):
         raise _Undeterminable(f"{program} reads a program from a file on stdin")
-    if not texts:
+    if not fed_texts and not arg_texts:
         return []
     # printf / echo -e / $'…' escapes the shell decodes before the program sees them.
-    texts = [text.replace("\\n", "\n").replace("\\t", "\t") for text in texts]
+    fed_texts = [text.replace("\\n", "\n").replace("\\t", "\t") for text in fed_texts]
+    arg_texts = [text.replace("\\n", "\n").replace("\\t", "\t") for text in arg_texts]
+    texts = fed_texts + arg_texts
     for text in texts:
         if "!" in text or _DOT_RUNS.search(text):
             raise _Undeterminable(f"the program fed to {program} can run a command")
@@ -2925,11 +2928,26 @@ def _fed_program_targets(
             named.append(match.group(1))
         if _MUTATION_WORDS.search(text):
             writes = True
-    if not writes:
-        return []
     targets = named + files
+    if fed_texts:
+        # A program it is fed runs in a language this gate does not know: fail closed. It
+        # may write its file arguments and the files an editor/dot write names; any other
+        # write signal (a mutation word, a file-writing API, `open`) names a file the gate
+        # cannot attribute, and a fed program with no file to write is unknown too.
+        for text in fed_texts:
+            if (
+                _MUTATION_WORDS.search(text)
+                or _FOREIGN_PROGRAM_WRITES.search(text)
+                or re.search(r"\bopen\b", text, re.IGNORECASE)
+            ):
+                raise _Undeterminable(f"the program fed to {program} writes a file it computes")
+        if not targets:
+            raise _Undeterminable(f"{program} is fed a program and names no file it writes")
+        return targets
+    if not writes:
+        return []  # an argument program with no visible write (`sqlite3 db "select 1;"`)
     if not targets:
-        raise _Undeterminable(f"the program fed to {program} writes, and names no file")
+        raise _Undeterminable(f"the program given to {program} writes, and names no file")
     return targets
 
 

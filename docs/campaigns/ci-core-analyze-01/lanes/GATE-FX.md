@@ -132,6 +132,13 @@ code from CTO sessions on 2026-12-08 (#1610).
   the program after its `eval` subcommand. A tool behind a runner (`uvx`, `pipx run`,
   `npx`, `bunx`, `pnpx`, `poetry`/`pdm`/`hatch`/`pipenv run`, `pnpm`/`yarn`/`npm`
   `exec|dlx`) is judged as if run directly, so `pipx run black` is a formatter.
+  Correction (auditor round 5 at `4214126`, a regression of `f16b1cb`): the
+  visible-write test applies only to positional argument programs. A program that is
+  *fed* (stdin, a pipe, a here-string, a program option) stays fail-closed: it may write
+  its file arguments and the files an editor or dot write names; any other write signal
+  (a mutation word, a file-writing API, `open`) is undeterminable, and a fed program with
+  no file to write is undeterminable. So `echo 'set f [open ops/x.py w]…' | tclsh` is
+  refused again, and `printf ',s/a/b/\nw\nq\n' | ed -s .l9/notes.md` stays allowed.
 - **Path fence (CTO ANSWER GATE-FX).** This lane edits nothing under `ops/memory/**`,
   `tests/ops/memory/**`, `ops/config/memory-hook-envelopes.json`,
   `ops/graphiti/hydration/**`, `ops/hooks/plan_memory_prefetch.py`,
