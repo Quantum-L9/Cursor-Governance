@@ -1525,6 +1525,18 @@ def _queue_items(argv: list[str]) -> list[tuple[str, str]]:
     return items
 
 
+def _train_items(argv: list[str]) -> list[str]:
+    """PR numbers following ``--train`` (up to the next flag)."""
+    if "--train" not in argv:
+        return []
+    items: list[str] = []
+    for word in argv[argv.index("--train") + 1 :]:
+        if word.startswith("-"):
+            break
+        items.append(word.strip("'\""))
+    return items
+
+
 def _stack_safe_run_reason(argv: list[str]) -> str | None:
     """Deny a ``stack_safe_merge.py --run`` or ``--queue`` that no human grant covers.
 
@@ -1544,6 +1556,24 @@ def _stack_safe_run_reason(argv: list[str]) -> str | None:
     rest on GitHub; it rests on the watcher.
     """
     queued = _queue_items(argv)
+    trained = _train_items(argv)
+    if trained:
+        # --train enqueues heads that do not exist yet (regen_refresh creates them), so no
+        # grant can name them. It runs only where no per-head grant is required: the
+        # merge-authority switch is disabled, or every PR is routine under scoped authority.
+        repo = _argv_value(argv, "--repo")
+        if merge_authority_switch.disabled():
+            return None
+        unrouted = [pr for pr in trained if not merge_authority_switch.routine(repo, pr)]
+        if not unrouted:
+            return None
+        return (
+            f"{MERGE_DENY_REASON} --train re-enqueues refreshed heads that no grant binds; "
+            "with merge authority enforced, enqueue each granted head with "
+            f"--queue <pr>@<sha> instead (not routine: "
+            + ", ".join(f"#{pr}" for pr in unrouted)
+            + ")"
+        )
     if "--run" not in argv and not queued:
         return None
     # D-02 F7: L9_MERGE_AUTHORIZED is not read here. stack_safe_merge.py never honours it
