@@ -1116,10 +1116,19 @@ def _recover_harness(tmp_path: Path, *, pr_number: str, conflict: bool) -> tuple
     (work / "new.txt").write_text("new\n", encoding="utf-8")
     git("add", "f.txt", "new.txt")
     git("commit", "-qm", "new work")
+    # The #1616 footprint decision is an admitting stand-in: this harness is about push
+    # recovery; the decision is tested in tests/ops/autonomy/test_open_pr_footprint_1616.py.
+    fake = tmp_path / "fake"
+    (fake / "scripts").mkdir(parents=True)
+    (fake / "autonomy").mkdir()
+    (fake / "autonomy" / "first_publication_gate.py").write_text(
+        'import json\nprint(json.dumps({"allowed": True, "kind": "in_footprint"}))\n',
+        encoding="utf-8",
+    )
     harness = (
         "set -u\n"
-        f'WS="{work}"; GOV_ROOT="{ROOT}"; BASE_REF=main; branch=feat; '
-        f'pr_number="{pr_number}"\n'
+        f'WS="{work}"; GOV_ROOT="{ROOT}"; SCRIPT_DIR="{fake}/scripts"; BASE_REF=main; '
+        f'branch=feat; pr_number="{pr_number}"\n'
         'fetch_origin_branch() { git fetch -q origin "+refs/heads/$2:refs/remotes/origin/$2"; }\n'
         "_reattest_recovered_head() { return 0; }\n_prove_template() { return 0; }\n"
         f"{body}\n_push_with_bounded_recover\n"

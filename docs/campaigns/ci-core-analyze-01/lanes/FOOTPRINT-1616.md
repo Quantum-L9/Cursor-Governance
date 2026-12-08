@@ -48,18 +48,44 @@ call in `run_pr_gate.sh` still uses them.
   behaviours (decision asked before every attempt, refusal pushes nothing,
   retry judged again, no PR number means no decision) are kept.
 
-## Blocked: auditor-authored harnesses (CTO-BLOCKER)
+## Harness fixtures
 
-`tests/ops/scripts/test_open_pr_after_gate_queue.py` (7 tests) and
-`tests/ops/scripts/test_pr_lifecycle.py::test_push_recovery_aborts_a_conflicted_merge`
-drive `_push_with_bounded_recover` with an open PR number. They push a file the
-PR does not contain, against a `gh` stub that cannot serve the PR's files. On
-main they passed because the old call exited 3. With the fix, the real decision
-correctly refuses: the footprint is undeterminable, or the update is
-scope-expanding. These files are auditor-authored, and a builder may not edit
-them. The needed change is fixture-only: replace the decision CLI with an
-admitting stand-in, as the A3b publisher test already does. The tests concern
-the merge queue and push recovery, not the footprint.
+Several harnesses drive `_push_with_bounded_recover` with an open PR number. They
+push a file the PR does not contain, against a `gh` stub that cannot serve the
+PR's files. On main they passed because the old call exited 3. With the fix, the
+real decision correctly refuses them: the footprint is undeterminable, or the
+update is scope-expanding. These tests concern the merge queue, PR identity and
+push recovery, not the footprint. Their fixtures replace the decision CLI with an
+admitting stand-in, as the A3b publisher test already does.
+
+- **Fixed in this lane** (builder files): `test_open_pr_after_gate_queue_live.py`,
+  `test_open_pr_after_gate_pr_identity.py`, `test_pr_lifecycle.py` (65 pass).
+- **Pending an auditor fixture-only change** (CTO ANSWER FOOTPRINT-1616; a
+  builder may not edit these): the shared bare-origin harness `_run` in the
+  auditor-authored queue test module (`tests/ops/scripts/`, the
+  `..._after_gate_queue` module without suffix). Two other modules load that
+  harness by path, so one change clears all 13 tests:
+  - queue module:
+    - `test_a_dequeued_pr_pushes`
+    - `test_github_queued_refusal_fails_fast_with_that_reason`
+    - `test_a_plain_base_pushes_with_no_github_read`
+    - `test_a_base_listed_for_another_repo_or_branch_is_plain`
+    - `test_an_ordinary_rejection_still_takes_the_recovery_path`
+    - `test_a_different_base_letter_case_stays_plain`
+    - `test_membership_that_appears_before_the_retry_refuses_the_second_push`
+  - `_r10_ruled` module (also auditor-authored):
+    - `test_r10_shipped_empty_file_publishes_byte_identically`
+    - `test_r10_live_rule_with_no_ref_and_no_queue_event_pushes[empty-timeline]`
+    - `test_r10_live_rule_with_no_ref_and_no_queue_event_pushes[no-queue-events]`
+    - `test_r10_no_live_rule_pushes_with_the_drift_warning`
+    - `test_r10_plain_base_never_reads_the_timeline`
+  - `_r10_r12` module:
+    - `test_a_valid_v1_list_for_another_repo_stays_plain`
+
+  The fix: in `_run`, build `gov/ops/autonomy` as symlinks to the real modules,
+  except `first_publication_gate.py`, which becomes a stand-in that prints
+  `{"allowed": true}` and exits 0. That is the `_autonomy_with_admitting_footprint`
+  helper the builder files above use.
 
 ## Not in scope
 
