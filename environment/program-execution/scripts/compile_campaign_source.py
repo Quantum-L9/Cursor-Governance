@@ -68,10 +68,10 @@ if str(_PE_ROOT_FOR_IMPORT) not in sys.path:
 
 from peer_execution.validation_command import (  # noqa: E402
     declared_command_error,
-    gate_refused_validation_error,
     path_outside_repository,
     validation_command_error,
 )
+from peer_execution.validation_gate import gate_refused_validation_error  # noqa: E402
 
 PE_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = PE_ROOT / "core/shared/schemas/campaign-source.schema.json"

@@ -24,10 +24,10 @@ if str(PE_ROOT) not in sys.path:
 
 from peer_execution.validation_command import (  # noqa: E402
     ValidationCommandError,
-    gate_refused_validation_error,
     validate_validation_command,
     validation_command_error,
 )
+from peer_execution.validation_gate import gate_refused_validation_error  # noqa: E402
 
 # Composed shell, redirects, substitution and inline interpreters: each of these
 # is refused by the peer permission ceiling, so no PE layer may emit one.

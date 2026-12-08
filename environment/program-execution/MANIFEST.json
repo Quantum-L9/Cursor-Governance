@@ -2031,7 +2031,7 @@
     },
     {
       "path": "peer_execution/tests/test_validation_command.py",
-      "sha256": "c463db5923c798efafd55fef872d9126cf539f97b8bd4cc5a3deb06f6f4d4242"
+      "sha256": "bad7dac6c2612e7eff5c0ce632e6760053933b9272af604b7574aed8fe3fe6b7"
     },
     {
       "path": "peer_execution/tests/test_worktree_observation.py",
@@ -2039,7 +2039,11 @@
     },
     {
       "path": "peer_execution/validation_command.py",
-      "sha256": "e6133dacbeb5883ab281a71a7a5f42c5a78b5313c177d7197b44e02a6a071766"
+      "sha256": "e0c051bb4b79a03557ad63dfc94722607a5af2c8b992ed4bcf90c56cc22c09c5"
+    },
+    {
+      "path": "peer_execution/validation_gate.py",
+      "sha256": "4311c8f4788fc914d2a74b11761d1a53c717d62b0c6f7e512e25e6920e7546e3"
     },
     {
       "path": "peer_execution/validation_methods.py",
@@ -2171,7 +2175,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "108a547afea269cf2baa66ad30c6ba59678c25c571184637b3cead5683354c7e"
+      "sha256": "b39e42b98cd83b64bec0e7a98b263198e52672f417ffe2cccb3841d00a9ab517"
     },
     {
       "path": "scripts/context7_stack_proof.py",
