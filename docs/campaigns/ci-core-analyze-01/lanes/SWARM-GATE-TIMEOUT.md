@@ -62,10 +62,21 @@ callers use no cache) fails against `origin/main`'s gate. 18 of 21 tests failed 
   `cto_campaign` and `swarm_role_gate` for each test, because another test in the same xdist
   worker can import the live governance clone's copies under the same names.
 
-## Residual (CTO-QUESTION)
+## Cache forgery (auditor-2 AUDIT FAIL at `a2ee1c8e`; CTO ANSWER [M-80], ruling [M-131])
 
 The cache directory sits under `~/.l9`, which a CTO session may write (`role_scope_decision`
-allows any `/.l9/` path). A forged `clear` entry would let a CTO launch past a HOLD for as long
-as it keeps rewriting the entry. That needs a ruling: protect the directory in
-`coding_agent_binding_gate` (like the GATE-FX D7 assignment store), drop the cache, or record
-the residual.
+allows any `/.l9/` path). A forged `clear` entry would have let a CTO launch past a HOLD.
+
+- **D6 — a cache entry can only make the gate more restrictive (ruling (b), this PR).** Only a
+  `held` answer is cached, and a cached `held` short-circuits to deny. `clear` and `absent` are
+  never cached, so every allow rests on a live read inside the deadline, and no live read inside
+  the deadline is a deny. A forged entry can now only deny a launch. Contract change: the cache no
+  longer speeds up a `clear`. Three of the lane's earlier tests pinned the old clear-caching
+  contract and fail at this head until auditor-2, who owns the file, updates them:
+  `test_a_cache_hit_skips_the_network`, `test_an_unreadable_state_is_never_cached`,
+  `test_a_cache_entry_from_the_future_or_another_key_is_not_a_hit`.
+- **D7 — the cache is a protected store (ruling (a), stacked child PR).** Defence in depth:
+  `coding_agent_binding_gate` refuses every role's tool or shell write, move, delete or link into
+  `~/.l9/cto/hold-cache` and `$L9_HOLD_CACHE_DIR`, as GATE-FX D7 protects the assignment store.
+  It touches a file outside this PR's footprint, so it ships as a stacked child PR (ADR-0052)
+  that merges after this one.
