@@ -88,6 +88,16 @@ code from CTO sessions on 2026-12-08 (#1610).
   whose targets cannot be determined is refused. Reads are never refused, and
   `~/.l9/cto/roles/` behaves as before. The conformance campaign's A3 lane owns the
   store's observer and reader. Tests: `tests/ops/autonomy/test_gate_fx_assignment_store.py`.
+- **D8 — auditor criteria at `735620f` (audit of `798adb1`).** An interpreter reading its
+  program on stdin is judged on the program wherever it comes from: a heredoc, a `<<<`
+  here-string, or the visible output of the segment piped into it (`echo`, `printf`,
+  `cat` of a heredoc). An interpreter reading stdin that the command text does not show
+  is undeterminable. The interpreter's argv ends at its first redirection word, so
+  `<<<`/`<<PY` are never read as script arguments. `awk` is judged on its `print >`
+  redirections (literal paths only; a computed target, `print | cmd`, `system()` or
+  `cmd | getline` is undeterminable) and on its files under `-i inplace`. A formatter run
+  behind a runner (`python3 -m ruff format`, `python3 -m black`, `uv run black`) is a
+  formatter.
 - **Path fence (CTO ANSWER GATE-FX).** This lane edits nothing under `ops/memory/**`,
   `tests/ops/memory/**`, `ops/config/memory-hook-envelopes.json`,
   `ops/graphiti/hydration/**`, `ops/hooks/plan_memory_prefetch.py`,

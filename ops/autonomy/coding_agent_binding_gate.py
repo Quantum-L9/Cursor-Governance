@@ -2517,17 +2517,104 @@ def _python_program_targets(
     return targets
 
 
+#: Interpreter options that print and exit: the interpreter reads no program.
+_INFORMATIONAL_OPTIONS = frozenset({"--version", "-V", "-h", "--help", "-VV"})
+
+
+def _here_string(segment: str) -> str | None:
+    """The word a ``<<<`` here-string feeds the segment's stdin, else None."""
+    lexer = shlex.shlex(segment, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = "#"
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return None
+    for index, token in enumerate(tokens[:-1]):
+        if token == "<<<":
+            return tokens[index + 1]
+    return None
+
+
+def _literal_stdout(segment: str | None, stdin: str | None) -> str | None:
+    """What a segment prints when the command text shows it: ``echo``, ``printf``, or
+    ``cat`` of its heredoc. None when the output is not visible in the command text."""
+    if segment is None:
+        return None
+    try:
+        words = _peel_launchers(shlex.split(segment, comments=True))
+    except ValueError:
+        return None
+    if not words:
+        return None
+    program, args = Path(words[0]).name, words[1:]
+    if program == "echo":
+        while args and re.fullmatch(r"-[neE]+", args[0]):
+            args = args[1:]
+        return " ".join(args)
+    if program == "printf" and args:
+        if args[0] in {"%s", "%s\\n", "%b"}:
+            return " ".join(args[1:])
+        return args[0] if "%" not in args[0] else None
+    if program == "cat" and not _non_options(args):
+        return stdin if stdin is not None else _here_string(segment)
+    return None
+
+
 def _program_targets(
-    command: list[str], stdin: str | None, here: Path, command_targets: _CommandTargets
+    command: list[str],
+    stdin: str | None,
+    here: Path,
+    command_targets: _CommandTargets,
+    *,
+    segment: str = "",
+    piped: str | None = None,
 ) -> list[Path]:
-    """Files an inline interpreter program (``python -c``, a heredoc on stdin) writes."""
+    """Files an inline interpreter program writes, wherever the program text comes from:
+    ``-c``/``-e``, a heredoc, a ``<<<`` here-string, or the visible output of the segment
+    piped into it (``echo … | python3``). A program read from stdin the command text does
+    not show is undeterminable."""
     if not command or not _command_parse().is_interpreter(command[0]):
         return []
-    program, _index = _interpreter_program(command)
-    if program is None and stdin is not None:
-        scripts = _non_options(command[1:])
-        if not scripts or scripts[0] == "-":
-            program = stdin
+    # The interpreter's own argv ends at its first redirection word. shlex keeps `<<<`,
+    # `<<PY` and `< file` as words, and command_parse re-judges a segment with its
+    # heredoc operator quoted (and the body set aside), so they are read here, not as
+    # script arguments.
+    argv: list[str] = [command[0]]
+    here_string: str | None = _here_string(segment)
+    heredoc_elsewhere = False
+    stdin_file = False
+    for index, word in enumerate(command[1:], start=1):
+        if word == "<<<":
+            if index + 1 < len(command):
+                here_string = command[index + 1]
+            break
+        if word.startswith("<<"):
+            heredoc_elsewhere = True
+            break
+        if word.startswith("<") or re.match(r"\d*>|&>", word):
+            stdin_file = word in {"<"} or (word.startswith("<") and len(word) > 1)
+            break
+        argv.append(word)
+    program, _index = _interpreter_program(argv)
+    if program is None:
+        scripts = _non_options(argv[1:])
+        reads_stdin = (not scripts or scripts[0] == "-") and not (
+            _INFORMATIONAL_OPTIONS.intersection(argv[1:])
+            or any(word in {"-m", "-c", "-e", "-E", "--eval"} for word in argv[1:])
+        )
+        if reads_stdin:
+            for source in (stdin, here_string, piped):
+                if source is not None:
+                    program = source
+                    break
+            else:
+                if heredoc_elsewhere and not stdin_file:
+                    # The same segment with its heredoc body is judged on its own.
+                    return []
+                raise _Undeterminable(
+                    f"{Path(command[0]).name} reads a program on stdin the command does not show"
+                )
     if program is None:
         return []
     if Path(command[0]).name.startswith("python"):
@@ -2563,6 +2650,45 @@ def _script_tool(command: list[str]) -> tuple[str, list[str]] | None:
     return None
 
 
+_AWK_PROGRAMS = frozenset({"awk", "gawk", "mawk", "nawk", "busybox-awk"})
+_AWK_VALUED = frozenset({"-v", "-F", "--assign", "--field-separator", "-W"})
+#: A print/printf statement's output redirection: ``print … > target`` / ``>>`` / ``|``.
+_AWK_PRINT_REDIRECT = re.compile(r"\bprintf?\b[^;{}\n]*?(>>?|\|&?)\s*(\"[^\"]*\"|[^\s;{}]+)")
+#: awk constructs that run a command.
+_AWK_RUNS = re.compile(r"\bsystem\s*\(|\|\s*&?\s*getline\b")
+
+
+def _awk_targets(args: list[str]) -> list[str]:
+    """Files an awk program writes: its print redirections (literal paths only) and, under
+    ``-i inplace``, the files it is given; anything else that writes is undeterminable."""
+    if any(word == "-f" or word.startswith("--file") for word in args):
+        raise _Undeterminable("awk runs a program file the command does not show")
+    rest = _non_options(args, _AWK_VALUED)
+    in_place = (
+        any(
+            word == "inplace" and index and args[index - 1] in {"-i", "--include"}
+            for index, word in enumerate(args)
+        )
+        or "-iinplace" in args
+    )
+    if not rest:
+        return []
+    program, files = rest[0], rest[1:]
+    if _AWK_RUNS.search(program):
+        raise _Undeterminable("the awk program runs a command")
+    targets: list[str] = []
+    for match in _AWK_PRINT_REDIRECT.finditer(program):
+        operator, target = match.group(1), match.group(2)
+        if operator.startswith("|"):
+            raise _Undeterminable("the awk program pipes output into a command")
+        if not (target.startswith('"') and target.endswith('"')):
+            raise _Undeterminable(f"the awk program writes to a computed target {target!r}")
+        targets.append(target[1:-1])
+    if in_place:
+        targets.extend(files)
+    return targets
+
+
 def _segment_write_targets(
     segment: str,
     stdin: str | None,
@@ -2572,8 +2698,12 @@ def _segment_write_targets(
     deadline: float,
     clock: Callable[[], float],
     depth: int = 0,
+    piped: str | None = None,
 ) -> list[Path]:
-    """Every path one command segment writes, judged from ``here``; else raise."""
+    """Every path one command segment writes, judged from ``here``; else raise.
+
+    ``piped`` is the visible output of the segment before this one (``echo … | python3``),
+    the program an interpreter reading stdin would run."""
     raw: list[str] = list(_redirect_targets(segment))
     command = _peel_launchers(words)
     paths: list[Path] = []
@@ -2586,6 +2716,7 @@ def _segment_write_targets(
         except _TooDeep:
             raise _Undeterminable("program commands nest too deep") from None
         found: list[Path] = []
+        previous: tuple[str, str | None] | None = None
         for inner_segment, inner_stdin in inner:
             try:
                 inner_words = shlex.split(inner_segment, comments=True)
@@ -2601,8 +2732,10 @@ def _segment_write_targets(
                     deadline,
                     clock,
                     depth + 1,
+                    piped=_literal_stdout(*previous) if previous else None,
                 )
             )
+            previous = (inner_segment, inner_stdin)
         return found
 
     if command:
@@ -2616,11 +2749,19 @@ def _segment_write_targets(
                 raise _Undeterminable(f"{name} is a repository render/write tool")
             if _SCRIPT_WRITE_WORDS.intersection(tool_args):
                 raise _Undeterminable(f"{name} is asked to render or write files")
+            module = Path(name).stem
+            if module in _FORMATTERS:
+                # `python3 -m ruff format`, `uv run black`: the formatter behind a runner.
+                triggers = _FORMATTERS[module]
+                if triggers is None or triggers.intersection(tool_args):
+                    raise _Undeterminable(f"{module} rewrites the files it is pointed at")
         if program in _FORMATTERS:
             triggers = _FORMATTERS[program]
             if triggers is None or triggers.intersection(args):
                 raise _Undeterminable(f"{program} rewrites the files it is pointed at")
-        paths.extend(_program_targets(command, stdin, here, nested))
+        if program in _AWK_PROGRAMS:
+            raw.extend(_awk_targets(args))
+        paths.extend(_program_targets(command, stdin, here, nested, segment=segment, piped=piped))
         if program in _ARGUMENT_WRITERS or program == "dd":
             raw.extend(_argument_targets(program, args))
             if program == "patch":
@@ -2699,17 +2840,20 @@ def cto_bash_write_decision(
     leading = _leading_cd(command)
     cwds: list[Path] = [leading or cwd]
     verdicts: dict[str, bool] = {}
+    previous: tuple[str, str | None] | None = None
     for segment, stdin in judged:
         try:
             words = shlex.split(segment, comments=True)
         except ValueError:
             words = _tolerant_words(segment)
+        piped = _literal_stdout(*previous) if previous else None
+        previous = (segment, stdin)
         for here in list(cwds):
             if clock() > deadline:
                 return _budget_denial(segment.strip()[:80], "CTO write-target scan", budget_s)
             try:
                 targets = _segment_write_targets(
-                    segment, stdin, words, here, variables, deadline, clock
+                    segment, stdin, words, here, variables, deadline, clock, piped=piped
                 )
             except _Undeterminable as exc:
                 return Decision(
@@ -2947,19 +3091,24 @@ def assignment_store_bash_decision(
     leading = _leading_cd(command)
     cwds: list[Path] = [leading or cwd]
     deadline = time.monotonic() + BASH_DECISION_BUDGET_S
+    previous: tuple[str, str | None] | None = None
     for segment, stdin in judged:
         try:
             words = shlex.split(segment, comments=True)
         except ValueError:
             words = _tolerant_words(segment)
         command_words = _peel_launchers(words)
+        piped = _literal_stdout(*previous) if previous else None
+        previous = (segment, stdin)
         for here in list(cwds):
             try:
                 targets = _segment_write_targets(
-                    segment, stdin, words, here, variables, deadline, time.monotonic
+                    segment, stdin, words, here, variables, deadline, time.monotonic, piped=piped
                 )
             except _Undeterminable as exc:
-                if _names_store(segment, env) or (stdin is not None and _names_store(stdin, env)):
+                if any(
+                    text is not None and _names_store(text, env) for text in (segment, stdin, piped)
+                ):
                     return Decision(
                         False,
                         f"cannot determine what {segment.strip()[:120]!r} writes ({exc}) and it "
