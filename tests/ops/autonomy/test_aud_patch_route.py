@@ -611,3 +611,42 @@ def test_audit3_a_continue_that_opens_the_editor_is_refused(repo: Path, verb: st
 
 
 # AUDITOR-SECTION-3-END
+
+
+# AUDITOR-SECTION-4-BEGIN
+# Round 4 (re-audit at b8454ded). A stopped rebase keeps its remaining steps in
+# .git/rebase-merge/git-rebase-todo, a plain file any process can rewrite. An `exec` line
+# added there runs when `git rebase --continue` resumes, even under a no-op editor, and can
+# create a commit carrying the auditor trailer (confirmed in a scratch repository).
+
+
+def test_audit4_a_rebase_todo_exec_is_judged_on_continue(repo: Path) -> None:
+    (repo / ".l9" / "msg.txt").write_text(f"fix: x\n\n{TRAILER}\n", encoding="utf-8")
+    work = repo / "work.txt"
+    work.write_text("a\n", encoding="utf-8")
+    _git(repo, "add", "work.txt")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "switch", "-q", "-c", "upstream")
+    work.write_text("upstream\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "upstream")
+    _git(repo, "switch", "-q", "main")
+    work.write_text("lane\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "lane")
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "core.editor=true", "rebase", "upstream"],
+        capture_output=True,
+        check=False,
+    )
+    todo = repo / ".git" / "rebase-merge" / "git-rebase-todo"
+    assert todo.exists(), "the fixture rebase must stop on its conflict"
+    todo.write_text(
+        todo.read_text(encoding="utf-8") + "exec git commit --allow-empty -F .l9/msg.txt\n",
+        encoding="utf-8",
+    )
+    work.write_text("resolved\n", encoding="utf-8")
+    _git(repo, "add", "work.txt")
+    decision = _bash("GIT_EDITOR=true git rebase --continue", repo, session_role.ROLE_CHILD)
+    assert not decision.allow
+
+
+# AUDITOR-SECTION-4-END
