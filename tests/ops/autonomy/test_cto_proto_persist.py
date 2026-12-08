@@ -409,3 +409,30 @@ def test_audit_helpers_reach_the_cto_pec_prompt_and_both_commands(surface: str) 
     text = SURFACES[surface]()
     assert _flat(AUDIT_HELPERS[0]) in text
     assert "Helpers never write, push, comment, approve or decide" in text
+
+
+#: Rules b and g, written by their own lanes (b present; g PROTO-NEST #1666), pinned here in
+#: both rendered prompts once landed.
+FIX_FIRST = ("FIX-FIRST (operator directive 2026-12-08)", "is not ready")
+NESTING = (
+    "NESTING (PROTO-NEST",
+    "surgically add to cto protocol: master cto must nest all sub-cto children under master cto "
+    "to keep the workspace organized... and each sub-cto must nest their coding-agent children "
+    "under them",
+    "LAUNCH_PARENT_NOT_CALLER",
+)
+
+
+@pytest.mark.parametrize("surface", ["reporting", "pec"])
+@pytest.mark.parametrize("tokens", [FIX_FIRST, NESTING], ids=["b-fix-first", "g-nesting"])
+def test_landed_rules_b_and_g_are_in_both_rendered_prompts(
+    surface: str, tokens: tuple[str, ...]
+) -> None:
+    text = SURFACES[surface]()
+    for token in tokens:
+        assert _flat(token) in text, (surface, token)
+
+
+def test_lcto_pec_contract_requires_the_b_and_g_markers() -> None:
+    assert FIX_FIRST[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
+    assert NESTING[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
