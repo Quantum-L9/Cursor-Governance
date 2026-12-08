@@ -1312,6 +1312,126 @@ def pending_audit(
     return lines, entries, waiting
 
 
+#: MODE.yaml key holding the RELAY-DUE threshold in minutes; absent means one check-in cadence.
+RELAY_DUE_KEY = ("operating_protocol", "audit_relay", "relay_due_after_min")
+MODE_PATH = Path(__file__).resolve().parents[2] / "governance" / "cto-mode" / "MODE.yaml"
+#: The tag the auditor launch spec puts on an auditor session (`launch-spec --role auditor`).
+AUDITOR_TAG = "role:auditor"
+
+
+def relay_due_threshold_min(cadence_min: int, mode_path: Path | None = None) -> int:
+    """RELAY-DUE threshold: ``operating_protocol.audit_relay.relay_due_after_min`` in MODE.yaml
+    when it is a positive integer, else one check-in cadence (``cadence_min``)."""
+    try:
+        import yaml  # noqa: PLC0415 - governance venv dependency
+
+        node: Any = yaml.safe_load((mode_path or MODE_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError, ImportError):
+        return cadence_min
+    for key in RELAY_DUE_KEY:
+        node = node.get(key) if isinstance(node, dict) else None
+    if isinstance(node, int) and not isinstance(node, bool) and node > 0:
+        return node
+    return cadence_min
+
+
+def _auditor_states(dump: Any, auditors: Sequence[str]) -> dict[str, str]:
+    """{auditor session: idle|busy|failed|absent} from a saved list_sessions response.
+
+    The auditors are the sessions named with ``--auditor``, else every row tagged
+    ``role:auditor``. Idle means the session ended its turn (status ``idle`` or bucket
+    ``completed``/``review_ready``) with a live worker; a failed or disconnected auditor is
+    not idle (``stalled_children`` reports it)."""
+    rows = {str(r.get("id") or r.get("session_id") or ""): r for r in _rows_of(dump)}
+    named = list(auditors) or [
+        session
+        for session, row in rows.items()
+        if session and AUDITOR_TAG in [str(tag) for tag in (row.get("tags") or [])]
+    ]
+    states: dict[str, str] = {}
+    for session in named:
+        row = rows.get(session)
+        if row is None:
+            states[session] = "absent"
+            continue
+        bucket = str(row.get("status_bucket") or "")
+        status = str(row.get("status") or "")
+        if bucket == "failed" or row.get("connection_status") == "disconnected":
+            states[session] = "failed"
+        elif status == "idle" or bucket in {"completed", "review_ready"}:
+            states[session] = "idle"
+        else:
+            states[session] = "busy"
+    return states
+
+
+def relay_due(
+    pending: Sequence[dict[str, Any]] | None,
+    children: Any,
+    auditors: Sequence[str],
+    threshold_min: int,
+    now: datetime,
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """``RELAY-DUE`` for each head awaiting audit past ``threshold_min`` while an auditor is idle.
+
+    Detection only (CTO ASSIGN RELAY-DUE): the CTO re-sends ``CTO AUDIT <pr> <head>``; this
+    sends nothing. A head under the threshold, or with no idle auditor, yields nothing. When
+    a head is past the threshold but the auditor's state cannot be read (no ``--children``
+    dump, or no auditor named or tagged), a ``RELAY-DUE-UNKNOWN`` line says so instead of
+    staying silent."""
+    lines: list[str] = []
+    entries: list[dict[str, Any]] = []
+    overdue = []
+    for entry in pending or []:
+        since = _parse_time(str(entry.get("since") or ""))
+        if since is None:
+            continue
+        waited = now - since
+        if waited.total_seconds() >= threshold_min * 60:
+            overdue.append((entry, since))
+    if not overdue:
+        return lines, entries
+    states = _auditor_states(children, auditors) if children is not None else {}
+    idle = sorted(session for session, state in states.items() if state == "idle")
+    for entry, since in overdue:
+        key, head = str(entry["pr"]), str(entry["head"])
+        age = _age(since, now)
+        if children is None or not states:
+            why = "no --children dump" if children is None else "no auditor named or tagged"
+            lines.append(
+                f"RELAY-DUE-UNKNOWN {key} head {_short(head)} waited {age} "
+                f"(threshold {threshold_min}m): auditor state unreadable ({why})"
+            )
+            continue
+        if not idle:
+            absent = sorted(session for session, state in states.items() if state == "absent")
+            if absent:
+                # A named auditor the dump does not list (a mistyped id, a page the listing did
+                # not return) has no readable state: say so, never stay silent (auditor D6).
+                lines.append(
+                    f"RELAY-DUE-UNKNOWN {key} head {_short(head)} waited {age} "
+                    f"(threshold {threshold_min}m): auditor state unreadable "
+                    f"({', '.join(absent)} not in the --children dump)"
+                )
+            continue
+        auditor = idle[0]
+        number = key.rpartition("#")[2]
+        lines.append(
+            f"RELAY-DUE {key} head {_short(head)} auditor {auditor} waited {age} "
+            f"(threshold {threshold_min}m): re-send CTO AUDIT {number} {head}"
+        )
+        entries.append(
+            {
+                "pr": key,
+                "head": head,
+                "auditor": auditor,
+                "since": entry.get("since"),
+                "threshold_min": threshold_min,
+            }
+        )
+    return lines, entries
+
+
 def _awaiting_since(workspace: Path) -> dict[str, str]:
     """First-seen times of heads awaiting audit, from the last snapshot whatever its digest."""
     try:
@@ -1657,6 +1777,9 @@ def tick(
     audit: bool = False,
     audit_checker: Callable[[str, int, str], str] | None = None,
     audit_reader: Callable[[str, int, str], str] | None = None,
+    auditors: Sequence[str] = (),
+    now: datetime | None = None,
+    mode_path: Path | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     # Parsed before anything is observed or written: a bad matrix changes no state.
@@ -1706,8 +1829,17 @@ def tick(
     waiting_since: dict[str, str] = {}
     if audit_reader is not None:
         awaiting_lines, pending, waiting_since = pending_audit(
-            observations, audit_reader, _awaiting_since(workspace), datetime.now(UTC)
+            observations, audit_reader, _awaiting_since(workspace), now or datetime.now(UTC)
         )
+    # RELAY-DUE: a head an idle auditor has not picked up within the threshold (CTO ASSIGN
+    # RELAY-DUE). Detection only, outside the delta digest, like AWAITING_AUDIT.
+    relay_lines, relay_entries = relay_due(
+        pending,
+        children,
+        auditors,
+        relay_due_threshold_min(int(campaign["checkin"]["cadence_min"]), mode_path),
+        now or datetime.now(UTC),
+    )
     previous_tick = campaign["checkin"].get("last_tick_at")
     previous_stamp = _parse_time(str(previous_tick)) if previous_tick else None
     last_checkin = operator_time.format_operator_time(previous_stamp) if previous_stamp else "never"
@@ -1738,6 +1870,8 @@ def tick(
         "audit_lines": audit_lines(observations, audit_checker) if audit else [],
         "awaiting_audit": awaiting_lines,
         "pending_audit": pending,
+        "relay_due": relay_lines,
+        "relay_due_entries": relay_entries,
         "audit_liveness": "EVALUATED" if pending is not None else "NOT_EVALUATED",
         # The no-activity stop never applies while a head awaits audit, or while that could
         # not be determined (MODE.yaml transport.claude-code.cto_wakeup).
@@ -2439,6 +2573,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="saved list_events dump ({session: response}): sends echoed there are acked (B1)",
     )
     p_tick.add_argument(
+        "--auditor",
+        action="append",
+        default=[],
+        dest="auditors",
+        help="auditor session id for RELAY-DUE (repeatable); default: --children rows tagged "
+        "role:auditor",
+    )
+    p_tick.add_argument(
         "--lane-matrix",
         type=Path,
         default=None,
@@ -2650,6 +2792,7 @@ def run(args: argparse.Namespace) -> int:
             events=_read_json(args.events) if args.events else None,
             audit=args.audit,
             audit_reader=audit_state,
+            auditors=args.auditors,
         )
         if json_out:
             _emit(result)
@@ -2665,6 +2808,8 @@ def run(args: argparse.Namespace) -> int:
                 f"CHECK-IN NOT STOPPABLE: {len(result['awaiting_audit'])} campaign head(s) "
                 "await audit; relay each to the auditor and keep the 7-minute cadence"
             )
+        if result["relay_due"]:
+            print("\n".join(result["relay_due"]))
         if result["audit_lines"]:
             print("\n".join(result["audit_lines"]))
         if result.get("foreign"):

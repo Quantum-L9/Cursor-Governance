@@ -586,6 +586,12 @@ operating_protocol:
         CTO answers by re-dispatching the same lane as a new Task whose brief carries the
         rendered child-prompt, the original lane brief, the answer, and the branch and head the
         previous Task left, so the lane resumes from its pushed or committed state.
+  # RELAY-DUE (CTO ANSWER 2026-12-08): `cto_campaign.py tick` names each campaign head with
+  # no AUDIT verdict that has waited this many minutes while the auditor is idle, so the CTO
+  # re-sends CTO AUDIT <pr> <head>. Detection only; the tick sends nothing. Absent or not a
+  # positive integer, the threshold is the campaign's check-in cadence.
+  audit_relay:
+    relay_due_after_min: 60
   check_in:
     - Confirm every child's coding-agent mode is ACTIVE (from its CTO-STATUS). A child
       with code changes and no ACTIVE mode report is stopped until it binds.
