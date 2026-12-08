@@ -240,6 +240,8 @@ def test_the_container_knows_its_own_run_and_receipt() -> None:
 
 def test_no_reader_names_the_shared_receipt_path() -> None:
     """Every reader moved to the per-run path; the old single file is named nowhere."""
+    # Built from parts so this test file does not itself name the path it searches for.
+    needle = "pec-container/" + "receipt.json"
     proc = subprocess.run(
         # Historical campaign briefs under docs/campaigns are records, not readers.
         [
@@ -248,7 +250,7 @@ def test_no_reader_names_the_shared_receipt_path() -> None:
             str(REPO),
             "grep",
             "-l",
-            "pec-container/receipt.json",
+            needle,
             "--",
             ".",
             ":(exclude)docs/campaigns",
