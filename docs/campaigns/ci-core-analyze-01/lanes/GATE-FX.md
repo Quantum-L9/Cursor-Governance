@@ -103,6 +103,18 @@ code from CTO sessions on 2026-12-08 (#1610).
   program as a shell command; a pipe it cannot see (`curl … | sh`) is undeterminable.
   Perl/ruby open modes (`open(F, ">x")`, `'>>'`, `"| cmd"`, `qx`, `sysopen`) count as
   writes in a foreign program.
+- **D9 — one general rule for a program fed a program (CTO REMEDIATE 1620 round 2).**
+  Which segments a pipe feeds comes from the shared parser's separators
+  (`command_parse._scan_records`); an unscannable command treats every segment as fed.
+  A program judged by name (a script run, an interpreter, a shell, awk, an argument
+  writer, an in-place editor, git, find, dd, xargs, sed) is judged as above. A program in
+  the data-consumer set (`_DATA_CONSUMERS`: readers, filters, printers, `jq`, `gh`, shell
+  builtins and keywords) never runs what it is fed. Any other program fed a pipe, a
+  heredoc, a here-string or `< file`, or given a program option (`-c`, `-e`, `-E`,
+  `--eval`, `--command`, `--exec`), is undeterminable, so ed, ex, vim, dc and the next
+  interpreter are refused without being named. Data consumers' own writes are judged too:
+  `sed` `w`/`W`/`e` commands and `-f` scripts, `sort -o`, and `uniq`'s output argument.
+  Tests: `tests/ops/autonomy/test_gate_fx_program_feed.py`.
 - **Path fence (CTO ANSWER GATE-FX).** This lane edits nothing under `ops/memory/**`,
   `tests/ops/memory/**`, `ops/config/memory-hook-envelopes.json`,
   `ops/graphiti/hydration/**`, `ops/hooks/plan_memory_prefetch.py`,

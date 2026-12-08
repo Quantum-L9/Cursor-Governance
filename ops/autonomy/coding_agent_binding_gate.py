@@ -2732,6 +2732,111 @@ def _awk_targets(args: list[str]) -> list[str]:
     return targets
 
 
+#: Programs that only read, filter or print what they are fed and never run it as a
+#: program, plus shell builtins and list keywords. Everything not listed here (and not
+#: judged by name below) that is fed a program is undeterminable (CTO ANSWER round 2).
+_DATA_CONSUMERS = frozenset(
+    _READ_PROGRAMS
+    | _PRINT_PROGRAMS
+    | _NAVIGATION
+    | {
+        "jq",
+        "yq",
+        "gh",
+        "egrep",
+        "fgrep",
+        "sort",
+        "uniq",
+        "cut",
+        "tr",
+        "column",
+        "fmt",
+        "fold",
+        "nl",
+        "paste",
+        "comm",
+        "join",
+        "tac",
+        "rev",
+        "expand",
+        "unexpand",
+        "numfmt",
+        "base64",
+        "base32",
+        "xxd",
+        "od",
+        "hexdump",
+        "sha1sum",
+        "sha512sum",
+        "cksum",
+        "more",
+        "zcat",
+        "bzcat",
+        "xzcat",
+        "iconv",
+        "date",
+        "envsubst",
+        "read",
+        "mapfile",
+        "readarray",
+        "test",
+        "[",
+        "[[",
+        "set",
+        "export",
+        "local",
+        "declare",
+        "readonly",
+        "unset",
+        "exit",
+        "return",
+        "for",
+        "while",
+        "until",
+        "select",
+        "case",
+        "esac",
+        "if",
+        "then",
+        "else",
+        "elif",
+        "fi",
+        "do",
+        "done",
+        "{",
+        "}",
+        "(",
+        ")",
+        "!",
+        "time",
+        "wait",
+        "sleep",
+    }
+)
+#: Options that hand a program text its argument (``ex -c``, ``vim -c``, ``foo --eval``).
+_PROGRAM_OPTION_WORDS = frozenset({"-c", "-e", "-E", "--eval", "--command", "--exec"})
+#: A sed script command that writes a file or runs one (``w file``, ``W file``, ``e``).
+_SED_WRITES = re.compile(r"\b[wW]\s+\S|(?:^|[;\n{])\s*[\d,$!/^.*\\]*e(?:\s|$)")
+
+
+def _pipe_fed_segments(text: str) -> set[str] | None:
+    """Top-level segments of ``text`` whose stdin is a pipe (None when the text cannot
+    be scanned: every segment is then treated as fed, fail closed)."""
+    parse = _command_parse()
+    scanned = parse._scan_records(parse.strip_heredoc_bodies(text))
+    if scanned is None:
+        return None
+    fed: set[str] = set()
+    for before, after in zip(scanned.records, scanned.records[1:], strict=False):
+        if before.op in {"|", "|&"}:
+            fed.add(after.text)
+    return fed
+
+
+def _is_fed(segment: str, fed: set[str] | None) -> bool:
+    return fed is None or segment.strip() in fed
+
+
 def _segment_write_targets(
     segment: str,
     stdin: str | None,
@@ -2742,11 +2847,13 @@ def _segment_write_targets(
     clock: Callable[[], float],
     depth: int = 0,
     piped: str | None = None,
+    fed: bool = False,
 ) -> list[Path]:
     """Every path one command segment writes, judged from ``here``; else raise.
 
-    ``piped`` is the visible output of the segment before this one (``echo … | python3``),
-    the program an interpreter reading stdin would run."""
+    ``fed`` says a pipe feeds the segment's stdin; ``piped`` is that pipe's content when
+    the segment before shows it (``echo … | python3``): the program an interpreter or a
+    shell reading stdin would run."""
     raw: list[str] = list(_redirect_targets(segment))
     command = _peel_launchers(words)
     paths: list[Path] = []
@@ -2760,11 +2867,13 @@ def _segment_write_targets(
             raise _Undeterminable("program commands nest too deep") from None
         found: list[Path] = []
         previous: tuple[str, str | None] | None = None
+        inner_fed = _pipe_fed_segments(text)
         for inner_segment, inner_stdin in inner:
             try:
                 inner_words = shlex.split(inner_segment, comments=True)
             except ValueError:
                 inner_words = _tolerant_words(inner_segment)
+            is_fed = _is_fed(inner_segment, inner_fed)
             found.extend(
                 _segment_write_targets(
                     inner_segment,
@@ -2775,7 +2884,8 @@ def _segment_write_targets(
                     deadline,
                     clock,
                     depth + 1,
-                    piped=_literal_stdout(*previous) if previous else None,
+                    piped=_literal_stdout(*previous) if previous and is_fed else None,
+                    fed=is_fed,
                 )
             )
             previous = (inner_segment, inner_stdin)
@@ -2806,6 +2916,37 @@ def _segment_write_targets(
             raw.extend(_awk_targets(args))
         paths.extend(_program_targets(command, stdin, here, nested, segment=segment, piped=piped))
         paths.extend(_shell_stdin_targets(command, stdin, segment, piped, here, nested))
+        judged_by_name = (
+            tool is not None
+            or _command_parse().is_interpreter(command[0])
+            or program in _STDIN_SHELLS
+            or program in _AWK_PROGRAMS
+            or program in _ARGUMENT_WRITERS
+            or program in _IN_PLACE_EDITORS
+            or program in {"git", "find", "dd", "xargs", "sed"}
+        )
+        if not judged_by_name and program not in _DATA_CONSUMERS:
+            # CTO ANSWER round 2: any program fed a program (stdin, here-string, an input
+            # file, or a program option) is undeterminable unless judged by name above.
+            if fed or stdin is not None or _here_string(segment) is not None:
+                raise _Undeterminable(f"{program} is fed text on stdin it may run as a program")
+            if _input_files(segment):
+                raise _Undeterminable(f"{program} reads a file on stdin it may run as a program")
+            if _PROGRAM_OPTION_WORDS.intersection(args):
+                raise _Undeterminable(f"{program} is given a program in its arguments")
+        if program == "sed":
+            scripts = [
+                args[index + 1]
+                for index, word in enumerate(args[:-1])
+                if word in {"-e", "--expression"}
+            ] or _non_options(args)[:1]
+            if any(_SED_WRITES.search(script) for script in scripts) or "-f" in args:
+                raise _Undeterminable("the sed script writes a file or runs a command")
+        if program == "sort":
+            raw.extend(args[index + 1] for index, word in enumerate(args[:-1]) if word == "-o")
+            raw.extend(word.split("=", 1)[1] for word in args if word.startswith("--output="))
+        if program == "uniq":
+            raw.extend(_non_options(args)[1:2])
         if program in _ARGUMENT_WRITERS or program == "dd":
             raw.extend(_argument_targets(program, args))
             if program == "patch":
@@ -2885,19 +3026,21 @@ def cto_bash_write_decision(
     cwds: list[Path] = [leading or cwd]
     verdicts: dict[str, bool] = {}
     previous: tuple[str, str | None] | None = None
+    fed_segments = _pipe_fed_segments(command)
     for segment, stdin in judged:
         try:
             words = shlex.split(segment, comments=True)
         except ValueError:
             words = _tolerant_words(segment)
-        piped = _literal_stdout(*previous) if previous else None
+        is_fed = _is_fed(segment, fed_segments)
+        piped = _literal_stdout(*previous) if previous and is_fed else None
         previous = (segment, stdin)
         for here in list(cwds):
             if clock() > deadline:
                 return _budget_denial(segment.strip()[:80], "CTO write-target scan", budget_s)
             try:
                 targets = _segment_write_targets(
-                    segment, stdin, words, here, variables, deadline, clock, piped=piped
+                    segment, stdin, words, here, variables, deadline, clock, piped=piped, fed=is_fed
                 )
             except _Undeterminable as exc:
                 return Decision(
@@ -3136,18 +3279,28 @@ def assignment_store_bash_decision(
     cwds: list[Path] = [leading or cwd]
     deadline = time.monotonic() + BASH_DECISION_BUDGET_S
     previous: tuple[str, str | None] | None = None
+    fed_segments = _pipe_fed_segments(command)
     for segment, stdin in judged:
         try:
             words = shlex.split(segment, comments=True)
         except ValueError:
             words = _tolerant_words(segment)
         command_words = _peel_launchers(words)
-        piped = _literal_stdout(*previous) if previous else None
+        is_fed = _is_fed(segment, fed_segments)
+        piped = _literal_stdout(*previous) if previous and is_fed else None
         previous = (segment, stdin)
         for here in list(cwds):
             try:
                 targets = _segment_write_targets(
-                    segment, stdin, words, here, variables, deadline, time.monotonic, piped=piped
+                    segment,
+                    stdin,
+                    words,
+                    here,
+                    variables,
+                    deadline,
+                    time.monotonic,
+                    piped=piped,
+                    fed=is_fed,
                 )
             except _Undeterminable as exc:
                 if any(
