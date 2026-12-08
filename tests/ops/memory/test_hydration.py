@@ -18,6 +18,7 @@ from memory_boundary_fixtures import (
     search_payload,
 )
 
+from ops.graphiti.hydration import compile_session_packet as comp
 from ops.memory import hydration as hyd
 from ops.memory import session_state as ss
 from ops.memory.control_plane_client import MemoryControlPlaneClient, OutcomeStatus
@@ -528,8 +529,122 @@ def test_agent_lane_sections_survive_packet_truncation(monkeypatch, fake_cli, bo
     # Ordinary hydration is not evicted by the reservation.
     assert any(c.startswith("ordinary context") for c in window)
 
-    # record_ids stays index-aligned with context_sections: the packet zips them.
-    assert len(result.record_ids) == len(result.context_sections)
-    for record_id, (_cls, content) in zip(result.record_ids, result.context_sections, strict=True):
-        if content.startswith("agent fact "):
-            assert record_id.startswith("aaaaaaaa-"), "agent-lane id must move with its section"
+    # The reorder must not clobber the repository state digest it reports.
+    assert result.repository_state_digest == HEAD
+
+    # Each section carries its own record ids, so the reorder cannot detach
+    # an id from its content (MEM-G2).
+    for section in result.sections:
+        if section.content.startswith("agent fact "):
+            index = section.content.removeprefix("agent fact ")
+            assert section.record_ids == (f"aaaaaaaa-0000-0000-0000-00000000000{index}",)
+        else:
+            index = section.content.removeprefix("ordinary context ")
+            assert section.record_ids == (f"{index}" * 8 + "-0000-0000-0000-000000000000",)
+
+
+# ---------------------------------------------------------------------------
+# MEM-G2: hydration sections carry their own record ids. A section can hold
+# several records, so the flat ``record_ids`` list is never paired with the
+# sections by position (that zip attached the wrong id to a section's text).
+# ---------------------------------------------------------------------------
+
+_MULTI = (
+    "a1" * 4 + "-0000-0000-0000-000000000001",
+    "a2" * 4 + "-0000-0000-0000-000000000002",
+    "a3" * 4 + "-0000-0000-0000-000000000003",
+)
+_SINGLE = "b1" * 4 + "-0000-0000-0000-000000000004"
+
+
+def _section(content: str, record_ids=None) -> dict:
+    section = {
+        "memory_class": "semantic",
+        "content": content,
+        "tokens_estimated": 12,
+        "highest_score": 0.9,
+    }
+    if record_ids is not None:
+        section["record_ids"] = list(record_ids)
+    return section
+
+
+def _packet_for(monkeypatch, tmp_path, result) -> dict:
+    monkeypatch.setenv("L9_MEMORY_SESSION_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(comp, "canonical_hydrate", lambda *a, **k: result)
+    return comp.compile_session_packet(
+        project_dir=tmp_path, conversation_id="sess-g2", agent_id="cursor"
+    )
+
+
+def test_multi_record_section_previews_carry_their_own_ids(
+    monkeypatch, fake_cli, bound, tmp_path
+) -> None:
+    payload = hydration_payload(RECORD)
+    payload["sections"] = [_section("three records", _MULTI), _section("one record", (_SINGLE,))]
+    _healthy(fake_cli).reply("hydrate", 0, payload).reply("search", 0, search_payload())
+    result = _hydrate(monkeypatch, fake_cli, bound)
+
+    assert [s.record_ids for s in result.sections] == [_MULTI, (_SINGLE,)]
+    # The flat list keeps its meaning for counts and legacy keys.
+    assert result.record_ids == (*_MULTI, _SINGLE)
+
+    packet = _packet_for(monkeypatch, tmp_path, result)
+    assert packet["hydrate_stats"]["facts_returned"] == 4
+    previews = {p["text_head"]: p for p in packet["fact_previews"]}
+    assert previews["three records"]["record_ids"] == list(_MULTI)
+    assert previews["three records"]["uuid"] == _MULTI[0]
+    assert previews["one record"]["record_ids"] == [_SINGLE]
+    # The old zip handed the second section the first section's second id.
+    assert previews["one record"]["uuid"] == _SINGLE
+
+
+def test_section_without_reported_ids_never_borrows_one(
+    monkeypatch, fake_cli, bound, tmp_path
+) -> None:
+    payload = hydration_payload(RECORD)
+    payload["sections"] = [_section("no ids reported"), _section("one record", (_SINGLE,))]
+    _healthy(fake_cli).reply("hydrate", 0, payload).reply("search", 0, search_payload())
+    result = _hydrate(monkeypatch, fake_cli, bound)
+
+    assert [s.record_ids for s in result.sections] == [(), (_SINGLE,)]
+    packet = _packet_for(monkeypatch, tmp_path, result)
+    previews = {p["text_head"]: p for p in packet["fact_previews"]}
+    assert previews["no ids reported"]["uuid"] == ""
+    assert previews["no ids reported"]["record_ids"] == []
+    assert previews["one record"]["uuid"] == _SINGLE
+
+
+def test_context_sections_only_caller_gets_no_positional_ids(monkeypatch, tmp_path) -> None:
+    """A caller that supplies only ``context_sections`` never gets ids by position."""
+
+    result = hyd.CanonicalHydration(
+        status="OK",
+        namespace_context=_context(),
+        requested_namespaces=("cursor-governance",),
+        repository_state_digest=HEAD,
+        task_signature="sig",
+        context_sections=(("semantic", "first"), ("decision", "second")),
+        record_ids=(_SINGLE, RECORD),
+    )
+    assert [s.record_ids for s in result.sections] == [(), ()]
+    packet = _packet_for(monkeypatch, tmp_path, result)
+    assert [p["uuid"] for p in packet["fact_previews"]] == ["", ""]
+
+
+def test_sections_only_caller_derives_context_sections() -> None:
+    result = hyd.CanonicalHydration(
+        status="OK",
+        namespace_context=_context(),
+        requested_namespaces=("cursor-governance",),
+        repository_state_digest=HEAD,
+        task_signature="sig",
+        sections=(hyd.HydratedSection("semantic", "only", (_SINGLE,)),),
+        record_ids=(_SINGLE,),
+    )
+    assert result.context_sections == (("semantic", "only"),)
+
+
+def test_packet_compiler_never_zips_record_ids_with_sections() -> None:
+    source = Path(comp.__file__).read_text(encoding="utf-8")
+    assert "zip(" not in source
