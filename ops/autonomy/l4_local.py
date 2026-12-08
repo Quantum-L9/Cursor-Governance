@@ -662,6 +662,96 @@ def heal_generated_before_freeze(
     }
 
 
+def regenerated_mismatches(
+    root: Path, paths: list[str], *, gov_root: Path | None = None
+) -> list[str]:
+    """Paths in ``paths`` whose live state the generator does not reproduce.
+
+    Copies the digested tree (tracked and untracked-not-ignored, the same
+    enumeration the receipt binds) into a scratch git repository with the same
+    tracked set, runs the generator there over every path and with a scratch
+    ``HOME`` (its reconcilers write user-scope adapters, which must never be
+    pointed at a scratch tree), and compares each path's bytes and presence.
+    The workspace itself is never written.
+
+    Raises:
+        RuntimeError: when the copy or the generator fails.
+    """
+    groot = Path(gov_root or GOVERNANCE_ROOT)
+    script = groot / GENERATOR_REL
+    if not script.is_file():
+        raise RuntimeError(f"no generator at {script}")
+    records = tree_records(root)
+    with tempfile.TemporaryDirectory(prefix="l4-regen-") as tmp:
+        scratch = Path(tmp) / "ws"
+        home = Path(tmp) / "home"
+        scratch.mkdir()
+        home.mkdir()
+        tracked: list[str] = []
+        for rel, membership, mode, _blob in records:
+            if mode == "160000":
+                continue
+            src = root / rel
+            dst = scratch / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if mode == "120000":
+                os.symlink(os.readlink(src), dst)
+            else:
+                dst.write_bytes(src.read_bytes())
+                if mode == "100755":
+                    dst.chmod(0o755)
+            if membership == "tracked":
+                tracked.append(rel)
+        env = {**os.environ, "HOME": str(home), "GIT_CONFIG_GLOBAL": os.devnull}
+        for args in (
+            ["init", "-q"],
+            # -f: a tracked path may also match .gitignore; tracked is tracked.
+            ["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"],
+        ):
+            proc = subprocess.run(
+                ["git", "-C", str(scratch), *args],
+                input="\0".join(tracked) if args[0] == "add" else None,
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            if proc.returncode != 0:
+                raise RuntimeError(f"scratch git {args[0]} failed: {proc.stderr.strip()[-300:]}")
+        # Every path as the change set: each sub-generator runs, through the same
+        # --changed-file interface the gate and authorize-release use.
+        changed_file = Path(tmp) / "changed.txt"
+        changed_file.write_text("\n".join(rec[0] for rec in records) + "\n", encoding="utf-8")
+        proc = subprocess.run(
+            [
+                _generator_python(groot),
+                str(script),
+                "--root",
+                str(scratch),
+                "--changed-file",
+                str(changed_file),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(scratch),
+            env=env,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"generator exited {proc.returncode}: "
+                + (proc.stderr or proc.stdout).strip()[-300:]
+            )
+        mismatched: list[str] = []
+        for rel in paths:
+            live, regen = root / rel, scratch / rel
+            live_bytes = live.read_bytes() if os.path.lexists(live) else None
+            regen_bytes = regen.read_bytes() if os.path.lexists(regen) else None
+            if live_bytes != regen_bytes:
+                mismatched.append(rel)
+        return mismatched
+
+
 def _receipt_fingerprint(receipt: dict[str, Any]) -> str:
     body = {k: v for k, v in receipt.items() if k != "workspace"}
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()
@@ -752,6 +842,21 @@ def rebind_generated(root: Path, *, from_head: str, gov_root: Path | None = None
     changed = sorted(
         p for p in set(outputs) | set(recorded_outputs) if outputs.get(p) != recorded_outputs.get(p)
     )
+    # A path under an output prefix is generated output only if the generator
+    # produces those bytes. Regenerate and compare, or a hand edit inside a
+    # prefix (.claude/settings.json among them) inherits the authorization.
+    if changed:
+        try:
+            forged = regenerated_mismatches(root, changed, gov_root=gov_root)
+        except RuntimeError as exc:
+            raise RuntimeError(
+                f"L4 receipt stale: cannot regenerate outputs to verify them: {exc}" + remedy
+            ) from exc
+        if forged:
+            raise RuntimeError(
+                "L4 receipt stale: not what the generator produces from the authorized "
+                "inputs: " + ", ".join(forged) + remedy
+            )
     lineage = list(receipt.get("lineage") or [])
     lineage.append(
         {
