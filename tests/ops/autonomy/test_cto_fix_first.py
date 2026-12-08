@@ -214,3 +214,42 @@ def test_ready_check_offers_no_accept_known_failure_bypass() -> None:
     ).stdout.lower()
     for word in ("accept", "known", "allow-red", "ignore", "waive", "override", "skip"):
         assert word not in help_text, word
+
+
+# --- auditor-contributed criteria (PROTO-FIXFIRST audit; session_01X2K62G6jmAuLWXbkvyD69v) ---
+# AUDITOR-SECTION-BEGIN
+# Spec: ready-check reads "every check run and commit status at the live head (REST, paged)".
+# GitHub's combined-status endpoint returns 30 contexts per page unless asked for more, so a
+# reader that takes only its first page misses a failing status past the 30th: fail open.
+
+
+def _audit_paged_api(statuses: list[dict[str, str]]) -> Any:
+    from urllib.parse import parse_qs, urlsplit
+
+    def fake(path: str) -> Any:
+        query = parse_qs(urlsplit(path).query)
+        per_page = int(query.get("per_page", ["30"])[0])
+        page = int(query.get("page", ["1"])[0])
+        if "/check-runs" in path:
+            return {"total_count": 0, "check_runs": []}
+        if path.split("?")[0].endswith("/status"):
+            chunk = statuses[(page - 1) * per_page : page * per_page]
+            return {"state": "failure", "total_count": len(statuses), "statuses": chunk}
+        raise AssertionError(path)
+
+    return fake
+
+
+def test_audit_a_failing_status_past_the_first_page_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    statuses = [{"context": f"ok/{n:02d}", "state": "success"} for n in range(30)]
+    statuses.append({"context": "zz/external-scan", "state": "failure"})
+    monkeypatch.setattr(cto_campaign, "_gh_api", _audit_paged_api(statuses))
+    checks = cto_campaign.live_head_checks("o/r", HEAD)
+    assert {"name": "zz/external-scan", "kind": "status", "result": "failure"} in checks
+    findings = cto_campaign.fix_first_findings(checks)
+    assert any("zz/external-scan" in f and f.startswith("FIX_FIRST_CHECK_RED") for f in findings)
+
+
+# AUDITOR-SECTION-END
