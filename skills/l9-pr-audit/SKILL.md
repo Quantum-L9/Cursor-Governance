@@ -136,6 +136,12 @@ Its conflicts with the CTO swarm auditor role are resolved as follows:
 - **D, activation.** The profile runs in an auditor session started by the `/auditor` launch
   (campaign lane A1), never ad hoc.
 
+Where the repository has admitted subjects, the profile also emits composition obligations
+(a)–(f): admitted subjects still verify, owner authority, predecessor identity, candidate versus
+admitted classification, native compiler/consumer resolution, and integrated-subject review from
+the CTO combined proof. Each closes only on the output of an existing verifier mechanism, and is
+`UNKNOWN` without it, never PASS.
+
 ## Mutation eligibility for Fable
 
 A work unit receives `mutation_eligible: true` only when all are true:

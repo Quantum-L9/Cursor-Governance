@@ -562,3 +562,202 @@ def test_verify_rejects_an_altered_input(bundle: Path) -> None:
 def test_swarm_profile_spawns_no_lane_and_leaves_no_scratch(bundle: Path) -> None:
     produced = sorted(p.relative_to(bundle).as_posix() for p in bundle.rglob("*") if p.is_file())
     assert produced == ["inputs/snapshot.json", "ledgers/pr-7-ledger.json", "swarm-audit.json"]
+
+
+# ------------------------------------------------- composition obligations (directive M-A5-2)
+
+GITHUB_REPO = "Quantum-L9/.github"
+REGISTRATION = (GITHUB_REPO, "scripts/validate-semantics.py")
+NATIVE = ("Quantum-L9/Cursor-Governance", "tools/authority/produce_projection_bundle.py")
+COMPOSITION = [
+    "admitted_subjects_verifiable",
+    "owner_authority",
+    "predecessor_identity",
+    "classification_preserved",
+    "native_consumer_resolution",
+    "integrated_subject_review",
+]
+
+
+def _evidence(
+    obligation: str,
+    mechanism: tuple[str, str] = REGISTRATION,
+    *,
+    passed: bool = True,
+    output: str | None = "PASS SC-008 release record digests match\n",
+    head: str = HEAD,
+) -> dict:
+    return {
+        "schema": "l9.pr-audit.composition-evidence/v1",
+        "obligation": obligation,
+        "mechanism": {"repository": mechanism[0], "path": mechanism[1], "revision": "e" * 40},
+        "subject_revision": head,
+        "command": f"python3 {mechanism[1]}",
+        "exit_code": 0 if passed else 1,
+        "scanner_output": output if passed or output is None else output.replace("PASS", "FAIL"),
+        "checks": [{"id": "SC-008", "status": "PASS" if passed else "FAIL"}],
+    }
+
+
+def _composition_run(
+    tmp_path: Path,
+    evidence: list[dict],
+    *,
+    declare: bool = True,
+    receipt: dict | None = None,
+    files: list[dict] | None = None,
+    repository: str = REPO_NAME,
+) -> dict:
+    snap = _snapshot(files or [_file("src/calc.py", BASE_SRC, HEAD_SRC)])
+    snap["repository"] = repository
+    snap_path = tmp_path / "pr.json"
+    snap_path.write_text(json.dumps(snap))
+    args: list[object] = ["run", "--snapshot", snap_path, "--out", tmp_path / "out"]
+    if declare:
+        args.append("--admitted-subjects")
+    for i, doc in enumerate(evidence):
+        path = tmp_path / f"evidence-{i}.json"
+        path.write_text(json.dumps(doc))
+        args += ["--composition-evidence", path]
+    if receipt is not None:
+        proof = tmp_path / "receipt.json"
+        proof.write_text(json.dumps(receipt))
+        args += ["--combined-proof", proof]
+    done = _run_cli(*args)
+    assert done.returncode == 0, done.stderr
+    assert swarm.verify(tmp_path / "out") == []
+    return json.loads((tmp_path / "out" / "swarm-audit.json").read_text())["composition"]
+
+
+def test_composition_not_applicable_without_admitted_subjects(tmp_path: Path) -> None:
+    comp = _composition_run(tmp_path, [], declare=False)
+    assert comp["required"] is False
+    assert {v["status"] for v in comp["obligations"].values()} == {"NOT_APPLICABLE"}
+
+
+@pytest.mark.parametrize(
+    ("repository", "path"),
+    [(GITHUB_REPO, "README.md"), (REPO_NAME, "semantics/invariants.yaml")],
+)
+def test_admitted_subject_repository_or_path_requires_composition(
+    tmp_path: Path, repository: str, path: str
+) -> None:
+    comp = _composition_run(
+        tmp_path,
+        [],
+        declare=False,
+        repository=repository,
+        files=[_file(path, "old\n", "new\n")],
+    )
+    assert comp["required"] is True
+
+
+def test_composition_without_evidence_is_unknown_never_pass(tmp_path: Path) -> None:
+    comp = _composition_run(tmp_path, [])
+    assert {k: v["status"] for k, v in comp["obligations"].items()} == dict.fromkeys(
+        COMPOSITION, "UNKNOWN"
+    )
+    assert comp["open"] == sorted(COMPOSITION)
+
+
+@pytest.mark.parametrize("output", [None, "", "   \n"])
+def test_absent_scanner_output_is_not_treated_as_fixed(tmp_path: Path, output: str | None) -> None:
+    comp = _composition_run(tmp_path, [_evidence("admitted_subjects_verifiable", output=output)])
+    row = comp["obligations"]["admitted_subjects_verifiable"]
+    assert row["status"] == "UNKNOWN"
+    assert "absent scanner output is not treated as fixed" in row["reason"]
+
+
+def test_registration_passes_but_consumer_rejects_does_not_close(tmp_path: Path) -> None:
+    comp = _composition_run(
+        tmp_path,
+        [
+            _evidence("native_consumer_resolution", REGISTRATION),
+            _evidence("native_consumer_resolution", NATIVE, passed=False),
+        ],
+    )
+    row = comp["obligations"]["native_consumer_resolution"]
+    assert row["status"] == "FAIL"
+    assert "native_consumer_resolution" in comp["open"]
+
+
+def test_registration_alone_does_not_close_native_consumer_resolution(tmp_path: Path) -> None:
+    comp = _composition_run(tmp_path, [_evidence("native_consumer_resolution", REGISTRATION)])
+    row = comp["obligations"]["native_consumer_resolution"]
+    assert row["status"] == "UNKNOWN"
+    assert "registration passes but no native compiler/consumer evidence" in row["reason"]
+
+
+def test_every_obligation_closes_only_on_existing_mechanisms(tmp_path: Path) -> None:
+    evidence = [_evidence(name) for name in COMPOSITION[:4]] + [
+        _evidence("native_consumer_resolution", NATIVE)
+    ]
+    comp = _composition_run(tmp_path, evidence, receipt=_receipt({"7": HEAD, "8": OTHER_HEAD}))
+    assert {k: v["status"] for k, v in comp["obligations"].items()} == dict.fromkeys(
+        COMPOSITION, "PASS"
+    )
+    assert comp["open"] == []
+
+
+def test_a_new_engine_is_not_an_existing_mechanism(tmp_path: Path) -> None:
+    comp = _composition_run(
+        tmp_path, [_evidence("owner_authority", (GITHUB_REPO, "scripts/new_engine.py"))]
+    )
+    row = comp["obligations"]["owner_authority"]
+    assert row["status"] == "UNKNOWN"
+    assert "not an existing verifier mechanism" in row["reason"]
+
+
+def test_evidence_for_another_revision_does_not_close(tmp_path: Path) -> None:
+    comp = _composition_run(tmp_path, [_evidence("predecessor_identity", head="f" * 40)])
+    assert comp["obligations"]["predecessor_identity"]["status"] == "UNKNOWN"
+
+
+def test_a_fail_line_in_scanner_output_fails_despite_passing_checks(tmp_path: Path) -> None:
+    doc = _evidence("classification_preserved")
+    doc["scanner_output"] = "PASS SC-002 ok\nFAIL SC-009 candidate snapshot changed\n"
+    comp = _composition_run(tmp_path, [doc])
+    row = comp["obligations"]["classification_preserved"]
+    assert row["status"] == "FAIL"
+    assert "SC-009" in row["reason"]
+
+
+def test_an_individual_pass_beside_a_broken_admitted_subject_fails(tmp_path: Path) -> None:
+    """The #331 witness: the delta passes, an already-admitted subject no longer verifies."""
+    comp = _composition_run(
+        tmp_path,
+        [
+            _evidence("admitted_subjects_verifiable"),
+            _evidence("admitted_subjects_verifiable", passed=False),
+        ],
+    )
+    assert comp["obligations"]["admitted_subjects_verifiable"]["status"] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    ("receipt", "status"),
+    [
+        (_receipt({"8": OTHER_HEAD}), "UNKNOWN"),
+        (_receipt({"7": HEAD}, verdict="fail"), "FAIL"),
+        (_receipt({"7": HEAD}, purpose="diagnosis"), "UNKNOWN"),
+        (_receipt({"7": HEAD}), "PASS"),
+    ],
+)
+def test_integrated_subject_review_is_consumed_from_the_cto_proof(
+    tmp_path: Path, receipt: dict, status: str
+) -> None:
+    comp = _composition_run(tmp_path, [], receipt=receipt)
+    assert comp["obligations"]["integrated_subject_review"]["status"] == status
+
+
+def test_verify_rejects_an_edited_composition_obligation(tmp_path: Path) -> None:
+    _composition_run(tmp_path, [])
+    bundle = tmp_path / "out"
+
+    def close(doc: dict) -> None:
+        doc["composition"]["obligations"]["owner_authority"]["status"] = "PASS"
+        doc["composition"]["open"].remove("owner_authority")
+
+    _edit(bundle, close)
+    errors = swarm.verify(bundle)
+    assert any("composition obligations do not re-derive" in e for e in errors), errors

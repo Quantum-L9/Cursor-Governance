@@ -21,27 +21,77 @@
     "probes",
     "mutation_probes",
     "mutation_candidates_unexecuted",
-    "auditor_judgment_required"
+    "auditor_judgment_required",
+    "admitted_subjects_declared",
+    "composition"
   ],
   "properties": {
-    "schema": { "const": "l9.pr-audit.swarm-audit/v1" },
-    "profile": { "const": "swarm-auditor" },
-    "topology": { "const": "single-auditor" },
-    "semantic_lanes": { "const": 0 },
-    "independent_verification": { "const": "NOT_PERFORMED" },
-    "grants_permission": { "const": false },
-    "repository": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" },
-    "pr_number": { "type": "integer", "minimum": 1 },
-    "base_sha": { "$ref": "#/$defs/sha" },
-    "head_sha": { "$ref": "#/$defs/sha" },
+    "schema": {
+      "const": "l9.pr-audit.swarm-audit/v1"
+    },
+    "profile": {
+      "const": "swarm-auditor"
+    },
+    "topology": {
+      "const": "single-auditor"
+    },
+    "semantic_lanes": {
+      "const": 0
+    },
+    "independent_verification": {
+      "const": "NOT_PERFORMED"
+    },
+    "grants_permission": {
+      "const": false
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[^/\\s]+/[^/\\s]+$"
+    },
+    "pr_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "base_sha": {
+      "$ref": "#/$defs/sha"
+    },
+    "head_sha": {
+      "$ref": "#/$defs/sha"
+    },
     "inputs": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["snapshot", "frozen_set", "combined_proof"],
+      "required": ["snapshot", "frozen_set", "combined_proof", "composition_evidence"],
       "properties": {
-        "snapshot": { "$ref": "#/$defs/file" },
-        "frozen_set": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/file" }] },
-        "combined_proof": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/file" }] }
+        "snapshot": {
+          "$ref": "#/$defs/file"
+        },
+        "frozen_set": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/file"
+            }
+          ]
+        },
+        "combined_proof": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/file"
+            }
+          ]
+        },
+        "composition_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        }
       }
     },
     "census": {
@@ -59,17 +109,37 @@
         "closure_seeds_by_kind"
       ],
       "properties": {
-        "ledger": { "type": "string", "pattern": "^ledgers/pr-[0-9]+-ledger\\.json$" },
-        "ledger_sha256": { "$ref": "#/$defs/sha256" },
-        "ledger_schema_version": { "type": "string", "minLength": 1 },
-        "changed_files": { "$ref": "#/$defs/count" },
-        "changed_symbols": { "$ref": "#/$defs/count" },
-        "obligations": { "$ref": "#/$defs/count" },
-        "claim_seeds": { "$ref": "#/$defs/count" },
-        "falsification_seeds": { "$ref": "#/$defs/count" },
+        "ledger": {
+          "type": "string",
+          "pattern": "^ledgers/pr-[0-9]+-ledger\\.json$"
+        },
+        "ledger_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "ledger_schema_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "changed_files": {
+          "$ref": "#/$defs/count"
+        },
+        "changed_symbols": {
+          "$ref": "#/$defs/count"
+        },
+        "obligations": {
+          "$ref": "#/$defs/count"
+        },
+        "claim_seeds": {
+          "$ref": "#/$defs/count"
+        },
+        "falsification_seeds": {
+          "$ref": "#/$defs/count"
+        },
         "closure_seeds_by_kind": {
           "type": "object",
-          "additionalProperties": { "$ref": "#/$defs/count" }
+          "additionalProperties": {
+            "$ref": "#/$defs/count"
+          }
         }
       }
     },
@@ -84,11 +154,21 @@
         "ingress_reachability"
       ],
       "properties": {
-        "adversarial_input": { "$ref": "#/$defs/probe" },
-        "base_discrimination": { "$ref": "#/$defs/probe" },
-        "merged_tree": { "$ref": "#/$defs/probe" },
-        "ci_causality": { "$ref": "#/$defs/probe" },
-        "ingress_reachability": { "$ref": "#/$defs/probe" }
+        "adversarial_input": {
+          "$ref": "#/$defs/probe"
+        },
+        "base_discrimination": {
+          "$ref": "#/$defs/probe"
+        },
+        "merged_tree": {
+          "$ref": "#/$defs/probe"
+        },
+        "ci_causality": {
+          "$ref": "#/$defs/probe"
+        },
+        "ingress_reachability": {
+          "$ref": "#/$defs/probe"
+        }
       }
     },
     "mutation_probes": {
@@ -98,17 +178,29 @@
         "additionalProperties": false,
         "required": ["mutation_id", "result"],
         "properties": {
-          "mutation_id": { "type": "string", "minLength": 1 },
+          "mutation_id": {
+            "type": "string",
+            "minLength": 1
+          },
           "result": {
             "enum": ["KILLED", "SURVIVED", "BASELINE_FAILED", "EXECUTION_ERROR", "NOT_EXECUTED"]
           },
-          "result_path": { "type": "string", "pattern": "^probes/mutations/[^/]+\\.json$" },
-          "result_sha256": { "$ref": "#/$defs/sha256" },
-          "reason": { "type": "string" }
+          "result_path": {
+            "type": "string",
+            "pattern": "^probes/mutations/[^/]+\\.json$"
+          },
+          "result_sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "reason": {
+            "type": "string"
+          }
         }
       }
     },
-    "mutation_candidates_unexecuted": { "$ref": "#/$defs/count" },
+    "mutation_candidates_unexecuted": {
+      "$ref": "#/$defs/count"
+    },
     "auditor_judgment_required": {
       "type": "array",
       "items": {
@@ -121,19 +213,97 @@
         ]
       },
       "uniqueItems": true
+    },
+    "admitted_subjects_declared": {
+      "type": "boolean"
+    },
+    "composition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "basis", "obligations", "open"],
+      "description": "Composition obligations for a repository with admitted subjects (CTO directive M-A5-2). An obligation is PASS only on output from an existing verifier mechanism bound to the head (or, for integrated_subject_review, on the CTO combined proof); absent evidence is UNKNOWN, never PASS.",
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "basis": {
+          "type": "string",
+          "minLength": 1
+        },
+        "obligations": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "admitted_subjects_verifiable",
+            "owner_authority",
+            "predecessor_identity",
+            "classification_preserved",
+            "native_consumer_resolution",
+            "integrated_subject_review"
+          ],
+          "properties": {
+            "admitted_subjects_verifiable": {
+              "$ref": "#/$defs/composition_obligation"
+            },
+            "owner_authority": {
+              "$ref": "#/$defs/composition_obligation"
+            },
+            "predecessor_identity": {
+              "$ref": "#/$defs/composition_obligation"
+            },
+            "classification_preserved": {
+              "$ref": "#/$defs/composition_obligation"
+            },
+            "native_consumer_resolution": {
+              "$ref": "#/$defs/composition_obligation"
+            },
+            "integrated_subject_review": {
+              "$ref": "#/$defs/composition_obligation"
+            }
+          }
+        },
+        "open": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "admitted_subjects_verifiable",
+              "owner_authority",
+              "predecessor_identity",
+              "classification_preserved",
+              "native_consumer_resolution",
+              "integrated_subject_review"
+            ]
+          },
+          "uniqueItems": true
+        }
+      }
     }
   },
   "$defs": {
-    "sha": { "type": "string", "pattern": "^[0-9a-fA-F]{40,64}$" },
-    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-    "count": { "type": "integer", "minimum": 0 },
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{40,64}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
     "file": {
       "type": "object",
       "additionalProperties": false,
       "required": ["path", "sha256"],
       "properties": {
-        "path": { "type": "string", "pattern": "^(inputs|evidence)/[^/]+\\.json$" },
-        "sha256": { "$ref": "#/$defs/sha256" }
+        "path": {
+          "type": "string",
+          "pattern": "^(inputs|evidence)/[^/]+\\.json$"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
       }
     },
     "probe": {
@@ -145,14 +315,31 @@
           "description": "DONE: executed here or consumed from CTO combined-proof evidence. NOT_APPLICABLE: the semantic-lane rule decides it deterministically. NOT_DONE: the auditor's own judgment is owed. UNKNOWN: required evidence is absent or does not bind the frozen heads.",
           "enum": ["DONE", "NOT_APPLICABLE", "NOT_DONE", "UNKNOWN"]
         },
-        "reason": { "type": "string", "minLength": 1 },
-        "outcome": { "enum": [null, "PASS", "FAIL", "FAILS_ON_BASE", "PASSES_ON_BASE"] },
-        "owner": { "const": "auditor" },
-        "seeds": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "outcome": {
+          "enum": [null, "PASS", "FAIL", "FAILS_ON_BASE", "PASSES_ON_BASE"]
+        },
+        "owner": {
+          "const": "auditor"
+        },
+        "seeds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "required_heads": {
           "type": "object",
-          "propertyNames": { "pattern": "^[1-9][0-9]*$" },
-          "additionalProperties": { "$ref": "#/$defs/sha" }
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/sha"
+          }
         },
         "evidence": {
           "type": "object",
@@ -161,14 +348,69 @@
       },
       "allOf": [
         {
-          "if": { "properties": { "status": { "const": "DONE" } } },
+          "if": {
+            "properties": {
+              "status": {
+                "const": "DONE"
+              }
+            }
+          },
           "then": {
             "required": ["evidence"],
-            "properties": { "outcome": { "not": { "const": null } } }
+            "properties": {
+              "outcome": {
+                "not": {
+                  "const": null
+                }
+              }
+            }
           },
-          "else": { "properties": { "outcome": { "const": null } } }
+          "else": {
+            "properties": {
+              "outcome": {
+                "const": null
+              }
+            }
+          }
         }
       ]
+    },
+    "composition_obligation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason"],
+      "properties": {
+        "status": {
+          "enum": ["PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE"]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "statement": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["evidence", "status", "reason"],
+            "properties": {
+              "evidence": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "status": {
+                "enum": ["PASS", "FAIL", "UNKNOWN"]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

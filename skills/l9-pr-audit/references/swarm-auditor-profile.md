@@ -31,7 +31,8 @@ S=skills/l9-pr-audit/scripts
 python $S/swarm_audit.py run --snapshot RUN/snapshots/pr-N.json --out OUT \
     [--frozen-set RUN/frozen-pr-set.json] [--combined-proof <cto_integrate receipt>] \
     [--base-tree <base checkout>] [--head-tree <head checkout>] \
-    [--test-command "<authorized test command>"] [--max-mutations 20]
+    [--test-command "<authorized test command>"] [--max-mutations 20] \
+    [--admitted-subjects] [--composition-evidence <existing verifier output> ...]
 python $S/swarm_audit.py verify --bundle OUT
 ```
 
@@ -63,6 +64,54 @@ With `--head-tree` and `--test-command`, each `MUTATION_EXECUTION` closure seed 
 
 `auditor_judgment_required` lists every probe that is `NOT_DONE` or `UNKNOWN`. The auditor
 discharges those in its own session, in its own verdict. The bundle never stands in for them.
+
+## Composition obligations (repositories with admitted subjects)
+
+A PR can pass CI, pass its own delta check and emit schema-valid output while it breaks a
+subject that was already approved. Quantum-L9/.github#331 is the witness: its rehearsal was
+green, yet #324 had edited approved v3.48 bytes in place. A single-PR PASS does not discharge
+the obligations below.
+
+They apply in any of these cases:
+- the PR is in `Quantum-L9/.github`;
+- the PR changes a path under `semantics/`, `docs/semantic-foundation/` or
+  `generated/governance/`;
+- the auditor passes `--admitted-subjects`.
+
+Otherwise they are `NOT_APPLICABLE`.
+
+| Obligation | Closes on |
+|---|---|
+| (a) `admitted_subjects_verifiable`: every previously admitted subject still verifies | existing-mechanism evidence |
+| (b) `owner_authority`: new records carry owner authority | existing-mechanism evidence |
+| (c) `predecessor_identity`: predecessor identities keep their meaning | existing-mechanism evidence |
+| (d) `classification_preserved`: candidate and admitted stay distinct | existing-mechanism evidence |
+| (e) `native_consumer_resolution`: the native compiler or consumer resolves the change | evidence from a `native_consumer` mechanism; a registration pass alone leaves it `UNKNOWN` |
+| (f) `integrated_subject_review`: the exact integrated subject is reviewed | the CTO combined proof naming this PR at its head (Conflict C) |
+
+Evidence is the recorded output of an existing verifier, run by the auditor on the exact head
+(`schemas/composition-evidence.schema.json`). It is passed with `--composition-evidence`. No new
+engine is admitted. Only the mechanisms in `MECHANISMS` count, each with a role:
+
+- `registration`: `.github` `scripts/validate-semantics.py`, `ops/admit-profiles.py`,
+  `ops/registry-completeness.js` and `scripts/verify-pack.sh`;
+- `native_consumer`: Cursor-Governance `tools/authority/produce_projection_bundle.py`,
+  `tools/authority/verify_coding_projection.py`, `scripts/verify_canonical_authority.py` and
+  `skills/l9-coding-agent/scripts/verify_canonical_binding.py`.
+
+An obligation is evaluated as follows:
+
+- **`FAIL`** when any of its evidence fails: a non-zero exit, a failed check, or a
+  `FAIL ` line in the scanner output.
+- **`PASS`** only when a mechanism allowed for it passes on the head.
+- **`UNKNOWN`** in every other case:
+  - no evidence was supplied;
+  - the evidence fails its schema;
+  - the mechanism is not on the list;
+  - the evidence is bound to another revision;
+  - the scanner output is absent or empty (absent output is never treated as fixed).
+
+`composition.open` lists every obligation that is not `PASS`.
 
 ## Conflict resolution
 

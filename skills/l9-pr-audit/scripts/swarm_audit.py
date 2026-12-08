@@ -180,6 +180,30 @@ def _cto_validate_receipt() -> Any:
     return module.validate_receipt
 
 
+def receipt_problems(
+    snapshot: dict[str, Any], receipt: dict[str, Any], want: dict[str, str]
+) -> list[str]:
+    """Why a CTO combined-proof receipt does not bind ``want`` (PR -> head); empty when it does."""
+    validate = _cto_validate_receipt()
+    if validate is None:
+        return ["ops/autonomy/cto_integrate.py is not available to validate the combined proof"]
+    errors = validate(receipt)
+    if errors:
+        return ["combined proof fails its schema: " + "; ".join(errors)]
+    problems: list[str] = []
+    if receipt["repo"].lower() != snapshot["repository"].lower():
+        problems.append(f"receipt repo {receipt['repo']} != {snapshot['repository']}")
+    if receipt.get("purpose") == "diagnosis":
+        problems.append("a diagnosis receipt is not merged-tree evidence")
+    have = {k: v.lower() for k, v in receipt["heads"].items()}
+    for n, head in sorted(want.items(), key=lambda kv: int(kv[0])):
+        if n not in have:
+            problems.append(f"PR {n} is not in the combined proof")
+        elif have[n] != head:
+            problems.append(f"PR {n}: combined proof head {have[n]} != frozen head {head}")
+    return problems
+
+
 def probe_merged_tree(
     snapshot: dict[str, Any], frozen: dict[str, Any] | None, receipt: dict[str, Any] | None
 ) -> dict[str, Any]:
@@ -200,29 +224,7 @@ def probe_merged_tree(
             "merged tree (the CTO owns integration)",
             required_heads=want,
         )
-    validate = _cto_validate_receipt()
-    if validate is None:
-        return _probe(
-            "UNKNOWN",
-            "ops/autonomy/cto_integrate.py is not available to validate the combined proof",
-            required_heads=want,
-        )
-    errors = validate(receipt)
-    if errors:
-        return _probe(
-            "UNKNOWN", "combined proof fails its schema: " + "; ".join(errors), required_heads=want
-        )
-    problems: list[str] = []
-    if receipt["repo"].lower() != snapshot["repository"].lower():
-        problems.append(f"receipt repo {receipt['repo']} != {snapshot['repository']}")
-    if receipt.get("purpose") == "diagnosis":
-        problems.append("a diagnosis receipt is not merged-tree evidence")
-    have = {k: v.lower() for k, v in receipt["heads"].items()}
-    for n, head in sorted(want.items(), key=lambda kv: int(kv[0])):
-        if n not in have:
-            problems.append(f"PR {n} is not in the combined proof")
-        elif have[n] != head:
-            problems.append(f"PR {n}: combined proof head {have[n]} != frozen head {head}")
+    problems = receipt_problems(snapshot, receipt, want)
     if problems:
         return _probe("UNKNOWN", "; ".join(problems), required_heads=want)
     return {
@@ -383,6 +385,182 @@ def run_mutations(
     return rows, max(0, len(candidates) - len(rows))
 
 
+# --------------------------------------------------------------------------- composition
+
+#: Composition obligations for a repository with admitted subjects (CTO directive M-A5-2).
+#: Witness: Quantum-L9/.github#331 rehearsed green CI, an individual delta PASS and
+#: schema-valid output, yet broke the approved v3.48 subject because #324 edited approved
+#: bytes in place. An individual-PR PASS does not discharge any of these.
+COMPOSITION_OBLIGATIONS = {
+    "admitted_subjects_verifiable": "(a) every previously admitted subject still verifies",
+    "owner_authority": "(b) every new record carries its owner authority",
+    "predecessor_identity": "(c) predecessor identities keep their meaning",
+    "classification_preserved": "(d) the candidate/admitted classification is preserved",
+    "native_consumer_resolution": "(e) the native compiler/consumer resolves the change; "
+    "registration passing is not enough",
+    "integrated_subject_review": "(f) the exact integrated subject is reviewed, from the CTO "
+    "combined proof",
+}
+#: Existing verifier mechanisms only (no new engine), keyed by (repository, path). The role
+#: says what a PASS from it can show: ``registration`` proves the record is registered and
+#: well-formed; ``native_consumer`` proves the native compiler or a consumer resolved it.
+MECHANISMS: dict[tuple[str, str], str] = {
+    ("quantum-l9/.github", "scripts/validate-semantics.py"): "registration",
+    ("quantum-l9/.github", "ops/admit-profiles.py"): "registration",
+    ("quantum-l9/.github", "ops/registry-completeness.js"): "registration",
+    ("quantum-l9/.github", "scripts/verify-pack.sh"): "registration",
+    ("quantum-l9/cursor-governance", "tools/authority/produce_projection_bundle.py"): (
+        "native_consumer"
+    ),
+    ("quantum-l9/cursor-governance", "tools/authority/verify_coding_projection.py"): (
+        "native_consumer"
+    ),
+    ("quantum-l9/cursor-governance", "skills/l9-pr-audit/scripts/verify_canonical_authority.py"): (
+        "native_consumer"
+    ),
+    (
+        "quantum-l9/cursor-governance",
+        "skills/l9-coding-agent/scripts/verify_canonical_binding.py",
+    ): "native_consumer",
+}
+#: Repositories and paths whose PRs touch admitted subjects.
+ADMITTED_SUBJECT_REPOSITORIES = {"quantum-l9/.github"}
+ADMITTED_SUBJECT_ROOTS = ("semantics/", "docs/semantic-foundation/", "generated/governance/")
+EVIDENCE_SCHEMA = "l9.pr-audit.composition-evidence/v1"
+
+
+def composition_required(snapshot: dict[str, Any], declared: bool) -> str | None:
+    """Why composition obligations apply to this PR, or None when they do not."""
+    if declared:
+        return "--admitted-subjects declares that this repository has admitted subjects"
+    if snapshot["repository"].lower() in ADMITTED_SUBJECT_REPOSITORIES:
+        return f"{snapshot['repository']} holds admitted subjects"
+    touched = sorted(
+        f["path"] for f in snapshot["files"] if str(f["path"]).startswith(ADMITTED_SUBJECT_ROOTS)
+    )
+    if touched:
+        return "the PR changes admitted-subject paths: " + ", ".join(touched[:5])
+    return None
+
+
+def _evidence_verdict(
+    doc: Any, head: str, evidence_schema: dict[str, Any]
+) -> tuple[str, str, str | None]:
+    """(PASS|FAIL|UNKNOWN, why, mechanism role) for one evidence document."""
+    problems = [e.message for e in Draft202012Validator(evidence_schema).iter_errors(doc)]
+    if problems:
+        return "UNKNOWN", "evidence fails its schema: " + "; ".join(problems[:3]), None
+    mech = doc["mechanism"]
+    role = MECHANISMS.get((mech["repository"].lower(), mech["path"]))
+    if role is None:
+        return (
+            "UNKNOWN",
+            f"{mech['repository']}:{mech['path']} is not an existing verifier mechanism",
+            None,
+        )
+    if doc["subject_revision"].lower() != head.lower():
+        return "UNKNOWN", f"evidence is bound to {doc['subject_revision']}, not the head", role
+    output = doc.get("scanner_output")
+    if not isinstance(output, str) or not output.strip() or not doc["checks"]:
+        return "UNKNOWN", "absent scanner output is not treated as fixed", role
+    failed = [c["id"] for c in doc["checks"] if c["status"] != "PASS"]
+    failed += [
+        ln.split()[1]
+        for ln in output.splitlines()
+        if ln.startswith("FAIL ") and len(ln.split()) > 1
+    ]
+    if doc["exit_code"] != 0 or failed:
+        detail = ", ".join(sorted(set(failed))) or f"exit {doc['exit_code']}"
+        return "FAIL", f"{mech['path']} reports {detail}", role
+    return "PASS", f"{mech['path']} passes {len(doc['checks'])} check(s) on the head", role
+
+
+def evaluate_composition(
+    snapshot: dict[str, Any],
+    declared: bool,
+    evidence: list[dict[str, Any]],
+    receipt: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Every composition obligation: PASS only on existing-mechanism evidence, never by absence."""
+    why = composition_required(snapshot, declared)
+    if why is None:
+        return {
+            "required": False,
+            "basis": "no admitted subject is in scope",
+            "obligations": {
+                k: {"status": "NOT_APPLICABLE", "reason": "no admitted subject is in scope"}
+                for k in COMPOSITION_OBLIGATIONS
+            },
+            "open": [],
+        }
+    schema = json.loads((SKILL / "schemas" / "composition-evidence.schema.json").read_text())
+    head = snapshot["head_sha"]
+    obligations: dict[str, dict[str, Any]] = {}
+    for name, statement in COMPOSITION_OBLIGATIONS.items():
+        if name == "integrated_subject_review":
+            obligations[name] = _integrated_subject(snapshot, receipt, statement)
+            continue
+        verdicts = [
+            (*_evidence_verdict(doc, head, schema), i)
+            for i, doc in enumerate(evidence)
+            if isinstance(doc, dict) and doc.get("obligation") == name
+        ]
+        rows = [{"evidence": i, "status": s, "reason": r} for s, r, _, i in verdicts]
+        fails = [r for s, r, _, _ in verdicts if s == "FAIL"]
+        passes = [(r, role) for s, r, role, _ in verdicts if s == "PASS"]
+        if fails:
+            status, reason = "FAIL", "; ".join(fails)
+        elif name == "native_consumer_resolution":
+            native = [r for r, role in passes if role == "native_consumer"]
+            if native:
+                status, reason = "PASS", "; ".join(native)
+            elif passes:
+                status, reason = (
+                    "UNKNOWN",
+                    "registration passes but no native compiler/consumer evidence was supplied",
+                )
+            else:
+                status, reason = "UNKNOWN", "no native compiler/consumer evidence"
+        elif passes:
+            status, reason = "PASS", "; ".join(r for r, _ in passes)
+        elif verdicts:
+            status, reason = "UNKNOWN", "; ".join(r for _, r, _, _ in verdicts)
+        else:
+            status, reason = "UNKNOWN", "no output from an existing verifier mechanism"
+        obligations[name] = {
+            "status": status,
+            "reason": reason,
+            "statement": statement,
+            "evidence": rows,
+        }
+    return {
+        "required": True,
+        "basis": why,
+        "obligations": obligations,
+        "open": sorted(k for k, v in obligations.items() if v["status"] != "PASS"),
+    }
+
+
+def _integrated_subject(
+    snapshot: dict[str, Any], receipt: dict[str, Any] | None, statement: str
+) -> dict[str, Any]:
+    """(f): consumed from the CTO combined proof (Conflict C), never rebuilt here."""
+    base = {"statement": statement, "evidence": []}
+    if receipt is None:
+        return {**base, "status": "UNKNOWN", "reason": "CTO combined-proof evidence is absent"}
+    want = {str(snapshot["pr_number"]): snapshot["head_sha"].lower()}
+    problems = receipt_problems(snapshot, receipt, want)
+    if problems:
+        return {**base, "status": "UNKNOWN", "reason": "; ".join(problems)}
+    verdict = "PASS" if receipt["verdict"] == "pass" else "FAIL"
+    return {
+        **base,
+        "status": verdict,
+        "reason": f"CTO combined proof {receipt['candidate']} (tree {receipt['tree_sha']}) "
+        f"verdict {receipt['verdict']}",
+    }
+
+
 # --------------------------------------------------------------------------- document
 
 
@@ -437,6 +615,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         raise InputError("snapshot: " + "; ".join(errors))
     frozen = load_json(args.frozen_set, "frozen PR set") if args.frozen_set else None
     receipt = load_json(args.combined_proof, "combined proof") if args.combined_proof else None
+    composition_docs = [
+        load_json(path, "composition evidence") for path in args.composition_evidence
+    ]
     for label, tree in (("--base-tree", args.base_tree), ("--head-tree", args.head_tree)):
         if tree is not None and not tree.is_dir():
             raise InputError(f"{label} {tree} is not a directory")
@@ -452,6 +633,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "snapshot": _copy_input(args.snapshot, out, "inputs/snapshot.json"),
             "frozen_set": _copy_input(args.frozen_set, out, "inputs/frozen-pr-set.json"),
             "combined_proof": _copy_input(args.combined_proof, out, "evidence/combined-proof.json"),
+            "composition_evidence": [
+                _copy_input(path, out, f"evidence/composition-{i}.json")
+                for i, path in enumerate(args.composition_evidence)
+            ],
         }
         ledger = bcl.build(snapshot)
         ledger_bytes = dump(ledger).encode()
@@ -500,6 +685,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "mutation_candidates_unexecuted": unexecuted,
         "auditor_judgment_required": sorted(
             name for name, p in probes.items() if p["status"] in ("NOT_DONE", "UNKNOWN")
+        ),
+        "admitted_subjects_declared": bool(args.admitted_subjects),
+        "composition": evaluate_composition(
+            snapshot, bool(args.admitted_subjects), composition_docs, receipt
         ),
     }
     (out / DOC_NAME).write_text(dump(doc), encoding="utf-8")
@@ -550,12 +739,13 @@ def verify(bundle: Path) -> list[str]:
     if errors or not isinstance(doc, dict):
         return errors
 
-    for key, entry in doc["inputs"].items():
-        if entry is not None and (
-            not (bundle / entry["path"]).is_file()
-            or sha256_file(bundle / entry["path"]) != entry["sha256"]
-        ):
-            errors.append(f"input {key} is missing or does not match its hash")
+    for key, value in doc["inputs"].items():
+        for entry in value if isinstance(value, list) else [value]:
+            if entry is not None and (
+                not (bundle / entry["path"]).is_file()
+                or sha256_file(bundle / entry["path"]) != entry["sha256"]
+            ):
+                errors.append(f"input {key} is missing or does not match its hash")
     if errors:
         return errors
 
@@ -596,6 +786,14 @@ def verify(bundle: Path) -> list[str]:
             errors.append(f"mutation result {row['mutation_id']} fails its schema")
         elif result["result"] != row["result"]:
             errors.append(f"mutation result {row['mutation_id']} is recorded as {row['result']}")
+    composition_docs = [
+        load_json(bundle / entry["path"], "composition evidence")
+        for entry in doc["inputs"]["composition_evidence"]
+    ]
+    if doc["composition"] != evaluate_composition(
+        snapshot, doc["admitted_subjects_declared"], composition_docs, receipt
+    ):
+        errors.append("composition obligations do not re-derive from the bundled evidence")
     expected = sorted(n for n, p in doc["probes"].items() if p["status"] in ("NOT_DONE", "UNKNOWN"))
     if doc["auditor_judgment_required"] != expected:
         errors.append("auditor_judgment_required does not list every NOT_DONE/UNKNOWN probe")
@@ -619,6 +817,18 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--allow-shell", action="store_true")
     r.add_argument("--timeout", type=int, default=300)
     r.add_argument("--max-mutations", type=int, default=20)
+    r.add_argument(
+        "--admitted-subjects",
+        action="store_true",
+        help="declare that this repository has admitted subjects (composition obligations apply)",
+    )
+    r.add_argument(
+        "--composition-evidence",
+        type=Path,
+        action="append",
+        default=[],
+        help="output of an existing verifier mechanism (schemas/composition-evidence.schema.json)",
+    )
     v = sub.add_parser("verify", help="validate a swarm-auditor bundle")
     v.add_argument("--bundle", type=Path, required=True)
     args = ap.parse_args(argv)
@@ -636,6 +846,7 @@ def main(argv: list[str] | None = None) -> int:
                         "topology": doc["topology"],
                         "probes": {k: v["status"] for k, v in doc["probes"].items()},
                         "auditor_judgment_required": doc["auditor_judgment_required"],
+                        "composition_open": doc["composition"]["open"],
                     },
                     indent=1,
                 )
