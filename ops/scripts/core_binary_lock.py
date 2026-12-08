@@ -55,6 +55,8 @@ DEFAULT_BIN = Path.home() / ".local" / "bin"
 DEFAULT_ROOT = Path.home() / ".local" / "share" / "l9-core-binaries"
 DEFAULT_CACHE = Path.home() / ".cache" / "l9-core-binaries"
 DOWNLOAD_TIMEOUT = "600"
+RECEIPT_SUFFIX = ".l9-core-lock.json"
+RECEIPT_SCHEMA = "l9.core-binary-install/v1"
 
 
 class LockError(RuntimeError):
@@ -206,15 +208,36 @@ def install(
 ) -> Path:
     """Install *tool* at Core's locked version; return the installed binary."""
     lock = load_lock(tool, repo)
-    asset = _verified_asset(lock, key or platform_key(), cache, offline)
+    key = key or platform_key()
+    asset = _verified_asset(lock, key, cache, offline)
     target = root / tool / lock["version"]
     target.mkdir(parents=True, exist_ok=True)
     staged = target / f".{tool}.partial"
+    receipt = target / f"{tool}{RECEIPT_SUFFIX}"
+    receipt.unlink(missing_ok=True)  # a binary without its receipt never passes check
+    if (target / tool).is_dir() or staged.is_dir():
+        raise LockError(f"{target / tool} is a directory, not a binary; refusing to replace it")
     try:
         _extract_binary(asset, tool, staged)
         staged.replace(target / tool)
     finally:
         staged.unlink(missing_ok=True)
+    _, asset_sha, _ = _asset(lock, key)
+    receipt.write_text(
+        json.dumps(
+            {
+                "schema": RECEIPT_SCHEMA,
+                "tool": tool,
+                "version": lock["version"],
+                "platform": key,
+                "asset_sha256": asset_sha,
+                "binary_sha256": _sha256(target / tool),
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     bin_dir.mkdir(parents=True, exist_ok=True)
     link = bin_dir / tool
     if link.is_symlink() or link.exists():
@@ -238,18 +261,40 @@ def reported_version(binary: Path, tool: str) -> str:
 
 
 def check(tool: str, *, bin_dir: Path = DEFAULT_BIN, repo: Path = REPO_ROOT) -> str:
-    """One-line OK when *tool* in *bin_dir* (else on PATH) reports Core's locked version."""
-    version = load_lock(tool, repo)["version"]
-    binary = bin_dir / tool
-    if not binary.exists():
-        found = shutil.which(tool)
-        if found is None:
-            raise LockError(f"{tool} ABSENT (Core lock {version})")
-        binary = Path(found)
+    """One-line OK only for the *tool* in *bin_dir* that install() extracted from Core's asset.
+
+    A binary that merely prints the locked version (image-provided, substituted, or found
+    elsewhere on PATH) is refused: the bin-dir entry must resolve to a binary whose sha256
+    equals its install receipt, and that receipt's asset digest must still be the lock's.
+    """
+    lock = load_lock(tool, repo)
+    version = lock["version"]
+    link = bin_dir / tool
+    if not link.exists():
+        raise LockError(f"{tool} ABSENT from {bin_dir} (Core lock {version})")
+    binary = link.resolve()
     pattern = rf"(?<![0-9.])v?{re.escape(version)}(?![0-9.])"
     if not re.search(pattern, reported_version(binary, tool)):
         raise LockError(f"{binary} does not report Core's locked {tool} {version}")
-    return f"{tool} {version} (Core lock) at {binary}"
+    receipt_path = binary.parent / f"{tool}{RECEIPT_SUFFIX}"
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise LockError(
+            f"{link} was not installed from Core's lock (no install receipt at {receipt_path})"
+        ) from None
+    platform_entry = (lock.get("platforms") or {}).get(str(receipt.get("platform")))
+    if (
+        receipt.get("schema") != RECEIPT_SCHEMA
+        or receipt.get("tool") != tool
+        or receipt.get("version") != version
+        or not isinstance(platform_entry, dict)
+        or receipt.get("asset_sha256") != platform_entry.get("sha256")
+    ):
+        raise LockError(f"{receipt_path} does not record Core's locked {tool} {version} asset")
+    if _sha256(binary) != receipt.get("binary_sha256"):
+        raise LockError(f"{binary} is not the binary extracted from Core's verified asset")
+    return f"{tool} {version} (Core lock) at {link}"
 
 
 def main(argv: list[str] | None = None) -> int:
