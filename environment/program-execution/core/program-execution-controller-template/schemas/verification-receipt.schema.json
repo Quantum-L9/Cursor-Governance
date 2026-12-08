@@ -167,6 +167,35 @@
         "already_satisfied"
       ],
       "description": "already_satisfied: the attempt changed nothing and the Controller's own run of the task's validation commands passed on the unchanged worktree, proving the objective already held on the base."
+    },
+    "declared_check_findings": {
+      "description": "Why a declared verify check (invariant_paths, git_blob_equals, pins_resolvable, scratch_paths; PE-B) did not pass: one entry per offending path. Empty when every such check passed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "gate",
+          "path",
+          "detail"
+        ],
+        "properties": {
+          "gate": {
+            "enum": [
+              "invariant_paths",
+              "git_blob_equals",
+              "pins_resolvable",
+              "scratch_paths"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }
