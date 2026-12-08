@@ -536,3 +536,30 @@ def test_item_o_c_relay_threshold_is_the_audit_pulse() -> None:
 
     assert cto_campaign.relay_due_threshold_min(20) == 7
     assert AUDIT_RE_RELAY[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
+
+
+#: Item p (CTO [M-136], operator verbatim, master session 2026-12-08).
+NO_BREAKGLASS_QUOTE = (
+    "why break glass just use make pr like every other agent.... and i approve deployemnts and "
+    "releases by clicking the button on github not manually to your cto agents that on YOU"
+)
+ITEM_P = (
+    "PUBLISH AND RELEASE (item p)",
+    NO_BREAKGLASS_QUOTE,
+    "no breakglass or typed-approval request goes to the operator",
+    "publication happens only through make pr",
+    "release and deploy approval is the operator's GitHub environment approval button, and "
+    "nothing else",
+    "a gate refusal goes to the master with a recommendation, never to the operator",
+)
+
+
+@pytest.mark.parametrize("surface", ["master", "reporting", "pec", "lcto_md", "lcto_pec_md"])
+def test_item_p_is_in_every_surface(surface: str) -> None:
+    text = SURFACES[surface]()
+    for token in ITEM_P:
+        assert _flat(token) in text, (surface, token)
+
+
+def test_item_p_marker_is_required_in_the_cto_pec_prompt() -> None:
+    assert ITEM_P[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
