@@ -17,6 +17,16 @@ import pr_publish_memory_write as hook  # noqa: E402
 OPEN_PR = ROOT / "ops" / "scripts" / "open_pr_after_gate.sh"
 
 
+@pytest.fixture(autouse=True)
+def _writes_switched_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin main's behaviour: the tests below exercise the write with it on.
+
+    Automatic PR-publish writes are default off since MEM16 (§8.18); the
+    default-off tests at the end of this module unset the switch themselves.
+    """
+    monkeypatch.setenv("L9_MEMORY_PR_PUBLISH_WRITES", "1")
+
+
 def _summary(**overrides: object) -> dict:
     doc = {
         "schema": "l9.pr_summary.v1",
@@ -481,3 +491,73 @@ def test_publish_fact_is_attributed_to_the_derived_agent_not_cursor(
     hook.main(["--workspace", str(tmp_path), "--gov-root", str(tmp_path)])
     argv = seen["argv"]
     assert argv[argv.index("--agent-id") + 1] == "claude-code"
+
+
+# ---------------------------------------------------------------------------
+# MEM-G11 / operator decision MEM16 (CANONICAL_LAW §8.18): automatic PR-publish
+# Memory writes are default off. No Memory call, the relay queue untouched.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", [None, "", "0", "true", "on"])
+def test_pr_publish_writes_default_off_make_no_memory_call(
+    value: str | None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if value is None:
+        monkeypatch.delenv("L9_MEMORY_PR_PUBLISH_WRITES", raising=False)
+    else:
+        monkeypatch.setenv("L9_MEMORY_PR_PUBLISH_WRITES", value)
+    monkeypatch.setenv("L9_MEMORY_ENABLED", "1")
+    (tmp_path / ".l9" / "pr").mkdir(parents=True)
+    (tmp_path / hook.SUMMARY_REL).write_text(json.dumps(_summary()), encoding="utf-8")
+    called: list[object] = []
+    monkeypatch.setattr(hook, "run_write", lambda *a, **k: called.append((a, k)))
+    monkeypatch.setattr(hook, "write_argv", lambda **k: called.append(k))
+
+    assert hook.main(["--workspace", str(tmp_path), "--gov-root", str(tmp_path)]) == 0
+
+    assert called == []
+    receipt = json.loads((tmp_path / hook.RECEIPT_REL).read_text(encoding="utf-8"))
+    assert receipt["status"] == "SKIP"
+    assert "L9_MEMORY_PR_PUBLISH_WRITES" in receipt["reason"]
+    err = capsys.readouterr().err
+    assert len([line for line in err.splitlines() if "L9_MEMORY_PR_PUBLISH_WRITES" in line]) == 1
+    assert "L9 MEMORY WRITE FAILED" not in err
+
+
+def test_pr_publish_off_leaves_the_relay_queue_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("L9_MEMORY_PR_PUBLISH_WRITES", raising=False)
+    relay = tmp_path / ".l9" / "memory" / "relay"
+    relay.mkdir(parents=True)
+    (relay / "outbox.jsonl").write_text('{"id": "owed-1", "operation": "write"}\n', "utf-8")
+    before = {p.name: p.read_bytes() for p in relay.iterdir()}
+    monkeypatch.setattr(hook, "run_write", lambda *a, **k: pytest.fail("Memory called"))
+
+    hook.main(["--workspace", str(tmp_path), "--gov-root", str(tmp_path), "--repo", "o/n"])
+
+    assert {p.name: p.read_bytes() for p in relay.iterdir()} == before
+
+
+def test_pr_publish_switch_on_writes_as_main_did(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("L9_MEMORY_PR_PUBLISH_WRITES", "1")
+    monkeypatch.delenv("L9_PR_PUBLISH_MEMORY", raising=False)
+    monkeypatch.setenv("L9_MEMORY_ENABLED", "1")
+    (tmp_path / ".l9" / "pr").mkdir(parents=True)
+    (tmp_path / hook.SUMMARY_REL).write_text(json.dumps(_summary()), encoding="utf-8")
+    calls: list[list[str]] = []
+    monkeypatch.setattr(
+        hook,
+        "run_write",
+        lambda argv, cwd: calls.append(argv) or SimpleNamespace(returncode=0, stdout="", stderr=""),
+    )
+    hook.main(["--workspace", str(tmp_path), "--gov-root", str(tmp_path)])
+    assert len(calls) == 1
+    receipt = json.loads((tmp_path / hook.RECEIPT_REL).read_text(encoding="utf-8"))
+    assert receipt["status"] == "OK"
