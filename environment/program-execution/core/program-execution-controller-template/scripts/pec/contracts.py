@@ -547,6 +547,98 @@ def _provenance_lines(labels: list[dict[str, Any]]) -> list[str]:
     ]
 
 
+#: Bytes of each failing validation stream a retry carries forward. The
+#: verification receipt already holds a tail; this bounds the copy again so a
+#: chatty command cannot bloat every later contract.
+PRIOR_EVIDENCE_STREAM_TAIL = 4000
+
+_EVIDENCE_ATTEMPT = re.compile(r"-(\d+)$")
+
+
+def prior_attempt_evidence(
+    db: StateDB, workspace: Path, task_id: str, attempt_number: int
+) -> dict[str, Any] | None:
+    """The previous attempt's controller verification, carried into a retry (#1451).
+
+    Read from the canonical receipt record (durable typed state), never from a
+    file alone or from conversation. None on a first attempt. A retry whose
+    earlier attempt left no canonical verification states that explicitly
+    (``UNAVAILABLE``) instead of rendering as though nothing had failed.
+    """
+    if attempt_number <= 1:
+        return None
+    from .controller import verification_receipt_path
+
+    record = db.receipt_by_artifact(str(verification_receipt_path(workspace, task_id)))
+    payload = dict((record or {}).get("payload") or {})
+    match = _EVIDENCE_ATTEMPT.search(str(payload.get("evidence_id") or ""))
+    verified_attempt = int(match.group(1)) if match else None
+    if (
+        str(payload.get("task_id") or "") != task_id
+        or verified_attempt is None
+        or verified_attempt >= attempt_number
+    ):
+        return {
+            "status": "UNAVAILABLE",
+            "reason": "no canonical controller verification recorded for an earlier attempt",
+        }
+    tail = PRIOR_EVIDENCE_STREAM_TAIL
+    return {
+        "status": "AVAILABLE",
+        "attempt_number": verified_attempt,
+        "verification_id": str(payload.get("verification_id") or ""),
+        "evidence_id": str(payload.get("evidence_id") or ""),
+        "receipt_digest": str(payload.get("receipt_digest") or ""),
+        "verified_at": str(payload.get("verified_at") or ""),
+        "verdict": str(payload.get("verdict") or "UNKNOWN"),
+        "kernel_verdict": str(payload.get("kernel_verdict") or "UNKNOWN"),
+        "failing_gates": {
+            str(name): str(value)
+            for name, value in sorted((payload.get("gates") or {}).items())
+            if value != "PASS"
+        },
+        "failing_validations": [
+            {
+                "command": str(item.get("command") or ""),
+                "status": str(item.get("status") or "UNKNOWN"),
+                "exit_code": item.get("exit_code"),
+                "stdout_tail": str(item.get("stdout") or "")[-tail:],
+                "stderr_tail": str(item.get("stderr") or "")[-tail:],
+            }
+            for item in payload.get("validations") or []
+            if isinstance(item, dict) and item.get("status") != "PASS"
+        ],
+    }
+
+
+def _prior_evidence_lines(evidence: dict[str, Any] | None) -> list[str]:
+    """Worker-brief section for a retry; empty on a first attempt."""
+    if evidence is None:
+        return []
+    if evidence["status"] != "AVAILABLE":
+        return [
+            "Prior attempt evidence:",
+            f"- UNAVAILABLE: {evidence['reason']}",
+            "",
+        ]
+    lines = [
+        f"Prior attempt evidence (attempt {evidence['attempt_number']}, "
+        f"verdict {evidence['verdict']}, evidence `{evidence['evidence_id']}`, "
+        f"receipt digest `{evidence['receipt_digest']}`):",
+        "This is a retry. Address these failures; do not repeat the prior attempt unchanged.",
+        *[f"- gate `{name}`: {value}" for name, value in evidence["failing_gates"].items()],
+    ]
+    for item in evidence["failing_validations"]:
+        lines.append(
+            f"- validation `{item['command']}`: {item['status']} (exit {item['exit_code']})"
+        )
+        for label in ("stdout_tail", "stderr_tail"):
+            if item[label].strip():
+                body = [f"  {row}" for row in item[label].splitlines()]
+                lines += [f"  {label}:", "  ```", *body, "  ```"]
+    return [*lines, ""]
+
+
 def render_contract(
     db: StateDB, ledger: EventLedger, workspace: Path, task_id: str
 ) -> dict[str, Any]:
@@ -594,6 +686,9 @@ def render_contract(
     rendered["plan_revision"] = plan["plan_revision"]
     rendered["active_replan_revision_id"] = plan.get("active_replan_revision_id")
     rendered["mediated_writes"] = _mediated_write_terms(rendered, workspace)
+    prior = prior_attempt_evidence(db, workspace, task_id, attempt_number)
+    if prior is not None:
+        rendered["prior_attempt_evidence"] = prior
     rendered["contract_digest"] = digest_object(rendered)
     target = workspace / "contracts" / "rendered" / f"{task_id}.json"
     write_json(target, rendered)
@@ -629,6 +724,7 @@ def render_contract(
                 *[f"- `{command}`" for command in rendered["validation_commands"]],
                 "",
                 *_provenance_lines(decision_provenance(db, task)),
+                *_prior_evidence_lines(prior),
                 "Stop immediately on any program, contract, scope, authorization, lease, or base-state drift.",  # noqa: E501
                 "Do not use remote credentials or claim independent verification.",
                 "",

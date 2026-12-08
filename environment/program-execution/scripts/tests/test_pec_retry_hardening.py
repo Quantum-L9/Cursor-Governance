@@ -134,5 +134,54 @@ class PlainPrepareRecordsSourceShapeTests(unittest.TestCase):
             self.assertEqual(ctx.exception.error_code, "SOURCE_DRIFT_ON_RESUME")
 
 
+class HookWorkerBriefCarriesPriorEvidenceTests(unittest.TestCase):
+    """#1451: the hook-owned worker brief renders the contract's prior evidence."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.worker = _load("pe_c_pe_worker", PE_ROOT / "scripts/pe_worker.py")
+
+    TASK = {"id": "TASK-001", "title": "t", "objective": "o"}
+    BASE = {"base_sha": "0" * 40, "writable_paths": ["a.md"], "validation_commands": ["make t"]}
+
+    def test_first_attempt_brief_is_unchanged(self) -> None:
+        brief = self.worker.render_worker_brief(self.TASK, dict(self.BASE), Path("/wt"))
+        self.assertNotIn("Prior attempt evidence", brief)
+
+    def test_retry_brief_names_the_failing_validation(self) -> None:
+        contract = dict(
+            self.BASE,
+            prior_attempt_evidence={
+                "status": "AVAILABLE",
+                "attempt_number": 1,
+                "verdict": "FAILED",
+                "evidence_id": "EVID-RUNTIME-TASK-001-001",
+                "receipt_digest": "abc123",
+                "failing_gates": {"validation": "FAIL"},
+                "failing_validations": [
+                    {
+                        "command": "make t",
+                        "status": "FAIL",
+                        "exit_code": 1,
+                        "stdout_tail": "",
+                        "stderr_tail": "AssertionError: boom",
+                    }
+                ],
+            },
+        )
+        brief = self.worker.render_worker_brief(self.TASK, contract, Path("/wt"))
+        self.assertIn("## Prior attempt evidence (this is a retry)", brief)
+        self.assertIn("verdict FAILED", brief)
+        self.assertIn("`make t`: FAIL (exit 1)", brief)
+        self.assertIn("AssertionError: boom", brief)
+
+    def test_retry_brief_says_when_evidence_is_unavailable(self) -> None:
+        contract = dict(
+            self.BASE, prior_attempt_evidence={"status": "UNAVAILABLE", "reason": "none"}
+        )
+        brief = self.worker.render_worker_brief(self.TASK, contract, Path("/wt"))
+        self.assertIn("- UNAVAILABLE: none", brief)
+
+
 if __name__ == "__main__":
     unittest.main()
