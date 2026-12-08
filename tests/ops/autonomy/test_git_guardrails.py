@@ -246,6 +246,49 @@ def test_t025_unresolved_scratch_variable_denied(tmp_path: Path) -> None:
     assert "unresolved" in decision.reason
 
 
+def test_t025a_scratch_variable_assigned_in_the_command_resolves(tmp_path: Path) -> None:
+    """#1190: `S=<scratch>; rm -rf $S/x` names a literal the command itself assigned."""
+    scratch = tmp_path / "session-scratch"
+    (scratch / "state-stage").mkdir(parents=True)
+    context = ctx(env={}, scratch_roots=(scratch.resolve(),))
+    for command in (
+        f"S={scratch}; {RMRF} $S/state-stage",
+        f'S="{scratch}" && {RMRF} "$S/state-stage" && mkdir -p "$S/state-stage"',
+        f"export S={scratch}; {RMRF} ${{S}}/state-stage",
+    ):
+        assert outcome(command, context) is Outcome.ALLOW, command
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    [
+        "S=$(mktemp -d)",
+        "S=`mktemp -d`",
+        "S={scratch}; S=$(mktemp -d)",
+        "false && S={scratch}",
+        "S={scratch} | cat",
+        "S=",
+        "S={scratch}; unset S",
+    ],
+)
+def test_t025b_variable_not_provably_literal_stays_denied(tmp_path: Path, assignment: str) -> None:
+    """Fail closed -- even when the hook's environment holds a scratch value for S."""
+    scratch = tmp_path / "session-scratch"
+    (scratch / "x").mkdir(parents=True)
+    context = ctx(env={"S": str(scratch)}, scratch_roots=(scratch.resolve(),))
+    command = f"{assignment.format(scratch=scratch)}; {RMRF} $S/x"
+    decision = evaluate_command(command, context)
+    assert decision.outcome is Outcome.DENY_REQUIRES_HUMAN, command
+    assert "unresolved" in decision.reason
+
+
+def test_t025c_unassigned_variable_still_denied(tmp_path: Path) -> None:
+    context = ctx(env={}, scratch_roots=(tmp_path,))
+    decision = evaluate_command(f"T={tmp_path}; {RMRF} $S/x", context)
+    assert decision.outcome is Outcome.DENY_REQUIRES_HUMAN
+    assert "unresolved" in decision.reason
+
+
 def test_t026_compound_read_then_reset_on_clean_tree_is_allowed() -> None:
     context = ctx(probe=StaticProbe(dirty=()))
     command = f"{GIT} status && {GIT} reset --hard HEAD"
