@@ -243,6 +243,101 @@ def is_test_path(path: str | Path) -> bool:
     return bool(_TEST_DIR.search(text) or _TEST_FILE.search(text))
 
 
+# --------------------------------------------------------------------------
+# auditor contribution scope (A3, conformance-auditor-2026-12-08)
+#
+# What an assigned auditor may add OUTSIDE a lane PR's file footprint: new
+# repository-native regression test files and nothing else. A path under tests/
+# is not by itself a verification contribution (advisory source §6), so the
+# classifier also refuses every file that configures or disables collection and
+# every added test that skips or neutralises itself. It judges changes only; who
+# may contribute is a separate identity decision (SPEC §2) this function never
+# makes. Pure: no git, no network, no clock.
+
+#: A collected test module: ``tests/**/test_*.py`` (any depth of ``tests``).
+_CONTRIBUTION_TEST = re.compile(r"(^|/)tests/([^/]+/)*test_[^/]+\.py$")
+#: Path components pytest never collects here (pyproject ``norecursedirs``).
+_UNCOLLECTED_PARTS = frozenset(
+    {"_archived", "_archive", "archive", "archived", "current_work", "C_GOV_FILES"}
+)
+#: Files that configure, widen or disable test collection or CI requiredness.
+_COLLECTION_CONFIG_NAMES = frozenset(
+    {
+        "conftest.py",
+        "__init__.py",
+        "pytest.ini",
+        "pyproject.toml",
+        "setup.cfg",
+        "setup.py",
+        "tox.ini",
+        "noxfile.py",
+        ".coveragerc",
+        "python-contract.json",
+    }
+)
+#: Constructs by which an added test file would skip or neutralise itself.
+_SELF_DISABLING = re.compile(
+    r"\bpytest\s*\.\s*(?:skip|importorskip|exit)\b"
+    r"|\bpytest\s*\.\s*mark\s*\.\s*(?:skip|skipif|xfail)\b"
+    r"|\b(?:skip|skipif|xfail|importorskip)\s*\("
+    r"|\bunittest\s*\.\s*skip"
+    r"|\bcollect_ignore(?:_glob)?\b"
+    r"|^\s*pytestmark\s*="
+    r"|\b__test__\s*=\s*False\b",
+    re.M,
+)
+
+
+def contribution_path_reason(status: str, path: str) -> str | None:
+    """Why one out-of-footprint change is not a verification contribution, or None.
+
+    ``status`` is git's ``--name-status`` letter against the PR's remote tip. Only an
+    added (``A``) collected test module qualifies; a modify, delete, rename or copy
+    outside the footprint is an implementation-scope change, whatever the path.
+    """
+    text = path.replace("\\", "/").lstrip("/")
+    parts = text.split("/")
+    name = parts[-1]
+    if status[:1] != "A":
+        return f"{text}: {status[:1] or '?'} outside the PR footprint (only new test files)"
+    if name in _COLLECTION_CONFIG_NAMES:
+        return f"{text}: collection or test configuration"
+    if text.startswith(".github/") or any(p.startswith(".") for p in parts[:-1]):
+        return f"{text}: CI or hidden path"
+    if any(p in _UNCOLLECTED_PARTS for p in parts):
+        return f"{text}: under a directory pytest does not collect"
+    if not _CONTRIBUTION_TEST.search(text):
+        return f"{text}: not a collected test module (tests/**/test_*.py)"
+    return None
+
+
+def contribution_scope_reasons(
+    changes: list[tuple[str, str]], read_bytes: Callable[[str], bytes | None]
+) -> list[str]:
+    """Every reason the out-of-footprint ``changes`` are not admissible; [] admits.
+
+    ``changes`` is ``[(status, path)]``; ``read_bytes(path)`` returns the outgoing bytes
+    of an added path, or None when they cannot be read (refused: unknown is not a pass).
+    An empty ``changes`` list is no contribution at all and is refused as such.
+    """
+    if not changes:
+        return ["no out-of-footprint change to judge"]
+    reasons: list[str] = []
+    for status, path in changes:
+        reason = contribution_path_reason(status, path)
+        if reason:
+            reasons.append(reason)
+            continue
+        data = read_bytes(path)
+        if data is None:
+            reasons.append(f"{path}: outgoing bytes unreadable")
+            continue
+        match = _SELF_DISABLING.search(data.decode("utf-8", errors="replace"))
+        if match:
+            reasons.append(f"{path}: disables or skips itself ({match.group(0).strip()!r})")
+    return reasons
+
+
 class AuthorshipUnknown(Exception):
     """git could not answer inside a repository: callers fail closed."""
 
