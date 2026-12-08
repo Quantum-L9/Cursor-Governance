@@ -90,22 +90,23 @@ def _inner(
     home = tmp_path / "home"
     gov = home / ".cursor-governance"
     calls = tmp_path / "calls.log"
+    # The governance venv's interpreter: records its call, refuses the L4 release on demand.
+    venv_python = tmp_path / "venv-python"
+    venv_python.write_text(
+        f'#!/bin/bash\necho "python $*" >> {calls}\n'
+        f'case "$*" in *authorize-release*) exit {release_exit};; esac\nexit 0\n',
+        encoding="utf-8",
+    )
+    venv_python.chmod(0o755)
     _stub(
         bin_dir,
         "git",
         f'echo "git $*" >> {calls}\n'
-        f'if [ "$1" = clone ]; then mkdir -p {gov}/.venv/bin {gov}/ops/autonomy; '
-        f"printf '#!/bin/bash\\nexit 0\\n' > {gov}/.venv/bin/python; "
-        f"chmod +x {gov}/.venv/bin/python; fi\n"
+        f'if [ "$1" = clone ]; then mkdir -p {gov}/.venv/bin; '
+        f"ln -sf {venv_python} {gov}/.venv/bin/python; fi\n"
         'case "$1" in rev-parse) echo 0000000;; esac\nexit 0',
     )
     _stub(bin_dir, "uv", "exit 0")
-    _stub(
-        bin_dir,
-        "python3",
-        f'echo "python3 $*" >> {calls}\n'
-        f'case "$*" in *authorize-release*) exit {release_exit};; esac\nexit 0',
-    )
     _stub(
         bin_dir,
         "make",
@@ -129,7 +130,9 @@ def test_a_publication_refusal_inside_the_container_is_the_result(tmp_path: Path
     assert proc.returncode == 2
     assert "PEC-PROOF make pr exit 2" in proc.stdout
     assert "publication refused" in proc.stderr
-    assert "make pr WS=" in proc.calls and "OPEN_PR=0" in proc.calls  # type: ignore[attr-defined]
+    calls = proc.calls  # type: ignore[attr-defined]
+    assert f"make -C {tmp_path}/home/.cursor-governance pr WS={tmp_path}/home/workspace" in calls
+    assert "OPEN_PR=0" in calls
 
 
 def test_a_refused_l4_release_never_reaches_make_pr(tmp_path: Path) -> None:

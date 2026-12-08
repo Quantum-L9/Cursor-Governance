@@ -3,9 +3,10 @@
 #
 # Host side: resolve Core-locked gh and gitleaks (ops/scripts/core_binary_lock.py),
 # mount them read-only at /opt/l9-tools/bin exactly as pec_container.py plans them,
-# and run this script's inner half in the PEC image. Inner side: clone the branch
-# under test, build the locked venv in-container, verify both tools against Core's
-# locks, L4-release the exact tree, then run `OPEN_PR=0 PR_REMEDIATE=0 make pr`.
+# and run this script's inner half in the PEC image. Inner side: clone the governance
+# SSOT at GitHub main and the branch under test as the workspace, build the locked venv
+# in-container, verify both tools against Core's locks, L4-release the exact workspace
+# tree, then run `OPEN_PR=0 PR_REMEDIATE=0 make -C <SSOT> pr WS=<workspace>`.
 # OPEN_PR=0 is the dry-run publication: the whole gate runs and nothing is pushed.
 #
 # Usage (host):  prove_make_pr.sh --image <ref> --repo <git dir> --branch <name>
@@ -19,21 +20,26 @@ TOOLS_BIN=/opt/l9-tools/bin
 
 if [ "${1:-}" = "--inner" ]; then
   export PATH="$TOOLS_BIN:$PATH"
+  remote=https://github.com/Quantum-L9/Cursor-Governance.git
+  # The real topology: the governance SSOT is GitHub main (what cli/bootstrap.sh clones);
+  # the branch under test is the workspace `make -C <SSOT> pr WS=<workspace>` publishes.
   gov="$HOME/.cursor-governance"
-  git clone -q --branch "$PEC_PROOF_BRANCH" /src.git "$gov" || { echo "clone failed" >&2; exit 11; }
-  cd "$gov" || exit 11
-  git remote set-url origin https://github.com/Quantum-L9/Cursor-Governance.git
-  git fetch -q origin main || { echo "fetch origin/main failed" >&2; exit 12; }
-  echo "PEC-PROOF head $(git rev-parse HEAD) base $(git rev-parse origin/main)"
-  uv sync --locked --extra dev -q || { echo "uv sync --locked failed" >&2; exit 13; }
+  ws="$HOME/workspace"
+  git clone -q --branch main "$remote" "$gov" || { echo "SSOT clone failed" >&2; exit 11; }
+  git clone -q --branch "$PEC_PROOF_BRANCH" /src.git "$ws" || { echo "clone failed" >&2; exit 11; }
+  git -C "$ws" remote set-url origin "$remote"
+  git -C "$ws" fetch -q origin main || { echo "fetch origin/main failed" >&2; exit 12; }
+  echo "PEC-PROOF ssot $(git -C "$gov" rev-parse HEAD) ws $(git -C "$ws" rev-parse HEAD)"
+  (cd "$gov" && uv sync --locked --extra dev -q) || { echo "uv sync --locked failed" >&2; exit 13; }
+  py="$gov/.venv/bin/python"
   for tool in gh gitleaks; do
-    .venv/bin/python ops/scripts/core_binary_lock.py check "$tool" --bin-dir "$TOOLS_BIN" \
-      || exit 14
+    "$py" "$ws/ops/scripts/core_binary_lock.py" check "$tool" --bin-dir "$TOOLS_BIN" || exit 14
   done
-  python3 ops/autonomy/l4_local.py begin --contract-id pec-make-pr-proof >/dev/null || exit 15
-  python3 ops/autonomy/l4_local.py authorize-release >/dev/null || exit 15
+  "$py" "$gov/ops/autonomy/l4_local.py" --workspace "$ws" begin \
+    --contract-id pec-make-pr-proof >/dev/null || exit 15
+  "$py" "$gov/ops/autonomy/l4_local.py" --workspace "$ws" authorize-release >/dev/null || exit 15
   echo "PEC-PROOF make pr (OPEN_PR=0)"
-  OPEN_PR=0 PR_REMEDIATE=0 make pr WS="$gov"
+  OPEN_PR=0 PR_REMEDIATE=0 make -C "$gov" pr WS="$ws"
   rc=$?
   echo "PEC-PROOF make pr exit $rc"
   exit "$rc"
