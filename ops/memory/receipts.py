@@ -218,6 +218,10 @@ class HydrationSection:
     #: One attribution per served record. ``None`` when the receipt did not
     #: carry the field.
     attributions: tuple[RecordAttributionView, ...] | None = None
+    #: Whether the receipt carried this section's own ``record_ids`` as a list.
+    #: False means unknown: :attr:`record_ids` is then empty, and no consumer
+    #: may fill it from another section.
+    record_ids_reported: bool = True
 
     @classmethod
     def parse(cls, raw: dict[str, Any]) -> HydrationSection:
@@ -228,11 +232,12 @@ class HydrationSection:
         return cls(
             memory_class=str(raw.get("memory_class", "")),
             content=str(raw.get("content", "")),
-            record_ids=tuple(str(value) for value in raw.get("record_ids") or ()),
+            record_ids=_optional_id_tuple(raw, "record_ids") or (),
             tokens_estimated=int(raw.get("tokens_estimated") or 0),
             highest_score=float(raw.get("highest_score") or 0.0),
             dropped_record_ids=_optional_id_tuple(raw, "dropped_record_ids"),
             attributions=attributions,
+            record_ids_reported=_optional_id_tuple(raw, "record_ids") is not None,
         )
 
 

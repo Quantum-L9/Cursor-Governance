@@ -24,11 +24,16 @@ which is the part that has to hold.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
+import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -37,12 +42,12 @@ if TYPE_CHECKING:
     # One import for the type checker: both runtime branches below bind the same
     # function from the same file, but a name bound by two import statements is a
     # redefinition to mypy (no-redef).
-    from ops.autonomy.receipt_binding import tree_digest
+    from ops.autonomy.receipt_binding import partitioned_digest, tree_digest, tree_records
 else:
     try:
-        from ops.autonomy.receipt_binding import tree_digest
+        from ops.autonomy.receipt_binding import partitioned_digest, tree_digest, tree_records
     except ImportError:  # pragma: no cover - script invocation from ops/autonomy
-        from receipt_binding import tree_digest
+        from receipt_binding import partitioned_digest, tree_digest, tree_records
 
 SCHEMA = "l9.l4_local_phase/v1"
 RECEIPT_SCHEMA = "l9.l4_local_release_receipt/v2"
@@ -419,7 +424,484 @@ def begin(
     return state
 
 
-def authorize_release(root: Path) -> dict[str, Any]:
+# ---------------------------------------------------------------------------
+# Generated-artifact heal and its re-attestation (#1069, decision CL12)
+# ---------------------------------------------------------------------------
+#
+# `make pr` regenerates generated artifacts after `authorize-release`, which
+# changes the attested tree and used to fail its own remote check with
+# "L4 receipt stale". Two remedies, in order of preference:
+#
+# 1. authorize-release runs the same generated heal BEFORE it freezes the
+#    release subject, so the attested tree already holds the generator's
+#    output and the later heal has nothing to change.
+# 2. Where regeneration still happens afterwards, `rebind-generated` writes a
+#    NEW receipt for the new head, linking the original's lineage, but only
+#    when independent verification shows material equivalence: identical
+#    governing inputs (every non-output path), an identical generator
+#    identity and version, and a delta confined to that generator's declared
+#    outputs. Anything else is "L4 receipt stale" and needs authorize-release.
+
+#: The governance checkout this module belongs to. The generator that heals a
+#: workspace is this checkout's, which is also the one `make pr` runs.
+GOVERNANCE_ROOT = Path(__file__).resolve().parents[2]
+GENERATOR_REL = "ops/scripts/sync_generated_artifacts.py"
+GENERATOR_IDENTITY_SCHEMA = "l9.l4_generator_identity/v1"
+
+#: In GENERATED_PATH_PREFIXES but never accepted as a regenerated-only delta.
+#: skills/AUTONOMY_MANIFEST.yaml is the hand-authored routing SSOT that only
+#: orphan-heal mutates (rule 53); a hand edit to it is a governing input.
+REBIND_INELIGIBLE_OUTPUTS: frozenset[str] = frozenset({"skills/AUTONOMY_MANIFEST.yaml"})
+
+#: Same predicate as run_pr_gate.sh `_generated_sources_changed`: the heal runs
+#: only when a generator source changed.
+_GENERATED_SOURCE_PREFIXES: tuple[str, ...] = (
+    "rules/",
+    "skills/",
+    "commands/",
+    "environment/agents/",
+    "ops/generated/",
+)
+
+_GENERATOR_DEP_RE = re.compile(r'SCRIPTS / "([A-Za-z0-9_]+\.py)"')
+
+
+def _module_literal(tree: ast.Module, name: str) -> Any:
+    for node in tree.body:
+        targets: list[ast.expr] = []
+        value: ast.expr | None = None
+        if isinstance(node, ast.Assign):
+            targets, value = list(node.targets), node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        for target in targets:
+            if isinstance(target, ast.Name) and target.id == name and value is not None:
+                return ast.literal_eval(value)
+    raise RuntimeError(f"{GENERATOR_REL} declares no literal {name}")
+
+
+def generator_identity(gov_root: Path | None = None) -> dict[str, Any]:
+    """Identity and version of the generated-artifact generator.
+
+    The generator script, every sibling script it runs (``SCRIPTS / "x.py"``),
+    and the output prefixes it declares, each by content digest. Read with
+    ``ast`` rather than imported: this runs under whatever ``python3`` the
+    publish path finds, which may lack the generator's dependencies.
+
+    Raises:
+        RuntimeError: when the generator is absent or its declarations cannot
+            be read. No identity is not an identity that matches.
+    """
+    root = Path(gov_root or GOVERNANCE_ROOT)
+    script = root / GENERATOR_REL
+    try:
+        raw = script.read_bytes()
+        tree = ast.parse(raw.decode("utf-8"))
+    except (OSError, SyntaxError, UnicodeDecodeError) as exc:
+        raise RuntimeError(f"generator identity unreadable: {script}: {exc}") from exc
+    declared = tuple(_module_literal(tree, "GENERATED_PATH_PREFIXES"))
+    try:
+        elsewhere = set(_module_literal(tree, "GENERATED_ELSEWHERE"))
+    except RuntimeError:
+        elsewhere = set()
+    # A prefix another generator owns is not this generator's output.
+    prefixes = sorted(
+        p for p in declared if p not in elsewhere and p not in REBIND_INELIGIBLE_OUTPUTS
+    )
+    files = {GENERATOR_REL: hashlib.sha256(raw).hexdigest()}
+    for name in sorted(set(_GENERATOR_DEP_RE.findall(raw.decode("utf-8")))):
+        rel = f"ops/scripts/{name}"
+        dep = root / rel
+        files[rel] = hashlib.sha256(dep.read_bytes()).hexdigest() if dep.is_file() else "absent"
+    acc = hashlib.sha256()
+    for rel in sorted(files):
+        acc.update(f"file\0{rel}\0{files[rel]}\n".encode())
+    for prefix in prefixes:
+        acc.update(f"output\0{prefix}\n".encode())
+    return {
+        "schema": GENERATOR_IDENTITY_SCHEMA,
+        "generator": GENERATOR_REL,
+        "files": files,
+        "output_prefixes": prefixes,
+        "digest": acc.hexdigest(),
+    }
+
+
+def _output_predicate(prefixes: list[str] | tuple[str, ...]) -> Callable[[str], bool]:
+    frozen = tuple(prefixes)
+
+    def is_output(rel: str) -> bool:
+        return any(rel.startswith(p) or rel == p.rstrip(".") for p in frozen)
+
+    return is_output
+
+
+def generated_binding(root: Path, gov_root: Path | None = None) -> dict[str, Any]:
+    """The receipt fields a generated-heal re-attestation compares against.
+
+    ``generator`` is None, with the reason, when the generator cannot be
+    identified; such a receipt can never be rebound, only re-authorized.
+    """
+    try:
+        identity = generator_identity(gov_root)
+    except RuntimeError as exc:
+        return {
+            "generator": None,
+            "generator_unavailable": str(exc),
+            "input_digest": None,
+            "generated_outputs": None,
+        }
+    inputs, outputs = partitioned_digest(root, _output_predicate(identity["output_prefixes"]))
+    return {"generator": identity, "input_digest": inputs, "generated_outputs": outputs}
+
+
+def _changed_paths_vs_base(root: Path, base: str) -> list[str] | None:
+    """Committed and working-tree paths that differ from ``base``; None if unknown."""
+    if not base:
+        return None
+    diff = subprocess.run(
+        ["git", "-C", str(root), "diff", "--name-only", f"{base}...HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    status = subprocess.run(
+        ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=all"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if diff.returncode != 0 or status.returncode != 0:
+        return None
+    paths = {line.strip() for line in diff.stdout.splitlines() if line.strip()}
+    for line in status.stdout.splitlines():
+        rel = line[3:].strip()
+        if " -> " in rel:
+            rel = rel.split(" -> ", 1)[1]
+        if rel:
+            paths.add(rel.strip('"'))
+    return sorted(p for p in paths if not p.startswith(".l9/"))
+
+
+def _generator_python(gov_root: Path) -> str:
+    venv = gov_root / ".venv" / "bin" / "python"
+    return str(venv) if venv.is_file() else sys.executable
+
+
+def heal_generated_before_freeze(
+    root: Path, *, base: str, gov_root: Path | None = None
+) -> dict[str, Any]:
+    """Run the generated heal before authorize-release freezes the tree.
+
+    Same generator, same change-set scoping and same consumer guard as the
+    gate's ``_gate_run_sync``, so the heal `make pr` runs afterwards finds
+    nothing to change. It may write only the generator's declared outputs: a
+    heal that changed a governing input is refused, with the paths, and the
+    changes are left in the tree for the author to review.
+
+    Returns a record of what ran, for the receipt. ``L9_L4_GENERATED_HEAL=0``
+    disables it; then a later heal is handled by ``rebind-generated``.
+    """
+    groot = Path(gov_root or GOVERNANCE_ROOT)
+    if os.environ.get("L9_L4_GENERATED_HEAL", "1").strip() in {"0", "false", "False", "no"}:
+        return {"status": "disabled", "reason": "L9_L4_GENERATED_HEAL=0"}
+    script = groot / GENERATOR_REL
+    if not script.is_file():
+        return {"status": "skipped", "reason": f"no generator at {script}"}
+    if not (root / "skills" / "AUTONOMY_MANIFEST.yaml").is_file():
+        return {"status": "skipped", "reason": "no skills/AUTONOMY_MANIFEST.yaml in this workspace"}
+    changed = _changed_paths_vs_base(root, base)
+    if changed is None:
+        return {"status": "skipped", "reason": f"change set undeterminable vs {base!r}"}
+    if not any(p.startswith(_GENERATED_SOURCE_PREFIXES) for p in changed):
+        return {"status": "skipped", "reason": "generated sources unchanged"}
+    identity = generator_identity(groot)
+    is_output = _output_predicate(identity["output_prefixes"])
+    before = {rec[0]: rec for rec in tree_records(root)}
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as fh:
+        fh.write("\n".join(changed) + "\n")
+        changed_file = fh.name
+    try:
+        proc = subprocess.run(
+            [
+                _generator_python(groot),
+                str(script),
+                "--root",
+                str(root),
+                "--changed-file",
+                changed_file,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        os.unlink(changed_file)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            "generated heal failed before the release subject was frozen "
+            f"(exit {proc.returncode}): {(proc.stderr or proc.stdout).strip()[-400:]}"
+            "\n  Fix the generator failure, then run authorize-release again; or authorize "
+            "without the heal (make pr will then require rebind-generated):"
+            "\n  Run: L9_L4_GENERATED_HEAL=0 python3 ops/autonomy/l4_local.py authorize-release"
+        )
+    after = {rec[0]: rec for rec in tree_records(root)}
+    moved = sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))
+    inputs_moved = [p for p in moved if not is_output(p)]
+    if inputs_moved:
+        raise RuntimeError(
+            "generated heal changed governing inputs, which an authorization must see: "
+            + ", ".join(inputs_moved)
+            + "\n  Review and commit those changes, then run authorize-release again:"
+            "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
+        )
+    return {
+        "status": "ran",
+        "healed_paths": moved,
+        "generator_digest": identity["digest"],
+    }
+
+
+def regenerated_mismatches(
+    root: Path, paths: list[str], *, gov_root: Path | None = None
+) -> list[str]:
+    """Paths in ``paths`` whose live state the generator does not reproduce.
+
+    Copies the digested tree (tracked and untracked-not-ignored, the same
+    enumeration the receipt binds) into a scratch git repository with the same
+    tracked set, runs the generator there over every path and with a scratch
+    ``HOME`` (its reconcilers write user-scope adapters, which must never be
+    pointed at a scratch tree), and compares each path's bytes and presence.
+    The workspace itself is never written.
+
+    Raises:
+        RuntimeError: when the copy or the generator fails.
+    """
+    groot = Path(gov_root or GOVERNANCE_ROOT)
+    script = groot / GENERATOR_REL
+    if not script.is_file():
+        raise RuntimeError(f"no generator at {script}")
+    records = tree_records(root)
+    with tempfile.TemporaryDirectory(prefix="l4-regen-") as tmp:
+        scratch = Path(tmp) / "ws"
+        home = Path(tmp) / "home"
+        scratch.mkdir()
+        home.mkdir()
+        tracked: list[str] = []
+        for rel, membership, mode, _blob in records:
+            if mode == "160000":
+                continue
+            src = root / rel
+            dst = scratch / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if mode == "120000":
+                os.symlink(os.readlink(src), dst)
+            else:
+                dst.write_bytes(src.read_bytes())
+                if mode == "100755":
+                    dst.chmod(0o755)
+            if membership == "tracked":
+                tracked.append(rel)
+        env = {**os.environ, "HOME": str(home), "GIT_CONFIG_GLOBAL": os.devnull}
+        for args in (
+            ["init", "-q"],
+            # -f: a tracked path may also match .gitignore; tracked is tracked.
+            ["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"],
+        ):
+            proc = subprocess.run(
+                ["git", "-C", str(scratch), *args],
+                input="\0".join(tracked) if args[0] == "add" else None,
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            if proc.returncode != 0:
+                raise RuntimeError(f"scratch git {args[0]} failed: {proc.stderr.strip()[-300:]}")
+        # Every path as the change set: each sub-generator runs, through the same
+        # --changed-file interface the gate and authorize-release use.
+        changed_file = Path(tmp) / "changed.txt"
+        changed_file.write_text("\n".join(rec[0] for rec in records) + "\n", encoding="utf-8")
+        proc = subprocess.run(
+            [
+                _generator_python(groot),
+                str(script),
+                "--root",
+                str(scratch),
+                "--changed-file",
+                str(changed_file),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(scratch),
+            env=env,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"generator exited {proc.returncode}: "
+                + (proc.stderr or proc.stdout).strip()[-300:]
+            )
+        mismatched: list[str] = []
+        for rel in paths:
+            live, regen = root / rel, scratch / rel
+            live_bytes = live.read_bytes() if os.path.lexists(live) else None
+            regen_bytes = regen.read_bytes() if os.path.lexists(regen) else None
+            if live_bytes != regen_bytes:
+                mismatched.append(rel)
+        return mismatched
+
+
+def _receipt_fingerprint(receipt: dict[str, Any]) -> str:
+    body = {k: v for k, v in receipt.items() if k != "workspace"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def rebind_generated(root: Path, *, from_head: str, gov_root: Path | None = None) -> dict[str, Any]:
+    """Write a new release receipt across a generated-only regeneration.
+
+    Never edits the old receipt into naming the new head: the result is a new
+    receipt (new ``receipt_id``, the new ``head_sha`` and tree) whose
+    ``lineage`` names the receipt it descends from and what changed. Refuses
+    with "L4 receipt stale" unless independent verification establishes
+    material equivalence:
+
+    * the receipt authorizes exactly ``from_head``, and ``from_head`` is an
+      ancestor of HEAD on the same branch (nothing rewritten);
+    * the receipt recorded governing inputs and a generator identity;
+    * the generator identity and version are unchanged;
+    * every governing input (every non-output path, membership and mode
+      included) is unchanged, so the delta is confined to declared outputs.
+    """
+    receipt = load_receipt(root)
+    if not receipt or receipt.get("phase") != PHASE_RELEASE:
+        raise RuntimeError("rebind-generated requires an existing release_authorized receipt")
+    conflict = _state_workspace_conflict(root, receipt, "receipt")
+    if conflict:
+        raise RuntimeError(conflict)
+    branch = current_branch(root)
+    if receipt.get("stacked_branch") != branch:
+        raise RuntimeError(
+            f"rebind-generated: receipt is for branch {receipt.get('stacked_branch')!r}, "
+            f"current is {branch!r}"
+        )
+    remedy = "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
+    pinned = str(receipt.get("head_sha") or "").strip()
+    if not pinned or pinned != from_head.strip():
+        raise RuntimeError(
+            f"L4 receipt stale: receipt authorizes {pinned[:12] or '<none>'}, not the "
+            f"claimed prior head {from_head[:12]}" + remedy
+        )
+    head = current_head(root)
+    if not head:
+        raise RuntimeError("rebind-generated: HEAD is unreadable")
+    if head != pinned:
+        ancestor = subprocess.run(
+            ["git", "-C", str(root), "merge-base", "--is-ancestor", pinned, head],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if ancestor.returncode != 0:
+            raise RuntimeError(
+                f"L4 receipt stale: attested {pinned[:12]} is not an ancestor of HEAD "
+                f"{head[:12]} — history was rewritten" + remedy
+            )
+    live_digest = tree_digest(root)
+    if head == pinned and live_digest == receipt.get("tree_digest"):
+        return receipt
+    recorded_gen = receipt.get("generator")
+    recorded_inputs = receipt.get("input_digest")
+    recorded_outputs = receipt.get("generated_outputs")
+    if not isinstance(recorded_gen, dict) or not recorded_inputs or recorded_outputs is None:
+        raise RuntimeError(
+            "L4 receipt stale: the receipt records no governing inputs or generator "
+            "identity, so a regenerated tree cannot be shown equivalent to it" + remedy
+        )
+    try:
+        live_gen = generator_identity(gov_root)
+    except RuntimeError as exc:
+        raise RuntimeError(f"L4 receipt stale: {exc}" + remedy) from exc
+    if live_gen["digest"] != recorded_gen.get("digest"):
+        changed_files = sorted(
+            rel
+            for rel in set(live_gen["files"]) | set(recorded_gen.get("files") or {})
+            if live_gen["files"].get(rel) != (recorded_gen.get("files") or {}).get(rel)
+        )
+        detail = ", ".join(changed_files) or "declared output prefixes"
+        raise RuntimeError(
+            f"L4 receipt stale: generator identity changed since authorization ({detail})" + remedy
+        )
+    inputs, outputs = partitioned_digest(root, _output_predicate(recorded_gen["output_prefixes"]))
+    if inputs != recorded_inputs:
+        raise RuntimeError(
+            "L4 receipt stale: governing inputs changed since authorization — only a "
+            "delta confined to generated outputs can be re-attested; any other change "
+            "needs a fresh authorization" + remedy
+        )
+    changed = sorted(
+        p for p in set(outputs) | set(recorded_outputs) if outputs.get(p) != recorded_outputs.get(p)
+    )
+    # A path under an output prefix is generated output only if the generator
+    # produces those bytes. Regenerate and compare, or a hand edit inside a
+    # prefix (.claude/settings.json among them) inherits the authorization.
+    if changed:
+        try:
+            forged = regenerated_mismatches(root, changed, gov_root=gov_root)
+        except RuntimeError as exc:
+            raise RuntimeError(
+                f"L4 receipt stale: cannot regenerate outputs to verify them: {exc}" + remedy
+            ) from exc
+        if forged:
+            raise RuntimeError(
+                "L4 receipt stale: not what the generator produces from the authorized "
+                "inputs: " + ", ".join(forged) + remedy
+            )
+    lineage = list(receipt.get("lineage") or [])
+    lineage.append(
+        {
+            "receipt_id": receipt.get("receipt_id"),
+            "receipt_sha256": _receipt_fingerprint(receipt),
+            "authorization_kind": receipt.get("authorization_kind", "authorize_release"),
+            "head_sha": pinned,
+            "tree_digest": receipt.get("tree_digest"),
+            "changed_generated_paths": changed,
+            "generator_digest": live_gen["digest"],
+            "verified_at": _utc_now(),
+        }
+    )
+    rebound = {
+        "schema": RECEIPT_SCHEMA,
+        "phase": PHASE_RELEASE,
+        "receipt_id": uuid.uuid4().hex,
+        "authorization_kind": "generated_heal_rebind",
+        "contract_id": receipt.get("contract_id"),
+        "stacked_branch": branch,
+        "stacked_base": receipt.get("stacked_base"),
+        "tree_digest": live_digest,
+        "head_sha": head,
+        "input_digest": inputs,
+        "generated_outputs": outputs,
+        "generator": recorded_gen,
+        # The human attestation this descends from; the rebind is not one.
+        "authorized_at": receipt.get("authorized_at"),
+        "rebound_at": _utc_now(),
+        "lineage": lineage,
+        "pr_template": resolve_pr_template(root),
+        "doctrine": "l4_local_autonomy",
+    }
+    write_autonomy_json(root, RECEIPT_FILENAME, rebound)
+    state = load_phase(root)
+    if state:
+        state["head_sha"] = head
+        state["tree_digest"] = live_digest
+        write_autonomy_json(root, STATE_FILENAME, state)
+    return rebound
+
+
+def authorize_release(
+    root: Path, *, generated_heal: bool = True, gov_root: Path | None = None
+) -> dict[str, Any]:
     state = load_phase(root)
     if state is None:
         raise RuntimeError(
@@ -440,8 +922,17 @@ def authorize_release(root: Path) -> dict[str, Any]:
             "\n  Otherwise publish from the worktree that holds "
             f"{state.get('stacked_branch')!r}."
         )
+    # Heal before the subject is frozen (#1069): the tree attested below then
+    # already carries the generator's output.
+    if generated_heal:
+        heal = heal_generated_before_freeze(
+            root, base=str(state.get("stacked_base") or ""), gov_root=gov_root
+        )
+    else:
+        heal = {"status": "disabled", "reason": "--no-generated-heal"}
     head = current_head(root)
     digest = tree_digest(root)
+    binding = generated_binding(root, gov_root)
     state["phase"] = PHASE_RELEASE
     state["authorized_at"] = _utc_now()
     state["head_sha"] = head
@@ -450,12 +941,16 @@ def authorize_release(root: Path) -> dict[str, Any]:
     receipt = {
         "schema": RECEIPT_SCHEMA,
         "phase": PHASE_RELEASE,
+        "receipt_id": uuid.uuid4().hex,
+        "authorization_kind": "authorize_release",
         "contract_id": state.get("contract_id"),
         "stacked_branch": branch,
         "stacked_base": state.get("stacked_base"),
         "tree_digest": digest,
         "head_sha": head,
         "authorized_at": state["authorized_at"],
+        "generated_heal": heal,
+        **binding,
         "pr_template": resolve_pr_template(root),
         "doctrine": "l4_local_autonomy",
     }
@@ -541,6 +1036,9 @@ def extend_release(root: Path, *, from_head: str, reason: str) -> dict[str, Any]
     # rewritten. Without this the extended receipt would carry the pre-merge
     # digest and _allow_from_receipt would correctly refuse the retry.
     extended["tree_digest"] = tree_digest(root)
+    # The split a later rebind-generated compares must describe this tree, not
+    # the pre-merge one the copied receipt carried.
+    extended.update(generated_binding(root))
     extended["extended_from"] = pinned
     extended["extension_reason"] = reason.strip() or "push-recovery"
     extended["extended_at"] = _utc_now()
@@ -789,7 +1287,9 @@ def cmd_begin(args: argparse.Namespace) -> int:
 
 
 def cmd_authorize(args: argparse.Namespace) -> int:
-    receipt = authorize_release(workspace_root(args.workspace))
+    receipt = authorize_release(
+        workspace_root(args.workspace), generated_heal=not args.no_generated_heal
+    )
     print(json.dumps(receipt, indent=2))
     return 0
 
@@ -797,6 +1297,16 @@ def cmd_authorize(args: argparse.Namespace) -> int:
 def cmd_extend(args: argparse.Namespace) -> int:
     receipt = extend_release(
         workspace_root(args.workspace), from_head=args.from_head, reason=args.reason
+    )
+    print(json.dumps(receipt, indent=2))
+    return 0
+
+
+def cmd_rebind_generated(args: argparse.Namespace) -> int:
+    receipt = rebind_generated(
+        workspace_root(args.workspace),
+        from_head=args.from_head,
+        gov_root=Path(args.generator_root) if args.generator_root else None,
     )
     print(json.dumps(receipt, indent=2))
     return 0
@@ -824,6 +1334,11 @@ def build_parser() -> argparse.ArgumentParser:
     b.set_defaults(func=cmd_begin)
 
     a = sub.add_parser("authorize-release", help="Authorize push/PR for the current finished tree")
+    a.add_argument(
+        "--no-generated-heal",
+        action="store_true",
+        help="Do not run the generated heal before freezing the release subject",
+    )
     a.set_defaults(func=cmd_authorize)
 
     e = sub.add_parser(
@@ -833,6 +1348,18 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--from-head", required=True, help="The sha the receipt currently attests")
     e.add_argument("--reason", default="push-recovery", help="Why HEAD moved (recorded)")
     e.set_defaults(func=cmd_extend)
+
+    r = sub.add_parser(
+        "rebind-generated",
+        help="New receipt across a generated-only regeneration, linked to the original",
+    )
+    r.add_argument("--from-head", required=True, help="The sha the receipt currently attests")
+    r.add_argument(
+        "--generator-root",
+        default=None,
+        help="Governance checkout whose generator ran (default: this checkout)",
+    )
+    r.set_defaults(func=cmd_rebind_generated)
 
     s = sub.add_parser("status", help="Show L4 phase + remote eligibility")
     s.set_defaults(func=cmd_status)
@@ -847,6 +1374,7 @@ _SUBCOMMANDS = frozenset(
         "begin",
         "authorize-release",
         "extend-release",
+        "rebind-generated",
         "status",
         "check-remote",
     }

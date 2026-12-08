@@ -135,9 +135,11 @@ fi
 
 # Generated-heal paths left dirty by deterministic preparation are committed
 # before publication (#862): the gate validated the tree WITH them, so pushing
-# without them publishes a tree nothing validated. Content is unchanged by the
-# commit, so the L4 tree digest below still binds the same bytes. Any other
-# dirt keeps the WARN. A classification or commit failure blocks publication.
+# without them publishes a tree nothing validated. The commit itself changes no
+# bytes, but the heal that produced them ran AFTER authorize-release, so the
+# attested tree is not this one; _rebind_l4_after_generated_heal below handles
+# that (#1069). Any other dirt keeps the WARN. A classification or commit
+# failure blocks publication.
 # BEGIN generated-heal-commit
 _commit_generated_heal() {
   local prefixes path prefix line
@@ -177,9 +179,32 @@ _commit_generated_heal() {
   echo "OK: committed generated heal — publishing the tree the gate validated"
 }
 # END generated-heal-commit
+# #1069 (CL12): a heal after authorize-release moves the tree past the attested
+# subject. authorize-release now heals before it freezes, so this is the
+# residual case. rebind-generated writes a NEW receipt for the new head, linked
+# to the original's lineage, only when it independently verifies the delta is
+# generated output of an unchanged generator over unchanged inputs; otherwise
+# it refuses, and the L4 remote check below fails "L4 receipt stale" as before.
+# Never fatal here: that remote check is the authority.
+_rebind_l4_after_generated_heal() {
+  local prior="$1" now
+  now="$(git rev-parse HEAD)"
+  [[ -n "$prior" && "$now" != "$prior" ]] || return 0
+  [[ -f "$L4_CLI" && "${L9_L4_LOCAL_AUTONOMY:-1}" != "0" ]] || return 0
+  echo "--- L4 re-attest generated heal (${prior:0:12} -> ${now:0:12}) ---"
+  if python3 "$L4_CLI" --workspace "$WS" rebind-generated \
+      --from-head "$prior" --generator-root "$GOV_ROOT" >/dev/null; then
+    echo "OK: new L4 receipt for ${now:0:12} (generated-only delta, lineage to ${prior:0:12})"
+  else
+    echo "WARN: generated heal not re-attested — the L4 remote check below decides" >&2
+  fi
+}
+L4_CLI="${GOV_ROOT}/ops/autonomy/l4_local.py"
+_heal_prior_head="$(git rev-parse HEAD)"
 if [[ -n "$(_meaningful_dirty)" ]]; then
   _commit_generated_heal || exit 1
 fi
+_rebind_l4_after_generated_heal "$_heal_prior_head"
 
 meaningful="$(_meaningful_dirty || true)"
 if [[ -n "$meaningful" ]]; then

@@ -38,7 +38,10 @@ On a hosted surface the Stop hook first drains owed entries through the hosted
 transport (``ops/memory/hosted_hook_transport.py`` ``drain``), acknowledging
 each with the hosted receipt or recording the refusal, and only then asks the
 agent for what is still owed.
-- ``acks.jsonl`` — ``{id, receipt_id, acked_at}``.
+- ``acks.jsonl`` — ``{id, receipt_id, status, acked_at}``. ``status`` is the
+  settled status the hosted result carried; it must be one of
+  :func:`settled_statuses` for the entry's operation (MEM-G3). Rows written
+  before MEM-G3 carry no ``status`` and still read as acknowledged.
 """
 
 from __future__ import annotations
@@ -71,6 +74,70 @@ CONNECTOR_TOOLS: Mapping[str, str] = {
     "ingest_candidate": "memory.ingest_governed_candidate",
     "close": "memory.close",
 }
+
+
+#: The hosted statuses that mean the operation COMMITTED, per operation, from the
+#: memory contract (l9_graphite_memory 3.4.5, unchanged at memory main 655e54c).
+#: An allowlist, never a denylist: a status outside it, including one memory
+#: adds later or one that does not fit the operation, is not a settlement.
+#:
+#: - ``write`` (``memory.ingest`` / ``memory.write_agent`` -> ``WriteReceipt``,
+#:   ``WriteStatus`` contracts/enums.py:70-75): ``admitted`` and ``duplicate``
+#:   commit; ``quarantined`` / ``rejected`` do not. ``superseded`` is what
+#:   admission reports for an admitted write that named ``supersedes``
+#:   (admission/engine.py:165-167), so it settles only such a write.
+#: - ``ingest_candidate`` (``memory.ingest_governed_candidate`` ->
+#:   ``MemoryCandidateIngestionResult``, ``MemoryCandidateIngestionStatus``
+#:   contracts/generated_data.py:111-115): ``admitted`` and ``duplicate``. A
+#:   candidate that names a predecessor (``supersedes``, generated_data.py:208;
+#:   the session-close continuation, close_session.py) reports its supersession
+#:   in ``superseded_record_ids``; ``superseded`` settles it only when the
+#:   candidate asked for supersession, as for ``write``.
+#: - ``close`` (``memory.close`` -> ``CloseReceipt``, ``OperationStatus``
+#:   contracts/enums.py:78-87; services/memory_service.py ``close``):
+#:   ``complete`` only. ``partial`` is a dry run that committed nothing,
+#:   ``failed`` a close whose write was not admitted. ``CloseRequest`` takes no
+#:   predecessor (contracts/requests.py:375-386, ``extra="forbid"``), so a close
+#:   never settles as ``superseded``.
+#: - ``distill`` is not a hook-lane hosted or relayed operation (administrator
+#:   only, mcp_tools.py ``_distill``; CANONICAL_LAW §8.10 item 7), so it has no
+#:   entry: nothing here can settle it.
+SETTLED_STATUSES: Mapping[str, frozenset[str]] = {
+    "write": frozenset({"admitted", "duplicate"}),
+    "ingest_candidate": frozenset({"admitted", "duplicate"}),
+    "close": frozenset({"complete"}),
+}
+SUPERSEDED_STATUS = "superseded"
+_SUPERSEDING_OPERATIONS = frozenset({"write", "ingest_candidate"})
+
+
+def requested_supersession(operation: str, arguments: Mapping[str, Any] | None) -> bool:
+    """True when the record asked memory to supersede a predecessor."""
+
+    if operation not in _SUPERSEDING_OPERATIONS or not isinstance(arguments, Mapping):
+        return False
+    body: Any = arguments
+    if operation == "ingest_candidate" and "candidate" in arguments:
+        body = arguments.get("candidate")
+    if not isinstance(body, Mapping):
+        return False
+    return bool(body.get("supersedes"))
+
+
+def settled_statuses(operation: str, arguments: Mapping[str, Any] | None) -> frozenset[str]:
+    """The statuses that settle ``operation`` with these ``arguments``."""
+
+    allowed = SETTLED_STATUSES.get(operation, frozenset())
+    if allowed and requested_supersession(operation, arguments):
+        return allowed | {SUPERSEDED_STATUS}
+    return allowed
+
+
+def is_settled(operation: str, arguments: Mapping[str, Any] | None, status: object) -> bool:
+    """True when ``status`` means ``operation`` committed (case-insensitive)."""
+
+    text = str(status or "").strip().lower()
+    return bool(text) and text in settled_statuses(operation, arguments)
 
 
 class RelayError(ValueError):
@@ -249,8 +316,14 @@ def reject(workspace: str | Path, ident: str, refusal: str) -> dict[str, Any]:
     return row
 
 
-def ack(workspace: str | Path, ident: str, receipt_id: str) -> dict[str, Any]:
-    """Record the hosted receipt id for one entry. Refuses anything but a UUID."""
+def ack(workspace: str | Path, ident: str, receipt_id: str, status: str) -> dict[str, Any]:
+    """Record the hosted receipt id and settled status for one entry.
+
+    Refuses a receipt that is not a UUID, and a ``status`` that is not one of
+    :func:`settled_statuses` for the entry's operation: an uncommitted result
+    is never recorded as delivered. A repeat ack returns the first row, which
+    may be a pre-MEM-G3 row without ``status``.
+    """
 
     try:
         receipt = str(uuid.UUID(str(receipt_id).strip()))
@@ -265,9 +338,24 @@ def ack(workspace: str | Path, ident: str, receipt_id: str) -> dict[str, Any]:
         existing = {str(row.get("id")): row for row in _read(relay_file(directory, ACKS_NAME))}
         if ident in existing:
             return existing[ident]
-        row = {"id": ident, "receipt_id": receipt, "acked_at": datetime.now(UTC).isoformat()}
-        _append(relay_file(directory, ACKS_NAME), row)
         entry = next(r for r in _read(relay_file(directory, OUTBOX_NAME)) if r.get("id") == ident)
+        operation = str(entry.get("operation") or "")
+        arguments = entry.get("arguments") or {}
+        settled = str(status or "").strip().lower()
+        if not is_settled(operation, arguments, settled):
+            allowed = sorted(settled_statuses(operation, arguments))
+            msg = (
+                f"status {status!r} does not settle {operation!r} entry {ident!r} "
+                f"(settled statuses: {allowed}); the entry stays owed"
+            )
+            raise RelayError(msg)
+        row = {
+            "id": ident,
+            "receipt_id": receipt,
+            "status": settled,
+            "acked_at": datetime.now(UTC).isoformat(),
+        }
+        _append(relay_file(directory, ACKS_NAME), row)
     if entry.get("operation") == "close":
         _discharge_close(Path(workspace), entry.get("arguments") or {}, receipt)
     return row
@@ -315,7 +403,7 @@ def instruction(workspace: str | Path, entries: Sequence[Mapping[str, Any]]) -> 
         f"L9 MEMORY RELAY — {len(entries)} hook record(s) are owed to the shared Memory 3.0 "
         "store (hook carrier: relay; CANONICAL_LAW §8.11). For EACH entry below, call the "
         "named tool on the account-managed L9 Memory connector with exactly these arguments, "
-        "then acknowledge it with the receipt_id the tool returned:",
+        "then acknowledge it with the receipt_id and status the tool returned:",
     ]
     for row in entries:
         args = json.dumps(row.get("arguments") or {}, sort_keys=True, ensure_ascii=False)
@@ -325,7 +413,7 @@ def instruction(workspace: str | Path, entries: Sequence[Mapping[str, Any]]) -> 
         )
         lines.append(
             f"  then: python -m ops.memory.relay ack {row.get('id')} --receipt <receipt_id> "
-            f'--workspace "{workspace}"'
+            f'--status <status> --workspace "{workspace}"'
         )
     lines.append(
         "A refusal from the connector is the verdict: report it, do not retry through another "
@@ -350,6 +438,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ack_p = sub.add_parser("ack", parents=[after], help="record the connector receipt")
     ack_p.add_argument("id")
     ack_p.add_argument("--receipt", required=True)
+    ack_p.add_argument("--status", required=True, help="the status the hosted result carried")
     rej_p = sub.add_parser("reject", parents=[after], help="record the connector's refusal")
     rej_p.add_argument("id")
     rej_p.add_argument("--refusal", required=True)
@@ -381,7 +470,7 @@ def _run(command: str, workspace: Path, args: argparse.Namespace) -> int:
     elif command == "reject":
         print(json.dumps(reject(workspace, args.id, args.refusal), sort_keys=True))
     else:
-        print(json.dumps(ack(workspace, args.id, args.receipt), sort_keys=True))
+        print(json.dumps(ack(workspace, args.id, args.receipt, args.status), sort_keys=True))
     return 0
 
 
