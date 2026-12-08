@@ -15,7 +15,7 @@
 - l9-ci-debt-intelligence#121: merged as `e273256d56e442518fbcc276b7972c69e853a444` into main; PR head `a095d11270469fddc563d89356f1e66e7cbb8ae0`, audited head `a095d11270469fddc563d89356f1e66e7cbb8ae0`
 - l9-ci-debt-intelligence#123: merged as `b2ab3c66868ac161b642a0b17cb9e54c9b253357` into main; PR head `60890a89cab159c02f304a2feef9a6f09ffa83d6`, audited head `60890a89cab159c02f304a2feef9a6f09ffa83d6`
 
-## Frontier (amendment A2)
+## Frontier (amendment A3)
 
 - Rank: 4 (with INT-OUTCOME, LSP-PKG, INT-LISTENER-REPIN, LSP-EMIT)
 - Objective: Outcome attribution and packaging (independent of 1-3)

@@ -38,6 +38,20 @@ sys.exit("gh: HTTP 403: refused by the stub")
 """
 
 
+def _autonomy_with_admitting_footprint(target: Path) -> None:
+    """The real ``ops/autonomy`` modules, with the #1616 footprint decision as an admitting
+    stand-in: this harness is not about the PR footprint, which is tested in
+    tests/ops/autonomy/test_open_pr_footprint_1616.py."""
+    target.mkdir(parents=True)
+    for entry in (ROOT / "ops" / "autonomy").iterdir():
+        if entry.name != "first_publication_gate.py":
+            (target / entry.name).symlink_to(entry)
+    (target / "first_publication_gate.py").write_text(
+        'import json\nprint(json.dumps({"allowed": True, "kind": "in_footprint"}))\n',
+        encoding="utf-8",
+    )
+
+
 def _functions() -> str:
     text = SCRIPT.read_text(encoding="utf-8")
     blocks = re.findall(r"^[A-Za-z_][A-Za-z0-9_]*\(\) \{\n.*?^\}\n", text, re.M | re.S)
@@ -79,9 +93,10 @@ def _publish(tmp_path: Path, rest: str | None) -> dict:
 
     gov = tmp_path / "gov"
     (gov / "ops" / "scripts").mkdir(parents=True)
-    for rel in ("ops/autonomy", "ops/scripts/lib", "ops/config", ".venv"):
+    for rel in ("ops/scripts/lib", "ops/config", ".venv"):
         if (ROOT / rel).exists():
             (gov / rel).symlink_to(ROOT / rel)
+    _autonomy_with_admitting_footprint(gov / "ops" / "autonomy")
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

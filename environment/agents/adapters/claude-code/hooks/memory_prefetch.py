@@ -250,9 +250,9 @@ def _memory_health(session_id: str) -> dict[str, str]:
     return {"status": status, "detail": detail[:300]}
 
 
-def _close_report(roots: list[Path], session_id: str) -> tuple[list[str], list[str]]:
-    """Open this session per root; name prior sessions left unclosed, and those whose
-    close was switched off on purpose.
+def _close_status(roots: list[Path], session_id: str) -> tuple[list[str], list[str], list[str]]:
+    """Open this session per root; name prior sessions left unclosed, those whose
+    close was switched off on purpose, and those skipped because Graphiti was disabled.
 
     Local receipts only — no memory call, so SessionStart stays health-only
     (CANONICAL_LAW §8.9). Writing the open latch rotates the previous session
@@ -260,30 +260,43 @@ def _close_report(roots: list[Path], session_id: str) -> tuple[list[str], list[s
     receipt is a lifecycle CLOSE_GAP (ADR-0032), repaired by ``/end-session``.
     A close that did not run because it is off (``skipped_disabled``,
     CANONICAL_LAW §8.18) failed nothing and owes no repair, so it is reported
-    separately and never as a gap. ``.l9/`` is git-excluded in every governed
-    workspace (``ops/scripts/lib/session_git_excludes.sh``).
+    separately and never as a gap. A close skipped because Graphiti itself was
+    disabled (``skipped_graphiti_disabled``) is a different cause again, reported
+    under its own status. ``.l9/`` is git-excluded in every governed workspace
+    (``ops/scripts/lib/session_git_excludes.sh``).
     """
     try:
         from ops.graphiti.hydration.session_latches import (
             close_disabled_reason,
             close_gap_reason,
+            graphiti_disabled_reason,
             write_open_latch,
         )
     except Exception:  # noqa: BLE001 - visibility aid, never a SessionStart failure
-        return [], []
+        return [], [], []
     gaps: list[str] = []
     disabled: list[str] = []
+    graphiti_off: list[str] = []
     for root in roots:
         try:
             write_open_latch(root, session_id)
             reason = close_gap_reason(root, session_id)
             off = "" if reason else close_disabled_reason(root, session_id)
+            no_graphiti = "" if reason or off else graphiti_disabled_reason(root, session_id)
         except (OSError, ValueError):
             continue
         if reason:
             gaps.append(f"{root.name}: {reason}")
         elif off:
             disabled.append(f"{root.name}: {off}")
+        elif no_graphiti:
+            graphiti_off.append(f"{root.name}: {no_graphiti}")
+    return gaps, disabled, graphiti_off
+
+
+def _close_report(roots: list[Path], session_id: str) -> tuple[list[str], list[str]]:
+    """The prior sessions left unclosed and those switched off; see ``_close_status``."""
+    gaps, disabled, _graphiti_off = _close_status(roots, session_id)
     return gaps, disabled
 
 
@@ -292,12 +305,16 @@ def _close_gaps(roots: list[Path], session_id: str) -> list[str]:
     return _close_report(roots, session_id)[0]
 
 
-def close_lines(gaps: list[str], disabled: list[str]) -> list[str]:
-    """SessionStart lines for the prior close: a gap asks for repair, a disabled close does not."""
+def close_lines(
+    gaps: list[str], disabled: list[str], graphiti_off: list[str] | tuple[str, ...] = ()
+) -> list[str]:
+    """SessionStart lines for the prior close: a gap asks for repair; a disabled close and a
+    Graphiti-disabled skip do not, and each has its own status."""
     lines = [f"CLOSE_GAP {gap}" for gap in gaps]
     if gaps:
         lines.append("REPAIR: /end-session")
     lines.extend(f"CLOSE_DISABLED {item}" for item in disabled)
+    lines.extend(f"CLOSE_GRAPHITI_DISABLED {item}" for item in graphiti_off)
     return lines
 
 
@@ -469,8 +486,8 @@ def main() -> int:
             # Relay carrier (CANONICAL_LAW §8.11): health above is the LOCAL
             # runtime's, which is container scratch here, not the shared store.
             lines[1:1] = carrier_lines
-        gaps, disabled = _close_report(roots, session_id)
-        lines[1:1] = close_lines(gaps, disabled)
+        gaps, disabled, graphiti_off = _close_status(roots, session_id)
+        lines[1:1] = close_lines(gaps, disabled, graphiti_off)
         if len(roots) > 1:
             dropped_note = _dropped_summary(dropped)
             lines.insert(

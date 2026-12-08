@@ -3041,6 +3041,153 @@ def _gate_from(findings: list[dict[str, str]], gate: str) -> str:
     return "FAIL" if any(item["gate"] == gate for item in findings) else "PASS"
 
 
+#: The verify gates a contract that declares generators adds (lane PEC-GENERATORS).
+GENERATOR_GATES = ("generators_reproducible", "generator_network")
+
+
+def _clean_checkout_fingerprint(checkout: Path) -> dict[str, str | None]:
+    """sha256 (or symlink target) of every tracked and untracked, non-ignored path."""
+    import os
+
+    listing = _git_bytes(checkout, "ls-files", "-z", "-co", "--exclude-standard")
+    if listing.returncode != 0:
+        raise OSError(listing.stderr.decode("utf-8", "replace").strip() or "git ls-files failed")
+    fingerprint: dict[str, str | None] = {}
+    for rel in sorted({item for item in listing.stdout.decode("utf-8").split("\0") if item}):
+        path = checkout / rel
+        if path.is_symlink():
+            fingerprint[rel] = "symlink:" + os.readlink(path)
+        elif path.is_file():
+            fingerprint[rel] = _bytes_sha256(path.read_bytes())
+        else:
+            fingerprint[rel] = None
+    return fingerprint
+
+
+def _materialize_clean_checkout(worktree: Path, changed: list[str], target: Path) -> None:
+    """The worker's result, alone: HEAD's tree plus the observed changed files.
+
+    A fresh git directory borrows the task repository's objects (alternates) and
+    checks out the worktree's HEAD detached; each changed path is then copied in,
+    or removed when the worker deleted it. Nothing untracked, ignored or cached
+    from the worker's window comes along, and the task worktree's own git metadata
+    is never written.
+    """
+    import os
+
+    from .common import isolated_git_env
+
+    common = _git_text(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    head = _git_text(worktree, "rev-parse", "--verify", "HEAD")
+    if not common or not head:
+        raise OSError(f"cannot resolve the repository or HEAD of {worktree}")
+    env = isolated_git_env()
+    subprocess.run(["git", "init", "-q", str(target)], check=True, capture_output=True, env=env)
+    alternates = target / ".git" / "objects" / "info" / "alternates"
+    alternates.write_text(str(Path(common) / "objects") + "\n", encoding="utf-8")
+    checkout = subprocess.run(
+        ["git", "-C", str(target), "-c", "advice.detachedHead=false", "checkout", "-q", head],
+        capture_output=True,
+        check=False,
+        env=env,
+    )
+    if checkout.returncode != 0:
+        raise OSError(checkout.stderr.decode("utf-8", "replace").strip() or "checkout failed")
+    for rel in changed:
+        source, dest = worktree / rel, target / rel
+        if dest.is_symlink() or dest.is_file():
+            dest.unlink()
+        if source.is_symlink():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.symlink_to(os.readlink(source))
+        elif source.is_file():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, dest)
+
+
+def _generator_findings(
+    worktree: Path, contract: Mapping[str, Any], changed: list[str]
+) -> list[dict[str, str]]:
+    """Lane PEC-GENERATORS: every declared generator reproduces the worker's result.
+
+    Each generator runs, in declaration order, in a clean checkout of the result.
+    The checkout must be byte-identical afterwards: a path the generator creates,
+    rewrites or deletes is a `generators_reproducible` finding, so a hand-edited
+    generated file fails. A generator that exits non-zero or cannot run fails the
+    same gate. A host the generator asked for that its `network` does not declare
+    is a `generator_network` finding naming the generator and the host.
+    """
+    import shlex
+
+    generators = [item for item in contract.get("generators") or [] if isinstance(item, dict)]
+    findings: list[dict[str, str]] = []
+    with tempfile.TemporaryDirectory(prefix="pec-reproduce-") as raw:
+        checkout = Path(raw) / "result"
+        try:
+            _materialize_clean_checkout(worktree, changed, checkout)
+            current = _clean_checkout_fingerprint(checkout)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            return [
+                {
+                    "gate": "generators_reproducible",
+                    "path": str(item.get("command") or ""),
+                    "detail": f"no clean checkout of the result to re-run it in: {exc}",
+                }
+                for item in generators
+            ]
+        for item in generators:
+            command = str(item.get("command") or "")
+            network = [str(host) for host in item.get("network") or []]
+            run = _run_declared_generator(shlex.split(command), checkout, network)
+            if run["refused_hosts"]:
+                findings.append(
+                    {
+                        "gate": "generator_network",
+                        "path": command,
+                        "detail": _undeclared_network_reason(command, run["refused_hosts"]),
+                    }
+                )
+            if run["exit_code"] != 0:
+                findings.append(
+                    {
+                        "gate": "generators_reproducible",
+                        "path": command,
+                        "detail": (
+                            f"generator {command!r} exited {run['exit_code']} in a clean "
+                            "checkout of the result"
+                            if run["exit_code"] is not None
+                            else f"generator {command!r} did not run: {run['failure']}"
+                        ),
+                    }
+                )
+            try:
+                after = _clean_checkout_fingerprint(checkout)
+            except OSError as exc:
+                findings.append(
+                    {
+                        "gate": "generators_reproducible",
+                        "path": command,
+                        "detail": f"clean checkout unreadable after {command!r}: {exc}",
+                    }
+                )
+                break
+            for rel in sorted(set(current) | set(after)):
+                if current.get(rel, _CLEAN) != after.get(rel, _CLEAN):
+                    findings.append(
+                        {
+                            "gate": "generators_reproducible",
+                            "path": rel,
+                            "detail": (
+                                f"generator {command!r} rewrote it in a clean checkout of the "
+                                f"result: result {current.get(rel)} != regenerated "
+                                f"{after.get(rel)}"
+                            ),
+                        }
+                    )
+            current = after
+    return findings
+
+
 DOD_GATES = (
     "target_and_scope_verified",
     "implementation_complete",
@@ -3508,6 +3655,7 @@ def verify_attempt(
                 "scratch_paths",
                 "worker_validation_claim",
                 "validation",
+                *(GENERATOR_GATES if contract.get("generators") else ()),
             ]:
                 gates[name] = "FAIL"
         else:
@@ -3577,6 +3725,12 @@ def verify_attempt(
             gates["pins_resolvable"] = _gate_from(check_findings, "pins_resolvable")
             check_findings.extend(_scratch_findings(worktree, contract, changed))
             gates["scratch_paths"] = _gate_from(check_findings, "scratch_paths")
+            if contract.get("generators"):
+                # Lane PEC-GENERATORS: the reproducibility proof. Only a contract
+                # that declares generators has anything to prove here.
+                check_findings.extend(_generator_findings(worktree, contract, changed))
+                for name in GENERATOR_GATES:
+                    gates[name] = _gate_from(check_findings, name)
             claimed_results = receipt.get("validation_results") or []
             claimed_commands = [item.get("command") for item in claimed_results]
             required_commands = contract.get("validation_commands") or []
@@ -5361,9 +5515,78 @@ def _script_provenance(
     return {"path": script, "provenance": "worktree_change", "sha256": current}
 
 
+def _generator_timeout() -> int:
+    import os
+
+    try:
+        return int(os.environ.get(GENERATOR_TIMEOUT_ENV) or _GENERATOR_TIMEOUT_DEFAULT_S)
+    except ValueError:
+        return _GENERATOR_TIMEOUT_DEFAULT_S
+
+
+def _undeclared_network_reason(command: str, hosts: list[str]) -> str:
+    return f"generator {command!r} needs network host(s) {hosts} it does not declare"
+
+
+def _run_declared_generator(argv: list[str], cwd: Path, network: list[str]) -> dict[str, Any]:
+    """Run one declared generator in its sandbox, behind its network guard.
+
+    HOME, TMPDIR and the XDG directories point into a private directory for the
+    run, so a write to any of them is seen and refused rather than landing
+    outside the worktree unattributed. The proxy variables point at a loopback
+    proxy that forwards only the generator's declared `network` hosts and
+    records any other host it was asked for (lane PEC-GENERATORS).
+    """
+    import os
+
+    from .generator_network import GeneratorNetwork
+
+    failure = ""
+    exit_code: int | None = None
+    with tempfile.TemporaryDirectory(prefix="pec-generator-") as private:
+        sandbox = Path(private)
+        for label in _GENERATOR_OUTSIDE_ROOTS:
+            (sandbox / label).mkdir()
+        home, tmp = str(sandbox / "home"), str(sandbox / "tmp")
+        with GeneratorNetwork(network, os.environ) as guard:
+            environment = {
+                **os.environ,
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "HOME": home,
+                "TMPDIR": tmp,
+                "TEMP": tmp,
+                "TMP": tmp,
+                "XDG_CACHE_HOME": f"{home}/.cache",
+                "XDG_CONFIG_HOME": f"{home}/.config",
+                "XDG_DATA_HOME": f"{home}/.local/share",
+                "XDG_STATE_HOME": f"{home}/.local/state",
+                **guard.environment(),
+            }
+            try:
+                completed = subprocess.run(
+                    argv,
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=_generator_timeout(),
+                    env=environment,
+                )
+                exit_code = completed.returncode
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                failure = str(exc)
+            refused_hosts = guard.refused
+        outside = _outside_writes(sandbox)
+    return {
+        "exit_code": exit_code,
+        "failure": failure,
+        "outside": outside,
+        "refused_hosts": refused_hosts,
+    }
+
+
 def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any]:
     """Run a declared generator and attribute the in-scope outputs it produced."""
-    import os
     import shlex
 
     db, ledger = open_runtime(workspace)
@@ -5387,47 +5610,9 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
             else {"path": None, "provenance": "declared_command", "sha256": None}
         )
         before = _worktree_fingerprint(worktree)
-        try:
-            timeout = int(os.environ.get(GENERATOR_TIMEOUT_ENV) or _GENERATOR_TIMEOUT_DEFAULT_S)
-        except ValueError:
-            timeout = _GENERATOR_TIMEOUT_DEFAULT_S
-        failure = ""
-        # HOME, TMPDIR and the XDG directories point into a private directory
-        # for the run, so a write to any of them is seen and refused rather than
-        # landing outside the worktree unattributed.
-        with tempfile.TemporaryDirectory(prefix="pec-generator-") as private:
-            sandbox = Path(private)
-            for label in _GENERATOR_OUTSIDE_ROOTS:
-                (sandbox / label).mkdir()
-            home, tmp = str(sandbox / "home"), str(sandbox / "tmp")
-            environment = {
-                **os.environ,
-                "PYTHONDONTWRITEBYTECODE": "1",
-                "HOME": home,
-                "TMPDIR": tmp,
-                "TEMP": tmp,
-                "TMP": tmp,
-                "XDG_CACHE_HOME": f"{home}/.cache",
-                "XDG_CONFIG_HOME": f"{home}/.config",
-                "XDG_DATA_HOME": f"{home}/.local/share",
-                "XDG_STATE_HOME": f"{home}/.local/state",
-            }
-            try:
-                completed = subprocess.run(
-                    argv,
-                    cwd=worktree,
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    timeout=timeout,
-                    env=environment,
-                )
-                exit_code: int | None = completed.returncode
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                completed = None
-                exit_code = None
-                failure = str(exc)
-            outside = _outside_writes(sandbox)
+        network = [str(host) for host in generator.get("network") or []]
+        run = _run_declared_generator(argv, worktree, network)
+        exit_code, failure, outside = run["exit_code"], run["failure"], run["outside"]
         after = _worktree_fingerprint(worktree)
         # A path absent from a fingerprint was clean then; a deleted path is
         # present with None. Compare entries, not `.get()` values, so a
@@ -5451,11 +5636,20 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
             "generator_index": index,
             "command": command,
             "exit_code": exit_code,
+            "network": network,
             "script": provenance,
             "outputs": [
                 {"path": path, "sha256": _current_sha256(worktree, path)} for path in outputs
             ],
         }
+        if run["refused_hosts"]:
+            # Named before the exit code: a generator refused its index usually
+            # fails for that reason, and the reason is the undeclared host.
+            record["refused_hosts"] = run["refused_hosts"]
+            record["reason"] = _undeclared_network_reason(command, run["refused_hosts"])
+            with db.controller_transaction():
+                ledger.append(MEDIATED_WRITE_REFUSED_EVENT, "controller", record)
+            raise _mediated_refusal("GENERATOR_NETWORK_UNDECLARED", record["reason"])
         if exit_code != 0 or refused:
             reason = (
                 f"exited {exit_code}"

@@ -134,12 +134,31 @@ Bound projections (all required):
    stderr and appended to `.l9/cto-mode/launch-preflight-overrides.jsonl`. It
    grants no permission. `launch-spec` exists only in CTO mode.
    Launch the auditor with `launch-spec --role auditor --brief <Brief-Kind: auditor brief>`: its prompt is the contract's `auditor_system_prompt` (register-auditor first, then `/auditor` mode, no audit before ACTIVE) plus the audit-verdict grammar, tagged `role:auditor`; any other brief kind is refused `AUDITOR_ROLE_BRIEF_KIND_MISMATCH`.
+   Nesting (PROTO-NEST). The operator directive of 2026-12-08, verbatim: "surgically add to
+   cto protocol: master cto must nest all sub-cto children under master cto to keep the
+   workspace organized... and each sub-cto must nest their coding-agent children under
+   them".
+   - A master CTO launches every sub-CTO from its own session, so each sub-CTO's
+     `parent_session_id` is the master.
+   - A sub-CTO launches its coding agents and its auditor from its own session.
+   - Never launch from another session or for another CTO's pool. `launch-spec` refuses a
+     `--cto-session` other than the calling session (`LAUNCH_PARENT_NOT_CALLER`).
+   - A session the operator started directly has no parent. It is recorded as
+     operator-launched, never failed.
+   - `cto_campaign.py tick --children` reports `MISPARENTED` for a pool session whose
+     parent is not this CTO.
 4. `/lcto off` runs the same command with `off` in place of `on`, from the same workspace.
 5. Run the campaign through its governed tools, not scratchpad state. The steps, tool
    paths and commands are `operating_protocol.campaign_tooling` in
    [`governance/cto-mode/MODE.yaml`](../governance/cto-mode/MODE.yaml); this list only
    orders them. Every tool prints `grants_permission: false` and none is a lock.
-   - **Start:** `cto_campaign.py init`, then `pool set` per launched agent.
+   - **Start:** `cto_campaign.py init`, then `pool set --brief-sha256 <brief digest>` per
+     launched agent at launch, spec or no spec (#1446, CL8): the assignment is `assigned`
+     with its spec unpublished until the builder's PR carries it; then `pool set --spec`
+     binds the published spec (which declares `Brief-SHA256:`). `ready-check` refuses an
+     unbound or diverging spec until `pool set --reconcile-brief <reason>`. Steering a child
+     the G13 pool record misses: `list_sessions(children: true)` records it from the host's
+     `parent_session_id`.
      `cto_claims.py check` before assigning a lane, then `register`; `label` each lane PR.
      An `ownership.yaml` mismatch is a question to that owner.
    - **Decisions:** `cto_campaign.py decide ask` records each operator question and prints

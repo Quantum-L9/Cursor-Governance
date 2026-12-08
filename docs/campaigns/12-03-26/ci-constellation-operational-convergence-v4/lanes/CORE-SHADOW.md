@@ -3,7 +3,7 @@
 
 - Repository: `l9-ci-core`
 - Base: `stacked on PR #420 head 67c075829035020f51a95445c420759c09f011b2 (PR_STACK=auto) (A2: #420's live head, which contains #428)`
-- PR ownership: new branch
+- PR ownership: merged: l9-ci-core#428, l9-ci-core#420
 - Order dependencies: PR #420 (existing owner)
 - Work units (V3): CO-02
 - Acceptance cases: S02, S09
@@ -11,11 +11,12 @@
 
 ## Lane state
 
-- State: BLOCKED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
-- l9-ci-core#428: merged as `67c075829035020f51a95445c420759c09f011b2` into agent/builder-d/ci-class-base-fetch (Core #420's branch), not main; PR head `0d2fba58916c0f2f162fdaba4665b19cb2b5aafa`
-- Blocker: #428 is merged into Core #420's branch (67c07582), not main; #420 is open (head 67c075829035020f51a95445c420759c09f011b2) (owner: Core #420 owner (builder-d))
+- State: MERGED (as of 2026-12-08; evidence `evidence/RECONCILE-2026-12-08.md`)
+- l9-ci-core#428: merged as `67c075829035020f51a95445c420759c09f011b2` into agent/builder-d/ci-class-base-fetch (Core #420's branch); PR head `0d2fba58916c0f2f162fdaba4665b19cb2b5aafa`
+- l9-ci-core#420: merged as `092b5dc3edbec6952400a68f7b669175ece81c67` into main; PR head `67c075829035020f51a95445c420759c09f011b2`
+- Note: post-merge witness for S02/S09 NOT_RUN
 
-## Frontier (amendment A2)
+## Frontier (amendment A3)
 
 - Rank: 4 (with CORE-419, CORE-SHADOW, SDK-154, S-MYPY)
 - Objective: Core/SDK stabilization, no consumer ripple (D19)

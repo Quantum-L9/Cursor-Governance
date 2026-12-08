@@ -6,8 +6,10 @@ retry alike) runs against a local bare origin whose pre-receive hook counts push
 ``$SCRIPT_DIR/../autonomy/first_publication_gate.py`` that records each call and exits with a
 chosen code; the decision itself is tested in ``test_auditor_contribution_publication.py``.
 
-Exit 3 (no assignment receipt) must leave every other session's publish unchanged (CA-Q3 Q2);
-0 admits; 1 or any other exit refuses with nothing pushed; a retry is judged again.
+Since #1616 the publisher calls the decision's general form, ``footprint`` (CANONICAL_LAW
+§6.2.10 item 2 / ADR-0052 for every session; an auditor receipt holder is still judged by
+``contribution_admission`` inside it). 0 admits; any other exit, 3 included, refuses with
+nothing pushed; a retry is judged again; no open PR number means no decision.
 """
 
 from __future__ import annotations
@@ -122,25 +124,28 @@ def _run(tmp_path: Path, *, decision_rc: int, pr_number: str = "12", reject: boo
     }
 
 
-def test_a_session_without_a_receipt_publishes_unchanged(tmp_path: Path) -> None:
-    result = _run(tmp_path, decision_rc=3)
+def test_every_session_asks_the_footprint_decision(tmp_path: Path) -> None:
+    """#1616: one call, for every session; no receipt-only shortcut."""
+    result = _run(tmp_path, decision_rc=0)
     assert result["rc"] == 0 and result["pushes"] == 1, result["out"]
     assert result["calls"] == [
-        f"contribution --root {tmp_path / 'ws'} --branch {BRANCH} --remote origin --if-receipt"
+        f"footprint --root {tmp_path / 'ws'} --branch {BRANCH} --remote origin"
     ]
 
 
-def test_an_admitted_auditor_contribution_is_pushed(tmp_path: Path) -> None:
+def test_an_admitted_update_is_pushed(tmp_path: Path) -> None:
+    # An in-footprint update, or an admitted auditor contribution: the decision says 0.
     result = _run(tmp_path, decision_rc=0)
     assert result["rc"] == 0 and result["pushes"] == 1, result["out"]
-    assert "auditor contribution admitted for PR #12" in result["out"]
+    assert "update to PR #12 admitted" in result["out"]
 
 
-@pytest.mark.parametrize("decision_rc", [1, 2, 127])
+@pytest.mark.parametrize("decision_rc", [1, 2, 3, 127])
 def test_a_refused_or_failed_decision_pushes_nothing(tmp_path: Path, decision_rc: int) -> None:
+    # 3 used to mean "no receipt, publish unchanged"; since #1616 it refuses like any other.
     result = _run(tmp_path, decision_rc=decision_rc)
     assert result["rc"] != 0 and result["pushes"] == 0, result["out"]
-    assert "not admitted; nothing pushed" in result["out"]
+    assert "footprint check; nothing pushed" in result["out"]
 
 
 def test_a_retry_after_a_rejected_push_is_judged_again(tmp_path: Path) -> None:

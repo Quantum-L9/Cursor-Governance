@@ -9,11 +9,13 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -135,9 +137,11 @@ def validate_campaign_source(data: dict[str, Any]) -> list[str]:
         Draft202012Validator(schema).iter_errors(data),
         key=lambda item: list(item.path),
     )
-    return [
-        f"{'.'.join(str(part) for part in err.path) or '<root>'}: {err.message}" for err in errors
-    ] + _allowed_command_ceiling_errors(data)
+    return (
+        [f"{'.'.join(str(part) for part in err.path) or '<root>'}: {err.message}" for err in errors]
+        + _allowed_command_ceiling_errors(data)
+        + _generator_validation_overlap_errors(data)
+    )
 
 
 def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
@@ -169,6 +173,45 @@ def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
                         f"tasks.{index}.allowed_commands.{position}: {entry!r}: {problem}"
                     )
                     break
+    return errors
+
+
+def _command_argv(command: str) -> tuple[str, ...]:
+    try:
+        return tuple(shlex.split(command))
+    except ValueError:
+        return tuple(command.split())
+
+
+def _generator_validation_overlap_errors(data: dict[str, Any]) -> list[str]:
+    """A generator command declared as a validation command too (lane PEC-GENERATORS).
+
+    Draft 2020-12 cannot say "no item of A equals an item of B" across sibling
+    fields, so the rule sits beside the schema in the same entry point. The
+    Source Contract and the worker allow-list renderer refuse the same pair, so a
+    source cannot pass check-input and then fail at registration or launch.
+    Commands compare as argv (shlex tokens): spacing between tokens never decides.
+    """
+    errors: list[str] = []
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    for index, task in enumerate(tasks if isinstance(tasks, list) else []):
+        if not isinstance(task, dict):
+            continue
+        validations = {
+            _command_argv(text)
+            for entry in task.get("validation") or []
+            if isinstance(entry, dict)
+            for text in [str(entry.get("command_or_inspection") or entry.get("command") or "")]
+            if text.strip()
+        }
+        generators = task.get("generators")
+        for position, item in enumerate(generators if isinstance(generators, list) else []):
+            command = item.get("command") if isinstance(item, dict) else None
+            if isinstance(command, str) and _command_argv(command) in validations:
+                errors.append(
+                    f"tasks.{index}.generators.{position}: {command!r} is also a validation "
+                    "command; a generator may never be declared as a validation command"
+                )
     return errors
 
 
@@ -1548,23 +1591,16 @@ def _bind_stack_proof(src: dict[str, Any], stack_proof: Path | None) -> dict[str
     module = importlib.util.module_from_spec(proof_mod)
     proof_mod.loader.exec_module(module)
     receipt = module.load_receipt(stack_proof)
-    inferred = module.infer_tools(
-        {
-            "campaign_id": src["metadata"]["campaign_id"],
-            "objective": src.get("program", {}).get("objective") or src.get("objective") or "",
-            "problem_statement": src.get("program", {}).get("problem_statement") or "",
-            "tasks": src.get("tasks") or [],
-        }
+    # The same projection the stack-proof stage inferred from (campaign_input.seed_view's
+    # fields): the bind can never require a tool the stage did not prove from one source.
+    # Its target resolver is this module's, so a refusal raises this module's CompileError.
+    module._COMPILER = SimpleNamespace(
+        resolve_campaign_target_repository=resolve_campaign_target_repository,
+        resolve_campaign_target=resolve_campaign_target,
     )
+    seed_like = module.inference_seed(src)
+    inferred = module.infer_tools(seed_like)
     errors = module.validate_receipt(receipt, inferred)
-    seed_like = {
-        "campaign_id": src["metadata"]["campaign_id"],
-        "objective": str(src.get("program", {}).get("objective") or src.get("objective") or ""),
-        "problem_statement": str(
-            src.get("program", {}).get("problem_statement") or src.get("problem_statement") or ""
-        ),
-        "tasks": src.get("tasks") or [],
-    }
     errors.extend(module.seed_contradicts(seed_like, receipt))
     if errors:
         raise CompileError("stack-proof bind failed: " + "; ".join(errors))

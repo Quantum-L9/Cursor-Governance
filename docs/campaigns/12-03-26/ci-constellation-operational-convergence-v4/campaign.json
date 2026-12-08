@@ -1936,6 +1936,21 @@
       ],
       "evidence": "evidence/RECONCILE-2026-12-05.md",
       "reconciliation": "Main heads and every merged SHA re-read on 2026-12-05 over REST and git ls-remote; see evidence/RECONCILE-2026-12-05.md."
+    },
+    {
+      "id": "A3",
+      "date": "2026-12-08",
+      "authority": "Master CTO verification-flywheel mandate (2026-12-08) and operator decision FW-D4: continue revision 4, do not restart. Replaces nothing. Preserves D18, D19, D23, D24, every acceptance id, sibling campaign ownership and all completed evidence. Grants no merge, release, deploy, settings, production or Core authority.",
+      "changes": [
+        "main_heads re-read 2026-12-08T14:17Z; the A2 values are kept as main_heads_a2",
+        "lane_state: INT-EMIT IN_PROGRESS -> MERGED (Intelligence #126 31a8da77); CORE-SHADOW BLOCKED -> MERGED (#428 into #420, #420 to Core main 092b5dc3); the A2 values are kept as lane_state_a2; no acceptance status changes (D23)",
+        "existing PRs reconciled, not restarted: Core #452/#454/#455/#456 (writer session_01X2K62JuuE1hf91oxUojJ9P, D18), LSP #100/#101 (owner UNKNOWN, CTO-LSP reconciles), Foundation #333-#337 (operator-owned merge boundary), Resolver #90 (RES-ACQ-WITNESS, evidence-only, no merge under D24)",
+        "authority projection currentness verified natively: ADMITTED_AND_CURRENT at authority main 0203266d, bundle acbd296b, admitted revision f8e44d1",
+        "operator decisions FW-D1..FW-D4 recorded (ingress discovery first; launch-gate enforcement P0 Cursor-Governance#1667 with launch-path expansion held; delivery reconciliation; this amendment)",
+        "launch path: canary CTO-RESOLVER -> coding agent proven (coding_agent_mode ACTIVE); swarm role gate fails open on host timeout (Cursor-Governance#1667)"
+      ],
+      "evidence": "evidence/RECONCILE-2026-12-08.md",
+      "reconciliation": "Main heads, merged SHAs and open PR heads re-read on 2026-12-08 over REST; see evidence/RECONCILE-2026-12-08.md."
     }
   ],
   "authority": "Operator request 2026-12-03 (verbatim in DECISIONS.md). Planner projections ADMITTED_AND_CURRENT at .github acbd296b (main 95015fcb). Grants no execution, merge, release, deploy or settings authority.",
@@ -3302,6 +3317,27 @@
         "tests/tools/test_shadow_mismatch.py"
       ],
       "lane_state": {
+        "state": "MERGED",
+        "prs": [
+          {
+            "pr": "l9-ci-core#428",
+            "merged_sha": "67c075829035020f51a95445c420759c09f011b2",
+            "pr_head": "0d2fba58916c0f2f162fdaba4665b19cb2b5aafa",
+            "into": "agent/builder-d/ci-class-base-fetch (Core #420's branch)"
+          },
+          {
+            "pr": "l9-ci-core#420",
+            "merged_sha": "092b5dc3edbec6952400a68f7b669175ece81c67",
+            "pr_head": "67c075829035020f51a95445c420759c09f011b2",
+            "into": "main"
+          }
+        ],
+        "as_of": "2026-12-08",
+        "evidence": "evidence/RECONCILE-2026-12-08.md",
+        "note": "post-merge witness for S02/S09 NOT_RUN"
+      },
+      "base_a1": "stacked on PR #420 head ad1f9e6df2d94ed3e3c10f4159cef479fa81373d (PR_STACK=auto)",
+      "lane_state_a2": {
         "state": "BLOCKED",
         "prs": [
           {
@@ -3315,8 +3351,7 @@
         "blocker_owner": "Core #420 owner (builder-d)",
         "as_of": "2026-12-05",
         "evidence": "evidence/RECONCILE-2026-12-05.md"
-      },
-      "base_a1": "stacked on PR #420 head ad1f9e6df2d94ed3e3c10f4159cef479fa81373d (PR_STACK=auto)"
+      }
     },
     {
       "acceptance": "Workflow-script test: N bundles in yield N events and N publish calls; 0 bundles yield none and the job reports `usable=false`.",
@@ -4053,6 +4088,19 @@
       ],
       "authority": "CTO ruling 2026-12-05 on builder-intel's INT-EMIT prep (route Path A; pack identity pending operator decision D14)",
       "lane_state": {
+        "state": "MERGED",
+        "prs": [
+          {
+            "pr": "l9-ci-debt-intelligence#126",
+            "merged_sha": "31a8da77e98926837f8e96258891038b92110779",
+            "pr_head": "ad64fee77acc7608bda8cb2cc002083b749b9da5",
+            "into": "main"
+          }
+        ],
+        "as_of": "2026-12-08",
+        "evidence": "evidence/RECONCILE-2026-12-08.md"
+      },
+      "lane_state_a2": {
         "state": "IN_PROGRESS",
         "blocker": "in progress (builder-intel), Path A per operator decision D14=C in the CTO decisions record",
         "blocker_owner": "builder-intel",
@@ -4671,7 +4719,7 @@
     "l9-pr-repair": "921b2fc48d8f7aad7b87c4a7fe99a6d2b41eae93",
     "l9-conformance": "af00129cd6163be41c8fe858baf964fd4424a0f2"
   },
-  "status": "IN_EXECUTION_A2_RECONCILED",
+  "status": "IN_EXECUTION_A3_RECONCILED",
   "supersedes": {
     "campaign_json_sha256": "35d8b078077bccf2cb4b57c33f020ba24b6c3154cf6dd660e68c0b980636c8d1",
     "campaign_json_sha256_zip_member": "c5315f797cfad564affd19a626f42f11fa100aaef4064fb8faea00ae38174884",
@@ -4680,6 +4728,26 @@
     "zip_sha256": "3b7183f2bbc33f72369ae81b2e02e6be7575c7fd434545906e93e80c1aded07a"
   },
   "main_heads": {
+    "as_of": "2026-12-08T14:17Z (REST repos/<repo>/commits/main)",
+    ".github": "0203266d336ec8a1b4fa89374f87d16fec74eecc",
+    "Cursor-Governance": "b973fb05ce6e064b94095c7da61dce6d02de8c4e",
+    "l9-assurance": "42fd8d578601b1517d6449ad565f3ba4a336f321",
+    "l9-ci-core": "2ec625781a3f652cca2770526b1c68a772b79d04",
+    "l9-ci-debt-intelligence": "31a8da77e98926837f8e96258891038b92110779",
+    "l9-ci-debt-lsp": "a8cd17b2571650ca43a714549dbc2ef6938a3137",
+    "l9-ci-debt-resolver": "77552d3847ae4069eda1381acfce25319fdbe880",
+    "l9-ci-sdk": "342f80b547eb228b394cb70464d34ac0897ec2bc",
+    "l9-conformance": "42dcd69a109ad1d5ad44605fb225cff70a13f74c",
+    "l9-graphiti-memory": "b3d8e1cbf94d1128c0c800c60a4593192ed66e0b",
+    "l9-harness": "dcd461c26417020523cf0fa26b2a9ba119ee5360 (not re-read at A3; A2 value)",
+    "l9-observability-core": "45d925fc10a2b75d7973879ca3e754f44dd61201 (not re-read at A3; A2 value)",
+    "l9-pr-repair": "ccbff104189c846392e6e8813957ad0493fc4396 (not re-read at A3; A2 value)"
+  },
+  "status_a1": "EXECUTION_READY_WAVE_1_NOT_DISPATCHED",
+  "pr_heads_a1": {
+    "l9-ci-core#420": "ad1f9e6df2d94ed3e3c10f4159cef479fa81373d"
+  },
+  "main_heads_a2": {
     "as_of": "2026-12-05T03:55Z (git ls-remote refs/heads/main)",
     ".github": "7ed3ac561c24443b4d687511beab8be940ef527f",
     "Cursor-Governance": "e98eba2b7b37b14eebfdf452db482851865ebc62",
@@ -4694,8 +4762,5 @@
     "l9-observability-core": "45d925fc10a2b75d7973879ca3e754f44dd61201",
     "l9-pr-repair": "ccbff104189c846392e6e8813957ad0493fc4396"
   },
-  "status_a1": "EXECUTION_READY_WAVE_1_NOT_DISPATCHED",
-  "pr_heads_a1": {
-    "l9-ci-core#420": "ad1f9e6df2d94ed3e3c10f4159cef479fa81373d"
-  }
+  "status_a2": "IN_EXECUTION_A2_RECONCILED"
 }

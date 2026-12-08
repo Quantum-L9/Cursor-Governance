@@ -530,7 +530,9 @@ def _refuse_pull_request_deep(profile: str) -> int | None:
 
 def _run_critical_witness() -> int:
     """Docs-only scope: one contract witness, never the full suite."""
-    witness = REPO_ROOT / "ops" / "scripts" / "tests" / "test_sonarcloud_workflow.py"
+    # The workflow-governance contract (no repo-local Core caller). It replaced the
+    # SonarCloud workflow contract when SonarCloud was retired (CL4=A, D3-SONAR).
+    witness = REPO_ROOT / "ops" / "scripts" / "tests" / "test_l9_analysis_governance.py"
     print(
         "[runner] NOT_APPLICABLE: documentation-only change; "
         f"witness={witness.relative_to(REPO_ROOT)}"
