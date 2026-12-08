@@ -6,9 +6,12 @@ The CTO archive sweep ("archive idle agents whose work is pushed") trusted the h
 as unpushed: a false positive (confirmed on session_01X2K62GCmude1UGE8b6cdPV). This module
 replaces it with an inventory a child runs in its own checkout:
 
-* origin's refs are mirrored with ``git fetch --prune`` into a private namespace
-  (``refs/l9/inventory/origin/*``), so a cloud clone's single-branch refspec, a deleted
-  upstream or a stale ``refs/remotes/origin/*`` cannot decide the answer;
+* origin's branches and tags are mirrored with ``git fetch --prune`` into private
+  namespaces (``refs/l9/inventory/origin/*``, ``refs/l9/inventory/origin-tags/*``), so a
+  cloud clone's single-branch refspec, a deleted upstream or a stale
+  ``refs/remotes/origin/*`` cannot decide the answer;
+* a local tag whose commit is reachable from no origin ref, and every stash entry, is
+  UNPUSHED: both are work an archive would discard (auditor finding on #1642);
 * a branch, or a worktree's detached HEAD, with commits reachable from no origin ref is
   UNPUSHED; one whose upstream is gone is CLEAN only when its tip is reachable from an
   origin ref (merged into the default branch, or carried by another branch);
@@ -36,6 +39,7 @@ from typing import Any
 
 SCHEMA = "l9.branch-inventory/v1"
 NAMESPACE = "refs/l9/inventory/origin"
+TAG_NAMESPACE = "refs/l9/inventory/origin-tags"
 FETCH_TIMEOUT_S = 120
 GIT_TIMEOUT_S = 30
 CLEAN, UNPUSHED, DIRTY = "CLEAN", "UNPUSHED", "DIRTY"
@@ -76,6 +80,7 @@ def mirror_origin(root: Path) -> dict[str, Any]:
         "--prune",
         "origin",
         f"+refs/heads/*:{NAMESPACE}/*",
+        f"+refs/tags/*:{TAG_NAMESPACE}/*",
         timeout=FETCH_TIMEOUT_S,
     )
     if code != 0:
@@ -87,7 +92,15 @@ def mirror_origin(root: Path) -> dict[str, Any]:
 
 def unpushed_commits(root: Path, tip: str) -> list[str]:
     """Commits reachable from ``tip`` and from no mirrored origin ref, oldest first."""
-    code, out = _git(root, "rev-list", "--reverse", tip, "--not", f"--glob={NAMESPACE}/*")
+    code, out = _git(
+        root,
+        "rev-list",
+        "--reverse",
+        tip,
+        "--not",
+        f"--glob={NAMESPACE}",
+        f"--glob={TAG_NAMESPACE}",
+    )
     if code != 0:
         raise InventoryError(f"git rev-list {tip}: {out.strip()}")
     return _lines(out)
@@ -127,6 +140,43 @@ def branch_entries(root: Path, origin_read: bool) -> list[dict[str, Any]]:
             entry["status"] = "UNKNOWN"
             entry["unpushed_commits"] = []
         entries.append(entry)
+    return entries
+
+
+def tag_entries(root: Path, origin_read: bool) -> list[dict[str, Any]]:
+    """Every local tag, by the commit it names; one on no origin ref is UNPUSHED."""
+    code, out = _git(
+        root,
+        "for-each-ref",
+        "--format=%(refname:short)\t%(objectname)\t%(*objectname)",
+        "refs/tags/",
+    )
+    if code != 0:
+        raise InventoryError(f"git for-each-ref refs/tags: {out.strip()}")
+    entries = []
+    for line in sorted(_lines(out)):
+        name, obj, peeled = (line.split("\t") + ["", ""])[:3]
+        target = peeled or obj
+        code, kind = _git(root, "cat-file", "-t", target)
+        if code != 0 or kind.strip() != "commit":
+            continue  # a tag of a tree or blob carries no commit history to lose
+        commits = unpushed_commits(root, target) if origin_read else []
+        status = (UNPUSHED if commits else CLEAN) if origin_read else "UNKNOWN"
+        entries.append(
+            {"tag": name, "commit": target, "status": status, "unpushed_commits": commits}
+        )
+    return entries
+
+
+def stash_entries(root: Path) -> list[dict[str, Any]]:
+    """Every stash entry. A stash is never on origin, so each one is UNPUSHED work."""
+    code, out = _git(root, "stash", "list", "--format=%gd%x09%H%x09%s")
+    if code != 0:
+        raise InventoryError(f"git stash list: {out.strip()}")
+    entries = []
+    for line in _lines(out):
+        ref, sha, subject = (line.split("\t") + ["", ""])[:3]
+        entries.append({"stash": ref, "commit": sha, "subject": subject, "status": UNPUSHED})
     return entries
 
 
@@ -200,9 +250,13 @@ def inventory(root: Path, *, fetch: bool = True) -> dict[str, Any]:
     origin_read = origin["status"] == "READ"
     branches = branch_entries(repo, origin_read)
     trees = worktree_entries(repo, origin_read)
+    tags = tag_entries(repo, origin_read)
+    stashes = stash_entries(repo)
     blocking = sorted(
         {f"branch {b['branch']}: {b['status']}" for b in branches if b["status"] != CLEAN}
         | {f"worktree {t['path']}: {t['status']}" for t in trees if t["status"] != CLEAN}
+        | {f"tag {t['tag']}: {t['status']}" for t in tags if t["status"] != CLEAN}
+        | {f"stash {s['stash']}: {s['status']}" for s in stashes}
         | ({f"origin: {origin['status']}"} if origin["status"] == "UNKNOWN" else set())
     )
     return {
@@ -213,6 +267,8 @@ def inventory(root: Path, *, fetch: bool = True) -> dict[str, Any]:
         "blocking": blocking,
         "branches": branches,
         "worktrees": trees,
+        "tags": tags,
+        "stashes": stashes,
     }
 
 

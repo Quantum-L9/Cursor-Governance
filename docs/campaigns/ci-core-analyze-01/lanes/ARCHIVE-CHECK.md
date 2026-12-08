@@ -53,6 +53,10 @@ Fence: `cto_mode.py`, `session_role.py`, `first_publication_gate.py` and
     listed is UNPUSHED.
   - Every worktree's tracked changes are DIRTY; untracked files are listed and
     never block.
+  - Every local tag whose commit is reachable from no origin branch or tag, and
+    every stash entry, is UNPUSHED. Origin tags are mirrored into
+    `refs/l9/inventory/origin-tags/*`, so a pushed tag never blocks. (Auditor
+    finding on #1642 @ adf70d4e: a stash and a local-only tag read clean.)
   - An unreachable origin gives `origin.status: UNKNOWN` and `clean: false`
     (fail closed).
   - The output is sorted, carries no clock, and is byte-identical across runs.
@@ -76,6 +80,7 @@ Fence: `cto_mode.py`, `session_role.py`, `first_publication_gate.py` and
 | Machine-readable and deterministic | `test_report_is_machine_readable_and_deterministic`, `test_cli_exit_codes` |
 | Another origin ref carrying the tip is CLEAN | `test_branch_carried_by_another_origin_ref_is_clean` |
 | Fail closed on an unreachable origin | `test_unreachable_origin_fails_closed` |
+| A stash entry, or a commit carried only by a local tag, is not clean; a pushed tag never blocks (auditor) | `test_audit_a_stash_entry_is_not_clean`, `test_audit_a_commit_carried_only_by_a_local_tag_is_not_clean`, `test_audit_a_pushed_tag_does_not_block` |
 | The archive gate uses the inventory, with the host flag advisory | `test_reconcile_clears_a_host_false_positive_on_a_clean_inventory`, `test_reconcile_refuses_an_unclean_inventory_whatever_the_host_says`, `test_reconcile_cli_takes_the_inventory_file`, `test_cto_protocol_archives_only_on_a_clean_inventory` |
 
 ## Residual (stated, not hidden)
