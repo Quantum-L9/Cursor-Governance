@@ -236,10 +236,13 @@ class CommandTransport:
                 }
             )
         response_status = str(response.get("status", "unknown")).lower()
+        # "deferred" (MEM-G12) is a verdict, not a command failure: it passes
+        # through to the caller whatever the exit code, as the refusals do.
         if completed.returncode != 0 and response_status not in {
             "rejected",
             "denied",
             "quarantined",
+            "deferred",
         }:
             raise GraphitiAdapterError(
                 f"Graphiti command failed: exit={completed.returncode}; stderr={stderr}"

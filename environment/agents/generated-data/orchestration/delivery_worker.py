@@ -725,6 +725,27 @@ class DeliveryWorker:
                 status = str(response.get("status", "unknown")).lower()
                 if status in {"duplicate", "already_exists"}:
                     status = "deduplicated"
+                if status == "deferred":
+                    # Non-terminal (MEM-G12, MEM16): the destination did not
+                    # take the candidate yet, e.g. automatic writes are off.
+                    # Not a failure: no FAILED attempt, no retry budget spent,
+                    # no dead letter. The candidate stays queued and owed, and
+                    # its attempt row is reused by the next drain.
+                    self.store.complete_delivery_attempt(
+                        attempt_id=attempt.attempt_id,
+                        status="DEFERRED",
+                        response_code=status,
+                        response_payload=response,
+                    )
+                    results.append(
+                        {
+                            "path": str(path),
+                            "status": status,
+                            "job_id": job.job_id,
+                            "state": PipelineState.DESTINATION_SUBMITTED.value,
+                        }
+                    )
+                    continue
                 if status not in {
                     "accepted",
                     "admitted",
@@ -899,7 +920,7 @@ class DeliveryWorker:
                 """
                 SELECT COALESCE(MAX(attempt_number), 0) AS n
                 FROM delivery_attempts
-                WHERE job_id = ? AND unit_id = ? AND route = ?
+                WHERE job_id = ? AND unit_id = ? AND route = ? AND status != 'DEFERRED'
                 """,
                 (job_id, unit_id, route),
             ).fetchone()

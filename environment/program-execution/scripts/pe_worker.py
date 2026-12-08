@@ -130,7 +130,32 @@ def render_worker_brief(task: dict[str, Any], contract: dict[str, Any], worktree
         lines += [
             f"- {item.get('statement') if isinstance(item, dict) else item}" for item in acceptance
         ]
+    lines += _prior_attempt_lines(contract.get("prior_attempt_evidence"))
     return "\n".join(lines) + "\n"
+
+
+def _prior_attempt_lines(evidence: Any) -> list[str]:
+    """The Rendered Contract's prior-attempt evidence, for a retry (#1451)."""
+    if not isinstance(evidence, dict):
+        return []
+    lines = ["", "## Prior attempt evidence (this is a retry)"]
+    if evidence.get("status") != "AVAILABLE":
+        return [*lines, f"- UNAVAILABLE: {evidence.get('reason') or 'not recorded'}"]
+    lines.append(
+        f"- attempt {evidence.get('attempt_number')}: verdict {evidence.get('verdict')}, "
+        f"evidence `{evidence.get('evidence_id')}`, receipt `{evidence.get('receipt_digest')}`"
+    )
+    lines += [
+        f"- gate `{name}`: {value}" for name, value in (evidence.get("failing_gates") or {}).items()
+    ]
+    for item in evidence.get("failing_validations") or []:
+        lines.append(
+            f"- `{item.get('command')}`: {item.get('status')} (exit {item.get('exit_code')})"
+        )
+        tail = str(item.get("stderr_tail") or item.get("stdout_tail") or "").strip()
+        if tail:
+            lines += ["  ```", *[f"  {row}" for row in tail.splitlines()], "  ```"]
+    return lines
 
 
 def worker_argv(command: str, *, task_id: str, worktree: Path, brief: Path) -> list[str]:

@@ -68,10 +68,11 @@ class TargetValidationDefaultsTests(unittest.TestCase):
         self.ci.preflight(found)
 
     def test_the_registry_declares_the_memory_targets_lint_gate(self) -> None:
-        rule = self.ci._target_validation_defaults()[MEMORY]
+        # Lane PE-A moved the lint gate into the target's `lint` family.
+        (rule,) = self.ci._target_validation_defaults()[MEMORY]["families"]["lint"]["rules"]
         self.assertEqual(rule["paths"], ["*.py"])
-        self.assertEqual(rule["required"], ["ruff check --no-cache {path}"])
-        self.assertEqual(rule["required_on_exact_paths"], ["ruff format --check --no-cache {path}"])
+        self.assertEqual(rule["commands"], ["ruff check --no-cache {path}"])
+        self.assertEqual(rule["exact_path_commands"], ["ruff format --check --no-cache {path}"])
 
     def test_a_python_task_without_the_lint_gate_is_refused(self) -> None:
         document = _memory_source(paths=[PY], validations=[f"python -m pytest -q {PY}"])
@@ -103,7 +104,14 @@ class TargetValidationDefaultsTests(unittest.TestCase):
             self.assertNotIn("TARGET_VALIDATION_DEFAULTS", exc.reason)
 
     def test_an_unregistered_target_is_unaffected(self) -> None:
+        # The template's own target (Cursor-Governance) is registered since lane
+        # PE-A, so the unregistered case names a repository the registry lacks.
         document = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))
+        unregistered = "Quantum-L9/unregistered-probe"
+        self.assertNotIn(unregistered, self.ci._target_validation_defaults())
+        document["metadata"]["intended_host"] = unregistered
+        document["program"]["target_repository_id"] = unregistered
+        document["targets"][0].update(repository_id=unregistered, authority_owner=unregistered)
         document["tasks"][0]["paths"] = ["scripts/probe.py"]
         document["tasks"][0]["validation"][0]["command_or_inspection"] = "test -s scripts/probe.py"
         try:

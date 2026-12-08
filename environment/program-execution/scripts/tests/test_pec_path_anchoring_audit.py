@@ -30,6 +30,31 @@ if str(PEC_SCRIPTS) not in sys.path:
 from pec.contracts import path_allowed  # noqa: E402
 
 
+#: The validations the fixture's target (Quantum-L9/Cursor-Governance) owes for a
+#: Python scope since lane PE-A registered its families
+#: (registry/TARGET_VALIDATION_DEFAULTS.yaml). An accepted-scope case declares
+#: them so the assertion stays about path anchoring, not about the families.
+def _owed_python_validations(source: dict, target: str, *, exact: bool) -> None:
+    commands = [f"ruff check --no-cache {target}"]
+    if exact:
+        commands.append(f"ruff format --check --no-cache {target}")
+    commands += [
+        "python3 ops/scripts/validate_python_contract.py",
+        f"bandit -lll -q {target}",
+    ]
+    validation = source["tasks"][0].setdefault("validation", [])
+    for index, command in enumerate(commands, len(validation) + 1):
+        validation.append(
+            {
+                "id": f"VAL-PEA-{index:03d}",
+                "method": "command",
+                "command_or_inspection": command,
+                "environment": "repo_local",
+                "expected_result": "PASS",
+            }
+        )
+
+
 def _source_with_scope(paths: list[str]) -> dict:
     source = yaml.safe_load(FIXTURE_SOURCE.read_text(encoding="utf-8"))
     for index, task in enumerate(source.get("tasks") or [], start=1):
@@ -77,11 +102,16 @@ class RunCampaignCheckInputTests(unittest.TestCase):
         self.assertIn("'tests/**'", output)
 
     def test_root_glob_scope_is_accepted(self) -> None:
-        code, output = _check_input(["tests/**"])
+        code, output = _check_input(
+            ["tests/**"], lambda s: _owed_python_validations(s, "tests", exact=False)
+        )
         self.assertEqual(code, 0, output)
 
     def test_exact_file_scope_is_accepted(self) -> None:
-        code, output = _check_input(["tests/ops/scripts/test_x.py"])
+        code, output = _check_input(
+            ["tests/ops/scripts/test_x.py"],
+            lambda s: _owed_python_validations(s, "tests/ops/scripts/test_x.py", exact=True),
+        )
         self.assertEqual(code, 0, output)
 
     def test_slash_less_extensionless_file_is_accepted(self) -> None:

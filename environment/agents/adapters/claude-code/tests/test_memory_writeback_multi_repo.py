@@ -128,6 +128,9 @@ class WritebackFanOutTest(unittest.TestCase):
             "CLAUDE_CODE_REMOTE": "false",
             "CLAUDE_CODE_ENTRYPOINT": "cli",
             "CURSOR_AGENT": "",
+            # Automatic publish-path writes are default off since MEM16 (§8.18);
+            # these tests pin main's behaviour with the switch on.
+            "L9_MEMORY_PR_PUBLISH_WRITES": "1",
             **(env_extra or {}),
         }
 

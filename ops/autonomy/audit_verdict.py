@@ -13,6 +13,23 @@ and whose body declares, on lines of their own::
     Required CI at <40-hex sha>: <n>/<m> success       (required on a PASS)
     Lane spec: <owner>/<repo>:<path>@<40-hex commit>   (required; G27, published on origin)
 
+and, optionally (lane A4, CA-D12, amended in place; a verdict without them is unchanged)::
+
+    **Finding F<n>: <title>**                           (a closure record, repeatable)
+    - **Exact failing subject:** <text>                 (any of the closure fields below,
+    - **Negative regression witness:** `<path>` sha256 `<64-hex>` ...   with indented
+                                                          continuation lines)
+    Audit tests:                                        (auditor-contributed tests the PASS
+    - <path> sha256:<64-hex> [expect:fail]               rests on; or 'Audit tests: none')
+    Obligation <name>: PASS|FAIL|UNKNOWN|NOT_APPLICABLE [— <note>]   (composition obligations)
+    Supersedes: <comment id of an earlier verdict>      (M-A4-3: only with a Grant line; same
+    Grant: <decision id> — <the scope it cleared>        head, same auditor, never over a red
+                                                          criterion)
+
+A PASS that names an ``expect:fail`` audit test (an intentionally failing criterion) or an
+obligation that is FAIL or UNKNOWN is refused: a green verdict never stands on an unmet or unknown
+criterion. ``merge_policy`` re-reads every named audit test at the live head.
+
 ``parse_comment`` turns one REST issue-comment object into a ``VerdictRecord``
 (schema ``l9.audit-verdict/v1``, governance/cto-mode/schemas/audit_verdict.schema.json)
 or a ``Refusal`` with a machine reason. ``verify(repo, pr, head_sha, client)``
@@ -74,6 +91,39 @@ LANE_SPEC_MALFORMED = "LANE_SPEC_MALFORMED"
 LANE_SPEC_MISSING = "LANE_SPEC_MISSING"
 LANE_SPEC_UNPUBLISHED = "LANE_SPEC_UNPUBLISHED"
 VERDICT_FAIL = "VERDICT_FAIL"
+AUDIT_TESTS_MALFORMED = "AUDIT_TESTS_MALFORMED"
+OBLIGATION_MALFORMED = "OBLIGATION_MALFORMED"
+OBLIGATION_NOT_CLOSED = "OBLIGATION_NOT_CLOSED"
+PASS_WITH_FAILING_CRITERION = "PASS_WITH_FAILING_CRITERION"
+SUPERSEDE_MALFORMED = "SUPERSEDE_MALFORMED"
+SUPERSEDE_REFUSED = "SUPERSEDE_REFUSED"
+
+#: Composition obligations (master directive, folded into A4; the names of the swarm-auditor
+#: profile's composition obligations in skills/l9-pr-audit).
+OBLIGATIONS = (
+    "admitted_subjects_verifiable",
+    "owner_authority",
+    "predecessor_identity",
+    "classification_preserved",
+    "native_consumer_resolution",
+    "integrated_subject_review",
+)
+OBLIGATION_STATES = ("PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE")
+#: Closure-record fields: (record key, the label an auditor writes).
+CLOSURE_FIELDS = (
+    ("exact_failing_subject", "Exact failing subject"),
+    ("causal_mechanism", "Causal mechanism"),
+    ("owner", "Owner"),
+    ("minimum_fix", "Minimum fix"),
+    ("negative_regression_witness", "Negative regression witness"),
+    ("independent_verification", "Independent verification"),
+    ("consumer_census", "Consumer census"),
+    ("live_recovery_evidence", "Live recovery evidence"),
+    ("prevention_opportunity", "Prevention opportunity"),
+    ("unknowns", "UNKNOWNs"),
+)
+_CLOSURE_LABELS = {label.lower(): key for key, label in CLOSURE_FIELDS} | {"unknown": "unknowns"}
+_CLOSURE_LABEL_OF = dict(CLOSURE_FIELDS)
 
 _REPO = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
 _PR = r"[1-9][0-9]*"
@@ -92,6 +142,30 @@ _REQUIRED_CI_LEAD = re.compile(r"^[ \t]*required[ \t]+ci\b", re.I)
 _REQUIRED_CI = re.compile(
     r"^[ \t]*Required CI at (?P<sha>[0-9a-f]{40}): "
     r"(?P<passed>[0-9]+)/(?P<total>[0-9]+) success[ \t]*$"
+)
+_AUDIT_TESTS_LEAD = re.compile(r"^[ \t]*audit[ \t]+tests[ \t]*:(?P<rest>.*)$", re.I)
+_BULLET = re.compile(r"^[ \t]*[-*][ \t]+")
+_AUDIT_TEST = re.compile(
+    r"^[ \t]*[-*][ \t]+`?(?P<path>[^\s`]+)`?[ \t]+sha256[: ][ \t]*`?(?P<sha>[0-9a-f]{64})`?"
+    r"(?:[ \t]+expect:(?P<expect>pass|fail))?[ \t]*$"
+)
+_OBLIGATION_LEAD = re.compile(r"^[ \t]*obligation[ \t]+[a-z_]+[ \t]*:", re.I)
+_OBLIGATION = re.compile(
+    r"^[ \t]*Obligation (?P<name>[a-z_]+): (?P<state>PASS|FAIL|UNKNOWN|NOT_APPLICABLE)"
+    r"(?:[ \t]+(?:—|-)[ \t]+(?P<note>\S.*?))?[ \t]*$"
+)
+_FINDING = re.compile(r"^(?:\*\*)?Finding (?P<id>F[0-9]+)\b(?P<title>.*?)(?:\*\*)?[ \t]*$")
+_CLOSURE_FIELD = re.compile(
+    r"^-[ \t]+(?:\*\*(?P<bold>[^*]+?):\*\*|(?P<plain>[A-Za-z][A-Za-z ]*?):)[ \t]*(?P<value>.*)$"
+)
+_WITNESS_TEST = re.compile(
+    r"`?(?P<path>[A-Za-z0-9_./-]+\.py)`?[^\n]*?sha256[: ]?[ \t]*`?(?P<sha>[0-9a-f]{64})`?"
+)
+_SUPERSEDES_LEAD = re.compile(r"^[ \t]*supersedes[ \t]*:", re.I)
+_SUPERSEDES = re.compile(r"^[ \t]*Supersedes: (?P<id>[1-9][0-9]*)[ \t]*$")
+_GRANT_LEAD = re.compile(r"^[ \t]*grant[ \t]*:", re.I)
+_GRANT = re.compile(
+    r"^[ \t]*Grant: (?P<id>[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)[ \t]+(?:—|-)[ \t]+(?P<scope>\S.*?)[ \t]*$"
 )
 _ISSUE_URL = re.compile(rf"/repos/(?P<repo>{_REPO})/issues/(?P<pr>{_PR})/?$")
 
@@ -146,6 +220,64 @@ class LaneSpec:
 
 
 @dataclass(frozen=True)
+class AuditTest:
+    """An auditor-contributed test a verdict names, bound to its exact bytes."""
+
+    path: str
+    sha256: str
+    expect: str = "pass"
+
+    def to_dict(self) -> dict[str, str]:
+        return {"path": self.path, "sha256": self.sha256, "expect": self.expect}
+
+
+@dataclass(frozen=True)
+class Obligation:
+    """One composition obligation and its state."""
+
+    name: str
+    state: str
+    note: str = ""
+
+    def to_dict(self) -> dict[str, str]:
+        return {"name": self.name, "state": self.state, "note": self.note}
+
+
+@dataclass(frozen=True)
+class Closure:
+    """The closure record of one finding: the fields its auditor stated, in order."""
+
+    finding: str
+    title: str = ""
+    fields: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def witness_tests(self) -> tuple[tuple[str, str], ...]:
+        """(path, sha256) pairs the negative regression witness names with a full digest."""
+        text = dict(self.fields).get("negative_regression_witness", "")
+        return tuple((m["path"], m["sha"]) for m in _WITNESS_TEST.finditer(text))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "finding": self.finding,
+            "title": self.title,
+            "fields": dict(self.fields),
+            "witness_tests": [{"path": p, "sha256": h} for p, h in self.witness_tests],
+        }
+
+
+@dataclass(frozen=True)
+class Grant:
+    """The clearing grant a superseding verdict cites: a decision id and the scope it cleared."""
+
+    decision: str
+    scope: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {"decision": self.decision, "scope": self.scope}
+
+
+@dataclass(frozen=True)
 class VerdictRecord:
     """One verdict, schema ``l9.audit-verdict/v1``."""
 
@@ -159,6 +291,11 @@ class VerdictRecord:
     members: tuple[Member, ...] = field(default=())
     required_ci: RequiredCi | None = None
     lane_spec: LaneSpec | None = None
+    closures: tuple[Closure, ...] = field(default=())
+    audit_tests: tuple[AuditTest, ...] | None = None
+    obligations: tuple[Obligation, ...] = field(default=())
+    supersedes: int | None = None
+    grant: Grant | None = None
 
     @property
     def passed(self) -> bool:
@@ -177,7 +314,22 @@ class VerdictRecord:
             "members": [member.to_dict() for member in self.members],
             "required_ci": self.required_ci.to_dict() if self.required_ci else None,
             "lane_spec": self.lane_spec.to_dict() if self.lane_spec else None,
-        }
+        } | self._amendments()
+
+    def _amendments(self) -> dict[str, Any]:
+        """The A4 fields, present only when the comment states them (older records unchanged)."""
+        extra: dict[str, Any] = {}
+        if self.closures:
+            extra["closures"] = [closure.to_dict() for closure in self.closures]
+        if self.audit_tests is not None:
+            extra["audit_tests"] = [test.to_dict() for test in self.audit_tests]
+        if self.obligations:
+            extra["obligations"] = [ob.to_dict() for ob in self.obligations]
+        if self.supersedes is not None:
+            extra["supersedes"] = self.supersedes
+        if self.grant is not None:
+            extra["grant"] = self.grant.to_dict()
+        return extra
 
 
 class VerdictClient(Protocol):
@@ -265,6 +417,246 @@ def _required_ci(body: str) -> RequiredCi | Refusal | None:
     return RequiredCi(match.group("sha"), passed, total)
 
 
+def _audit_tests(body: str) -> tuple[AuditTest, ...] | Refusal | None:
+    lines = body.splitlines()
+    leads = [index for index, line in enumerate(lines) if _AUDIT_TESTS_LEAD.match(line)]
+    if not leads:
+        return None
+    if len(leads) > 1:
+        return Refusal(AUDIT_TESTS_MALFORMED, "more than one 'Audit tests' block")
+    rest = _AUDIT_TESTS_LEAD.match(lines[leads[0]])["rest"].strip().strip("`").strip()  # type: ignore[index]
+    bullets: list[str] = []
+    for line in lines[leads[0] + 1 :]:
+        if not _BULLET.match(line):
+            break
+        bullets.append(line)
+    if rest.lower() == "none":
+        if bullets:
+            return Refusal(AUDIT_TESTS_MALFORMED, "'Audit tests: none' is followed by entries")
+        return ()
+    if rest:
+        return Refusal(
+            AUDIT_TESTS_MALFORMED, f"'Audit tests:' carries {rest[:80]!r}; list entries below it"
+        )
+    if not bullets:
+        return Refusal(AUDIT_TESTS_MALFORMED, "'Audit tests:' names no test (write 'none')")
+    tests: list[AuditTest] = []
+    for line in bullets:
+        match = _AUDIT_TEST.match(line)
+        if not match:
+            return Refusal(
+                AUDIT_TESTS_MALFORMED,
+                f"{line.strip()[:120]!r} is not '- <path> sha256:<64-hex> [expect:fail]'",
+            )
+        path = match["path"]
+        if path.startswith("/") or ".." in path.split("/") or "\\" in path:
+            return Refusal(AUDIT_TESTS_MALFORMED, f"{path!r} is not a repository-relative path")
+        if any(test.path == path for test in tests):
+            return Refusal(AUDIT_TESTS_MALFORMED, f"{path} is named twice")
+        tests.append(AuditTest(path, match["sha"], match["expect"] or "pass"))
+    return tuple(tests)
+
+
+def _obligations(body: str) -> tuple[Obligation, ...] | Refusal:
+    found: list[Obligation] = []
+    for line in body.splitlines():
+        if not _OBLIGATION_LEAD.match(line):
+            continue
+        match = _OBLIGATION.match(line)
+        if not match or match["name"] not in OBLIGATIONS:
+            return Refusal(
+                OBLIGATION_MALFORMED,
+                f"{line.strip()[:120]!r} is not 'Obligation <name>: "
+                f"{'|'.join(OBLIGATION_STATES)}' with <name> one of {list(OBLIGATIONS)}",
+            )
+        if any(ob.name == match["name"] for ob in found):
+            return Refusal(OBLIGATION_MALFORMED, f"obligation {match['name']} is stated twice")
+        found.append(Obligation(match["name"], match["state"], match["note"] or ""))
+    return tuple(found)
+
+
+def _supersede(body: str) -> tuple[int, Grant] | Refusal | None:
+    """The ``Supersedes:`` and ``Grant:`` pair, which only travel together (M-A4-3)."""
+    leads = [line for line in body.splitlines() if _SUPERSEDES_LEAD.match(line)]
+    grants = [line for line in body.splitlines() if _GRANT_LEAD.match(line)]
+    if not leads and not grants:
+        return None
+    if len(leads) != 1 or len(grants) != 1:
+        return Refusal(
+            SUPERSEDE_MALFORMED,
+            "a superseding verdict carries exactly one 'Supersedes: <comment id>' line and "
+            "exactly one 'Grant: <decision id> — <scope>' line",
+        )
+    target = _SUPERSEDES.match(leads[0])
+    if not target:
+        return Refusal(
+            SUPERSEDE_MALFORMED, f"{leads[0].strip()[:120]!r} is not 'Supersedes: <comment id>'"
+        )
+    grant = _GRANT.match(grants[0])
+    if not grant:
+        return Refusal(
+            SUPERSEDE_MALFORMED,
+            f"{grants[0].strip()[:120]!r} is not 'Grant: <decision id> — <scope it cleared>'",
+        )
+    return int(target["id"]), Grant(grant["id"], grant["scope"])
+
+
+#: Witness texts that state there is no executable criterion (closures stay prose-lenient).
+_NO_WITNESS = re.compile(r"^(?:none|n/?a)\b", re.I)
+
+
+def _red_criteria(record: VerdictRecord) -> list[str]:
+    """Executable failing criteria a verdict names: expect:fail audit tests, closure witnesses.
+
+    A closure whose negative regression witness is stated but names no test this parser can
+    extract still counts (M-A4-4 F1): the criterion is unknown, and unknown is never cleared.
+    Only an empty witness or one that says ``none`` / ``n/a`` names no criterion.
+    """
+    red = [test.path for test in record.audit_tests or () if test.expect == "fail"]
+    for closure in record.closures:
+        extracted = [path for path, _ in closure.witness_tests]
+        if extracted:
+            red += extracted
+            continue
+        witness = dict(closure.fields).get("negative_regression_witness", "")
+        stated = witness.strip().strip("`*_ ").strip()
+        if stated and not _NO_WITNESS.match(stated):
+            red.append(f"{closure.finding}: an unextracted negative regression witness")
+    return sorted(set(red))
+
+
+def _apply_supersedes(
+    at_head: list[VerdictRecord], by_id: Mapping[int, VerdictRecord]
+) -> list[VerdictRecord] | Refusal:
+    """The verdicts at the head that no valid ``Supersedes:`` replaces.
+
+    A supersede holds only for an earlier verdict on the same PR at the same head by the same
+    auditor. One by another auditor is ignored, so the two still contradict. One pointing at no
+    verdict, at another head or PR, or at a FAIL that names an executable failing criterion is
+    refused: at the same head that criterion is still red, and a grant clears scope, never a red
+    criterion.
+    """
+    superseded: set[int] = set()
+    for record in at_head:
+        if record.supersedes is None:
+            continue
+        target = by_id.get(record.supersedes)
+        if target is None:
+            return Refusal(
+                SUPERSEDE_REFUSED,
+                f"comment {record.comment_id} supersedes {record.supersedes}, "
+                "which is no verdict on this PR",
+            )
+        if (
+            target.repo.lower() != record.repo.lower()
+            or target.pr != record.pr
+            or target.head_sha != record.head_sha
+        ):
+            return Refusal(
+                SUPERSEDE_REFUSED,
+                f"comment {record.comment_id} supersedes {target.comment_id}, a verdict at "
+                f"{target.repo}#{target.pr}@{target.head_sha}, not at this head",
+            )
+        if _order_key(target) >= _order_key(record):
+            return Refusal(
+                SUPERSEDE_REFUSED,
+                f"comment {record.comment_id} supersedes {target.comment_id}, which is not earlier",
+            )
+        if target.auditor != record.auditor:
+            continue  # another auditor's verdict stands; the contradiction check decides
+        red = _red_criteria(target) if not target.passed else []
+        if red:
+            return Refusal(
+                SUPERSEDE_REFUSED,
+                f"comment {record.comment_id} supersedes FAIL {target.comment_id}, whose "
+                f"executable criterion is still red at {record.head_sha}: {', '.join(red)}; "
+                "a grant clears scope, never a red criterion",
+            )
+        superseded.add(target.comment_id)
+    return [record for record in at_head if record.comment_id not in superseded]
+
+
+def _order_key(record: VerdictRecord) -> tuple[str, int]:
+    return record.issued_at, record.comment_id
+
+
+def _closures(body: str) -> tuple[Closure, ...]:
+    """Closure records of the findings a comment describes. Lenient: prose is never refused."""
+    closures: list[Closure] = []
+    current: dict[str, Any] | None = None
+    last: str | None = None
+
+    def flush() -> None:
+        if current is not None:
+            closures.append(
+                Closure(current["id"], current["title"], tuple(current["fields"].items()))
+            )
+
+    for raw in body.splitlines():
+        header = _FINDING.match(raw.strip())
+        if header and not raw.startswith((" ", "\t")):
+            flush()
+            title = header["title"].strip().rstrip("*").strip().lstrip(":").strip()
+            current, last = {"id": header["id"], "title": title, "fields": {}}, None
+            continue
+        if current is None:
+            continue
+        field_line = _CLOSURE_FIELD.match(raw)
+        if field_line:
+            label = (field_line["bold"] or field_line["plain"]).strip().lower()
+            key = _CLOSURE_LABELS.get(label)
+            if key is not None and key not in current["fields"]:
+                current["fields"][key] = field_line["value"].strip()
+                last = key
+            else:
+                last = None
+            continue
+        if raw.startswith((" ", "\t")) and raw.strip() and last is not None:
+            value = current["fields"][last]
+            current["fields"][last] = f"{value}\n{raw.strip()}" if value else raw.strip()
+            continue
+        if raw.strip():
+            # Any other unindented text ends the finding's closure block.
+            flush()
+            current, last = None, None
+    flush()
+    return tuple(closures)
+
+
+def render_closure(closure: Closure) -> str:
+    """The comment text of one closure record; ``_closures`` parses it back to the same record."""
+    head = (
+        f"**Finding {closure.finding}: {closure.title}**"
+        if closure.title
+        else (f"**Finding {closure.finding}**")
+    )
+    lines = [head]
+    for key, value in closure.fields:
+        first, *rest = value.split("\n") if value else [""]
+        lines.append(f"- **{_CLOSURE_LABEL_OF[key]}:** {first}".rstrip())
+        lines += [f"  {line}" for line in rest]
+    return "\n".join(lines)
+
+
+def render_audit_tests(tests: Sequence[AuditTest]) -> str:
+    if not tests:
+        return "Audit tests: none"
+    return "\n".join(
+        ["Audit tests:"]
+        + [
+            f"- {t.path} sha256:{t.sha256}" + (" expect:fail" if t.expect == "fail" else "")
+            for t in tests
+        ]
+    )
+
+
+def render_obligations(obligations: Sequence[Obligation]) -> str:
+    return "\n".join(
+        f"Obligation {ob.name}: {ob.state}" + (f" — {ob.note}" if ob.note else "")
+        for ob in obligations
+    )
+
+
 def validate_record(document: Mapping[str, Any]) -> None:
     """Raise ``jsonschema.ValidationError`` unless the document is a valid record."""
     import jsonschema  # noqa: PLC0415 - governance venv dependency
@@ -315,6 +707,30 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
     lane_spec = _lane_spec(body)
     if isinstance(lane_spec, Refusal):
         return lane_spec
+    audit_tests = _audit_tests(body)
+    if isinstance(audit_tests, Refusal):
+        return audit_tests
+    obligations = _obligations(body)
+    if isinstance(obligations, Refusal):
+        return obligations
+    supersede = _supersede(body)
+    if isinstance(supersede, Refusal):
+        return supersede
+    if line.group("verdict") == "PASS":
+        failing = [t.path for t in audit_tests or () if t.expect == "fail"]
+        if failing:
+            return Refusal(
+                PASS_WITH_FAILING_CRITERION,
+                f"a PASS names intentionally failing audit test(s): {', '.join(failing)}",
+            )
+        open_obligations = [
+            f"{ob.name}={ob.state}" for ob in obligations if ob.state in ("FAIL", "UNKNOWN")
+        ]
+        if open_obligations:
+            return Refusal(
+                OBLIGATION_NOT_CLOSED,
+                f"a PASS lists obligation(s) not closed: {', '.join(open_obligations)}",
+            )
 
     comment_id = comment.get("id")
     issued_at = comment.get("created_at")
@@ -334,6 +750,11 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
         members=tuple(members),
         required_ci=required_ci,
         lane_spec=lane_spec,
+        closures=_closures(body),
+        audit_tests=audit_tests,
+        obligations=obligations,
+        supersedes=supersede[0] if supersede else None,
+        grant=supersede[1] if supersede else None,
     )
     import jsonschema  # noqa: PLC0415 - governance venv dependency
 
@@ -412,6 +833,7 @@ def verify(
         return Refusal(COMMENTS_UNREADABLE, f"cannot read {repo}#{pr}'s comments: {exc}")
 
     at_head: list[VerdictRecord] = []
+    by_id: dict[int, VerdictRecord] = {}
     malformed_at_head: list[str] = []
     skipped = 0
     for comment in sorted(comments, key=_order):
@@ -423,6 +845,7 @@ def verify(
             if _names_head(comment, repo, pr, head_sha):
                 malformed_at_head.append(f"comment {comment.get('id')}: {parsed.reason}")
             continue
+        by_id[parsed.comment_id] = parsed
         if parsed.repo.lower() == repo.lower() and parsed.pr == pr and parsed.head_sha == head_sha:
             at_head.append(parsed)
     if not at_head:
@@ -435,6 +858,10 @@ def verify(
             VERDICT_MALFORMED_AT_HEAD,
             f"a verdict at {head_sha} does not parse ({'; '.join(malformed_at_head)})",
         )
+    standing = _apply_supersedes(at_head, by_id)
+    if isinstance(standing, Refusal):
+        return standing
+    at_head = standing
     if len({record.verdict for record in at_head}) > 1:
         sequence = ", ".join(f"{r.verdict} (comment {r.comment_id})" for r in at_head)
         return Refusal(VERDICT_CONTRADICTED, f"verdicts at {head_sha} disagree: {sequence}")
@@ -525,15 +952,22 @@ class GhRestClient:
 
 
 __all__ = [
+    "OBLIGATIONS",
     "SCHEMA",
     "SCHEMA_PATH",
+    "AuditTest",
+    "Closure",
     "GhRestClient",
     "Member",
+    "Obligation",
     "Refusal",
     "VerdictClient",
     "VerdictRecord",
     "is_verdict_comment",
     "parse_comment",
+    "render_audit_tests",
+    "render_closure",
+    "render_obligations",
     "validate_record",
     "verify",
 ]

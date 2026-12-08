@@ -25,6 +25,22 @@ if str(_REPO) not in sys.path:
 
 SOURCE = "generated-data"
 
+#: Automatic PE/SGD ingest is off unless this is exactly ``1``: operator
+#: decisions MEM3 and MEM16, CANONICAL_LAW §8.18 (MEM-G12). Its trigger is the
+#: Program Execution delivery worker draining its outbox, neither a session end
+#: nor a publication, so it has its own switch. Same semantics as
+#: ``ops/hooks/pr_publish_memory_write.py``.
+WRITES_SWITCH = "L9_MEMORY_PE_INGEST_WRITES"
+#: Reported while off, with exit 0. Not ``rejected``: the delivery worker
+#: deletes a rejected candidate; a deferred one stays queued and owed, with no
+#: failed attempt and no dead letter (delivery_worker.drain_memory_outbox).
+DEFERRED_STATUS = "deferred"
+
+
+def writes_enabled() -> bool:
+    """True only when the operator switched automatic PE/SGD ingest on."""
+    return os.environ.get(WRITES_SWITCH, "").strip() == "1"
+
 
 def _namespace_from_candidate_source(source: Mapping[str, Any]) -> str | None:
     """Prefer the candidate's recorded repository over the drain process cwd."""
@@ -136,6 +152,18 @@ def ingest_candidate(
             "write_receipt_id": candidate_id,
             "group_id": namespace,
         }
+    if not writes_enabled():
+        print(
+            f"ingest_memory_candidate: write off ({WRITES_SWITCH} is not 1; "
+            "CANONICAL_LAW §8.18); the candidate stays owed",
+            file=sys.stderr,
+        )
+        return {
+            "status": DEFERRED_STATUS,
+            "candidate_id": candidate_id,
+            "group_id": namespace,
+            "error": f"automatic writes off ({WRITES_SWITCH} unset)",
+        }
     client = client or _memory_client(str(source.get("packet_id") or "") or None)
     if not client.binding.ok:
         raise RuntimeError("memory runtime unbound: " + "; ".join(client.binding.reasons))
@@ -184,7 +212,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     json.dump(result, sys.stdout, sort_keys=True)
     sys.stdout.write("\n")
-    return 0 if str(result.get("status")) in {"accepted", "deduplicated"} else 1
+    # Deferred exits 0: it is a verdict the delivery worker keeps owed, not a
+    # command failure its transport would raise on (MEM-G12, MEM-R5).
+    return 0 if str(result.get("status")) in {"accepted", "deduplicated", DEFERRED_STATUS} else 1
 
 
 if __name__ == "__main__":
