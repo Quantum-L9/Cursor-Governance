@@ -14,9 +14,12 @@ Governing projection: `l9.projection/coding-agent-execution@1`, bundle `acbd296b
 L9-UNKNOWN-001, L9-VALIDATION-001, `l9.contract/independent-audit@1`,
 `l9.contract/evidence-and-receipt@1`.
 
-Status: **design and test drafts only.** The call sites in `ops/autonomy/first_publication_gate.py`,
-`ops/scripts/open_pr_after_gate.sh` and `ops/scripts/run_pr_gate.sh` are edited after
-`GATE A3b` (after GATE-FX #1620 merges).
+Status: **implemented under GATE A3b (M-A3-12, master ruling CA-Q6).** Not ready to merge
+until GATE-FX #1620 merges: its receipt-store protection (`assignment_store_decision` in
+`coding_agent_binding_gate.py`) is a precondition, because without it the host transcript and the
+assignment receipt are files the model can write (A3 SPEC §6 gap 1). This PR does not edit
+`coding_agent_binding_gate.py`, and no test here stubs or depends on that function. The
+dependency is stated, not simulated.
 
 ## 1. What phase 1 left unwired
 
@@ -114,8 +117,16 @@ git repository with a bare remote. Only the GitHub REST reads are stubbed.
 | PR file list unreadable | denied (unknown is not admission) |
 | intentionally failing contributed test | admitted for publication; it still fails (implementation REJECTED) |
 
-`run_pr_gate.sh` expected-red (§2.4) and the publisher call (§2.3) are covered by shell-level tests
-after GATE A3b, in the existing gate-test style.
+Shell-level tests run the real shell functions:
+
+- `tests/ops/autonomy/test_open_pr_after_gate_contribution.py` covers the publisher. A session
+  with no receipt is unchanged. Admitted pushes. Refused or failed (1, 2, 127) pushes nothing. A
+  retry after a rejected push is judged again. No PR number means no decision.
+- `tests/ops/autonomy/test_run_pr_gate_expected_red.py` covers expected-red, with real pytest per
+  file. Admitted plus failing gives expected-red. Each of these stays red: no receipt, refused,
+  broken file (collection error), passing file, failure outside the contribution, nothing
+  contributed. A structural check confirms the end of the gate writes no PASS receipt and no
+  latch.
 
 ## 4. Non-goals
 
@@ -123,3 +134,17 @@ No law text (A2), no launch role (A1), no verdict or ready check (A4), no audito
 second publisher, no raw-push exception for builders, no change to the general `make pr`
 footprint gap (#1616). #1484 and #1266 close only when this PR merges and a real auditor
 contribution has published through it.
+
+## 5. Residual gaps (deny / UNKNOWN; none weakened)
+
+1. **Store integrity rests on GATE-FX #1620.** Until `assignment_store_decision` protects the
+   receipt store, a session that can write the host transcript and the receipt directly could
+   construct admissible evidence. The F1 fix confines the reader to the host's own transcript,
+   which narrows this but does not close it. This PR must not merge before #1620.
+2. **"Registered CTO" is checked as equality** (A3 SPEC §6 gap 2): UNKNOWN, reported.
+3. **`HOME` and the session-id environment are process environment.** The publisher and gate run
+   in a model-launched process, so the session's host transcript and receipt are located through
+   them. The protection of those files (gap 1) is what makes a relocated `HOME` useless: a
+   relocated home holds no host transcript the host wrote. UNKNOWN until GATE-FX lands.
+4. **The general `make pr` footprint gap stays open** (#1616). A3b only adds a decision for
+   receipt-holding sessions and changes nothing for others (CA-Q3 Q2).
