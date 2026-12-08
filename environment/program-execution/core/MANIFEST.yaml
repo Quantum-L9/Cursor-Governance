@@ -357,11 +357,11 @@ files:
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
   bytes: 3814
 - path: program-execution-controller-template/scripts/pec/contracts.py
-  sha256: d78233b1a0a9c154423beb0a3e7716647acd0a841f9bd5e0ad3a3c5016a3ed25
-  bytes: 30312
+  sha256: fa135d2015adb7b4fc19e02767957a112a8ab99566bc1846552cda2821f63c6b
+  bytes: 31706
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: 70ea3f187552e46037cf984b74fc19f9d656506183f2971529c6b5a29f440e81
-  bytes: 233994
+  sha256: 280222f6f2896834b494b143d4b8c82ab6c1f7185c92a6e695a01f50c11cc1c2
+  bytes: 234333
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
@@ -674,3 +674,6 @@ files:
 integrity:
   algorithm: sha256
   self_excluded: true
+summary:
+  file_count: 223
+  total_bytes: 1283075
