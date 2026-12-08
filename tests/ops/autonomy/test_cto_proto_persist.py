@@ -228,8 +228,11 @@ def test_one_auditor_never_a_second_and_never_a_cto() -> None:
         assert "never a second auditor" in text, surface
 
 
-def test_pec_auditor_launch_refusal_is_a_blocker_until_the_gate_admits_it() -> None:
-    assert "a refused auditor launch is a CTO-BLOCKER" in _pec()
+def test_pec_auditor_launch_is_admitted_and_a_refusal_stays_a_blocker() -> None:
+    pec = _pec()
+    assert "launch-spec and swarm_role_gate admit that one launch from a /lcto-pec session" in pec
+    assert "Until launch-spec and swarm_role_gate admit" not in pec
+    assert "a refused auditor launch is a CTO-BLOCKER" in pec
 
 
 def test_dotgithub_rule_never_direct_merge_and_names_the_queue_tool() -> None:

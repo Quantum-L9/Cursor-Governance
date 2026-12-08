@@ -397,6 +397,21 @@ AUDIT_VERDICT_INSTRUCTION = (
 )
 
 
+def with_audit_verdict(prompt: str) -> str:
+    """An auditor launch prompt with the B2 verdict instruction appended, as launch-spec emits."""
+    return prompt.rstrip("\n") + "\n" + AUDIT_VERDICT_INSTRUCTION
+
+
+def auditor_launch_prompt(contract: dict[str, Any], cto_session: str) -> str:
+    """The exact ``append_system_prompt`` of ``launch-spec --role auditor`` for ``cto_session``.
+
+    swarm_role_gate.py compares a /lcto-pec sub-CTO's auditor launch with it byte for byte.
+    """
+    from projection_mode import render_auditor_prompt  # noqa: PLC0415
+
+    return with_audit_verdict(render_auditor_prompt(contract, cto_session))
+
+
 def launch_caller_session() -> str:
     """The cross-session id of the session running launch-spec, or "" when the host does
     not name one (PROTO-NEST). create_session makes the caller the child's parent."""
@@ -800,6 +815,24 @@ def lcto_pec_receipt(workspace: Path, session_id: str | None = None) -> dict[str
     return {**state, "path": str(path)}
 
 
+def lcto_pec_launch_refusal(held: dict[str, Any], role: str, cto_session: str) -> str | None:
+    """The launch-spec refusal for a /lcto-pec receipt holder, or None for its one auditor.
+
+    ONE AUDITOR PER CTO (governance/lcto-pec-mode/MODE.yaml): the sub-CTO launches one auditor
+    only, as its own child. Every other role (a coding agent, a CTO) stays refused. Fail
+    closed: an unreadable receipt, or one that does not name the auditor's CTO session as its
+    own, refuses the auditor too.
+    """
+    if role != ROLE_AUDITOR:
+        return "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION"
+    owner = held.get("session_id")
+    if held.get("state") == "UNREADABLE" or not isinstance(owner, str) or not owner.strip():
+        return "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION"
+    if cto_session.strip() != owner.strip():
+        return "LCTO_PEC_AUDITOR_NOT_OWN_CHILD"
+    return None
+
+
 def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
     """Record this session's /lcto-pec receipt (narrowing only)."""
     from projection_mode import _ensure_state_git_exclude  # noqa: PLC0415
@@ -817,7 +850,10 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
         "contract": str(LCTO_PEC_CONTRACT),
         "contract_sha256": hashlib.sha256(LCTO_PEC_CONTRACT.read_bytes()).hexdigest(),
         "enforcement": LCTO_PEC_ENFORCEMENT,
-        "effect": "narrowing only: launch-spec refuses every session launch from this session",
+        "effect": (
+            "narrowing only: launch-spec refuses every session launch from this session "
+            "except its one auditor"
+        ),
     }
     for target in (path, lcto_pec_session_path(current)):
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1250,10 +1286,15 @@ class CtoMode(ProjectionMode):
             return _refuse("LAUNCH_PARENT_NOT_CALLER")
         if args.mode == LCTO_PEC:
             return self._print_lcto_pec_launch_spec(args)
-        # Interim worker restriction (governance/lcto-pec-mode/MODE.yaml enforcement): a
-        # sub-CTO holding a /lcto-pec receipt launches no session. No receipt, no change.
-        if lcto_pec_receipt(args.workspace.resolve(), args.session_id) is not None:
-            return _refuse("LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION")
+        # Worker restriction (governance/lcto-pec-mode/MODE.yaml enforcement): a sub-CTO
+        # holding a /lcto-pec receipt launches no session except its one auditor (ONE AUDITOR
+        # PER CTO), as its own child; that launch still needs a Brief-Kind: auditor brief
+        # below. No receipt, no change.
+        held = lcto_pec_receipt(args.workspace.resolve(), args.session_id)
+        if held is not None:
+            refused = lcto_pec_launch_refusal(held, args.role, args.cto_session)
+            if refused:
+                return _refuse(refused)
         record: dict[str, Any] | None = None
         if args.role != ROLE_CTO:
             if args.brief is None:
@@ -1292,9 +1333,7 @@ class CtoMode(ProjectionMode):
             session = spec.get("create_session") or {}
             prompt = session.get("append_system_prompt")
             if isinstance(prompt, str):
-                session["append_system_prompt"] = (
-                    prompt.rstrip("\n") + "\n" + AUDIT_VERDICT_INSTRUCTION
-                )
+                session["append_system_prompt"] = with_audit_verdict(prompt)
         print(json.dumps(spec, indent=2, sort_keys=True))
         return 0
 

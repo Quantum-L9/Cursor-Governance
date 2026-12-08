@@ -51,8 +51,11 @@ G13 role gates (amendment 2026-12-02):
 
 /lcto-pec (governance/lcto-pec-mode/MODE.yaml): a session whose workspace holds its own
 ``.l9/lcto-pec-mode/session.json`` receipt (``cto_mode.py on --mode lcto-pec``) is a sub-CTO
-whose workers are PEC container coding agents; its ``create_session`` is denied. The mode is
-read from that receipt, never from session_role; without a receipt nothing changes.
+whose workers are PEC container coding agents; its ``create_session`` is denied, except its
+one auditor (ONE AUDITOR PER CTO): a launch whose prompt is exactly
+``cto_mode.py launch-spec --role auditor`` for its own session. That launch then meets the
+reporting-CTO, G13 one-live-auditor-per-pool and HOLD checks unchanged. The mode is read from
+that receipt, never from session_role; without a receipt nothing changes.
 
 Contract: stdin is the Claude PreToolUse payload; a deny prints the standard
 ``permissionDecision: deny`` document and exits 0; no decision exits 0 silently.
@@ -399,7 +402,8 @@ LCTO_PEC_REASON = (
     "denied: this session is a /lcto-pec sub-CTO (receipt {receipt}). Its workers are "
     "exclusively PEC coding agents in Docker containers started with "
     "make -f ops/make/program-execution.mk pec-container; it "
-    "launches no session (governance/lcto-pec-mode/MODE.yaml workers.cloud_coding_agents). "
+    "launches no session but its one auditor, exactly as cto_mode.py launch-spec --role auditor "
+    "prints it (governance/lcto-pec-mode/MODE.yaml workers.cloud_coding_agents). "
     "Ask the master CTO with a CTO-QUESTION line instead."
 )
 
@@ -458,7 +462,39 @@ def _lcto_pec_reason(
         held = {"path": str(receipt), "state": "UNREADABLE"}
     if held is None:
         return None
+    if _is_lcto_pec_auditor_launch((event or {}).get("tool_input"), held, session):
+        # ONE AUDITOR PER CTO: the sub-CTO's one auditor is admitted here; the reporting-CTO,
+        # G13 one-live-auditor-per-pool and HOLD checks after this still apply unchanged.
+        return None
     return LCTO_PEC_REASON.format(receipt=held.get("path") or receipt)
+
+
+def _is_lcto_pec_auditor_launch(tool_input: Any, held: dict[str, Any], session: str | None) -> bool:
+    """True only for the sub-CTO's own auditor, launched exactly as launch-spec prints it.
+
+    The receipt must be readable and name this session, the prompt must be byte for byte
+    ``cto_mode.auditor_launch_prompt`` for this session, and no ``role:cto`` tag may ride on
+    it. Anything else (a coding agent, a CTO, an edited prompt, another CTO's auditor) stays
+    denied. A contract that cannot be loaded admits nothing (fail closed).
+    """
+    if not isinstance(tool_input, dict) or not _is_auditor_launch(tool_input):
+        return False
+    owner = held.get("session_id")
+    if held.get("state") == "UNREADABLE" or not isinstance(owner, str) or not owner.strip():
+        return False
+    if not session or session.strip() != owner.strip():
+        return False
+    tags = tool_input.get("tags")
+    tag_values = tags if isinstance(tags, list) else [tags]
+    if any(isinstance(tag, str) and tag.strip().lower() == CTO_ROLE_TAG for tag in tag_values):
+        return False
+    try:
+        import cto_mode  # noqa: PLC0415 - loaded only for a /lcto-pec auditor launch
+
+        expected = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), owner.strip())
+    except Exception:  # noqa: BLE001 - an unreadable contract admits no launch
+        return False
+    return tool_input.get("append_system_prompt") == expected
 
 
 def is_cross_session_tool(tool_name: str) -> bool:

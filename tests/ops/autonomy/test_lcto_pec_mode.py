@@ -500,6 +500,14 @@ CREATE = "mcp__claude-code-remote__create_session"
 
 @pytest.fixture
 def gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # The gate under test is this checkout's. Another module in the same run can load the
+    # installed copy (the PreToolUse wrapper runs ~/.cursor-governance's and puts its
+    # directory first on sys.path), so a cached module from elsewhere is dropped here.
+    for name in ("swarm_role_gate", "session_role"):
+        loaded = sys.modules.get(name)
+        if loaded is not None and Path(loaded.__file__ or "").resolve().parent != AUTONOMY:
+            monkeypatch.delitem(sys.modules, name)
+    monkeypatch.syspath_prepend(str(AUTONOMY))
     import session_role  # noqa: PLC0415
     import swarm_role_gate  # noqa: PLC0415
 
@@ -596,3 +604,137 @@ def test_gate_restriction_is_launch_only(gate, tmp_path: Path) -> None:
     tool = "mcp__claude-code-remote__send_message"
     event = _gate_event(workspace, "sub-cto-1", "CTO-STATUS: ready-to-merge 1 abc", tool)
     assert _evaluate(swarm_role_gate, *event) is None
+
+
+# --- ONE AUDITOR PER CTO: the sub-CTO's one auditor launch is admitted ----------------------
+# governance/lcto-pec-mode/MODE.yaml sub_cto_system_prompt "ONE AUDITOR PER CTO" (operator
+# 2026-12-08: "each cto should have 1 auditor agent"). Operator approval of this change, in
+# chat: "approved: let /lcto-pec sub-CTOs launch their one auditor".
+
+SUB_CTO = "sub-cto-1"
+AUDITOR_BRIEF = "# Audit lane P1\nBrief-Kind: auditor\n\n## SCOPE\nAudit PR #1 at its head.\n"
+
+
+def _sub_cto_launch(
+    tmp_path: Path, *extra: str, cto_session: str = SUB_CTO, session: str = SUB_CTO
+) -> subprocess.CompletedProcess[str]:
+    return _run(
+        "launch-spec",
+        "--cto-session",
+        cto_session,
+        "--lane-repo",
+        "acme/lane",
+        "--model",
+        MODEL,
+        "--workspace",
+        str(_workspace(tmp_path)),
+        *extra,
+        env=_env(CLAUDE_CODE_SESSION_ID=session),
+    )
+
+
+def _auditor_args(tmp_path: Path, text: str = AUDITOR_BRIEF) -> list[str]:
+    return ["--role", "auditor", "--brief", str(_brief(tmp_path, text))]
+
+
+def test_receipt_holder_launches_its_one_auditor(tmp_path: Path) -> None:
+    _on(tmp_path, SUB_CTO)
+    result = _sub_cto_launch(tmp_path, *_auditor_args(tmp_path))
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    spec = json.loads(result.stdout)
+    assert spec["role"] == "auditor"
+    assert spec["brief"]["kind"] == "auditor"
+    prompt = spec["create_session"]["append_system_prompt"]
+    assert prompt == cto_mode.auditor_launch_prompt(cto_mode.load_contract(), SUB_CTO)
+    assert f"register-auditor --cto-session {SUB_CTO}" in prompt
+
+
+def test_receipt_holder_auditor_still_needs_an_auditor_brief(tmp_path: Path) -> None:
+    _on(tmp_path, SUB_CTO)
+    _refused(
+        _sub_cto_launch(tmp_path, *_auditor_args(tmp_path, BUILDER)),
+        "AUDITOR_ROLE_BRIEF_KIND_MISMATCH",
+    )
+    _refused(_sub_cto_launch(tmp_path, "--role", "auditor"), "BRIEF_REQUIRED")
+
+
+def test_receipt_holder_auditor_is_its_own_child_only(tmp_path: Path) -> None:
+    _on(tmp_path, SUB_CTO)
+    _refused(
+        _sub_cto_launch(tmp_path, *_auditor_args(tmp_path), cto_session=MASTER),
+        "LCTO_PEC_AUDITOR_NOT_OWN_CHILD",
+    )
+
+
+def test_receipt_holder_still_launches_no_coding_agent_and_no_cto(tmp_path: Path) -> None:
+    _on(tmp_path, SUB_CTO)
+    _refused(
+        _sub_cto_launch(
+            tmp_path, "--role", "coding-agent", "--brief", str(_brief(tmp_path, BUILDER))
+        ),
+        "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION",
+    )
+    _refused(_sub_cto_launch(tmp_path, "--role", "cto"), "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION")
+    _refused(
+        _sub_cto_launch(tmp_path, "--role", "cto", "--mode", "lcto-pec"),
+        "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION",
+    )
+
+
+def test_unreadable_receipt_refuses_the_auditor_too(tmp_path: Path) -> None:
+    receipt = _workspace(tmp_path) / ".l9" / "lcto-pec-mode" / "session.json"
+    receipt.parent.mkdir(parents=True)
+    receipt.write_text("{not json", encoding="utf-8")
+    _refused(
+        _sub_cto_launch(tmp_path, *_auditor_args(tmp_path)),
+        "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION",
+    )
+
+
+@pytest.mark.parametrize("reporting", [False, True])
+def test_gate_admits_the_sub_cto_auditor_and_g13_refuses_a_second(
+    gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reporting: bool
+) -> None:
+    swarm_role_gate, session_role = gate
+    monkeypatch.setenv("L9_CTO_POOL_DIR", str(tmp_path / "pools"))
+    workspace = _workspace(tmp_path)
+    if reporting:
+        session_role.register_cto(MASTER, session_id=SUB_CTO)
+    _receipt(workspace, SUB_CTO)
+    auditor = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), SUB_CTO)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor)) is None
+    # G13 unchanged: once the pool records an auditor, a second one is refused.
+    session_role.add_pool_member(SUB_CTO, "session_aud1", session_role.ROLE_AUDITOR)
+    assert (
+        _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor))
+        == swarm_role_gate.SECOND_AUDITOR_REASON
+    )
+
+
+def test_gate_still_refuses_the_sub_cto_coding_agent_and_cto(gate, tmp_path: Path) -> None:
+    swarm_role_gate, session_role = gate
+    workspace = _workspace(tmp_path)
+    _receipt(workspace, SUB_CTO)
+    contract = cto_mode.load_contract()
+    child = projection_mode.render_child_prompt(contract, SUB_CTO)
+    cto = projection_mode.render_reporting_cto_prompt(contract, SUB_CTO)
+    for prompt in (child, cto):
+        denied = _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, prompt))
+        assert denied and denied.startswith("denied: this session is a /lcto-pec sub-CTO")
+    auditor = cto_mode.auditor_launch_prompt(contract, SUB_CTO)
+    # An edited auditor prompt, another CTO's auditor, or a role:cto tag is not admitted.
+    tool, event = _gate_event(workspace, SUB_CTO, auditor + "\nalso build things")
+    assert _evaluate(swarm_role_gate, tool, event)
+    other = cto_mode.auditor_launch_prompt(contract, MASTER)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, other))
+    tool, event = _gate_event(workspace, SUB_CTO, auditor)
+    event["tool_input"]["tags"] = ["role:cto"]
+    assert _evaluate(swarm_role_gate, tool, event)
+
+
+def test_gate_refuses_the_auditor_on_an_unreadable_receipt(gate, tmp_path: Path) -> None:
+    swarm_role_gate, _ = gate
+    workspace = _workspace(tmp_path)
+    _receipt(workspace, None, body="{not json")
+    auditor = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), SUB_CTO)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor))
