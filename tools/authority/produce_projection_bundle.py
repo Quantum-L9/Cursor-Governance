@@ -25,6 +25,7 @@ Consumers verify the committed bundle with their own skill verifier:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -33,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -166,6 +168,45 @@ def _canonical_digest(value: Any) -> str:
 
 def _git_head(root: Path) -> str:
     return _run(["git", "-C", str(root), "rev-parse", "HEAD"]).strip()
+
+
+@contextlib.contextmanager
+def _authority_at(root: Path, revision: str) -> Iterator[Path]:
+    """Yield an authority checkout whose HEAD is *revision* (#932).
+
+    The checkout itself when its HEAD already is *revision*. Otherwise, when the revision is a
+    commit present locally, a temporary detached worktree of it, removed afterwards (also on
+    failure); the caller's checkout is never moved. An absent revision is still refused: the
+    driver never fetches.
+    """
+    if _git_head(root) == revision:
+        yield root
+        return
+    present = subprocess.run(
+        ["git", "-C", str(root), "cat-file", "-e", f"{revision}^{{commit}}"],
+        capture_output=True,
+        check=False,
+    )
+    if present.returncode != 0:
+        raise ProductionError(
+            f"authority checkout HEAD is not {revision} and the revision is not present locally"
+        )
+    with tempfile.TemporaryDirectory(prefix="l9-authority-") as scratch_name:
+        worktree = Path(scratch_name) / "authority"
+        _run(["git", "-C", str(root), "worktree", "add", "--detach", str(worktree), revision])
+        try:
+            if _git_head(worktree) != revision:
+                raise ProductionError(f"temporary authority worktree is not at {revision}")
+            yield worktree
+        finally:
+            subprocess.run(
+                ["git", "-C", str(root), "worktree", "remove", "--force", str(worktree)],
+                capture_output=True,
+                check=False,
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "worktree", "prune"], capture_output=True, check=False
+            )
 
 
 def _git_show(root: Path, revision: str, path: str) -> Any:
@@ -316,8 +357,26 @@ def produce_binding(
     """
     if not _SHA.match(revision) or not _SHA.match(compiler_revision):
         raise ProductionError("--authority-revision and --compiler-revision are full 40-hex SHAs")
-    if _git_head(authority_root) != revision:
-        raise ProductionError(f"authority checkout HEAD is not {revision}")
+    with _authority_at(authority_root, revision) as checkout:
+        _produce_binding_at(
+            compiler=compiler,
+            authority_root=checkout,
+            revision=revision,
+            compiler_revision=compiler_revision,
+            binding_ref=binding_ref,
+            output=output,
+        )
+
+
+def _produce_binding_at(
+    *,
+    compiler: list[str],
+    authority_root: Path,
+    revision: str,
+    compiler_revision: str,
+    binding_ref: str,
+    output: Path,
+) -> None:
     plan = binding_plan(authority_root, revision, binding_ref)
     output.mkdir(parents=True)
     domains: list[dict[str, Any]] = []
@@ -385,8 +444,28 @@ def produce(
     """Run the compiler at *revision* and write the bundle into *output* (which must not exist)."""
     if not _SHA.match(revision) or not _SHA.match(compiler_revision):
         raise ProductionError("--authority-revision and --compiler-revision are full 40-hex SHAs")
-    if _git_head(authority_root) != revision:
-        raise ProductionError(f"authority checkout HEAD is not {revision}")
+    with _authority_at(authority_root, revision) as checkout:
+        _produce_at(
+            compiler=compiler,
+            authority_root=checkout,
+            revision=revision,
+            compiler_revision=compiler_revision,
+            profile_ref=profile_ref,
+            composition_ref=composition_ref,
+            output=output,
+        )
+
+
+def _produce_at(
+    *,
+    compiler: list[str],
+    authority_root: Path,
+    revision: str,
+    compiler_revision: str,
+    profile_ref: str,
+    composition_ref: str | None,
+    output: Path,
+) -> None:
     classes = source_classes(authority_root, revision, profile_ref)
     with tempfile.TemporaryDirectory() as scratch_name:
         scratch = Path(scratch_name)

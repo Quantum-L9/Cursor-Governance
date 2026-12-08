@@ -12,6 +12,8 @@
 #   bash ops/scripts/agent_worktree_start.sh --agent-id claude --task-id T1
 #   bash ops/scripts/agent_worktree_start.sh --agent-id claude --task-id T1 \
 #        --worktree /path/to/wt --json
+#   bash ops/scripts/agent_worktree_start.sh --agent-id claude --task-id T1 \
+#        --branch fix/issue-1349      # optional; default agent/<agent-id>/<task-id>
 #
 # Non-main ancestry (stacked / campaign work) is an EXCEPTION and must be
 # authorized explicitly:
@@ -29,6 +31,8 @@ base_ref="origin/main"
 base_explicit=0
 resolved_tip_sha=""
 worktree=""
+branch_override=""
+branch_explicit=0
 emit_json=0
 
 die() { echo "FAIL: $*" >&2; exit 1; }
@@ -39,9 +43,10 @@ while [ "$#" -gt 0 ]; do
     --task-id)  task_id="${2:-}";  shift 2 ;;
     --base)     base_ref="${2:-}"; base_explicit=1; shift 2 ;;
     --worktree) worktree="${2:-}"; shift 2 ;;
+    --branch)   branch_override="${2:-}"; branch_explicit=1; shift 2 ;;
     --json)     emit_json=1; shift ;;
     -h|--help)
-      sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) die "unknown argument: $1" ;;
@@ -60,6 +65,21 @@ done
 
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git work tree"
 cd "$repo_root"
+
+# #1349: an optional --branch names the task branch instead of
+# agent/<agent-id>/<task-id>. Settled before any fetch: never the integration
+# branch, never a '..' range, and always a valid ref name.
+if [ "$branch_explicit" -eq 1 ]; then
+  case "$branch_override" in
+    "") die "--branch refused: empty branch name" ;;
+    main|master|refs/heads/main|refs/heads/master)
+      die "--branch refused: '$branch_override' is an integration branch (agents never work on main, §5)" ;;
+    *..*) die "--branch refused: '$branch_override' contains '..'" ;;
+    -*) die "--branch refused: '$branch_override' starts with '-'" ;;
+  esac
+  git check-ref-format --branch "$branch_override" >/dev/null 2>&1 \
+    || die "--branch refused: '$branch_override' is not a valid branch name"
+fi
 
 _resolve_auto_stack_tip() {
   local resolver="${L9_STACK_TIP_RESOLVER:-$SCRIPT_DIR/resolve_stack_tip.py}"
@@ -121,6 +141,9 @@ if [ -n "$resolved_tip_sha" ] && [ "$base_sha" != "$resolved_tip_sha" ]; then
 fi
 
 branch="agent/${agent_id}/${task_id}"
+if [ "$branch_explicit" -eq 1 ]; then
+  branch="$branch_override"
+fi
 if git show-ref --verify --quiet "refs/heads/${branch}"; then
   die "branch already exists: $branch (one branch per agent task; pick a new --task-id)"
 fi
