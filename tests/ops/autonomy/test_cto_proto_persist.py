@@ -322,3 +322,27 @@ def test_stood_down_builder_is_archived_in_the_same_turn(surface: str) -> None:
     text = SURFACES[surface]()
     for token in (ARCHIVE_REMINDER, ARCHIVE_SAME_TURN, NEVER_LEFT_IDLE):
         assert _flat(token) in text, (surface, token)
+
+
+#: Item m (operator directive 2026-12-08, relayed by the CTO, verbatim).
+ACT_ON_VERDICT = (
+    "ACT ON EVERY AUDIT VERDICT",
+    "Make this a permanent part of cto protocol — after every audit verdict, act in the same "
+    "turn, either sending me the PR to merge or passing the fix back. No builder waits on a CTO "
+    "answer.",
+    "confirms the audited head equals the live head",
+    "every builder CTO-QUESTION is answered in the turn it arrives",
+    "VERDICT_UNACTED",
+    "QUESTION_UNANSWERED",
+)
+
+
+@pytest.mark.parametrize("surface", ["master", "reporting", "pec", "lcto_md", "lcto_pec_md"])
+def test_every_audit_verdict_is_acted_on_in_the_same_turn(surface: str) -> None:
+    text = SURFACES[surface]()
+    for token in ACT_ON_VERDICT:
+        assert _flat(token) in text, (surface, token)
+
+
+def test_lcto_pec_contract_requires_the_act_on_verdict_marker() -> None:
+    assert ACT_ON_VERDICT[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
