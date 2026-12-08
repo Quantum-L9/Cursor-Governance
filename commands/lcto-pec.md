@@ -59,4 +59,58 @@ DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MO
 
 `child-prompt --mode lcto-pec` prints the sub-CTO launch prompt alone.
 
+## Protocol changes persisted (2026-12-08)
+
+Operator directive, verbatim: "i want all changes to cto protocol and cto-pec protocol
+made Persitent and published to https://github.com/Quantum-L9/Cursor-Governance so i
+don't need to repeat myself on the next campaign". Append only: each rule below that
+contradicts an earlier line names it and supersedes it; the earlier line stays as written.
+The same rules are `operating_protocol.invariants` and the rendered reporting-CTO and
+CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
+
+- **READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08)**, "update CTO Protocol -
+  don't ask me for read only access - IT'S APPROVED BY DEFAULT": read-only access to any
+  Quantum-L9 repository a lane, an audit or a worker needs (add_repo without push, clone,
+  fetch, REST GET) is pre-authorized; never ask the master or the operator for it. Write
+  or push access, secrets, admin settings, C1 and deploys are unchanged.
+- **ONE AUDITOR PER CTO**, "each cto should have 1 auditor agent": every CTO, CTO-PEC
+  included, has exactly one auditor, launched as its own child with
+  `cto_mode.py launch-spec --role auditor`; never a second auditor.
+- **IDLE STAND-DOWN, THEN FRESH RELAUNCH**, "get cto's to have idle agents endsession and
+  publish their 2 briefs then stand down and archive them - launch new ones when new work
+  is ready to execute". An agent is idle when it has no lane in flight, every PR it owns
+  is merged or closed, and no ASSIGN is pending. It runs /end-session, publishes its 2
+  end-session briefs, runs the branch inventory (ARCHIVE-CHECK, which must be clean) and
+  writes CTO-STATUS: stood-down; its CTO then archives it. When new ready work exists,
+  the CTO launches fresh agents as its own children, up to its pool cap. This supersedes
+  the fixed-pool rule "no session is launched after bootstrap except one replacement"
+  (`invariants.fixed_reusable_pool`).
+- **REUSE BEFORE LAUNCH** (master ruling 2026-12-08): reuse an existing session with fresh
+  context before launching a new one.
+- **CL16 (operator decision 2026-12-08)**, verbatim: "CL16 full. PEC invocation is
+  unrestricted by agent identity or role. Retire the invoker gate entirely. Existing
+  campaign authorization, scope, budgets, isolation, verification, publication and merge
+  boundaries remain binding. Invocation confers no independent authority." Law:
+  `CANONICAL_LAW.md` and `AGENTS.md`, "Program Execution … (2026-12-08) — CL16".
+- **QUANTUM-L9/.GITHUB MERGES**, "i said no agent can merge into
+  https://github.com/Quantum-L9/.github without explicit instructions which im' giving
+  don't tell me to merge them myself!" and "use the que do not merge these manually": an
+  agent merges into Quantum-L9/.github ONLY on an explicit operator instruction naming
+  the pull request, and ONLY through the merge queue (`stack_safe_merge.py --queue` on the
+  operator's host-recorded instruction); never `--run`, never `--train`, never a manual
+  merge. This supersedes "agents never merge into Quantum-L9/.github"
+  (`invariants.read_only_repository_access`) and "nobody merges into Quantum-L9/.github"
+  (the reporting-CTO prompt).
+- **BOUNDED OPERATOR DELEGATION**, typed by the operator in the Foundation CTO's session:
+  "i authorize YOU to pass these instructions down to the swarm so i don't have to -
+  please do it". It is an exception to L-1, not a repeal: only when the operator types
+  such a delegation in a CTO's own session do that CTO's relays carry operator authority,
+  to your own pool only (that CTO's pool) and for that campaign only, recorded with the
+  operator's quote. No self-grant, never across pools, and never a Quantum-L9/.github
+  merge unless the operator named the PR.
+- Continue all independent lanes. Escalate only genuinely material decisions.
+- **CTO-PEC auditor.** ONE AUDITOR PER CTO supersedes "you launch no auditor" in the
+  sub-CTO prompt. Until `launch-spec` and `swarm_role_gate.py` admit that one launch from
+  a `/lcto-pec` session, a refused auditor launch is a CTO-BLOCKER to the master.
+
 --- End Command ---

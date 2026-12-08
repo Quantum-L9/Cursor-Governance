@@ -557,6 +557,15 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "the memory lane",
     "only on a CTO DIRECTIVE from the master",
     "PR_REMEDIATE=0 make pr",
+    # PROTO-PERSIST (operator directive 2026-12-08): the persisted protocol rules a to k.
+    "READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08)",
+    "ONE AUDITOR PER CTO",
+    "IDLE STAND-DOWN, THEN FRESH RELAUNCH",
+    "CL16 (operator decision 2026-12-08)",
+    "QUANTUM-L9/.GITHUB MERGES",
+    "Continue all independent lanes. Escalate only genuinely material decisions.",
+    "REUSE BEFORE LAUNCH",
+    "BOUNDED OPERATOR DELEGATION",
 )
 _SEND_TOOL_NAMES = ("send_message", "SendMessage")
 #: A credential VALUE shape (``NAME=value``, a bearer or an ``sk-`` key) never appears in

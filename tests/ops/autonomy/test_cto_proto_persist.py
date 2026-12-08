@@ -176,14 +176,14 @@ def test_superseding_text_is_rendered_after_the_line_it_supersedes(
     rule: str, surface: str, old: str, new: str
 ) -> None:
     text = SURFACES[surface]()
-    old_at = text.find(_flat(old))
     new_at = text.find(_flat(new))
     assert new_at >= 0, f"rule {rule}: {surface} lacks superseding text {new!r}"
+    # The superseding text quotes the old line; look for the old line outside that quote.
+    # Where it is still rendered (append only), it must come before the superseding text.
+    outside = text.replace(_flat(new), "\0" * len(_flat(new)))
+    old_at = outside.find(_flat(old))
     if old_at >= 0:
-        # The original line stays (append only); the superseding text is rendered later.
-        assert old_at < new_at or text.count(_flat(old)) > 1, (
-            f"rule {rule}: superseding text precedes {old!r} in {surface}"
-        )
+        assert old_at < new_at, f"rule {rule}: superseding text precedes {old!r} in {surface}"
 
 
 def test_superseded_lines_stay_unedited() -> None:
