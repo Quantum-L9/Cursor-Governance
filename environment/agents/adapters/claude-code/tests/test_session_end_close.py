@@ -94,6 +94,9 @@ def test_close_runs_every_root_under_claude_session_end_without_a_publication(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = _load()
+    # Automatic SessionEnd writes are default off since MEM16 (§8.18); this
+    # test pins the behaviour with the switch on, which is main's behaviour.
+    monkeypatch.setenv("L9_MEMORY_SESSION_END_WRITES", "1")
     calls: list[dict] = []
     fake = types.ModuleType("ops.graphiti.hydration.close_session")
     fake.close_session = lambda **kw: calls.append(kw) or {"status": "closed_canonically"}
@@ -118,6 +121,7 @@ def test_close_runs_every_root_under_claude_session_end_without_a_publication(
 
 def test_close_writes_nothing_without_a_derived_identity(monkeypatch: pytest.MonkeyPatch) -> None:
     hook = _load()
+    monkeypatch.setenv("L9_MEMORY_SESSION_END_WRITES", "1")
     monkeypatch.setattr(hook.st, "bind_identity_env", lambda: "")
     monkeypatch.setattr(hook.st, "unresolved_identity_reason", lambda: "no host markers")
     statuses = hook.close({"session_id": "s"}, "s")
@@ -186,3 +190,147 @@ def test_template_registers_session_end_and_authored_path_recording() -> None:
     ]
     assert len(recorders) == 1
     assert set(recorders[0]["matcher"].split("|")) >= {"Write", "Edit", "MultiEdit"}
+
+
+# ---------------------------------------------------------------------------
+# MEM-G11 / operator decision MEM16 (CANONICAL_LAW §8.18): automatic SessionEnd
+# Memory writes are default off. Preserve still runs; Memory is never called;
+# the relay queue is left exactly as it was.
+# ---------------------------------------------------------------------------
+
+
+def _forbid_memory(monkeypatch: pytest.MonkeyPatch, hook: types.ModuleType) -> list[str]:
+    touched: list[str] = []
+
+    def _boom(*_a: object, **_k: object) -> object:
+        touched.append("memory")
+        raise AssertionError("Memory touched while automatic writes are off")
+
+    fake = types.ModuleType("ops.graphiti.hydration.close_session")
+    fake.close_session = _boom
+    monkeypatch.setitem(sys.modules, "ops.graphiti.hydration.close_session", fake)
+    monkeypatch.setattr(hook.st, "bind_identity_env", _boom)
+    monkeypatch.setattr(hook.mb, "ensure_importable", _boom)
+    return touched
+
+
+@pytest.mark.parametrize("value", [None, "", "0", "true", "yes", " 2 "])
+def test_session_end_writes_default_off_make_no_memory_call(
+    value: str | None, repo: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    hook = _load()
+    if value is None:
+        monkeypatch.delenv("L9_MEMORY_SESSION_END_WRITES", raising=False)
+    else:
+        monkeypatch.setenv("L9_MEMORY_SESSION_END_WRITES", value)
+    touched = _forbid_memory(monkeypatch, hook)
+    statuses = hook.close({"session_id": "s", "cwd": str(repo)}, "s")
+    assert statuses == ["writes_off (L9_MEMORY_SESSION_END_WRITES unset)"]
+    assert touched == []
+    err = capsys.readouterr().err
+    assert "L9_MEMORY_SESSION_END_WRITES" in err
+    assert len([line for line in err.splitlines() if "Memory close off" in line]) == 1
+
+
+def test_session_end_off_still_preserves_and_leaves_the_relay_queue_untouched(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = _load()
+    monkeypatch.delenv("L9_MEMORY_SESSION_END_WRITES", raising=False)
+    touched = _forbid_memory(monkeypatch, hook)
+    relay = repo / ".l9" / "memory" / "relay"
+    relay.mkdir(parents=True)
+    outbox = relay / "outbox.jsonl"
+    outbox.write_text('{"id": "owed-1", "operation": "close"}\n', encoding="utf-8")
+    before = {p.name: p.read_bytes() for p in relay.iterdir()}
+    preserved: list[str] = []
+    monkeypatch.setattr(hook, "preserve", lambda *_a, **_k: preserved.append("p") or {})
+    monkeypatch.setattr(
+        hook, "_event", lambda: {"session_id": "sess-off", "cwd": str(repo), "reason": "exit"}
+    )
+
+    assert hook.main() == 0
+
+    assert preserved == ["p"], "local preserve is not a Memory write and still runs"
+    assert touched == []
+    assert {p.name: p.read_bytes() for p in relay.iterdir()} == before
+
+
+# The Cursor sessionEnd script carries the same switch. It runs here as a copy
+# inside a temporary governance tree whose hydration CLI only records its argv,
+# so the test proves which Memory operations the script would invoke.
+CURSOR_HOOKS = REPO_ROOT / "ops" / "hooks"
+_FAKE_CLI = """
+import json, os, sys
+with open(os.environ["FAKE_CLI_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(" ".join(sys.argv[1:]) + "\\n")
+if sys.argv[1:2] == ["close"]:
+    print(json.dumps({"status": "closed_canonically", "write_count": 1}))
+"""
+
+
+def _cursor_tree(tmp_path: Path) -> Path:
+    gov = tmp_path / "gov"
+    hooks = gov / "ops" / "hooks"
+    hooks.mkdir(parents=True)
+    for name in ("graphiti-session-end.sh", "graphiti_common.sh"):
+        (hooks / name).write_bytes((CURSOR_HOOKS / name).read_bytes())
+    hydration = gov / "ops" / "graphiti" / "hydration"
+    hydration.mkdir(parents=True)
+    for package in (gov / "ops", gov / "ops" / "graphiti", hydration):
+        (package / "__init__.py").write_text("", encoding="utf-8")
+    (hydration / "cli.py").write_text(_FAKE_CLI, encoding="utf-8")
+    (hydration / "archive_transcript.py").write_text("", encoding="utf-8")
+    return gov
+
+
+def _run_cursor_session_end(tmp_path: Path, switch: str | None) -> list[str]:
+    gov = _cursor_tree(tmp_path)
+    repo = tmp_path / "cursor-repo"
+    relay = repo / ".l9" / "memory" / "relay"
+    relay.mkdir(parents=True)
+    (relay / "outbox.jsonl").write_text('{"id": "owed-1"}\n', encoding="utf-8")
+    before = (relay / "outbox.jsonl").read_bytes()
+    log = tmp_path / "cli.log"
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path / "home"),
+        "CURSOR_PROJECT_DIR": str(repo),
+        "CURSOR_CONVERSATION_ID": "conv-1",
+        "FAKE_CLI_LOG": str(log),
+        "TMPDIR": str(tmp_path),
+    }
+    if switch is not None:
+        env["L9_MEMORY_SESSION_END_WRITES"] = switch
+    subprocess.run(
+        ["bash", str(gov / "ops" / "hooks" / "graphiti-session-end.sh")],
+        input="",
+        text=True,
+        env=env,
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    assert (relay / "outbox.jsonl").read_bytes() == before, "relay queue must stay owed"
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+@pytest.mark.parametrize("switch", [None, "", "0", "yes"])
+def test_cursor_session_end_default_off_invokes_no_memory_operation(
+    tmp_path: Path, switch: str | None
+) -> None:
+    calls = _run_cursor_session_end(tmp_path, switch)
+    operations = [line.split()[0] for line in calls]
+    assert "close" not in operations
+    assert "fallback-write" not in operations
+    assert "retry-close" not in operations
+    # Only the local skip receipt is recorded; it is not a Memory operation.
+    assert operations == ["record-skip"]
+    assert "--status skipped_disabled" in calls[0]
+
+
+def test_cursor_session_end_switch_on_closes_as_main_did(tmp_path: Path) -> None:
+    calls = _run_cursor_session_end(tmp_path, "1")
+    operations = [line.split()[0] for line in calls]
+    assert operations == ["close"]
+    assert "--project-dir" in calls[0] and "--session-id conv-1" in calls[0]

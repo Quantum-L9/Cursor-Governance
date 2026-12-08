@@ -267,6 +267,16 @@ def parser() -> argparse.ArgumentParser:
     cmd = sub.add_parser("verify")
     cmd.add_argument("task_id")
     cmd.add_argument("--workspace", required=True, type=Path)
+    cmd.add_argument(
+        "--source-checkout",
+        action="append",
+        default=[],
+        metavar="REPOSITORY_ID=PATH",
+        help=(
+            "local clone of a declared git_sources repository, for a git_blob_equals "
+            "check whose source is not the task's own repository (repeatable)"
+        ),
+    )
 
     cmd = sub.add_parser("complete")
     cmd.add_argument("task_id")
@@ -600,7 +610,16 @@ def main(argv: list[str] | None = None, *, template_root: Path) -> int:
         elif args.command == "record-attempt":
             value = record_attempt(args.workspace, args.task_id, args.receipt)
         elif args.command == "verify":
-            value = verify_attempt(args.workspace, args.task_id)
+            checkouts: dict[str, Path] = {}
+            for entry in args.source_checkout:
+                repository_id, sep, raw_path = str(entry).partition("=")
+                if not sep or not repository_id or not raw_path:
+                    raise ControllerError(
+                        f"--source-checkout {entry!r} is not REPOSITORY_ID=PATH",
+                        error_code="SOURCE_CHECKOUT_INVALID",
+                    )
+                checkouts[repository_id] = Path(raw_path)
+            value = verify_attempt(args.workspace, args.task_id, source_checkouts=checkouts)
         elif args.command == "complete":
             value = complete_task(args.workspace, args.task_id, args.actor, args.evidence_id)
         elif args.command == "fail":
