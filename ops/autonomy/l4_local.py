@@ -1316,6 +1316,20 @@ def rebind_writers(root: Path, *, from_head: str, gov_root: Path | None = None) 
     changed_outputs = sorted(
         p for p in set(outputs) | set(recorded_outputs) if outputs.get(p) != recorded_outputs.get(p)
     )
+    # The live inputs are the authorized ones after the reproduced writers, so
+    # the generator over the live tree must produce each changed output exactly.
+    if changed_outputs:
+        try:
+            forged = regenerated_mismatches(root, changed_outputs, gov_root=groot)
+        except RuntimeError as exc:
+            raise RuntimeError(
+                f"L4 receipt stale: cannot regenerate outputs to verify them: {exc}" + _REAUTHORIZE
+            ) from exc
+        if forged:
+            raise RuntimeError(
+                "L4 receipt stale: not what the generator produces from the authorized "
+                "inputs: " + ", ".join(forged) + _REAUTHORIZE
+            )
     return _write_rebound(
         root,
         receipt,

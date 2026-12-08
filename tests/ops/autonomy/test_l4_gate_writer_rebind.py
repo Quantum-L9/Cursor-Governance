@@ -222,6 +222,20 @@ def test_non_writer_change_inside_the_gate_commit_refuses_stale(ws: Path, gov_ro
     assert not release_allows_remote(ws)[0]
 
 
+def test_hand_edit_under_an_output_prefix_in_the_gate_commit_refuses_stale(
+    ws: Path, gov_root: Path
+) -> None:
+    """A path under an output prefix is generated only if the generator produces it."""
+    original = _authorize(ws, gov_root)
+    (ws / PY).write_bytes(PY_WRITTEN)
+    (ws / MD).write_bytes(MD_WRITTEN)
+    (ws / REGISTRY).write_text(json.dumps({"skills": ["forged"]}) + "\n", encoding="utf-8")
+    _git(ws, "commit", "-q", "-am", "style: commit gate writer rewrites so make pr finishes once")
+    with pytest.raises(RuntimeError, match="L4 receipt stale: not what the generator produces"):
+        rebind_writers(ws, from_head=original["head_sha"], gov_root=gov_root)
+    assert load_receipt(ws)["receipt_id"] == original["receipt_id"]
+
+
 def test_change_outside_the_gate_commit_refuses_stale(ws: Path, gov_root: Path) -> None:
     original = _authorize(ws, gov_root)
     _gate_writer_commit(ws)
