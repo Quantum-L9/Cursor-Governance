@@ -106,8 +106,10 @@ CHILD_REPORTING_SENTINEL = (
 LAUNCH_REASON = (
     "denied: create_session without the CTO child prompt. Every launched coding agent "
     "must carry the REPORTING rule (never message any session; report only in its own "
-    "transcript, which the CTO reads). Build the launch with cto_mode.py launch-spec / "
-    "child-prompt and pass append_system_prompt unchanged "
+    "transcript, which the CTO reads). Build the launch with "
+    "`cto_mode.py launch-spec --cto-session <self> --model <m> --lane-repo <owner/name> "
+    "--brief <path>` (--brief is required for a coding-agent launch) and pass "
+    "append_system_prompt unchanged "
     "(commands/lcto.md, governance/cto-mode/MODE.yaml child_launch_rules)."
 )
 #: First words of the ROLE line in MODE.yaml reporting_cto_system_prompt. That prompt

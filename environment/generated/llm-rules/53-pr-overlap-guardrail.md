@@ -120,6 +120,23 @@ blocking: their conflicts self-resolve.
   cannot restore. Concurrent same-line edits to it still block via the gate's
   probe.
 
+### GitHub runs no custom merge driver (merge queue, 2026-12-07)
+
+The keep-ours driver lives in each clone's git config. GitHub never runs it: PR
+mergeability and merge-group builds use git's text merge. Two PRs that both
+regenerated a `merge=l9-generated` file therefore conflict ON GITHUB even though
+they merge cleanly in a clone, and the merge queue ejects the second.
+
+- Probe the way GitHub merges: `ops/autonomy/github_merge_probe.py` (no driver;
+  `--ahead` builds the queue tip). `pr_board` and `stack_safe_merge` use it.
+- `stack_safe_merge.py --queue` holds a PR that would conflict with the queue
+  tip and names the blocking PR; an eject carries `eject_cause`.
+- A generated-only conflict is repaired by
+  `ops/autonomy/regen_refresh.py --repo <o/n> --pr <n>` (merge base, regenerate
+  with the owning generators, validate, push the PR branch). Never by hand.
+- `stack_safe_merge.py --train <pr>...` runs the whole loop to merged/stopped.
+- `make pr` regenerates the Program Execution manifests when PE changed.
+
 ## Guardrail, not proof
 
 The gate is a guardrail, not a correctness proof: rename/semantic conflicts

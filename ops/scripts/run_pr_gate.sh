@@ -673,6 +673,33 @@ _gate_run_sync() {
     --changed-file "$changed_file"
 }
 
+_gate_run_pe_manifests() {
+  echo "--- program-execution manifests ---"
+  # Program Execution owns these generators (#696); sync_generated_artifacts.py stays free
+  # of any PE surface. A PR that changed a hashed PE file without regenerating used to
+  # publish stale manifests: CI checks only the controller template, so the root and core
+  # manifests were caught by nobody, and the merge queue saw them only as conflicts
+  # (2026-12-07). Regenerate here, in the order .gitattributes documents; the writer-dirt
+  # commit below picks the result up like any other heal.
+  if ! grep -Eq '^environment/program-execution/' "$changed_file"; then
+    echo "OK: skip PE manifests (environment/program-execution unchanged)"
+    return 0
+  fi
+  local pe="$WS/environment/program-execution"
+  if [[ ! -f "$pe/scripts/generate_manifest.py" || ! -f "$pe/core/scripts/generate_manifest.py" ]]; then
+    echo "OK: skip PE manifests (no Program Execution generators in this workspace)"
+    return 0
+  fi
+  local target
+  for target in core/program-execution-controller-template core/program-execution-blueprint-template core; do
+    if [[ -f "$pe/$target/MANIFEST.yaml" ]]; then
+      (cd "$WS" && python3 -B "$pe/core/scripts/generate_manifest.py" "$pe/$target") >/dev/null || return 1
+    fi
+  done
+  (cd "$WS" && python3 -B "$pe/scripts/generate_manifest.py") >/dev/null || return 1
+  echo "OK: PE manifests regenerated"
+}
+
 _gate_run_projection_heal() {
   echo "--- local-activation heal ---"
   is_local=0
@@ -735,6 +762,10 @@ _heal_tmp="$(mktemp)"
 set +e
 _gate_run_sync >"$_heal_tmp" 2>&1
 _heal_rc=$?
+if [[ "$_heal_rc" -eq 0 ]]; then
+  _gate_run_pe_manifests >>"$_heal_tmp" 2>&1
+  _heal_rc=$?
+fi
 if [[ "$_heal_rc" -eq 0 ]]; then
   _gate_run_projection_heal >>"$_heal_tmp" 2>&1
   _heal_rc=$?
