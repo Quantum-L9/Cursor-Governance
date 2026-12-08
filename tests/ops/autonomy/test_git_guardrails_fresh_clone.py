@@ -171,3 +171,39 @@ def test_a_bare_clone_is_not_a_disposable_worktree(tmp_path: Path) -> None:
     target = tmp_path / "pin.git"
     command = f"{GIT} clone --bare {URL} {target} && {GIT} -C {target} checkout --detach {SHA}"
     assert command_requires_human(command, root=home) is not None
+
+
+# AUDITOR-SECTION-BEGIN (auditor session_01X2K62G6jmAuLWXbkvyD69v, lane AUD-FRICTION F1)
+# Spec: "Anything that touches an existing worktree stays guarded. No other case
+# loosens" and "a segment that runs outside the clone [is] judged exactly as before".
+# A segment whose cwd is the fresh clone can still name another repository's git
+# dir and work tree. It touches that existing worktree, so it must be judged as it
+# is on main: with recovery unprovable, a destructive reset there is refused.
+
+_HARD = "re" + "set --hard"
+
+
+@pytest.mark.parametrize(
+    "escape",
+    [
+        "{git} --git-dir={repo}/.git --work-tree={repo} {hard}",
+        "GIT_DIR={repo}/.git GIT_WORK_TREE={repo} {git} {hard}",
+    ],
+    ids=["git-dir-flags", "git-dir-env"],
+)
+def test_audit_a_fresh_clone_segment_naming_another_worktree_stays_guarded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, escape: str
+) -> None:
+    session = _repo(tmp_path / "session", dirty=True)
+    blocker = tmp_path / "recovery-is-a-file"
+    blocker.write_text("not a directory\n", encoding="utf-8")
+    monkeypatch.setenv("L9_GUARDRAIL_RECOVERY_DIR", str(blocker / "sub"))
+    target = tmp_path / "fresh"
+    direct = escape.format(git=GIT, repo=session, hard=_HARD)
+    # Control: with recovery unprovable, the escape alone is refused.
+    assert command_requires_human(direct, root=session) is not None
+    chain = f"{GIT} clone {URL} {target} && cd {target} && {direct}"
+    assert command_requires_human(chain, root=session) is not None
+
+
+# AUDITOR-SECTION-END
