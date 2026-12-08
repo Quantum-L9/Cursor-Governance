@@ -75,6 +75,11 @@ class IngestMemoryCandidateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.module = _load()
         self.client = _Client()
+        # Automatic PE/SGD ingest is default off since MEM16 (§8.18, MEM-G12);
+        # these tests pin main's behaviour with the switch on.
+        switch = patch.dict("os.environ", {"L9_MEMORY_PE_INGEST_WRITES": "1"})
+        switch.start()
+        self.addCleanup(switch.stop)
 
     def test_dry_run_calls_no_memory(self) -> None:
         result = self.module.ingest_candidate(
@@ -143,3 +148,59 @@ class IngestMemoryCandidateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IngestSwitchedOffTests(unittest.TestCase):
+    """MEM-G12: automatic PE/SGD ingest is off unless L9_MEMORY_PE_INGEST_WRITES=1."""
+
+    def setUp(self) -> None:
+        self.module = _load()
+        self.client = _Client()
+
+    def _off(self, value: str | None):
+        env = {} if value is None else {"L9_MEMORY_PE_INGEST_WRITES": value}
+        patcher = patch.dict("os.environ", env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        if value is None:
+            import os  # noqa: PLC0415
+
+            os.environ.pop("L9_MEMORY_PE_INGEST_WRITES", None)
+
+    def test_default_off_makes_no_memory_call_and_defers(self) -> None:
+        for value in (None, "", "0", "true"):
+            with self.subTest(switch=value):
+                self._off(value)
+                stderr = io.StringIO()
+                with patch.object(sys, "stderr", stderr):
+                    result = self.module.ingest_candidate(
+                        _candidate(), client=self.client, workspace=REPO
+                    )
+                self.assertEqual(self.client.calls, [])
+                # Deferred, not rejected: the delivery worker deletes a rejected
+                # candidate, and a deferred one stays in its outbox, owed.
+                self.assertEqual(result["status"], "deferred")
+                self.assertIn("L9_MEMORY_PE_INGEST_WRITES", stderr.getvalue())
+                self.assertEqual(len(stderr.getvalue().strip().splitlines()), 1)
+
+    def test_main_reports_deferred_with_a_failing_exit_while_off(self) -> None:
+        self._off(None)
+        stdin = types.SimpleNamespace(buffer=io.BytesIO(json.dumps(_candidate()).encode("utf-8")))
+        stdout = io.StringIO()
+        with (
+            patch.object(sys, "stdin", stdin),
+            patch.object(sys, "stdout", stdout),
+            patch.object(sys, "stderr", io.StringIO()),
+            patch.object(self.module, "_memory_client", lambda *_a: self.fail("Memory client")),
+        ):
+            code = self.module.main(["--workspace", str(REPO)])
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(stdout.getvalue())["status"], "deferred")
+
+    def test_dry_run_still_works_while_off(self) -> None:
+        self._off(None)
+        result = self.module.ingest_candidate(
+            _candidate(), dry_run=True, client=self.client, workspace=REPO
+        )
+        self.assertEqual(result["status"], "accepted")
+        self.assertEqual(self.client.calls, [])

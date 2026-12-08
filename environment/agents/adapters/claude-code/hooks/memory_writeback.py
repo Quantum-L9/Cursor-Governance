@@ -94,6 +94,26 @@ DEFAULT_TOTAL_BUDGET = 75.0
 #: rather than attempted and silently truncated by the hook timeout.
 MIN_ROOT_BUDGET = 9.0
 
+#: Automatic publish-path Memory I/O (the post-publish close and the hosted
+#: relay drain) is off unless this is exactly ``1``: operator decisions MEM3 and
+#: MEM16, CANONICAL_LAW §8.18. Same name and semantics as
+#: ``ops/hooks/pr_publish_memory_write.py`` (MEM-G11). Off: no Memory call, the
+#: relay queue stays owed; local ledgers, announcements and PR comments run.
+WRITES_SWITCH = "L9_MEMORY_PR_PUBLISH_WRITES"
+WRITES_OFF_STATUS = "writes_off"
+
+
+def writes_enabled() -> bool:
+    """True only when the operator switched automatic publish-path writes on."""
+    return os.environ.get(WRITES_SWITCH, "").strip() == "1"
+
+
+def _writes_off_note(what: str) -> None:
+    print(
+        f"memory-writeback: {what} off ({WRITES_SWITCH} is not 1; CANONICAL_LAW §8.18)",
+        file=sys.stderr,
+    )
+
 
 # --- Announcement ------------------------------------------------------------
 # The close writes durable memory from a Stop hook, and a Stop hook's stderr is
@@ -197,7 +217,10 @@ def compose_handoff_announcement(
     """The formal record of what the post-publish close wrote — or failed to."""
     wrote = any(w.get("written") for w in _writes(report))
     closed = str(report.get("status")) == "closed_canonically"
-    if closed and brief is not None:
+    if str(report.get("status")) == WRITES_OFF_STATUS:
+        # Not a failure: automatic Memory writes are off by operator decision.
+        title = f"OFF ({WRITES_SWITCH} unset; CANONICAL_LAW §8.18)"
+    elif closed and brief is not None:
         title = "WRITTEN"
     elif wrote:
         title = "PARTIAL"
@@ -387,6 +410,9 @@ def _drain_hosted(root: Path, transport: object) -> str | None:
     settled work is printed here; a failure reason is folded into the gate's
     single per-session notice. Fail-open.
     """
+    if not writes_enabled():
+        # Defence in depth: every caller already checks; owed entries stay owed.
+        return f"{WRITES_SWITCH} unset"
     try:
         from ops.memory.hosted_hook_transport import drain
 
@@ -426,6 +452,8 @@ def _flush_at_close(workspace: Path) -> None:
     close of this session drains, is carried here too. Fail-open; a failure
     leaves every record owed, and :func:`_relay_gate` then announces it.
     """
+    if not writes_enabled():
+        return
     try:
         mb.ensure_importable()
         from ops.memory import relay
@@ -477,9 +505,10 @@ def _relay_gate(workspace: Path, notice_marker: Path | None = None) -> None:
     owed_total = 0
     owed_roots: list[str] = []
     stopped: str | None = None
+    draining = writes_enabled()
     for root in _relay_roots(workspace):
         try:
-            if relay.pending(root) and _flush_claimed(root):
+            if draining and relay.pending(root) and _flush_claimed(root):
                 if not hosted:
                     hosted.append(_hosted_transport() if _hosted_carrier_active() else None)
                 if hosted[0] is not None:
@@ -723,22 +752,28 @@ def main() -> int:
         # what the session has, and say LOUDLY that the handoff was not captured.
 
         left = max(MIN_ROOT_BUDGET, deadline - time.monotonic())
-        try:
-            report = close_session(
-                project_dir=root,
-                session_id=session_id,
-                reason=f"published {pub['label']}",
-                transcript_path=event.get("transcript_path") or event.get("transcriptPath"),
-                agent_id=agent_id,
-                is_background_agent=False,
-                dry_run=False,
-                budget=left,
-                surface="claude-session-end",
-                handoff=handoff,
-                publication=key,
-            )
-        except Exception as exc:  # noqa: BLE001 - fail-open, but never silent
-            report = {"status": "error", "writes": [], "warnings": [type(exc).__name__]}
+        if not writes_enabled():
+            # No Memory call. The handoff files, the PR handoff comment and the
+            # ledger still run: they are local or GitHub work, not Memory I/O.
+            _writes_off_note("post-publish close")
+            report = {"status": WRITES_OFF_STATUS, "writes": [], "warnings": []}
+        else:
+            try:
+                report = close_session(
+                    project_dir=root,
+                    session_id=session_id,
+                    reason=f"published {pub['label']}",
+                    transcript_path=event.get("transcript_path") or event.get("transcriptPath"),
+                    agent_id=agent_id,
+                    is_background_agent=False,
+                    dry_run=False,
+                    budget=left,
+                    surface="claude-session-end",
+                    handoff=handoff,
+                    publication=key,
+                )
+            except Exception as exc:  # noqa: BLE001 - fail-open, but never silent
+                report = {"status": "error", "writes": [], "warnings": [type(exc).__name__]}
         text = compose_handoff_announcement(session_id, root, pub, report, handoff, handoff_error)
         if handoff is not None:
             # The brief, delivered as the PR's handoff comment (edited in place on
