@@ -118,6 +118,22 @@
         }
       }
     },
+    "specimens": {
+      "description": "Files a campaign cites as evidence specimens, each pinned to the revision it was taken at and the blob it held there (#1470). Intake reads the target checkout: the blob must be the file at that revision, and the file must still hold that blob at the target's expected_revision (HEAD when unpinned), else the specimen is stale and the source is refused.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "target_id", "path", "revision", "blob"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "target_id": {"type": "string", "minLength": 1},
+          "path": {"type": "string", "pattern": "^[^/\\s][^\\s]*$"},
+          "revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+          "blob": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+        }
+      }
+    },
     "targets": {
       "type": "array",
       "items": {

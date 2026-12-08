@@ -1121,6 +1121,108 @@ def _target_tree_entry_kind(checkout: Path, revision: str, path: str) -> str:
     return "absent"
 
 
+def _blob_at(checkout: Path, revision: str, path: str) -> str | None:
+    """The blob id ``path`` holds at ``revision`` in ``checkout``; None when it holds none.
+
+    Read-only. A revision the checkout does not hold cannot decide anything, so it
+    raises instead of reading as "absent". A path that names a tree, a symlink or a
+    submodule is not a file specimen and reads as None.
+    """
+    has_rev = subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if has_rev.returncode != 0:
+        raise CompileError(
+            f"target checkout {str(checkout)!r} has no commit {revision!r}, so specimen "
+            f"{path!r} cannot be checked at it. Fetch that revision into the checkout, or "
+            "name a checkout that holds it"
+        )
+    listed = subprocess.run(
+        ["git", "-C", str(checkout), "ls-tree", "-z", revision, "--", path],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if listed.returncode != 0:
+        raise CompileError(
+            f"cannot read {path!r} at {revision} in {str(checkout)!r}: "
+            f"{(listed.stderr or listed.stdout).strip()}"
+        )
+    for record in listed.stdout.split("\0"):
+        meta, _, name = record.partition("\t")
+        fields = meta.split()
+        if name == path and len(fields) == 3 and fields[1] == "blob" and fields[0] != "120000":
+            return fields[2]
+    return None
+
+
+def specimen_currency(src: dict[str, Any], trees: dict[str, Path], *, checked: bool) -> list[str]:
+    """Refuse a stale evidence specimen; return warnings for specimens no tree can decide.
+
+    Each ``specimens[]`` entry names the revision it was taken at and the blob it held
+    there (#1470). With a checkout of its target, the declared blob must be the file at
+    that revision, and the file must hold the same blob at the target's
+    ``expected_revision`` (``HEAD`` when unpinned): otherwise the evidence describes a
+    tree the campaign no longer runs against. ``checked`` is False for a direct compile
+    (no target-tree check was asked for); then no tree is read and nothing is warned.
+    """
+    targets = {
+        str(item.get("id")): item for item in src.get("targets") or [] if isinstance(item, dict)
+    }
+    warnings: list[str] = []
+    seen: set[str] = set()
+    for specimen in src.get("specimens") or []:
+        if not isinstance(specimen, dict):
+            continue
+        specimen_id = str(specimen.get("id") or "")
+        if specimen_id in seen:
+            raise CompileError(f"specimen id {specimen_id!r} is declared more than once")
+        seen.add(specimen_id)
+        target = targets.get(str(specimen.get("target_id") or ""))
+        if target is None:
+            raise CompileError(
+                f"specimen {specimen_id!r} names target {specimen.get('target_id')!r}, "
+                "which the campaign does not declare"
+            )
+        if not checked:
+            continue
+        repository = str(target.get("repository_id") or "").strip().lower()
+        checkout = trees.get(repository)
+        path = str(specimen.get("path") or "")
+        if checkout is None:
+            warnings.append(
+                f"specimen {specimen_id!r} ({path}) could not be checked current: no readable "
+                "checkout of its target repository. Re-run with --target-checkout or "
+                "TARGET_CHECKOUT"
+            )
+            continue
+        revision = str(specimen.get("revision") or "")
+        declared = str(specimen.get("blob") or "")
+        taken = _blob_at(checkout, revision, path)
+        if taken != declared:
+            raise CompileError(
+                f"specimen {specimen_id!r} declares blob {declared} for {path!r} at "
+                f"{revision}, but that revision holds {taken or 'no file there'}. Record the "
+                "blob the specimen was actually taken from"
+            )
+        expected = str(target.get("expected_revision") or "").strip()
+        unpinned = expected in _UNPINNED_REVISIONS or expected in UNDECLARED_EXPECTED_REVISIONS
+        current_rev = "HEAD" if unpinned else expected
+        current = _blob_at(checkout, current_rev, path)
+        if current != declared:
+            raise CompileError(
+                f"specimen {specimen_id!r} is stale: {path!r} was {declared} at {revision}, "
+                f"but is {current or 'absent'} at {current_rev}, the revision this campaign "
+                "runs against. Retake the specimen at the current revision"
+            )
+    return warnings
+
+
 def _bare_directory_name_error(location: str, *, checkout: Path, revision: str) -> str | None:
     """Refuse a slash-less, glob-less scope entry that names a directory.
 
@@ -1266,6 +1368,7 @@ def preflight_campaign_source_document(
             + ", ".join(missing_program_fields)
         )
     warnings = _semantic_precheck(src)
+    warnings.extend(specimen_currency(src, trees, checked=target_trees is not None))
 
     task_pattern = re.compile(blueprint_task_id_pattern())
     gate_pattern = re.compile(blueprint_gate_id_pattern())

@@ -2123,7 +2123,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "11fc39e3eb5c6656ebc3ed2a43bf43b28bf0bfa867d9866d0302e94a39a80089"
+      "sha256": "fadb9b3a64bfd110808f68610e9c54100bef2fc94859aaa44d00feb43debb2f3"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2456,6 +2456,10 @@
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel_audit.py",
       "sha256": "5bad65f8cc5bce55f4038e63319d350069a0017de3d8771e84a5a0c35db99491"
+    },
+    {
+      "path": "scripts/tests/test_pec_specimen_currency.py",
+      "sha256": "2525f5e0c9cd405a8cb8877b2a4bbf59224031d06c05cb1156fea2c6c8b58445"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",
