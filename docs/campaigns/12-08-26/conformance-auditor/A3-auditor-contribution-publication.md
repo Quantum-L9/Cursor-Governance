@@ -14,7 +14,7 @@ Foundation identity and audit law read in the authority checkout at the same rev
 `semantics/invariants.yaml:192-211` (L9-IDENTITY-003..006), `semantics/invariants.yaml:359`
 (L9-AUDIT-001), `semantics/contracts.yaml:1454` (`l9.contract/independent-audit@1`).
 
-Status: **Phase 1 complete. Done in this lane: change classifier (`contribution_scope_reasons`) and assignment reader (`assignment_reasons`) in `ops/autonomy/session_role.py`. Pending: Q1–Q3, the receipt-store protection requested for GATE-FX (M-A3-3), and `GATE A3` for the gate/publisher call sites.**
+Status: **Q1–Q3 answered (master ruling CA-Q3, CTO ANSWER M-A3-5). Done in this lane: change classifier (`contribution_scope_reasons`), host observer (`environment/agents/adapters/claude-code/hooks/session_assignment_posttool.py` → `session_role.observe_assignment`, registered for `get_session|get_event` in both settings files) and reader (`session_role.assignment_decision`). Pending: the receipt-store protection in GATE-FX (M-A3-3) and `GATE A3` for the call sites in `first_publication_gate.py`, `open_pr_after_gate.sh` and `run_pr_gate.sh`.**
 
 ## 1. Problem, verified against `origin/main`
 
@@ -145,15 +145,36 @@ GitHub REST layer for the PR file list:
 Every existing test in `tests/ops/autonomy/test_auditor_authored_gate*.py` and the
 first-publication gate tests passes unchanged.
 
-## 6. Open questions to the CTO
+## 6. CTO answers (CA-Q3, M-A3-5) and residual gaps
 
-- **Q1** Approve the attestation in §2.4 and the write paths it needs outside this lane:
-  a PostToolUse observer under `environment/agents/adapters/claude-code/hooks/` (new file or an
-  extension of `swarm_pool_posttool.py`) and its registration in
-  `environment/agents/adapters/claude-code/settings.template.json` / `.claude/settings.json`.
-- **Q2** Realizing the decision in the publisher newly enforces §6.2.10 item 2 on every
-  `make pr` update of an open PR, builders included (today unenforced there, §1). Approve that,
-  or confine the publisher call to sessions holding an assignment receipt.
-- **Q3** Expected-red in Governance workspaces needs a `run_pr_gate.sh` change (#1599 owns that
-  file). Coordinate with #1599, or scope expected-red to consumer repositories whose tests the
-  local gate does not run.
+- **Q1 approved.** The observer records only from the tool response of this session's own
+  `get_session` / `get_event`. Ownership is the hook payload's `session_id` plus the host's
+  remote id for it (`CLAUDE_CODE_REMOTE_SESSION_ID`, in the hook process). A tool argument is
+  compared against that, never used as the source. It records only an `mcp_create_session` seed
+  carrying `Brief-Kind: auditor`, `CTO ASSIGN` and `Lane-PR:`, whose observed parent equals the
+  session's registered CTO. The receipt binds session, parent, seed event uuid and seed sha256.
+  `get_session` must be observed before `get_event`, or nothing is recorded.
+- **Q2 approved.** The publisher check applies only to sessions that hold a receipt; builders see
+  no change. The general footprint gap is filed as #1616 and not fixed here.
+- **Q3 approved as scoped.** Expected-red applies only to a receipt-holding auditor publishing only
+  newly admitted test files. A failure confined to those files is expected-red; nothing is marked
+  green; CI stays red.
+
+Residual gaps (L9-UNKNOWN-001; each denies, none is weakened):
+
+1. **No fresh host response at effect time.** The publisher and the PreToolUse gate are
+   subprocesses; neither can call `get_session` / `get_event`. The freshest sanctioned re-check
+   is the host-written transcript: every read re-derives the seed and the parent from the
+   recorded `tool_use` + `tool_result` pair. Seed and parent are immutable server-side, so the
+   observation cannot go stale. The transcript and the receipt store are local files, though,
+   and their integrity rests on the GATE-FX protection (M-A3-3).
+2. **"Registered CTO" is checked as equality, not registration.** The child sees that the
+   server parent equals the `cto_session` it registered under. Whether that parent holds a CTO
+   role record cannot be read from the child's container (`$HOME/.l9/cto/roles` of the parent).
+   Defence in depth: a parent that is a registered child is refused `create_session` by
+   `swarm_role_gate.py:75-91`. An unregistered session that launches its own "auditor" passes the
+   equality check only if the auditor registered under it, and is then its own CTO in
+   everything this lane can observe. UNKNOWN; reported to the CTO.
+3. **`send_message` ASSIGN does not qualify.** It is not a seed event (`inbound_origin` differs)
+   and is never recorded. An auditor must be launched with its assignment as the
+   `create_session` seed, and the seed must carry `Lane-PR:` (A1 owns the launch shape).
