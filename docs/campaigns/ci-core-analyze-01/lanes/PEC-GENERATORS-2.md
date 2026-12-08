@@ -65,3 +65,31 @@ All in `environment/program-execution/scripts/tests/test_pec_mediated_writes.py`
   refusal, and the gate still names the generator from its ledger refusal. A new
   `test_gate_passes_once_a_refused_run_is_restored` pins that a restored refusal leaves the
   gate nothing to refuse.
+
+## Scope addition (c) — CTO [M-123]
+
+Evidence: run `20261208T202535Z-3dbb62`, gate `generators_reproducible`. `_run_declared_generator`
+passed `{**os.environ}`, and the interpreter came from the caller's PATH. So verify's replay ran
+`python -m l9_ci` under the controller's interpreter and exited 1, while the worker's
+run-generator had exited 0.
+
+Fix: both generator paths run through `pec.exec_env`, exactly as `run_declared_validations`
+does. There is no second environment builder.
+
+- `run_generator` resolves `resolve_exec_env(worktree)` once and runs the generator with it.
+  The target's interpreter heads PATH. The sandbox HOME, TMPDIR and cache variables and the
+  network guard are layered on top.
+- The verify replay (`_generator_findings`) resolves the same environment from the task
+  worktree. `_replay_exec_env` re-anchors only the `PYTHONPATH` roots that `exec_env`
+  declared inside the worktree onto the clean checkout, so the replay imports the result it
+  judges with the worker's interpreter.
+- When the environment is unresolvable, run-generator refuses with
+  `GENERATOR_EXEC_ENV_UNRESOLVED` (now in the taxonomy), and the replay reports a named
+  `generators_reproducible` finding. Neither falls back to the controller's environment.
+
+| Criterion | Test |
+|---|---|
+| A generator needing a module importable only from the target's venv passes run-generator and the verify replay | `test_a_generator_needing_the_targets_dependencies_passes_run_and_replay` |
+| Both sides resolve one environment (same interpreter, same PATH head) | `test_both_generator_sides_resolve_one_environment` |
+
+(d) and (e) from CTO [M-127] follow as a stacked second PR, as [M-127] allows.
