@@ -1404,6 +1404,15 @@ def relay_due(
             )
             continue
         if not idle:
+            absent = sorted(session for session, state in states.items() if state == "absent")
+            if absent:
+                # A named auditor the dump does not list (a mistyped id, a page the listing did
+                # not return) has no readable state: say so, never stay silent (auditor D6).
+                lines.append(
+                    f"RELAY-DUE-UNKNOWN {key} head {_short(head)} waited {age} "
+                    f"(threshold {threshold_min}m): auditor state unreadable "
+                    f"({', '.join(absent)} not in the --children dump)"
+                )
             continue
         auditor = idle[0]
         number = key.rpartition("#")[2]

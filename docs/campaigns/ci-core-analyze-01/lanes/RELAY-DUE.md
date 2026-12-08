@@ -43,7 +43,11 @@ relays. Fence: the check-in / ready-check module, its MODE.yaml key, and their t
   already reports it as STALLED). A working or blocked auditor yields nothing.
 - **D6: fail visible.** When a head is past the threshold but the auditor's state cannot be
   read (no `--children` dump, or no auditor named or tagged), the tick prints
-  `RELAY-DUE-UNKNOWN …` naming why, never silence.
+  `RELAY-DUE-UNKNOWN …` naming why, never silence. Auditor round 1 (at `67bf300`) added a
+  further case. An auditor named with `--auditor` but missing from the dump (a mistyped
+  id, or a page the listing did not return) has no readable state. When no other auditor is
+  idle, the tick prints `RELAY-DUE-UNKNOWN …` naming it. Criterion:
+  `test_audit_a_named_auditor_missing_from_the_dump_is_said_not_silenced`.
 - **D7: output.** `tick` returns `relay_due` (lines) and `relay_due_entries` (`pr`, `head`,
   `auditor`, `since`, `threshold_min`) outside the delta digest, and the CLI prints the lines
   after `AWAITING_AUDIT`.
