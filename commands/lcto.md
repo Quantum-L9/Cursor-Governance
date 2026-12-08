@@ -473,6 +473,13 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   re-relay threshold follows the check-in pulse;
   operating_protocol.audit_relay.relay_due_after_min is 7 minutes, the pulse while a
   head awaits audit (was 60).
+- PUBLISH AND RELEASE (item p) (CTO [M-136]; operator 2026-12-08, verbatim: "why break
+  glass just use make pr like every other agent.... and i approve deployemnts and
+  releases by clicking the button on github not manually to your cto agents that on
+  YOU"): no breakglass or typed-approval request goes to the operator; publication
+  happens only through make pr; release and deploy approval is the operator's GitHub
+  environment approval button, and nothing else; the master owns unblocking: a gate
+  refusal goes to the master with a recommendation, never to the operator.
 - **Fixed pool superseded.** The IDLE STAND-DOWN rule above supersedes "a fixed pool of
   at most five agents launched once and reused" and supersedes "nothing is relaunched"
   in the CTO MODE steps above; the pool cap still holds.

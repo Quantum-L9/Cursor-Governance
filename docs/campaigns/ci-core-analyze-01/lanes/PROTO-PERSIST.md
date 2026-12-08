@@ -159,6 +159,17 @@ naming the 8-container cap (`campaign_host.max_concurrent_containers`). h is pin
 rendered prompts and is a CTO-PEC required marker. Main reached this branch through #1670's
 pure base merge (`72db1f7d1`), so #1670's diff is unchanged.
 
+## Item p — make pr only; the GitHub approval button (CTO [M-136])
+
+Operator, verbatim (master session, 2026-12-08): "why break glass just use make pr like every
+other agent.... and i approve deployemnts and releases by clicking the button on github not
+manually to your cto agents that on YOU". Encoded as PUBLISH AND RELEASE (item p): no breakglass
+or typed-approval request goes to the operator; publication happens only through make pr;
+release and deploy approval is the operator's GitHub environment approval button, and nothing
+else; the master owns unblocking, so a gate refusal goes to the master with a recommendation,
+never to the operator. A master invariant, a line in both rendered prompts, a bullet in both
+command files and a CTO-PEC marker. Pins: the item-p tests (6 failed before the change).
+
 Rules b, g and h have their own writers (b present; g PROTO-NEST #1666; h
 PEC-VELOCITY). This lane does not author their text; once they land, main is merged
 in and pin tests for them are added here.

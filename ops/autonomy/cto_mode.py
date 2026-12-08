@@ -596,6 +596,7 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "MASTER SWEEP (10-minute pulse)",
     "KEEP THE SWARM BUSY",
     "AUDIT RE-RELAY",
+    "PUBLISH AND RELEASE (item p)",
     "PEC MAXIMUM VELOCITY",
 )
 #: PEC-VELOCITY: the contract's work_conserving block names the cap's one owner and the

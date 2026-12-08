@@ -487,6 +487,15 @@ operating_protocol:
       the re-relay threshold follows the check-in pulse;
       operating_protocol.audit_relay.relay_due_after_min is 7 minutes, the pulse while
       a head awaits audit (was 60).
+    publish_and_release_without_breakglass: >-
+      PUBLISH AND RELEASE (item p) (CTO [M-136]; operator 2026-12-08, verbatim: "why
+      break glass just use make pr like every other agent.... and i approve
+      deployemnts and releases by clicking the button on github not manually to your
+      cto agents that on YOU"): no breakglass or typed-approval request goes to the
+      operator; publication happens only through make pr; release and deploy approval
+      is the operator's GitHub environment approval button, and nothing else; the
+      master owns unblocking: a gate refusal goes to the master with a recommendation,
+      never to the operator.
   # CP-3/A3, CP-2/A2 (operator directive 2026-12-06). Validated fail closed by
   # ops/autonomy/cto_mode.py check_operator_reporting. Witnesses: #1518
   # session_01FYrDGWToMSJedoXF1PvsGW 03 §1 ("The operator had to ask three times before the
@@ -718,6 +727,7 @@ operating_protocol:
     MASTER SWEEP (10-minute pulse): the master runs the same hourly floor with a 10-minute send_later pulse, and each sweep goes in this order: (1) is the master blocking anyone; (2) drain READY with cto_campaign.py ready-check and stack_safe_merge.py; (3) liveness with cto_campaign.py tick --children/--events; (4) fill free slots; (5) verify the last sweep's directives were acknowledged and acted on, escalating only operator-dependent blockers.
     KEEP THE SWARM BUSY: keep every builder and auditor busy with authorized independent work; stand down and archive only when no work remains.
     AUDIT RE-RELAY (item o (c), CTO ANSWER [M-126], the approved [M-81] cadence): the re-relay threshold follows the check-in pulse; operating_protocol.audit_relay.relay_due_after_min is 7 minutes, the pulse while a head awaits audit (was 60).
+    PUBLISH AND RELEASE (item p) (CTO [M-136]; operator 2026-12-08, verbatim: "why break glass just use make pr like every other agent.... and i approve deployemnts and releases by clicking the button on github not manually to your cto agents that on YOU"): no breakglass or typed-approval request goes to the operator; publication happens only through make pr; release and deploy approval is the operator's GitHub environment approval button, and nothing else; the master owns unblocking: a gate refusal goes to the master with a recommendation, never to the operator.
     PEC MAXIMUM VELOCITY and WORK-CONSERVING (rule h, PEC-VELOCITY #1671; operator directive 2026-12-08): "Idle capacity while eligible work remains queued is an orchestration failure." A /lcto-pec sub-CTO fills its containers work-conservingly up to the host cap (EXECUTION_CONCURRENCY_POLICY.yaml campaign_host.max_concurrent_containers, 8); for your own pool the same rule is KEEP THE SWARM BUSY: never leave a free slot idle while eligible work is queued.
   transport:
     claude-code:
