@@ -1,0 +1,66 @@
+# Reconciliation 2026-12-08 — amendment A3 (Master CTO, verification-flywheel mandate)
+
+Amendment A3 continues revision 4. It changes no decision. D18 (one writer per surface), D19 (Core must
+not ripple), D23 (acceptance stays NOT_RUN until independently repeated) and D24 (no merge authority)
+stand unchanged. Every acceptance id, every sibling campaign's ownership and all earlier evidence are
+preserved. Nothing in this file is acceptance evidence (D23). It re-states lane, ownership and authority
+state only.
+
+Master CTO session `session_013kCcgPMGXCB33EN7knn6gb` (`/lcto` ACTIVE). Every SHA below is a REST read of
+`repos/Quantum-L9/<repo>/commits/main` or `/pulls/<n>` taken at 2026-12-08T14:17Z.
+
+## Authority projection currentness (FW-D4)
+
+The admitted projection revision and the current Foundation `main` differ. That difference is not taken
+as invalid. Currentness was read through the native mode mechanism (`cto_mode.py status`):
+`ADMITTED_AND_CURRENT`, `current_at_authority_main: true` at authority main `0203266d`, bundle
+`acbd296b`, admitted revision `f8e44d1`, integrated `true`. The eight `/lcto` projections are
+ADMITTED_AND_CURRENT at `.github@acbd296b`: technical-coordination@1, architecture@1,
+governance@1, evidence-provenance@1, contracts-conformance@2, capabilities-dependencies@1,
+identity-attribution@1 and strategic-value@1.
+
+## Main heads
+
+| Repository | main | Change since A2 (2026-12-05) |
+|---|---|---|
+| .github | `0203266d336ec8a1b4fa89374f87d16fec74eecc` | Foundation lanes #333–#337 open (below) |
+| Cursor-Governance | `b973fb05ce6e064b94095c7da61dce6d02de8c4e` | #1647 AUD-PATCH-ROUTE merged `ed337187`; #1650 REUSE-ATTRIB merged `426cd3d4`; P0 issue #1667 opened (below) |
+| l9-ci-core | `2ec625781a3f652cca2770526b1c68a772b79d04` | #420 merged `092b5dc3` (2026-12-07, carries #428 CORE-SHADOW); #444 merged `2e24ffcb`; #449 Analyze receipt merged `2ec62578` |
+| l9-assurance | `42fd8d578601b1517d6449ad565f3ba4a336f321` | unchanged |
+| l9-ci-sdk | `342f80b547eb228b394cb70464d34ac0897ec2bc` | no open PRs |
+| l9-ci-debt-resolver | `77552d3847ae4069eda1381acfce25319fdbe880` | #90 RES-ACQ-WITNESS open (below) |
+| l9-ci-debt-intelligence | `31a8da77e98926837f8e96258891038b92110779` | #126 INT-EMIT merged (2026-12-05) |
+| l9-ci-debt-lsp | `a8cd17b2571650ca43a714549dbc2ef6938a3137` | #100 and #101 open (below) |
+| l9-graphiti-memory | `b3d8e1cbf94d1128c0c800c60a4593192ed66e0b` | issue #269 and PR #295 open |
+| l9-conformance | `42dcd69a109ad1d5ad44605fb225cff70a13f74c` | unchanged (= CONF-G1 #12) |
+
+## Lane-state deltas against A2
+
+- **INT-EMIT:** IN_PROGRESS → MERGED (Intelligence #126 `31a8da77`, head `ad64fee7`). K01, K02 and K08 now wait only on I-READBACK and downstream consumption.
+- **CORE-SHADOW:** BLOCKED (on #420) → MERGED. #428 merged into #420's branch at `67c07582`; #420 merged to Core main at `092b5dc3`. The post-merge witness for S02/S09 is NOT_RUN.
+- **Core Analyze receipt (#449, `2ec62578`):** the producer exists. Consumer verification and reconciliation with Foundation #333 are NOT_RUN.
+
+## Existing PRs reconciled, not restarted (FW-D4)
+
+| PR | Head | Writer | Disposition |
+|---|---|---|---|
+| l9-ci-core #452, #454, #455, #456 | `4b743d6e`, `24d32402`, `d3e9ea2b`, `47972df3` | `session_01X2K62JuuE1hf91oxUojJ9P` (commit trailer; not reachable from the master's host) | D18: that writer keeps them. CTO-CORE coordinates and never takes over. #454 (Core pin advance `f750d4b` → `2ec6257`) is checked against D19 before any lane depends on it. |
+| l9-ci-debt-lsp #101 | `d8cfb692` | UNKNOWN session (`claude/lsp-semgrep-ref`) | Seam 7 (`semgrep_reference` consumption through the SDK). CTO-LSP first reconciles the owner. Its work is continued, never re-done. |
+| l9-ci-debt-lsp #100 | `ce330d63` | UNKNOWN session (`agent/claude-code/lsp-mypy-counts`) | CTO-LSP reconciles the owner. |
+| .github #333 / #334 / #335 / #336 / #337 | `4e81ab0a` / `cbe4a602` / `0277e104` / `3584c76c` / `c426710f` | Foundation CTO (`agent/fnd-*`) | Foundation mutation and merge stay operator-owned. The master coordinates only. |
+| l9-ci-debt-resolver #90 | `30d28ab3` | CTO-RESOLVER's coding agent | Evidence-only RES-ACQ-WITNESS (Core run 47301120016, job 144932703045). CI complete with no failed suites. No merge under D24. |
+| Cursor-Governance #1649, #1658–#1664 | — | conformance-auditor and CTO-protocol writers | CTO-GOVERNANCE avoids those paths. |
+
+## Operator decisions recorded 2026-12-08 (master ledger `FW-*`)
+
+- **FW-D1 (A, discovery first):** qualify the existing Intelligence ingress (`feedback.quantumaipartners.com`). Do not commission a new one. The historical `l9-intelligence serve-feedback-ingress` + `/srv/l9-intelligence/corpus` binding is UNVERIFIED. CTO-INTELLIGENCE does read-only discovery through existing authorized access, never reads a secret value, then runs I-READBACK. Missing access returns the exact missing prerequisite. A test instance never closes hosted persistence. No new infrastructure, spending, replacement or restart.
+- **FW-D2 (labelled FW-D2G in the ledger), governance launch enforcement:** P0 to the Cursor-Governance protocol owner (below). Launch-path expansion is held until enforcement evidence exists.
+- **FW-D3, task-delivery reliability:** reconcile created / task delivered / acknowledged / role registered / operationally ready from session state and transcripts before any retry. No duplicate assignment and no new messaging service.
+- **FW-D4, continuity:** this amendment.
+
+## Launch path: canary and enforcement finding
+
+- **Canary:** CTO-RESOLVER `session_013kCcgMvqKMVk33q725REEE` (child of the master) launched one coding agent, `session_013kCcgLRwDbjGUpaLpGV9Sv`, nested under itself. The child's CTO-STATUS at 2026-12-08T14:11:10Z carries `coding_agent_mode` ACTIVE (ADMITTED_AND_CURRENT, bundle `acbd296b0714`, no blockers). CTO-RESOLVER reported `canary-active` at 14:14:53Z. That proves the launch mechanics only. Enforcement is next.
+- **Enforcement (P0 [Cursor-Governance#1667](https://github.com/Quantum-L9/Cursor-Governance/issues/1667)):** on the master's host, PreToolUse `swarm_role_gate_wrap.py` (timeout 5 s) was killed (`outcome: killed`, exit 143) on `create_session` (`toolu_013FnJtQ5Wwjk59SpSuuEFE5`, 4991 ms) and on `send_message` with `CTO ASSIGN` (`toolu_013LMjM38HM2nLmui4JTuVB1`, 4996 ms). Both tools executed. Cause: `swarm_role_gate.read_hold()` makes sequential REST reads per campaign repository, each bounded only at 60 s. Measured at 8.78 s with nine repositories. The gate fails open whenever it outlives the host timeout.
+- **Hold:** no further subordinate-CTO launch until #1667 carries the negative controls listed there. CTO-RESOLVER holds its own pool expansion, and its own gate record is requested. Independently authorized work continues.
+- **Delivery (FW-D3):** the CTO-RESOLVER `create_session` initial prompt did not arrive. The brief was delivered once by `send_message` `[M-1]`. The child's delivery timeline is requested from CTO-RESOLVER and stays UNKNOWN until reported.
