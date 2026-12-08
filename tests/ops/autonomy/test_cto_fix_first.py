@@ -313,3 +313,71 @@ def test_audit_pr_board_still_merges_when_every_check_is_green() -> None:
 
 
 # AUDITOR-SECTION-2-END
+
+
+# AUDITOR-SECTION-3-BEGIN
+# Round 3 (re-audit at 8e22c092). live_head_checks now keeps one run per check *name*, the
+# newest. A name is not a check: two apps can report the same name, and a re-run that has
+# not started yet has no started_at. Neither may hide a red or running check.
+
+
+def _audit_runs_api(runs: list[dict[str, Any]]) -> Any:
+    def fake(path: str) -> Any:
+        if "/check-runs" in path:
+            return {"total_count": len(runs), "check_runs": runs}
+        return {"state": "success", "total_count": 0, "statuses": []}
+
+    return fake
+
+
+def test_audit3_a_red_check_of_another_app_is_not_hidden_by_a_same_named_green(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runs = [
+        {
+            "id": 1,
+            "name": "Analyze",
+            "app": {"id": 101, "slug": "scanner-a"},
+            "conclusion": "failure",
+            "started_at": "2026-12-08T08:00:00Z",
+        },
+        {
+            "id": 2,
+            "name": "Analyze",
+            "app": {"id": 202, "slug": "scanner-b"},
+            "conclusion": "success",
+            "started_at": "2026-12-08T08:05:00Z",
+        },
+    ]
+    monkeypatch.setattr(cto_campaign, "_gh_api", _audit_runs_api(runs))
+    findings = cto_campaign.fix_first_findings(cto_campaign.live_head_checks("o/r", HEAD))
+    assert any(f.startswith("FIX_FIRST_CHECK_RED") for f in findings), findings
+
+
+def test_audit3_a_queued_rerun_of_a_green_check_is_pending(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runs = [
+        {
+            "id": 1,
+            "name": "Lint",
+            "app": {"id": 15368, "slug": "github-actions"},
+            "status": "completed",
+            "conclusion": "success",
+            "started_at": "2026-12-08T08:00:00Z",
+        },
+        {
+            "id": 2,
+            "name": "Lint",
+            "app": {"id": 15368, "slug": "github-actions"},
+            "status": "queued",
+            "conclusion": None,
+            "started_at": None,
+        },
+    ]
+    monkeypatch.setattr(cto_campaign, "_gh_api", _audit_runs_api(runs))
+    findings = cto_campaign.fix_first_findings(cto_campaign.live_head_checks("o/r", HEAD))
+    assert any(f.startswith("FIX_FIRST_CHECK_PENDING") for f in findings), findings
+
+
+# AUDITOR-SECTION-3-END
