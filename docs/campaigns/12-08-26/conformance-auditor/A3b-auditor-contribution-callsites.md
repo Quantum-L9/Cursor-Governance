@@ -14,12 +14,19 @@ Governing projection: `l9.projection/coding-agent-execution@1`, bundle `acbd296b
 L9-UNKNOWN-001, L9-VALIDATION-001, `l9.contract/independent-audit@1`,
 `l9.contract/evidence-and-receipt@1`.
 
-Status: **implemented under GATE A3b (M-A3-12, master ruling CA-Q6).** Not ready to merge
-until GATE-FX #1620 merges: its receipt-store protection (`assignment_store_decision` in
-`coding_agent_binding_gate.py`) is a precondition, because without it the host transcript and the
-assignment receipt are files the model can write (A3 SPEC §6 gap 1). This PR does not edit
-`coding_agent_binding_gate.py`, and no test here stubs or depends on that function. The
-dependency is stated, not simulated.
+Status: **implemented and INERT (master ruling CA-Q7, CTO ANSWER M-A3-14).** The decision
+additionally requires a host-attestation capability (`session_role.host_attestation`). That
+capability does not exist yet, so every assignment decision, and with it every contribution
+admission, denies with `HOST_ATTESTATION_UNAVAILABLE`. **This PR does not retire
+placeholder-first**; #1484 and #1266 stay open, and the blocker is #1623 (extended). Tests that
+exercise the admit path patch the capability in-process and are labelled as the future path. The
+INERT tests prove that, unpatched, complete valid evidence is denied.
+
+GATE-FX #1620 has merged. Its `assignment_store_decision` protects `$HOME/.l9/cto/assignments`
+as the hook process sees `HOME`, while the decision reads `<account home>/.l9/cto/assignments`.
+These are the same directory when the hook's `HOME` is the account's home
+(`test_the_store_the_binding_gate_protects_is_the_one_the_decision_reads`). When they differ, the
+protected store is not the one read: UNKNOWN, reported (§5 item 6).
 
 ## 1. What phase 1 left unwired
 
@@ -163,3 +170,7 @@ contribution has published through it.
    reported, not worked around.
 4. **The general `make pr` footprint gap stays open** (#1616). A3b only adds a decision for
    receipt-holding sessions and changes nothing for others (CA-Q3 Q2).
+6. **Store root alignment rests on the hook's `HOME`.** `coding_agent_binding_gate.assignment_store_roots`
+   (#1620) derives its root from `Path.home()` in the hook process. That file is outside this
+   lane, so the account-derived root is not added there. Equal in the host case; UNKNOWN otherwise.
+

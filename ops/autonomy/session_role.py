@@ -708,6 +708,29 @@ def assignment_reasons(
     return reasons
 
 
+#: Reason every assignment decision carries until a host-attestation capability exists
+#: (master ruling CA-Q7 = INERT, CTO ANSWER M-A3-14; tracked in #1623).
+HOST_ATTESTATION_UNAVAILABLE = "HOST_ATTESTATION_UNAVAILABLE"
+
+
+def host_attestation(receipt: dict[str, Any], session_id: str) -> str | None:
+    """None when the host itself attests that ``receipt`` was written by the host observer
+    from a real tool response; otherwise the reason it cannot.
+
+    Everything else the decision checks lives in files a process in the container can
+    write, and ``observe_assignment`` is callable in-process with a fabricated payload (A3b
+    audit, CA-Q7). Only evidence the model cannot produce closes that, and no such
+    capability exists yet, so this always refuses: the contribution decision fails closed
+    and placeholder-first stays operative. Tests that exercise the future admit path patch
+    this function in-process and say so.
+    """
+    del receipt, session_id
+    return (
+        f"{HOST_ATTESTATION_UNAVAILABLE}: no host attestation capability exists "
+        "(CA-Q7, #1623); placeholder-first stays operative"
+    )
+
+
 def assignment_decision(
     lane_pr: str, session_id: str | None = None, home: Path | None = None
 ) -> list[str]:
@@ -726,7 +749,7 @@ def assignment_decision(
         if not role or role.get("role") != ROLE_AUDITOR:
             return ["this session is not a registered auditor"]
         receipt = json.loads(evidence_assignment_path(sid).read_text(encoding="utf-8"))
-        return assignment_reasons(
+        reasons = assignment_reasons(
             receipt,
             session_id=sid,
             cto_session=str(role.get("cto_session") or ""),
@@ -734,6 +757,11 @@ def assignment_decision(
             transcript=host_transcript(sid, _account_home()),
             remote_id=remote_session_id(),
         )
+        if not reasons:
+            attested = host_attestation(receipt, sid)
+            if attested is not None:
+                reasons.append(attested)
+        return reasons
     except (OSError, ValueError) as exc:
         return [f"assignment receipt unreadable ({type(exc).__name__})"]
     except Exception as exc:  # noqa: BLE001 - an authorization probe never passes on a fault

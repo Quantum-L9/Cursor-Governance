@@ -91,6 +91,11 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("L9_SESSION_ROLE_DIR", raising=False)
     monkeypatch.delenv("L9_SESSION_ASSIGNMENT_DIR", raising=False)
     monkeypatch.setattr(session_role, "_account_home", lambda: tmp_path)
+    # FUTURE PATH: no host-attestation capability exists (CA-Q7 = INERT), so the real
+    # decision always refuses. These tests exercise the evidence checks behind it by
+    # patching the capability in-process; test_auditor_contribution_publication.py proves
+    # the unpatched decision denies with HOST_ATTESTATION_UNAVAILABLE.
+    monkeypatch.setattr(session_role, "host_attestation", lambda receipt, sid: None)
     for name in session_role.SESSION_ENVS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", HOST)

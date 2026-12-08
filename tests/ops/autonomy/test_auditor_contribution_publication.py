@@ -20,8 +20,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
+import coding_agent_binding_gate as binding  # noqa: E402
 import first_publication_gate as fpg  # noqa: E402
 import session_role  # noqa: E402
+
+REAL_HOST_ATTESTATION = session_role.host_attestation
 
 HOST = "host-session-1"
 REMOTE = "session_auditor"
@@ -53,6 +56,10 @@ def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("L9_SESSION_ROLE_DIR", raising=False)
     monkeypatch.delenv("L9_SESSION_ASSIGNMENT_DIR", raising=False)
     monkeypatch.setattr(session_role, "_account_home", lambda: tmp_path / "home")
+    # FUTURE PATH: the host-attestation capability does not exist (CA-Q7 = INERT). Admit-path
+    # tests patch it in-process; the INERT tests below restore the real one and prove the
+    # decision always denies with HOST_ATTESTATION_UNAVAILABLE today.
+    monkeypatch.setattr(session_role, "host_attestation", lambda receipt, sid: None)
     for name in session_role.SESSION_ENVS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", HOST)
@@ -354,3 +361,49 @@ def test_a_contribution_forged_in_a_relocated_home_is_not_admitted(
     assert decision["admitted"] is False
     assert "this session is not a registered auditor" in decision["reasons"]
     assert _push_verdict(lane) is not None
+
+
+# --- CA-Q7 = INERT: with no host-attestation capability, admission always denies -------
+
+
+def _inert(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(session_role, "host_attestation", REAL_HOST_ATTESTATION)
+
+
+def test_inert_complete_valid_evidence_is_still_denied(
+    lane: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _assign(tmp_path)
+    _commit(lane, NEW_TEST, RED)
+    _inert(monkeypatch)
+    reasons = session_role.assignment_decision(PR)
+    assert len(reasons) == 1 and reasons[0].startswith(session_role.HOST_ATTESTATION_UNAVAILABLE)
+    decision = fpg.contribution_admission(lane, BRANCH, "origin")
+    assert decision["admitted"] is False
+    assert any(r.startswith("HOST_ATTESTATION_UNAVAILABLE") for r in decision["reasons"])
+    verdict = _push_verdict(lane)
+    assert verdict is not None and "HOST_ATTESTATION_UNAVAILABLE" in verdict
+
+
+def test_inert_cli_refuses_so_the_publisher_pushes_nothing(
+    lane: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _assign(tmp_path)
+    _commit(lane, NEW_TEST, RED)
+    _inert(monkeypatch)
+    argv = ["contribution", "--root", str(lane), "--branch", BRANCH, "--if-receipt"]
+    assert fpg.main(argv) == 1
+
+
+def test_the_store_the_binding_gate_protects_is_the_one_the_decision_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #1620 protects $HOME/.l9/cto/assignments as the hook process sees HOME; the decision
+    # reads the account home's store. With the hook's HOME equal to the account home (the
+    # host case), both name one directory.
+    account = tmp_path / "account"
+    monkeypatch.setenv("HOME", str(account))
+    monkeypatch.setattr(session_role, "_account_home", lambda: account)
+    store = session_role.evidence_assignment_path("sid").parent
+    roots = binding.assignment_store_roots({})
+    assert store in roots or store.resolve() in roots
