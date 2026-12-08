@@ -275,3 +275,38 @@ def test_cto_protocol_archives_only_on_a_clean_inventory() -> None:
         for step in protocol["check_in"]
         if isinstance(step, str)
     )
+
+
+# --- auditor-contributed criteria (audit of PR #1642 @ adf70d4e, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). Lane task 2: "commits reachable from no origin ref are
+# UNPUSHED", and the archive rule archives only on a clean report. A stash entry and a
+# commit carried only by a local tag are commits on no origin ref, yet the inventory reports
+# the clone clean, so archiving it discards that work. Each case passed as clean at the
+# audited head. The producer satisfies these by changing the candidate, never by editing this
+# section.
+# AUDITOR-SECTION-BEGIN
+
+
+def test_audit_a_stash_entry_is_not_clean(repo: Path) -> None:
+    (repo / "README.md").write_text("unpushed edit\n", encoding="utf-8")
+    git(repo, "stash", "-q")
+    assert git(repo, "stash", "list")
+    report = branch_inventory.inventory(repo)
+    assert report["clean"] is False, report
+
+
+def test_audit_a_commit_carried_only_by_a_local_tag_is_not_clean(repo: Path) -> None:
+    commit(repo, "local_only.py", "y = 1\n")
+    git(repo, "tag", "local-only")
+    git(repo, "reset", "-q", "--hard", "HEAD~1")
+    report = branch_inventory.inventory(repo)
+    assert report["clean"] is False, report
+
+
+def test_audit_a_pushed_tag_does_not_block(repo: Path) -> None:
+    git(repo, "tag", "released")
+    git(repo, "push", "-q", "origin", "released")
+    assert branch_inventory.inventory(repo)["clean"] is True
+
+
+# AUDITOR-SECTION-END
