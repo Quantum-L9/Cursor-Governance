@@ -160,7 +160,9 @@ SECOND_AUDITOR_REASON = (
 )
 POOL_REASON = (
     "denied: the target is not in this CTO's pool or its master (G13, D6). A CTO steers only "
-    "the sessions it launched (pool record {pool}); report anything else to the master."
+    "the sessions it launched (pool record {pool}); report anything else to the master. A "
+    "session you launched that the record misses (an archived child included) is recorded "
+    "from the host's parent_session_id by list_sessions(children: true) or get_session on it."
 )
 POOL_UNREADABLE_REASON = (
     "denied: this CTO's pool record cannot be read ({detail}); steering fails closed (G13)."
@@ -292,6 +294,17 @@ def _pool_reason(
         outside = _targets(tool_input) - allowed
         if outside:
             return POOL_REASON.format(pool=session_role.pool_path(session_id or ""))
+        if short == "unarchive_session" and session_role.pool_has_auditor(pool):
+            # An archived auditor recovered into the pool as a child must not come back
+            # beside a live auditor: one auditor per pool (G13). Unreadable: fail closed.
+            import pool_archive  # noqa: PLC0415 - sibling module
+
+            try:
+                archived = pool_archive.archived_roles(session_id or "")
+            except pool_archive.ArchiveUnreadable:
+                return SECOND_AUDITOR_REASON
+            if any(archived.get(t) == session_role.ROLE_AUDITOR for t in _targets(tool_input)):
+                return SECOND_AUDITOR_REASON
     return None
 
 
