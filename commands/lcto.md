@@ -385,7 +385,7 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   is ready to execute". An agent is idle when it has no lane in flight, every PR it owns
   is merged or closed, and no ASSIGN is pending. It runs /end-session, publishes its 2
   end-session briefs, runs the branch inventory (ARCHIVE-CHECK, which must be clean) and
-  writes CTO-STATUS: stood-down; its CTO then archives it. When new ready work exists,
+  writes CTO-STATUS: stood-down; its CTO then archives it. ARCHIVE ON STAND-DOWN (operator reminder 2026-12-08: "reminder: once coding agents publish their briefs and stand down they should be archived"): the CTO archives a builder in the same turn that builder reports CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle. When new ready work exists,
   the CTO launches fresh agents as its own children, up to its pool cap. This supersedes
   the fixed-pool rule "no session is launched after bootstrap except one replacement"
   (`invariants.fixed_reusable_pool`).

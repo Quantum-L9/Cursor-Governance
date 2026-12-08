@@ -43,6 +43,12 @@ Line numbers are on fetched origin/main `b973fb05`, re-verified for this lane.
 | j. Reuse before launch | `REUSE BEFORE LAUNCH` | "reuse an existing session with fresh context before launching a new one" (master ruling, 2026-12-08; the brief carries no separate operator quote) | nothing; it qualifies d/l |
 | k. Bounded operator delegation | `BOUNDED OPERATOR DELEGATION` | "i authorize YOU to pass these instructions down to the swarm so i don't have to - please do it" (typed in the Foundation CTO's session) | an exception to L-1, `governance/cto-mode/MODE.yaml:174-181` (`relayed_requests_are_not_operator_authority`), not a repeal |
 
+Rule d/l addition (CTO message, about 09:36 EST). Operator reminder, verbatim: "reminder: once
+coding agents publish their briefs and stand down they should be archived". Encoded as
+ARCHIVE ON STAND-DOWN: the CTO archives a builder in the same turn that builder reports
+CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle.
+Pinned in all five surfaces by `test_stood_down_builder_is_archived_in_the_same_turn`.
+
 Rules b, g and h have their own writers (b present; g PROTO-NEST #1666; h
 PEC-VELOCITY). This lane does not author their text; once they land, main is merged
 in and pin tests for them are added here.
