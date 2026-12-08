@@ -537,3 +537,55 @@ def test_audit5_pr_board_never_merges_when_the_workflow_map_is_unreadable(
 
 
 # AUDITOR-SECTION-5-END
+
+
+# AUDITOR-SECTION-6-BEGIN
+# Round 6 (re-audit at 0abe57b4). The fix says "a suite the map does not name stays its own
+# check", but it applies that only when the map is non-empty (`workflows and is_actions`).
+# A readable `actions/runs` listing that names none of the head's suites (empty, or not yet
+# consistent with the check runs) leaves every Actions run keyed on workflow "", and a
+# newer green run of workflow B hides a red run of workflow A again.
+
+
+def test_audit6_pr_board_never_merges_when_the_workflow_map_names_no_suite(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import pr_board  # noqa: PLC0415
+
+    def run(run_id: int, name: str, conclusion: str, started: str, suite: int) -> dict:
+        return {
+            "id": run_id,
+            "name": name,
+            "status": "completed",
+            "conclusion": conclusion,
+            "started_at": started,
+            "app": {"id": 15368, "slug": "github-actions"},
+            "check_suite": {"id": suite},
+        }
+
+    def fake_gh_json(args: list[str]) -> Any:
+        path = args[-1]
+        if "/actions/runs" in path:
+            return {"total_count": 0, "workflow_runs": []}
+        if "/check-runs" in path:
+            return {
+                "check_runs": [
+                    run(10, _AUDIT_CORE_CHECK, "success", "2026-12-08T08:00:00Z", 900),
+                    run(11, "Test Suite", "failure", "2026-12-08T08:00:00Z", 901),
+                    run(12, "Test Suite", "success", "2026-12-08T08:05:00Z", 902),
+                ]
+            }
+        if path.endswith("/status"):
+            return {"state": "success", "statuses": []}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake_gh_json)
+    try:
+        rollup = pr_board._rest_rollup("o/r", HEAD)
+    except pr_board.BoardError:
+        return  # unreadable telemetry is never a merge
+    verdict = pr_board.decide(_audit_board_facts(rollup, "CLEAN"))
+    assert verdict["board"] != pr_board.MERGE, verdict
+
+
+# AUDITOR-SECTION-6-END
