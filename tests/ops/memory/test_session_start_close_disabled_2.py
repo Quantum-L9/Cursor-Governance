@@ -160,3 +160,91 @@ def test_cursor_session_start_reports_graphiti_disabled_under_its_own_status(
     assert f"CLOSE_GRAPHITI_DISABLED {expected}" in markdown.splitlines()
     assert _status_words(markdown) == ["CLOSE_GRAPHITI_DISABLED"]
     assert "REPAIR: /end-session" not in markdown
+
+
+# --- auditor-contributed criteria (CLOSE-DISABLED-2 audit; session_01X2K62G6jmAuLWXbkvyD69v) ---
+# AUDITOR-SECTION-BEGIN
+# Lane (b): "a close skipped because Graphiti itself is disabled ... has its own receipt
+# status (skipped_graphiti_disabled)". The readers know the status, but nothing writes it:
+# Cursor's SessionEnd hook still records `skipped_disabled` on its Graphiti-disabled branch,
+# and the hydration CLI's `record-skip --status` choices do not include the new status, so
+# CLOSE_GRAPHITI_DISABLED can never appear for a real session.
+
+
+def test_audit_the_record_skip_cli_accepts_the_graphiti_disabled_status(tmp_path: Path) -> None:
+    project = tmp_path / "repo"
+    project.mkdir()
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ops.graphiti.hydration.cli",
+            "record-skip",
+            "--project-dir",
+            str(project),
+            "--session-id",
+            "sess-prior",
+            "--status",
+            GRAPHITI_OFF,
+        ],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    receipt = latches.load_close_receipt(project, "sess-prior")
+    assert receipt is not None and receipt.get("status") == GRAPHITI_OFF, receipt
+
+
+_AUDIT_FAKE_CLI = (
+    "import os, sys\n"
+    "with open(os.environ['FAKE_CLI_LOG'], 'a', encoding='utf-8') as fh:\n"
+    "    fh.write(' '.join(sys.argv[1:]) + '\\n')\n"
+)
+
+
+def test_audit_cursor_session_end_records_graphiti_disabled_under_its_own_status(
+    tmp_path: Path,
+) -> None:
+    gov = tmp_path / "gov"
+    hooks = gov / "ops" / "hooks"
+    hooks.mkdir(parents=True)
+    for name in ("graphiti-session-end.sh", "graphiti_common.sh"):
+        (hooks / name).write_bytes((ROOT / "ops" / "hooks" / name).read_bytes())
+    hydration = gov / "ops" / "graphiti" / "hydration"
+    hydration.mkdir(parents=True)
+    for package in (gov / "ops", gov / "ops" / "graphiti", hydration):
+        (package / "__init__.py").write_text("", encoding="utf-8")
+    (hydration / "cli.py").write_text(_AUDIT_FAKE_CLI, encoding="utf-8")
+    (hydration / "archive_transcript.py").write_text("", encoding="utf-8")
+    repo = tmp_path / "cursor-repo"
+    repo.mkdir()
+    log = tmp_path / "cli.log"
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path / "home"),
+        "CURSOR_PROJECT_DIR": str(repo),
+        "CURSOR_CONVERSATION_ID": "conv-1",
+        "FAKE_CLI_LOG": str(log),
+        "TMPDIR": str(tmp_path),
+        "GRAPHITI_MEMORY_ENABLED": "0",
+        "L9_MEMORY_SESSION_END_WRITES": "1",
+    }
+    subprocess.run(
+        ["bash", str(hooks / "graphiti-session-end.sh")],
+        input="",
+        text=True,
+        env=env,
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    skips = [line for line in calls if line.startswith("record-skip")]
+    assert skips, calls
+    assert f"--status {GRAPHITI_OFF}" in skips[0], skips
+
+
+# AUDITOR-SECTION-END
