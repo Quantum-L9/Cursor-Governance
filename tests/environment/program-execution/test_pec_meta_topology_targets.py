@@ -89,6 +89,35 @@ def test_the_target_sets_the_extractor_in_the_container(tmp_path: Path, origin: 
     assert argv[argv.index(f"{ENV}=deterministic") - 1] == "--env"
 
 
+@pytest.mark.parametrize("origin", [META, TOPOLOGY, "Quantum-L9/l9-graphiti-memory"])
+def test_target_and_checkout_pass_through_from_the_ws_origin(tmp_path: Path, origin: str) -> None:
+    """`make campaign` in the container targets WS's repository, not Cursor-Governance."""
+    plan = _plan(tmp_path, origin)
+    assert plan.container_env["TARGET"] == origin
+    assert plan.container_env["TARGET_CHECKOUT"] == pec.C_WORKSPACE
+    argv = plan.argv
+    for item in (f"TARGET={origin}", f"TARGET_CHECKOUT={pec.C_WORKSPACE}"):
+        assert argv[argv.index(item) - 1] == "--env"
+
+
+def test_an_unresolvable_origin_passes_no_target(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    (ws / ".git").mkdir(parents=True)
+    campaign = tmp_path / "CAMPAIGN_SOURCE.yaml"
+    campaign.write_text("metadata: {campaign_id: X}\n", encoding="utf-8")
+    config = pec.load_config(pec.DEFAULT_CONFIG)
+    plan = pec.build_plan(
+        config,
+        campaign=campaign,
+        workspace=ws,
+        workers=None,
+        environ={"PATH": os.environ.get("PATH", "")},
+    )
+    assert plan.target == "default"
+    assert "TARGET" not in plan.container_env
+    assert "TARGET_CHECKOUT" not in plan.container_env
+
+
 def test_a_target_without_the_declaration_sets_nothing(tmp_path: Path) -> None:
     plan = _plan(tmp_path, "Quantum-L9/l9-graphiti-memory")
     assert plan.target == "Quantum-L9/l9-graphiti-memory"

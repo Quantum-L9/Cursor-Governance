@@ -212,6 +212,8 @@ RUN_AUTHORITY = ".l9/authority/.github"
 RUN_UV_STATE = ".pec-uv-state"
 UV_STATE_ENV = "L9_UV_ENV_STATE_DIR"
 ARCHITECTURE_EXTRACTOR_ENV = "L9_ARCHITECTURE_EXTRACTOR"
+TARGET_ENV = "TARGET"
+TARGET_CHECKOUT_ENV = "TARGET_CHECKOUT"
 _VERSION = re.compile(r"\b(\d+(?:\.\d+)+)\b")
 
 
@@ -898,6 +900,17 @@ def build_plan(
     # never inherited: unset leaves the extractor's own auto-selection.
     if target.get("architecture_extractor"):
         env[ARCHITECTURE_EXTRACTOR_ENV] = target["architecture_extractor"]
+    # The repository the campaign targets, derived from WS's origin (the same
+    # read select_target uses), and its checkout inside the container. `make
+    # campaign` reads both as make variables (run_campaign --target /
+    # --target-checkout). Without them the in-container compile binds tasks to
+    # the host repository (run_campaign.HOST_REPO_DEFAULT, Cursor-Governance) and
+    # a consumer campaign fails ("task does not use a repository Source Contract",
+    # verification_deadlock). An unresolvable origin sets neither.
+    repository = origin_repository(workspace)
+    if repository:
+        env[TARGET_ENV] = repository
+        env[TARGET_CHECKOUT_ENV] = C_WORKSPACE
     for name in config["ca_bundle"]["native_tls_env_names"]:
         env[name] = "1"
     if ca_path is not None:
