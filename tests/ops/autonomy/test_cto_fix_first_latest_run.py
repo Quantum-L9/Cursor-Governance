@@ -60,3 +60,62 @@ def test_same_start_falls_back_to_the_higher_run_id(monkeypatch: pytest.MonkeyPa
     ]
     monkeypatch.setattr(cto_campaign, "_gh_api", _runs_api(runs))
     assert cto_campaign.live_head_checks("o/r", HEAD)[0]["result"] == "success"
+
+
+def _actions_api(runs: list[dict[str, Any]], workflow_of: dict[str, int]) -> Any:
+    def fake(path: str) -> Any:
+        if "/check-runs" in path:
+            return {"check_runs": runs if "page=1" in path else []}
+        if "/actions/runs/" in path:
+            return {"workflow_id": workflow_of[path.rsplit("/", 1)[-1]]}
+        return {"statuses": []}
+
+    return fake
+
+
+def _run(run_id: int, run_number: str, conclusion: str) -> dict[str, Any]:
+    url = f"https://github.com/o/r/actions/runs/{run_number}/job/{run_id}"
+    return {
+        "id": run_id,
+        "name": "Analyze",
+        "app": {"id": 15368, "slug": "github-actions"},
+        "conclusion": conclusion,
+        "details_url": url,
+    }
+
+
+def test_a_green_run_of_another_workflow_does_not_hide_a_red_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two workflows of one app report the same name: each is its own check."""
+    runs = [_run(1, "100", "failure"), _run(2, "200", "success")]
+    monkeypatch.setattr(cto_campaign, "_gh_api", _actions_api(runs, {"100": 7, "200": 8}))
+    findings = cto_campaign.fix_first_findings(cto_campaign.live_head_checks("o/r", HEAD))
+    assert findings and findings[0].startswith("FIX_FIRST_CHECK_RED")
+
+
+def test_a_retriggered_run_of_the_same_workflow_still_supersedes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The #1645 case: a PR edit starts a new run of the same workflow; the old one
+    is cancelled and the new one passes. Keying on the run (or check suite) would
+    bring the false red back."""
+    runs = [_run(1, "100", "cancelled"), _run(2, "101", "success")]
+    monkeypatch.setattr(cto_campaign, "_gh_api", _actions_api(runs, {"100": 7, "101": 7}))
+    checks = cto_campaign.live_head_checks("o/r", HEAD)
+    assert checks == [{"name": "Analyze", "kind": "check", "result": "success"}]
+
+
+def test_an_unreadable_workflow_run_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    runs = [_run(1, "100", "success")]
+
+    def fake(path: str) -> Any:
+        if "/check-runs" in path:
+            return {"check_runs": runs if "page=1" in path else []}
+        if "/actions/runs/" in path:
+            return {}
+        return {"statuses": []}
+
+    monkeypatch.setattr(cto_campaign, "_gh_api", fake)
+    with pytest.raises(cto_campaign.CampaignError, match="workflow of Actions run 100"):
+        cto_campaign.live_head_checks("o/r", HEAD)

@@ -1119,6 +1119,28 @@ FIX_FIRST_GREEN = frozenset({"success", "neutral", "skipped"})
 FIX_FIRST_PENDING = frozenset({"queued", "in_progress", "waiting", "requested", "pending"})
 
 
+_ACTIONS_RUN = re.compile(r"/actions/runs/(\d+)(?:/|$)")
+
+
+def _run_workflow(repo: str, details_url: str, cache: dict[str, str]) -> str:
+    """The workflow id behind an Actions check run; empty for a check of another app.
+
+    An unreadable workflow run raises: a check whose identity cannot be read is never
+    merged with another check of the same name.
+    """
+    match = _ACTIONS_RUN.search(details_url)
+    if not match:
+        return ""
+    run_id = match.group(1)
+    if run_id not in cache:
+        run = _gh_api(f"repos/{repo}/actions/runs/{run_id}")
+        workflow = run.get("workflow_id") if isinstance(run, dict) else None
+        if workflow in (None, ""):
+            raise CampaignError(f"workflow of Actions run {run_id} unreadable")
+        cache[run_id] = str(workflow)
+    return cache[run_id]
+
+
 def live_head_checks(repo: str, head: str) -> list[dict[str, str]]:
     """Every check run and commit status at ``head``, required or not (REST, paged).
 
@@ -1128,10 +1150,14 @@ def live_head_checks(repo: str, head: str) -> list[dict[str, str]]:
     found: list[dict[str, str]] = []
     # A check re-run in a newer workflow run (a PR edit re-triggers it, cancelling the older
     # run) leaves both runs on the head. Only the newest run of a check is its current state;
-    # a superseded cancelled run is not a red check. A check is its app plus its name (two
-    # apps may report the same name), and the newest run is the higher run id: ids grow with
-    # creation, and a queued re-run that has not started yet has no start time to order by.
-    latest: dict[tuple[str, str], tuple[int, str]] = {}
+    # a superseded cancelled run is not a red check. A check is its app, its workflow and its
+    # name: two apps, or two workflows of one app, may report the same name, and neither may
+    # hide the other's red run. The workflow of an Actions run is read from its workflow run
+    # (`/actions/runs/<id>` in details_url); a re-trigger is a new run of the same workflow,
+    # so it still supersedes. The newest run is the higher run id: ids grow with creation, and
+    # a queued re-run that has not started yet has no start time to order by.
+    latest: dict[tuple[str, str, str], tuple[int, str]] = {}
+    workflows: dict[str, str] = {}
     page = 1
     while True:
         payload = _gh_api(f"repos/{repo}/commits/{head}/check-runs?per_page=100&page={page}")
@@ -1140,7 +1166,12 @@ def live_head_checks(repo: str, head: str) -> list[dict[str, str]]:
             raise CampaignError(f"check runs at {head} unreadable")
         for run in runs:
             app = run.get("app") if isinstance(run.get("app"), dict) else {}
-            key = (str(app.get("id") or app.get("slug") or ""), str(run.get("name") or "?"))
+            workflow = _run_workflow(repo, str(run.get("details_url") or ""), workflows)
+            key = (
+                str(app.get("id") or app.get("slug") or ""),
+                workflow,
+                str(run.get("name") or "?"),
+            )
             result = str(run.get("conclusion") or run.get("status") or "unknown")
             run_id = int(run.get("id") or 0)
             if key not in latest or run_id > latest[key][0]:
@@ -1148,8 +1179,8 @@ def live_head_checks(repo: str, head: str) -> list[dict[str, str]]:
         if len(runs) < 100:
             break
         page += 1
-    for app_id, name in sorted(latest):
-        found.append({"name": name, "kind": "check", "result": latest[(app_id, name)][1]})
+    for key in sorted(latest):
+        found.append({"name": key[2], "kind": "check", "result": latest[key][1]})
     page = 1
     while True:
         combined = _gh_api(f"repos/{repo}/commits/{head}/status?per_page=100&page={page}")
