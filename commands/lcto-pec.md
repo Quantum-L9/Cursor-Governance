@@ -11,6 +11,32 @@ sub-CTO in this mode; that sub-CTO owns several Docker-container coding agents t
 DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MODE.yaml`
 (`l9.cursor-governance.lcto-pec-mode/v1`). It narrows a `/lcto` CTO; it grants no permission.
 
+## Work-conserving fill (PEC-VELOCITY, 2026-12-08)
+
+Operator directive, verbatim: "cto-pec protocol still lacks the correct high velocity
+dicipline i expect … identify the best way to harden the cto-pec protocol so that
+concurrency is prioritized and that if parallel work can be executed then it must be
+executed in parallel... increase container cap to 8 for higher velocity and concurrent
+production using PEC - it's slower so running more containers concurrently compensates
+for it's lack of coding speed - but the tortoise won the race - so steady progress is the
+key - but don't let work that can be done sit in que needlessly EVER".
+
+Contract: `governance/lcto-pec-mode/MODE.yaml` `work_conserving`; the sub-CTO prompt
+carries it as `WORK-CONSERVING`.
+
+| Concern | Value |
+|---|---|
+| Cap | `campaign_host.max_concurrent_containers: 8` per campaign host in `environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml`; the runner refuses the next launch as `PEC_CONTAINER_CAP_REACHED` |
+| Host floor | `campaign_host.resource_floor` (memory, idle CPUs); a launch below it is refused as `HOST_RESOURCE_FLOOR`, by name |
+| Queue | `<workspace>/.l9/pec-fill/queue.json` (`l9.pec-lane-queue/v1`, `ops/autonomy/pec_fill.py`) |
+| READY | spec written, dependencies `done`, write paths disjoint from running lanes and open PRs |
+| Fill | `cto_campaign.py pec-fill --queue <queue>` at every check-in; every container launched by it refills the queue when it exits (no waves) |
+| Check-in | `cto_campaign.py tick --pec-queue <queue>` prints `IDLE_CAPACITY` when running < cap and READY > 0, and `PEC-WAIT` with each waiting lane's recorded reason |
+| Serial work | Only for a recorded dependency or path overlap (`serial:` wait reason) |
+| Backlog | Keep ready lanes at least as many as free slots; write specs ahead |
+| Receipts | One per run: `<WS>/.l9/pec-container/runs/<run id>/receipt.json`; `pec_container.py receipt --workspace <WS> --run <run id>` |
+| Unchanged | Budgets, scope, verification, publication and merge boundaries |
+
 ## What the mode fixes
 
 | Concern | Value |
@@ -58,31 +84,5 @@ DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MO
    off but keeps the restriction: the session cannot lift it (L9-AUTH-001).
 
 `child-prompt --mode lcto-pec` prints the sub-CTO launch prompt alone.
-
-## Work-conserving fill (PEC-VELOCITY, 2026-12-08)
-
-Operator directive, verbatim: "cto-pec protocol still lacks the correct high velocity
-dicipline i expect … identify the best way to harden the cto-pec protocol so that
-concurrency is prioritized and that if parallel work can be executed then it must be
-executed in parallel... increase container cap to 8 for higher velocity and concurrent
-production using PEC - it's slower so running more containers concurrently compensates
-for it's lack of coding speed - but the tortoise won the race - so steady progress is the
-key - but don't let work that can be done sit in que needlessly EVER".
-
-Contract: `governance/lcto-pec-mode/MODE.yaml` `work_conserving`; the sub-CTO prompt
-carries it as `WORK-CONSERVING`.
-
-| Concern | Value |
-|---|---|
-| Cap | `campaign_host.max_concurrent_containers: 8` per campaign host in `environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml`; the runner refuses the next launch as `PEC_CONTAINER_CAP_REACHED` |
-| Host floor | `campaign_host.resource_floor` (memory, idle CPUs); a launch below it is refused as `HOST_RESOURCE_FLOOR`, by name |
-| Queue | `<workspace>/.l9/pec-fill/queue.json` (`l9.pec-lane-queue/v1`, `ops/autonomy/pec_fill.py`) |
-| READY | spec written, dependencies `done`, write paths disjoint from running lanes and open PRs |
-| Fill | `cto_campaign.py pec-fill --queue <queue>` at every check-in; every container launched by it refills the queue when it exits (no waves) |
-| Check-in | `cto_campaign.py tick --pec-queue <queue>` prints `IDLE_CAPACITY` when running < cap and READY > 0, and `PEC-WAIT` with each waiting lane's recorded reason |
-| Serial work | Only for a recorded dependency or path overlap (`serial:` wait reason) |
-| Backlog | Keep ready lanes at least as many as free slots; write specs ahead |
-| Receipts | One per run: `<WS>/.l9/pec-container/runs/<run id>/receipt.json`; `pec_container.py receipt --workspace <WS> --run <run id>` |
-| Unchanged | Budgets, scope, verification, publication and merge boundaries |
 
 --- End Command ---

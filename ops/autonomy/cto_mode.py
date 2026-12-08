@@ -544,6 +544,12 @@ LCTO_PEC_PROMPT_REQUIRED = (
     LCTO_PEC_RUNNER_CONFIG,
     "At most 8 workers per container",
     "Never call create_session for a coding agent",
+    # PEC-VELOCITY: the work-conserving fill rule and its check-in finding.
+    "WORK-CONSERVING",
+    'cto_campaign.py" pec-fill --queue',
+    "--pec-queue",
+    "IDLE_CAPACITY",
+    "Refill on each exit, never in waves",
     LCTO_PEC_WORKER_MODEL,
     LCTO_PEC_RECON_MODEL,
     "L9_PE_INFERENCE_ROUTE",
@@ -557,12 +563,6 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "the memory lane",
     "only on a CTO DIRECTIVE from the master",
     "PR_REMEDIATE=0 make pr",
-    # PEC-VELOCITY: the work-conserving fill rule and its check-in finding.
-    "WORK-CONSERVING",
-    'cto_campaign.py" pec-fill --queue',
-    "--pec-queue",
-    "IDLE_CAPACITY",
-    "Refill on each exit, never in waves",
 )
 #: PEC-VELOCITY: the contract's work_conserving block names the cap's one owner and the
 #: check-in finding, so the rule cannot be dropped while the prompt still cites it.
