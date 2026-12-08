@@ -2567,7 +2567,7 @@
     },
     {
       "path": "scripts/tests/test_stack_docs_records.py",
-      "sha256": "36bedbe9f10f9a529858292d494181675cc68b26277ed7d5786449d4043f6e39"
+      "sha256": "7d826cefc960a518623d90d3e6ba3fedaa4382378cba190f6c5ad0dc18bdd13f"
     },
     {
       "path": "scripts/tests/test_universal_architecture_ingress.py",
