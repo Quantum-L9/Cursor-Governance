@@ -259,6 +259,12 @@ def test_audit_a_failing_status_past_the_first_page_refuses(
 # CTO ANSWER (2026-12-08): under fix-first ANY red check is red, required or not, so
 # pr_board must not report MERGE while any check on the head is red (lane PROTO-FIXFIRST).
 
+sys.path.insert(0, str(REPO / "ops" / "scripts"))
+import core_contract  # noqa: E402
+
+#: The org-required Core check, read from Core's contract (never a literal here).
+_AUDIT_CORE_CHECK = core_contract.required_check_name()
+
 
 def _audit_board_facts(rollup: list[dict[str, str]], merge_state: str) -> dict[str, Any]:
     return {
@@ -272,7 +278,7 @@ def _audit_board_facts(rollup: list[dict[str, str]], merge_state: str) -> dict[s
             "statusCheckRollup": rollup,
             "reviewThreads": {"nodes": []},
         },
-        "required": ["Analyze (central Core)"],
+        "required": [_AUDIT_CORE_CHECK],
         "strict": False,
         "conflicted_paths": [],
     }
@@ -289,7 +295,7 @@ def _audit_board_facts(rollup: list[dict[str, str]], merge_state: str) -> dict[s
 def test_audit_pr_board_never_merges_over_a_red_non_required_check(red: dict[str, str]) -> None:
     import pr_board  # noqa: PLC0415
 
-    rollup = [{"name": "Analyze (central Core)", "conclusion": "SUCCESS"}, red]
+    rollup = [{"name": _AUDIT_CORE_CHECK, "conclusion": "SUCCESS"}, red]
     verdict = pr_board.decide(_audit_board_facts(rollup, "UNSTABLE"))
     assert verdict["board"] != pr_board.MERGE, verdict
 
@@ -298,7 +304,7 @@ def test_audit_pr_board_still_merges_when_every_check_is_green() -> None:
     import pr_board  # noqa: PLC0415
 
     rollup = [
-        {"name": "Analyze (central Core)", "conclusion": "SUCCESS"},
+        {"name": _AUDIT_CORE_CHECK, "conclusion": "SUCCESS"},
         {"name": "Scorecard", "conclusion": "NEUTRAL"},
         {"name": "Deep Sonar admission", "conclusion": "SKIPPED"},
     ]
