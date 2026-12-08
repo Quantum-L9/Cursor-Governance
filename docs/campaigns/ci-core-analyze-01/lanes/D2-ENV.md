@@ -45,7 +45,31 @@ No new toolchain lock and no new bootstrap framework.
   as "same". `verify_account_env.STUB_REVISION_CHECKSUMS` binds each released revision to its
   bytes, and `stub_body_drift()` fails otherwise. Tests:
   `environment/agents/adapters/claude-code/tests/test_setup_stub_revision_drift.py`.
-- **gitleaks / gh (#1389).** Consumes Core's binary lock (#438). See the PR body for status.
+- **gitleaks / gh (#1389).** Core's `gh-2.106.1.json` and `gitleaks-8.24.3.json` locks
+  (#438) are vendored byte for byte at Core main `f750d4bb` under
+  `ops/config/vendor/l9-ci-core/binary-locks/`, with commit, path and sha256 in
+  `ops/config/core-binary-locks.source.json`. `ops/scripts/core_binary_lock.py` (stdlib only)
+  is the one reader: it verifies the vendored bytes, installs only an asset whose sha256 is the
+  lock's, discards a mismatching asset with nothing installed, and keeps a verified asset cached
+  so the cached cloud environment downloads once and sessions install offline. The setup path
+  (replacing the apt `gh` install), the shared bootstrap (replacing the unverified gitleaks
+  download and `GITLEAKS_PIN`) and `run_pr_security.sh` all read it. An off-lock binary is
+  DEGRADED. Tests: `tests/ops/scripts/test_core_binary_lock.py`.
+
+## PEC container (CTO answer D15, folded into this lane)
+
+- `pec-container.yaml` carried gh `2.89.0` and gitleaks `8.24.3` as its own pins. Each mount
+  now names its Core lock (`core_lock`); `pec_container.py` reads the version through
+  `core_binary_lock.py`, and an unverifiable lock blocks as `TOOL_LOCK_UNVERIFIED` before
+  dispatch. No version literal remains in the PEC directory.
+- `environment/program-execution/container/prove_make_pr.sh` runs a real governed
+  `OPEN_PR=0 PR_REMEDIATE=0 make pr` in the PEC image with the Core-locked tools mounted
+  read-only at `/opt/l9-tools/bin`, as the PEC plan mounts them. Results are in the PR body.
+- Negative tests (`tests/environment/program-execution/test_pec_make_pr_negatives.py`): a
+  missing locked tool stops before any container; an altered lock refuses the plan; a `make
+  pr` refusal is the run's result; a refused L4 release never reaches `make pr`. An expired
+  task lease is already refused at dispatch (`test_pec_lease_cap.py`); the `pr` stage holds no
+  lease check of its own (raised to the CTO).
 
 ## Operator-only environment settings this lane needs
 
@@ -54,4 +78,4 @@ No new toolchain lock and no new bootstrap framework.
 | Default repository set | add `Quantum-L9/l9-semantic-compiler-engine` (read) so the setup path can install the compiler at the pin | #931 |
 | Default repository set | add `Quantum-L9/l9-ci-core` so the Core-served required check can be diagnosed without a mid-session `add_repo` | #1184 |
 | Permissions | allow `make pr` / `l9 pr` in the governance workspace so the host classifier does not refuse the sanctioned publish path | #1070 |
-| Network hosts | the release-asset hosts Core's lock names for gitleaks and gh, until those binaries are preinstalled in the cached environment | #1389 |
+| Network hosts | `github.com` release downloads for gh and gitleaks (redirect to `release-assets.githubusercontent.com` / `objects.githubusercontent.com`) at setup time only; the cached environment then installs offline | #1389 |
