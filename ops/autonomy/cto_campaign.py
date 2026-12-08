@@ -1448,6 +1448,254 @@ def _awaiting_since(workspace: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
 
 
+# PROTO-PERSIST item m (operator directive, verbatim, 2026-12-08): "Make this a permanent part
+# of cto protocol — after every audit verdict, act in the same turn, either sending me the PR to
+# merge or passing the fix back. No builder waits on a CTO answer." Detection only, outside the
+# delta digest, like AWAITING_AUDIT and RELAY-DUE: the tick sends nothing.
+_READY_LINE = re.compile(r"CTO-STATUS: ready-to-merge (?P<pr>\S+) (?P<head>[0-9a-fA-F]{7,40})\b")
+
+
+def _pr_key(token: str, keys: Sequence[str]) -> str | None:
+    """The observation key (``<repo>#<n>``) a PR token names, or None when none or several."""
+    token = token.strip().rstrip(".,;:")
+    if token in keys:
+        return token
+    number = token.rpartition("#")[2]
+    if not number.isdigit():
+        return None
+    found = [key for key in keys if key.rpartition("#")[2] == number]
+    if "#" in token and token.rpartition("#")[0]:
+        found = [key for key in found if key.lower() == token.lower()]
+    return found[0] if len(found) == 1 else None
+
+
+def _builder_sessions(pool: Sequence[dict[str, Any]], key: str, single: str | None) -> set[str]:
+    repo, _, number = key.rpartition("#")
+    return {
+        str(entry.get("session"))
+        for entry in pool
+        if entry.get("session")
+        and int(number) in [int(n) for n in entry.get("prs") or []]
+        and (entry.get("repo") or single) == repo
+    }
+
+
+def _acted_after(
+    sends: Sequence[dict[str, Any]], key: str, builders: set[str], since: datetime
+) -> bool:
+    """True when a send after ``since`` names PR ``key`` or goes to one of its builders."""
+    keys = [key]
+    for send in sends:
+        sent = _parse_time(str(send.get("sent_at_utc") or ""))
+        if sent is None or sent < since:
+            continue
+        named = send.get("pr")
+        if (named and _pr_key(str(named), keys) == key) or send.get("to") in builders:
+            return True
+    return False
+
+
+_AUDITED_LINE = re.compile(
+    r"CTO-STATUS: audited (?P<pr>\S+) (?P<head>[0-9a-fA-F]{7,40}) (?P<verdict>PASS|FAIL)\b"
+)
+
+
+def _verdict_posted(event_lines: Sequence[str], keys: Sequence[str]) -> dict[str, datetime]:
+    """When each ``repo#pr@<head prefix>`` verdict was posted, from the auditor's own
+    ``CTO-STATUS: audited <pr> <head> PASS|FAIL`` line (earliest one wins)."""
+    posted: dict[str, datetime] = {}
+    for line in event_lines:
+        _, _, rest = line.partition(" ")
+        stamp_raw, _, text = rest.partition(" ")
+        match = _AUDITED_LINE.search(text)
+        stamp = _parse_time(stamp_raw)
+        key = _pr_key(match["pr"], keys) if match else None
+        if match is None or stamp is None or key is None:
+            continue
+        slot = f"{key}@{match['head'].lower()}"
+        if slot not in posted or stamp < posted[slot]:
+            posted[slot] = stamp
+    return posted
+
+
+def verdict_unacted(
+    observations: dict[str, dict[str, Any]],
+    states: dict[str, str],
+    since: dict[str, str],
+    sends: Sequence[dict[str, Any]],
+    pool: Sequence[dict[str, Any]],
+    single: str | None,
+    cadence_min: int,
+    now: datetime,
+    *,
+    posted_after: dict[str, str] | None = None,
+    previous_tick: datetime | None = None,
+    event_lines: Sequence[str] = (),
+) -> tuple[list[str], dict[str, str], dict[str, str]]:
+    """``VERDICT_UNACTED`` for each live-head verdict older than one check-in with no CTO action.
+
+    ``states`` maps ``repo#pr`` to the verdict state at its live head; ``since`` carries when
+    each ``repo#pr@head`` verdict was first seen by a tick, so the age grows across ticks.
+
+    An action counts when it follows the verdict itself, not the tick that first saw it (auditor
+    finding on #1670: a CTO that acts in the same turn acts before the next check-in observes
+    the verdict). The verdict's time is the auditor's own ``CTO-STATUS: audited`` line when the
+    events dump carries one; otherwise the verdict was posted after the previous tick that did
+    not see it (``previous_tick``, carried in ``posted_after``), so any action since then counts.
+    """
+    lines: list[str] = []
+    seen: dict[str, str] = {}
+    bounds: dict[str, str] = {}
+    carried = posted_after or {}
+    posted = _verdict_posted(event_lines, sorted(observations))
+    stamp = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    for key, obs in sorted(observations.items()):
+        head = obs.get("head")
+        verdict = states.get(key)
+        if obs.get("state") != "open" or not head or verdict not in ("PASS", "FAIL"):
+            continue
+        slot = f"{key}@{head}"
+        first = since.get(slot) or stamp
+        seen[slot] = first
+        if slot in carried:
+            bound = carried[slot]
+        elif slot in since:
+            bound = first  # seen before this rule existed: no earlier bound is known
+        else:
+            bound = (
+                previous_tick.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+                if previous_tick is not None and previous_tick <= now
+                else stamp
+            )
+        bounds[slot] = bound
+        parsed = _parse_time(first) or now
+        if (now - parsed).total_seconds() < cadence_min * 60:
+            continue
+        verdict_at = next(
+            (
+                at
+                for s, at in posted.items()
+                if s.startswith(f"{key}@") and str(head).lower().startswith(s.rpartition("@")[2])
+            ),
+            None,
+        )
+        cutoff = verdict_at or _parse_time(bound) or parsed
+        if _acted_after(sends, key, _builder_sessions(pool, key, single), cutoff):
+            continue
+        action = (
+            "send it to merge (send record --kind READY --pr)"
+            if verdict == "PASS"
+            else ("pass the fix back to its builder (CTO REMEDIATE)")
+        )
+        lines.append(
+            f"VERDICT_UNACTED {key} head {_short(head)} verdict {verdict} "
+            f"waited {_age(parsed, now)}: {action}"
+        )
+    return lines, seen, bounds
+
+
+def question_unanswered(
+    event_lines: Sequence[str],
+    sends: Sequence[dict[str, Any]],
+    pool: Sequence[dict[str, Any]],
+    cadence_min: int,
+    now: datetime,
+) -> list[str]:
+    """``QUESTION_UNANSWERED`` for a builder's CTO-QUESTION older than one check-in, unanswered.
+
+    A builder is a pool session. An answer is any ANSWER, DIRECTIVE, REMEDIATE or ASSIGN
+    recorded to that session at or after the question."""
+    builders = {str(entry.get("session")) for entry in pool if entry.get("session")}
+    found: list[tuple[datetime, str]] = []
+    for line in event_lines:
+        session, _, rest = line.partition(" ")
+        stamp_raw, _, text = rest.partition(" ")
+        if session not in builders or not text.startswith("CTO-QUESTION:"):
+            continue
+        asked = _parse_time(stamp_raw)
+        if asked is None or (now - asked).total_seconds() < cadence_min * 60:
+            continue
+        answered = any(
+            s.get("to") == session
+            and s.get("kind") in ("ANSWER", "DIRECTIVE", "REMEDIATE", "ASSIGN")
+            and (sent := _parse_time(str(s.get("sent_at_utc") or ""))) is not None
+            and sent >= asked
+            for s in sends
+        )
+        if not answered:
+            found.append(
+                (
+                    asked,
+                    f"QUESTION_UNANSWERED {session} waited {_age(asked, now)}: {text[:160]}",
+                )
+            )
+    return [text for _, text in sorted(found, key=lambda item: item[0])]
+
+
+def ready_head_lines(
+    event_lines: Sequence[str],
+    observations: dict[str, dict[str, Any]],
+    states: dict[str, str],
+) -> list[str]:
+    """Corollary 1: the latest ready-to-merge line per PR must name the audited live head.
+
+    ``READY_HEAD_MISMATCH`` when it names another head; ``READY_UNAUDITED`` when it names the
+    live head but the verdict there is not PASS. PRs no longer open are skipped."""
+    keys = sorted(observations)
+    latest: dict[str, tuple[datetime, str]] = {}
+    for line in event_lines:
+        _, _, rest = line.partition(" ")
+        stamp_raw, _, text = rest.partition(" ")
+        match = _READY_LINE.search(text)
+        stamp = _parse_time(stamp_raw)
+        if not match or stamp is None:
+            continue
+        key = _pr_key(match["pr"], keys)
+        if key is None:
+            continue
+        if key not in latest or stamp >= latest[key][0]:
+            latest[key] = (stamp, match["head"].lower())
+    lines: list[str] = []
+    for key, (_, claimed) in sorted(latest.items()):
+        obs = observations[key]
+        live = str(obs.get("head") or "").lower()
+        if obs.get("state") != "open" or not live:
+            continue
+        if not live.startswith(claimed):
+            lines.append(
+                f"READY_HEAD_MISMATCH {key} ready at {claimed[:7]} live {_short(live)}: "
+                "confirm the audited head equals the live head before any ready-to-merge"
+            )
+        elif states.get(key) != "PASS":
+            lines.append(
+                f"READY_UNAUDITED {key} head {_short(live)} verdict {states.get(key, 'MISSING')}"
+            )
+    return lines
+
+
+def _snapshot_field(workspace: Path, name: str) -> Any:
+    try:
+        document = _read_json(snapshot_path(workspace))
+    except (FileNotFoundError, CampaignError):
+        return None
+    return document.get(name) if isinstance(document, dict) else None
+
+
+def _verdict_posted_after(workspace: Path) -> dict[str, str]:
+    found = _snapshot_field(workspace, "verdict_posted_after")
+    return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
+
+
+def _verdict_since(workspace: Path) -> dict[str, str]:
+    """First-seen times of live-head verdicts, from the last snapshot whatever its digest."""
+    try:
+        document = _read_json(snapshot_path(workspace))
+    except (FileNotFoundError, CampaignError):
+        return {}
+    found = document.get("verdict_since") if isinstance(document, dict) else None
+    return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
+
+
 #: FIX-FIRST (operator directive, verbatim, 2026-12-08: "fix-first is the default - update cto
 #: protocol and fix l9-ci-core#444"). Check-run conclusions and commit-status states that
 #: keep a head from being offered for merge. A check red at base is red here too: there is
@@ -1622,7 +1870,9 @@ def ready_check(
 #: Pool states that mean a lane still has work in flight.
 OPEN_WORK_STATES = frozenset({"assigned", "working", "question", "blocked"})
 SENDS_SCHEMA = "l9.cto-sends/v1"
-SEND_KINDS = ("ASSIGN", "ANSWER", "DIRECTIVE", "REMEDIATE", "TRANSFER")
+#: READY (PROTO-PERSIST item m): the CTO sent an audited PR on to merge; recorded with ``--pr``
+#: so the check-in tick sees the verdict acted on.
+SEND_KINDS = ("ASSIGN", "ANSWER", "DIRECTIVE", "REMEDIATE", "TRANSFER", "READY")
 #: A wake after a usage-limit reset waits this long past the reset (MODE.yaml check_in).
 USAGE_RESET_GRACE_MIN = 2
 #: Mirrors decisions.schema.json ``decisions[].id`` (#1351).
@@ -1649,18 +1899,29 @@ def load_sends(workspace: Path) -> dict[str, Any]:
     return document
 
 
-def record_send(workspace: Path, *, send_id: str, to: str, kind: str) -> dict[str, Any]:
-    """Record one ANSWER/DIRECTIVE/... the CTO sent; its id must be echoed back (B1)."""
+def record_send(
+    workspace: Path, *, send_id: str, to: str, kind: str, pr: str | None = None
+) -> dict[str, Any]:
+    """Record one ANSWER/DIRECTIVE/... the CTO sent; its id must be echoed back (B1).
+
+    ``pr`` (``<repo>#<n>`` or ``<n>``) names the pull request the send acts on, so the
+    check-in tick counts it as the CTO's action on that PR's audit verdict (item m).
+    """
     if not _SEND_ID.match(send_id):
         raise CampaignError(f"send id {send_id!r} must match {_SEND_ID.pattern}")
     if kind not in SEND_KINDS:
         raise CampaignError(f"send kind {kind!r} is not one of {', '.join(SEND_KINDS)}")
     if not to.strip():
         raise CampaignError("--to names the receiving session")
+    if kind == "READY" and not (pr and str(pr).strip()):
+        # Without the PR, a READY send can never count as acting on that PR's verdict.
+        raise CampaignError("a READY send names the PR it sent to merge (--pr <repo>#<n>)")
     document = load_sends(workspace)
     if any(s.get("id") == send_id for s in document["sends"]):
         raise CampaignError(f"send id {send_id} already recorded")
     entry = {"id": send_id, "to": to.strip(), "kind": kind, "sent_at_utc": now_iso(), "acked": None}
+    if pr is not None and str(pr).strip():
+        entry["pr"] = str(pr).strip()
     document["sends"].append(entry)
     _write_json(sends_path(workspace), document)
     return entry
@@ -2007,9 +2268,25 @@ def tick(
     awaiting_lines: list[str] = []
     pending: list[dict[str, Any]] | None = None
     waiting_since: dict[str, str] = {}
+    verdict_states: dict[str, str] = {}
     if audit_reader is not None:
+        # One verdict read per head per tick, shared by AWAITING_AUDIT and item m.
+        raw_reader = audit_reader
+        verdict_cache: dict[tuple[str, int, str], str] = {}
+
+        def cached_reader(repo: str, pr: int, head: str) -> str:
+            slot = (repo, pr, head)
+            if slot not in verdict_cache:
+                verdict_cache[slot] = raw_reader(repo, pr, head)
+            return verdict_cache[slot]
+
+        for key, obs in observations.items():
+            if obs.get("state") == "open" and obs.get("head"):
+                repo_name, _, number = key.rpartition("#")
+                verdict_states[key] = cached_reader(repo_name, int(number), str(obs["head"]))
+
         awaiting_lines, pending, waiting_since = pending_audit(
-            observations, audit_reader, _awaiting_since(workspace), now or datetime.now(UTC)
+            observations, cached_reader, _awaiting_since(workspace), now or datetime.now(UTC)
         )
     # RELAY-DUE: a head an idle auditor has not picked up within the threshold (CTO ASSIGN
     # RELAY-DUE). Detection only, outside the delta digest, like AWAITING_AUDIT.
@@ -2019,6 +2296,33 @@ def tick(
         auditors,
         relay_due_threshold_min(int(campaign["checkin"]["cadence_min"]), mode_path),
         now or datetime.now(UTC),
+    )
+    # Item m (PROTO-PERSIST): an audit verdict or a builder question the CTO has not acted on
+    # within one check-in, and a ready-to-merge line whose head is not the audited live head.
+    moment = now or datetime.now(UTC)
+    cadence = int(campaign["checkin"]["cadence_min"])
+    sends_now = load_sends(workspace)["sends"]
+    pool_now = campaign.get("pool") or []
+    single_repo = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
+    previous_tick_raw = _snapshot_field(workspace, "tick_at")
+    unacted_lines, verdict_seen, verdict_bounds = verdict_unacted(
+        observations,
+        verdict_states,
+        _verdict_since(workspace),
+        sends_now,
+        pool_now,
+        single_repo,
+        cadence,
+        moment,
+        posted_after=_verdict_posted_after(workspace),
+        previous_tick=_parse_time(str(previous_tick_raw)) if previous_tick_raw else None,
+        event_lines=event_lines,
+    )
+    question_lines = question_unanswered(event_lines, sends_now, pool_now, cadence, moment)
+    ready_lines = (
+        ready_head_lines(event_lines, observations, verdict_states)
+        if audit_reader is not None
+        else []
     )
     previous_tick = campaign["checkin"].get("last_tick_at")
     previous_stamp = _parse_time(str(previous_tick)) if previous_tick else None
@@ -2036,6 +2340,9 @@ def tick(
             "observations": observations,
             "notices_seen": sorted(seen | set(fresh)),
             "awaiting_since": waiting_since,
+            "verdict_since": verdict_seen,
+            "verdict_posted_after": verdict_bounds,
+            "tick_at": moment.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         },
     )
     result: dict[str, Any] = {
@@ -2052,6 +2359,9 @@ def tick(
         "pending_audit": pending,
         "relay_due": relay_lines,
         "relay_due_entries": relay_entries,
+        "verdict_unacted": unacted_lines,
+        "question_unanswered": question_lines,
+        "ready_head": ready_lines,
         "audit_liveness": "EVALUATED" if pending is not None else "NOT_EVALUATED",
         # The no-activity stop never applies while a head awaits audit, or while that could
         # not be determined (MODE.yaml transport.claude-code.cto_wakeup).
@@ -2805,6 +3115,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_srec.add_argument("--id", required=True, dest="send_id")
     p_srec.add_argument("--to", required=True)
     p_srec.add_argument("--kind", required=True, choices=SEND_KINDS)
+    p_srec.add_argument(
+        "--pr",
+        default=None,
+        help="the PR this send acts on (<repo>#<n> or <n>); READY needs it (item m)",
+    )
     p_srec.add_argument("--json", action="store_true")
     p_sack = send_sub.add_parser("ack", help="mark a send acknowledged by hand")
     p_sack.add_argument("--id", required=True, dest="send_id")
@@ -3014,6 +3329,9 @@ def run(args: argparse.Namespace) -> int:
             )
         if result["relay_due"]:
             print("\n".join(result["relay_due"]))
+        for key in ("verdict_unacted", "question_unanswered", "ready_head"):
+            if result[key]:
+                print("\n".join(result[key]))
         if result["audit_lines"]:
             print("\n".join(result["audit_lines"]))
         if result.get("foreign"):
@@ -3069,7 +3387,9 @@ def run(args: argparse.Namespace) -> int:
         return 0 if verdict["ready"] else 3
     if args.command == "send":
         if args.send_command == "record":
-            entry = record_send(workspace, send_id=args.send_id, to=args.to, kind=args.kind)
+            entry = record_send(
+                workspace, send_id=args.send_id, to=args.to, kind=args.kind, pr=args.pr
+            )
             if json_out:
                 _emit(entry)
             else:
