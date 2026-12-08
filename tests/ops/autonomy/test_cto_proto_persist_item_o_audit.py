@@ -2,11 +2,12 @@
 
 The CTO's item-o spec: a CTO wakes on an hourly floor plus a re-armed send_later pulse
 (about 20 minutes, 7 while any head awaits audit), and ``audit_relay`` is aligned to that
-cadence. The lane holds (c): ``operating_protocol.audit_relay.relay_due_after_min`` stays 60,
-so a head an idle auditor has not picked up is reported RELAY-DUE only after three pulses.
-The lane's stated reason (the shipped-value pin sits in an auditor-authored suite) does not
-hold: that pin, ``tests/ops/autonomy/test_cto_relay_due.py`` lines 192-197, is builder-written,
-outside the AUDITOR-SECTION at lines 201-220.
+cadence. The CTO answered the alignment question with [M-81]/[M-126]: the approved
+RELAY-DUE cadence is 7 minutes, the pulse while any head awaits audit, so
+``operating_protocol.audit_relay.relay_due_after_min`` is pinned at 7 (it shipped at 60,
+reporting an unpicked head RELAY-DUE only after several pulses). The shipped-value pin in
+``tests/ops/autonomy/test_cto_relay_due.py`` lines 192-197 is builder-written, outside
+the AUDITOR-SECTION at lines 201-220.
 """
 
 from __future__ import annotations
@@ -16,17 +17,19 @@ from pathlib import Path
 import yaml
 
 MODE = Path(__file__).resolve().parents[3] / "governance" / "cto-mode" / "MODE.yaml"
-#: The item-o pulse at the check-in cadence ("about every 20 minutes").
-PULSE_MIN = 20
 
 
-# AUDITOR-SECTION-BEGIN (auditor session_01X2K62G6jmAuLWXbkvyD69v, PR #1681 @e95fbd62)
-def test_audit_relay_due_is_no_longer_than_the_wake_pulse() -> None:
+# AUDITOR-SECTION-BEGIN (auditor session_01X2K62G6jmAuLWXbkvyD69v, PR #1681, CTO [M-81]/[M-126])
+#: The approved item-o pulse while any head awaits audit ([M-81]).
+AWAITING_AUDIT_PULSE_MIN = 7
+
+
+def test_audit_relay_due_is_the_awaiting_audit_pulse() -> None:
     mode = yaml.safe_load(MODE.read_text(encoding="utf-8"))
     relay_due = mode["operating_protocol"]["audit_relay"]["relay_due_after_min"]
-    assert relay_due <= PULSE_MIN, (
-        f"audit_relay.relay_due_after_min is {relay_due}: an unrelayed head waits "
-        f"{relay_due} min, longer than the {PULSE_MIN}-min wake pulse item o sets"
+    assert relay_due == AWAITING_AUDIT_PULSE_MIN, (
+        f"audit_relay.relay_due_after_min is {relay_due}: the approved RELAY-DUE cadence "
+        f"is the {AWAITING_AUDIT_PULSE_MIN}-min pulse while any head awaits audit ([M-81])"
     )
 
 
