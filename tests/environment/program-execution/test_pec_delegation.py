@@ -316,7 +316,10 @@ def container(chain, tmp_path: Path, monkeypatch) -> SimpleNamespace:
     config["claude_cli"]["host_path"] = str(cli)
     config["image"]["ref"] = "l9-ci-toolchain:core-test"
     config["runtime"]["run_root"] = str(tmp_path / "runs")
-    pinned = {name: spec["version"] for name, spec in config["tools"]["mounts"].items()}
+    pinned = {
+        name: pec.core_locked_version(spec["core_lock"])
+        for name, spec in config["tools"]["mounts"].items()
+    }
     for name in pinned:
         tool = tmp_path / name
         tool.write_text("#!/bin/sh\n", encoding="utf-8")

@@ -411,7 +411,7 @@
             "additionalProperties": false,
             "required": [
               "host_path",
-              "version",
+              "core_lock",
               "version_args",
               "container_path"
             ],
@@ -419,9 +419,9 @@
               "host_path": {
                 "type": "string"
               },
-              "version": {
+              "core_lock": {
                 "type": "string",
-                "pattern": "^[0-9]+(\\.[0-9]+)+$"
+                "enum": ["gh", "gitleaks"]
               },
               "version_args": {
                 "type": "array",

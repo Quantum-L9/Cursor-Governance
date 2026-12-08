@@ -68,6 +68,26 @@ CONCURRENCY_POLICY = (
 )
 CLI_BOOTSTRAP = GOV_ROOT / "environment/agents/adapters/claude-code/cli/bootstrap.sh"
 AUTHORITY_PROVISIONER = GOV_ROOT / "ops/scripts/ensure_authority_checkout.sh"
+#: Core owns the gh and gitleaks pins (l9-ci-core #438 binary locks, vendored with a
+#: source record); a mount names its lock and the version is read here, never written.
+CORE_BINARY_LOCK = GOV_ROOT / "ops/scripts/core_binary_lock.py"
+
+
+def core_locked_version(tool: str) -> str:
+    """Core's locked version for *tool*, read through the one vendored-lock reader."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("core_binary_lock", CORE_BINARY_LOCK)
+    if spec is None or spec.loader is None:
+        raise PecContainerError(f"{CORE_BINARY_LOCK} is unreadable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        return str(module.load_lock(tool, GOV_ROOT)["version"])
+    except module.LockError as exc:
+        raise PecContainerError(f"Core binary lock for {tool}: {exc}") from exc
+
+
 # Host-side session variables (ops/autonomy/projection_mode.SESSION_ENVS order).
 SESSION_ENVS = (
     "CURSOR_SESSION_ID",
@@ -675,11 +695,16 @@ def build_plan(
         if host_path is None or not host_path.is_file():
             plan.block("TOOL_MISSING", f"{name}: not found on the host to mount read-only")
             continue
+        try:
+            pinned = core_locked_version(spec["core_lock"])
+        except PecContainerError as exc:
+            plan.block("TOOL_LOCK_UNVERIFIED", f"{name}: {exc}")
+            continue
         found = (version_of or host_tool_version)(host_path, list(spec["version_args"]))
-        if found != spec["version"]:
+        if found != pinned:
             plan.block(
                 "TOOL_VERSION_MISMATCH",
-                f"{name}: {host_path} reports {found or 'no version'}, pinned {spec['version']}",
+                f"{name}: {host_path} reports {found or 'no version'}, Core lock {pinned}",
             )
             continue
         mounts.append((host_path, spec["container_path"], True))

@@ -164,13 +164,15 @@ targets:
 
 tools:
   # Static binaries mounted read-only from the host at a pinned version (H1).
-  # The host binary's reported version must equal `version`, else BLOCKED
+  # The host binary's reported version must equal its Core lock's, else BLOCKED
   # before dispatch. Empty host_path = the tool on the caller's PATH.
-  # gitleaks: pinned by ops/scripts/bootstrap_agent_environment.sh GITLEAKS_PIN.
-  # gh: the repository declares no gh pin; this one is declared here.
+  # The version is Core's: `core_lock` names the l9-ci-core #438 binary lock
+  # vendored under ops/config/vendor/l9-ci-core (ops/scripts/core_binary_lock.py),
+  # which the bootstrap installs from with digest verification. No version is
+  # written here; a host binary at any other version is BLOCKED.
   mounts:
-    gh: {host_path: "", version: "2.89.0", version_args: ["--version"], container_path: /opt/l9-tools/bin/gh}
-    gitleaks: {host_path: "", version: "8.24.3", version_args: ["version"], container_path: /opt/l9-tools/bin/gitleaks}
+    gh: {host_path: "", core_lock: gh, version_args: ["--version"], container_path: /opt/l9-tools/bin/gh}
+    gitleaks: {host_path: "", core_lock: gitleaks, version_args: ["version"], container_path: /opt/l9-tools/bin/gitleaks}
   # Every tool `make pr` calls inside the container. Source: ops/make/publish.mk
   # target `pr` -> ops/scripts/pr_preflight.sh, run_pr_gate.sh (git, python3),
   # open_pr_after_gate.sh (gh, git, python3, make), run_pr_security.sh

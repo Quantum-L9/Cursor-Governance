@@ -85,9 +85,11 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
   gitleaks. The source is `ops/make/publish.mk` target `pr` and the scripts it
   runs. Each must be mounted, image-provided or bootstrap-provided, else BLOCKED
   before dispatch. gh and gitleaks are read-only mounts of host binaries whose
-  reported version must equal the pin. gitleaks 8.24.3 is the gate's pin
-  (`ops/scripts/bootstrap_agent_environment.sh`). The repository declares no
-  gh pin, so `2.89.0` is declared here. Inside the container, step 2b re-checks
+  reported version must equal Core's binary lock. Core owns both pins
+  (l9-ci-core #438, vendored under `ops/config/vendor/l9-ci-core` and read by
+  `ops/scripts/core_binary_lock.py`); each mount names its lock with
+  `core_lock`, and no version is written in this directory. An unverifiable
+  lock is `TOOL_LOCK_UNVERIFIED`. Inside the container, step 2b re-checks
   every tool on PATH. `GH_TOKEN` and `GITHUB_TOKEN` are forwarded by name only,
   and only when `campaign.until` is `pr`.
 
