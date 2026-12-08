@@ -488,9 +488,10 @@ _gate_commit_writer_dirt() {
   # caller had just issued — so `make pr` invalidated its own precondition and
   # failed at the remote check with "L4 receipt stale", telling the operator to
   # re-run authorize-release and the whole gate. _gate_extend_l4_receipt below
-  # re-binds the receipt across this commit instead. Capture HEAD first: extend
-  # -release refuses unless the sha it is handed is exactly what the receipt
-  # attests.
+  # re-binds the receipt across this commit instead, but only when the
+  # declared writers reproduce it (rebind-writers, #1069 / CL12). Capture HEAD
+  # first: the CLI refuses unless the sha it is handed is exactly what the
+  # receipt attests.
   # `if` consumes a failed read, so no `|| true` is needed and the swallowed-
   # failure ratchet (test_bootstrap_invariants SWALLOW_BASELINE) stays at its
   # measured count. An unreadable HEAD leaves this empty, which makes
@@ -555,16 +556,17 @@ _gate_extend_l4_receipt() {
   # Re-bind the L4 release receipt across the commit _gate_commit_writer_dirt
   # just authored, so `make pr` stops invalidating its own precondition.
   #
-  # Safe because of what that commit contains and what extend-release checks.
-  # Content: formatter output and regenerated artifacts the gate itself wrote —
-  # never authored work, which fails classification earlier. Checks: the CLI
-  # refuses unless the receipt attests exactly $before AND $before is an
-  # ancestor of the new HEAD on the same branch, so a rewritten history still
-  # forces a fresh authorize-release. And the tree this commit produced is
-  # validated by the remainder of THIS gate run (readers, validators, security),
-  # which is the same standard _reattest_recovered_head applies in
-  # open_pr_after_gate.sh.
-  local before="${1:-}" head="" l4_cli
+  # Only on reproduced material equivalence (#1069, decision CL12):
+  # `l4_local.py rebind-writers` replays the declared writers (pre-commit
+  # fixers and the pinned ruff, at the versions the receipt recorded) on the
+  # authorized bytes of every path this commit changed, substitutes the
+  # generator outputs the receipt captured, and requires the reconstruction
+  # to hash to the authorized tree exactly. It refuses with "L4 receipt stale"
+  # on any other delta, a writer or generator version change, or rewritten
+  # history. On success it writes a NEW receipt for the new head whose lineage
+  # names the original. Branch and ancestry alone (extend-release) are not
+  # enough: they let anything in this commit inherit the authorization.
+  local before="${1:-}" head="" l4_cli out=""
   l4_cli="$GOV_ROOT/ops/autonomy/l4_local.py"
   if git -C "$WS" rev-parse HEAD >/dev/null 2>&1; then
     head="$(git -C "$WS" rev-parse HEAD)"
@@ -573,16 +575,15 @@ _gate_extend_l4_receipt() {
   [ "$before" != "$head" ] || return 0          # nothing was committed
   [ -f "$l4_cli" ] || return 0
   [ "${L9_L4_LOCAL_AUTONOMY:-1}" != "0" ] || return 0
-  if python3 "$l4_cli" --workspace "$WS" extend-release \
-      --from-head "$before" \
-      --reason "make pr gate writer rewrites (formatter + generated artifacts)" \
-      >/dev/null 2>&1; then
-    echo "OK: L4 receipt extended across the gate's writer-rewrite commit (${before:0:12} -> ${head:0:12})"
+  if out="$(python3 "$l4_cli" --workspace "$WS" rebind-writers \
+      --from-head "$before" --generator-root "$GOV_ROOT" 2>&1 >/dev/null)"; then
+    echo "OK: new L4 receipt for the gate's writer-rewrite commit, reproduced by the declared writers (${before:0:12} -> ${head:0:12})"
   else
     # Never silent, and never fatal here: the remote check downstream is the
     # authority and refuses with its own message. Saying nothing would make a
-    # failed extension look like a successful one.
-    echo "WARN: L4 receipt not extended across the gate commit — authorize-release will be required" >&2
+    # failed re-bind look like a successful one.
+    echo "WARN: L4 receipt not re-bound across the gate commit — authorize-release will be required" >&2
+    printf '%s\n' "$out" | sed 's/^/      /' >&2
   fi
 }
 

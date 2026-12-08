@@ -1,0 +1,5 @@
+{
+  "schema": "l9.pr-class-test-roots/v1",
+  "description": "Where Cursor-Governance's tests live, for CI-CLASS (l9-ci-core tools/pr_class.py). Core's .l9/pr-classes.json entry Quantum-L9/Cursor-Governance.test_roots mirrors this list (CI-LAT-4). Globs use Core's repository-glob syntax: ** spans directories, * and ? do not. tests/ops/scripts/test_pr_class_test_roots.py proves every tracked test file is covered and no glob reaches a non-test module.",
+  "test_roots": ["tests/**", "**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+}

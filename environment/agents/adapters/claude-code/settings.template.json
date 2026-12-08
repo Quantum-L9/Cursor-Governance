@@ -264,6 +264,16 @@
         ]
       },
       {
+        "matcher": "mcp__claude-code-remote__(get_session|get_event)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'x=\"$HOME/.cursor-governance/environment/agents/adapters/claude-code/hooks/l9_hook_exec.sh\"; [ -f \"$x\" ] || exit 0; exec bash \"$x\" --class observer session_assignment_posttool.py'",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "hooks": [
           {
             "type": "command",
@@ -330,6 +340,8 @@
       "Bash(git add --:*)",
       "Bash(git commit:*)",
       "Bash(make pr:*)",
+      "Bash(\"$HOME/.cursor-governance/.venv/bin/python\" \"$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py\" --repo * --run)",
+      "Bash(\"$HOME/.cursor-governance/.venv/bin/python\" \"$HOME/.cursor-governance/ops/autonomy/stack_safe_merge.py\" --repo * --queue *)",
       "Bash(gh api --method GET:*)",
       "Bash(python3 ops/scripts/pr_threads.py:*)",
       "Bash(python3 -u ops/scripts/pr_threads.py:*)",

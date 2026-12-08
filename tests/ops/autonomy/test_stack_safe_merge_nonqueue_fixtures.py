@@ -832,24 +832,19 @@ EXPECTED: dict[str, dict[str, Any]] = {
             ["api", "--method", "DELETE", "repos/Quantum-L9/l9-ci-sdk/git/refs/heads/fix/leaf"],
         ],
     },
+    # Contract change, not a weakened pin: operator directive 2026-12-08 (lane MERGE-PERM,
+    # CTO ANSWER Q2) puts Quantum-L9/.github outside agent merge authority, so the merge tool
+    # refuses it before any GitHub call. Every other expectation is unchanged.
     "org-only-.github:clean": {
-        "exit": 0,
-        "status": "MERGED",
-        "reason": None,
-        "method": "squash",
-        "writes": [
-            [
-                "api",
-                "--method",
-                "PUT",
-                "repos/Quantum-L9/.github/pulls/53/merge",
-                "-f",
-                "merge_method=squash",
-                "-f",
-                "sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            ],
-            ["api", "--method", "DELETE", "repos/Quantum-L9/.github/git/refs/heads/fix/leaf"],
-        ],
+        "exit": 6,
+        "status": "REFUSED",
+        "reason": (
+            "Quantum-L9/.github is outside agent merge authority: the operator authorized "
+            "agent merges in every repository except Quantum-L9/.github (directive "
+            "2026-12-08). A human merges there."
+        ),
+        "method": None,
+        "writes": [],
     },
     "org-only-CEG:clean": {
         "exit": 0,
