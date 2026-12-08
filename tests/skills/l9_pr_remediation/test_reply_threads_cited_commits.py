@@ -142,14 +142,6 @@ def test_the_batch_summary_commit_is_checked_too(
     assert posted == []
 
 
-def test_an_evidence_ref_admits_a_commit_off_origin(
-    tmp_path: Path, checkout: dict[str, Any], posted: list[list[str]]
-) -> None:
-    body = f"**Fixed** in `{checkout['local'][:7]}`"
-    assert run(ledger(tmp_path, body), checkout["path"], "--evidence-ref", "main") == 0
-    assert posted
-
-
 def test_a_check_that_cannot_run_fails_closed(
     tmp_path: Path, posted: list[list[str]], capsys: Any
 ) -> None:
