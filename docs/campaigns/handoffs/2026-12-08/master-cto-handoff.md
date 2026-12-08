@@ -390,3 +390,11 @@ AUDITOR-ATTEST's open questions for the next session:
 1. Approve an additive `--commission-event` flag?
 2. Add a parent-event read step to MODE.yaml?
 3. Does #1623 close when the fix merges?
+
+## PEC finding (f), from Master 2 / CTO-TOP, after the halt
+
+pec-fill's queue-exit hook has no halt check.
+
+**What happened:** at 21:32Z, after HALT [M-163], it auto-launched lane T-4A from the Topology queue. That launch failed on its own (verification_deadlock: no command-validation entry), so nothing is running.
+
+**Fix:** before the exit refill launches anything, it must check for a campaign or operator halt. Track it with findings (a)–(e) as a CG PEC lane.
