@@ -568,13 +568,40 @@ def _transcript_tool_call(transcript: Path, tool_use_id: str) -> tuple[str, Any,
     return (name, tool_input, result) if name and found else None
 
 
+def host_transcript(session_id: str, home: Path | None = None) -> Path | None:
+    """This host session's own transcript, derived from the host, never from a receipt.
+
+    Claude Code writes it at ``~/.claude/projects/<project slug>/<host session id>.jsonl``.
+    Exactly one such file, resolved through symlinks and still inside the projects
+    directory, is accepted; none, several, or one that resolves elsewhere is None.
+    """
+    if not session_id or _SAFE.sub("_", session_id) != session_id:
+        return None
+    projects = (home or Path.home()) / ".claude" / "projects"
+    try:
+        root = projects.resolve(strict=True)
+        found = {p.resolve(strict=True) for p in projects.glob(f"*/{session_id}.jsonl")}
+    except OSError:
+        return None
+    found = {p for p in found if p.is_file() and root in p.parents}
+    return found.pop() if len(found) == 1 else None
+
+
 def assignment_reasons(
-    receipt: Any, *, session_id: str, cto_session: str, lane_pr: str
+    receipt: Any,
+    *,
+    session_id: str,
+    cto_session: str,
+    lane_pr: str,
+    transcript: Path | None,
+    remote_id: str,
 ) -> list[str]:
     """Why ``receipt`` does not attest that this session is ``lane_pr``'s assigned auditor.
 
-    [] attests. Nothing is taken from what the receipt SAYS; everything is re-derived from
-    the host-written transcript it POINTS at, on every call: this session's own
+    [] attests. Nothing is taken from what the receipt SAYS. ``transcript`` and
+    ``remote_id`` are the host's own (``host_transcript``, ``remote_session_id``), never the
+    receipt's: a receipt pointing at a JSONL file of the model's choosing proves nothing
+    (audit F1, #1637). Every call re-derives from that transcript this session's own
     ``get_event`` tool call and result (the ``mcp_create_session`` seed with
     ``Brief-Kind: auditor``, a ``CTO ASSIGN`` line and ``Lane-PR``, uuid- and digest-equal
     to the receipt) and its own ``get_session`` call and result (server parent == the CTO).
@@ -587,7 +614,7 @@ def assignment_reasons(
     reasons: list[str] = []
     raw = receipt.get("provenance")
     provenance: dict[str, Any] = raw if isinstance(raw, dict) else {}
-    remote = str(receipt.get("remote_session_id") or "")
+    remote = remote_id
     if receipt.get("recorder") != ASSIGNMENT_RECORDER:
         reasons.append(f"recorder is not the {ASSIGNMENT_RECORDER}")
     if provenance.get("hook_event_name") != "PostToolUse":
@@ -599,10 +626,13 @@ def assignment_reasons(
     if provenance.get("session_id") != session_id:
         reasons.append("hook provenance names another host session")
     if not remote:
-        reasons.append("receipt names no remote session")
-    if reasons:
+        reasons.append("the host gives this session no remote session id")
+    elif receipt.get("remote_session_id") != remote:
+        reasons.append("receipt names another remote session than the host's")
+    if transcript is None:
+        reasons.append("this session's host transcript cannot be located")
+    if reasons or transcript is None:
         return reasons
-    transcript = Path(str(provenance.get("transcript_path") or ""))
     use_id = str(provenance.get("tool_use_id") or "")
     observed = _transcript_tool_call(transcript, use_id) if use_id else None
     if observed is None:
@@ -660,6 +690,8 @@ def assignment_decision(
             session_id=sid,
             cto_session=str(role.get("cto_session") or ""),
             lane_pr=lane_pr,
+            transcript=host_transcript(sid, home),
+            remote_id=remote_session_id(),
         )
     except (OSError, ValueError) as exc:
         return [f"assignment receipt unreadable ({type(exc).__name__})"]

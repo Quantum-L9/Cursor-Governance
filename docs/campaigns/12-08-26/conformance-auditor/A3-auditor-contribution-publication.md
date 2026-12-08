@@ -82,6 +82,13 @@ produce it?
    result whose `parent_session_id` is the CTO. (b) closes a builder that launches its own
    session with an auditor seed: that session's parent is the builder. The auditor launch
    brief must therefore carry a `Lane-PR:` line (A1 owns the launch shape).
+   **Audit F1 (#1637 at `f6436d8`), fixed.** The reader takes neither the transcript path nor
+   the remote id from the receipt. `session_role.host_transcript` derives this session's
+   transcript from the host (`~/.claude/projects/*/<host session id>.jsonl`). It accepts
+   exactly one match, resolved through symlinks and still inside the projects directory;
+   none, several, or one that escapes is refused. The receipt's `remote_session_id` must
+   equal the host's `remote_session_id()`. A builder-written JSONL file anywhere else is
+   never read.
 5. **Residual limits (stay explicit, L9-UNKNOWN-001).** (a) An assignment delivered later by
    `send_message` to an idle pool member is not a seed event; whether the server records its
    sender has not been observed, so only a seed-delivered auditor assignment qualifies until it
@@ -141,6 +148,7 @@ GitHub REST layer for the PR file list:
 | remote tip moves between evaluation and push | re-evaluated; stale decision not reused |
 | intentionally failing contributed test | admitted for publication; the test still fails (implementation REJECTED) |
 | agent-generated approval presented as CTO/human authorization (M-A3-4): model-written receipt, relayed transcript line, self-posted comment read back, `send_message` relay, builder-launched seed, digest mismatch | refused (`tests/ops/autonomy/test_auditor_assignment_attestation.py`) |
+| builder-forged transcript + receipt outside the host transcript location, a duplicate under another project, a symlink escaping the projects dir, a receipt naming another remote id (audit F1) | refused (`test_auditor_assignment_attestation.py`; auditor criterion in `test_auditor_assignment_attestation_audit.py`) |
 
 Every existing test in `tests/ops/autonomy/test_auditor_authored_gate*.py` and the
 first-publication gate tests passes unchanged.

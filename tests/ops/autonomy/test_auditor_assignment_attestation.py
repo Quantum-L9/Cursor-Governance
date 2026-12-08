@@ -10,6 +10,7 @@ a ``send_message`` ASSIGN, a seed from a session the builder launched - are refu
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -50,8 +51,11 @@ class Host:
     """A host session: transcript writer plus the PostToolUse payloads it would emit."""
 
     def __init__(self, tmp: Path) -> None:
-        self.transcript = tmp / "transcript.jsonl"
-        self.transcript.write_text("", encoding="utf-8")
+        # The host transcript location: ~/.claude/projects/<slug>/<host session id>.jsonl.
+        self.transcript = _host_transcript(tmp)
+        self.transcript.parent.mkdir(parents=True, exist_ok=True)
+        if not self.transcript.exists():
+            self.transcript.write_text("", encoding="utf-8")
         self.n = 0
 
     def call(self, name: str, tool_input: dict, response: str, *, error: bool = False) -> dict:
@@ -75,8 +79,13 @@ class Host:
         }
 
 
+def _host_transcript(home: Path) -> Path:
+    return home / ".claude" / "projects" / "-home-user-repo" / f"{HOST}.jsonl"
+
+
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
     monkeypatch.setenv("L9_SESSION_ASSIGNMENT_DIR", str(tmp_path / "assignments"))
     for name in session_role.SESSION_ENVS:
@@ -199,11 +208,11 @@ def test_a_seed_from_a_session_the_builder_launched_is_never_recorded(env: Path)
 
 def test_an_errored_tool_result_never_attests(env: Path) -> None:
     _assigned_auditor(env)
-    lines = env.joinpath("transcript.jsonl").read_text(encoding="utf-8").splitlines()
+    lines = _host_transcript(env).read_text(encoding="utf-8").splitlines()
     record = json.loads(lines[3])
     record["message"]["content"][0]["is_error"] = True
     lines[3] = json.dumps(record)
-    env.joinpath("transcript.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _host_transcript(env).write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert session_role.assignment_decision(PR) != []
 
 
@@ -218,7 +227,8 @@ def _forge(receipt: dict) -> None:
 
 def test_a_model_written_receipt_without_host_evidence_is_refused(env: Path) -> None:
     session_role.register_auditor(CTO)
-    empty = env / "empty.jsonl"
+    empty = _host_transcript(env)  # the real host transcript, holding no tool result
+    empty.parent.mkdir(parents=True)
     empty.write_text("", encoding="utf-8")
     _forge(
         {
@@ -256,7 +266,7 @@ def test_a_relayed_transcript_line_is_not_a_tool_result(env: Path) -> None:
         {"type": "user", "message": {"content": [{"type": "text", "text": _event_response()}]}},
         {"type": "assistant", "message": {"content": [{"type": "text", "text": SEED}]}},
     ]
-    env.joinpath("transcript.jsonl").write_text(
+    _host_transcript(env).write_text(
         "\n".join(json.dumps(r) for r in relayed) + "\n", encoding="utf-8"
     )
     assert session_role.assignment_decision(PR) == [
@@ -311,3 +321,88 @@ def test_a_receipt_for_another_host_session_is_refused(env: Path) -> None:
     _assigned_auditor(env)
     _forge({**_receipt(), "session_id": "someone-else"})
     assert any("another host session" in r for r in session_role.assignment_decision(PR))
+
+
+# --- audit F1 (#1637): the transcript and remote id come from the host, never the receipt
+
+
+def _forged_transcript(path: Path, parent: str = CTO) -> Path:
+    """A JSONL file the model wrote itself, shaped exactly like a host transcript."""
+    host = Host.__new__(Host)
+    host.transcript, host.n = path, 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("", encoding="utf-8")
+    host.call(session_role.SESSION_TOOL, {}, _session_response(parent))
+    host.call(
+        session_role.ASSIGNMENT_TOOL,
+        {"session_id": REMOTE, "event_uuid": SEED_UUID},
+        _event_response(),
+    )
+    return path
+
+
+def _receipt_for(transcript: Path, remote: str = REMOTE) -> dict:
+    return {
+        "schema": session_role.ASSIGNMENT_SCHEMA,
+        "recorder": session_role.ASSIGNMENT_RECORDER,
+        "session_id": HOST,
+        "remote_session_id": remote,
+        "parent_session_id": CTO,
+        "seed_event_uuid": SEED_UUID,
+        "seed_sha256": hashlib.sha256(SEED.encode()).hexdigest(),
+        "provenance": {
+            "hook_event_name": "PostToolUse",
+            "tool_name": session_role.ASSIGNMENT_TOOL,
+            "session_id": HOST,
+            "transcript_path": str(transcript),
+            "tool_use_id": "toolu_2",
+            "parent_tool_use_id": "toolu_1",
+        },
+    }
+
+
+def test_a_builder_forged_transcript_outside_the_host_location_never_attests(env: Path) -> None:
+    session_role.register_auditor(CTO)
+    forged = _forged_transcript(env / "scratch" / "forged.jsonl")
+    _forge(_receipt_for(forged))
+    assert session_role.assignment_decision(PR) == [
+        "this session's host transcript cannot be located"
+    ]
+
+
+def test_a_forged_transcript_is_ignored_while_the_real_host_transcript_exists(env: Path) -> None:
+    session_role.register_auditor(CTO)
+    _host_transcript(env).parent.mkdir(parents=True)
+    _host_transcript(env).write_text("", encoding="utf-8")  # the real one holds no seed
+    _forge(_receipt_for(_forged_transcript(env / "scratch" / "forged.jsonl")))
+    assert session_role.assignment_decision(PR) == [
+        "host transcript holds no matching get_event tool result"
+    ]
+
+
+def test_a_second_project_copy_of_the_host_transcript_is_ambiguous(env: Path) -> None:
+    _assigned_auditor(env)
+    _forged_transcript(env / ".claude" / "projects" / "-other" / f"{HOST}.jsonl")
+    assert session_role.assignment_decision(PR) == [
+        "this session's host transcript cannot be located"
+    ]
+
+
+def test_a_host_transcript_symlinked_outside_the_projects_dir_is_refused(env: Path) -> None:
+    session_role.register_auditor(CTO)
+    forged = _forged_transcript(env / "scratch" / "forged.jsonl")
+    link = _host_transcript(env)
+    link.parent.mkdir(parents=True)
+    link.symlink_to(forged)
+    _forge(_receipt_for(link))
+    assert session_role.assignment_decision(PR) == [
+        "this session's host transcript cannot be located"
+    ]
+
+
+def test_a_receipt_naming_another_remote_session_than_the_hosts_is_refused(env: Path) -> None:
+    _assigned_auditor(env)
+    _forge({**_receipt(), "remote_session_id": "session_someone_else"})
+    assert session_role.assignment_decision(PR) == [
+        "receipt names another remote session than the host's"
+    ]
