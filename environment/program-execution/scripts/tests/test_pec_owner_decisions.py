@@ -351,8 +351,11 @@ class EndToEndTests(unittest.TestCase):
             # Uncorroborated operator: no host-recorded "accept decision DEC-001"
             # receipt (#1499), so it fails closed.
             empty_store = Path(raw) / "operator-merge-instructions.json"
+            recorder = controller._operator_recorder()
+            assert recorder is not None
             with (
-                mock.patch.dict(os.environ, {"L9_OPERATOR_INSTRUCTION_FILE": str(empty_store)}),
+                mock.patch.object(controller, "_operator_recorder", return_value=recorder),
+                mock.patch.object(recorder, "account_store_path", return_value=empty_store),
                 self.assertRaises(ControllerError) as ctx,
             ):
                 controller.set_decision(workspace, "DEC-001", "accepted", evidence, "operator")

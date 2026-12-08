@@ -4,7 +4,6 @@ import datetime as dt
 import hashlib
 import importlib.util
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -1206,8 +1205,10 @@ def _operator_receipt_verdict(
     receipt, and it authorizes nothing but this one acceptance
     (INV-DECISION-ACCEPT-01). ``consume=True`` spends the receipt.
 
-    ``L9_OPERATOR_INSTRUCTION_FILE`` names the receipt store, as it does for
-    ``merge_gate.py``; the corroboration records that it was used.
+    The agent runs this reader, so it reads only the account's receipt store
+    (``account_store_path``: the password-database home, never ``$HOME`` and
+    never an environment override). A store the agent names is not the
+    operator's.
     """
     recorder = _operator_recorder()
     if recorder is None:
@@ -1220,10 +1221,8 @@ def _operator_receipt_verdict(
                 "corroborated"
             ),
         }
-    override = os.environ.get("L9_OPERATOR_INSTRUCTION_FILE", "").strip()
-    store = Path(override).expanduser() if override else None
     verdict = recorder.decision_acceptance_verdict(
-        decision_id, workspace=workspace, path=store, consume=consume
+        decision_id, workspace=workspace, path=recorder.account_store_path(), consume=consume
     )
     receipt = verdict.get("receipt") or {}
     return {
@@ -1233,7 +1232,6 @@ def _operator_receipt_verdict(
         "receipt_id": receipt.get("id"),
         "decision_revision_sha256": receipt.get("decision_revision_sha256"),
         "session_id": receipt.get("session_id"),
-        "store_override": bool(override),
     }
 
 

@@ -2,13 +2,18 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from helpers import CONTROLLER_ROOT, bootstrap_repo, register_contract, run_cli
+from helpers import CONTROLLER_ROOT, SCRIPTS, bootstrap_repo, register_contract, run_cli
+
+sys.path.insert(0, str(SCRIPTS))
+
+from pec import controller  # noqa: E402
+from pec.common import ControllerError  # noqa: E402
 
 SESSION = "11111111-2222-3333-4444-555555555555"
 PROMPT = "accept decision DEC-001"
@@ -73,45 +78,40 @@ class DecisionUnknownTest(unittest.TestCase):
             self.assertIn("required_decision_not_accepted:DEC-001", blocked["blockers"])
             self.assertIn("blocking_unknown:UNK-001", blocked["blockers"])
             self.assertNotIn("TASK-001", [item["id"] for item in view["waiting"]])
-            accept = (
-                "set-decision",
-                "DEC-001",
-                "accepted",
-                "--workspace",
-                str(workspace),
-                "--evidence-id",
-                "EVID-PLAN",
-                "--actor",
-                "operator",
-            )
             store = temp / "operator-merge-instructions.json"
-            with mock.patch.dict(os.environ, {"L9_OPERATOR_INSTRUCTION_FILE": str(store)}):
+            recorder = _recorder()
+
+            def accept() -> dict:
+                return controller.set_decision(
+                    workspace, "DEC-001", "accepted", ["EVID-PLAN"], "operator"
+                )
+
+            # The Controller reads only the account's receipt store; this test
+            # stands that store in for the account's, in process (account_home.py).
+            with (
+                mock.patch.object(controller, "_operator_recorder", return_value=recorder),
+                mock.patch.object(recorder, "account_store_path", return_value=store),
+            ):
                 # No operator statement yet: the acceptance is refused.
-                refused = run_cli(*accept, expect=2)
-                self.assertEqual(refused["error_code"], "DECISION_OPERATOR_UNCORROBORATED")
-                self.assertIn("NO_RECEIPT", refused["error"])
+                with self.assertRaises(ControllerError) as refused:
+                    accept()
+                self.assertEqual(refused.exception.error_code, "DECISION_OPERATOR_UNCORROBORATED")
+                self.assertIn("NO_RECEIPT", str(refused.exception))
                 # The operator types "accept decision DEC-001"; the hook records it.
                 captured = _record_operator_acceptance(temp, store)
                 self.assertEqual([e["decision_id"] for e in captured["recorded"]], ["DEC-001"])
-                run_cli(*accept)
+                self.assertEqual(accept()["status"], "accepted")
                 # The receipt is spent: it cannot accept the decision a second time.
-                run_cli(
-                    "set-decision",
-                    "DEC-001",
-                    "pending",
-                    "--workspace",
-                    str(workspace),
-                    "--actor",
-                    "agent",
-                )
-                replay = run_cli(*accept, expect=2)
-                self.assertIn("REPLAY", replay["error"])
+                controller.set_decision(workspace, "DEC-001", "pending", [], "agent")
+                with self.assertRaises(ControllerError) as replay:
+                    accept()
+                self.assertIn("REPLAY", str(replay.exception))
                 # Repeating the same prompt does not launder the spent receipt.
                 self.assertEqual(_record_operator_acceptance(temp, store)["recorded"], [])
                 # A new operator statement is a new receipt and accepts it again.
                 captured = _record_operator_acceptance(temp, store, f"Please {PROMPT}.")
                 self.assertEqual(len(captured["recorded"]), 1)
-                run_cli(*accept)
+                self.assertEqual(accept()["status"], "accepted")
             run_cli(
                 "set-unknown",
                 "UNK-001",

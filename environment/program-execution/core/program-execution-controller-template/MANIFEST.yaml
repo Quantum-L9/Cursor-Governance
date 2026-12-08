@@ -103,7 +103,7 @@ files:
 - path: scripts/pec/contracts.py
   sha256: d78233b1a0a9c154423beb0a3e7716647acd0a841f9bd5e0ad3a3c5016a3ed25
 - path: scripts/pec/controller.py
-  sha256: 25ae789380d74a9540deb1b3263a85bf6787281482d72abd54ad10bc0a4b73e0
+  sha256: 70ea3f187552e46037cf984b74fc19f9d656506183f2971529c6b5a29f440e81
 - path: scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
 - path: scripts/pec/exec_env.py
@@ -157,7 +157,7 @@ files:
 - path: scripts/tests/test_controller_success.py
   sha256: 77fd8817dbeb512ef455dc72acb1a82d9de173c5b835e652aacae848911fa78f
 - path: scripts/tests/test_decision_unknown.py
-  sha256: 7d926b9fec5904b75a5a4964387ec73284a1d2237822b83b66cad4e32958cd5d
+  sha256: 83203a741cab8e49e4a49f7adb313c221f63a9f546448a86ace25960ceabc174
 - path: scripts/tests/test_deferral_repairs.py
   sha256: 8fd96068f7442f96de8af2abc401ff1cbf3800cfe227b2bccef55869d2dbeadf
 - path: scripts/tests/test_do_not_build_verify.py
