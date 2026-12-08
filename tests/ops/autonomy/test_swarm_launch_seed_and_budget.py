@@ -11,6 +11,7 @@ Spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/SWARM-LAUNCH.md.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import stat
@@ -24,7 +25,21 @@ CTO_MODE = ROOT / "ops" / "autonomy" / "cto_mode.py"
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
 import projection_mode  # noqa: E402  (read-only: the expected stub revision)
-import swarm_role_gate  # noqa: E402
+
+
+def _this_checkouts(name: str):  # noqa: ANN202
+    """This checkout's module, loaded by path under a private name: another test in the same
+    worker can import the live governance clone's copy under the bare name first."""
+    spec = importlib.util.spec_from_file_location(
+        f"_swarm_launch_{name}", ROOT / "ops" / "autonomy" / f"{name}.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+swarm_role_gate = _this_checkouts("swarm_role_gate")
 
 BUDGET_S = 5.0
 PREFIX = "mcp__claude-code-remote__"
