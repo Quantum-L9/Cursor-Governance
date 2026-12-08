@@ -320,3 +320,34 @@ def test_audit2_a_read_only_program_piped_into_a_shell_is_allowed(repo: Path) ->
 
 
 # AUDITOR-SECTION-2-END
+
+
+# --- auditor-contributed criteria, round 3 (CTO scope call on #1620, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). Any program that can write a file, fed a program from
+# stdin, a here-string or arguments, is judged fail-closed in a CTO session; `ed`, `ex` and
+# any editor driven by a script count. Each case writes ops/x.py and was allowed or
+# unjudged at 5d63adcc. The producer satisfies these by changing the candidate, never by
+# editing this section.
+# AUDITOR-SECTION-3-BEGIN
+
+AUDIT3_EDITOR_SCRIPTS = {
+    "ed_pipe": "printf ',s/1/2/\\nw\\nq\\n' | ed -s ops/x.py",
+    "ed_herestring": "ed -s ops/x.py <<< $',s/1/2/\\nw\\nq'",
+    "ed_heredoc": "ed -s ops/x.py <<'ED'\n,s/1/2/\nw\nq\nED",
+    "ex_args": "ex -sc '%s/1/2/|wq' ops/x.py",
+    "vim_ex_mode": "vim -Es -c '%s/1/2/' -c 'wq' ops/x.py",
+}
+
+
+@pytest.mark.parametrize("name", sorted(AUDIT3_EDITOR_SCRIPTS))
+def test_audit3_a_cto_scripted_editor_writing_code_is_refused(repo: Path, name: str) -> None:
+    decision = _bash(AUDIT3_EDITOR_SCRIPTS[name], repo, "cto")
+    assert not decision.allow, f"{name}: {decision.reason}"
+
+
+def test_audit3_a_scripted_editor_on_an_l9_file_is_allowed(repo: Path) -> None:
+    decision = _bash("printf ',s/a/b/\\nw\\nq\\n' | ed -s .l9/notes.md", repo, "cto")
+    assert decision.allow, decision.reason
+
+
+# AUDITOR-SECTION-3-END
