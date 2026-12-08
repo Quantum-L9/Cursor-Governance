@@ -1442,6 +1442,110 @@ def _awaiting_since(workspace: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
 
 
+#: FIX-FIRST (operator directive, verbatim, 2026-12-08: "fix-first is the default - update cto
+#: protocol and fix l9-ci-core#444"). Check-run conclusions and commit-status states that
+#: keep a head from being offered for merge. A check red at base is red here too: there is
+#: no base-red, pre-existing or "kept" exemption, and no parameter that selects one.
+FIX_FIRST_GREEN = frozenset({"success", "neutral", "skipped"})
+FIX_FIRST_PENDING = frozenset({"queued", "in_progress", "waiting", "requested", "pending"})
+
+
+_ACTIONS_RUN = re.compile(r"/actions/runs/(\d+)(?:/|$)")
+
+
+def _run_workflow(repo: str, details_url: str, cache: dict[str, str]) -> str:
+    """The workflow id behind an Actions check run; empty for a check of another app.
+
+    An unreadable workflow run raises: a check whose identity cannot be read is never
+    merged with another check of the same name.
+    """
+    match = _ACTIONS_RUN.search(details_url)
+    if not match:
+        return ""
+    run_id = match.group(1)
+    if run_id not in cache:
+        run = _gh_api(f"repos/{repo}/actions/runs/{run_id}")
+        workflow = run.get("workflow_id") if isinstance(run, dict) else None
+        if workflow in (None, ""):
+            raise CampaignError(f"workflow of Actions run {run_id} unreadable")
+        cache[run_id] = str(workflow)
+    return cache[run_id]
+
+
+def live_head_checks(repo: str, head: str) -> list[dict[str, str]]:
+    """Every check run and commit status at ``head``, required or not (REST, paged).
+
+    Each item is ``{"name", "kind", "result"}`` with ``result`` the run's conclusion (or its
+    status while it has none) or the status context's state. Unreadable raises.
+    """
+    found: list[dict[str, str]] = []
+    # A check re-run in a newer workflow run (a PR edit re-triggers it, cancelling the older
+    # run) leaves both runs on the head. Only the newest run of a check is its current state;
+    # a superseded cancelled run is not a red check. A check is its app, its workflow and its
+    # name: two apps, or two workflows of one app, may report the same name, and neither may
+    # hide the other's red run. The workflow of an Actions run is read from its workflow run
+    # (`/actions/runs/<id>` in details_url); a re-trigger is a new run of the same workflow,
+    # so it still supersedes. The newest run is the higher run id: ids grow with creation, and
+    # a queued re-run that has not started yet has no start time to order by.
+    latest: dict[tuple[str, str, str], tuple[int, str]] = {}
+    workflows: dict[str, str] = {}
+    page = 1
+    while True:
+        payload = _gh_api(f"repos/{repo}/commits/{head}/check-runs?per_page=100&page={page}")
+        runs = (payload or {}).get("check_runs") if isinstance(payload, dict) else None
+        if not isinstance(runs, list):
+            raise CampaignError(f"check runs at {head} unreadable")
+        for run in runs:
+            app = run.get("app") if isinstance(run.get("app"), dict) else {}
+            workflow = _run_workflow(repo, str(run.get("details_url") or ""), workflows)
+            key = (
+                str(app.get("id") or app.get("slug") or ""),
+                workflow,
+                str(run.get("name") or "?"),
+            )
+            result = str(run.get("conclusion") or run.get("status") or "unknown")
+            run_id = int(run.get("id") or 0)
+            if key not in latest or run_id > latest[key][0]:
+                latest[key] = (run_id, result)
+        if len(runs) < 100:
+            break
+        page += 1
+    for key in sorted(latest):
+        found.append({"name": key[2], "kind": "check", "result": latest[key][1]})
+    page = 1
+    while True:
+        combined = _gh_api(f"repos/{repo}/commits/{head}/status?per_page=100&page={page}")
+        statuses = (combined or {}).get("statuses") if isinstance(combined, dict) else None
+        if not isinstance(statuses, list):
+            raise CampaignError(f"commit statuses at {head} unreadable")
+        for status in statuses:
+            name, state = str(status.get("context") or "?"), str(status.get("state") or "unknown")
+            found.append({"name": name, "kind": "status", "result": state})
+        if len(statuses) < 100:
+            break
+        page += 1
+    return found
+
+
+def fix_first_findings(checks: Sequence[dict[str, str]]) -> list[str]:
+    """Every check at the head that is not green, as a refusal. Base-red counts as red."""
+    findings: list[str] = []
+    for item in sorted(checks, key=lambda c: (c.get("name") or "", c.get("kind") or "")):
+        result = str(item.get("result") or "unknown")
+        if result in FIX_FIRST_GREEN:
+            continue
+        code = "FIX_FIRST_CHECK_PENDING" if result in FIX_FIRST_PENDING else "FIX_FIRST_CHECK_RED"
+        findings.append(
+            f"{code}: {item.get('kind')} {item.get('name')} is {result}; "
+            + (
+                "wait for it"
+                if code == "FIX_FIRST_CHECK_PENDING"
+                else "fix it first as a lane in this campaign (red at base is still red)"
+            )
+        )
+    return findings
+
+
 def ready_check(
     repo: str,
     pr: int,
@@ -1450,12 +1554,16 @@ def ready_check(
     verdict_client: Any = None,
     checks_client: Any = None,
     merge_facts: Any = None,
+    all_checks: Callable[[str, str], Sequence[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     """Item 2: may ``CTO-STATUS: ready-to-merge`` stand for ``repo#pr`` at its live head?
 
     Only when ``merge_policy.evaluate`` (the merge precondition's own reader) finds a
     well-formed ``AUDIT PASS <repo>#<pr>@<head>`` comment at the live head (or a proven pure
-    merge of the base into an audited head, B2) and every required check green there.
+    merge of the base into an audited head, B2) and every required check green there, and
+    (FIX-FIRST, 2026-12-08) every other check run and commit status at that head is green
+    too: a failing check, required or not, and whether or not it also fails at base, refuses
+    the ready line. Unreadable checks refuse it. There is no accept-known-failure option.
     Anything else refuses the ready line, naming each finding.
     Read-only: it merges nothing and grants nothing.
     """
@@ -1484,12 +1592,19 @@ def ready_check(
         checks_client=checks_client,
         merge_facts=merge_facts or merge_policy.GhMergeFacts(),
     )
+    findings = [f"{f.code}: {f.detail}" for f in result.findings]
+    try:
+        head_checks = (all_checks or live_head_checks)(repo, pull["head"])
+    except Exception as exc:  # noqa: BLE001 - unreadable is never green
+        fix_first = [f"FIX_FIRST_CHECKS_UNREADABLE: {exc}"]
+    else:
+        fix_first = fix_first_findings(head_checks)
     return {
         "repo": repo,
         "pr": pr,
         "head": pull["head"],
-        "ready": bool(result.met),
-        "findings": [f"{f.code}: {f.detail}" for f in result.findings],
+        "ready": bool(result.met) and not fix_first,
+        "findings": findings + fix_first,
         "verdict_comment": result.verdict_comment,
         "grants_permission": False,
     }
@@ -2135,7 +2250,8 @@ def reassemble_chunks(dump: Any) -> dict[str, dict[str, Any]]:
 TRANSFER_SECTIONS = ("LANES", "PRS", "AUDIT", "DECISIONS", "SCHEDULE", "MERGE BAR")
 TRANSFER_MERGE_BAR = (
     "ready-to-merge only when `cto_campaign.py ready-check` finds an AUDIT PASS "
-    "audit_verdict.py comment at the exact live head and required CI green there"
+    "audit_verdict.py comment at the exact live head and every check green there, required "
+    "or not (fix-first: a check red at base is red; it becomes a lane, never a merge option)"
 )
 
 
@@ -2589,8 +2705,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ready = sub.add_parser(
         "ready-check",
-        help="refuse a ready-to-merge line unless AUDIT PASS is at the live head and required "
-        "CI is green there (item 2)",
+        help="refuse a ready-to-merge line unless AUDIT PASS is at the live head and every "
+        "check is green there, required or not, base-red included (item 2, fix-first)",
     )
     p_ready.add_argument("--repo", required=True)
     p_ready.add_argument("--pr", required=True, type=int)

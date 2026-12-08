@@ -24,6 +24,7 @@ DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MO
 | Worker write exclusions (HX3) | `ops/autonomy` gates, `CANONICAL_LAW.md`, `AGENTS.md`, `governance/*/MODE.yaml`, `environment/program-execution`, the Manus adapter, the memory lane |
 | Reporting | Transcript `CTO-STATUS:` / `CTO-QUESTION:` / `CTO-BLOCKER:` lines to the master, exactly as `/lcto` |
 | Merge | Only on the master's `CTO DIRECTIVE` naming the PR and head, exactly as `/lcto` |
+| Fix first (2026-12-08) | A PR with any failing check, required or not and even one red at base, is not ready: its failure becomes a lane, and accepting a known failure is never offered (`invariants.fix_first`) |
 | Operator reports (CP-3) | Exactly MERGED, MERGE QUEUE and BLOCKERS (operator-clearable only, each with its single-step unblocking action); no worker, auditor, lane or relay chatter |
 | Decisions (CP-3) | Resolved before the start in the plan's decision register. During the campaign the sub-CTO decides what admitted semantics, the plan or standing direction resolve, and escalates only unresolved authority or architecture, batched with a recommendation |
 | Time (CP-2) | Operator-facing timestamps are America/New_York (`EST`/`EDT`) through `ops/autonomy/operator_time.py`; never UTC |
