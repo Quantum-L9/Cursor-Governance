@@ -4,6 +4,7 @@ import datetime as dt
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -1154,21 +1155,85 @@ def _intake_decision(
     return item, record, []
 
 
-def _operator_receipt_verdict(workspace: Path, decision_id: str) -> dict[str, Any]:
+#: The host prompt-hook recorder that holds operator receipts (#1499).
+_OPERATOR_RECORDER = Path("ops") / "autonomy" / "operator_merge_instruction.py"
+_OPERATOR_RECORDER_MODULE = "pec_operator_instruction_recorder"
+
+
+def _operator_recorder() -> Any | None:
+    """Bind ``ops/autonomy/operator_merge_instruction.py`` by file location.
+
+    The governance checkout this template ships in comes first, then
+    ``$HOME/.cursor-governance``. None when neither carries it, which the
+    caller reports as OPERATOR_RECEIPT_UNAVAILABLE.
+    """
+    roots = [Path(__file__).resolve().parents[6], Path.home() / ".cursor-governance"]
+    for root in roots:
+        source = root / _OPERATOR_RECORDER
+        if not source.is_file():
+            continue
+        existing = sys.modules.get(_OPERATOR_RECORDER_MODULE)
+        if existing is not None and Path(getattr(existing, "__file__", "")).resolve() == (
+            source.resolve()
+        ):
+            return existing
+        spec = importlib.util.spec_from_file_location(_OPERATOR_RECORDER_MODULE, source)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[_OPERATOR_RECORDER_MODULE] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop(_OPERATOR_RECORDER_MODULE, None)
+            raise
+        if hasattr(module, "decision_acceptance_verdict"):
+            return module
+    return None
+
+
+def _operator_receipt_verdict(
+    workspace: Path, decision_id: str, *, consume: bool = False
+) -> dict[str, Any]:
     """Whether a host prompt-hook operator receipt corroborates accepting ``decision_id``.
 
-    The verifier is ``ops/autonomy/operator_merge_instruction.py`` (the one
-    ``authorize_merge.py --operator-instruction`` uses). It records merge instructions
-    only, so no receipt can name a decision yet: this fails closed until a decision
-    receipt kind exists there.
+    The verifier is ``decision_acceptance_verdict`` in
+    ``ops/autonomy/operator_merge_instruction.py``: only a host-recorded
+    ``accept decision <id>`` receipt counts, bound to this decision, the
+    workspace that holds it, the decision record's revision digest and the
+    recording session, and carried by a human turn of that session's host
+    transcript. It refuses a replay, a stale revision and an agent-authored
+    receipt, and it authorizes nothing but this one acceptance
+    (INV-DECISION-ACCEPT-01). ``consume=True`` spends the receipt.
+
+    ``L9_OPERATOR_INSTRUCTION_FILE`` names the receipt store, as it does for
+    ``merge_gate.py``; the corroboration records that it was used.
     """
+    recorder = _operator_recorder()
+    if recorder is None:
+        return {
+            "ok": False,
+            "code": "OPERATOR_RECEIPT_UNAVAILABLE",
+            "reason": (
+                "OPERATOR_RECEIPT_UNAVAILABLE: ops/autonomy/operator_merge_instruction.py "
+                f"is not reachable, so accepting {decision_id} as the operator cannot be "
+                "corroborated"
+            ),
+        }
+    override = os.environ.get("L9_OPERATOR_INSTRUCTION_FILE", "").strip()
+    store = Path(override).expanduser() if override else None
+    verdict = recorder.decision_acceptance_verdict(
+        decision_id, workspace=workspace, path=store, consume=consume
+    )
+    receipt = verdict.get("receipt") or {}
     return {
-        "ok": False,
-        "reason": (
-            "OPERATOR_RECEIPT_UNAVAILABLE: no host prompt-hook receipt kind records a "
-            f"decision acceptance, so accepting {decision_id} as the operator cannot be "
-            "corroborated"
-        ),
+        "ok": bool(verdict.get("ok")),
+        "code": verdict.get("code"),
+        "reason": verdict.get("reason"),
+        "receipt_id": receipt.get("id"),
+        "decision_revision_sha256": receipt.get("decision_revision_sha256"),
+        "session_id": receipt.get("session_id"),
+        "store_override": bool(override),
     }
 
 
@@ -3980,6 +4045,16 @@ def set_decision(
             raise ControllerError("accepted decision requires evidence")
         if not all(_evidence_valid(db, item) for item in evidence_ids):
             raise ControllerError("decision evidence is missing, stale, or invalid")
+        if corroboration is not None:
+            # Spend the receipt only once every other check has passed, so a
+            # refused acceptance never burns the operator's statement.
+            corroboration = _operator_receipt_verdict(workspace, decision_id, consume=True)
+            if not corroboration.get("ok"):
+                raise ControllerError(
+                    f"--actor operator accepting {decision_id} is not corroborated: "
+                    f"{corroboration.get('reason')}",
+                    error_code="DECISION_OPERATOR_UNCORROBORATED",
+                )
         with db.controller_transaction():
             db.set_decision(decision_id, status_value, evidence_ids)
             payload: dict[str, Any] = {
