@@ -513,3 +513,26 @@ def test_landed_rule_h_is_in_both_rendered_prompts(surface: str) -> None:
 
 def test_lcto_pec_contract_requires_the_h_marker() -> None:
     assert PEC_VELOCITY[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
+
+
+#: Item o (c), CTO ANSWER [M-126] (A): the audit re-relay threshold follows the approved
+#: [M-81] 7-minute audit pulse; auditor-2 owns the RELAY-DUE suite's shipped-value pin.
+AUDIT_RE_RELAY = (
+    "AUDIT RE-RELAY",
+    "the re-relay threshold follows the check-in pulse",
+    "relay_due_after_min is 7",
+)
+
+
+@pytest.mark.parametrize("surface", ["master", "reporting", "pec", "lcto_md", "lcto_pec_md"])
+def test_item_o_c_audit_re_relay_is_in_every_surface(surface: str) -> None:
+    text = SURFACES[surface]()
+    for token in AUDIT_RE_RELAY:
+        assert _flat(token) in text, (surface, token)
+
+
+def test_item_o_c_relay_threshold_is_the_audit_pulse() -> None:
+    import cto_campaign  # noqa: PLC0415
+
+    assert cto_campaign.relay_due_threshold_min(20) == 7
+    assert AUDIT_RE_RELAY[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
