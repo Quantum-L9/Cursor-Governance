@@ -103,3 +103,7 @@ The example is semantic content, not a ready-to-post body. The actual composer m
 ## Publication evidence
 
 A successful submission has a trusted open issue number and canonical issue URL, verified `origin:user` and required classification labels, the resolved form identity/revision, correlation ID, and any stored screenshot references. Validate attachment links using authorized credentials before creating the issue. Issue and supporting evidence remain in the private Odoo repo; only relevant, minimized content belongs in the issue. No copy in Cursor-Governance. A stable link may point at a specific evidence commit; never include a credential in a link. No claims of fix, assignment, or deployment result belong in intake.
+
+## v1.5 candidate binding (2026-12-08)
+
+The unfrozen prompt still uses this contract. Unknown impact is not P3. An authorized amendment replaces superseded active criteria on the same issue and does not open a second issue when the revision conflicts. No label in this file is newly admitted by `.github`. A create response is not independent readback.

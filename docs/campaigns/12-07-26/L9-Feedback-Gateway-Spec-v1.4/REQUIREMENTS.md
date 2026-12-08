@@ -61,3 +61,7 @@ This binding does not change R1–R6. It records the founder’s model and publi
 
 - R2.4’s vision-capable model is `deepseek-flash`. `deepseek-v4-pro` is an allowed text-only swap and does not satisfy R2.4 while a screenshot is attached. The swap field is the Language model node’s `parameters.model.value`. The credential stays `DeepSeek - L9 Feedback`.
 - R5.2’s publisher is Infisical `GITHUB_TOKEN`, GitHub login `cryptoxdog`. It can administer private `cryptoxdog/IB-Odoo_19`. That permission is broader than issue-and-contents; no narrower bound token exists. The n8n copy is `GitHub cryptoxdog - L9 Feedback` and is not wired until the publication gate opens.
+
+## v1.5 candidate obligations (2026-12-08)
+
+This section does not change R1–R6. W-01 through W-05 are candidate workflow predicates owned by `ops/feedback_gateway/gate.py`. Publication in that module opens only when all five pass. They are not a release claim, a taxonomy admission, or proof that the evidence ref is safe. The private improvement register is not committed.

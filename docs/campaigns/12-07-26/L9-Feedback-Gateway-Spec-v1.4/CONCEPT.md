@@ -95,3 +95,7 @@ Swap by changing one field on the Language model node: `parameters.model.value`.
 ## Publisher (2026-12-07)
 
 Infisical `GITHUB_TOKEN` authenticates as GitHub login `cryptoxdog` and can read the private repository `cryptoxdog/IB-Odoo_19` with admin, maintain, push, triage, and pull. That is broader than issue-and-contents. No narrower token is bound. The same identity is stored in n8n as `GitHub cryptoxdog - L9 Feedback` (`5kFfsCCPBwaNa8dz`) and is not attached to any node. The publication gate still does not call GitHub.
+
+## v1.5 candidate (2026-12-08)
+
+Frozen v1.4 in this file is unchanged. `INTAKE_PROMPT_v1.5.0.md` sits beside `INTAKE_PROMPT.md`. It is revised and unfrozen. It is not deployed and it is not behaviorally qualified. The runtime instruction is the text after that file's first horizontal divider. `ops/feedback_gateway/gate.py` opens publication only when W-01, W-02, W-03, W-04, and W-05 all pass. Employee release stays NOT READY. The private improvement register and the trial evidence are not in this repository. `workflow.json` stays inactive for a manual import.
