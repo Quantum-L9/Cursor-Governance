@@ -305,3 +305,50 @@ def test_dropping_the_rule_fails_the_contract(tmp_path: Path, mutate, reason: st
     path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     with pytest.raises(cto_mode.ContractError, match=reason):
         cto_mode.load_lcto_pec_contract(path)
+
+
+# --- PEC MAXIMUM VELOCITY (operator directive ~14:55Z 2026-12-08) -----------------
+
+PEC_MAX_VELOCITY = "Idle capacity while eligible work remains queued is an orchestration failure."
+
+
+def _rendered_prompt() -> str:
+    import cto_mode  # noqa: PLC0415
+
+    return cto_mode.render_lcto_pec_prompt(cto_mode.load_lcto_pec_contract(), "session_master")
+
+
+def test_rendered_prompt_carries_the_maximum_velocity_directive_verbatim() -> None:
+    assert f'"{PEC_MAX_VELOCITY}"' in _rendered_prompt()
+
+
+def test_rendered_prompt_carries_proactive_dispatch_to_keep_eight_of_eight() -> None:
+    prompt = _rendered_prompt()
+    line = next(x for x in prompt.splitlines() if "PROACTIVE DISPATCH" in x)
+    assert "proactively identify, prepare and dispatch eligible work" in line
+    assert "across the campaigns you are authorized for" in line
+    assert "keep 8/8 containers productive" in line
+    assert "this widens no campaign" in line
+
+
+def test_contract_carries_the_directive_and_command_doc_quotes_it() -> None:
+    import cto_mode  # noqa: PLC0415
+
+    block = cto_mode.load_lcto_pec_contract()["work_conserving"]
+    assert block["pec_maximum_velocity"] == PEC_MAX_VELOCITY
+    assert PEC_MAX_VELOCITY in block["rules"]
+    doc = (AUTONOMY.parents[1] / "commands" / "lcto-pec.md").read_text(encoding="utf-8")
+    assert PEC_MAX_VELOCITY in doc
+
+
+@pytest.mark.parametrize("token", [PEC_MAX_VELOCITY, "PROACTIVE DISPATCH"])
+def test_dropping_the_maximum_velocity_line_fails_the_contract(tmp_path: Path, token) -> None:
+    import cto_mode  # noqa: PLC0415
+    import yaml  # noqa: PLC0415
+
+    doc = yaml.safe_load(cto_mode.LCTO_PEC_CONTRACT.read_text(encoding="utf-8"))
+    doc["sub_cto_system_prompt"] = doc["sub_cto_system_prompt"].replace(token, "")
+    path = tmp_path / "MODE.yaml"
+    path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    with pytest.raises(cto_mode.ContractError, match="LCTO_PEC_PROMPT_INCOMPLETE"):
+        cto_mode.load_lcto_pec_contract(path)

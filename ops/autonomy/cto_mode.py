@@ -550,6 +550,10 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "--pec-queue",
     "IDLE_CAPACITY",
     "Refill on each exit, never in waves",
+    # PEC MAXIMUM VELOCITY (operator directive ~14:55Z 2026-12-08), verbatim.
+    "Idle capacity while eligible work remains queued is an orchestration failure.",
+    "PROACTIVE DISPATCH",
+    "keep 8/8 containers productive",
     LCTO_PEC_WORKER_MODEL,
     LCTO_PEC_RECON_MODEL,
     "L9_PE_INFERENCE_ROUTE",

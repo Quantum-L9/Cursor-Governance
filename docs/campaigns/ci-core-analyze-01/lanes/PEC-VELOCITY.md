@@ -88,3 +88,20 @@ conflict is resolved by merging main in with a merge commit, never a rebase.
   runner; on exit the runner marks the lane `done`/`failed` and refills. A launch the cap
   or floor refused returns the lane to `queued` and refills nothing, so it cannot loop.
   Unreadable open-PR file lists prove no disjointness: lanes wait with that reason named.
+
+## Scope addition to item 2 (CTO, 2026-12-08, operator directive "PEC MAXIMUM VELOCITY", ~14:55Z)
+
+Added verbatim to the lcto-pec protocol text: "Idle capacity while eligible work remains
+queued is an orchestration failure." Also encoded: the CTO-PEC proactively identifies,
+prepares and dispatches eligible work across the campaigns it is authorized for, to keep
+8/8 containers productive. Each campaign's authorization, scope and budgets are
+unchanged. Append only: `work_conserving.rules` and `work_conserving.pec_maximum_velocity`
+in `governance/lcto-pec-mode/MODE.yaml`, a `PEC MAXIMUM VELOCITY` line in the rendered
+sub-CTO prompt (required by `ops/autonomy/cto_mode.py`), and two rows in
+`commands/lcto-pec.md`.
+
+| Criterion | Test |
+|---|---|
+| The directive is in the rendered CTO-PEC prompt, verbatim | `tests/ops/autonomy/test_pec_fill.py::test_rendered_prompt_carries_the_maximum_velocity_directive_verbatim` |
+| Proactive dispatch to keep 8/8 productive is in the rendered prompt | `test_pec_fill.py::test_rendered_prompt_carries_proactive_dispatch_to_keep_eight_of_eight` |
+| Dropping either fails the contract | `test_pec_fill.py::test_dropping_the_maximum_velocity_line_fails_the_contract` |

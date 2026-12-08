@@ -36,6 +36,8 @@ carries it as `WORK-CONSERVING`.
 | Backlog | Keep ready lanes at least as many as free slots; write specs ahead |
 | Receipts | One per run: `<WS>/.l9/pec-container/runs/<run id>/receipt.json`; `pec_container.py receipt --workspace <WS> --run <run id>` |
 | Unchanged | Budgets, scope, verification, publication and merge boundaries |
+| PEC MAXIMUM VELOCITY | Operator directive (~14:55Z), verbatim: "Idle capacity while eligible work remains queued is an orchestration failure." |
+| Proactive dispatch | The CTO-PEC proactively identifies, prepares and dispatches eligible work across the campaigns it is authorized for, to keep 8/8 containers productive; each campaign's authorization, scope and budgets are unchanged |
 
 ## What the mode fixes
 
