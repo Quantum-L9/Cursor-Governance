@@ -48,9 +48,11 @@ def _seed(pr: str = PR) -> str:
 @pytest.fixture
 def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A lane PR branch on a bare remote, checked out by the auditor."""
+    # Evidence is located from the account home only (audit F1): patch the locator.
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
-    monkeypatch.setenv("L9_SESSION_ASSIGNMENT_DIR", str(tmp_path / "assignments"))
+    monkeypatch.delenv("L9_SESSION_ROLE_DIR", raising=False)
+    monkeypatch.delenv("L9_SESSION_ASSIGNMENT_DIR", raising=False)
+    monkeypatch.setattr(session_role, "_account_home", lambda: tmp_path / "home")
     for name in session_role.SESSION_ENVS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", HOST)
@@ -210,7 +212,7 @@ def test_a_builder_forged_receipt_and_transcript_are_denied(lane: Path, tmp_path
     forged = tmp_path / "scratch" / "forged.jsonl"
     forged.parent.mkdir(parents=True)
     forged.write_text("", encoding="utf-8")
-    path = session_role.assignment_path(HOST)
+    path = session_role.evidence_assignment_path(HOST)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(
@@ -331,3 +333,24 @@ def test_the_cli_admits_an_assigned_auditor(lane: Path, tmp_path: Path) -> None:
     _commit(lane, NEW_TEST, RED)
     argv = ["contribution", "--root", str(lane), "--branch", BRANCH, "--if-receipt"]
     assert fpg.main(argv) == 0
+
+
+def test_a_contribution_forged_in_a_relocated_home_is_not_admitted(
+    lane: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Audit F1 (#1646): a complete, internally consistent evidence set (role record, host
+    # transcript, receipt) under a HOME and L9_* directories the builder chose is never
+    # read: the decision only looks under the account home.
+    fake = tmp_path / "home"
+    _assign(tmp_path)
+    _commit(lane, NEW_TEST, RED)
+    # Control: while that tree IS the account home, the same evidence is admitted.
+    assert fpg.contribution_admission(lane, BRANCH, "origin")["admitted"] is True
+    monkeypatch.setattr(session_role, "_account_home", lambda: tmp_path / "account")
+    monkeypatch.setenv("HOME", str(fake))
+    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(fake / ".l9" / "cto" / "roles"))
+    monkeypatch.setenv("L9_SESSION_ASSIGNMENT_DIR", str(fake / ".l9" / "cto" / "assignments"))
+    decision = fpg.contribution_admission(lane, BRANCH, "origin")
+    assert decision["admitted"] is False
+    assert "this session is not a registered auditor" in decision["reasons"]
+    assert _push_verdict(lane) is not None

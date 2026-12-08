@@ -1055,7 +1055,7 @@ def holds_assignment_receipt() -> bool:
     try:
         roles = _session_role()
         sid = roles.current_session_id()
-        return bool(sid) and roles.assignment_path(sid).is_file()
+        return bool(sid) and roles.evidence_assignment_path(sid).is_file()
     except Exception:  # noqa: BLE001 - a probe fault selects the unchanged (stricter) path
         return False
 

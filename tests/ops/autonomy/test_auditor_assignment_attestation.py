@@ -85,9 +85,12 @@ def _host_transcript(home: Path) -> Path:
 
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    # The account home is the only evidence anchor (audit F1, #1646): patch the locator
+    # in-process; HOME points at the same tree so role registration lands there too.
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
-    monkeypatch.setenv("L9_SESSION_ASSIGNMENT_DIR", str(tmp_path / "assignments"))
+    monkeypatch.delenv("L9_SESSION_ROLE_DIR", raising=False)
+    monkeypatch.delenv("L9_SESSION_ASSIGNMENT_DIR", raising=False)
+    monkeypatch.setattr(session_role, "_account_home", lambda: tmp_path)
     for name in session_role.SESSION_ENVS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", HOST)
@@ -114,7 +117,7 @@ def _assigned_auditor(env: Path, *, parent: str = CTO, seed: str = SEED) -> Host
 
 
 def _receipt() -> dict:
-    return json.loads(session_role.assignment_path(HOST).read_text(encoding="utf-8"))
+    return json.loads(session_role.evidence_assignment_path(HOST).read_text(encoding="utf-8"))
 
 
 def test_a_host_observed_cto_seed_attests_the_assigned_auditor(env: Path) -> None:
@@ -131,8 +134,17 @@ def test_the_hook_entrypoint_records_from_a_real_payload(env: Path) -> None:
         host.call(session_role.SESSION_TOOL, {}, _session_response()),
         host.call(session_role.ASSIGNMENT_TOOL, {"session_id": REMOTE}, _event_response()),
     ):
+        # The real hook entrypoint, in a subprocess whose account-home locator points at
+        # this test's tree (patched in-process there, never through HOME).
+        runner = (
+            "import runpy, sys; from pathlib import Path; "
+            f"sys.path.insert(0, {str(ROOT / 'ops' / 'autonomy')!r}); "
+            "import session_role; "
+            f"session_role._account_home = lambda: Path({str(env)!r}); "
+            f"runpy.run_path({str(HOOK)!r}, run_name='__main__')"
+        )
         subprocess.run(  # noqa: S603 - fixed argv
-            [sys.executable, str(HOOK)], input=json.dumps(payload), text=True, check=True
+            [sys.executable, "-c", runner], input=json.dumps(payload), text=True, check=True
         )
     assert session_role.assignment_decision(PR) == []
 
@@ -161,7 +173,7 @@ def test_an_unregistered_session_is_refused_even_with_a_receipt(env: Path) -> No
 
 def test_a_builder_seed_is_never_recorded(env: Path) -> None:
     _assigned_auditor(env, seed=SEED.replace("Brief-Kind: auditor", "Brief-Kind: builder"))
-    assert not session_role.assignment_path(HOST).exists()
+    assert not session_role.evidence_assignment_path(HOST).exists()
 
 
 def test_a_send_message_assign_is_never_recorded(env: Path) -> None:
@@ -175,7 +187,7 @@ def test_a_send_message_assign_is_never_recorded(env: Path) -> None:
             _event_response(origin="send_message"),
         )
     )
-    assert not session_role.assignment_path(HOST).exists()
+    assert not session_role.evidence_assignment_path(HOST).exists()
 
 
 def test_another_sessions_event_is_never_recorded(env: Path) -> None:
@@ -185,7 +197,7 @@ def test_another_sessions_event_is_never_recorded(env: Path) -> None:
     _observe(
         host.call(session_role.ASSIGNMENT_TOOL, {"session_id": "session_other"}, _event_response())
     )
-    assert not session_role.assignment_path(HOST).exists()
+    assert not session_role.evidence_assignment_path(HOST).exists()
 
 
 def test_another_sessions_get_session_is_never_recorded_as_the_parent(env: Path) -> None:
@@ -198,12 +210,12 @@ def test_another_sessions_get_session_is_never_recorded_as_the_parent(env: Path)
             _session_response(sid="session_other"),
         )
     )
-    assert not session_role.assignment_path(HOST, suffix=".parent").exists()
+    assert not session_role.evidence_assignment_path(HOST, ".parent").exists()
 
 
 def test_a_seed_from_a_session_the_builder_launched_is_never_recorded(env: Path) -> None:
     _assigned_auditor(env, parent="session_builder")
-    assert not session_role.assignment_path(HOST).exists()
+    assert not session_role.evidence_assignment_path(HOST).exists()
 
 
 def test_an_errored_tool_result_never_attests(env: Path) -> None:
@@ -220,7 +232,7 @@ def test_an_errored_tool_result_never_attests(env: Path) -> None:
 
 
 def _forge(receipt: dict) -> None:
-    path = session_role.assignment_path(HOST)
+    path = session_role.evidence_assignment_path(HOST)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(receipt), encoding="utf-8")
 

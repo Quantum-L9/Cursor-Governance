@@ -363,6 +363,44 @@ def assignment_path(session_id: str, home: Path | None = None, suffix: str = "")
     return assignment_dir(home) / f"{_SAFE.sub('_', session_id)[:160]}{suffix}.json"
 
 
+# Evidence locations for the publication decision (A3b audit F1, #1646). The
+# decision runs inside processes an agent launches (``make pr``, a raw push), whose
+# HOME and L9_* variables the agent sets. So the role record, the receipt store and
+# the host transcript it reads are located from the account's home in the password
+# database (``account_home``, as the merge-authority stores are), never from HOME or
+# an environment override. Tests patch ``_account_home`` in-process.
+
+
+def _account_home() -> Path:
+    try:
+        from account_home import account_home
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.account_home import account_home
+    return account_home()
+
+
+def evidence_role_path(session_id: str) -> Path:
+    return _account_home() / ".l9" / "cto" / "roles" / f"{_SAFE.sub('_', session_id)[:160]}.json"
+
+
+def evidence_assignment_path(session_id: str, suffix: str = "") -> Path:
+    name = f"{_SAFE.sub('_', session_id)[:160]}{suffix}.json"
+    return _account_home() / ".l9" / "cto" / "assignments" / name
+
+
+def _evidence_role(session_id: str) -> dict[str, Any] | None:
+    """This session's role record at the account-anchored location, or None."""
+    if not session_id:
+        return None
+    try:
+        data = json.loads(evidence_role_path(session_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+        return None
+    return data if data.get("session_id") == session_id else None
+
+
 def _as_json(response: Any) -> Any:
     """A tool response as JSON: MCP text blocks and JSON strings are unwrapped."""
     if isinstance(response, dict) and isinstance(response.get("content"), list):
@@ -471,7 +509,7 @@ def observe_assignment(
         if observed is None or observed[0] != own:
             return None
         _write_json(
-            assignment_path(sid, home, ".parent"),
+            evidence_assignment_path(sid, ".parent"),
             {
                 "schema": ASSIGNMENT_SCHEMA + "#parent",
                 "recorder": ASSIGNMENT_RECORDER,
@@ -493,15 +531,15 @@ def observe_assignment(
     if assignment is None:
         return None
     try:
-        parent = json.loads(assignment_path(sid, home, ".parent").read_text(encoding="utf-8"))
+        parent = json.loads(evidence_assignment_path(sid, ".parent").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    role = read_role(sid, home)
+    role = _evidence_role(sid)
     cto = str(role.get("cto_session") or "") if role and role.get("role") == ROLE_AUDITOR else ""
     if not cto or parent.get("parent_session_id") != cto or parent.get("session_id") != sid:
         return None
     _write_json(
-        assignment_path(sid, home),
+        evidence_assignment_path(sid),
         {
             "schema": ASSIGNMENT_SCHEMA,
             "recorder": ASSIGNMENT_RECORDER,
@@ -676,21 +714,24 @@ def assignment_decision(
     """Reasons this host session is NOT ``lane_pr``'s assigned auditor; [] when it is.
 
     Reads this session's role record (must be ``auditor``; its ``cto_session`` names the CTO)
-    and its receipt, then re-checks the receipt against host evidence. Never raises: an
-    unreadable record or receipt is a reason, so callers deny.
+    and its receipt, then re-checks the receipt against host evidence. Every one of them is
+    located from the account's home (``_account_home``), never from HOME or an environment
+    override (audit F1, #1646). Never raises: an unreadable record or receipt is a reason,
+    so callers deny. ``home`` is ignored and kept only for call compatibility.
     """
+    del home
     sid = current_session_id(session_id)
     try:
-        role = read_role(sid, home) if sid else None
+        role = _evidence_role(sid)
         if not role or role.get("role") != ROLE_AUDITOR:
             return ["this session is not a registered auditor"]
-        receipt = json.loads(assignment_path(sid, home).read_text(encoding="utf-8"))
+        receipt = json.loads(evidence_assignment_path(sid).read_text(encoding="utf-8"))
         return assignment_reasons(
             receipt,
             session_id=sid,
             cto_session=str(role.get("cto_session") or ""),
             lane_pr=lane_pr,
-            transcript=host_transcript(sid, home),
+            transcript=host_transcript(sid, _account_home()),
             remote_id=remote_session_id(),
         )
     except (OSError, ValueError) as exc:

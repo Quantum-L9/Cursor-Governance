@@ -142,9 +142,24 @@ contribution has published through it.
    construct admissible evidence. The F1 fix confines the reader to the host's own transcript,
    which narrows this but does not close it. This PR must not merge before #1620.
 2. **"Registered CTO" is checked as equality** (A3 SPEC §6 gap 2): UNKNOWN, reported.
-3. **`HOME` and the session-id environment are process environment.** The publisher and gate run
-   in a model-launched process, so the session's host transcript and receipt are located through
-   them. The protection of those files (gap 1) is what makes a relocated `HOME` useless: a
-   relocated home holds no host transcript the host wrote. UNKNOWN until GATE-FX lands.
+3. **Evidence locations: fixed (audit F1 at `955a77f`).** The decision runs in processes the
+   agent launches, so the agent sets `HOME`, `L9_SESSION_ROLE_DIR` and
+   `L9_SESSION_ASSIGNMENT_DIR`, and a complete forged set built in such a tree was admitted. The
+   observer and the decision now read the role record, the receipt store and the host transcript
+   only under the account's home from the password database (`account_home.account_home`, the
+   anchor the merge-authority stores use), never from `HOME` or an override
+   (`session_role.evidence_role_path`, `evidence_assignment_path`, `host_transcript(sid,
+   _account_home())`). Witness:
+   `test_a_contribution_forged_in_a_relocated_home_is_not_admitted`. The session id is still
+   process environment, but a session id names nothing outside the account's own tree.
+5. **UNKNOWN: a model-invoked observer is indistinguishable from the host's (CTO-QUESTION).**
+   `session_role.observe_assignment` is a Python function any process in the container can call,
+   and the real host transcript under `~/.claude/projects` is model-writable. #1620 protects the
+   receipt store only against command text that names it. So a session could append forged
+   tool-call lines to its own host transcript and call the observer in-process to write a
+   matching receipt. Nothing in this repository can tell a host-invoked observer from a
+   model-invoked one; only server-side evidence the model cannot reach would. This precludes a
+   PASS claim for identity strength beyond "as strong as the container's file integrity". It is
+   reported, not worked around.
 4. **The general `make pr` footprint gap stays open** (#1616). A3b only adds a decision for
    receipt-holding sessions and changes nothing for others (CA-Q3 Q2).
