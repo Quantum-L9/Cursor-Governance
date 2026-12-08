@@ -693,6 +693,107 @@ def _git_verb(words: list[str]) -> str | None:
     return None
 
 
+#: ``git branch`` options that create, delete, rename, copy or reconfigure a branch.
+_GIT_BRANCH_WRITES = frozenset(
+    {
+        "-d",
+        "-D",
+        "--delete",
+        "-m",
+        "-M",
+        "--move",
+        "-c",
+        "-C",
+        "--copy",
+        "-f",
+        "--force",
+        "-u",
+        "--set-upstream-to",
+        "--unset-upstream",
+        "--edit-description",
+        "-t",
+        "--track",
+        "--no-track",
+        "--create-reflog",
+    }
+)
+#: ``git branch`` options that only list.
+_GIT_BRANCH_LISTS = frozenset({"--list", "-l", "--show-current"})
+#: ``git config`` options and verbs that only read.
+_GIT_CONFIG_READS = frozenset(
+    {
+        "--get",
+        "--get-all",
+        "--get-regexp",
+        "--get-urlmatch",
+        "--get-color",
+        "--get-colorbool",
+        "--list",
+        "-l",
+        "get",
+        "list",
+    }
+)
+#: ``git config`` options and verbs that write a configuration file.
+_GIT_CONFIG_WRITES = frozenset(
+    {
+        "--add",
+        "--unset",
+        "--unset-all",
+        "--replace-all",
+        "--rename-section",
+        "--remove-section",
+        "-e",
+        "--edit",
+        "set",
+        "unset",
+        "rename-section",
+        "remove-section",
+        "edit",
+    }
+)
+#: ``git remote`` subcommands that only read.
+_GIT_REMOTE_READS = frozenset({"show", "get-url"})
+
+
+def _git_read_only(words: list[str]) -> bool:
+    """True when a git command only reads (GATE-FX-R): it writes no work-tree file, no ref,
+    no branch and no configuration, so it is allowed for every role.
+
+    The read-only forms are the ``_GIT_READS`` verbs (``status``, ``log``, ``diff``,
+    ``show``, ``rev-parse``, ``ls-files``, ``cat-file``, ...), ``worktree list``, ``branch``
+    listing (``--list``/``-l``/``--show-current``, or no operand), ``remote`` (bare, ``-v``,
+    ``show``, ``get-url``) and ``config --get``/``--list``. A form that also carries a write
+    option (``branch -l -D x``, ``config --get --unset``) is not read-only and keeps its
+    classification; so does every verb not named here."""
+    words = _command_words(list(words))
+    if not words or Path(words[0]).name != "git":
+        return False
+    verb = _git_verb(words)
+    if verb is None:
+        return False
+    args = words[words.index(verb) + 1 :]
+    if verb in _GIT_READS:
+        return True
+    if verb == "worktree":
+        return bool(args) and args[0] == "list"
+    if verb == "branch":
+        if _GIT_BRANCH_WRITES.intersection(args):
+            return False
+        operands = [word for word in args if not word.startswith("-")]
+        return bool(_GIT_BRANCH_LISTS.intersection(args)) or not operands
+    if verb == "remote":
+        operands = [word for word in args if not word.startswith("-")]
+        if not operands:
+            return all(word in {"-v", "--verbose"} for word in args)
+        return operands[0] in _GIT_REMOTE_READS
+    if verb == "config":
+        if _GIT_CONFIG_WRITES.intersection(args):
+            return False
+        return bool(_GIT_CONFIG_READS.intersection(args))
+    return False
+
+
 def _segment_reads(words: list[str]) -> bool:
     """True when a command segment only reads what it names."""
     words = _command_words(list(words))
@@ -707,8 +808,7 @@ def _segment_reads(words: list[str]) -> bool:
     ):
         return True
     if program == "git":
-        verb = _git_verb(words)
-        return verb is not None and (verb in _GIT_READS or verb in _GIT_NO_WORKTREE_WRITE)
+        return _git_read_only(words) or _git_verb(words) in _GIT_NO_WORKTREE_WRITE
     if program.startswith("python") and words[1:3] == ["-m", "pytest"]:
         return True
     return False
@@ -855,7 +955,9 @@ def _writes_arguments(words: list[str]) -> bool:
     if program == "find":
         return any(word in {"-delete", "-exec", "-execdir", "-ok", "-okdir"} for word in words)
     if program == "git":
-        return _git_verb(words) in _GIT_WORKTREE_WRITERS
+        # A read-only form of a writing verb (``worktree list``) names no write target, so
+        # its ``-C`` directory is never judged as one (GATE-FX-R).
+        return _git_verb(words) in _GIT_WORKTREE_WRITERS and not _git_read_only(words)
     return False
 
 
@@ -2206,6 +2308,8 @@ def _git_targets(
     """Files a git command writes in the work tree, as absolute paths; else raise."""
     verb = _git_verb(words)
     if verb is None or (verb not in _GIT_WORKTREE_WRITERS and verb != "commit"):
+        return []
+    if _git_read_only(words):
         return []
     repo = here
     for index, word in enumerate(words[1:], start=1):

@@ -111,3 +111,106 @@ def test_only_a_pipe_feeds_a_segment(repo: Path) -> None:
     fed = gate._pipe_fed_segments("echo a && vim -c q x; git log | head -1")
     assert fed == {"head -1"}
     assert _bash("echo done && ls ops", repo, "cto").allow
+
+
+# --- GATE-FX-R: read-only git is allowed for every role ----------------------------------------
+# Witness (conformance-auditor CTO via master, 2026-12-08): a child session's read-only
+# `git worktree list` was refused. `worktree` is a work-tree-writing verb, so the builder check
+# judged every word of `git -C <repo> worktree list` as a write target, and the -C directory
+# held an auditor-authored test. Spec: docs/campaigns/ci-core-analyze-01/lanes/GATE-FX.md (D11).
+
+import session_role  # noqa: E402
+
+GIT_READ_ONLY = {
+    "worktree_list": "worktree list",
+    "worktree_list_porcelain": "worktree list --porcelain",
+    "status": "status --short",
+    "log": "log --oneline -3",
+    "diff": "diff HEAD",
+    "show": "show HEAD",
+    "rev_parse": "rev-parse HEAD",
+    "branch_list": "branch --list",
+    "branch_l": "branch -l",
+    "ls_files": "ls-files",
+    "cat_file": "cat-file -p HEAD",
+    "remote_v": "remote -v",
+    "config_get": "config --get user.name",
+}
+GIT_WRITE_FORMS = {
+    "commit": "commit -m x",
+    "apply": "apply p.patch",
+    "am": "am p.patch",
+    "checkout": "checkout main",
+    "reset": "reset --hard",
+    "worktree_add": "worktree add ../wt",
+    "worktree_remove": "worktree remove ../wt",
+    "branch_delete": "branch -d topic",
+    "branch_force_delete": "branch -D topic",
+    "branch_move": "branch -m topic",
+    "branch_list_and_delete": "branch -l -D topic",
+    "config_set": "config user.name x",
+    "config_get_and_unset": "config --get --unset user.name",
+}
+ROLES = [session_role.ROLE_CTO, session_role.ROLE_CHILD, session_role.ROLE_AUDITOR, None]
+
+
+@pytest.fixture
+def audited_repo(repo: Path) -> Path:
+    """A checkout holding an auditor-authored test, so a misjudged `-C <repo>` is refused."""
+    _git(repo, "config", "user.email", "agent@example.invalid")
+    _git(repo, "config", "user.name", "agent")
+    (repo / ".gitignore").write_text(".l9/\n", encoding="utf-8")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_audit.py").write_text("def test_x():\n    pass\n", encoding="utf-8")
+    _git(repo, "add", "ops/x.py", ".gitignore", "tests/test_audit.py")
+    _git(repo, "commit", "-q", "-m", f"test: audit\n\n{session_role.AUDITOR_TRAILER}")
+    return repo
+
+
+@pytest.mark.parametrize("role", ROLES)
+@pytest.mark.parametrize("form", sorted(GIT_READ_ONLY))
+def test_read_only_git_is_allowed_for_every_role(
+    audited_repo: Path, form: str, role: str | None
+) -> None:
+    for command in (
+        f"git {GIT_READ_ONLY[form]}",
+        f"git -C {audited_repo} {GIT_READ_ONLY[form]}",
+        f"git --no-pager {GIT_READ_ONLY[form]}",
+        f"cd {audited_repo} && git {GIT_READ_ONLY[form]}",
+    ):
+        decision = _bash(command, audited_repo, role)
+        assert decision.allow, (role, command, decision.reason)
+
+
+@pytest.mark.parametrize("form", sorted(GIT_READ_ONLY))
+def test_read_only_git_forms_are_classified_read_only(form: str) -> None:
+    words = ["git", *GIT_READ_ONLY[form].split()]
+    assert gate._git_read_only(words)
+    assert gate._segment_reads(words)
+    assert not gate._writes_arguments(words)
+
+
+@pytest.mark.parametrize("form", sorted(GIT_WRITE_FORMS))
+def test_write_capable_git_forms_are_not_read_only(form: str) -> None:
+    words = ["git", *GIT_WRITE_FORMS[form].split()]
+    assert not gate._git_read_only(words)
+    assert not gate._segment_reads(words)
+
+
+@pytest.mark.parametrize(
+    "form", ["checkout", "reset", "worktree_add", "worktree_remove", "apply", "am"]
+)
+def test_a_cto_work_tree_writing_git_form_is_still_refused(audited_repo: Path, form: str) -> None:
+    decision = _bash(f"git {GIT_WRITE_FORMS[form]}", audited_repo, session_role.ROLE_CTO)
+    assert not decision.allow, decision.reason
+
+
+def test_a_cto_commit_of_code_is_still_refused(audited_repo: Path) -> None:
+    (audited_repo / "ops" / "x.py").write_text("X = 2\n", encoding="utf-8")
+    _git(audited_repo, "add", "ops/x.py")
+    assert not _bash("git commit -m x", audited_repo, session_role.ROLE_CTO).allow
+
+
+def test_a_builder_worktree_add_under_c_still_judges_the_directory(audited_repo: Path) -> None:
+    decision = _bash(f"git -C {audited_repo} worktree add ../wt", audited_repo, None)
+    assert not decision.allow, decision.reason

@@ -139,6 +139,21 @@ code from CTO sessions on 2026-12-08 (#1610).
   (a mutation word, a file-writing API, `open`) is undeterminable, and a fed program with
   no file to write is undeterminable. So `echo 'set f [open ops/x.py w]…' | tclsh` is
   refused again, and `printf ',s/a/b/\nw\nq\n' | ed -s .l9/notes.md` stays allowed.
+- **D11 — read-only git is allowed for every role (lane GATE-FX-R, conformance-auditor
+  finding via master, 2026-12-08).** A child session's `git worktree list` was refused:
+  `worktree` is a work-tree-writing verb, so the builder check (`_writes_arguments`)
+  judged every word of `git -C <repo> worktree list` as a write target, and the `-C`
+  directory held an auditor-authored test. One predicate, `_git_read_only`, names the
+  read-only forms: the `_GIT_READS` verbs (`status`, `log`, `diff`, `show`, `rev-parse`,
+  `ls-files`, `cat-file`, `blame`), `worktree list`, `branch` listing (`--list`, `-l`,
+  `--show-current`, or no operand), `remote` (bare, `-v`, `show`, `get-url`) and
+  `config --get`/`--get-all`/`--get-regexp`/`--list`. `_segment_reads`,
+  `_writes_arguments` and `_git_targets` all consult it, so a read-only form is never a
+  write for any role, with or without `-C`. A form that also carries a write option
+  (`branch -l -D x`, `config --get --unset k`) is not read-only. Every write-capable form
+  (`commit`, `apply`, `am`, `checkout`, `reset`, `worktree add|remove`, `branch -d|-D|-m`,
+  `config` without `--get`) keeps its classification. Tests: the GATE-FX-R section of
+  `tests/ops/autonomy/test_gate_fx_program_feed.py` (the auditor-owned file is untouched).
 - **Path fence (CTO ANSWER GATE-FX).** This lane edits nothing under `ops/memory/**`,
   `tests/ops/memory/**`, `ops/config/memory-hook-envelopes.json`,
   `ops/graphiti/hydration/**`, `ops/hooks/plan_memory_prefetch.py`,
