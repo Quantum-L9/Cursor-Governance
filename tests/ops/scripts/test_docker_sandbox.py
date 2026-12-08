@@ -382,3 +382,110 @@ def test_a_hung_git_is_a_sandbox_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(docker_sandbox.subprocess, "run", hang)
     with pytest.raises(SandboxError, match="git ls-remote failed"):
         docker_sandbox._git("ls-remote", docker_sandbox.CORE_GIT_URL)
+
+
+# --- #1264: resume leaves a dead daemon and its stale run state ---------------
+
+
+import docker_sandbox as sandbox_mod  # noqa: E402
+
+
+def test_status_is_not_ready_when_the_daemon_is_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A READY receipt survives resume; the daemon does not. Status must say so."""
+    monkeypatch.setattr(sandbox_mod, "STATE_DIR", tmp_path)
+    sandbox_mod.write_receipt(
+        {"status": "READY", "image_tag": "t", "image_id": "sha256:x"}, with_semgrep=False
+    )
+    monkeypatch.setattr(sandbox_mod, "daemon_up", lambda: False)
+    monkeypatch.setattr(sandbox_mod, "image_id", lambda _ref: "sha256:x")
+
+    result = sandbox_mod.status()
+
+    assert result["status"] != "READY"
+    assert "daemon" in result["reason"]
+
+
+def _dead_pid() -> int:
+    import subprocess as sp
+
+    proc = sp.Popen(["true"])
+    proc.wait()
+    return proc.pid
+
+
+def test_stale_pid_and_socket_files_of_a_dead_daemon_are_cleared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pidfile = tmp_path / "docker.pid"
+    sock = tmp_path / "docker.sock"
+    cpid = tmp_path / "containerd" / "containerd.pid"
+    csock = tmp_path / "containerd" / "containerd.sock"
+    cpid.parent.mkdir()
+    for path in (sock, csock):
+        path.write_text("")
+    pidfile.write_text(str(_dead_pid()))
+    cpid.write_text(str(_dead_pid()))
+    monkeypatch.setattr(sandbox_mod, "DAEMON_RUN_STATE", ((pidfile, (sock,)), (cpid, (csock,))))
+
+    removed = sandbox_mod.clear_stale_daemon_state()
+
+    assert not any(p.exists() for p in (pidfile, sock, cpid, csock))
+    assert set(removed) == {pidfile, sock, cpid, csock}
+
+
+def test_run_state_of_a_live_process_is_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    pidfile = tmp_path / "docker.pid"
+    sock = tmp_path / "docker.sock"
+    sock.write_text("")
+    pidfile.write_text(str(os.getpid()))
+    monkeypatch.setattr(sandbox_mod, "DAEMON_RUN_STATE", ((pidfile, (sock,)),))
+
+    assert sandbox_mod.clear_stale_daemon_state() == []
+    assert pidfile.exists() and sock.exists()
+
+
+class _FakeDockerd:
+    def __init__(self) -> None:
+        self.terminated = False
+        self.killed = False
+
+    def terminate(self) -> None:
+        self.terminated = True
+
+    def kill(self) -> None:
+        self.killed = True
+
+    def wait(self, timeout: float | None = None) -> int:
+        return 0
+
+
+def test_a_daemon_that_never_comes_up_is_stopped_and_its_state_cleared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Timeout must not leave a hung dockerd and stale pid/socket files for the retry."""
+    spawned: list[_FakeDockerd] = []
+    cleared: list[str] = []
+
+    def fake_popen(*_a, **_k):
+        spawned.append(_FakeDockerd())
+        return spawned[-1]
+
+    monkeypatch.setattr(sandbox_mod, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(sandbox_mod, "DAEMON_START_SECONDS", 0)
+    monkeypatch.setattr(sandbox_mod, "daemon_up", lambda: False)
+    monkeypatch.setattr(sandbox_mod.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(sandbox_mod.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(sandbox_mod.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(sandbox_mod, "clear_stale_daemon_state", lambda: cleared.append("x") or [])
+
+    with pytest.raises(SandboxError, match="did not become ready"):
+        sandbox_mod.start_daemon()
+
+    assert len(spawned) == 1 and spawned[0].terminated
+    assert len(cleared) == 2, "cleared once before spawning and once after the timeout"

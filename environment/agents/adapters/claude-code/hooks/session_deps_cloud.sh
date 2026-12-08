@@ -190,10 +190,13 @@ toolchain_proven() {
     #   2  usage error, in practice "extra `dev` is not defined" — the dev
     #      resolution does not apply here, so fall through to the plain one.
     #      This is the ONLY case that may fall through.
-    ( cd "$repo" && uv sync --locked --extra dev --check >/dev/null 2>&1 )
+    # `--inexact` (#1303): packages a session added beside the lock (pytest,
+    # ruff, …) are not drift. An exact check would report them OUTDATED and the
+    # exact install below would then strip them on every resume.
+    ( cd "$repo" && uv sync --locked --inexact --extra dev --check >/dev/null 2>&1 )
     rc=$?
     if [ "$rc" -eq 2 ]; then
-      ( cd "$repo" && uv sync --locked --check >/dev/null 2>&1 ) || return 1
+      ( cd "$repo" && uv sync --locked --inexact --check >/dev/null 2>&1 ) || return 1
     elif [ "$rc" -ne 0 ]; then
       return 1
     fi
@@ -745,7 +748,10 @@ install_repo() {
       echo "WARN: $repo ensure_uv_environment.sh apply failed" >&2
     fi
   elif [ -f "$repo/uv.lock" ] && have uv; then
-    if ! ( cd "$repo" && { uv sync --locked --extra dev 2>/dev/null || uv sync --locked 2>/dev/null; } ); then
+    # `--inexact` (#1303): install the lock without removing packages it does
+    # not name, so session tools survive a resume.
+    if ! ( cd "$repo" && { uv sync --locked --inexact --extra dev 2>/dev/null \
+        || uv sync --locked --inexact 2>/dev/null; } ); then
       failed=1
       echo "WARN: $repo uv sync --locked failed" >&2
     fi

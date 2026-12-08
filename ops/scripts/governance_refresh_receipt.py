@@ -99,7 +99,11 @@ def evaluate(receipt: dict[str, Any] | None, *, now: datetime | None = None) -> 
 
     outcome = str(receipt.get("outcome", ""))
     if outcome == "fetch-failed":
-        return {"state": UNKNOWN, "reason": "last fetch failed; origin state unobserved", **carried}
+        reason = "last fetch failed; origin state unobserved"
+        detail = receipt.get("outcome_detail")
+        if isinstance(detail, str) and detail.strip():
+            reason = f"{reason} ({detail.strip()})"
+        return {"state": UNKNOWN, "reason": reason, **carried}
     if outcome == "reset-failed":
         return {"state": STALE, "reason": "fetch succeeded but reset to origin failed", **carried}
 
@@ -124,6 +128,7 @@ def evaluate(receipt: dict[str, Any] | None, *, now: datetime | None = None) -> 
 def _carry(receipt: dict[str, Any]) -> dict[str, Any]:
     return {
         "outcome": receipt.get("outcome"),
+        "outcome_detail": receipt.get("outcome_detail"),
         "local_sha": receipt.get("local_sha"),
         "origin_sha": receipt.get("origin_sha"),
         "refreshed_at": receipt.get("refreshed_at"),

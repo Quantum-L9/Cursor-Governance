@@ -220,3 +220,32 @@ def test_search_window_truncation_is_parsed_and_absence_is_unknown() -> None:
     )
     assert deferred.deadline_hit is True
     assert deferred.proven_empty is False
+
+
+# ---------------------------------------------------------------------------
+# MEM-G2: a hydration section exposes its own record ids; an absent field is
+# reported as unknown rather than read as "this section holds no record".
+# ---------------------------------------------------------------------------
+
+
+def test_hydration_section_exposes_its_own_record_ids() -> None:
+    payload = hydration_payload("r1")
+    payload["sections"] = [
+        dict(payload["sections"][0], record_ids=["r1", "r2", "r3"]),
+        dict(payload["sections"][0], record_ids=["r4"]),
+    ]
+    receipt = receipts.HydrationReceipt.parse(payload)
+    assert [s.record_ids for s in receipt.sections] == [("r1", "r2", "r3"), ("r4",)]
+    assert all(s.record_ids_reported for s in receipt.sections)
+    assert receipt.record_ids == ("r1", "r2", "r3", "r4")
+
+
+def test_hydration_section_absent_or_malformed_ids_are_unknown() -> None:
+    payload = hydration_payload("r1")
+    absent = {k: v for k, v in payload["sections"][0].items() if k != "record_ids"}
+    malformed = dict(payload["sections"][0], record_ids="r9")
+    payload["sections"] = [absent, malformed]
+    receipt = receipts.HydrationReceipt.parse(payload)
+    for section in receipt.sections:
+        assert section.record_ids == ()
+        assert section.record_ids_reported is False

@@ -55,6 +55,7 @@ from .contracts import (
     RISK_ORDER,
     ContractError,
     decision_provenance,
+    forbidden_write_directory,
     path_allowed,
     validate_source_contract,
 )
@@ -5060,6 +5061,13 @@ def _scoped_dest(contract: Mapping[str, Any], dest: str) -> str:
         normalized = normalize_repo_path(dest, allow_glob=False)
     except ContractError as exc:
         raise _mediated_refusal("MEDIATED_WRITE_DEST_INVALID", str(exc)) from exc
+    forbidden = forbidden_write_directory(normalized)
+    if forbidden is not None:
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_OUT_OF_SCOPE",
+            f"destination {normalized!r} is under {forbidden}/, where no worker write may "
+            "land whatever scope granted it",
+        )
     if not path_allowed(normalized, list(contract.get("writable_paths") or [])):
         raise _mediated_refusal(
             "MEDIATED_WRITE_OUT_OF_SCOPE",
