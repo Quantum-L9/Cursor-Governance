@@ -16,6 +16,7 @@ rendered after it. Earlier lines are never edited (append only).
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -250,7 +251,25 @@ def test_delegation_is_bounded() -> None:
             assert token in text, (surface, token)
 
 
-def _launch(*extra: str) -> str:
+def _env() -> dict[str, str]:
+    """A host-independent launch environment (the fixture test_lcto_pec_mode.py uses).
+
+    launch-spec preflights the environment's Setup stub revision and the caller's
+    session; pin the revision it expects and drop the session variables, so the test
+    does not depend on the host that runs it.
+    """
+    env = dict(os.environ)
+    env["L9_STUB_REVISION"] = projection_mode.launch_preflight({}, Path("/nonexistent"))[
+        "stub_revision_expected"
+    ]
+    for name in (*projection_mode.SESSION_ENVS, "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID"):
+        env.pop(name, None)
+    return env
+
+
+def _launch(tmp_path: Path, *extra: str) -> str:
+    workspace = tmp_path / "ws"
+    workspace.mkdir(exist_ok=True)
     result = subprocess.run(
         [
             sys.executable,
@@ -264,20 +283,24 @@ def _launch(*extra: str) -> str:
             "Quantum-L9/Cursor-Governance",
             "--model",
             MODEL,
+            "--workspace",
+            str(workspace),
             *extra,
         ],
         capture_output=True,
         text=True,
         cwd=REPO,
+        env=_env(),
+        timeout=120,
         check=False,
     )
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
     return _flat(json.loads(result.stdout)["create_session"]["append_system_prompt"])
 
 
 @pytest.mark.parametrize("extra", [(), ("--mode", "lcto-pec")], ids=["lcto", "lcto-pec"])
-def test_launch_spec_renders_the_persisted_rules(extra: tuple[str, ...]) -> None:
-    prompt = _launch(*extra)
+def test_launch_spec_renders_the_persisted_rules(extra: tuple[str, ...], tmp_path: Path) -> None:
+    prompt = _launch(tmp_path, *extra)
     for rule, tokens in RULES.items():
         for token in tokens:
             assert _flat(token) in prompt, (extra, rule, token)
