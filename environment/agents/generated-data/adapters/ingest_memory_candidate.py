@@ -31,8 +31,9 @@ SOURCE = "generated-data"
 #: nor a publication, so it has its own switch. Same semantics as
 #: ``ops/hooks/pr_publish_memory_write.py``.
 WRITES_SWITCH = "L9_MEMORY_PE_INGEST_WRITES"
-#: Reported while off. Not ``rejected``: the delivery worker deletes a
-#: rejected candidate, and a deferred one stays in the outbox, still owed.
+#: Reported while off, with exit 0. Not ``rejected``: the delivery worker
+#: deletes a rejected candidate; a deferred one stays queued and owed, with no
+#: failed attempt and no dead letter (delivery_worker.drain_memory_outbox).
 DEFERRED_STATUS = "deferred"
 
 
@@ -211,7 +212,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     json.dump(result, sys.stdout, sort_keys=True)
     sys.stdout.write("\n")
-    return 0 if str(result.get("status")) in {"accepted", "deduplicated"} else 1
+    # Deferred exits 0: it is a verdict the delivery worker keeps owed, not a
+    # command failure its transport would raise on (MEM-G12, MEM-R5).
+    return 0 if str(result.get("status")) in {"accepted", "deduplicated", DEFERRED_STATUS} else 1
 
 
 if __name__ == "__main__":
