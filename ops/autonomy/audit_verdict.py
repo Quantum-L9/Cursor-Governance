@@ -115,6 +115,12 @@ OBLIGATION_STATES = ("PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE")
 #: this obligation, or it is refused NATIVE_CONSUMER_EVIDENCE_MISSING (registration passing is not
 #: proof the native consumer accepts the subject). A PASS stating no such claim is unchanged.
 NATIVE_CONSUMER_OBLIGATION = "native_consumer_resolution"
+#: M-W1-3 (CA-D23): ``native_consumer_resolution: NOT_APPLICABLE`` closes a registration-style
+#: claim only when the verdict's Consumer census states zero consumers. Fail-closed: only these
+#: explicit forms count, every census the verdict states must say zero, and at least one must.
+_ZERO_CONSUMERS = re.compile(
+    r"^(?:none|zero(?:\s+consumers?)?|0(?:\s+consumers?)?|no\s+consumers?)\b", re.I
+)
 #: Closure-record fields: (record key, the label an auditor writes).
 CLOSURE_FIELDS = (
     ("exact_failing_subject", "Exact failing subject"),
@@ -582,6 +588,14 @@ def _apply_supersedes(
     return [record for record in at_head if record.comment_id not in superseded]
 
 
+def _states_zero_consumers(closures: Sequence[Closure]) -> bool:
+    """True when the verdict states a Consumer census and every one it states says zero."""
+    censuses = [dict(closure.fields).get("consumer_census") for closure in closures]
+    stated = [text.strip().strip("`*_ ").strip() for text in censuses if text is not None]
+    stated = [text for text in stated if text]
+    return bool(stated) and all(_ZERO_CONSUMERS.match(text) for text in stated)
+
+
 def _order_key(record: VerdictRecord) -> tuple[str, int]:
     return record.issued_at, record.comment_id
 
@@ -742,12 +756,25 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
             for ob in obligations
             if ob.state == "PASS" and ob.name != NATIVE_CONSUMER_OBLIGATION
         ]
-        if claims and not any(ob.name == NATIVE_CONSUMER_OBLIGATION for ob in obligations):
+        native = [ob for ob in obligations if ob.name == NATIVE_CONSUMER_OBLIGATION]
+        if claims and not native:
             return Refusal(
                 NATIVE_CONSUMER_EVIDENCE_MISSING,
                 f"a PASS claims {', '.join(claims)} but states no "
                 f"'Obligation {NATIVE_CONSUMER_OBLIGATION}:' line; a registration-style pass "
                 "needs native consumer evidence",
+            )
+        if (
+            claims
+            and all(ob.state == "NOT_APPLICABLE" for ob in native)
+            and not _states_zero_consumers(_closures(body))
+        ):
+            return Refusal(
+                NATIVE_CONSUMER_EVIDENCE_MISSING,
+                f"a PASS claims {', '.join(claims)} and escapes native consumer evidence with "
+                f"'Obligation {NATIVE_CONSUMER_OBLIGATION}: NOT_APPLICABLE', but no Consumer "
+                "census states zero consumers; NOT_APPLICABLE closes a registration-style pass "
+                "only beside a zero-consumer census",
             )
 
     comment_id = comment.get("id")

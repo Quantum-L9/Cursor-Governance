@@ -214,7 +214,7 @@
       }
     },
     "obligations": {
-      "description": "Optional (lane A4, master directive): composition obligations from 'Obligation <name>: PASS|FAIL|UNKNOWN|NOT_APPLICABLE' lines. Absent when the comment states none. A PASS listing a FAIL or UNKNOWN obligation is refused. A PASS stating any other obligation as PASS (a registration, admission or registration-style claim) must also state native_consumer_resolution, else it is refused NATIVE_CONSUMER_EVIDENCE_MISSING (lane W1, M-W1-2).",
+      "description": "Optional (lane A4, master directive): composition obligations from 'Obligation <name>: PASS|FAIL|UNKNOWN|NOT_APPLICABLE' lines. Absent when the comment states none. A PASS listing a FAIL or UNKNOWN obligation is refused. A PASS stating any other obligation as PASS (a registration, admission or registration-style claim) must also state native_consumer_resolution, else it is refused NATIVE_CONSUMER_EVIDENCE_MISSING (lane W1, M-W1-2). native_consumer_resolution NOT_APPLICABLE closes such a claim only when a closure Consumer census states zero consumers (M-W1-3, CA-D23).",
       "type": "array",
       "items": {
         "type": "object",

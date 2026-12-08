@@ -610,6 +610,42 @@ def test_w1_witness_c_control_registration_plus_native_consumer_evidence_is_acce
     av.validate_record(record.to_dict())
 
 
+ADMISSION_PASS = "Obligation admitted_subjects_verifiable: PASS — validate-semantics SC-008 at head"
+NATIVE_NA = "Obligation native_consumer_resolution: NOT_APPLICABLE"
+
+
+@pytest.mark.parametrize(
+    "census",
+    [(), ("", "**Finding F1: consumers**", "- **Consumer census:** two consumers, both native")],
+    ids=["no-census", "non-zero-census"],
+)
+def test_w1_witness_c_not_applicable_without_a_zero_consumer_census_is_rejected(
+    census: tuple[str, ...],
+) -> None:
+    """(c) M-W1-3: NOT_APPLICABLE is the same escape by another route unless the verdict's
+    Consumer census states zero consumers. Without one the PASS is REJECTED, and the reason
+    names the NOT_APPLICABLE escape."""
+    refusal = av.parse_comment(_verdict_comment("PASS", ADMISSION_PASS, NATIVE_NA, *census))
+    assert isinstance(refusal, av.Refusal), refusal
+    assert refusal.reason == av.NATIVE_CONSUMER_EVIDENCE_MISSING
+    assert "NOT_APPLICABLE" in refusal.detail
+
+
+def test_w1_witness_c_control_not_applicable_with_a_zero_consumer_census_is_accepted() -> None:
+    record = av.parse_comment(
+        _verdict_comment(
+            "PASS",
+            ADMISSION_PASS,
+            NATIVE_NA,
+            "",
+            "**Finding F1: no consumer of the admitted subject**",
+            "- **Consumer census:** zero consumers (searched every importer at the head)",
+        )
+    )
+    assert isinstance(record, av.VerdictRecord), record
+    av.validate_record(record.to_dict())
+
+
 @pytest.mark.parametrize(
     "lines",
     [(), ("Obligation predecessor_identity: NOT_APPLICABLE",)],
