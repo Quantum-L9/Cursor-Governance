@@ -2067,7 +2067,7 @@
     },
     {
       "path": "registry/TARGET_VALIDATION_DEFAULTS.yaml",
-      "sha256": "348dc874a7aedbc831230246b5b13328841cf37000e622f7a60f113a5901a1f6"
+      "sha256": "76365eafd769e0ae48783d48fab858ffad3e67c165413c5b86e1876ef5d2f573"
     },
     {
       "path": "scripts/__init__.py",
@@ -2099,7 +2099,7 @@
     },
     {
       "path": "scripts/campaign_input.py",
-      "sha256": "56cd3de518e3bc35afe8e99dfba97f0e56fa983e12320bf4735e83cd5a093cfb"
+      "sha256": "7c8091b68d66a88034e051979a276a8eecad49ee57bad7bef984f90a02743de9"
     },
     {
       "path": "scripts/campaign_pr_copy.py",
@@ -2251,7 +2251,11 @@
     },
     {
       "path": "scripts/tests/test_campaign_input_target_validation_defaults.py",
-      "sha256": "f91374bd130340492689611122b54b17acfa2d3f0268982907a0dda0406fd630"
+      "sha256": "181cbcdaf72f80e9adba5ee73547b815959eeb33afaaa8ff141b79f6c2ca6540"
+    },
+    {
+      "path": "scripts/tests/test_campaign_input_target_validation_families.py",
+      "sha256": "926cf603daf5dde20796f21aba670943144703dcabc80e30355d032a17154496"
     },
     {
       "path": "scripts/tests/test_campaign_pr_copy.py",
@@ -2419,11 +2423,11 @@
     },
     {
       "path": "scripts/tests/test_pec_path_anchoring.py",
-      "sha256": "60da533b02660a6b203a92193335a8cfe997b1b910101a6b9fb5175e0f902dad"
+      "sha256": "0b87e1fbac670e3e8410d7db2c6c30a05ad48f7a51e47ce4978629b1f6412b91"
     },
     {
       "path": "scripts/tests/test_pec_path_anchoring_audit.py",
-      "sha256": "c62274617fb87502a7243f21f0a99d2d44be7cd4cbe605547b3f2ffcd3ce8529"
+      "sha256": "3e2663a5d22e69a638455fc8050fff33aa381a8fdee105992e23be54734ac14a"
     },
     {
       "path": "scripts/tests/test_pec_publish_stack.py",
