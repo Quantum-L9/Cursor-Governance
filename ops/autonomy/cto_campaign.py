@@ -294,12 +294,136 @@ def _published_spec(
 
 
 def _require_spec(entry: dict[str, Any]) -> None:
-    """A lane is registered or launched only against a published spec (G27)."""
+    """A lane is registered or launched only against a published spec (G27).
+
+    The one exception is a planned assignment (#1446, CL8): under SPEC-IN-PR the spec rides
+    the lane's own PR, which does not exist at launch. An entry that records the launch brief
+    (``assignment.brief_sha256``) may sit in an open-work state with its spec unpublished.
+    It is never represented as published: ``spec`` stays absent, ``assignment.spec_state`` is
+    ``unpublished``, and every qualification and ready check still requires the bound spec.
+    """
     if entry.get("lane") and not entry.get("spec"):
+        if _planned_assignment(entry) and entry.get("state") in OPEN_WORK_STATES:
+            return
         raise CampaignError(
             f"lane {entry['lane']!r} has no published pack spec; pass --spec <path> with the "
-            "lane's spec committed and pushed (G27)"
+            "lane's spec committed and pushed (G27), or record the planned assignment at launch "
+            "with --brief-sha256 (state assigned, spec unpublished)"
         )
+
+
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+#: The line a lane spec carries to name the brief it implements (#1446, CL8).
+_SPEC_BRIEF_LINE = re.compile(r"^[\s>*-]*`?Brief-SHA256:\s*`?([0-9a-f]{64})`?\s*$", re.MULTILINE)
+
+
+def _planned_assignment(entry: dict[str, Any]) -> bool:
+    assignment = entry.get("assignment")
+    return isinstance(assignment, dict) and bool(assignment.get("brief_sha256"))
+
+
+def declared_brief(spec_text: str) -> str | None:
+    """The ``Brief-SHA256:`` digest a lane spec declares, or None when it declares none."""
+    found = _SPEC_BRIEF_LINE.findall(spec_text)
+    return found[-1] if found else None
+
+
+SpecReader = Callable[[Path, dict[str, str]], "bytes | None"]
+
+
+def read_published_spec(workspace: Path, spec: dict[str, str]) -> bytes | None:
+    """The spec's bytes at its published commit: this checkout first, then origin over REST.
+
+    None when neither can read it; the caller records the digest as unresolved.
+    """
+    shown = subprocess.run(
+        ["git", "show", f"{spec['commit']}:{spec['path']}"],
+        cwd=workspace,
+        capture_output=True,
+        check=False,
+    )
+    if shown.returncode == 0:
+        return shown.stdout
+    import base64  # noqa: PLC0415 - only on the REST fallback
+
+    try:
+        body = _gh_api(f"repos/{spec['repo']}/contents/{spec['path']}?ref={spec['commit']}")
+    except CampaignError:
+        return None
+    if not isinstance(body, dict) or body.get("encoding") != "base64":
+        return None
+    try:
+        return base64.b64decode(str(body.get("content") or ""))
+    except ValueError:
+        return None
+
+
+def _bind_assignment_spec(
+    workspace: Path, entry: dict[str, Any], reader: SpecReader | None
+) -> None:
+    """Bind the published spec to the planned assignment and compare it with the brief."""
+    assignment = entry["assignment"]
+    for key in ("spec_sha256", "spec_brief_sha256", "reconciled"):
+        assignment.pop(key, None)
+    assignment["spec_state"] = "published"
+    assignment["spec_bound_at"] = now_iso()
+    content = (reader or read_published_spec)(workspace, entry["spec"])
+    if content is None:
+        assignment["spec_digest"] = "unreadable"
+        return
+    assignment["spec_digest"] = "read"
+    assignment["spec_sha256"] = hashlib.sha256(content).hexdigest()
+    declared = declared_brief(content.decode("utf-8", errors="replace"))
+    if declared:
+        assignment["spec_brief_sha256"] = declared
+
+
+def assignment_findings(entry: dict[str, Any]) -> list[str]:
+    """Why a planned assignment may not be called ready, or [] (#1446, CL8; G27 unchanged)."""
+    if not _planned_assignment(entry):
+        return []
+    assignment = entry["assignment"]
+    lane = entry.get("lane") or "-"
+    if not entry.get("spec") or assignment.get("spec_state") != "published":
+        return [
+            f"LANE_SPEC_UNPUBLISHED: lane {lane} is assigned on brief "
+            f"{assignment['brief_sha256'][:12]} but no published spec is bound (G27)"
+        ]
+    if assignment.get("spec_digest") != "read":
+        return [
+            f"LANE_SPEC_UNREADABLE: lane {lane}: the bound spec "
+            f"{entry['spec']['path']}@{entry['spec']['commit'][:12]} could not be read, so its "
+            "agreement with the brief is unresolved"
+        ]
+    declared = assignment.get("spec_brief_sha256")
+    if declared == assignment["brief_sha256"]:
+        return []
+    reconciled = assignment.get("reconciled")
+    if isinstance(reconciled, dict) and reconciled.get("spec_sha256") == assignment.get(
+        "spec_sha256"
+    ):
+        return []
+    return [
+        f"LANE_SPEC_DIVERGES: lane {lane}: the published spec "
+        f"{entry['spec']['path']}@{entry['spec']['commit'][:12]} declares brief "
+        f"{(declared or 'none')[:12]}, the assignment was launched on brief "
+        f"{assignment['brief_sha256'][:12]}; reconcile with `pool set --reconcile-brief "
+        "<reason>` before ready-to-merge"
+    ]
+
+
+def lane_ready_findings(document: dict[str, Any], repo: str, pr: int) -> list[str]:
+    """Findings for the pool entries that hold ``repo#pr``; [] when none does."""
+    findings: list[str] = []
+    single = document.get("repos") or []
+    for entry in document.get("pool") or []:
+        if pr not in (entry.get("prs") or []):
+            continue
+        entry_repo = entry.get("repo") or (single[0] if len(single) == 1 else None)
+        if entry_repo and entry_repo.lower() != repo.lower():
+            continue
+        findings.extend(assignment_findings(entry))
+    return findings
 
 
 def _require_resulting_lane(entry: dict[str, Any]) -> None:
@@ -332,8 +456,17 @@ def pool_set(
     origin: campaign_pack.OriginClient | None = None,
     parked_on: int | None = None,
     introduces_invariant: str | None = None,
+    brief_sha256: str | None = None,
+    reconcile_brief: str | None = None,
+    spec_reader: SpecReader | None = None,
 ) -> dict[str, Any]:
     """Upsert one pool entry by agent; fields not given keep their value.
+
+    ``brief_sha256`` records the planned assignment at launch (#1446, CL8): the brief's
+    digest, state ``assigned`` and ``spec_state: unpublished``. A later ``spec`` binds the
+    published spec, records its digest and the brief it declares (``Brief-SHA256:``), and
+    ``assignment_findings`` reports a divergence until ``reconcile_brief`` records why the
+    published spec stands in for the brief.
 
     ``parked_on`` records the state ``parked-on <pr>`` (B9): the agent's PR waits only on
     merge, so the agent counts toward ASSIGN eligibility. ``introduces_invariant`` names a
@@ -356,7 +489,23 @@ def pool_set(
     if lane is not None:
         if (lane or None) != entry["lane"]:
             entry.pop("spec", None)
+            entry.pop("assignment", None)
         entry["lane"] = lane or None
+    if brief_sha256 is not None:
+        digest = brief_sha256.strip().lower()
+        if not _SHA256.match(digest):
+            raise CampaignError(
+                f"--brief-sha256 must be 64 lowercase hex digits, not {brief_sha256!r}"
+            )
+        if not entry.get("lane"):
+            raise CampaignError("--brief-sha256 records a lane's planned assignment; pass --lane")
+        entry["assignment"] = {
+            "brief_sha256": digest,
+            "assigned_at": now_iso(),
+            "spec_state": "unpublished",
+        }
+        if state is None and entry.get("state") not in OPEN_WORK_STATES:
+            state = "assigned"
     if parked_on is not None:
         if state not in (None, "parked-on"):
             raise CampaignError(f"--parked-on sets state parked-on, not {state!r}")
@@ -377,6 +526,22 @@ def pool_set(
             entry.pop("introduces_invariant", None)
     if spec is not None:
         entry["spec"] = _published_spec(workspace, spec, origin)
+        if _planned_assignment(entry):
+            _bind_assignment_spec(workspace, entry, spec_reader)
+    if reconcile_brief is not None:
+        if not _planned_assignment(entry) or entry["assignment"].get("spec_state") != "published":
+            raise CampaignError(
+                "--reconcile-brief needs a planned assignment with its published spec bound"
+            )
+        if entry["assignment"].get("spec_digest") != "read":
+            raise CampaignError("the bound spec could not be read; nothing to reconcile against")
+        if not reconcile_brief.strip():
+            raise CampaignError("--reconcile-brief needs the reason the spec stands for the brief")
+        entry["assignment"]["reconciled"] = {
+            "reason": reconcile_brief.strip(),
+            "spec_sha256": entry["assignment"]["spec_sha256"],
+            "at": now_iso(),
+        }
     _require_resulting_lane(entry)
     if prs is not None:
         entry["prs"] = list(dict.fromkeys(prs))
@@ -441,9 +606,17 @@ def render_pool(document: dict[str, Any]) -> str:
         if state == "parked-on":
             state = f"parked-on #{entry.get('parked_on')}"
         assignable = "  assignable" if assignable_entry(entry) else ""
+        spec_note = ""
+        if _planned_assignment(entry):
+            assignment = entry["assignment"]
+            spec_note = f"  spec={assignment.get('spec_state')}"
+            spec_note += f"  brief={assignment['brief_sha256'][:12]}"
+            findings = assignment_findings(entry)
+            if entry.get("spec") and findings:
+                spec_note += "  " + findings[0].split(":", 1)[0]
         lines.append(
             f"  {entry['agent']}  lane={entry['lane'] or '-'}  state={state}  "
-            f"prs={prs}  session={entry['session']}{assignable}"
+            f"prs={prs}  session={entry['session']}{spec_note}{assignable}"
         )
     return "\n".join(lines)
 
@@ -453,14 +626,36 @@ def assignable_entry(entry: dict[str, Any]) -> bool:
     return entry.get("state") in ASSIGNABLE_STATES
 
 
+def inventory_branch_states(inventory: dict[str, Any]) -> dict[str, str]:
+    """Branch name -> inventory status, across one or several repositories' reports."""
+    reports = inventory.get("repositories") or [inventory]
+    states: dict[str, str] = {}
+    for report in reports:
+        for item in report.get("branches") or []:
+            name, status = str(item.get("branch") or ""), str(item.get("status") or "")
+            if name and states.get(name, "CLEAN") == "CLEAN":
+                states[name] = status
+    return states
+
+
 def reconcile_stand_down(
-    workspace: Path, *, agent: str, final_line: str, unpushed: Sequence[str]
+    workspace: Path,
+    *,
+    agent: str,
+    final_line: str,
+    unpushed: Sequence[str],
+    inventory: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Match the host's unpushed work against the child's final ``stood-down`` line (B9).
 
     The host (``get_session`` / the worker) reports ``unpushed`` branches; the child's last
     line must be ``CTO-STATUS: stood-down`` and must name every one of them. Only a match
     moves the pool entry to ``stood-down``; a mismatch leaves it and names each gap.
+
+    ARCHIVE-CHECK: the host flag counts a merged branch whose remote was deleted as
+    unpushed. With the child's ``branch_inventory.py`` report (``l9.branch-inventory/v1``),
+    the inventory is the gate and the host flag is advisory: the report must be clean, and
+    a host-reported branch the inventory proves CLEAN is no longer a gap.
     """
     document = load_campaign(workspace)
     entry = next((e for e in document["pool"] if e["agent"] == agent), None)
@@ -470,8 +665,22 @@ def reconcile_stand_down(
     gaps: list[str] = []
     if not line.startswith("CTO-STATUS: stood-down"):
         gaps.append(f"final line is not `CTO-STATUS: stood-down`: {line[:120]!r}")
+    advisory: list[str] = []
+    states: dict[str, str] = {}
+    if inventory is not None:
+        if inventory.get("schema") != "l9.branch-inventory/v1":
+            schema = inventory.get("schema")
+            gaps.append(f"inventory schema is {schema!r}, not l9.branch-inventory/v1")
+        elif not inventory.get("clean"):
+            blocking = [str(item) for item in inventory.get("blocking") or []]
+            for report in inventory.get("repositories") or []:
+                blocking += [str(item) for item in report.get("blocking") or []]
+            gaps.append("branch inventory is not clean: " + ("; ".join(blocking) or "unknown"))
+        states = inventory_branch_states(inventory)
     for branch in dict.fromkeys(b.strip() for b in unpushed if b.strip()):
-        if branch not in line:
+        if states.get(branch) == "CLEAN":
+            advisory.append(branch)
+        elif branch not in line:
             gaps.append(f"host reports unpushed {branch}, the final line does not list it")
     if not gaps:
         entry["state"] = "stood-down"
@@ -483,6 +692,8 @@ def reconcile_stand_down(
         "reconciled": not gaps,
         "gaps": gaps,
         "unpushed": list(unpushed),
+        "inventory_checked": inventory is not None,
+        "host_unpushed_cleared_by_inventory": advisory,
     }
 
 
@@ -2258,6 +2469,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="state parked-on <pr>: the PR waits only on merge; the agent is ASSIGN-eligible (B9)",
     )
     p_pset.add_argument(
+        "--brief-sha256",
+        dest="brief_sha256",
+        help=(
+            "record the planned assignment at launch: the brief's sha256; the lane may then be "
+            "assigned with its spec unpublished until --spec binds it (#1446, CL8)"
+        ),
+    )
+    p_pset.add_argument(
+        "--reconcile-brief",
+        dest="reconcile_brief",
+        help="why the bound published spec stands for the launch brief it diverges from",
+    )
+    p_pset.add_argument(
         "--introduces-invariant",
         dest="introduces_invariant",
         help="the repo-wide invariant this lane introduces (item 13); empty clears it",
@@ -2270,6 +2494,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_prec.add_argument("--final-line", required=True, dest="final_line")
     p_prec.add_argument(
         "--unpushed", action="append", default=[], help="branch the host reports unpushed"
+    )
+    p_prec.add_argument(
+        "--inventory",
+        type=Path,
+        default=None,
+        help="the child's branch_inventory.py JSON report; it gates, the host flag is advisory",
     )
     p_prec.add_argument("--json", action="store_true")
     p_pshow = pool_sub.add_parser("show", help="print the pool")
@@ -2473,6 +2703,8 @@ def run(args: argparse.Namespace) -> int:
                 spec=args.spec,
                 parked_on=args.parked_on,
                 introduces_invariant=args.introduces_invariant,
+                brief_sha256=args.brief_sha256,
+                reconcile_brief=args.reconcile_brief,
             )
             if json_out:
                 _emit({"pool_entry": entry})
@@ -2480,8 +2712,15 @@ def run(args: argparse.Namespace) -> int:
                 print(json.dumps(entry, sort_keys=True))
             return 0
         if args.pool_command == "reconcile":
+            inventory_doc = (
+                json.loads(args.inventory.read_text(encoding="utf-8")) if args.inventory else None
+            )
             outcome = reconcile_stand_down(
-                workspace, agent=args.agent, final_line=args.final_line, unpushed=args.unpushed
+                workspace,
+                agent=args.agent,
+                final_line=args.final_line,
+                unpushed=args.unpushed,
+                inventory=inventory_doc,
             )
             if json_out:
                 _emit(outcome)
@@ -2551,6 +2790,16 @@ def run(args: argparse.Namespace) -> int:
         return 0
     if args.command == "ready-check":
         verdict = ready_check(args.repo, args.pr)
+        if campaign_path(workspace).exists():
+            # #1446, CL8: a lane assigned on a brief is ready only with its published spec
+            # bound and agreeing with that brief (or the divergence reconciled).
+            lane_findings = lane_ready_findings(load_campaign(workspace), args.repo, args.pr)
+            if lane_findings:
+                verdict = {
+                    **verdict,
+                    "ready": False,
+                    "findings": [*verdict["findings"], *lane_findings],
+                }
         if json_out:
             _emit(verdict)
         elif verdict["ready"]:

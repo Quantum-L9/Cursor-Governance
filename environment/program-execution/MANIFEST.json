@@ -1522,24 +1522,32 @@
       "sha256": "2bc0e5f9fb9936f1fbfe155ca216f650dee5ab02ed7f18b3a5fc14b18148d51d"
     },
     {
+      "path": "container/inference-route.json",
+      "sha256": "d8c36812f82fd688b414910b41771f8b424e60e4b7905ca23479f833ee293ea8"
+    },
+    {
       "path": "container/inner.sh",
       "sha256": "9aa38bdf16b3ed98aae114be3247f7c95afbc9ef5c603d3ecee404f5a8f86ae7"
     },
     {
       "path": "container/pec-container.schema.json",
-      "sha256": "ba45f204bc7d09dacead99b626f4b34665c0e2f919a485032cd170dbc9a202c6"
+      "sha256": "e27b25aa2b76c335cac21867b80eb5eb4783f5e6cf061575401eea328ef09eb5"
     },
     {
       "path": "container/pec-container.yaml",
-      "sha256": "173f5f8607a279963ff1871029d4d3295202793d40ed5f4b06abeafbf66b8d26"
+      "sha256": "0bb091629d4ad74cf1cee6d1524cadb97e883455b5f42b9f584a299142d671e2"
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "b14339921a2ab08e49b5c5b9f2686f3f75a5206197e83f87858354b484d45147"
+      "sha256": "12c0d2f5a11ba5165a59f133c9478658cfc5537106267f2bd7a0aa9b7dc08884"
     },
     {
       "path": "container/prove_make_pr.sh",
       "sha256": "0efbcdf813712859e5c4054caf457e95d033f2dc1fac2f1e4bd09039974efd9e"
+    },
+    {
+      "path": "container/route_init.py",
+      "sha256": "01c8a21b3d12d07078865d02775163afa6cd7c88a73184dd3d5585fc6af1b790"
     },
     {
       "path": "container/route_preflight.py",
@@ -2159,7 +2167,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "3a3a6521d9bd42385aaef67bb6835018683ecdffb7f1fb7b19975d90d0c349b4"
+      "sha256": "3c850afa0553cdae4707f9dfc68bcc09496cb8a68026b6f4f635941a0c153038"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2231,7 +2239,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "36368d37dc0ac17244eb1a36519bacc0996383c12a654dea12a93d935ecac641"
+      "sha256": "b8bcb6210a26372923c536d82b44c6e7e3ace8417395cb5e56a39f7b36e200cd"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2430,6 +2438,10 @@
       "sha256": "210c92aef9823c5fd5b71721ab030d186c905dacf2a11a4e25ee3e21c40f8557"
     },
     {
+      "path": "scripts/tests/test_pec_evidence_refs.py",
+      "sha256": "a14347763b278593f7aa39b524d86be8f6d5a1edb23c9b5d0397dc307ba2f3b4"
+    },
+    {
       "path": "scripts/tests/test_pec_forbidden_write_directories.py",
       "sha256": "8ee681e28fde7b5d09ae17160aed2b87cc244d7de80b0e8091dd73fc7e1bc3b1"
     },
@@ -2504,6 +2516,10 @@
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel_audit.py",
       "sha256": "5bad65f8cc5bce55f4038e63319d350069a0017de3d8771e84a5a0c35db99491"
+    },
+    {
+      "path": "scripts/tests/test_pec_specimen_currency.py",
+      "sha256": "2525f5e0c9cd405a8cb8877b2a4bbf59224031d06c05cb1156fea2c6c8b58445"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",

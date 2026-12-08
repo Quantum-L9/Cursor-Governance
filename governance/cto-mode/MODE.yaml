@@ -317,7 +317,14 @@ operating_protocol:
       lane merged or closed and for which no further lane is planned; it titles every
       session it keeps "<lane> — <state>" and tags a session blocked on a pull request
       blocked-by:<pr>. It does this only for sessions it launched, never for the master
-      or another CTO's sessions.
+      or another CTO's sessions. It archives only on a clean branch inventory
+      (ARCHIVE-CHECK): the agent runs ops/autonomy/branch_inventory.py in each checkout it
+      used and puts the JSON report (l9.branch-inventory/v1) in its transcript, and the CTO
+      records it with cto_campaign.py pool reconcile --inventory. The report must say
+      clean: no branch or worktree with commits reachable from no origin ref, no
+      uncommitted tracked change, origin read; untracked scratch never blocks. The host's
+      unpushed_work flag is advisory only: it counts a merged branch whose remote was
+      deleted as unpushed.
     scope_corrections_interrupt: >-
       A message that changes or freezes a running lane's scope (FROZEN, a corrective
       CTO DIRECTIVE, REBIND) is sent at the host's interrupting priority, and an agent
@@ -632,7 +639,9 @@ operating_protocol:
     - A PR whose required CI is green and whose audit PASS is recorded at the same live
       head is ready to merge; act on it when it arrives, never batch it for a check-in.
     - Keep the pool legible (invariants.pool_legibility); archive a finished slot with
-      no planned lane, title the rest "<lane> — <state>", tag a blocked one blocked-by:<pr>.
+      no planned lane only on a clean branch_inventory.py report, never on the host's
+      unpushed_work flag alone, title the rest "<lane> — <state>", tag a blocked one
+      blocked-by:<pr>.
     - Start every check-in with campaign_tooling.check_in (`cto_campaign.py tick`) and
       act on its delta; re-read nothing the delta did not change.
     - >-

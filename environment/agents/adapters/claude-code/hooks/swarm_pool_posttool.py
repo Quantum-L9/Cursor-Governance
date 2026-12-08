@@ -8,6 +8,13 @@ role its launch prompt registers: ``auditor`` (``register-auditor``), ``cto``
 leave the pool. ``ops/autonomy/swarm_role_gate.py`` reads the record to refuse steering
 outside the pool and a second auditor.
 
+A ``list_sessions`` or ``get_session`` result also records, as ``swarm_child``, every
+session whose host-reported ``parent_session_id`` is the caller (#1446, CL8). That is the
+host's own statement of who launched the session, so a CTO whose record missed a launch
+(a response the id was not read from, a launch before this hook, an archived child it now
+unarchives) recovers it, and a session it did not launch is never added: the parent comes
+from the host, not from anything the CTO writes. A recorded member keeps its role.
+
 An observer: it never blocks and never prints a decision. A pool that is not recorded
 leaves the pool rule unchanged (no record, no rule); an unreadable record makes the gate
 fail closed, so this hook never overwrites one it cannot read.
@@ -41,6 +48,15 @@ def _response_text(response: Any) -> str:
         return str(response)
 
 
+def _member_roles(pool: Any) -> dict[str, str]:
+    members = pool.get("members", []) if isinstance(pool, dict) else []
+    return {
+        str(m.get("session_id")): str(m.get("role") or "")
+        for m in members
+        if isinstance(m, dict) and m.get("session_id")
+    }
+
+
 def created_session_id(response: Any) -> str | None:
     """The new session's id from a create_session result, or None."""
     if isinstance(response, dict):
@@ -50,6 +66,58 @@ def created_session_id(response: Any) -> str | None:
                 return value
     found = _SESSION_ID.findall(_response_text(response))
     return found[0] if found else None
+
+
+def _parsed(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
+def _decoded(response: Any) -> Any:
+    """The host's own structure: the response, with MCP ``text`` content items parsed.
+
+    Only the response itself and the ``text`` of a content item are parsed. A string field
+    inside the host's record (a title, a prompt, a summary) is text a session wrote, never
+    the host's statement of who launched whom, so JSON inside it is left a string.
+    """
+    if isinstance(response, str):
+        return _parsed(response)
+    if isinstance(response, list):
+        return [_decoded(item) if isinstance(item, dict | list) else item for item in response]
+    if isinstance(response, dict):
+        if response.get("type") == "text" and isinstance(response.get("text"), str):
+            return _parsed(response["text"])
+        return {
+            key: _decoded(value) if isinstance(value, dict | list) else value
+            for key, value in response.items()
+        }
+    return response
+
+
+def _session_of(row: dict[str, Any]) -> str | None:
+    for key in ("session_id", "id"):
+        value = row.get(key)
+        if isinstance(value, str) and _SESSION_ID.fullmatch(value):
+            return value
+    return None
+
+
+def children_of(owner: str, response: Any) -> list[str]:
+    """Sessions the host reports with ``parent_session_id == owner``, in response order."""
+    found: list[str] = []
+    stack = [_decoded(response)]
+    while stack:
+        node = stack.pop(0)
+        if isinstance(node, dict):
+            member = _session_of(node)
+            if member and member != owner and node.get("parent_session_id") == owner:
+                found.append(member)
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return list(dict.fromkeys(found))
 
 
 def launched_role(tool_input: Any, roles: Any) -> str:
@@ -85,8 +153,36 @@ def record(event: dict[str, Any], roles: Any) -> str | None:
             value = tool_input.get("session_id")
             if isinstance(value, str):
                 ids.append(value)
+        import pool_archive  # noqa: PLC0415 - sibling of session_role on the same path
+
+        role_of = _member_roles(roles.read_pool(owner))
         removed = [m for m in ids if roles.remove_pool_member(owner, m)]
+        # The archived role is kept aside (pool_archive): the member leaves the pool, so it is
+        # no longer the live auditor, but a host-parent recovery must not forget it was one.
+        for member in removed:
+            pool_archive.record_archived(owner, member, role_of.get(member, roles.ROLE_CHILD))
         return f"removed {', '.join(removed)}" if removed else None
+    if short == "unarchive_session":
+        import pool_archive  # noqa: PLC0415
+
+        target = tool_input.get("session_id") if isinstance(tool_input, dict) else None
+        if not isinstance(target, str):
+            return None
+        role = pool_archive.take_archived(owner, target)
+        if role is None:
+            return None
+        roles.add_pool_member(owner, target, role)
+        return f"restored {target} ({role})"
+    if short in ("list_sessions", "get_session"):
+        children = children_of(owner, event.get("tool_response"))
+        if not children:
+            return None
+        pool = roles.read_pool(owner)
+        known = roles.pool_member_ids(pool) if pool else set()
+        added = [m for m in children if m not in known]
+        for member in added:
+            roles.add_pool_member(owner, member, roles.ROLE_CHILD)
+        return f"recorded children {', '.join(added)}" if added else None
     return None
 
 

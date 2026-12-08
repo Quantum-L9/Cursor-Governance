@@ -48,6 +48,15 @@ inference_route:
   # The provider whose route must exist and whose credential must bind.
   provider: claude-code-direct
 
+context7:
+  # The Context7 key the in-container stack-proof uses (rule 22), forwarded by
+  # NAME only when the caller's environment holds it; otherwise
+  # context7_stack_proof.py binds it in-process from Infisical through
+  # ops/secrets/capability_bind.py with the forwarded machine identity. Never a
+  # value in this file, argv, the route file or an env template. Unbound is a
+  # stack-proof FAIL naming CONTEXT7_API_KEY, never a skip (PEC-DELEG).
+  credential_env_names: [CONTEXT7_API_KEY]
+
 operator:
   # The operator's own words for this run, forwarded by name only
   # (campaign_authority.py OPERATOR_INVOCATION_REQUIRED). Never synthesized.
@@ -97,7 +106,15 @@ toolchain:
 targets:
   # Selected by the WS checkout's origin (owner/name); `default` otherwise.
   default:
-    python_packages: [jsonschema, PyYAML]
+    # build, setuptools and wheel are pinned so a task that builds a wheel
+    # (`python -m build`, a test that packages the project) can run: a fresh
+    # venv carries none of them, and a worker cannot pip install (#1401).
+    python_packages:
+      - jsonschema
+      - PyYAML
+      - build==1.5.0
+      - setuptools==84.2.1
+      - wheel==0.48.0
     requirements_files: [requirements-ci.txt]
     validation_command: ""
     node: false

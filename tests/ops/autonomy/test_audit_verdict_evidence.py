@@ -157,6 +157,10 @@ def test_obligation_lines_parse() -> None:
             "PASS",
             "Obligation admitted_subjects_verifiable: PASS — validate-semantics SC-008 at head",
             "Obligation native_consumer_resolution: NOT_APPLICABLE",
+            "",
+            # CA-D23 (M-W1-3): NOT_APPLICABLE closes the claim only beside a zero-consumer census.
+            "**Finding F1: no consumer of the admitted subject**",
+            "- **Consumer census:** zero consumers",
         )
     )
     assert isinstance(record, av.VerdictRecord), record
