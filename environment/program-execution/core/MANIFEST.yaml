@@ -330,8 +330,8 @@ files:
   sha256: 652dc05ba660ee6488a8dff9e30e31788b29b8a025d152d00827dee3f7bacfea
   bytes: 7583
 - path: program-execution-controller-template/schemas/task-contract.schema.json
-  sha256: 0d3d18bdf55f8c60af7b4421adea84f1fe9680b5c9a1793103b527c1f4bbcb37
-  bytes: 8936
+  sha256: ac75bc506682487449e81ccb3df73f79109780f5f26d0eeec8091acda9b2c381
+  bytes: 9232
 - path: program-execution-controller-template/schemas/verification-receipt.schema.json
   sha256: d2cd72fd08f2ee5a3273622fde1497b0d1b6cc8c1718e88fc195351e889eddd1
   bytes: 4898
@@ -357,11 +357,11 @@ files:
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
   bytes: 3814
 - path: program-execution-controller-template/scripts/pec/contracts.py
-  sha256: de604ee3ee98b99731867be04cf795ef503b71e32d57aa6949a6e356395b8e09
-  bytes: 34797
+  sha256: 4271c8056434ddff0402ef0ef353a5987f4960d415def38ef9674849ceec4d52
+  bytes: 38923
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: 48f08b0122f7b3d620199d240d83f74c6b0c4fe9e9c19385125d0e7527208b3f
-  bytes: 245241
+  sha256: f9082ef904e0fe0c35a1a7fa62ce06fd0ea6b0b3af6e10b83bb6f3b8b42472ce
+  bytes: 244643
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
@@ -384,8 +384,8 @@ files:
   sha256: 8f880f6be1df4e0b62f4d04adb855f76d5f38233f385d4dac0ef4c93f56d98ce
   bytes: 17899
 - path: program-execution-controller-template/scripts/pec/runtime.py
-  sha256: 4488bcb683ce44bf8d9b93cbd235b1582011f25f1ba3d8b17f8d3c2c88226d69
-  bytes: 7967
+  sha256: fdf070006f4f3ed07d8604734cd821703a6723a9a4c5bcd09dde6110368d2680
+  bytes: 8596
 - path: program-execution-controller-template/scripts/pec/signals.py
   sha256: 181df8e54d5edd133ba000dc55df46b9459d623085f4d560e142d1f16f4e928b
   bytes: 3010
@@ -527,6 +527,9 @@ files:
 - path: program-execution-controller-template/scripts/tests/test_resume_admission.py
   sha256: 2f506b8547a6fbc63d3f274c491c9057ab2e8d4280bfd5660c3512b7cfd595aa
   bytes: 3178
+- path: program-execution-controller-template/scripts/tests/test_retry_prior_evidence.py
+  sha256: 910d3ea0eb095f3310fcf566f8984cbe71901ab9ba10ee43f266d5cf46b66cf9
+  bytes: 4945
 - path: program-execution-controller-template/scripts/tests/test_scope.py
   sha256: 25df4fca8992212c17f6ed5a925b37708d1b4f8bf91d1f8fac45651aee6dae82
   bytes: 558
@@ -678,5 +681,5 @@ integrity:
   algorithm: sha256
   self_excluded: true
 summary:
-  file_count: 224
-  total_bytes: 1325111
+  file_count: 225
+  total_bytes: 1334509

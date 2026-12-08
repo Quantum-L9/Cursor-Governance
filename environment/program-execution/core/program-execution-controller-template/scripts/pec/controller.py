@@ -68,6 +68,7 @@ from .runtime import (
     campaign_status_path,
     open_runtime,
     read_campaign_status,
+    verification_receipt_path,
 )
 from .state import StateDB
 from .workspace_reset import (
@@ -3216,18 +3217,6 @@ def _dod_complete(verification: dict[str, Any]) -> bool:
         return False
     dod = verification.get("dod_gates") or {}
     return all(dod.get(name) == "PASS" for name in DOD_GATES)
-
-
-def verification_receipt_path(workspace: Path, task_id: str) -> Path:
-    """The one derivation of a task's verification receipt path.
-
-    `receipts.artifact_path` is matched by exact string, so the recorded and the
-    looked-up spelling must agree. Deriving it anywhere else without `resolve()`
-    makes the lookup miss wherever the workspace is reached through a symlink --
-    on macOS both `/tmp` and `/var/folders` are, so `complete` refused with "no
-    verification receipt for the current attempt" while Linux CI stayed green.
-    """
-    return workspace.resolve() / "receipts" / "verification" / f"{task_id}.json"
 
 
 def _record_receipt(

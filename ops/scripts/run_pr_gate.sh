@@ -35,6 +35,9 @@ cd "$WS"
 export WS PR_BASE PR_SECURITY_ADVISORY
 
 _GATE_RECEIPT="$WS/.l9/pr/gate-receipt.json"
+#: A3b expected-red marker (CA-Q3 Q3): written by the pytest stage only when every
+#: failure is confined to an admitted auditor contribution; read once at the end.
+_EXPECTED_RED="$WS/.l9/pr/expected-red.json"
 _GATE_FAILURE="$WS/.l9/pr/gate-failure.json"
 _GATE_LOG="$WS/.l9/pr/last-gate.log"
 _GATE_TIMING="$WS/.l9/pr/gate-timing.json"
@@ -403,6 +406,7 @@ changed_file="$(mktemp)"
 precommit_log="$(mktemp)"
 py_list="$(mktemp)"
 mkdir -p "$WS/.l9/pr"
+rm -f "$_EXPECTED_RED"
 : >"$_GATE_LOG"
 trap '_gate_on_exit' EXIT
 git status --porcelain >"$status_before"
@@ -894,6 +898,55 @@ _gate_run_uv_lock() {
   fi
 }
 
+# A3b expected-red (CA-Q3 Q3; SPEC A3b §2.4). Called only after the scoped pytest run
+# failed. Succeeds only when ALL hold, else the stage fails exactly as before:
+#   1. the contribution decision admits this branch's outgoing commits (the session
+#      holds an assignment receipt and is the open PR's assigned auditor; exit 3 =
+#      no receipt = not applicable);
+#   2. it names at least one newly contributed test file;
+#   3. each such file, run alone, exits 1 (tests failed) - never a collection error,
+#      interrupt, usage error or "nothing collected": a broken file is no criterion;
+#   4. the same scoped run with every contributed file --ignore'd exits 0, so the
+#      failure is confined to the contributed criteria.
+# It then writes $_EXPECTED_RED. Nothing is marked green: the end of the gate writes no
+# PASS receipt for this tree, CI on the PR stays red, and no merge gate is waived.
+_gate_expected_red() {
+  local decision rc=0 files f run_rc
+  decision="$("$_pytest_py" "$GOV_ROOT/ops/autonomy/first_publication_gate.py" contribution \
+    --root "$WS" --branch "$(git -C "$WS" rev-parse --abbrev-ref HEAD)" --remote origin \
+    --if-receipt 2>/dev/null | tail -n 1)" || rc=$?
+  [[ "$rc" -eq 0 ]] || return 1
+  files="$(printf '%s' "$decision" | "$_pytest_py" -c \
+    'import json,sys; print("\n".join(json.load(sys.stdin).get("contributed") or []))')" || return 1
+  [[ -n "$files" ]] || return 1
+  local ignore_args=()
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    run_rc=0
+    (cd "$WS" && "$_pytest_py" -m pytest -q -p no:cacheprovider -- "$f") >/dev/null 2>&1 \
+      || run_rc=$?
+    if [[ "$run_rc" -ne 1 ]]; then
+      echo "NOTE: $f exits $run_rc alone (not a failing criterion); not expected-red"
+      return 1
+    fi
+    ignore_args+=("--ignore=$f")
+  done <<<"$files"
+  run_rc=0
+  "$_pytest_py" "$SCRIPT_DIR/run_python_test_suites.py" \
+    --profile local \
+    ${_pytest_repo_root_args[@]+"${_pytest_repo_root_args[@]}"} \
+    --changed-file "$changed_file" \
+    -- "${pytest_args[@]}" "${ignore_args[@]}" >/dev/null 2>&1 || run_rc=$?
+  if [[ "$run_rc" -ne 0 ]]; then
+    echo "NOTE: the run still fails without the contributed files; not expected-red"
+    return 1
+  fi
+  printf '%s\n' "$decision" >"$_EXPECTED_RED"
+  echo "EXPECTED-RED: $(printf '%s' "$files" | tr '\n' ' ')fail on this head" \
+    "(implementation REJECTED; criterion contributed by the assigned auditor)"
+  return 0
+}
+
 _gate_run_pytest() {
   echo "--- pytest ---"
   # Host publish knobs must not leak into overlap / remediates tests.
@@ -939,11 +992,18 @@ _gate_run_pytest() {
     # an empty array unbound and aborts the gate. macOS ships 3.2 as /bin/bash and
     # the Makefile resolves `bash` from PATH, so publishing from a governance
     # checkout there (WS == GOV_ROOT leaves this array empty) never reached pytest.
+    _pytest_rc=0
     "$_pytest_py" "$SCRIPT_DIR/run_python_test_suites.py" \
       --profile local \
       ${_pytest_repo_root_args[@]+"${_pytest_repo_root_args[@]}"} \
       --changed-file "$changed_file" \
-      -- "${pytest_args[@]}"
+      -- "${pytest_args[@]}" || _pytest_rc=$?
+    if [[ "$_pytest_rc" -ne 0 ]]; then
+      if _gate_expected_red; then
+        return 0
+      fi
+      return "$_pytest_rc"
+    fi
   else
     echo "OK: skip pytest (no changed Python files)"
   fi
@@ -1194,6 +1254,16 @@ _scratch_hold_restore
 if ! _scratch_hold_status; then
   echo "FAIL: open scratch hold(s) after gate — restore before shipping"
   exit 1
+fi
+
+if [[ -f "$_EXPECTED_RED" ]]; then
+  # A3b expected-red: publication proceeds, but this tree is never recorded as a
+  # pass (no PASS receipt to reuse, no STOP LOOPING latch: the red is intended).
+  rm -f "$_GATE_RECEIPT" "$_GATE_FAILURE"
+  _gate_failed=0
+  echo "RESULT: EXPECTED-RED — the assigned auditor's contributed criteria fail on this head;" \
+    "publishing them, nothing marked green, CI stays red (CA-Q3)"
+  exit 0
 fi
 
 if [[ "$PR_SECURITY_ADVISORY" == "1" ]]; then

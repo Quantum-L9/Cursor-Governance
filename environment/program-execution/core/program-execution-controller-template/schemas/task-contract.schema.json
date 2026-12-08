@@ -239,6 +239,16 @@
       "type": "string",
       "minLength": 1
     },
+    "prior_attempt_evidence": {
+      "description": "A retry's earlier controller verification (#1451); absent on attempt 1.",
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "enum": ["AVAILABLE", "UNAVAILABLE"]
+        }
+      }
+    },
     "active_replan_revision_id": {
       "type": [
         "string",

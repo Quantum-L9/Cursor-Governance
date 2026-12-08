@@ -2074,6 +2074,38 @@
       "sha256": "76365eafd769e0ae48783d48fab858ffad3e67c165413c5b86e1876ef5d2f573"
     },
     {
+      "path": "registry/stack-docs/actionlint.json",
+      "sha256": "a990f4794952885e127e834bb9491036e2662f09a655d97c583e0e1702f46dbf"
+    },
+    {
+      "path": "registry/stack-docs/actionlint.md.gz",
+      "sha256": "21b08f9432eaa5209a922e4735f3cf2443b6c75bffe34ad08cbe8c9733862391"
+    },
+    {
+      "path": "registry/stack-docs/bandit.json",
+      "sha256": "aeb27d6e18b96369f71241720a2c099a6da2738bca70abcd4dfa57008daac087"
+    },
+    {
+      "path": "registry/stack-docs/bandit.rst.gz",
+      "sha256": "c30b7db11a4ed4ee87f61aeffca0f65906964988cbc926893d60420a1a37f4ce"
+    },
+    {
+      "path": "registry/stack-docs/biome.json",
+      "sha256": "d56bdfdb4f9de056776c0efca107af68ac34445c613573866f7f01dec6b5d489"
+    },
+    {
+      "path": "registry/stack-docs/biome.mdx.gz",
+      "sha256": "2b28556b5afa1a042e1a24892ecbc9d59e62cec79b102b024561fc0f8a20de4a"
+    },
+    {
+      "path": "registry/stack-docs/semgrep.json",
+      "sha256": "b3ccb14dd3980d951916de316b8151756f0a58fd9b2f88589319927f2172d1c2"
+    },
+    {
+      "path": "registry/stack-docs/semgrep.md.gz",
+      "sha256": "67c420826ebad7a3cd33dfbd7e4dee96f84ddccee3cfe4b0697aed00b2a57c14"
+    },
+    {
       "path": "scripts/__init__.py",
       "sha256": "656c4c91bfd4f80c3226f7de42839902d47ba3c8ae0df60c37a49199a96fc1cf"
     },
@@ -2131,7 +2163,7 @@
     },
     {
       "path": "scripts/context7_stack_proof.py",
-      "sha256": "c722a2a1ee0e81b08321653d7e7f40cf6d6009700f4511441325c71ae9e20e83"
+      "sha256": "3ab83e3c2b2194961e8c8ac0c86c802e96b937854780ed8b894a94ed35920dba"
     },
     {
       "path": "scripts/evidence_causality.py",
@@ -2163,7 +2195,7 @@
     },
     {
       "path": "scripts/pe_worker.py",
-      "sha256": "2806092f25c500f1f73269f5718f934a8c6692628c73a8524a80fe8a6afdf168"
+      "sha256": "378415be24b09d55628fa61a8eb83dda1ca84b6b733de5f06c16465479d0a17c"
     },
     {
       "path": "scripts/peer_execution_cli.py",
@@ -2199,7 +2231,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "43ef3d97cd9a1666e87bceb06d93cdb0af5e0549745ded260c8769d98702648a"
+      "sha256": "b8bcb6210a26372923c536d82b44c6e7e3ace8417395cb5e56a39f7b36e200cd"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2462,6 +2494,10 @@
       "sha256": "0f46d2d5470500a5a93c44aaccab311d0e5f37c3e8219d66ab1f622c205fc18b"
     },
     {
+      "path": "scripts/tests/test_pec_retry_hardening.py",
+      "sha256": "ce092fde41de8fa1e0648145b20b24b882978a1a8819368de6e7d588c8620068"
+    },
+    {
       "path": "scripts/tests/test_pec_same_default_guard_audit.py",
       "sha256": "899493bead7ed660c0624a2284f625a707a0fdbc6dc184122c9a77b4c0d37456"
     },
@@ -2540,6 +2576,10 @@
     {
       "path": "scripts/tests/test_run_peer_task_pipeline.py",
       "sha256": "c0100a9f569c08ea7f8883a059573ecebe9b5006e6e11cea6d5c75bd7f474999"
+    },
+    {
+      "path": "scripts/tests/test_stack_docs_records.py",
+      "sha256": "7d826cefc960a518623d90d3e6ba3fedaa4382378cba190f6c5ad0dc18bdd13f"
     },
     {
       "path": "scripts/tests/test_universal_architecture_ingress.py",
