@@ -14,6 +14,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -1550,6 +1551,11 @@ def _bind_stack_proof(src: dict[str, Any], stack_proof: Path | None) -> dict[str
     receipt = module.load_receipt(stack_proof)
     # The same projection the stack-proof stage inferred from (campaign_input.seed_view's
     # fields): the bind can never require a tool the stage did not prove from one source.
+    # Its target resolver is this module's, so a refusal raises this module's CompileError.
+    module._COMPILER = SimpleNamespace(
+        resolve_campaign_target_repository=resolve_campaign_target_repository,
+        resolve_campaign_target=resolve_campaign_target,
+    )
     seed_like = module.inference_seed(src)
     inferred = module.infer_tools(seed_like)
     errors = module.validate_receipt(receipt, inferred)

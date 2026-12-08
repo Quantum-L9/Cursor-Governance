@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -152,6 +153,12 @@ def inference_seed(document: dict[str, Any]) -> dict[str, Any]:
     shape and is returned unchanged. The bind used to rebuild its own seed (objective
     with a top-level fallback, no title), so the two stages could infer different tool
     sets from one campaign (STACKPROOF-INFER).
+
+    The target is the stage's target too: when the source declares ``targets[]``, its
+    resolved execution identity is merged over the raw ``target`` mapping exactly as the
+    seed view does (alias gate first, then ``resolve_campaign_target``), so a repository
+    name that mentions a product is inferred by both stages or by neither. A resolver
+    refusal propagates; the stage refuses the same source.
     """
 
     if not isinstance(document.get("metadata"), dict) and not isinstance(
@@ -160,15 +167,47 @@ def inference_seed(document: dict[str, Any]) -> dict[str, Any]:
         return document
     metadata = document.get("metadata") or {}
     program = document.get("program") or {}
+    target = dict(document.get("target") or {})
+    if document.get("targets"):
+        compiler = _campaign_compiler()
+        compiler.resolve_campaign_target_repository(document)
+        target.update(compiler.resolve_campaign_target(document))
     return {
         "campaign_id": str(metadata.get("campaign_id") or program.get("id") or "").strip(),
         "title": str(metadata.get("title") or program.get("name") or "").strip(),
         "objective": str(program.get("objective") or "").strip(),
         "problem_statement": str(program.get("problem_statement") or "").strip(),
         "tasks": list(document.get("tasks") or []),
-        "target": dict(document.get("target") or {}),
+        "target": target,
         "stack_tools": list(document.get("stack_tools") or []),
     }
+
+
+_COMPILER: Any = None
+
+
+def _campaign_compiler() -> Any:
+    """``compile_campaign_source``, the target resolver the stage's seed view uses.
+
+    Loaded on first use: the compiler loads this module lazily inside its bind, so
+    neither import runs at the other's import time.
+    """
+
+    global _COMPILER
+    if _COMPILER is None:
+        existing = sys.modules.get("compile_campaign_source")
+        if existing is not None and hasattr(existing, "resolve_campaign_target"):
+            _COMPILER = existing
+        else:
+            path = Path(__file__).resolve().parent / "compile_campaign_source.py"
+            spec = importlib.util.spec_from_file_location("compile_campaign_source", path)
+            if spec is None or spec.loader is None:
+                raise StackProofError(f"cannot load {path}")
+            module = importlib.util.module_from_spec(spec)
+            sys.modules["compile_campaign_source"] = module
+            spec.loader.exec_module(module)
+            _COMPILER = module
+    return _COMPILER
 
 
 def _field_texts(seed: dict[str, Any]) -> list[str]:
