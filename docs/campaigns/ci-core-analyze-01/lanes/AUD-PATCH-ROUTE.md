@@ -74,25 +74,37 @@ moves the baseline itself.
   cherry-picked commit without the trailer that changes an auditor-authored test is refused.
   So is a `git am` without the trailer that changes one: the existing byte-identity rule
   covers it.
-- **D3 — the trust anchor (provisional, pending CTO ANSWER).** The registry is a committed
-  file, `docs/campaigns/<campaign>/cto-auditors.json`:
+- **D3 — the trust anchor (CTO ANSWER AUD-PATCH-ROUTE, 2026-12-08: option (a)).** The
+  anchor is the `auditors` field of the campaign's committed
+  `docs/campaigns/<campaign>/cto-grants.json`. It is optional, and the schema is
+  `governance/cto-mode/schemas/cto-grants.schema.json` `$defs.auditor`:
 
   ```json
-  {"schema": "l9.cto-auditors/v1", "cto_session": "<cto session>",
-   "auditors": [{"session": "<auditor session>", "author": "Name <email>"}]}
+  {"schema": "l9.cto-grants/v1", "campaign": "<campaign>", "grants": [...],
+   "auditors": [{"session": "session_…", "cto_session": "session_…",
+                 "author": "Name <email>", "brief_sha256": "<64 hex>"}]}
   ```
 
-  - It is read only as committed at `GRANTS_REF` (`origin/main`), like the grant file, so an
-    entry on a lane branch does not count.
-  - Every campaign's registry that names the builder's CTO counts.
-  - The builder's CTO comes from its own role record (`session_role.child_record()`'s
-    `cto_session`).
-  - A builder's container holds no pool record, so the pool cannot serve as the anchor.
-  - A separate file keeps the closed `l9.cto-grants/v1` schema unchanged.
-  - Limit: every session commits under the same host identity, and a `Claude-Session` line
-    is text. So the route proves that the trailer names a registered auditor. It does not
-    prove that this auditor wrote the patch. The byte-identity check at audit stays the
-    backstop.
+  - **Where it is read.** Only as committed at `GRANTS_REF` (`origin/main`), so an entry on a
+    lane branch does not count. Every campaign's grant file is read, and an entry counts
+    only for the builders of its `cto_session`. The builder's CTO comes from its own role
+    record (`session_role.child_record()`). A builder's container holds no pool record.
+  - **Who writes it.** The campaign's CTO owns the field and records each auditor it
+    launched. The entry lands through a docs-only PR from one of that CTO's builders.
+  - **No self-registration.** An auditor never writes a grant file
+    (`auditor_grant_file_decision`, for every file tool and every Bash write). An entry
+    whose adding commit at `GRANTS_REF` carries the auditor trailer, or a `Claude-Session`
+    naming that auditor, counts for nothing. An unreadable history counts for nothing too.
+  - **Validation.** A malformed `auditors` list makes the whole file grant nothing, the same
+    rule the closed schema already applies to grants (`_valid_grant_document`, shared by
+    `committed_grants`). `ops/scripts/validate_cto_grants.py` checks every campaign grant
+    file against the schema and the gate's shape check. A missing field makes the route
+    unavailable (fail closed).
+  - **`author`.** The CTO named session id and brief sha256. `author` is added so the spec's
+    author check ("author and trailer disagree") has a registered identity to compare.
+  - **Limit.** Every session commits under the same host identity, and a `Claude-Session`
+    line is text. The route proves that the trailer names a registered auditor, not that
+    this auditor wrote the patch. The byte-identity check at audit stays the backstop.
 - **D4 — replaying the baseline stays allowed.** A signed `git am` commit that fails
   verification is still allowed when every file it changes ends byte-identical to the
   current auditor baseline. That is re-applying the auditor's own commit, which G13 already
@@ -104,11 +116,10 @@ moves the baseline itself.
 
 ## Open items
 
-- CTO-QUESTION (2026-12-08): confirm the trust anchor in D3, and who writes `cto-auditors.json`
-  (the CTO through a PR to `main`). Until a registry is committed for a CTO, the route
-  accepts nothing for that CTO's builders (fail closed).
 - The `MODE.yaml` hunk for the CTO protocol (one writer at a time) is a CTO-QUESTION. The
   text is in `commands/lcto.md` (the `one_pr_per_lane` sentence).
+- Seeding `ci-core-analyze-01`'s `auditors` list (auditor-2 =
+  `session_01X2K62G6jmAuLWXbkvyD69v`) is the CTO's follow-up docs PR, after this lane merges.
 
 ## Acceptance tests (`tests/ops/autonomy/test_aud_patch_route.py`)
 
@@ -122,5 +133,9 @@ moves the baseline itself.
 | it becomes the new baseline | `test_the_accepted_commit_becomes_the_new_baseline` |
 | builder edit, forged trailer, unregistered auditor, author/trailer mismatch refused | `test_an_unverified_commit_onto_auditor_tests_is_refused[*]` |
 | signed commit changing code, forged new test, lane-only or other-CTO registry, unreadable patch refused | `test_a_signed_commit_that_changes_code_is_refused`, `test_a_forged_signed_commit_adding_a_new_test_is_refused`, `test_a_registry_only_on_the_lane_branch_does_not_count`, `test_a_registry_of_another_cto_does_not_count`, `test_an_unreadable_patch_is_refused` |
+| self-registration counts for nothing; a builder-registered auditor counts | `test_an_auditor_that_registered_itself_counts_for_nothing[*]`, `test_a_builder_registered_auditor_counts` |
+| missing field: route unavailable; malformed field grants nothing | `test_a_missing_auditors_field_makes_the_route_unavailable`, `test_a_malformed_auditors_field_grants_nothing[*]`, `test_the_grants_of_a_file_with_auditors_still_count` |
+| an auditor never writes a grant file; reads stay allowed | `test_an_auditor_never_writes_a_grant_file[*]`, `test_an_auditor_may_read_a_grant_file` |
+| schema and validator | `test_the_auditors_field_is_in_the_grant_schema`, `test_the_validator_passes_a_valid_file`, `test_the_validator_fails_a_malformed_file[*]` |
 | cherry-pick: verified accepted, builder commit refused | `test_a_verified_auditor_commit_can_be_cherry_picked`, `test_a_builder_commit_on_auditor_tests_cannot_be_cherry_picked` |
 | G13 and GATE-FX suites still pass | `test_auditor_*`, `test_swarm_role_gate_*`, `test_gate_fx_*`, `test_coding_agent_binding_gate*` |

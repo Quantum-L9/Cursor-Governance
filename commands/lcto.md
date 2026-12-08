@@ -83,10 +83,13 @@ Bound projections (all required):
    byte-identical to its own commit at the audited head; on a lane with no pull request
    yet, the auditor delivers its commit as a `git format-patch`, the builder applies it with
    `git am`, and the binding gate accepts it only as a registered auditor's commit (auditor
-   trailer, one `Claude-Session` naming an auditor the CTO lists in the committed
-   `docs/campaigns/<campaign>/cto-auditors.json` read at `origin/main`, that auditor's
-   registered author, test paths only); the applied commit is the new auditor baseline, and
-   a builder never writes the auditor trailer itself (AUD-PATCH-ROUTE); the CTO merges on required CI green on the PR's live head, and the head not
+   trailer, one `Claude-Session` naming an auditor in the `auditors` field of the
+   campaign's committed `docs/campaigns/<campaign>/cto-grants.json` read at `origin/main`,
+   that auditor's registered author, test paths only); the CTO records each auditor it
+   launched there (session id, author, launch-brief sha256) through a docs-only PR from one
+   of its builders, an entry the auditor added itself counts for nothing, and without the
+   field the route is unavailable; the applied commit is the new auditor baseline, and a
+   builder never writes the auditor trailer itself (AUD-PATCH-ROUTE); the CTO merges on required CI green on the PR's live head, and the head not
    behind its base where the base branch's rules require it to be up to date (GitHub
    mergeable_state neither `behind` nor `blocked`; under a merge queue the queue's
    merge-group run is the proof),

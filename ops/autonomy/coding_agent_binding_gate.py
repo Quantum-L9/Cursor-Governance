@@ -512,6 +512,23 @@ def _valid_grant(entry: Any) -> bool:
     )
 
 
+def _valid_grant_document(document: Any, campaign: str) -> bool:
+    """The closed ``l9.cto-grants/v1`` shape for ``campaign`` (cto-grants.schema.json): the
+    three header keys, valid grants, and an optional ``auditors`` list of valid entries
+    (AUD-PATCH-ROUTE). Anything else, including a malformed ``auditors`` list, is invalid."""
+    return (
+        isinstance(document, dict)
+        and {"schema", "campaign", "grants"} <= set(document)
+        and set(document) <= {"schema", "campaign", "grants", "auditors"}
+        and document["schema"] == CTO_GRANTS_SCHEMA
+        and document["campaign"] == campaign
+        and isinstance(document["grants"], list)
+        and all(_valid_grant(entry) for entry in document["grants"])
+        and isinstance(document.get("auditors", []), list)
+        and all(_valid_auditor(entry) for entry in document.get("auditors", []))
+    )
+
+
 def _campaign_id(workspace: Path) -> str | None:
     """The campaign id the CTO's local record names, or None when it cannot be resolved."""
     try:
@@ -553,14 +570,7 @@ def committed_grants(
         document = json.loads(done.stdout.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         return []
-    if (
-        not isinstance(document, dict)
-        or set(document) != {"schema", "campaign", "grants"}
-        or document["schema"] != CTO_GRANTS_SCHEMA
-        or document["campaign"] != campaign
-        or not isinstance(document["grants"], list)
-        or not all(_valid_grant(entry) for entry in document["grants"])
-    ):
+    if not _valid_grant_document(document, campaign):
         return []
     return list(document["grants"])
 
@@ -2345,12 +2355,27 @@ def _forged(who: str, segment: str, roles: Any) -> Decision:
 # it touches only test paths. Once applied it is the newest auditor commit reachable from HEAD,
 # so `session_role.auditor_bytes` resolves the baseline to it with no further change.
 
-#: The committed auditor registry of a campaign; read only as committed at GRANTS_REF, so a
-#: lane branch cannot add an auditor to it.
-CTO_AUDITORS_FILE = "cto-auditors.json"
-CTO_AUDITORS_SCHEMA = "l9.cto-auditors/v1"
+#: The ``auditors`` field of a campaign's committed grant file names the auditors its CTO
+#: launched (cto-grants.schema.json ``$defs.auditor``). Read only as committed at GRANTS_REF,
+#: so an entry on a lane branch does not count.
+_AUDITOR_KEYS = frozenset({"session", "cto_session", "author", "brief_sha256"})
+_SESSION_ID = re.compile(r"^session_[A-Za-z0-9]+$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _SESSION_TRAILER = "Claude-Session"
 _MAIL_SEPARATOR = re.compile(r"(?m)^From [0-9a-f]{40} ")
+
+
+def _valid_auditor(entry: Any) -> bool:
+    """Schema shape of one auditor entry (cto-grants.schema.json ``$defs.auditor``)."""
+    return (
+        isinstance(entry, dict)
+        and set(entry) == _AUDITOR_KEYS
+        and all(isinstance(entry[k], str) and entry[k].strip() for k in _AUDITOR_KEYS)
+        and bool(_SESSION_ID.match(entry["session"]))
+        and bool(_SESSION_ID.match(entry["cto_session"]))
+        and bool(_SHA256.match(entry["brief_sha256"]))
+        and entry["session"] != entry["cto_session"]
+    )
 
 
 def _lane_cto_session(roles: Any) -> str | None:
@@ -2363,6 +2388,38 @@ def _lane_cto_session(roles: Any) -> str | None:
     return cto if isinstance(cto, str) and cto.strip() else None
 
 
+def _self_registered(
+    workspace: Path, rel: str, session: str, roles: Any, deadline: float, clock: Any
+) -> bool:
+    """True when a commit at GRANTS_REF that added ``session`` to ``rel`` is that auditor's
+    own (its Claude-Session names it, or it carries the auditor trailer), or when that cannot
+    be read: an auditor never registers itself (CTO ANSWER AUD-PATCH-ROUTE)."""
+    try:
+        done = roles._git_bounded(
+            workspace,
+            ["log", "--format=%B%x00", f"-S{session}", GRANTS_REF, "--", rel],
+            deadline,
+            clock,
+        )
+    except Exception:  # noqa: BLE001 - unreadable history: treat as self-registered
+        return True
+    if done.returncode != 0:
+        return True
+    bodies = [b for b in done.stdout.decode("utf-8", errors="replace").split("\x00") if b.strip()]
+    if not bodies:
+        return True
+    for body in bodies:
+        if roles._carries_auditor_trailer(body.strip()):
+            return True
+        named = [
+            value.rstrip("/").rsplit("/", 1)[-1]
+            for value in _trailer_values(body.strip(), _SESSION_TRAILER, roles)
+        ]
+        if session in named:
+            return True
+    return False
+
+
 def registered_auditors(
     workspace: Path,
     cto_session: str,
@@ -2371,15 +2428,14 @@ def registered_auditors(
     budget_s: float = GRANT_READ_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, str]:
-    """{auditor session id: author identity} the CTO registered, as committed at GRANTS_REF.
+    """{auditor session id: author identity} that ``cto_session`` registered.
 
-    The registry is ``docs/campaigns/<campaign>/cto-auditors.json``::
-
-        {"schema": "l9.cto-auditors/v1", "cto_session": "<cto>",
-         "auditors": [{"session": "<auditor>", "author": "Name <email>"}]}
-
-    Every campaign's registry naming ``cto_session`` counts. An unreadable ref, a git call past
-    the budget or a malformed file yields nothing for that file (fail closed)."""
+    Read from the ``auditors`` field of every ``docs/campaigns/<campaign>/cto-grants.json``
+    as committed at GRANTS_REF (a builder's container holds no CTO pool record). An entry
+    counts when its ``cto_session`` is the builder's CTO and no commit that added it is the
+    auditor's own. A missing field, an unreadable ref, a git call past the budget or a
+    malformed file yields nothing (fail closed: the route is unavailable, never granted by
+    default)."""
     deadline = clock() + budget_s
     try:
         listing = roles._git_bounded(
@@ -2394,29 +2450,67 @@ def registered_auditors(
         return {}
     found: dict[str, str] = {}
     for rel in listing.stdout.decode("utf-8", errors="replace").splitlines():
-        if Path(rel).name != CTO_AUDITORS_FILE:
+        parts = rel.split("/")
+        if len(parts) != 4 or parts[3] != "cto-grants.json":
             continue
         try:
             shown = roles._git_bounded(workspace, ["show", f"{GRANTS_REF}:{rel}"], deadline, clock)
             document = json.loads(shown.stdout.decode("utf-8")) if shown.returncode == 0 else None
-        except Exception:  # noqa: BLE001 - one unreadable registry names no auditor
+        except Exception:  # noqa: BLE001 - one unreadable grant file names no auditor
             continue
-        if (
-            not isinstance(document, dict)
-            or set(document) != {"schema", "cto_session", "auditors"}
-            or document["schema"] != CTO_AUDITORS_SCHEMA
-            or document["cto_session"] != cto_session
-            or not isinstance(document["auditors"], list)
-        ):
+        if not _valid_grant_document(document, parts[2]):
             continue
-        for entry in document["auditors"]:
-            if (
-                isinstance(entry, dict)
-                and set(entry) == {"session", "author"}
-                and all(isinstance(entry[k], str) and entry[k].strip() for k in entry)
-            ):
-                found[entry["session"].strip()] = entry["author"].strip()
+        for entry in document.get("auditors", []):
+            if entry["cto_session"] != cto_session:
+                continue
+            if _self_registered(workspace, rel, entry["session"], roles, deadline, clock):
+                continue
+            found[entry["session"]] = entry["author"].strip()
     return found
+
+
+_GRANT_FILE_NAME = "cto-grants.json"
+
+
+def _names_campaign_grants(text: str) -> bool:
+    return _GRANT_FILE_NAME in text
+
+
+def auditor_grant_file_decision(
+    tool_name: str, tool_input: Any, cwd: Path, role: str | None, roles: Any
+) -> Decision | None:
+    """An auditor never writes a campaign grant file, so it cannot register itself in the
+    ``auditors`` field (CTO ANSWER AUD-PATCH-ROUTE). None = no ruling."""
+    if role != roles.ROLE_AUDITOR:
+        return None
+    denial = Decision(
+        False,
+        f"an auditor never writes a campaign's {_GRANT_FILE_NAME}: the auditors field is "
+        f"written by a docs-only PR from one of the CTO's builders, on the CTO's instruction, "
+        f"so an auditor cannot register itself. {ROLE_LAW}.",
+    )
+    if tool_name != "Bash":
+        target = mutated_path(tool_name, tool_input)
+        return denial if target is not None and target.name == _GRANT_FILE_NAME else None
+    command = str(tool_input.get("command") or "") if isinstance(tool_input, dict) else ""
+    if not _names_campaign_grants(command):
+        return None
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        return denial
+    for segment, stdin in judged:
+        if not _names_campaign_grants(segment) and not (stdin and _names_campaign_grants(stdin)):
+            continue
+        if any(_names_campaign_grants(t) for t in _redirect_targets(segment)):
+            return denial
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            return denial
+        if stdin is not None or not _segment_reads(words):
+            return denial
+    return None
 
 
 def _trailer_values(message: str, token: str, roles: Any) -> list[str]:
@@ -2504,8 +2598,8 @@ def verify_auditor_commit(
     session = sessions[0]
     if session not in registered:
         return (
-            f"{_SESSION_TRAILER} {session} is not an auditor this lane's CTO registered in a "
-            f"committed {CTO_AUDITORS_FILE} at {GRANTS_REF}"
+            f"{_SESSION_TRAILER} {session} is not an auditor this lane's CTO registered in the "
+            f"auditors field of a committed {CTO_GRANTS_FILE} at {GRANTS_REF}"
         )
     if commit.author != registered[session]:
         return (
@@ -4181,6 +4275,9 @@ def evaluate(
         return Decision(True, f"operator breakglass: {breakglass}")
     roles = _session_role()
     role = (role_of or roles.role_of)(session_id)
+    self_registration = auditor_grant_file_decision(tool_name, tool_input, cwd, role, roles)
+    if self_registration is not None:
+        return self_registration
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None

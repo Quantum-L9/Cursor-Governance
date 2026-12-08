@@ -144,10 +144,32 @@ def _commit_as(repo: Path, author: str, message: str, *paths: str) -> None:
     )
 
 
-def _registry(auditors: list[dict[str, str]], cto: str = CTO) -> str:
+BRIEF = "a" * 64
+
+
+def _auditor(session: str = AUDITOR, cto: str = CTO, author: str = AUDITOR_AUTHOR) -> dict:
+    return {"session": session, "cto_session": cto, "author": author, "brief_sha256": BRIEF}
+
+
+def _registry(auditors: list[dict[str, str]], campaign: str = "c1") -> str:
     return json.dumps(
-        {"schema": gate.CTO_AUDITORS_SCHEMA, "cto_session": cto, "auditors": auditors}
+        {
+            "schema": gate.CTO_GRANTS_SCHEMA,
+            "campaign": campaign,
+            "grants": [],
+            "auditors": auditors,
+        }
     )
+
+
+GRANTS = "docs/campaigns/c1/cto-grants.json"
+
+
+def _commit_registry(repo: Path, text: str, message: str = "docs: register the auditor") -> None:
+    (repo / GRANTS).parent.mkdir(parents=True, exist_ok=True)
+    (repo / GRANTS).write_text(text, encoding="utf-8")
+    _git(repo, "add", GRANTS)
+    _git(repo, "commit", "-q", "-m", message)
 
 
 def _signed(session: str = AUDITOR) -> str:
@@ -157,13 +179,7 @@ def _signed(session: str = AUDITOR) -> str:
 @pytest.fixture
 def lane(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """An unpublished lane: origin/main carries the CTO's committed auditor registry."""
-    campaign = repo / "docs" / "campaigns" / "c1"
-    campaign.mkdir(parents=True)
-    (campaign / gate.CTO_AUDITORS_FILE).write_text(
-        _registry([{"session": AUDITOR, "author": AUDITOR_AUTHOR}]), encoding="utf-8"
-    )
-    _git(repo, "add", "docs")
-    _git(repo, "commit", "-q", "-m", "docs: register the auditor")
+    _commit_registry(repo, _registry([_auditor()]))
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "lane")
     monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
@@ -241,13 +257,7 @@ def test_a_registry_only_on_the_lane_branch_does_not_count(
 ) -> None:
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "lane")
-    campaign = repo / "docs" / "campaigns" / "c1"
-    campaign.mkdir(parents=True)
-    (campaign / gate.CTO_AUDITORS_FILE).write_text(
-        _registry([{"session": AUDITOR, "author": AUDITOR_AUTHOR}]), encoding="utf-8"
-    )
-    _git(repo, "add", "docs")
-    _git(repo, "commit", "-q", "-m", "docs: self-registered auditor")
+    _commit_registry(repo, _registry([_auditor()]), "docs: registered only on the lane")
     monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
     patch = _patch_from(repo, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
     assert not _bash(f"git am .l9/{patch}", repo, session_role.ROLE_CHILD).allow
@@ -276,3 +286,161 @@ def test_a_builder_commit_on_auditor_tests_cannot_be_cherry_picked(lane: Path) -
 def test_an_ordinary_patch_of_builder_code_is_unaffected(lane: Path) -> None:
     patch = _patch_from(lane, BUILDER_AUTHOR, "feat: code", {"ops/y.py": "Y = 1\n"})
     assert _bash(f"git am .l9/{patch}", lane, session_role.ROLE_CHILD).allow
+
+
+# --- the anchor: the auditors field of the committed grant file (CTO ANSWER) -------------------
+
+
+def _registered_lane(repo: Path, monkeypatch: pytest.MonkeyPatch, text: str, message: str) -> Path:
+    _commit_registry(repo, text, message)
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "lane")
+    monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
+    return repo
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        f"docs: register\n\nClaude-Session: https://claude.ai/code/{AUDITOR}",
+        f"docs: register\n\n{TRAILER}",
+    ],
+    ids=["names_itself", "auditor_trailer"],
+)
+def test_an_auditor_that_registered_itself_counts_for_nothing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, message: str
+) -> None:
+    lane = _registered_lane(repo, monkeypatch, _registry([_auditor()]), message)
+    assert gate.registered_auditors(lane, CTO, session_role) == {}
+    patch = _patch_from(lane, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    assert not _bash(f"git am .l9/{patch}", lane, session_role.ROLE_CHILD).allow
+
+
+def test_a_builder_registered_auditor_counts(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    message = "docs: register auditor-2\n\nClaude-Session: https://claude.ai/code/session_b1"
+    lane = _registered_lane(repo, monkeypatch, _registry([_auditor()]), message)
+    assert gate.registered_auditors(lane, CTO, session_role) == {AUDITOR: AUDITOR_AUTHOR}
+
+
+def test_a_missing_auditors_field_makes_the_route_unavailable(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = json.dumps({"schema": gate.CTO_GRANTS_SCHEMA, "campaign": "c1", "grants": []})
+    lane = _registered_lane(repo, monkeypatch, text, "docs: grants only")
+    assert gate.registered_auditors(lane, CTO, session_role) == {}
+    patch = _patch_from(lane, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    assert not _bash(f"git am .l9/{patch}", lane, session_role.ROLE_CHILD).allow
+
+
+@pytest.mark.parametrize(
+    "auditors",
+    [
+        [{"session": AUDITOR, "cto_session": CTO, "author": AUDITOR_AUTHOR}],
+        [dict(_auditor(), brief_sha256="nothex")],
+        [dict(_auditor(), extra="x")],
+        [_auditor(session=CTO)],
+        [_auditor(session="not-a-session")],
+    ],
+    ids=["no_brief", "bad_brief", "extra_key", "auditor_is_its_cto", "bad_session"],
+)
+def test_a_malformed_auditors_field_grants_nothing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, auditors: list
+) -> None:
+    lane = _registered_lane(repo, monkeypatch, _registry(auditors), "docs: malformed")
+    assert gate.registered_auditors(lane, CTO, session_role) == {}
+
+
+def test_the_auditors_field_is_in_the_grant_schema() -> None:
+    import jsonschema
+
+    schema = json.loads(
+        (REPO_ROOT / "governance" / "cto-mode" / "schemas" / "cto-grants.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    jsonschema.validate(json.loads(_registry([_auditor(session="session_aud2")])), schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(json.loads(_registry([dict(_auditor(), brief_sha256="x")])), schema)
+
+
+def test_the_grants_of_a_file_with_auditors_still_count(tmp_path: Path) -> None:
+    document = json.loads(_registry([_auditor()]))
+    assert gate._valid_grant_document(document, "c1")
+    assert not gate._valid_grant_document(dict(document, extra="x"), "c1")
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Write", {"file_path": GRANTS, "content": "{}"}),
+        ("Edit", {"file_path": GRANTS, "old_string": "a", "new_string": "b"}),
+        ("Bash", {"command": f"echo '{{}}' > {GRANTS}"}),
+        ("Bash", {"command": f"sed -i 's/a/b/' {GRANTS}"}),
+        ("Bash", {"command": f"python3 -c \"open('{GRANTS}','w')\""}),
+    ],
+    ids=["write", "edit", "redirect", "sed", "python"],
+)
+def test_an_auditor_never_writes_a_grant_file(repo: Path, tool: str, tool_input: dict) -> None:
+    if "file_path" in tool_input:
+        tool_input = dict(tool_input, file_path=str(repo / tool_input["file_path"]))
+    decision = gate.evaluate(
+        tool,
+        tool_input,
+        cwd=repo,
+        env={},
+        session_id="s",
+        is_child=lambda _s: False,
+        role_of=lambda _s: session_role.ROLE_AUDITOR,
+    )
+    assert not decision.allow, decision.reason
+
+
+def test_an_auditor_may_read_a_grant_file(repo: Path) -> None:
+    decision = gate.auditor_grant_file_decision(
+        "Bash",
+        {"command": f"cat {GRANTS} && git log -- {GRANTS}"},
+        repo,
+        session_role.ROLE_AUDITOR,
+        session_role,
+    )
+    assert decision is None
+
+
+# --- the validator --------------------------------------------------------------------------
+
+sys.path.insert(0, str(REPO_ROOT / "ops" / "scripts"))
+import validate_cto_grants  # noqa: E402
+
+
+def _validator_root(tmp_path: Path, text: str | None, campaign: str = "c1") -> Path:
+    root = tmp_path / "root"
+    (root / "governance" / "cto-mode" / "schemas").mkdir(parents=True)
+    (root / "governance" / "cto-mode" / "schemas" / "cto-grants.schema.json").write_text(
+        (REPO_ROOT / "governance" / "cto-mode" / "schemas" / "cto-grants.schema.json").read_text(
+            encoding="utf-8"
+        ),
+        encoding="utf-8",
+    )
+    (root / "ops").symlink_to(REPO_ROOT / "ops")
+    if text is not None:
+        (root / "docs" / "campaigns" / campaign).mkdir(parents=True)
+        (root / "docs" / "campaigns" / campaign / "cto-grants.json").write_text(text, "utf-8")
+    return root
+
+
+def test_the_validator_passes_a_valid_file(tmp_path: Path) -> None:
+    assert validate_cto_grants.validate(_validator_root(tmp_path, _registry([_auditor()]))) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "campaign"),
+    [
+        (_registry([dict(_auditor(), brief_sha256="x")]), "c1"),
+        (_registry([_auditor()]), "other"),
+        ("{not json", "c1"),
+        (_registry([_auditor(session=CTO)]), "c1"),
+    ],
+    ids=["bad_brief", "campaign_mismatch", "not_json", "auditor_is_its_cto"],
+)
+def test_the_validator_fails_a_malformed_file(tmp_path: Path, text: str, campaign: str) -> None:
+    assert validate_cto_grants.validate(_validator_root(tmp_path, text, campaign))
