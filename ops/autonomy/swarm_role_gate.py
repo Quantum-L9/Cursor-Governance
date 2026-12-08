@@ -359,7 +359,12 @@ HOLD_DEADLINE_S = 8.0
 #: kept; an unreadable state is never cached, so it is read again on the next call.
 HOLD_CACHE_TTL_S = 30.0
 _HOLD_CACHE_SCHEMA = "l9.swarm-hold-cache/v1"
-_CACHEABLE = frozenset({"absent", "clear", "held"})
+#: CTO ANSWER [M-80] (b): a cached entry may only ever make the gate MORE restrictive. Only a
+#: `held` answer is cached, and a cached `held` short-circuits to deny. A `clear` or `absent`
+#: is never cached, so it always comes from a live read inside the deadline, and no live read
+#: inside the deadline is a deny. A forged cache entry can therefore only deny a launch, never
+#: admit one: the cache is not a trust source for an allow.
+_CACHEABLE = frozenset({"held"})
 
 
 def hold_cache_dir() -> Path:
