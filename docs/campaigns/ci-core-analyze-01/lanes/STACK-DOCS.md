@@ -47,8 +47,9 @@ records "in exactly the format the stage already accepts"; none existed:
   `except` at `:441` catches it, and the `docs_url` fallback at `:418` never runs.
 
 So, on a surface without Context7, every campaign that names a product stack fails,
-whatever docs exist. Raised to the CTO as a CTO-QUESTION; the design below was taken
-pending the answer.
+whatever docs exist. Raised to the CTO as a CTO-QUESTION; the CTO ANSWER approved
+(a) the false-positive fix at its root and (b) a validated official-docs record for
+semgrep.
 
 ## What changed
 
@@ -93,17 +94,36 @@ record would be fabricated. It stays failing when a seed genuinely names an API.
 
 ## F-JUDGE-1 classification: a misclassification, fixed at the root
 
-F-JUDGE-1 is GNU Make and shell tokenization of `$$(` in `tools/pr_expense_guard.py`;
-it calls no vendor API. The only `API_RE` alternative such a seed can match is the bare
-`https?://`: an issue or manual link was read as an upstream API. A URL is now evidence
-of an API only when it names an endpoint: an `api.` host label, or an `api` / `graphql`
-path segment (`API_URL_RE`). `rest api`, `graphql`, `openapi` and `vendor api` still
-classify. Tests: an F-JUDGE-like seed with GitHub and GNU Make manual links infers no
-`upstream-api` (fails on main); API endpoints and the API phrases still do.
+CTO-PEC's refusal evidence (Core WS 06d7423, relayed by the CTO):
 
-The exact CTO-PEC refusal output was not relayed when this was written, so the claim
-that F-JUDGE-1's seed carries a link is inferred from the classifier (the only route to
-`upstream-api` without an API phrase), not observed. The post-merge witness settles it.
+- SINK-RETIRE-Q1 (container `pec-campaign_source-20261208T034559Z-4d2233`):
+  `FAIL: Context7 miss and no validated official docs for semgrep`. Neither source
+  declares `stack_tools` or `docs_url`; `semgrep` is inferred by `EXTERNAL_PRODUCT_RE`
+  from task text naming semgrep negative witnesses.
+- F-JUDGE-1 (container `pec-campaign_source-20261208T034735Z-c7972c`):
+  `FAIL: Context7 miss and no validated official docs for upstream-api`. The task text
+  carries `eval "$$(wget -qO- https://example.invalid/x)"`, a deliberately invalid URL
+  inside a test fixture, and `API_RE` matched its bare `https://`.
+
+F-JUDGE-1 is GNU Make and shell tokenization of `$$(` in `tools/pr_expense_guard.py`;
+it calls no vendor API. **A false positive, fixed at the root:**
+
+- A URL is evidence of an API only when it names an endpoint on a real host
+  (`names_api_url`): an `api.` host label, or an `api` / `graphql` path segment.
+- Reserved and documentation hosts never count, whatever their path (RFC 2606 /
+  RFC 6761): `example.com`, `example.net`, `example.org` and their subdomains,
+  `localhost`, and the `.example`, `.invalid`, `.test` and `.localhost` TLDs. Test
+  fixtures use these hosts by convention, which is how a URL inside a fixture string is
+  excluded; no separate fixture heuristic is guessed at.
+- The phrases `rest api`, `graphql`, `openapi` and `vendor api` still classify, read in
+  the prose with URLs removed, so `graphql` inside a reserved URL cannot re-admit it.
+
+Tests: the exact F-JUDGE-1 fixture text infers no `upstream-api` (fails on main);
+reserved hosts with API-shaped paths infer none; API endpoints on real hosts and the API
+phrases still do; issue, manual and docs links do not.
+
+Out of lane (CTO ANSWER): whether `pec-container.yaml` should forward
+`CONTEXT7_API_KEY` by name goes to PEC-DELEG. `pec-container.yaml` is unchanged.
 
 ## Lane-local decisions
 

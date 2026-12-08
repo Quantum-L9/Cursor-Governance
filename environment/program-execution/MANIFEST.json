@@ -2159,7 +2159,7 @@
     },
     {
       "path": "scripts/context7_stack_proof.py",
-      "sha256": "e4dd64caa90a719604d1441ffb943c5b2df6359b3ccaf86d8b44278fb52d6f9e"
+      "sha256": "4f0db4971ba7956821b453cec542e046f9747cb9f759a532419fa92fabab9947"
     },
     {
       "path": "scripts/evidence_causality.py",
@@ -2551,7 +2551,7 @@
     },
     {
       "path": "scripts/tests/test_stack_docs_records.py",
-      "sha256": "c733888815fdf8183439d9271beaa8ff69ff77eff28c85f7a1891e3efc6937e5"
+      "sha256": "eb8e47b3c7f1aa5514abfa5e02be3e0e4c4ed627bc402f3f9ab44918611b6c46"
     },
     {
       "path": "scripts/tests/test_universal_architecture_ingress.py",

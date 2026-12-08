@@ -48,15 +48,41 @@ API_RE = re.compile(
     r"\b(rest\s+api|graphql|openapi|vendor\s+api)\b",
     re.I,
 )
-#: A URL is evidence of an upstream API only when it names an API endpoint: an
-#: `api.` host label, or an `api` / `graphql` path segment. A link to an issue,
-#: a pull request or a documentation page is prose, not a vendor contract; the
-#: bare `https?://` alternative used to classify every seed that cited one as
-#: needing "upstream-api" docs, a pseudo-stack no docs source can ever satisfy.
-API_URL_RE = re.compile(
-    r"https?://(?:api\.[^\s/\"'<>]+|[^\s/\"'<>]+/(?:[^\s\"'<>]*/)?(?:api|graphql)(?:[/?#\"'\s]|$))",
-    re.I,
-)
+#: A URL is evidence of an upstream API only when it names an API endpoint on a
+#: real host: an `api.` host label, or an `api` / `graphql` path segment. A link
+#: to an issue, a pull request or a documentation page is prose, not a vendor
+#: contract, and a reserved or documentation host (RFC 2606 / RFC 6761) never
+#: serves one: a test fixture such as `wget -qO- https://example.invalid/x` is
+#: not an integration. The bare `https?://` alternative used to classify every
+#: seed that cited a URL as needing "upstream-api" docs (F-JUDGE-1), a
+#: pseudo-stack no docs source can satisfy.
+URL_RE = re.compile(r"https?://([^\s/\"'<>`)?#]+)([^\s\"'<>`)]*)", re.I)
+_RESERVED_HOSTS = frozenset({"example.com", "example.net", "example.org", "localhost"})
+_RESERVED_TLDS = frozenset({"example", "invalid", "test", "localhost"})
+_API_PATH_SEGMENTS = frozenset({"api", "graphql"})
+
+
+def _reserved_host(host: str) -> bool:
+    """True for an RFC 2606 / RFC 6761 documentation or special-use host."""
+    name = host.rsplit("@", 1)[-1].split(":", 1)[0].strip(".").lower()
+    if name in _RESERVED_HOSTS or name.rsplit(".", 1)[-1] in _RESERVED_TLDS:
+        return True
+    return any(name.endswith("." + reserved) for reserved in _RESERVED_HOSTS)
+
+
+def names_api_url(text: str) -> bool:
+    """True when ``text`` cites an API endpoint on a real (non-reserved) host."""
+    for match in URL_RE.finditer(text):
+        host, path = match.group(1), match.group(2)
+        if _reserved_host(host):
+            continue
+        name = host.rsplit("@", 1)[-1].split(":", 1)[0].lower()
+        segments = {part.lower() for part in re.split(r"[/?#]", path) if part}
+        if name.startswith("api.") or segments & _API_PATH_SEGMENTS:
+            return True
+    return False
+
+
 MCP_RE = re.compile(r"\b(mcp__|mcp server|mcp tool|model context protocol)\b", re.I)
 INSTALL_RE = re.compile(
     r"\b(pip install|npm install|uv add|brew install|requirements\.txt|package\.json)\b",
@@ -148,7 +174,9 @@ def infer_tools(seed: dict[str, Any]) -> list[dict[str, str]]:
             continue
         if FRAMEWORK_INTENT_RE.search(_around_window(text, match.start(), match.end())):
             add(match.group(0), "product")
-    if API_RE.search(text) or API_URL_RE.search(text):
+    # API phrases are read in the prose only: a URL is judged by names_api_url,
+    # so `graphql` in https://example.com/graphql cannot re-admit a reserved host.
+    if API_RE.search(URL_RE.sub(" ", text)) or names_api_url(text):
         add("upstream-api", "api")
     if MCP_RE.search(text):
         add("mcp", "mcp")
