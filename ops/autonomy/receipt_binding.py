@@ -16,7 +16,11 @@ and their failure text.
 Planes served:
 
 * ``ops/autonomy/l4_local.py`` — the L4 release receipt's ``tree_digest``,
-  via :func:`tree_digest`.
+  via :func:`tree_digest`, and the receipt's ``input_digest`` /
+  ``generated_outputs`` split, via :func:`partitioned_digest`, which the
+  generated-heal re-attestation (#1069) compares. Both come from one
+  enumeration (:func:`tree_records`), so the split can never disagree with the
+  whole-tree digest about what the tree contains.
 * ``skills/l9-plan/scripts/validate_plan_kernel_receipt.py`` — a plan's
   ``kernel_pass.*.body_sha256``, via :func:`canonical_sha256`. That pack is
   copied into consumer repos, so it prefers this module and keeps a local
@@ -38,7 +42,7 @@ import os
 import re
 import stat as statmod
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from functools import cache
 from pathlib import Path
 
@@ -165,6 +169,22 @@ def tree_digest(root: Path) -> str:
             unreadable tree has no digest; returning a constant here would
             let one receipt authorize every tree git failed to read.
     """
+    return digest_records(tree_records(root))
+
+
+TreeRecord = tuple[str, str, str, str]
+
+
+def tree_records(root: Path) -> list[TreeRecord]:
+    """The ``(path, membership, mode, blob)`` records :func:`tree_digest` hashes.
+
+    Exposed so a caller can partition one enumeration (see
+    :func:`partitioned_digest`) instead of re-implementing it: a second walk
+    of the tree is how two digests of "the same" tree come to disagree.
+
+    Raises:
+        RuntimeError: as :func:`tree_digest`.
+    """
     root = Path(root)
     staged = _git(root, "ls-files", "--stage", "-z")
     others = _git(root, "ls-files", "--others", "--exclude-standard", "-z")
@@ -205,12 +225,18 @@ def tree_digest(root: Path) -> str:
         except OSError as exc:
             raise RuntimeError(f"tree_digest: cannot read {rel} under {root}: {exc}") from exc
         records.append((rel, "untracked", git_mode, blob))
-    if not records:
+    return records
+
+
+def digest_records(records: Iterable[TreeRecord]) -> str:
+    """Hash records exactly as :func:`tree_digest` does, order-independently."""
+    ordered = sorted(records)
+    if not ordered:
         # An empty repository is a real state with a real (empty) digest. It is
-        # distinguishable from failure because git exited 0 above.
+        # distinguishable from failure because git exited 0 in tree_records.
         return sha256_text("")
     acc = hashlib.sha256()
-    for rel, membership, git_mode, blob in sorted(records):
+    for rel, membership, git_mode, blob in ordered:
         acc.update(rel.encode("utf-8"))
         acc.update(b"\0")
         acc.update(membership.encode("ascii"))
@@ -220,3 +246,28 @@ def tree_digest(root: Path) -> str:
         acc.update(blob.encode("ascii"))
         acc.update(b"\n")
     return acc.hexdigest()
+
+
+def partitioned_digest(root: Path, is_output: Callable[[str], bool]) -> tuple[str, dict[str, str]]:
+    """Split one tree enumeration into governing inputs and declared outputs.
+
+    Returns ``(input_digest, outputs)``: ``input_digest`` is
+    :func:`digest_records` over every record ``is_output`` rejects, and
+    ``outputs`` maps each output path to ``"<membership>:<mode>:<blob>"``.
+
+    Two trees whose ``input_digest`` agree differ, if at all, only in paths the
+    caller classified as outputs — including a path appearing or disappearing,
+    since membership of an input path is part of its record. That is the
+    property a re-attestation after a deterministic regeneration needs. This
+    function decides nothing about whether such a delta is acceptable; the
+    caller owns that policy and its failure text.
+    """
+    inputs: list[TreeRecord] = []
+    outputs: dict[str, str] = {}
+    for record in tree_records(root):
+        rel, membership, git_mode, blob = record
+        if is_output(rel):
+            outputs[rel] = f"{membership}:{git_mode}:{blob}"
+        else:
+            inputs.append(record)
+    return digest_records(inputs), outputs
