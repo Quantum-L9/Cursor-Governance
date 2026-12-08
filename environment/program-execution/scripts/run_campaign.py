@@ -1628,6 +1628,97 @@ def _bind_exclusive_remote_lineage(
 DONOR_HEAD_REF = "refs/l9/donor/HEAD"
 
 
+#: Where a campaign's declared evidence refs are fetched (#1448).
+EVIDENCE_REF_PREFIX = "refs/l9/evidence/"
+_EVIDENCE_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_EVIDENCE_PULL = re.compile(r"^pull/[1-9][0-9]*/head$")
+_EVIDENCE_BRANCH = re.compile(r"^refs/heads/[A-Za-z0-9._/-]+$")
+_EVIDENCE_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+
+
+def declared_evidence_refs(document: Any) -> list[tuple[str, str]]:
+    """The campaign source's ``evidence_refs`` as ``(name, ref)`` pairs.
+
+    The schema refuses a malformed entry at intake. This re-checks at run time,
+    because a resumed or hook-supplied document did not necessarily pass intake,
+    and a ref this function cannot read must not be skipped silently.
+    """
+    if not isinstance(document, Mapping):
+        return []
+    entries = document.get("evidence_refs")
+    if entries is None:
+        return []
+    if not isinstance(entries, list):
+        raise CampaignError(
+            "campaign source evidence_refs must be a list", error_code="EVIDENCE_REF_INVALID"
+        )
+    declared: list[tuple[str, str]] = []
+    for entry in entries:
+        name = str(entry.get("name") or "") if isinstance(entry, Mapping) else ""
+        ref = str(entry.get("ref") or "") if isinstance(entry, Mapping) else ""
+        if not _EVIDENCE_NAME.match(name) or not (
+            _EVIDENCE_PULL.match(ref) or _EVIDENCE_BRANCH.match(ref) or _EVIDENCE_COMMIT.match(ref)
+        ):
+            raise CampaignError(
+                f"campaign source evidence_refs entry is invalid: {entry!r}",
+                error_code="EVIDENCE_REF_INVALID",
+            )
+        if any(name == seen for seen, _ in declared):
+            raise CampaignError(
+                f"campaign source evidence_refs declares {name!r} more than once",
+                error_code="EVIDENCE_REF_INVALID",
+            )
+        declared.append((name, ref))
+    return declared
+
+
+def fetch_evidence_refs(dest: Path, document: Any) -> dict[str, str]:
+    """Fetch every declared evidence ref from origin into ``refs/l9/evidence/<name>``.
+
+    Returns ``{name: sha}``. Task worktrees are linked worktrees of ``dest`` and
+    share its refs, so one fetch here serves every task. A ref origin cannot
+    serve is a CampaignError, never a skip: a task that cites it would
+    otherwise run without its evidence (#1448).
+    """
+    declared = declared_evidence_refs(document)
+    if not declared:
+        return {}
+    if not is_git_repo(dest):
+        raise CampaignError(
+            f"cannot fetch evidence refs: {dest} is not a git repository",
+            error_code="EVIDENCE_REF_UNAVAILABLE",
+        )
+    fetched: dict[str, str] = {}
+    for name, ref in declared:
+        local = f"{EVIDENCE_REF_PREFIX}{name}"
+        source = f"refs/{ref}" if _EVIDENCE_PULL.match(ref) else ref
+        result = run_cmd(
+            ["git", "-C", str(dest), "fetch", "--no-tags", "origin", f"+{source}:{local}"],
+            timeout=CLONE_TIMEOUT_S,
+            env=git_env(),
+        )
+        if result.returncode != 0:
+            raise CampaignError(
+                f"cannot fetch evidence ref {name!r} ({ref}) from origin into {dest}: "
+                f"{(result.stderr or result.stdout).strip()}",
+                error_code="EVIDENCE_REF_UNAVAILABLE",
+            )
+        head = run_cmd(
+            ["git", "-C", str(dest), "rev-parse", "--verify", "--quiet", f"{local}^{{commit}}"],
+            timeout=GIT_TIMEOUT_S,
+            env=git_env(),
+        )
+        sha = (head.stdout or "").strip()
+        if head.returncode != 0 or not sha:
+            raise CampaignError(
+                f"evidence ref {name!r} ({ref}) did not resolve to a commit in {dest}",
+                error_code="EVIDENCE_REF_UNAVAILABLE",
+            )
+        fetched[name] = sha
+        log(f"evidence ref {name} {ref}@{sha}")
+    return fetched
+
+
 def fetch_donor_head(dest: Path, donor: Path | None, repository_id: str) -> str:
     """Fetch the donor workspace's HEAD into ``dest``; return its sha, or ``""``.
 
@@ -7521,6 +7612,9 @@ def resume_live_campaign(
         else:
             with traced(trace, "reconcile", "ensure_target_history"):
                 ensure_target_history(target_path, repository_id)
+            # A resumed run re-fetches the source's declared evidence refs (#1448).
+            if resume_source.is_file():
+                fetch_evidence_refs(target_path, load_yaml(resume_source))
     log(f"execute {campaign_id}")
     timing = _load_script("pe_timing", PE_ROOT / "scripts/pe_timing.py")
     timer = resumed_stage_timer(timing, pec_workspace)
@@ -8207,6 +8301,11 @@ def _stage_admit(run: _CampaignRun) -> CampaignReport | None:
             except campaign_stack_module().StackError as exc:
                 raise CampaignError(str(exc), error_code=exc.code) from exc
             log(f"stack base #{stack['pull_request']} {stack['head_ref']}@{bound}")
+        # Declared evidence refs (#1448), also outside the cache: the checkout
+        # above may have been re-provisioned, and a named ref must be present
+        # before any task cites it.
+        if target_lifecycle != "pre_birth_local_execution_workspace":
+            fetch_evidence_refs(target_path, run.campaign_source_doc)
 
     with timer.stage("admission_evidence") as entry:
         if hooks.admit is None:
@@ -8768,6 +8867,7 @@ def _run_rendered_plan(
             donor=host_root,
             source_of_truth=source_of_truth,
         )
+        fetch_evidence_refs(target_path, document)
 
     run = _CampaignRun(
         fast=fast,
