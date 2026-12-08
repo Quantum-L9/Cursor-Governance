@@ -870,3 +870,24 @@ def test_candidate_with_no_namespace_is_not_bound_by_the_namespace_list(
     outcome = client.ingest_candidate(_in_namespace(namespace), workspace=WS)
     assert outcome.status is OutcomeStatus.OK, outcome.error
     assert any("ingest-governed-candidate" in args for args, _cwd, _stdin in fake_cli.calls)
+
+
+def test_audit_mem_g5_candidate_with_a_non_mapping_source_is_refused_as_on_main(
+    bound, fake_cli
+) -> None:
+    """Auditor finding (MEM-G5): a candidate naming no namespace behaves as on main.
+
+    A candidate whose ``source`` is not a mapping names no namespace. On main the
+    envelope guard runs first and refuses it on a provenance-required surface
+    (``provenance`` is False when ``source`` is not a mapping), so the caller gets
+    ``REJECTED:envelope`` and nothing reaches the memory CLI. Reading
+    ``source.namespace`` before the guard must not turn that refusal into a crash.
+    """
+
+    client = _client(bound, fake_cli, "claude-session-end")
+    assert client.envelope is not None and client.envelope.provenance_required
+    candidate = {**_candidate(), "source": "not-a-mapping"}
+    outcome = client.ingest_candidate(candidate, workspace=WS)
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert fake_cli.calls == [], "an envelope refusal must never reach the memory CLI"
