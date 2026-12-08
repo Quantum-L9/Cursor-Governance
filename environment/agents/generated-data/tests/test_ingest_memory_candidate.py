@@ -194,7 +194,7 @@ class IngestSwitchedOffTests(unittest.TestCase):
             patch.object(self.module, "_memory_client", lambda *_a: self.fail("Memory client")),
         ):
             code = self.module.main(["--workspace", str(REPO)])
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertEqual(json.loads(stdout.getvalue())["status"], "deferred")
 
     def test_dry_run_still_works_while_off(self) -> None:
