@@ -381,3 +381,94 @@ def test_audit3_a_queued_rerun_of_a_green_check_is_pending(
 
 
 # AUDITOR-SECTION-3-END
+
+
+# AUDITOR-SECTION-4-BEGIN
+# Round 4 (CTO ANSWER 2026-12-08: fix-first, criterion on #1645). Two workflows of one app
+# can report the same check name. A red run in workflow A and a newer green run of that name
+# in workflow B are two checks, not one re-run: neither ready-check nor pr_board may merge.
+# A check's workflow is reachable from its run: `check_suite.id`, and the Actions run in
+# `details_url` (`actions/runs/<run id>`, whose `workflow_id` / `path` name the workflow).
+
+_AUDIT4_WORKFLOWS = {
+    # Actions run id -> (check suite id, workflow id, workflow path, workflow name)
+    7001: (9001, 501, ".github/workflows/a.yml", "Workflow A"),
+    7002: (9002, 502, ".github/workflows/b.yml", "Workflow B"),
+}
+
+
+def _audit4_api(runs: list[dict[str, Any]]) -> Any:
+    from urllib.parse import parse_qs, urlsplit
+
+    def fake(path: str) -> Any:
+        split = urlsplit(path)
+        if "/check-runs" in split.path:
+            return {"total_count": len(runs), "check_runs": runs}
+        if split.path.endswith("/status"):
+            return {"state": "success", "total_count": 0, "statuses": []}
+        for run_id, (suite, wid, wpath, wname) in _AUDIT4_WORKFLOWS.items():
+            record = {
+                "id": run_id,
+                "check_suite_id": suite,
+                "workflow_id": wid,
+                "path": wpath,
+                "name": wname,
+            }
+            if split.path.endswith(f"/actions/runs/{run_id}"):
+                return record
+            if split.path.endswith(f"/check-suites/{suite}"):
+                return {"id": suite, "app": {"id": 15368, "slug": "github-actions"}}
+            if split.path.endswith("/actions/runs") and parse_qs(split.query).get(
+                "check_suite_id"
+            ) == [str(suite)]:
+                return {"total_count": 1, "workflow_runs": [record]}
+        raise cto_campaign.CampaignError(f"unexpected path {path}")
+
+    return fake
+
+
+def _audit4_run(run_id: int, actions_run: int, conclusion: str, started: str) -> dict[str, Any]:
+    suite = _AUDIT4_WORKFLOWS[actions_run][0]
+    return {
+        "id": run_id,
+        "name": "Test Suite",
+        "app": {"id": 15368, "slug": "github-actions"},
+        "check_suite": {"id": suite},
+        "details_url": f"https://github.com/o/r/actions/runs/{actions_run}/job/{run_id}",
+        "status": "completed",
+        "conclusion": conclusion,
+        "started_at": started,
+    }
+
+
+def test_audit4_ready_check_keeps_a_red_run_of_another_workflow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runs = [
+        _audit4_run(801, 7001, "failure", "2026-12-08T08:00:00Z"),
+        _audit4_run(802, 7002, "success", "2026-12-08T08:05:00Z"),
+    ]
+    monkeypatch.setattr(cto_campaign, "_gh_api", _audit4_api(runs))
+    try:
+        checks = cto_campaign.live_head_checks("o/r", HEAD)
+    except cto_campaign.CampaignError:
+        return  # unreadable refuses the ready line: not a merge
+    findings = cto_campaign.fix_first_findings(checks)
+    assert any(f.startswith("FIX_FIRST_CHECK_RED") for f in findings), findings
+
+
+def test_audit4_pr_board_keeps_a_red_run_of_another_workflow() -> None:
+    import pr_board  # noqa: PLC0415
+
+    rollup = [
+        {"name": _AUDIT_CORE_CHECK, "conclusion": "SUCCESS", "workflowName": "Core"},
+        {"name": "Test Suite", "conclusion": "FAILURE", "workflowName": "Workflow A"},
+        {"name": "Test Suite", "conclusion": "SUCCESS", "workflowName": "Workflow B"},
+    ]
+    verdict = pr_board.decide(_audit_board_facts(rollup, "UNSTABLE"))
+    assert verdict["board"] != pr_board.MERGE, verdict
+    verdict = pr_board.decide(_audit_board_facts(rollup, "CLEAN"))
+    assert verdict["board"] != pr_board.MERGE, verdict
+
+
+# AUDITOR-SECTION-4-END
