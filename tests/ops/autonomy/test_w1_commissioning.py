@@ -573,11 +573,49 @@ def test_w1_witness_c_control_native_consumer_evidence_closes_it() -> None:
     )
 
 
-def test_w1_observation_a_pass_omitting_native_consumer_evidence_still_parses() -> None:
-    """Recorded gap (W1 record item 3c, CTO-QUESTION W1-Q1): obligation lines are optional in
-    l9.audit-verdict/v1 (A4 SPEC), so a PASS that states no native consumer evidence at all is
-    not refused by the verdict path. This pins the current behaviour; it is not a PASS claim
-    for 'the verdict requires native consumer evidence'."""
-    record = av.parse_comment(_verdict_comment("PASS"))
-    assert isinstance(record, av.VerdictRecord)
-    assert record.obligations == ()
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "Obligation admitted_subjects_verifiable: PASS — validate-semantics SC-008 at head",
+        "Obligation owner_authority: PASS — registry entry names its owner",
+    ],
+    ids=["admission", "registration"],
+)
+def test_w1_witness_c_a_registration_pass_without_native_consumer_evidence_is_rejected(
+    claim: str,
+) -> None:
+    """(c) M-W1-2: a PASS that claims a registration-style pass but states no native consumer
+    evidence at all is REJECTED, fail-closed, with a named reason."""
+    refusal = av.parse_comment(_verdict_comment("PASS", claim))
+    assert isinstance(refusal, av.Refusal), refusal
+    assert refusal.reason == av.NATIVE_CONSUMER_EVIDENCE_MISSING
+
+
+@pytest.mark.usefixtures("spec_published")
+def test_w1_witness_c_verify_never_returns_a_registration_pass_without_consumer_evidence() -> None:
+    claim = "Obligation admitted_subjects_verifiable: PASS — validate-semantics SC-008 at head"
+    result = av.verify(VREPO, VPR, VHEAD, _Client([_verdict_comment("PASS", claim)]))
+    assert isinstance(result, av.Refusal) and result.reason == av.VERDICT_MISSING
+
+
+def test_w1_witness_c_control_registration_plus_native_consumer_evidence_is_accepted() -> None:
+    record = av.parse_comment(
+        _verdict_comment(
+            "PASS",
+            "Obligation admitted_subjects_verifiable: PASS — validate-semantics SC-008 at head",
+            "Obligation native_consumer_resolution: PASS — produce_projection_bundle.py at head",
+        )
+    )
+    assert isinstance(record, av.VerdictRecord), record
+    av.validate_record(record.to_dict())
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [(), ("Obligation predecessor_identity: NOT_APPLICABLE",)],
+    ids=["no-obligations", "no-pass-claim"],
+)
+def test_w1_witness_c_control_a_pass_with_no_registration_claim_is_unchanged(
+    lines: tuple[str, ...],
+) -> None:
+    assert isinstance(av.parse_comment(_verdict_comment("PASS", *lines)), av.VerdictRecord)

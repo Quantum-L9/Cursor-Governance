@@ -95,6 +95,7 @@ AUDIT_TESTS_MALFORMED = "AUDIT_TESTS_MALFORMED"
 OBLIGATION_MALFORMED = "OBLIGATION_MALFORMED"
 OBLIGATION_NOT_CLOSED = "OBLIGATION_NOT_CLOSED"
 PASS_WITH_FAILING_CRITERION = "PASS_WITH_FAILING_CRITERION"
+NATIVE_CONSUMER_EVIDENCE_MISSING = "NATIVE_CONSUMER_EVIDENCE_MISSING"
 SUPERSEDE_MALFORMED = "SUPERSEDE_MALFORMED"
 SUPERSEDE_REFUSED = "SUPERSEDE_REFUSED"
 
@@ -109,6 +110,11 @@ OBLIGATIONS = (
     "integrated_subject_review",
 )
 OBLIGATION_STATES = ("PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE")
+#: The native-consumer obligation (lane W1, CTO ANSWER M-W1-2). Every other obligation stated PASS
+#: is a registration, admission or registration-style claim; a PASS making one must also state
+#: this obligation, or it is refused NATIVE_CONSUMER_EVIDENCE_MISSING (registration passing is not
+#: proof the native consumer accepts the subject). A PASS stating no such claim is unchanged.
+NATIVE_CONSUMER_OBLIGATION = "native_consumer_resolution"
 #: Closure-record fields: (record key, the label an auditor writes).
 CLOSURE_FIELDS = (
     ("exact_failing_subject", "Exact failing subject"),
@@ -730,6 +736,18 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
             return Refusal(
                 OBLIGATION_NOT_CLOSED,
                 f"a PASS lists obligation(s) not closed: {', '.join(open_obligations)}",
+            )
+        claims = [
+            ob.name
+            for ob in obligations
+            if ob.state == "PASS" and ob.name != NATIVE_CONSUMER_OBLIGATION
+        ]
+        if claims and not any(ob.name == NATIVE_CONSUMER_OBLIGATION for ob in obligations):
+            return Refusal(
+                NATIVE_CONSUMER_EVIDENCE_MISSING,
+                f"a PASS claims {', '.join(claims)} but states no "
+                f"'Obligation {NATIVE_CONSUMER_OBLIGATION}:' line; a registration-style pass "
+                "needs native consumer evidence",
             )
 
     comment_id = comment.get("id")

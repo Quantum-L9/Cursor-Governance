@@ -29,6 +29,13 @@ Commissioning means running the merged code paths end to end, not restating thei
    `governance/cto-mode/schemas/audit_verdict.schema.json`) must carry the 10-point closure record.
    A PASS missing required evidence is refused, and a supersede fails closed. A missing field would
    be added by amending that schema, never by adding a parallel one.
+   **Amendment (CTO ANSWER M-W1-2):** a PASS that states any obligation other than
+   `native_consumer_resolution` as PASS makes a registration, admission or registration-style
+   claim. Such a PASS must also state `native_consumer_resolution`. Otherwise `parse_comment`
+   refuses it, fail-closed, with `NATIVE_CONSUMER_EVIDENCE_MISSING`. Already, that line in state
+   FAIL or UNKNOWN is refused `OBLIGATION_NOT_CLOSED`. A PASS with no registration claim is
+   unchanged, so every existing verdict still parses. No obligation kind was added:
+   `admitted_subjects_verifiable` and the other existing kinds already mark the claim.
 3. **§10 negative witnesses.** Each is a failing input that must be REJECTED:
    - (a) agent-generated approval accepted as human approval;
    - (b) absent scanner output treated as "fixed";
@@ -38,6 +45,8 @@ Commissioning means running the merged code paths end to end, not restating thei
 
 **Write paths:**
 - `tests/ops/autonomy/test_w1_commissioning.py` (new);
+- `ops/autonomy/audit_verdict.py` and the schema's `obligations` description (the M-W1-2
+  amendment above);
 - `tests/ops/autonomy/test_w1_commissioning_audit.py`, the auditor placeholder, committed empty
   as this lane's first commit `35c628ee`;
 - this file.
@@ -51,9 +60,9 @@ Commissioning means running the merged code paths end to end, not restating thei
 
 ## Record
 
-All new tests are in `tests/ops/autonomy/test_w1_commissioning.py` (below, `W1::`). On `06836c93`
-plus this lane's test commit, the 24 W1 tests pass. With them, the existing groups cited below
-also pass: 297 passed in total, across W1 and these existing files:
+All new tests are in `tests/ops/autonomy/test_w1_commissioning.py` (below, `W1::`). They ran on
+`06836c93` plus this lane's commits, and the 29 W1 tests pass. With them, these existing groups also
+pass: 302 passed in total, across W1 and these existing files:
 - `test_auditor_contribution_publication.py`
 - `test_auditor_assignment_attestation.py`
 - `test_audit_verdict.py`
@@ -64,7 +73,8 @@ also pass: 297 passed in total, across W1 and these existing files:
 - `tests/skills/l9_pr_audit/test_swarm_auditor_profile.py`
 - `test_open_pr_after_gate_contribution.py`
 
-Full suite: NOT RUN (gate).
+After the M-W1-2 amendment, every test file that imports `audit_verdict` (15 files, W1 included)
+passed: 364 tests. Full suite: NOT RUN (gate).
 
 ### Item 1 — placeholder-first end to end, admission INERT: **PASS** (admission path **UNKNOWN**, not live)
 
@@ -195,8 +205,7 @@ New tests:
 Existing test (reused):
 - `tests/skills/l9_pr_audit/test_swarm_auditor_profile.py::test_absent_scanner_output_is_not_treated_as_fixed`
 
-**(c) Registration passes but the consumer rejects: PASS (rejected) for the stated failing
-inputs; UNKNOWN for "the verdict requires native consumer evidence".**
+**(c) Registration passes but the consumer rejects: PASS (rejected).**
 
 New tests:
 - `W1::test_w1_witness_c_registration_without_native_consumer_evidence_is_rejected`:
@@ -209,13 +218,20 @@ Existing tests (reused):
 - `tests/skills/l9_pr_audit/test_swarm_auditor_profile.py::test_registration_passes_but_consumer_rejects_does_not_close`
 - `tests/skills/l9_pr_audit/test_swarm_auditor_profile.py::test_registration_alone_does_not_close_native_consumer_resolution`
 
-UNKNOWN (pinned by `W1::test_w1_observation_a_pass_omitting_native_consumer_evidence_still_parses`):
-- **What happens:** obligation lines are optional in `l9.audit-verdict/v1`, and `merge_policy`
-  requires none. So a PASS that states no native consumer evidence at all is not refused.
-- **What W1 claims:** the verdict path rejects a *stated* consumer rejection. It does not yet
-  *require* native consumer evidence.
-- **Status:** raised as CTO-QUESTION W1-Q1. Not changed here: that is an A4 contract change, and
-  out of this lane's scope.
+The verdict now requires native consumer evidence (amendment M-W1-2, CTO-QUESTION W1-Q1):
+- `W1::test_w1_witness_c_a_registration_pass_without_native_consumer_evidence_is_rejected[admission|registration]`:
+  a PASS claiming `admitted_subjects_verifiable: PASS` or `owner_authority: PASS`, with no
+  `native_consumer_resolution` line, is refused `NATIVE_CONSUMER_EVIDENCE_MISSING`. Before the
+  amendment the same input parsed as a PASS.
+- `W1::test_w1_witness_c_verify_never_returns_a_registration_pass_without_consumer_evidence`:
+  `verify` returns no PASS for it (`VERDICT_MISSING`).
+- `W1::test_w1_witness_c_control_registration_plus_native_consumer_evidence_is_accepted` (positive
+  control).
+- `W1::test_w1_witness_c_control_a_pass_with_no_registration_claim_is_unchanged[no-obligations|no-pass-claim]`
+  (unchanged behaviour).
+- Every existing test that imports `audit_verdict` is unchanged and still passes, including
+  `tests/ops/autonomy/test_audit_verdict_evidence.py::test_obligation_lines_parse`
+  (admission PASS with native consumer `NOT_APPLICABLE`).
 
 ## Not delivered this campaign
 
