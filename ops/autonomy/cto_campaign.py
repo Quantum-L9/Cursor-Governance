@@ -1127,10 +1127,11 @@ def live_head_checks(repo: str, head: str) -> list[dict[str, str]]:
     """
     found: list[dict[str, str]] = []
     # A check re-run in a newer workflow run (a PR edit re-triggers it, cancelling the older
-    # run) leaves both runs on the head. Only the newest run of a name is its current state;
-    # a superseded cancelled run is not a red check. Newest is the later start, then the
-    # higher id.
-    latest: dict[str, tuple[tuple[str, int], str]] = {}
+    # run) leaves both runs on the head. Only the newest run of a check is its current state;
+    # a superseded cancelled run is not a red check. A check is its app plus its name (two
+    # apps may report the same name), and the newest run is the higher run id: ids grow with
+    # creation, and a queued re-run that has not started yet has no start time to order by.
+    latest: dict[tuple[str, str], tuple[int, str]] = {}
     page = 1
     while True:
         payload = _gh_api(f"repos/{repo}/commits/{head}/check-runs?per_page=100&page={page}")
@@ -1138,16 +1139,17 @@ def live_head_checks(repo: str, head: str) -> list[dict[str, str]]:
         if not isinstance(runs, list):
             raise CampaignError(f"check runs at {head} unreadable")
         for run in runs:
-            name = str(run.get("name") or "?")
+            app = run.get("app") if isinstance(run.get("app"), dict) else {}
+            key = (str(app.get("id") or app.get("slug") or ""), str(run.get("name") or "?"))
             result = str(run.get("conclusion") or run.get("status") or "unknown")
-            order = (str(run.get("started_at") or ""), int(run.get("id") or 0))
-            if name not in latest or order > latest[name][0]:
-                latest[name] = (order, result)
+            run_id = int(run.get("id") or 0)
+            if key not in latest or run_id > latest[key][0]:
+                latest[key] = (run_id, result)
         if len(runs) < 100:
             break
         page += 1
-    for name in sorted(latest):
-        found.append({"name": name, "kind": "check", "result": latest[name][1]})
+    for app_id, name in sorted(latest):
+        found.append({"name": name, "kind": "check", "result": latest[(app_id, name)][1]})
     page = 1
     while True:
         combined = _gh_api(f"repos/{repo}/commits/{head}/status?per_page=100&page={page}")
