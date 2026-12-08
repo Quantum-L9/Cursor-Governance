@@ -122,7 +122,7 @@ def test_no_second_gh_or_gitleaks_version_pin_in_the_environment_path() -> None:
         text = (REPO / rel).read_text(encoding="utf-8")
         for tool, version in versions.items():
             assert version not in text, f"{rel} carries a literal {tool} pin {version}"
-        assert "GITLEAKS_PIN=\"" not in text, rel
+        assert not re.search(r'(GITLEAKS|GH)_(PIN|VERSION)="[0-9]', text), rel
 
 
 # --- fail closed ------------------------------------------------------------------------
