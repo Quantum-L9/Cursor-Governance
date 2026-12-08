@@ -44,6 +44,35 @@ ENV_EXAMPLE = HERE / "web" / "environment.env.example"
 STUB = HERE / "web" / "setup.bootstrap.sh"
 SESSION_ENV = Path(os.environ.get("HOME", "~")) / ".l9" / "cloud-session.env"
 
+#: Each released stub revision and the sha256[:16] of its exact bytes (#903).
+#: The live drift check compares only ``L9_STUB_REVISION``, so a stub body that
+#: changed without a revision bump would read as "same" while the pasted field
+#: differs from it. Append a row when the stub changes; never rewrite a row.
+STUB_REVISION_CHECKSUMS: dict[str, str] = {
+    "2026-11-20.3": "631456940bf13d72",
+    "2026-11-20.4": "22efd4668b1ed790",
+}
+
+
+def stub_checksum(path: Path | None = None) -> str:
+    """sha256[:16] of the stub bytes, the checksum SETUP_SCRIPT.md publishes."""
+    return hashlib.sha256((path or STUB).read_bytes()).hexdigest()[:16]
+
+
+def stub_body_drift(path: Path | None = None) -> str:
+    """Empty when the stub's bytes are the ones recorded for its revision, else the problem."""
+    revision = stub_revision_expected(path)
+    recorded = STUB_REVISION_CHECKSUMS.get(revision)
+    actual = stub_checksum(path)
+    if recorded is None:
+        return f"stub revision {revision!r} has no recorded checksum (append {actual})"
+    if recorded != actual:
+        return (
+            f"stub bytes changed without a revision bump: {revision} is recorded as "
+            f"{recorded}, the stub is {actual}; bump L9_STUB_REVISION and append a row"
+        )
+    return ""
+
 #: Keys the example file documents as deliberately ABSENT. Their presence is the
 #: drift, not their absence — so they are never reported as missing.
 DELIBERATELY_ABSENT = frozenset(
