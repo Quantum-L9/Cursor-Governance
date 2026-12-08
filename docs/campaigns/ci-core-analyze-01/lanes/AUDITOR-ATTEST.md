@@ -99,3 +99,34 @@ commissioning event's uuid (`list_events` on your session) and pass it as
    its auditor launches are refused (chain verification is not built).
 4. **An operator-commissioned CTO is trusted as such.** Any session whose operator typed
    `/lcto` can launch an auditor. That is the intended authority.
+
+## FR-M1 remediation (campaign FACTORY-RELIABILITY-01, lane AUDITOR-CONVERGE)
+
+Brief-SHA256: 3402121f3981 (prefix; full sha in the CTO's pool record)
+
+The master decision FR-M1 adopts the additive `--commission-event` flag and adds the
+parent-event step to `governance/cto-mode/MODE.yaml`, append-only. The MODE.yaml step is
+outside this PR's file scope (ADR-0052), so it is published as a PR stacked on this one;
+this PR carries the read-only `launch-record` command the step uses:
+
+- `operating_protocol.invariants.auditor_commission_event` supersedes the launch command in
+  `one_auditor_per_cto`: every CTO launches its auditor with `--commission-event <uuid>` (its
+  own operator-typed `/lcto`, read with `list_events`) and passes the rendered seed
+  unchanged. A launch-spec refusal is a CTO-BLOCKER, never a launch without the record.
+- `auditor_system_prompt` gains COMMISSION CHECK: right after role registration the auditor
+  decodes its record with `session_role.py launch-record --line '<line>'` (new, read-only) and
+  reads the parent's commissioning event once with `get_event`. Any failure is a CTO-BLOCKER.
+
+**Closure scope.** On merge, #1623 closes only for commissioning (the parent is an
+operator-commissioned CTO). It does not close the observer or transcript-integrity half
+(CA-Q7): A3b stays INERT, `host_attestation` still returns `HOST_ATTESTATION_UNAVAILABLE`.
+
+Tests: in the stacked PR, `tests/ops/autonomy/test_auditor_commission_protocol.py`
+(`test_every_cto_is_told_to_launch_its_auditor_with_its_commission_event`,
+`test_the_rendered_auditor_prompt_reads_the_parents_commission_event`); here,
+`tests/ops/autonomy/test_auditor_launch_record.py`
+`test_launch_record_command_prints_the_commission_the_auditor_must_read`,
+`test_launch_record_command_refuses_a_line_it_cannot_decode[*]`. The spec's two acceptance
+criteria stay `test_an_unregistered_sessions_self_launched_auditor_is_refused` (a parent that
+is not a commissioned CTO is refused) and `test_a_commissioned_ctos_launched_auditor_is_accepted`
+(the commission event is accepted).

@@ -1562,6 +1562,7 @@ def main(argv: list[str] | None = None) -> int:
             "trailer",
             "status",
             "clear",
+            "launch-record",
         ),
     )
     parser.add_argument("--cto-session", "--reports-to", dest="cto_session", default="")
@@ -1577,7 +1578,20 @@ def main(argv: list[str] | None = None) -> int:
         help="register-cto under a new master (CTO REPARENT): the operator-recorded "
         "instruction id from the prompt hook (item 4)",
     )
+    parser.add_argument(
+        "--line",
+        default=None,
+        help="launch-record (CG#1623): the seed's L9-Launch-Record line; prints the decoded "
+        "record, whose commission names the parent event the auditor reads with get_event",
+    )
     args = parser.parse_args(argv)
+    if args.command == "launch-record":
+        record, _body, error = split_launch_record(args.line or "")
+        if record is None:
+            print(json.dumps({"record": None, "error": error}))
+            return 2
+        print(json.dumps(record, sort_keys=True))
+        return 0
     if args.command == "register-cto":
         try:
             path = register_cto(

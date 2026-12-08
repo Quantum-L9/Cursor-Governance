@@ -405,3 +405,37 @@ def test_launch_spec_without_the_flag_is_unchanged(tmp_path: Path) -> None:
     assert done.returncode == 0, (done.stdout, done.stderr)
     spec = json.loads(done.stdout)
     assert "launch_record" not in spec and "prompt" not in spec["create_session"]
+
+
+# --- FR-M1 (master decision): the auditor decodes its record to find the parent's event ----
+# The MODE.yaml parent-event step (stacked PR) tells the auditor to run this command, then
+# get_event(parent, commission.event_uuid).
+
+SESSION_ROLE = ROOT / "ops" / "autonomy" / "session_role.py"
+
+
+def test_launch_record_command_prints_the_commission_the_auditor_must_read() -> None:
+    seed = launched_seed(BODY, CTO)
+    line = seed.rstrip("\n").split("\n")[-1]
+    done = subprocess.run(
+        [sys.executable, str(SESSION_ROLE), "launch-record", "--line", line],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    record = json.loads(done.stdout)
+    assert record["commission"] == {"session": CTO, "event_uuid": COMMISSION_UUID}
+    assert record["schema"] == session_role.LAUNCH_RECORD_SCHEMA
+
+
+@pytest.mark.parametrize("line", ["L9-Launch-Record: !!!", "not a record", ""])
+def test_launch_record_command_refuses_a_line_it_cannot_decode(line: str) -> None:
+    done = subprocess.run(
+        [sys.executable, str(SESSION_ROLE), "launch-record", "--line", line],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 2, (done.stdout, done.stderr)
+    assert "error" in json.loads(done.stdout)
