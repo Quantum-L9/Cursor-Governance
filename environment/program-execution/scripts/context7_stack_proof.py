@@ -255,6 +255,102 @@ def _used(pattern: re.Pattern[str], text: str) -> bool:
     return any(not _is_prohibited(text, m.start(), m.end()) for m in pattern.finditer(text))
 
 
+#: Package resolution for install commands (CTO directive on lane PEC-STACK-PROOF,
+#: M2-SCHEMA): "install" is not a library. A Context7 search for libraryName
+#: "install" proves nothing about what is installed and comes back empty
+#: intermittently, so an install command that names packages proves those packages.
+_INSTALL_COMMAND_RE = re.compile(
+    r"\b(?:pip3?\s+install|uv\s+pip\s+install|uv\s+add|npm\s+install|brew\s+install)\b",
+    re.I,
+)
+#: The command's argument list ends at a shell separator, a quote, a backtick or a
+#: sentence end.
+_COMMAND_END_RE = re.compile(r"&&|\|\||[;|\n\r\"`]|\\[nrt\"]|[.,](?=\s|$)")
+#: Flags whose next token is their argument, not a package.
+_ARG_FLAGS = frozenset(
+    {
+        "-r",
+        "--requirement",
+        "-c",
+        "--constraint",
+        "-e",
+        "--editable",
+        "-i",
+        "--index-url",
+        "--extra-index-url",
+        "-f",
+        "--find-links",
+        "-t",
+        "--target",
+        "--prefix",
+        "--root",
+        "--python",
+        "-p",
+        "--group",
+        "--optional",
+        "--extra",
+        "--registry",
+        "--workspace",
+        "-w",
+        "--tag",
+        "--cache",
+    }
+)
+#: Words that end a prose argument list ("pip install httpx and pin it").
+_ARG_STOPWORDS = frozenset(
+    "and or then to in into for with from the a an of on at by as it this that "
+    "these those so but if when".split()
+)
+_PACKAGE_RE = re.compile(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*")
+
+
+def _package_name(token: str) -> str:
+    """``token`` without its version pin, extras or quoting, or "" when not a package."""
+    token = token.strip("'\"`,()").lower()
+    if not token or token.startswith(("-", ".", "/", "~")) or "://" in token:
+        return ""
+    if token.startswith("@"):
+        scope, _, rest = token.partition("/")
+        name = scope + "/" + rest.split("@", 1)[0]
+    else:
+        name = token.split("@", 1)[0]
+    name = re.split(r"[\[<>=!~;]", name, maxsplit=1)[0]
+    if name.endswith((".txt", ".json", ".toml", ".cfg", ".lock", ".whl", ".gz", ".zip")):
+        return ""
+    return name if _PACKAGE_RE.fullmatch(name) else ""
+
+
+def install_packages(text: str) -> list[str]:
+    """The packages unprohibited install commands in ``text`` name, version pins stripped.
+
+    ``npm install --save-dev --save-exact ajv@8.20.0 ajv-formats@3.0.1`` names
+    ``ajv`` and ``ajv-formats``. A command whose arguments name no package (``npm
+    install`` from a lockfile, ``pip install -r requirements.txt``) contributes none.
+    """
+    found: list[str] = []
+    for match in _INSTALL_COMMAND_RE.finditer(text):
+        if _is_prohibited(text, match.start(), match.end()):
+            continue
+        end = _COMMAND_END_RE.search(text, match.end())
+        args = text[match.end() : end.start() if end else len(text)].split()
+        skip_next = False
+        for token in args:
+            if skip_next:
+                skip_next = False
+                continue
+            if token.startswith("-"):
+                skip_next = token.split("=", 1)[0] in _ARG_FLAGS and "=" not in token
+                continue
+            if token.lower() in _ARG_STOPWORDS:
+                break
+            name = _package_name(token)
+            if not name:
+                break
+            if name not in found:
+                found.append(name)
+    return found
+
+
 def _uses_api_url(text: str) -> bool:
     """``names_api_url``, less URLs that a clause only forbids calling."""
     return any(
@@ -377,7 +473,14 @@ def infer_tools(seed: dict[str, Any]) -> list[dict[str, str]]:
         add("upstream-api", "api")
     if any(_used(MCP_RE, text) for text in fields):
         add("mcp", "mcp")
-    if any(_used(INSTALL_RE, text) for text in fields):
+    # An install command proves the packages it names; the generic "install" stands
+    # only when an install is in play and no package could be parsed (fail closed).
+    packages = [name for text in fields for name in install_packages(text)]
+    for name in packages:
+        # A package already proven as a product (pydantic) is one tool, not two.
+        if not any(item["name"] == name for item in found):
+            add(name, "install")
+    if not packages and any(_used(INSTALL_RE, text) for text in fields):
         add("install", "install")
     if any(_used(DOCKER_RE, text) for text in fields):
         add("docker", "docker")

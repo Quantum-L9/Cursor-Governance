@@ -84,8 +84,10 @@ CASES = (
             "package.json stays unchanged.",
         ),
         (
-            "pip install httpx and pin it in requirements.txt.",
+            # no package can be parsed: the generic tool stands (fail closed)
+            "Regenerate requirements.txt from the lockfile.",
             "Run npm install in the web client.",
+            "pip install -r requirements.txt",
         ),
     ),
     (
@@ -238,7 +240,97 @@ class AmbiguityFailsClosed(_Base):
 
     def test_a_flag_is_not_a_prohibition(self) -> None:
         self.assertIn("docker", self.names("docker build --no-cache ."))
-        self.assertIn("install", self.names("pip install --no-deps httpx"))
+        self.assertIn("httpx", self.names("pip install --no-deps httpx"))
+
+
+class InstallCommandsResolveToPackages(_Base):
+    """CTO directive (M2-SCHEMA): "install" is never a library name when packages are named."""
+
+    RESOLVED = (
+        (
+            "npm install --save-dev --save-exact ajv@8.20.0 ajv-formats@3.0.1",
+            ["ajv", "ajv-formats"],
+        ),
+        ("Run `npm install @types/node@22.1.0 typescript` in web/.", ["@types/node", "typescript"]),
+        ("pip install httpx==0.27 'rich>=13' and pin them in requirements.txt.", ["httpx", "rich"]),
+        ("pip install --index-url https://pypi.example/simple foo-bar", ["foo-bar"]),
+        ("pip3 install -U 'jsonschema[format]~=4.23'", ["jsonschema"]),
+        ("uv add ruff@0.6 rich", ["ruff", "rich"]),
+        ("uv add --dev pytest==8.3.0", ["pytest"]),
+        ("uv pip install anyio && pytest -q", ["anyio"]),
+        ("brew install jq; jq . data.json", ["jq"]),
+    )
+    NO_PACKAGE = (
+        "npm install",
+        "Run npm install in the web client.",
+        "pip install -r requirements.txt",
+        "uv pip install -r requirements.txt -c constraints.txt",
+        "pip install -e .",
+        "Regenerate package.json from the lockfile.",
+    )
+
+    def test_an_install_command_names_its_packages_and_not_install(self) -> None:
+        for text, packages in self.RESOLVED:
+            for field in ("objective", "tasks"):
+                with self.subTest(text=text, field=field):
+                    names = self.names(text, field)
+                    self.assertEqual([n for n in names if n != "upstream-api"], packages)
+                    self.assertNotIn("install", names)
+
+    def test_install_packages_strips_pins_and_flags(self) -> None:
+        self.assertEqual(
+            self.mod.install_packages(
+                "npm install --save-dev --save-exact ajv@8.20.0 ajv-formats@3.0.1"
+            ),
+            ["ajv", "ajv-formats"],
+        )
+
+    def test_with_no_parseable_package_the_generic_tool_stands(self) -> None:
+        for text in self.NO_PACKAGE:
+            with self.subTest(text=text):
+                self.assertEqual(self.mod.install_packages(text), [])
+                self.assertIn("install", self.names(text))
+
+    def test_a_prohibited_install_resolves_nothing(self) -> None:
+        for text in ("Do not npm install ajv@8.", "Never pip install httpx."):
+            with self.subTest(text=text):
+                self.assertEqual(self.mod.install_packages(text), [])
+                self.assertEqual(self.names(text), [])
+
+    def test_a_package_already_detected_as_a_product_is_one_tool(self) -> None:
+        names = self.names("pip install neo4j==5.28 and run the Cypher sync")
+        self.assertEqual(names.count("neo4j"), 1)
+
+    def test_m2_schema_stack_proof_never_asks_context7_for_install(self) -> None:
+        self.mod.resolve_context7 = lambda: ("test-key", "test")
+        asked: list[str] = []
+
+        def context7(url: str, headers=None):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+            if url.startswith(self.mod.CONTEXT7_SEARCH):
+                name = query["libraryName"][0]
+                asked.append(name)
+                return 200, json.dumps({"results": [{"id": f"/org/{name}"}]})
+            library = query["libraryId"][0]
+            return 200, f"{library}: options must be one of the documented formats."
+
+        primed = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, primed, True)
+        seed = {
+            "campaign_id": "m2-schema",
+            "objective": "Validate the schema with ajv.",
+            "tasks": [
+                {
+                    "title": "Deps",
+                    "objective": "npm install --save-dev --save-exact ajv@8.20.0 ajv-formats@3.0.1",
+                }
+            ],
+        }
+        receipt = self.mod.prove_stack(seed, primed_dir=primed, fetch=context7)
+        self.assertEqual(receipt["status"], "pass")
+        self.assertEqual([t["name"] for t in receipt["tools"]], ["ajv", "ajv-formats"])
+        self.assertEqual(asked, ["ajv", "ajv-formats"])
+        self.assertNotIn("install", asked)
 
 
 class CommittedDockerAndNeo4jRecords(_Base):

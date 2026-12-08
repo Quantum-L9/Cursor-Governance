@@ -97,3 +97,31 @@ PEC-STEP 8 "stack-proof" refused lanes with
 `test_prepare_resumable.py`,
 `tests/environment/program-execution/test_stack_proof_inference_parity_audit.py` and
 `test_pec_context7_forwarding.py`. Full suite: NOT RUN (gate).
+
+## Round 2: install commands resolve to their packages (CTO directive)
+
+M2-SCHEMA failed in-container stack-proof 2 of 3 times with `Context7 miss and no
+validated official docs for install`. Its generator
+`npm install --save-dev --save-exact ajv@8.20.0 ajv-formats@3.0.1` matched `INSTALL_RE`.
+`infer_tools` then added the generic tool `install`, and Context7 was searched for
+`libraryName=install`, which comes back empty intermittently.
+
+- `install_packages` parses each unprohibited `pip`/`pip3`/`uv pip` install, `uv add`,
+  `npm install` and `brew install` command. It ends at a shell separator, quote,
+  backtick or sentence end, and skips flags (and the argument of a flag such as
+  `-r`, `-c`, `-e`, `--index-url`). It strips version pins and extras
+  (`ajv@8.20.0` → `ajv`, `@types/node@22.1.0` → `@types/node`,
+  `'rich>=13'` → `rich`, `jsonschema[format]~=4.23` → `jsonschema`), and stops at
+  prose (`and`, `in`, ...) or a file argument.
+- Each parsed package becomes a tool of kind `install`. The word `install` is never
+  sent to Context7 as a library name when a package was parsed.
+- Fail closed: when an install is in play and no package can be parsed (`npm install`
+  from a lockfile, `pip install -r requirements.txt`, a bare `package.json` mention),
+  the generic `install` tool stays and still needs proof, as before.
+- Lane decision: once any install command in the seed names packages, a bare
+  manifest-file mention in the same seed does not add the generic `install` as well.
+  A Context7 lookup of the word "install" proves nothing about any package, and
+  keeping it would reproduce the M2-SCHEMA failure whenever the generator also
+  names `package.json`.
+- A package already detected as a product (e.g. `neo4j`) stays one tool.
+- No new stack-docs records in this round (CTO directive).
