@@ -341,3 +341,26 @@ Re-check each live head; these are as last seen.
 **Children at the halt:** P3 (MEM-G6 unpushed), P4 (#306 open), P5 (clean) and MEM-AUDIT (queue: the #305 superseding PR, #306, the MEM-G6 PR). None are archived, because of the open work.
 
 **Rulings in force:** M-135, M-151 (superseded for #305 by M-159), M-122/M-140, MEM-Q32, MEM-Q36, MEM-Q34 (M-91), MEM2–MEM5, MEM25; C1 is protected; hook-lane writes stay off.
+
+## Late halt state (21:28Z)
+
+**Merges**
+- CG #1693, the MAIN-RED fix, is READY and being merged by the master.
+- #1709 merges only after #1710 is re-audited at its live head and merged into #1709.
+
+**PRs published by children during the halt.** None has a verdict yet; audit each next session.
+
+| PR | Builder | Note |
+|---|---|---|
+| CG #1696 | PEC-GENERATORS | Its Test Suite fails in `test_core_binary_lock.py`, which #1693 fixes |
+| CG #1697 | NIGHTLY-FIX | |
+| CG #1712 | PEC-VELOCITY | |
+| core#470 | OPS-1499 | Red Promotion canary |
+
+**Children not stood down at the halt**
+
+| Child | Reason |
+|---|---|
+| AUDITOR-ATTEST | Asks about an additive `--commission-event` flag and the close scope for #1623. Next session decides. |
+| PE-B | Blocked on CTO-PEC for the auditor brief digest. CTO-PEC has halted, so re-route next session. |
+| Memory P3, P4, P5, MEM-AUDIT | Not archived, pending their briefs. P3 holds MEM-G6 unpushed @3a2c6efd. |
