@@ -71,6 +71,8 @@ Operator breakglass (human/ops only, a reason, never a bare flag):
 
 from __future__ import annotations
 
+import email
+import email.header
 import fnmatch
 import glob
 import hashlib
@@ -510,6 +512,23 @@ def _valid_grant(entry: Any) -> bool:
     )
 
 
+def _valid_grant_document(document: Any, campaign: str) -> bool:
+    """The closed ``l9.cto-grants/v1`` shape for ``campaign`` (cto-grants.schema.json): the
+    three header keys, valid grants, and an optional ``auditors`` list of valid entries
+    (AUD-PATCH-ROUTE). Anything else, including a malformed ``auditors`` list, is invalid."""
+    return (
+        isinstance(document, dict)
+        and {"schema", "campaign", "grants"} <= set(document)
+        and set(document) <= {"schema", "campaign", "grants", "auditors"}
+        and document["schema"] == CTO_GRANTS_SCHEMA
+        and document["campaign"] == campaign
+        and isinstance(document["grants"], list)
+        and all(_valid_grant(entry) for entry in document["grants"])
+        and isinstance(document.get("auditors", []), list)
+        and all(_valid_auditor(entry) for entry in document.get("auditors", []))
+    )
+
+
 def _campaign_id(workspace: Path) -> str | None:
     """The campaign id the CTO's local record names, or None when it cannot be resolved."""
     try:
@@ -551,14 +570,7 @@ def committed_grants(
         document = json.loads(done.stdout.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         return []
-    if (
-        not isinstance(document, dict)
-        or set(document) != {"schema", "campaign", "grants"}
-        or document["schema"] != CTO_GRANTS_SCHEMA
-        or document["campaign"] != campaign
-        or not isinstance(document["grants"], list)
-        or not all(_valid_grant(entry) for entry in document["grants"])
-    ):
+    if not _valid_grant_document(document, campaign):
         return []
     return list(document["grants"])
 
@@ -2038,6 +2050,7 @@ def bash_auditor_decision(
     *,
     budget_s: float = BASH_DECISION_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
+    accepted_auditor_paths: set[str] | frozenset[str] = frozenset(),
 ) -> Decision:
     """Refuse a non-auditor Bash segment that names an auditor-authored file and writes.
 
@@ -2150,6 +2163,14 @@ def bash_auditor_decision(
                     f"cannot tell whether {subject} is auditor-authored ({exc}); this command "
                     f"writes near it and is refused. {ROLE_LAW}.",
                 )
+        if accepted_auditor_paths and (_applies_patch(words) or _git_verb(words) == "cherry-pick"):
+            # AUD-PATCH-ROUTE: a verified auditor commit applied by `git am` / cherry-pick
+            # changes the auditor's tests as the auditor (auditor_patch_route_decision).
+            protected_paths = [
+                path
+                for path in protected_paths
+                if roles.scope_path(path) not in accepted_auditor_paths
+            ]
         if protected_paths:
             return Decision(
                 False,
@@ -2181,6 +2202,1463 @@ def bash_auditor_decision(
             if target not in cwds:
                 cwds.append(target)
     return Decision(True, "no auditor-authored write in this command")
+
+
+# --- the auditor trailer is the auditor's alone (AUD-PATCH-ROUTE) ----------------------------
+#
+# ``session_role.auditor_commits`` makes any commit carrying ``L9-Session-Role: auditor`` an
+# auditor commit, and the newest one is the baseline a builder must stay byte-identical to.
+# A non-auditor session that writes that trailer into a commit message therefore moves the
+# baseline itself. Every commit-creating git form whose message the command shows is judged;
+# one whose message the gate cannot read is refused when the role is not the auditor.
+
+_COMMIT_MESSAGE_OPTIONS = frozenset({"-m", "--message"})
+_COMMIT_FILE_OPTIONS = frozenset({"-F", "--file"})
+_COMMIT_REUSE_OPTIONS = frozenset({"-C", "-c", "--reuse-message", "--reedit-message"})
+_TRAILER_WORD = re.compile(r"(?i)^\s*L9-Session-Role\s*[:=]\s*auditor\s*$")
+
+
+def _option_values(args: list[str], names: frozenset[str]) -> list[str]:
+    """Values of ``--name v``, ``--name=v``, ``-n v``, ``-nv`` and a short cluster
+    (``-am msg``, ``-amsg``: git reads the rest of the cluster, or the next word, as the value
+    of the first valued letter)."""
+    letters = {name[1] for name in names if len(name) == 2}
+    values: list[str] = []
+    for index, word in enumerate(args):
+        if word == "--":
+            break
+        following = args[index + 1] if index + 1 < len(args) else None
+        if word in names:
+            if following is not None:
+                values.append(following)
+            continue
+        if word.startswith("--"):
+            values.extend(word.split("=", 1)[1] for name in names if word.startswith(name + "="))
+            continue
+        if word.startswith("-") and len(word) > 2:
+            for at, letter in enumerate(word[1:], start=1):
+                if letter in letters:
+                    rest = word[at + 1 :]
+                    if rest:
+                        values.append(rest)
+                    elif following is not None:
+                        values.append(following)
+                    break
+    return values
+
+
+def _commit_message(verb: str, args: list[str], stdin: str | None, repo: Path) -> str | None:
+    """The message a ``git commit``/``commit-tree`` creates, as far as the command shows it.
+
+    Returns None when part of the message comes from somewhere the gate cannot read."""
+    parts = list(_option_values(args, _COMMIT_MESSAGE_OPTIONS))
+    for name in _option_values(args, _COMMIT_FILE_OPTIONS):
+        if name == "-":
+            if stdin is None:
+                return None
+            parts.append(stdin)
+            continue
+        source = Path(os.path.expanduser(name))
+        try:
+            parts.append((source if source.is_absolute() else repo / source).read_text("utf-8"))
+        except (OSError, UnicodeDecodeError):
+            return None
+    reused = list(_option_values(args, _COMMIT_REUSE_OPTIONS))
+    if verb == "commit" and "--amend" in args and not parts and not reused:
+        reused.append("HEAD")
+    if verb == "commit" and not parts and not reused:
+        # `git commit --no-edit` during a merge, cherry-pick or squash takes the message git
+        # prepared in the git directory, which any process can rewrite (auditor round 3).
+        prepared = _prepared_messages(repo, ("MERGE_MSG", "SQUASH_MSG"))
+        if prepared is None:
+            return None
+        parts.extend(prepared)
+    for revision in reused:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "log", "-1", "--format=%B", revision, "--"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return None
+        parts.append(proc.stdout.decode("utf-8", errors="replace"))
+    # `$'…'` escapes the shell decodes before git sees the message (shlex keeps them).
+    decoded = [part.replace("\\n", "\n").replace("\\t", "\t") for part in parts]
+    return "\n\n".join(part.strip("\n") for part in decoded)
+
+
+def auditor_trailer_forge_decision(
+    command: str,
+    cwd: Path,
+    role: str | None,
+    roles: Any,
+    *,
+    chain: Callable[[str, Path], Decision | None] | None = None,
+) -> Decision | None:
+    """Refuse a non-auditor commit that carries the auditor trailer (None = no ruling).
+
+    ``chain`` judges a command git runs later on the session's behalf (a stopped rebase's
+    `exec` step); ``evaluate`` passes the whole Bash chain, and a direct call judges it with
+    this function alone."""
+    if role == roles.ROLE_AUDITOR or "git" not in command:
+        return None
+    if chain is None:
+
+        def chain(inner: str, where: Path) -> Decision | None:
+            return auditor_trailer_forge_decision(inner, where, role, roles)
+
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        return None  # bash_auditor_decision refuses an over-deep command itself
+    here = _leading_cd(command) or cwd
+    who = role or "an unregistered session"
+    # An editor the command sets anywhere (`export GIT_EDITOR=…; git commit`) writes the
+    # message of every later commit it opens (auditor round 1, D1).
+    assigned = [_unquote(value) for value in _EDITOR_ASSIGNMENT.findall(command)]
+    editor_set = any(value not in _NOOP_EDITORS for value in assigned)
+    for segment, stdin in judged:
+        try:
+            raw = shlex.split(segment, comments=True)
+        except ValueError:
+            continue
+        words = _peel_launchers(raw)
+        if not words or Path(words[0]).name != "git":
+            continue
+        verb = _git_verb(words)
+        if verb in _OBJECT_WRITERS:
+            ruling = _object_write_decision(verb, words, stdin, here, who, segment, roles)
+            if ruling is not None:
+                return ruling
+            continue
+        if verb in _HISTORY_MOVERS:
+            # Auditor round 6: a trailered commit becomes the baseline by entering HEAD's
+            # history, however it was made. Every command that moves HEAD or a branch is judged
+            # on the commits it brings in.
+            ruling = _history_entry_decision(
+                verb, words, _segment_repo(words, verb, here), who, segment, roles, judged
+            )
+            if ruling is not None:
+                return ruling
+        if verb not in _COMMIT_CREATORS:
+            continue
+        if (
+            stdin is None
+            and any(word.startswith("<<") for word in raw)
+            and any(
+                body is not None and _heredoc_opener(other) == _heredoc_opener(segment)
+                for other, body in judged
+            )
+        ):
+            continue  # the parser's alternate read of a heredoc judged with its body
+        args = words[words.index(verb) + 1 :]
+        repo = here
+        for index, word in enumerate(words[1:], start=1):
+            if word == verb:
+                break
+            if word == "-C" and index + 1 < len(words):
+                step = Path(os.path.expanduser(words[index + 1]))
+                repo = step if step.is_absolute() else repo / step
+        # A no-op editor (`GIT_EDITOR=true`) leaves the prepared message as it is; it is not a
+        # program that writes one, so it is not an opaque side effect.
+        visible = [word for word in raw if not _noop_editor_assignment(word)]
+        _targets, opaque = _git_side_effects(visible)
+        if opaque or (editor_set and _opens_editor(verb, args)):
+            if opaque or verb != "fast-import":
+                return _unreadable(who, segment, roles)
+        if _resumes(verb, args):
+            # Auditor round 4: a resume runs the steps git saved when the operation stopped
+            # (a rebase todo, a sequencer list, the patches of an am). Those files are plain
+            # files any process can rewrite, so the resume is judged on what they now say.
+            ruling = _resume_decision(verb, repo, who, segment, roles, chain)
+            if ruling is not None:
+                return ruling
+        if verb == "am":
+            continue  # its patches are judged by auditor_patch_route_decision
+        if verb in _CONTINUABLE and "--continue" in args:
+            # Auditor round 3: `--continue` commits the message git prepared, through the
+            # editor git resolves (`git config core.editor` included). Only a no-op editor
+            # leaves the prepared message as written, and that message is then judged.
+            if not _editor_is_noop(repo, command):
+                return _unreadable(who, segment, roles)
+            names = ("MERGE_MSG",) if verb != "rebase" else _REBASE_MESSAGES
+            prepared = _prepared_messages(repo, names)
+            if prepared is None:
+                return _unreadable(who, segment, roles)
+            if any(roles._carries_auditor_trailer(text.strip()) for text in prepared):
+                return _forged(who, segment, roles)
+            continue
+        if verb == "rebase":
+            # `--exec <cmd>` runs a command after each replayed commit: judge it as one.
+            for program in _option_values(args, frozenset({"-x", "--exec"})):
+                ruling = chain(program, here)
+                if ruling is not None:
+                    return ruling
+            if {"-i", "--interactive"}.intersection(args) or "--edit-todo" in args:
+                return _unreadable(who, segment, roles)
+            continue
+        if verb in {"revert", "cherry-pick"}:
+            if {"-e", "--edit"}.intersection(args):
+                return _unreadable(who, segment, roles)
+            continue
+        if verb in {"commit", "merge"} and _opens_editor(verb, args):
+            return _unreadable(who, segment, roles)
+        if verb == "fast-import":
+            if stdin is None or roles.AUDITOR_TRAILER.split(":")[0].lower() in stdin.lower():
+                return Decision(
+                    False,
+                    f"git fast-import writes commits whose messages {who} could set to the "
+                    f"auditor trailer; it is refused unless its stream is shown and carries no "
+                    f"{roles.AUDITOR_TRAILER!r}. {ROLE_LAW}.",
+                )
+            continue
+        trailers = _option_values(args, frozenset({"--trailer"}))
+        if any(_TRAILER_WORD.match(value) for value in trailers):
+            return _forged(who, segment, roles)
+        message = _commit_message(verb, args, stdin, repo)
+        if message is None or _RUNTIME_TEXT.search(message):
+            # `-m "$(cat f)"`, `-m "$M"`, a backtick: the message is made when the command runs.
+            return _unreadable(who, segment, roles)
+        if roles._carries_auditor_trailer(message):
+            return _forged(who, segment, roles)
+    return None
+
+
+#: git commands that create a commit whose message the command can choose.
+_COMMIT_CREATORS = frozenset(
+    {"commit", "commit-tree", "merge", "rebase", "revert", "cherry-pick", "fast-import", "am"}
+)
+#: Options that resume a stopped operation from the state git saved.
+_RESUME_OPTIONS = frozenset({"--continue", "--skip"})
+#: Rebase todo commands, by every spelling git accepts.
+_TODO_REPLAYS = frozenset({"pick", "p", "reword", "r", "edit", "e", "squash", "s", "fixup", "f"})
+_TODO_EXEC = frozenset({"exec", "x"})
+_TODO_MERGE = frozenset({"merge", "m"})
+_TODO_INERT = frozenset(
+    {"break", "b", "drop", "d", "label", "l", "reset", "t", "update-ref", "u", "noop"}
+)
+_MAIL_SHA = re.compile(r"^From ([0-9a-f]{40}) ", re.MULTILINE)
+
+
+#: git plumbing that writes objects (auditor round 5). A commit object written this way
+#: becomes history with no commit-creating verb (a fast-forward, `update-ref`), so the commit
+#: is judged where its text enters the object store.
+_OBJECT_WRITERS = frozenset({"hash-object", "replace", "unpack-objects", "index-pack"})
+
+
+def _commit_object_message(text: str) -> str:
+    """The message of a raw commit object: everything after its header's first blank line."""
+    _header, _sep, message = text.partition("\n\n")
+    return message
+
+
+def _object_write_decision(
+    verb: str,
+    words: list[str],
+    stdin: str | None,
+    repo: Path,
+    who: str,
+    segment: str,
+    roles: Any,
+) -> Decision | None:
+    """Judge git plumbing that writes objects, by the objects it writes (auditor round 5).
+
+    * ``hash-object -w`` of type ``commit`` (``-t commit``, ``-tcommit``, ``--type=commit``)
+      writes a commit object whose whole text the command chose. Each object it writes (its
+      file arguments, ``--stdin`` from a heredoc or ``< file``) is read and judged on its
+      message like a ``commit -m``. An object the command does not show (unseen stdin,
+      ``--stdin-paths``, an unreadable file) is refused. Other types, and ``hash-object``
+      without ``-w``, write no commit.
+    * ``replace`` makes git show one object in place of another, so a forged commit could
+      stand in for a real one. Only listing (``-l``/``--list``, no arguments) and deleting
+      (``-d``/``--delete``) are allowed.
+    * ``unpack-objects`` and ``index-pack`` write every object of a pack the gate cannot read.
+      They are refused."""
+    args = words[words.index(verb) + 1 :]
+    if verb == "replace":
+        if not args or {"-l", "--list", "-d", "--delete"}.intersection(args):
+            return None
+        return Decision(
+            False,
+            f"git replace makes git show one object in place of another "
+            f"({segment.strip()[:80]!r}); "
+            f"{who} could stand a forged {roles.AUDITOR_TRAILER!r} commit in for a real one. "
+            f"{ROLE_LAW}.",
+        )
+    if verb in {"unpack-objects", "index-pack"}:
+        return Decision(
+            False,
+            f"git {verb} writes every object of a pack the gate cannot read "
+            f"({segment.strip()[:80]!r}); {who} may not write commits it cannot judge. "
+            f"{ROLE_LAW}.",
+        )
+    if "-w" not in args:
+        return None
+    kinds = _option_values(args, frozenset({"-t", "--type"}))
+    if kinds and all(kind != "commit" for kind in kinds):
+        return None
+    if not kinds:
+        return None  # hash-object's type defaults to blob
+    if "--stdin-paths" in args:
+        return _unreadable(who, segment, roles)
+    texts: list[str] = []
+    valued = frozenset({"-t", "--type", "--path"})
+    operands = [w for w in _non_options(args, valued) if w != "<"]
+    redirect = None
+    if "<" in words:
+        at = words.index("<")
+        redirect = words[at + 1] if at + 1 < len(words) else None
+        operands = [w for w in operands if w != redirect]
+    elif any(w.startswith("<") and not w.startswith("<<") for w in words):
+        redirect = next(w[1:] for w in words if w.startswith("<") and not w.startswith("<<"))
+    sources = list(operands)
+    if "--stdin" in args:
+        if stdin is not None:
+            texts.append(stdin)
+        elif redirect:
+            sources.append(redirect)
+        else:
+            return _unreadable(who, segment, roles)
+    for name in sources:
+        path = Path(os.path.expanduser(name))
+        text = _read(path if path.is_absolute() else repo / path)
+        if text is None:
+            return _unreadable(who, segment, roles)
+        texts.append(text)
+    if not texts:
+        return _unreadable(who, segment, roles)
+    for text in texts:
+        message = _commit_object_message(text)
+        if _RUNTIME_TEXT.search(message) and stdin is None:
+            return _unreadable(who, segment, roles)
+        if roles._carries_auditor_trailer(message.strip()):
+            return _forged(who, segment, roles)
+    return None
+
+
+#: git commands that move HEAD or a branch onto other commits (auditor round 6), plus those
+#: that bring in commits the gate cannot see before they run.
+_HISTORY_MOVERS = frozenset(
+    {
+        "merge",
+        "rebase",
+        "reset",
+        "update-ref",
+        "branch",
+        "checkout",
+        "switch",
+        "symbolic-ref",
+        "worktree",
+        "pull",
+        "fetch",
+        "push",
+        "remote",
+        "config",
+    }
+)
+#: Options of a stopped operation, never a move onto new commits.
+_STOPPED_OPTIONS = frozenset(
+    {"--continue", "--skip", "--abort", "--quit", "--edit-todo", "--show-current-patch"}
+)
+#: Options that take a value, per verb, so the value is never read as a target.
+_MOVER_VALUED: dict[str, frozenset[str]] = {
+    "merge": frozenset(
+        {
+            "-m",
+            "-F",
+            "--file",
+            "-s",
+            "--strategy",
+            "-X",
+            "--strategy-option",
+            "--into-name",
+            "-S",
+            "--gpg-sign",
+            "--cleanup",
+        }
+    ),
+    "rebase": frozenset(
+        {
+            "--onto",
+            "-x",
+            "--exec",
+            "-s",
+            "--strategy",
+            "-X",
+            "--strategy-option",
+            "-S",
+            "--gpg-sign",
+            "--whitespace",
+            "-C",
+        }
+    ),
+    "reset": frozenset({"--pathspec-from-file"}),
+    "branch": frozenset(
+        {
+            "-t",
+            "--track",
+            "-u",
+            "--set-upstream-to",
+            "--contains",
+            "--no-contains",
+            "--merged",
+            "--no-merged",
+            "--sort",
+            "--format",
+            "--points-at",
+            "--column",
+        }
+    ),
+    "checkout": frozenset({"-b", "-B", "--orphan", "--conflict", "--pathspec-from-file"}),
+    "switch": frozenset(
+        {"-c", "-C", "--create", "--force-create", "--orphan", "--conflict", "-t", "--track"}
+    ),
+    "update-ref": frozenset({"-m"}),
+    "worktree": frozenset({"-b", "-B", "--reason"}),
+}
+
+
+def _segment_repo(words: list[str], verb: str, here: Path) -> Path:
+    """The repository a git segment runs in: ``here`` moved by every ``-C <dir>``."""
+    repo = here
+    for index, word in enumerate(words[1:], start=1):
+        if word == verb:
+            break
+        if word == "-C" and index + 1 < len(words):
+            step = Path(os.path.expanduser(words[index + 1]))
+            repo = step if step.is_absolute() else repo / step
+    return repo
+
+
+def _resolves(repo: Path, rev: str) -> str | None:
+    """The commit ``rev`` names in ``repo``, or None."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{rev}^{{commit}}"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = proc.stdout.decode(errors="replace").strip()
+    return out if proc.returncode == 0 and out else None
+
+
+#: How many entering commits one move may bring; more is refused rather than half-judged.
+_ENTERING_LIMIT = 2000
+
+
+def _entering_reason(repo: Path, target: str, base: str, roles: Any) -> str | None:
+    """Why moving ``base`` to ``target`` would bring an unverified auditor commit, or None.
+
+    The commits judged are those ``target`` brings that are in neither ``base`` nor anything
+    published on ``origin`` (``rev-list <target> --not <base> --remotes=origin``). Each one
+    carrying the auditor trailer must verify as the registered auditor's own (D2). A target
+    that does not resolve brings nothing (git refuses the move itself)."""
+    sha = _resolves(repo, target)
+    if sha is None:
+        return None
+    exclude = [base] if _resolves(repo, base) else []
+    try:
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "rev-list",
+                f"--max-count={_ENTERING_LIMIT + 1}",
+                sha,
+                "--not",
+                *exclude,
+                "--remotes=origin",
+            ],
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"cannot list the commits it brings ({exc})"
+    if proc.returncode != 0:
+        return "cannot list the commits it brings"
+    shas = proc.stdout.decode(errors="replace").split()
+    if len(shas) > _ENTERING_LIMIT:
+        return f"it brings more than {_ENTERING_LIMIT} commits, more than the gate judges"
+    commits = _picked_commits(repo, shas) if shas else []
+    if commits is None:
+        return "cannot read the commits it brings"
+    registered: dict[str, str] | None = None
+    for entering, commit in zip(shas, commits, strict=True):
+        if not roles._carries_auditor_trailer(commit.message):
+            continue
+        if registered is None:
+            cto = _lane_cto_session(roles)
+            registered = registered_auditors(repo, cto, roles) if cto else {}
+        reason = verify_auditor_commit(commit, registered, roles)
+        if reason is not None:
+            return f"{entering[:12]} is marked {roles.AUDITOR_TRAILER!r} but {reason}"
+    return None
+
+
+def _history_entry_decision(
+    verb: str,
+    words: list[str],
+    repo: Path,
+    who: str,
+    segment: str,
+    roles: Any,
+    judged: list[tuple[str, str | None]],
+) -> Decision | None:
+    """Judge a command that moves HEAD or a branch by the commits it brings (auditor round 6).
+
+    The baseline of an auditor test is the newest trailered commit in HEAD's history. A
+    commit made anywhere (a script, another repository) only matters once it enters that
+    history, so the entry is judged, not each way of making a commit:
+
+    * ``merge``, ``rebase <upstream>``/``--onto``, ``reset <rev>``, ``checkout``/``switch``
+      to a commit, ``branch <name> <start>``/``-f``, ``update-ref <ref> <new>``,
+      ``symbolic-ref HEAD <ref>`` and ``worktree add <path> <rev>``: every commit the target
+      brings that is neither already reachable nor published on ``origin``, and that carries
+      the auditor trailer, must verify as the registered auditor's own (D2).
+    * Commands whose commits the gate cannot see before they run are refused: ``pull``, a
+      ``fetch`` refspec into ``refs/heads`` or ``HEAD`` or into ``refs/remotes/origin`` from
+      another remote, ``push`` to the repository itself, ``update-ref --stdin``, and a
+      ``fetch`` followed by a move in the same command. So is rewriting the trust anchor:
+      changing the ``origin`` URL, or ``update-ref`` of ``refs/remotes/origin/*``."""
+    args = words[words.index(verb) + 1 :]
+
+    def refuse(why: str) -> Decision:
+        return Decision(
+            False,
+            f"{segment.strip()[:100]!r}: {why}. A commit marked {roles.AUDITOR_TRAILER!r} "
+            f"enters {who}'s history only as the registered auditor's own (git am route). "
+            f"{ROLE_LAW}.",
+        )
+
+    def judge(target: str, base: str = "HEAD") -> Decision | None:
+        reason = _entering_reason(repo, target, base, roles)
+        return refuse(reason) if reason is not None else None
+
+    if _STOPPED_OPTIONS.intersection(args):
+        return None  # a resume is judged by _resume_decision; an abort brings nothing
+    valued = _MOVER_VALUED.get(verb, frozenset())
+    operands = _non_options(args, valued)
+    if verb == "fetch":
+        remote = operands[0] if operands else "origin"
+        for spec in operands[1:]:
+            dest = spec.lstrip("+").partition(":")[2]
+            if not dest:
+                continue
+            if dest in {"HEAD"} or dest.startswith(("refs/heads/", "heads/")) or "/" not in dest:
+                return refuse(
+                    f"the refspec {spec!r} writes a local branch from commits the "
+                    "gate cannot see before they arrive"
+                )
+            if dest.startswith("refs/remotes/origin/") and remote != "origin":
+                return refuse(
+                    f"the refspec {spec!r} rewrites origin's published refs from {remote!r}"
+                )
+        if remote == "origin":
+            return None  # what it brings lands under refs/remotes/origin, already trusted
+        later = False
+        for other, _body in judged:
+            if later:
+                try:
+                    other_words = _peel_launchers(shlex.split(other, comments=True))
+                except ValueError:
+                    continue
+                if (
+                    other_words
+                    and Path(other_words[0]).name == "git"
+                    and _git_verb(other_words) in _HISTORY_MOVERS - {"fetch", "config", "remote"}
+                ):
+                    return refuse(
+                        "a fetch and a move in one command: the gate judges the move "
+                        "before the fetch has brought its commits; run them apart"
+                    )
+            if other == segment:
+                later = True
+        return None
+    if verb == "pull":
+        return refuse(
+            "git pull merges commits the gate cannot see before they arrive; "
+            "run git fetch, then git merge"
+        )
+    if verb == "push":
+        if operands and operands[0] in {".", str(repo), "./"}:
+            return refuse("a push into the repository itself moves its branches unjudged")
+        return None
+    if verb == "remote":
+        if (
+            len(operands) >= 2
+            and operands[0] in {"set-url", "rename", "remove", "rm"}
+            and (operands[1] == "origin")
+        ):
+            return refuse("origin is what the gate trusts as published; it is not rewritten")
+        return None
+    if verb == "config":
+        keys = [w for w in operands if w.lower().startswith("remote.origin.")]
+        reads = {"--get", "--get-all", "--get-regexp", "--list", "-l", "get", "list"}
+        if keys and not reads.intersection(args):
+            return refuse("origin is what the gate trusts as published; it is not rewritten")
+        return None
+    if verb == "update-ref":
+        if "--stdin" in args:
+            return refuse("update-ref --stdin moves refs the command does not show")
+        if "-d" in args or "--delete" in args:
+            return None
+        if len(operands) < 2:
+            return None
+        ref, new = operands[0], operands[1]
+        if ref.startswith(("refs/remotes/origin/", "remotes/origin/")):
+            return refuse("origin's published refs are not rewritten locally")
+        base = ref if _resolves(repo, ref) else "HEAD"
+        return judge(new, base)
+    if verb == "symbolic-ref":
+        if len(operands) >= 2 and operands[0] == "HEAD":
+            return judge(operands[1])
+        return None
+    if verb == "worktree":
+        if operands[:1] == ["add"] and len(operands) >= 3:
+            return judge(operands[2])
+        return None
+    if verb == "merge":
+        targets = operands or (["@{upstream}"] if _resolves(repo, "@{upstream}") else [])
+        for target in targets:
+            ruling = judge(target)
+            if ruling is not None:
+                return ruling
+        return None
+    if verb == "rebase":
+        targets = _option_values(args, frozenset({"--onto"}))
+        targets += operands[:1] or (["@{upstream}"] if _resolves(repo, "@{upstream}") else [])
+        for target in targets:
+            ruling = judge(target)
+            if ruling is not None:
+                return ruling
+        return None
+    if verb == "reset":
+        if "--" in args:
+            return None  # paths only: the index, not HEAD
+        for target in operands[:1]:
+            return judge(target)
+        return None
+    if verb == "branch":
+        listing = {
+            "-l",
+            "--list",
+            "-a",
+            "-r",
+            "--all",
+            "--remotes",
+            "-d",
+            "-D",
+            "--delete",
+            "-m",
+            "-M",
+            "--move",
+            "--show-current",
+            "-v",
+            "-vv",
+        }
+        if listing.intersection(args) or len(operands) < 2:
+            return None
+        return judge(operands[1])
+    if verb in {"checkout", "switch"}:
+        if "--" in args:
+            return None  # paths only
+        # `-b <new> [<start>]`: the new name is the option's value, so the first operand is
+        # the start point (or the branch or commit checked out).
+        for target in operands[:1]:
+            if _resolves(repo, target) is None:
+                return None  # a path, or nothing git can check out
+            return judge(target)
+        return None
+    return None
+
+
+def _resumes(verb: str, args: list[str]) -> bool:
+    if verb in {"rebase", "cherry-pick", "revert"}:
+        return bool(_RESUME_OPTIONS.intersection(args))
+    if verb == "am":
+        return bool(_RESUME_OPTIONS.intersection(args) or {"-r", "--resolved"}.intersection(args))
+    return False
+
+
+def _git_dir(repo: Path) -> Path | None:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--absolute-git-dir"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return Path(proc.stdout.decode(errors="replace").strip())
+
+
+def _is_ancestor(repo: Path, commit: str, of: str) -> bool:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "merge-base", "--is-ancestor", commit, of],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0
+
+
+def _replayed_commit_reason(
+    repo: Path,
+    commit: _AuditorCommit,
+    sha: str | None,
+    orig_head: str | None,
+    roles: Any,
+) -> str | None:
+    """None when replaying ``commit`` writes no auditor trailer it may not: it carries none,
+    it is already history of the branch being replayed (``orig_head``), or it verifies as
+    the registered auditor's own commit."""
+    if not roles._carries_auditor_trailer(commit.message):
+        return None
+    if sha and orig_head and _is_ancestor(repo, sha, orig_head):
+        return None
+    cto = _lane_cto_session(roles)
+    registered = registered_auditors(repo, cto, roles) if cto else {}
+    return verify_auditor_commit(commit, registered, roles)
+
+
+def _read(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _resume_decision(
+    verb: str,
+    repo: Path,
+    who: str,
+    segment: str,
+    roles: Any,
+    chain: Callable[[str, Path], Decision | None],
+) -> Decision | None:
+    """Judge what resuming ``verb`` will do, from the state git saved (auditor round 4).
+
+    * rebase (merge backend): every remaining step of ``rebase-merge/git-rebase-todo``.
+      An ``exec`` step is judged by ``chain`` as the command it is. A step that replays a
+      commit (``pick``/``reword``/``edit``/``squash``/``fixup``/``merge -C|-c``) must replay
+      history of the branch being rebased, or a commit that verifies as the registered
+      auditor's own. Inert steps pass; an unknown step is refused.
+    * rebase (apply backend) and am: every remaining patch of ``rebase-apply``, judged the
+      same way by its ``From <sha>`` line and message.
+    * cherry-pick and revert: ``CHERRY_PICK_HEAD`` and every ``pick`` of ``sequencer/todo``.
+    A state file that exists but cannot be read is refused. No saved state: nothing to judge."""
+    git_dir = _git_dir(repo)
+    if git_dir is None:
+        return None  # not a repository: git itself refuses the resume
+    refuse = Decision
+
+    def unreadable(what: str) -> Decision:
+        return refuse(
+            False,
+            f"cannot read {what}, which `{segment.strip()[:80]}` would resume; a resume by "
+            f"{who} is judged on every step it runs. {ROLE_LAW}.",
+        )
+
+    def replay(sha: str, orig: str | None) -> Decision | None:
+        commits = _picked_commits(repo, [sha])
+        if commits is None:
+            return unreadable(f"commit {sha}")
+        for commit in commits:
+            reason = _replayed_commit_reason(repo, commit, sha, orig, roles)
+            if reason is not None:
+                return refuse(
+                    False,
+                    f"`{segment.strip()[:80]}` would replay {sha[:12]}, marked "
+                    f"{roles.AUDITOR_TRAILER!r}, which is neither history of the branch being "
+                    f"rewritten nor a verified auditor commit: {reason}. {ROLE_LAW}.",
+                )
+        return None
+
+    def patches(apply_dir: Path, orig: str | None) -> Decision | None:
+        nxt, last = _read(apply_dir / "next"), _read(apply_dir / "last")
+        if nxt is None or last is None:
+            return unreadable(f"{apply_dir}/next|last")
+        try:
+            first, final = int(nxt.strip()), int(last.strip())
+        except ValueError:
+            return unreadable(f"{apply_dir}/next|last")
+        for number in range(first, final + 1):
+            text = _read(apply_dir / f"{number:04d}")
+            if text is None:
+                return unreadable(f"{apply_dir}/{number:04d}")
+            shas = _MAIL_SHA.findall(text)
+            for index, commit in enumerate(_mails(text)):
+                sha = shas[index] if index < len(shas) else None
+                reason = _replayed_commit_reason(repo, commit, sha, orig, roles)
+                if reason is not None:
+                    return refuse(
+                        False,
+                        f"`{segment.strip()[:80]}` would apply patch {number:04d}, marked "
+                        f"{roles.AUDITOR_TRAILER!r}, which does not verify: {reason}. "
+                        f"{ROLE_LAW}.",
+                    )
+        return None
+
+    merge_dir, apply_dir = git_dir / "rebase-merge", git_dir / "rebase-apply"
+    if verb == "rebase" and merge_dir.is_dir():
+        todo = _read(merge_dir / "git-rebase-todo")
+        orig = _read(merge_dir / "orig-head")
+        if todo is None or orig is None:
+            return unreadable(f"{merge_dir}/git-rebase-todo")
+        for line in todo.splitlines():
+            step = line.strip()
+            if not step or step.startswith("#"):
+                continue
+            word, _, rest = step.partition(" ")
+            if word in _TODO_EXEC:
+                ruling = chain(rest.strip(), repo)
+                if ruling is not None:
+                    return ruling
+            elif word in _TODO_REPLAYS:
+                tokens = [t for t in rest.split() if t not in {"-C", "-c"}]
+                if not tokens:
+                    return unreadable(f"the step {step!r}")
+                ruling = replay(tokens[0], orig.strip())
+                if ruling is not None:
+                    return ruling
+            elif word in _TODO_MERGE:
+                tokens = rest.split()
+                for at, token in enumerate(tokens[:-1]):
+                    if token in {"-C", "-c"}:
+                        ruling = replay(tokens[at + 1], orig.strip())
+                        if ruling is not None:
+                            return ruling
+            elif word not in _TODO_INERT:
+                return refuse(
+                    False,
+                    f"the stopped rebase holds a step the gate does not know ({step!r}); "
+                    f"{who} may resume it only when every step is judged. {ROLE_LAW}.",
+                )
+        return None
+    if verb in {"rebase", "am"} and apply_dir.is_dir():
+        orig = _read(apply_dir / "orig-head") if verb == "rebase" else None
+        return patches(apply_dir, orig.strip() if orig else None)
+    if verb in {"cherry-pick", "revert"}:
+        if verb == "cherry-pick":
+            head = _read(git_dir / "CHERRY_PICK_HEAD")
+            if head is not None:
+                ruling = replay(head.strip(), None)
+                if ruling is not None:
+                    return ruling
+        todo_path = git_dir / "sequencer" / "todo"
+        if todo_path.exists():
+            todo = _read(todo_path)
+            if todo is None:
+                return unreadable(str(todo_path))
+            for line in todo.splitlines():
+                step = line.strip()
+                if not step or step.startswith("#"):
+                    continue
+                word, _, rest = step.partition(" ")
+                if word in {"pick", "p"}:
+                    tokens = rest.split()
+                    if not tokens:
+                        return unreadable(f"the step {step!r}")
+                    ruling = replay(tokens[0], None)
+                    if ruling is not None:
+                        return ruling
+                elif word not in {"revert", "r"}:
+                    return refuse(
+                        False,
+                        f"the stopped {verb} holds a step the gate does not know ({step!r}). "
+                        f"{ROLE_LAW}.",
+                    )
+    return None
+
+
+#: An editor assignment in the command text (`GIT_EDITOR=…`, `export EDITOR=…`); the group is
+#: its value.
+_EDITOR_ASSIGNMENT = re.compile(
+    r"(?<![\w-])(?:GIT_EDITOR|EDITOR|VISUAL|GIT_SEQUENCE_EDITOR)=('[^']*'|\"[^\"]*\"|[^\s;&|]*)"
+)
+#: Editors that leave the prepared message as it is.
+_NOOP_EDITORS = frozenset({"true", ":", "/bin/true", "/usr/bin/true"})
+#: Verbs whose `--continue` commits a message git prepared after a stop.
+_CONTINUABLE = frozenset({"merge", "rebase", "cherry-pick", "revert"})
+#: Where a stopped rebase keeps the message of the commit it will make.
+_REBASE_MESSAGES = ("rebase-merge/message", "rebase-apply/final-commit", "MERGE_MSG")
+
+
+def _unquote(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        value = value[1:-1]
+    return value.strip()
+
+
+def _noop_editor_assignment(word: str) -> bool:
+    name, sep, value = word.partition("=")
+    return (
+        bool(sep) and name in {"GIT_EDITOR", "EDITOR", "VISUAL"} and value.strip() in _NOOP_EDITORS
+    )
+
+
+def _editor_is_noop(repo: Path, command: str) -> bool:
+    """True only when the editor a `--continue` runs is certainly a no-op, whatever the
+    session's environment (auditor round 3). git resolves GIT_EDITOR, then core.editor, then
+    VISUAL, then EDITOR, then `vi`:
+
+    * the command assigns GIT_EDITOR (inline or exported) only to no-op values: True;
+    * the command unsets a variable (`unset`, `env -u`): False, the chain is not readable;
+    * a core.editor that is not a no-op: False, the command alone decides whether it runs;
+    * otherwise the inherited GIT_EDITOR, core.editor, VISUAL, EDITOR in that order, and
+      `vi` when none is set: True only when the first one present is a no-op.
+    An unreadable configuration is False (fail closed)."""
+    assigned = [
+        _unquote(v)
+        for v in re.findall(r"(?<![\w-])GIT_EDITOR=('[^']*'|\"[^\"]*\"|[^\s;&|]*)", command)
+    ]
+    if assigned:
+        return all(value in _NOOP_EDITORS for value in assigned)
+    if re.search(r"(?<![\w-])unset\b|(?<![\w-])env\b[^;&|]*\s-u\b", command):
+        return False
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "config", "--get", "core.editor"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode not in (0, 1):
+        return False
+    configured = proc.stdout.decode(errors="replace").strip()
+    if configured and configured not in _NOOP_EDITORS:
+        return False
+    for value in (
+        os.environ.get("GIT_EDITOR"),
+        configured,
+        os.environ.get("VISUAL"),
+        os.environ.get("EDITOR"),
+    ):
+        if value:
+            return value.strip() in _NOOP_EDITORS
+    return False
+
+
+def _prepared_messages(repo: Path, names: tuple[str, ...]) -> list[str] | None:
+    """The messages git prepared in ``repo``'s git directory under ``names`` (absent ones are
+    skipped); None when the git directory or an existing file cannot be read."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--absolute-git-dir"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return [] if not repo.exists() else None
+    git_dir = Path(proc.stdout.decode(errors="replace").strip())
+    found: list[str] = []
+    for name in names:
+        path = git_dir / name
+        if not path.exists():
+            continue
+        try:
+            found.append(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            return None
+    return found
+
+
+#: Message text the shell produces at run time: a command substitution, a backtick or a
+#: variable expansion (a single-quoted `$` is lost to shlex, so it is read the same way).
+_RUNTIME_TEXT = re.compile(r"\$\(|`|\$\{?[A-Za-z_]")
+
+
+def _heredoc_opener(segment: str) -> str:
+    """The command words before a heredoc operator, quoting removed."""
+    return segment.split("<<", 1)[0].replace("'", "").replace('"', "").strip()
+
+
+def _opens_editor(verb: str, args: list[str]) -> bool:
+    """True when this commit-creating command takes its message from an editor."""
+    if {"-e", "--edit"}.intersection(args):
+        return True
+    if verb == "commit":
+        if _option_values(args, frozenset({"-c", "--reedit-message"})):
+            return True
+        fixups = _option_values(args, frozenset({"--fixup"}))
+        if any(value.startswith(("amend:", "reword:")) for value in fixups):
+            # `--fixup=amend:<rev>` / `reword:<rev>` take the new message from the editor
+            # (auditor round 2); a plain `--fixup=<rev>` writes `fixup! <subject>` itself.
+            return True
+        given = _option_values(
+            args,
+            _COMMIT_MESSAGE_OPTIONS | _COMMIT_FILE_OPTIONS | frozenset({"-C", "--reuse-message"}),
+        )
+        if (
+            given
+            or "--no-edit" in args
+            or "--fixup" in args
+            or any(a.startswith("--fixup=") for a in args)
+        ):
+            return False
+        return True
+    if verb == "rebase":
+        return bool({"-i", "--interactive", "--edit-todo"}.intersection(args))
+    return False
+
+
+def _unreadable(who: str, segment: str, roles: Any) -> Decision:
+    return Decision(
+        False,
+        f"cannot read the message this commit takes ({segment.strip()[:120]!r}): an editor, a "
+        f"command substitution, a variable or an unreadable file writes it. A commit by {who} "
+        f"must show its message so the gate can tell it does not carry "
+        f"{roles.AUDITOR_TRAILER!r}. {ROLE_LAW}.",
+    )
+
+
+def _forged(who: str, segment: str, roles: Any) -> Decision:
+    return Decision(
+        False,
+        f"{roles.AUDITOR_TRAILER!r} marks a commit as the auditor's, and the newest one is the "
+        f"baseline for the auditor's tests; {who} may not write it "
+        f"({segment.strip()[:120]!r}). An auditor commit reaches a builder's branch only as "
+        f"the auditor's own commit, applied with git am and verified by the gate. {ROLE_LAW}.",
+    )
+
+
+# --- the verified auditor patch route (AUD-PATCH-ROUTE D2) ---------------------------------
+#
+# The auditor of an unpublished lane delivers its commit as a format-patch; the builder applies
+# it with `git am` (or cherry-picks the auditor's commit). The gate accepts such a commit when
+# it carries the auditor trailer, its Claude-Session trailer names an auditor that the lane's
+# CTO registered in a committed registry, its author is that auditor's registered identity, and
+# it touches only test paths. Once applied it is the newest auditor commit reachable from HEAD,
+# so `session_role.auditor_bytes` resolves the baseline to it with no further change.
+
+#: The ``auditors`` field of a campaign's committed grant file names the auditors its CTO
+#: launched (cto-grants.schema.json ``$defs.auditor``). Read only as committed at GRANTS_REF,
+#: so an entry on a lane branch does not count.
+_AUDITOR_KEYS = frozenset({"session", "cto_session", "author", "brief_sha256"})
+_SESSION_ID = re.compile(r"^session_[A-Za-z0-9]+$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_SESSION_TRAILER = "Claude-Session"
+_MAIL_SEPARATOR = re.compile(r"(?m)^From [0-9a-f]{40} ")
+
+
+def _valid_auditor(entry: Any) -> bool:
+    """Schema shape of one auditor entry (cto-grants.schema.json ``$defs.auditor``)."""
+    return (
+        isinstance(entry, dict)
+        and set(entry) == _AUDITOR_KEYS
+        and all(isinstance(entry[k], str) and entry[k].strip() for k in _AUDITOR_KEYS)
+        and bool(_SESSION_ID.match(entry["session"]))
+        and bool(_SESSION_ID.match(entry["cto_session"]))
+        and bool(_SHA256.match(entry["brief_sha256"]))
+        and entry["session"] != entry["cto_session"]
+    )
+
+
+def _lane_cto_session(roles: Any) -> str | None:
+    """The CTO this builder session is registered to, or None."""
+    try:
+        record = roles.child_record()
+    except Exception:  # noqa: BLE001 - a role probe never breaks the hook
+        return None
+    cto = record.get("cto_session") if isinstance(record, dict) else None
+    return cto if isinstance(cto, str) and cto.strip() else None
+
+
+def _self_registered(
+    workspace: Path, rel: str, session: str, roles: Any, deadline: float, clock: Any
+) -> bool:
+    """True when a commit at GRANTS_REF that added ``session`` to ``rel`` is that auditor's
+    own (its Claude-Session names it, or it carries the auditor trailer), or when that cannot
+    be read: an auditor never registers itself (CTO ANSWER AUD-PATCH-ROUTE)."""
+    try:
+        done = roles._git_bounded(
+            workspace,
+            ["log", "--format=%B%x00", f"-S{session}", GRANTS_REF, "--", rel],
+            deadline,
+            clock,
+        )
+    except Exception:  # noqa: BLE001 - unreadable history: treat as self-registered
+        return True
+    if done.returncode != 0:
+        return True
+    bodies = [b for b in done.stdout.decode("utf-8", errors="replace").split("\x00") if b.strip()]
+    if not bodies:
+        return True
+    for body in bodies:
+        if roles._carries_auditor_trailer(body.strip()):
+            return True
+        named = [
+            value.rstrip("/").rsplit("/", 1)[-1]
+            for value in _trailer_values(body.strip(), _SESSION_TRAILER, roles)
+        ]
+        if session in named:
+            return True
+    return False
+
+
+def registered_auditors(
+    workspace: Path,
+    cto_session: str,
+    roles: Any,
+    *,
+    budget_s: float = GRANT_READ_BUDGET_S,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict[str, str]:
+    """{auditor session id: author identity} that ``cto_session`` registered.
+
+    Read from the ``auditors`` field of every ``docs/campaigns/<campaign>/cto-grants.json``
+    as committed at GRANTS_REF (a builder's container holds no CTO pool record). An entry
+    counts when its ``cto_session`` is the builder's CTO and no commit that added it is the
+    auditor's own. A missing field, an unreadable ref, a git call past the budget or a
+    malformed file yields nothing (fail closed: the route is unavailable, never granted by
+    default)."""
+    deadline = clock() + budget_s
+    try:
+        listing = roles._git_bounded(
+            workspace,
+            ["ls-tree", "-r", "--name-only", GRANTS_REF, "--", "docs/campaigns"],
+            deadline,
+            clock,
+        )
+    except Exception:  # noqa: BLE001 - unreadable or past budget: no auditor (fail closed)
+        return {}
+    if listing.returncode != 0:
+        return {}
+    found: dict[str, str] = {}
+    for rel in listing.stdout.decode("utf-8", errors="replace").splitlines():
+        parts = rel.split("/")
+        if len(parts) != 4 or parts[3] != "cto-grants.json":
+            continue
+        try:
+            shown = roles._git_bounded(workspace, ["show", f"{GRANTS_REF}:{rel}"], deadline, clock)
+            document = json.loads(shown.stdout.decode("utf-8")) if shown.returncode == 0 else None
+        except Exception:  # noqa: BLE001 - one unreadable grant file names no auditor
+            continue
+        if not _valid_grant_document(document, parts[2]):
+            continue
+        for entry in document.get("auditors", []):
+            if entry["cto_session"] != cto_session:
+                continue
+            if _self_registered(workspace, rel, entry["session"], roles, deadline, clock):
+                continue
+            found[entry["session"]] = entry["author"].strip()
+    return found
+
+
+_GRANT_FILE_NAME = "cto-grants.json"
+
+
+def _names_campaign_grants(text: str) -> bool:
+    return _GRANT_FILE_NAME in text
+
+
+def auditor_grant_file_decision(
+    tool_name: str, tool_input: Any, cwd: Path, role: str | None, roles: Any
+) -> Decision | None:
+    """An auditor never writes a campaign grant file, so it cannot register itself in the
+    ``auditors`` field (CTO ANSWER AUD-PATCH-ROUTE). None = no ruling."""
+    if role != roles.ROLE_AUDITOR:
+        return None
+    denial = Decision(
+        False,
+        f"an auditor never writes a campaign's {_GRANT_FILE_NAME}: the auditors field is "
+        f"written by a docs-only PR from one of the CTO's builders, on the CTO's instruction, "
+        f"so an auditor cannot register itself. {ROLE_LAW}.",
+    )
+    if tool_name != "Bash":
+        target = mutated_path(tool_name, tool_input)
+        return denial if target is not None and target.name == _GRANT_FILE_NAME else None
+    command = str(tool_input.get("command") or "") if isinstance(tool_input, dict) else ""
+    if not _names_campaign_grants(command):
+        return None
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        return denial
+    for segment, stdin in judged:
+        if not _names_campaign_grants(segment) and not (stdin and _names_campaign_grants(stdin)):
+            continue
+        if any(_names_campaign_grants(t) for t in _redirect_targets(segment)):
+            return denial
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            return denial
+        if stdin is not None or not _segment_reads(words):
+            return denial
+    return None
+
+
+def _trailer_values(message: str, token: str, roles: Any) -> list[str]:
+    """Values of ``token`` in the message's final trailer block (git's rule)."""
+    values: list[str] = []
+    for line in roles._trailer_block(message.split("\n")):
+        separator = roles._separator_at(line)
+        if separator >= 1 and line[:separator].strip().lower() == token.lower():
+            values.append(line[separator + 1 :].strip())
+    return values
+
+
+@dataclass(frozen=True)
+class _AuditorCommit:
+    """What the gate reads of one commit a builder brings onto its branch."""
+
+    message: str
+    author: str
+    paths: tuple[str, ...]
+    diff: str = ""
+
+
+def _mails(text: str) -> list[_AuditorCommit]:
+    """The commits of a ``git format-patch`` mbox (one per ``From <sha>`` mail)."""
+    starts = [match.start() for match in _MAIL_SEPARATOR.finditer(text)] or [0]
+    commits: list[_AuditorCommit] = []
+    for begin, end in zip(starts, [*starts[1:], len(text)], strict=True):
+        mail = email.message_from_string(text[begin:end])
+        subject = str(email.header.make_header(email.header.decode_header(mail["Subject"] or "")))
+        subject = re.sub(r"^\s*\[[^\]]*PATCH[^\]]*\]\s*", "", subject).strip()
+        author = str(email.header.make_header(email.header.decode_header(mail["From"] or "")))
+        payload = mail.get_payload()
+        body = payload if isinstance(payload, str) else ""
+        notes, _sep, diff = body.partition("\n---\n")
+        if not _sep and "\ndiff --git " in "\n" + body:
+            notes, diff = "", body
+        elif not _sep:
+            # A patch with no diff (an empty commit) has no `---` line: its whole body is the
+            # message, up to the `-- ` signature format-patch appends.
+            notes, diff = body.split("\n-- \n", 1)[0], ""
+        paths = tuple(
+            match.group(1).strip()
+            for section in _DIFF_GIT.split(diff)[1:]
+            for match in [re.match(r"a/(\S+) b/(\S+)", section)]
+            if match is not None
+        )
+        message = f"{subject}\n\n{notes.strip()}".strip()
+        commits.append(_AuditorCommit(message, author.strip(), paths, diff))
+    return commits
+
+
+def _replays_the_baseline(commit: _AuditorCommit, repo: Path, roles: Any) -> bool:
+    """True when every file a mailed commit changes ends byte-identical to the auditor's
+    current baseline: re-applying the auditor's own commit, which the G13 byte-identity rule
+    already allows. Any doubt is False."""
+    sections = _DIFF_GIT.split(commit.diff)[1:]
+    if not sections:
+        return False
+    for section in sections:
+        plus = _PLUS_PATH.search(section)
+        if plus is None:
+            return False
+        path = repo / plus.group(1).strip()
+        try:
+            if not roles.auditor_authored(path):
+                return False
+            allowed = roles.auditor_bytes(path)
+            current = path.read_text(encoding="utf-8") if path.is_file() else ""
+        except (roles.AuthorshipUnknown, OSError, UnicodeDecodeError):
+            return False
+        post = _post_image(current, section)
+        if post is None or allowed is None or post.encode() != allowed:
+            return False
+    return True
+
+
+def verify_auditor_commit(
+    commit: _AuditorCommit, registered: dict[str, str], roles: Any
+) -> str | None:
+    """None when ``commit`` is a registered auditor's own commit; else why it is not."""
+    if not roles._carries_auditor_trailer(commit.message):
+        return "it does not carry the auditor trailer as a trailer"
+    sessions = [
+        value.rstrip("/").rsplit("/", 1)[-1]
+        for value in _trailer_values(commit.message, _SESSION_TRAILER, roles)
+    ]
+    if len(sessions) != 1:
+        return f"it names {len(sessions)} {_SESSION_TRAILER} trailers, not exactly one"
+    session = sessions[0]
+    if session not in registered:
+        return (
+            f"{_SESSION_TRAILER} {session} is not an auditor this lane's CTO registered in the "
+            f"auditors field of a committed {CTO_GRANTS_FILE} at {GRANTS_REF}"
+        )
+    if commit.author != registered[session]:
+        return (
+            f"its author {commit.author!r} is not the registered identity "
+            f"{registered[session]!r} of auditor {session} (author and trailer disagree)"
+        )
+    outside = [path for path in commit.paths if not roles.is_test_path(path)]
+    if outside:
+        return f"it changes {outside[0]}, which is not a test path"
+    return None
+
+
+def _picked_commits(repo: Path, revisions: list[str]) -> list[_AuditorCommit] | None:
+    """The commits a ``git cherry-pick`` applies, or None when one cannot be read."""
+    shas: list[str] = []
+    for revision in revisions:
+        listed = subprocess.run(
+            ["git", "-C", str(repo), "rev-list", "--no-walk", revision]
+            if ".." not in revision
+            else ["git", "-C", str(repo), "rev-list", "--reverse", revision],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+        if listed.returncode != 0:
+            return None
+        shas.extend(listed.stdout.decode().split())
+    commits: list[_AuditorCommit] = []
+    for sha in shas:
+        shown = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "show",
+                "--no-renames",
+                "--name-only",
+                "--format=%an <%ae>%x00%B%x00",
+                sha,
+            ],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+        if shown.returncode != 0:
+            return None
+        author, _, rest = shown.stdout.decode("utf-8", errors="replace").partition("\x00")
+        message, _, names = rest.partition("\x00")
+        paths = tuple(line for line in names.splitlines() if line.strip())
+        commits.append(_AuditorCommit(message.strip(), author.strip(), paths))
+    return commits
+
+
+def _commits_brought(
+    words: list[str], stdin: str | None, repo: Path
+) -> tuple[str, list[_AuditorCommit] | None]:
+    """(verb, commits) for ``git am`` / ``git cherry-pick``; commits None when unreadable."""
+    verb = _git_verb(words) or ""
+    args = words[words.index(verb) + 1 :] if verb in words else []
+    if verb == "am":
+        if {"--abort", "--skip", "--quit", "--show-current-patch"}.intersection(args):
+            return verb, []
+        names = [word for word in _non_options(args) if word != "<"]
+        texts: list[str] = []
+        for name in names:
+            source = Path(os.path.expanduser(name))
+            try:
+                texts.append((source if source.is_absolute() else repo / source).read_text("utf-8"))
+            except (OSError, UnicodeDecodeError):
+                return verb, None
+        if not names:
+            if stdin is None:
+                return verb, None if "--continue" not in args else []
+            texts.append(stdin)
+        return verb, [commit for text in texts for commit in _mails(text)]
+    if verb == "cherry-pick":
+        if {"--abort", "--skip", "--quit", "--continue"}.intersection(args):
+            return verb, []
+        revisions = _non_options(
+            args,
+            frozenset(
+                {"-m", "--mainline", "-X", "--strategy-option", "--strategy", "-S", "--gpg-sign"}
+            ),
+        )
+        return verb, _picked_commits(repo, revisions)
+    return verb, []
+
+
+def auditor_patch_route_decision(
+    command: str, cwd: Path, role: str | None, roles: Any
+) -> tuple[Decision | None, set[str]]:
+    """(refusal or None, repository-relative test paths that verified auditor commits change).
+
+    A non-auditor ``git am`` or ``git cherry-pick`` that brings a commit carrying the auditor
+    trailer is accepted only when that commit verifies (``verify_auditor_commit``); a commit
+    that carries the trailer and does not verify is refused (forged trailer, unregistered
+    auditor, author and trailer disagreeing, or code outside test paths). A cherry-picked
+    commit without the trailer that changes an auditor-authored test is refused as the
+    builder's own edit. A ``git am`` mbox without the trailer is judged by the existing
+    byte-identity rule on its diff."""
+    accepted: set[str] = set()
+    if role == roles.ROLE_AUDITOR or "git" not in command:
+        return None, accepted
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        return None, accepted
+    here = _leading_cd(command) or cwd
+    registered: dict[str, str] | None = None
+    who = role or "an unregistered session"
+    for segment, stdin in judged:
+        try:
+            words = _peel_launchers(shlex.split(segment, comments=True))
+        except ValueError:
+            continue
+        if not words or Path(words[0]).name != "git":
+            continue
+        verb, commits = _commits_brought(words, stdin, here)
+        if verb not in {"am", "cherry-pick"}:
+            continue
+        if commits is None:
+            return Decision(
+                False,
+                f"cannot read the commits git {verb} would apply ({segment.strip()[:120]!r}); "
+                f"{who} may bring commits only when the gate can verify the auditor's. "
+                f"{ROLE_LAW}.",
+            ), accepted
+        for commit in commits:
+            signed = roles._carries_auditor_trailer(commit.message)
+            if not signed:
+                if verb == "cherry-pick":
+                    touched = [here / path for path in commit.paths if roles.is_test_path(path)]
+                    try:
+                        protected = [path for path in touched if roles.auditor_authored(path)]
+                    except roles.AuthorshipUnknown as exc:
+                        return Decision(
+                            False,
+                            f"cannot tell whether the picked commit changes auditor tests "
+                            f"({exc}). {ROLE_LAW}.",
+                        ), accepted
+                    if protected:
+                        return Decision(
+                            False,
+                            f"{protected[0]} is auditor-authored and the picked commit, which is "
+                            f"not the auditor's, changes it. {ROLE_LAW}.",
+                        ), accepted
+                continue
+            if registered is None:
+                cto = _lane_cto_session(roles)
+                registered = registered_auditors(here, cto, roles) if cto else {}
+            reason = verify_auditor_commit(commit, registered, roles)
+            if reason is not None and verb == "am" and _replays_the_baseline(commit, here, roles):
+                continue  # the auditor's own commit, applied unchanged (G13 byte identity)
+            if reason is not None:
+                return Decision(
+                    False,
+                    f"git {verb} brings a commit marked {roles.AUDITOR_TRAILER!r} that the gate "
+                    f"cannot verify as the registered auditor's: {reason}. {ROLE_LAW}.",
+                ), accepted
+            accepted.update(commit.paths)
+    return None, accepted
 
 
 # --- CTO no-code rule judged by effect (GATE-FX, #1610) ------------------------------------
@@ -3676,6 +5154,42 @@ def assignment_store_bash_decision(
     return None
 
 
+def _bash_chain(
+    command: str,
+    cwd: Path,
+    role: str | None,
+    roles: Any,
+    env: Any,
+    own_ids: tuple[str, ...],
+) -> Decision:
+    """Every Bash ruling, in order, for ``command`` run in ``cwd``.
+
+    It is also the judge of a command git will run later on the session's behalf: an `exec`
+    step of a stopped rebase is judged by this same chain when `--continue` resumes it
+    (AUD-PATCH-ROUTE auditor round 4)."""
+
+    def chain(inner: str, where: Path) -> Decision | None:
+        verdict = _bash_chain(inner, where, role, roles, env, own_ids)
+        return None if verdict.allow else verdict
+
+    store_write = assignment_store_bash_decision(command, cwd, role, env=env)
+    if store_write is not None:
+        return store_write
+    grant_write = cto_grant_file_bash_decision(command, cwd, role, roles)
+    if grant_write is not None:
+        return grant_write
+    out_of_scope = cto_bash_write_decision(command, cwd, role, roles, own_ids)
+    if out_of_scope is not None:
+        return out_of_scope
+    forged = auditor_trailer_forge_decision(command, cwd, role, roles, chain=chain)
+    if forged is not None:
+        return forged
+    route, accepted = auditor_patch_route_decision(command, cwd, role, roles)
+    if route is not None:
+        return route
+    return bash_auditor_decision(command, cwd, role, roles, accepted_auditor_paths=accepted)
+
+
 def evaluate(
     tool_name: str,
     tool_input: Any,
@@ -3695,20 +5209,19 @@ def evaluate(
         return Decision(True, f"operator breakglass: {breakglass}")
     roles = _session_role()
     role = (role_of or roles.role_of)(session_id)
+    self_registration = auditor_grant_file_decision(tool_name, tool_input, cwd, role, roles)
+    if self_registration is not None:
+        return self_registration
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        store_write = assignment_store_bash_decision(str(command or ""), cwd, role, env=env)
-        if store_write is not None:
-            return store_write
-        grant_write = cto_grant_file_bash_decision(str(command or ""), cwd, role, roles)
-        if grant_write is not None:
-            return grant_write
         own_ids = (session_id or "", roles.remote_session_id())
+        # CTO_NO_CODE_BY_EFFECT_V1 (validate_cto_write_effect.py): the Bash branch itself judges
+        # every write target; _bash_chain repeats it for commands git runs later (an `exec`).
         out_of_scope = cto_bash_write_decision(str(command or ""), cwd, role, roles, own_ids)
         if out_of_scope is not None:
             return out_of_scope
-        return bash_auditor_decision(str(command or ""), cwd, role, roles)
+        return _bash_chain(str(command or ""), cwd, role, roles, env, own_ids)
 
     target = mutated_path(tool_name, tool_input)
     anchor = target if target is not None else cwd
