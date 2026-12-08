@@ -244,6 +244,177 @@ targets:
       && python scripts/validate_contracts.py
     node: false
     architecture_extractor: deterministic
+  # State (PEC-TARGETS-R). An installable setuptools package under src/
+  # (pyproject.toml), locked by uv.lock at 354a177. Runtime and `dev` extra
+  # pins come from that uv.lock: fastapi, jsonschema, pydantic, PyYAML,
+  # rfc8785, pymongo, pytest-asyncio and the type stubs. constellation-node-sdk
+  # is a git source; it is pinned to the exact commit uv.lock resolved for
+  # Gate_SDK `v1` (bc1c74c). ruff, mypy and pytest come from the repository's
+  # own Core-stamped requirements-ci.txt, the file `make setup` installs
+  # (Repo.mk repo-setup). Validation is the repository's documented local gate
+  # (AGENTS.md "Execution phases": make validate, make check, make test), run
+  # with PYTHON=python so it uses the toolchain interpreter on PATH.
+  Quantum-L9/l9-state:
+    pythonpath: [src]
+    python_packages:
+      - git+https://github.com/Quantum-L9/Gate_SDK.git@bc1c74c06d70126e82eba73c47df8f2f2af4bc2b
+      - fastapi==0.141.1
+      - jsonschema==4.26.0
+      - pydantic==2.13.4
+      - PyYAML==6.0.3
+      - rfc8785==0.1.4
+      - pymongo==4.18.2
+      - pytest-asyncio==1.5.0
+      - types-PyYAML==6.0.12.20261113
+      - types-jsonschema==4.26.0.20261006
+    requirements_files: [requirements-ci.txt]
+    validation_command: >-
+      make validate PYTHON=python
+      && make check PYTHON=python
+      && make test PYTHON=python
+    node: false
+  # Semantic compiler (PEC-TARGETS-R). An installable setuptools package under
+  # src/. It ships no uv.lock at 9294e4e. Its toolchain is the repository's own
+  # Core-pinned requirements-ci.txt (ruff, mypy, pytest, types-PyYAML,
+  # types-jsonschema), which `make setup` installs (Repo.mk repo-setup).
+  # pyproject.toml declares the runtime dependencies as ranges only (PyYAML>=6.0,
+  # jsonschema>=4.20). They are pinned here to the versions the Core stubs in
+  # requirements-ci.txt are cut for (types-PyYAML 6.0.12.x, types-jsonschema
+  # 4.26.0.x). setuptools and wheel use the build-system pins in
+  # pyproject.toml; the `dev` extra needs setuptools. Validation is the
+  # repository's make-v2 gate (make validate, make check, make test).
+  Quantum-L9/l9-semantic-compiler-engine:
+    pythonpath: [src]
+    python_packages:
+      - PyYAML==6.0.3
+      - jsonschema==4.26.0
+      - setuptools==80.9.0
+      - wheel==0.45.1
+    requirements_files: [requirements-ci.txt]
+    validation_command: >-
+      make validate PYTHON=python
+      && make check PYTHON=python
+      && make test PYTHON=python
+    node: false
+  # Enrichment Inference Engine (PEC-TARGETS-R). An installable package
+  # (setuptools find over app*, tools*) whose one lock is uv.lock at 3763140.
+  # Every pin below is that lock's resolution of the project dependencies plus
+  # the `dev` and `ci` groups, which `make setup` installs as the `full`
+  # profile (tools/deps/install_locked.sh). The extras are spelled as their
+  # locked members: uvicorn[standard] is uvloop, httptools, watchfiles,
+  # websockets and python-dotenv, and sqlalchemy[asyncio] is greenlet.
+  # constellation-node-sdk is pinned to the commit uv.lock resolved for
+  # Gate_SDK `v1` (5c1cfc2). ruff, mypy and pytest are excluded from uv.lock
+  # ([tool.uv] exclude-dependencies). They are pinned to the Core consumer pins
+  # at the installer's CORE_REF ff4d6c9 (l9-ci-core
+  # .github/actions/install-consumer-ci/requirements-consumer-ci.txt).
+  # Tests import app/ from the repository root (Repo.mk PYTHONPATH=.).
+  # Validation is the documented local gate (CLAUDE.md: make validate, make
+  # check, make test). repo-validate checks the Gate_SDK tag over the network.
+  Quantum-L9/Enrichment.Inference.Engine:
+    pythonpath: [.]
+    python_packages:
+      - git+https://github.com/Quantum-L9/Gate_SDK.git@5c1cfc2049b7d8d762d6a08289b465929d6f732e
+      - aiofiles==25.1.0
+      - asyncpg==0.32.0
+      - defusedxml==0.7.1
+      - fastapi==0.163.1
+      - uvicorn==0.54.0
+      - uvloop==0.23.0
+      - httptools==0.9.0
+      - watchfiles==1.3.0
+      - websockets==17.3
+      - python-dotenv==1.2.4
+      - httpx==0.28.1
+      - pydantic==2.14.3
+      - pydantic-settings==2.16.3
+      - PyYAML==6.0.3
+      - redis==8.1.0
+      - sqlalchemy==2.1.6
+      - greenlet==3.5.6
+      - alembic==1.20.1
+      - structlog==26.1.0
+      - perplexityai==0.46.1
+      - opentelemetry-api==1.45.2
+      - opentelemetry-sdk==1.45.2
+      - opentelemetry-exporter-otlp-proto-grpc==1.45.2
+      - opentelemetry-instrumentation-fastapi==0.66b2
+      - opentelemetry-instrumentation-httpx==0.66b2
+      - opentelemetry-instrumentation-redis==0.66b2
+      - pytest-asyncio==1.5.0
+      - pytest-httpx==0.36.2
+      - pytest-cov==7.1.0
+      - respx==0.23.1
+      - coverage==7.17.3
+      - jsonschema==4.26.0
+      - types-PyYAML==6.0.12.20261113
+      - pytest-xdist==3.8.0
+      - pytest-timeout==2.4.0
+      - ruff==0.16.1
+      - mypy==2.3.0
+      - pytest==9.1.1
+    requirements_files: []
+    validation_command: "make validate && make check && make test"
+    node: false
+  # Cognitive Engine Graphs (PEC-TARGETS-R). Not an installable package:
+  # [tool.uv] package = false. exec_env already detects that and takes its
+  # unpacked-project path (exec_env._uv_package_disabled), so no `installable`
+  # declaration is needed. Tests run from the repository root (Repo.mk
+  # PYTHONPATH=.), so `.` is on PYTHONPATH for the baseline. Every pin
+  # below is uv.lock at d5493ec: the project dependencies plus the `dev` and
+  # `ci` groups and the `tools` group's yamllint, which `make setup` installs as
+  # the `full` profile. uvicorn[standard] is spelled as its locked members.
+  # testcontainers[neo4j] adds only neo4j, which is already pinned.
+  # constellation-node-sdk is pinned to the commit uv.lock resolved for
+  # Gate_SDK `v1` (5c1cfc2). uv is pinned from tools/deps/uv-bootstrap.txt.
+  # repo-validate runs `uv lock --check`, and uv is excluded from the lock.
+  # ruff, mypy and pytest are pinned to the Core consumer pins at the
+  # installer's CORE_REF `v2`, which is ff4d6c9. Validation is the documented
+  # local gate (AGENTS.md: make validate, make check, make test). make test is
+  # the unit suite and needs neither Docker nor Neo4j. Repo.mk uses `python3`
+  # when no .venv exists, which is the toolchain interpreter on PATH.
+  Quantum-L9/Cognitive.Engine.Graphs:
+    pythonpath: [.]
+    python_packages:
+      - git+https://github.com/Quantum-L9/Gate_SDK.git@5c1cfc2049b7d8d762d6a08289b465929d6f732e
+      - fastapi==0.163.1
+      - uvicorn==0.54.0
+      - uvloop==0.23.0
+      - httptools==0.9.0
+      - watchfiles==1.3.0
+      - websockets==17.4
+      - python-dotenv==1.2.4
+      - neo4j==5.28.8
+      - pydantic==2.14.3
+      - pydantic-settings==2.16.3
+      - PyYAML==6.0.3
+      - types-PyYAML==6.0.12.20250915
+      - python-multipart==0.0.34
+      - apscheduler==3.11.3
+      - httpx==0.28.1
+      - structlog==26.1.0
+      - prometheus-client==0.26.0
+      - numpy==2.5.5
+      - openai==1.109.1
+      - asyncpg==0.32.0
+      - pytest-asyncio==1.5.0
+      - pytest-cov==7.1.0
+      - pytest-mock==3.17.0
+      - pytest-xdist==3.8.0
+      - pytest-timeout==2.4.0
+      - faker==40.54.0
+      - jsonschema==4.26.0
+      - openapi-spec-validator==0.9.0
+      - hypothesis==6.170.15
+      - testcontainers==4.13.3
+      - yamllint==1.38.0
+      - uv==0.13.8
+      - ruff==0.16.1
+      - mypy==2.3.0
+      - pytest==9.1.1
+    requirements_files: []
+    validation_command: "make validate && make check && make test"
+    node: false
 
 tools:
   # Static binaries mounted read-only from the host at a pinned version (H1).

@@ -59,7 +59,15 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*([<>=!~]=?[A-Za-z0-9.*+!-]+)?$"
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*([<>=!~]=?[A-Za-z0-9.*+!-]+)?$"
+              },
+              {
+                "$comment": "A git-sourced dependency, pinned to the full commit its lock file resolved. A tag, branch or short id is refused.",
+                "pattern": "^git\\+https://github\\.com/Quantum-L9/[A-Za-z0-9._-]+\\.git@[0-9a-f]{40}$"
+              }
+            ]
           },
           "uniqueItems": true
         },
