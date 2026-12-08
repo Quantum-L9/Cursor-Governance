@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -136,9 +137,11 @@ def validate_campaign_source(data: dict[str, Any]) -> list[str]:
         Draft202012Validator(schema).iter_errors(data),
         key=lambda item: list(item.path),
     )
-    return [
-        f"{'.'.join(str(part) for part in err.path) or '<root>'}: {err.message}" for err in errors
-    ] + _allowed_command_ceiling_errors(data)
+    return (
+        [f"{'.'.join(str(part) for part in err.path) or '<root>'}: {err.message}" for err in errors]
+        + _allowed_command_ceiling_errors(data)
+        + _generator_validation_overlap_errors(data)
+    )
 
 
 def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
@@ -170,6 +173,45 @@ def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
                         f"tasks.{index}.allowed_commands.{position}: {entry!r}: {problem}"
                     )
                     break
+    return errors
+
+
+def _command_argv(command: str) -> tuple[str, ...]:
+    try:
+        return tuple(shlex.split(command))
+    except ValueError:
+        return tuple(command.split())
+
+
+def _generator_validation_overlap_errors(data: dict[str, Any]) -> list[str]:
+    """A generator command declared as a validation command too (lane PEC-GENERATORS).
+
+    Draft 2020-12 cannot say "no item of A equals an item of B" across sibling
+    fields, so the rule sits beside the schema in the same entry point. The
+    Source Contract and the worker allow-list renderer refuse the same pair, so a
+    source cannot pass check-input and then fail at registration or launch.
+    Commands compare as argv (shlex tokens): spacing between tokens never decides.
+    """
+    errors: list[str] = []
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    for index, task in enumerate(tasks if isinstance(tasks, list) else []):
+        if not isinstance(task, dict):
+            continue
+        validations = {
+            _command_argv(text)
+            for entry in task.get("validation") or []
+            if isinstance(entry, dict)
+            for text in [str(entry.get("command_or_inspection") or entry.get("command") or "")]
+            if text.strip()
+        }
+        generators = task.get("generators")
+        for position, item in enumerate(generators if isinstance(generators, list) else []):
+            command = item.get("command") if isinstance(item, dict) else None
+            if isinstance(command, str) and _command_argv(command) in validations:
+                errors.append(
+                    f"tasks.{index}.generators.{position}: {command!r} is also a validation "
+                    "command; a generator may never be declared as a validation command"
+                )
     return errors
 
 

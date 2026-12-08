@@ -264,12 +264,16 @@ REPO_TEST_FAST_PATHS += ops/scripts/tests/test_compose_pr_problem_intent_audit.p
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_cited_commits.py
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_threads_cited_commits.py
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_live_origin.py
+# MAIN-RED (2026-12-08): the PEC-HOST-PUBLISH campaign-source tests (#1669) ran
+# in no required pull-request check. Literal file only; tests/governance/policy
+# stays on the pinned baseline.
+REPO_TEST_FAST_PATHS += tests/governance/test_ci_core_pec_campaign_sources.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
 .PHONY: repo-test-fast
 repo-test-fast: venv ## Run the bounded pull-request test selection (literal paths)
-	TESTING=true PYTHONPATH="$(CURDIR)" $(PYTHON) -m pytest $(REPO_TEST_FAST_PATHS) \
+	TESTING=true PYTHONPATH="$(CURDIR)$${PYTHONPATH:+:$$PYTHONPATH}" $(PYTHON) -m pytest $(REPO_TEST_FAST_PATHS) \
 		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider \
 		--cov=. --cov-report=xml --cov-report=term \
 		--cov-fail-under=$(REPO_TEST_FAST_COV_FAIL_UNDER)
