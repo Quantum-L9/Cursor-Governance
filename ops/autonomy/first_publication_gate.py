@@ -993,6 +993,23 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
                     "cannot run; an unknown scope is not an in-scope push (E6)"
                 )
                 return _deny("git push", detail, is_first=False)
+            if expanded and holds_assignment_receipt():
+                # A3b: a session holding an auditor assignment receipt is judged by the
+                # contribution decision instead; every other session keeps the denial below.
+                target = form.get("branch")
+                if not target or target == "HEAD":
+                    target = _git_out(push_root, "rev-parse", "--abbrev-ref", "HEAD") or ""
+                decision = contribution_admission(
+                    push_root, target, str(form.get("remote") or "origin")
+                )
+                if decision["admitted"]:
+                    continue
+                detail = (
+                    f"auditor contribution to {decision.get('pr') or branch!r} not admitted: "
+                    f"{decision['reasons']}. Only new tests/**/test_*.py from the PR's "
+                    "assigned auditor are admitted (A3b, CA-Q3)."
+                )
+                return _deny("git push", detail, is_first=False)
             if expanded:
                 detail = (
                     f"push touches files outside {branch!r}'s existing PR scope: "
@@ -1009,9 +1026,221 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
     return None
 
 
+# --------------------------------------------------------------------------
+# Auditor contribution decision (A3b, conformance-auditor-2026-12-08; CA-Q3, CA-Q5)
+#
+# One decision for every publication route: the raw-push verdict below, the
+# publisher (open_pr_after_gate.sh, every push attempt) and the local gate's
+# expected-red branch (run_pr_gate.sh) all call contribution_admission, the
+# shell ones through the ``contribution`` CLI. It only ever ADMITS files a
+# verified, assigned auditor adds as new live test modules; it never widens what
+# a session without an assignment receipt may publish (CA-Q3 Q2). Every value it
+# cannot read is a reason, so the result is not admitted (L9-UNKNOWN-001).
+
+
+def _session_role() -> Any:
+    try:
+        import session_role
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy import session_role
+    return session_role
+
+
+def holds_assignment_receipt() -> bool:
+    """True when this host session has an A3 assignment receipt on disk.
+
+    Only selects which decision applies; the receipt proves nothing by itself
+    (``session_role.assignment_decision`` re-derives it from host evidence).
+    """
+    try:
+        roles = _session_role()
+        sid = roles.current_session_id()
+        return bool(sid) and roles.assignment_path(sid).is_file()
+    except Exception:  # noqa: BLE001 - a probe fault selects the unchanged (stricter) path
+        return False
+
+
+def _open_pr_number(root: Path, branch: str, remote: str = "origin") -> tuple[str, int] | None:
+    """(owner/name, number) of ``branch``'s open PR over REST, or None."""
+    try:
+        from open_pr_probe import repo_slug
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.open_pr_probe import repo_slug
+    slug = repo_slug(root, remote)
+    if slug is None:
+        return None
+    owner = slug.split("/", 1)[0]
+    pulls = _rest_json(
+        [f"repos/{slug}/pulls?head={owner}:{branch}&state=open&per_page=1"], cwd=root
+    )
+    if not isinstance(pulls, list) or len(pulls) != 1 or not isinstance(pulls[0], dict):
+        return None
+    number = pulls[0].get("number")
+    return (slug, number) if isinstance(number, int) else None
+
+
+def _name_status(root: Path, tip: str) -> list[tuple[str, str]] | None:
+    out = _git_out(root, "diff", "--name-status", "-M", f"{tip}..HEAD")
+    if out is None:
+        return None
+    entries: list[tuple[str, str]] = []
+    for line in out.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 2:
+            return None
+        entries.append((parts[0], parts[-1]))
+        if parts[0][:1] in {"R", "C"} and len(parts) == 3:
+            entries.append(("D" if parts[0][:1] == "R" else "C", parts[1]))
+    return entries
+
+
+def _authored_at(root: Path, tip: str, path: str) -> bool | None:
+    """Whether ``path`` was already auditor-authored at the remote tip (not by the
+    outgoing commits), as session_role judges authorship; None when unreadable."""
+    roles = _session_role()
+    if not roles.is_test_path(path):
+        return False
+    shown = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        ["git", "-C", str(root), "show", f"{tip}:{path}"],
+        capture_output=True,
+        check=False,
+        timeout=20,
+    )
+    if shown.returncode == 0 and any(
+        roles.AUDITOR_MARKER in line
+        for line in shown.stdout.decode("utf-8", errors="replace").splitlines()[:10]
+    ):
+        return True
+    log = _git_out(root, "log", "--format=%H%x00%B%x01", tip, "--", path)
+    if log is None:
+        return None
+    return any(
+        roles._carries_auditor_trailer(entry.strip("\n").partition("\x00")[2])
+        for entry in log.split("\x01")
+        if entry.strip()
+    )
+
+
+def _head_bytes(root: Path) -> Any:
+    def read(path: str) -> bytes | None:
+        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(root), "show", f"HEAD:{path}"],
+            capture_output=True,
+            check=False,
+            timeout=20,
+        )
+        return proc.stdout if proc.returncode == 0 else None
+
+    return read
+
+
+def contribution_admission(root: Path, branch: str, remote: str = "origin") -> dict[str, Any]:
+    """Whether the outgoing commits on ``branch`` are an admissible auditor contribution.
+
+    Returns ``{"admitted", "reasons", "pr", "remote_tip", "contributed"}``. Admitted only
+    when every condition holds (A3b SPEC §2.1): the open PR and its complete file list are
+    read; outside the PR's footprint the outgoing changes are new live test modules only
+    (``session_role.contribution_scope_reasons``); inside it, only test files already
+    auditor-authored at the remote tip change; this session is that PR's assigned auditor
+    (``session_role.assignment_decision``); and the remote tip is unchanged at the end.
+    """
+    try:
+        from sync_generated_artifacts import is_generated_path
+    except ImportError:  # pragma: no cover - package import
+        from ops.scripts.sync_generated_artifacts import is_generated_path
+    roles = _session_role()
+    reasons: list[str] = []
+    result: dict[str, Any] = {
+        "admitted": False,
+        "reasons": reasons,
+        "pr": None,
+        "remote_tip": None,
+        "contributed": [],
+    }
+    identity = _open_pr_number(root, branch, remote)
+    pr_files = _open_pr_files(root, branch, remote)
+    tip = _remote_branch_rev(root, remote, branch)
+    result["remote_tip"] = tip
+    if identity is None:
+        reasons.append(f"the open pull request for {branch!r} could not be identified")
+    else:
+        result["pr"] = f"{identity[0]}#{identity[1]}"
+    if pr_files is None:
+        reasons.append("the open pull request's file list could not be read completely")
+    if not tip:
+        reasons.append(f"the remote tip of {branch!r} could not be read")
+    entries = _name_status(root, tip) if tip else None
+    if tip and entries is None:
+        reasons.append("the outgoing changes could not be read")
+    if entries is not None and pr_files is not None:
+        base_ref = _git_out(root, "rev-parse", "--verify", f"{remote}/main")
+        if base_ref:
+            branch_diff = _git_out(root, "diff", "--name-only", f"{base_ref}...HEAD") or ""
+            branch_files = {line.strip() for line in branch_diff.splitlines() if line.strip()}
+            entries = [(s, p) for s, p in entries if p in branch_files or s[:1] == "D"]
+        outside: list[tuple[str, str]] = []
+        for status, path in entries:
+            if is_generated_path(path):
+                continue
+            if path not in pr_files:
+                outside.append((status, path))
+                continue
+            authored = _authored_at(root, str(tip), path)
+            if authored is None:
+                reasons.append(f"{path}: authorship at the remote tip could not be read")
+            elif not authored:
+                reasons.append(
+                    f"{path}: changes a file of the PR the auditor did not author "
+                    "(implementation, configuration or a builder test)"
+                )
+        if outside:
+            reasons.extend(roles.contribution_scope_reasons(outside, _head_bytes(root)))
+            result["contributed"] = sorted(p for s, p in outside if s[:1] == "A")
+    if result["pr"]:
+        reasons.extend(roles.assignment_decision(result["pr"]))
+    if tip and _remote_branch_rev(root, remote, branch) != tip:
+        reasons.append("remote head moved during evaluation; re-evaluate")
+    result["admitted"] = not reasons
+    return result
+
+
+def _main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Auditor contribution decision (A3b)")
+    parser.add_argument("command", choices=("contribution",))
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--branch", required=True)
+    parser.add_argument("--remote", default="origin")
+    parser.add_argument(
+        "--if-receipt",
+        action="store_true",
+        help="exit 3 (not applicable) when this session holds no assignment receipt",
+    )
+    args = parser.parse_args(argv)
+    if args.if_receipt and not holds_assignment_receipt():
+        print(json.dumps({"applies": False}))
+        return 3
+    try:
+        decision = contribution_admission(Path(args.root), args.branch, args.remote)
+    except Exception as exc:  # noqa: BLE001 - a fault is never an admission
+        decision = {"admitted": False, "reasons": [f"decision failed: {exc}"]}
+    print(json.dumps(decision, sort_keys=True))
+    return 0 if decision.get("admitted") is True else 1
+
+
+main = _main
+
+
 __all__ = [
     "PUSH_BREAKGLASS_ENV",
     "breakglass_reason",
+    "contribution_admission",
+    "holds_assignment_receipt",
     "first_publication_verdict",
     "publication_forms",
 ]
+
+
+if __name__ == "__main__":
+    sys.exit(_main())

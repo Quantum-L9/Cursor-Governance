@@ -317,3 +317,17 @@ def test_the_cli_exits_zero_only_when_admitted(lane: Path, tmp_path: Path) -> No
     # The shell call sites (publisher, local gate) use only this CLI (SPEC §2.1).
     _commit(lane, NEW_TEST, RED)
     assert fpg.main(["contribution", "--root", str(lane), "--branch", BRANCH]) != 0
+
+
+def test_the_cli_is_not_applicable_without_a_receipt(lane: Path) -> None:
+    # Builders see no change in the publisher (CA-Q3 Q2): exit 3, nothing judged.
+    _commit(lane, NEW_TEST, RED, "builder: test")
+    argv = ["contribution", "--root", str(lane), "--branch", BRANCH, "--if-receipt"]
+    assert fpg.main(argv) == 3
+
+
+def test_the_cli_admits_an_assigned_auditor(lane: Path, tmp_path: Path) -> None:
+    _assign(tmp_path)
+    _commit(lane, NEW_TEST, RED)
+    argv = ["contribution", "--root", str(lane), "--branch", BRANCH, "--if-receipt"]
+    assert fpg.main(argv) == 0
