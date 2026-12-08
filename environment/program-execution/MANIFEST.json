@@ -1531,15 +1531,15 @@
     },
     {
       "path": "container/pec-container.schema.json",
-      "sha256": "9626a2425988a240bd46ed81f05b7fda4250024c73f7cffcbca9d433f21b0ded"
+      "sha256": "fea9e4f58a51b06b8b364ab0fa223eff4dbd1d527876356435d8cc70197bbd42"
     },
     {
       "path": "container/pec-container.yaml",
-      "sha256": "08b765ab7d1b5ae887eec19c6ef5c0037533c477a05331ee915b724d029e3b47"
+      "sha256": "c049f6d3bf664a6d06ab707a7de7aca04fa58720d22e3718bad20290ba69bc09"
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "44f6955a35eeb815a87beaa567ba0c4b48393961958084df84a325e0ed1e16ef"
+      "sha256": "35f16494f79e5fd5542b3b105d1c04fd33126c82ef582fd368239006305cdb8c"
     },
     {
       "path": "container/prove_make_pr.sh",
