@@ -77,6 +77,13 @@ detection only, outside the delta digest, `stoppable` unchanged):
   `pr` field (`send record --pr <repo>#<n>`). Existing entries are unchanged.
 - One verdict read per head per tick, shared by AWAITING_AUDIT and item m.
 
+- Verdict time (auditor finding, AUDIT FAIL at 240b1eff): an action counts when it follows
+  the verdict itself, not the tick that first saw it. The verdict's time is the auditor's own
+  `CTO-STATUS: audited <pr> <head> PASS|FAIL` line in the events dump; without one, the
+  verdict was posted after the previous tick that did not see it (snapshot `tick_at`, carried
+  per head in `verdict_posted_after`). The age that triggers the line still runs from the
+  tick that first saw the verdict. A `READY` send now requires `--pr`.
+
 Tests: `tests/ops/autonomy/test_cto_verdict_acted.py` (16) and
 `test_every_audit_verdict_is_acted_on_in_the_same_turn` in the PROTO-PERSIST suite;
 22 failed before the change.

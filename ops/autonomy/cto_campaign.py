@@ -1489,6 +1489,29 @@ def _acted_after(
     return False
 
 
+_AUDITED_LINE = re.compile(
+    r"CTO-STATUS: audited (?P<pr>\S+) (?P<head>[0-9a-fA-F]{7,40}) (?P<verdict>PASS|FAIL)\b"
+)
+
+
+def _verdict_posted(event_lines: Sequence[str], keys: Sequence[str]) -> dict[str, datetime]:
+    """When each ``repo#pr@<head prefix>`` verdict was posted, from the auditor's own
+    ``CTO-STATUS: audited <pr> <head> PASS|FAIL`` line (earliest one wins)."""
+    posted: dict[str, datetime] = {}
+    for line in event_lines:
+        _, _, rest = line.partition(" ")
+        stamp_raw, _, text = rest.partition(" ")
+        match = _AUDITED_LINE.search(text)
+        stamp = _parse_time(stamp_raw)
+        key = _pr_key(match["pr"], keys) if match else None
+        if match is None or stamp is None or key is None:
+            continue
+        slot = f"{key}@{match['head'].lower()}"
+        if slot not in posted or stamp < posted[slot]:
+            posted[slot] = stamp
+    return posted
+
+
 def verdict_unacted(
     observations: dict[str, dict[str, Any]],
     states: dict[str, str],
@@ -1498,26 +1521,60 @@ def verdict_unacted(
     single: str | None,
     cadence_min: int,
     now: datetime,
-) -> tuple[list[str], dict[str, str]]:
+    *,
+    posted_after: dict[str, str] | None = None,
+    previous_tick: datetime | None = None,
+    event_lines: Sequence[str] = (),
+) -> tuple[list[str], dict[str, str], dict[str, str]]:
     """``VERDICT_UNACTED`` for each live-head verdict older than one check-in with no CTO action.
 
     ``states`` maps ``repo#pr`` to the verdict state at its live head; ``since`` carries when
-    each ``repo#pr@head`` verdict was first seen, so the age grows across ticks.
+    each ``repo#pr@head`` verdict was first seen by a tick, so the age grows across ticks.
+
+    An action counts when it follows the verdict itself, not the tick that first saw it (auditor
+    finding on #1670: a CTO that acts in the same turn acts before the next check-in observes
+    the verdict). The verdict's time is the auditor's own ``CTO-STATUS: audited`` line when the
+    events dump carries one; otherwise the verdict was posted after the previous tick that did
+    not see it (``previous_tick``, carried in ``posted_after``), so any action since then counts.
     """
     lines: list[str] = []
     seen: dict[str, str] = {}
+    bounds: dict[str, str] = {}
+    carried = posted_after or {}
+    posted = _verdict_posted(event_lines, sorted(observations))
+    stamp = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
     for key, obs in sorted(observations.items()):
         head = obs.get("head")
         verdict = states.get(key)
         if obs.get("state") != "open" or not head or verdict not in ("PASS", "FAIL"):
             continue
         slot = f"{key}@{head}"
-        first = since.get(slot) or now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        first = since.get(slot) or stamp
         seen[slot] = first
+        if slot in carried:
+            bound = carried[slot]
+        elif slot in since:
+            bound = first  # seen before this rule existed: no earlier bound is known
+        else:
+            bound = (
+                previous_tick.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+                if previous_tick is not None and previous_tick <= now
+                else stamp
+            )
+        bounds[slot] = bound
         parsed = _parse_time(first) or now
         if (now - parsed).total_seconds() < cadence_min * 60:
             continue
-        if _acted_after(sends, key, _builder_sessions(pool, key, single), parsed):
+        verdict_at = next(
+            (
+                at
+                for s, at in posted.items()
+                if s.startswith(f"{key}@") and str(head).lower().startswith(s.rpartition("@")[2])
+            ),
+            None,
+        )
+        cutoff = verdict_at or _parse_time(bound) or parsed
+        if _acted_after(sends, key, _builder_sessions(pool, key, single), cutoff):
             continue
         action = (
             "send it to merge (send record --kind READY --pr)"
@@ -1528,7 +1585,7 @@ def verdict_unacted(
             f"VERDICT_UNACTED {key} head {_short(head)} verdict {verdict} "
             f"waited {_age(parsed, now)}: {action}"
         )
-    return lines, seen
+    return lines, seen, bounds
 
 
 def question_unanswered(
@@ -1608,6 +1665,19 @@ def ready_head_lines(
                 f"READY_UNAUDITED {key} head {_short(live)} verdict {states.get(key, 'MISSING')}"
             )
     return lines
+
+
+def _snapshot_field(workspace: Path, name: str) -> Any:
+    try:
+        document = _read_json(snapshot_path(workspace))
+    except (FileNotFoundError, CampaignError):
+        return None
+    return document.get(name) if isinstance(document, dict) else None
+
+
+def _verdict_posted_after(workspace: Path) -> dict[str, str]:
+    found = _snapshot_field(workspace, "verdict_posted_after")
+    return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
 
 
 def _verdict_since(workspace: Path) -> dict[str, str]:
@@ -1837,6 +1907,9 @@ def record_send(
         raise CampaignError(f"send kind {kind!r} is not one of {', '.join(SEND_KINDS)}")
     if not to.strip():
         raise CampaignError("--to names the receiving session")
+    if kind == "READY" and not (pr and str(pr).strip()):
+        # Without the PR, a READY send can never count as acting on that PR's verdict.
+        raise CampaignError("a READY send names the PR it sent to merge (--pr <repo>#<n>)")
     document = load_sends(workspace)
     if any(s.get("id") == send_id for s in document["sends"]):
         raise CampaignError(f"send id {send_id} already recorded")
@@ -2166,7 +2239,8 @@ def tick(
     sends_now = load_sends(workspace)["sends"]
     pool_now = campaign.get("pool") or []
     single_repo = campaign["repos"][0] if len(campaign["repos"]) == 1 else None
-    unacted_lines, verdict_seen = verdict_unacted(
+    previous_tick_raw = _snapshot_field(workspace, "tick_at")
+    unacted_lines, verdict_seen, verdict_bounds = verdict_unacted(
         observations,
         verdict_states,
         _verdict_since(workspace),
@@ -2175,6 +2249,9 @@ def tick(
         single_repo,
         cadence,
         moment,
+        posted_after=_verdict_posted_after(workspace),
+        previous_tick=_parse_time(str(previous_tick_raw)) if previous_tick_raw else None,
+        event_lines=event_lines,
     )
     question_lines = question_unanswered(event_lines, sends_now, pool_now, cadence, moment)
     ready_lines = (
@@ -2199,6 +2276,8 @@ def tick(
             "notices_seen": sorted(seen | set(fresh)),
             "awaiting_since": waiting_since,
             "verdict_since": verdict_seen,
+            "verdict_posted_after": verdict_bounds,
+            "tick_at": moment.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         },
     )
     result: dict[str, Any] = {

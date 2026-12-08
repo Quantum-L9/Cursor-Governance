@@ -234,3 +234,52 @@ def test_cli_tick_prints_the_new_lines(ws: Path, gh: Any, capsys: Any, monkeypat
     capsys.readouterr()
     assert _fx._cli(ws, "tick", "--events", str(events)) == 0
     assert "READY_HEAD_MISMATCH" in capsys.readouterr().out
+
+
+# --- auditor finding on #1670: date the verdict, not the tick that saw it ---------------------
+
+
+def test_without_an_audited_line_an_action_after_the_previous_tick_counts(
+    ws: Path, gh: Any
+) -> None:
+    """No events dump: the verdict was posted after the last tick that did not see it."""
+    _open_campaign(ws, gh)
+    assert _tick(ws, T0, _reader("MISSING"))["verdict_unacted"] == []
+    _sends(ws, _send("R1", "master", "READY", T0 + timedelta(minutes=2), pr=f"{GH}#7"))
+    _tick(ws, T0 + timedelta(minutes=5), _reader("PASS"))  # first sees the verdict
+    later = _tick(ws, T0 + timedelta(minutes=5 + CADENCE), _reader("PASS"))
+    assert later["verdict_unacted"] == []
+
+
+def test_an_action_before_the_previous_tick_still_does_not_count(ws: Path, gh: Any) -> None:
+    _open_campaign(ws, gh)
+    _sends(ws, _send("R0", "master", "READY", T0 - timedelta(minutes=1), pr=f"{GH}#7"))
+    _tick(ws, T0, _reader("MISSING"))
+    _tick(ws, T0 + timedelta(minutes=5), _reader("PASS"))
+    later = _tick(ws, T0 + timedelta(minutes=5 + CADENCE), _reader("PASS"))
+    assert len(later["verdict_unacted"]) == 1
+
+
+def test_the_auditors_line_dates_the_verdict(ws: Path, gh: Any) -> None:
+    """An action between the audited line and the first tick that saw the verdict counts,
+    and one before the audited line does not."""
+    _open_campaign(ws, gh)
+    posted = T0 + timedelta(minutes=3)
+    events = _events(("auditor", posted, f"CTO-STATUS: audited {GH}#7 {HEAD[:9]} FAIL"))
+    _sends(ws, _send("F0", BUILDER, "REMEDIATE", posted - timedelta(minutes=1)))
+    _tick(ws, T0 + timedelta(minutes=5), _reader("FAIL"), events=events)
+    late = _tick(ws, T0 + timedelta(minutes=5 + CADENCE), _reader("FAIL"), events=events)
+    assert len(late["verdict_unacted"]) == 1
+    _sends(
+        ws,
+        _send("F0", BUILDER, "REMEDIATE", posted - timedelta(minutes=1)),
+        _send("F1", BUILDER, "REMEDIATE", posted + timedelta(minutes=1)),
+    )
+    acted = _tick(ws, T0 + timedelta(minutes=6 + CADENCE), _reader("FAIL"), events=events)
+    assert acted["verdict_unacted"] == []
+
+
+def test_a_ready_send_without_its_pr_is_refused(ws: Path) -> None:
+    _fx._init(ws)
+    with pytest.raises(cto_campaign.CampaignError, match="names the PR"):
+        cto_campaign.record_send(ws, send_id="R11", to="master", kind="READY")
