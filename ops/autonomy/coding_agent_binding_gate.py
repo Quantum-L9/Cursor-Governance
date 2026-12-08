@@ -2183,6 +2183,148 @@ def bash_auditor_decision(
     return Decision(True, "no auditor-authored write in this command")
 
 
+# --- the auditor trailer is the auditor's alone (AUD-PATCH-ROUTE) ----------------------------
+#
+# ``session_role.auditor_commits`` makes any commit carrying ``L9-Session-Role: auditor`` an
+# auditor commit, and the newest one is the baseline a builder must stay byte-identical to.
+# A non-auditor session that writes that trailer into a commit message therefore moves the
+# baseline itself. Every commit-creating git form whose message the command shows is judged;
+# one whose message the gate cannot read is refused when the role is not the auditor.
+
+_COMMIT_MESSAGE_OPTIONS = frozenset({"-m", "--message"})
+_COMMIT_FILE_OPTIONS = frozenset({"-F", "--file"})
+_COMMIT_REUSE_OPTIONS = frozenset({"-C", "-c", "--reuse-message", "--reedit-message"})
+_TRAILER_WORD = re.compile(r"(?i)^\s*L9-Session-Role\s*[:=]\s*auditor\s*$")
+
+
+def _option_values(args: list[str], names: frozenset[str]) -> list[str]:
+    """Values of ``--name v``, ``--name=v``, ``-n v``, ``-nv`` and a short cluster
+    (``-am msg``, ``-amsg``: git reads the rest of the cluster, or the next word, as the value
+    of the first valued letter)."""
+    letters = {name[1] for name in names if len(name) == 2}
+    values: list[str] = []
+    for index, word in enumerate(args):
+        if word == "--":
+            break
+        following = args[index + 1] if index + 1 < len(args) else None
+        if word in names:
+            if following is not None:
+                values.append(following)
+            continue
+        if word.startswith("--"):
+            values.extend(word.split("=", 1)[1] for name in names if word.startswith(name + "="))
+            continue
+        if word.startswith("-") and len(word) > 2:
+            for at, letter in enumerate(word[1:], start=1):
+                if letter in letters:
+                    rest = word[at + 1 :]
+                    if rest:
+                        values.append(rest)
+                    elif following is not None:
+                        values.append(following)
+                    break
+    return values
+
+
+def _commit_message(verb: str, args: list[str], stdin: str | None, repo: Path) -> str | None:
+    """The message a ``git commit``/``commit-tree`` creates, as far as the command shows it.
+
+    Returns None when part of the message comes from somewhere the gate cannot read."""
+    parts = list(_option_values(args, _COMMIT_MESSAGE_OPTIONS))
+    for name in _option_values(args, _COMMIT_FILE_OPTIONS):
+        if name == "-":
+            if stdin is None:
+                return None
+            parts.append(stdin)
+            continue
+        source = Path(os.path.expanduser(name))
+        try:
+            parts.append((source if source.is_absolute() else repo / source).read_text("utf-8"))
+        except (OSError, UnicodeDecodeError):
+            return None
+    reused = list(_option_values(args, _COMMIT_REUSE_OPTIONS))
+    if verb == "commit" and "--amend" in args and not parts and not reused:
+        reused.append("HEAD")
+    for revision in reused:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "log", "-1", "--format=%B", revision, "--"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return None
+        parts.append(proc.stdout.decode("utf-8", errors="replace"))
+    # `$'…'` escapes the shell decodes before git sees the message (shlex keeps them).
+    decoded = [part.replace("\\n", "\n").replace("\\t", "\t") for part in parts]
+    return "\n\n".join(part.strip("\n") for part in decoded)
+
+
+def auditor_trailer_forge_decision(
+    command: str, cwd: Path, role: str | None, roles: Any
+) -> Decision | None:
+    """Refuse a non-auditor commit that carries the auditor trailer (None = no ruling)."""
+    if role == roles.ROLE_AUDITOR or "git" not in command:
+        return None
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        return None  # bash_auditor_decision refuses an over-deep command itself
+    here = _leading_cd(command) or cwd
+    for segment, stdin in judged:
+        try:
+            words = _peel_launchers(shlex.split(segment, comments=True))
+        except ValueError:
+            continue
+        if not words or Path(words[0]).name != "git":
+            continue
+        verb = _git_verb(words)
+        if verb not in {"commit", "commit-tree", "fast-import"}:
+            continue
+        repo = here
+        for index, word in enumerate(words[1:], start=1):
+            if word == verb:
+                break
+            if word == "-C" and index + 1 < len(words):
+                step = Path(os.path.expanduser(words[index + 1]))
+                repo = step if step.is_absolute() else repo / step
+        args = words[words.index(verb) + 1 :]
+        who = role or "an unregistered session"
+        if verb == "fast-import":
+            if stdin is None or roles.AUDITOR_TRAILER.split(":")[0].lower() in stdin.lower():
+                return Decision(
+                    False,
+                    f"git fast-import writes commits whose messages {who} could set to the "
+                    f"auditor trailer; it is refused unless its stream is shown and carries no "
+                    f"{roles.AUDITOR_TRAILER!r}. {ROLE_LAW}.",
+                )
+            continue
+        trailers = _option_values(args, frozenset({"--trailer"}))
+        if any(_TRAILER_WORD.match(value) for value in trailers):
+            return _forged(who, segment, roles)
+        message = _commit_message(verb, args, stdin, repo)
+        if message is None:
+            return Decision(
+                False,
+                f"cannot read the message this commit takes ({segment.strip()[:120]!r}); a "
+                f"commit by {who} must show its message so the gate can tell it does not carry "
+                f"{roles.AUDITOR_TRAILER!r}. {ROLE_LAW}.",
+            )
+        if roles._carries_auditor_trailer(message):
+            return _forged(who, segment, roles)
+    return None
+
+
+def _forged(who: str, segment: str, roles: Any) -> Decision:
+    return Decision(
+        False,
+        f"{roles.AUDITOR_TRAILER!r} marks a commit as the auditor's, and the newest one is the "
+        f"baseline for the auditor's tests; {who} may not write it "
+        f"({segment.strip()[:120]!r}). An auditor commit reaches a builder's branch only as "
+        f"the auditor's own commit, applied with git am and verified by the gate. {ROLE_LAW}.",
+    )
+
+
 # --- CTO no-code rule judged by effect (GATE-FX, #1610) ------------------------------------
 #
 # A registered CTO writes only .l9/**, its own end-session briefs and the paths its master
@@ -3708,6 +3850,9 @@ def evaluate(
         out_of_scope = cto_bash_write_decision(str(command or ""), cwd, role, roles, own_ids)
         if out_of_scope is not None:
             return out_of_scope
+        forged = auditor_trailer_forge_decision(str(command or ""), cwd, role, roles)
+        if forged is not None:
+            return forged
         return bash_auditor_decision(str(command or ""), cwd, role, roles)
 
     target = mutated_path(tool_name, tool_input)
