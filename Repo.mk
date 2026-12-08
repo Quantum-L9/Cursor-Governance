@@ -249,6 +249,9 @@ REPO_TEST_FAST_PATHS += \
 # Literal file only; tests/governance/policy stays on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/governance/test_scu_2026_12_handoff_audit.py
 REPO_TEST_FAST_PATHS += tests/governance/test_authorized_independent_verification_contributions_audit.py
+# NIGHTLY-FIX (2026-12-08): 9ace7848 added this byte-exact pin test with no
+# pull-request job, so test_pr_ci_test_coverage was red on main. Literal file.
+REPO_TEST_FAST_PATHS += tests/governance/test_ci_core_pec_campaign_sources.py
 # CG-ARC-01 ARC-G (2026-12-07): tests/org_policy (the org-policy validator,
 # the D5 grammar-identity witnesses and the auditor's digest-binding tests) ran
 # only in validate-org-policy, which is not a required check. Literal path.
