@@ -145,3 +145,31 @@ def test_the_dry_run_publication_passes_through_a_clean_gate(tmp_path: Path) -> 
     proc = _inner(tmp_path, make_exit=0)
     assert proc.returncode == 0, proc.stderr
     assert "PEC-PROOF make pr exit 0" in proc.stdout
+
+
+# --- auditor-contributed criteria (re-audit of PR #1626 @ aaedced4, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). The lane changes environment/program-execution/container/*
+# and adds container/prove_make_pr.sh, but environment/program-execution/MANIFEST.json still
+# records the old digests and inventory, so the Program Execution manifest validator fails on
+# this tree (it passes on main). Spec D2-ENV "PEC container" fold edits these files; their
+# digest manifest moves with them. The producer satisfies this by changing the candidate,
+# never by editing this section.
+# AUDITOR-SECTION-BEGIN
+
+
+def test_audit_program_execution_manifest_matches_the_container_tree() -> None:
+    import subprocess as _subprocess
+    import sys as _sys
+    from pathlib import Path as _Path
+
+    repo = _Path(__file__).resolve().parents[3]
+    proc = _subprocess.run(
+        [_sys.executable, str(repo / "environment/program-execution/scripts/validate_manifest.py")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0 and '"PASS"' in proc.stdout, proc.stdout + proc.stderr
+
+
+# AUDITOR-SECTION-END
