@@ -1628,6 +1628,97 @@ def _bind_exclusive_remote_lineage(
 DONOR_HEAD_REF = "refs/l9/donor/HEAD"
 
 
+#: Where a campaign's declared evidence refs are fetched (#1448).
+EVIDENCE_REF_PREFIX = "refs/l9/evidence/"
+_EVIDENCE_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_EVIDENCE_PULL = re.compile(r"^pull/[1-9][0-9]*/head$")
+_EVIDENCE_BRANCH = re.compile(r"^refs/heads/[A-Za-z0-9._/-]+$")
+_EVIDENCE_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+
+
+def declared_evidence_refs(document: Any) -> list[tuple[str, str]]:
+    """The campaign source's ``evidence_refs`` as ``(name, ref)`` pairs.
+
+    The schema refuses a malformed entry at intake. This re-checks at run time,
+    because a resumed or hook-supplied document did not necessarily pass intake,
+    and a ref this function cannot read must not be skipped silently.
+    """
+    if not isinstance(document, Mapping):
+        return []
+    entries = document.get("evidence_refs")
+    if entries is None:
+        return []
+    if not isinstance(entries, list):
+        raise CampaignError(
+            "campaign source evidence_refs must be a list", error_code="EVIDENCE_REF_INVALID"
+        )
+    declared: list[tuple[str, str]] = []
+    for entry in entries:
+        name = str(entry.get("name") or "") if isinstance(entry, Mapping) else ""
+        ref = str(entry.get("ref") or "") if isinstance(entry, Mapping) else ""
+        if not _EVIDENCE_NAME.match(name) or not (
+            _EVIDENCE_PULL.match(ref) or _EVIDENCE_BRANCH.match(ref) or _EVIDENCE_COMMIT.match(ref)
+        ):
+            raise CampaignError(
+                f"campaign source evidence_refs entry is invalid: {entry!r}",
+                error_code="EVIDENCE_REF_INVALID",
+            )
+        if any(name == seen for seen, _ in declared):
+            raise CampaignError(
+                f"campaign source evidence_refs declares {name!r} more than once",
+                error_code="EVIDENCE_REF_INVALID",
+            )
+        declared.append((name, ref))
+    return declared
+
+
+def fetch_evidence_refs(dest: Path, document: Any) -> dict[str, str]:
+    """Fetch every declared evidence ref from origin into ``refs/l9/evidence/<name>``.
+
+    Returns ``{name: sha}``. Task worktrees are linked worktrees of ``dest`` and
+    share its refs, so one fetch here serves every task. A ref origin cannot
+    serve is a CampaignError, never a skip: a task that cites it would
+    otherwise run without its evidence (#1448).
+    """
+    declared = declared_evidence_refs(document)
+    if not declared:
+        return {}
+    if not is_git_repo(dest):
+        raise CampaignError(
+            f"cannot fetch evidence refs: {dest} is not a git repository",
+            error_code="EVIDENCE_REF_UNAVAILABLE",
+        )
+    fetched: dict[str, str] = {}
+    for name, ref in declared:
+        local = f"{EVIDENCE_REF_PREFIX}{name}"
+        source = f"refs/{ref}" if _EVIDENCE_PULL.match(ref) else ref
+        result = run_cmd(
+            ["git", "-C", str(dest), "fetch", "--no-tags", "origin", f"+{source}:{local}"],
+            timeout=CLONE_TIMEOUT_S,
+            env=git_env(),
+        )
+        if result.returncode != 0:
+            raise CampaignError(
+                f"cannot fetch evidence ref {name!r} ({ref}) from origin into {dest}: "
+                f"{(result.stderr or result.stdout).strip()}",
+                error_code="EVIDENCE_REF_UNAVAILABLE",
+            )
+        head = run_cmd(
+            ["git", "-C", str(dest), "rev-parse", "--verify", "--quiet", f"{local}^{{commit}}"],
+            timeout=GIT_TIMEOUT_S,
+            env=git_env(),
+        )
+        sha = (head.stdout or "").strip()
+        if head.returncode != 0 or not sha:
+            raise CampaignError(
+                f"evidence ref {name!r} ({ref}) did not resolve to a commit in {dest}",
+                error_code="EVIDENCE_REF_UNAVAILABLE",
+            )
+        fetched[name] = sha
+        log(f"evidence ref {name} {ref}@{sha}")
+    return fetched
+
+
 def fetch_donor_head(dest: Path, donor: Path | None, repository_id: str) -> str:
     """Fetch the donor workspace's HEAD into ``dest``; return its sha, or ``""``.
 
@@ -2385,7 +2476,7 @@ def default_make_pr(pec_workspace: Path, campaign_id: str) -> dict[str, Any]:
         raise CampaignError(
             f"cannot publish: launch pointer names no target/blueprint ({launch_path})"
         )
-    authority, _invocation = admit_operator_invocation()
+    authority, _invocation = admit_invocation()
     try:
         return module.publish_campaign(
             pec_workspace=pec_workspace,
@@ -2439,7 +2530,7 @@ def default_publish_task(pec_workspace: Path, campaign_id: str, task_id: str) ->
     """
     module = campaign_publish_module()
     target, blueprint = _launch_target(pec_workspace)
-    authority, _invocation = admit_operator_invocation()
+    authority, _invocation = admit_invocation()
     try:
         return module.publish_task(
             pec_workspace=pec_workspace,
@@ -7300,45 +7391,36 @@ def _campaign_authority_module() -> Any:
     return _load_script("pe_campaign_authority", PE_ROOT / "scripts/campaign_authority.py")
 
 
-def admit_operator_invocation() -> tuple[dict[str, Any], dict[str, Any]]:
-    """The profile's campaign authority and the operator's invocation for this run.
+def admit_invocation() -> tuple[dict[str, Any], dict[str, Any]]:
+    """The profile's campaign authority and the record of who invoked this run.
 
-    Program Execution is connected to the Autonomy Surface Profile and runs
-    only at the stage that profile names. At the `manual` stage that means an
-    explicit operator statement for every run -- fresh or resumed -- so the
-    runner refuses here, before it compiles, writes or executes anything.
+    Program Execution runs only at the stage the Autonomy Surface Profile names
+    (an absent block or an unknown stage still executes nothing). Who invokes
+    it is not a gate (CL16, operator decision 2026-12-08): any agent instructed
+    to use it may. The invocation record is traceability only; it never
+    refuses.
     """
     module = _campaign_authority_module()
     try:
         authority = module.load_campaign_authority(GOV_ROOT)
-        invocation = module.operator_invocation(authority)
     except module.CampaignAuthorityError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
-    return authority, invocation
-
-
-def require_coding_agent_mode(authority: dict[str, Any]) -> dict[str, Any]:
-    """The operator's /coding-agent session mode, or CODING_AGENT_MODE_OFF."""
-    module = _campaign_authority_module()
-    try:
-        return module.coding_agent_mode(authority)
-    except module.CampaignAuthorityError as exc:
-        raise CampaignError(str(exc), error_code=exc.code) from exc
+    return authority, module.invocation_record(authority)
 
 
 def default_bind_projection(authority: dict[str, Any]) -> dict[str, Any]:
-    """Bind at bootstrap and resume, only while the operator has /coding-agent on.
+    """Bind the run to the admitted coding-agent execution projection.
 
-    The session mode is read first (CODING_AGENT_MODE_OFF unless ACTIVE), the
-    pipeline then binds through the profile's own status reader, and the two
-    must name the same bundle revision and view digests
-    (CODING_AGENT_MODE_MISMATCH). Live path never honors a skip env; tests
-    inject Hooks.bind_projection.
+    The projection is a property of the run and its workers' contract, not of
+    the invoking session: the invoker's own /coding-agent mode is no
+    precondition (CL16). The binding is still refused unless the profile's own
+    status reader verifies the bundle as admitted and current, and a resume
+    under a different bundle is refused (PROJECTION_BINDING_DRIFT). Live path
+    never honors a skip env; tests inject Hooks.bind_projection.
     """
     module = _campaign_authority_module()
     try:
-        mode = module.coding_agent_mode(authority)
-        return module.bind_with_mode(module.bind_coding_projection(GOV_ROOT, authority), mode)
+        return module.bind_coding_projection(GOV_ROOT, authority)
     except module.CampaignAuthorityError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
 
@@ -7350,21 +7432,25 @@ def record_campaign_admission(
     *,
     trace: pe_trace.ExecutionTrace | None,
 ) -> None:
-    """Persist who asked for this run and what the pipeline was bound to."""
+    """Persist who invoked this run (audit only, CL16) and what the pipeline was bound to."""
     module = _campaign_authority_module()
+    record = dict(invocation)
+    if record.get("campaign_id") in (None, "", "unknown"):
+        record["campaign_id"] = pec_workspace.name
     try:
         module.record_projection_binding(pec_workspace, binding)
-        module.record_invocation(pec_workspace, invocation)
+        module.record_invocation(pec_workspace, record)
     except module.CampaignAuthorityError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
     emit(
         trace,
         "CAMPAIGN_ADMITTED",
         "authority",
-        "operator_invocation_and_projection_binding",
+        "invocation_record_and_projection_binding",
         metadata={
-            "stage": invocation.get("stage"),
-            "statement_digest": invocation.get("statement_digest"),
+            "stage": record.get("stage"),
+            "invoker_role": (record.get("invoker") or {}).get("role"),
+            "instruction_digest": record.get("instruction_digest"),
             "profile_ref": binding.get("profile_ref"),
             "bundle_revision": binding.get("bundle_revision"),
             "projection_status": binding.get("status"),
@@ -7498,7 +7584,7 @@ def resume_live_campaign(
     admit_resume_identity(pec_workspace, campaign_id)
     # A resumed run is a new run: it needs the operator's invocation again and
     # the projection must still be the one this campaign was bootstrapped under.
-    campaign_authority, invocation = admit_operator_invocation()
+    campaign_authority, invocation = admit_invocation()
     with traced(trace, "bootstrap", "bind_coding_projection"):
         projection_binding = (hooks.bind_projection or default_bind_projection)(campaign_authority)
     record_campaign_admission(pec_workspace, invocation, projection_binding, trace=trace)
@@ -7521,6 +7607,9 @@ def resume_live_campaign(
         else:
             with traced(trace, "reconcile", "ensure_target_history"):
                 ensure_target_history(target_path, repository_id)
+            # A resumed run re-fetches the source's declared evidence refs (#1448).
+            if resume_source.is_file():
+                fetch_evidence_refs(target_path, load_yaml(resume_source))
     log(f"execute {campaign_id}")
     timing = _load_script("pe_timing", PE_ROOT / "scripts/pe_timing.py")
     timer = resumed_stage_timer(timing, pec_workspace)
@@ -8207,6 +8296,11 @@ def _stage_admit(run: _CampaignRun) -> CampaignReport | None:
             except campaign_stack_module().StackError as exc:
                 raise CampaignError(str(exc), error_code=exc.code) from exc
             log(f"stack base #{stack['pull_request']} {stack['head_ref']}@{bound}")
+        # Declared evidence refs (#1448), also outside the cache: the checkout
+        # above may have been re-provisioned, and a named ref must be present
+        # before any task cites it.
+        if target_lifecycle != "pre_birth_local_execution_workspace":
+            fetch_evidence_refs(target_path, run.campaign_source_doc)
 
     with timer.stage("admission_evidence") as entry:
         if hooks.admit is None:
@@ -8301,7 +8395,7 @@ def _stage_runtime(run: _CampaignRun) -> CampaignReport:
 
     # The pipeline is bound to the coding-agent execution projection before a
     # runtime exists for it: an unverified binding bootstraps nothing.
-    campaign_authority, invocation = admit_operator_invocation()
+    campaign_authority, invocation = admit_invocation()
     with traced(trace, "bootstrap", "bind_coding_projection"):
         projection_binding = (hooks.bind_projection or default_bind_projection)(campaign_authority)
     bound_revision = str(projection_binding.get("bundle_revision"))[:12]
@@ -8768,6 +8862,7 @@ def _run_rendered_plan(
             donor=host_root,
             source_of_truth=source_of_truth,
         )
+        fetch_evidence_refs(target_path, document)
 
     run = _CampaignRun(
         fast=fast,
@@ -8847,7 +8942,7 @@ def _run_campaign_stages(
     requested_until = until
     until = normalize_until(until)
     hooks = hooks or Hooks()
-    campaign_authority, _invocation = admit_operator_invocation()
+    campaign_authority, _invocation = admit_invocation()
     fast = fast_mode(fast)
     timing = _load_script("pe_timing", PE_ROOT / "scripts/pe_timing.py")
     timer = timing.StageTimer()
@@ -8895,12 +8990,6 @@ def _run_campaign_stages(
     finished = _stage_classify_and_prime(run)
     if finished is not None:
         return finished
-    if hooks.bind_projection is None:
-        # The input is classified (a rejected input is answered first); refuse
-        # before isolation, compile or any write when the operator's
-        # /coding-agent mode is off. Bootstrap and resume check it again and
-        # bind against it, so a mode turned off mid-campaign still stops.
-        require_coding_agent_mode(campaign_authority)
     for stage in (
         _stage_isolate_and_emit,
         _stage_blueprint,

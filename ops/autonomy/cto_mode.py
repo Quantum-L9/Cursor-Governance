@@ -13,7 +13,8 @@ CTO ASSIGN for an idle pool session with the brief inline, judged as launch-spec
 launch-spec's own output is unchanged (its acceptance test fixes its keys); the brief of a
 launched child is sent with assign-spec.
 ``--mode lcto-pec`` selects /lcto-pec (governance/lcto-pec-mode/MODE.yaml): launch-spec --role cto
-renders the one sub-CTO from that contract and refuses a brief or --role coding-agent; on/off/status
+renders a sub-CTO from that contract (as many as the master decides, [M-89-A] 2026-12-08)
+and refuses a brief or --role coding-agent; on/off/status
 also record/remove the sub-CTO receipt under .l9/lcto-pec-mode/. Without the flag every command is
 /lcto, byte for byte, except that launch-spec refuses while this session holds that receipt.
 Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch refused.
@@ -396,6 +397,14 @@ AUDIT_VERDICT_INSTRUCTION = (
 )
 
 
+def launch_caller_session() -> str:
+    """The cross-session id of the session running launch-spec, or "" when the host does
+    not name one (PROTO-NEST). create_session makes the caller the child's parent."""
+    from session_role import remote_session_id  # noqa: PLC0415 - session_role imports this
+
+    return remote_session_id()
+
+
 def _refuse(reason: str) -> int:
     print(json.dumps({"mode": "REFUSED", "reason": reason}, sort_keys=True))
     return BRIEF_REFUSED_EXIT
@@ -511,6 +520,9 @@ LCTO_PEC_CONTRACT = REPO / "governance" / "lcto-pec-mode" / "MODE.yaml"
 LCTO_PEC_SCHEMA = "l9.cursor-governance.lcto-pec-mode/v1"
 LCTO_PEC_STATE_SCHEMA = "l9.lcto-pec-mode-session/v1"
 LCTO_PEC_STATE_REL = Path(".l9") / "lcto-pec-mode" / "session.json"
+#: [M-89-A] (operator directive "PEC Maximum Velocity", 2026-12-08): how many /lcto-pec
+#: sub-CTOs a master launches in a campaign is the master's decision. Not a number.
+LCTO_PEC_SUB_CTOS_PER_CAMPAIGN = "decided_by_master"
 LCTO_PEC_WORKER_CEILING = 8
 LCTO_PEC_WORKER_MODEL = "deepseek-v4-pro[1m]"
 LCTO_PEC_RECON_MODEL = "deepseek-flash[1m]"
@@ -544,6 +556,16 @@ LCTO_PEC_PROMPT_REQUIRED = (
     LCTO_PEC_RUNNER_CONFIG,
     "At most 8 workers per container",
     "Never call create_session for a coding agent",
+    # PEC-VELOCITY: the work-conserving fill rule and its check-in finding.
+    "WORK-CONSERVING",
+    'cto_campaign.py" pec-fill --queue',
+    "--pec-queue",
+    "IDLE_CAPACITY",
+    "Refill on each exit, never in waves",
+    # PEC MAXIMUM VELOCITY (operator directive ~14:55Z 2026-12-08), verbatim.
+    "Idle capacity while eligible work remains queued is an orchestration failure.",
+    "PROACTIVE DISPATCH",
+    "keep 8/8 containers productive",
     LCTO_PEC_WORKER_MODEL,
     LCTO_PEC_RECON_MODEL,
     "L9_PE_INFERENCE_ROUTE",
@@ -557,7 +579,27 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "the memory lane",
     "only on a CTO DIRECTIVE from the master",
     "PR_REMEDIATE=0 make pr",
+    # PROTO-PERSIST (operator directive 2026-12-08): the persisted protocol rules a to k.
+    "READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08)",
+    "ONE AUDITOR PER CTO",
+    "IDLE STAND-DOWN, THEN FRESH RELAUNCH",
+    "CL16 (operator decision 2026-12-08)",
+    "QUANTUM-L9/.GITHUB MERGES",
+    "Continue all independent lanes. Escalate only genuinely material decisions.",
+    "REUSE BEFORE LAUNCH",
+    "BOUNDED OPERATOR DELEGATION",
+    "ACT ON EVERY AUDIT VERDICT",
+    "AUDIT HELPERS (operator decision 2026-12-08",
+    "FIX-FIRST (operator directive 2026-12-08)",
+    "NESTING (PROTO-NEST",
 )
+#: PEC-VELOCITY: the contract's work_conserving block names the cap's one owner and the
+#: check-in finding, so the rule cannot be dropped while the prompt still cites it.
+LCTO_PEC_CAP_SOURCE = (
+    "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml "
+    "campaign_host.max_concurrent_containers"
+)
+LCTO_PEC_IDLE_FINDING = "IDLE_CAPACITY"
 _SEND_TOOL_NAMES = ("send_message", "SendMessage")
 #: A credential VALUE shape (``NAME=value``, a bearer or an ``sk-`` key) never appears in
 #: the contract or its rendered prompt; only the credential NAME does.
@@ -590,7 +632,11 @@ def load_lcto_pec_contract(path: Path | None = None) -> dict[str, Any]:
     model = workers.get("model") or {}
     launch = doc.get("launch") or {}
     checks = {
-        "launch.sub_ctos_per_master_campaign": launch.get("sub_ctos_per_master_campaign") == 1,
+        # [M-89-A] (operator, 2026-12-08): how many sub-CTOs is the master's decision; a
+        # contract that reinstates a numeric cap is refused.
+        "launch.sub_ctos_per_master_campaign": launch.get("sub_ctos_per_master_campaign")
+        == LCTO_PEC_SUB_CTOS_PER_CAMPAIGN,
+        "launch.launched_by": launch.get("launched_by") == "master_cto",
         "launch.coding_agent_role": launch.get("coding_agent_role") == "refused",
         "launch.hand_written_brief": launch.get("hand_written_brief") == "refused",
         "workers.exclusive": workers.get("exclusive") is True,
@@ -611,6 +657,12 @@ def load_lcto_pec_contract(path: Path | None = None) -> dict[str, Any]:
             str((doc.get("enforcement") or {}).get("no_cloud_coding_agents", "")).split()
         )
         == LCTO_PEC_ENFORCEMENT,
+        "work_conserving.cap_source": (doc.get("work_conserving") or {}).get("cap_source")
+        == LCTO_PEC_CAP_SOURCE,
+        "work_conserving.check_in_finding": (doc.get("work_conserving") or {}).get(
+            "check_in_finding"
+        )
+        == LCTO_PEC_IDLE_FINDING,
     }
     failed = sorted(name for name, ok in checks.items() if not ok)
     if failed:
@@ -645,7 +697,11 @@ def build_lcto_pec_launch_spec(
     title: str | None = None,
     tags: list[str] | None = None,
 ) -> dict[str, Any]:
-    """create_session arguments for the one /lcto-pec sub-CTO, from the contract only."""
+    """create_session arguments for one /lcto-pec sub-CTO, from the contract only.
+
+    Called once per sub-CTO: the master launches as many as it decides, each nested under
+    the master session through its tag and prompt.
+    """
     from projection_mode import (  # noqa: PLC0415
         LAUNCH_HOST,
         LAUNCH_SPEC_SCHEMA,
@@ -1185,6 +1241,13 @@ class CtoMode(ProjectionMode):
             parser.error("launch-spec requires at least one --lane-repo")
         if not args.model or not args.model.strip():
             parser.error("launch-spec requires --model")
+        # PROTO-NEST: the host makes the calling session the child's parent, so the child's
+        # CTO (--cto-session) must be the caller. A launch for another CTO's pool, or from
+        # another session, is refused. A caller the host does not name (a local or
+        # operator-driven session) is not judged.
+        caller = launch_caller_session()
+        if caller and args.cto_session.strip() != caller:
+            return _refuse("LAUNCH_PARENT_NOT_CALLER")
         if args.mode == LCTO_PEC:
             return self._print_lcto_pec_launch_spec(args)
         # Interim worker restriction (governance/lcto-pec-mode/MODE.yaml enforcement): a
@@ -1303,7 +1366,7 @@ class CtoMode(ProjectionMode):
     # --- /lcto-pec: reached only with --mode lcto-pec -------------------------------------
 
     def _print_lcto_pec_launch_spec(self, args: argparse.Namespace) -> int:
-        """The one /lcto-pec sub-CTO's create_session arguments; never a coding agent."""
+        """One /lcto-pec sub-CTO's create_session arguments; never a coding agent."""
         if args.role != ROLE_CTO:
             return _refuse("LCTO_PEC_NO_CLOUD_CODING_AGENTS")
         if args.brief is not None:

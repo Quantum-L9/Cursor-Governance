@@ -57,10 +57,12 @@ context7:
   # stack-proof FAIL naming CONTEXT7_API_KEY, never a skip (PEC-DELEG).
   credential_env_names: [CONTEXT7_API_KEY]
 
-operator:
-  # The operator's own words for this run, forwarded by name only
-  # (campaign_authority.py OPERATOR_INVOCATION_REQUIRED). Never synthesized.
-  invocation_env_name: L9_PE_OPERATOR_INVOCATION
+invocation_record:
+  # Optional requesting-instruction text for the run's audit record
+  # (runtime/INVOCATION.json), forwarded by NAME only when the caller sets it.
+  # Never a gate: any agent instructed to use Program Execution may invoke it
+  # (CL16, operator decision 2026-12-08). Never synthesized.
+  instruction_env_names: [L9_PE_INVOCATION_INSTRUCTION, L9_PE_OPERATOR_INVOCATION]
 
 governance:
   # What cli/bootstrap.sh clones inside the container (clone-if-absent).
@@ -106,7 +108,15 @@ toolchain:
 targets:
   # Selected by the WS checkout's origin (owner/name); `default` otherwise.
   default:
-    python_packages: [jsonschema, PyYAML]
+    # build, setuptools and wheel are pinned so a task that builds a wheel
+    # (`python -m build`, a test that packages the project) can run: a fresh
+    # venv carries none of them, and a worker cannot pip install (#1401).
+    python_packages:
+      - jsonschema
+      - PyYAML
+      - build==1.5.0
+      - setuptools==84.2.1
+      - wheel==0.48.0
     requirements_files: [requirements-ci.txt]
     validation_command: ""
     node: false
@@ -159,6 +169,26 @@ targets:
       - jsonschema==4.26.0
       - cryptography==50.0.2
     requirements_files: [requirements.txt]
+    validation_command: ""
+    node: false
+  # Core (ci-core-analyze-01 lane PEC-TARGET). Not an installable package: its
+  # pyproject is tool configuration plus a `dev` extra, and its tests run as
+  # `python -m unittest` over tools/ and tests/ from the repository root.
+  # `installable: false` replaces the editable install, which failed to build
+  # (ExecEnvError, CI-LAT-6-SHADOW), with the toolchain interpreter and the
+  # repository root on PYTHONPATH. Validation runs exactly as declared; an
+  # undeclared target that cannot be installed stays a named failure.
+  # Toolchain: the repository's own setup, installed from its own files at run
+  # time so its pins are never copied here. l9-ci-core Repo.mk:34-36
+  # `repo-setup` installs requirements-ci.txt (PyYAML==6.0.3,
+  # types-PyYAML==6.0.12.20260724; = pyproject.toml:18-19 `dev`), then
+  # requirements-repo-runtime.txt (jsonschema==4.26.0, mypy==2.3.0,
+  # ruff==0.16.1, types-jsonschema==4.26.0.20261006).
+  Quantum-L9/l9-ci-core:
+    installable: false
+    pythonpath: [.]
+    python_packages: []
+    requirements_files: [requirements-ci.txt, requirements-repo-runtime.txt]
     validation_command: ""
     node: false
 

@@ -938,6 +938,72 @@ def _open_pr(root: Path | None, branch: str | None, remote: str | None) -> bool 
     return open_pr_for_branch(root, target, remote=remote or "origin")
 
 
+def open_pr_update_decision(
+    root: Path | None,
+    branch: str | None,
+    remote: str = "origin",
+    *,
+    label: str | None = None,
+) -> dict[str, Any]:
+    """CANONICAL_LAW §6.2.10 item 2 / ADR-0052 for one update to an open PR's branch.
+
+    The single decision every publication transport applies to an open PR (#1616): the
+    raw-push verdict above, and ``open_pr_after_gate.sh`` through the ``footprint`` CLI,
+    so ``make pr`` can no longer add files a raw ``git push`` would be refused. Outgoing
+    non-generated files outside the PR's footprint refuse and route to a stacked child PR;
+    a session holding an auditor assignment receipt is judged by the A3b contribution
+    decision instead (CA-Q3). An undeterminable footprint refuses (E6). It never decides
+    a first publication: callers reach it only for a branch whose PR is open.
+
+    Returns ``{"allowed": bool, "kind": str, ...}`` with a ``reason`` when refused.
+    """
+    shown = label or branch or "the current branch"
+    expanded = _scope_expanding_files(root, branch, remote)
+    if expanded is None:
+        return {
+            "allowed": False,
+            "kind": "undeterminable",
+            "reason": (
+                f"the scope of {shown!r}'s open PR is undeterminable (its files or the "
+                "remote branch tip could not be read), so the ADR-0052 File-Scope check "
+                "cannot run; an unknown scope is not an in-scope push (E6)"
+            ),
+        }
+    if expanded and holds_assignment_receipt():
+        # A3b: a session holding an auditor assignment receipt is judged by the
+        # contribution decision instead; every other session keeps the refusal below.
+        target = branch
+        if not target or target == "HEAD":
+            target = (_git_out(root, "rev-parse", "--abbrev-ref", "HEAD") if root else None) or ""
+        decision = contribution_admission(root, target, remote) if root else None
+        if decision and decision["admitted"]:
+            return {"allowed": True, "kind": "auditor_contribution", "decision": decision}
+        reasons = decision["reasons"] if decision else ["no workspace root"]
+        pr = (decision or {}).get("pr") or shown
+        return {
+            "allowed": False,
+            "kind": "auditor_not_admitted",
+            "reason": (
+                f"auditor contribution to {pr!r} not admitted: {reasons}. Only new "
+                "tests/**/test_*.py from the PR's assigned auditor are admitted (A3b, CA-Q3)."
+            ),
+        }
+    if expanded:
+        return {
+            "allowed": False,
+            "kind": "scope_expansion",
+            "expanded": sorted(expanded),
+            "reason": (
+                f"push touches files outside {shown!r}'s existing PR scope: "
+                f"{sorted(expanded)}. Touching files not created or modified by the "
+                "original PR must be published as a new stacked PR via "
+                "`PR_STACK=auto PR_REMEDIATE=0 make pr` to prevent conflicts with "
+                "newer open PRs (ADR-0052)."
+            ),
+        }
+    return {"allowed": True, "kind": "in_footprint", "expanded": []}
+
+
 def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
     """Deny reason when ``command`` performs a first publication, else None.
 
@@ -985,40 +1051,11 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         if branch == "HEAD":
             branch = "the current branch"
         if answer is True:
-            expanded = _scope_expanding_files(push_root, form.get("branch"), form.get("remote"))
-            if expanded is None:
-                detail = (
-                    f"the scope of {branch!r}'s open PR is undeterminable (its files or the "
-                    "remote branch tip could not be read), so the ADR-0052 File-Scope check "
-                    "cannot run; an unknown scope is not an in-scope push (E6)"
-                )
-                return _deny("git push", detail, is_first=False)
-            if expanded and holds_assignment_receipt():
-                # A3b: a session holding an auditor assignment receipt is judged by the
-                # contribution decision instead; every other session keeps the denial below.
-                target = form.get("branch")
-                if not target or target == "HEAD":
-                    target = _git_out(push_root, "rev-parse", "--abbrev-ref", "HEAD") or ""
-                decision = contribution_admission(
-                    push_root, target, str(form.get("remote") or "origin")
-                )
-                if decision["admitted"]:
-                    continue
-                detail = (
-                    f"auditor contribution to {decision.get('pr') or branch!r} not admitted: "
-                    f"{decision['reasons']}. Only new tests/**/test_*.py from the PR's "
-                    "assigned auditor are admitted (A3b, CA-Q3)."
-                )
-                return _deny("git push", detail, is_first=False)
-            if expanded:
-                detail = (
-                    f"push touches files outside {branch!r}'s existing PR scope: "
-                    f"{sorted(expanded)}. Touching files not created or modified by the "
-                    "original PR must be published as a new stacked PR via "
-                    "`PR_STACK=auto PR_REMEDIATE=0 make pr` to prevent conflicts with "
-                    "newer open PRs (ADR-0052)."
-                )
-                return _deny("git push", detail, is_first=False)
+            update = open_pr_update_decision(
+                push_root, form.get("branch"), str(form.get("remote") or "origin"), label=branch
+            )
+            if not update["allowed"]:
+                return _deny("git push", update["reason"], is_first=False)
             continue
         if answer is False:
             return _deny("git push", f"no open pull request for {branch!r}", is_first=True)
@@ -1207,8 +1244,10 @@ def contribution_admission(root: Path, branch: str, remote: str = "origin") -> d
 def _main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(description="Auditor contribution decision (A3b)")
-    parser.add_argument("command", choices=("contribution",))
+    parser = argparse.ArgumentParser(
+        description="Open-PR update decisions: auditor contribution (A3b) and footprint (#1616)"
+    )
+    parser.add_argument("command", choices=("contribution", "footprint"))
     parser.add_argument("--root", required=True)
     parser.add_argument("--branch", required=True)
     parser.add_argument("--remote", default="origin")
@@ -1218,6 +1257,15 @@ def _main(argv: list[str] | None = None) -> int:
         help="exit 3 (not applicable) when this session holds no assignment receipt",
     )
     args = parser.parse_args(argv)
+    if args.command == "footprint":
+        # §6.2.10 item 2 for make pr (#1616): 0 = the update stays in the PR's
+        # footprint (or is an admitted auditor contribution); anything else refuses.
+        try:
+            update = open_pr_update_decision(Path(args.root), args.branch, args.remote)
+        except Exception as exc:  # noqa: BLE001 - a fault is never an allow
+            update = {"allowed": False, "kind": "error", "reason": f"decision failed: {exc}"}
+        print(json.dumps(update, sort_keys=True))
+        return 0 if update.get("allowed") is True else 1
     if args.if_receipt and not holds_assignment_receipt():
         print(json.dumps({"applies": False}))
         return 3
@@ -1238,6 +1286,7 @@ __all__ = [
     "contribution_admission",
     "holds_assignment_receipt",
     "first_publication_verdict",
+    "open_pr_update_decision",
     "publication_forms",
 ]
 

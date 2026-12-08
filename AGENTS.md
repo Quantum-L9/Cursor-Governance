@@ -2977,3 +2977,44 @@ placeholder-first section above stays on disk as written.
    the section above, remains the operating path.
 
 This section changes no gate, test, status or admission field.
+
+<!-- PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1 -->
+## Program Execution: any instructed agent may invoke it (2026-12-08) — CL16; supersedes the invocation lines of "Program Execution manual stage (2026-11-12)" (lines 2466-2469) and "Program Execution registered stage (2026-11-13)" (lines 2509-2518)
+
+Append-only. Operating form of CANONICAL_LAW
+`PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1` (operator decision CL16,
+authorized directly in the builder's session on 2026-12-08). Line 2242 is
+about merge instructions and is unchanged.
+
+- Program Execution is a tool any agent instructed to use it may invoke: the
+  operator, a CTO, CTO-PEC, or a builder told to. Nothing refuses a run
+  because of who called. The superseded "only when the operator explicitly
+  asks", "never on your own initiative" and "never set
+  `L9_PE_OPERATOR_INVOCATION` yourself" lines no longer apply.
+- The entry is `make -C "$HOME/.cursor-governance" campaign INTENT=<path> WS="$PWD"`,
+  with no invocation variable. Classify the input first with
+  `make campaign-check-input INTENT=<path> WS="$PWD"`. To leave the requesting
+  instruction in the run's audit record, set `L9_PE_INVOCATION_INSTRUCTION` to
+  it (traceability only; never a gate).
+- `/coding-agent on` in the invoking session is no longer a precondition. The
+  run binds the coding-agent execution projection itself and still refuses a
+  projection that is not admitted and current, or a resume under another
+  bundle.
+- Unchanged: every limit on what a run may do — scope, paths, budgets,
+  provider, concurrency, verification and stack-proof, publication only through
+  the SSOT `make pr`, no merge from Program Execution, workers never
+  publishing, secrets by name. An invoking agent gains no authority it did not
+  already have; a campaign still escalates material decisions (ADR-035,
+  L9-AUTONOMY-001..003), and a decision is still accepted only by the operator.
+
+**CL16 full (2026-12-08), appended to the operating form above.** Operator
+decision, verbatim: "CL16 full. PEC invocation is unrestricted by agent identity
+or role. Retire the invoker gate entirely. Existing campaign authorization,
+scope, budgets, isolation, verification, publication and merge boundaries remain
+binding. Invocation confers no independent authority."
+
+- Invocation confers no independent authority: invoking Program Execution gives
+  you, the run and its workers nothing you did not already hold.
+- Existing campaign authorization, scope, budgets, isolation, verification,
+  publication and merge boundaries remain binding on every run, whoever invoked
+  it.

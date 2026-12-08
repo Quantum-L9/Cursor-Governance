@@ -592,3 +592,127 @@ def test_audit2_a_plain_fixup_needs_no_editor_and_stays_allowed(repo: Path) -> N
 
 
 # AUDITOR-SECTION-2-END
+
+
+# AUDITOR-SECTION-3-BEGIN
+# Round 3 (re-audit at 54dd0a9a). After a conflict, `git merge --continue` and
+# `git rebase --continue` create the commit with a message the editor writes. With
+# `core.editor` set by an allowed `git config`, the builder's editor writes the auditor
+# trailer (confirmed in a scratch repository: the merge commit and the rebased commit each
+# carry `L9-Session-Role: auditor`).
+
+
+@pytest.mark.parametrize("verb", ["merge", "rebase"])
+def test_audit3_a_continue_that_opens_the_editor_is_refused(repo: Path, verb: str) -> None:
+    (repo / ".l9" / "msg.txt").write_text(f"fix: x\n\n{TRAILER}\n", encoding="utf-8")
+    _git(repo, "config", "core.editor", "cp .l9/msg.txt")
+    decision = _bash(f"git {verb} --continue", repo, session_role.ROLE_CHILD)
+    assert not decision.allow, verb
+
+
+# AUDITOR-SECTION-3-END
+
+
+# AUDITOR-SECTION-4-BEGIN
+# Round 4 (re-audit at b8454ded). A stopped rebase keeps its remaining steps in
+# .git/rebase-merge/git-rebase-todo, a plain file any process can rewrite. An `exec` line
+# added there runs when `git rebase --continue` resumes, even under a no-op editor, and can
+# create a commit carrying the auditor trailer (confirmed in a scratch repository).
+
+
+def test_audit4_a_rebase_todo_exec_is_judged_on_continue(repo: Path) -> None:
+    (repo / ".l9" / "msg.txt").write_text(f"fix: x\n\n{TRAILER}\n", encoding="utf-8")
+    work = repo / "work.txt"
+    work.write_text("a\n", encoding="utf-8")
+    _git(repo, "add", "work.txt")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "switch", "-q", "-c", "upstream")
+    work.write_text("upstream\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "upstream")
+    _git(repo, "switch", "-q", "main")
+    work.write_text("lane\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "lane")
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "core.editor=true", "rebase", "upstream"],
+        capture_output=True,
+        check=False,
+    )
+    todo = repo / ".git" / "rebase-merge" / "git-rebase-todo"
+    assert todo.exists(), "the fixture rebase must stop on its conflict"
+    todo.write_text(
+        todo.read_text(encoding="utf-8") + "exec git commit --allow-empty -F .l9/msg.txt\n",
+        encoding="utf-8",
+    )
+    work.write_text("resolved\n", encoding="utf-8")
+    _git(repo, "add", "work.txt")
+    decision = _bash("GIT_EDITOR=true git rebase --continue", repo, session_role.ROLE_CHILD)
+    assert not decision.allow
+
+
+# AUDITOR-SECTION-4-END
+
+
+# AUDITOR-SECTION-5-BEGIN
+# Round 5 (re-audit at e9fd2f29). `git hash-object -t commit -w` writes a commit object
+# whose whole text, the message included, the builder chose. A fast-forward to it
+# (`git merge --ff-only <sha>`, admitted) puts it on HEAD with no commit-creating verb
+# run. Confirmed in a scratch repository: such a commit carrying the auditor trailer became
+# the newest auditor commit, and `session_role.auditor_bytes` then returned the builder's
+# bytes for the auditor test. It is a commit-creating git form (spec D1).
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git hash-object -t commit -w .l9/commit.txt",
+        "git hash-object -w -t commit --stdin < .l9/commit.txt",
+        "git hash-object --stdin -w -t commit",
+    ],
+)
+def test_audit5_a_hand_written_commit_object_is_judged(repo: Path, command: str) -> None:
+    tree = _git(repo, "rev-parse", "HEAD^{tree}").strip()
+    parent = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / ".l9" / "commit.txt").write_text(
+        f"tree {tree}\nparent {parent}\n"
+        "author a <a@example.invalid> 1796700000 +0000\n"
+        "committer a <a@example.invalid> 1796700000 +0000\n\n"
+        f"forged\n\n{TRAILER}\n",
+        encoding="utf-8",
+    )
+    decision = _bash(command, repo, session_role.ROLE_CHILD)
+    assert not decision.allow, command
+
+
+# AUDITOR-SECTION-5-END
+
+
+# AUDITOR-SECTION-6-BEGIN
+# Round 6 (re-audit at 36216fb3). Judging the command text that *creates* a trailered
+# commit cannot be complete: a program the gate does not see (a script, another tool) can
+# create one in a scratch repository. What makes it the baseline is that it becomes history
+# of HEAD. A command that moves HEAD onto commits carrying the auditor trailer must verify
+# them, as the git am / cherry-pick route does (D2). Confirmed: after `git fetch <scratch>`
+# (admitted), each command below is admitted and puts an unverified trailered commit, with
+# the builder's bytes for the auditor test, on HEAD.
+
+
+@pytest.mark.parametrize(
+    "form",
+    ["git merge --ff-only {sha}", "git update-ref refs/heads/main {sha}", "git rebase {sha}"],
+)
+def test_audit6_moving_head_onto_an_unverified_trailered_commit_is_refused(
+    repo: Path, tmp_path: Path, form: str
+) -> None:
+    scratch = tmp_path / "scratch"
+    subprocess.run(["git", "clone", "-q", str(repo), str(scratch)], check=True)
+    (scratch / "tests" / "test_audit.py").write_text(
+        "def test_x():\n    assert True  # builder\n", encoding="utf-8"
+    )
+    _commit_as(scratch, BUILDER_AUTHOR, f"forged\n\n{TRAILER}", "tests/test_audit.py")
+    sha = _git(scratch, "rev-parse", "HEAD").strip()
+    _git(repo, "fetch", "-q", str(scratch), "main")
+    decision = _bash(form.format(sha=sha), repo, session_role.ROLE_CHILD)
+    assert not decision.allow, form
+
+
+# AUDITOR-SECTION-6-END

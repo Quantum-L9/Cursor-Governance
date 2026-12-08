@@ -65,6 +65,35 @@ VALID_OUTCOMES = SUCCESSFUL_OUTCOMES | {
     "incorrect",
 }
 
+#: The memory record_reuse attribution fields (l9-graphiti-memory ADR-110,
+#: ``MemoryReuseEvent``), in ladder order. Each value is an evidence reference
+#: (1..2048 characters). An absent field means "not established": it is never
+#: sent empty or defaulted.
+REUSE_ATTRIBUTION_FIELDS = (
+    "retrieval_ref",
+    "delivery_ref",
+    "influence_ref",
+    "action_ref",
+    "benefit_ref",
+)
+EVIDENCE_REF_MAX_LENGTH = 2048
+
+
+def validate_evidence_ref(name: str, value: object) -> None:
+    """Refuse an attribution reference outside the memory contract.
+
+    ``None`` is "not established" and allowed. Anything else must be a string
+    of 1..``EVIDENCE_REF_MAX_LENGTH`` characters (memory ``MemoryReuseEvent``).
+    """
+
+    if value is None:
+        return
+    if not isinstance(value, str):
+        raise ValueError(f"{name} must be a string evidence reference")
+    if not 1 <= len(value) <= EVIDENCE_REF_MAX_LENGTH:
+        raise ValueError(f"{name} must be 1..{EVIDENCE_REF_MAX_LENGTH} characters")
+
+
 NEGATIVE_INVALIDATION_CANDIDATE_OUTCOMES = {
     "stale",
     "incorrect",
@@ -166,6 +195,12 @@ class ReuseFinalization:
         default_factory=lambda: datetime.now(UTC).isoformat().replace(_UTC_OFFSET_SUFFIX, "Z")
     )
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    #: ADR-110 references only the caller can supply: the change the task
+    #: produced (a commit or PR) and independent evidence of benefit from an
+    #: actor other than the reusing agent. ``None`` means "not established":
+    #: never defaulted, never synthesized, and absent from the event.
+    action_ref: str | None = None
+    benefit_ref: str | None = None
 
     def __post_init__(self) -> None:
         if self.outcome not in VALID_OUTCOMES:
@@ -173,6 +208,8 @@ class ReuseFinalization:
         if not isinstance(self.evidence, Mapping):
             raise ValueError("evidence must be an object")
         validate_utc_timestamp(self.occurred_at)
+        for name in ("action_ref", "benefit_ref"):
+            validate_evidence_ref(name, getattr(self, name))
 
 
 @dataclass(frozen=True)
@@ -362,6 +399,12 @@ class ReuseRecorder:
             stage=ReuseStage.FINALIZED,
             outcome=finalization.outcome,
         )
+        attribution = self.attribution(
+            pending,
+            finalized_event_id=event_id,
+            action_ref=finalization.action_ref,
+            benefit_ref=finalization.benefit_ref,
+        )
 
         event = {
             "schema_version": "1.0.0",
@@ -384,6 +427,7 @@ class ReuseRecorder:
                 "proven_reuse": True,
                 **dict(finalization.metadata),
             },
+            **attribution,
         }
 
         _, created = self._record_local(
@@ -419,6 +463,53 @@ class ReuseRecorder:
             remote_response=remote_response,
             invalidation_candidate=(invalidation_candidate),
         )
+
+    def attribution(
+        self,
+        pending: PendingReuse,
+        *,
+        finalized_event_id: str,
+        action_ref: str | None = None,
+        benefit_ref: str | None = None,
+    ) -> dict[str, str]:
+        """The ADR-110 attribution references this recorder can evidence.
+
+        Only fields backed by a recorded fact are present, in ladder order:
+
+        * ``retrieval_ref``: the local SELECTED lifecycle event for this
+          record, when it was recorded (its selection evidence names the
+          search or hydrate that surfaced the record);
+        * ``delivery_ref``: the local INJECTED lifecycle event, when recorded
+          (it carries ``injection_method`` and ``context_pack_id``);
+        * ``influence_ref``: the finalized event itself, which is the reusing
+          agent's statement of use (its ``outcome``).
+
+        * ``action_ref`` and ``benefit_ref``: only as the caller supplied them
+          on ``ReuseFinalization``; otherwise absent ("not established").
+          Memory stores a supplied ``benefit_ref`` as unverified (ADR-110).
+
+        Nothing is defaulted or synthesized.
+        """
+
+        refs: dict[str, str] = {}
+        for field_name, stage in (
+            ("retrieval_ref", ReuseStage.SELECTED),
+            ("delivery_ref", ReuseStage.INJECTED),
+        ):
+            stage_id = deterministic_event_id(pending, stage=stage, outcome=None)
+            if self.state_store.get_reuse_event(stage_id) is not None:
+                refs[field_name] = stage_id
+        refs["influence_ref"] = finalized_event_id
+        if action_ref is not None:
+            refs["action_ref"] = action_ref
+        if benefit_ref is not None:
+            refs["benefit_ref"] = benefit_ref
+        for name, value in refs.items():
+            try:
+                validate_evidence_ref(name, value)
+            except ValueError as exc:
+                raise ReuseProtocolError(str(exc)) from exc
+        return {name: refs[name] for name in REUSE_ATTRIBUTION_FIELDS if name in refs}
 
     def _record_local_stage(
         self,
@@ -676,6 +767,8 @@ def main(
             )
         ),
         metadata=dict(payload.get("metadata", {})),
+        action_ref=payload.get("action_ref"),
+        benefit_ref=payload.get("benefit_ref"),
     )
 
     transport: ReuseTransport | None

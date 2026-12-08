@@ -72,6 +72,85 @@ moves the baseline itself.
   - Round 2 (auditor at `d53284c`): `--fixup=amend:<rev>` and `--fixup=reword:<rev>` (also
     with the value as a separate word) take the new message from the editor. They are
     refused as unreadable, with or without `-m`.
+  - Round 3 (auditor at `f6a92a8`): `--continue` (`merge`, `rebase`, `cherry-pick`, `revert`)
+    commits the message git prepared after a stop, through the editor git resolves, which can
+    be a `core.editor` set by a plain `git config`. `_editor_is_noop` decides without relying
+    on the session's own environment, which a command can `unset`:
+    - Safe only when the command assigns `GIT_EDITOR` only to no-op values (`true`, `:`).
+    - Unreadable when the command unsets a variable, or when `core.editor` is set to a real
+      editor.
+    - Otherwise the first of the inherited `GIT_EDITOR`, `core.editor`, `VISUAL` and `EDITOR`
+      must be a no-op. With none of them set, git falls back to `vi`, which is unreadable.
+
+    With a no-op editor, the prepared message is judged: `MERGE_MSG`, or
+    `rebase-merge/message` / `rebase-apply/final-commit` for a rebase. A trailered one is
+    refused. A `commit` with no message source (`--no-edit` during a merge, cherry-pick or
+    squash) is judged on `MERGE_MSG`/`SQUASH_MSG`. A no-op editor assignment
+    (`GIT_EDITOR=true git merge …`) no longer counts as an opaque program. Tests: the round-3
+    section of `tests/ops/autonomy/test_aud_patch_route_forms.py`.
+  - Round 4 (auditor at `c83a3bf`, CTO REMEDIATE: judge the root, not one pattern). A
+    stopped operation resumes from plain files under the git directory, and any process can
+    rewrite them. So a resume is judged on the steps it will run, and the edits themselves
+    are judged when they take effect. The resumes are `rebase --continue|--skip`,
+    `cherry-pick|revert --continue|--skip` and `am --continue|--skip|--resolved`
+    (`_resume_decision`):
+    - Rebase, merge backend: every remaining step of `rebase-merge/git-rebase-todo` is
+      judged.
+      - An `exec` step goes through the whole Bash chain (`_bash_chain`: assignment store,
+        grant file, CTO write effect, trailer forging, the auditor route and G13), exactly
+        as if typed. `rebase --exec` on the command line is judged the same way.
+      - A replaying step (`pick`, `reword`, `edit`, `squash`, `fixup`, `merge -C|-c`) must
+        replay history of the branch being rebased (an ancestor of `orig-head`), or a commit
+        that verifies as the registered auditor's own.
+      - Inert steps (`break`, `drop`, `label`, `reset`, `update-ref`, `noop`) pass. An
+        unknown step is refused.
+    - Rebase, apply backend, and am: every remaining patch `rebase-apply/NNNN` (`next` to
+      `last`) is judged the same way, by its `From <sha>` line and its message.
+    - Cherry-pick and revert: `CHERRY_PICK_HEAD` and every `pick` of `sequencer/todo` are
+      judged.
+    - A state file that exists but cannot be read is refused.
+
+    The same round fixed `_mails`. A patch with no diff, such as an empty commit, has no `---`
+    line, and its message, trailer included, had been read as diff text. Tests: the round-4
+    section of `test_aud_patch_route_forms.py`.
+  - Round 5 (auditor at `737e212`): `git hash-object -t commit -w` writes a commit object
+    whose whole text the builder chose. A fast-forward then lands it with no
+    commit-creating verb. Object plumbing is now judged by the objects it writes
+    (`_object_write_decision`):
+    - `hash-object -w` of type `commit` has each object it writes read and judged on its
+      message, like a `commit -m`. That covers file arguments and `--stdin` from a heredoc
+      or `< file`. Unseen stdin, `--stdin-paths` and an unreadable file are refused.
+    - `replace` is allowed only to list or delete, since it can stand a forged commit in for
+      a real one.
+    - `unpack-objects` and `index-pack` write objects from a pack the gate cannot read. They
+      are refused.
+
+    Limit: a program that writes loose objects into `.git/objects` itself is outside what a
+    command's text shows. Only the CTO's write-effect rule constrains it, and the audit's
+    byte-identity check stays the backstop. Tests: the round-5 section of
+    `test_aud_patch_route_forms.py`.
+  - Round 6 (auditor at `1ae84e7`): judging the commands that create a trailered commit can
+    never be complete. A commit made anywhere matters only once it enters HEAD's history,
+    because that is what makes it the baseline. So entry is judged
+    (`_history_entry_decision`). Every command that moves HEAD or a branch is judged on the
+    commits it brings: `merge`, `rebase <upstream>`/`--onto`, `reset <rev>`,
+    `checkout`/`switch` to a commit or `-b/-c <new> <start>`, `branch <name> <start>`/`-f`,
+    `update-ref <ref> <new>`, `symbolic-ref HEAD <ref>` and `worktree add <path> <rev>`.
+    - The commits judged are those in
+      `rev-list <target> --not <current> --remotes=origin`. Each one that carries the
+      auditor trailer must verify as the registered auditor's own (D2). Commits published
+      on `origin` are trusted, because the audit's byte-identity check covers the PR.
+    - Refused, because the commits cannot be seen before the command runs: `pull`, a
+      `fetch` refspec into `refs/heads`/`HEAD`, `push .`, `update-ref --stdin`, and a
+      `fetch` from a remote other than `origin` followed by a move in the same command.
+    - Refused, because they rewrite the trust anchor: an `origin` URL change
+      (`remote set-url`, `config remote.origin.*`), a refspec into `refs/remotes/origin`
+      from another remote, and `update-ref refs/remotes/origin/*`.
+    - Still allowed: a resume or abort (judged by `_resume_decision`), path-only
+      `checkout -- p` and `reset -- p`, branch listing and deletion, and
+      `fetch origin … && merge origin/…`.
+
+    Tests: the round-6 section of `test_aud_patch_route_forms.py`.
 
   Tests: the auditor's `test_audit_every_commit_form_carrying_the_trailer_is_refused[*]`, and
   `tests/ops/autonomy/test_aud_patch_route_forms.py` for the adjacent forms. The lane's test

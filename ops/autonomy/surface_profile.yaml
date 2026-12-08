@@ -220,25 +220,28 @@ pr_stacking:
     executing: deny_remote
     release_authorized: allow_scoped_push_and_pr
 
-# Program Execution — connected to this profile, explicit operator invocation only.
+# Program Execution — connected to this profile.
 # Stage ladder: retired -> manual -> registered. `registered` is the stage in
 # force (CANONICAL_LAW PROGRAM_EXECUTION_REGISTERED_STAGE_V1, 2026-11-13): the
-# root Make graph composes `make campaign` (ops/make/campaign.mk), and the
-# pipeline still runs only when the operator asks for it in their own words and
-# has /coding-agent on; no skill routes to it, and SessionStart does not
-# advertise it. This block is the
+# root Make graph composes `make campaign` (ops/make/campaign.mk).
+# CL16 (operator decision 2026-12-08; CANONICAL_LAW
+# PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1): who invokes is not a gate. Any
+# agent instructed to use Program Execution may invoke it; the invoker's own
+# /coding-agent mode is no precondition; runtime/INVOCATION.json records the
+# invoker for traceability only. Every limit on what a run may do below is
+# unchanged. No skill routes to it and SessionStart does not advertise it: that
+# is no longer forbidden, only not configured. This block is the
 # authority the campaign runner reads; with the block absent, or its stage not
 # one the runner knows, Program Execution executes nothing.
 # SSOT companion: environment/program-execution/campaigns/CAMPAIGN_EXECUTION_POLICY.yaml
 campaign_execution:
   stage: registered
-  invocation: explicit_operator_only
-  ambient_routing: forbidden # no skill route, no SessionStart probe, no agent initiative
+  invocation: unrestricted # CL16: no gate on who invokes; any instructed agent may
+  ambient_routing: not_configured # no longer forbidden (CL16); no route or probe is added
   make_target: campaign # ops/make/campaign.mk; ops/make/program-execution.mk stays uncomposed
   runner: environment/program-execution/scripts/run_campaign.py
-  # The operator's own words, verbatim, in the runner's environment. A bare flag
-  # (1 / true / yes) is refused, and an agent never sets it for itself.
-  invocation_evidence_env: L9_PE_OPERATOR_INVOCATION
+  # Audit only: the invoking session, its registered role (account-home role
+  # record) and the requesting instruction text when given; unknown otherwise.
   invocation_record: runtime/INVOCATION.json # in the campaign's pec workspace
   # PROGRAM_EXECUTION_MAKE_PR_FINISH_V1 (supersedes local-commit-only):
   # prepare, execute, validate, verify, local commits, then publish once through
@@ -282,12 +285,12 @@ campaign_execution:
   projection_binding:
     profile_ref: l9.projection/coding-agent-execution@1
     binding: governance/authority-bindings/coding-agent-execution.yaml
-    # The same selection /coding-agent binds for a session. The operator's
-    # /coding-agent switch gates the pipeline: at bootstrap and resume the
-    # runner reads that session's mode (.l9/coding-agent-mode/session.json in
-    # the invoking workspace, via mode_runner) and refuses CODING_AGENT_MODE_OFF
-    # unless it is ACTIVE, then refuses CODING_AGENT_MODE_MISMATCH unless the
-    # mode's bundle revision and view digests equal the pipeline's own binding.
+    # The same selection /coding-agent binds for a session, bound by the run
+    # itself for its workers at bootstrap and resume: refused unless the status
+    # reader verifies it admitted and current, and a resume under another
+    # bundle is PROJECTION_BINDING_DRIFT. Since CL16 the invoking session's own
+    # /coding-agent mode is not read as a precondition; the mode fields below
+    # name the contract the workers' projection corresponds to.
     mode_contract: governance/coding-agent-mode/MODE.yaml
     required_mode: coding-agent
     mode_runner: ops/autonomy/coding_agent_mode.py # the SSOT's, as /coding-agent runs it

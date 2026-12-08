@@ -15,7 +15,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-core#434: merged as `7d41ba9bd3b9ba9541f759fe07fbde2ada6d8a8f` into main; PR head `18935048010d97d0e4862a757a388e39597aac0b`, audited head `18935048010d97d0e4862a757a388e39597aac0b`
 
-## Frontier (amendment A2)
+## Frontier (amendment A3)
 
 - Rank: 4 (with CORE-432, CORE-OBS-SHADOW, CONF-G1)
 - Objective: Lanes run without a lane file, recorded by amendment A2

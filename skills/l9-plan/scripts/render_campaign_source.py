@@ -25,7 +25,7 @@ the YAML and skips the stamp is not a deliverable, and a missing `--plan-md` or
 a `.plan.md` without YAML frontmatter is refused). On admission the script
 records `campaign_source`, `campaign_source_sha256` and `campaign_blueprint` on
 that `.plan.md`, clears the plan-pipeline latch bound to it, and prints the
-operator `next` line only after the stamp. `make campaign <plan.md>` reads the
+`next` line only after the stamp. `make campaign INTENT=<plan.md>` reads the
 recorded paths. It does not call this script.
 
 usage:
@@ -698,7 +698,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     next_lines: list[str] = []
     if args.plan_md is not None and blueprint_path is not None:
-        next_lines.append("make campaign " + str(args.plan_md.resolve()))
+        next_lines.append(
+            'make -C "$HOME/.cursor-governance" campaign INTENT='
+            + str(args.plan_md.resolve())
+            + ' WS="$PWD"'
+        )
     result = {
         "status": "ADMITTED" if not args.no_check else "RENDERED",
         "campaign_id": campaign_id,
@@ -714,7 +718,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{result['status']}: {out}")
         print(f"  campaign_id: {campaign_id}  target: {target}")
         if next_lines:
-            print("  next (operator only; an agent never sets the invocation):")
+            print("  next (any instructed agent may run it; CL16):")
             for line in next_lines:
                 print(f"    {line}")
     return 0

@@ -48,7 +48,7 @@ def _program_execution_consumer_errors(root: Path, entry: dict) -> list[str]:
     """Check the optional Program Execution consumer, when the registry names it.
 
     The entry is never required: root autonomy does not depend on Program
-    Execution. When it is present it must be the one-way, operator-invoked
+    Execution. When it is present it must be the one-way, unrestricted-invocation
     consumer the surface profile describes, and the two must agree.
     """
     aid = "program-execution-autonomy-consumer"
@@ -59,8 +59,8 @@ def _program_execution_consumer_errors(root: Path, entry: dict) -> list[str]:
             errors.append(f"{aid}: missing {key} path: {rel}")
     if entry.get("provider_id") != "root-autonomy-control-plane":
         errors.append(f"{aid}: provider_id must be root-autonomy-control-plane")
-    if entry.get("invocation") != "explicit_operator_only":
-        errors.append(f"{aid}: invocation must be explicit_operator_only")
+    if entry.get("invocation") != "unrestricted":
+        errors.append(f"{aid}: invocation must be unrestricted (CL16)")
     profile_path = root / str(entry.get("profile_path") or "")
     if not profile_path.is_file():
         return errors

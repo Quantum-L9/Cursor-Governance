@@ -9,11 +9,13 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -135,9 +137,11 @@ def validate_campaign_source(data: dict[str, Any]) -> list[str]:
         Draft202012Validator(schema).iter_errors(data),
         key=lambda item: list(item.path),
     )
-    return [
-        f"{'.'.join(str(part) for part in err.path) or '<root>'}: {err.message}" for err in errors
-    ] + _allowed_command_ceiling_errors(data)
+    return (
+        [f"{'.'.join(str(part) for part in err.path) or '<root>'}: {err.message}" for err in errors]
+        + _allowed_command_ceiling_errors(data)
+        + _generator_validation_overlap_errors(data)
+    )
 
 
 def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
@@ -169,6 +173,45 @@ def _allowed_command_ceiling_errors(data: dict[str, Any]) -> list[str]:
                         f"tasks.{index}.allowed_commands.{position}: {entry!r}: {problem}"
                     )
                     break
+    return errors
+
+
+def _command_argv(command: str) -> tuple[str, ...]:
+    try:
+        return tuple(shlex.split(command))
+    except ValueError:
+        return tuple(command.split())
+
+
+def _generator_validation_overlap_errors(data: dict[str, Any]) -> list[str]:
+    """A generator command declared as a validation command too (lane PEC-GENERATORS).
+
+    Draft 2020-12 cannot say "no item of A equals an item of B" across sibling
+    fields, so the rule sits beside the schema in the same entry point. The
+    Source Contract and the worker allow-list renderer refuse the same pair, so a
+    source cannot pass check-input and then fail at registration or launch.
+    Commands compare as argv (shlex tokens): spacing between tokens never decides.
+    """
+    errors: list[str] = []
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    for index, task in enumerate(tasks if isinstance(tasks, list) else []):
+        if not isinstance(task, dict):
+            continue
+        validations = {
+            _command_argv(text)
+            for entry in task.get("validation") or []
+            if isinstance(entry, dict)
+            for text in [str(entry.get("command_or_inspection") or entry.get("command") or "")]
+            if text.strip()
+        }
+        generators = task.get("generators")
+        for position, item in enumerate(generators if isinstance(generators, list) else []):
+            command = item.get("command") if isinstance(item, dict) else None
+            if isinstance(command, str) and _command_argv(command) in validations:
+                errors.append(
+                    f"tasks.{index}.generators.{position}: {command!r} is also a validation "
+                    "command; a generator may never be declared as a validation command"
+                )
     return errors
 
 
@@ -1121,6 +1164,108 @@ def _target_tree_entry_kind(checkout: Path, revision: str, path: str) -> str:
     return "absent"
 
 
+def _blob_at(checkout: Path, revision: str, path: str) -> str | None:
+    """The blob id ``path`` holds at ``revision`` in ``checkout``; None when it holds none.
+
+    Read-only. A revision the checkout does not hold cannot decide anything, so it
+    raises instead of reading as "absent". A path that names a tree, a symlink or a
+    submodule is not a file specimen and reads as None.
+    """
+    has_rev = subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if has_rev.returncode != 0:
+        raise CompileError(
+            f"target checkout {str(checkout)!r} has no commit {revision!r}, so specimen "
+            f"{path!r} cannot be checked at it. Fetch that revision into the checkout, or "
+            "name a checkout that holds it"
+        )
+    listed = subprocess.run(
+        ["git", "-C", str(checkout), "ls-tree", "-z", revision, "--", path],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if listed.returncode != 0:
+        raise CompileError(
+            f"cannot read {path!r} at {revision} in {str(checkout)!r}: "
+            f"{(listed.stderr or listed.stdout).strip()}"
+        )
+    for record in listed.stdout.split("\0"):
+        meta, _, name = record.partition("\t")
+        fields = meta.split()
+        if name == path and len(fields) == 3 and fields[1] == "blob" and fields[0] != "120000":
+            return fields[2]
+    return None
+
+
+def specimen_currency(src: dict[str, Any], trees: dict[str, Path], *, checked: bool) -> list[str]:
+    """Refuse a stale evidence specimen; return warnings for specimens no tree can decide.
+
+    Each ``specimens[]`` entry names the revision it was taken at and the blob it held
+    there (#1470). With a checkout of its target, the declared blob must be the file at
+    that revision, and the file must hold the same blob at the target's
+    ``expected_revision`` (``HEAD`` when unpinned): otherwise the evidence describes a
+    tree the campaign no longer runs against. ``checked`` is False for a direct compile
+    (no target-tree check was asked for); then no tree is read and nothing is warned.
+    """
+    targets = {
+        str(item.get("id")): item for item in src.get("targets") or [] if isinstance(item, dict)
+    }
+    warnings: list[str] = []
+    seen: set[str] = set()
+    for specimen in src.get("specimens") or []:
+        if not isinstance(specimen, dict):
+            continue
+        specimen_id = str(specimen.get("id") or "")
+        if specimen_id in seen:
+            raise CompileError(f"specimen id {specimen_id!r} is declared more than once")
+        seen.add(specimen_id)
+        target = targets.get(str(specimen.get("target_id") or ""))
+        if target is None:
+            raise CompileError(
+                f"specimen {specimen_id!r} names target {specimen.get('target_id')!r}, "
+                "which the campaign does not declare"
+            )
+        if not checked:
+            continue
+        repository = str(target.get("repository_id") or "").strip().lower()
+        checkout = trees.get(repository)
+        path = str(specimen.get("path") or "")
+        if checkout is None:
+            warnings.append(
+                f"specimen {specimen_id!r} ({path}) could not be checked current: no readable "
+                "checkout of its target repository. Re-run with --target-checkout or "
+                "TARGET_CHECKOUT"
+            )
+            continue
+        revision = str(specimen.get("revision") or "")
+        declared = str(specimen.get("blob") or "")
+        taken = _blob_at(checkout, revision, path)
+        if taken != declared:
+            raise CompileError(
+                f"specimen {specimen_id!r} declares blob {declared} for {path!r} at "
+                f"{revision}, but that revision holds {taken or 'no file there'}. Record the "
+                "blob the specimen was actually taken from"
+            )
+        expected = str(target.get("expected_revision") or "").strip()
+        unpinned = expected in _UNPINNED_REVISIONS or expected in UNDECLARED_EXPECTED_REVISIONS
+        current_rev = "HEAD" if unpinned else expected
+        current = _blob_at(checkout, current_rev, path)
+        if current != declared:
+            raise CompileError(
+                f"specimen {specimen_id!r} is stale: {path!r} was {declared} at {revision}, "
+                f"but is {current or 'absent'} at {current_rev}, the revision this campaign "
+                "runs against. Retake the specimen at the current revision"
+            )
+    return warnings
+
+
 def _bare_directory_name_error(location: str, *, checkout: Path, revision: str) -> str | None:
     """Refuse a slash-less, glob-less scope entry that names a directory.
 
@@ -1231,6 +1376,16 @@ def preflight_campaign_source_document(
             "commit the campaign was written against, or UNKNOWN when there is none; a branch "
             "name would let the run start on a tree its author did not name"
         )
+    evidence_names = [
+        str(item.get("name")) for item in src.get("evidence_refs") or [] if isinstance(item, dict)
+    ]
+    duplicated = sorted({name for name in evidence_names if evidence_names.count(name) > 1})
+    if duplicated:
+        raise CompileError(
+            f"evidence_refs declare a name more than once: {', '.join(duplicated)}. Each is "
+            "fetched into refs/l9/evidence/<name>; a repeated name would let one silently "
+            "replace another (#1448)"
+        )
     program = src.get("program")
     required_program_fields = (
         "id",
@@ -1256,6 +1411,7 @@ def preflight_campaign_source_document(
             + ", ".join(missing_program_fields)
         )
     warnings = _semantic_precheck(src)
+    warnings.extend(specimen_currency(src, trees, checked=target_trees is not None))
 
     task_pattern = re.compile(blueprint_task_id_pattern())
     gate_pattern = re.compile(blueprint_gate_id_pattern())
@@ -1435,23 +1591,16 @@ def _bind_stack_proof(src: dict[str, Any], stack_proof: Path | None) -> dict[str
     module = importlib.util.module_from_spec(proof_mod)
     proof_mod.loader.exec_module(module)
     receipt = module.load_receipt(stack_proof)
-    inferred = module.infer_tools(
-        {
-            "campaign_id": src["metadata"]["campaign_id"],
-            "objective": src.get("program", {}).get("objective") or src.get("objective") or "",
-            "problem_statement": src.get("program", {}).get("problem_statement") or "",
-            "tasks": src.get("tasks") or [],
-        }
+    # The same projection the stack-proof stage inferred from (campaign_input.seed_view's
+    # fields): the bind can never require a tool the stage did not prove from one source.
+    # Its target resolver is this module's, so a refusal raises this module's CompileError.
+    module._COMPILER = SimpleNamespace(
+        resolve_campaign_target_repository=resolve_campaign_target_repository,
+        resolve_campaign_target=resolve_campaign_target,
     )
+    seed_like = module.inference_seed(src)
+    inferred = module.infer_tools(seed_like)
     errors = module.validate_receipt(receipt, inferred)
-    seed_like = {
-        "campaign_id": src["metadata"]["campaign_id"],
-        "objective": str(src.get("program", {}).get("objective") or src.get("objective") or ""),
-        "problem_statement": str(
-            src.get("program", {}).get("problem_statement") or src.get("problem_statement") or ""
-        ),
-        "tasks": src.get("tasks") or [],
-    }
     errors.extend(module.seed_contradicts(seed_like, receipt))
     if errors:
         raise CompileError("stack-proof bind failed: " + "; ".join(errors))
