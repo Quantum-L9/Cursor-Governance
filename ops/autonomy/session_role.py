@@ -363,6 +363,44 @@ def assignment_path(session_id: str, home: Path | None = None, suffix: str = "")
     return assignment_dir(home) / f"{_SAFE.sub('_', session_id)[:160]}{suffix}.json"
 
 
+# Evidence locations for the publication decision (A3b audit F1, #1646). The
+# decision runs inside processes an agent launches (``make pr``, a raw push), whose
+# HOME and L9_* variables the agent sets. So the role record, the receipt store and
+# the host transcript it reads are located from the account's home in the password
+# database (``account_home``, as the merge-authority stores are), never from HOME or
+# an environment override. Tests patch ``_account_home`` in-process.
+
+
+def _account_home() -> Path:
+    try:
+        from account_home import account_home
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.account_home import account_home
+    return account_home()
+
+
+def evidence_role_path(session_id: str) -> Path:
+    return _account_home() / ".l9" / "cto" / "roles" / f"{_SAFE.sub('_', session_id)[:160]}.json"
+
+
+def evidence_assignment_path(session_id: str, suffix: str = "") -> Path:
+    name = f"{_SAFE.sub('_', session_id)[:160]}{suffix}.json"
+    return _account_home() / ".l9" / "cto" / "assignments" / name
+
+
+def _evidence_role(session_id: str) -> dict[str, Any] | None:
+    """This session's role record at the account-anchored location, or None."""
+    if not session_id:
+        return None
+    try:
+        data = json.loads(evidence_role_path(session_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+        return None
+    return data if data.get("session_id") == session_id else None
+
+
 def _as_json(response: Any) -> Any:
     """A tool response as JSON: MCP text blocks and JSON strings are unwrapped."""
     if isinstance(response, dict) and isinstance(response.get("content"), list):
@@ -471,7 +509,7 @@ def observe_assignment(
         if observed is None or observed[0] != own:
             return None
         _write_json(
-            assignment_path(sid, home, ".parent"),
+            evidence_assignment_path(sid, ".parent"),
             {
                 "schema": ASSIGNMENT_SCHEMA + "#parent",
                 "recorder": ASSIGNMENT_RECORDER,
@@ -493,15 +531,15 @@ def observe_assignment(
     if assignment is None:
         return None
     try:
-        parent = json.loads(assignment_path(sid, home, ".parent").read_text(encoding="utf-8"))
+        parent = json.loads(evidence_assignment_path(sid, ".parent").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    role = read_role(sid, home)
+    role = _evidence_role(sid)
     cto = str(role.get("cto_session") or "") if role and role.get("role") == ROLE_AUDITOR else ""
     if not cto or parent.get("parent_session_id") != cto or parent.get("session_id") != sid:
         return None
     _write_json(
-        assignment_path(sid, home),
+        evidence_assignment_path(sid),
         {
             "schema": ASSIGNMENT_SCHEMA,
             "recorder": ASSIGNMENT_RECORDER,
@@ -670,29 +708,60 @@ def assignment_reasons(
     return reasons
 
 
+#: Reason every assignment decision carries until a host-attestation capability exists
+#: (master ruling CA-Q7 = INERT, CTO ANSWER M-A3-14; tracked in #1623).
+HOST_ATTESTATION_UNAVAILABLE = "HOST_ATTESTATION_UNAVAILABLE"
+
+
+def host_attestation(receipt: dict[str, Any], session_id: str) -> str | None:
+    """None when the host itself attests that ``receipt`` was written by the host observer
+    from a real tool response; otherwise the reason it cannot.
+
+    Everything else the decision checks lives in files a process in the container can
+    write, and ``observe_assignment`` is callable in-process with a fabricated payload (A3b
+    audit, CA-Q7). Only evidence the model cannot produce closes that, and no such
+    capability exists yet, so this always refuses: the contribution decision fails closed
+    and placeholder-first stays operative. Tests that exercise the future admit path patch
+    this function in-process and say so.
+    """
+    del receipt, session_id
+    return (
+        f"{HOST_ATTESTATION_UNAVAILABLE}: no host attestation capability exists "
+        "(CA-Q7, #1623); placeholder-first stays operative"
+    )
+
+
 def assignment_decision(
     lane_pr: str, session_id: str | None = None, home: Path | None = None
 ) -> list[str]:
     """Reasons this host session is NOT ``lane_pr``'s assigned auditor; [] when it is.
 
     Reads this session's role record (must be ``auditor``; its ``cto_session`` names the CTO)
-    and its receipt, then re-checks the receipt against host evidence. Never raises: an
-    unreadable record or receipt is a reason, so callers deny.
+    and its receipt, then re-checks the receipt against host evidence. Every one of them is
+    located from the account's home (``_account_home``), never from HOME or an environment
+    override (audit F1, #1646). Never raises: an unreadable record or receipt is a reason,
+    so callers deny. ``home`` is ignored and kept only for call compatibility.
     """
+    del home
     sid = current_session_id(session_id)
     try:
-        role = read_role(sid, home) if sid else None
+        role = _evidence_role(sid)
         if not role or role.get("role") != ROLE_AUDITOR:
             return ["this session is not a registered auditor"]
-        receipt = json.loads(assignment_path(sid, home).read_text(encoding="utf-8"))
-        return assignment_reasons(
+        receipt = json.loads(evidence_assignment_path(sid).read_text(encoding="utf-8"))
+        reasons = assignment_reasons(
             receipt,
             session_id=sid,
             cto_session=str(role.get("cto_session") or ""),
             lane_pr=lane_pr,
-            transcript=host_transcript(sid, home),
+            transcript=host_transcript(sid, _account_home()),
             remote_id=remote_session_id(),
         )
+        if not reasons:
+            attested = host_attestation(receipt, sid)
+            if attested is not None:
+                reasons.append(attested)
+        return reasons
     except (OSError, ValueError) as exc:
         return [f"assignment receipt unreadable ({type(exc).__name__})"]
     except Exception as exc:  # noqa: BLE001 - an authorization probe never passes on a fault
