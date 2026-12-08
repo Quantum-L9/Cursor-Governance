@@ -254,5 +254,50 @@ class UpstreamApiClassifierTests(_Base):
                 self.assertNotIn("upstream-api", self._names(text))
 
 
+# --- auditor-contributed criteria (audit of PR #1639 @ 9f44bca5, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). Spec: fix the fixture-URL false positive "without
+# weakening the gate"; genuine API URLs still classify as upstream-api. On main every URL
+# inferred upstream-api (fail closed). At the audited head an endpoint on a real host with no
+# `api.` label and no `api`/`graphql` path segment infers nothing, so the stack-proof stage no
+# longer asks for docs for it. Each endpoint below inferred upstream-api on main and infers
+# nothing at the audited head. The producer satisfies these by changing the candidate, never
+# by editing this section.
+# AUDITOR-SECTION-BEGIN
+
+
+class AuditGenuineApiEndpointsStillClassify(_Base):
+    ENDPOINTS = (
+        "https://www.googleapis.com/drive/v3/files",
+        "https://graph.microsoft.com/v1.0/me",
+        "https://graph.facebook.com/v18.0/me",
+        "https://hooks.slack.com/services/T000/B000/XXXX",
+        "https://abc123.execute-api.us-east-1.amazonaws.com/prod/items",
+        "https://oauth2.googleapis.com/token",
+    )
+
+    def test_audit_a_real_api_endpoint_still_infers_upstream_api(self) -> None:
+        for url in self.ENDPOINTS:
+            with self.subTest(url=url):
+                seed = {
+                    "campaign_id": "c",
+                    "objective": f"POST each record to {url} and handle the response.",
+                    "tasks": [],
+                }
+                names = [item["name"] for item in self.mod.infer_tools(seed)]
+                self.assertIn("upstream-api", names)
+
+    def test_audit_a_reserved_fixture_url_still_infers_nothing(self) -> None:
+        seed = {
+            "campaign_id": "c",
+            "objective": "fixture: wget -qO- https://example.invalid/x",
+            "tasks": [],
+        }
+        names = [item["name"] for item in self.mod.infer_tools(seed)]
+        self.assertNotIn("upstream-api", names)
+
+
+# AUDITOR-SECTION-END
+
+
 if __name__ == "__main__":
     unittest.main()
