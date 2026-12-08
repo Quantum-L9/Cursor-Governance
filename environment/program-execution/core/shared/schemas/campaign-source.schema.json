@@ -99,6 +99,25 @@
         }
       }
     },
+    "evidence_refs": {
+      "description": "Refs a campaign cites as evidence, fetched from origin into refs/l9/evidence/<name> in every program worktree (task worktrees share them) so tasks can name a local ref (#1448). ref is pull/<N>/head, refs/heads/<branch>, or a full 40-hex commit id. Names are unique.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "ref"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^(pull/[1-9][0-9]*/head|refs/heads/[A-Za-z0-9._/-]+|[0-9a-f]{40})$"
+          }
+        }
+      }
+    },
     "targets": {
       "type": "array",
       "items": {

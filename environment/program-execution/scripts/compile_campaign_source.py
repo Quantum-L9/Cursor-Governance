@@ -1231,6 +1231,16 @@ def preflight_campaign_source_document(
             "commit the campaign was written against, or UNKNOWN when there is none; a branch "
             "name would let the run start on a tree its author did not name"
         )
+    evidence_names = [
+        str(item.get("name")) for item in src.get("evidence_refs") or [] if isinstance(item, dict)
+    ]
+    duplicated = sorted({name for name in evidence_names if evidence_names.count(name) > 1})
+    if duplicated:
+        raise CompileError(
+            f"evidence_refs declare a name more than once: {', '.join(duplicated)}. Each is "
+            "fetched into refs/l9/evidence/<name>; a repeated name would let one silently "
+            "replace another (#1448)"
+        )
     program = src.get("program")
     required_program_fields = (
         "id",

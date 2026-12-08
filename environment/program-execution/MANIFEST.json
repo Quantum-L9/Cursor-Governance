@@ -2123,7 +2123,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "ab4afa1727337ced2bc1d813184bda1630dcad87bdc8cff533d04bde357ac63e"
+      "sha256": "11fc39e3eb5c6656ebc3ed2a43bf43b28bf0bfa867d9866d0302e94a39a80089"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2195,7 +2195,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "65069507bb9d5fbb29467492dead2950ee20a878639dcae237da6233154d68ae"
+      "sha256": "43ef3d97cd9a1666e87bceb06d93cdb0af5e0549745ded260c8769d98702648a"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2384,6 +2384,10 @@
     {
       "path": "scripts/tests/test_pec_donor_foreign_origin_audit.py",
       "sha256": "210c92aef9823c5fd5b71721ab030d186c905dacf2a11a4e25ee3e21c40f8557"
+    },
+    {
+      "path": "scripts/tests/test_pec_evidence_refs.py",
+      "sha256": "a14347763b278593f7aa39b524d86be8f6d5a1edb23c9b5d0397dc307ba2f3b4"
     },
     {
       "path": "scripts/tests/test_pec_formatter_equivalence.py",
