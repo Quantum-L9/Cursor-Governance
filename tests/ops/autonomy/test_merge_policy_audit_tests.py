@@ -396,3 +396,28 @@ def test_an_unparseable_configuration_refuses() -> None:
     files = _files()
     files["pyproject.toml"] = b"[tool.pytest.ini_options\n"
     assert _codes(_evaluate(Fakes(files))) == [mp.AUDIT_TEST_UNREADABLE]
+
+
+def test_a_later_plain_pass_does_not_launder_a_superseded_fail() -> None:
+    """M-A4-5 F3: FAIL -> granted superseding PASS -> plain PASS at the same head is not READY."""
+    fail = _verdict()
+    fail["id"] = 9
+    fail["created_at"] = "2026-12-08T01:58:00Z"
+    fail["body"] = fail["body"].replace("AUDIT PASS", "AUDIT FAIL").split("Audit tests:")[0]
+    granted = _verdict((TEST_PATH, TEST_SHA))
+    granted["id"] = 10
+    granted["created_at"] = "2026-12-08T01:59:00Z"
+    granted["body"] += "\nSupersedes: 9\nGrant: CA-D15 — the scope-only finding"
+    fakes = Fakes(_files())
+    fakes.comments[:0] = [fail, granted]
+    result = _evaluate(fakes)
+    assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED]
+    assert result.verdict_comment == 11
+
+
+def test_a_pass_with_no_supersede_anywhere_is_ready() -> None:
+    fakes = Fakes(_files())
+    assert (
+        mp._supersede_finding(REPO, PR, mp.audit_verdict.parse_comment(fakes.comments[0]), fakes)
+        is None
+    )  # type: ignore[arg-type]

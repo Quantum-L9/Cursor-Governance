@@ -109,8 +109,10 @@ Grant: <decision id, e.g. CA-D15> — <the scope the grant cleared>
   A3's verified auditor identity lands, the `Auditor:` line and the `Grant:` id are
   self-declared.
   - The grammar and its validation stay.
-  - merge_policy treats any PASS that supersedes a FAIL (or a target it cannot read back) as NOT
-    READY: `SUPERSEDE_IDENTITY_UNVERIFIED`, failing closed.
+  - merge_policy treats the head as NOT READY when **any** verdict at the head supersedes a FAIL
+    or a target it cannot read back: `SUPERSEDE_IDENTITY_UNVERIFIED`, failing closed. Checking
+    only the latest verdict is not enough (M-A4-5 F3): a later plain PASS must not launder a FAIL
+    that an earlier granted PASS superseded.
   - **Follow-up to enable it:** bind the `Auditor:` line to A3's verified auditor attestation, and
     resolve the `Grant:` decision id against a recorded CTO decision whose scope covers the
     finding. Until both hold, no supersede clears a FAIL.

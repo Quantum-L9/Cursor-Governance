@@ -611,30 +611,53 @@ def _tree_for(verdict_client: Any, tree: TreeClient | None) -> TreeClient:
 def _supersede_finding(
     repo: str, pr: int, record: audit_verdict.VerdictRecord, client: audit_verdict.VerdictClient
 ) -> Finding | None:
-    """NOT READY when the PASS stands only by superseding a FAIL (CTO ruling CA-D17, M-A4-4).
+    """NOT READY when any verdict at the head supersedes a FAIL (CTO ruling CA-D17, M-A4-4/5).
 
     Until lane A3's verified auditor identity lands, the ``Auditor:`` line and the ``Grant:``
-    decision id are self-declared, so a supersede may not clear a FAIL. A target that cannot be
-    read back counts as a FAIL: unknown is never a pass.
+    decision id are self-declared, so a supersede may not clear a FAIL. Every verdict at
+    ``record``'s head is examined, not only the latest one: a later plain PASS must not launder a
+    FAIL that an earlier granted PASS superseded. A superseded verdict that cannot be read back,
+    or comments that cannot be read, count as a FAIL superseded: unknown is never a pass.
     """
-    if record.supersedes is None:
-        return None
-    target: audit_verdict.VerdictRecord | None = None
     try:
-        for comment in client.issue_comments(repo, pr):
-            if comment.get("id") == record.supersedes:
-                parsed = audit_verdict.parse_comment(comment)
-                target = parsed if isinstance(parsed, audit_verdict.VerdictRecord) else None
-    except Exception:  # noqa: BLE001 - unreadable counts as a FAIL superseded
-        target = None
-    if target is not None and target.passed:
+        comments = list(client.issue_comments(repo, pr))
+    except Exception as exc:  # noqa: BLE001 - unreadable is never a pass
+        return Finding(
+            SUPERSEDE_IDENTITY_UNVERIFIED,
+            f"cannot read {repo}#{pr}'s verdicts to rule out a supersede of a FAIL: {exc}",
+        )
+    by_id: dict[int, audit_verdict.VerdictRecord] = {}
+    for comment in comments:
+        if not audit_verdict.is_verdict_comment(comment):
+            continue
+        parsed = audit_verdict.parse_comment(comment)
+        if isinstance(parsed, audit_verdict.VerdictRecord):
+            by_id[parsed.comment_id] = parsed
+    by_id.setdefault(record.comment_id, record)
+    at_head = [
+        r
+        for r in by_id.values()
+        if r.repo.lower() == repo.lower() and r.pr == pr and r.head_sha == record.head_sha
+    ]
+    cleared = []
+    for verdict in sorted(at_head, key=lambda r: (r.issued_at, r.comment_id)):
+        if verdict.supersedes is None:
+            continue
+        target = by_id.get(verdict.supersedes)
+        if target is None or not target.passed:
+            grant = verdict.grant.decision if verdict.grant else "?"
+            cleared.append(
+                f"comment {verdict.comment_id} supersedes "
+                f"{'FAIL' if target else 'unreadable'} comment {verdict.supersedes} "
+                f"under grant {grant}"
+            )
+    if not cleared:
         return None
     return Finding(
         SUPERSEDE_IDENTITY_UNVERIFIED,
-        f"the PASS (comment {record.comment_id}) supersedes FAIL comment {record.supersedes} under "
-        f"grant {record.grant.decision if record.grant else '?'}; a supersede cannot clear a FAIL "
-        "until the auditor identity (lane A3) and the grant against a recorded decision are "
-        "verified",
+        "; ".join(cleared)
+        + ": a supersede cannot clear a FAIL until the auditor identity (lane A3) and the grant "
+        "against a recorded decision are verified",
     )
 
 
