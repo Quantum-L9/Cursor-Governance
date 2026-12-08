@@ -1523,7 +1523,7 @@
     },
     {
       "path": "container/inference-route.json",
-      "sha256": "9df5f2dac83be0db602df564df74a74ecf2562565468beae3676d93543fcd2d4"
+      "sha256": "d8c36812f82fd688b414910b41771f8b424e60e4b7905ca23479f833ee293ea8"
     },
     {
       "path": "container/inner.sh",
@@ -1531,15 +1531,15 @@
     },
     {
       "path": "container/pec-container.schema.json",
-      "sha256": "6e21b8f6b516762b9543775bef770897d8951ed3ee6c3eeef9d0e448d852129e"
+      "sha256": "8f380841b7196eb0397a848f98cf4904807680e7334e0f5e50482fea7a1d2911"
     },
     {
       "path": "container/pec-container.yaml",
-      "sha256": "a1a37277203ecfa6b3a8d335b56c7482f378433955142077484ae6d50218cbd6"
+      "sha256": "a6d058a95ef22534aef01e9f4e7dd0b1e3c24db059c5f95b0ae71bf4099d9980"
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "8531eaeea3fb150c371e946c9d32182b2926ec0c1aa307f77857574b223c6343"
+      "sha256": "97aa1961fb59404e1e25bee85e041377fae5fae80b71aa4333d8473ad41d2596"
     },
     {
       "path": "container/route_init.py",
