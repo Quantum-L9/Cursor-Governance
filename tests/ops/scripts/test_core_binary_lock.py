@@ -208,3 +208,44 @@ def test_check_refuses_a_binary_reporting_another_version(tmp_path: Path) -> Non
     (fx.bin / fx.tool).chmod(0o755)
     with pytest.raises(cbl.LockError, match="does not report Core's locked"):
         cbl.check(fx.tool, bin_dir=fx.bin, repo=fx.repo)
+
+
+def test_security_gate_survives_an_unreadable_gitleaks_pin(tmp_path: Path) -> None:
+    """Under errexit, a pin read that fails (no python3 on PATH) must not end the gate silently.
+
+    The PEC image keeps python3 in /usr/local/bin, outside a bare PATH; the gate then printed
+    nothing and exited, which hid every scanner result.
+    """
+    import subprocess
+
+    bare = tmp_path / "bin"
+    bare.mkdir()
+    # Everything a bare /usr/bin:/bin offers, except python3: the PEC image's layout.
+    for directory in (Path("/usr/bin"), Path("/bin")):
+        for entry in directory.iterdir():
+            if entry.name.startswith("python") or (bare / entry.name).exists():
+                continue
+            (bare / entry.name).symlink_to(entry)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    git_env = {"PATH": str(bare), "HOME": str(tmp_path), "GIT_CONFIG_GLOBAL": "/dev/null"}
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(ws), *args], env=git_env, check=True)
+
+    git("init", "-q", "-b", "main")
+    (ws / "base.py").write_text('print("base")\n', encoding="utf-8")
+    git("add", "base.py")
+    git("-c", "user.email=a@b.c", "-c", "user.name=t", "commit", "-qm", "base")
+    (ws / "changed.py").write_text('print("changed")\n', encoding="utf-8")
+    git("add", "changed.py")
+    proc = subprocess.run(
+        ["bash", str(REPO / "ops/scripts/run_pr_security.sh"), "--mode", "gate", str(ws)],
+        env={**git_env, "LANG": "C.UTF-8"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    out = proc.stdout + proc.stderr
+    assert "gitleaks pin unreadable" in out or "gitleaks is NOT INSTALLED" in out, out
+    assert "RESULT:" in out, out
