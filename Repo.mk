@@ -230,6 +230,9 @@ REPO_TEST_FAST_PATHS += \
 	skills/l9-coding-agent/tests/test_selection_partition.py \
 	tests/ops/audit
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
+# A5 (conformance-auditor-2026-12-08): the PR-audit skill suite ran in no required
+# pull-request check, so its swarm-auditor tests never ran on a lane's head.
+REPO_TEST_FAST_PATHS += tests/skills/l9_pr_audit
 # P-CI (2026-12-03, campaign pec-hardening-2026-12): the Program Execution,
 # autonomy and environment test roots ran in no required pull-request check, so
 # a lane's tests and its auditor's tests never ran on its own head. Literal

@@ -348,11 +348,19 @@ class EndToEndTests(unittest.TestCase):
                 with self.subTest(actor=agent), self.assertRaises(ControllerError) as ctx:
                     controller.set_decision(workspace, "DEC-001", "accepted", evidence, agent)
                 self.assertEqual(ctx.exception.error_code, "DECISION_ACCEPTANCE_REQUIRES_OPERATOR")
-            # Uncorroborated operator: no decision receipt kind exists yet, so it fails closed.
-            with self.assertRaises(ControllerError) as ctx:
+            # Uncorroborated operator: no host-recorded "accept decision DEC-001"
+            # receipt (#1499), so it fails closed.
+            empty_store = Path(raw) / "operator-merge-instructions.json"
+            recorder = controller._operator_recorder()
+            assert recorder is not None
+            with (
+                mock.patch.object(controller, "_operator_recorder", return_value=recorder),
+                mock.patch.object(recorder, "account_store_path", return_value=empty_store),
+                self.assertRaises(ControllerError) as ctx,
+            ):
                 controller.set_decision(workspace, "DEC-001", "accepted", evidence, "operator")
             self.assertEqual(ctx.exception.error_code, "DECISION_OPERATOR_UNCORROBORATED")
-            self.assertIn("OPERATOR_RECEIPT_UNAVAILABLE", str(ctx.exception))
+            self.assertIn("NO_RECEIPT", str(ctx.exception))
             # Agents may still set pending or rejected.
             for status in ("rejected", "pending"):
                 result = controller.set_decision(workspace, "DEC-001", status, [], "claude-code")
