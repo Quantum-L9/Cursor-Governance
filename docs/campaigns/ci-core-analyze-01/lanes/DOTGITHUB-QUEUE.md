@@ -69,3 +69,14 @@ typed them in, so the master must run `--queue` itself.
 `tests/ops/autonomy/test_merge_perm.py` (unchanged) still proves refusal before any
 network call. The `test_stack_safe_merge_nonqueue_fixtures.py` golden pins the new
 refusal text.
+
+## CTO answer Q1 (A), 2026-12-08
+
+While the merge-authority switch is disabled the host prompt recorder recorded no merge
+instruction, so the `.github` queue gate could never find one and every enqueue failed closed.
+The recorder (`ops/autonomy/operator_merge_instruction.py`) now records instructions for
+`SWITCH_EXEMPT_REPOSITORIES` (`quantum-l9/.github`) whatever the switch says; every other
+repository is still recorded nothing while disabled, and no merge note is emitted. The master
+runs `stack_safe_merge.py --queue` itself, in the session where the operator typed the
+instruction, because receipts live in that session's container.
+Tests: `tests/ops/autonomy/test_dotgithub_queue.py` (`test_disabled_switch_*`).

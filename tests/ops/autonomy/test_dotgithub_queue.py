@@ -125,3 +125,72 @@ def test_the_instruction_store_is_the_accounts_never_an_env_override(tmp_path, m
     monkeypatch.setenv("L9_OPERATOR_INSTRUCTION_FILE", str(forged))
     refusal = stack_safe_merge.excluded_repository_refusal(DOTGITHUB, mode="queue", prs=["7"])
     assert refusal is not None
+
+
+# --- CTO ANSWER Q1 (A): the recorder records .github instructions while the switch is disabled ---
+
+
+def _payload(tmp: Path, prompt: str) -> dict:
+    transcript = tmp / "transcript.jsonl"
+    transcript.write_text(
+        json.dumps(
+            {
+                "type": "user",
+                "sessionId": SESSION,
+                "turnOrigin": "human",
+                "origin": {"kind": "human"},
+                "message": {"role": "user", "content": prompt},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return {
+        "hook_event_name": "UserPromptSubmit",
+        "session_id": SESSION,
+        "transcript_path": str(transcript),
+        "cwd": str(tmp),
+        "prompt": prompt,
+    }
+
+
+def _disabled_hook_store(monkeypatch: pytest.MonkeyPatch, tmp: Path) -> Path:
+    monkeypatch.setenv("L9_MERGE_AUTHORITY_MODE", "disabled")
+    store = _store(monkeypatch, tmp)
+    monkeypatch.setattr(omi, "default_store_path", lambda: store)
+    monkeypatch.setattr(omi, "list_open_pull_requests", lambda _repo: [])
+    return store
+
+
+def test_disabled_switch_still_records_a_dotgithub_instruction(tmp_path, monkeypatch) -> None:
+    """With enforcement disabled, the operator's typed instruction for .github#N is recorded,
+    and the --queue enqueue for N is then allowed."""
+    _disabled_hook_store(monkeypatch, tmp_path)
+    result = omi.capture_from_payload(
+        _payload(tmp_path, f"merge {DOTGITHUB}#7 through the merge queue"), "claude-code"
+    )
+    assert [(e["repo"], e["pr"]) for e in result["recorded"]] == [(DOTGITHUB, 7)]
+    assert stack_safe_merge.excluded_repository_refusal(DOTGITHUB, mode="queue", prs=["7"]) is None
+
+
+def test_disabled_switch_still_records_nothing_for_other_repositories(
+    tmp_path, monkeypatch
+) -> None:
+    store = _disabled_hook_store(monkeypatch, tmp_path)
+    result = omi.capture_from_payload(
+        _payload(tmp_path, "merge Quantum-L9/Cursor-Governance#12"), "claude-code"
+    )
+    assert result["recorded"] == [] and result["notes"] == []
+    assert not store.exists()
+
+
+def test_disabled_switch_keeps_only_the_dotgithub_part_of_a_mixed_prompt(
+    tmp_path, monkeypatch
+) -> None:
+    _disabled_hook_store(monkeypatch, tmp_path)
+    result = omi.capture_from_payload(
+        _payload(tmp_path, f"merge {DOTGITHUB}#7 and Quantum-L9/Cursor-Governance#12"),
+        "claude-code",
+    )
+    assert [(e["repo"], e["pr"]) for e in result["recorded"]] == [(DOTGITHUB, 7)]
+    assert result["notes"] == []
