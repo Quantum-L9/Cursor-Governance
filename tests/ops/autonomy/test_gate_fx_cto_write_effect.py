@@ -1,0 +1,226 @@
+"""Lane GATE-FX (#1610): the CTO no-code rule is judged by effect, not by tool name.
+
+Witness (issue #1610, 2026-12-08, CTO session session_01X2K62HQm161oxvQHXctmSb, campaign
+ci-core-analyze-01): the gate refused Edit/Write on code paths, while the same session's
+subagents wrote code through Bash heredocs, ``sed -i`` and repository render tools
+(tools/advance_core_action_pins.py, tools/nightly_sink.py render, tools/promotion_canary.py
+render). Every negative control below was allowed on main before this lane.
+
+Spec: docs/campaigns/ci-core-analyze-01/lanes/GATE-FX.md.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+
+import coding_agent_binding_gate as gate  # noqa: E402
+import session_role  # noqa: E402
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """A CTO's checkout: one tracked code file, a .l9 scratch area, no path grants."""
+    root = tmp_path / "lane"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "agent@example.invalid")
+    _git(root, "config", "user.name", "agent")
+    (root / "ops").mkdir()
+    (root / "ops" / "x.py").write_text("X = 1\n", encoding="utf-8")
+    (root / ".l9").mkdir()
+    (root / ".l9" / "notes.md").write_text("a\n", encoding="utf-8")
+    (root / ".gitignore").write_text(".l9/\n", encoding="utf-8")
+    _git(root, "add", "ops/x.py", ".gitignore")
+    _git(root, "commit", "-q", "-m", "feat: code")
+    return root
+
+
+def _bash(command: str, cwd: Path, role: str | None) -> gate.Decision:
+    return gate.evaluate(
+        "Bash",
+        {"command": command},
+        cwd=cwd,
+        env={},
+        session_id="sess-1",
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: role,
+    )
+
+
+# --- negative controls: a CTO's Bash writes to a non-allowed path are refused ------------------
+
+NEGATIVE = {
+    "heredoc": "cat > ops/new.py <<'EOF'\nprint('code')\nEOF",
+    "heredoc_append": "cat >> ops/x.py <<EOF\nY = 2\nEOF",
+    "sed_in_place": "sed -i 's/1/2/' ops/x.py",
+    "tee": "echo 'Y = 2' | tee -a ops/x.py",
+    "python_c": "python3 -c \"open('ops/x.py', 'w').write('X = 2')\"",
+    "python_heredoc": (
+        "python3 - <<'PY'\nfrom pathlib import Path\nPath('ops/x.py').write_text('X = 3')\nPY"
+    ),
+    "render_nightly_sink": "python3 tools/nightly_sink.py render",
+    "render_promotion_canary": "python3 tools/promotion_canary.py render --out docs",
+    "render_core_pins": "python3 tools/advance_core_action_pins.py",
+    "render_generated": "python3 ops/scripts/sync_generated_artifacts.py --force",
+    "cp_into_code": "cp .l9/notes.md ops/x.py",
+    "dotdot_escape": "echo x > .l9/../ops/x.py",
+}
+
+
+@pytest.mark.parametrize("name", sorted(NEGATIVE))
+def test_a_cto_bash_write_outside_its_scope_is_refused(repo: Path, name: str) -> None:
+    decision = _bash(NEGATIVE[name], repo, "cto")
+    assert not decision.allow, name
+    assert "#1610" in decision.reason
+
+
+def test_a_cto_git_commit_of_a_code_file_is_refused(repo: Path) -> None:
+    (repo / "ops" / "x.py").write_text("X = 9\n", encoding="utf-8")
+    _git(repo, "add", "ops/x.py")
+    assert not _bash("git commit -m 'feat: code'", repo, "cto").allow
+    assert not _bash("git commit -am 'feat: code'", repo, "cto").allow
+
+
+def test_a_cto_git_apply_of_a_code_patch_is_refused(repo: Path) -> None:
+    patch = (
+        "git apply <<'EOF'\n"
+        "diff --git a/ops/x.py b/ops/x.py\n--- a/ops/x.py\n+++ b/ops/x.py\n"
+        "@@ -1 +1 @@\n-X = 1\n+X = 2\nEOF"
+    )
+    assert not _bash(patch, repo, "cto").allow
+
+
+# --- positive controls: the same commands writing only under .l9/** pass ----------------------
+
+POSITIVE = {
+    "heredoc": "cat > .l9/brief.md <<'EOF'\nstatus\nEOF",
+    "sed_in_place": "sed -i 's/a/b/' .l9/notes.md",
+    "tee": "echo status | tee -a .l9/notes.md",
+    "python_c": "python3 -c \"open('.l9/out.json', 'w').write('{}')\"",
+    "python_heredoc": (
+        "python3 - <<'PY'\nfrom pathlib import Path\nPath('.l9/s.txt').write_text('x')\nPY"
+    ),
+    "devnull": "ls ops > /dev/null 2>&1",
+    "read_program": (
+        "python3 - <<'PY'\nimport subprocess\n"
+        "print(subprocess.run(['git', 'log', '-1'], capture_output=True).stdout)\nPY"
+    ),
+    "assigned_variable": 'OUT=.l9/report.txt; echo done > "$OUT"',
+}
+
+
+@pytest.mark.parametrize("name", sorted(POSITIVE))
+def test_a_cto_bash_write_under_l9_is_allowed(repo: Path, name: str) -> None:
+    decision = _bash(POSITIVE[name], repo, "cto")
+    assert decision.allow, (name, decision.reason)
+
+
+# --- an undeterminable target fails closed -----------------------------------------------------
+
+UNDETERMINABLE = {
+    "unset_variable": "cat > \"$TARGET\" <<'EOF'\nx\nEOF",
+    "substitution": 'echo x > "$(git rev-parse --show-toplevel)/notes"',
+    "computed_open": "python3 -c \"import sys; open(sys.argv[1], 'w').write('x')\" .l9/a",
+    "computed_subprocess": 'python3 -c "import subprocess, sys; subprocess.run(sys.argv[1:])"',
+    "xargs_writer": "printf '%s\\n' .l9/a | xargs rm",
+    "checkout_branch": "git checkout -b other",
+}
+
+
+@pytest.mark.parametrize("name", sorted(UNDETERMINABLE))
+def test_an_undeterminable_cto_write_is_refused(repo: Path, name: str) -> None:
+    decision = _bash(UNDETERMINABLE[name], repo, "cto")
+    assert not decision.allow, name
+
+
+# --- non-CTO sessions are unaffected -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("role", [None, "swarm_child"])
+@pytest.mark.parametrize("name", sorted(set(NEGATIVE) - {"render_generated"}))
+def test_non_cto_sessions_are_unaffected(repo: Path, role: str | None, name: str) -> None:
+    decision = _bash(NEGATIVE[name], repo, role)
+    assert decision.allow, (role, name, decision.reason)
+
+
+def test_the_cto_classifier_gives_no_ruling_for_other_roles(repo: Path) -> None:
+    for role in (None, "swarm_child", "auditor"):
+        assert gate.cto_bash_write_decision("echo x > ops/x.py", repo, role, session_role) is None
+
+
+# --- the seam --------------------------------------------------------------------------------
+
+
+def test_is_allowed_write_is_the_exported_seam(repo: Path) -> None:
+    allowed = gate.is_allowed_write
+    assert allowed("cto", repo / ".l9" / "x", cwd=repo, roles=session_role)
+    assert allowed("cto", "/dev/null", cwd=repo, roles=session_role)
+    assert not allowed("cto", repo / "ops" / "x.py", cwd=repo, roles=session_role)
+    assert not allowed("cto", ".l9/../ops/x.py", cwd=repo, roles=session_role)
+    assert allowed(None, repo / "ops" / "x.py", cwd=repo, roles=session_role)
+
+
+# --- the end-of-turn backstop --------------------------------------------------------------------
+
+
+def _stop(repo: Path, role: str | None, active: bool = False) -> dict | None:
+    event = {"hook_event_name": "Stop", "cwd": str(repo), "session_id": "sess-1"}
+    event["stop_hook_active"] = active
+    return gate.stop_backstop_decision(event, role_of=lambda _sid: role)
+
+
+def test_the_backstop_flags_an_out_of_scope_tracked_change(repo: Path) -> None:
+    (repo / "ops" / "x.py").write_text("X = 2\n", encoding="utf-8")
+    first = _stop(repo, "cto")
+    assert first is not None and first["decision"] == "block"
+    assert "ops/x.py" in first["reason"]
+    again = _stop(repo, "cto")
+    assert again is not None and "decision" not in again
+    assert "ops/x.py" in again["systemMessage"]
+
+
+def test_the_backstop_flags_an_untracked_code_file_and_an_unpushed_commit(
+    repo: Path, tmp_path: Path
+) -> None:
+    upstream = tmp_path / "upstream.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(upstream)], check=True)
+    _git(repo, "remote", "add", "origin", str(upstream))
+    _git(repo, "push", "-q", "-u", "origin", "main")
+    (repo / "ops" / "y.py").write_text("Y = 1\n", encoding="utf-8")
+    _git(repo, "add", "ops/y.py")
+    _git(repo, "commit", "-q", "-m", "feat: y")
+    (repo / "ops" / "z.py").write_text("Z = 1\n", encoding="utf-8")
+    found = gate.out_of_scope_changes(repo, "cto", session_role, ("sess-1",))
+    assert found == ["ops/y.py", "ops/z.py"]
+
+
+def test_the_backstop_is_quiet_for_l9_only_changes_and_for_non_cto(repo: Path) -> None:
+    (repo / ".l9" / "notes.md").write_text("b\n", encoding="utf-8")
+    assert _stop(repo, "cto") is None
+    (repo / "ops" / "x.py").write_text("X = 2\n", encoding="utf-8")
+    assert _stop(repo, None) is None
+    assert _stop(repo, "swarm_child") is None
+
+
+def test_the_backstop_does_not_re_block_a_continuing_stop(repo: Path) -> None:
+    (repo / "ops" / "x.py").write_text("X = 2\n", encoding="utf-8")
+    answer = _stop(repo, "cto", active=True)
+    assert answer is not None and "decision" not in answer
+
+
+def test_stop_main_ignores_a_malformed_event() -> None:
+    assert gate.stop_main(io.StringIO("not json")) == 0
+    assert gate.stop_main(io.StringIO(json.dumps([1]))) == 0

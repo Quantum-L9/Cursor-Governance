@@ -1,0 +1,86 @@
+# GATE-FX — the CTO no-code rule is judged by effect (P0)
+
+Campaign `ci-core-analyze-01`. Builder lane, one PR in Quantum-L9/Cursor-Governance.
+Issue #1610. Coordinator: CTO session `session_01X2K62HQm161oxvQHXctmSb`.
+
+## Defect (verified against `origin/main` @ `a1c2544`)
+
+`ops/autonomy/coding_agent_binding_gate.py` held a registered CTO to its write scope
+(`.l9/**`, its own end-session briefs, paths granted in the committed
+`docs/campaigns/<campaign>/cto-grants.json`) only for `Write`/`Edit`/`MultiEdit`/
+`NotebookEdit`. Its Bash branch checked only the grant file and auditor-authored tests,
+so heredoc redirects, `sed -i`, `tee`, `python -c` and repository render tools wrote
+code from CTO sessions on 2026-12-08 (#1610).
+
+## Spec (CTO brief, binding)
+
+1. On PreToolUse Bash, the gate derives the write targets of a CTO command:
+   redirections (`>`, `>>`, a heredoc into a file), `tee`, `sed -i` / `perl -i`,
+   `cp` / `mv` / `install` destinations, `python -c` / `python - <<` programs that open
+   files for writing, `git apply` / `git am` / `git commit`, and known repository render
+   or write tools. An inline interpreter that can write is refused unless every target
+   is provably allowed. An undeterminable target fails closed.
+2. An end-of-turn backstop compares the worktree's git diff and untracked set against
+   the allowed paths and reports or blocks out-of-scope writes, on the existing hook
+   surface.
+3. One exported seam predicate, `is_allowed_write(session_role, path) -> bool`, for the
+   sibling campaign's shared auditor-authored predicate. The sibling's part is not built
+   here.
+4. A repo-wide invariant, declared with the existing mechanism (INVARIANTS.md plus a
+   validator), appended only.
+5. Out of scope: `ops/autonomy/cto_mode.py`, `first_publication_gate.py`,
+   `session_role.py`.
+
+## Acceptance tests
+
+| Criterion | Test (`tests/ops/autonomy/test_gate_fx_cto_write_effect.py`) |
+|---|---|
+| CTO heredoc write to a non-allowed path denied | `test_a_cto_bash_write_outside_its_scope_is_refused[heredoc]`, `[heredoc_append]` |
+| `sed -i`, `tee`, `python -c`, repo render script each denied | same test: `[sed_in_place]`, `[tee]`, `[python_c]`, `[python_heredoc]`, `[render_*]` |
+| the same commands writing only `.l9/**` allowed | `test_a_cto_bash_write_under_l9_is_allowed[*]` |
+| undeterminable target denied | `test_an_undeterminable_cto_write_is_refused[*]` |
+| non-CTO sessions unaffected | `test_non_cto_sessions_are_unaffected[*]`, `test_the_cto_classifier_gives_no_ruling_for_other_roles` |
+| backstop flags an out-of-scope tracked change | `test_the_backstop_flags_an_out_of_scope_tracked_change`, `..._untracked_code_file_and_an_unpushed_commit` |
+| invariant declared, validator passes | `INVARIANTS.md` `CTO_NO_CODE_BY_EFFECT_V1`; `ops/scripts/validate_cto_write_effect.py`; `tests/ops/scripts/test_validate_cto_write_effect.py` |
+
+## Lane decisions
+
+- **D1 — one predicate.** `is_allowed_write` applies `role_scope_decision`, the rule
+  the file tools already used, after normalising the path (so `.l9/../ops/x.py` is
+  `ops/x.py`). Device paths (`/dev/null`, `/dev/fd/N`, ...) are not files.
+- **D2 — Python programs are read as an AST.** A write is judged by its literal path
+  (`open('p', 'w')`, `Path('p').write_text`, `os.*`, `shutil.*`); a `subprocess` call
+  with a literal argv is judged as the shell command it runs, so a read-only status
+  program (`git log`) still passes. A computed path, mode, argv or cwd, and
+  `exec`/`eval`/`getattr`/`importlib`, are undeterminable. Other runtimes (`node -e`,
+  `perl -e`) are undeterminable as soon as their text can write.
+- **D3 — repository render/write tools** are named
+  (`advance_core_action_pins.py`, `nightly_sink.py render`, `promotion_canary.py render`,
+  `sync_generated_artifacts.py`, `project_llm_rules.py`, `reconcile_*`), and any script
+  run with `render`, `--write`, `--fix`, `--in-place`, `--apply`, `--regen(erate)` is
+  undeterminable, as are formatters that rewrite files.
+- **D4 — git.** `commit` is judged on the staged set (plus tracked changes with `-a`,
+  plus pathspecs); `apply`/`am` on the paths their patch names; `rm`/`mv`/`restore`/
+  `checkout -- <paths>` on their paths; `worktree add|move|remove` on its path. Any
+  other work-tree rewrite (`checkout <branch>`, `reset`, `merge`, `pull`, `stash`) is
+  undeterminable for a CTO.
+- **D5 — backstop.** `stop_backstop_decision` reads `git diff HEAD`, the untracked set
+  and `@{upstream}...HEAD`, blocks the stop once for each new out-of-scope path (ledger
+  `.l9/cto-mode/scope-backstop.json`; never when `stop_hook_active`), then reports with a
+  `systemMessage`. A worktree it cannot read is reported as unverified, never as clean.
+  The Stop adapter is `environment/agents/adapters/claude-code/hooks/coding_agent_scope_backstop_wrap.py`
+  (observer: it never blocks a stop on its own fault).
+
+## Open item (CTO-QUESTION)
+
+Registering the Stop adapter changes the hook inventory that
+`ops/scripts/tests/test_user_scope_settings.py` pins (24 commands, 18 observers, 22
+names, the Stop list). That test is auditor-authored, so this builder may not edit it.
+Until the CTO rules, the backstop ships with its function and adapter and is **not
+registered** in `settings.template.json`. The PreToolUse classifier is fully wired.
+
+## Limits
+
+A guard rail, not a proof: a script file run by path that writes files it is not given
+(and is not a named tool) is not seen at PreToolUse; the backstop and the CTO's audit
+are the defence for it.

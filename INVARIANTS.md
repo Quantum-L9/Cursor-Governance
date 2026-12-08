@@ -105,3 +105,18 @@ must intersect the index with `origin/main` via `comm -13` (`git ls-files`
 vs `git ls-tree`). A per-path `git ls-files --error-unmatch` loop is a
 fail-closed regression (`validate_pack_structure.py`). Do not restore
 `ls-files --others` — excludesfile misses ignored colliding copies.
+
+<!-- CTO_NO_CODE_BY_EFFECT_V1 -->
+## CTO no-code rule is judged by effect (2026-12-08)
+
+Additive index row only. Do not fold the table. A session registered as a CTO
+writes only `.l9/**`, its own `docs/roadmap/end-session-briefs/<session-id>/**`
+and the paths its master granted it, whichever tool does the writing (#1610).
+`ops/autonomy/coding_agent_binding_gate.py` judges every PreToolUse Bash
+command of a CTO by its write targets (`cto_bash_write_decision`), refuses a
+target it cannot determine (fail closed), and asks one exported predicate,
+`is_allowed_write(session_role, path)`, the seam a shared predicate later
+replaces. `stop_backstop_decision` compares the worktree's diff, untracked set
+and unpushed commits against the same predicate. Losing any of these is a
+fail-closed regression (`ops/scripts/validate_cto_write_effect.py`;
+`tests/ops/autonomy/test_gate_fx_cto_write_effect.py`).
