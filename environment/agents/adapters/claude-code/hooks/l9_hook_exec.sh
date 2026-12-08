@@ -515,14 +515,21 @@ l9_gov_origin_trusted() {
 }
 
 l9_gov_json_token() { printf '%s' "$1" | tr -d '\n\r\t"\\' | head -c 96; }
+# Free text (a git stderr tail) made JSON-string safe: control characters become
+# spaces, quotes and backslashes are dropped, and only the last 300 bytes stay.
+l9_gov_json_text() { printf '%s' "$1" | tr '\n\r\t' '   ' | tr -d '"\\' | tr -cd '[:print:]' | tail -c 300; }
 
 # Receipt writer. Same schema the SessionStart hook writes (every reader
 # recomputes freshness from refreshed_at + ttl); attempt_id / refreshed_epoch /
 # owner_hook are the current-attempt binding described above.
 l9_gov_write_receipt() {
   local receipt="$1" outcome="$2" local_sha="$3" origin_sha="$4" state="$5" attempt="$6"
-  printf '{\n  "schema": "l9.governance-refresh.v1",\n  "outcome": "%s",\n  "local_sha": "%s",\n  "origin_sha": "%s",\n  "refreshed_at": "%s",\n  "refreshed_epoch": %s,\n  "attempt_id": "%s",\n  "owner_hook": "%s",\n  "ttl_seconds": %s,\n  "commits_behind": -1,\n  "state": "%s"\n}\n' \
+  # Optional 7th argument: why the outcome happened (a fetch's stderr tail, #1138).
+  # Informational only; no reader derives freshness from it.
+  local detail="${7:-}"
+  printf '{\n  "schema": "l9.governance-refresh.v1",\n  "outcome": "%s",\n  "outcome_detail": "%s",\n  "local_sha": "%s",\n  "origin_sha": "%s",\n  "refreshed_at": "%s",\n  "refreshed_epoch": %s,\n  "attempt_id": "%s",\n  "owner_hook": "%s",\n  "ttl_seconds": %s,\n  "commits_behind": -1,\n  "state": "%s"\n}\n' \
     "$(l9_gov_json_token "$outcome")" \
+    "$(l9_gov_json_text "$detail")" \
     "$(l9_gov_json_token "$local_sha")" \
     "$(l9_gov_json_token "$origin_sha")" \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" \
@@ -649,12 +656,20 @@ l9_cloud_refresh_gov() {
   local lease="${L9_GOV_REFRESH_LEASE:-60}"
   local wait_ticks="${L9_GOV_REFRESH_WAIT_TICKS:-80}"
   local fetch_timeout="${L9_GOV_REFRESH_FETCH_TIMEOUT:-20}"
+  # A transient network fault must not cost the session its refresh (#1138):
+  # retry the fetch up to $fetch_retries more times, sleeping backoff*1, *2 s.
+  local fetch_retries="${L9_GOV_REFRESH_FETCH_RETRIES:-2}"
+  local fetch_backoff="${L9_GOV_REFRESH_FETCH_BACKOFF:-1}"
+  local fetch_err="" fetch_ok=0 fetch_try=0
   local start_epoch waited=0 acquired=0 attempt local_sha remote_sha gov_dirty origin_url
   local -a fetch_cmd
   start_epoch=$(date +%s 2>/dev/null || echo 0)
   case "$lease" in ''|*[!0-9]*) lease=60 ;; esac
   case "$wait_ticks" in ''|*[!0-9]*) wait_ticks=80 ;; esac
   case "$fetch_timeout" in ''|*[!0-9]*) fetch_timeout=20 ;; esac
+  case "$fetch_retries" in ''|*[!0-9]*) fetch_retries=2 ;; esac
+  [ "$fetch_retries" -le 5 ] || fetch_retries=5
+  case "$fetch_backoff" in ''|*[!0-9]*) fetch_backoff=1 ;; esac
   # A ref name only: no option-shaped or traversal-shaped value reaches git.
   case "$branch" in ''|-*|*..*|*[[:space:]]*|*/) branch=main ;; esac
 
@@ -713,7 +728,16 @@ l9_cloud_refresh_gov() {
     if command -v timeout >/dev/null 2>&1; then
       fetch_cmd=(timeout "$fetch_timeout" "${fetch_cmd[@]}")
     fi
-    if "${fetch_cmd[@]}" >/dev/null 2>&1; then
+    while :; do
+      if fetch_err=$("${fetch_cmd[@]}" 2>&1 >/dev/null); then
+        fetch_ok=1
+        break
+      fi
+      [ "$fetch_try" -lt "$fetch_retries" ] || break
+      fetch_try=$((fetch_try + 1))
+      sleep "$((fetch_backoff * fetch_try))" 2>/dev/null || :
+    done
+    if [ "$fetch_ok" = 1 ]; then
       remote_sha=$(git -C "$GOV_DIR" rev-parse --verify --quiet FETCH_HEAD 2>/dev/null || echo 'unknown')
       if git -C "$GOV_DIR" checkout -f -B "$branch" "origin/$branch" >/dev/null 2>&1; then
         local_sha=$(git -C "$GOV_DIR" rev-parse --verify --quiet HEAD 2>/dev/null || echo 'unknown')
@@ -724,7 +748,10 @@ l9_cloud_refresh_gov() {
         export L9_GOV_REFRESH_OUTCOME="reset-failed"
       fi
     else
-      l9_gov_write_receipt "$receipt" fetch-failed "$local_sha" unknown unknown "$attempt"
+      printf 'l9-hook: governance fetch failed after %s attempt(s): %s\n' \
+        "$((fetch_try + 1))" "$(l9_gov_json_text "$fetch_err")" >&2
+      l9_gov_write_receipt "$receipt" fetch-failed "$local_sha" unknown unknown "$attempt" \
+        "attempts=$((fetch_try + 1)): $fetch_err"
       export L9_GOV_REFRESH_OUTCOME="fetch-failed"
     fi
   fi
