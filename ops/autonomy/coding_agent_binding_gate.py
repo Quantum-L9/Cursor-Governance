@@ -4765,6 +4765,11 @@ def evaluate(
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         own_ids = (session_id or "", roles.remote_session_id())
+        # CTO_NO_CODE_BY_EFFECT_V1 (validate_cto_write_effect.py): the Bash branch itself judges
+        # every write target; _bash_chain repeats it for commands git runs later (an `exec`).
+        out_of_scope = cto_bash_write_decision(str(command or ""), cwd, role, roles, own_ids)
+        if out_of_scope is not None:
+            return out_of_scope
         return _bash_chain(str(command or ""), cwd, role, roles, env, own_ids)
 
     target = mutated_path(tool_name, tool_input)
