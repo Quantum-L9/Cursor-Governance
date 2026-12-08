@@ -360,8 +360,8 @@ files:
   sha256: 4e58c3f8bf289230612369e9174020e1c3ada7a55ffd8bd50238b81ed01b9080
   bytes: 42050
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: 128784805be505ab51f81a48b9371469ec9272fb6354053d2ea14c5a99dc486f
-  bytes: 259461
+  sha256: 36969ef412f843684de40291e08e8f1a4abfa599b20c29033ba9070958f45c27
+  bytes: 261963
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
@@ -381,8 +381,8 @@ files:
   sha256: 0d19f9d29aca2432bd13bb045bb0d549bf573e136d77bfd6212b29abbaf96c07
   bytes: 12464
 - path: program-execution-controller-template/scripts/pec/reasons.py
-  sha256: 794b8d69220d4526e1616ad626723723f8bd6b9aa8b0f5c8f5e981fe70d16287
-  bytes: 4570
+  sha256: 9202ddea8fdf43613a829e3d14da104633736e7b8b37b9f85718231e4844ca84
+  bytes: 4725
 - path: program-execution-controller-template/scripts/pec/replan.py
   sha256: 8f880f6be1df4e0b62f4d04adb855f76d5f38233f385d4dac0ef4c93f56d98ce
   bytes: 17899
@@ -688,4 +688,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 227
-  total_bytes: 1385869
+  total_bytes: 1388526
