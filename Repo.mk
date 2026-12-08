@@ -258,6 +258,7 @@ REPO_TEST_FAST_PATHS += ops/scripts/tests/test_compose_pr_problem_intent_audit.p
 # their own pull request. Literal file only; the rest of
 # tests/skills/l9_pr_remediation stays on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_cited_commits.py
+REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_threads_cited_commits.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast

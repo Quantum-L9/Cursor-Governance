@@ -204,6 +204,15 @@ def _lines(text: str) -> list[str]:
     return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
 
 
+def cites_candidates(text: str) -> bool:
+    """True when ``text`` holds a commit-id-shaped token outside a container-local line.
+
+    A text with none cites no commit, so there is nothing to verify; a caller that
+    cannot reach a repository may then proceed. Any candidate must be judged.
+    """
+    return any(TOKEN.search(line) and not _container_local(line) for line in _lines(text))
+
+
 def scan(
     files: list[Path], repo: Path, evidence_refs: list[str]
 ) -> tuple[list[Finding], dict[str, int]]:

@@ -199,7 +199,11 @@ route). It posts only to this checkout's open PR: the one named by
 `.l9/pr/pr-summary.json` when that receipt exists, otherwise the open PR whose
 head repository is origin, whose head branch is the checked-out branch, and
 whose head commit is HEAD or an ancestor of it (read live; any unreadable fact
-refuses). It appends the attribution footer itself. Discover comment ids with
+refuses). It appends the attribution footer itself. `reply` applies the same
+cited-commit check as the batch helper: a body that names a commit origin does
+not carry is refused, lines marked `container-local` are exempt, and a body
+that cites a commit-id-shaped token where the check cannot run (no git
+repository, no origin ref) is refused too (#1473). Discover comment ids with
 GET; do not hand-roll `gh api --method POST`.
 The examples below use the home-relative form, which works from every
 checkout; inside the governance clone the relative form is the same command.

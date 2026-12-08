@@ -9,6 +9,12 @@ subcommands.
     python3 ops/scripts/pr_threads.py resolve --pr N --comment-id C
     python3 ops/scripts/pr_threads.py comment --pr N
 
+``reply`` refuses a body that cites a commit origin does not carry, judged by
+``validate_cited_commits.py`` against this checkout's ``refs/remotes/origin/*``
+(lines marked ``container-local`` are exempt, as there). When the body cites a
+commit-id-shaped token and the check cannot run (no git repository, no origin
+ref), it refuses too: nothing is posted (#1473).
+
 ``reply`` and ``comment`` read the body on stdin. The PR must be this
 checkout's open PR: the one named by ``.l9/pr/pr-summary.json`` when that
 receipt exists (its repo must match origin), otherwise the open PR whose head
@@ -36,6 +42,26 @@ from lib.pr_thread_routes import (  # noqa: E402
     resolve,
     run_gh,
 )
+from validate_cited_commits import EvaluationError, cites_candidates, scan_texts  # noqa: E402
+
+
+def _require_published_citations(root: Path, body: str) -> None:
+    """Refuse a reply citing a commit origin does not carry; refuse when undecidable."""
+    if not cites_candidates(body):
+        return
+    try:
+        findings, _ = scan_texts([("reply", body)], root, [])
+    except EvaluationError as exc:
+        fail(
+            f"cannot verify the commits this reply cites ({exc}); nothing was posted. "
+            "Run from the PR's checkout with origin fetched"
+        )
+    if findings:
+        fail(
+            "the reply cites a commit origin does not carry; nothing was posted. Push it "
+            "(or fix the citation), `git fetch origin`, then rerun: "
+            + "; ".join(f"{f.token} ({f.sha or 'ambiguous'}) {f.status}" for f in findings)
+        )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -78,6 +104,7 @@ def execute(
         return 0
     body = sys.stdin.read() if stdin is None else stdin
     if args.action == "reply":
+        _require_published_citations(root, body)
         reply(slug, args.pr, int(args.comment_id), body, run=run)
         return 0
     comment(slug, args.pr, body, run=run)
