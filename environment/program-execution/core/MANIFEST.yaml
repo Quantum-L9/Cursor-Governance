@@ -372,8 +372,8 @@ files:
   sha256: 32a07cdb47b48ec3cd40ffa131561e9183a46201a97604b6c1aaeb2083cb29af
   bytes: 11760
 - path: program-execution-controller-template/scripts/pec/generator_network.py
-  sha256: 3685f304f5cbef0a1ec3dcdbb860c2fa4149da380608dffd6e48c9596edd0bb5
-  bytes: 8193
+  sha256: 84ae26e0bc22dfbbed8bed54401a94b81d8e1bea77fec58e060e9f1616ccb1b9
+  bytes: 14227
 - path: program-execution-controller-template/scripts/pec/ledger.py
   sha256: 72c1bde6b01abd3bdffaaac66a51aed737b38563131323d2416142ca65b70055
   bytes: 8075
@@ -688,4 +688,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 227
-  total_bytes: 1373690
+  total_bytes: 1379724
