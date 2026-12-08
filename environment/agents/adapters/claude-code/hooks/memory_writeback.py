@@ -43,6 +43,7 @@ narrowing, stage C8).
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import sys
@@ -95,17 +96,43 @@ DEFAULT_TOTAL_BUDGET = 75.0
 MIN_ROOT_BUDGET = 9.0
 
 #: Automatic publish-path Memory I/O (the post-publish close and the hosted
-#: relay drain) is off unless this is exactly ``1``: operator decisions MEM3 and
-#: MEM16, CANONICAL_LAW §8.18. Same name and semantics as
-#: ``ops/hooks/pr_publish_memory_write.py`` (MEM-G11). Off: no Memory call, the
-#: relay queue stays owed; local ledgers, announcements and PR comments run.
-WRITES_SWITCH = "L9_MEMORY_PR_PUBLISH_WRITES"
+#: relay drain) runs only under the PR-publish switch (operator decisions MEM3
+#: and MEM16, CANONICAL_LAW §8.18). Off: no Memory call, the relay queue stays
+#: owed; local ledgers, announcements and PR comments run.
 WRITES_OFF_STATUS = "writes_off"
 
 
+def _load_publish_switch() -> Any:
+    """The PR-publish switch helper from ``ops/hooks/pr_publish_memory_write.py``.
+
+    One definition of the publish-path switch (CG#1634, CANONICAL_LAW §8.18):
+    loaded by path from this governance tree, never copied. ``None`` when it
+    cannot be loaded, which the caller treats as off (fail-closed).
+    """
+    name = "pr_publish_memory_write"
+    if name in sys.modules:
+        return sys.modules[name]
+    path = _GOV_LIB.parents[1] / "hooks" / "pr_publish_memory_write.py"
+    try:
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception:  # noqa: BLE001 - fail-closed: an unloadable switch is off
+        return None
+    sys.modules[name] = module
+    return module
+
+
+_PUBLISH_SWITCH = _load_publish_switch()
+#: Same switch as the PR-publish write (MEM-G11/G12; MEM3, MEM16, §8.18).
+WRITES_SWITCH = getattr(_PUBLISH_SWITCH, "WRITES_SWITCH", "L9_MEMORY_PR_PUBLISH_WRITES")
+
+
 def writes_enabled() -> bool:
-    """True only when the operator switched automatic publish-path writes on."""
-    return os.environ.get(WRITES_SWITCH, "").strip() == "1"
+    """The PR-publish switch as ``pr_publish_memory_write.writes_enabled`` reads it."""
+    return bool(_PUBLISH_SWITCH is not None and _PUBLISH_SWITCH.writes_enabled())
 
 
 def _writes_off_note(what: str) -> None:

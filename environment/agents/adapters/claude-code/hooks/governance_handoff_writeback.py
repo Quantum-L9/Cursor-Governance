@@ -70,15 +70,40 @@ GOVERNANCE_LEDGER_REL = Path(".l9") / "memory" / "governance-handoffs"
 
 #: The governance handoff write fires once per publication, on the Stop after
 #: it: the publish path, as the post-publish close in ``memory_writeback.py``.
-#: So it shares that switch (MEM-G12): off unless exactly ``1``, operator
-#: decisions MEM3 and MEM16, CANONICAL_LAW §8.18. Same semantics as
-#: ``ops/hooks/pr_publish_memory_write.py``.
-WRITES_SWITCH = "L9_MEMORY_PR_PUBLISH_WRITES"
+#: So it shares the PR-publish switch (MEM-G12; MEM3, MEM16, §8.18).
+
+
+def _load_publish_switch() -> Any:
+    """The PR-publish switch helper from ``ops/hooks/pr_publish_memory_write.py``.
+
+    One definition of the publish-path switch (CG#1634, CANONICAL_LAW §8.18):
+    loaded by path from this governance tree, never copied. ``None`` when it
+    cannot be loaded, which the caller treats as off (fail-closed).
+    """
+    name = "pr_publish_memory_write"
+    if name in sys.modules:
+        return sys.modules[name]
+    path = _GOV_LIB.parents[1] / "hooks" / "pr_publish_memory_write.py"
+    try:
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception:  # noqa: BLE001 - fail-closed: an unloadable switch is off
+        return None
+    sys.modules[name] = module
+    return module
+
+
+_PUBLISH_SWITCH = _load_publish_switch()
+#: Same switch as the PR-publish write (MEM-G11/G12; MEM3, MEM16, §8.18).
+WRITES_SWITCH = getattr(_PUBLISH_SWITCH, "WRITES_SWITCH", "L9_MEMORY_PR_PUBLISH_WRITES")
 
 
 def writes_enabled() -> bool:
-    """True only when the operator switched automatic publish-path writes on."""
-    return os.environ.get(WRITES_SWITCH, "").strip() == "1"
+    """The PR-publish switch as ``pr_publish_memory_write.writes_enabled`` reads it."""
+    return bool(_PUBLISH_SWITCH is not None and _PUBLISH_SWITCH.writes_enabled())
 
 
 RECEIPT_SUFFIX = ".governance-handoff"

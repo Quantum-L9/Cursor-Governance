@@ -69,3 +69,4 @@ rows in this plan.
 3. The switch is set in the environment of the surfaces named in that
    decision. No code change is needed. Defaults in code stay off.
 4. Rollback is unsetting the variable. Nothing written while on is deleted.
+- **MEM-G12 (2026-12-08): the four writes above are now switched, default off.** `L9_MEMORY_PR_PUBLISH_WRITES` also gates the post-publish close (`memory_writeback.py`), the Stop-hook hosted relay drain (same file) and the governance handoff write (`governance_handoff_writeback.py`), all publish-path; turning it on therefore needs P1-P7 for the `claude-session-end` post-publish close and the `claude-governance-handoff` envelope as well. `L9_MEMORY_PE_INGEST_WRITES` gates the PE/SGD candidate ingest (`ingest_memory_candidate.py`); while off it reports `deferred` so the delivery worker keeps the candidate owed, and turning it on needs the same evidence as P1-P7 for the `pe-sgd-ingest` envelope plus a named operator record.
