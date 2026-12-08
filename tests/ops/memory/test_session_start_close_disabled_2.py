@@ -160,3 +160,69 @@ def test_cursor_session_start_reports_graphiti_disabled_under_its_own_status(
     assert f"CLOSE_GRAPHITI_DISABLED {expected}" in markdown.splitlines()
     assert _status_words(markdown) == ["CLOSE_GRAPHITI_DISABLED"]
     assert "REPAIR: /end-session" not in markdown
+
+
+# --- (b) writer side: the session-end hook records the Graphiti cause ----------------------
+
+SESSION_END = ROOT / "ops" / "hooks" / "graphiti-session-end.sh"
+
+
+def _session_end(project: Path, home: Path, **env: str) -> None:
+    subprocess.run(
+        ["bash", str(SESSION_END)],
+        input=json.dumps({"session_id": "prior", "workspace_roots": [str(project)]}),
+        text=True,
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(home),
+            "CURSOR_PROJECT_DIR": str(project),
+            "TMPDIR": str(home),
+            **env,
+        },
+        capture_output=True,
+        check=True,
+        timeout=120,
+    )
+
+
+def test_session_end_records_graphiti_disabled_under_its_own_status(
+    project: Path, tmp_path: Path
+) -> None:
+    latches.write_open_latch(project, "prior")
+    _session_end(project, tmp_path / "home", GRAPHITI_MEMORY_ENABLED="0")
+    receipt = latches.load_close_receipt(project, "prior")
+    assert receipt and receipt["status"] == GRAPHITI_OFF
+
+
+def test_session_end_switched_off_close_still_records_skipped_disabled(
+    project: Path, tmp_path: Path
+) -> None:
+    latches.write_open_latch(project, "prior")
+    _session_end(project, tmp_path / "home", GRAPHITI_MEMORY_ENABLED="1")
+    receipt = latches.load_close_receipt(project, "prior")
+    assert receipt and receipt["status"] == latches.STATUS_CLOSE_DISABLED
+
+
+def test_the_record_skip_cli_accepts_the_graphiti_disabled_status(project: Path) -> None:
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ops.graphiti.hydration.cli",
+            "record-skip",
+            "--project-dir",
+            str(project),
+            "--session-id",
+            "prior",
+            "--status",
+            GRAPHITI_OFF,
+        ],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    assert latches.load_close_receipt(project, "prior")["status"] == GRAPHITI_OFF
