@@ -2070,6 +2070,38 @@
       "sha256": "348dc874a7aedbc831230246b5b13328841cf37000e622f7a60f113a5901a1f6"
     },
     {
+      "path": "registry/stack-docs/actionlint.json",
+      "sha256": "a990f4794952885e127e834bb9491036e2662f09a655d97c583e0e1702f46dbf"
+    },
+    {
+      "path": "registry/stack-docs/actionlint.md.gz",
+      "sha256": "21b08f9432eaa5209a922e4735f3cf2443b6c75bffe34ad08cbe8c9733862391"
+    },
+    {
+      "path": "registry/stack-docs/bandit.json",
+      "sha256": "aeb27d6e18b96369f71241720a2c099a6da2738bca70abcd4dfa57008daac087"
+    },
+    {
+      "path": "registry/stack-docs/bandit.rst.gz",
+      "sha256": "c30b7db11a4ed4ee87f61aeffca0f65906964988cbc926893d60420a1a37f4ce"
+    },
+    {
+      "path": "registry/stack-docs/biome.json",
+      "sha256": "d56bdfdb4f9de056776c0efca107af68ac34445c613573866f7f01dec6b5d489"
+    },
+    {
+      "path": "registry/stack-docs/biome.mdx.gz",
+      "sha256": "2b28556b5afa1a042e1a24892ecbc9d59e62cec79b102b024561fc0f8a20de4a"
+    },
+    {
+      "path": "registry/stack-docs/semgrep.json",
+      "sha256": "b3ccb14dd3980d951916de316b8151756f0a58fd9b2f88589319927f2172d1c2"
+    },
+    {
+      "path": "registry/stack-docs/semgrep.md.gz",
+      "sha256": "67c420826ebad7a3cd33dfbd7e4dee96f84ddccee3cfe4b0697aed00b2a57c14"
+    },
+    {
       "path": "scripts/__init__.py",
       "sha256": "656c4c91bfd4f80c3226f7de42839902d47ba3c8ae0df60c37a49199a96fc1cf"
     },
@@ -2127,7 +2159,7 @@
     },
     {
       "path": "scripts/context7_stack_proof.py",
-      "sha256": "c722a2a1ee0e81b08321653d7e7f40cf6d6009700f4511441325c71ae9e20e83"
+      "sha256": "e4dd64caa90a719604d1441ffb943c5b2df6359b3ccaf86d8b44278fb52d6f9e"
     },
     {
       "path": "scripts/evidence_causality.py",
@@ -2359,7 +2391,7 @@
     },
     {
       "path": "scripts/tests/test_pe_smoke_campaign.py",
-      "sha256": "c255e1e36d5dbdff55e70771059d33451d2e21da9f660ba598a12d51a051eaed"
+      "sha256": "45355d10f248eef611cf49bd17930d21aff6b1488392450e99e05090d9ad9dc9"
     },
     {
       "path": "scripts/tests/test_pe_trace.py",
@@ -2516,6 +2548,10 @@
     {
       "path": "scripts/tests/test_run_peer_task_pipeline.py",
       "sha256": "c0100a9f569c08ea7f8883a059573ecebe9b5006e6e11cea6d5c75bd7f474999"
+    },
+    {
+      "path": "scripts/tests/test_stack_docs_records.py",
+      "sha256": "c733888815fdf8183439d9271beaa8ff69ff77eff28c85f7a1891e3efc6937e5"
     },
     {
       "path": "scripts/tests/test_universal_architecture_ingress.py",

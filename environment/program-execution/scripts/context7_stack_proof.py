@@ -13,6 +13,7 @@ The value is never copied into os.environ, argv, or the receipt.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
@@ -44,7 +45,16 @@ SECRET_RE = re.compile(
 )
 
 API_RE = re.compile(
-    r"\b(rest\s+api|graphql|openapi|vendor\s+api|https?://)\b",
+    r"\b(rest\s+api|graphql|openapi|vendor\s+api)\b",
+    re.I,
+)
+#: A URL is evidence of an upstream API only when it names an API endpoint: an
+#: `api.` host label, or an `api` / `graphql` path segment. A link to an issue,
+#: a pull request or a documentation page is prose, not a vendor contract; the
+#: bare `https?://` alternative used to classify every seed that cited one as
+#: needing "upstream-api" docs, a pseudo-stack no docs source can ever satisfy.
+API_URL_RE = re.compile(
+    r"https?://(?:api\.[^\s/\"'<>]+|[^\s/\"'<>]+/(?:[^\s\"'<>]*/)?(?:api|graphql)(?:[/?#\"'\s]|$))",
     re.I,
 )
 MCP_RE = re.compile(r"\b(mcp__|mcp server|mcp tool|model context protocol)\b", re.I)
@@ -138,7 +148,7 @@ def infer_tools(seed: dict[str, Any]) -> list[dict[str, str]]:
             continue
         if FRAMEWORK_INTENT_RE.search(_around_window(text, match.start(), match.end())):
             add(match.group(0), "product")
-    if API_RE.search(text):
+    if API_RE.search(text) or API_URL_RE.search(text):
         add("upstream-api", "api")
     if MCP_RE.search(text):
         add("mcp", "mcp")
@@ -338,6 +348,148 @@ def official_docs_fetch(
     }
 
 
+#: Validated official-docs records (lane STACK-DOCS): a committed snapshot of an
+#: official documentation page, its https source URL, when it was fetched and the
+#: sha256 of exactly what was fetched. The snapshot is stored gzip-compressed so
+#: whitespace and end-of-file text hooks never rewrite the fetched bytes. The
+#: stage verifies the digest offline, so a surface without Context7 (it needs
+#: OAuth) still proves a stack from official docs, and a snapshot edited after
+#: the fetch no longer proves anything.
+STACK_DOCS_DIR = Path(__file__).resolve().parents[1] / "registry" / "stack-docs"
+STACK_DOCS_SCHEMA = "l9.program-execution.stack-docs-record.v1"
+_RECORD_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
+def stack_docs_record_path(name: str, records_dir: Path | None = None) -> Path | None:
+    """Where the record for ``name`` lives, or None when the name cannot be a file name."""
+    key = name.strip().lower()
+    if not _RECORD_NAME_RE.match(key):
+        return None
+    return (records_dir or STACK_DOCS_DIR) / f"{key}.json"
+
+
+def validate_stack_docs_record(record: Any, name: str, records_dir: Path) -> tuple[str, list[str]]:
+    """The snapshot body and the reasons ``record`` is not a validated official-docs record."""
+    errors: list[str] = []
+    if not isinstance(record, dict):
+        return "", ["record is not an object"]
+    if record.get("schema") != STACK_DOCS_SCHEMA:
+        errors.append(f"schema is not {STACK_DOCS_SCHEMA}")
+    if str(record.get("name") or "").strip().lower() != name.strip().lower():
+        errors.append(f"record names {record.get('name')!r}, not {name!r}")
+    url = str(record.get("source_url") or "")
+    if not url:
+        errors.append("source_url missing")
+    else:
+        try:
+            require_https_url(url)
+        except StackProofError as exc:
+            errors.append(f"source_url refused: {exc}")
+    fetched_at = str(record.get("fetched_at") or "")
+    try:
+        datetime.fromisoformat(fetched_at.replace("Z", "+00:00"))
+    except ValueError:
+        errors.append(f"fetched_at is not an ISO-8601 time: {fetched_at!r}")
+    if record.get("http_status") != 200:
+        errors.append("http_status is not 200")
+    snapshot_name = str(record.get("snapshot") or "")
+    snapshot = records_dir / snapshot_name
+    if not snapshot_name or "/" in snapshot_name or "\\" in snapshot_name:
+        errors.append("snapshot must name a file beside the record")
+        return "", errors
+    if not snapshot.is_file():
+        errors.append(f"snapshot missing: {snapshot_name}")
+        return "", errors
+    if not snapshot_name.endswith(".gz"):
+        errors.append("snapshot must be a .gz file (byte-exact; text hooks never rewrite it)")
+        return "", errors
+    try:
+        raw = gzip.decompress(snapshot.read_bytes())
+    except (OSError, EOFError) as exc:
+        errors.append(f"snapshot is not gzip: {exc}")
+        return "", errors
+    body = raw.decode("utf-8", errors="replace")
+    if record.get("digest") != _digest(body):
+        errors.append("digest does not match the snapshot")
+    if record.get("bytes") != len(raw):
+        errors.append("bytes does not match the snapshot")
+    return body, errors
+
+
+def validated_docs_record_fetch(
+    name: str, *, records_dir: Path | None = None
+) -> dict[str, Any] | None:
+    """A committed, digest-verified official-docs snapshot for ``name``, or None when absent.
+
+    An absent record is a miss, so the stage still FAILs for a stack nobody
+    recorded. A present record that does not verify is refused outright rather
+    than read as a miss: a wrong digest or a missing URL is a defect to repair.
+    """
+    path = stack_docs_record_path(name, records_dir)
+    if path is None or not path.is_file():
+        return None
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise StackProofError(f"stack-docs record for {name} is not JSON: {exc}") from exc
+    body, errors = validate_stack_docs_record(record, name, path.parent)
+    if errors:
+        raise StackProofError(f"stack-docs record for {name} rejected: " + "; ".join(errors))
+    return {
+        "source": "validated_docs_record",
+        "library_id": "",
+        "page_urls": [str(record["source_url"])],
+        "body": body,
+        "http_status": 200,
+        "digest": str(record["digest"]),
+        "bytes": int(record["bytes"]),
+        "fetched_at": str(record["fetched_at"]),
+    }
+
+
+def record_stack_docs(
+    name: str,
+    url: str,
+    *,
+    snapshot_suffix: str,
+    records_dir: Path | None = None,
+    fetch: FetchFn | None = None,
+) -> Path:
+    """Fetch an official docs page once and commit it as a validated record.
+
+    Operator tooling: the snapshot is exactly the fetched body, so its digest is
+    the digest of what was fetched. Never hand-edit a snapshot; re-record it.
+    """
+    path = stack_docs_record_path(name, records_dir)
+    if path is None:
+        raise StackProofError(f"not a recordable stack name: {name!r}")
+    if not re.fullmatch(r"\.[a-z0-9]{1,8}", snapshot_suffix):
+        raise StackProofError(f"snapshot suffix must look like .md: {snapshot_suffix!r}")
+    require_https_url(url)
+    status, body = (fetch or default_fetch)(url, {"User-Agent": "l9-pe-stack-proof/1"})
+    if status != 200 or len(body.strip()) < 40:
+        raise StackProofError(f"GET {url} returned {status}; nothing recorded")
+    if SECRET_RE.search(body):
+        raise StackProofError(f"GET {url} returned secret-shaped content; nothing recorded")
+    raw = body.encode("utf-8")
+    snapshot = path.with_name(path.stem + snapshot_suffix + ".gz")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # mtime=0 keeps the archive bytes a function of the fetched bytes alone.
+    snapshot.write_bytes(gzip.compress(raw, mtime=0))
+    record = {
+        "schema": STACK_DOCS_SCHEMA,
+        "name": path.stem,
+        "source_url": url,
+        "fetched_at": utc_now(),
+        "http_status": status,
+        "bytes": len(raw),
+        "digest": _digest(body),
+        "snapshot": snapshot.name,
+    }
+    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
 def inspect_mcp_schemas(name: str) -> dict[str, Any] | None:
     roots = [
         Path.home() / ".claude" / "plugins" / "cache" / "claude-plugins-official" / "context7",
@@ -413,12 +565,23 @@ def fetch_one_tool(
         try:
             if tool["kind"] == "mcp":
                 fetched = inspect_mcp_schemas(name)
+            context7_error = ""
             if fetched is None:
-                fetched = context7_fetch(name, query, fetch=fetch)
+                # Context7 unavailable (no key: it needs OAuth on some surfaces)
+                # is a miss, not the end of the attempt: the official-docs
+                # fallbacks below still run, and still demand fetch evidence.
+                try:
+                    fetched = context7_fetch(name, query, fetch=fetch)
+                except StackProofError as exc:
+                    context7_error = f" ({exc})"
             if fetched is None and docs_url:
                 fetched = official_docs_fetch(docs_url, fetch=fetch, source="docs_url")
             if fetched is None:
-                last_error = f"Context7 miss and no validated official docs for {name}"
+                fetched = validated_docs_record_fetch(name)
+            if fetched is None:
+                last_error = (
+                    f"Context7 miss{context7_error} and no validated official docs for {name}"
+                )
                 continue
             constraints = extract_constraints(str(fetched.get("body") or ""))
             if not constraints:
@@ -435,6 +598,7 @@ def fetch_one_tool(
                     "http_status": fetched["http_status"],
                     "bytes": fetched["bytes"],
                     "digest": fetched["digest"],
+                    **({"fetched_at": fetched["fetched_at"]} if fetched.get("fetched_at") else {}),
                 },
                 "attempts": attempt,
             }
@@ -596,3 +760,27 @@ def require_existing_receipt(
     if receipt.get("status") != "pass" or errors:
         raise StackProofError("existing stack-proof is not valid for re-entry")
     return receipt
+
+
+def main(argv: list[str] | None = None) -> int:
+    """`record NAME URL --suffix .md`: fetch an official docs page into a validated record."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    record = sub.add_parser("record", help="fetch an official docs page as a stack-docs record")
+    record.add_argument("name")
+    record.add_argument("url")
+    record.add_argument("--suffix", default=".md", help="snapshot file suffix (.md, .rst, ...)")
+    args = parser.parse_args(argv)
+    try:
+        path = record_stack_docs(args.name, args.url, snapshot_suffix=args.suffix)
+    except StackProofError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return exc.exit_code
+    print(path)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
