@@ -99,6 +99,41 @@
         }
       }
     },
+    "evidence_refs": {
+      "description": "Refs a campaign cites as evidence, fetched from origin into refs/l9/evidence/<name> in every program worktree (task worktrees share them) so tasks can name a local ref (#1448). ref is pull/<N>/head, refs/heads/<branch>, or a full 40-hex commit id. Names are unique.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "ref"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^(pull/[1-9][0-9]*/head|refs/heads/[A-Za-z0-9._/-]+|[0-9a-f]{40})$"
+          }
+        }
+      }
+    },
+    "specimens": {
+      "description": "Files a campaign cites as evidence specimens, each pinned to the revision it was taken at and the blob it held there (#1470). Intake reads the target checkout: the blob must be the file at that revision, and the file must still hold that blob at the target's expected_revision (HEAD when unpinned), else the specimen is stale and the source is refused.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "target_id", "path", "revision", "blob"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "target_id": {"type": "string", "minLength": 1},
+          "path": {"type": "string", "pattern": "^[^/\\s][^\\s]*$"},
+          "revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+          "blob": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+        }
+      }
+    },
     "targets": {
       "type": "array",
       "items": {

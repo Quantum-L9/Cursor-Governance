@@ -80,7 +80,16 @@ Bound projections (all required):
    carrying both the CTO's spec and the code, the auditor audits the code against that spec and
    delivers its findings as failing tests committed onto that pull request (never as prose
    alone), and every verdict records that the auditor's test files are
-   byte-identical to its own commit at the audited head; the CTO merges on required CI green on the PR's live head, and the head not
+   byte-identical to its own commit at the audited head; on a lane with no pull request
+   yet, the auditor delivers its commit as a `git format-patch`, the builder applies it with
+   `git am`, and the binding gate accepts it only as a registered auditor's commit (auditor
+   trailer, one `Claude-Session` naming an auditor in the `auditors` field of the
+   campaign's committed `docs/campaigns/<campaign>/cto-grants.json` read at `origin/main`,
+   that auditor's registered author, test paths only); the CTO records each auditor it
+   launched there (session id, author, launch-brief sha256) through a docs-only PR from one
+   of its builders, an entry the auditor added itself counts for nothing, and without the
+   field the route is unavailable; the applied commit is the new auditor baseline, and a
+   builder never writes the auditor trailer itself (AUD-PATCH-ROUTE); the CTO merges on required CI green on the PR's live head, and the head not
    behind its base where the base branch's rules require it to be up to date (GitHub
    mergeable_state neither `behind` nor `blocked`; under a merge queue the queue's
    merge-group run is the proof),
@@ -152,6 +161,13 @@ Bound projections (all required):
      merge-group run is the proof. Read GitHub's mergeable_state and the required
      contexts over REST; no local candidate per merge. Act on it the moment CI green and audit PASS hold at
      the same head, never at the next check-in.
+   - **Fix first** (operator directive 2026-12-08, "fix-first is the default - update cto
+     protocol and fix l9-ci-core#444"; `invariants.fix_first`): a PR with any failing
+     check, required or not and even one that fails identically at base, is not ready.
+     Its failure becomes a lane in the same campaign; `cto_campaign.py ready-check`
+     refuses the head until every check is green. Never offer accepting a known failure,
+     and never route it to the operator as merge-or-fix; only the operator may raise it,
+     unprompted.
    - **Combined proof** at campaign close, at release admission and for cross-repository
      seams: `cto_integrate.py build` (registers the merge drivers via
      `ensure_git_merge_drivers.sh`), `run --purpose campaign_close|release_admission|cross_repo_seam`,

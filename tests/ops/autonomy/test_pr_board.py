@@ -69,13 +69,22 @@ def _probe(tmp_path: Path, entry: dict, pr: str = "427") -> str:
     return str(path)
 
 
-def test_optional_red_check_still_merges() -> None:
-    """A non-required scanner failing on a bad API key is not a merge blocker."""
+def test_optional_red_check_is_fixed_first() -> None:
+    """FIX-FIRST (operator directive 2026-12-08): a red non-required check is a fix, not a
+    merge with a known failure. It is still not reported as a failing *required* check."""
     rollup = [*_green(), {"name": "GitGuardian Security Checks", "conclusion": "FAILURE"}]
     verdict = decide(_facts(rollup=rollup, merge_state="UNSTABLE"))
-    assert verdict["board"] == MERGE
+    assert verdict["board"] == FIX
     assert verdict["failing_required"] == []
-    assert "UNSTABLE" in verdict["reason"]
+    assert verdict["failing_other"] == ["GitGuardian Security Checks"]
+    assert "fix-first" in verdict["reason"]
+
+
+def test_pending_optional_check_waits() -> None:
+    rollup = [*_green(), {"name": "Slow Scanner", "status": "IN_PROGRESS"}]
+    verdict = decide(_facts(rollup=rollup, merge_state="CLEAN"))
+    assert verdict["board"] == WAIT
+    assert verdict["pending_other"] == ["Slow Scanner"]
 
 
 def test_generated_only_conflict_is_work_not_a_wall() -> None:
@@ -375,8 +384,10 @@ def test_same_named_optional_red_does_not_override_required_green() -> None:
     facts["required_workflows"] = [".github/workflows/org-ci.yml"]
     facts["required_workflow_names"] = {".github/workflows/org-ci.yml": "L9 Org CI"}
     verdict = decide(facts)
-    assert verdict["board"] == MERGE
+    # The required workflow job keeps its SUCCESS; the optional same-named FAILURE is
+    # still red, so FIX-FIRST (2026-12-08) makes the board a fix, not a merge.
     assert verdict["failing_workflow_jobs"] == {}
+    assert verdict["board"] == FIX
 
 
 def test_unfixable_declaration_covers_required_workflow_job() -> None:
@@ -433,7 +444,7 @@ def test_satisfied_workflow_merge_reason_never_claims_unprotected_base() -> None
             "workflowName": "L9 Org CI",
         }
     ]
-    facts = _facts(rollup=rollup, required=[], merge_state="UNSTABLE")
+    facts = _facts(rollup=rollup, required=[], merge_state="CLEAN")
     facts["required_workflows"] = [".github/workflows/org-ci.yml"]
     facts["required_workflow_names"] = {".github/workflows/org-ci.yml": "L9 Org CI"}
     verdict = decide(facts)
@@ -443,9 +454,10 @@ def test_satisfied_workflow_merge_reason_never_claims_unprotected_base() -> None
 
 
 def test_unmatched_workflow_on_merge_ready_state_still_merges() -> None:
-    """UNSTABLE means GitHub itself says required gates are green; an unmatched
-    workflow must not invent a wait, only rewrite the unprotected-base reason."""
-    facts = _facts(rollup=[], required=[], merge_state="UNSTABLE")
+    """CLEAN means GitHub itself says the gates are green; an unmatched workflow must not
+    invent a wait, only rewrite the unprotected-base reason. (UNSTABLE, a red optional
+    check, is a fix under FIX-FIRST: test_optional_red_check_is_fixed_first.)"""
+    facts = _facts(rollup=[], required=[], merge_state="CLEAN")
     facts["required_workflows"] = [".github/workflows/org-ci.yml"]
     verdict = decide(facts)
     assert verdict["board"] == MERGE
@@ -508,10 +520,12 @@ def test_cli_json_and_receipt(tmp_path: Path) -> None:
     )
     assert proc.returncode == 0, proc.stderr
     payload = json.loads(proc.stdout)
-    assert payload["board"] == MERGE
+    # FIX-FIRST (2026-12-08): the red "Optional Scanner" makes this a fix, not a merge.
+    assert payload["board"] == FIX
+    assert payload["failing_other"] == ["Optional Scanner"]
     receipt = tmp_path / ".l9" / "pr" / "board-427.json"
     assert receipt.is_file()
-    assert json.loads(receipt.read_text(encoding="utf-8"))["board"] == MERGE
+    assert json.loads(receipt.read_text(encoding="utf-8"))["board"] == FIX
 
 
 def test_helper_never_merges() -> None:
@@ -770,6 +784,12 @@ def _run(name, conclusion, started, run_id, suite):
     }
 
 
+def _ci_runs(*suites):
+    """The actions/runs listing GitHub returns for re-runs of one workflow: every
+    Actions suite on the head is named, and all of them are the same workflow."""
+    return [{"check_suite_id": suite, "name": "CI"} for suite in suites]
+
+
 def test_rest_fallback_superseded_cancelled_runs_do_not_count(monkeypatch) -> None:
     """A concurrency-cancelled sibling run must not outvote the live run."""
     monkeypatch.setattr(
@@ -783,6 +803,7 @@ def test_rest_fallback_superseded_cancelled_runs_do_not_count(monkeypatch) -> No
                 _run("Pure Python Tests", "cancelled", "2026-10-30T10:00:00Z", 124287800495, 1),
                 _run("CI Gate Result", "failure", "2026-10-30T10:04:00Z", 124289287795, 1),
             ],
+            runs=_ci_runs(1, 2),
         ),
     )
     view = pr_board._pr_view("Quantum-L9/Cursor-Governance", "512")
@@ -803,6 +824,7 @@ def test_rest_fallback_newer_failure_still_wins(monkeypatch) -> None:
                 _run("Test Suite", "success", "2026-10-30T10:00:00Z", 10, 1),
                 _run("Test Suite", "failure", "2026-10-30T10:05:00Z", 11, 2),
             ],
+            runs=_ci_runs(1, 2),
         ),
     )
     view = pr_board._pr_view("Quantum-L9/Cursor-Governance", "512")
@@ -826,6 +848,7 @@ def test_rest_fallback_queued_rerun_ranks_newest(monkeypatch) -> None:
         _rest_only_gh(
             _PULL,
             check_runs=[_run("Test Suite", "failure", "2026-10-30T10:00:00Z", 10, 1), queued],
+            runs=_ci_runs(1, 3),
         ),
     )
     view = pr_board._pr_view("Quantum-L9/Cursor-Governance", "512")
