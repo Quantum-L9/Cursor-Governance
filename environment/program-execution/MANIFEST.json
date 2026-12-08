@@ -2258,6 +2258,14 @@
       "sha256": "016b9eb4b1cad343658fc913011d17c70c4ad4773f52047a25f54db2a7130a35"
     },
     {
+      "path": "scripts/tests/fixtures/stackproof/sdk-156.CAMPAIGN_SOURCE.yaml",
+      "sha256": "840af86160b577d3202226c206db47bf9c89dd51f844f478ca576d5ab11ac4d4"
+    },
+    {
+      "path": "scripts/tests/fixtures/stackproof/sdk-157.CAMPAIGN_SOURCE.yaml",
+      "sha256": "73c5c50767b3f1f887d0d057c9604b4888ea46663d44d35cabf9ee500ee4d6f5"
+    },
+    {
       "path": "scripts/tests/pe_prepare_bench.py",
       "sha256": "8168c60f751ab950034ccbdc7a5e3dba903f6b5bde38ebe0c2b59f6353fc4685"
     },
@@ -2591,7 +2599,7 @@
     },
     {
       "path": "scripts/tests/test_stack_proof_inference_parity.py",
-      "sha256": "69267856c4e22d3300dd4967692f6bf9789834ea11b41dbf370bb15fc17d8e40"
+      "sha256": "f939f0e155d6c4a70bebfefbdde1b51445e7c231a56a67e8bd1b9432139399bb"
     },
     {
       "path": "scripts/tests/test_universal_architecture_ingress.py",
