@@ -1548,23 +1548,11 @@ def _bind_stack_proof(src: dict[str, Any], stack_proof: Path | None) -> dict[str
     module = importlib.util.module_from_spec(proof_mod)
     proof_mod.loader.exec_module(module)
     receipt = module.load_receipt(stack_proof)
-    inferred = module.infer_tools(
-        {
-            "campaign_id": src["metadata"]["campaign_id"],
-            "objective": src.get("program", {}).get("objective") or src.get("objective") or "",
-            "problem_statement": src.get("program", {}).get("problem_statement") or "",
-            "tasks": src.get("tasks") or [],
-        }
-    )
+    # The same projection the stack-proof stage inferred from (campaign_input.seed_view's
+    # fields): the bind can never require a tool the stage did not prove from one source.
+    seed_like = module.inference_seed(src)
+    inferred = module.infer_tools(seed_like)
     errors = module.validate_receipt(receipt, inferred)
-    seed_like = {
-        "campaign_id": src["metadata"]["campaign_id"],
-        "objective": str(src.get("program", {}).get("objective") or src.get("objective") or ""),
-        "problem_statement": str(
-            src.get("program", {}).get("problem_statement") or src.get("problem_statement") or ""
-        ),
-        "tasks": src.get("tasks") or [],
-    }
     errors.extend(module.seed_contradicts(seed_like, receipt))
     if errors:
         raise CompileError("stack-proof bind failed: " + "; ".join(errors))
