@@ -546,11 +546,72 @@ def _output_predicate(prefixes: list[str] | tuple[str, ...]) -> Callable[[str], 
     return is_output
 
 
+#: Program Execution's manifest generators (#696), the gate's
+#: `_gate_run_pe_manifests`. They live in the workspace, so their code is also
+#: a governing input. Targets in the order the gate (and .gitattributes) runs them.
+PE_ROOT_REL = "environment/program-execution"
+PE_CORE_GENERATOR_REL = f"{PE_ROOT_REL}/core/scripts/generate_manifest.py"
+PE_ROOT_GENERATOR_REL = f"{PE_ROOT_REL}/scripts/generate_manifest.py"
+PE_CORE_TARGETS: tuple[str, ...] = (
+    "core/program-execution-controller-template",
+    "core/program-execution-blueprint-template",
+    "core",
+)
+PE_GENERATOR_IDENTITY_SCHEMA = "l9.l4_pe_generator_identity/v1"
+
+
+def pe_generator_identity(root: Path) -> dict[str, Any] | None:
+    """Identity, version and outputs of the PE manifest generators, or None.
+
+    None when the workspace carries no Program Execution generators (the gate
+    skips them then too). Outputs are the manifests the gate would rewrite:
+    each target's MANIFEST.yaml that exists, and the adapter-layer
+    MANIFEST.json.
+    """
+    core, top = root / PE_CORE_GENERATOR_REL, root / PE_ROOT_GENERATOR_REL
+    if not core.is_file() or not top.is_file():
+        return None
+    files = {
+        PE_CORE_GENERATOR_REL: hashlib.sha256(core.read_bytes()).hexdigest(),
+        PE_ROOT_GENERATOR_REL: hashlib.sha256(top.read_bytes()).hexdigest(),
+    }
+    targets = [t for t in PE_CORE_TARGETS if (root / PE_ROOT_REL / t / "MANIFEST.yaml").is_file()]
+    outputs = [f"{PE_ROOT_REL}/{t}/MANIFEST.yaml" for t in targets] + [
+        f"{PE_ROOT_REL}/MANIFEST.json"
+    ]
+    acc = hashlib.sha256()
+    for rel in sorted(files):
+        acc.update(f"file\0{rel}\0{files[rel]}\n".encode())
+    for rel in outputs:
+        acc.update(f"output\0{rel}\n".encode())
+    return {
+        "schema": PE_GENERATOR_IDENTITY_SCHEMA,
+        "files": files,
+        "targets": targets,
+        "outputs": outputs,
+        "digest": acc.hexdigest(),
+    }
+
+
+def _receipt_output_predicate(
+    generator: dict[str, Any], pe_generator: dict[str, Any] | None
+) -> Callable[[str], bool]:
+    """Every declared generator's outputs: sync prefixes plus PE manifests."""
+    by_prefix = _output_predicate(generator["output_prefixes"])
+    exact = frozenset((pe_generator or {}).get("outputs") or ())
+
+    def is_output(rel: str) -> bool:
+        return rel in exact or by_prefix(rel)
+
+    return is_output
+
+
 def generated_binding(root: Path, gov_root: Path | None = None) -> dict[str, Any]:
     """The receipt fields a generated-heal re-attestation compares against.
 
     ``generator`` is None, with the reason, when the generator cannot be
     identified; such a receipt can never be rebound, only re-authorized.
+    ``pe_generator`` is None when the workspace has no PE generators.
     """
     try:
         identity = generator_identity(gov_root)
@@ -558,11 +619,18 @@ def generated_binding(root: Path, gov_root: Path | None = None) -> dict[str, Any
         return {
             "generator": None,
             "generator_unavailable": str(exc),
+            "pe_generator": None,
             "input_digest": None,
             "generated_outputs": None,
         }
-    inputs, outputs = partitioned_digest(root, _output_predicate(identity["output_prefixes"]))
-    return {"generator": identity, "input_digest": inputs, "generated_outputs": outputs}
+    pe = pe_generator_identity(root)
+    inputs, outputs = partitioned_digest(root, _receipt_output_predicate(identity, pe))
+    return {
+        "generator": identity,
+        "pe_generator": pe,
+        "input_digest": inputs,
+        "generated_outputs": outputs,
+    }
 
 
 def _changed_paths_vs_base(root: Path, base: str) -> list[str] | None:
@@ -673,19 +741,31 @@ def heal_generated_before_freeze(
 
 
 def regenerated_mismatches(
-    root: Path, paths: list[str], *, gov_root: Path | None = None
+    root: Path,
+    paths: list[str],
+    *,
+    gov_root: Path | None = None,
+    attested_head: str | None = None,
+    attested_outputs: dict[str, str] | None = None,
+    pe_generator: dict[str, Any] | None = None,
 ) -> list[str]:
-    """Paths in ``paths`` whose live state the generator does not reproduce.
+    """Paths in ``paths`` whose live state the declared generators do not reproduce.
 
     Copies the digested tree (tracked and untracked-not-ignored, the same
     enumeration the receipt binds) into a scratch git repository with the same
-    tracked set, runs the generator there over every path and with a scratch
-    ``HOME`` (its reconcilers write user-scope adapters, which must never be
+    tracked set, runs the generators there over every path and with a scratch
+    ``HOME`` (their reconcilers write user-scope adapters, which must never be
     pointed at a scratch tree), and compares each path's bytes and presence.
     The workspace itself is never written.
 
+    With ``attested_outputs``, every output path in the scratch tree is first
+    reset to its AUTHORIZED bytes (read from ``attested_head`` and checked
+    against the recorded blob), so a generator that reads its prior output
+    (the PE manifest generator keeps the prior entry shape) starts from what
+    was authorized, never from the edit being judged.
+
     Raises:
-        RuntimeError: when the copy or the generator fails.
+        RuntimeError: when the copy, an authorized output, or a generator fails.
     """
     groot = Path(gov_root or GOVERNANCE_ROOT)
     script = groot / GENERATOR_REL
@@ -728,6 +808,8 @@ def regenerated_mismatches(
             )
             if proc.returncode != 0:
                 raise RuntimeError(f"scratch git {args[0]} failed: {proc.stderr.strip()[-300:]}")
+        if attested_outputs is not None:
+            _seed_attested_outputs(root, scratch, attested_head or "", attested_outputs, set(paths))
         # Every path as the change set: each sub-generator runs, through the same
         # --changed-file interface the gate and authorize-release use.
         changed_file = Path(tmp) / "changed.txt"
@@ -752,6 +834,8 @@ def regenerated_mismatches(
                 f"generator exited {proc.returncode}: "
                 + (proc.stderr or proc.stdout).strip()[-300:]
             )
+        if pe_generator:
+            _run_pe_generators(scratch, pe_generator, python=_generator_python(groot), env=env)
         mismatched: list[str] = []
         for rel in paths:
             live, regen = root / rel, scratch / rel
@@ -760,6 +844,46 @@ def regenerated_mismatches(
             if live_bytes != regen_bytes:
                 mismatched.append(rel)
         return mismatched
+
+
+def _seed_attested_outputs(
+    root: Path, scratch: Path, head: str, attested: dict[str, str], paths: set[str]
+) -> None:
+    """Reset each output in ``paths`` to its authorized state in the scratch tree."""
+    for rel in sorted(paths):
+        dst = scratch / rel
+        record = attested.get(rel)
+        if record is None:
+            if os.path.lexists(dst):
+                dst.unlink()
+            continue
+        _membership, _mode, blob = str(record).split(":", 2)
+        data = _git_bytes(root, "show", f"{head}:{rel}") if head else None
+        if data is None or hashlib.sha256(data).hexdigest() != blob:
+            raise RuntimeError(f"authorized bytes of {rel} are not recoverable from {head[:12]}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(data)
+
+
+def _run_pe_generators(
+    scratch: Path, pe_generator: dict[str, Any], *, python: str, env: dict[str, str]
+) -> None:
+    """The gate's `_gate_run_pe_manifests`, in its order, inside the scratch tree."""
+    pe = scratch / PE_ROOT_REL
+    commands = [
+        [python, "-B", str(scratch / PE_CORE_GENERATOR_REL), str(pe / target)]
+        for target in pe_generator.get("targets") or []
+    ]
+    commands.append([python, "-B", str(scratch / PE_ROOT_GENERATOR_REL)])
+    for cmd in commands:
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, cwd=str(scratch), env=env, check=False
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"PE manifest generator exited {proc.returncode}: "
+                + (proc.stderr or proc.stdout).strip()[-300:]
+            )
 
 
 def _receipt_fingerprint(receipt: dict[str, Any]) -> str:
@@ -842,7 +966,14 @@ def rebind_generated(root: Path, *, from_head: str, gov_root: Path | None = None
         raise RuntimeError(
             f"L4 receipt stale: generator identity changed since authorization ({detail})" + remedy
         )
-    inputs, outputs = partitioned_digest(root, _output_predicate(recorded_gen["output_prefixes"]))
+    recorded_pe = receipt.get("pe_generator")
+    live_pe = pe_generator_identity(root)
+    if (live_pe or {}).get("digest") != (recorded_pe or {}).get("digest"):
+        raise RuntimeError(
+            "L4 receipt stale: Program Execution manifest generator changed since "
+            "authorization" + remedy
+        )
+    inputs, outputs = partitioned_digest(root, _receipt_output_predicate(recorded_gen, recorded_pe))
     if inputs != recorded_inputs:
         raise RuntimeError(
             "L4 receipt stale: governing inputs changed since authorization — only a "
@@ -857,7 +988,14 @@ def rebind_generated(root: Path, *, from_head: str, gov_root: Path | None = None
     # prefix (.claude/settings.json among them) inherits the authorization.
     if changed:
         try:
-            forged = regenerated_mismatches(root, changed, gov_root=gov_root)
+            forged = regenerated_mismatches(
+                root,
+                changed,
+                gov_root=gov_root,
+                attested_head=pinned,
+                attested_outputs=recorded_outputs,
+                pe_generator=recorded_pe,
+            )
         except RuntimeError as exc:
             raise RuntimeError(
                 f"L4 receipt stale: cannot regenerate outputs to verify them: {exc}" + remedy
@@ -893,6 +1031,7 @@ def rebind_generated(root: Path, *, from_head: str, gov_root: Path | None = None
         "input_digest": inputs,
         "generated_outputs": outputs,
         "generator": recorded_gen,
+        "pe_generator": recorded_pe,
         # The human attestation this descends from; the rebind is not one.
         "authorized_at": receipt.get("authorized_at"),
         "rebound_at": _utc_now(),
@@ -1267,7 +1406,14 @@ def rebind_writers(root: Path, *, from_head: str, gov_root: Path | None = None) 
         raise RuntimeError(
             "L4 receipt stale: generator identity changed since authorization" + _REAUTHORIZE
         )
-    is_output = _output_predicate(recorded_gen["output_prefixes"])
+    recorded_pe = receipt.get("pe_generator")
+    live_pe = pe_generator_identity(root)
+    if (live_pe or {}).get("digest") != (recorded_pe or {}).get("digest"):
+        raise RuntimeError(
+            "L4 receipt stale: Program Execution manifest generator changed since "
+            "authorization" + _REAUTHORIZE
+        )
+    is_output = _receipt_output_predicate(recorded_gen, recorded_pe)
     diff = _git_bytes(root, "diff", "--name-only", "-z", "--no-renames", pinned, head)
     if diff is None:
         raise RuntimeError("rebind-writers: git could not diff the gate commit")
@@ -1320,7 +1466,14 @@ def rebind_writers(root: Path, *, from_head: str, gov_root: Path | None = None) 
     # the generator over the live tree must produce each changed output exactly.
     if changed_outputs:
         try:
-            forged = regenerated_mismatches(root, changed_outputs, gov_root=groot)
+            forged = regenerated_mismatches(
+                root,
+                changed_outputs,
+                gov_root=groot,
+                attested_head=pinned,
+                attested_outputs=recorded_outputs,
+                pe_generator=recorded_pe,
+            )
         except RuntimeError as exc:
             raise RuntimeError(
                 f"L4 receipt stale: cannot regenerate outputs to verify them: {exc}" + _REAUTHORIZE
@@ -1347,6 +1500,7 @@ def rebind_writers(root: Path, *, from_head: str, gov_root: Path | None = None) 
             "input_digest": inputs,
             "generated_outputs": outputs,
             "generator": recorded_gen,
+            "pe_generator": recorded_pe,
             "writers": recorded_writers,
         },
     )

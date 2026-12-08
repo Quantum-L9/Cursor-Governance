@@ -286,6 +286,139 @@ def test_prior_head_the_receipt_does_not_attest_refuses_stale(ws: Path, gov_root
 
 
 # ---------------------------------------------------------------------------
+# Program Execution manifests: the gate's third writer (CTO ANSWER L4-1069b)
+# ---------------------------------------------------------------------------
+
+PE = "environment/program-execution"
+PE_JSON = f"{PE}/MANIFEST.json"
+PE_CORE_YAML = f"{PE}/core/MANIFEST.yaml"
+
+# Stand-ins with the real generators' contract: the core generator takes a
+# target directory and, like the real one, keeps a field of its PRIOR output
+# (the real one keeps the prior entry shape); the root generator describes
+# every file outside core/.
+FAKE_PE_CORE = """
+import hashlib, sys
+from pathlib import Path
+
+target = Path(sys.argv[1])
+out = target / "MANIFEST.yaml"
+shape = "shape: v1"
+if out.is_file():
+    shape = out.read_text(encoding="utf-8").splitlines()[0]
+lines = [shape]
+for path in sorted(target.rglob("*")):
+    if path.is_file() and path.name != "MANIFEST.yaml":
+        rel = path.relative_to(target).as_posix()
+        lines.append(f"{rel}: {hashlib.sha256(path.read_bytes()).hexdigest()}")
+out.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+"""
+
+FAKE_PE_ROOT = """
+import hashlib, json
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+files = {}
+for path in sorted(root.rglob("*")):
+    rel = path.relative_to(root)
+    if path.is_file() and rel.parts[0] != "core" and path.name != "MANIFEST.json":
+        files[rel.as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+(root / "MANIFEST.json").write_text(json.dumps(files, sort_keys=True) + "\\n", encoding="utf-8")
+"""
+
+
+def _run_pe(repo: Path) -> None:
+    pe = repo / PE
+    subprocess.run(
+        [sys.executable, "-B", str(pe / "core/scripts/generate_manifest.py"), str(pe / "core")],
+        check=True,
+    )
+    subprocess.run([sys.executable, "-B", str(pe / "scripts/generate_manifest.py")], check=True)
+
+
+@pytest.fixture
+def pe_ws(ws: Path) -> Path:
+    """ws plus a Program Execution tree whose manifests are current, then an input change."""
+    pe = ws / PE
+    (pe / "core" / "scripts").mkdir(parents=True)
+    (pe / "scripts").mkdir(parents=True)
+    (pe / "core/scripts/generate_manifest.py").write_text(FAKE_PE_CORE, encoding="utf-8")
+    (pe / "scripts/generate_manifest.py").write_text(FAKE_PE_ROOT, encoding="utf-8")
+    (pe / "core" / "rules.txt").write_text("core rule\n", encoding="utf-8")
+    (pe / "adapter.txt").write_text("adapter v1\n", encoding="utf-8")
+    (pe / "core" / "MANIFEST.yaml").write_text("shape: v1\n", encoding="utf-8")
+    _run_pe(ws)
+    _git(ws, "add", PE)
+    _git(ws, "commit", "-q", "-m", "program execution layout")
+    # Authored after the manifests: the gate's PE writer will regenerate them.
+    (pe / "adapter.txt").write_text("adapter v2\n", encoding="utf-8")
+    _git(ws, "commit", "-q", "-am", "change a PE input")
+    return ws
+
+
+def test_genuine_pe_manifest_regeneration_rebinds(pe_ws: Path, gov_root: Path) -> None:
+    original = _authorize(pe_ws, gov_root)
+    assert original["pe_generator"]["outputs"] == [PE_CORE_YAML, PE_JSON]
+    _run_pe(pe_ws)
+    _git(
+        pe_ws, "commit", "-q", "-am", "style: commit gate writer rewrites so make pr finishes once"
+    )
+    rebound = rebind_writers(pe_ws, from_head=original["head_sha"], gov_root=gov_root)
+    assert rebound["lineage"][-1]["changed_generated_paths"] == [PE_JSON]
+    assert rebound["pe_generator"] == original["pe_generator"]
+    allowed, reason = release_allows_remote(pe_ws)
+    assert allowed, reason
+
+
+def test_hand_edited_pe_manifest_refuses_stale(pe_ws: Path, gov_root: Path) -> None:
+    original = _authorize(pe_ws, gov_root)
+    _run_pe(pe_ws)
+    forged = json.loads((pe_ws / PE_JSON).read_text())
+    forged["adapter.txt"] = "0" * 64
+    (pe_ws / PE_JSON).write_text(json.dumps(forged, sort_keys=True) + "\n", encoding="utf-8")
+    _git(
+        pe_ws, "commit", "-q", "-am", "style: commit gate writer rewrites so make pr finishes once"
+    )
+    with pytest.raises(
+        RuntimeError, match=f"L4 receipt stale: not what the generator produces.*{PE_JSON}"
+    ):
+        rebind_writers(pe_ws, from_head=original["head_sha"], gov_root=gov_root)
+    assert load_receipt(pe_ws)["receipt_id"] == original["receipt_id"]
+
+
+def test_pe_regeneration_starts_from_the_authorized_prior_manifest(
+    pe_ws: Path, gov_root: Path
+) -> None:
+    """A field the generator copies from its prior output cannot launder an edit."""
+    original = _authorize(pe_ws, gov_root)
+    yaml_path = pe_ws / PE_CORE_YAML
+    lines = yaml_path.read_text().splitlines()
+    yaml_path.write_text("\n".join(["shape: forged", *lines[1:]]) + "\n", encoding="utf-8")
+    _run_pe(pe_ws)  # keeps "shape: forged": regenerating from the live prior output
+    _git(
+        pe_ws, "commit", "-q", "-am", "style: commit gate writer rewrites so make pr finishes once"
+    )
+    with pytest.raises(
+        RuntimeError, match=f"L4 receipt stale: not what the generator produces.*{PE_CORE_YAML}"
+    ):
+        rebind_writers(pe_ws, from_head=original["head_sha"], gov_root=gov_root)
+
+
+def test_pe_generator_version_change_refuses_stale(pe_ws: Path, gov_root: Path) -> None:
+    original = _authorize(pe_ws, gov_root)
+    script = pe_ws / PE / "scripts/generate_manifest.py"
+    script.write_text(script.read_text() + "# v2\n", encoding="utf-8")
+    _git(
+        pe_ws, "commit", "-q", "-am", "style: commit gate writer rewrites so make pr finishes once"
+    )
+    with pytest.raises(
+        RuntimeError, match="L4 receipt stale: Program Execution manifest generator changed"
+    ):
+        rebind_writers(pe_ws, from_head=original["head_sha"], gov_root=gov_root)
+
+
+# ---------------------------------------------------------------------------
 # The replayed fixers match pre-commit-hooks v6.0.0 on the edge cases
 # ---------------------------------------------------------------------------
 

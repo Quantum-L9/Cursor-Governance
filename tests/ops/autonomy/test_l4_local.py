@@ -271,8 +271,10 @@ def test_begin_then_authorize_needs_no_kernel_artifacts(
         "generator",
         "input_digest",
         "generated_outputs",
-        # L4-1069b: the declared writers' identity, for rebind-writers.
+        # L4-1069b: the declared writers' identity, for rebind-writers, and the
+        # Program Execution manifest generator's (None outside a PE workspace).
         "writers",
+        "pe_generator",
     }
     for doc in (state, receipt, json.loads(state_path(stacked_repo).read_text())):
         assert not any("kernel" in key for key in doc)
