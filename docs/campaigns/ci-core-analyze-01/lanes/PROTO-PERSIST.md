@@ -145,6 +145,15 @@ Each landed rule is a master invariant, a line in both rendered prompts after NE
 bullet in both command files and a CTO-PEC required marker. Pins: the item-o tests in the
 PROTO-PERSIST suite (17 failed before the change).
 
+## Rule h pinned (after #1671 merged)
+
+**h (PEC-VELOCITY #1671)** rendered PEC MAXIMUM VELOCITY and WORK-CONSERVING in the CTO-PEC
+prompt only. A line quoting the operator's "Idle capacity while eligible work remains queued
+is an orchestration failure." now follows KEEP THE SWARM BUSY in the reporting-CTO prompt,
+naming the 8-container cap (`campaign_host.max_concurrent_containers`). h is pinned in both
+rendered prompts and is a CTO-PEC required marker. Main reached this branch through #1670's
+pure base merge (`72db1f7d1`), so #1670's diff is unchanged.
+
 Rules b, g and h have their own writers (b present; g PROTO-NEST #1666; h
 PEC-VELOCITY). This lane does not author their text; once they land, main is merged
 in and pin tests for them are added here.
