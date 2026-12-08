@@ -1047,6 +1047,8 @@ def _rule_obligations(rule: dict[str, Any], paths: list[str]) -> tuple[list[str]
 #: state (.l9, .git), the governance symlink plane (.cursor-commands), and tool
 #: caches (.venv, node_modules, __pycache__). Formatters and linters ignore them,
 #: so a worker output there is never checked, and some are not the repository's.
+#: Restates pec.contracts.FORBIDDEN_WRITE_DIRECTORIES, which the Controller
+#: enforces at write time; a test holds the two equal.
 EXCLUDED_SCOPE_DIRECTORIES = (
     ".l9",
     ".cursor-commands",
@@ -1055,6 +1057,31 @@ EXCLUDED_SCOPE_DIRECTORIES = (
     "node_modules",
     "__pycache__",
 )
+
+
+def _excluded_directory_named_by(entry: str) -> str | None:
+    """The excluded directory a scope entry can name, or None.
+
+    The Controller reads a glob entry as every path ``fnmatchcase`` matches, so a
+    segment is tested as the glob it is, not as literal text: ``?l9``, ``.g?t``
+    and ``node_module?`` each name an excluded directory. A segment made only of
+    ``*`` matches every name; such a broad entry (``**/*.md``) stays valid here,
+    and the Controller's write-time check (pec.contracts.write_allowed) keeps its
+    writes out of the excluded directories.
+    """
+    import fnmatch
+
+    for segment in entry.split("/"):
+        if segment in ("", ".") or set(segment) == {"*"}:
+            continue
+        if not any(char in _SCOPE_GLOB_CHARS for char in segment):
+            if segment in EXCLUDED_SCOPE_DIRECTORIES:
+                return segment
+            continue
+        for name in EXCLUDED_SCOPE_DIRECTORIES:
+            if fnmatch.fnmatchcase(name, segment):
+                return name
+    return None
 
 
 def _require_writable_scope_outside_control_directories(
@@ -1067,10 +1094,9 @@ def _require_writable_scope_outside_control_directories(
             continue
         for path in task.get("paths") or []:
             text = str(path).strip().replace("\\", "/")
-            segments = [s for s in text.split("/") if s not in ("", ".")]
-            excluded = [s for s in segments if s in EXCLUDED_SCOPE_DIRECTORIES]
+            excluded = _excluded_directory_named_by(text)
             if excluded:
-                hits.append(f"{task.get('id')}: {text} (under {excluded[0]}/)")
+                hits.append(f"{task.get('id')}: {text} (under {excluded}/)")
     if not hits:
         return
     raise CampaignInputRejected(

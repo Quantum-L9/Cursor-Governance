@@ -91,6 +91,45 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
     return False
 
 
+#: Directory names no worker write may land under, at any depth (#1468, lane PE-A).
+#: Control state (.l9, .git), the governance symlink plane (.cursor-commands) and
+#: tool caches (.venv, node_modules, __pycache__): formatters and linters ignore
+#: them, so a write there is never checked, and some are not the repository's.
+#: environment/program-execution/scripts/campaign_input.py refuses a scope that can
+#: name one at intake and restates this tuple; a test holds the two equal.
+FORBIDDEN_WRITE_DIRECTORIES = (
+    ".l9",
+    ".cursor-commands",
+    ".git",
+    ".venv",
+    "node_modules",
+    "__pycache__",
+)
+
+
+def forbidden_write_directory(path: str) -> str | None:
+    """The forbidden directory a repository path lies under, or None."""
+    parts = str(path).replace("\\", "/").split("/")
+    for part in parts:
+        if part in FORBIDDEN_WRITE_DIRECTORIES:
+            return part
+    return None
+
+
+def write_allowed(path: str, patterns: list[str]) -> bool:
+    """True when a worker may write ``path``: inside scope and outside every forbidden directory.
+
+    Scope alone is not enough. A broad glob such as ``**/*.md`` stays a valid
+    scope at intake, and ``*`` in ``fnmatchcase`` crosses ``/``, so it also matches
+    ``.l9/notes.md``. This write-time check is what keeps such a scope out of the
+    forbidden directories, whatever pattern granted the write.
+    """
+    normalized = normalize_repo_path(path, allow_glob=False)
+    if forbidden_write_directory(normalized) is not None:
+        return False
+    return path_allowed(normalized, patterns)
+
+
 #: Optional Source Contract fields for mediated writes (lane P1-B). A task may
 #: declare the repositories `pec write-from-git` may copy from besides its own,
 #: and the generators `pec run-generator` may run. Both only narrow what the

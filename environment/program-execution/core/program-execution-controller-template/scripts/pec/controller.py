@@ -55,8 +55,10 @@ from .contracts import (
     RISK_ORDER,
     ContractError,
     decision_provenance,
+    forbidden_write_directory,
     path_allowed,
     validate_source_contract,
+    write_allowed,
 )
 from .exec_env import resolve_exec_env, run_validation_command
 from .gates import GATE_EXPECTATION_MISMATCH, REASON_TEXT, derive_gate_result
@@ -3238,7 +3240,7 @@ def verify_attempt(workspace: Path, task_id: str) -> dict[str, Any]:
             gates["changed_files_exact"] = "PASS" if declared == changed else "FAIL"
             patterns = contract.get("writable_paths") or []
             try:
-                in_scope = changed and all(path_allowed(path, patterns) for path in changed)
+                in_scope = changed and all(write_allowed(path, patterns) for path in changed)
             except ContractError:
                 # A touched path the contract grammar refuses outright (git or
                 # controller internals) is a scope FAIL, not a traceback that
@@ -4730,6 +4732,13 @@ def _scoped_dest(contract: Mapping[str, Any], dest: str) -> str:
         normalized = normalize_repo_path(dest, allow_glob=False)
     except ContractError as exc:
         raise _mediated_refusal("MEDIATED_WRITE_DEST_INVALID", str(exc)) from exc
+    forbidden = forbidden_write_directory(normalized)
+    if forbidden is not None:
+        raise _mediated_refusal(
+            "MEDIATED_WRITE_OUT_OF_SCOPE",
+            f"destination {normalized!r} is under {forbidden}/, where no worker write may "
+            "land whatever scope granted it",
+        )
     if not path_allowed(normalized, list(contract.get("writable_paths") or [])):
         raise _mediated_refusal(
             "MEDIATED_WRITE_OUT_OF_SCOPE",
@@ -5114,7 +5123,7 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
         refused = [
             path
             for path in outputs
-            if not (path_allowed(path, patterns) and path_allowed(path, writable))
+            if not (path_allowed(path, patterns) and write_allowed(path, writable))
         ] + outside
         record = {
             "task_id": task_id,
