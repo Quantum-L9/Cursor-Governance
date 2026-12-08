@@ -23,7 +23,7 @@ after it.
 |---|---|---|---|
 | REL20-NOTES | PEC | Running at halt. First run `f7179e` was rejected before any work: a YAML defect in the spec plus no PyYAML in the toolchain, both fixed. Status of the second run is below. | Spec at `.l9/pec-fill/specs/REL20-NOTES/CAMPAIGN_SOURCE.yaml`, under the compiler checkout's gitignored `.l9`. Writes `docs/release/v0.20.0/DELTA.md` and `docs/release/v0.20.0/RELEASE-NOTES.md`. |
 | DEPLOCK | PEC | Running at halt. FIX-FIRST fix for the pip-audit failure "no uv.lock, requirements.txt or requirements/*.lock" on #110/#111 (run 48161836807, job 147816134444). | Spec at `.l9/pec-fill/specs/DEPLOCK/CAMPAIGN_SOURCE.yaml`. Writes `requirements/runtime.lock` (uv pip compile, hash-pinned) and `docs/campaigns/sce-rel/DEPLOCK/REPORT.md`. |
-| REL20-RESTAMP | Claude (master-launched) | Told to commit and push its branch. | Session `session_01X2K62GurhTsBsvE431z6ZN`. Spec at `docs/campaigns/scu-2026-12/specs/REL20-RESTAMP.md`. Changes: version 0.19.0→0.20.0 in pyproject, `engine/compiler.py`, CHANGELOG, specimen manifest and pinned test digests. CLAUDE.md and AGENTS.md change through self-host. |
+| REL20-RESTAMP | Claude (master-launched) | Published as compiler PR #149, branch `claude/rel20-restamp`, head `0cbcb496` at halt. Needs NOTES' RELEASE-NOTES.md to stack on. | Session `session_01X2K62GurhTsBsvE431z6ZN`. Spec at `docs/campaigns/scu-2026-12/specs/REL20-RESTAMP.md`. Changes: version 0.19.0→0.20.0 in pyproject, `engine/compiler.py`, CHANGELOG, specimen manifest and pinned test digests. CLAUDE.md and AGENTS.md change through self-host. |
 | REL20-BUILD | Claude | Not launched (halt: no new work). | Gate: NOTES and RESTAMP both merged with audit PASS and green CI. Then `tools/release_build.py`, an annotated v0.20.0 tag, and wheel and sdist attached through the existing mechanism. |
 
 **Stacking plan.** RESTAMP stacks on the REL20-NOTES PR. `tests/test_release_identity.py:111` needs
@@ -48,6 +48,7 @@ The master ran update-branch on #110, #111, #63 and #64 on 2026-12-08.
 
 | PR | Head | Disposition |
 |---|---|---|
+| #149 REL20-RESTAMP (`claude/rel20-restamp`) | `0cbcb496` | Ours, via the master's Claude lane. Audit by AUD-PAIR via the master. Stacks on the NOTES PR. |
 | #148 ENGINE-F04-1 (ci-core-pec) | `1340707c` | Not ours; owned by the ci-core-pec CTO. Only SonarCloud is red. |
 | #111 wheel 0.46.2 (dependabot) | `27594a82` | pip-audit FAIL; the fix is DEPLOCK. Analyze still running. Note: a build-backend bump changes the release-build digests, so land it before or after REL20-BUILD deliberately. |
 | #110 setuptools 84.1.0 (dependabot) | `5f521107` | Same as #111. |
