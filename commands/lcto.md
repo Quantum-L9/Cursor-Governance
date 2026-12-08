@@ -451,6 +451,24 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   it still reads every diff itself, decides every verdict and posts each one. Verdicts may
   be posted in completion order rather than relayed order. Helpers never write, push,
   comment, approve or decide. Each verdict records which evidence came from a helper.
+- This supersedes "one recurring mcp__claude-code-remote__create_trigger (cron) bound to
+  the CTO session itself, replacing any chain of one-shot send_later calls" in
+  transport.claude-code.cto_wakeup. WAKE: HOURLY
+  FLOOR PLUS PULSE (operator 2026-12-08 [M-81], verbatim: "I think the max velocity
+  constantly being violated is YOUR fault. You allow CTO's to have idle agents. Youre
+  the one responsible for keeping the swarm progressing so its on YOU."): a CTO wakes on
+  an hourly create_trigger floor plus a re-armed send_later pulse at the check-in
+  cadence, about every 20 minutes, or every 7 minutes while any head awaits audit,
+  re-armed every check-in. The host refuses a shorter cron ("cron expression */10 ...
+  the minimum interval is 1 hour"), so the pulse, not the cron, carries the cadence.
+- MASTER SWEEP (10-minute pulse): the master runs the same hourly floor with a 10-minute
+  send_later pulse, and each sweep goes in this order: (1) is the master blocking
+  anyone; (2) drain READY with cto_campaign.py ready-check and stack_safe_merge.py; (3)
+  liveness with cto_campaign.py tick --children/--events; (4) fill free slots; (5)
+  verify the last sweep's directives were acknowledged and acted on, escalating only
+  operator-dependent blockers.
+- KEEP THE SWARM BUSY: keep every builder and auditor busy with authorized independent
+  work; stand down and archive only when no work remains.
 - **Fixed pool superseded.** The IDLE STAND-DOWN rule above supersedes "a fixed pool of
   at most five agents launched once and reused" and supersedes "nothing is relaunched"
   in the CTO MODE steps above; the pool cap still holds.

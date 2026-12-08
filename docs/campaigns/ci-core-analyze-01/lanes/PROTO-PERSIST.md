@@ -120,6 +120,31 @@ evidence came from a helper. Pins: the `audit_helpers` tests in the PROTO-PERSIS
   launch-spec output as "not refused".
 - **h (PEC-VELOCITY #1671)** is still open; its pins follow when it merges.
 
+## Item o — swarm velocity (operator-approved [M-81], 2026-12-08)
+
+Operator, verbatim: "I think the max velocity constantly being violated is YOUR fault. You
+allow CTO's to have idle agents. Youre the one responsible for keeping the swarm progressing
+so its on YOU." Follow-up PR stacked on #1670; minimum amendment, append only, no new
+subsystem:
+
+- **(a) WAKE: HOURLY FLOOR PLUS PULSE.** An hourly create_trigger floor plus a re-armed
+  send_later pulse at the check-in cadence (about 20 minutes, 7 while a head awaits audit),
+  re-armed every check-in. Witness: the host refused "cron expression */10 ... the minimum
+  interval is 1 hour". Supersedes the cron-only `transport.claude-code.cto_wakeup`.
+- **(b) MASTER SWEEP (10-minute pulse).** The master's sweep order: (1) is the master
+  blocking anyone; (2) drain READY (ready-check, stack_safe_merge.py); (3) liveness (tick
+  --children/--events); (4) fill free slots; (5) verify the last sweep's directives were
+  acknowledged and acted on, escalating only operator-dependent blockers.
+- **KEEP THE SWARM BUSY.** Keep every builder and auditor busy with authorized independent
+  work; stand down and archive only when no work remains.
+- **(c) held.** Aligning `operating_protocol.audit_relay.relay_due_after_min` (60) to the
+  pulse needs the RELAY-DUE suite's shipped-value pin changed, and that suite is
+  auditor-authored, which a builder never edits. Raised to the CTO; the value stays 60 here.
+
+Each landed rule is a master invariant, a line in both rendered prompts after NESTING, a
+bullet in both command files and a CTO-PEC required marker. Pins: the item-o tests in the
+PROTO-PERSIST suite (17 failed before the change).
+
 Rules b, g and h have their own writers (b present; g PROTO-NEST #1666; h
 PEC-VELOCITY). This lane does not author their text; once they land, main is merged
 in and pin tests for them are added here.

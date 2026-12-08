@@ -457,6 +457,31 @@ operating_protocol:
       push, comment, approve or decide. Each verdict records which evidence came from
       a helper. The auditor stays the independent reviewer; a helper is evidence,
       never a reviewer.
+    # PROTO-PERSIST item o (operator-approved [M-81], 2026-12-08).
+    wake_hourly_floor_plus_pulse: >-
+      This supersedes "one recurring mcp__claude-code-remote__create_trigger (cron)
+      bound to the CTO session itself, replacing any chain of one-shot send_later
+      calls" in transport.claude-code.cto_wakeup. WAKE: HOURLY FLOOR PLUS PULSE (operator 2026-12-08 [M-81],
+      verbatim: "I think the max velocity constantly being violated is YOUR fault. You
+      allow CTO's to have idle agents. Youre the one responsible for keeping the swarm
+      progressing so its on YOU."): a CTO wakes on an hourly create_trigger floor plus
+      a re-armed send_later pulse at the check-in cadence, about every 20 minutes, or
+      every 7 minutes while any head awaits audit, re-armed every check-in. The host
+      refuses a shorter cron ("cron expression */10 ... the minimum interval is 1
+      hour"), so the pulse, not the cron, carries the cadence.
+    master_sweep_order: >-
+      MASTER SWEEP (10-minute pulse): the master runs the same hourly floor with a
+      10-minute send_later pulse, and each sweep goes in this order: (1) is the master
+      blocking anyone; (2) drain READY with cto_campaign.py ready-check and
+      stack_safe_merge.py; (3) liveness with cto_campaign.py tick --children/--events;
+      (4) fill free slots; (5) verify the last sweep's directives were acknowledged
+      and acted on, escalating only operator-dependent blockers.
+    keep_the_swarm_busy: >-
+      Operator 2026-12-08 [M-81], verbatim: "I think the max velocity constantly being
+      violated is YOUR fault. You allow CTO's to have idle agents. Youre the one
+      responsible for keeping the swarm progressing so its on YOU." KEEP THE SWARM
+      BUSY: keep every builder and auditor busy with authorized independent work;
+      stand down and archive only when no work remains.
   # CP-3/A3, CP-2/A2 (operator directive 2026-12-06). Validated fail closed by
   # ops/autonomy/cto_mode.py check_operator_reporting. Witnesses: #1518
   # session_01FYrDGWToMSJedoXF1PvsGW 03 §1 ("The operator had to ask three times before the
@@ -684,6 +709,9 @@ operating_protocol:
     Continue all independent lanes. Escalate only genuinely material decisions.
     ACT ON EVERY AUDIT VERDICT (operator directive 2026-12-08, verbatim: "Make this a permanent part of cto protocol — after every audit verdict, act in the same turn, either sending me the PR to merge or passing the fix back. No builder waits on a CTO answer."): after every audit verdict the CTO (you) acts in the same turn: on PASS it sends the PR to merge (recorded with cto_campaign.py send record --kind READY --pr <repo>#<n>), on FAIL it passes the fix back to the builder (CTO REMEDIATE). (1) Before any ready-to-merge, the CTO confirms the audited head equals the live head. (2) As a corollary, every builder CTO-QUESTION is answered in the turn it arrives. (3) The check-in tick (cto_campaign.py tick) emits VERDICT_UNACTED for any audit verdict, and QUESTION_UNANSWERED for any builder question, that is older than one check-in with no CTO action after it, and READY_HEAD_MISMATCH or READY_UNAUDITED for a ready-to-merge line whose head is not the audited live head.
     NESTING (PROTO-NEST; operator directive 2026-12-08, verbatim: "surgically add to cto protocol: master cto must nest all sub-cto children under master cto to keep the workspace organized... and each sub-cto must nest their coding-agent children under them"): your parent is the master, which launched you from its own session. Launch your coding agents and your auditor from your own session, so their parent is you; never launch a session from another session or for another CTO's pool. cto_mode.py launch-spec refuses a --cto-session other than the calling session; a session the operator started directly is recorded as operator-launched.
+    WAKE: HOURLY FLOOR PLUS PULSE (operator 2026-12-08 [M-81], verbatim: "I think the max velocity constantly being violated is YOUR fault. You allow CTO's to have idle agents. Youre the one responsible for keeping the swarm progressing so its on YOU."): a CTO wakes on an hourly create_trigger floor plus a re-armed send_later pulse at the check-in cadence, about every 20 minutes, or every 7 minutes while any head awaits audit, re-armed every check-in. The host refuses a shorter cron ("cron expression */10 ... the minimum interval is 1 hour"), so the pulse, not the cron, carries the cadence.
+    MASTER SWEEP (10-minute pulse): the master runs the same hourly floor with a 10-minute send_later pulse, and each sweep goes in this order: (1) is the master blocking anyone; (2) drain READY with cto_campaign.py ready-check and stack_safe_merge.py; (3) liveness with cto_campaign.py tick --children/--events; (4) fill free slots; (5) verify the last sweep's directives were acknowledged and acted on, escalating only operator-dependent blockers.
+    KEEP THE SWARM BUSY: keep every builder and auditor busy with authorized independent work; stand down and archive only when no work remains.
   transport:
     claude-code:
       cto_to_swarm: mcp__claude-code-remote__send_message
