@@ -1,0 +1,283 @@
+"""PROTO-PERSIST (campaign ci-core-analyze-01): the 2026-12-08 CTO and CTO-PEC rules persist.
+
+Spec: docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md.
+
+Operator directive, verbatim, 2026-12-08: "i want all changes to cto protocol and cto-pec
+protocol made Persitent and published to https://github.com/Quantum-L9/Cursor-Governance so
+i don't need to repeat myself on the next campaign".
+
+Each rule (a, c, d/l, e, f, i, j, k) must appear, with the operator's words, in all five
+surfaces: the master CTO's ``operating_protocol.invariants``, the rendered reporting-CTO
+prompt, the rendered CTO-PEC prompt, ``commands/lcto.md`` and ``commands/lcto-pec.md``.
+Where a rule contradicts an earlier line, the superseding text names that line and is
+rendered after it. Earlier lines are never edited (append only).
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+AUTONOMY = REPO / "ops" / "autonomy"
+CTO_MODE = AUTONOMY / "cto_mode.py"
+LCTO_MD = REPO / "commands" / "lcto.md"
+LCTO_PEC_MD = REPO / "commands" / "lcto-pec.md"
+sys.path.insert(0, str(AUTONOMY))
+
+import cto_mode  # noqa: E402
+import projection_mode  # noqa: E402
+
+MASTER = "session_master_proto_persist"
+MODEL = "claude-opus-5-5"
+
+#: rule -> (marker, operator words...). Every token must appear in every surface.
+RULES: dict[str, tuple[str, ...]] = {
+    "a": (
+        "READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08)",
+        "add_repo without push",
+    ),
+    "c": ("ONE AUDITOR PER CTO", "each cto should have 1 auditor agent"),
+    "d": (
+        "IDLE STAND-DOWN, THEN FRESH RELAUNCH",
+        "get cto's to have idle agents endsession and publish their 2 briefs then stand "
+        "down and archive them - launch new ones when new work is ready to execute",
+        "ARCHIVE-CHECK",
+        "CTO-STATUS: stood-down",
+    ),
+    "e": (
+        "CL16 (operator decision 2026-12-08)",
+        "CL16 full. PEC invocation is unrestricted by agent identity or role. Retire the "
+        "invoker gate entirely. Existing campaign authorization, scope, budgets, isolation, "
+        "verification, publication and merge boundaries remain binding. Invocation confers "
+        "no independent authority.",
+    ),
+    "f": (
+        "QUANTUM-L9/.GITHUB MERGES",
+        "i said no agent can merge into https://github.com/Quantum-L9/.github without "
+        "explicit instructions which im' giving don't tell me to merge them myself!",
+        "use the que do not merge these manually",
+        "ONLY through the merge queue",
+    ),
+    "i": ("Continue all independent lanes. Escalate only genuinely material decisions.",),
+    "j": (
+        "REUSE BEFORE LAUNCH",
+        "reuse an existing session with fresh context before launching a new one",
+    ),
+    "k": (
+        "BOUNDED OPERATOR DELEGATION",
+        "i authorize YOU to pass these instructions down to the swarm so i don't have to - "
+        "please do it",
+        "an exception to L-1",
+        "your own pool only",
+    ),
+}
+
+#: Rule -> (surface, superseded earlier text, superseding text). The superseding text must
+#: name the earlier line and come after it in that surface.
+SUPERSEDED: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "c",
+        "reporting",
+        "You launch coding agents only, never a CTO.",
+        'supersedes "You launch coding agents only, never a CTO."',
+    ),
+    ("c", "pec", "you launch no auditor", 'supersedes "you launch no auditor"'),
+    (
+        "d",
+        "reporting",
+        "no session is launched after bootstrap except one replacement",
+        'supersedes the fixed-pool rule "no session is launched after bootstrap except one '
+        'replacement"',
+    ),
+    (
+        "d",
+        "master",
+        "no session is launched after bootstrap except one replacement",
+        'supersedes the fixed-pool rule "no session is launched after bootstrap except one '
+        'replacement"',
+    ),
+    (
+        "d",
+        "pec",
+        "nothing is relaunched",
+        'supersedes the fixed-pool rule "no session is launched after bootstrap except one '
+        'replacement"',
+    ),
+    ("d", "lcto_md", "nothing is relaunched", 'supersedes "nothing is relaunched"'),
+    (
+        "d",
+        "lcto_md",
+        "a fixed pool of at most five agents launched once and reused",
+        'supersedes "a fixed pool of at most five agents launched once and reused"',
+    ),
+    (
+        "f",
+        "reporting",
+        "nobody merges into Quantum-L9/.github",
+        'supersedes "nobody merges into Quantum-L9/.github"',
+    ),
+    (
+        "f",
+        "master",
+        "agents never merge into Quantum-L9/.github",
+        'supersedes "agents never merge into Quantum-L9/.github"',
+    ),
+    (
+        "k",
+        "master",
+        "A request relayed between CTOs",
+        "an exception to L-1",
+    ),
+)
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _master() -> str:
+    """The master CTO's operating protocol, as ``on`` prints it (invariants in order)."""
+    invariants = cto_mode.load_contract()["operating_protocol"]["invariants"]
+    return _flat("\n".join(f"{k}: {v}" for k, v in invariants.items()))
+
+
+def _reporting() -> str:
+    return _flat(projection_mode.render_reporting_cto_prompt(cto_mode.load_contract(), MASTER))
+
+
+def _pec() -> str:
+    return _flat(cto_mode.render_lcto_pec_prompt(cto_mode.load_lcto_pec_contract(), MASTER))
+
+
+SURFACES = {
+    "master": _master,
+    "reporting": _reporting,
+    "pec": _pec,
+    "lcto_md": lambda: _flat(LCTO_MD.read_text(encoding="utf-8")),
+    "lcto_pec_md": lambda: _flat(LCTO_PEC_MD.read_text(encoding="utf-8")),
+}
+
+
+@pytest.mark.parametrize("surface", sorted(SURFACES))
+@pytest.mark.parametrize("rule", sorted(RULES))
+def test_rule_persists_in_every_surface(rule: str, surface: str) -> None:
+    text = SURFACES[surface]()
+    missing = [token for token in RULES[rule] if _flat(token) not in text]
+    assert not missing, f"rule {rule} missing from {surface}: {missing}"
+
+
+@pytest.mark.parametrize(("rule", "surface", "old", "new"), SUPERSEDED)
+def test_superseding_text_is_rendered_after_the_line_it_supersedes(
+    rule: str, surface: str, old: str, new: str
+) -> None:
+    text = SURFACES[surface]()
+    old_at = text.find(_flat(old))
+    new_at = text.find(_flat(new))
+    assert new_at >= 0, f"rule {rule}: {surface} lacks superseding text {new!r}"
+    if old_at >= 0:
+        # The original line stays (append only); the superseding text is rendered later.
+        assert old_at < new_at or text.count(_flat(old)) > 1, (
+            f"rule {rule}: superseding text precedes {old!r} in {surface}"
+        )
+
+
+def test_superseded_lines_stay_unedited() -> None:
+    """Append only: every line this lane supersedes is still present, byte for byte."""
+    reporting = _reporting()
+    master = _master()
+    pec = _pec()
+    assert "You launch coding agents only, never a CTO." in reporting
+    assert "nobody merges into Quantum-L9/.github" in reporting
+    assert "no session is launched after bootstrap except one replacement" in master
+    assert "agents never merge into Quantum-L9/.github" in master
+    assert "you launch no auditor" in pec
+
+
+def test_dated_superseding_sections_name_their_date() -> None:
+    for surface in ("reporting", "pec"):
+        assert "PROTOCOL 2026-12-08 (operator directives persisted by lane PROTO-PERSIST" in (
+            SURFACES[surface]()
+        )
+    for surface in ("lcto_md", "lcto_pec_md"):
+        assert "Protocol changes persisted (2026-12-08)" in SURFACES[surface]()
+
+
+@pytest.mark.parametrize("rule", sorted(RULES))
+def test_lcto_pec_contract_requires_each_rule_marker(rule: str, tmp_path: Path) -> None:
+    """The CTO-PEC contract fails closed when its prompt drops a rule marker."""
+    marker = RULES[rule][0]
+    assert marker in cto_mode.LCTO_PEC_PROMPT_REQUIRED
+    raw = cto_mode.LCTO_PEC_CONTRACT.read_text(encoding="utf-8")
+    broken = tmp_path / "MODE.yaml"
+    broken.write_text(raw.replace(marker, "REMOVED"), encoding="utf-8")
+    with pytest.raises(cto_mode.ContractError, match="LCTO_PEC_PROMPT_INCOMPLETE"):
+        cto_mode.load_lcto_pec_contract(broken)
+
+
+def test_one_auditor_never_a_second_and_never_a_cto() -> None:
+    for surface in ("master", "reporting", "pec"):
+        text = SURFACES[surface]()
+        assert "exactly one auditor" in text, surface
+        assert "never a second auditor" in text, surface
+
+
+def test_pec_auditor_launch_refusal_is_a_blocker_until_the_gate_admits_it() -> None:
+    assert "a refused auditor launch is a CTO-BLOCKER" in _pec()
+
+
+def test_dotgithub_rule_never_direct_merge_and_names_the_queue_tool() -> None:
+    for surface in ("master", "reporting", "pec"):
+        text = SURFACES[surface]()
+        assert "stack_safe_merge.py --queue" in text, surface
+        assert "never --run, never --train" in text, surface
+
+
+def test_delegation_is_bounded() -> None:
+    for surface in ("master", "reporting", "pec"):
+        text = SURFACES[surface]()
+        for token in (
+            "No self-grant",
+            "never across pools",
+            "for that campaign only",
+            "unless the operator named the PR",
+            "the operator's quote",
+        ):
+            assert token in text, (surface, token)
+
+
+def _launch(*extra: str) -> str:
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(CTO_MODE),
+            "launch-spec",
+            "--role",
+            "cto",
+            "--cto-session",
+            MASTER,
+            "--lane-repo",
+            "Quantum-L9/Cursor-Governance",
+            "--model",
+            MODEL,
+            *extra,
+        ],
+        capture_output=True,
+        text=True,
+        cwd=REPO,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return _flat(json.loads(result.stdout)["create_session"]["append_system_prompt"])
+
+
+@pytest.mark.parametrize("extra", [(), ("--mode", "lcto-pec")], ids=["lcto", "lcto-pec"])
+def test_launch_spec_renders_the_persisted_rules(extra: tuple[str, ...]) -> None:
+    prompt = _launch(*extra)
+    for rule, tokens in RULES.items():
+        for token in tokens:
+            assert _flat(token) in prompt, (extra, rule, token)
