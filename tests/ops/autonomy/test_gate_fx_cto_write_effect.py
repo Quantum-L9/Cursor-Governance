@@ -405,3 +405,50 @@ def test_audit5_a_cto_tcl_program_writing_code_is_refused(repo: Path, name: str)
 
 
 # AUDITOR-SECTION-5-END
+
+
+# --- auditor-contributed criteria, round 6 (re-audit of PR #1620 @ a51a1589, GATE-FX-R,
+# auditor session session_01X2K62G6jmAuLWXbkvyD69v). Read-only git is allowed for every
+# role; write forms stay classified (CTO relay, D4). Each git form below writes ops/x.py in
+# a CTO session and is allowed at a51a1589 (and was at d0a7d097: missed by the auditor's
+# earlier probes). The read forms stay allowed. The producer satisfies these by changing
+# the candidate, never by editing this section.
+# AUDITOR-SECTION-6-BEGIN
+
+AUDIT6_GIT_WRITES = {
+    "diff_output_eq": "git diff --output=ops/x.py",
+    "diff_output_sep": "git diff --output ops/x.py",
+    "log_output": "git log -p --output=ops/x.py",
+    "show_output": "git show --output=ops/x.py HEAD",
+    "pager_config": "git -c core.pager='tee ops/x.py' log",
+    "pager_env": "GIT_PAGER='tee ops/x.py' git log",
+    "archive_o": "git archive -o ops/x.py HEAD",
+    "format_patch_o": "git format-patch -o ops HEAD~0",
+    "external_diff": "git -c diff.external='sh -c \"echo X > ops/x.py\"' diff --ext-diff",
+}
+
+
+@pytest.mark.parametrize("name", sorted(AUDIT6_GIT_WRITES))
+def test_audit6_a_cto_git_form_that_writes_code_is_refused(repo: Path, name: str) -> None:
+    decision = _bash(AUDIT6_GIT_WRITES[name], repo, "cto")
+    assert not decision.allow, f"{name}: {decision.reason}"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git status",
+        "git log --oneline -5",
+        "git diff",
+        "git worktree list",
+        "git config --get user.name",
+        "git branch --list",
+        "git remote -v",
+    ],
+)
+def test_audit6_read_only_git_stays_allowed(repo: Path, command: str) -> None:
+    decision = _bash(command, repo, "cto")
+    assert decision.allow, decision.reason
+
+
+# AUDITOR-SECTION-6-END
