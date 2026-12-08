@@ -2359,7 +2359,7 @@
     },
     {
       "path": "scripts/tests/test_pe_smoke_campaign.py",
-      "sha256": "c255e1e36d5dbdff55e70771059d33451d2e21da9f660ba598a12d51a051eaed"
+      "sha256": "45355d10f248eef611cf49bd17930d21aff6b1488392450e99e05090d9ad9dc9"
     },
     {
       "path": "scripts/tests/test_pe_trace.py",
