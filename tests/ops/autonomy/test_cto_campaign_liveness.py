@@ -261,6 +261,11 @@ def _stub(monkeypatch: pytest.MonkeyPatch, result: _Result, seen: list) -> None:
     monkeypatch.setattr(merge_policy, "evaluate", evaluate)
 
 
+def _all_green(repo: str, head: str) -> list[dict[str, str]]:
+    """FIX-FIRST: ready-check also reads every check at the head; these fixtures are green."""
+    return [{"name": "Analyze", "kind": "check", "result": "success"}]
+
+
 def _open(head: str):  # type: ignore[no-untyped-def]
     return lambda repo, pr: {"state": "open", "head": head, "mergeable_state": "clean"}
 
@@ -271,7 +276,12 @@ def test_ready_check_passes_only_with_pass_at_the_live_head(
     seen: list = []
     _stub(monkeypatch, _Result([], 4242), seen)
     verdict = cto_campaign.ready_check(
-        "o/r", 7, fetch=_open(HEAD), verdict_client=object(), checks_client=object()
+        "o/r",
+        7,
+        fetch=_open(HEAD),
+        verdict_client=object(),
+        checks_client=object(),
+        all_checks=_all_green,
     )
     assert verdict["ready"] is True and verdict["verdict_comment"] == 4242
     assert seen == [("o/r", 7, HEAD)] and verdict["grants_permission"] is False
@@ -285,7 +295,12 @@ def test_ready_check_refuses_and_names_each_finding(monkeypatch: pytest.MonkeyPa
     ]
     _stub(monkeypatch, _Result(findings, None), seen)
     verdict = cto_campaign.ready_check(
-        "o/r", 7, fetch=_open(HEAD), verdict_client=object(), checks_client=object()
+        "o/r",
+        7,
+        fetch=_open(HEAD),
+        verdict_client=object(),
+        checks_client=object(),
+        all_checks=_all_green,
     )
     assert verdict["ready"] is False
     assert verdict["findings"] == [

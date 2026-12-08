@@ -152,6 +152,13 @@ Bound projections (all required):
      merge-group run is the proof. Read GitHub's mergeable_state and the required
      contexts over REST; no local candidate per merge. Act on it the moment CI green and audit PASS hold at
      the same head, never at the next check-in.
+   - **Fix first** (operator directive 2026-12-08, "fix-first is the default - update cto
+     protocol and fix l9-ci-core#444"; `invariants.fix_first`): a PR with any failing
+     check, required or not and even one that fails identically at base, is not ready.
+     Its failure becomes a lane in the same campaign; `cto_campaign.py ready-check`
+     refuses the head until every check is green. Never offer accepting a known failure,
+     and never route it to the operator as merge-or-fix; only the operator may raise it,
+     unprompted.
    - **Combined proof** at campaign close, at release admission and for cross-repository
      seams: `cto_integrate.py build` (registers the merge drivers via
      `ensure_git_merge_drivers.sh`), `run --purpose campaign_close|release_admission|cross_repo_seam`,

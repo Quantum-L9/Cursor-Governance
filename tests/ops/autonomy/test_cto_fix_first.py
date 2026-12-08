@@ -1,0 +1,216 @@
+"""PROTO-FIXFIRST (campaign ci-core-analyze-01): fix-first is the default.
+
+Spec: docs/campaigns/ci-core-analyze-01/lanes/PROTO-FIXFIRST.md.
+
+Operator directive, verbatim, 2026-12-08: "fix-first is the default - update cto protocol and
+fix l9-ci-core#444". A PR failing any check, including one that fails identically at base,
+is fixed first as a lane; it is not offered for merge, nor routed to the operator as
+merge-or-fix, until every check is green. Accepting a known failure is never offered; only
+the operator may raise it, unprompted.
+"""
+
+from __future__ import annotations
+
+import inspect
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[3]
+AUTONOMY = REPO / "ops" / "autonomy"
+sys.path.insert(0, str(AUTONOMY))
+
+import cto_campaign  # noqa: E402
+import cto_mode  # noqa: E402
+import merge_policy  # noqa: E402
+import projection_mode  # noqa: E402
+
+DIRECTIVE = "fix-first is the default - update cto protocol and fix l9-ci-core#444"
+HEAD = "a" * 40
+RULE = "FIX-FIRST (operator directive 2026-12-08)"
+CTO = "session_cto_fix_first"
+
+
+def _protocol() -> dict[str, Any]:
+    return cto_mode.load_contract()["operating_protocol"]
+
+
+# --- the directive is recorded --------------------------------------------------------------
+
+
+def test_mode_yaml_cites_the_directive_and_its_date() -> None:
+    raw = (REPO / "governance" / "cto-mode" / "MODE.yaml").read_text(encoding="utf-8")
+    assert DIRECTIVE in raw
+    invariant = _protocol()["invariants"]["fix_first"]
+    assert "FIX-FIRST (operator directive 2026-12-08)" in invariant
+    for phrase in ("fails identically at base", "becomes a lane in the same campaign"):
+        assert phrase in invariant
+    assert "never offers" in invariant and "Only the operator may raise it, unprompted" in invariant
+
+
+def test_decisions_never_offer_a_known_failure_and_still_validate() -> None:
+    decisions = cto_mode.check_decisions(_protocol()["decisions"])
+    assert "never an option" in decisions["known_failure_never_offered"]
+    assert "Only the operator may raise" in decisions["known_failure_never_offered"]
+
+
+def test_merge_bar_texts_require_every_check_green() -> None:
+    protocol = _protocol()
+    assert "every check green there" in protocol["coordinator"]["converged"]["merge_bar"]
+    assert "every check green" in cto_campaign.TRANSFER_MERGE_BAR
+    assert "red at base is red" in cto_campaign.TRANSFER_MERGE_BAR
+
+
+# --- the rendered prompts carry the rule ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "render",
+    [
+        projection_mode.render_child_prompt,
+        projection_mode.render_auditor_prompt,
+        projection_mode.render_reporting_cto_prompt,
+    ],
+    ids=["child", "auditor", "cto"],
+)
+def test_rendered_prompts_carry_fix_first(render: Any) -> None:
+    prompt = render(cto_mode.load_contract(), CTO)
+    assert RULE in prompt
+    assert "red at base" in prompt or "fails identically at base" in prompt
+
+
+def test_lcto_pec_prompt_and_commands_carry_fix_first() -> None:
+    contract = yaml.safe_load(
+        (REPO / "governance" / "lcto-pec-mode" / "MODE.yaml").read_text(encoding="utf-8")
+    )
+    assert RULE in cto_mode.render_lcto_pec_prompt(contract, CTO)
+    assert "Fix first" in (REPO / "commands" / "lcto.md").read_text(encoding="utf-8")
+    assert "Fix first" in (REPO / "commands" / "lcto-pec.md").read_text(encoding="utf-8")
+
+
+def test_auditor_prompt_contract_still_holds() -> None:
+    template = _protocol()["auditor_system_prompt"]
+    projection_mode.check_auditor_system_prompt(template)
+    for token in ("register-cto", "register-child", "send_message", "SendMessage"):
+        assert token not in template
+
+
+def test_proto_read_and_github_rules_unchanged() -> None:
+    protocol = _protocol()
+    assert "read_only_repository_access" in protocol["invariants"]
+    child = projection_mode.render_child_prompt(cto_mode.load_contract(), CTO)
+    assert (
+        "Quantum-L9/.github is never cloned, branched, or pushed by you, and you never call "
+        "add_repo for it." in child
+    )
+
+
+# --- ready-check refuses any failing check, base-red included ---------------------------------
+
+
+class _Met:
+    findings: list[Any] = []
+    met = True
+    verdict_comment = 99
+
+
+@pytest.fixture
+def audited_and_required_green(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AUDIT PASS at the head and every *required* check green: the old ready condition."""
+    monkeypatch.setattr(merge_policy, "evaluate", lambda *a, **k: _Met())
+
+
+def _ready(checks: list[dict[str, str]]) -> dict[str, Any]:
+    return cto_campaign.ready_check(
+        "o/r",
+        7,
+        fetch=lambda repo, pr: {"state": "open", "head": HEAD},
+        verdict_client=object(),
+        checks_client=object(),
+        merge_facts=object(),
+        all_checks=lambda repo, head: checks,
+    )
+
+
+@pytest.mark.usefixtures("audited_and_required_green")
+def test_ready_when_every_check_is_green() -> None:
+    verdict = _ready(
+        [
+            {"name": "Analyze", "kind": "check", "result": "success"},
+            {"name": "issue", "kind": "check", "result": "skipped"},
+            {"name": "ci/ext", "kind": "status", "result": "success"},
+        ]
+    )
+    assert verdict["ready"] is True and verdict["findings"] == []
+
+
+@pytest.mark.usefixtures("audited_and_required_green")
+def test_a_non_required_check_red_at_base_still_refuses() -> None:
+    # The base fails "Optional scanner" identically: there is no base-red exemption.
+    verdict = _ready(
+        [
+            {"name": "Analyze", "kind": "check", "result": "success"},
+            {"name": "Optional scanner", "kind": "check", "result": "failure"},
+        ]
+    )
+    assert verdict["ready"] is False
+    assert verdict["findings"] == [
+        "FIX_FIRST_CHECK_RED: check Optional scanner is failure; fix it first as a lane in "
+        "this campaign (red at base is still red)"
+    ]
+
+
+@pytest.mark.usefixtures("audited_and_required_green")
+@pytest.mark.parametrize(
+    "result", ["failure", "timed_out", "cancelled", "action_required", "startup_failure", "error"]
+)
+def test_every_failing_conclusion_refuses(result: str) -> None:
+    verdict = _ready([{"name": "x", "kind": "check", "result": result}])
+    assert verdict["ready"] is False and verdict["findings"][0].startswith("FIX_FIRST_CHECK_RED")
+
+
+@pytest.mark.usefixtures("audited_and_required_green")
+def test_a_pending_check_refuses_and_unreadable_checks_refuse() -> None:
+    pending = _ready([{"name": "slow", "kind": "check", "result": "in_progress"}])
+    assert pending["ready"] is False
+    assert pending["findings"][0].startswith("FIX_FIRST_CHECK_PENDING")
+
+    def boom(repo: str, head: str) -> list[dict[str, str]]:
+        raise RuntimeError("REST unavailable")
+
+    unreadable = cto_campaign.ready_check(
+        "o/r",
+        7,
+        fetch=lambda repo, pr: {"state": "open", "head": HEAD},
+        verdict_client=object(),
+        checks_client=object(),
+        merge_facts=object(),
+        all_checks=boom,
+    )
+    assert unreadable["ready"] is False
+    assert unreadable["findings"] == ["FIX_FIRST_CHECKS_UNREADABLE: REST unavailable"]
+
+
+def test_ready_check_offers_no_accept_known_failure_bypass() -> None:
+    params = set(inspect.signature(cto_campaign.ready_check).parameters)
+    assert params == {
+        "repo",
+        "pr",
+        "fetch",
+        "verdict_client",
+        "checks_client",
+        "merge_facts",
+        "all_checks",
+    }
+    help_text = subprocess.run(
+        [sys.executable, str(AUTONOMY / "cto_campaign.py"), "ready-check", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.lower()
+    for word in ("accept", "known", "allow-red", "ignore", "waive", "override", "skip"):
+        assert word not in help_text, word
