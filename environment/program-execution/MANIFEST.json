@@ -2411,7 +2411,7 @@
     },
     {
       "path": "scripts/tests/test_pec_owner_decisions.py",
-      "sha256": "90403df830eb6bcae66f2021c8af1b10fcbdba9c231f50ae5ef9c5d785786364"
+      "sha256": "a025e67644ca7204032fa2ae29ffa7c585847e65e43735265c69442c674c4358"
     },
     {
       "path": "scripts/tests/test_pec_owner_decisions_audit.py",
