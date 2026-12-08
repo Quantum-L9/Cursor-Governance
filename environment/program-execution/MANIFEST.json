@@ -2063,7 +2063,7 @@
     },
     {
       "path": "registry/EXECUTION_CONCURRENCY_POLICY.yaml",
-      "sha256": "c5cfc8a09bc249116407ce0e8562bf2b3fce641d9a6635fdd1752e8732ecd4b0"
+      "sha256": "be7340b3a05a0cac1112311c93d35b29f0f4ad798034529e85d935271aa07c8c"
     },
     {
       "path": "registry/EXECUTION_ERROR_MAPPING.yaml",
@@ -2423,7 +2423,7 @@
     },
     {
       "path": "scripts/tests/test_pe_smoke_campaign.py",
-      "sha256": "45355d10f248eef611cf49bd17930d21aff6b1488392450e99e05090d9ad9dc9"
+      "sha256": "5b4ae1f7a4bd5722768b00232b178f3f6f2b77c8bc77c3bca90fe50edd17aa44"
     },
     {
       "path": "scripts/tests/test_pe_trace.py",
@@ -2527,7 +2527,7 @@
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel.py",
-      "sha256": "69cf6281639d81a8ca8dbb45f4aef7a4d91b93b6d0131c2b6a21a751d10647d6"
+      "sha256": "8880a5bb2722a6fe3258fec61c8691f9f90f3502a182a46587f26aa5c50eefa4"
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel_audit.py",
