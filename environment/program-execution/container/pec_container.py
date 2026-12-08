@@ -211,6 +211,7 @@ RUN_AUTHORITY = ".l9/authority/.github"
 #: read-only governance clone.
 RUN_UV_STATE = ".pec-uv-state"
 UV_STATE_ENV = "L9_UV_ENV_STATE_DIR"
+ARCHITECTURE_EXTRACTOR_ENV = "L9_ARCHITECTURE_EXTRACTOR"
 _VERSION = re.compile(r"\b(\d+(?:\.\d+)+)\b")
 
 
@@ -892,6 +893,11 @@ def build_plan(
         UV_STATE_ENV: f"{runtime['home']}/{RUN_UV_STATE}",
         CONTAINER_SESSION_ENV: plan.session_id,
     }
+    # The architecture extractor the in-container compile uses
+    # (compiler/architecture_extractor.py resolve_extractor). Declared per target,
+    # never inherited: unset leaves the extractor's own auto-selection.
+    if target.get("architecture_extractor"):
+        env[ARCHITECTURE_EXTRACTOR_ENV] = target["architecture_extractor"]
     for name in config["ca_bundle"]["native_tls_env_names"]:
         env[name] = "1"
     if ca_path is not None:

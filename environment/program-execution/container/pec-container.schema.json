@@ -87,6 +87,12 @@
         },
         "installable": {
           "type": "boolean"
+        },
+        "architecture_extractor": {
+          "enum": [
+            "deterministic",
+            "claude-code"
+          ]
         }
       }
     }

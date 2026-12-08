@@ -191,6 +191,59 @@ targets:
     requirements_files: [requirements-ci.txt, requirements-repo-runtime.txt]
     validation_command: ""
     node: false
+  # Meta-injector (PEC-TARGETS-META-TOP). A TypeScript package, not a Python
+  # one: no pyproject.toml and no requirements file at b581b78, so nothing is
+  # pip-installed, and exec_env attempts no editable install (it installs only a
+  # tree with a pyproject.toml). Node comes from the host mount (node_host_dir):
+  # package.json:35 devEngines requires node >=22.13.0, and CI runs Node 22
+  # (.github/workflows/ci.yml:37). Validation is the repository's own local gate
+  # (CLAUDE.md "Verify before pushing"): `npm ci` with --ignore-scripts as CI
+  # installs (ci.yml:39), `npm run lint` (package.json:66, eslint) and
+  # `npm run validate` (package.json:86, the canonical aggregate gate).
+  # `architecture_extractor: deterministic` sets L9_ARCHITECTURE_EXTRACTOR in
+  # the container, so compile_architecture_intent uses the lexical reader
+  # (compiler/architecture_extractor.py:642) instead of the mounted Claude CLI.
+  Quantum-L9/l9-meta-injector:
+    python_packages: []
+    requirements_files: []
+    validation_command: "npm ci --ignore-scripts && npm run lint && npm run validate"
+    node: true
+    architecture_extractor: deterministic
+  # Constellation topology (PEC-TARGETS-META-TOP). An installable setuptools
+  # package under src/l9_constellation_topology (pyproject.toml:3, 46-47) that
+  # ships no requirements file (uv.lock only), so its toolchain is pinned here
+  # to uv.lock at 308c514: the runtime dependencies (pyproject.toml:20-24) and
+  # the `dev` extra CI syncs (pyproject.toml:32-39; l9-pr-validate.yml
+  # `uv sync --frozen --no-build --extra dev`). uv.lock lines: pydantic :331,
+  # pyyaml :500, jsonschema :129, pytest :470, pytest-cov :486, ruff :656,
+  # mypy :252, build :28, types-pyyaml :681. Each task worktree still gets the
+  # project installed editable (exec_env); `pythonpath: [src]` lets the baseline
+  # in /workspace import it as compile.yml does (PYTHONPATH=src). Validation is
+  # the PR gate's checks (l9-pr-validate.yml: compile, ruff format --check,
+  # ruff check, mypy, validate_contracts.py) plus the test suite Core runs as
+  # `make test` (Repo.mk:37-38). requires-python >=3.12 (pyproject.toml:10).
+  Quantum-L9/l9-constellation-topology:
+    pythonpath: [src]
+    python_packages:
+      - pydantic==2.14.2
+      - PyYAML==6.0.3
+      - jsonschema==4.26.0
+      - pytest==9.1.1
+      - pytest-cov==7.1.0
+      - ruff==0.15.22
+      - mypy==1.20.2
+      - build==1.6.1
+      - types-PyYAML==6.0.12.20261030
+    requirements_files: []
+    validation_command: >-
+      python -m compileall src tests scripts -q
+      && python -m pytest -q -p no:cacheprovider
+      && ruff format --check .
+      && ruff check .
+      && mypy src/l9_constellation_topology
+      && python scripts/validate_contracts.py
+    node: false
+    architecture_extractor: deterministic
 
 tools:
   # Static binaries mounted read-only from the host at a pinned version (H1).
