@@ -154,6 +154,18 @@ code from CTO sessions on 2026-12-08 (#1610).
   (`commit`, `apply`, `am`, `checkout`, `reset`, `worktree add|remove`, `branch -d|-D|-m`,
   `config` without `--get`) keeps its classification. Tests: the GATE-FX-R section of
   `tests/ops/autonomy/test_gate_fx_program_feed.py` (the auditor-owned file is untouched).
+  Round 6 (auditor at `d424df6`): a read verb can still write. `_git_side_effects` judges
+  git's own output: `--output[=]<f>` and `--output-directory[=]<d>` (any verb),
+  `-o <f>`/`-o<f>` (`archive`, `format-patch`) are write targets, relative to the `-C`
+  directory; `format-patch` with neither `-o` nor `--stdout` is undeterminable (it writes
+  into the current directory). A program git runs that the command does not show is
+  undeterminable: an environment assignment before `git` (`GIT_PAGER`, `PAGER`,
+  `GIT_EXTERNAL_DIFF`, editors, ssh, askpass, `GIT_CONFIG_*`, `GIT_EXEC_PATH`, `LESSOPEN`),
+  a `-c`/`--config-env` key naming a pager, external diff, textconv, editor, command,
+  helper, alias, filter or driver, `--exec-path=`, `--ext-diff` (unless a later
+  `--no-ext-diff`) and `grep -O`. Such a form is never read-only. A harmless `-c`
+  (`color.ui=never`) and an output under `.l9/**` stay allowed for a CTO; other roles are
+  not bound by this rule.
 - **Path fence (CTO ANSWER GATE-FX).** This lane edits nothing under `ops/memory/**`,
   `tests/ops/memory/**`, `ops/config/memory-hook-envelopes.json`,
   `ops/graphiti/hydration/**`, `ops/hooks/plan_memory_prefetch.py`,

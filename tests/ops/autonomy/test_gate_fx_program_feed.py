@@ -214,3 +214,47 @@ def test_a_cto_commit_of_code_is_still_refused(audited_repo: Path) -> None:
 def test_a_builder_worktree_add_under_c_still_judges_the_directory(audited_repo: Path) -> None:
     decision = _bash(f"git -C {audited_repo} worktree add ../wt", audited_repo, None)
     assert not decision.allow, decision.reason
+
+
+# --- GATE-FX-R, auditor round 6: git read verbs that write or run a program ------------------
+# `_git_side_effects` judges git's own output options and program settings (spec D11).
+
+GIT_SIDE_EFFECT_WRITES = {
+    "diff_output_under_c": "git -C {repo} diff --output=ops/x.py",
+    "format_patch_into_cwd": "git format-patch -1 HEAD",
+    "format_patch_output_directory": "git format-patch --output-directory=ops -1 HEAD",
+    "archive_o_attached": "git archive -oops/x.py HEAD",
+    "env_launched_pager": "env GIT_PAGER='tee ops/x.py' git log",
+    "external_diff_env": "GIT_EXTERNAL_DIFF=./x.sh git diff",
+    "textconv_config": "git -c diff.py.textconv='sh -c \"echo > ops/x.py\"' log -p",
+    "alias_config": "git -c alias.st='!touch ops/x.py' st",
+    "grep_open_in_pager": "git grep -O x",
+    "config_env": "git --config-env=core.pager=EVIL log",
+}
+GIT_SIDE_EFFECT_ALLOWED = {
+    "diff_output_under_l9": "git diff --output=.l9/diff.txt",
+    "format_patch_stdout": "git format-patch --stdout -1 HEAD",
+    "format_patch_into_l9": "git format-patch -o .l9/patches -1 HEAD",
+    "archive_stdout": "git archive HEAD",
+    "harmless_config": "git -c color.ui=never log --oneline -1",
+    "no_ext_diff": "git diff --ext-diff --no-ext-diff",
+}
+
+
+@pytest.mark.parametrize("name", sorted(GIT_SIDE_EFFECT_WRITES))
+def test_a_cto_git_side_effect_outside_scope_is_refused(audited_repo: Path, name: str) -> None:
+    command = GIT_SIDE_EFFECT_WRITES[name].format(repo=audited_repo)
+    decision = _bash(command, audited_repo, session_role.ROLE_CTO)
+    assert not decision.allow, f"{name}: {decision.reason}"
+    assert not gate._git_read_only(command.replace("env ", "").split())
+
+
+@pytest.mark.parametrize("name", sorted(GIT_SIDE_EFFECT_ALLOWED))
+def test_a_cto_git_side_effect_inside_scope_is_allowed(audited_repo: Path, name: str) -> None:
+    decision = _bash(GIT_SIDE_EFFECT_ALLOWED[name], audited_repo, session_role.ROLE_CTO)
+    assert decision.allow, f"{name}: {decision.reason}"
+
+
+@pytest.mark.parametrize("role", [session_role.ROLE_CHILD, session_role.ROLE_AUDITOR, None])
+def test_git_side_effects_do_not_bind_other_roles(audited_repo: Path, role: str | None) -> None:
+    assert _bash("git diff --output=ops/x.py", audited_repo, role).allow

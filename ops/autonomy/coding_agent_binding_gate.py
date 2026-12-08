@@ -756,6 +756,113 @@ _GIT_CONFIG_WRITES = frozenset(
 _GIT_REMOTE_READS = frozenset({"show", "get-url"})
 
 
+#: Environment variables that make git run a program the command text does not show.
+_GIT_PROGRAM_ENV = frozenset(
+    {
+        "GIT_PAGER",
+        "PAGER",
+        "GIT_EXTERNAL_DIFF",
+        "GIT_EDITOR",
+        "EDITOR",
+        "VISUAL",
+        "GIT_SEQUENCE_EDITOR",
+        "GIT_SSH",
+        "GIT_SSH_COMMAND",
+        "GIT_ASKPASS",
+        "SSH_ASKPASS",
+        "GIT_EXEC_PATH",
+        "GIT_CONFIG",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "LESSOPEN",
+    }
+)
+#: ``-c <key>=<value>`` keys whose value git runs as a program (pager, external diff,
+#: textconv, editor, ssh, credential helper, alias, filter or merge driver, hook path).
+_GIT_PROGRAM_CONFIG = re.compile(
+    r"pager|external|textconv|editor|command|helper|askpass|program|tool\.|driver|"
+    r"filter\.|process|clean|smudge|fsmonitor|hookspath|alias\.|exec|gpg|sshcommand",
+    re.IGNORECASE,
+)
+#: git verbs that write the file or directory named by ``-o``.
+_GIT_DASH_O_OUTPUT = frozenset({"archive", "format-patch"})
+
+
+def _git_side_effects(words: list[str]) -> tuple[list[str], str | None]:
+    """(files a git command writes outside the work-tree verbs, reason it is undeterminable).
+
+    Auditor round 6: a read verb can still write. ``--output=<f>`` (``diff``, ``log``,
+    ``show``, ``format-patch``, ...), ``-o <f>`` (``archive``, ``format-patch``) and
+    ``--output-directory`` name a file the command writes; ``format-patch`` without ``-o``
+    or ``--stdout`` writes its patches into the current directory. A pager, external diff,
+    editor or other program set through ``-c`` or the environment, ``--ext-diff`` and
+    ``grep -O`` run a program the command does not show, so the target is undeterminable."""
+    index = next(
+        (i for i, word in enumerate(words) if Path(word).name == "git"),
+        None,
+    )
+    if index is None:
+        return [], None
+    for word in words[:index]:
+        name = word.split("=", 1)[0]
+        if "=" in word and name in _GIT_PROGRAM_ENV:
+            return [], f"{name} makes git run a program the command does not show"
+    git = words[index:]
+    base = ""  # the ``-C`` directory chain; relative output paths are relative to it
+    position = 1
+    while position < len(git):
+        word = git[position]
+        value: str | None = None
+        if word in {"-c", "--config-env"} and position + 1 < len(git):
+            value = git[position + 1]
+            position += 2
+        elif word.startswith(("--config-env=", "-c")) and word not in {"-c", "--config-env"}:
+            value = word.split("=", 1)[1] if word.startswith("--") else word[2:]
+            position += 1
+        elif word.startswith("--exec-path="):
+            return [], "--exec-path makes git run programs the command does not show"
+        elif word in _GIT_VALUED:
+            if word == "-C" and position + 1 < len(git):
+                base = os.path.join(base, git[position + 1])
+            position += 2
+            continue
+        elif word.startswith("-"):
+            position += 1
+            continue
+        else:
+            break
+        if value is not None and _GIT_PROGRAM_CONFIG.search(value.split("=", 1)[0]):
+            return [], f"git -c {value.split('=', 1)[0]} runs a program the command does not show"
+    verb = _git_verb(git)
+    if verb is None:
+        return [], None
+    args = git[git.index(verb) + 1 :]
+    targets: list[str] = []
+    for at, word in enumerate(args):
+        following = args[at + 1] if at + 1 < len(args) else None
+        if word == "--":
+            break
+        if word.startswith(("--output=", "--output-directory=")):
+            targets.append(word.split("=", 1)[1])
+        elif word in {"--output", "--output-directory"} and following is not None:
+            targets.append(following)
+        elif verb in _GIT_DASH_O_OUTPUT and word == "-o" and following is not None:
+            targets.append(following)
+        elif verb in _GIT_DASH_O_OUTPUT and word.startswith("-o") and len(word) > 2:
+            targets.append(word[2:])
+        elif word == "--ext-diff" and "--no-ext-diff" not in args[at + 1 :]:
+            return targets, "--ext-diff runs an external diff program the command does not show"
+        elif verb == "grep" and (
+            word in {"-O", "--open-files-in-pager"} or word.startswith("--open-files-in-pager=")
+        ):
+            return targets, "git grep -O runs a pager the command does not show"
+    if verb == "format-patch" and not targets and "--stdout" not in args:
+        return targets, "git format-patch writes patch files into the current directory"
+    return [os.path.join(base, target) if base else target for target in targets], None
+
+
 def _git_read_only(words: list[str]) -> bool:
     """True when a git command only reads (GATE-FX-R): it writes no work-tree file, no ref,
     no branch and no configuration, so it is allowed for every role.
@@ -765,7 +872,12 @@ def _git_read_only(words: list[str]) -> bool:
     listing (``--list``/``-l``/``--show-current``, or no operand), ``remote`` (bare, ``-v``,
     ``show``, ``get-url``) and ``config --get``/``--list``. A form that also carries a write
     option (``branch -l -D x``, ``config --get --unset``) is not read-only and keeps its
-    classification; so does every verb not named here."""
+    classification; so does every verb not named here. So does a form that writes a file or
+    runs a program through an output option, ``-c`` or the environment (``_git_side_effects``,
+    auditor round 6: ``git diff --output=<f>``, ``GIT_PAGER=… git log``)."""
+    targets, opaque = _git_side_effects(list(words))
+    if targets or opaque:
+        return False
     words = _command_words(list(words))
     if not words or Path(words[0]).name != "git":
         return False
@@ -3178,6 +3290,13 @@ def _segment_write_targets(
             raw.extend(word.split("=", 1)[1] for word in args if word.startswith("--output="))
         if program == "uniq":
             raw.extend(_non_options(args)[1:2])
+        if program == "git":
+            # Auditor round 6: read verbs that write (`--output`, `-o`) or run a program
+            # (`-c core.pager=…`, `GIT_PAGER=…`, `--ext-diff`).
+            outputs, opaque = _git_side_effects(list(words))
+            if opaque:
+                raise _Undeterminable(opaque)
+            raw.extend(outputs)
         if program in _ARGUMENT_WRITERS or program == "dd":
             raw.extend(_argument_targets(program, args))
             if program == "patch":
