@@ -49,7 +49,7 @@ identity-attribution@1 and strategic-value@1.
 | l9-ci-debt-lsp #100 | `ce330d63` | UNKNOWN session (`agent/claude-code/lsp-mypy-counts`) | CTO-LSP reconciles the owner. |
 | .github #333 / #334 / #335 / #336 / #337 | `4e81ab0a` / `cbe4a602` / `0277e104` / `3584c76c` / `c426710f` | Foundation CTO (`agent/fnd-*`) | Foundation mutation and merge stay operator-owned. The master coordinates only. |
 | l9-ci-debt-resolver #90 | `30d28ab3` | CTO-RESOLVER's coding agent | Evidence-only RES-ACQ-WITNESS (Core run 47301120016, job 144932703045). CI complete with no failed suites. No merge under D24. |
-| Cursor-Governance #1649, #1658–#1664 | — | conformance-auditor and CTO-protocol writers | CTO-GOVERNANCE avoids those paths. |
+| Cursor-Governance #1649, #1658–#1660, #1662–#1664 | — | conformance-auditor and CTO-protocol writers | CTO-GOVERNANCE avoids those paths. #1661 is an open issue, not a PR (`GET pulls/1661` returns 404), so it is not in this table. |
 
 ## Operator decisions recorded 2026-12-08 (master ledger `FW-*`)
 
