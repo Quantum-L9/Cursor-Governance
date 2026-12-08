@@ -468,3 +468,49 @@ def test_audit_a_forged_hold_cache_entry_never_admits_an_unreadable_registry(
 
 
 # AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-BEGIN (auditor session_013kCcgLRwDbjGUpaLpGV9Sv, PR #1684, FW-D6 criterion 4)
+# Criterion 4: malformed or incomplete input is denied. The gate is registered only for
+# mcp__claude-code-remote__.* tools, so every event it receives names a remote tool. A JSON object
+# with no usable tool_name is incomplete: the gate cannot tell which tool it is judging, the exact
+# condition MALFORMED_EVENT_REASON says it fails closed on. At c1b83a3d main() coerces it to ""
+# and evaluate("") allows it as "not a cross-session tool".
+def _audit_hook_decision(raw: str, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any] | None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(raw))
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", out)
+    assert swarm_role_gate.main() == 0
+    text = out.getvalue().strip()
+    return json.loads(text)["hookSpecificOutput"] if text else None
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        {},
+        {"tool_name": ""},
+        {"tool_name": None},
+        {"tool_name": 123},
+        {"tool_name": ["mcp__claude-code-remote__send_message"]},
+        {"tool_input": {"session_id": "session_x", "message": "CTO ASSIGN lane"}},
+    ],
+    ids=["empty", "blank", "null", "int", "list", "input-only"],
+)
+def test_audit_an_event_without_a_tool_name_is_denied(
+    event: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    decision = _audit_hook_decision(json.dumps(event), monkeypatch)
+    assert decision is not None, f"incomplete event {event!r} was allowed"
+    assert decision["permissionDecision"] == "deny"
+
+
+def test_audit_a_named_non_remote_tool_is_not_this_gates_business(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Control: a complete event naming a tool outside the gate's set stays allowed."""
+    raw = json.dumps({"tool_name": "Bash", "tool_input": {}})
+    assert _audit_hook_decision(raw, monkeypatch) is None
+
+
+# AUDITOR-SECTION-END
