@@ -67,7 +67,8 @@ never a guessed `fixed-verified`.
 
 - `state/lanes.yaml` — every lane of the campaign: id, workstream, spec path (or
   `null` while the spec is unpublished), PR, branch.
-- `state/campaign.json` — the CTO's campaign snapshot, byte-for-byte as sent.
+- `state/campaign.json` — the CTO's campaign snapshot, byte-for-byte as sent (pending the
+  CTO's snapshot; its digest test lands with it).
 
 ### Refresh procedure
 

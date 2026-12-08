@@ -1,0 +1,816 @@
+# FACTORY-RELIABILITY-01 consolidated findings inventory. Contract and dispositions:
+# docs/campaigns/FACTORY-RELIABILITY-01/lanes/FINDINGS-STATE.md
+schema: l9.findings-inventory.v1
+campaign: FACTORY-RELIABILITY-01
+as_of: '2026-12-08'
+workstream_map_note: 'Provisional lane-to-workstream map pending CTO definitions: W1 PE/PEC, W2 swarm,
+  W3 auditor, W4 gate effect, W5 vault, W6 campaign state, W7 CI.'
+findings:
+- id: FR-001
+  title: 'Auditor attestation must prove the parent is a commissioned CTO (--commission-event + MODE.yaml
+    parent-event step); #1623 closes only for commissioning (ruling FR-M1).'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1623
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1708
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1708
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1623
+  owner: AUDITOR-CONVERGE
+  tracking: CG#1708
+- id: FR-002
+  title: Remediation required by a lane's own acceptance criteria stays in that lane's PR; the footprint
+    classifier, not the lane, is fixed (ruling FR-M2; ADR-0052 forces docs-only child PRs).
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1702
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W4
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1702
+  - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/first_publication_gate.py#L912
+  owner: GATE-EFFECT
+  tracking: CG#1702
+- id: FR-003
+  title: vault_http is allowed only to the host declared in that capability's own binding, judged by effect
+    (ruling FR-M3 vault F).
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W5
+  lane: VAULT-ACCESS
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: VAULT-ACCESS
+  tracking: FACTORY-RELIABILITY-01/VAULT-ACCESS lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-004
+  title: Vault E (operator-side vault access) is blocked on the operator and is never re-raised (ruling
+    FR-M3 vault E).
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W5
+  lane: VAULT-ACCESS
+  disposition: blocked
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  unblocker: operator completes vault E; agents never re-raise it
+- id: FR-005
+  title: Infisical machine identity is unbound on environment 12-01-26, so BIRTH_SOURCE_APP_* and other
+    vault binds fail (ruling FR-M4; recorded once, never re-reported).
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W5
+  lane: VAULT-ACCESS
+  disposition: blocked
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  unblocker: Infisical machine identity unbound (operator sets L9_INFISICAL_CLIENT_ID/SECRET on 12-01-26)
+- id: FR-006
+  title: '#1684 SWARM-GATE-TIMEOUT: the swarm role gate decides inside the hook budget and fails closed
+    on a slow hold read (#1667 fail-open fix).'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1684
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1667
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W2
+  lane: SWARM-LAUNCH
+  disposition: fixed-verified
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1684
+  - Quantum-L9/Cursor-Governance@3b731191 (merge 2026-12-08T23:02:27Z, PASS by auditor session_013kCcgLRwDbjGUpaLpGV9Sv)
+  - Quantum-L9/Cursor-Governance@57ddc309:tests/ops/autonomy/test_swarm_role_gate_timeout.py
+- id: FR-007
+  title: 'Residuals after #1684: [M-158] host-launch qualification, the #1667 killed-hook gap (swarm_role_gate.py:352-356)
+    and doc nits remain; #1667 is still open.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1667
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1684
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W2
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1667
+  - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/swarm_role_gate.py#L352-L356
+  owner: SWARM-LAUNCH
+  tracking: CG#1667
+- id: FR-008
+  title: test_security_gate_survives_an_unreadable_gitleaks_pin uses Path.exists() (follows symlinks),
+    so a dangling usrmerge /bin link is re-linked and raises FileExistsError; main and every PR's Test
+    Suite are red.
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1707
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1710
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1707
+  - Quantum-L9/Cursor-Governance@57ddc309:tests/ops/scripts/test_core_binary_lock.py#L226
+  - https://github.com/Quantum-L9/Cursor-Governance/actions/runs/48183798350/job/147893567879
+  owner: CI-MAIN
+  tracking: CG#1707; auditor patch 122b4f46 (P0)
+  notes: 'file carries an auditor trailer: lands via the auditor commit 122b4f46 / AUD-PATCH-ROUTE'
+- id: FR-009
+  title: 'The #1710 comment that #1693 fixed the binary-lock failure is wrong: #1693 only registered the
+    PEC campaign-source tests.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1710
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1693
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: invalid-superseded
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1693
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1707
+  - Quantum-L9/Cursor-Governance@57ddc309:tests/ops/scripts/test_core_binary_lock.py#L226
+  notes: superseded by FR-008
+- id: FR-010
+  title: '#1654 merged 21:41Z during the HOLD [M-160] with no record of the CodeQL #179-#186 read; hold
+    enforcement did not stop it.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1654
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W2
+  lane: PROTO-SWARM
+  disposition: blocked
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1654
+  - Quantum-L9/Cursor-Governance@36924914
+  unblocker: vault E (FR-004) for the CodeQL alert read; then PROTO-SWARM hold enforcement
+- id: FR-011
+  title: PE verify fails open, has no empty-diff guard, and campaign_input.py:646 base_ref disagrees with
+    the compile schema.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PE-HARDEN
+  disposition: routed
+  evidence:
+  - Quantum-L9/Cursor-Governance@57ddc309:environment/program-execution/scripts/campaign_input.py#L646
+  owner: PE-HARDEN
+  tracking: FACTORY-RELIABILITY-01/PE-HARDEN lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-012
+  title: 'PEC-FILL-HALT: the PEC fill run does not halt on a refused stage.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PE-COMPILER
+  tracking: FACTORY-RELIABILITY-01/PE-COMPILER lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-013
+  title: '#1692 (hold cache as a protected store, [M-80] D7) needs origin/main merged in and a re-audit.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1692
+  workstream: W2
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1692
+  owner: SWARM-LAUNCH
+  tracking: CG#1692
+- id: FR-014
+  title: '#1695 needs auditor patch aud-1695-r2 b3f01b17 applied, then #1714 lands on it.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1695
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1714
+  workstream: W2
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1695
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1714
+  owner: SWARM-LAUNCH
+  tracking: CG#1695, CG#1714
+- id: FR-015
+  title: '#1694 needs our audit at head 316e4278, then #1715 lands on it.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1694
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1715
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1694
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1715
+  owner: AUDITOR-CONVERGE
+  tracking: CG#1694, CG#1715
+- id: FR-016
+  title: '#1697 (pycache residue) must drop its Repo.mk line, which is already on main.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1697
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1697
+  - Quantum-L9/Cursor-Governance@57ddc309:Repo.mk
+  owner: CI-MAIN
+  tracking: CG#1697
+- id: FR-017
+  title: '#1712 (PEC-GENERATORS-3) needs an audit, then #1691.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1712
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1691
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1712
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1691
+  owner: PEC-CONVERGE
+  tracking: CG#1712, CG#1691
+- id: FR-018
+  title: '#1690 (MERGE-INSTRUCTION-PARSE) widens merge authority and needs a ruling before it lands.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1690
+  workstream: W2
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1690
+  owner: PROTO-SWARM
+  tracking: CG#1690
+- id: FR-019
+  title: '#1685 F1: git -C / --git-dir outside the clone, then #1696 on it.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1685
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1696
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1685
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1696
+  owner: AUDITOR-CONVERGE
+  tracking: CG#1685, CG#1696
+- id: FR-020
+  title: '#1708 and #1711 need audits; #1709/#1710 must land (handoff landing).'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1708
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1711
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1709
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1710
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1708
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1711
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1709
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1710
+  owner: AUDITOR-CONVERGE
+  tracking: CG#1708, CG#1711, CG#1709, CG#1710
+- id: FR-021
+  title: 'Auditor authorship is decided per whole file while auditors own only AUDITOR-SECTION lines,
+    deadlocking the RELAY-DUE ==60 pin (test_cto_relay_due.py:192-197 vs MODE.yaml:732) and blocking #1681.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1706
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1678
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1707
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1681
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W4
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1706
+  - Quantum-L9/Cursor-Governance@57ddc309:tests/ops/autonomy/test_cto_relay_due.py#L191-L197
+  - Quantum-L9/Cursor-Governance@57ddc309:governance/cto-mode/MODE.yaml#L732
+  owner: GATE-EFFECT
+  tracking: CG#1706; CG#1681
+- id: FR-022
+  title: The first_publication_gate footprint check (first_publication_gate.py:910, :1213) compares against
+    origin/main instead of the PR's stack base.
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1705
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W4
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1705
+  - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/first_publication_gate.py#L910
+  owner: GATE-EFFECT
+  tracking: CG#1705
+- id: FR-023
+  title: 'PEC-COMPILER-AE: architecture_to_campaign.py:1177-1189, architecture_extractor.py:186, lstrip
+    at :1102/:1235/:1342, the 6-cap, template, pec_fill.py:276-280 continuation overlap, pec_fill.py:386-400
+    has no CONFIG=.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PE-COMPILER
+  tracking: FACTORY-RELIABILITY-01/PE-COMPILER lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-024
+  title: The binding gate refuses read-only/docs-only commands (git apply --check, docs heredoc, gh api
+    '?') by matching command text.
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1679
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W4
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1679
+  owner: GATE-EFFECT
+  tracking: CG#1679
+- id: FR-025
+  title: The push gate reads the redirect 2>&1 as the push refspec and refuses it as a force-push.
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1688
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W4
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1688
+  owner: GATE-EFFECT
+  tracking: CG#1688
+- id: FR-026
+  title: The binding gate resolves paths against the session root instead of the command's cwd (pip install
+    -e in another repo).
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1689
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W4
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1689
+  owner: GATE-EFFECT
+  tracking: CG#1689
+- id: FR-027
+  title: The binding gate treats any merge as undeterminable and refuses a builder fast-forward of auditor
+    commits; the classifier refuses git am/cherry-pick of auditor patches.
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1701
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W4
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1701
+  owner: GATE-EFFECT
+  tracking: CG#1701
+- id: FR-028
+  title: 'A fix that turns locked harness tests red cannot publish its first PR: the lock owner has no
+    branch to commit to (workaround CL20/#1647 was one-off).'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1678
+  workstream: W4
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1678
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1647
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1675
+  owner: GATE-EFFECT
+  tracking: CG#1678
+- id: FR-029
+  title: There is no sanctioned route to delete a merged head branch (REST DELETE refused by git guardrails
+    and proxy).
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1700
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1661
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W4
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1700
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1661
+  owner: GATE-EFFECT
+  tracking: CG#1661 (dup CG#1700)
+- id: FR-030
+  title: 'Auditor patches stranded off-PR: 122b4f46 (mbox 9ad3a142…cfd58), aud-1695-r2 b3f01b17, #1716
+    d2832f09, MEM-G6 0f3cfd75 (blob c96f4156).'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1716
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1695
+  owner: AUDITOR-CONVERGE
+  tracking: FACTORY-RELIABILITY-01/AUDITOR-CONVERGE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-031
+  title: cto-grants.json returns 404 on core/sdk/engine and the grants schema requires brief_sha256, which
+    CTO-PEC never kept (AUD-PATCH-ROUTE closed for core#465/#466).
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1699
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1699
+  - Quantum-L9/Cursor-Governance@57ddc309:governance/cto-mode/schemas/cto-grants.schema.json
+  owner: l9-ci-core / l9-ci-sdk / engine repository owners
+  tracking: CG#1699
+- id: FR-032
+  title: Container-only briefs were lost (PE-HARDEN, CORE-IDENTITY-CHECK, AUDITOR-ATTEST, NIGHTLY-FIX);
+    every brief must be committed before launch, including this campaign's 10 lane briefs.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - docs/campaigns/FACTORY-RELIABILITY-01/state/lanes.yaml
+  owner: FINDINGS-STATE
+  tracking: FACTORY-RELIABILITY-01/FINDINGS-STATE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-033
+  title: Nine continuation specs exist only as hashes (R-458-F e5c4636a, R-459-E 34f9593b, R-459-F 2944f0c2,
+    UV-PIN-RANGE c5da3769, MEM-I9b-R-S 060040da, PROJ-IDENTITY-REGEN f5e07641, SDK-PIN-RECONCILE-2 e897cd44,
+    SEMGREP-PIN-3 5d450ca8, SDK-156R 9264276a); render from gen_*.py and commit.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: FINDINGS-STATE
+  tracking: FACTORY-RELIABILITY-01/FINDINGS-STATE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-034
+  title: 'Unpushed work: MEM-G6 3a2c6efd, PROTO-PERSIST-O, claude/pec-auditor-grants, REL20-NOTES 164f091
+    (patch only in #1711). The l9-ci-core bypass commit 7d9602f must never be pushed.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1711
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1711
+  owner: FINDINGS-STATE
+  tracking: FACTORY-RELIABILITY-01/FINDINGS-STATE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-035
+  title: 'W1-2: PEC publishes empty or duplicate PRs (memory#307).'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PEC-CONVERGE
+  tracking: FACTORY-RELIABILITY-01/PEC-CONVERGE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-036
+  title: 'W1-3: a PEC campaign converged without meeting its acceptance (REL20-NOTES).'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PEC-CONVERGE
+  tracking: FACTORY-RELIABILITY-01/PEC-CONVERGE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-037
+  title: 'PEC-HOST-BUDGET: node_modules race in the host budget.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PEC-CONVERGE
+  tracking: FACTORY-RELIABILITY-01/PEC-CONVERGE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-038
+  title: The PEC src import root breaks when cwd changes.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PE-HARDEN
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PE-HARDEN
+  tracking: FACTORY-RELIABILITY-01/PE-HARDEN lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-039
+  title: PEC has no shallow-clone preflight.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PE-HARDEN
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PE-HARDEN
+  tracking: FACTORY-RELIABILITY-01/PE-HARDEN lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-040
+  title: 'PEC diagnostics: the canary drops the 403 body; T-4A verification_deadlock is unexplained; PROJ-IDENTITY-REGEN
+    needs a re-spec.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PEC-CONVERGE
+  tracking: FACTORY-RELIABILITY-01/PEC-CONVERGE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-041
+  title: '#1691 FAIL: a refused generator run does not restore the worktree.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1691
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1691
+  owner: PEC-CONVERGE
+  tracking: CG#1691
+- id: FR-042
+  title: '#1717: the PEC host CPU floor measures wrongly and refuses without re-measuring.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1717
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1717
+  owner: PEC-CONVERGE
+  tracking: CG#1717
+- id: FR-043
+  title: '#1716 FAIL: a negated ''without'' in stack-proof prohibitions fails open.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1716
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1716
+  owner: PEC-CONVERGE
+  tracking: CG#1716
+- id: FR-044
+  title: Hold enforcement does not stop merges during an operator HOLD.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W2
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PROTO-SWARM
+  tracking: FACTORY-RELIABILITY-01/PROTO-SWARM lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-045
+  title: Sessions created but never started are not detected.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W2
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PROTO-SWARM
+  tracking: FACTORY-RELIABILITY-01/PROTO-SWARM lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-046
+  title: The launch spec carries no prompt and the refusal is terse.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W2
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: SWARM-LAUNCH
+  tracking: FACTORY-RELIABILITY-01/SWARM-LAUNCH lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-047
+  title: Decision stores are per-container, so decisions are lost with the container.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W2
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PROTO-SWARM
+  tracking: FACTORY-RELIABILITY-01/PROTO-SWARM lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-048
+  title: Sub-CTOs are denied stack_safe_merge --run.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W2
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: PROTO-SWARM
+  tracking: FACTORY-RELIABILITY-01/PROTO-SWARM lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-049
+  title: 'Confirm #1652/#1651 cover cto_integrate merged-PR mode and pool-set-before-spec.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W2
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1652
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1651
+  owner: SWARM-LAUNCH
+  tracking: FACTORY-RELIABILITY-01/SWARM-LAUNCH lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-050
+  title: 'Root pytest leaves bytecode in skill packs (#1697; EIE half fixed at EIE #569).'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1697
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1697
+  owner: CI-MAIN
+  tracking: CG#1697
+- id: FR-051
+  title: ops/autonomy/session_role.py has mypy union-attr errors at :425 and :445 on main (ccr.get on
+    Optional).
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1680
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1680
+  - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/session_role.py#L425
+  owner: CI-MAIN
+  tracking: CG#1680
+- id: FR-052
+  title: The l9-ci-core promotion canary gets HTTP 403 resolving l9-ci-sdk@main with L9_GITHUB_READ_TOKEN
+    and discards the response body.
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1698
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1703
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1698
+  - https://github.com/Quantum-L9/Cursor-Governance/issues/1703
+  owner: l9-ci-core owners
+  tracking: 'Quantum-L9/l9-ci-core#463, #470; CG#1703'
+- id: FR-053
+  title: The identity projection workflow (l9-canonical-identity-projection.yml:178-206) must run with
+    --check.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - Quantum-L9/Cursor-Governance@57ddc309:.github/workflows/l9-canonical-identity-projection.yml#L178-L206
+  owner: CI-MAIN
+  tracking: FACTORY-RELIABILITY-01/CI-MAIN lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-054
+  title: Replay is blocked on F-M161 (gate-sdk duplicate entry).
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: blocked
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  unblocker: F-M161 resolved in Foundation (technology_capabilities.yaml:86 / repository_registry.yaml:418)
+- id: FR-055
+  title: 'Scanner completeness: core#454 complete:false, core#462 needs core#468 merged in, sdk#166 has
+    49 unbound findings, core#467 R-459-F (spec 2944f0c2), SonarCloud core#472.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: l9-ci-core / l9-ci-sdk owners
+  tracking: 'Quantum-L9/l9-ci-core#454, #462, #467, #472; Quantum-L9/l9-ci-sdk#166'
+- id: FR-056
+  title: 'CI noise: duplicate pr/body runs, stale Copilot reviews, Codex out of usage, .github PR Labeler
+    red.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: CI-MAIN
+  tracking: FACTORY-RELIABILITY-01/CI-MAIN lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-057
+  title: F-M161 gate-sdk duplicate (technology_capabilities.yaml:86 / repository_registry.yaml:418).
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: Foundation
+  tracking: F-M161
+  notes: 'cross-repo: tracked here only'
+- id: FR-058
+  title: '.github #336 count path (verify_admission_evidence.py:432-454); F-AUD-F3/F4, F-D7-1, #294/#295/#282.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: Foundation
+  tracking: 'Quantum-L9/.github#336, #294, #295, #282'
+  notes: 'cross-repo: tracked here only'
+- id: FR-059
+  title: 'Memory: MEM-G6 locked tests, MEM-I9b-R-S after W1-1, #306''s 4 carrier lines, GRAPH-ON after
+    C1, MEM23 after MEM-G6.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: Memory owners
+  tracking: l9-graphite-memory#306
+  notes: 'cross-repo: tracked here only'
+- id: FR-060
+  title: 'Compiler: NOTES (a)/(b), DEPLOCK not converged, #149, 9294e4e post-hoc audit, D-STATE-FIRST
+    ruling (22:25Z).'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: Compiler owners
+  tracking: compiler#149
+  notes: 'cross-repo: tracked here only'
+- id: FR-061
+  title: 'sdk#165/#166 wait on #1691 and core#463; engine#148 needs a verdict; re-run Topology #92/#91
+    and Meta #172/#173.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  owner: core/sdk/engine/topology/meta owners
+  tracking: 'Quantum-L9/l9-ci-sdk#165, #166; engine#148'
+  notes: 'cross-repo: tracked here only'

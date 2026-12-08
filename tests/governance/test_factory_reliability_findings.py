@@ -3,13 +3,11 @@
 Every 2026-12-08 debrief finding has exactly one disposition, the fields that disposition
 requires, and non-empty evidence (lane spec
 ``docs/campaigns/FACTORY-RELIABILITY-01/lanes/FINDINGS-STATE.md``). The campaign state
-directory holds the lane index and the CTO's snapshot, bound by digest.
+directory holds the lane index (the campaign.json snapshot test lands with the snapshot).
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 from pathlib import Path
 
@@ -20,7 +18,6 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "docs" / "campaigns" / "FACTORY-RELIABILITY-01"
 FINDINGS = ROOT / "findings.yaml"
 LANES = ROOT / "state" / "lanes.yaml"
-SNAPSHOT = ROOT / "state" / "campaign.json"
 
 DISPOSITIONS = {
     "fixed-verified",
@@ -173,10 +170,3 @@ def test_lane_index_lists_every_campaign_lane() -> None:
         spec = lane.get("spec")
         if spec is not None:
             assert (REPO / spec).is_file(), f"{lane['id']}: spec {spec} does not exist"
-
-
-def test_campaign_snapshot_is_bound_by_digest() -> None:
-    doc = yaml.safe_load(LANES.read_text(encoding="utf-8"))
-    raw = SNAPSHOT.read_bytes()
-    json.loads(raw)
-    assert doc["snapshot_sha256"] == hashlib.sha256(raw).hexdigest()
