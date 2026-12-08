@@ -408,3 +408,37 @@ def test_a_malformed_supersede_is_refused(lines: list[str]) -> None:
     refusal = av.parse_comment(_comment("PASS", *lines))
     assert isinstance(refusal, av.Refusal)
     assert refusal.reason == av.SUPERSEDE_MALFORMED
+
+
+# ------------------------------------------------- an unextracted witness is red (M-A4-4 F1)
+
+
+@pytest.mark.usefixtures("published")
+def test_a_witness_the_parser_cannot_extract_is_still_red() -> None:
+    witness = (
+        "- **Negative regression witness:** the existing guards. `test_pr_ci_test_coverage.py` "
+        "has sha256 `63723f17…51cf`."
+    )
+    comments = [_at("FAIL", 1, SCOPE_FAIL, witness), _at("PASS", 2, "Supersedes: 1", GRANT)]
+    result = av.verify(REPO, PR, HEAD, _Client(comments))
+    assert isinstance(result, av.Refusal)
+    assert result.reason == av.SUPERSEDE_REFUSED
+    assert "unextracted negative regression witness" in result.detail
+
+
+@pytest.mark.parametrize("stated", ["n/a (docs)", "none", "None.", "`n/a`", ""])
+def test_a_witness_stating_none_names_no_criterion(stated: str) -> None:
+    record = av.parse_comment(
+        _comment("FAIL", SCOPE_FAIL, f"- **Negative regression witness:** {stated}")
+    )
+    assert isinstance(record, av.VerdictRecord)
+    assert av._red_criteria(record) == []
+
+
+def test_every_real_campaign_fail_names_a_red_criterion() -> None:
+    """The FAILs of this campaign that describe a finding all name a criterion still red."""
+    for comment in _real():
+        record = av.parse_comment(comment)
+        assert isinstance(record, av.VerdictRecord)
+        if not record.passed and record.closures:
+            assert av._red_criteria(record), comment["id"]

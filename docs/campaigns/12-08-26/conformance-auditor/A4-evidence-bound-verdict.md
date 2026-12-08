@@ -96,11 +96,24 @@ Grant: <decision id, e.g. CA-D15> — <the scope the grant cleared>
   `VERDICT_CONTRADICTED`.
 - **These targets are refused (`SUPERSEDE_REFUSED`):** no verdict on this PR (another PR's comment
   is never on this PR), a verdict at another head, or a verdict that is not earlier.
-- **A grant never clears a red criterion.** A FAIL that names an executable failing criterion (an
-  `expect:fail` audit test, or a closure's negative regression witness test) is still red at the
-  same head. Superseding it is `SUPERSEDE_REFUSED`.
+- **A grant never clears a red criterion.** A FAIL that names an executable failing criterion is
+  still red at the same head, and superseding it is `SUPERSEDE_REFUSED`. The criterion can be:
+  - an `expect:fail` audit test;
+  - a closure's negative regression witness test;
+  - since M-A4-4 F1, a stated witness the parser cannot extract a test from. That criterion is
+    unknown, and unknown is never cleared. Only an empty witness, or one saying `none` / `n/a`,
+    names no criterion.
 - **merge_policy honors only the latest verdict that has not been superseded,** because it reads
   `verify()`.
+- **CTO ruling CA-D17 (D4 narrowing, M-A4-4): a supersede never clears a FAIL yet.** Until lane
+  A3's verified auditor identity lands, the `Auditor:` line and the `Grant:` id are
+  self-declared.
+  - The grammar and its validation stay.
+  - merge_policy treats any PASS that supersedes a FAIL (or a target it cannot read back) as NOT
+    READY: `SUPERSEDE_IDENTITY_UNVERIFIED`, failing closed.
+  - **Follow-up to enable it:** bind the `Auditor:` line to A3's verified auditor attestation, and
+    resolve the `Grant:` decision id against a recorded CTO decision whose scope covers the
+    finding. Until both hold, no supersede clears a FAIL.
 
 The schema gains `supersedes` and `grant` as optional properties.
 
@@ -115,8 +128,9 @@ at the live head and adds one finding per failure:
 | `AUDIT_TEST_MISSING` | the path is absent at the live head (also covers a merged tree that lost the test) |
 | `AUDIT_TEST_CHANGED` | the bytes' sha256 differs from the one the verdict names |
 | `AUDIT_TEST_UNCOLLECTED` | no required check collects it: not under a `REPO_TEST_FAST_PATHS` entry in `Repo.mk` or a pytest path that `governance-self-check` names; a `norecursedirs` component; or not a `test_*.py` / `*_test.py` name |
-| `AUDIT_TEST_DISABLED` | a skip, xfail or `__test__ = False` marker in the file; a pytest `addopts` `--ignore`, `--ignore-glob` or `--deselect` covering it; an ancestor `conftest.py` whose `collect_ignore` / `collect_ignore_glob` covers it, that defines a collection hook (`pytest_ignore_collect`, `pytest_collection_modifyitems`, `pytest_deselected`), or that does not parse. This covers a builder who keeps the bytes but disables collection |
-| `AUDIT_TEST_UNREADABLE` | any read fails; unknown is never a pass |
+| `AUDIT_TEST_DISABLED` | a skip, xfail or `__test__ = False` marker in the file; a pytest `addopts` `--ignore`, `--ignore-glob` or `--deselect` covering it, or any `-k` / `-m` selection (M-A4-4 F2); an ancestor `conftest.py` whose `collect_ignore` / `collect_ignore_glob` covers it, that defines a collection hook (`pytest_ignore_collect`, `pytest_collection_modifyitems`, `pytest_deselected`), or that does not parse. This covers a builder who keeps the bytes but disables collection |
+| `AUDIT_TEST_UNREADABLE` | any read fails; or the pytest configuration in force (pytest's precedence: `pytest.ini`, `.pytest.ini`, `pyproject.toml` with a `[tool.pytest]` table, `tox.ini` with `[pytest]`, `setup.cfg` with `[tool:pytest]`) is not `pyproject.toml`, or does not parse (M-A4-4 F2). Unknown is never a pass |
+| `SUPERSEDE_IDENTITY_UNVERIFIED` | the PASS stands only by superseding a FAIL (CA-D17) |
 
 The collectors are the coverage guard's own
 (`tests/ops/scripts/test_required_ci_collects_all_tests.py`). A parity test holds
@@ -144,7 +158,15 @@ default.
    honors it. Negative tests cover: a different auditor (still contradicted); no `Supersedes`
    line (contradicted); a target at another head or on no verdict of this PR, or a target that is
    not earlier (refused); a superseded FAIL whose criterion is red (refused); and malformed lines.
-6. The targeted tests pass; the full suite is NOT RUN (gate). The new tests are in
+6. (M-A4-4) A FAIL whose witness cannot be extracted is red, so its supersede is refused, and
+   every real campaign FAIL that describes a finding names a red criterion. `-k` and `-m` in
+   addopts refuse. A non-pyproject pytest configuration in force, or one that does not parse,
+   refuses, while a pyproject pytest table outranks `tox.ini` and `setup.cfg`. A PASS that
+   supersedes a FAIL is NOT READY (`SUPERSEDE_IDENTITY_UNVERIFIED`). The auditor's criteria live
+   in the empty placeholders `tests/ops/autonomy/test_audit_verdict_evidence_audit.py` and
+   `tests/ops/autonomy/test_merge_policy_audit_tests_audit.py`, which the builder never edits
+   and which `REPO_TEST_FAST_PATHS` collects (CA-D15).
+7. The targeted tests pass; the full suite is NOT RUN (gate). The new tests are in
    `tests/ops/autonomy`, which `REPO_TEST_FAST_PATHS` already collects, so `Repo.mk` needs no
    change.
 

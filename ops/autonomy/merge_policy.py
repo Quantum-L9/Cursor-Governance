@@ -43,6 +43,7 @@ never silently switch a repository off and never blocks a merge.
 from __future__ import annotations
 
 import ast
+import configparser
 import fnmatch
 import hashlib
 import json
@@ -84,6 +85,10 @@ AUDIT_TEST_CHANGED = "AUDIT_TEST_CHANGED"
 AUDIT_TEST_UNCOLLECTED = "AUDIT_TEST_UNCOLLECTED"
 AUDIT_TEST_DISABLED = "AUDIT_TEST_DISABLED"
 AUDIT_TEST_UNREADABLE = "AUDIT_TEST_UNREADABLE"
+SUPERSEDE_IDENTITY_UNVERIFIED = "SUPERSEDE_IDENTITY_UNVERIFIED"
+
+#: pytest's configuration files, in pytest's own precedence (the first that applies is used).
+PYTEST_CONFIG_FILES = ("pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg")
 
 # The required collectors, as the coverage guard defines them
 # (tests/ops/scripts/test_required_ci_collects_all_tests.py; a parity test holds them equal).
@@ -448,27 +453,69 @@ def _conftest_disables(path: str, directory: str, source: str) -> str | None:
     return None
 
 
-def _addopts_disables(path: str, pyproject: str | None) -> tuple[str | None, list[str]]:
-    """(why the pytest options drop ``path``, the norecursedirs patterns)."""
-    if not pyproject:
-        return None, []
-    options = tomllib.loads(pyproject).get("tool", {}).get("pytest", {}).get("ini_options", {})
-    norecurse = [str(item) for item in options.get("norecursedirs", [])]
+class ConfigUnevaluated(ValueError):
+    """The pytest configuration in force cannot be evaluated here; unknown is never a pass."""
+
+
+def pytest_config(repo: str, sha: str, tree: TreeClient) -> tuple[str | None, dict[str, Any]]:
+    """(the configuration file pytest uses at ``sha``, its pytest options).
+
+    Follows pytest's precedence: ``pytest.ini`` and ``.pytest.ini`` always apply; then
+    ``pyproject.toml`` with a ``[tool.pytest...]`` table, ``tox.ini`` with ``[pytest]``,
+    ``setup.cfg`` with ``[tool:pytest]``. Only ``pyproject.toml`` is evaluated: any other file
+    in force raises ``ConfigUnevaluated`` (M-A4-4 F2). Read errors propagate.
+    """
+    for name in PYTEST_CONFIG_FILES:
+        data = tree.file_bytes(repo, sha, name)
+        if data is None:
+            continue
+        text = data.decode("utf-8")
+        if name in ("pytest.ini", ".pytest.ini"):
+            raise ConfigUnevaluated(
+                f"{name} is the pytest configuration in force; merge_policy evaluates only "
+                "pyproject.toml"
+            )
+        if name == "pyproject.toml":
+            table = tomllib.loads(text).get("tool", {}).get("pytest")
+            if table is None:
+                continue
+            if not isinstance(table, dict):
+                raise ConfigUnevaluated("pyproject.toml [tool.pytest] is not a table")
+            options = table.get("ini_options", table)
+            return name, options if isinstance(options, dict) else {}
+        parser = configparser.ConfigParser(interpolation=None)
+        try:
+            parser.read_string(text)
+        except configparser.Error as exc:
+            raise ConfigUnevaluated(f"{name} does not parse: {exc}") from exc
+        if parser.has_section("pytest" if name == "tox.ini" else "tool:pytest"):
+            raise ConfigUnevaluated(
+                f"{name} is the pytest configuration in force; merge_policy evaluates only "
+                "pyproject.toml"
+            )
+    return None, {}
+
+
+def _addopts_disables(path: str, source: str | None, options: Mapping[str, Any]) -> str | None:
+    """Why the pytest options in force drop ``path`` from the run, or None."""
     addopts = options.get("addopts", "")
     tokens = shlex.split(addopts) if isinstance(addopts, str) else [str(a) for a in addopts]
     flags = ("--ignore", "--ignore-glob", "--deselect")
     index = 0
     while index < len(tokens):
         token = tokens[index]
+        if token in ("-k", "-m") or (token[:2] in ("-k", "-m") and not token.startswith("--")):
+            # A keyword or marker expression can deselect any test; it cannot be proven not to.
+            return f"{source} addopts {token!r} can deselect it"
         flag, _, value = token.partition("=")
         if flag in flags:
             if not value and index + 1 < len(tokens):
                 index += 1
                 value = tokens[index]
             if _covers(path, value.split("::", 1)[0]):
-                return f"pyproject addopts {flag} {value!r}", norecurse
+                return f"{source} addopts {flag} {value!r}"
         index += 1
-    return None, norecurse
+    return None
 
 
 def audit_test_findings(
@@ -481,9 +528,12 @@ def audit_test_findings(
     try:
         repo_mk = tree.file_bytes(repo, head_sha, REPO_MK)
         workflow = tree.file_bytes(repo, head_sha, GOVERNANCE_SELF_CHECK)
-        pyproject = tree.file_bytes(repo, head_sha, "pyproject.toml")
+        source, config = pytest_config(repo, head_sha, tree)
+    except (ConfigUnevaluated, tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        return [Finding(AUDIT_TEST_UNREADABLE, f"pytest configuration at {head_sha}: {exc}")]
     except Exception as exc:  # noqa: BLE001 - unreadable is never a pass
         return [Finding(AUDIT_TEST_UNREADABLE, f"collector files at {head_sha}: {exc}")]
+    norecurse = [str(item) for item in config.get("norecursedirs", [])]
     collected = fast_paths((repo_mk or b"").decode("utf-8", "replace")) + self_check_paths(
         workflow.decode("utf-8", "replace") if workflow else None
     )
@@ -508,9 +558,11 @@ def audit_test_findings(
             )
             continue
         try:
-            options, norecurse = _addopts_disables(path, (pyproject or b"").decode("utf-8"))
-        except (tomllib.TOMLDecodeError, ValueError) as exc:
-            findings.append(Finding(AUDIT_TEST_UNREADABLE, f"pyproject.toml at {head_sha}: {exc}"))
+            options = _addopts_disables(path, source, config)
+        except ValueError as exc:
+            findings.append(
+                Finding(AUDIT_TEST_UNREADABLE, f"{source} addopts at {head_sha}: {exc}")
+            )
             continue
         parts = path.split("/")
         name_ok = any(fnmatch.fnmatch(parts[-1], pattern) for pattern in TEST_FILE_PATTERNS)
@@ -554,6 +606,36 @@ def _tree_for(verdict_client: Any, tree: TreeClient | None) -> TreeClient:
     if callable(getattr(verdict_client, "file_bytes", None)):
         return verdict_client  # type: ignore[no-any-return]
     return GhRestTree()
+
+
+def _supersede_finding(
+    repo: str, pr: int, record: audit_verdict.VerdictRecord, client: audit_verdict.VerdictClient
+) -> Finding | None:
+    """NOT READY when the PASS stands only by superseding a FAIL (CTO ruling CA-D17, M-A4-4).
+
+    Until lane A3's verified auditor identity lands, the ``Auditor:`` line and the ``Grant:``
+    decision id are self-declared, so a supersede may not clear a FAIL. A target that cannot be
+    read back counts as a FAIL: unknown is never a pass.
+    """
+    if record.supersedes is None:
+        return None
+    target: audit_verdict.VerdictRecord | None = None
+    try:
+        for comment in client.issue_comments(repo, pr):
+            if comment.get("id") == record.supersedes:
+                parsed = audit_verdict.parse_comment(comment)
+                target = parsed if isinstance(parsed, audit_verdict.VerdictRecord) else None
+    except Exception:  # noqa: BLE001 - unreadable counts as a FAIL superseded
+        target = None
+    if target is not None and target.passed:
+        return None
+    return Finding(
+        SUPERSEDE_IDENTITY_UNVERIFIED,
+        f"the PASS (comment {record.comment_id}) supersedes FAIL comment {record.supersedes} under "
+        f"grant {record.grant.decision if record.grant else '?'}; a supersede cannot clear a FAIL "
+        "until the auditor identity (lane A3) and the grant against a recorded decision are "
+        "verified",
+    )
 
 
 def _live_checks(
@@ -664,6 +746,9 @@ def evaluate(
         findings.insert(0, _verdict_findings(result, earlier, head_sha))
     else:
         comment = result.comment_id
+        superseded = _supersede_finding(repo, pr, result, verdict_client)
+        if superseded is not None:
+            findings.insert(0, superseded)
         if result.audit_tests:
             findings[:0] = audit_test_findings(
                 repo, head_sha, result.audit_tests, _tree_for(verdict_client, tree_client)
@@ -721,6 +806,8 @@ __all__ = [
     "Finding",
     "GhMergeFacts",
     "GhRestTree",
+    "PYTEST_CONFIG_FILES",
+    "pytest_config",
     "TreeClient",
     "audit_test_findings",
     "fast_paths",

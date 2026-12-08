@@ -501,10 +501,27 @@ def _supersede(body: str) -> tuple[int, Grant] | Refusal | None:
     return int(target["id"]), Grant(grant["id"], grant["scope"])
 
 
+#: Witness texts that state there is no executable criterion (closures stay prose-lenient).
+_NO_WITNESS = re.compile(r"^(?:none|n/?a)\b", re.I)
+
+
 def _red_criteria(record: VerdictRecord) -> list[str]:
-    """Executable failing criteria a verdict names: expect:fail audit tests, closure witnesses."""
+    """Executable failing criteria a verdict names: expect:fail audit tests, closure witnesses.
+
+    A closure whose negative regression witness is stated but names no test this parser can
+    extract still counts (M-A4-4 F1): the criterion is unknown, and unknown is never cleared.
+    Only an empty witness or one that says ``none`` / ``n/a`` names no criterion.
+    """
     red = [test.path for test in record.audit_tests or () if test.expect == "fail"]
-    red += [path for closure in record.closures for path, _ in closure.witness_tests]
+    for closure in record.closures:
+        extracted = [path for path, _ in closure.witness_tests]
+        if extracted:
+            red += extracted
+            continue
+        witness = dict(closure.fields).get("negative_regression_witness", "")
+        stated = witness.strip().strip("`*_ ").strip()
+        if stated and not _NO_WITNESS.match(stated):
+            red.append(f"{closure.finding}: an unextracted negative regression witness")
     return sorted(set(red))
 
 

@@ -21,6 +21,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
 
+import audit_verdict as av  # noqa: E402
 import campaign_pack  # noqa: E402
 import merge_policy as mp  # noqa: E402
 
@@ -304,8 +305,10 @@ def test_rest_tree_client(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Accept: application/vnd.github.raw" in calls[0]
 
 
-def test_merge_policy_honors_only_the_latest_non_superseded_verdict() -> None:
-    """M-A4-3: a granted supersede by the same auditor at the same head clears a scope-only FAIL."""
+def test_a_pass_that_supersedes_a_fail_is_not_ready() -> None:
+    """CTO ruling CA-D17 (M-A4-4): until lane A3's verified auditor identity lands, the Auditor:
+    line and the Grant: id are self-declared, so a supersede never clears a FAIL. The grammar
+    parses and verify() accepts the supersede; merge_policy fails closed."""
     fail = _verdict()
     fail["id"] = 10
     fail["created_at"] = "2026-12-08T01:59:00Z"
@@ -314,10 +317,82 @@ def test_merge_policy_honors_only_the_latest_non_superseded_verdict() -> None:
     fakes.comments[0]["body"] += "\nSupersedes: 10\nGrant: CA-D15 — the scope-only finding"
     fakes.comments.insert(0, fail)
     result = _evaluate(fakes)
-    assert result.met, result.findings
+    assert not result.met
+    assert _codes(result) == [mp.SUPERSEDE_IDENTITY_UNVERIFIED]
     assert result.verdict_comment == 11
-    fakes.comments[1]["body"] = fakes.comments[1]["body"].replace("Supersedes: 10\n", "")
-    fakes.comments[1]["body"] = fakes.comments[1]["body"].replace(
-        "\nGrant: CA-D15 — the scope-only finding", ""
-    )
+    # Without the supersede the two verdicts contradict: never READY either way.
+    fakes.comments[1]["body"] = fakes.comments[1]["body"].split("\nSupersedes: 10")[0]
     assert not _evaluate(fakes).met
+
+
+def test_a_supersede_whose_target_cannot_be_read_back_is_not_ready() -> None:
+    record = av.VerdictRecord(
+        repo=REPO,
+        pr=PR,
+        head_sha=HEAD,
+        verdict="PASS",
+        auditor="auditor-1",
+        comment_id=11,
+        issued_at="2026-12-08T02:00:00Z",
+        supersedes=10,
+        grant=av.Grant("CA-D15", "scope"),
+    )
+
+    class Unreadable:
+        def issue_comments(self, repo: str, pr: int) -> list[dict[str, Any]]:
+            raise RuntimeError("HTTP 502")
+
+    finding = mp._supersede_finding(REPO, PR, record, Unreadable())  # type: ignore[arg-type]
+    assert finding is not None and finding.code == mp.SUPERSEDE_IDENTITY_UNVERIFIED
+
+
+# ------------------------------------------------- the pytest configuration in force (M-A4-4 F2)
+
+
+@pytest.mark.parametrize("addopts", ["-k 'not widget'", "-m slow", "-knot_widget", "-mslow"])
+def test_a_keyword_or_marker_selection_in_addopts_refuses(addopts: str) -> None:
+    files = _files()
+    files["pyproject.toml"] = f'[tool.pytest.ini_options]\naddopts = "{addopts}"\n'.encode()
+    assert _codes(_evaluate(Fakes(files))) == [mp.AUDIT_TEST_DISABLED]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("pytest.ini", "[pytest]\naddopts = --ignore=tests/ops/autonomy/test_widget_audit.py\n"),
+        ("pytest.ini", ""),
+        (".pytest.ini", "[pytest]\n"),
+        ("tox.ini", "[pytest]\naddopts = -q\n"),
+        ("setup.cfg", "[tool:pytest]\naddopts = -q\n"),
+    ],
+)
+def test_a_non_pyproject_configuration_in_force_refuses(name: str, text: str) -> None:
+    files = _files()
+    files[name] = text.encode()
+    if name in ("tox.ini", "setup.cfg"):
+        # pyproject.toml takes precedence only when it carries a pytest table
+        files["pyproject.toml"] = b'[project]\nname = "x"\n'
+    result = _evaluate(Fakes(files))
+    assert _codes(result) == [mp.AUDIT_TEST_UNREADABLE]
+    assert name in result.findings[0].detail
+
+
+def test_a_pyproject_table_outranks_tox_and_setup_cfg() -> None:
+    files = _files()
+    files["tox.ini"] = b"[pytest]\naddopts = --ignore=tests\n"
+    files["setup.cfg"] = b"[tool:pytest]\naddopts = --ignore=tests\n"
+    assert _evaluate(Fakes(files)).met
+
+
+def test_tox_and_setup_cfg_without_a_pytest_section_are_not_the_configuration() -> None:
+    files = _files()
+    files["pyproject.toml"] = b'[project]\nname = "x"\n'
+    files["tox.ini"] = b"[tox]\nenvlist = py312\n"
+    files["setup.cfg"] = b"[metadata]\nname = x\n"
+    assert _evaluate(Fakes(files)).met
+
+
+def test_an_unparseable_configuration_refuses() -> None:
+    files = _files()
+    files["pyproject.toml"] = b"[tool.pytest.ini_options\n"
+    assert _codes(_evaluate(Fakes(files))) == [mp.AUDIT_TEST_UNREADABLE]
