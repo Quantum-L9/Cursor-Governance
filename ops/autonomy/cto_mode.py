@@ -566,6 +566,7 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "Continue all independent lanes. Escalate only genuinely material decisions.",
     "REUSE BEFORE LAUNCH",
     "BOUNDED OPERATOR DELEGATION",
+    "ACT ON EVERY AUDIT VERDICT",
 )
 _SEND_TOOL_NAMES = ("send_message", "SendMessage")
 #: A credential VALUE shape (``NAME=value``, a bearer or an ``sk-`` key) never appears in

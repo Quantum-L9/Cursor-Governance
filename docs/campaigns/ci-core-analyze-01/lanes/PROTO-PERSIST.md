@@ -49,6 +49,38 @@ ARCHIVE ON STAND-DOWN: the CTO archives a builder in the same turn that builder 
 CTO-STATUS: stood-down with a clean inventory, and a stood-down session is never left idle.
 Pinned in all five surfaces by `test_stood_down_builder_is_archived_in_the_same_turn`.
 
+## Item m — act on every audit verdict (CTO message, about 10:02 EST)
+
+Operator directive, verbatim (about 10:03 EST): "Make this a permanent part of cto
+protocol — after every audit verdict, act in the same turn, either sending me the PR to
+merge or passing the fix back. No builder waits on a CTO answer."
+
+Encoded as ACT ON EVERY AUDIT VERDICT in all five surfaces, with three corollaries:
+(1) before any ready-to-merge the CTO confirms the audited head equals the live head;
+(2) every builder CTO-QUESTION is answered in the turn it arrives; (3) the check-in tick
+emits VERDICT_UNACTED and QUESTION_UNANSWERED past one check-in with no CTO action.
+
+Tick change (`ops/autonomy/cto_campaign.py`, inside the RELAY-DUE tick of #1653,
+detection only, outside the delta digest, `stoppable` unchanged):
+
+- `VERDICT_UNACTED <repo>#<n> head <sha> verdict PASS|FAIL`: a verdict at the live head
+  first seen at least one cadence ago with no send after it that names the PR
+  (`send record --pr`) or goes to the PR's builder session. First-seen times persist in
+  the snapshot (`verdict_since`).
+- `QUESTION_UNANSWERED <session>`: a pool session's CTO-QUESTION at least one cadence old
+  with no ANSWER, DIRECTIVE, REMEDIATE or ASSIGN to it after it. The existing UNANSWERED
+  line (any session, any age) is unchanged.
+- `READY_HEAD_MISMATCH` / `READY_UNAUDITED` (corollary 1): the latest
+  `CTO-STATUS: ready-to-merge <pr> <head>` per PR in the events dump names a head other
+  than the live head, or the live head without AUDIT PASS.
+- Send ledger: kind `READY` (the CTO sent an audited PR on to merge) and an optional
+  `pr` field (`send record --pr <repo>#<n>`). Existing entries are unchanged.
+- One verdict read per head per tick, shared by AWAITING_AUDIT and item m.
+
+Tests: `tests/ops/autonomy/test_cto_verdict_acted.py` (16) and
+`test_every_audit_verdict_is_acted_on_in_the_same_turn` in the PROTO-PERSIST suite;
+22 failed before the change.
+
 Rules b, g and h have their own writers (b present; g PROTO-NEST #1666; h
 PEC-VELOCITY). This lane does not author their text; once they land, main is merged
 in and pin tests for them are added here.

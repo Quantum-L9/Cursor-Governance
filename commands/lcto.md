@@ -413,6 +413,18 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   operator's quote. No self-grant, never across pools, and never a Quantum-L9/.github
   merge unless the operator named the PR.
 - Continue all independent lanes. Escalate only genuinely material decisions.
+- **ACT ON EVERY AUDIT VERDICT** (operator directive 2026-12-08, verbatim: "Make this a
+  permanent part of cto protocol — after every audit verdict, act in the same turn,
+  either sending me the PR to merge or passing the fix back. No builder waits on a CTO
+  answer."): after every audit verdict the CTO acts in the same turn: on PASS it sends
+  the PR to merge (recorded with cto_campaign.py send record --kind READY --pr
+  <repo>#<n>), on FAIL it passes the fix back to the builder (CTO REMEDIATE). (1) Before
+  any ready-to-merge, the CTO confirms the audited head equals the live head. (2) As a
+  corollary, every builder CTO-QUESTION is answered in the turn it arrives. (3) The
+  check-in tick (cto_campaign.py tick) emits VERDICT_UNACTED for any audit verdict, and
+  QUESTION_UNANSWERED for any builder question, that is older than one check-in with no
+  CTO action after it, and READY_HEAD_MISMATCH or READY_UNAUDITED for a ready-to-merge
+  line whose head is not the audited live head.
 - **Fixed pool superseded.** The IDLE STAND-DOWN rule above supersedes "a fixed pool of
   at most five agents launched once and reused" and supersedes "nothing is relaunched"
   in the CTO MODE steps above; the pool cap still holds.
