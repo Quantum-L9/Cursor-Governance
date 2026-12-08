@@ -394,3 +394,147 @@ def test_tick_names_a_lost_runner(root: Path, tmp_path: Path, monkeypatch) -> No
     queue = _write(root, _queue(root, [_lane("A", "running", runner_pid=99)]))
     result = _tick(workspace, queue, running=1)
     assert any(line.startswith("PEC-LOST lane A: runner pid 99") for line in result["liveness"])
+
+
+# --- PE-COMPILER (FACTORY-RELIABILITY-01) finding (f): a halt launches nothing ------
+#
+# Master handoff #1710, "PEC finding (f)": after operator HALT [M-163] the
+# queue-exit refill auto-launched lane T-4A. Every launch path must read the halt.
+
+
+def _halted_fill(path: Path, **kw: Any) -> tuple[dict[str, Any], list[str]]:
+    return _fill(path, running=0, **kw)
+
+
+def test_a_queue_halt_launches_nothing_at_check_in(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A"), _lane("B")], halt="operator HALT [M-163]"))
+    result, launched = _halted_fill(path)
+    assert launched == []
+    assert result["halted"] == "operator HALT [M-163]"
+    assert result["idle_lines"] == []  # a halt is not idle capacity
+    states = {x["lane"]: x["state"] for x in json.loads(path.read_text())["lanes"]}
+    assert states == {"A": "queued", "B": "queued"}
+
+
+def test_a_halt_holds_on_queue_exit_and_still_records_the_exit(root: Path) -> None:
+    lanes = [_lane("A", "running"), _lane("B"), _lane("C")]
+    path = _write(root, _queue(root, lanes, halt="campaign halt"))
+    env = {pec_fill.QUEUE_ENV: str(path), pec_fill.LANE_ENV: "A"}
+    launched: list[str] = []
+
+    def launcher(lane: dict[str, Any], _queue_path: Path) -> dict[str, Any]:
+        launched.append(lane["lane"])
+        return {"pid": 1}
+
+    original = pec_fill.fill
+
+    def fill(queue_path: Path, **kw: Any) -> dict[str, Any]:
+        return original(
+            queue_path,
+            launcher=launcher,
+            counter=lambda: 0,
+            cap=8,
+            open_prs=lambda _repo: {},
+            **kw,
+        )
+
+    pec_fill.fill = fill
+    try:
+        result = pec_fill.on_container_exit("succeeded", env)
+    finally:
+        pec_fill.fill = original
+    assert launched == []
+    assert result is not None and result["halted"] == "campaign halt"
+    assert result["refilled"] is False
+    lanes_after = {x["lane"]: x for x in json.loads(path.read_text())["lanes"]}
+    assert lanes_after["A"]["state"] == "done"  # the exit is still recorded
+    assert lanes_after["B"]["state"] == "queued" and lanes_after["C"]["state"] == "queued"
+
+
+def test_an_operator_halt_file_beside_the_queue_launches_nothing(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")]))
+    (path.parent / pec_fill.HALT_FILE).write_text("operator HALT\n", encoding="utf-8")
+    result, launched = _halted_fill(path, exited=None)
+    assert launched == [] and result["halted"] == "operator HALT"
+
+
+def test_an_empty_halt_file_still_halts(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")]))
+    (path.parent / pec_fill.HALT_FILE).write_text("", encoding="utf-8")
+    result, launched = _halted_fill(path)
+    assert launched == [] and result["halted"]
+
+
+def test_the_halt_environment_variable_launches_nothing(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(pec_fill.HALT_ENV, "operator HALT via env")
+    path = _write(root, _queue(root, [_lane("A")]))
+    result, launched = _halted_fill(path)
+    assert launched == [] and result["halted"] == "operator HALT via env"
+
+
+def test_observe_reports_the_halt_and_no_idle_capacity(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")], halt="hold"))
+    result = pec_fill.observe(path, counter=lambda: 0, cap=8, open_prs=lambda _r: {})
+    assert result["halted"] == "hold"
+    assert result["launch"] == [] and result["idle_lines"] == []
+
+
+def test_without_a_halt_the_fill_still_launches(root: Path, monkeypatch) -> None:
+    monkeypatch.delenv(pec_fill.HALT_ENV, raising=False)
+    path = _write(root, _queue(root, [_lane("A")]))
+    result, launched = _halted_fill(path)
+    assert launched == ["A"] and result["halted"] is None
+
+
+def test_a_non_string_halt_is_refused_by_name(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")], halt=True))
+    with pytest.raises(pec_fill.PecFillError, match="halt"):
+        pec_fill.load_queue(path)
+
+
+# --- PE-COMPILER finding (e): a continuation lane does not collide with its own PR --
+
+
+def test_a_continuation_lane_is_not_serialised_behind_its_own_pr(root: Path) -> None:
+    lane = _lane("A", paths=["ops/x.py"], own_pr="o/r#12")
+    queue = _queue(root, [lane], repo="o/r")
+    result = pec_fill.compute(
+        queue, running=0, cap=8, open_pr_paths={"o/r#12": ["ops/x.py", "tests/test_x.py"]}
+    )
+    assert result["ready"] == ["A"], result["waiting"]
+
+
+def test_a_continuation_lane_still_collides_with_another_pr(root: Path) -> None:
+    lane = _lane("A", paths=["ops/x.py"], own_pr="o/r#12")
+    queue = _queue(root, [lane], repo="o/r")
+    result = pec_fill.compute(
+        queue,
+        running=0,
+        cap=8,
+        open_pr_paths={"o/r#12": ["ops/x.py"], "o/r#13": ["ops/x.py"]},
+    )
+    assert result["ready"] == []
+    assert result["waiting"]["A"] == (
+        "serial: path overlap with open PR o/r#13 (ops/x.py ~ ops/x.py)"
+    )
+
+
+def test_a_lane_without_own_pr_still_collides_with_that_pr(root: Path) -> None:
+    queue = _queue(root, [_lane("A", paths=["ops/x.py"])], repo="o/r")
+    result = pec_fill.compute(queue, running=0, cap=8, open_pr_paths={"o/r#12": ["ops/x.py"]})
+    assert result["ready"] == []
+
+
+@pytest.mark.parametrize("own_pr", ["#12", "12", 12, "o/r#0", "other/repo#12", ""])
+def test_own_pr_must_name_a_pr_of_the_queue_repository(root: Path, own_pr: Any) -> None:
+    path = _write(root, _queue(root, [_lane("A", own_pr=own_pr)], repo="o/r"))
+    with pytest.raises(pec_fill.PecFillError, match="own_pr"):
+        pec_fill.load_queue(path)
+
+
+def test_a_halt_is_named_in_the_check_in_lines(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")], halt="operator HALT [M-163]"))
+    result = pec_fill.observe(path, counter=lambda: 0, cap=8, open_prs=lambda _r: {})
+    assert pec_fill.wait_lines(result)[0] == "PEC-HALTED: no lane launches (operator HALT [M-163])"
