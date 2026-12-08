@@ -68,6 +68,7 @@ if str(_PE_ROOT_FOR_IMPORT) not in sys.path:
 
 from peer_execution.validation_command import (  # noqa: E402
     declared_command_error,
+    gate_refused_validation_error,
     path_outside_repository,
     validation_command_error,
 )
@@ -1336,6 +1337,32 @@ def undeclarable_expected_revisions(src: dict[str, Any]) -> list[str]:
     return found
 
 
+def _refuse_gate_refused_validation(task_id: str, entry: dict[str, Any]) -> None:
+    """Refuse a validation the worker's own execution gate would refuse.
+
+    Such a validation can never pass: the worker reports it BLOCKED and the
+    controller then scores that honest claim against its own passing run. The
+    verdict is the gate's classifier, via `gate_refused_validation_error`.
+    """
+    if entry["method"] not in _EXECUTABLE_VALIDATION_METHODS:
+        return
+    command = entry["command_or_inspection"]
+    reason = gate_refused_validation_error(command)
+    if reason is not None:
+        raise CompileError(
+            f"task {task_id!r} validation {entry['id']!r} declares command "
+            f"{command!r}, which {reason}"
+        )
+
+
+def _refuse_gate_refused_validations(src: dict[str, Any]) -> None:
+    """`_refuse_gate_refused_validation` over every task's lowered ledger."""
+    for task in src.get("tasks") or []:
+        task_id = str(task.get("id") or "")
+        for entry in normalize_task_validation(task, task_id.split("-")[-1]):
+            _refuse_gate_refused_validation(task_id, entry)
+
+
 def preflight_campaign_source_document(
     src: dict[str, Any], *, target_trees: dict[str, Path] | None = None
 ) -> list[str]:
@@ -1468,6 +1495,7 @@ def preflight_campaign_source_document(
                     f"{command!r}, which the peer permission ceiling refuses: {reason}. "
                     "Declare one shell operation per validation entry"
                 )
+            _refuse_gate_refused_validation(task_id, entry)
 
     for gate in src.get("gates") or []:
         gate_id = str(gate.get("id") or "")
@@ -1758,6 +1786,7 @@ def _compile_into(
     # Source defects are decided before the stack-proof receipt is bound, so an
     # unexecutable source is refused with nothing bound and nothing created.
     warnings = _semantic_precheck(src)
+    _refuse_gate_refused_validations(src)
     stack_receipt = _bind_stack_proof(src, stack_proof)
     warnings.extend(provenance_warnings)
     warnings.extend(normalize_definition_status(src))

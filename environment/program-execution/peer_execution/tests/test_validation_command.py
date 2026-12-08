@@ -24,6 +24,7 @@ if str(PE_ROOT) not in sys.path:
 
 from peer_execution.validation_command import (  # noqa: E402
     ValidationCommandError,
+    gate_refused_validation_error,
     validate_validation_command,
     validation_command_error,
 )
@@ -234,6 +235,49 @@ class MakeInlineProgramTests(unittest.TestCase):
         for command in self.ADMITTED:
             with self.subTest(command=command):
                 self.assertEqual(validate_validation_command(command), command)
+
+
+# Validations the worker's own execution gate refuses as a full-catalog run.
+# Each passes the permission ceiling, so only the gate check can catch it.
+GATE_REFUSED = ("python -m pytest", "pytest", "pytest -q", "make test")
+
+# Targeted runs the gate allows.
+GATE_ALLOWED = (
+    "python -m pytest tests/x/test_y.py -q",
+    "pytest tests/x/test_y.py::test_z",
+)
+
+
+class GateRefusedValidationTests(unittest.TestCase):
+    """A validation the worker's gate refuses can never pass (PE-VALIDATION-GATE-HONESTY)."""
+
+    def test_unscoped_runs_are_refused_with_rule_and_remedy(self) -> None:
+        for command in GATE_REFUSED:
+            with self.subTest(command=command):
+                self.assertIsNone(validation_command_error(command))
+                reason = gate_refused_validation_error(command)
+                self.assertIsNotNone(reason)
+                self.assertIn("command_runs_unscoped_pytest", reason)
+                self.assertIn("target the test path or node", reason)
+
+    def test_targeted_runs_are_admissible(self) -> None:
+        for command in GATE_ALLOWED:
+            with self.subTest(command=command):
+                self.assertIsNone(validation_command_error(command))
+                self.assertIsNone(gate_refused_validation_error(command))
+
+    def test_verdict_is_the_gates_own(self) -> None:
+        """One source of truth: the verdict is the gate classifier's, case by case."""
+        gate = _load(
+            "test_validation_command_gate",
+            PE_ROOT.parents[1] / "ops" / "autonomy" / "local_execution_gate.py",
+        )
+        for command in (*GATE_REFUSED, *GATE_ALLOWED, *ADMISSIBLE, "make pr-full"):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    gate_refused_validation_error(command) is None,
+                    gate.command_runs_unscoped_pytest(command) is None,
+                )
 
 
 if __name__ == "__main__":  # pragma: no cover
