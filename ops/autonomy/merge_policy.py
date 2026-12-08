@@ -31,7 +31,8 @@ Audit tests (lane A4). A PASS may name auditor-contributed tests on an ``Audit t
 bound to its sha256. The verdict's claim is not the evidence: the tool re-reads every named test at
 the live head and refuses unless it is present, byte-identical, collected by a required check
 (the coverage guard's definition: ``REPO_TEST_FAST_PATHS`` in ``Repo.mk`` and the pytest paths
-``governance-self-check`` names, outside ``norecursedirs``), and neither skip/xfail-marked nor
+``governance-self-check`` names, outside ``norecursedirs``; or a file a literal ``node --test``
+line of the ``repo-test-fast`` recipe names, CG-MP1), and neither skip/xfail-marked nor
 dropped from collection by ``pytest`` options or an ancestor ``conftest.py``. That covers a builder
 who keeps the bytes but disables collection, and a merged tree that lost the test.
 
@@ -97,6 +98,28 @@ GOVERNANCE_SELF_CHECK = ".github/workflows/governance-self-check.yml"
 GOVERNANCE_SELF_CHECK_PATHS = ("environment/agents/adapters/claude-code/tests",)
 TEST_FILE_PATTERNS = ("test_*.py", "*_test.py")
 _FAST_ASSIGN = re.compile(r"^REPO_TEST_FAST_PATHS\s*(?::=|\+=|=)\s*(.*)$")
+#: The fast target whose recipe lines may name literal ``node --test`` files (Website-Bot).
+REPO_TEST_FAST_TARGET = "repo-test-fast"
+_ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=[^$`]*$")
+_SHELL_OPERATORS = (";", "&&", "||", "|", ">", "<", "$(", "`")
+#: node options that take a value (``--flag value`` or ``--flag=value``) and select no tests.
+_NODE_VALUE_OPTIONS = frozenset(
+    {"--import", "--require", "-r", "--loader", "--experimental-loader", "--conditions", "-C"}
+)
+#: node test-runner options that select no tests; accepted only as ``--flag=value``.
+_NODE_TEST_VALUE_OPTIONS = frozenset(
+    {"--test-timeout", "--test-concurrency", "--test-reporter", "--test-reporter-destination"}
+)
+_NODE_TEST_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx")
+#: In-file calls and options that skip or todo a ``node:test`` test: ``test.skip(``, the runtime
+#: ``t.skip()`` / ``context.todo()`` on any test-context name, a ``skip``/``todo`` option with any
+#: value but literal ``false``, and the ``{ skip }`` shorthand. The colon is matched before the
+#: lookahead so whitespace cannot backtrack past it (``{ skip: false }`` is enabled, CG-MP1 NM2).
+_NODE_DISABLING = re.compile(
+    r"\b[A-Za-z_$][\w$]*\s*\.\s*(?:skip|todo)\s*\("
+    r"|\b(?:skip|todo)[\"']?\s*:(?!\s*false\b)"
+    r"|[{,]\s*(?:skip|todo)\s*(?=[,}])"
+)
 #: In-file markers that skip, xfail or uncollect a test.
 _DISABLING_MARKERS = re.compile(
     r"pytest\.mark\.(?:skip|skipif|xfail)\b|pytest\.(?:skip|xfail|importorskip)\s*\("
@@ -377,6 +400,76 @@ def fast_paths(repo_mk: str) -> list[str]:
     return paths
 
 
+def recipe_test_paths(repo_mk: str, target: str = REPO_TEST_FAST_TARGET) -> list[str]:
+    """The literal test files the ``target`` recipe in a ``Repo.mk`` text runs with ``node --test``.
+
+    Each recipe command is read on its own. It yields files only when it is provably a
+    ``node ... --test <files>`` command: optional leading ``NAME=value`` assignments, ``node``,
+    known options only, no option that deselects tests (``--test-only``, name or skip patterns,
+    shards), no shell operator, and every file word literal (no ``$``, glob or directory) with a
+    script extension. Any other command, or one that does not tokenize, yields nothing, so a file
+    reached only through it stays uncollected (fail closed). Comment and blank lines are skipped.
+    """
+    lines = repo_mk.splitlines()
+    rule = re.compile(rf"^{re.escape(target)}\s*:(?![:=])")
+    paths: list[str] = []
+    index = 0
+    while index < len(lines) and not rule.match(lines[index]):
+        index += 1
+    index += 1
+    while index < len(lines):
+        line = lines[index]
+        index += 1
+        if not line.strip() or line.startswith("#"):
+            continue
+        if not line.startswith("\t"):
+            break
+        command = line[1:]
+        while command.rstrip().endswith("\\") and index < len(lines):
+            command = command.rstrip()[:-1] + " " + lines[index].lstrip("\t")
+            index += 1
+        paths += _node_test_files(command.strip().lstrip("@-+").strip())
+    return paths
+
+
+def _node_test_files(command: str) -> list[str]:
+    """The files one recipe command runs with ``node --test``; empty unless fully proven."""
+    if not command or command.startswith("#") or any(op in command for op in _SHELL_OPERATORS):
+        return []
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return []
+    index = 0
+    while index < len(words) and _ENV_ASSIGN.match(words[index]):
+        index += 1
+    if index >= len(words) or words[index] != "node":
+        return []
+    index += 1
+    tested = False
+    files: list[str] = []
+    while index < len(words):
+        word = words[index]
+        index += 1
+        if word.startswith("-"):
+            flag, has_value, _ = word.partition("=")
+            if flag == "--test" and not has_value:
+                tested = True
+            elif flag in _NODE_VALUE_OPTIONS:
+                if not has_value:
+                    if index >= len(words):
+                        return []
+                    index += 1
+            elif not (flag in _NODE_TEST_VALUE_OPTIONS and has_value):
+                # Unknown, or deselecting (--test-only, --test-name-pattern, --test-shard, ...).
+                return []
+            continue
+        if any(char in word for char in "$*?[]{}") or not word.endswith(_NODE_TEST_SUFFIXES):
+            return []
+        files.append(word.removeprefix("./"))
+    return files if tested else []
+
+
 def self_check_paths(workflow: str | None) -> list[str]:
     """The named paths governance-self-check's workflow text runs pytest on."""
     if not workflow:
@@ -534,9 +627,12 @@ def audit_test_findings(
     except Exception as exc:  # noqa: BLE001 - unreadable is never a pass
         return [Finding(AUDIT_TEST_UNREADABLE, f"collector files at {head_sha}: {exc}")]
     norecurse = [str(item) for item in config.get("norecursedirs", [])]
-    collected = fast_paths((repo_mk or b"").decode("utf-8", "replace")) + self_check_paths(
+    repo_mk_text = (repo_mk or b"").decode("utf-8", "replace")
+    collected = fast_paths(repo_mk_text) + self_check_paths(
         workflow.decode("utf-8", "replace") if workflow else None
     )
+    # Files the repo-test-fast recipe runs by name with node --test: exact files, not pytest roots.
+    node_collected = frozenset(recipe_test_paths(repo_mk_text))
     findings: list[Finding] = []
     for test in tests:
         path = test.path
@@ -557,6 +653,16 @@ def audit_test_findings(
                 )
             )
             continue
+        if path in node_collected:
+            marker = _NODE_DISABLING.search(data.decode("utf-8", "replace"))
+            if marker:
+                findings.append(
+                    Finding(
+                        AUDIT_TEST_DISABLED,
+                        f"{path} at {head_sha}: {path} carries {marker.group(0).strip()!r}",
+                    )
+                )
+            continue
         try:
             options = _addopts_disables(path, source, config)
         except ValueError as exc:
@@ -574,7 +680,8 @@ def audit_test_findings(
                 Finding(
                     AUDIT_TEST_UNCOLLECTED,
                     f"{path} is collected by no required check at {head_sha} "
-                    "(REPO_TEST_FAST_PATHS in Repo.mk, governance-self-check)",
+                    "(REPO_TEST_FAST_PATHS or a literal node --test line of the "
+                    f"{REPO_TEST_FAST_TARGET} recipe in Repo.mk, governance-self-check)",
                 )
             )
             continue
@@ -588,12 +695,14 @@ def audit_test_findings(
             directory = "/".join(parts[:depth])
             conftest = f"{directory}/conftest.py" if directory else "conftest.py"
             try:
-                source = tree.file_bytes(repo, head_sha, conftest)
+                conftest_source = tree.file_bytes(repo, head_sha, conftest)
             except Exception as exc:  # noqa: BLE001
                 why = f"{conftest} unreadable: {exc}"
                 break
-            if source is not None:
-                why = _conftest_disables(path, directory, source.decode("utf-8", "replace"))
+            if conftest_source is not None:
+                why = _conftest_disables(
+                    path, directory, conftest_source.decode("utf-8", "replace")
+                )
         if why is not None:
             findings.append(Finding(AUDIT_TEST_DISABLED, f"{path} at {head_sha}: {why}"))
     return findings
@@ -834,6 +943,7 @@ __all__ = [
     "TreeClient",
     "audit_test_findings",
     "fast_paths",
+    "recipe_test_paths",
     "self_check_paths",
     "MergeFacts",
     "PolicyUnreadable",
