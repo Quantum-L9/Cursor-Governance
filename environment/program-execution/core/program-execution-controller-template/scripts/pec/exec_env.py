@@ -45,6 +45,43 @@ class ExecEnvError(RuntimeError):
     """The task interpreter could not be resolved."""
 
 
+#: The target's install declaration, exported by the PEC container from its
+#: `targets.<repo>` entry (`installable`, `pythonpath`). Unset means
+#: installable: the editable install below runs and its failure stays a named
+#: ExecEnvError. Only an explicit `false` changes that, and only to the
+#: declared alternative: the toolchain interpreter with the declared import
+#: roots on PYTHONPATH. Validation still runs either way.
+TARGET_INSTALLABLE_ENV = "L9_PE_TARGET_INSTALLABLE"
+TARGET_PYTHONPATH_ENV = "L9_PE_TARGET_PYTHONPATH"
+
+
+def target_installable() -> bool:
+    """The declared install mode. A value that is neither true nor false is refused."""
+    raw = os.environ.get(TARGET_INSTALLABLE_ENV, "").strip().lower()
+    if raw in ("", "1", "true"):
+        return True
+    if raw in ("0", "false"):
+        return False
+    raise ExecEnvError(f"{TARGET_INSTALLABLE_ENV}={raw!r} is neither true nor false")
+
+
+def target_pythonpath(cwd: Path) -> list[str]:
+    """The declared import roots, resolved inside ``cwd``. Each must stay inside it."""
+    raw = os.environ.get(TARGET_PYTHONPATH_ENV, "").strip()
+    roots: list[str] = []
+    base = cwd.resolve()
+    for entry in (item.strip() for item in raw.split(":")):
+        if not entry:
+            continue
+        resolved = (base / entry).resolve()
+        if Path(entry).is_absolute() or not resolved.is_relative_to(base):
+            raise ExecEnvError(
+                f"{TARGET_PYTHONPATH_ENV} entry {entry!r} is not a root inside the worktree"
+            )
+        roots.append(str(resolved))
+    return roots
+
+
 def _venv_root(python: Path) -> Path | None:
     """Return the virtualenv root owning ``python``, or None outside a venv."""
     parent = python.parent
@@ -239,6 +276,11 @@ def _consumer_project_python(cwd: Path) -> Path | None:
     """
     if not (cwd / "pyproject.toml").is_file():
         return None
+    if not target_installable():
+        raise ExecEnvError(
+            f"target declared {TARGET_INSTALLABLE_ENV}=false needs the toolchain "
+            f"interpreter it verifies with; set {_ENV_OVERRIDE}"
+        )
     if _uv_package_disabled(cwd):
         return _sync_unpacked_project(cwd)
     existing = _provisioned_python(cwd) or _existing_venv_python(cwd)
@@ -286,6 +328,16 @@ def _installable_consumer(cwd: Path) -> bool:
         and not is_governance_identity_tree(cwd)
         and (cwd / "pyproject.toml").is_file()
         and not _uv_package_disabled(cwd)
+        and target_installable()
+    )
+
+
+def _declared_uninstalled_consumer(cwd: Path) -> bool:
+    """A consumer task worktree whose target is declared ``installable: false``."""
+    return (
+        is_consumer_task_worktree(cwd)
+        and not is_governance_identity_tree(cwd)
+        and not target_installable()
     )
 
 
@@ -547,6 +599,12 @@ def resolve_exec_env(cwd: Path | None = None) -> ExecEnv:
         # `uv run` inside a target's own Makefile must reuse this environment,
         # not sync a `.venv` into the candidate tree.
         env["UV_PROJECT_ENVIRONMENT"] = str(venv)
+    if cwd is not None and _declared_uninstalled_consumer(cwd):
+        # Declared, not inherited: the import roots the target's own CI uses,
+        # resolved inside this worktree so each task imports its own edits.
+        roots = target_pythonpath(cwd)
+        if roots:
+            env["PYTHONPATH"] = os.pathsep.join(roots)
     return ExecEnv(python=python, env=env)
 
 

@@ -682,6 +682,11 @@ def build_plan(
         # relative PYTHONPATH entry against its own working directory, which for
         # a validation is the task's worktree, so workers test their own edits.
         "PEC_PYTHONPATH": ":".join(target.get("pythonpath", [])),
+        # The target's install declaration, read by pec.exec_env on both sides
+        # (worker and `pec verify`). `installable: false` = no editable install:
+        # the toolchain interpreter with these import roots on PYTHONPATH.
+        "L9_PE_TARGET_INSTALLABLE": "true" if target.get("installable", True) else "false",
+        "L9_PE_TARGET_PYTHONPATH": ":".join(target.get("pythonpath", [])),
         "PEC_NODE_BIN": node_bin,
         # The governance clone is read-only; no bytecode is written into it.
         "PYTHONDONTWRITEBYTECODE": "1",
