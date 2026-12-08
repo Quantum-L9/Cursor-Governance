@@ -351,3 +351,35 @@ def test_audit3_a_scripted_editor_on_an_l9_file_is_allowed(repo: Path) -> None:
 
 
 # AUDITOR-SECTION-3-END
+
+
+# --- auditor-contributed criteria, round 4 (re-audit of PR #1620 @ a7666612, auditor
+# session session_01X2K62G6jmAuLWXbkvyD69v). CTO principle: any program that can write a
+# file, fed a program from stdin, a here-string or arguments, is judged fail-closed in a CTO
+# session; D8: a formatter behind a runner is a formatter. Each case writes ops/x.py and was
+# allowed at a7666612. The producer satisfies these by changing the candidate, never by
+# editing this section.
+# AUDITOR-SECTION-4-BEGIN
+
+AUDIT4_PROGRAMS = {
+    "php_r": "php -r \"file_put_contents('ops/x.py', 'X = 2');\"",
+    "deno_eval": "deno eval \"Deno.writeTextFileSync('ops/x.py', 'X = 2')\"",
+    "sqlite3_output": 'sqlite3 :memory: ".output ops/x.py" "select 2;"',
+    "pipx_run_black": "pipx run black ops/x.py",
+}
+
+
+@pytest.mark.parametrize("name", sorted(AUDIT4_PROGRAMS))
+def test_audit4_a_cto_argument_program_or_runner_formatter_is_refused(
+    repo: Path, name: str
+) -> None:
+    decision = _bash(AUDIT4_PROGRAMS[name], repo, "cto")
+    assert not decision.allow, f"{name}: {decision.reason}"
+
+
+def test_audit4_a_read_only_argument_program_is_allowed(repo: Path) -> None:
+    decision = _bash('sqlite3 :memory: "select 1;"', repo, "cto")
+    assert decision.allow, decision.reason
+
+
+# AUDITOR-SECTION-4-END
