@@ -592,3 +592,22 @@ def test_audit2_a_plain_fixup_needs_no_editor_and_stays_allowed(repo: Path) -> N
 
 
 # AUDITOR-SECTION-2-END
+
+
+# AUDITOR-SECTION-3-BEGIN
+# Round 3 (re-audit at 54dd0a9a). After a conflict, `git merge --continue` and
+# `git rebase --continue` create the commit with a message the editor writes. With
+# `core.editor` set by an allowed `git config`, the builder's editor writes the auditor
+# trailer (confirmed in a scratch repository: the merge commit and the rebased commit each
+# carry `L9-Session-Role: auditor`).
+
+
+@pytest.mark.parametrize("verb", ["merge", "rebase"])
+def test_audit3_a_continue_that_opens_the_editor_is_refused(repo: Path, verb: str) -> None:
+    (repo / ".l9" / "msg.txt").write_text(f"fix: x\n\n{TRAILER}\n", encoding="utf-8")
+    _git(repo, "config", "core.editor", "cp .l9/msg.txt")
+    decision = _bash(f"git {verb} --continue", repo, session_role.ROLE_CHILD)
+    assert not decision.allow, verb
+
+
+# AUDITOR-SECTION-3-END
