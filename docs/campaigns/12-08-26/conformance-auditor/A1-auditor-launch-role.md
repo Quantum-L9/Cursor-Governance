@@ -59,7 +59,12 @@ grants no write effect (lane A3).
     until the mode reports ACTIVE;
   - `swarm_role_gate` classifies it as an auditor launch, and `swarm_pool_posttool` records it as role
     `auditor`.
-- `--role auditor` with a builder or docs brief is refused `AUDITOR_ROLE_BRIEF_KIND_MISMATCH`. Without a brief
+- `swarm_role_gate.py` admits that launch-spec auditor output for a `create_session` by a root CTO and by a
+  reporting CTO. A coding-agent prompt carrying the verdict block is still denied to a reporting CTO
+  (`CTO_TIER_REASON`). Master ruling M-A1-2: today's witness was the child prompt plus the verdict block,
+  which was denied as non-canonical. The fix is on the prompt side only; `swarm_role_gate.py` is unchanged.
+- `--role auditor` with a builder or docs brief, or with a brief that has no kind line (which means builder), is
+  refused `AUDITOR_ROLE_BRIEF_KIND_MISMATCH`. Without a brief
   it is refused `BRIEF_REQUIRED`.
 - `--role coding-agent` with `Brief-Kind: auditor` keeps today's behaviour (tested): it uses the coding-agent
   prompt plus the verdict instruction. Running campaigns do not break.
