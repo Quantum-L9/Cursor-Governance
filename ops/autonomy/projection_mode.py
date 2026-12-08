@@ -207,6 +207,8 @@ def check_operating_protocol(protocol: Any) -> None:
         check_child_system_prompt(protocol["child_system_prompt"])
     if "reporting_cto_system_prompt" in protocol:
         check_reporting_cto_system_prompt(protocol["reporting_cto_system_prompt"])
+    if "auditor_system_prompt" in protocol:
+        check_auditor_system_prompt(protocol["auditor_system_prompt"])
 
 
 # Every section /lcto tells the CTO to adopt. A protocol is consumed whole, so a missing
@@ -353,6 +355,59 @@ def render_reporting_cto_prompt(contract: dict[str, Any], cto_session: str) -> s
     return str(template).replace(CTO_SESSION_PLACEHOLDER, cto_session.strip())
 
 
+# The canonical auditor launch prompt (lane A1, conformance-auditor-2026-12-08). The auditor
+# registers with session_role.py register-auditor (the marker swarm_role_gate.py and
+# swarm_pool_posttool.py recognise), binds /auditor mode and holds every audit until it is
+# ACTIVE. It carries no other role's registration and never names a send tool.
+AUDITOR_PROMPT_REQUIRED = (
+    "ROLE: AUDITOR",
+    "REPORTING (this rule overrides any other reporting instruction you receive)",
+    "CTO-STATUS:",
+    "CTO-QUESTION:",
+    "CTO-BLOCKER:",
+    CTO_SESSION_PLACEHOLDER,
+    "there is one bootstrap path and no other",
+    "FIRST ACTION, ROLE REGISTRATION",
+    'session_role.py" register-auditor --cto-session {cto_session}',
+    'auditor_mode.py" on',
+    "Hold every audit until it reports ACTIVE",
+    "CTO TRANSFER <new session id>",
+    "CTO AUDIT <pr> <head>",
+    "never launch a subagent or another session to review for you",
+    "byte-identity check",
+    "never publish, approve or merge",
+)
+#: Another role's registration in an auditor prompt would register it as that role.
+AUDITOR_PROMPT_WRONG_ROLE = ("register-cto", "register-child")
+
+
+def check_auditor_system_prompt(template: Any) -> None:
+    if not isinstance(template, str) or not template.strip():
+        raise ContractError("AUDITOR_SYSTEM_PROMPT_MALFORMED")
+    missing = [token for token in AUDITOR_PROMPT_REQUIRED if token not in template]
+    if missing:
+        raise ContractError(f"AUDITOR_SYSTEM_PROMPT_INCOMPLETE: {', '.join(missing)}")
+    named = [token for token in CHILD_PROMPT_FORBIDDEN if token in template]
+    if named:
+        raise ContractError(f"AUDITOR_SYSTEM_PROMPT_NAMES_SEND_TOOL: {', '.join(named)}")
+    second_path = [token for token in CHILD_PROMPT_BOOTSTRAP_FORBIDDEN if token in template]
+    if second_path:
+        raise ContractError(f"AUDITOR_SYSTEM_PROMPT_SECOND_BOOTSTRAP: {', '.join(second_path)}")
+    wrong = [token for token in AUDITOR_PROMPT_WRONG_ROLE if token in template]
+    if wrong:
+        raise ContractError(f"AUDITOR_SYSTEM_PROMPT_WRONG_ROLE: {', '.join(wrong)}")
+
+
+def render_auditor_prompt(contract: dict[str, Any], cto_session: str) -> str:
+    """The canonical auditor launch system prompt, with the CTO session filled in."""
+    template = (contract.get("operating_protocol") or {}).get("auditor_system_prompt")
+    if template is None:
+        raise ContractError("AUDITOR_SYSTEM_PROMPT_UNDECLARED")
+    if not cto_session.strip():
+        raise ContractError("CTO_SESSION_UNRESOLVED")
+    return str(template).replace(CTO_SESSION_PLACEHOLDER, cto_session.strip())
+
+
 def render_child_prompt(contract: dict[str, Any], cto_session: str) -> str:
     """The canonical child launch system prompt, with the CTO session filled in."""
     template = (contract.get("operating_protocol") or {}).get("child_system_prompt")
@@ -367,7 +422,8 @@ LAUNCH_SPEC_SCHEMA = "l9.cto-child-launch-spec/v1"
 LAUNCH_HOST = "claude-code"
 ROLE_CODING_AGENT = "coding-agent"
 ROLE_CTO = "cto"
-LAUNCH_ROLES = (ROLE_CODING_AGENT, ROLE_CTO)
+ROLE_AUDITOR = "auditor"
+LAUNCH_ROLES = (ROLE_CODING_AGENT, ROLE_CTO, ROLE_AUDITOR)
 _CHILD_SESSION_KEYS = ("source", "source_repository", "permission_mode", "effort")
 #: The one declared child source (operator ruling 2026-11-20, verified on the EIE and CEG
 #: canaries): every child starts with Cursor-Governance as its session source, whatever
@@ -480,8 +536,9 @@ def build_launch_spec(
 ) -> dict[str, Any]:
     """The create_session arguments and the add_repo list for one swarm child.
 
-    ``role`` selects the launch prompt: a coding agent (the default) or a CTO that
-    reports to the master ``cto_session`` and coordinates ``lane_repos``.
+    ``role`` selects the launch prompt: a coding agent (the default), a CTO that
+    reports to the master ``cto_session`` and coordinates ``lane_repos``, or the CTO's
+    auditor (tagged ``role:auditor``), whose prompt binds /auditor mode before any audit.
 
     Every value comes from the mode contract or the arguments; nothing is inferred. The
     model is an argument because the contract pins no model identifier. It grants
@@ -495,6 +552,9 @@ def build_launch_spec(
     if role == ROLE_CTO:
         prompt = render_reporting_cto_prompt(contract, cto_session)
         tags = [f"role:{ROLE_CTO}", *(tags or [])]
+    elif role == ROLE_AUDITOR:
+        prompt = render_auditor_prompt(contract, cto_session)
+        tags = [f"role:{ROLE_AUDITOR}", *(tags or [])]
     else:
         prompt = render_child_prompt(contract, cto_session)
     lanes = _lane_coordinates(lane_repos)
@@ -907,8 +967,9 @@ class ProjectionMode:
                 choices=LAUNCH_ROLES,
                 default=ROLE_CODING_AGENT,
                 help=(
-                    "launch-spec: coding-agent (default) or cto, a repository-scoped "
-                    "CTO that reports to this session as its master"
+                    "launch-spec: coding-agent (default), cto, a repository-scoped "
+                    "CTO that reports to this session as its master, or auditor, this "
+                    "session's auditor (needs a Brief-Kind: auditor brief)"
                 ),
             )
             parser.add_argument(
