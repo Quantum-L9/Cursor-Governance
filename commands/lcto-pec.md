@@ -1,14 +1,14 @@
 ---
 name: lcto-pec
-version: "1.2.0"
+version: "1.3.0"
 description: "L CTO PEC mode — sub-CTO whose workers are DeepSeek PEC coding agents in Docker containers"
 ---
 
 # /lcto-pec — L CTO PEC Mode
 
-A separate option beside `/lcto`, which is unchanged. A master CTO launches **exactly one**
-sub-CTO in this mode; that sub-CTO owns several Docker-container coding agents that run on
-DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MODE.yaml`
+A separate option beside `/lcto`, which is unchanged. A master CTO launches sub-CTOs in this
+mode, as many per campaign as it decides (see "Multiple sub-CTOs" below); each sub-CTO owns
+several Docker-container coding agents that run on DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MODE.yaml`
 (`l9.cursor-governance.lcto-pec-mode/v1`). It narrows a `/lcto` CTO; it grants no permission.
 
 ## Work-conserving fill (PEC-VELOCITY, 2026-12-08)
@@ -185,5 +185,16 @@ CTO launches the sub-CTO from its own session, so the sub-CTO's parent is the ma
 `launch-spec` refuses a `--cto-session` other than the calling session
 (`LAUNCH_PARENT_NOT_CALLER`). The sub-CTO's coding agents run as its PEC containers, not as
 cloud sessions, so there is nothing for it to launch under itself here.
+
+Multiple sub-CTOs ([M-89-A], 2026-12-08; supersedes "exactly one" in version 1.2.0). The
+operator directive "PEC Maximum Velocity", as relayed by the master CTO: a master CTO may
+launch multiple /lcto-pec sub-CTOs within one campaign, deciding how many from campaign
+decomposition, independent workstreams, resource capacity and maximum velocity; there is no
+single-CTO-PEC limit and no additional operator approval because another CTO-PEC is already
+active. No other numeric cap replaces it (`launch.sub_ctos_per_master_campaign:
+decided_by_master`). Unchanged: only the master launches a sub-CTO and each one is nested
+under it; a sub-CTO launches no session; the worker restrictions above; repository and lane
+ownership; independent auditors launched through the master; authorization, publication and
+merge; and `/lcto` itself.
 
 --- End Command ---

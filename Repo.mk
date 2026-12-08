@@ -269,7 +269,7 @@ L9_TARGETS += \
 	repo-test-fast
 .PHONY: repo-test-fast
 repo-test-fast: venv ## Run the bounded pull-request test selection (literal paths)
-	TESTING=true PYTHONPATH="$(CURDIR)" $(PYTHON) -m pytest $(REPO_TEST_FAST_PATHS) \
+	TESTING=true PYTHONPATH="$(CURDIR)$${PYTHONPATH:+:$$PYTHONPATH}" $(PYTHON) -m pytest $(REPO_TEST_FAST_PATHS) \
 		-n auto --dist=loadgroup --timeout=300 --tb=short -q -p no:cacheprovider \
 		--cov=. --cov-report=xml --cov-report=term \
 		--cov-fail-under=$(REPO_TEST_FAST_COV_FAIL_UNDER)
