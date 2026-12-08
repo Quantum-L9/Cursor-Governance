@@ -70,3 +70,15 @@ Required CI green.
 - **Ordering phrases are not recorded as conditions.** "after #335 lands" is
   sequencing for the merge train; the merge path's readiness board still gates
   each PR at its live head.
+
+## Remediation (PROTO-SWARM item 2, campaign FACTORY-RELIABILITY-01)
+
+Brief-SHA256: 9093562850e8 (prefix). "Batch merge lists must never be partially
+parsed silently; every named PR binds or the whole instruction is refused with the
+unparsed token named." A directed list (a merge verb's object, the lines after
+"Merge these:", or a directed batch line) whose run is cut short by an entry that
+is not a pull-request reference (`merge #12, #14, 1x5, #15`, `- #5x2`,
+`Batch 1: eligible: #335, #3o8`) now records no authorization from the prompt,
+and the notes name the entry. Revocations stand. A withheld or undirected batch
+line is unchanged (reported, never refused). Tests:
+`tests/ops/autonomy/test_operator_merge_instruction_list_refusal.py`.
