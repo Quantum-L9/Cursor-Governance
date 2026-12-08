@@ -1531,15 +1531,15 @@
     },
     {
       "path": "container/pec-container.schema.json",
-      "sha256": "e27b25aa2b76c335cac21867b80eb5eb4783f5e6cf061575401eea328ef09eb5"
+      "sha256": "37766e14b6ab6484c2761ab41fba90f4f7a1186cda0ad8cfd24ba3f7028cc8ec"
     },
     {
       "path": "container/pec-container.yaml",
-      "sha256": "0bb091629d4ad74cf1cee6d1524cadb97e883455b5f42b9f584a299142d671e2"
+      "sha256": "008010c58dc0dfab21077b9b22235c5cbd77cc13294007c76988dacd11fefa9c"
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "12c0d2f5a11ba5165a59f133c9478658cfc5537106267f2bd7a0aa9b7dc08884"
+      "sha256": "bca54c8606a0fc0eba2cc6064ba2c54252ef09643d417d4b497f36d698756f91"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -2135,7 +2135,7 @@
     },
     {
       "path": "scripts/campaign_authority.py",
-      "sha256": "c5fdb95b9a81a744c0feff02f64a2ef2420aacf0262beafd2c2cfb20e4eebbf6"
+      "sha256": "a67d60eb53716c6437bcfd796f078213906d9ab7266faddadc060ebe712ae7d9"
     },
     {
       "path": "scripts/campaign_exec.py",
@@ -2239,7 +2239,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "b8bcb6210a26372923c536d82b44c6e7e3ace8417395cb5e56a39f7b36e200cd"
+      "sha256": "b2570965c7d7c732e36a1ff2aa346856772040e51ebf20b3421e3aba1eab6b45"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2271,7 +2271,7 @@
     },
     {
       "path": "scripts/tests/test_campaign_authority.py",
-      "sha256": "6061860551b64145f50784b1debebf15a71ab62b4861f16b51f1ed1df9d67c73"
+      "sha256": "54d9db649af21a65196bfa8e46c5406a266faf953ac998bb562328be6a1fd41d"
     },
     {
       "path": "scripts/tests/test_campaign_input_expected_revision_intake_audit.py",
@@ -2391,7 +2391,7 @@
     },
     {
       "path": "scripts/tests/test_launchability.py",
-      "sha256": "0a3afb2a525d695589b2938beee2be2cf27cd7b407d7202424ad257bfc8dd484"
+      "sha256": "d83d25ca5b82e31354757097c89e7bde47e4ed8851d147c2030fda8d416c9c7d"
     },
     {
       "path": "scripts/tests/test_lazy_materialization.py",
@@ -2555,7 +2555,7 @@
     },
     {
       "path": "scripts/tests/test_run_campaign.py",
-      "sha256": "ca6f1f954b59d713cfb626a493f5805e128f5d540ddf1bdaceca89757c0d210f"
+      "sha256": "0dfa8507ce5700a2435d42dae2ed340ad8d8d97642075d40b9de11b5dfa4771c"
     },
     {
       "path": "scripts/tests/test_run_campaign_cwd_independence.py",

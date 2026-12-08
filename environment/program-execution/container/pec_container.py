@@ -11,8 +11,8 @@ setting comes from ``pec-container.yaml`` (validated against
 ``docker run`` and one fixed in-container script (``inner.sh``); it edits no
 governance file, on the host or in the container.
 
-Secrets: the Infisical machine identity, the proxy URLs and the operator's
-invocation are forwarded as ``-e NAME`` (the docker client reads the value from
+Secrets: the Infisical machine identity, the proxy URLs and any requesting
+instruction text are forwarded as ``-e NAME`` (the docker client reads the value from
 this process's environment), never as ``NAME=value``. DEEPSEEK_API_KEY is never
 read here; the worker binds it in-process inside the container. An unbindable
 key is BLOCKED in the container before any campaign stage (route_preflight.py),
@@ -491,7 +491,7 @@ def build_plan(
         else:
             plan.workers = value
 
-    # -- credentials and operator words: by NAME only ---------------------------
+    # -- credentials and the optional instruction text: by NAME only ----------------
     identity = config["infisical"]["identity_env_names"]
     unset = [name for name in identity if not environ.get(name)]
     if unset:
@@ -500,14 +500,13 @@ def build_plan(
             f"{', '.join(unset)} not set; the worker could not bind its inference key "
             "(no fall-back to the default backend)",
         )
-    invocation = config["operator"]["invocation_env_name"]
-    if not environ.get(invocation, "").strip():
-        plan.block(
-            "OPERATOR_INVOCATION_REQUIRED",
-            f"set {invocation} to the operator's own words for this run; "
-            "the runner never writes it",
-        )
-    forwarded = [*identity, invocation]
+    # Who invokes a run is not a gate (CL16, operator decision 2026-12-08): any
+    # agent instructed to use Program Execution may. A requesting instruction,
+    # when the caller gives one, is forwarded by NAME for the run's audit record.
+    instruction = [
+        name for name in config["invocation_record"]["instruction_env_names"] if environ.get(name)
+    ]
+    forwarded = [*identity, *instruction]
     forwarded += [name for name in config["proxy"]["env_names"] if environ.get(name)]
     # The stack-proof's Context7 key, by NAME only and only when the caller holds
     # it; without it the container binds it from Infisical (context7_stack_proof).

@@ -6,15 +6,18 @@ campaign runner reads the three things that connect it to that plane:
 
 * the `campaign_execution` block of `ops/autonomy/surface_profile.yaml`, which
   is what authorizes a campaign to execute at all and names the stage in force;
-* the operator's explicit invocation, which the `manual` stage requires for
-  every run and which is recorded beside the campaign;
-* the coding-agent execution projection, which the pipeline is bound to before
-  a campaign is bootstrapped or resumed, through the same admitted binding and
-  the same classifier SessionStart and `/coding-agent` use.
+* the invocation record: who invoked the run, kept beside the campaign for
+  traceability. Since CL16 (operator decision 2026-12-08) it is an audit
+  record, never a gate: any agent instructed to use Program Execution may
+  invoke it, and the invoker's own `/coding-agent` session mode is not a
+  precondition;
+* the coding-agent execution projection, which the pipeline itself is bound to
+  before a campaign is bootstrapped or resumed, through the same admitted
+  binding and the same classifier SessionStart and `/coding-agent` use.
 
-Everything here fails closed. An absent block, an unknown stage, a missing or
-bare invocation, a lane policy above the profile's ceiling, or a projection
-that does not verify as admitted and current executes nothing.
+Everything about WHAT a run may do still fails closed. An absent block, an
+unknown stage, a lane policy above the profile's ceiling, or a projection that
+does not verify as admitted and current executes nothing.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -39,17 +43,18 @@ ROOT_AUTONOMY_PROVIDER = "root-autonomy-control-plane"
 #: Stages at which the runner executes. `retired` is the absence of the block;
 #: a stage this runner does not know is refused rather than guessed at.
 EXECUTABLE_STAGES = frozenset({"manual", "registered"})
-INVOCATION_MODE = "explicit_operator_only"
+#: CL16 (operator decision 2026-12-08): no gate on who invokes. Any agent
+#: instructed to use Program Execution may; what a run may do is unchanged.
+INVOCATION_MODE = "unrestricted"
 #: PROGRAM_EXECUTION_MAKE_PR_FINISH_V1: push and pull_request happen only inside
 #: the governance SSOT `make pr` that campaign_publish.py runs.
 PUBLISH_VIA = "via_make_pr_only"
 PUBLICATION_ROUTE = "make_pr_ssot"
-DEFAULT_INVOCATION_ENV = "L9_PE_OPERATOR_INVOCATION"
-#: A flag is not a statement. The operator's own words are required.
-BARE_FLAGS = frozenset({"1", "true", "yes", "on", "y", "ok", "enabled"})
-MIN_STATEMENT_CHARS = 12
+#: Optional requesting-instruction text, recorded for audit only and never read
+#: as a gate. The legacy name is still read so an existing caller keeps its record.
+INSTRUCTION_ENVS = ("L9_PE_INVOCATION_INSTRUCTION", "L9_PE_OPERATOR_INVOCATION")
 
-INVOCATION_SCHEMA = "l9.program-execution.operator-invocation.v1"
+INVOCATION_SCHEMA = "l9.program-execution.invocation-record.v2"
 BINDING_SCHEMA = "l9.program-execution.coding-projection-binding.v1"
 CODING_BINDING_SCHEMA = "l9.cursor-governance.coding-projection-binding/v3"
 BOUND_STATUSES = frozenset({"CURRENT", "BOUND"})
@@ -155,45 +160,87 @@ def load_campaign_authority(governance_root: Path) -> dict[str, Any]:
     return dict(block)
 
 
-# -- explicit operator invocation -------------------------------------------
+# -- invocation record (CL16: an audit record, never a gate) ------------------
+
+#: Where the account keeps session-role records (``ops/autonomy/session_role.py``).
+#: Read from the account's home only, never through ``L9_SESSION_ROLE_DIR`` (#1615).
+ROLE_SCHEMA = "l9.session-role/v1"
+ROLES_RELATIVE = Path(".l9") / "cto" / "roles"
+UNKNOWN = "unknown"
+_ROLE_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
-def operator_invocation(
+def _account_home() -> Path:
+    """The invoking account's home from the password database, else ``$HOME``."""
+    try:
+        import pwd  # noqa: PLC0415 - POSIX only
+
+        return Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except (ImportError, KeyError, OSError):
+        return Path.home()
+
+
+def _invoker_role(session: str, home: Path) -> dict[str, str]:
+    """The registered role of ``session`` for the record; ``unknown`` when absent."""
+    found = {"role": UNKNOWN, "reports_to": UNKNOWN, "role_record_digest": UNKNOWN}
+    if not session:
+        return found
+    path = home / ROLES_RELATIVE / f"{_ROLE_SAFE.sub('_', session)[:160]}.json"
+    try:
+        raw = path.read_bytes()
+        data = json.loads(raw)
+    except (OSError, ValueError):
+        return found
+    found["role_record_digest"] = "sha256:" + hashlib.sha256(raw).hexdigest()
+    if (
+        isinstance(data, dict)
+        and data.get("schema") == ROLE_SCHEMA
+        and data.get("session_id") == session
+    ):
+        found["role"] = str(data.get("role") or UNKNOWN)
+        found["reports_to"] = str(data.get("cto_session") or "").strip() or UNKNOWN
+    return found
+
+
+def invocation_record(
     authority: Mapping[str, Any],
     environ: Mapping[str, str] | None = None,
+    *,
+    campaign_id: str | None = None,
+    home: Path | None = None,
 ) -> dict[str, Any]:
-    """The operator's statement for this run, or a refusal.
+    """Who invoked this run, for traceability. It never refuses (CL16).
 
-    The `manual` stage has no standing invocation: every run of the runner
-    carries the operator's own words. The statement is evidence, recorded with
-    the campaign; it is not a credential, and holding the variable name is not
-    permission to set it.
+    Program Execution is a tool any agent instructed to use it may invoke: the
+    operator, a CTO, CTO-PEC, or a builder told to. Nothing here decides
+    whether the run may happen. Every limit on WHAT a run may do -- repository,
+    path and scope limits, budgets, provider, concurrency, verification and
+    stack-proof, publication through ``make pr`` only, no merge, workers never
+    publishing, secrets by name -- is enforced where it always was, and an
+    invoker gains no material-decision authority (ADR-035, L9-AUTONOMY-001..003).
+
+    The record names the invoking host session, its registered role when a
+    session-role record exists under the account's home, and the requesting
+    instruction text when the caller gave one. A missing field is ``unknown``.
     """
     env = os.environ if environ is None else environ
-    name = str(authority.get("invocation_evidence_env") or DEFAULT_INVOCATION_ENV)
-    statement = str(env.get(name) or "").strip()
-    if not statement:
-        raise CampaignAuthorityError(
-            "OPERATOR_INVOCATION_REQUIRED",
-            f"Program Execution is at stage {authority.get('stage')!r}: it runs only when the "
-            f"operator explicitly asks for it. Set {name} to the operator's own words for this "
-            "run. An agent does not start a campaign on its own initiative.",
-        )
-    if statement.lower() in BARE_FLAGS or len(statement) < MIN_STATEMENT_CHARS:
-        raise CampaignAuthorityError(
-            "OPERATOR_INVOCATION_NOT_A_STATEMENT",
-            f"{name} must carry the operator's instruction verbatim; a flag is not one",
-        )
-    session = next((env.get(key) for key in SESSION_ENVS if env.get(key)), None)
+    session = next((str(env.get(key)) for key in SESSION_ENVS if env.get(key)), "")
+    names = [str(authority.get("instruction_env") or ""), *INSTRUCTION_ENVS]
+    instruction = next(
+        (str(env.get(n)).strip() for n in names if n and str(env.get(n) or "").strip()), ""
+    )
     return {
         "schema": INVOCATION_SCHEMA,
         "stage": authority.get("stage"),
         "invocation": authority.get("invocation"),
-        "evidence_env": name,
-        "statement": statement,
-        "statement_digest": _digest_text(statement),
-        "governance_surface": env.get("L9_GOVERNANCE_SURFACE") or None,
-        "host_session_id": session,
+        "campaign_id": campaign_id or UNKNOWN,
+        "invoker": {
+            "session_id": session or UNKNOWN,
+            **_invoker_role(session, home or _account_home()),
+        },
+        "instruction": instruction or UNKNOWN,
+        "instruction_digest": _digest_text(instruction) if instruction else UNKNOWN,
+        "governance_surface": env.get("L9_GOVERNANCE_SURFACE") or UNKNOWN,
         "recorded_at": _now(),
     }
 

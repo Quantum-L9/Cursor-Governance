@@ -57,10 +57,12 @@ context7:
   # stack-proof FAIL naming CONTEXT7_API_KEY, never a skip (PEC-DELEG).
   credential_env_names: [CONTEXT7_API_KEY]
 
-operator:
-  # The operator's own words for this run, forwarded by name only
-  # (campaign_authority.py OPERATOR_INVOCATION_REQUIRED). Never synthesized.
-  invocation_env_name: L9_PE_OPERATOR_INVOCATION
+invocation_record:
+  # Optional requesting-instruction text for the run's audit record
+  # (runtime/INVOCATION.json), forwarded by NAME only when the caller sets it.
+  # Never a gate: any agent instructed to use Program Execution may invoke it
+  # (CL16, operator decision 2026-12-08). Never synthesized.
+  instruction_env_names: [L9_PE_INVOCATION_INSTRUCTION, L9_PE_OPERATOR_INVOCATION]
 
 governance:
   # What cli/bootstrap.sh clones inside the container (clone-if-absent).
