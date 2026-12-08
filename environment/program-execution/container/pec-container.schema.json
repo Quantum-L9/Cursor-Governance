@@ -22,7 +22,8 @@
     "toolchain",
     "targets",
     "tools",
-    "github"
+    "github",
+    "context7"
   ],
   "$defs": {
     "envName": {
@@ -467,6 +468,18 @@
       }
     },
     "github": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "credential_env_names"
+      ],
+      "properties": {
+        "credential_env_names": {
+          "$ref": "#/$defs/envNames"
+        }
+      }
+    },
+    "context7": {
       "type": "object",
       "additionalProperties": false,
       "required": [
