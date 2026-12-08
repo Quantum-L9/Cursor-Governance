@@ -19,6 +19,7 @@ from helpers import (
     SCRIPTS,
     bootstrap_repo,
     cleanup_worktree,
+    commit_candidate,
     prepare_attempt,
     register_contract,
     run_cli,
@@ -167,6 +168,7 @@ class DurableAttemptTests(unittest.TestCase):
             row = _rows(workspace)[0]
             self.assertEqual(row["state"], "TERMINAL")
             self.assertEqual(row["terminal_status"], "SUBMITTED")
+            commit_candidate(worktree)
             verification = run_cli("verify", "TASK-001", "--workspace", str(workspace))
             self.assertEqual(verification["execution_attempt_id"], started["attempt_id"])
             self.assertEqual(_rows(workspace)[0]["terminal_status"], "PASSED_LOCAL")

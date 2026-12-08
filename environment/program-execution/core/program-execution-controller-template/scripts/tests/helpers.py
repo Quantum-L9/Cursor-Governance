@@ -662,6 +662,33 @@ def register_contract(
     return path
 
 
+WIRING_EXCLUDES = (":(exclude).cursor-commands", ":(exclude).cursor", ":(exclude).l9")
+
+
+def commit_candidate(worktree: Path, message: str = "pec output") -> str:
+    """Play Program Execution's commit boundary before the Controller verifies.
+
+    The worker cannot commit; PE commits the attempt's work, and the verdict
+    binds to that commit (PE-HARDEN). Stages every change except the
+    pre-existing governance wiring, commits only when something is staged, and
+    returns HEAD -- the candidate the verdict will name.
+    """
+
+    def git(*argv: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", "-C", str(worktree), *argv],
+            check=check,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    git("add", "-A", "--", ".", *WIRING_EXCLUDES)
+    if git("diff", "--cached", "--quiet", check=False).returncode != 0:
+        git("-c", "user.email=pe@example.com", "-c", "user.name=pe", "commit", "-m", message)
+    return git("rev-parse", "HEAD").stdout.strip()
+
+
 def prepare_attempt(
     temp: Path,
     workspace: Path,
@@ -669,7 +696,16 @@ def prepare_attempt(
     task_id: str = "TASK-001",
     output: str = "docs/result.txt",
     declared_changed: list[str] | None = None,
+    commit: bool = True,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Run one attempt whose worker writes ``output``.
+
+    ``commit`` (the default) plays Program Execution's commit boundary: the
+    worker cannot commit, so PE commits the attempt's work before the
+    Controller verifies it, and the verdict binds to that commit (PE-HARDEN).
+    ``commit=False`` leaves the work uncommitted, the shape the Controller must
+    refuse.
+    """
     run_cli("claim", task_id, "--workspace", str(workspace), "--holder", "worker")
     prepared = run_cli("prepare", task_id, "--workspace", str(workspace))
     rendered = run_cli("render-contract", task_id, "--workspace", str(workspace))
@@ -678,6 +714,8 @@ def prepare_attempt(
     target = worktree / output
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("ok\n", encoding="utf-8")
+    if commit:
+        commit_candidate(worktree)
     contract = json.loads(Path(rendered["contract"]).read_text(encoding="utf-8"))
     receipt = {
         "schema": "program-execution-controller.attempt-receipt.v2",

@@ -5954,6 +5954,10 @@ def _finish_peer_unit(
     contract = unit["contract"]
     writable = unit["writable"]
     attempt_number: int | None = None
+    # The effects this dispatch made, judged against its pre-dispatch baseline.
+    # A resumed SUBMITTED/VERIFYING unit has no window here and commits nothing:
+    # whatever it left uncommitted is refused by the Controller, fail closed.
+    effected: list[str] = []
     if not unit["already_submitted"]:
         if outcome is None:
             raise CampaignError(f"missing Peer Execution outcome for {task_id}")
@@ -6004,6 +6008,7 @@ def _finish_peer_unit(
         # Mediation coverage precedes the Controller: an unmediated write must
         # never become a recorded Program attempt.
         actual_changed = _require_mediated_effects(unit, trace=trace, workspace=workspace)
+        effected = list(actual_changed)
         with traced(trace, "commit", "record_attempt", task_id=task_id):
             recorded = pec_cmd(workspace, "record-attempt", task_id, "--receipt", str(receipt_path))
         if isinstance(recorded.get("attempt"), int):
@@ -6029,6 +6034,23 @@ def _finish_peer_unit(
     else:
         root_artifact_id = None
 
+    # PE's commit boundary comes BEFORE the Controller's verdict, so the verdict
+    # binds to the committed candidate revision (PE-HARDEN). Verifying the
+    # dirty tree and committing afterwards let three live runs reach
+    # PASSED_LOCAL "changed" with candidate_sha == base_sha, then publish
+    # nothing or the unchanged base. Provider execution owns mutation; PE
+    # stages exactly the effects it observed against the pre-dispatch baseline.
+    # Without commit authority nothing is committed and a write stays dirty --
+    # which the Controller refuses, because a dirty tree never verifies.
+    if effected and contract_allows_commit(contract):
+        write_and_commit_output(
+            worktree,
+            unit["rel"],
+            unit["title"],
+            writable=writable,
+            commit_authorized=True,
+            observed=effected,
+        )
     with timer.stage("task_verify", task_id=task_id):
         verification = traced_verify(workspace, task_id, trace=trace, attempt_number=attempt_number)
     if unit["already_submitted"]:
@@ -6058,24 +6080,16 @@ def _finish_peer_unit(
             f"failed gates={json.dumps(failed_gates(verification), sort_keys=True)}; "
             f"incomplete gates={json.dumps(incomplete_gates(verification), sort_keys=True)}"
         )
-    # Commit only the exact work the Controller just verified. Provider execution
-    # owns mutation; PE retains the local commit boundary. A read-only contract
-    # whose verdict observed no changes has nothing to commit and skips the
-    # boundary: `local_write` is not commit authority, so the commit step runs
-    # only when the contract requests commit or the verdict observed work.
-    observed_paths = [str(path) for path in (verification.get("observed_changed_files") or [])]
-    if contract_allows_commit(contract) or observed_paths:
-        candidate = write_and_commit_output(
-            worktree,
-            unit["rel"],
-            unit["title"],
-            writable=writable,
-            commit_authorized=contract_allows_commit(contract),
-            observed=observed_paths,
+    # The candidate is what the Controller verified, never a later commit:
+    # nothing is committed after the verdict, and a moved HEAD is refused here
+    # rather than published as if it had been verified.
+    candidate = target_head_sha(worktree)
+    verified = str(verification.get("candidate_sha") or "")
+    if candidate != verified:
+        raise CampaignError(
+            f"{task_id}: worktree HEAD {candidate[:12]} is not the verified candidate "
+            f"{verified[:12] or '<none>'}; refuse to complete unverified work"
         )
-    else:
-        candidate = target_head_sha(worktree)
-        log(f"{task_id}: read-only verdict observed no changes; nothing to commit")
     emit(
         trace,
         "TASK_LOCAL_COMMIT",

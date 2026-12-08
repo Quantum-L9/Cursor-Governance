@@ -2806,6 +2806,14 @@ def _require_candidate_matches_verification(
                 f"{task_id}: {path} at candidate {candidate_sha[:12]} is {actual}, "
                 f"verified as {expected}; refuse to integrate unverified bytes"
             )
+    verified_sha = str(verification.get("candidate_sha") or "")
+    if candidate_sha != verified_sha:
+        # Same paths and bytes are not the same revision: publication consumes
+        # exactly the commit the verdict named, or nothing (PE-HARDEN).
+        raise ControllerError(
+            f"{task_id}: candidate {candidate_sha[:12]} is not the verified revision "
+            f"{verified_sha[:12] or '<none>'}; refuse to integrate; task remains PASSED_LOCAL"
+        )
     return verification
 
 
@@ -3302,6 +3310,23 @@ def _status_excluding_wiring(worktree: Path) -> str:
     return "\n".join(kept)
 
 
+def _verification_outcome(
+    gates: dict[str, str], base_sha: str | None, candidate_sha: str | None
+) -> str:
+    """What the attempt did, judged by revisions rather than by a worktree.
+
+    ``changed`` means the candidate is a commit other than the base. A
+    candidate at the base is ``already_satisfied`` when the Controller proved
+    the objective already holds, and ``no_change`` otherwise -- never
+    ``changed``, whatever the working tree carried.
+    """
+    if gates.get("no_change_required") == "PASS":
+        return "already_satisfied"
+    if candidate_sha and base_sha and candidate_sha != str(base_sha):
+        return "changed"
+    return "no_change"
+
+
 def _kernel_and_pec_verdict(gates: dict[str, str]) -> tuple[str, str]:
     values = list(gates.values())
     if "STALE" in values:
@@ -3646,6 +3671,7 @@ def verify_attempt(
         if worktree is None or not worktree.is_dir():
             for name in [
                 "base_sha",
+                "candidate_committed",
                 "changed_files_exact",
                 "scope",
                 "symlink",
@@ -3813,6 +3839,17 @@ def verify_attempt(
             # git commit (permission_renderer denials) and must return
             # candidate_sha JSON null. HEAD after the attempt is the identity.
             candidate_sha = run_git(worktree, "rev-parse", "HEAD").stdout.strip()
+            # The verdict is about a commit, never a working tree (PE-HARDEN).
+            # Three live runs verified a dirty tree, named HEAD -- still the
+            # base -- as the candidate, and reported PASSED_LOCAL "changed";
+            # the bytes it judged were committed afterwards or not at all, so
+            # publication found nothing or shipped the unchanged base. A tree
+            # carrying anything uncommitted is not the candidate it names, and
+            # observed work with the candidate still at the base was never
+            # committed: both FAIL.
+            dirty = bool(_status_excluding_wiring(worktree).strip())
+            uncommitted_work = bool(changed) and candidate_sha == base_sha
+            gates["candidate_committed"] = "FAIL" if dirty or uncommitted_work else "PASS"
         gates["residual_unknowns"] = (
             "PASS" if not (receipt.get("residual_unknowns") or []) else "BLOCKED"
         )
@@ -3835,9 +3872,7 @@ def verify_attempt(
             "candidate_sha": candidate_sha,
             "declared_changed_files": sorted(set(receipt.get("changed_files") or [])),
             "observed_changed_files": changed,
-            "outcome": (
-                "already_satisfied" if gates.get("no_change_required") == "PASS" else "changed"
-            ),
+            "outcome": _verification_outcome(gates, task.get("base_sha"), candidate_sha),
             "observed_file_digests": observed_digests,
             "validations": validations,
             "declared_check_findings": check_findings,

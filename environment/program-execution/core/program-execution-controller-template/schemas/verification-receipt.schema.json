@@ -164,9 +164,10 @@
     "outcome": {
       "enum": [
         "changed",
-        "already_satisfied"
+        "already_satisfied",
+        "no_change"
       ],
-      "description": "already_satisfied: the attempt changed nothing and the Controller's own run of the task's validation commands passed on the unchanged worktree, proving the objective already held on the base."
+      "description": "changed: candidate_sha is a commit other than base_sha. no_change: the candidate is the base and nothing proves the objective already held; never PASSED_LOCAL. already_satisfied: the attempt changed nothing and the Controller's own run of the task's validation commands passed on the unchanged worktree, proving the objective already held on the base."
     },
     "declared_check_findings": {
       "description": "Why a declared verify check (invariant_paths, git_blob_equals, pins_resolvable, scratch_paths; PE-B; generators_reproducible, generator_network; PEC-GENERATORS) did not pass: one entry per offending path, or per generator command when the finding is the run itself. Empty when every such check passed.",
