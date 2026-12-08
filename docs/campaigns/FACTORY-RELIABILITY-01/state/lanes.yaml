@@ -1,0 +1,24 @@
+# FACTORY-RELIABILITY-01 lane specs index. Durable copy of the CTO's lane roster so a lost
+# container does not lose the campaign. Refresh procedure:
+# docs/campaigns/FACTORY-RELIABILITY-01/lanes/FINDINGS-STATE.md#refresh-procedure
+# workstream/spec/pr/branch are null until that lane publishes; the CTO session owns the roster.
+schema: l9.campaign-lanes.v1
+campaign: FACTORY-RELIABILITY-01
+coordinator: session_0144YsRzwidan5yND3hXgRHp
+snapshot: docs/campaigns/FACTORY-RELIABILITY-01/state/campaign.json
+snapshot_sha256: null
+lanes:
+  - {id: PE-HARDEN, workstream: null, spec: null, pr: null, branch: null}
+  - {id: PE-COMPILER, workstream: null, spec: null, pr: null, branch: null}
+  - {id: PEC-CONVERGE, workstream: null, spec: null, pr: null, branch: null}
+  - {id: SWARM-LAUNCH, workstream: null, spec: null, pr: null, branch: null}
+  - {id: AUDITOR-CONVERGE, workstream: null, spec: null, pr: null, branch: null}
+  - {id: CI-MAIN, workstream: null, spec: null, pr: null, branch: null}
+  - {id: GATE-EFFECT, workstream: null, spec: null, pr: null, branch: null}
+  - {id: VAULT-ACCESS, workstream: null, spec: null, pr: null, branch: null}
+  - id: FINDINGS-STATE
+    workstream: W6
+    spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/FINDINGS-STATE.md
+    pr: null
+    branch: agent/claude-code/FINDINGS-STATE
+  - {id: PROTO-SWARM, workstream: null, spec: null, pr: null, branch: null}

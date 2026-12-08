@@ -268,6 +268,9 @@ REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_live_o
 # in no required pull-request check. Literal file only; tests/governance/policy
 # stays on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/governance/test_ci_core_pec_campaign_sources.py
+# FACTORY-RELIABILITY-01 FINDINGS-STATE (2026-12-08): the findings-inventory and
+# campaign-state schema test runs on its own pull request. Literal file only.
+REPO_TEST_FAST_PATHS += tests/governance/test_factory_reliability_findings.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
