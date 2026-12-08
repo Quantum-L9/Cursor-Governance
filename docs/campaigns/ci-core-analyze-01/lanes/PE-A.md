@@ -58,8 +58,9 @@ governance-self-check, repo-hygiene) and `L9 canonical CI required` (Analyze
   L9-UNKNOWN-001).
 - **Unregistered targets stay unaffected**, as on main. The brief's design hint
   also suggested refusing a target with no entry; the spec criteria do not, and
-  that would refuse every campaign for a repository not yet registered. Raised
-  to the CTO as a question; unchanged pending an answer.
+  that would refuse every campaign for a repository not yet registered.
+  CTO ANSWER (2026-12-08): unregistered targets stay unaffected; refusing them
+  is recorded as a deferred finding outside this lane.
 - **Glob directory overlap.** A glob scope now owes a rule only when its literal
   prefix and the rule pattern's could name the same path (`docs/**` owes
   `*.py`, not `rules/*`). The pre-existing extension filter is unchanged.
