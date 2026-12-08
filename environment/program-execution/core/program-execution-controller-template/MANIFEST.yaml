@@ -83,7 +83,7 @@ files:
 - path: schemas/source-contract.schema.json
   sha256: 331e8bc328d33cad88750f160779d7280b24ef0e0e5742c286879770a711850f
 - path: schemas/task-contract.schema.json
-  sha256: f6c7fb7a43c0b429854ddd55c6eb95427d020743f6a25e6dcc235517f627db96
+  sha256: 48170c52695a73deadd2f5d7eb4ae1ea92f3b59b247114913c988e4c7cdcf35f
 - path: schemas/verification-receipt.schema.json
   sha256: 21c7e97cd549ee6a1552d820ed57c15850617dc0b3a766878e4490e699e6e546
 - path: schemas/waiver.schema.json
@@ -101,7 +101,7 @@ files:
 - path: scripts/pec/common.py
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
 - path: scripts/pec/contracts.py
-  sha256: d78233b1a0a9c154423beb0a3e7716647acd0a841f9bd5e0ad3a3c5016a3ed25
+  sha256: 21a7cfc4876f3e988cad372eba69448cf77fb7673ea87f623d5b86697c1eef44
 - path: scripts/pec/controller.py
   sha256: b167e707cb702e3884a09171c9df722f07f3186613e1afa67b84605b66e0267b
 - path: scripts/pec/dispatch.py
@@ -212,6 +212,8 @@ files:
   sha256: ec5a11ed426ccc7a90a7d9b292c3938b0d05ca1a337e70542d66e3daa8d30cab
 - path: scripts/tests/test_resume_admission.py
   sha256: 2f506b8547a6fbc63d3f274c491c9057ab2e8d4280bfd5660c3512b7cfd595aa
+- path: scripts/tests/test_retry_prior_evidence.py
+  sha256: 910d3ea0eb095f3310fcf566f8984cbe71901ab9ba10ee43f266d5cf46b66cf9
 - path: scripts/tests/test_scope.py
   sha256: 25df4fca8992212c17f6ed5a925b37708d1b4f8bf91d1f8fac45651aee6dae82
 - path: scripts/tests/test_scoped_invalidation.py
