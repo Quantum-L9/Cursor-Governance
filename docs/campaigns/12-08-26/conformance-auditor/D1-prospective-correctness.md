@@ -13,7 +13,8 @@ was changed. No PR or issue was commented on.
   deliberate red-first audit heads. The other 14 were agent-attributable.
 - In every one of those 14, `make pr` ran before the failing push. In each case the defect was in a check that the
   local gate skips or narrows, and CI then failed it.
-- Half of the 14 (7) repeated a defect that had already been fixed before. Each time, the only record of that fix
+- Half of the 14 (7: C03, C06, C08, C10, C13, C16, C19) repeated a defect that had already been fixed before
+  (field 3 names the earlier fix; the primary class is repeated_corrected_behavior in 3 of them). Each time, the only record of that fix
   was a commit message or a consumer `AGENTS.md`, and nothing auto-delivers either of those to an agent.
 - Step 4 ("was the information delivered?") is UNKNOWN in most cases: none of the 20 author session transcripts
   could be read (`get_session` returned "not found" for every one tried).
@@ -46,10 +47,13 @@ The script is [`D1-evidence/select_cases.py`](D1-evidence/select_cases.py). Its 
 **Selection caveats:**
 
 - Required contexts were read on the day of the experiment, not at each run's date.
-- `ci_triage` mislabels the case kind in 9 of 20 cases, because it reads the generic `exit code 1` line:
-  - sdk `scope_unknown` ×3 were really a stale manifest or deliberate red Semgrep fixtures;
-  - `unknown` ×4 were really a ruff format failure, the PR expense judge, or the fail-open integrity check;
-  - core `code` with paths `x.py`/`src/x.py` ×2 came from self-test fixture output in the log.
+- `ci_triage`'s kind label is wrong in 7 of 20 cases, because it reads the generic `exit code 1` line:
+  - sdk `scope_unknown` ×3 (C16, C19, C20) were really a stale manifest or deliberate red Semgrep fixtures;
+  - `unknown` ×4 (C03, C06, C09, C17) were really a ruff format failure, the PR expense judge, or the fail-open
+    integrity check.
+
+  In addition, all 6 l9-ci-core `code` verdicts (C08, C10, C11, C12, C13, C14) carry failing paths `x.py` /
+  `src/x.py` taken from self-test fixture output in the log.
 
   Every case's real failure below is taken from the job log, not from the triage label.
 
@@ -416,8 +420,8 @@ Field key: 1 technical failure · 2 agent behavior (source §2 class) · 3 prior
 
 | Class | Count | Cases |
 |---|---|---|
-| local_remote_parity | 7 | C01, C03, C04, C06, C07, C08, C11 |
-| repeated_corrected_behavior | 4 | C10, C13, C16, C19 |
+| local_remote_parity | 8 | C01, C03, C04, C06, C07, C08, C11, C16 |
+| repeated_corrected_behavior | 3 | C10, C13, C19 |
 | invariant_resolution | 1 | C09 |
 | ignored_requirement | 1 | C17 |
 | technique | 1 | C18 |
@@ -433,7 +437,7 @@ Field key: 1 technical failure · 2 agent behavior (source §2 class) · 3 prior
 | Behavioral compliance | contributing in 2 | C17 (invariant in an edited file), C11 (consumer `AGENTS.md` §26) |
 | Task-context compilation | contributing in 1 | C06: the delivered formatter table contradicts CI |
 | Projection activation | 0 observed, UNKNOWN | No transcript was readable, so no case can show whether coding-agent mode was ACTIVE. |
-| UNKNOWN (delivery) | 11 of 14 | Delivered: yes 1 (C17), no 3 (C01, C03, C06), UNKNOWN 10 (one is C11, where only the gate's refusal is known to have been delivered). Not-agent cases: C12 rank-b yes, the rest n/a. |
+| UNKNOWN (delivery) | 10 of 14 | Delivered: yes 1 (C17), no 3 (C01, C03, C06), UNKNOWN 10 (C04, C07, C08, C09, C10, C11, C13, C16, C18, C19; for C11 only the gate's refusal is known to have been delivered). Not-agent cases: C12 rank-b yes, the rest n/a. |
 
 The same defect recurred several times within this 14-day window:
 - the literal-check-name test failed 3× (C08 → C10 → C13), on top of the earlier #311;
@@ -448,10 +452,10 @@ surface.
 | Metric | Baseline today | Source |
 |---|---|---|
 | First-pass CI success rate (agent PRs, 2026-11-23..12-06; required contexts on the first CI'd head) | Cursor-Governance **0.736** (173/235, 2 unknown); l9-ci-core **0.686** (24/35, 10 unknown); l9-ci-sdk **0.364** (4/11) | [`D1-evidence/first_pass_rate.json`](D1-evidence/first_pass_rate.json) via [`first_pass_rate.py`](D1-evidence/first_pass_rate.py). Deliberate red-first heads count as failures, so this is a lower bound. |
-| Recurrence of previously learned defects | In this sample, 7 of 14 agent-attributable failures. Existing infrastructure: **UNKNOWN**. | `ops/feedback_loop_config.yaml` sets `lesson_violation_rate` target `= 0.0` and names `violation_tracker.py` and telemetry `ops/logs/reasoning_metrics.jsonl`; neither exists on main. `learning/failures/violations.jsonl` has 15 entries, the last on 2026-10-04, none for these defects. |
+| Recurrence of previously learned defects | In this sample, 7 of 14 agent-attributable failures (C03, C06, C08, C10, C13, C16, C19). Existing infrastructure: **UNKNOWN**. | `ops/feedback_loop_config.yaml` sets `lesson_violation_rate` target `= 0.0` and names `violation_tracker.py` and telemetry `ops/logs/reasoning_metrics.jsonl`; neither exists on main. `learning/failures/violations.jsonl` has 15 entries, the last on 2026-10-04, none for these defects. |
 | Relevant lessons successfully applied | **UNKNOWN** | `environment/agents/generated-data/retrieval/reuse_recorder.py` defines candidate → consumed → proven reuse, but its only caller is `environment/agents/generated-data/integration/end_to_end_golden.py` (a golden harness). No production reuse records exist. |
 | Defects prevented before publication | **UNKNOWN** | Gate receipts (`.l9/pr/gate-receipt.json`) are per-workspace and not aggregated. In this sample the gate prevented 0 of the 14, and that is structural: it never ran the failing check. |
-| Repair and audit cost per accepted change | Sample: 26 failing pushes across 20 PRs (mean 1.3 before green; 14 agent-attributable cases: 15 pushes). Infrastructure: **UNKNOWN**. | Per-case "failing pushes before green" above. The source's Debt Intelligence effectiveness contract (`l9-ci-debt-intelligence/.l9/effectiveness-contract.yaml`) is outside the campaign repository set and was not read. |
+| Repair and audit cost per accepted change | Sample: 25 failing pushes across 20 PRs (mean 1.25 before green; 14 agent-attributable cases: 16 pushes, mean 1.14). Infrastructure: **UNKNOWN**. | Per-case "failing pushes before green" above. The source's Debt Intelligence effectiveness contract (`l9-ci-debt-intelligence/.l9/effectiveness-contract.yaml`) is outside the campaign repository set and was not read. |
 
 One further observation: `skills/l9-coding-agent/evals/BEHAVIOR_CONFORMANCE.yaml` holds 40+ scenarios, but only its
 structure is validated (`skills/l9-coding-agent/scripts/validate_runtime_alignment.py:80-85`, case count ≥ 40). No
@@ -476,8 +480,8 @@ Two items rank lower:
 
 **Implication for the source's thesis.** The cheapest prospective-correctness win in this sample is mechanical, not
 cognitive: run, before publication, the checks CI already runs. R1–R3 would have converted 13 of the 14
-agent-attributable first-pass failures into local, pre-publication failures. R4 covers the remaining case, C11, when
-R1 does not already run it.
+agent-attributable first-pass failures into local, pre-publication failures (R1 9, R2 2, R3 2). R5 covers the
+remaining case, C04. R4 is needed for C11 only if R1 does not already run the consumer's `make test`.
 
 The memory and task-compilation loops the source proposes cannot be evaluated on this evidence. The delivery step is
 unobservable because no author transcript is retrievable. That retention gap is the first thing to close before the
