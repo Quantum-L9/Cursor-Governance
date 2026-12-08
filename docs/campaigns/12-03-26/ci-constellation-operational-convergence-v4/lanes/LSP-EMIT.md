@@ -14,7 +14,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-debt-lsp#93: merged as `6e55a3abf2c3d86dcaa0f911ee3af3d4a26f7949` into main; PR head `6a290d92e2b4a213cedffef24fa276793657f658`, audited head `6a290d92e2b4a213cedffef24fa276793657f658`
 
-## Frontier (amendment A2)
+## Frontier (amendment A3)
 
 - Rank: 4 (with INT-OUTCOME, LSP-PKG, INT-LISTENER-REPIN, LSP-EMIT)
 - Objective: Outcome attribution and packaging (independent of 1-3)
