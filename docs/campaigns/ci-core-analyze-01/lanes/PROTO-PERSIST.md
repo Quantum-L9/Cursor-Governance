@@ -81,6 +81,27 @@ Tests: `tests/ops/autonomy/test_cto_verdict_acted.py` (16) and
 `test_every_audit_verdict_is_acted_on_in_the_same_turn` in the PROTO-PERSIST suite;
 22 failed before the change.
 
+## Item n — read-only audit helpers (CTO message, about 10:06 EST)
+
+Operator decision, verbatim: "audit helpers yes". Encoded as AUDIT HELPERS, a dated
+superseding line after the old rule, which stays as written (append only; the old sentence
+is a required token of `projection_mode.py` and is still rendered):
+
+- `auditor_system_prompt`: supersedes "never launch a subagent or another session to review
+  for you" and "one at a time in the order relayed" in AUDIT.
+- `child_system_prompt`: supersedes the same sentence in ONE PR PER LANE, for an auditor;
+  nothing changes for a builder.
+- invariant `audit_helpers`: supersedes "never launches a review subagent ..." and "Relayed
+  heads are audited one at a time, in the order they arrive" in `audit_runs_alongside_ci`.
+- the CTO-PEC prompt (for its one auditor) and both command files.
+
+Every auditor (Cursor-Governance, Memory, CTO-PEC, Foundation) may use READ-ONLY helper
+subagents for evidence per head (diff summaries, test runs, file reads); it still reads
+every diff, decides every verdict and posts each one; verdicts may go out in completion
+order; helpers never write, push, comment, approve or decide; each verdict records which
+evidence came from a helper. Pins: the `audit_helpers` tests in the PROTO-PERSIST suite
+(9 failed before the change).
+
 Rules b, g and h have their own writers (b present; g PROTO-NEST #1666; h
 PEC-VELOCITY). This lane does not author their text; once they land, main is merged
 in and pin tests for them are added here.

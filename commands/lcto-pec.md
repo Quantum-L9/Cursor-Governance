@@ -96,6 +96,13 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   QUESTION_UNANSWERED for any builder question, that is older than one check-in with no
   CTO action after it, and READY_HEAD_MISMATCH or READY_UNAUDITED for a ready-to-merge
   line whose head is not the audited live head.
+- **AUDIT HELPERS (operator decision 2026-12-08, verbatim: "audit helpers yes")**: it
+  supersedes "never launch a subagent or another session to review for you" for every
+  auditor (Cursor-Governance, Memory, CTO-PEC, Foundation). An auditor may use READ-ONLY
+  helper subagents to gather evidence per head (diff summaries, test runs, file reads);
+  it still reads every diff itself, decides every verdict and posts each one. Verdicts may
+  be posted in completion order rather than relayed order. Helpers never write, push,
+  comment, approve or decide. Each verdict records which evidence came from a helper.
 - **CTO-PEC auditor.** ONE AUDITOR PER CTO supersedes "you launch no auditor" in the
   sub-CTO prompt. Until `launch-spec` and `swarm_role_gate.py` admit that one launch from
   a `/lcto-pec` session, a refused auditor launch is a CTO-BLOCKER to the master.
