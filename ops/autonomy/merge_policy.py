@@ -77,6 +77,10 @@ VERDICT_EARLIER_HEAD = "VERDICT_EARLIER_HEAD"
 VERDICT_NOT_AT_LIVE_HEAD = "VERDICT_NOT_AT_LIVE_HEAD"
 REQUIRED_CI_LINE = "REQUIRED_CI_LINE"
 LIVE_CHECKS_NOT_GREEN = "LIVE_CHECKS_NOT_GREEN"
+#: AUD-FRICTION F6: the PR's base declares no required checks (a stack base), stated
+#: explicitly rather than as a formally valid "0/0". Never met: required CI is judged once
+#: the PR targets the default branch.
+REQUIRED_CI_NONE_DECLARED = "REQUIRED_CI_NONE_DECLARED"
 LIVE_CHECKS_UNREADABLE = "LIVE_CHECKS_UNREADABLE"
 VERIFY_REFUSED = "VERIFY_REFUSED"
 POLICY_UNREADABLE = "POLICY_UNREADABLE"
@@ -678,7 +682,12 @@ def _live_checks(
     findings: list[Finding] = []
     if not contexts:
         findings.append(
-            Finding(LIVE_CHECKS_NOT_GREEN, f"no required checks are declared for {repo}#{pr}")
+            Finding(
+                REQUIRED_CI_NONE_DECLARED,
+                f"required CI: none declared (stack base): {repo}#{pr}'s base declares no "
+                "required checks at "
+                f"{head_sha}; required CI is judged once the PR targets the default branch",
+            )
         )
     elif failing:
         findings.append(
@@ -722,6 +731,8 @@ def _verdict_findings(refusal: audit_verdict.Refusal, earlier: list[Any], head: 
         return Finding(VERDICT_MISSING, refusal.detail)
     if refusal.reason == audit_verdict.HEAD_NOT_LIVE:
         return Finding(VERDICT_NOT_AT_LIVE_HEAD, refusal.detail)
+    if refusal.reason == audit_verdict.REQUIRED_CI_NONE_DECLARED:
+        return Finding(REQUIRED_CI_NONE_DECLARED, refusal.detail)
     if refusal.reason in _REQUIRED_CI_REASONS:
         return Finding(REQUIRED_CI_LINE, f"{refusal.reason}: {refusal.detail}")
     return Finding(VERIFY_REFUSED, f"{refusal.reason}: {refusal.detail}")
