@@ -172,10 +172,15 @@ class CampaignSourceRefusesOverlap(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_network_reaches_the_task_card(self) -> None:
-        declared = {**LOCK, "network": ["pypi.org", "files.pythonhosted.org"]}
+        # A neutral tool name: the stack-proof binder reads tool names in task text.
+        declared = {
+            "command": "python3 tools/lock_index.py",
+            "outputs": ["requirements/index.lock"],
+            "network": ["pypi.org", "files.pythonhosted.org"],
+        }
         source = self._source(generators=[declared])
         source["tasks"][0]["paths"] = sorted(
-            set(source["tasks"][0].get("paths") or []) | {"requirements/semgrep.lock"}
+            set(source["tasks"][0].get("paths") or []) | {"requirements/index.lock"}
         )
         source["tasks"][0].pop("validation")
         with tempfile.TemporaryDirectory() as raw:

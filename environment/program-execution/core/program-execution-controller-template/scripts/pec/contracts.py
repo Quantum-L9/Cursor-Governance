@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -166,22 +167,86 @@ def _mediated_write_declarations(contract: dict[str, Any]) -> dict[str, Any]:
             raise ContractError("generators must be a list")
         normalized: list[dict[str, Any]] = []
         for index, item in enumerate(generators):
-            if not isinstance(item, dict) or set(item) != {"command", "outputs"}:
-                raise ContractError(f"generators[{index}] must be exactly {{command, outputs}}")
+            if (
+                not isinstance(item, dict)
+                or not {"command", "outputs"} <= set(item) <= GENERATOR_FIELDS
+            ):
+                raise ContractError(
+                    f"generators[{index}] must be exactly {{command, outputs}} plus an "
+                    "optional network"
+                )
             command = item["command"]
             if not isinstance(command, str) or not command.strip() or "\n" in command:
                 raise ContractError(f"generators[{index}].command must be one non-empty line")
             outputs = item["outputs"]
             if not isinstance(outputs, list) or not outputs:
                 raise ContractError(f"generators[{index}].outputs must be a non-empty list")
-            normalized.append(
-                {
-                    "command": command.strip(),
-                    "outputs": [normalize_repo_path(pattern) for pattern in outputs],
-                }
-            )
+            entry: dict[str, Any] = {
+                "command": command.strip(),
+                "outputs": [normalize_repo_path(pattern) for pattern in outputs],
+            }
+            if "network" in item:
+                entry["network"] = _generator_network(index, item["network"])
+            normalized.append(entry)
         out["generators"] = normalized
     return out
+
+
+#: The keys a `generators` entry may carry (P1-B; `network` lane PEC-GENERATORS).
+GENERATOR_FIELDS = frozenset({"command", "outputs", "network"})
+
+#: One exact, lowercase DNS host name: no scheme, port, path or wildcard.
+GENERATOR_NETWORK_HOST = re.compile(
+    r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+
+
+def _generator_network(index: int, network: Any) -> list[str]:
+    """A generator's declared hosts, or ContractError naming the field."""
+    if not isinstance(network, list) or not network:
+        raise ContractError(f"generators[{index}].network must be a non-empty list of hosts")
+    hosts: list[str] = []
+    for host in network:
+        if not isinstance(host, str) or not GENERATOR_NETWORK_HOST.match(host):
+            raise ContractError(
+                f"generators[{index}].network entry {host!r} is not one exact lowercase host "
+                "(no scheme, port, path or wildcard)"
+            )
+        if host in hosts:
+            raise ContractError(f"generators[{index}].network repeats {host!r}")
+        hosts.append(host)
+    return hosts
+
+
+def command_argv(command: str) -> tuple[str, ...]:
+    """A command as the argv it runs, so spacing between tokens never decides equality."""
+    try:
+        return tuple(shlex.split(command))
+    except ValueError:
+        return tuple(command.split())
+
+
+def generator_validation_overlap(
+    generators: list[Any], validation_commands: list[Any]
+) -> list[tuple[int, str]]:
+    """`(index, command)` of each generator that is also a validation command.
+
+    A generator rewrites files; a validation command observes them. One command in
+    both roles would let verify's own evidence regenerate what it checks, and would
+    hand the worker the generator as a raw, unmediated grant (lane PEC-GENERATORS).
+    """
+    validations = {
+        command_argv(command)
+        for command in validation_commands
+        if isinstance(command, str) and command.strip()
+    }
+    return [
+        (index, str(item.get("command")))
+        for index, item in enumerate(generators)
+        if isinstance(item, dict)
+        and isinstance(item.get("command"), str)
+        and command_argv(item["command"]) in validations
+    ]
 
 
 #: Optional Source Contract fields for declared verify checks (lane PE-B). Each one
@@ -350,6 +415,15 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
         **_mediated_write_declarations(contract),
         **_declared_check_declarations(contract),
     }
+    overlap = generator_validation_overlap(
+        validated.get("generators") or [], validated["validation_commands"]
+    )
+    if overlap:
+        index, command = overlap[0]
+        raise ContractError(
+            f"generators[{index}] {command!r} is also a validation command; a generator "
+            "may never be declared as a validation command"
+        )
     if "allowed_commands" in contract:
         validated["allowed_commands"] = validate_allowed_commands(contract["allowed_commands"])
     return validated
@@ -587,6 +661,9 @@ def _mediated_write_terms(rendered: dict[str, Any], workspace: Path) -> dict[str
                 ),
                 "runs": generator["command"],
                 "outputs": list(generator["outputs"]),
+                # The hosts the Controller's proxy forwards for this generator; any
+                # other host refuses the run by name (lane PEC-GENERATORS).
+                "network": list(generator.get("network") or []),
             }
         )
     if len(operations) == 1:
