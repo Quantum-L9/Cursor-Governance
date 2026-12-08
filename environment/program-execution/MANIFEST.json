@@ -2455,7 +2455,7 @@
     },
     {
       "path": "scripts/tests/test_pec_host_publish.py",
-      "sha256": "2f665f0a476ecfef9f93ad5bf7247a6171d3839f654809188e887fbe333382b2"
+      "sha256": "5039d8d7f6191ca827a66cdcb08ab8d0c7cbf2299a9a3acaf909a8204f7eac5f"
     },
     {
       "path": "scripts/tests/test_pec_lease_cap.py",

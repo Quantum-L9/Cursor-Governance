@@ -143,12 +143,17 @@ class HostPublishTest(unittest.TestCase):
             return stub if name == "campaign_publish" else loader(name, path)
 
         err: list[str] = []
+        # CL16 (#1656) renames admit_operator_invocation to admit_invocation;
+        # the authority check is not under test here, whichever name is live.
+        admit = (
+            "admit_invocation"
+            if hasattr(self.mod, "admit_invocation")
+            else "admit_operator_invocation"
+        )
         with (
             unittest.mock.patch.object(self.mod, "_load_script", side_effect=load_script),
             unittest.mock.patch.object(self.mod, "all_required_tasks_completed", return_value=True),
-            unittest.mock.patch.object(
-                self.mod, "admit_operator_invocation", return_value=({"route": "t"}, {})
-            ),
+            unittest.mock.patch.object(self.mod, admit, return_value=({"route": "t"}, {})),
             unittest.mock.patch.object(self.mod, "remote_lineage_ref", return_value="origin/main"),
             unittest.mock.patch.object(self.mod, "publication_stack", return_value=None),
             unittest.mock.patch("sys.stderr", new_callable=_Capture, sink=err),
