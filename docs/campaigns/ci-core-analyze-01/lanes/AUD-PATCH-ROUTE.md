@@ -121,6 +121,49 @@ moves the baseline itself.
 - Seeding `ci-core-analyze-01`'s `auditors` list (auditor-2 =
   `session_01X2K62G6jmAuLWXbkvyD69v`) is the CTO's follow-up docs PR, after this lane merges.
 
+## Acceptance case: Memory MEM-G6 (CTO DIRECTIVE, P1)
+
+The Memory auditor's commit `0f3cfd75` changes `tests/ops/memory/test_hook_envelope.py`, to
+blob `c96f4156`. It must land on the unpublished branch `agent/p3-mem-cg-a/MEM-G6` @
+`3b61a45` through this route. Two attempts were refused:
+
+- The builder's `git am` of the auditor patch, by G13 byte identity against the older
+  auditor commit.
+- A `git merge --no-ff` of the auditor's exact commit, by the session classifier.
+
+The route is `git am`. A merge of the auditor's commit is not part of it.
+
+**Fixture.** `test_mem_g6_*` in `tests/ops/autonomy/test_aud_patch_route.py` rebuilds the case
+in a temporary repository. Neither commit is reachable from here because the lane is
+unpublished. The fixture uses:
+
+- the real file from `origin/main` as the auditor baseline;
+- a Memory-campaign `cto-grants.json` with an `auditors` entry for the Memory CTO;
+- the same branch name;
+- an auditor commit that changes the file.
+
+The builder's `git am` is allowed. Afterwards the file's blob equals the auditor commit's,
+and `session_role.auditor_bytes` resolves to it. An author mismatch, or an auditor of another
+CTO, stays refused.
+
+**Live check.** This depends on two things. First, this PR merges. Second, the Memory
+campaign's builder seeds the Memory CTO's `auditors` entry (Memory auditor session, Memory
+CTO session, author, brief sha256) in `docs/campaigns/<memory-campaign>/cto-grants.json`
+through a docs-only PR, and that PR reaches `origin/main`. Then, in the MEM-G6 builder's
+worktree:
+
+1. `git fetch origin main`, so `origin/main` carries the seeded entry.
+2. `git rev-parse HEAD` prints `3b61a45…`.
+3. Ask the gate without applying anything:
+
+   ```
+   echo '{"tool_name":"Bash","tool_input":{"command":"git am <0001-….patch>"},"cwd":"'$PWD'"}' | python3 ops/autonomy/coding_agent_binding_gate.py
+   ```
+
+   It prints nothing when the commit is allowed. A refusal names the failed check.
+4. `git am <0001-….patch>`.
+5. `git rev-parse HEAD:tests/ops/memory/test_hook_envelope.py` prints `c96f4156…`.
+
 ## Acceptance tests (`tests/ops/autonomy/test_aud_patch_route.py`)
 
 | Criterion | Test |
@@ -137,5 +180,6 @@ moves the baseline itself.
 | missing field: route unavailable; malformed field grants nothing | `test_a_missing_auditors_field_makes_the_route_unavailable`, `test_a_malformed_auditors_field_grants_nothing[*]`, `test_the_grants_of_a_file_with_auditors_still_count` |
 | an auditor never writes a grant file; reads stay allowed | `test_an_auditor_never_writes_a_grant_file[*]`, `test_an_auditor_may_read_a_grant_file` |
 | schema and validator | `test_the_auditors_field_is_in_the_grant_schema`, `test_the_validator_passes_a_valid_file`, `test_the_validator_fails_a_malformed_file[*]` |
+| MEM-G6 acceptance case (fixture) | `test_mem_g6_the_auditor_patch_lands_through_the_route`, `test_mem_g6_an_unverified_patch_stays_refused[*]` |
 | cherry-pick: verified accepted, builder commit refused | `test_a_verified_auditor_commit_can_be_cherry_picked`, `test_a_builder_commit_on_auditor_tests_cannot_be_cherry_picked` |
 | G13 and GATE-FX suites still pass | `test_auditor_*`, `test_swarm_role_gate_*`, `test_gate_fx_*`, `test_coding_agent_binding_gate*` |
