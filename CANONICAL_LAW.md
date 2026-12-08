@@ -2841,3 +2841,18 @@ unrestricted`), `environment/program-execution/scripts/campaign_authority.py`
 (`invocation_record`), `environment/program-execution/scripts/run_campaign.py`
 (`admit_invocation`, `default_bind_projection`),
 `environment/program-execution/container/pec_container.py`.
+
+**CL16 full (2026-12-08), appended to PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1.**
+Operator decision, typed in the master CTO's session at about 13:50Z, verbatim:
+"CL16 full. PEC invocation is unrestricted by agent identity or role. Retire the
+invoker gate entirely. Existing campaign authorization, scope, budgets,
+isolation, verification, publication and merge boundaries remain binding.
+Invocation confers no independent authority."
+
+7. **Invocation confers no independent authority.** Invoking Program Execution
+   grants the invoker, the run and its workers nothing beyond what they already
+   hold. It authorizes no campaign, decision, scope, publication, merge,
+   admission or deployment.
+8. **Existing boundaries remain binding.** Campaign authorization, scope,
+   budgets, isolation, verification, publication and merge boundaries apply to
+   every run exactly as they did before CL16, whoever invoked it.

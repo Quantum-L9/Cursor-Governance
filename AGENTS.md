@@ -3006,3 +3006,15 @@ about merge instructions and is unchanged.
   publishing, secrets by name. An invoking agent gains no authority it did not
   already have; a campaign still escalates material decisions (ADR-035,
   L9-AUTONOMY-001..003), and a decision is still accepted only by the operator.
+
+**CL16 full (2026-12-08), appended to the operating form above.** Operator
+decision, verbatim: "CL16 full. PEC invocation is unrestricted by agent identity
+or role. Retire the invoker gate entirely. Existing campaign authorization,
+scope, budgets, isolation, verification, publication and merge boundaries remain
+binding. Invocation confers no independent authority."
+
+- Invocation confers no independent authority: invoking Program Execution gives
+  you, the run and its workers nothing you did not already hold.
+- Existing campaign authorization, scope, budgets, isolation, verification,
+  publication and merge boundaries remain binding on every run, whoever invoked
+  it.
