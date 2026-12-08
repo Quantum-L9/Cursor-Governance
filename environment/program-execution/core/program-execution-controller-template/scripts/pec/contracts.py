@@ -7,6 +7,7 @@ from typing import Any
 
 from .common import digest_object, load_json, write_json
 from .ledger import EventLedger
+from .runtime import verification_receipt_path
 from .state import StateDB
 
 ACTIONS = {
@@ -567,8 +568,6 @@ def prior_attempt_evidence(
     """
     if attempt_number <= 1:
         return None
-    from .controller import verification_receipt_path
-
     record = db.receipt_by_artifact(str(verification_receipt_path(workspace, task_id)))
     payload = dict((record or {}).get("payload") or {})
     match = _EVIDENCE_ATTEMPT.search(str(payload.get("evidence_id") or ""))
