@@ -57,6 +57,14 @@ class FakeGitHub:
         monkeypatch.setattr(ssm, "dequeue_call", self._dequeue)
         monkeypatch.setattr(ssm, "queue_state", self._state)
         monkeypatch.setattr(ssm, "merged_state", self._merged)
+        # The queue-tip probe and the eject diagnosis read git and GitHub; this fake has
+        # neither. Their own behaviour is covered in test_stack_safe_merge_queue_tip.py.
+        monkeypatch.setattr(ssm, "queue_tip_refusal", lambda *a, **k: None)
+        monkeypatch.setattr(
+            ssm,
+            "eject_cause",
+            lambda *a, **k: {"eject_cause": "undetermined", "retryable": False, "eject_detail": ""},
+        )
         ledger = tmp_path / ssm.UNBOUND_LEDGER_NAME
         monkeypatch.setattr(ssm, "_unbound_ledger_path", lambda: ledger)
 

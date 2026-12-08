@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import pytest
-from memory_boundary_fixtures import EXPECTED_VERSION, health_payload
+from memory_boundary_fixtures import (
+    EXPECTED_VERSION,
+    health_payload,
+    hydration_payload,
+    search_payload,
+)
 
 from ops.memory.canonical_validation import VALIDATION_CANONICAL, CanonicalValidator
 from ops.memory.receipt_contract import (
@@ -62,3 +67,27 @@ def test_other_major_package_receipt_is_rejected() -> None:
     )
     with pytest.raises(InvalidReceiptError, match="not the bound"):
         validator.validate(payload, "HealthReceipt")
+
+
+def test_contract_accepts_retrieval_truth_fields_and_deferred_status() -> None:
+    """MEM-G1: the M-G fields and ``deferred`` reach the view, not INVALID_RECEIPT."""
+
+    validator = CanonicalValidator(
+        schemas=canonical_receipt_schemas(),
+        expected_schema_version="2.2.0",
+        expected_package_version=EXPECTED_VERSION,
+    )
+    hydration = hydration_payload("r1", status="deferred")
+    hydration["deadline_ms"] = 250
+    hydration["sections"][0]["dropped_record_ids"] = ["r2"]
+    hydration["sections"][0]["attributions"] = [
+        {
+            "record_id": "r1",
+            "author": None,
+            "recorded_at": "2026-12-07T10:00:00Z",
+            "effective_trust": 1.0,
+        }
+    ]
+    assert validator.validate(hydration, "HydrationReceipt") == VALIDATION_CANONICAL
+    search = dict(search_payload(status="deferred"), candidate_window_truncated=True)
+    assert validator.validate(search, "SearchReceipt") == VALIDATION_CANONICAL

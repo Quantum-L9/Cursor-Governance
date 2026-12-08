@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from paths import safe_cli_path
+from paths import safe_cli_input_path, safe_cli_path
 
 SCRIPTS = Path(__file__).resolve().parent
 REPO = SCRIPTS.parents[2]
@@ -81,10 +81,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        plan_json = safe_cli_path(args.plan_json)
+        plan_json = safe_cli_input_path(args.plan_json)
         workspace = safe_cli_path(args.workspace)
         out_md = safe_cli_path(args.out_md)
-        gar_run = safe_cli_path(args.gar_run)
+        gar_run = safe_cli_input_path(args.gar_run)
         canonical = _sibling_receipt(out_md)
         if args.out_receipt is None:
             out_receipt = canonical

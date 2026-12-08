@@ -148,6 +148,20 @@ class ContinuationSelection:
 
 
 @dataclass(frozen=True)
+class HydratedSection:
+    """One rendered hydration section and the records it holds.
+
+    ``record_ids`` are this section's own ids as memory reported them (a
+    section can hold several records). Empty when memory reported none or the
+    receipt omitted them; never filled by position from another section.
+    """
+
+    memory_class: str
+    content: str
+    record_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class CanonicalHydration:
     status: str
     namespace_context: NamespaceContext
@@ -155,6 +169,9 @@ class CanonicalHydration:
     repository_state_digest: str | None
     task_signature: str | None
     context_sections: tuple[tuple[str, str], ...] = ()
+    #: Flat record ids across every section, for counts and legacy keys. Not
+    #: index-aligned with ``context_sections``; per-section ids live on
+    #: :attr:`sections`.
     record_ids: tuple[str, ...] = ()
     continuation: ContinuationEvidence | None = None
     continuation_candidates: int = 0
@@ -174,6 +191,28 @@ class CanonicalHydration:
     #: What the one-shot environment heal did on the bound runtime, carried so
     #: an ``environment`` fault names its own repair attempt.
     environment_heal: str | None = None
+    #: Sections with their own record ids. ``context_sections`` is the
+    #: ``(memory_class, content)`` view of the same sections; a caller that
+    #: supplies only one gets the other derived (a ``context_sections``-only
+    #: caller gets sections with no ids, never ids borrowed by position).
+    sections: tuple[HydratedSection, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.sections and not self.context_sections:
+            object.__setattr__(
+                self,
+                "context_sections",
+                tuple((section.memory_class, section.content) for section in self.sections),
+            )
+        elif self.context_sections and not self.sections:
+            object.__setattr__(
+                self,
+                "sections",
+                tuple(
+                    HydratedSection(memory_class=memory_class, content=content)
+                    for memory_class, content in self.context_sections
+                ),
+            )
 
     @property
     def ok(self) -> bool:
@@ -480,7 +519,11 @@ def canonical_hydrate(
         )
 
     sections = tuple(
-        (section.memory_class, section.content)
+        HydratedSection(
+            memory_class=section.memory_class,
+            content=section.content,
+            record_ids=section.record_ids,
+        )
         for section in hydrate.receipt.sections
         if section.content
     )
@@ -534,7 +577,7 @@ def canonical_hydrate(
         receipts.append(recent.integration_receipt)
         if recent.status is OutcomeStatus.OK and recent.receipt is not None:
             seen = set(record_ids)
-            extra_sections: list[tuple[str, str]] = []
+            extra_sections: list[HydratedSection] = []
             extra_ids: list[str] = []
             for hit in recent.receipt.hits:
                 record = hit.record
@@ -542,7 +585,13 @@ def canonical_hydrate(
                     continue
                 if record.record_id in seen or not record.content:
                     continue
-                extra_sections.append((record.memory_class, record.content))
+                extra_sections.append(
+                    HydratedSection(
+                        memory_class=record.memory_class,
+                        content=record.content,
+                        record_ids=(record.record_id,),
+                    )
+                )
                 extra_ids.append(record.record_id)
                 seen.add(record.record_id)
             if extra_sections:
@@ -556,17 +605,20 @@ def canonical_hydrate(
                 # much smaller packet window, so leading with all of them would
                 # evict ordinary hydration completely. The reserved head is
                 # guaranteed, the remainder keeps its old place behind the
-                # ordinary sections.
-                #
-                # `record_ids` is index-aligned with `context_sections`
-                # downstream (the packet zips the two), so both are reordered
-                # identically.
-                head = tuple(extra_sections[:AGENT_LANE_PACKET_RESERVE])
-                tail = tuple(extra_sections[AGENT_LANE_PACKET_RESERVE:])
-                head_ids = tuple(extra_ids[:AGENT_LANE_PACKET_RESERVE])
-                tail_ids = tuple(extra_ids[AGENT_LANE_PACKET_RESERVE:])
-                sections = head + sections + tail
-                record_ids = head_ids + record_ids + tail_ids
+                # ordinary sections. Each section carries its own record id,
+                # so the reorder cannot detach an id from its content.
+                # (`lane_head`, not `head`: `head` is the repository state
+                # digest that `finish` reports.)
+                lane_head = tuple(extra_sections[:AGENT_LANE_PACKET_RESERVE])
+                lane_tail = tuple(extra_sections[AGENT_LANE_PACKET_RESERVE:])
+                sections = lane_head + sections + lane_tail
+                # The flat list keeps its section order for counts and legacy
+                # keys; nothing pairs it with sections by position.
+                record_ids = (
+                    tuple(extra_ids[:AGENT_LANE_PACKET_RESERVE])
+                    + record_ids
+                    + tuple(extra_ids[AGENT_LANE_PACKET_RESERVE:])
+                )
                 agent_lane_ids = tuple(extra_ids)
         elif recent.status is not OutcomeStatus.NO_HITS:
             warnings.append(
@@ -578,7 +630,7 @@ def canonical_hydrate(
         status,
         requested=requested,
         health=health,
-        context_sections=sections,
+        sections=sections,
         record_ids=record_ids,
         continuation=continuation,
         continuation_candidates=candidates,
@@ -594,6 +646,7 @@ __all__ = [
     "CONTINUATION_POLICY_REPOSITORY_FALLBACK",
     "CONTINUATION_POLICY_TASK",
     "CONTINUATION_TAG",
+    "HydratedSection",
     "SELECTION_REPOSITORY_FALLBACK",
     "SELECTION_TASK_MATCH",
     "SOURCE_CANONICAL",

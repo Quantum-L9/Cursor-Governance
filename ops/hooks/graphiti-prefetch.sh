@@ -10,6 +10,11 @@ HOOK_DIR="$(dirname "$REAL_HOOK")"
 # shellcheck source=graphiti_common.sh
 source "$HOOK_DIR/graphiti_common.sh"
 graphiti_enabled || exit 0
+# Automatic retrieval is opt-in (operator decision MEM3, 2026-12-08): run only
+# under the documented GATES-002 opt-in, L9_MEMORY_WRITE_GATES=1 (legacy alias
+# GRAPHITI_WRITE_GATES=1) — the same switch the write gate reads. With gates off
+# the write gate needs no child receipt, so there is nothing to prefetch for.
+graphiti_gates_enabled || exit 0
 ROOT="$(cd "$HOOK_DIR/../.." && pwd)"
 [ -f "$ROOT/ops/graphiti/hydration/cli.py" ] || ROOT="${L9_GOVERNANCE_DIR:-$HOME/.cursor-governance}"
 if [ -x "$ROOT/.venv/bin/python3" ]; then PY="$ROOT/.venv/bin/python3"; else PY="$(command -v python3)"; fi
