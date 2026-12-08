@@ -1,7 +1,7 @@
 # Cursor-Governance — invariants index
 
-**Version:** 1.6.0
-**Updated:** 2026-10-06
+**Version:** 1.7.0
+**Updated:** 2026-12-08
 **Role:** this-repo operating-invariant index plus a CI enforcement map.
 
 This file does **not** replace [`ORG_INVARIANTS.yaml`](ORG_INVARIANTS.yaml). That YAML is the machine-readable organization policy SSOT. The operator note for org policy is [`docs/governance/ORG_INVARIANTS.md`](docs/governance/ORG_INVARIANTS.md). Do not copy `L9-ORG-*` requirement bodies into this file.
@@ -105,3 +105,17 @@ must intersect the index with `origin/main` via `comm -13` (`git ls-files`
 vs `git ls-tree`). A per-path `git ls-files --error-unmatch` loop is a
 fail-closed regression (`validate_pack_structure.py`). Do not restore
 `ls-files --others` — excludesfile misses ignored colliding copies.
+
+<!-- DECISION_ACCEPTANCE_RECEIPT_V1 -->
+## Operator decision acceptance (2026-12-08)
+
+Additive index row only. Do not fold the table.
+**INV-DECISION-ACCEPT-01.** A host-recorded `accept decision <id>` receipt
+authorizes accepting exactly that Program Execution decision, at the revision
+(sha256 of its decision record) and in the program and session it was recorded
+for, once. It is never merge, publication, execution, admission or deployment
+authority: no merge reader takes it, and a replayed, stale, out-of-scope or
+agent-authored receipt is refused (issue #1499, decision CL11=A).
+Authority: [`ops/autonomy/operator_merge_instruction.py`](ops/autonomy/operator_merge_instruction.py)
+(`capture_decision_acceptances`, `decision_acceptance_verdict`); suite
+[`tests/ops/autonomy/test_operator_decision_acceptance.py`](tests/ops/autonomy/test_operator_decision_acceptance.py).
