@@ -250,31 +250,55 @@ def _memory_health(session_id: str) -> dict[str, str]:
     return {"status": status, "detail": detail[:300]}
 
 
-def _close_gaps(roots: list[Path], session_id: str) -> list[str]:
-    """Open this session per root and name any prior session left unclosed.
+def _close_report(roots: list[Path], session_id: str) -> tuple[list[str], list[str]]:
+    """Open this session per root; name prior sessions left unclosed, and those whose
+    close was switched off on purpose.
 
     Local receipts only — no memory call, so SessionStart stays health-only
     (CANONICAL_LAW §8.9). Writing the open latch rotates the previous session
     into ``previous_opened.json``; a prior session with no successful close
     receipt is a lifecycle CLOSE_GAP (ADR-0032), repaired by ``/end-session``.
-    Before this, a Claude session never wrote an open latch, so a failed close
-    could not be detected at all. ``.l9/`` is git-excluded in every governed
+    A close that did not run because it is off (``skipped_disabled``,
+    CANONICAL_LAW §8.18) failed nothing and owes no repair, so it is reported
+    separately and never as a gap. ``.l9/`` is git-excluded in every governed
     workspace (``ops/scripts/lib/session_git_excludes.sh``).
     """
     try:
-        from ops.graphiti.hydration.session_latches import close_gap_reason, write_open_latch
+        from ops.graphiti.hydration.session_latches import (
+            close_disabled_reason,
+            close_gap_reason,
+            write_open_latch,
+        )
     except Exception:  # noqa: BLE001 - visibility aid, never a SessionStart failure
-        return []
+        return [], []
     gaps: list[str] = []
+    disabled: list[str] = []
     for root in roots:
         try:
             write_open_latch(root, session_id)
             reason = close_gap_reason(root, session_id)
+            off = "" if reason else close_disabled_reason(root, session_id)
         except (OSError, ValueError):
             continue
         if reason:
             gaps.append(f"{root.name}: {reason}")
-    return gaps
+        elif off:
+            disabled.append(f"{root.name}: {off}")
+    return gaps, disabled
+
+
+def _close_gaps(roots: list[Path], session_id: str) -> list[str]:
+    """The prior sessions left unclosed (CLOSE_GAP); see ``_close_report``."""
+    return _close_report(roots, session_id)[0]
+
+
+def close_lines(gaps: list[str], disabled: list[str]) -> list[str]:
+    """SessionStart lines for the prior close: a gap asks for repair, a disabled close does not."""
+    lines = [f"CLOSE_GAP {gap}" for gap in gaps]
+    if gaps:
+        lines.append("REPAIR: /end-session")
+    lines.extend(f"CLOSE_DISABLED {item}" for item in disabled)
+    return lines
 
 
 def _carrier_lines(namespaces: list[str]) -> list[str]:
@@ -445,11 +469,8 @@ def main() -> int:
             # Relay carrier (CANONICAL_LAW §8.11): health above is the LOCAL
             # runtime's, which is container scratch here, not the shared store.
             lines[1:1] = carrier_lines
-        gaps = _close_gaps(roots, session_id)
-        for gap in gaps:
-            lines.insert(1, f"CLOSE_GAP {gap}")
-        if gaps:
-            lines.insert(1 + len(gaps), "REPAIR: /end-session")
+        gaps, disabled = _close_report(roots, session_id)
+        lines[1:1] = close_lines(gaps, disabled)
         if len(roots) > 1:
             dropped_note = _dropped_summary(dropped)
             lines.insert(
