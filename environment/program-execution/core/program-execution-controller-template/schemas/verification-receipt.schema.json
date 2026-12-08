@@ -169,7 +169,7 @@
       "description": "already_satisfied: the attempt changed nothing and the Controller's own run of the task's validation commands passed on the unchanged worktree, proving the objective already held on the base."
     },
     "declared_check_findings": {
-      "description": "Why a declared verify check (invariant_paths, git_blob_equals, pins_resolvable, scratch_paths; PE-B) did not pass: one entry per offending path. Empty when every such check passed.",
+      "description": "Why a declared verify check (invariant_paths, git_blob_equals, pins_resolvable, scratch_paths; PE-B; generators_reproducible, generator_network; PEC-GENERATORS) did not pass: one entry per offending path, or per generator command when the finding is the run itself. Empty when every such check passed.",
       "type": "array",
       "items": {
         "type": "object",
@@ -185,7 +185,9 @@
               "invariant_paths",
               "git_blob_equals",
               "pins_resolvable",
-              "scratch_paths"
+              "scratch_paths",
+              "generators_reproducible",
+              "generator_network"
             ]
           },
           "path": {

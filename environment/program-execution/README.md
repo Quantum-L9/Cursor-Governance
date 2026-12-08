@@ -114,6 +114,43 @@ make campaign-check-input INTENT=/path/to/CAMPAIGN_SOURCE.yaml
 make campaign INTENT=/path/to/CAMPAIGN_SOURCE.yaml TARGET=owner/repo TARGET_CHECKOUT=/path/to/clone
 ```
 
+### Declared generators
+
+A task whose correct output is generated (`make lock`, `lock_requirements.py`,
+`render_sdk_pins.py`, `python -m l9_ci manifest generate`, …) declares each
+generator on the campaign-source task, beside `validation`:
+
+```yaml
+generators:
+  - command: python3 tools/lock_semgrep.py
+    outputs: ["requirements/semgrep.lock"]
+    network: ["pypi.org", "files.pythonhosted.org"]   # optional, exact hosts
+```
+
+The list travels campaign source → task card → Source Contract → rendered
+contract unchanged, and each stage's schema owns it. The worker is granted
+exactly one `pec run-generator <task> --workspace <ws> --generator <i>` per
+declared generator. That grant never covers the generator's own command line or
+any generic `Bash`. The Controller runs the command and attributes the outputs
+it wrote inside `outputs` and the write scope.
+
+- **Network.** Every generator run goes through a loopback proxy that forwards
+  only the hosts in `network`. A request to any other host refuses the run as
+  `GENERATOR_NETWORK_UNDECLARED`, naming the generator and the host. The proxy
+  binds the proxy environment variables, so a tool that opens sockets itself is
+  outside it; egress isolation is the worker container's.
+- **Not a validation command.** A generator command may never also be one of
+  the task's validation commands. Check-input, `pec register-contract` and the
+  worker allow-list renderer each refuse the pair. Commands compare as argv.
+- **Reproducibility at verify.** `pec verify` re-runs every declared generator,
+  in declaration order, in a clean checkout of the worker's result (HEAD plus
+  the observed changed files, nothing else). The checkout must be
+  byte-identical afterwards. A path the generator rewrites, creates or deletes
+  fails the `generators_reproducible` gate by name, so a hand-edited generated
+  file fails. So does a non-zero exit. An undeclared host fails
+  `generator_network`. Both gates appear only when the task declares
+  generators.
+
 A document that declares the architecture schema in its frontmatter classifies
 as `architecture-intent.v1` here with no extra flag. Unmarked architecture-grade
 prose is admitted by the same deterministic classifier. The compile-only target
