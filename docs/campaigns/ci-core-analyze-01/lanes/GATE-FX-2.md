@@ -49,7 +49,11 @@ the previous lane commit: the residual test and every provenance test failed the
   --untracked-files=all` must be empty (ignored files such as `.l9/` do not count). Any other
   word (`-c`, an environment assignment, `--squash`, `--no-ff`, `-s`, `-m`, a second target)
   makes it not this form, so it keeps the undeterminable classification. Only the segment is
-  exempted: `… && echo x > ops/x.py` is still judged. The AUD-PATCH-ROUTE history-entry rule
+  exempted: `… && echo x > ops/x.py` is still judged. Auditor round 1 (at `50dbb489`): git
+  resolves the word `origin/main` through `refs/heads` and `refs/tags` before
+  `refs/remotes`, so the form also requires that the word resolve to exactly
+  `refs/remotes/origin/main` and that no `refs/heads/origin/main`, `refs/tags/origin/main`
+  or `refs/origin/main` exists. The AUD-PATCH-ROUTE history-entry rule
   is unchanged and still judges what the merge brings.
 - **D3 — the session scratchpad (`in_session_scratchpad`).** A root named by
   `git_guardrails.SCRATCH_ROOT_ENV` (`L9_SCRATCH_ROOT`, `CLAUDE_SCRATCHPAD`,

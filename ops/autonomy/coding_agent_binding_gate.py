@@ -4985,13 +4985,17 @@ def cto_ff_sync(words: list[str], here: Path, own: Path) -> bool:
     top, own_top = _toplevel(repo), _toplevel(own)
     if top is None or own_top is None or top != own_top:
         return False
+    # The word git merges is `origin/main`, which git resolves through refs/heads and
+    # refs/tags before refs/remotes (gitrevisions). A local branch or tag of that name would
+    # move HEAD somewhere else, so the exemption holds only when no such ref exists and the
+    # word names exactly the remote-tracking branch (auditor round 1, 50dbb489).
+    tracking = _resolves(top, "refs/remotes/origin/main")
+    if tracking is None or _resolves(top, _FF_SYNC_TARGET) != tracking:
+        return False
+    for shadow in ("refs/heads/origin/main", "refs/tags/origin/main", "refs/origin/main"):
+        if _git_out(top, "rev-parse", "--verify", "-q", shadow) is not None:
+            return False
     try:
-        ref = subprocess.run(
-            ["git", "-C", str(top), "show-ref", "--verify", "-q", "refs/remotes/origin/main"],
-            capture_output=True,
-            timeout=5,
-            check=False,
-        )
         status = subprocess.run(
             ["git", "-C", str(top), "status", "--porcelain", "--untracked-files=all"],
             capture_output=True,
@@ -5000,7 +5004,7 @@ def cto_ff_sync(words: list[str], here: Path, own: Path) -> bool:
         )
     except (OSError, subprocess.SubprocessError):
         return False
-    return ref.returncode == 0 and status.returncode == 0 and not status.stdout.strip()
+    return status.returncode == 0 and not status.stdout.strip()
 
 
 #: The Claude Code session scratchpad: ``<tmp>/claude-<uid>/s/<id>/scratchpad``.
