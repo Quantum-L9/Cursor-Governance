@@ -98,6 +98,11 @@ code from CTO sessions on 2026-12-08 (#1610).
   `cmd | getline` is undeterminable) and on its files under `-i inplace`. A formatter run
   behind a runner (`python3 -m ruff format`, `python3 -m black`, `uv run black`) is a
   formatter.
+  Round 2 (auditor at `5d63adc`): a shell (`bash`, `sh`, `zsh`, `dash`, `ksh`, ...) that
+  reads its program from a pipe (no script, or `-s`) is judged on the visible piped
+  program as a shell command; a pipe it cannot see (`curl … | sh`) is undeterminable.
+  Perl/ruby open modes (`open(F, ">x")`, `'>>'`, `"| cmd"`, `qx`, `sysopen`) count as
+  writes in a foreign program.
 - **Path fence (CTO ANSWER GATE-FX).** This lane edits nothing under `ops/memory/**`,
   `tests/ops/memory/**`, `ops/config/memory-hook-envelopes.json`,
   `ops/graphiti/hydration/**`, `ops/hooks/plan_memory_prefetch.py`,

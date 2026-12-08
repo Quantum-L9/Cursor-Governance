@@ -2335,9 +2335,52 @@ _PY_OPAQUE_MODULES = frozenset({"importlib", "ctypes", "runpy", "pty", "multipro
 _FOREIGN_PROGRAM_WRITES = re.compile(
     r"""open\([^)]*['"][rbt]*[wax+]|writeFile|appendFile|unlink|rename|rmSync|mkdir|copyFile|"""
     r"""child_process|\bspawn|\bexecSync|\bsystem\b|\bexec\b|`|File\.(?:write|delete|open)|"""
-    r"""\bFileUtils\b|\bIO\.(?:write|popen)|\bfs\.""",
+    r"""\bFileUtils\b|\bIO\.(?:write|popen)|\bfs\.|"""
+    # perl/ruby open modes: open(F, ">x"), open(F, '>>', $x), open(F, "| cmd"), qx//
+    r"""\bopen\s*\(?[^;]*?['"]\s*\+?(?:>|\|)|\|\s*['"]\s*\)|\bqx\b|\bsysopen\b""",
     re.IGNORECASE,
 )
+
+#: Shells that run a program read from stdin when given no script (or ``-s``).
+_STDIN_SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "busybox-sh"})
+
+
+def _shell_stdin_targets(
+    command: list[str],
+    stdin: str | None,
+    segment: str,
+    piped: str | None,
+    here: Path,
+    command_targets: _CommandTargets,
+) -> list[Path]:
+    """Files a shell writes when it runs a program piped into it (``echo … | bash``).
+
+    A heredoc or ``<<<`` program is already judged as the command string it carries
+    (``_executed_segments``); a ``-c`` string likewise. A program arriving on a pipe is
+    judged here when the segment before shows it; otherwise it is undeterminable."""
+    if not command or Path(command[0]).name not in _STDIN_SHELLS:
+        return []
+    argv: list[str] = []
+    for word in command[1:]:
+        if word.startswith(("<", ">")) or re.match(r"\d*>|&>", word):
+            if word.startswith("<"):
+                return []  # heredoc, here-string or input file: judged elsewhere or a script
+            break
+        argv.append(word)
+    if "-c" in argv or stdin is not None or _here_string(segment) is not None:
+        return []
+    options = [word for word in argv if word.startswith("-")]
+    scripts = [word for word in argv if not word.startswith("-")]
+    reads_stdin = not scripts or any(
+        word == "-s" or (re.fullmatch(r"-[a-zA-Z]+", word) and "s" in word[1:]) for word in options
+    )
+    if not reads_stdin or {"--version", "--help"}.intersection(options):
+        return []
+    if piped is None:
+        raise _Undeterminable(
+            f"{Path(command[0]).name} runs a program on stdin the command does not show"
+        )
+    return command_targets(piped, here)
 
 
 def _py_name(node: Any) -> str:
@@ -2762,6 +2805,7 @@ def _segment_write_targets(
         if program in _AWK_PROGRAMS:
             raw.extend(_awk_targets(args))
         paths.extend(_program_targets(command, stdin, here, nested, segment=segment, piped=piped))
+        paths.extend(_shell_stdin_targets(command, stdin, segment, piped, here, nested))
         if program in _ARGUMENT_WRITERS or program == "dd":
             raw.extend(_argument_targets(program, args))
             if program == "patch":
