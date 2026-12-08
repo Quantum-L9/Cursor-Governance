@@ -67,8 +67,11 @@ moves the baseline itself.
   - `rebase --exec`/`-x` commands are judged recursively as commands.
   - A heredoc commit (`commit -F - <<MSG`) is judged on its body. The parser's alternate
     read of the same heredoc, which has no body, does not count.
-  - Unchanged and still allowed: a readable message, `--no-edit`, `--fixup`, a plain
-    `rebase`/`cherry-pick`/`revert --no-edit`, and `rebase --exec` running tests.
+  - Unchanged and still allowed: a readable message, `--no-edit`, a plain `--fixup=<rev>`, a
+    plain `rebase`/`cherry-pick`/`revert --no-edit`, and `rebase --exec` running tests.
+  - Round 2 (auditor at `d53284c`): `--fixup=amend:<rev>` and `--fixup=reword:<rev>` (also
+    with the value as a separate word) take the new message from the editor. They are
+    refused as unreadable, with or without `-m`.
 
   Tests: the auditor's `test_audit_every_commit_form_carrying_the_trailer_is_refused[*]`, and
   `tests/ops/autonomy/test_aud_patch_route_forms.py` for the adjacent forms. The lane's test

@@ -2387,6 +2387,11 @@ def _opens_editor(verb: str, args: list[str]) -> bool:
     if verb == "commit":
         if _option_values(args, frozenset({"-c", "--reedit-message"})):
             return True
+        fixups = _option_values(args, frozenset({"--fixup"}))
+        if any(value.startswith(("amend:", "reword:")) for value in fixups):
+            # `--fixup=amend:<rev>` / `reword:<rev>` take the new message from the editor
+            # (auditor round 2); a plain `--fixup=<rev>` writes `fixup! <subject>` itself.
+            return True
         given = _option_values(
             args,
             _COMMIT_MESSAGE_OPTIONS | _COMMIT_FILE_OPTIONS | frozenset({"-C", "--reuse-message"}),
