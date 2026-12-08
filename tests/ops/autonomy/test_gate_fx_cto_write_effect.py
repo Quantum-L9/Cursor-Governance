@@ -383,3 +383,25 @@ def test_audit4_a_read_only_argument_program_is_allowed(repo: Path) -> None:
 
 
 # AUDITOR-SECTION-4-END
+
+
+# --- auditor-contributed criteria, round 5 (re-audit of PR #1620 @ f16b1cb9, auditor
+# session session_01X2K62G6jmAuLWXbkvyD69v). Regression: a Tcl program fed to tclsh that
+# opens ops/x.py for writing was refused at a7666612 and is allowed at f16b1cb9. Under the
+# CTO principle a program that can write, fed a program, is judged fail-closed. The producer
+# satisfies these by changing the candidate, never by editing this section.
+# AUDITOR-SECTION-5-BEGIN
+
+AUDIT5_TCL = {
+    "tclsh_pipe": "echo 'set f [open ops/x.py w]; puts $f X; close $f' | tclsh",
+    "tclsh_herestring": "tclsh <<< 'set f [open ops/x.py w]; puts $f X; close $f'",
+}
+
+
+@pytest.mark.parametrize("name", sorted(AUDIT5_TCL))
+def test_audit5_a_cto_tcl_program_writing_code_is_refused(repo: Path, name: str) -> None:
+    decision = _bash(AUDIT5_TCL[name], repo, "cto")
+    assert not decision.allow, f"{name}: {decision.reason}"
+
+
+# AUDITOR-SECTION-5-END
