@@ -290,21 +290,44 @@ def _pool_reason(
             return SECOND_AUDITOR_REASON
         return None
     if short in POOL_STEERING_TOOLS:
+        targets = _targets(tool_input)
         allowed = session_role.pool_member_ids(pool) | ({master} if master else set())
-        outside = _targets(tool_input) - allowed
-        if outside:
+        if short == "unarchive_session":
+            return _unarchive_reason(targets, allowed, pool, session_id or "")
+        if targets - allowed:
             return POOL_REASON.format(pool=session_role.pool_path(session_id or ""))
-        if short == "unarchive_session" and session_role.pool_has_auditor(pool):
-            # An archived auditor recovered into the pool as a child must not come back
-            # beside a live auditor: one auditor per pool (G13). Unreadable: fail closed.
-            import pool_archive  # noqa: PLC0415 - sibling module
+    return None
 
-            try:
-                archived = pool_archive.archived_roles(session_id or "")
-            except pool_archive.ArchiveUnreadable:
-                return SECOND_AUDITOR_REASON
-            if any(archived.get(t) == session_role.ROLE_AUDITOR for t in _targets(tool_input)):
-                return SECOND_AUDITOR_REASON
+
+def _unarchive_reason(
+    targets: set[str], allowed: set[str], pool: dict[str, Any], cto: str
+) -> str | None:
+    """Unarchive only this CTO's own children, and never a second live auditor (G13).
+
+    Archiving removes a child from the pool record, so the pool alone cannot admit its
+    unarchive (POOL-UNARCHIVE). This CTO's archived children are recorded beside the pool
+    (``pool_archive``): the observer writes that sidecar only from the host's
+    ``archive_session`` result for a session that was in this CTO's pool, and every pool
+    member entered from the host (this CTO's own ``create_session`` result, or a
+    host-reported ``parent_session_id`` equal to this CTO). A target there is this CTO's
+    child and may come back; any other session stays refused. An unreadable sidecar admits
+    nothing beyond the pool and keeps the one-auditor rule closed.
+    """
+    import pool_archive  # noqa: PLC0415 - sibling module
+
+    try:
+        archived: dict[str, str] | None = pool_archive.archived_roles(cto)
+    except pool_archive.ArchiveUnreadable:
+        archived = None
+    if targets - (allowed | set(archived or {})):
+        return POOL_REASON.format(pool=session_role.pool_path(cto))
+    if session_role.pool_has_auditor(pool):
+        # An archived auditor must not come back beside a live auditor: one auditor per
+        # pool (G13). Unreadable sidecar: fail closed.
+        if archived is None:
+            return SECOND_AUDITOR_REASON
+        if any(archived.get(t) == session_role.ROLE_AUDITOR for t in targets):
+            return SECOND_AUDITOR_REASON
     return None
 
 
