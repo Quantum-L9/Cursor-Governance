@@ -55,6 +55,16 @@ into `.claude/settings.json` by `ops/scripts/reconcile_claude_settings.py` and
 - The existing settings and permissions tests pass, and the rendering is
   idempotent.
 
+## CTO rulings (2026-12-08)
+
+- Q1: two rules, one per mode, are accepted; both transports are sanctioned
+  (§6.2.17).
+- Q2: the MQ-a non-queue golden `org-only-.github:clean` changes to the
+  refusal (exit 6, `REFUSED`, no writes). The operator directive changes that
+  contract; it is not a weakened test. No other golden changes.
+
 ## Tests
 
 - `tests/ops/autonomy/test_merge_perm.py`
+- `tests/ops/autonomy/test_stack_safe_merge_nonqueue_fixtures.py` (the one
+  expectation above)
