@@ -438,3 +438,57 @@ def test_landed_rules_b_and_g_are_in_both_rendered_prompts(
 def test_lcto_pec_contract_requires_the_b_and_g_markers() -> None:
     assert FIX_FIRST[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
     assert NESTING[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
+
+
+#: Item o (operator-approved [M-81], relayed by the CTO, verbatim). Part (c), the audit re-relay
+#: threshold, is held: its shipped value is pinned in an auditor-authored suite
+#: (test_cto_relay_due.py), which a builder never edits.
+VELOCITY_QUOTE = (
+    "I think the max velocity constantly being violated is YOUR fault. You allow CTO's to have "
+    "idle agents. Youre the one responsible for keeping the swarm progressing so its on YOU."
+)
+ITEM_O: dict[str, tuple[str, ...]] = {
+    "a-wake": (
+        "WAKE: HOURLY FLOOR PLUS PULSE",
+        VELOCITY_QUOTE,
+        "an hourly create_trigger floor",
+        "a re-armed send_later pulse",
+        "about every 20 minutes, or every 7 minutes while any head awaits audit",
+        "re-armed every check-in",
+        "the minimum interval is 1 hour",
+    ),
+    "b-master-sweep": (
+        "MASTER SWEEP (10-minute pulse)",
+        "(1) is the master blocking anyone",
+        "(2) drain READY with cto_campaign.py ready-check and stack_safe_merge.py",
+        "(3) liveness with cto_campaign.py tick --children/--events",
+        "(4) fill free slots",
+        "(5) verify the last sweep's directives were acknowledged and acted on",
+        "escalating only operator-dependent blockers",
+    ),
+    "utilization": (
+        "KEEP THE SWARM BUSY",
+        "keep every builder and auditor busy with authorized independent work",
+        "stand down and archive only when no work remains",
+    ),
+}
+
+
+@pytest.mark.parametrize("surface", ["master", "reporting", "pec", "lcto_md", "lcto_pec_md"])
+@pytest.mark.parametrize("rule", sorted(ITEM_O))
+def test_item_o_is_in_every_surface(rule: str, surface: str) -> None:
+    text = SURFACES[surface]()
+    missing = [token for token in ITEM_O[rule] if _flat(token) not in text]
+    assert not missing, (rule, surface, missing)
+
+
+def test_item_o_wake_supersedes_the_cron_only_wakeup() -> None:
+    assert (
+        'supersedes "one recurring mcp__claude-code-remote__create_trigger (cron) bound to the '
+        'CTO session itself, replacing any chain of one-shot send_later calls"'
+    ) in _master()
+
+
+def test_item_o_markers_are_required_in_the_cto_pec_prompt() -> None:
+    for rule in ITEM_O.values():
+        assert rule[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
