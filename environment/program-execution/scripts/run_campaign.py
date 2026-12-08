@@ -9116,8 +9116,192 @@ def attest_command(argv: list[str]) -> int:
     return 0
 
 
+RETRY_PARK_RECEIPT_SCHEMA = "l9.program-execution.retry-park-receipt.v1"
+#: Runtime state a retry from base parks, as (receipt label, path under $L9_ROOT).
+RETRY_PARKED_TREES = ("programs", "primed", "program-worktrees")
+
+
+def _tree_inventory(root: Path) -> dict[str, str]:
+    """sha256 of every regular file under ``root``; symlinks by their target."""
+    inventory: dict[str, str] = {}
+    for path in sorted(root.rglob("*")):
+        rel = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            inventory[rel] = f"symlink:{os.readlink(path)}"
+        elif path.is_file():
+            digest = hashlib.sha256()
+            with path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1 << 20), b""):
+                    digest.update(chunk)
+            inventory[rel] = f"sha256:{digest.hexdigest()}"
+    return inventory
+
+
+def _campaign_target_checkout(root: Path, campaign_id: str) -> Path | None:
+    """The campaign's target checkout: LAUNCH.json's, else program-worktrees/<cid>."""
+    candidates: list[Path] = []
+    launch_path = root / "programs" / campaign_id / "runtime" / "LAUNCH.json"
+    try:
+        launch = json.loads(launch_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        launch = {}
+    if isinstance(launch, dict):
+        named = str(launch.get("target_worktree") or launch.get("target_tree") or "")
+        if named:
+            candidates.append(Path(named))
+    candidates.append(root / "program-worktrees" / campaign_id)
+    return next((path for path in candidates if is_git_repo(path)), None)
+
+
+def _refuse_published_campaign_branch(root: Path, campaign_id: str) -> None:
+    """Refuse when origin carries campaign/<cid>, or when that cannot be determined."""
+    branch = f"campaign/{campaign_id}"
+    checkout = _campaign_target_checkout(root, campaign_id)
+    if checkout is None:
+        raise CampaignError(
+            f"{campaign_id}: no target checkout to ask whether origin carries {branch}; "
+            "refusing to park state whose publication cannot be determined",
+            error_code="RETRY_BRANCH_STATE_UNKNOWN",
+        )
+    origin = run_cmd(
+        ["git", "-C", str(checkout), "remote", "get-url", "origin"],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    if origin.returncode != 0:
+        # A pre-birth workspace has no remote at all, so nothing was published.
+        return
+    probe = run_cmd(
+        ["git", "-C", str(checkout), "ls-remote", "--heads", "origin", branch],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    if probe.returncode != 0:
+        raise CampaignError(
+            f"{campaign_id}: cannot read origin from {checkout} "
+            f"({(probe.stderr or probe.stdout).strip()}); refusing to park",
+            error_code="RETRY_BRANCH_STATE_UNKNOWN",
+        )
+    if probe.stdout.strip():
+        raise CampaignError(
+            f"{campaign_id}: origin/{branch} exists; the campaign is published. Retrying it "
+            "from base would orphan that branch -- close or publish it first",
+            error_code="RETRY_CAMPAIGN_PUBLISHED",
+        )
+
+
+def retry_from_base(*, campaign_id: str, root: Path) -> dict[str, Any]:
+    """Park a campaign's runtime state so the next `make campaign` starts from base (#1452).
+
+    Refuses while the Controller reports a live execution attempt, and while
+    origin carries ``campaign/<cid>``. Otherwise moves programs/<cid>,
+    primed/<cid> and program-worktrees/<cid> under
+    ``$L9_ROOT/parked/<cid>/<utc>/`` -- never inside programs/<cid>, which
+    ``quarantine_occupied`` would move -- and writes a receipt with the sha256
+    of every parked file. Nothing is deleted.
+    """
+    refuse_hash_campaign_id(campaign_id)
+    sources = {label: root / label / campaign_id for label in RETRY_PARKED_TREES}
+    present = {label: path for label, path in sources.items() if path.exists()}
+    if not present:
+        raise CampaignError(
+            f"no runtime state for {campaign_id} under {root}; nothing to retry from base",
+            error_code="CAMPAIGN_MISSING",
+        )
+    workspace = sources["programs"]
+    if (workspace / "runtime" / "state.sqlite").is_file():
+        status = pec_cmd(workspace, "status")
+        live = [item for item in status.get("live_execution_attempts") or [] if item]
+        if live:
+            raise CampaignError(
+                f"{campaign_id}: {len(live)} live execution attempt(s) "
+                f"({', '.join(str(item.get('task_id') or '?') for item in live)}); "
+                "settle them (pec fail / recover-execution) before retrying from base",
+                error_code="RETRY_LIVE_ATTEMPTS",
+            )
+    _refuse_published_campaign_branch(root, campaign_id)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    dest = root / "parked" / campaign_id / stamp
+    if dest.exists():
+        raise CampaignError(f"{dest} already exists; retry again in a second")
+    dest.mkdir(parents=True)
+    parked: list[dict[str, Any]] = []
+    try:
+        for label, path in present.items():
+            target = dest / label
+            path.rename(target)
+            inventory = _tree_inventory(target) if target.is_dir() else {}
+            parked.append(
+                {
+                    "label": label,
+                    "from": str(path),
+                    "to": str(target),
+                    "file_count": len(inventory),
+                    "tree_sha256": hashlib.sha256(
+                        json.dumps(inventory, sort_keys=True).encode("utf-8")
+                    ).hexdigest(),
+                    "files": inventory,
+                }
+            )
+    finally:
+        receipt: dict[str, Any] = {
+            "schema": RETRY_PARK_RECEIPT_SCHEMA,
+            "campaign_id": campaign_id,
+            "parked_at": stamp,
+            "reason": "run_campaign.py retry --from-base",
+            "complete": len(parked) == len(present),
+            "parked": parked,
+        }
+        receipt["receipt_sha256"] = hashlib.sha256(
+            json.dumps(receipt, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        _write_json_atomic(dest / "PARK_RECEIPT.json", receipt)
+    log(f"parked {campaign_id} → {dest}; the next make campaign starts from base")
+    return {
+        "status": "PARKED",
+        "campaign_id": campaign_id,
+        "parked_to": str(dest),
+        "receipt": str(dest / "PARK_RECEIPT.json"),
+        "receipt_sha256": receipt["receipt_sha256"],
+        "parked": [item["label"] for item in parked],
+    }
+
+
+def build_retry_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="run_campaign.py retry",
+        description=(
+            "Retry a campaign from its base: park its runtime state with a sha256 receipt so "
+            "the next make campaign for the same id rebuilds from scratch."
+        ),
+    )
+    parser.add_argument("--campaign", required=True, help="campaign id")
+    parser.add_argument(
+        "--from-base",
+        action="store_true",
+        required=True,
+        help="park programs/, primed/ and program-worktrees/ state under parked/<cid>/<utc>/",
+    )
+    parser.add_argument("--l9-root", type=Path, default=None)
+    return parser
+
+
+def retry_command(argv: list[str]) -> int:
+    args = build_retry_parser().parse_args(argv)
+    try:
+        root = (args.l9_root or campaign_runtime_root()).expanduser().resolve()
+        result = retry_from_base(campaign_id=str(args.campaign).strip(), root=root)
+    except CampaignError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return exc.exit_code
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
+    if raw and raw[0] == "retry":
+        return retry_command(raw[1:])
     if raw and raw[0] == "trace":
         return trace_command(raw[1:])
     if raw and raw[0] == "attest-resume-source":

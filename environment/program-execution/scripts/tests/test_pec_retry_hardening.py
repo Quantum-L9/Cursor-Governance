@@ -183,5 +183,140 @@ class HookWorkerBriefCarriesPriorEvidenceTests(unittest.TestCase):
         self.assertIn("- UNAVAILABLE: none", brief)
 
 
+def _git(*args: str, cwd: Path | None = None) -> str:
+    completed = subprocess.run(
+        ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return completed.stdout
+
+
+class RetryFromBaseTests(unittest.TestCase):
+    """#1452: `run_campaign.py retry --campaign <cid> --from-base`."""
+
+    CID = "retry-proof"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.mod = _load("pe_c_run_campaign_retry", SCRIPT)
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = Path(self._tmp.name)
+        self.root = base / "l9"
+        self.origin = base / "origin.git"
+        _git("init", "--bare", "-b", "main", str(self.origin))
+        seed = base / "seed"
+        _git("init", "-b", "main", str(seed))
+        (seed / "README.md").write_text("base\n", encoding="utf-8")
+        _git("add", "README.md", cwd=seed)
+        _git("commit", "-m", "base", cwd=seed)
+        _git("push", str(self.origin), "main", cwd=seed)
+        self.checkout = self.root / "program-worktrees" / self.CID
+        self.checkout.parent.mkdir(parents=True)
+        _git("clone", str(self.origin), str(self.checkout))
+        runtime = self.root / "programs" / self.CID / "runtime"
+        runtime.mkdir(parents=True)
+        (runtime / "LAUNCH.json").write_text(
+            json.dumps({"campaign_id": self.CID, "target_worktree": str(self.checkout)}),
+            encoding="utf-8",
+        )
+        (runtime / "state.sqlite").write_bytes(b"controller state")
+        primed = self.root / "primed" / self.CID
+        primed.mkdir(parents=True)
+        (primed / "PREPARE_STATE.json").write_text("{}\n", encoding="utf-8")
+
+    def _status(self, live: list[dict[str, Any]]) -> Any:
+        def fake(workspace: Path, command: str, *rest: str) -> dict[str, Any]:
+            self.assertEqual(command, "status")
+            self.assertEqual(workspace, self.root / "programs" / self.CID)
+            return {"live_execution_attempts": live, "tasks": []}
+
+        return unittest.mock.patch.object(self.mod, "pec_cmd", side_effect=fake)
+
+    def _untouched(self) -> None:
+        for label in self.mod.RETRY_PARKED_TREES:
+            self.assertTrue((self.root / label / self.CID).exists(), label)
+        self.assertFalse((self.root / "parked").exists())
+
+    def test_refuses_while_an_attempt_is_live(self) -> None:
+        with self._status([{"task_id": "TASK-002", "attempt_id": "A"}]):
+            with self.assertRaises(self.mod.CampaignError) as ctx:
+                self.mod.retry_from_base(campaign_id=self.CID, root=self.root)
+        self.assertEqual(ctx.exception.error_code, "RETRY_LIVE_ATTEMPTS")
+        self.assertIn("TASK-002", str(ctx.exception))
+        self._untouched()
+
+    def test_refuses_when_the_campaign_branch_is_published(self) -> None:
+        _git("push", "origin", f"main:refs/heads/campaign/{self.CID}", cwd=self.checkout)
+        with self._status([]):
+            with self.assertRaises(self.mod.CampaignError) as ctx:
+                self.mod.retry_from_base(campaign_id=self.CID, root=self.root)
+        self.assertEqual(ctx.exception.error_code, "RETRY_CAMPAIGN_PUBLISHED")
+        self._untouched()
+
+    def test_refuses_when_publication_cannot_be_determined(self) -> None:
+        _git(
+            "remote", "set-url", "origin", str(self.origin.parent / "absent.git"), cwd=self.checkout
+        )
+        with self._status([]):
+            with self.assertRaises(self.mod.CampaignError) as ctx:
+                self.mod.retry_from_base(campaign_id=self.CID, root=self.root)
+        self.assertEqual(ctx.exception.error_code, "RETRY_BRANCH_STATE_UNKNOWN")
+        self._untouched()
+
+    def test_parks_every_tree_with_a_sha256_receipt(self) -> None:
+        expected = {
+            label: {
+                path.relative_to(self.root / label / self.CID).as_posix(): hashlib.sha256(
+                    path.read_bytes()
+                ).hexdigest()
+                for path in (self.root / label / self.CID).rglob("*")
+                if path.is_file() and not path.is_symlink()
+            }
+            for label in self.mod.RETRY_PARKED_TREES
+        }
+        with self._status([]):
+            result = self.mod.retry_from_base(campaign_id=self.CID, root=self.root)
+        self.assertEqual(result["status"], "PARKED")
+        parked = Path(result["parked_to"])
+        self.assertEqual(parked.parent, self.root / "parked" / self.CID)
+        for label in self.mod.RETRY_PARKED_TREES:
+            self.assertFalse((self.root / label / self.CID).exists(), label)
+            self.assertTrue((parked / label).is_dir(), label)
+        receipt = json.loads((parked / "PARK_RECEIPT.json").read_text(encoding="utf-8"))
+        self.assertEqual(receipt["schema"], self.mod.RETRY_PARK_RECEIPT_SCHEMA)
+        self.assertTrue(receipt["complete"])
+        self.assertEqual(receipt["receipt_sha256"], result["receipt_sha256"])
+        body = {key: value for key, value in receipt.items() if key != "receipt_sha256"}
+        self.assertEqual(
+            receipt["receipt_sha256"],
+            hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest(),
+        )
+        recorded = {item["label"]: item["files"] for item in receipt["parked"]}
+        for label, files in expected.items():
+            self.assertEqual(
+                {rel: digest.removeprefix("sha256:") for rel, digest in recorded[label].items()},
+                files,
+                label,
+            )
+
+    def test_cli_entrypoint_parks_and_refuses_an_unknown_campaign(self) -> None:
+        with self._status([]):
+            code = self.mod.main(
+                ["retry", "--campaign", self.CID, "--from-base", "--l9-root", str(self.root)]
+            )
+        self.assertEqual(code, 0)
+        self.assertTrue((self.root / "parked" / self.CID).is_dir())
+        code = self.mod.main(
+            ["retry", "--campaign", "absent", "--from-base", "--l9-root", str(self.root)]
+        )
+        self.assertNotEqual(code, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
