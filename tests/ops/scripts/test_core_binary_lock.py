@@ -192,9 +192,7 @@ def test_verified_asset_installs_once_and_reinstalls_offline_from_cache(
     fx = Fixture(tmp_path, tool=tool)
     calls = fx.serve(monkeypatch, fx.asset)
     installed = fx.install()
-    assert calls == [
-        f"https://github.com/example/{tool}/releases/download/v9.9.9/{fx.asset_name}"
-    ]
+    assert calls == [f"https://github.com/example/{tool}/releases/download/v9.9.9/{fx.asset_name}"]
     assert installed == fx.install_root / tool / "9.9.9" / tool
     assert (fx.bin / tool).resolve() == installed.resolve()
     assert "9.9.9 (Core lock)" in cbl.check(tool, bin_dir=fx.bin, repo=fx.repo)
