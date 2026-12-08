@@ -1,0 +1,282 @@
+"""Lane A4: the evidence-bound l9.audit-verdict/v1, amended in place (CA-D12).
+
+Spec: docs/campaigns/12-08-26/conformance-auditor/A4-evidence-bound-verdict.md. These tests hold:
+
+* every real verdict comment of this campaign (CG #1611, #1612, #1613) still parses, with the
+  same verdict, and a record without the new blocks is byte-identical to the old shape;
+* the per-finding closure record, the ``Audit tests:`` block and the obligation lines parse and
+  round-trip through ``render_*``;
+* a PASS naming an intentionally failing audit test, or listing a FAIL or UNKNOWN obligation, is
+  refused.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+
+import audit_verdict as av  # noqa: E402
+
+FIXTURE = Path(__file__).with_name("a4_campaign_verdicts.json")
+REPO = "Quantum-L9/Cursor-Governance"
+PR = 7
+HEAD = "c" * 40
+SPEC = f"{REPO}:docs/campaigns/x.md@{'d' * 40}"
+SHA_A = "1" * 64
+SHA_B = "2" * 64
+OLD_KEYS = {
+    "schema",
+    "repo",
+    "pr",
+    "head_sha",
+    "verdict",
+    "auditor",
+    "comment_id",
+    "issued_at",
+    "members",
+    "required_ci",
+    "lane_spec",
+}
+
+
+def _comment(verdict: str, *extra: str) -> dict[str, Any]:
+    body = [
+        f"AUDIT {verdict} {REPO}#{PR}@{HEAD}",
+        "",
+        "Auditor: auditor-1",
+        f"Required CI at {HEAD}: 6/6 success",
+        f"Lane spec: {SPEC}",
+        "",
+        *extra,
+    ]
+    return {
+        "id": 5,
+        "created_at": "2026-12-08T01:00:00Z",
+        "issue_url": f"https://api.github.com/repos/{REPO}/issues/{PR}",
+        "body": "\n".join(body),
+    }
+
+
+def _real() -> list[dict[str, Any]]:
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))["comments"]
+
+
+# ------------------------------------------------- backward compatibility
+
+
+@pytest.mark.parametrize("comment", _real(), ids=lambda c: str(c["id"]))
+def test_every_campaign_verdict_still_parses(comment: dict[str, Any]) -> None:
+    record = av.parse_comment(comment)
+    assert isinstance(record, av.VerdictRecord), record
+    assert record.verdict == comment["body"].split()[1]
+    assert record.audit_tests is None and record.obligations == ()
+    av.validate_record(record.to_dict())
+
+
+def test_campaign_findings_become_closure_records() -> None:
+    by_id = {c["id"]: av.parse_comment(c) for c in _real()}
+    f1 = by_id[7501361799].closures  # CG#1613 FAIL F1
+    assert [c.finding for c in f1] == ["F1"]
+    fields = dict(f1[0].fields)
+    assert fields["exact_failing_subject"].startswith("the `CANONICAL_LAW.md`")
+    assert "\n" in fields["causal_mechanism"]  # nested bullets are kept as continuation lines
+    assert f1[0].witness_tests == (
+        (
+            "tests/governance/test_authorized_independent_verification_contributions_audit.py",
+            "6d77be720abd1239e7184c6b8fccfa2404fec1c639da9e00bda0e0a4ee45d2de",
+        ),
+    )
+    passes = [r for r in by_id.values() if r.passed]
+    assert passes and all(r.closures == () for r in passes)
+
+
+def test_a_record_without_the_new_blocks_keeps_the_old_shape() -> None:
+    record = av.parse_comment(_comment("PASS"))
+    assert isinstance(record, av.VerdictRecord)
+    assert set(record.to_dict()) == OLD_KEYS
+
+
+# ------------------------------------------------- the amended grammar
+
+
+def test_audit_tests_block_parses() -> None:
+    record = av.parse_comment(
+        _comment(
+            "FAIL",
+            "Audit tests:",
+            f"- tests/ops/autonomy/test_x_audit.py sha256:{SHA_A}",
+            f"- `tests/ops/autonomy/test_y_audit.py` sha256 `{SHA_B}` expect:fail",
+            "",
+            "prose after the block",
+        )
+    )
+    assert isinstance(record, av.VerdictRecord), record
+    assert record.audit_tests == (
+        av.AuditTest("tests/ops/autonomy/test_x_audit.py", SHA_A),
+        av.AuditTest("tests/ops/autonomy/test_y_audit.py", SHA_B, "fail"),
+    )
+    av.validate_record(record.to_dict())
+
+
+def test_audit_tests_none_is_an_empty_list() -> None:
+    record = av.parse_comment(_comment("PASS", "Audit tests: none"))
+    assert isinstance(record, av.VerdictRecord)
+    assert record.audit_tests == ()
+    assert record.to_dict()["audit_tests"] == []
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Audit tests:"],
+        ["Audit tests: tests/x.py"],
+        ["Audit tests: none", f"- tests/test_x.py sha256:{SHA_A}"],
+        ["Audit tests:", "- tests/test_x.py sha256:abc"],
+        ["Audit tests:", f"- ../escape/test_x.py sha256:{SHA_A}"],
+        ["Audit tests:", f"- /abs/test_x.py sha256:{SHA_A}"],
+        ["Audit tests:", f"- tests/test_x.py sha256:{SHA_A}", f"- tests/test_x.py sha256:{SHA_B}"],
+        ["Audit tests: none", "", "Audit tests: none"],
+    ],
+)
+def test_malformed_audit_tests_are_refused(lines: list[str]) -> None:
+    refusal = av.parse_comment(_comment("FAIL", *lines))
+    assert isinstance(refusal, av.Refusal)
+    assert refusal.reason == av.AUDIT_TESTS_MALFORMED
+
+
+def test_obligation_lines_parse() -> None:
+    record = av.parse_comment(
+        _comment(
+            "PASS",
+            "Obligation admitted_subjects_verifiable: PASS — validate-semantics SC-008 at head",
+            "Obligation native_consumer_resolution: NOT_APPLICABLE",
+        )
+    )
+    assert isinstance(record, av.VerdictRecord), record
+    assert record.obligations == (
+        av.Obligation("admitted_subjects_verifiable", "PASS", "validate-semantics SC-008 at head"),
+        av.Obligation("native_consumer_resolution", "NOT_APPLICABLE"),
+    )
+    av.validate_record(record.to_dict())
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Obligation made_up: PASS",
+        "Obligation owner_authority: MAYBE",
+        "Obligation owner_authority:",
+    ],
+)
+def test_malformed_obligations_are_refused(line: str) -> None:
+    refusal = av.parse_comment(_comment("FAIL", line))
+    assert isinstance(refusal, av.Refusal)
+    assert refusal.reason == av.OBLIGATION_MALFORMED
+
+
+def test_an_obligation_stated_twice_is_refused() -> None:
+    refusal = av.parse_comment(
+        _comment("FAIL", "Obligation owner_authority: PASS", "Obligation owner_authority: FAIL")
+    )
+    assert isinstance(refusal, av.Refusal)
+    assert refusal.reason == av.OBLIGATION_MALFORMED
+
+
+# ------------------------------------------------- a PASS never rests on an unmet criterion
+
+
+@pytest.mark.parametrize("state", ["UNKNOWN", "FAIL"])
+def test_a_pass_listing_an_open_obligation_is_refused(state: str) -> None:
+    refusal = av.parse_comment(
+        _comment("PASS", f"Obligation integrated_subject_review: {state} — no combined proof")
+    )
+    assert isinstance(refusal, av.Refusal)
+    assert refusal.reason == av.OBLIGATION_NOT_CLOSED
+
+
+def test_a_fail_may_list_an_open_obligation() -> None:
+    record = av.parse_comment(_comment("FAIL", "Obligation owner_authority: UNKNOWN"))
+    assert isinstance(record, av.VerdictRecord)
+
+
+def test_a_pass_naming_an_intentionally_failing_audit_test_is_refused() -> None:
+    refusal = av.parse_comment(
+        _comment(
+            "PASS",
+            "Audit tests:",
+            f"- tests/ops/autonomy/test_x_audit.py sha256:{SHA_A} expect:fail",
+        )
+    )
+    assert isinstance(refusal, av.Refusal)
+    assert refusal.reason == av.PASS_WITH_FAILING_CRITERION
+
+
+def test_an_open_obligation_pass_never_verifies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """verify() treats the refused PASS as a malformed verdict, never as a PASS."""
+
+    class Client:
+        def pull_head(self, repo: str, pr: int) -> str:
+            return HEAD
+
+        def issue_comments(self, repo: str, pr: int) -> list[dict[str, Any]]:
+            return [_comment("PASS", "Obligation owner_authority: UNKNOWN")]
+
+    result = av.verify(REPO, PR, HEAD, Client())
+    assert isinstance(result, av.Refusal)
+    assert result.reason == av.VERDICT_MISSING
+
+
+# ------------------------------------------------- round trips
+
+
+def test_closure_round_trips() -> None:
+    closure = av.Closure(
+        "F3",
+        "the gate admits an unbound receipt",
+        (
+            ("exact_failing_subject", "`ops/autonomy/x.py:42`"),
+            ("causal_mechanism", "first line\n- nested one\n- nested two"),
+            ("owner", "the lane builder"),
+            ("minimum_fix", "bind the receipt"),
+            (
+                "negative_regression_witness",
+                f"`tests/ops/autonomy/test_x_audit.py` sha256 `{SHA_A}`",
+            ),
+            ("independent_verification", "reproduced"),
+            ("consumer_census", "ready-check only"),
+            ("live_recovery_evidence", "n/a"),
+            ("prevention_opportunity", "a validator"),
+            ("unknowns", "none"),
+        ),
+    )
+    text = av.render_closure(closure)
+    record = av.parse_comment(_comment("FAIL", text))
+    assert isinstance(record, av.VerdictRecord), record
+    assert record.closures == (closure,)
+    assert closure.witness_tests == (("tests/ops/autonomy/test_x_audit.py", SHA_A),)
+    av.validate_record(record.to_dict())
+
+
+def test_audit_tests_and_obligations_round_trip() -> None:
+    tests = (
+        av.AuditTest("tests/ops/autonomy/test_x_audit.py", SHA_A),
+        av.AuditTest("tests/ops/autonomy/test_y_audit.py", SHA_B, "fail"),
+    )
+    obligations = (
+        av.Obligation("owner_authority", "PASS", "registry entry names its owner"),
+        av.Obligation("predecessor_identity", "NOT_APPLICABLE"),
+    )
+    record = av.parse_comment(
+        _comment("FAIL", av.render_audit_tests(tests), "", av.render_obligations(obligations))
+    )
+    assert isinstance(record, av.VerdictRecord), record
+    assert record.audit_tests == tests
+    assert record.obligations == obligations
+    assert av.parse_comment(_comment("PASS", av.render_audit_tests(()))).audit_tests == ()  # type: ignore[union-attr]

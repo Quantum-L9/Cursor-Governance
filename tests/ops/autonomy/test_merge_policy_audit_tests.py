@@ -1,0 +1,304 @@
+"""Lane A4: merge_policy re-reads every audit test a PASS names, at the live head.
+
+Spec: docs/campaigns/12-08-26/conformance-auditor/A4-evidence-bound-verdict.md. READY is refused
+when a named audit test is absent, byte-changed, collected by no required check, or skipped /
+xfailed / dropped from collection (in the file, by pytest options or by an ancestor conftest). The
+witnesses of auditor-publication-bug-fix.md section 10: "builder leaves test bytes intact but
+disables collection" and "merged tree loses the regression test". Every read is a fake.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+
+import campaign_pack  # noqa: E402
+import merge_policy as mp  # noqa: E402
+
+REPO = "Quantum-L9/Cursor-Governance"
+PR = 9
+HEAD = "e" * 40
+TEST_PATH = "tests/ops/autonomy/test_widget_audit.py"
+TEST_BYTES = b"def test_widget():\n    assert 1 + 1 == 2\n"
+TEST_SHA = hashlib.sha256(TEST_BYTES).hexdigest()
+REPO_MK = b"REPO_TEST_FAST_PATHS := \\\n\ttests/ops/autonomy \\\n\ttests/ops/memory\n"
+PYPROJECT = (
+    b'[tool.pytest.ini_options]\nnorecursedirs = ["_archived"]\n'
+    b'addopts = "--import-mode=importlib"\n'
+)
+
+
+@pytest.fixture(autouse=True)
+def _lane_spec_is_published(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        campaign_pack,
+        "check",
+        lambda repo, path, commit, client: campaign_pack.PackSpec(repo, path, commit),
+    )
+
+
+def _verdict(*tests: tuple[str, str]) -> dict[str, Any]:
+    body = [
+        f"AUDIT PASS {REPO}#{PR}@{HEAD}",
+        "",
+        "Auditor: auditor-1",
+        f"Required CI at {HEAD}: 1/1 success",
+        f"Lane spec: {REPO}:docs/campaigns/a4.md@{'f' * 40}",
+        "",
+        "Audit tests:",
+        *[f"- {path} sha256:{sha}" for path, sha in tests],
+    ]
+    return {
+        "id": 11,
+        "created_at": "2026-12-08T02:00:00Z",
+        "issue_url": f"https://api.github.com/repos/{REPO}/issues/{PR}",
+        "body": "\n".join(body),
+    }
+
+
+class Fakes:
+    """Verdict, checks and tree reads for one PR at ``HEAD``."""
+
+    def __init__(self, files: dict[str, bytes], tests: tuple[tuple[str, str], ...] | None = None):
+        self.files = files
+        self.comments = [_verdict(*(tests if tests is not None else ((TEST_PATH, TEST_SHA),)))]
+        self.read: list[str] = []
+
+    # VerdictClient
+    def pull_head(self, repo: str, pr: int) -> str:
+        return HEAD
+
+    def issue_comments(self, repo: str, pr: int) -> list[dict[str, Any]]:
+        return self.comments
+
+    # ChecksClient
+    def required_contexts(self, repo: str, pr: int) -> list[str]:
+        return ["ci"]
+
+    def context_states(self, repo: str, sha: str) -> dict[str, str]:
+        return {"ci": "success"}
+
+    # TreeClient
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        assert sha == HEAD, "audit tests are read at the live head only"
+        self.read.append(path)
+        return self.files.get(path)
+
+
+def _files(**extra: bytes) -> dict[str, bytes]:
+    files = {"Repo.mk": REPO_MK, "pyproject.toml": PYPROJECT, TEST_PATH: TEST_BYTES}
+    files.update({k.replace("__", "/").replace("_DOT_", "."): v for k, v in extra.items()})
+    return files
+
+
+def _evaluate(fakes: Fakes, **kwargs: Any) -> mp.Precondition:
+    return mp.evaluate(
+        REPO, PR, HEAD, verdict_client=fakes, checks_client=fakes, tree_client=fakes, **kwargs
+    )
+
+
+def _codes(result: mp.Precondition) -> list[str]:
+    return [finding.code for finding in result.findings]
+
+
+# ------------------------------------------------- READY when every named test holds
+
+
+def test_ready_when_every_named_audit_test_holds() -> None:
+    fakes = Fakes(_files())
+    result = _evaluate(fakes)
+    assert result.met, result.findings
+    assert TEST_PATH in fakes.read
+
+
+def test_a_pass_with_no_audit_tests_reads_no_tree() -> None:
+    fakes = Fakes(_files(), tests=())
+    fakes.comments[0]["body"] = fakes.comments[0]["body"].replace(
+        "Audit tests:", "Audit tests: none"
+    )
+    result = _evaluate(fakes)
+    assert result.met, result.findings
+    assert fakes.read == []
+
+
+# ------------------------------------------------- one negative per refusal
+
+
+def test_absent_at_head_refuses() -> None:
+    """Also the witness 'merged tree loses the regression test'."""
+    files = _files()
+    del files[TEST_PATH]
+    assert _codes(_evaluate(Fakes(files))) == [mp.AUDIT_TEST_MISSING]
+
+
+def test_byte_changed_refuses() -> None:
+    files = _files()
+    files[TEST_PATH] = TEST_BYTES.replace(b"== 2", b"== 2 or True")
+    assert _codes(_evaluate(Fakes(files))) == [mp.AUDIT_TEST_CHANGED]
+
+
+def test_uncollected_by_required_ci_refuses() -> None:
+    path = "tests/governance/test_widget_audit.py"
+    files = _files()
+    files[path] = TEST_BYTES
+    assert _codes(_evaluate(Fakes(files, tests=((path, TEST_SHA),)))) == [mp.AUDIT_TEST_UNCOLLECTED]
+
+
+def test_a_norecursedirs_directory_is_uncollected() -> None:
+    path = "tests/ops/autonomy/_archived/test_widget_audit.py"
+    files = _files()
+    files[path] = TEST_BYTES
+    assert _codes(_evaluate(Fakes(files, tests=((path, TEST_SHA),)))) == [mp.AUDIT_TEST_UNCOLLECTED]
+
+
+def test_a_non_test_file_name_is_uncollected() -> None:
+    path = "tests/ops/autonomy/widget_audit_helpers.py"
+    files = _files()
+    files[path] = TEST_BYTES
+    assert _codes(_evaluate(Fakes(files, tests=((path, TEST_SHA),)))) == [mp.AUDIT_TEST_UNCOLLECTED]
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [
+        b"import pytest\n\n@pytest.mark.skip(reason='later')\n",
+        b"import pytest\n\npytestmark = pytest.mark.xfail(strict=False)\n",
+        b"import pytest\n\npytest.skip('off', allow_module_level=True)\n",
+        b"__test__ = False\n",
+        b"import unittest\n\n@unittest.skip('off')\n",
+    ],
+)
+def test_a_skip_or_xfail_marker_in_the_file_refuses(marker: bytes) -> None:
+    data = marker + TEST_BYTES
+    files = _files()
+    files[TEST_PATH] = data
+    tests = ((TEST_PATH, hashlib.sha256(data).hexdigest()),)
+    assert _codes(_evaluate(Fakes(files, tests=tests))) == [mp.AUDIT_TEST_DISABLED]
+
+
+@pytest.mark.parametrize(
+    ("conftest", "source"),
+    [
+        ("conftest.py", b'collect_ignore = ["tests/ops/autonomy/test_widget_audit.py"]\n'),
+        ("tests/ops/autonomy/conftest.py", b'collect_ignore = ["test_widget_audit.py"]\n'),
+        ("tests/conftest.py", b'collect_ignore_glob = ["ops/*/test_*_audit.py"]\n'),
+        ("tests/ops/conftest.py", b'collect_ignore = []\ncollect_ignore.append("autonomy")\n'),
+        (
+            "tests/ops/autonomy/conftest.py",
+            b"def pytest_collection_modifyitems(items):\n    items[:] = []\n",
+        ),
+        ("conftest.py", b"def pytest_ignore_collect(collection_path):\n    return True\n"),
+    ],
+)
+def test_builder_keeps_bytes_but_disables_collection_in_a_conftest(
+    conftest: str, source: bytes
+) -> None:
+    files = _files()
+    files[conftest] = source
+    assert _codes(_evaluate(Fakes(files))) == [mp.AUDIT_TEST_DISABLED]
+
+
+@pytest.mark.parametrize(
+    "addopts",
+    [
+        "--ignore=tests/ops/autonomy/test_widget_audit.py",
+        "--ignore tests/ops/autonomy",
+        "--deselect tests/ops/autonomy/test_widget_audit.py::test_widget",
+        "--ignore-glob=tests/ops/*/test_*_audit.py",
+    ],
+)
+def test_builder_disables_collection_through_pytest_options(addopts: str) -> None:
+    files = _files()
+    files["pyproject.toml"] = f'[tool.pytest.ini_options]\naddopts = "{addopts}"\n'.encode()
+    assert _codes(_evaluate(Fakes(files))) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_an_unrelated_conftest_ignore_does_not_refuse() -> None:
+    files = _files()
+    files["conftest.py"] = b'collect_ignore = ["skills/other/self_test.py"]\n'
+    assert _evaluate(Fakes(files)).met
+
+
+def test_an_unreadable_tree_refuses() -> None:
+    class Broken(Fakes):
+        def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+            if path == TEST_PATH:
+                raise RuntimeError("HTTP 502")
+            return super().file_bytes(repo, sha, path)
+
+    assert _codes(_evaluate(Broken(_files()))) == [mp.AUDIT_TEST_UNREADABLE]
+
+
+def test_an_unparseable_conftest_refuses() -> None:
+    files = _files()
+    files["tests/conftest.py"] = b"def broken(:\n"
+    assert _codes(_evaluate(Fakes(files))) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_the_verdict_client_reads_the_tree_when_no_tree_client_is_given() -> None:
+    fakes = Fakes({**_files(), TEST_PATH: b"changed"})
+    result = mp.evaluate(REPO, PR, HEAD, verdict_client=fakes, checks_client=fakes)
+    assert _codes(result) == [mp.AUDIT_TEST_CHANGED]
+
+
+def test_an_intentionally_failing_criterion_never_reaches_ready() -> None:
+    fakes = Fakes(_files())
+    fakes.comments[0]["body"] += " expect:fail"
+    result = _evaluate(fakes)
+    assert not result.met
+    assert _codes(result) == [mp.VERDICT_MISSING]
+
+
+# ------------------------------------------------- the collectors are the coverage guard's
+
+
+def _guard() -> Any:
+    path = REPO_ROOT / "tests" / "ops" / "scripts" / "test_required_ci_collects_all_tests.py"
+    spec = importlib.util.spec_from_file_location("_coverage_guard_for_a4", path)
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
+
+
+def test_collectors_match_the_coverage_guard_on_this_tree() -> None:
+    guard = _guard()
+    repo_mk = (REPO_ROOT / mp.REPO_MK).read_text(encoding="utf-8")
+    workflow = (REPO_ROOT / mp.GOVERNANCE_SELF_CHECK).read_text(encoding="utf-8")
+    assert mp.fast_paths(repo_mk) == guard._fast_paths(REPO_ROOT)
+    assert mp.self_check_paths(workflow) == guard._governance_self_check_paths(REPO_ROOT)
+    assert mp.GOVERNANCE_SELF_CHECK_PATHS == guard.GOVERNANCE_SELF_CHECK_PATHS
+    assert mp.TEST_FILE_PATTERNS == guard.TEST_FILE_PATTERNS
+
+
+# ------------------------------------------------- the REST tree client
+
+
+def test_rest_tree_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    answers = {
+        "present.py": subprocess.CompletedProcess([], 0, b"bytes", b""),
+        "absent.py": subprocess.CompletedProcess([], 1, b"", b"gh: Not Found (HTTP 404)"),
+        "broken.py": subprocess.CompletedProcess([], 1, b"", b"gh: Server Error (HTTP 502)"),
+    }
+    calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        return answers[argv[-1].split("/")[-1].split("?")[0]]
+
+    monkeypatch.setattr(mp.subprocess, "run", fake_run)
+    tree = mp.GhRestTree()
+    assert tree.file_bytes(REPO, HEAD, "present.py") == b"bytes"
+    assert tree.file_bytes(REPO, HEAD, "absent.py") is None
+    with pytest.raises(RuntimeError, match="502"):
+        tree.file_bytes(REPO, HEAD, "broken.py")
+    assert calls[0][-1] == f"repos/{REPO}/contents/present.py?ref={HEAD}"
+    assert "Accept: application/vnd.github.raw" in calls[0]

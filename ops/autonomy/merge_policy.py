@@ -27,6 +27,14 @@ no exemption, so the head needs its own PASS. Required checks are still read at 
 The exemption is evaluated only when the caller passes ``merge_facts``; ``GhMergeFacts`` reads
 them over REST.
 
+Audit tests (lane A4). A PASS may name auditor-contributed tests on an ``Audit tests:`` block, each
+bound to its sha256. The verdict's claim is not the evidence: the tool re-reads every named test at
+the live head and refuses unless it is present, byte-identical, collected by a required check
+(the coverage guard's definition: ``REPO_TEST_FAST_PATHS`` in ``Repo.mk`` and the pytest paths
+``governance-self-check`` names, outside ``norecursedirs``), and neither skip/xfail-marked nor
+dropped from collection by ``pytest`` options or an ancestor ``conftest.py``. That covers a builder
+who keeps the bytes but disables collection, and a merged tree that lost the test.
+
 Reads go through injectable clients so callers and tests need no network. Unknown is never a pass:
 an unreadable read is a finding. An unreadable policy file evaluates in ``report`` mode, so it can
 never silently switch a repository off and never blocks a merge.
@@ -34,10 +42,15 @@ never silently switch a repository off and never blocks a merge.
 
 from __future__ import annotations
 
+import ast
+import fnmatch
+import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
+import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -66,6 +79,27 @@ LIVE_CHECKS_NOT_GREEN = "LIVE_CHECKS_NOT_GREEN"
 LIVE_CHECKS_UNREADABLE = "LIVE_CHECKS_UNREADABLE"
 VERIFY_REFUSED = "VERIFY_REFUSED"
 POLICY_UNREADABLE = "POLICY_UNREADABLE"
+AUDIT_TEST_MISSING = "AUDIT_TEST_MISSING"
+AUDIT_TEST_CHANGED = "AUDIT_TEST_CHANGED"
+AUDIT_TEST_UNCOLLECTED = "AUDIT_TEST_UNCOLLECTED"
+AUDIT_TEST_DISABLED = "AUDIT_TEST_DISABLED"
+AUDIT_TEST_UNREADABLE = "AUDIT_TEST_UNREADABLE"
+
+# The required collectors, as the coverage guard defines them
+# (tests/ops/scripts/test_required_ci_collects_all_tests.py; a parity test holds them equal).
+REPO_MK = "Repo.mk"
+GOVERNANCE_SELF_CHECK = ".github/workflows/governance-self-check.yml"
+GOVERNANCE_SELF_CHECK_PATHS = ("environment/agents/adapters/claude-code/tests",)
+TEST_FILE_PATTERNS = ("test_*.py", "*_test.py")
+_FAST_ASSIGN = re.compile(r"^REPO_TEST_FAST_PATHS\s*(?::=|\+=|=)\s*(.*)$")
+#: In-file markers that skip, xfail or uncollect a test.
+_DISABLING_MARKERS = re.compile(
+    r"pytest\.mark\.(?:skip|skipif|xfail)\b|pytest\.(?:skip|xfail|importorskip)\s*\("
+    r"|unittest\.(?:skip|skipIf|skipUnless|expectedFailure)\b|^\s*__test__\s*=\s*False",
+    re.M,
+)
+#: conftest hooks that can drop collected items; their effect cannot be proven by reading.
+_COLLECTION_HOOKS = ("pytest_ignore_collect", "pytest_collection_modifyitems", "pytest_deselected")
 
 _REQUIRED_CI_REASONS = frozenset(
     {
@@ -289,6 +323,239 @@ class Precondition:
         }
 
 
+class TreeClient(Protocol):
+    """Reads one file at a commit. ``None`` means absent there; any exception is unreadable."""
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None: ...
+
+
+@dataclass(frozen=True)
+class GhRestTree:
+    """``TreeClient`` over GitHub REST (``gh api`` contents, raw media type)."""
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        done = subprocess.run(
+            [
+                "gh",
+                "api",
+                "-H",
+                "Accept: application/vnd.github.raw",
+                f"repos/{repo}/contents/{path}?ref={sha}",
+            ],
+            capture_output=True,
+            check=False,
+            timeout=60,
+        )
+        if done.returncode == 0:
+            return done.stdout
+        error = done.stderr.decode("utf-8", "replace")
+        if "HTTP 404" in error:
+            return None
+        raise RuntimeError(f"contents {path}@{sha}: {error.strip()[:300]}")
+
+
+def fast_paths(repo_mk: str) -> list[str]:
+    """The literal paths of every ``REPO_TEST_FAST_PATHS`` assignment in a ``Repo.mk`` text."""
+    lines = repo_mk.splitlines()
+    paths: list[str] = []
+    index = 0
+    while index < len(lines):
+        match = _FAST_ASSIGN.match(lines[index])
+        index += 1
+        if not match:
+            continue
+        chunk = match.group(1)
+        while chunk.rstrip().endswith("\\") and index < len(lines):
+            chunk = chunk.rstrip()[:-1] + " " + lines[index]
+            index += 1
+        paths += chunk.rstrip("\\").split()
+    return paths
+
+
+def self_check_paths(workflow: str | None) -> list[str]:
+    """The named paths governance-self-check's workflow text runs pytest on."""
+    if not workflow:
+        return []
+    return [
+        path
+        for path in GOVERNANCE_SELF_CHECK_PATHS
+        if re.search(rf"pytest\b[^\n]*{re.escape(path)}", workflow)
+    ]
+
+
+def _under(path: str, prefix: str) -> bool:
+    prefix = prefix.strip("/")
+    return path == prefix or path.startswith(prefix + "/")
+
+
+def _covers(path: str, target: str, base: str = "") -> bool:
+    """True when ``target`` (relative to ``base``; a path or a glob) names ``path`` or a parent."""
+    target = target.strip().rstrip("/")
+    if not target:
+        return False
+    full = f"{base}/{target}" if base else target
+    full = full.removeprefix("./")
+    return _under(path, full) or fnmatch.fnmatch(path, full)
+
+
+def _string_entries(source: str, names: tuple[str, ...]) -> list[str]:
+    """String literals assigned or appended to ``names`` in a conftest's source."""
+    tree = ast.parse(source)
+    found: list[str] = []
+    for node in ast.walk(tree):
+        targets: list[ast.expr] = []
+        value: ast.AST | None = None
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+            targets, value = [node.target], node.value
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            owner = node.func.value
+            if isinstance(owner, ast.Name) and owner.id in names:
+                found += [
+                    a.value
+                    for a in node.args
+                    if isinstance(a, ast.Constant) and isinstance(a.value, str)
+                ]
+            continue
+        if value is None or not any(isinstance(t, ast.Name) and t.id in names for t in targets):
+            continue
+        found += [
+            n.value
+            for n in ast.walk(value)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        ]
+    return found
+
+
+def _conftest_disables(path: str, directory: str, source: str) -> str | None:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as exc:
+        return f"{directory or '.'}/conftest.py does not parse ({exc.msg})"
+    hooks = sorted(
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name in _COLLECTION_HOOKS
+    )
+    where = f"{directory}/conftest.py" if directory else "conftest.py"
+    if hooks:
+        return f"{where} defines {', '.join(hooks)}, which can drop it from collection"
+    for entry in _string_entries(source, ("collect_ignore", "collect_ignore_glob")):
+        if _covers(path, entry, directory):
+            return f"{where} lists {entry!r} in collect_ignore"
+    return None
+
+
+def _addopts_disables(path: str, pyproject: str | None) -> tuple[str | None, list[str]]:
+    """(why the pytest options drop ``path``, the norecursedirs patterns)."""
+    if not pyproject:
+        return None, []
+    options = tomllib.loads(pyproject).get("tool", {}).get("pytest", {}).get("ini_options", {})
+    norecurse = [str(item) for item in options.get("norecursedirs", [])]
+    addopts = options.get("addopts", "")
+    tokens = shlex.split(addopts) if isinstance(addopts, str) else [str(a) for a in addopts]
+    flags = ("--ignore", "--ignore-glob", "--deselect")
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        flag, _, value = token.partition("=")
+        if flag in flags:
+            if not value and index + 1 < len(tokens):
+                index += 1
+                value = tokens[index]
+            if _covers(path, value.split("::", 1)[0]):
+                return f"pyproject addopts {flag} {value!r}", norecurse
+        index += 1
+    return None, norecurse
+
+
+def audit_test_findings(
+    repo: str,
+    head_sha: str,
+    tests: Sequence[audit_verdict.AuditTest],
+    tree: TreeClient,
+) -> list[Finding]:
+    """Why the named audit tests do not hold at ``head_sha`` (empty when every one holds)."""
+    try:
+        repo_mk = tree.file_bytes(repo, head_sha, REPO_MK)
+        workflow = tree.file_bytes(repo, head_sha, GOVERNANCE_SELF_CHECK)
+        pyproject = tree.file_bytes(repo, head_sha, "pyproject.toml")
+    except Exception as exc:  # noqa: BLE001 - unreadable is never a pass
+        return [Finding(AUDIT_TEST_UNREADABLE, f"collector files at {head_sha}: {exc}")]
+    collected = fast_paths((repo_mk or b"").decode("utf-8", "replace")) + self_check_paths(
+        workflow.decode("utf-8", "replace") if workflow else None
+    )
+    findings: list[Finding] = []
+    for test in tests:
+        path = test.path
+        try:
+            data = tree.file_bytes(repo, head_sha, path)
+        except Exception as exc:  # noqa: BLE001
+            findings.append(Finding(AUDIT_TEST_UNREADABLE, f"{path} at {head_sha}: {exc}"))
+            continue
+        if data is None:
+            findings.append(Finding(AUDIT_TEST_MISSING, f"{path} is not in the tree at {head_sha}"))
+            continue
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != test.sha256:
+            findings.append(
+                Finding(
+                    AUDIT_TEST_CHANGED,
+                    f"{path} is sha256 {digest} at {head_sha}; the verdict names {test.sha256}",
+                )
+            )
+            continue
+        try:
+            options, norecurse = _addopts_disables(path, (pyproject or b"").decode("utf-8"))
+        except (tomllib.TOMLDecodeError, ValueError) as exc:
+            findings.append(Finding(AUDIT_TEST_UNREADABLE, f"pyproject.toml at {head_sha}: {exc}"))
+            continue
+        parts = path.split("/")
+        name_ok = any(fnmatch.fnmatch(parts[-1], pattern) for pattern in TEST_FILE_PATTERNS)
+        recursed = not any(
+            fnmatch.fnmatch(part, pattern) for part in parts[:-1] for pattern in norecurse
+        )
+        if not (name_ok and recursed and any(_under(path, target) for target in collected)):
+            findings.append(
+                Finding(
+                    AUDIT_TEST_UNCOLLECTED,
+                    f"{path} is collected by no required check at {head_sha} "
+                    "(REPO_TEST_FAST_PATHS in Repo.mk, governance-self-check)",
+                )
+            )
+            continue
+        why = options
+        marker = _DISABLING_MARKERS.search(data.decode("utf-8", "replace"))
+        if why is None and marker:
+            why = f"{path} carries {marker.group(0).strip()!r}"
+        for depth in range(len(parts)):
+            if why is not None:
+                break
+            directory = "/".join(parts[:depth])
+            conftest = f"{directory}/conftest.py" if directory else "conftest.py"
+            try:
+                source = tree.file_bytes(repo, head_sha, conftest)
+            except Exception as exc:  # noqa: BLE001
+                why = f"{conftest} unreadable: {exc}"
+                break
+            if source is not None:
+                why = _conftest_disables(path, directory, source.decode("utf-8", "replace"))
+        if why is not None:
+            findings.append(Finding(AUDIT_TEST_DISABLED, f"{path} at {head_sha}: {why}"))
+    return findings
+
+
+def _tree_for(verdict_client: Any, tree: TreeClient | None) -> TreeClient:
+    """The tree client: the one given, else ``verdict_client`` when it can read files, else REST."""
+    if tree is not None:
+        return tree
+    if callable(getattr(verdict_client, "file_bytes", None)):
+        return verdict_client  # type: ignore[no-any-return]
+    return GhRestTree()
+
+
 def _live_checks(
     repo: str, pr: int, head_sha: str, checks: ChecksClient
 ) -> tuple[tuple[int, int] | None, list[Finding]]:
@@ -363,11 +630,14 @@ def evaluate(
     verdict_client: audit_verdict.VerdictClient,
     checks_client: ChecksClient,
     merge_facts: MergeFacts | None = None,
+    tree_client: TreeClient | None = None,
 ) -> Precondition:
     """Evaluate both halves of the precondition for ``repo#pr`` at its live head ``head_sha``.
 
     With ``merge_facts``, a head with no verdict of its own that only merges the base into an
-    audited head carries that PASS (``pure_merge_carry``); the live checks still decide.
+    audited head carries that PASS (``pure_merge_carry``); the live checks still decide. Audit tests
+    the PASS names are re-read at the live head (``audit_test_findings``) through ``tree_client``,
+    else the verdict client when it can read files, else GitHub REST.
     """
     live, findings = _live_checks(repo, pr, head_sha, checks_client)
     result: audit_verdict.VerdictRecord | audit_verdict.Refusal = audit_verdict.verify(
@@ -394,6 +664,10 @@ def evaluate(
         findings.insert(0, _verdict_findings(result, earlier, head_sha))
     else:
         comment = result.comment_id
+        if result.audit_tests:
+            findings[:0] = audit_test_findings(
+                repo, head_sha, result.audit_tests, _tree_for(verdict_client, tree_client)
+            )
         stated = result.required_ci
         if stated is not None and live is not None and (stated.passed, stated.total) != live:
             findings.insert(
@@ -446,6 +720,11 @@ __all__ = [
     "ChecksClient",
     "Finding",
     "GhMergeFacts",
+    "GhRestTree",
+    "TreeClient",
+    "audit_test_findings",
+    "fast_paths",
+    "self_check_paths",
     "MergeFacts",
     "PolicyUnreadable",
     "Precondition",
