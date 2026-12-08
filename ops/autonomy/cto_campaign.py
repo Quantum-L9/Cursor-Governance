@@ -1138,13 +1138,18 @@ def live_head_checks(repo: str, head: str) -> list[dict[str, str]]:
         if len(runs) < 100:
             break
         page += 1
-    combined = _gh_api(f"repos/{repo}/commits/{head}/status")
-    statuses = (combined or {}).get("statuses") if isinstance(combined, dict) else None
-    if not isinstance(statuses, list):
-        raise CampaignError(f"commit statuses at {head} unreadable")
-    for status in statuses:
-        name, state = str(status.get("context") or "?"), str(status.get("state") or "unknown")
-        found.append({"name": name, "kind": "status", "result": state})
+    page = 1
+    while True:
+        combined = _gh_api(f"repos/{repo}/commits/{head}/status?per_page=100&page={page}")
+        statuses = (combined or {}).get("statuses") if isinstance(combined, dict) else None
+        if not isinstance(statuses, list):
+            raise CampaignError(f"commit statuses at {head} unreadable")
+        for status in statuses:
+            name, state = str(status.get("context") or "?"), str(status.get("state") or "unknown")
+            found.append({"name": name, "kind": "status", "result": state})
+        if len(statuses) < 100:
+            break
+        page += 1
     return found
 
 
