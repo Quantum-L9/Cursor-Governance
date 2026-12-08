@@ -192,8 +192,8 @@ files:
   sha256: 49713e146de1991478f9f30e5f443c79d41d0fe75a13038fa59395199d6485b7
   bytes: 374
 - path: program-execution-blueprint-template/schemas/task-cards.schema.json
-  sha256: 4a0b3b3aa152997747e48a79a2cedd2c6a53cb8d42749f6dcbbae088a4a431e2
-  bytes: 10953
+  sha256: e2107225fe2a630782709cb9f71398e336fb29a26dbc2b9efbeb88ca98536309
+  bytes: 13013
 - path: program-execution-blueprint-template/schemas/unknown-register.schema.json
   sha256: 6e84ce48972fb1f8bb951990c8b54873fd96a86c1c3c468679458c73d5c60239
   bytes: 2140
@@ -327,14 +327,14 @@ files:
   sha256: c71c33aa73f8382311cbc5d71fd5e597f5d0b45f9e9ec798be8a3e189a123643
   bytes: 958
 - path: program-execution-controller-template/schemas/source-contract.schema.json
-  sha256: 331e8bc328d33cad88750f160779d7280b24ef0e0e5742c286879770a711850f
-  bytes: 5793
+  sha256: 652dc05ba660ee6488a8dff9e30e31788b29b8a025d152d00827dee3f7bacfea
+  bytes: 7583
 - path: program-execution-controller-template/schemas/task-contract.schema.json
-  sha256: f6c7fb7a43c0b429854ddd55c6eb95427d020743f6a25e6dcc235517f627db96
-  bytes: 7146
+  sha256: 0d3d18bdf55f8c60af7b4421adea84f1fe9680b5c9a1793103b527c1f4bbcb37
+  bytes: 8936
 - path: program-execution-controller-template/schemas/verification-receipt.schema.json
-  sha256: 21c7e97cd549ee6a1552d820ed57c15850617dc0b3a766878e4490e699e6e546
-  bytes: 4095
+  sha256: d2cd72fd08f2ee5a3273622fde1497b0d1b6cc8c1718e88fc195351e889eddd1
+  bytes: 4898
 - path: program-execution-controller-template/schemas/waiver.schema.json
   sha256: 6ff6e71f1a820ae05bbd795a50ac96e176bf971ccb8f6e9051f4da1623b087c7
   bytes: 1221
@@ -351,17 +351,17 @@ files:
   sha256: f036839ffc5f4a2034097c1e6b377e28b6f7a07163f70872634a4a896928611f
   bytes: 27540
 - path: program-execution-controller-template/scripts/pec/cli.py
-  sha256: 1253876444af3d07d158eb17bef025a45a87373f10f7d4d59dad277aacf35347
-  bytes: 26665
+  sha256: 2ce31b9bc6f0f8eef505940dc31a0e655481c626abb794f8f3974e7493dc30ff
+  bytes: 27521
 - path: program-execution-controller-template/scripts/pec/common.py
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
   bytes: 3814
 - path: program-execution-controller-template/scripts/pec/contracts.py
-  sha256: fa135d2015adb7b4fc19e02767957a112a8ab99566bc1846552cda2821f63c6b
-  bytes: 31706
+  sha256: de604ee3ee98b99731867be04cf795ef503b71e32d57aa6949a6e356395b8e09
+  bytes: 34797
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: 280222f6f2896834b494b143d4b8c82ab6c1f7185c92a6e695a01f50c11cc1c2
-  bytes: 234333
+  sha256: 48f08b0122f7b3d620199d240d83f74c6b0c4fe9e9c19385125d0e7527208b3f
+  bytes: 245241
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
@@ -378,8 +378,8 @@ files:
   sha256: 0d19f9d29aca2432bd13bb045bb0d549bf573e136d77bfd6212b29abbaf96c07
   bytes: 12464
 - path: program-execution-controller-template/scripts/pec/reasons.py
-  sha256: 07f18e25c49cd633f52856d1cb0d393606c0fe945e1dc160365fa1ea6931d20b
-  bytes: 4289
+  sha256: 794d157ea495ae267f7710a2b0ee08d5c476187e605737ee1a904f33e5fdc144
+  bytes: 4424
 - path: program-execution-controller-template/scripts/pec/replan.py
   sha256: 8f880f6be1df4e0b62f4d04adb855f76d5f38233f385d4dac0ef4c93f56d98ce
   bytes: 17899
@@ -443,6 +443,9 @@ files:
 - path: program-execution-controller-template/scripts/tests/test_decision_unknown.py
   sha256: 83203a741cab8e49e4a49f7adb313c221f63a9f546448a86ace25960ceabc174
   bytes: 5857
+- path: program-execution-controller-template/scripts/tests/test_declared_verify_checks.py
+  sha256: e2e33f6941d0a13b8f7ce4aa3f5d34bd364c8994df338a200a06d7caded34e36
+  bytes: 16834
 - path: program-execution-controller-template/scripts/tests/test_deferral_repairs.py
   sha256: 8fd96068f7442f96de8af2abc401ff1cbf3800cfe227b2bccef55869d2dbeadf
   bytes: 6907
@@ -618,8 +621,8 @@ files:
   sha256: f6d7dce38cac015d0549f1c4d499d840c99d9a9b7e350fd81f171a1f9956b31b
   bytes: 981
 - path: shared/schemas/campaign-source.schema.json
-  sha256: 7e8fbe96c9647afc2060125557728bc68b1bef80816f89ee945d7e958d29977e
-  bytes: 16336
+  sha256: 9f21b927035f5352a8766aa7f412e9ecb332304527ab669a638680a3bed18af1
+  bytes: 18396
 - path: shared/schemas/evidence-reference.schema.json
   sha256: a40c5ddc764d4c99bfe0c501def26ac26ad025d5cc799e9aa0bf412cdf125ba8
   bytes: 2076
@@ -675,5 +678,5 @@ integrity:
   algorithm: sha256
   self_excluded: true
 summary:
-  file_count: 223
-  total_bytes: 1283075
+  file_count: 224
+  total_bytes: 1323402
