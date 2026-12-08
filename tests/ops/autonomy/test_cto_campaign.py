@@ -689,6 +689,25 @@ def test_decision_ask_rejects_duplicates_and_bad_recommendation(ws: Path) -> Non
     assert _cli(ws, "decide", "ask", "--id", "D25", "--question", "q", "--option", "nocolon") == 1
 
 
+@pytest.mark.parametrize("bad_id", ["15", "1D", "_D1", ".D", "D 1"])
+def test_decision_ask_refuses_an_id_not_starting_with_a_letter_up_front(
+    ws: Path, bad_id: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#1351: the schema wants ^[A-Za-z][A-Za-z0-9_.-]*$; say so before anything else."""
+    assert _ask(ws, bad_id) == 1
+    err = capsys.readouterr().err
+    assert "must start with a letter" in err, err
+    assert bad_id in err
+    assert cto_campaign._find(cto_campaign.load_decisions(ws), bad_id) is None
+
+
+def test_decide_ask_help_documents_the_id_format(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        cto_campaign.main(["decide", "ask", "--help"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "start with a letter" in out, out
+
+
 def test_decision_answer_outside_options_needs_free(ws: Path) -> None:
     assert _ask(ws) == 0
     assert _cli(ws, "decide", "answer", "--id", "D23", "--answer", "C") == 1

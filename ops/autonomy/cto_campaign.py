@@ -1173,6 +1173,11 @@ SENDS_SCHEMA = "l9.cto-sends/v1"
 SEND_KINDS = ("ASSIGN", "ANSWER", "DIRECTIVE", "REMEDIATE", "TRANSFER")
 #: A wake after a usage-limit reset waits this long past the reset (MODE.yaml check_in).
 USAGE_RESET_GRACE_MIN = 2
+#: Mirrors decisions.schema.json ``decisions[].id`` (#1351).
+_DECISION_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
+_DECISION_ID_RULE = (
+    "must start with a letter and contain only letters, digits, '_', '.' or '-' (e.g. D15, CG-D3)"
+)
 _SEND_ID = re.compile(r"^[A-Za-z][A-Za-z0-9._-]{0,63}$")
 
 
@@ -1912,6 +1917,8 @@ def decide_ask(
     supersedes: str | None,
     mirror_check: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
+    if not _DECISION_ID.match(decision_id):
+        raise CampaignError(f"decision id {decision_id!r} is invalid: it {_DECISION_ID_RULE}")
     document = load_decisions(workspace)
     existing = _find(document, decision_id)
     if existing is not None:
@@ -2260,7 +2267,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec = sub.add_parser("decide", help="operator decision ledger")
     dec_sub = p_dec.add_subparsers(dest="decide_command", required=True)
     p_ask = dec_sub.add_parser("ask", help="record a question; prints the text to send")
-    p_ask.add_argument("--id", required=True, dest="decision_id")
+    p_ask.add_argument(
+        "--id",
+        required=True,
+        dest="decision_id",
+        help=(
+            f"decision id; {_DECISION_ID_RULE}; under a campaign it must also start "
+            "with that campaign's decision_prefix"
+        ),
+    )
     p_ask.add_argument("--question", required=True)
     p_ask.add_argument("--option", action="append", required=True, dest="options")
     p_ask.add_argument("--recommended")

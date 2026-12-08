@@ -43,9 +43,12 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -123,8 +126,53 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return _run(["git", "-C", str(repo), *args])
 
 
+#: Backoff between attempts on a transient GitHub failure (#1276): three
+#: retries after the first attempt, 1s/2s/4s. Bounded so a real outage still
+#: fails closed (E6) within seconds rather than hanging publication.
+_GH_RETRY_BACKOFF_S: tuple[float, ...] = (1.0, 2.0, 4.0)
+#: Injectable for tests; production sleeps for real.
+_gh_retry_sleep: Callable[[float], None] = time.sleep
+
+_TRANSIENT_HTTP = re.compile(r"\bHTTP 5\d\d\b")
+_TRANSIENT_MARKERS = (
+    "timeout",
+    "timed out",
+    "deadline exceeded",
+    "connection reset",
+    "reset by peer",
+)
+
+
+def _is_transient_gh_failure(result: subprocess.CompletedProcess[str]) -> bool:
+    """True only for failures a retry can plausibly cure: 5xx, timeouts, resets.
+
+    A 4xx (auth, permission, not found), a missing binary (rc 127), or any
+    unrecognized failure is not transient and fails closed on the first try.
+    """
+    if result.returncode in (0, 127):
+        return False
+    text = f"{result.stderr or ''}\n{result.stdout or ''}"
+    if re.search(r"\bHTTP 4\d\d\b", text):
+        return False
+    if _TRANSIENT_HTTP.search(text):
+        return True
+    lowered = text.lower()
+    return any(marker in lowered for marker in _TRANSIENT_MARKERS)
+
+
 def gh(*args: str) -> subprocess.CompletedProcess[str]:
-    return _run(["gh", *args])
+    """Run ``gh`` with a bounded retry on transient failures only (#1276).
+
+    The final result is returned unchanged, so a persistent failure is still a
+    non-zero exit that callers treat as telemetry failure, exactly as before.
+    """
+    result = _run(["gh", *args])
+    for delay in _GH_RETRY_BACKOFF_S:
+        if not _is_transient_gh_failure(result):
+            return result
+        _gh_retry_sleep(delay)
+        result = _run(["gh", *args])
+    return result
 
 
 def is_generated_prefix_path(rel: str) -> bool:
