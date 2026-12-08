@@ -72,3 +72,45 @@ identity-attribution@1 and strategic-value@1.
 
   The initial-prompt drop is therefore intermittent, not systematic. 1 of 2 launches observed dropped it.
 - **Gate on the reporting CTO's host:** all 5 of its gate records completed (exit 0, outcome exit), 241 ms without `campaign.json` and 1377–1539 ms with one repository, including 3 launches. Latency scales with the number of campaign repositories; see the #1667 comment.
+
+## Operator decisions FW-D5 to FW-D10 (2026-12-08, ledger)
+
+FW-D5 is merge authorization for CG #1668 and Resolver #90 only. It is ledgered as FW-D5M, because the earlier
+FW-D5 holds the Cursor-Governance PR scope rule. FW-D6 sets the P0 enforcement requirements, now on
+#1667. FW-D7 is the Resolver identity correction, FW-D8 consumer-first schema compatibility, FW-D9 independent
+work under the launch hold. FW-D10: touch only PRs this swarm opened, in every repository; every other PR,
+including another in-flight campaign's, is read-only. #90's briefs and verdicts are preserved in
+[RES-ACQ-WITNESS-BRIEFS-2026-12-08.md](RES-ACQ-WITNESS-BRIEFS-2026-12-08.md).
+
+## FW-D1 ingress discovery (read-only; no secret value read)
+
+- **DNS:** `feedback.quantumaipartners.com` resolves to `46.62.243.82`, the C1 host. That shows only where the
+  name points; which process serves it is UNKNOWN. From the agent sandbox HTTPS reset at the egress proxy, so
+  reachability from here is UNKNOWN. Resolver listener runs reached `/api/v1/events` with a 201
+  (DISCOVERY-2026-12-03 line 58; Intelligence run 47451744017). A 201 is admission, not storage.
+- **Deployment records:** none name the ingress host, unit or container, port, reverse-proxy site or
+  storage root.
+  - l9-ci-debt-intelligence `main`: no deploy/, unit, Caddy, nginx or compose file, and no `.l9/deployment.yaml`.
+  - l9-deploy at `cb40977d`: one mention of l9-ci-debt-intelligence, in an issue template. Its Caddy templates
+    are generic `{{ hostname }} → {{ upstream }}`, and no site for `feedback.` is declared.
+  - L9_Original_Repo `deploy/c1/C1-DNS-CONFIGURATION.md`: no `feedback` entry.
+  - Org code search: `l9-intelligence/corpus` has 0 hits.
+- **Code-defined behavior (not deployment facts):** `l9-intelligence serve-feedback-ingress --storage-root <dir>`
+  with defaults `--host 127.0.0.1` and `--port 8080`. `--storage-root` is required and has no default. TLS
+  termination is required in front. The token comes from env `L9_INTELLIGENCE_INGRESS_TOKEN` (name only).
+  The historical `/srv/l9-intelligence/corpus` stays UNVERIFIED.
+- **Missing prerequisite (exact):** read-only shell on C1. It is needed to read the listening process and its
+  `--storage-root`, the systemd unit or container, and the Caddy site for `feedback.`, and then to run
+  I-READBACK (`l9-intelligence verify-store`, ledger and record lookup). That access exists only on the
+  operator's workstation (`ssh c1`), and the C1 protection rule requires the operator's explicit approval even
+  for read-only commands. I01–I03 stay BLOCKED.
+
+## Stale advisory claim on `.github/workflows/resolver-feedback.yml` (FW-D9)
+
+CTO-RESOLVER checked over read-only REST at about 14:36Z. #85 merged at `fbad1941`. None of the 11 open PRs touches
+the file. None of the 14 non-main branches carries it in its diff. Main changed it last in #86 and #88, both
+merged. The only other registry claim is CI-CONSTELLATION-V4-A1 / RES-FEEDBACK (`session_017xwbxy1rCKHi1faryYJ1wy`,
+planned, no PR). get_session for that session returns not found. No competing writer is found. Under the
+registry's own rules only that claim's owner can release it, or the owner's renamed campaign can supersede it,
+so it stays as written. Advisory only, it is recorded here as stale by evidence, and RES-SINK-LOOKUP may write
+the path.
