@@ -57,6 +57,10 @@ Fence: `cto_mode.py`, `session_role.py`, `first_publication_gate.py` and
     every stash entry, is UNPUSHED. Origin tags are mirrored into
     `refs/l9/inventory/origin-tags/*`, so a pushed tag never blocks. (Auditor
     finding on #1642 @ adf70d4e: a stash and a local-only tag read clean.)
+  - Every other local ref naming a commit (for example rule 49's SessionEnd
+    preserve refs, `refs/l9/preserved/session/<id>`) is checked the same way;
+    only remote-tracking refs and the inventory's own mirror are exempt.
+    (Auditor finding, round 2 @ 414ee8d1.)
   - An unreachable origin gives `origin.status: UNKNOWN` and `clean: false`
     (fail closed).
   - The output is sorted, carries no clock, and is byte-identical across runs.
@@ -81,6 +85,7 @@ Fence: `cto_mode.py`, `session_role.py`, `first_publication_gate.py` and
 | Another origin ref carrying the tip is CLEAN | `test_branch_carried_by_another_origin_ref_is_clean` |
 | Fail closed on an unreachable origin | `test_unreachable_origin_fails_closed` |
 | A stash entry, or a commit carried only by a local tag, is not clean; a pushed tag never blocks (auditor) | `test_audit_a_stash_entry_is_not_clean`, `test_audit_a_commit_carried_only_by_a_local_tag_is_not_clean`, `test_audit_a_pushed_tag_does_not_block` |
+| Work held only by a preserved-session ref is not clean; one already on origin never blocks (auditor, round 2) | `test_audit2_work_held_only_by_a_preserved_session_ref_is_not_clean`, `test_audit2_a_preserved_ref_already_on_origin_does_not_block` |
 | The archive gate uses the inventory, with the host flag advisory | `test_reconcile_clears_a_host_false_positive_on_a_clean_inventory`, `test_reconcile_refuses_an_unclean_inventory_whatever_the_host_says`, `test_reconcile_cli_takes_the_inventory_file`, `test_cto_protocol_archives_only_on_a_clean_inventory` |
 
 ## Residual (stated, not hidden)
