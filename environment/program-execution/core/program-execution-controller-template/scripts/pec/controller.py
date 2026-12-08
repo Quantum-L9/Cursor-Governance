@@ -2748,6 +2748,218 @@ def _run_validation(command: str, worktree: Path) -> dict[str, Any]:
     return run_validation_command(command, worktree, exec_env=resolve_exec_env(worktree))
 
 
+# --------------------------------------------------------------------------- declared verify checks
+# Lane PE-B (#1449, #1450, #1465, #1467). Each check is observational: it reads
+# the worktree and git objects and never repairs them. A check that cannot
+# resolve its input FAILs; nothing unresolved is skipped or read as success.
+
+#: Digests and commit pins a change can introduce (#1465).
+_SHA256_PIN = re.compile(r"sha256:([0-9a-f]{64})")
+_USES_PIN = re.compile(r"""\buses:\s*['"]?[^\s'"@#]+@([0-9a-f]{40})\b""")
+
+#: Scratch-named files (#1467): a scratch/tmp/temp/wip/untitled/junk stem, a
+#: _scratch/_tmp/_bak/_old/_orig/_copy/_backup suffix on the stem, an editor or
+#: patch leftover extension, or a scratch-named directory on the path.
+_SCRATCH_STEM = re.compile(
+    r"^(?:scratch(?:pad)?|tmp|temp|wip|untitled|junk)(?:$|[._\-\d])"
+    r"|[._\-](?:scratch(?:pad)?|tmp|temp|wip|bak|old|orig|copy|backup)(?:$|\.)",
+    re.IGNORECASE,
+)
+_SCRATCH_SUFFIX = (".tmp", ".bak", ".orig", ".rej", ".swp", ".swo", "~")
+_SCRATCH_DIRS = frozenset({"scratch", "scratchpad", "tmp", "temp", "wip"})
+
+
+def scratch_named(path: str) -> bool:
+    """Whether `path` is named like scratch output rather than a deliverable."""
+    parts = path.split("/")
+    name = parts[-1]
+    if any(part.lower() in _SCRATCH_DIRS for part in parts[:-1]):
+        return True
+    if name.lower().endswith(_SCRATCH_SUFFIX):
+        return True
+    return bool(_SCRATCH_STEM.search(name))
+
+
+def _worktree_bytes(worktree: Path, rel: str) -> bytes | None:
+    """The bytes of a regular file in the worktree, or None when it is not one."""
+    target = worktree / rel
+    if target.is_symlink() or not target.is_file():
+        return None
+    return target.read_bytes()
+
+
+def _base_bytes(worktree: Path, base_sha: str, rel: str) -> bytes | None:
+    """The bytes of `rel` as a regular file at `base_sha`, or None when it is not one."""
+    listing = _git_text(worktree, "ls-tree", base_sha, "--", rel)
+    parts = (listing or "").split(None, 3)
+    if len(parts) != 4 or parts[1] != "blob" or parts[0] == "120000" or parts[3] != rel:
+        return None
+    blob = _git_bytes(worktree, "cat-file", "blob", parts[2])
+    return blob.stdout if blob.returncode == 0 else None
+
+
+def _invariant_findings(
+    worktree: Path, contract: Mapping[str, Any], base_sha: str
+) -> list[dict[str, str]]:
+    """#1449: each declared invariant path is byte-identical to the task base."""
+    findings: list[dict[str, str]] = []
+    for rel in contract.get("invariant_paths") or []:
+        base = _base_bytes(worktree, base_sha, rel)
+        if base is None:
+            findings.append(
+                {
+                    "gate": "invariant_paths",
+                    "path": rel,
+                    "detail": (
+                        f"not a regular file at base {base_sha[:12]}; the invariant is unresolved"
+                    ),
+                }
+            )
+            continue
+        current = _worktree_bytes(worktree, rel)
+        if current is None:
+            findings.append(
+                {"gate": "invariant_paths", "path": rel, "detail": "missing from the worktree"}
+            )
+        elif current != base:
+            findings.append(
+                {
+                    "gate": "invariant_paths",
+                    "path": rel,
+                    "detail": (
+                        f"sha256 {_bytes_sha256(current)} differs from base "
+                        f"sha256 {_bytes_sha256(base)}"
+                    ),
+                }
+            )
+    return findings
+
+
+def _blob_equals_findings(
+    worktree: Path,
+    contract: Mapping[str, Any],
+    source_checkouts: Mapping[str, Path] | None,
+) -> list[dict[str, str]]:
+    """#1450: each declared file equals the git blob its source names."""
+    findings: list[dict[str, str]] = []
+    for item in contract.get("git_blob_equals") or []:
+        rel, source = str(item.get("path") or ""), str(item.get("source") or "")
+
+        def fail(detail: str, rel: str = rel) -> None:
+            findings.append({"gate": "git_blob_equals", "path": rel, "detail": detail})
+
+        match = _GIT_SOURCE_SPEC.match(source)
+        if match is None:
+            fail(f"source {source!r} is not git:<repository_id>@<rev>:<path>")
+            continue
+        repository_id = match.group("repo")
+        try:
+            checkout = _source_checkout(
+                contract, worktree, repository_id, (source_checkouts or {}).get(repository_id)
+            )
+            _rev_sha, blob_sha, mode = _resolve_git_object(
+                checkout, match.group("rev"), match.group("path")
+            )
+        except ControllerError as exc:
+            fail(f"source {source} does not resolve: {exc}")
+            continue
+        if mode == "120000":
+            fail(f"source {source} is a symlink, not a file blob")
+            continue
+        current = _worktree_bytes(worktree, rel)
+        if current is None:
+            fail("missing from the worktree or not a regular file")
+            continue
+        actual = _git_blob_id(checkout, current)
+        if not actual:
+            fail("git hash-object could not hash the worktree file")
+        elif actual != blob_sha:
+            fail(f"hashes to blob {actual}, source {source} is blob {blob_sha}")
+    return findings
+
+
+def _pins(content: bytes) -> set[str]:
+    text = content.decode("latin-1")
+    return {f"sha256:{value}" for value in _SHA256_PIN.findall(text)} | set(_USES_PIN.findall(text))
+
+
+def _pin_in_base_tree(worktree: Path, base_sha: str, pin: str) -> bool | None:
+    """Whether the base tree carries `pin`'s hex anywhere; None when git cannot say."""
+    value = pin.split(":", 1)[-1]
+    completed = _git_bytes(worktree, "grep", "-q", "-I", "-F", "-e", value, base_sha, "--")
+    if completed.returncode == 0:
+        return True
+    if completed.returncode == 1:
+        return False
+    return None
+
+
+def _pin_findings(
+    worktree: Path, contract: Mapping[str, Any], base_sha: str, changed: list[str]
+) -> list[dict[str, str]]:
+    """#1465: every digest or uses:@sha pin the change adds resolves from a declared source.
+
+    Declared sources are the base tree and the contract's `declared_pins`. A pin
+    already present in the same file at the base is not an addition.
+    """
+    declared: set[str] = set()
+    for pin in contract.get("declared_pins") or []:
+        declared.add(pin.split(":", 1)[-1])
+    findings: list[dict[str, str]] = []
+    for rel in changed:
+        current = _worktree_bytes(worktree, rel)
+        if current is None:
+            continue
+        base = _base_bytes(worktree, base_sha, rel)
+        added = sorted(_pins(current) - (_pins(base) if base is not None else set()))
+        for pin in added:
+            if pin.split(":", 1)[-1] in declared:
+                continue
+            found = _pin_in_base_tree(worktree, base_sha, pin)
+            if found is True:
+                continue
+            findings.append(
+                {
+                    "gate": "pins_resolvable",
+                    "path": rel,
+                    "detail": (
+                        f"adds pin {pin}, which is neither in the base tree nor in declared_pins"
+                        if found is False
+                        else f"adds pin {pin}; the base tree could not be searched for it"
+                    ),
+                }
+            )
+    return findings
+
+
+def _scratch_findings(
+    worktree: Path, contract: Mapping[str, Any], changed: list[str]
+) -> list[dict[str, str]]:
+    """#1467: a changed scratch-named file fails unless writable_paths names it exactly."""
+    named = set()
+    for raw in contract.get("writable_paths") or []:
+        if isinstance(raw, str) and not any(ch in raw for ch in "*?["):
+            named.add(raw.strip().strip("/"))
+    findings: list[dict[str, str]] = []
+    for rel in changed:
+        if not scratch_named(rel) or rel in named:
+            continue
+        if not (worktree / rel).exists() and not (worktree / rel).is_symlink():
+            continue  # deleting a scratch file is hygiene, not a scratch output
+        findings.append(
+            {
+                "gate": "scratch_paths",
+                "path": rel,
+                "detail": "scratch-named file; writable_paths does not name it exactly",
+            }
+        )
+    return findings
+
+
+def _gate_from(findings: list[dict[str, str]], gate: str) -> str:
+    return "FAIL" if any(item["gate"] == gate for item in findings) else "PASS"
+
+
 DOD_GATES = (
     "target_and_scope_verified",
     "implementation_complete",
@@ -3097,7 +3309,12 @@ def _satisfy_produced_catalog(
         db.upsert_evidence(item)
 
 
-def verify_attempt(workspace: Path, task_id: str) -> dict[str, Any]:
+def verify_attempt(
+    workspace: Path,
+    task_id: str,
+    *,
+    source_checkouts: Mapping[str, Path] | None = None,
+) -> dict[str, Any]:
     db, ledger = open_runtime(workspace)
     try:
         task = db.task(task_id)
@@ -3201,6 +3418,7 @@ def verify_attempt(workspace: Path, task_id: str) -> dict[str, Any]:
         changed: list[str] = []
         observed_digests: dict[str, str] = {}
         validations: list[dict[str, Any]] = []
+        check_findings: list[dict[str, str]] = []
         candidate_sha = None
         # What the do_not_build gate does NOT cover. Semantic prohibitions carry
         # no path to match (W8/S1), so a PASS from that gate means "the changed
@@ -3215,6 +3433,10 @@ def verify_attempt(workspace: Path, task_id: str) -> dict[str, Any]:
                 "changed_files_exact",
                 "scope",
                 "symlink",
+                "invariant_paths",
+                "git_blob_equals",
+                "pins_resolvable",
+                "scratch_paths",
                 "worker_validation_claim",
                 "validation",
             ]:
@@ -3272,6 +3494,18 @@ def verify_attempt(workspace: Path, task_id: str) -> dict[str, Any]:
             gates["symlink"] = (
                 "PASS" if not any((worktree / path).is_symlink() for path in changed) else "FAIL"
             )
+            # Declared verify checks (PE-B). Invariants are byte comparisons against
+            # the base, so they run before any validation command: a broken golden
+            # is reported without waiting on the suite (#1449).
+            base_sha = str(task["base_sha"])
+            check_findings.extend(_invariant_findings(worktree, contract, base_sha))
+            gates["invariant_paths"] = _gate_from(check_findings, "invariant_paths")
+            check_findings.extend(_blob_equals_findings(worktree, contract, source_checkouts))
+            gates["git_blob_equals"] = _gate_from(check_findings, "git_blob_equals")
+            check_findings.extend(_pin_findings(worktree, contract, base_sha, changed))
+            gates["pins_resolvable"] = _gate_from(check_findings, "pins_resolvable")
+            check_findings.extend(_scratch_findings(worktree, contract, changed))
+            gates["scratch_paths"] = _gate_from(check_findings, "scratch_paths")
             claimed_results = receipt.get("validation_results") or []
             claimed_commands = [item.get("command") for item in claimed_results]
             required_commands = contract.get("validation_commands") or []
@@ -3292,7 +3526,11 @@ def verify_attempt(workspace: Path, task_id: str) -> dict[str, Any]:
                     and all(item.get("status") == "PASS" for item in claimed_results)
                     else "FAIL"
                 )
-            if required_commands:
+            if required_commands and gates["invariant_paths"] != "PASS":
+                # The invariant precondition failed; the suite is not run against a
+                # tree already known to be wrong. BLOCKED says it did not run.
+                gates["validation"] = "BLOCKED"
+            elif required_commands:
                 lock_task: dict[str, Any] = next(
                     (item for item in lock.get("tasks") or [] if item.get("id") == task_id), {}
                 )
@@ -3377,6 +3615,7 @@ def verify_attempt(workspace: Path, task_id: str) -> dict[str, Any]:
             ),
             "observed_file_digests": observed_digests,
             "validations": validations,
+            "declared_check_findings": check_findings,
             "unenforced_prohibitions": unenforced_prohibitions,
             "gates": gates,
             "kernel_verdict": kernel_verdict,

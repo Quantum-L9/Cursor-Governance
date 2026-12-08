@@ -2123,7 +2123,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "ab4afa1727337ced2bc1d813184bda1630dcad87bdc8cff533d04bde357ac63e"
+      "sha256": "3a3a6521d9bd42385aaef67bb6835018683ecdffb7f1fb7b19975d90d0c349b4"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2280,6 +2280,10 @@
     {
       "path": "scripts/tests/test_compile_campaign_source.py",
       "sha256": "1f6a6d7372679e17e0d7d779c314a98bd834606448ebefd28c86c179b6df880f"
+    },
+    {
+      "path": "scripts/tests/test_compile_declared_checks.py",
+      "sha256": "fa0ff41dc772416fe1a84cfde0a149253c98592fb50f9ab4680d4621f09d2462"
     },
     {
       "path": "scripts/tests/test_context7_stack_proof.py",

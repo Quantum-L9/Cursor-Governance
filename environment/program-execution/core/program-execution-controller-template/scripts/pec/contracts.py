@@ -149,6 +149,66 @@ def _mediated_write_declarations(contract: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+#: Optional Source Contract fields for declared verify checks (lane PE-B). Each one
+#: only adds a check `verify` evaluates; none widens what the worker may write.
+DECLARED_CHECK_FIELDS = frozenset({"invariant_paths", "git_blob_equals", "declared_pins"})
+
+#: `git:<repository_id>@<rev>:<path>`, the same grammar `pec write-from-git` takes.
+GIT_SOURCE_SPEC = re.compile(r"^git:(?P<repo>[^@\s]+)@(?P<rev>[^:\s]+):(?P<path>\S+)$")
+_PIN = re.compile(r"^(?:(?:sha256:)?[0-9a-f]{64}|[0-9a-f]{40})$")
+
+
+def _declared_path(field: str, value: Any) -> str:
+    """One exact repository path of a declared check, or ContractError naming the field."""
+    try:
+        return normalize_repo_path(value, allow_glob=False)
+    except ContractError as exc:
+        raise ContractError(f"{field}: {exc}") from exc
+
+
+def _declared_check_declarations(contract: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize the PE-B declared-check fields; absent fields stay absent."""
+    out: dict[str, Any] = {}
+    if "invariant_paths" in contract:
+        paths = contract["invariant_paths"]
+        if not isinstance(paths, list) or not paths:
+            raise ContractError("invariant_paths must be a non-empty list of repository paths")
+        out["invariant_paths"] = sorted({_declared_path("invariant_paths", path) for path in paths})
+    if "git_blob_equals" in contract:
+        entries = contract["git_blob_equals"]
+        if not isinstance(entries, list) or not entries:
+            raise ContractError("git_blob_equals must be a non-empty list")
+        normalized: list[dict[str, str]] = []
+        for index, item in enumerate(entries):
+            if not isinstance(item, dict) or set(item) != {"path", "source"}:
+                raise ContractError(f"git_blob_equals[{index}] must be exactly {{path, source}}")
+            source = item["source"]
+            match = GIT_SOURCE_SPEC.match(source.strip()) if isinstance(source, str) else None
+            if match is None:
+                raise ContractError(
+                    f"git_blob_equals[{index}].source must be git:<repository_id>@<rev>:<path>"
+                )
+            _declared_path(f"git_blob_equals[{index}].source", match.group("path"))
+            normalized.append(
+                {
+                    "path": _declared_path(f"git_blob_equals[{index}].path", item["path"]),
+                    "source": source.strip(),
+                }
+            )
+        out["git_blob_equals"] = normalized
+    if "declared_pins" in contract:
+        pins = contract["declared_pins"]
+        if not isinstance(pins, list) or not pins:
+            raise ContractError("declared_pins must be a non-empty list")
+        for pin in pins:
+            if not isinstance(pin, str) or not _PIN.match(pin):
+                raise ContractError(
+                    f"declared_pins entry {pin!r} is not a sha256 digest or a 40-hex commit"
+                )
+        out["declared_pins"] = sorted(set(pins))
+    return out
+
+
 def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> dict[str, Any]:
     required = {
         "schema",
@@ -176,6 +236,7 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
         "allowed_commands",
     }
     allowed |= MEDIATED_WRITE_FIELDS
+    allowed |= DECLARED_CHECK_FIELDS
     missing = sorted(required - set(contract))
     unknown = sorted(set(contract) - allowed)
     if missing:
@@ -252,6 +313,7 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
         "writable_paths": sorted(set(writable)),
         "validation_commands": list(dict.fromkeys(commands)),
         **_mediated_write_declarations(contract),
+        **_declared_check_declarations(contract),
     }
     if "allowed_commands" in contract:
         validated["allowed_commands"] = validate_allowed_commands(contract["allowed_commands"])
@@ -406,7 +468,7 @@ def draft_source_contract(
     declared = source.get("allowed_commands")
     if declared:
         payload["allowed_commands"] = validate_allowed_commands(declared)
-    for field in sorted(MEDIATED_WRITE_FIELDS):
+    for field in sorted(MEDIATED_WRITE_FIELDS | DECLARED_CHECK_FIELDS):
         if field in source:
             payload[field] = source[field]
     payload = validate_source_contract(payload, task)
