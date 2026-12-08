@@ -35,7 +35,10 @@ code spans every word is a path, so an extension-less ``Makefile`` cannot pass a
 absent kind is ``builder`` (fail closed). The brief is judged after argparse's usage errors
 and before the stub-revision preflight, so ``--allow-stub-drift`` never overrides a refusal.
 An admitted spec carries ``"brief": {"path", "sha256", "kind"}``. ``--role cto`` needs no
-brief. The library ``projection_mode.build_launch_spec`` takes no brief.
+brief. ``--role auditor`` (lane A1) needs a ``Brief-Kind: auditor`` brief and refuses any other
+kind ``AUDITOR_ROLE_BRIEF_KIND_MISMATCH``; its prompt is the contract's auditor_system_prompt,
+and it carries the audit-verdict grammar exactly as a ``Brief-Kind: auditor`` launch does.
+The library ``projection_mode.build_launch_spec`` takes no brief.
 """
 
 from __future__ import annotations
@@ -60,6 +63,7 @@ from projection_mode import (  # noqa: E402
     ADMITTED,
     EXIT,
     REPO,
+    ROLE_AUDITOR,
     ROLE_CTO,
     SESSION_ENVS,
     ContractError,
@@ -1158,7 +1162,8 @@ class CtoMode(ProjectionMode):
                 "launch-spec: the child's brief (Markdown). A coding-agent launch needs a complete "
                 "one: Brief-Kind builder (the default) carries a ## PUBLISH step with "
                 "PR_REMEDIATE=0 make pr and a ## SPEC naming the lane spec (.md) with at least one "
-                "acceptance criterion; auditor is exempt; docs writes docs only"
+                "acceptance criterion; auditor is exempt; docs writes docs only. "
+                "--role auditor needs a Brief-Kind: auditor brief"
             ),
         )
         parser.add_argument(
@@ -1196,6 +1201,11 @@ class CtoMode(ProjectionMode):
             except (OSError, UnicodeDecodeError):
                 return _refuse("BRIEF_UNREADABLE")
             reason, kind = judge_brief(text)
+            # A1: the auditor role takes an auditor brief only. A well-formed kind that is not
+            # auditor (an absent kind is builder) is refused for the role before its own checks.
+            kind_malformed = reason in ("BRIEF_KIND_UNKNOWN", "BRIEF_KIND_CONTRADICTORY")
+            if args.role == ROLE_AUDITOR and not kind_malformed and kind != "auditor":
+                return _refuse("AUDITOR_ROLE_BRIEF_KIND_MISMATCH")
             if reason:
                 return _refuse(reason)
             record = {
