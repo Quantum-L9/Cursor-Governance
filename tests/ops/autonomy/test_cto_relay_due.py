@@ -195,3 +195,26 @@ def test_mode_yaml_declares_the_relay_due_threshold() -> None:
     mode = yaml.safe_load(cto_campaign.MODE_PATH.read_text(encoding="utf-8"))
     assert mode["operating_protocol"]["audit_relay"]["relay_due_after_min"] == 60
     assert cto_campaign.relay_due_threshold_min(CADENCE) == 60
+
+
+# --- auditor-contributed criteria (RELAY-DUE audit; session_01X2K62G6jmAuLWXbkvyD69v) ---
+# AUDITOR-SECTION-BEGIN
+# Spec D6 (fail visible): "When a head is past the threshold but the auditor's state cannot
+# be read ..., the tick prints RELAY-DUE-UNKNOWN ..., never silence." A named auditor whose
+# row is not in the --children dump (a mistyped id, a session the dump did not page in) has
+# no readable state either; the head must not wait silently.
+
+
+def test_audit_a_named_auditor_missing_from_the_dump_is_said_not_silenced(
+    ws: Path, gh: Any
+) -> None:
+    _seed(ws, gh)
+    later = T0 + timedelta(minutes=CADENCE + 1)
+    other = {"data": [{"id": "session_someone_else", "status": "idle"}]}
+    result = _tick(ws, at=later, children=other)
+    assert any(line.startswith("RELAY-DUE-UNKNOWN") for line in result["relay_due"]), result[
+        "relay_due"
+    ]
+
+
+# AUDITOR-SECTION-END
