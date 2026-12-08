@@ -14,7 +14,7 @@ Foundation identity and audit law read in the authority checkout at the same rev
 `semantics/invariants.yaml:192-211` (L9-IDENTITY-003..006), `semantics/invariants.yaml:359`
 (L9-AUDIT-001), `semantics/contracts.yaml:1454` (`l9.contract/independent-audit@1`).
 
-Status: **Phase 1 (qualification) complete; Phase 2 pending CTO answers Q1–Q3 and `GATE A3`.**
+Status: **Phase 1 complete. Done in this lane: change classifier (`contribution_scope_reasons`) and assignment reader (`assignment_reasons`) in `ops/autonomy/session_role.py`. Pending: Q1–Q3, the receipt-store protection requested for GATE-FX (M-A3-3), and `GATE A3` for the gate/publisher call sites.**
 
 ## 1. Problem, verified against `origin/main`
 
@@ -74,6 +74,14 @@ produce it?
    `coding_agent_binding_gate.py`, the same pattern as `.l9/cto-mode/campaign.json`
    (`coding_agent_binding_gate.py:410`). This is the §6.2.13 pattern (host hook writes, gates
    protect the store, the reader validates provenance), and its strength is the same.
+   The reader (`session_role.assignment_reasons`) trusts no receipt field: it re-reads the
+   host-written transcript the receipt points at and requires (a) an assistant `tool_use` of
+   `get_event` and the non-error `tool_result` answering it, whose event is the
+   `mcp_create_session` seed with `Brief-Kind: auditor`, a `CTO ASSIGN` line and
+   `Lane-PR: <owner>/<repo>#<n>`, digest-equal to the receipt; and (b) a `get_session` tool
+   result whose `parent_session_id` is the CTO. (b) closes a builder that launches its own
+   session with an auditor seed: that session's parent is the builder. The auditor launch
+   brief must therefore carry a `Lane-PR:` line (A1 owns the launch shape).
 5. **Residual limits (stay explicit, L9-UNKNOWN-001).** (a) An assignment delivered later by
    `send_message` to an idle pool member is not a seed event; whether the server records its
    sender has not been observed, so only a seed-delivered auditor assignment qualifies until it
@@ -132,6 +140,7 @@ GitHub REST layer for the PR file list:
 | auditor adds `conftest.py` or `pytest.ini`, or a test with `pytest.mark.skip` | denied |
 | remote tip moves between evaluation and push | re-evaluated; stale decision not reused |
 | intentionally failing contributed test | admitted for publication; the test still fails (implementation REJECTED) |
+| agent-generated approval presented as CTO/human authorization (M-A3-4): model-written receipt, relayed transcript line, self-posted comment read back, `send_message` relay, builder-launched seed, digest mismatch | refused (`tests/ops/autonomy/test_auditor_assignment_attestation.py`) |
 
 Every existing test in `tests/ops/autonomy/test_auditor_authored_gate*.py` and the
 first-publication gate tests passes unchanged.
