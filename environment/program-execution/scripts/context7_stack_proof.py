@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -143,8 +144,92 @@ def _is_negated(text: str, start: int) -> bool:
     return bool(NEGATION_RE.search(_prior_window(text, start)))
 
 
+def inference_seed(document: dict[str, Any]) -> dict[str, Any]:
+    """The one seed both the stack-proof stage and the compile-time bind infer from.
+
+    A campaign-source (``metadata`` / ``program``) is projected onto the fields the
+    stage's seed view carries (``campaign_input.seed_view``): title, objective, problem
+    statement, tasks, target and declared stack tools. An activate seed is already that
+    shape and is returned unchanged. The bind used to rebuild its own seed (objective
+    with a top-level fallback, no title), so the two stages could infer different tool
+    sets from one campaign (STACKPROOF-INFER).
+
+    The target is the stage's target too: when the source declares ``targets[]``, its
+    resolved execution identity is merged over the raw ``target`` mapping exactly as the
+    seed view does (alias gate first, then ``resolve_campaign_target``), so a repository
+    name that mentions a product is inferred by both stages or by neither. A resolver
+    refusal propagates; the stage refuses the same source.
+    """
+
+    if not isinstance(document.get("metadata"), dict) and not isinstance(
+        document.get("program"), dict
+    ):
+        return document
+    metadata = document.get("metadata") or {}
+    program = document.get("program") or {}
+    target = dict(document.get("target") or {})
+    if document.get("targets"):
+        compiler = _campaign_compiler()
+        compiler.resolve_campaign_target_repository(document)
+        target.update(compiler.resolve_campaign_target(document))
+    return {
+        "campaign_id": str(metadata.get("campaign_id") or program.get("id") or "").strip(),
+        "title": str(metadata.get("title") or program.get("name") or "").strip(),
+        "objective": str(program.get("objective") or "").strip(),
+        "problem_statement": str(program.get("problem_statement") or "").strip(),
+        "tasks": list(document.get("tasks") or []),
+        "target": target,
+        "stack_tools": list(document.get("stack_tools") or []),
+    }
+
+
+_COMPILER: Any = None
+
+
+def _campaign_compiler() -> Any:
+    """``compile_campaign_source``, the target resolver the stage's seed view uses.
+
+    Loaded on first use: the compiler loads this module lazily inside its bind, so
+    neither import runs at the other's import time.
+    """
+
+    global _COMPILER
+    if _COMPILER is None:
+        existing = sys.modules.get("compile_campaign_source")
+        if existing is not None and hasattr(existing, "resolve_campaign_target"):
+            _COMPILER = existing
+        else:
+            path = Path(__file__).resolve().parent / "compile_campaign_source.py"
+            spec = importlib.util.spec_from_file_location("compile_campaign_source", path)
+            if spec is None or spec.loader is None:
+                raise StackProofError(f"cannot load {path}")
+            module = importlib.util.module_from_spec(spec)
+            sys.modules["compile_campaign_source"] = module
+            spec.loader.exec_module(module)
+            _COMPILER = module
+    return _COMPILER
+
+
+def _field_texts(seed: dict[str, Any]) -> list[str]:
+    """``seed_text``'s fields, one string each.
+
+    Inference judges negation inside one field: a "never" closing the title no longer
+    negates the first word of the objective, which made the answer depend on which
+    fields a caller happened to join (STACKPROOF-INFER).
+    """
+
+    return [
+        str(seed.get("title") or ""),
+        str(seed.get("objective") or ""),
+        str(seed.get("problem_statement") or ""),
+        json.dumps(seed.get("tasks") or [], sort_keys=True),
+        json.dumps(seed.get("target") or {}, sort_keys=True),
+        str(seed.get("docs_url") or ""),
+    ]
+
+
 def infer_tools(seed: dict[str, Any]) -> list[dict[str, str]]:
-    text = seed_text(seed)
+    fields = [text for text in _field_texts(seed) if text]
     found: list[dict[str, str]] = []
     seen: set[str] = set()
 
@@ -155,23 +240,27 @@ def infer_tools(seed: dict[str, Any]) -> list[dict[str, str]]:
         seen.add(key)
         found.append({"name": name, "kind": kind})
 
-    for match in EXTERNAL_PRODUCT_RE.finditer(text):
-        if not _is_negated(text, match.start()):
-            add(match.group(0), "product")
-    for match in FRAMEWORK_PRODUCT_RE.finditer(text):
-        if _is_negated(text, match.start()):
-            continue
-        if FRAMEWORK_INTENT_RE.search(_around_window(text, match.start(), match.end())):
-            add(match.group(0), "product")
+    # A detected product's name is its canonical lower-case spelling, so the tool a
+    # receipt records and the tool a later check looks up never differ by case.
+    for text in fields:
+        for match in EXTERNAL_PRODUCT_RE.finditer(text):
+            if not _is_negated(text, match.start()):
+                add(match.group(0).lower(), "product")
+    for text in fields:
+        for match in FRAMEWORK_PRODUCT_RE.finditer(text):
+            if _is_negated(text, match.start()):
+                continue
+            if FRAMEWORK_INTENT_RE.search(_around_window(text, match.start(), match.end())):
+                add(match.group(0).lower(), "product")
     # API phrases are read in the prose only: a URL is judged by names_api_url,
     # so `graphql` in https://example.com/graphql cannot re-admit a reserved host.
-    if API_RE.search(URL_RE.sub(" ", text)) or names_api_url(text):
+    if any(API_RE.search(URL_RE.sub(" ", text)) or names_api_url(text) for text in fields):
         add("upstream-api", "api")
-    if MCP_RE.search(text):
+    if any(MCP_RE.search(text) for text in fields):
         add("mcp", "mcp")
-    if INSTALL_RE.search(text):
+    if any(INSTALL_RE.search(text) for text in fields):
         add("install", "install")
-    if DOCKER_RE.search(text):
+    if any(DOCKER_RE.search(text) for text in fields):
         add("docker", "docker")
     for item in seed.get("stack_tools") or []:
         if isinstance(item, dict) and item.get("name"):
@@ -694,7 +783,7 @@ def prove_stack(
     campaign_id = str(seed.get("campaign_id") or "").strip()
     if not campaign_id:
         raise StackProofError("seed campaign_id is required")
-    inferred = infer_tools(seed)
+    inferred = infer_tools(inference_seed(seed))
     if not inferred:
         receipt = {
             "schema": SCHEMA,

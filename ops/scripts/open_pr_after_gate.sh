@@ -431,29 +431,32 @@ PY
         ;;
     esac
   }
-  # A3b (CA-Q3 Q2): a session holding an auditor assignment receipt publishes to an
-  # open PR only what first_publication_gate.contribution_admission admits (new live
-  # test modules from the PR's assigned auditor). Exit 3 means "no receipt": every
-  # other session is unchanged (the general make pr footprint gap is #1616). Called
-  # before every attempt, so a retry after fetch + merge is judged on the new tree and
-  # the remote tip it read; a decision is never reused. Any other exit refuses.
-  _refuse_unadmitted_contribution() {
+  # CANONICAL_LAW §6.2.10 item 2 / ADR-0052 (#1616): an update to an open PR is judged by
+  # the same decision the raw-push plane applies (first_publication_gate
+  # .open_pr_update_decision, via its `footprint` CLI), for every session. Outgoing
+  # non-generated files outside the PR's footprint refuse and route to a stacked child PR;
+  # a session holding an auditor assignment receipt is admitted only for what A3b's
+  # contribution_admission admits (CA-Q3); an unreadable footprint refuses (E6). A first
+  # publication (no open PR number) is not judged here. Called before every attempt, so a
+  # retry after fetch + merge is judged on the new tree and the remote tip it read; a
+  # decision is never reused. Any non-zero exit refuses and nothing is pushed.
+  _refuse_out_of_footprint_update() {
     [ -n "${pr_number:-}" ] || return 0
     local py="python3" out rc=0
     [ -x "${GOV_ROOT:-}/.venv/bin/python" ] && py="${GOV_ROOT}/.venv/bin/python"
     out="$("$py" "${SCRIPT_DIR:-${GOV_ROOT:-}/ops/scripts}/../autonomy/first_publication_gate.py" \
-      contribution --root "$WS" --branch "$branch" --remote origin --if-receipt 2>&1)" || rc=$?
-    case "$rc" in
-      0)
-        echo "OK: auditor contribution admitted for PR #${pr_number} (${out##*$'\n'})"
-        return 0
-        ;;
-      3) return 0 ;;
-      *)
-        echo "FAIL: auditor contribution to PR #${pr_number} not admitted; nothing pushed: ${out##*$'\n'}" >&2
-        return 1
-        ;;
-    esac
+      footprint --root "$WS" --branch "$branch" --remote origin 2>&1)" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      echo "OK: update to PR #${pr_number} admitted (${out##*$'\n'})"
+      return 0
+    fi
+    echo "FAIL: update to PR #${pr_number} refused by the §6.2.10 / ADR-0052 footprint check; nothing pushed: ${out##*$'\n'}" >&2
+    echo "      Files outside the open PR's footprint publish as a stacked child PR. Run each line below as its own call, in order:" >&2
+    echo "  Run: git switch -c ${branch}-stack" >&2
+    echo "  Run: python3 ops/autonomy/l4_local.py begin" >&2
+    echo "  Run: python3 ops/autonomy/l4_local.py authorize-release" >&2
+    echo "  Run: PR_STACK=auto PR_REMEDIATE=0 make pr" >&2
+    return 1
   }
   # Outside the workspace so the tree stays clean; removed on every return.
   push_err="$(mktemp "${TMPDIR:-/tmp}/l9-push-err.XXXXXX")" || return 1
@@ -463,7 +466,7 @@ PY
     # Re-read membership before every attempt. A PR can enter the queue
     # between a rejected push and its retry (MQ-e item 1).
     _refuse_push_to_queued_pr || return 1
-    _refuse_unadmitted_contribution || return 1
+    _refuse_out_of_footprint_update || return 1
     # stderr is captured, then replayed unchanged, so a queue refusal can be
     # told apart from a non-fast-forward (MQ-e item 1).
     pushed=0
