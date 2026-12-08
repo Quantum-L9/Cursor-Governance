@@ -111,9 +111,14 @@ _NODE_TEST_VALUE_OPTIONS = frozenset(
     {"--test-timeout", "--test-concurrency", "--test-reporter", "--test-reporter-destination"}
 )
 _NODE_TEST_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx")
-#: In-file calls and options that skip or todo a ``node:test`` test.
+#: In-file calls and options that skip or todo a ``node:test`` test: ``test.skip(``, the runtime
+#: ``t.skip()`` / ``context.todo()`` on any test-context name, a ``skip``/``todo`` option with any
+#: value but literal ``false``, and the ``{ skip }`` shorthand. The colon is matched before the
+#: lookahead so whitespace cannot backtrack past it (``{ skip: false }`` is enabled, CG-MP1 NM2).
 _NODE_DISABLING = re.compile(
-    r"\b(?:test|it|describe|suite)\.(?:skip|todo)\s*\(|\b(?:skip|todo)\s*:\s*(?!false\b)"
+    r"\b[A-Za-z_$][\w$]*\s*\.\s*(?:skip|todo)\s*\("
+    r"|\b(?:skip|todo)[\"']?\s*:(?!\s*false\b)"
+    r"|[{,]\s*(?:skip|todo)\s*(?=[,}])"
 )
 #: In-file markers that skip, xfail or uncollect a test.
 _DISABLING_MARKERS = re.compile(

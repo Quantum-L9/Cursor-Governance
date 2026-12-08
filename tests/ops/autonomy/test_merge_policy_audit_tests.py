@@ -500,12 +500,36 @@ def test_an_unprovable_recipe_line_fails_closed(line: str) -> None:
         b"test.skip('widget', () => {});\n",
         b"test('widget', { skip: true }, () => {});\n",
         b"describe.todo('widget');\n",
+        # NM1: node:test runtime disabling on any test-context name, and the option shorthand.
+        b"test('widget', (t) => {\n  t.skip();\n});\n",
+        b"test('widget', (t) => {\n  t.skip('later');\n});\n",
+        b"test('widget', async (context) => {\n  context.todo();\n});\n",
+        b"const skip = true;\ntest('widget', { skip }, () => {});\n",
+        b"const todo = 'later';\ntest('widget', { timeout: 5, todo }, () => {});\n",
+        b"test('widget', { skip: 'reason' }, () => {});\n",
+        b"test('widget', { todo:true }, () => {});\n",
     ],
 )
 def test_a_skipped_node_test_is_disabled(body: bytes) -> None:
     sha = hashlib.sha256(body).hexdigest()
     result = _evaluate(Fakes(_node_files(**{NODE_TEST: body}), tests=((NODE_TEST, sha),)))
     assert _codes(result) == [mp.AUDIT_TEST_DISABLED]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # NM2: an explicitly enabled test, in Biome's formatting and its variants, holds.
+        b"test('widget', { skip: false }, () => {});\n",
+        b"test('widget', { skip: false, timeout: 5 }, () => {});\n",
+        b"test('widget', { todo: false }, () => {});\n",
+        b"test('widget', {\n  skip:   false,\n  todo:false,\n}, () => {});\n",
+    ],
+)
+def test_an_explicitly_enabled_node_test_holds(body: bytes) -> None:
+    sha = hashlib.sha256(body).hexdigest()
+    result = _evaluate(Fakes(_node_files(**{NODE_TEST: body}), tests=((NODE_TEST, sha),)))
+    assert result.met, result.findings
 
 
 def test_the_repo_test_fast_paths_variable_is_unchanged() -> None:
