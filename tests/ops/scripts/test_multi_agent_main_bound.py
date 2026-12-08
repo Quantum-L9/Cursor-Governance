@@ -681,3 +681,50 @@ def test_shallow_clone_deepens_before_judging_ancestry(upstream: Path, tmp_path:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "PASS: main-bound" in result.stdout
     assert "shallow" in result.stdout
+
+
+# --- #1349: optional --branch override (default agent/<id>/<task> unchanged) -----
+
+
+def _task_start(repo: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(TASK_START), "--agent-id", "claude", "--task-id", "T-br", *extra],
+        cwd=str(repo),
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_env_without_session_auth(PR_STACK=""),
+    )
+
+
+@pytest.mark.parametrize("bad", ["main", "master", "feat/a..b", ""])
+def test_task_start_branch_override_refuses_main_master_and_dotdot(
+    upstream: Path, tmp_path: Path, bad: str
+) -> None:
+    repo = clone_agent(upstream, tmp_path, "agent_branch_bad")
+    result = _task_start(repo, "--branch", bad)
+    combined = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "--branch refused" in combined
+    assert "unknown argument" not in combined
+    # Refused before any fetch or worktree creation.
+    assert "--- fetch origin" not in combined
+
+
+def test_task_start_branch_override_is_the_branch_used(upstream: Path, tmp_path: Path) -> None:
+    """The override names the task branch; an existing one is refused by that name."""
+    repo = clone_agent(upstream, tmp_path, "agent_branch_ok")
+    git_in(repo, "branch", "fix/issue-1349")
+    result = _task_start(repo, "--branch", "fix/issue-1349")
+    combined = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "branch already exists: fix/issue-1349" in combined
+    assert "agent/claude/T-br" not in combined
+
+
+def test_task_start_default_branch_is_unchanged(upstream: Path, tmp_path: Path) -> None:
+    repo = clone_agent(upstream, tmp_path, "agent_branch_default")
+    git_in(repo, "branch", "agent/claude/T-br")
+    result = _task_start(repo)
+    assert result.returncode != 0
+    assert "branch already exists: agent/claude/T-br" in (result.stdout + result.stderr)

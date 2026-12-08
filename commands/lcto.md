@@ -124,6 +124,7 @@ Bound projections (all required):
    `--allow-stub-drift "<reason>"` is the operator's override; every use is printed to
    stderr and appended to `.l9/cto-mode/launch-preflight-overrides.jsonl`. It
    grants no permission. `launch-spec` exists only in CTO mode.
+   Launch the auditor with `launch-spec --role auditor --brief <Brief-Kind: auditor brief>`: its prompt is the contract's `auditor_system_prompt` (register-auditor first, then `/auditor` mode, no audit before ACTIVE) plus the audit-verdict grammar, tagged `role:auditor`; any other brief kind is refused `AUDITOR_ROLE_BRIEF_KIND_MISMATCH`.
 4. `/lcto off` runs the same command with `off` in place of `on`, from the same workspace.
 5. Run the campaign through its governed tools, not scratchpad state. The steps, tool
    paths and commands are `operating_protocol.campaign_tooling` in
