@@ -624,8 +624,8 @@ files:
   sha256: f6d7dce38cac015d0549f1c4d499d840c99d9a9b7e350fd81f171a1f9956b31b
   bytes: 981
 - path: shared/schemas/campaign-source.schema.json
-  sha256: 9f21b927035f5352a8766aa7f412e9ecb332304527ab669a638680a3bed18af1
-  bytes: 18396
+  sha256: 04a8a31374f220a747f38a01e55ba8f7118ea62268f28149d8d503406e39aba7
+  bytes: 20105
 - path: shared/schemas/evidence-reference.schema.json
   sha256: a40c5ddc764d4c99bfe0c501def26ac26ad025d5cc799e9aa0bf412cdf125ba8
   bytes: 2076
@@ -682,4 +682,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 225
-  total_bytes: 1332800
+  total_bytes: 1334509
