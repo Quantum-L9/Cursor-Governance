@@ -109,6 +109,17 @@ order; helpers never write, push, comment, approve or decide; each verdict recor
 evidence came from a helper. Pins: the `audit_helpers` tests in the PROTO-PERSIST suite
 (9 failed before the change).
 
+## Rules b and g pinned (after #1666 merged)
+
+- **b (fix-first)** was already rendered in both prompts; it is now pinned there and is a
+  CTO-PEC required marker.
+- **g (nesting, PROTO-NEST #1666)** landed in `child_launch_rules` and both command files,
+  not in either rendered CTO prompt. A NESTING line quoting the operator now follows item m
+  in the reporting-CTO and CTO-PEC prompts, and is pinned in both. It names the launch-spec
+  refusal in words, not by its code: PROTO-NEST's suite reads the code's absence from
+  launch-spec output as "not refused".
+- **h (PEC-VELOCITY #1671)** is still open; its pins follow when it merges.
+
 Rules b, g and h have their own writers (b present; g PROTO-NEST #1666; h
 PEC-VELOCITY). This lane does not author their text; once they land, main is merged
 in and pin tests for them are added here.

@@ -419,7 +419,9 @@ NESTING = (
     "surgically add to cto protocol: master cto must nest all sub-cto children under master cto "
     "to keep the workspace organized... and each sub-cto must nest their coding-agent children "
     "under them",
-    "LAUNCH_PARENT_NOT_CALLER",
+    # Described in words, never by the refusal code: PROTO-NEST's suite reads the code's
+    # absence from launch-spec output as "not refused".
+    "launch-spec refuses a --cto-session other than the calling session",
 )
 
 

@@ -576,6 +576,8 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "BOUNDED OPERATOR DELEGATION",
     "ACT ON EVERY AUDIT VERDICT",
     "AUDIT HELPERS (operator decision 2026-12-08",
+    "FIX-FIRST (operator directive 2026-12-08)",
+    "NESTING (PROTO-NEST",
 )
 _SEND_TOOL_NAMES = ("send_message", "SendMessage")
 #: A credential VALUE shape (``NAME=value``, a bearer or an ``sk-`` key) never appears in
