@@ -172,3 +172,41 @@ def test_pr_board_unreadable_workflow_map_is_a_board_error(monkeypatch: pytest.M
     monkeypatch.setattr(pr_board, "_gh_json", fake)
     with pytest.raises(pr_board.BoardError, match="actions/runs probe failed"):
         pr_board._rest_workflow_names("o/r", "abc")
+
+
+def test_pr_board_lagging_workflow_map_is_a_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An Actions suite actions/runs does not name yet: undecidable, never merge."""
+    import pr_board  # noqa: PLC0415
+
+    def fake(args: list[str]) -> Any:
+        path = args[-1]
+        if "/actions/runs" in path:
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "A"}]}
+        if "/check-runs" in path:
+            return {
+                "check_runs": [
+                    {"id": 1, "name": "T", "app": {"id": 15368}, "check_suite": {"id": 1}},
+                    {"id": 2, "name": "T", "app": {"id": 15368}, "check_suite": {"id": 2}},
+                ]
+            }
+        return {"statuses": []}
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake)
+    with pytest.raises(pr_board.BoardError, match="check suite 2"):
+        pr_board._rest_rollup("o/r", "abc")
+
+
+def test_pr_board_workflow_map_reads_every_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    import pr_board  # noqa: PLC0415
+
+    calls: list[str] = []
+
+    def fake(args: list[str]) -> Any:
+        calls.append(args[-1])
+        if "page=2" in args[-1]:
+            return {"workflow_runs": [{"check_suite_id": 999, "name": "late"}]}
+        return {"workflow_runs": [{"check_suite_id": i, "name": "w"} for i in range(100)]}
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake)
+    names = pr_board._rest_workflow_names("o/r", "abc")
+    assert names["999"] == "late" and len(calls) == 2

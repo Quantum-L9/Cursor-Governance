@@ -784,6 +784,12 @@ def _run(name, conclusion, started, run_id, suite):
     }
 
 
+def _ci_runs(*suites):
+    """The actions/runs listing GitHub returns for re-runs of one workflow: every
+    Actions suite on the head is named, and all of them are the same workflow."""
+    return [{"check_suite_id": suite, "name": "CI"} for suite in suites]
+
+
 def test_rest_fallback_superseded_cancelled_runs_do_not_count(monkeypatch) -> None:
     """A concurrency-cancelled sibling run must not outvote the live run."""
     monkeypatch.setattr(
@@ -797,6 +803,7 @@ def test_rest_fallback_superseded_cancelled_runs_do_not_count(monkeypatch) -> No
                 _run("Pure Python Tests", "cancelled", "2026-10-30T10:00:00Z", 124287800495, 1),
                 _run("CI Gate Result", "failure", "2026-10-30T10:04:00Z", 124289287795, 1),
             ],
+            runs=_ci_runs(1, 2),
         ),
     )
     view = pr_board._pr_view("Quantum-L9/Cursor-Governance", "512")
@@ -817,6 +824,7 @@ def test_rest_fallback_newer_failure_still_wins(monkeypatch) -> None:
                 _run("Test Suite", "success", "2026-10-30T10:00:00Z", 10, 1),
                 _run("Test Suite", "failure", "2026-10-30T10:05:00Z", 11, 2),
             ],
+            runs=_ci_runs(1, 2),
         ),
     )
     view = pr_board._pr_view("Quantum-L9/Cursor-Governance", "512")
@@ -840,6 +848,7 @@ def test_rest_fallback_queued_rerun_ranks_newest(monkeypatch) -> None:
         _rest_only_gh(
             _PULL,
             check_runs=[_run("Test Suite", "failure", "2026-10-30T10:00:00Z", 10, 1), queued],
+            runs=_ci_runs(1, 3),
         ),
     )
     view = pr_board._pr_view("Quantum-L9/Cursor-Governance", "512")

@@ -184,19 +184,33 @@ def _rest_workflow_names(repo: str, sha: str) -> dict[str, str]:
     run of one workflow could hide a red run of another, and an undecidable
     board is a wait, never a merge.
     """
-    try:
-        payload = _gh_json(["api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100"])
-    except RuntimeError as exc:
-        raise BoardError(f"actions/runs probe failed: {exc}") from exc
     names: dict[str, str] = {}
-    for run in (payload or {}).get("workflow_runs") or []:
-        if not isinstance(run, dict):
-            continue
-        suite = run.get("check_suite_id")
-        name = str(run.get("name") or "").strip()
-        if suite is not None and name:
-            names.setdefault(str(suite), name)
-    return names
+    page = 1
+    while True:
+        path = f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100"
+        if page > 1:
+            path += f"&page={page}"
+        try:
+            payload = _gh_json(["api", path])
+        except RuntimeError as exc:
+            raise BoardError(f"actions/runs probe failed: {exc}") from exc
+        runs = (payload or {}).get("workflow_runs") or []
+        for run in runs:
+            if not isinstance(run, dict):
+                continue
+            suite = run.get("check_suite_id")
+            name = str(run.get("name") or "").strip()
+            if suite is not None and name:
+                names.setdefault(str(suite), name)
+        if len(runs) < 100:
+            return names
+        page += 1
+
+
+def _is_actions_app(app: Any) -> bool:
+    return isinstance(app, dict) and (
+        app.get("slug") == "github-actions" or str(app.get("id")) == "15368"
+    )
 
 
 def _check_run_rank(run: dict[str, Any]) -> tuple[int, str, int]:
@@ -243,12 +257,10 @@ def _latest_check_runs(
             # A suite the map does not name stays its own check: collapsing it
             # into another workflow's could hide a red run (fail safe).
             # Only Actions runs have a workflow; another app's re-run in a new
-            # suite still supersedes its older run.
-            is_actions = isinstance(app, dict) and (
-                app.get("slug") == "github-actions" or str(app.get("id")) == "15368"
-            )
+            # suite still supersedes its older run. A supplied map (even an
+            # empty one) that does not name an Actions suite keeps it apart.
             workflow = workflows.get(str(suite_id)) or (
-                f"suite:{suite_id}" if workflows and is_actions else ""
+                f"suite:{suite_id}" if workflow_of is not None and _is_actions_app(app) else ""
             )
         key = (name, app_id, workflow)
         prior = latest.get(key)
@@ -264,6 +276,19 @@ def _rest_rollup(repo: str, sha: str) -> list[dict[str, Any]]:
         payload = _gh_json(["api", f"repos/{repo}/commits/{sha}/check-runs?per_page=100"])
     except RuntimeError as exc:
         raise BoardError(f"check-runs probe failed: {exc}") from exc
+    # Fix-first tells two workflows' same-named checks apart by workflow. An
+    # Actions run whose suite the listing does not name (empty, or not yet
+    # consistent with the check runs) is undecidable: wait, never merge.
+    for run in (payload or {}).get("check_runs") or []:
+        if not isinstance(run, dict) or not _is_actions_app(run.get("app")):
+            continue
+        suite = run.get("check_suite")
+        suite_id = suite.get("id") if isinstance(suite, dict) else None
+        if suite_id is not None and str(suite_id) not in workflow_names:
+            raise BoardError(
+                f"workflow of check suite {suite_id} ({run.get('name')}) is not in "
+                "actions/runs yet; cannot tell same-named checks apart"
+            )
     nodes: list[dict[str, Any]] = []
     for run in _latest_check_runs((payload or {}).get("check_runs") or [], workflow_names):
         name = str(run.get("name") or "").strip()
