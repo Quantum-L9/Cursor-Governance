@@ -184,3 +184,26 @@ def test_the_cli_takes_auditor_sessions(ws: Path, gh: Any, capsys: Any) -> None:
     out = json.loads(capsys.readouterr().out)
     assert out["relay_due"] == []  # first sight of the head: it has not waited yet
     assert "relay_due_entries" in out
+
+
+# --- auditor-contributed criteria (RELAY-DUE audit; session_01X2K62G6jmAuLWXbkvyD69v) ---
+# AUDITOR-SECTION-BEGIN
+# Spec D6 (fail visible): "When a head is past the threshold but the auditor's state cannot
+# be read ..., the tick prints RELAY-DUE-UNKNOWN ..., never silence." A named auditor whose
+# row is not in the --children dump (a mistyped id, a session the dump did not page in) has
+# no readable state either; the head must not wait silently.
+
+
+def test_audit_a_named_auditor_missing_from_the_dump_is_said_not_silenced(
+    ws: Path, gh: Any
+) -> None:
+    _seed(ws, gh)
+    later = T0 + timedelta(minutes=CADENCE + 1)
+    other = {"data": [{"id": "session_someone_else", "status": "idle"}]}
+    result = _tick(ws, at=later, children=other)
+    assert any(line.startswith("RELAY-DUE-UNKNOWN") for line in result["relay_due"]), result[
+        "relay_due"
+    ]
+
+
+# AUDITOR-SECTION-END
