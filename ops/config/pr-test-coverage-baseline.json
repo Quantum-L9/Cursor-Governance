@@ -183,8 +183,6 @@
     "tests/skills/l9_plan_simple/test_receipt_outside_governance.py",
     "tests/skills/l9_plan_simple/test_renderer_fill.py",
     "tests/skills/l9_plan_simple/test_section_receipt.py",
-    "tests/skills/l9_pr_audit/test_audit_pipeline.py",
-    "tests/skills/l9_pr_audit/test_canonical_authority_binding.py",
     "tests/skills/l9_pr_integration_testing/test_runner_contract.py",
     "tests/skills/l9_pr_integration_testing/test_scratch_git_isolation.py",
     "tests/skills/l9_pr_remediation/test_ingest_signals_rest.py",
