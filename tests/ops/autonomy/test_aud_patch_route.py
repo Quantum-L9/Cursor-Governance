@@ -12,6 +12,7 @@ Spec: docs/campaigns/ci-core-analyze-01/lanes/AUD-PATCH-ROUTE.md.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -113,6 +114,165 @@ def test_an_unreadable_message_file_is_refused(repo: Path) -> None:
 
 def test_the_auditor_writes_its_own_trailer(repo: Path) -> None:
     command = f"git commit -m 'test: audit' -m '{TRAILER}'"
-    assert gate.auditor_trailer_forge_decision(
-        command, repo, session_role.ROLE_AUDITOR, session_role
-    ) is None
+    assert (
+        gate.auditor_trailer_forge_decision(command, repo, session_role.ROLE_AUDITOR, session_role)
+        is None
+    )
+
+
+# --- D2: the verified git am route -------------------------------------------------------------
+
+CTO = "session_cto"
+AUDITOR = "session_aud"
+AUDITOR_AUTHOR = "Auditor <auditor@example.invalid>"
+BUILDER_AUTHOR = "Builder <builder@example.invalid>"
+
+
+def _commit_as(repo: Path, author: str, message: str, *paths: str) -> None:
+    name, _, mail = author.partition(" <")
+    _git(repo, "add", *paths)
+    _git(
+        repo,
+        "-c",
+        f"user.name={name}",
+        "-c",
+        f"user.email={mail.rstrip('>')}",
+        "commit",
+        "-q",
+        "-m",
+        message,
+    )
+
+
+def _registry(auditors: list[dict[str, str]], cto: str = CTO) -> str:
+    return json.dumps(
+        {"schema": gate.CTO_AUDITORS_SCHEMA, "cto_session": cto, "auditors": auditors}
+    )
+
+
+def _signed(session: str = AUDITOR) -> str:
+    return f"test: auditor fix\n\n{TRAILER}\nClaude-Session: https://claude.ai/code/{session}"
+
+
+@pytest.fixture
+def lane(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """An unpublished lane: origin/main carries the CTO's committed auditor registry."""
+    campaign = repo / "docs" / "campaigns" / "c1"
+    campaign.mkdir(parents=True)
+    (campaign / gate.CTO_AUDITORS_FILE).write_text(
+        _registry([{"session": AUDITOR, "author": AUDITOR_AUTHOR}]), encoding="utf-8"
+    )
+    _git(repo, "add", "docs")
+    _git(repo, "commit", "-q", "-m", "docs: register the auditor")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "lane")
+    monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
+    return repo
+
+
+def _patch_from(lane: Path, author: str, message: str, files: dict[str, str]) -> str:
+    """Make a commit on a side branch, export it as a format-patch, and leave HEAD on lane."""
+    _git(lane, "checkout", "-q", "-b", "side")
+    for rel, text in files.items():
+        (lane / rel).parent.mkdir(parents=True, exist_ok=True)
+        (lane / rel).write_text(text, encoding="utf-8")
+    _commit_as(lane, author, message, *files)
+    out = _git(lane, "format-patch", "-1", "HEAD", "-o", str(lane / ".l9")).strip()
+    _git(lane, "checkout", "-q", "lane")
+    return Path(out).name
+
+
+NEW_TEST = "def test_x():\n    assert 1\n"
+
+
+@pytest.mark.parametrize("role", [session_role.ROLE_CHILD, None])
+def test_a_registered_auditor_commit_applied_with_git_am_is_accepted(
+    lane: Path, role: str | None
+) -> None:
+    patch = _patch_from(lane, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    decision = _bash(f"git am .l9/{patch}", lane, role)
+    assert decision.allow, decision.reason
+
+
+def test_the_accepted_commit_becomes_the_new_baseline(lane: Path) -> None:
+    patch = _patch_from(lane, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    assert _bash(f"git am .l9/{patch}", lane, session_role.ROLE_CHILD).allow
+    _git(lane, "am", "-q", f".l9/{patch}")
+    target = lane / "tests" / "test_audit.py"
+    assert session_role.auditor_bytes(target) == NEW_TEST.encode()
+    write = {"file_path": str(target), "content": NEW_TEST}
+    old = {"file_path": str(target), "content": "def test_x():\n    pass\n"}
+    common = {"cwd": lane, "env": {}, "session_id": "s", "is_child": lambda _s: False}
+    assert gate.evaluate("Write", write, role_of=lambda _s: None, **common).allow
+    assert not gate.evaluate("Write", old, role_of=lambda _s: None, **common).allow
+
+
+REFUSED = {
+    "builder_edit": (BUILDER_AUTHOR, "fix: builder edits the auditor test"),
+    "forged_trailer_no_session": (AUDITOR_AUTHOR, f"test: x\n\n{TRAILER}"),
+    "unregistered_auditor": (AUDITOR_AUTHOR, None),
+    "author_trailer_mismatch": (BUILDER_AUTHOR, _signed()),
+}
+
+
+@pytest.mark.parametrize("name", sorted(REFUSED))
+def test_an_unverified_commit_onto_auditor_tests_is_refused(lane: Path, name: str) -> None:
+    author, message = REFUSED[name]
+    message = message if message is not None else _signed("session_other")
+    patch = _patch_from(lane, author, message, {"tests/test_audit.py": NEW_TEST})
+    decision = _bash(f"git am .l9/{patch}", lane, session_role.ROLE_CHILD)
+    assert not decision.allow, f"{name}: {decision.reason}"
+
+
+def test_a_signed_commit_that_changes_code_is_refused(lane: Path) -> None:
+    patch = _patch_from(
+        lane, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST, "ops/x.py": "X = 1\n"}
+    )
+    assert not _bash(f"git am .l9/{patch}", lane, session_role.ROLE_CHILD).allow
+
+
+def test_a_forged_signed_commit_adding_a_new_test_is_refused(lane: Path) -> None:
+    patch = _patch_from(lane, BUILDER_AUTHOR, _signed(), {"tests/test_new.py": NEW_TEST})
+    assert not _bash(f"git am .l9/{patch}", lane, session_role.ROLE_CHILD).allow
+
+
+def test_a_registry_only_on_the_lane_branch_does_not_count(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "lane")
+    campaign = repo / "docs" / "campaigns" / "c1"
+    campaign.mkdir(parents=True)
+    (campaign / gate.CTO_AUDITORS_FILE).write_text(
+        _registry([{"session": AUDITOR, "author": AUDITOR_AUTHOR}]), encoding="utf-8"
+    )
+    _git(repo, "add", "docs")
+    _git(repo, "commit", "-q", "-m", "docs: self-registered auditor")
+    monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
+    patch = _patch_from(repo, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    assert not _bash(f"git am .l9/{patch}", repo, session_role.ROLE_CHILD).allow
+
+
+def test_a_registry_of_another_cto_does_not_count(lane: Path, monkeypatch) -> None:
+    monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: "session_other_cto")
+    patch = _patch_from(lane, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    assert not _bash(f"git am .l9/{patch}", lane, session_role.ROLE_CHILD).allow
+
+
+def test_an_unreadable_patch_is_refused(lane: Path) -> None:
+    assert not _bash("git am .l9/missing.patch", lane, session_role.ROLE_CHILD).allow
+
+
+def test_a_verified_auditor_commit_can_be_cherry_picked(lane: Path) -> None:
+    _patch_from(lane, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
+    assert _bash("git cherry-pick side", lane, session_role.ROLE_CHILD).allow
+
+
+def test_a_builder_commit_on_auditor_tests_cannot_be_cherry_picked(lane: Path) -> None:
+    _patch_from(lane, BUILDER_AUTHOR, "fix: edit", {"tests/test_audit.py": NEW_TEST})
+    assert not _bash("git cherry-pick side", lane, session_role.ROLE_CHILD).allow
+
+
+def test_an_ordinary_patch_of_builder_code_is_unaffected(lane: Path) -> None:
+    patch = _patch_from(lane, BUILDER_AUTHOR, "feat: code", {"ops/y.py": "Y = 1\n"})
+    assert _bash(f"git am .l9/{patch}", lane, session_role.ROLE_CHILD).allow

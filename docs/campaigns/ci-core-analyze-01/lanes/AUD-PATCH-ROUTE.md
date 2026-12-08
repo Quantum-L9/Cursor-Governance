@@ -54,19 +54,61 @@ moves the baseline itself.
   `git fast-import` whose stream is unseen or names the trailer. `session_role.py` is
   unchanged: with forging refused at creation, a trailered commit reachable from HEAD is
   either the auditor's own or one that came in through the verified route (D2).
-- **D2 — the verified `git am` route.** Open: the trust anchor for "the registered auditor of
-  this lane's CTO" is a CTO-QUESTION (below).
+- **D2 — the verified `git am` route.** `auditor_patch_route_decision` runs after D1, for
+  every non-auditor Bash command. It reads the commits a `git am` brings (each
+  `From <sha>` mail of the mbox, from a file or a heredoc) or a `git cherry-pick` applies
+  (`rev-list` of its revisions). A commit carrying the auditor trailer is accepted only when
+  `verify_auditor_commit` passes:
+  1. the trailer is in the final trailer block (`session_role._carries_auditor_trailer`);
+  2. exactly one `Claude-Session` trailer, whose session id (the last URL segment) is an
+     auditor in the registry of the builder's CTO (`registered_auditors`);
+  3. the commit's author equals that auditor's registered `author` (otherwise author and
+     trailer disagree);
+  4. every path it changes is a test path.
 
-## Open item (CTO-QUESTION, 2026-12-08)
+  The test paths of an accepted commit are exempt from the G13 byte-identity rule in that
+  `git am`/`cherry-pick` segment only. After the apply, `session_role.auditor_bytes`
+  resolves the baseline to that commit, because it is the newest trailered commit
+  reachable from HEAD. A signed commit that fails verification is refused, including one
+  that only adds a new test. A commit or patch the gate cannot read is refused. A
+  cherry-picked commit without the trailer that changes an auditor-authored test is refused.
+  So is a `git am` without the trailer that changes one: the existing byte-identity rule
+  covers it.
+- **D3 — the trust anchor (provisional, pending CTO ANSWER).** The registry is a committed
+  file, `docs/campaigns/<campaign>/cto-auditors.json`:
 
-A builder's container holds no pool record (`$HOME/.l9/cto/pools/` is absent; `read_pool`
-reads the CTO's own machine). Every session commits as `Claude <noreply@anthropic.com>`, so
-the author identity does not tell the auditor from the builder. The question asks which
-anchor names the registered auditor in a builder's gate:
+  ```json
+  {"schema": "l9.cto-auditors/v1", "cto_session": "<cto session>",
+   "auditors": [{"session": "<auditor session>", "author": "Name <email>"}]}
+  ```
 
-- (a) a committed `auditors` list in the campaign grant file, which builders may not write;
-- (b) provenance by an `audit/<lane>` ref;
-- (c) a per-session signature.
+  - It is read only as committed at `GRANTS_REF` (`origin/main`), like the grant file, so an
+    entry on a lane branch does not count.
+  - Every campaign's registry that names the builder's CTO counts.
+  - The builder's CTO comes from its own role record (`session_role.child_record()`'s
+    `cto_session`).
+  - A builder's container holds no pool record, so the pool cannot serve as the anchor.
+  - A separate file keeps the closed `l9.cto-grants/v1` schema unchanged.
+  - Limit: every session commits under the same host identity, and a `Claude-Session` line
+    is text. So the route proves that the trailer names a registered auditor. It does not
+    prove that this auditor wrote the patch. The byte-identity check at audit stays the
+    backstop.
+- **D4 — replaying the baseline stays allowed.** A signed `git am` commit that fails
+  verification is still allowed when every file it changes ends byte-identical to the
+  current auditor baseline. That is re-applying the auditor's own commit, which G13 already
+  allowed (auditor control
+  `test_the_auditors_own_format_patch_applied_unchanged_is_allowed`).
+- **D5 — published lanes.** The route is not restricted to unpublished lanes. A verified
+  auditor commit is equally the auditor's on a published lane, and that is where the
+  auditor normally commits directly.
+
+## Open items
+
+- CTO-QUESTION (2026-12-08): confirm the trust anchor in D3, and who writes `cto-auditors.json`
+  (the CTO through a PR to `main`). Until a registry is committed for a CTO, the route
+  accepts nothing for that CTO's builders (fail closed).
+- The `MODE.yaml` hunk for the CTO protocol (one writer at a time) is a CTO-QUESTION. The
+  text is in `commands/lcto.md` (the `one_pr_per_lane` sentence).
 
 ## Acceptance tests (`tests/ops/autonomy/test_aud_patch_route.py`)
 
@@ -76,4 +118,9 @@ anchor names the registered auditor in a builder's gate:
 | ordinary commits unaffected; prose mention allowed | `test_an_ordinary_commit_is_not_refused_for_the_trailer[*]` |
 | an unreadable message is refused | `test_an_unreadable_message_file_is_refused` |
 | the auditor writes its own trailer | `test_the_auditor_writes_its_own_trailer` |
+| a registered auditor's `git am` commit is accepted | `test_a_registered_auditor_commit_applied_with_git_am_is_accepted[*]` |
+| it becomes the new baseline | `test_the_accepted_commit_becomes_the_new_baseline` |
+| builder edit, forged trailer, unregistered auditor, author/trailer mismatch refused | `test_an_unverified_commit_onto_auditor_tests_is_refused[*]` |
+| signed commit changing code, forged new test, lane-only or other-CTO registry, unreadable patch refused | `test_a_signed_commit_that_changes_code_is_refused`, `test_a_forged_signed_commit_adding_a_new_test_is_refused`, `test_a_registry_only_on_the_lane_branch_does_not_count`, `test_a_registry_of_another_cto_does_not_count`, `test_an_unreadable_patch_is_refused` |
+| cherry-pick: verified accepted, builder commit refused | `test_a_verified_auditor_commit_can_be_cherry_picked`, `test_a_builder_commit_on_auditor_tests_cannot_be_cherry_picked` |
 | G13 and GATE-FX suites still pass | `test_auditor_*`, `test_swarm_role_gate_*`, `test_gate_fx_*`, `test_coding_agent_binding_gate*` |

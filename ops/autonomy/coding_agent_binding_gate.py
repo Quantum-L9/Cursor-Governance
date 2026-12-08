@@ -71,6 +71,8 @@ Operator breakglass (human/ops only, a reason, never a bare flag):
 
 from __future__ import annotations
 
+import email
+import email.header
 import fnmatch
 import glob
 import hashlib
@@ -2038,6 +2040,7 @@ def bash_auditor_decision(
     *,
     budget_s: float = BASH_DECISION_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
+    accepted_auditor_paths: set[str] | frozenset[str] = frozenset(),
 ) -> Decision:
     """Refuse a non-auditor Bash segment that names an auditor-authored file and writes.
 
@@ -2150,6 +2153,14 @@ def bash_auditor_decision(
                     f"cannot tell whether {subject} is auditor-authored ({exc}); this command "
                     f"writes near it and is refused. {ROLE_LAW}.",
                 )
+        if accepted_auditor_paths and (_applies_patch(words) or _git_verb(words) == "cherry-pick"):
+            # AUD-PATCH-ROUTE: a verified auditor commit applied by `git am` / cherry-pick
+            # changes the auditor's tests as the auditor (auditor_patch_route_decision).
+            protected_paths = [
+                path
+                for path in protected_paths
+                if roles.scope_path(path) not in accepted_auditor_paths
+            ]
         if protected_paths:
             return Decision(
                 False,
@@ -2323,6 +2334,339 @@ def _forged(who: str, segment: str, roles: Any) -> Decision:
         f"({segment.strip()[:120]!r}). An auditor commit reaches a builder's branch only as "
         f"the auditor's own commit, applied with git am and verified by the gate. {ROLE_LAW}.",
     )
+
+
+# --- the verified auditor patch route (AUD-PATCH-ROUTE D2) ---------------------------------
+#
+# The auditor of an unpublished lane delivers its commit as a format-patch; the builder applies
+# it with `git am` (or cherry-picks the auditor's commit). The gate accepts such a commit when
+# it carries the auditor trailer, its Claude-Session trailer names an auditor that the lane's
+# CTO registered in a committed registry, its author is that auditor's registered identity, and
+# it touches only test paths. Once applied it is the newest auditor commit reachable from HEAD,
+# so `session_role.auditor_bytes` resolves the baseline to it with no further change.
+
+#: The committed auditor registry of a campaign; read only as committed at GRANTS_REF, so a
+#: lane branch cannot add an auditor to it.
+CTO_AUDITORS_FILE = "cto-auditors.json"
+CTO_AUDITORS_SCHEMA = "l9.cto-auditors/v1"
+_SESSION_TRAILER = "Claude-Session"
+_MAIL_SEPARATOR = re.compile(r"(?m)^From [0-9a-f]{40} ")
+
+
+def _lane_cto_session(roles: Any) -> str | None:
+    """The CTO this builder session is registered to, or None."""
+    try:
+        record = roles.child_record()
+    except Exception:  # noqa: BLE001 - a role probe never breaks the hook
+        return None
+    cto = record.get("cto_session") if isinstance(record, dict) else None
+    return cto if isinstance(cto, str) and cto.strip() else None
+
+
+def registered_auditors(
+    workspace: Path,
+    cto_session: str,
+    roles: Any,
+    *,
+    budget_s: float = GRANT_READ_BUDGET_S,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict[str, str]:
+    """{auditor session id: author identity} the CTO registered, as committed at GRANTS_REF.
+
+    The registry is ``docs/campaigns/<campaign>/cto-auditors.json``::
+
+        {"schema": "l9.cto-auditors/v1", "cto_session": "<cto>",
+         "auditors": [{"session": "<auditor>", "author": "Name <email>"}]}
+
+    Every campaign's registry naming ``cto_session`` counts. An unreadable ref, a git call past
+    the budget or a malformed file yields nothing for that file (fail closed)."""
+    deadline = clock() + budget_s
+    try:
+        listing = roles._git_bounded(
+            workspace,
+            ["ls-tree", "-r", "--name-only", GRANTS_REF, "--", "docs/campaigns"],
+            deadline,
+            clock,
+        )
+    except Exception:  # noqa: BLE001 - unreadable or past budget: no auditor (fail closed)
+        return {}
+    if listing.returncode != 0:
+        return {}
+    found: dict[str, str] = {}
+    for rel in listing.stdout.decode("utf-8", errors="replace").splitlines():
+        if Path(rel).name != CTO_AUDITORS_FILE:
+            continue
+        try:
+            shown = roles._git_bounded(workspace, ["show", f"{GRANTS_REF}:{rel}"], deadline, clock)
+            document = json.loads(shown.stdout.decode("utf-8")) if shown.returncode == 0 else None
+        except Exception:  # noqa: BLE001 - one unreadable registry names no auditor
+            continue
+        if (
+            not isinstance(document, dict)
+            or set(document) != {"schema", "cto_session", "auditors"}
+            or document["schema"] != CTO_AUDITORS_SCHEMA
+            or document["cto_session"] != cto_session
+            or not isinstance(document["auditors"], list)
+        ):
+            continue
+        for entry in document["auditors"]:
+            if (
+                isinstance(entry, dict)
+                and set(entry) == {"session", "author"}
+                and all(isinstance(entry[k], str) and entry[k].strip() for k in entry)
+            ):
+                found[entry["session"].strip()] = entry["author"].strip()
+    return found
+
+
+def _trailer_values(message: str, token: str, roles: Any) -> list[str]:
+    """Values of ``token`` in the message's final trailer block (git's rule)."""
+    values: list[str] = []
+    for line in roles._trailer_block(message.split("\n")):
+        separator = roles._separator_at(line)
+        if separator >= 1 and line[:separator].strip().lower() == token.lower():
+            values.append(line[separator + 1 :].strip())
+    return values
+
+
+@dataclass(frozen=True)
+class _AuditorCommit:
+    """What the gate reads of one commit a builder brings onto its branch."""
+
+    message: str
+    author: str
+    paths: tuple[str, ...]
+    diff: str = ""
+
+
+def _mails(text: str) -> list[_AuditorCommit]:
+    """The commits of a ``git format-patch`` mbox (one per ``From <sha>`` mail)."""
+    starts = [match.start() for match in _MAIL_SEPARATOR.finditer(text)] or [0]
+    commits: list[_AuditorCommit] = []
+    for begin, end in zip(starts, [*starts[1:], len(text)], strict=True):
+        mail = email.message_from_string(text[begin:end])
+        subject = str(email.header.make_header(email.header.decode_header(mail["Subject"] or "")))
+        subject = re.sub(r"^\s*\[[^\]]*PATCH[^\]]*\]\s*", "", subject).strip()
+        author = str(email.header.make_header(email.header.decode_header(mail["From"] or "")))
+        payload = mail.get_payload()
+        body = payload if isinstance(payload, str) else ""
+        notes, _sep, diff = body.partition("\n---\n")
+        if not _sep:
+            notes, diff = "", body
+        paths = tuple(
+            match.group(1).strip()
+            for section in _DIFF_GIT.split(diff)[1:]
+            for match in [re.match(r"a/(\S+) b/(\S+)", section)]
+            if match is not None
+        )
+        message = f"{subject}\n\n{notes.strip()}".strip()
+        commits.append(_AuditorCommit(message, author.strip(), paths, diff))
+    return commits
+
+
+def _replays_the_baseline(commit: _AuditorCommit, repo: Path, roles: Any) -> bool:
+    """True when every file a mailed commit changes ends byte-identical to the auditor's
+    current baseline: re-applying the auditor's own commit, which the G13 byte-identity rule
+    already allows. Any doubt is False."""
+    sections = _DIFF_GIT.split(commit.diff)[1:]
+    if not sections:
+        return False
+    for section in sections:
+        plus = _PLUS_PATH.search(section)
+        if plus is None:
+            return False
+        path = repo / plus.group(1).strip()
+        try:
+            if not roles.auditor_authored(path):
+                return False
+            allowed = roles.auditor_bytes(path)
+            current = path.read_text(encoding="utf-8") if path.is_file() else ""
+        except (roles.AuthorshipUnknown, OSError, UnicodeDecodeError):
+            return False
+        post = _post_image(current, section)
+        if post is None or allowed is None or post.encode() != allowed:
+            return False
+    return True
+
+
+def verify_auditor_commit(
+    commit: _AuditorCommit, registered: dict[str, str], roles: Any
+) -> str | None:
+    """None when ``commit`` is a registered auditor's own commit; else why it is not."""
+    if not roles._carries_auditor_trailer(commit.message):
+        return "it does not carry the auditor trailer as a trailer"
+    sessions = [
+        value.rstrip("/").rsplit("/", 1)[-1]
+        for value in _trailer_values(commit.message, _SESSION_TRAILER, roles)
+    ]
+    if len(sessions) != 1:
+        return f"it names {len(sessions)} {_SESSION_TRAILER} trailers, not exactly one"
+    session = sessions[0]
+    if session not in registered:
+        return (
+            f"{_SESSION_TRAILER} {session} is not an auditor this lane's CTO registered in a "
+            f"committed {CTO_AUDITORS_FILE} at {GRANTS_REF}"
+        )
+    if commit.author != registered[session]:
+        return (
+            f"its author {commit.author!r} is not the registered identity "
+            f"{registered[session]!r} of auditor {session} (author and trailer disagree)"
+        )
+    outside = [path for path in commit.paths if not roles.is_test_path(path)]
+    if outside:
+        return f"it changes {outside[0]}, which is not a test path"
+    return None
+
+
+def _picked_commits(repo: Path, revisions: list[str]) -> list[_AuditorCommit] | None:
+    """The commits a ``git cherry-pick`` applies, or None when one cannot be read."""
+    shas: list[str] = []
+    for revision in revisions:
+        listed = subprocess.run(
+            ["git", "-C", str(repo), "rev-list", "--no-walk", revision]
+            if ".." not in revision
+            else ["git", "-C", str(repo), "rev-list", "--reverse", revision],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+        if listed.returncode != 0:
+            return None
+        shas.extend(listed.stdout.decode().split())
+    commits: list[_AuditorCommit] = []
+    for sha in shas:
+        shown = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "show",
+                "--no-renames",
+                "--name-only",
+                "--format=%an <%ae>%x00%B%x00",
+                sha,
+            ],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+        if shown.returncode != 0:
+            return None
+        author, _, rest = shown.stdout.decode("utf-8", errors="replace").partition("\x00")
+        message, _, names = rest.partition("\x00")
+        paths = tuple(line for line in names.splitlines() if line.strip())
+        commits.append(_AuditorCommit(message.strip(), author.strip(), paths))
+    return commits
+
+
+def _commits_brought(
+    words: list[str], stdin: str | None, repo: Path
+) -> tuple[str, list[_AuditorCommit] | None]:
+    """(verb, commits) for ``git am`` / ``git cherry-pick``; commits None when unreadable."""
+    verb = _git_verb(words) or ""
+    args = words[words.index(verb) + 1 :] if verb in words else []
+    if verb == "am":
+        if {"--abort", "--skip", "--quit", "--show-current-patch"}.intersection(args):
+            return verb, []
+        names = [word for word in _non_options(args) if word != "<"]
+        texts: list[str] = []
+        for name in names:
+            source = Path(os.path.expanduser(name))
+            try:
+                texts.append((source if source.is_absolute() else repo / source).read_text("utf-8"))
+            except (OSError, UnicodeDecodeError):
+                return verb, None
+        if not names:
+            if stdin is None:
+                return verb, None if "--continue" not in args else []
+            texts.append(stdin)
+        return verb, [commit for text in texts for commit in _mails(text)]
+    if verb == "cherry-pick":
+        if {"--abort", "--skip", "--quit", "--continue"}.intersection(args):
+            return verb, []
+        revisions = _non_options(
+            args,
+            frozenset(
+                {"-m", "--mainline", "-X", "--strategy-option", "--strategy", "-S", "--gpg-sign"}
+            ),
+        )
+        return verb, _picked_commits(repo, revisions)
+    return verb, []
+
+
+def auditor_patch_route_decision(
+    command: str, cwd: Path, role: str | None, roles: Any
+) -> tuple[Decision | None, set[str]]:
+    """(refusal or None, repository-relative test paths that verified auditor commits change).
+
+    A non-auditor ``git am`` or ``git cherry-pick`` that brings a commit carrying the auditor
+    trailer is accepted only when that commit verifies (``verify_auditor_commit``); a commit
+    that carries the trailer and does not verify is refused (forged trailer, unregistered
+    auditor, author and trailer disagreeing, or code outside test paths). A cherry-picked
+    commit without the trailer that changes an auditor-authored test is refused as the
+    builder's own edit. A ``git am`` mbox without the trailer is judged by the existing
+    byte-identity rule on its diff."""
+    accepted: set[str] = set()
+    if role == roles.ROLE_AUDITOR or "git" not in command:
+        return None, accepted
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        return None, accepted
+    here = _leading_cd(command) or cwd
+    registered: dict[str, str] | None = None
+    who = role or "an unregistered session"
+    for segment, stdin in judged:
+        try:
+            words = _peel_launchers(shlex.split(segment, comments=True))
+        except ValueError:
+            continue
+        if not words or Path(words[0]).name != "git":
+            continue
+        verb, commits = _commits_brought(words, stdin, here)
+        if verb not in {"am", "cherry-pick"}:
+            continue
+        if commits is None:
+            return Decision(
+                False,
+                f"cannot read the commits git {verb} would apply ({segment.strip()[:120]!r}); "
+                f"{who} may bring commits only when the gate can verify the auditor's. "
+                f"{ROLE_LAW}.",
+            ), accepted
+        for commit in commits:
+            signed = roles._carries_auditor_trailer(commit.message)
+            if not signed:
+                if verb == "cherry-pick":
+                    touched = [here / path for path in commit.paths if roles.is_test_path(path)]
+                    try:
+                        protected = [path for path in touched if roles.auditor_authored(path)]
+                    except roles.AuthorshipUnknown as exc:
+                        return Decision(
+                            False,
+                            f"cannot tell whether the picked commit changes auditor tests "
+                            f"({exc}). {ROLE_LAW}.",
+                        ), accepted
+                    if protected:
+                        return Decision(
+                            False,
+                            f"{protected[0]} is auditor-authored and the picked commit, which is "
+                            f"not the auditor's, changes it. {ROLE_LAW}.",
+                        ), accepted
+                continue
+            if registered is None:
+                cto = _lane_cto_session(roles)
+                registered = registered_auditors(here, cto, roles) if cto else {}
+            reason = verify_auditor_commit(commit, registered, roles)
+            if reason is not None and verb == "am" and _replays_the_baseline(commit, here, roles):
+                continue  # the auditor's own commit, applied unchanged (G13 byte identity)
+            if reason is not None:
+                return Decision(
+                    False,
+                    f"git {verb} brings a commit marked {roles.AUDITOR_TRAILER!r} that the gate "
+                    f"cannot verify as the registered auditor's: {reason}. {ROLE_LAW}.",
+                ), accepted
+            accepted.update(commit.paths)
+    return None, accepted
 
 
 # --- CTO no-code rule judged by effect (GATE-FX, #1610) ------------------------------------
@@ -3853,7 +4197,12 @@ def evaluate(
         forged = auditor_trailer_forge_decision(str(command or ""), cwd, role, roles)
         if forged is not None:
             return forged
-        return bash_auditor_decision(str(command or ""), cwd, role, roles)
+        route, accepted = auditor_patch_route_decision(str(command or ""), cwd, role, roles)
+        if route is not None:
+            return route
+        return bash_auditor_decision(
+            str(command or ""), cwd, role, roles, accepted_auditor_paths=accepted
+        )
 
     target = mutated_path(tool_name, tool_input)
     anchor = target if target is not None else cwd

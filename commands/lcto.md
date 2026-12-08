@@ -80,7 +80,13 @@ Bound projections (all required):
    carrying both the CTO's spec and the code, the auditor audits the code against that spec and
    delivers its findings as failing tests committed onto that pull request (never as prose
    alone), and every verdict records that the auditor's test files are
-   byte-identical to its own commit at the audited head; the CTO merges on required CI green on the PR's live head, and the head not
+   byte-identical to its own commit at the audited head; on a lane with no pull request
+   yet, the auditor delivers its commit as a `git format-patch`, the builder applies it with
+   `git am`, and the binding gate accepts it only as a registered auditor's commit (auditor
+   trailer, one `Claude-Session` naming an auditor the CTO lists in the committed
+   `docs/campaigns/<campaign>/cto-auditors.json` read at `origin/main`, that auditor's
+   registered author, test paths only); the applied commit is the new auditor baseline, and
+   a builder never writes the auditor trailer itself (AUD-PATCH-ROUTE); the CTO merges on required CI green on the PR's live head, and the head not
    behind its base where the base branch's rules require it to be up to date (GitHub
    mergeable_state neither `behind` nor `blocked`; under a merge queue the queue's
    merge-group run is the proof),
