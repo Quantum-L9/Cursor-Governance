@@ -1,0 +1,320 @@
+"""L4-1069b (#1069, CL12): the gate's own writer commit re-binds only when reproduced.
+
+`run_pr_gate.sh` commits what its writers rewrote after `authorize-release`
+and re-bound the receipt with `extend-release`, which checks branch and
+ancestry only, so anything in that commit inherited the authorization. It now
+calls `rebind-writers`, which replays the declared writers on the authorized
+bytes and re-binds only when the reconstruction hashes to the authorized tree.
+
+Each test builds a throwaway governance root: a stand-in generator, a
+pre-commit config pinning the fixers and the installed ruff, and that ruff.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+
+from l4_local import (  # noqa: E402
+    RECEIPT_FILENAME,
+    _eof_fix,
+    _trailing_ws_fix,
+    authorize_release,
+    begin,
+    current_head,
+    load_receipt,
+    rebind_writers,
+    release_allows_remote,
+    write_autonomy_json,
+)
+
+REGISTRY = "ops/generated/skill-registry.json"
+MANIFEST = "skills/AUTONOMY_MANIFEST.yaml"
+PY = "tools/calc.py"
+MD = "docs/notes.md"
+
+FAKE_GENERATOR = """
+import argparse
+import json
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+
+GENERATED_PATH_PREFIXES = (
+    "ops/generated/skill-registry.json",
+    "skills/AUTONOMY_MANIFEST.yaml",
+)
+
+
+def build(root):
+    names = sorted(p.parent.name for p in (root / "skills").glob("*/SKILL.md"))
+    out = root / "ops" / "generated" / "skill-registry.json"
+    out.write_text(json.dumps({"skills": names}) + "\\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path)
+    parser.add_argument("--changed-file", type=Path)
+    build(parser.parse_args().root)
+"""
+
+# Unformatted as authored; the literal bytes the gate's writers produce.
+PY_AUTHORED = b"def add( a,b ):\n  return a+b\n\n\n"
+PY_WRITTEN = b"def add(a, b):\n    return a + b\n"
+MD_AUTHORED = b"# Notes \nhard break  \nend"
+MD_WRITTEN = b"# Notes\nhard break  \nend\n"
+
+
+def _ruff() -> Path:
+    for candidate in (Path(sys.executable).parent / "ruff", ROOT / ".venv" / "bin" / "ruff"):
+        if candidate.is_file():
+            return candidate
+    found = shutil.which("ruff")
+    assert found, "ruff must be installed in the test environment"
+    return Path(found)
+
+
+def _ruff_version() -> str:
+    return subprocess.run(
+        [str(_ruff()), "--version"], check=True, capture_output=True, text=True
+    ).stdout.split()[1]
+
+
+def _precommit_config(ruff_rev: str) -> str:
+    return f"""exclude: '(^|/)reports/'
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+        exclude_types: [diff]
+      - id: trailing-whitespace
+        args: ["--markdown-linebreak-ext=md,mdc"]
+        exclude_types: [diff]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v{ruff_rev}
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+"""
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.fixture
+def gov_root(tmp_path: Path) -> Path:
+    root = tmp_path / "gov"
+    scripts = root / "ops" / "scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "sync_generated_artifacts.py").write_text(FAKE_GENERATOR, encoding="utf-8")
+    (root / ".pre-commit-config.yaml").write_text(
+        _precommit_config(_ruff_version()), encoding="utf-8"
+    )
+    (root / ".venv" / "bin").mkdir(parents=True)
+    os.symlink(_ruff(), root / ".venv" / "bin" / "ruff")
+    return root
+
+
+@pytest.fixture
+def ws(stacked_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for name in ("L9_LOCAL_PUSH_AUTHORIZED", "L9_AUTONOMY_STATE_DIR", "L9_L4_GENERATED_HEAL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("L9_L4_LOCAL_AUTONOMY", "1")
+    repo = stacked_repo
+    (repo / "skills" / "alpha").mkdir(parents=True)
+    (repo / MANIFEST).write_text("tiers: {}\n", encoding="utf-8")
+    (repo / "skills" / "alpha" / "SKILL.md").write_text("# alpha\n", encoding="utf-8")
+    (repo / "ops" / "generated").mkdir(parents=True)
+    # Stale as authorized: the gate's heal will regenerate it.
+    (repo / REGISTRY).write_text(json.dumps({"skills": []}) + "\n", encoding="utf-8")
+    (repo / "tools").mkdir()
+    (repo / PY).write_bytes(PY_AUTHORED)
+    (repo / "docs").mkdir()
+    (repo / MD).write_bytes(MD_AUTHORED)
+    (repo / "other.txt").write_text("authored\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "authored work")
+    return repo
+
+
+def _authorize(repo: Path, gov_root: Path) -> dict:
+    begin(repo, contract_id="t-1069b", stacked_base="main")
+    return authorize_release(repo, generated_heal=False, gov_root=gov_root)
+
+
+def _gate_writer_commit(repo: Path, *, heal: bool = False) -> None:
+    """What run_pr_gate.sh's writers and _gate_commit_writer_dirt leave behind."""
+    (repo / PY).write_bytes(PY_WRITTEN)
+    (repo / MD).write_bytes(MD_WRITTEN)
+    paths = [PY, MD]
+    if heal:
+        (repo / REGISTRY).write_text(json.dumps({"skills": ["alpha"]}) + "\n", encoding="utf-8")
+        paths.append(REGISTRY)
+    _git(repo, "add", "--", *paths)
+    _git(repo, "commit", "-q", "-m", "style: commit gate writer rewrites so make pr finishes once")
+
+
+# ---------------------------------------------------------------------------
+# Reproduced writer delta -> new receipt with lineage
+# ---------------------------------------------------------------------------
+
+
+def test_reproduced_writer_delta_yields_a_new_receipt_with_lineage(
+    ws: Path, gov_root: Path
+) -> None:
+    original = _authorize(ws, gov_root)
+    _gate_writer_commit(ws)
+    allowed, reason = release_allows_remote(ws)
+    assert not allowed and "L4 receipt stale" in reason
+
+    rebound = rebind_writers(ws, from_head=original["head_sha"], gov_root=gov_root)
+
+    assert rebound["receipt_id"] != original["receipt_id"]
+    assert rebound["authorization_kind"] == "gate_writer_rebind"
+    assert rebound["head_sha"] == current_head(ws) != original["head_sha"]
+    assert rebound["writers"] == original["writers"]
+    (link,) = rebound["lineage"]
+    assert link["receipt_id"] == original["receipt_id"]
+    assert link["head_sha"] == original["head_sha"]
+    assert link["replayed_writer_paths"] == [MD, PY]
+    assert link["changed_generated_paths"] == []
+    assert link["writer_digest"] == original["writers"]["digest"]
+    allowed, reason = release_allows_remote(ws)
+    assert allowed, reason
+
+
+def test_writer_delta_with_generator_heal_is_reproduced(ws: Path, gov_root: Path) -> None:
+    original = _authorize(ws, gov_root)
+    _gate_writer_commit(ws, heal=True)
+    rebound = rebind_writers(ws, from_head=original["head_sha"], gov_root=gov_root)
+    assert rebound["lineage"][-1]["changed_generated_paths"] == [REGISTRY]
+    assert release_allows_remote(ws)[0]
+
+
+# ---------------------------------------------------------------------------
+# Any other delta -> "L4 receipt stale"
+# ---------------------------------------------------------------------------
+
+
+def test_non_writer_change_inside_the_gate_commit_refuses_stale(ws: Path, gov_root: Path) -> None:
+    original = _authorize(ws, gov_root)
+    (ws / PY).write_bytes(b"def add(a, b):\n    return a - b\n")
+    (ws / MD).write_bytes(MD_WRITTEN)
+    _git(ws, "commit", "-q", "-am", "style: commit gate writer rewrites so make pr finishes once")
+    with pytest.raises(RuntimeError, match=r"L4 receipt stale: tools/calc\.py is not what"):
+        rebind_writers(ws, from_head=original["head_sha"], gov_root=gov_root)
+    assert load_receipt(ws)["receipt_id"] == original["receipt_id"]
+    assert not release_allows_remote(ws)[0]
+
+
+def test_change_outside_the_gate_commit_refuses_stale(ws: Path, gov_root: Path) -> None:
+    original = _authorize(ws, gov_root)
+    _gate_writer_commit(ws)
+    (ws / "other.txt").write_text("edited after authorization\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="L4 receipt stale: the tree differs .* outside"):
+        rebind_writers(ws, from_head=original["head_sha"], gov_root=gov_root)
+
+
+def test_file_added_by_the_gate_commit_refuses_stale(ws: Path, gov_root: Path) -> None:
+    original = _authorize(ws, gov_root)
+    (ws / "tools" / "new.py").write_bytes(b"x = 1\n")
+    _git(ws, "add", "tools/new.py")
+    _git(ws, "commit", "-q", "-m", "style: commit gate writer rewrites so make pr finishes once")
+    with pytest.raises(RuntimeError, match="L4 receipt stale: tools/new.py was added or deleted"):
+        rebind_writers(ws, from_head=original["head_sha"], gov_root=gov_root)
+
+
+def test_writer_version_change_refuses_stale(ws: Path, gov_root: Path) -> None:
+    original = _authorize(ws, gov_root)
+    _gate_writer_commit(ws)
+    (gov_root / ".pre-commit-config.yaml").write_text(_precommit_config("0.0.1"), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="L4 receipt stale: writer identity changed.*ruff_rev"):
+        rebind_writers(ws, from_head=original["head_sha"], gov_root=gov_root)
+
+
+def test_generator_version_change_refuses_stale(ws: Path, gov_root: Path) -> None:
+    original = _authorize(ws, gov_root)
+    _gate_writer_commit(ws, heal=True)
+    script = gov_root / "ops/scripts/sync_generated_artifacts.py"
+    script.write_text(script.read_text() + "\n# v2\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="L4 receipt stale: generator identity changed"):
+        rebind_writers(ws, from_head=original["head_sha"], gov_root=gov_root)
+
+
+def test_receipt_without_writer_identity_refuses_stale(ws: Path, gov_root: Path) -> None:
+    original = _authorize(ws, gov_root)
+    write_autonomy_json(ws, RECEIPT_FILENAME, {k: v for k, v in original.items() if k != "writers"})
+    _gate_writer_commit(ws)
+    with pytest.raises(RuntimeError, match="L4 receipt stale: the receipt records no writer"):
+        rebind_writers(ws, from_head=original["head_sha"], gov_root=gov_root)
+
+
+def test_prior_head_the_receipt_does_not_attest_refuses_stale(ws: Path, gov_root: Path) -> None:
+    _authorize(ws, gov_root)
+    _gate_writer_commit(ws)
+    with pytest.raises(RuntimeError, match="L4 receipt stale: receipt authorizes"):
+        rebind_writers(ws, from_head=current_head(ws), gov_root=gov_root)
+
+
+# ---------------------------------------------------------------------------
+# The replayed fixers match pre-commit-hooks v6.0.0 on the edge cases
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (b"", b""),
+        (b"x", b"x\n"),
+        (b"x\n", b"x\n"),
+        (b"x\n\n\n", b"x\n"),
+        (b"x\r\n\r\n", b"x\r\n"),
+        (b"\n\n", b""),
+    ],
+)
+def test_end_of_file_fixer_replay(data: bytes, expected: bytes) -> None:
+    assert _eof_fix(data) == expected
+
+
+@pytest.mark.parametrize(
+    ("data", "is_markdown", "expected"),
+    [
+        (b"a  \n", False, b"a\n"),
+        (b"a  \n", True, b"a  \n"),
+        (b"a   \n", True, b"a  \n"),
+        (b"  \n", True, b"\n"),
+        (b"a \r\n", False, b"a\r\n"),
+        (b"a \rb \n", False, b"a \rb\n"),
+    ],
+)
+def test_trailing_whitespace_replay(data: bytes, is_markdown: bool, expected: bytes) -> None:
+    assert _trailing_ws_fix(data, is_markdown=is_markdown) == expected
+
+
+# ---------------------------------------------------------------------------
+# The gate calls rebind-writers, never the ancestry-only extend-release
+# ---------------------------------------------------------------------------
+
+
+def test_gate_writer_commit_rebinds_through_rebind_writers() -> None:
+    text = (ROOT / "ops/scripts/run_pr_gate.sh").read_text(encoding="utf-8")
+    start = text.index("_gate_extend_l4_receipt() {")
+    body = text[start : text.index("\n}\n", start)]
+    assert "rebind-writers" in body
+    assert '--from-head "$before"' in body
+    assert '--workspace "$WS" extend-release' not in body

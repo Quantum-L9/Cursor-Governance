@@ -42,12 +42,22 @@ if TYPE_CHECKING:
     # One import for the type checker: both runtime branches below bind the same
     # function from the same file, but a name bound by two import statements is a
     # redefinition to mypy (no-redef).
-    from ops.autonomy.receipt_binding import partitioned_digest, tree_digest, tree_records
+    from ops.autonomy.receipt_binding import (
+        digest_records,
+        partitioned_digest,
+        tree_digest,
+        tree_records,
+    )
 else:
     try:
-        from ops.autonomy.receipt_binding import partitioned_digest, tree_digest, tree_records
+        from ops.autonomy.receipt_binding import (
+            digest_records,
+            partitioned_digest,
+            tree_digest,
+            tree_records,
+        )
     except ImportError:  # pragma: no cover - script invocation from ops/autonomy
-        from receipt_binding import partitioned_digest, tree_digest, tree_records
+        from receipt_binding import digest_records, partitioned_digest, tree_digest, tree_records
 
 SCHEMA = "l9.l4_local_phase/v1"
 RECEIPT_SCHEMA = "l9.l4_local_release_receipt/v2"
@@ -794,6 +804,435 @@ def rebind_generated(root: Path, *, from_head: str, gov_root: Path | None = None
     return rebound
 
 
+# ---------------------------------------------------------------------------
+# Gate writer delta (#1069 follow-up L4-1069b, decision CL12)
+# ---------------------------------------------------------------------------
+#
+# run_pr_gate.sh commits what its writers rewrote (pre-commit fixers, the
+# locked ruff, and the generated/projection heals) after authorize-release.
+# That commit used to be re-bound by extend-release, which checks only branch
+# and ancestry, so any content in it inherited the authorization. A writer's
+# delta is now re-bound only when it is reproduced: the attested bytes of each
+# changed path are replayed through the declared writers, at the recorded
+# versions, and the attested tree is reconstructed from the live one. The
+# reconstruction must hash to the receipt's tree_digest exactly. Anything a
+# declared writer did not produce, or a writer/generator version change, is
+# "L4 receipt stale".
+
+WRITER_IDENTITY_SCHEMA = "l9.l4_writer_identity/v1"
+PRECOMMIT_CONFIG_REL = ".pre-commit-config.yaml"
+#: Bump when the replay below changes behaviour: it is part of the identity a
+#: receipt records, so a receipt made under one replay is never judged by another.
+WRITER_REPLAY_VERSION = "1"
+_PRECOMMIT_HOOKS_REPO = "https://github.com/pre-commit/pre-commit-hooks"
+_RUFF_HOOKS_REPO = "https://github.com/astral-sh/ruff-pre-commit"
+#: identify's `diff` tag, the only exclude_type the governance config uses.
+_DIFF_EXTENSIONS = (".diff", ".patch")
+
+
+def _load_precommit_config(gov_root: Path) -> tuple[bytes, dict[str, Any]]:
+    path = gov_root / PRECOMMIT_CONFIG_REL
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise RuntimeError(f"writer identity unreadable: {path}: {exc}") from exc
+    try:
+        import yaml  # noqa: PLC0415 - optional for every other subcommand
+    except ImportError as exc:
+        raise RuntimeError("writer identity needs PyYAML to read the pre-commit config") from exc
+    config = yaml.safe_load(raw.decode("utf-8"))
+    if not isinstance(config, dict):
+        raise RuntimeError(f"writer identity: {path} is not a mapping")
+    return raw, config
+
+
+def _hook_repo(config: dict[str, Any], url: str) -> dict[str, Any]:
+    for repo in config.get("repos") or []:
+        if isinstance(repo, dict) and repo.get("repo") == url:
+            return repo
+    return {}
+
+
+def _hook(config: dict[str, Any], url: str, hook_id: str) -> dict[str, Any] | None:
+    for hook in _hook_repo(config, url).get("hooks") or []:
+        if isinstance(hook, dict) and hook.get("id") == hook_id:
+            return hook
+    return None
+
+
+def _resolve_ruff(root: Path, gov_root: Path) -> Path | None:
+    """The ruff run_pr_precommit.sh resolves for an unpinned workspace."""
+    for candidate in (root / ".venv" / "bin" / "ruff", gov_root / ".venv" / "bin" / "ruff"):
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def _tool_version(binary: Path) -> str:
+    proc = subprocess.run([str(binary), "--version"], capture_output=True, text=True, check=False)
+    parts = proc.stdout.split()
+    return parts[1] if proc.returncode == 0 and len(parts) >= 2 else ""
+
+
+def writer_identity(root: Path, gov_root: Path | None = None) -> dict[str, Any]:
+    """Identity and version of the gate's declared writers.
+
+    The pre-commit config's bytes (which pin the fixer and ruff revisions and
+    every exclude), the ruff binary's version, and this module's replay
+    version. Raises RuntimeError when any part cannot be read.
+    """
+    groot = Path(gov_root or GOVERNANCE_ROOT)
+    raw, config = _load_precommit_config(groot)
+    ruff = _resolve_ruff(root, groot)
+    ruff_version = _tool_version(ruff) if ruff else ""
+    fields = {
+        "precommit_config_sha256": hashlib.sha256(raw).hexdigest(),
+        "precommit_hooks_rev": str(_hook_repo(config, _PRECOMMIT_HOOKS_REPO).get("rev") or ""),
+        "ruff_rev": str(_hook_repo(config, _RUFF_HOOKS_REPO).get("rev") or ""),
+        "ruff_version": ruff_version,
+        "replay_version": WRITER_REPLAY_VERSION,
+    }
+    acc = hashlib.sha256()
+    for key in sorted(fields):
+        acc.update(f"{key}\0{fields[key]}\n".encode())
+    return {"schema": WRITER_IDENTITY_SCHEMA, **fields, "digest": acc.hexdigest()}
+
+
+def writer_binding(root: Path, gov_root: Path | None = None) -> dict[str, Any]:
+    try:
+        return {"writers": writer_identity(root, gov_root)}
+    except RuntimeError as exc:
+        return {"writers": None, "writers_unavailable": str(exc)}
+
+
+def _eof_fix(data: bytes) -> bytes:
+    """pre-commit-hooks end-of-file-fixer, on bytes."""
+    if not data:
+        return data
+    if data[-1:] not in (b"\n", b"\r"):
+        return data + b"\n"
+    body = data.rstrip(b"\r\n")
+    if not body:
+        return b""
+    remaining = data[len(body) :]
+    for sequence in (b"\n", b"\r\n", b"\r"):
+        if remaining == sequence:
+            return data
+        if remaining.startswith(sequence):
+            return body + sequence
+    return data
+
+
+def _trailing_ws_fix(data: bytes, *, is_markdown: bool) -> bytes:
+    """pre-commit-hooks trailing-whitespace (_process_line), on bytes."""
+    out: list[bytes] = []
+    # Binary readlines() splits on b"\n" only; a lone b"\r" is not a line end.
+    parts = data.split(b"\n")
+    lines = [part + b"\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+    for line in lines:
+        if line[-2:] == b"\r\n":
+            eol, body = b"\r\n", line[:-2]
+        elif line[-1:] == b"\n":
+            eol, body = b"\n", line[:-1]
+        else:
+            eol, body = b"", line
+        if is_markdown and not body.isspace() and body.endswith(b"  "):
+            out.append(body[:-2].rstrip() + b"  " + eol)
+        else:
+            out.append(body.rstrip() + eol)
+    return b"".join(out)
+
+
+def _markdown_exts(hook: dict[str, Any]) -> set[str]:
+    for arg in hook.get("args") or []:
+        if isinstance(arg, str) and arg.startswith("--markdown-linebreak-ext="):
+            raw = arg.split("=", 1)[1]
+            return {"." + ext.strip().lower().lstrip(".") for ext in raw.split(",") if ext}
+    return set()
+
+
+def _hook_applies(hook: dict[str, Any], rel: str) -> bool:
+    if hook.get("files") and not re.search(str(hook["files"]), rel):
+        return False
+    if hook.get("exclude") and re.search(str(hook["exclude"]), rel):
+        return False
+    if "diff" in (hook.get("exclude_types") or []) and rel.lower().endswith(_DIFF_EXTENSIONS):
+        return False
+    return True
+
+
+def _ruff_stdin(ruff: Path, root: Path, rel: str, data: bytes, *args: str) -> bytes:
+    proc = subprocess.run(
+        [str(ruff), *args, "--force-exclude", "--stdin-filename", rel, "-"],
+        input=data,
+        capture_output=True,
+        cwd=str(root),
+        check=False,
+    )
+    # `check --fix` exits 1 when violations remain; it still prints the fixed source.
+    if proc.returncode not in (0, 1):
+        raise RuntimeError(proc.stderr.decode("utf-8", "replace").strip()[-300:])
+    return proc.stdout
+
+
+def replay_writers(root: Path, rel: str, data: bytes, *, gov_root: Path | None = None) -> bytes:
+    """Replay the gate's writer chain on ``data`` as it would run on ``rel``.
+
+    Config order, as run_pr_precommit.sh runs it: end-of-file-fixer,
+    trailing-whitespace, the ruff hooks, then the locked ruff writer. A ruff
+    whose version is not the config's pinned revision cannot reproduce the
+    gate, so the replay refuses rather than guess.
+    """
+    groot = Path(gov_root or GOVERNANCE_ROOT)
+    _raw, config = _load_precommit_config(groot)
+    if config.get("exclude") and re.search(str(config["exclude"]), rel):
+        return data
+    out = data
+    if b"\0" not in data[:8192]:
+        eof = _hook(config, _PRECOMMIT_HOOKS_REPO, "end-of-file-fixer")
+        if eof is not None and _hook_applies(eof, rel):
+            out = _eof_fix(out)
+        tws = _hook(config, _PRECOMMIT_HOOKS_REPO, "trailing-whitespace")
+        if tws is not None and _hook_applies(tws, rel):
+            ext = os.path.splitext(rel.lower())[1]
+            out = _trailing_ws_fix(out, is_markdown=ext in _markdown_exts(tws))
+    if rel.endswith((".py", ".pyi")):
+        ruff = _resolve_ruff(root, groot)
+        rev = str(_hook_repo(config, _RUFF_HOOKS_REPO).get("rev") or "").lstrip("v")
+        if ruff is None or not rev or _tool_version(ruff) != rev:
+            raise RuntimeError(f"no ruff {rev or '<unpinned>'} to replay the gate's formatter")
+        for _pass in ("pre-commit", "locked"):
+            out = _ruff_stdin(ruff, root, rel, out, "check", "--fix")
+            out = _ruff_stdin(ruff, root, rel, out, "format")
+    return out
+
+
+def _git_bytes(root: Path, *args: str) -> bytes | None:
+    proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def _ls_tree_mode(root: Path, rev: str, rel: str) -> str:
+    out = _git_bytes(root, "ls-tree", "-z", rev, "--", rel)
+    if not out:
+        return ""
+    return out.split(b" ", 1)[0].decode("ascii", "replace")
+
+
+def _rebind_preconditions(
+    root: Path, from_head: str, verb: str
+) -> tuple[dict[str, Any], str, str, str]:
+    """Receipt, branch, attested head and live head, or a refusal."""
+    receipt = load_receipt(root)
+    if not receipt or receipt.get("phase") != PHASE_RELEASE:
+        raise RuntimeError(f"{verb} requires an existing release_authorized receipt")
+    conflict = _state_workspace_conflict(root, receipt, "receipt")
+    if conflict:
+        raise RuntimeError(conflict)
+    branch = current_branch(root)
+    if receipt.get("stacked_branch") != branch:
+        raise RuntimeError(
+            f"{verb}: receipt is for branch {receipt.get('stacked_branch')!r}, "
+            f"current is {branch!r}"
+        )
+    pinned = str(receipt.get("head_sha") or "").strip()
+    if not pinned or pinned != from_head.strip():
+        raise RuntimeError(
+            f"L4 receipt stale: receipt authorizes {pinned[:12] or '<none>'}, not the "
+            f"claimed prior head {from_head[:12]}" + _REAUTHORIZE
+        )
+    head = current_head(root)
+    if not head:
+        raise RuntimeError(f"{verb}: HEAD is unreadable")
+    if head != pinned:
+        ancestor = subprocess.run(
+            ["git", "-C", str(root), "merge-base", "--is-ancestor", pinned, head],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if ancestor.returncode != 0:
+            raise RuntimeError(
+                f"L4 receipt stale: attested {pinned[:12]} is not an ancestor of HEAD "
+                f"{head[:12]} — history was rewritten" + _REAUTHORIZE
+            )
+    return receipt, branch, pinned, head
+
+
+_REAUTHORIZE = "\n  Run: python3 ops/autonomy/l4_local.py authorize-release"
+
+
+def _write_rebound(
+    root: Path,
+    receipt: dict[str, Any],
+    *,
+    kind: str,
+    branch: str,
+    head: str,
+    live_digest: str,
+    link: dict[str, Any],
+    fields: dict[str, Any],
+) -> dict[str, Any]:
+    """A NEW receipt for ``head`` whose lineage names ``receipt``; never an edit of it."""
+    lineage = list(receipt.get("lineage") or [])
+    lineage.append(
+        {
+            "receipt_id": receipt.get("receipt_id"),
+            "receipt_sha256": _receipt_fingerprint(receipt),
+            "authorization_kind": receipt.get("authorization_kind", "authorize_release"),
+            "head_sha": receipt.get("head_sha"),
+            "tree_digest": receipt.get("tree_digest"),
+            **link,
+            "verified_at": _utc_now(),
+        }
+    )
+    rebound = {
+        "schema": RECEIPT_SCHEMA,
+        "phase": PHASE_RELEASE,
+        "receipt_id": uuid.uuid4().hex,
+        "authorization_kind": kind,
+        "contract_id": receipt.get("contract_id"),
+        "stacked_branch": branch,
+        "stacked_base": receipt.get("stacked_base"),
+        "tree_digest": live_digest,
+        "head_sha": head,
+        **fields,
+        # The human attestation this descends from; a rebind is not one.
+        "authorized_at": receipt.get("authorized_at"),
+        "rebound_at": _utc_now(),
+        "lineage": lineage,
+        "pr_template": resolve_pr_template(root),
+        "doctrine": "l4_local_autonomy",
+    }
+    write_autonomy_json(root, RECEIPT_FILENAME, rebound)
+    state = load_phase(root)
+    if state:
+        state["head_sha"] = head
+        state["tree_digest"] = live_digest
+        write_autonomy_json(root, STATE_FILENAME, state)
+    return rebound
+
+
+def rebind_writers(root: Path, *, from_head: str, gov_root: Path | None = None) -> dict[str, Any]:
+    """New receipt across the gate's own writer commit, only when reproduced.
+
+    Reconstructs the attested tree from the live one: each generated output
+    takes the record the receipt captured, and each other path the gate's
+    commit changed takes its attested bytes, which must replay through the
+    declared writers to exactly the live bytes. Every other path is taken as
+    it is. The reconstruction must hash to the receipt's ``tree_digest``, and
+    the writer and generator identities must be unchanged. Otherwise
+    "L4 receipt stale".
+    """
+    groot = Path(gov_root or GOVERNANCE_ROOT)
+    receipt, branch, pinned, head = _rebind_preconditions(root, from_head, "rebind-writers")
+    live_digest = tree_digest(root)
+    if head == pinned and live_digest == receipt.get("tree_digest"):
+        return receipt
+    recorded_writers = receipt.get("writers")
+    recorded_gen = receipt.get("generator")
+    recorded_outputs = receipt.get("generated_outputs")
+    if (
+        not isinstance(recorded_writers, dict)
+        or not isinstance(recorded_gen, dict)
+        or recorded_outputs is None
+    ):
+        raise RuntimeError(
+            "L4 receipt stale: the receipt records no writer or generator identity, so "
+            "the gate's rewrite cannot be reproduced against it" + _REAUTHORIZE
+        )
+    try:
+        live_writers = writer_identity(root, groot)
+        live_gen = generator_identity(groot)
+    except RuntimeError as exc:
+        raise RuntimeError(f"L4 receipt stale: {exc}" + _REAUTHORIZE) from exc
+    if live_writers["digest"] != recorded_writers.get("digest"):
+        moved = sorted(
+            k
+            for k in live_writers
+            if k not in {"digest", "schema"} and live_writers[k] != recorded_writers.get(k)
+        )
+        raise RuntimeError(
+            "L4 receipt stale: writer identity changed since authorization ("
+            + (", ".join(moved) or "digest")
+            + ")"
+            + _REAUTHORIZE
+        )
+    if live_gen["digest"] != recorded_gen.get("digest"):
+        raise RuntimeError(
+            "L4 receipt stale: generator identity changed since authorization" + _REAUTHORIZE
+        )
+    is_output = _output_predicate(recorded_gen["output_prefixes"])
+    diff = _git_bytes(root, "diff", "--name-only", "-z", "--no-renames", pinned, head)
+    if diff is None:
+        raise RuntimeError("rebind-writers: git could not diff the gate commit")
+    committed = sorted({p.decode("utf-8") for p in diff.split(b"\0") if p})
+    live = {rec[0]: rec for rec in tree_records(root)}
+    reconstructed = {rel: rec for rel, rec in live.items() if not is_output(rel)}
+    for rel, value in recorded_outputs.items():
+        membership, mode, blob = str(value).split(":", 2)
+        reconstructed[rel] = (rel, membership, mode, blob)
+    replayed: list[str] = []
+    for rel in committed:
+        if is_output(rel):
+            continue
+        record = live.get(rel)
+        attested = _git_bytes(root, "show", f"{pinned}:{rel}")
+        if record is None or attested is None:
+            raise RuntimeError(
+                f"L4 receipt stale: {rel} was added or deleted after authorization; a "
+                "writer rewrites files, it does not create or remove them" + _REAUTHORIZE
+            )
+        mode = record[2]
+        if mode not in {"100644", "100755"} or _ls_tree_mode(root, pinned, rel) != mode:
+            raise RuntimeError(
+                f"L4 receipt stale: {rel} changed type or mode after authorization" + _REAUTHORIZE
+            )
+        try:
+            expected = replay_writers(root, rel, attested, gov_root=groot)
+        except RuntimeError as exc:
+            raise RuntimeError(
+                f"L4 receipt stale: cannot reproduce the writers on {rel}: {exc}" + _REAUTHORIZE
+            ) from exc
+        if hashlib.sha256(expected).hexdigest() != record[3]:
+            raise RuntimeError(
+                f"L4 receipt stale: {rel} is not what the declared writers produce from "
+                "the authorized bytes — a non-writer change needs a fresh authorization"
+                + _REAUTHORIZE
+            )
+        reconstructed[rel] = (rel, record[1], mode, hashlib.sha256(attested).hexdigest())
+        replayed.append(rel)
+    if digest_records(reconstructed.values()) != receipt.get("tree_digest"):
+        raise RuntimeError(
+            "L4 receipt stale: the tree differs from the authorized one outside what the "
+            "declared writers and generators produce" + _REAUTHORIZE
+        )
+    inputs, outputs = partitioned_digest(root, is_output)
+    changed_outputs = sorted(
+        p for p in set(outputs) | set(recorded_outputs) if outputs.get(p) != recorded_outputs.get(p)
+    )
+    return _write_rebound(
+        root,
+        receipt,
+        kind="gate_writer_rebind",
+        branch=branch,
+        head=head,
+        live_digest=live_digest,
+        link={
+            "replayed_writer_paths": replayed,
+            "changed_generated_paths": changed_outputs,
+            "writer_digest": live_writers["digest"],
+            "generator_digest": live_gen["digest"],
+        },
+        fields={
+            "input_digest": inputs,
+            "generated_outputs": outputs,
+            "generator": recorded_gen,
+            "writers": recorded_writers,
+        },
+    )
+
+
 def authorize_release(
     root: Path, *, generated_heal: bool = True, gov_root: Path | None = None
 ) -> dict[str, Any]:
@@ -827,7 +1266,7 @@ def authorize_release(
         heal = {"status": "disabled", "reason": "--no-generated-heal"}
     head = current_head(root)
     digest = tree_digest(root)
-    binding = generated_binding(root, gov_root)
+    binding = {**generated_binding(root, gov_root), **writer_binding(root, gov_root)}
     state["phase"] = PHASE_RELEASE
     state["authorized_at"] = _utc_now()
     state["head_sha"] = head
@@ -934,6 +1373,7 @@ def extend_release(root: Path, *, from_head: str, reason: str) -> dict[str, Any]
     # The split a later rebind-generated compares must describe this tree, not
     # the pre-merge one the copied receipt carried.
     extended.update(generated_binding(root))
+    extended.update(writer_binding(root))
     extended["extended_from"] = pinned
     extended["extension_reason"] = reason.strip() or "push-recovery"
     extended["extended_at"] = _utc_now()
@@ -1207,6 +1647,16 @@ def cmd_rebind_generated(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_rebind_writers(args: argparse.Namespace) -> int:
+    receipt = rebind_writers(
+        workspace_root(args.workspace),
+        from_head=args.from_head,
+        gov_root=Path(args.generator_root) if args.generator_root else None,
+    )
+    print(json.dumps(receipt, indent=2))
+    return 0
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     print(json.dumps(status_dict(workspace_root(args.workspace)), indent=2))
     return 0
@@ -1256,6 +1706,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r.set_defaults(func=cmd_rebind_generated)
 
+    w = sub.add_parser(
+        "rebind-writers",
+        help="New receipt across the gate's writer commit, only when the writers reproduce it",
+    )
+    w.add_argument("--from-head", required=True, help="The sha the receipt currently attests")
+    w.add_argument(
+        "--generator-root",
+        default=None,
+        help="Governance checkout whose writers and generator ran (default: this checkout)",
+    )
+    w.set_defaults(func=cmd_rebind_writers)
+
     s = sub.add_parser("status", help="Show L4 phase + remote eligibility")
     s.set_defaults(func=cmd_status)
 
@@ -1270,6 +1732,7 @@ _SUBCOMMANDS = frozenset(
         "authorize-release",
         "extend-release",
         "rebind-generated",
+        "rebind-writers",
         "status",
         "check-remote",
     }
