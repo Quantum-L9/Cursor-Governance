@@ -73,6 +73,9 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
     ``.github/**`` matches ``.github/workflows/x.yml`` and never
     ``authority/admitted/.github/x.yml``.
 
+    A path under a FORBIDDEN_WRITE_DIRECTORIES name, at any depth, matches no
+    pattern.
+
     ``PurePosixPath.match`` used to be a fallback here. It is right-anchored
     (it matches a suffix of the path's segments), so a pattern also matched the
     same name under any parent directory. For a root-anchored match it accepts
@@ -81,6 +84,12 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
     matches.
     """
     normalized = normalize_repo_path(path, allow_glob=False)
+    # No scope grants a path under a forbidden directory (#1468): a broad glob
+    # such as `**/*.md` stays a valid scope, and `*` crosses `/`, so without this
+    # it would also match `.l9/notes.md`. Refused here, where every write-scope
+    # check (verify gate, mediated writes, generator outputs) asks.
+    if forbidden_write_directory(normalized) is not None:
+        return False
     for raw in patterns:
         directory_scope = isinstance(raw, str) and raw.strip().replace("\\", "/").endswith("/")
         pattern = normalize_repo_path(raw, allow_glob=True)
@@ -114,20 +123,6 @@ def forbidden_write_directory(path: str) -> str | None:
         if part in FORBIDDEN_WRITE_DIRECTORIES:
             return part
     return None
-
-
-def write_allowed(path: str, patterns: list[str]) -> bool:
-    """True when a worker may write ``path``: inside scope and outside every forbidden directory.
-
-    Scope alone is not enough. A broad glob such as ``**/*.md`` stays a valid
-    scope at intake, and ``*`` in ``fnmatchcase`` crosses ``/``, so it also matches
-    ``.l9/notes.md``. This write-time check is what keeps such a scope out of the
-    forbidden directories, whatever pattern granted the write.
-    """
-    normalized = normalize_repo_path(path, allow_glob=False)
-    if forbidden_write_directory(normalized) is not None:
-        return False
-    return path_allowed(normalized, patterns)
 
 
 #: Optional Source Contract fields for mediated writes (lane P1-B). A task may

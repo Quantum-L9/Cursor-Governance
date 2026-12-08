@@ -2099,7 +2099,7 @@
     },
     {
       "path": "scripts/campaign_input.py",
-      "sha256": "0d2c0250c9aa03880682164633de49be4ab14cb5f68296cabfaf4b8fbbd4840b"
+      "sha256": "52674c6566802cc0f80138332d2cef451cbff68c2fadfab2bf7d15079b1ed3d9"
     },
     {
       "path": "scripts/campaign_pr_copy.py",
@@ -2255,7 +2255,7 @@
     },
     {
       "path": "scripts/tests/test_campaign_input_target_validation_families.py",
-      "sha256": "53755e24aa2c0cb537490992414c2891b7252872a8e02f14a14472305427f331"
+      "sha256": "9237322b5c1538a3eb887a7409b47c6e775f45b7849382129b82ce80652eb7dc"
     },
     {
       "path": "scripts/tests/test_campaign_pr_copy.py",
@@ -2391,7 +2391,7 @@
     },
     {
       "path": "scripts/tests/test_pec_forbidden_write_directories.py",
-      "sha256": "1cb15f6c15322021b6bc423eab86fa6a7881cdd629040fbe0bfc7a6c3a393cc7"
+      "sha256": "8ee681e28fde7b5d09ae17160aed2b87cc244d7de80b0e8091dd73fc7e1bc3b1"
     },
     {
       "path": "scripts/tests/test_pec_formatter_equivalence.py",

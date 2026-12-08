@@ -6,13 +6,14 @@ glob as every path ``fnmatchcase`` matches. Two layers now hold:
 
 * intake (campaign_input) refuses a scope entry with a glob segment that can match
   a forbidden directory name; a segment of only ``*`` stays accepted;
-* the Controller (pec.contracts.write_allowed) refuses a write whose path lies under
-  a forbidden directory whatever scope granted it, which is what keeps a broad
-  scope such as ``**/*.md`` out of ``.l9/``.
+* the Controller's matcher (pec.contracts.path_allowed) grants no path under a
+  forbidden directory whatever scope is asked, which is what keeps a broad scope
+  such as ``**/*.md`` out of ``.l9/``.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import importlib.util
 import sys
 import tempfile
@@ -97,18 +98,19 @@ class ControllerWriteTimeTests(unittest.TestCase):
             "vendor/.git/notes.md",
         ):
             with self.subTest(path=path):
-                # The scope alone would grant it: fnmatchcase `*` crosses `/`.
-                self.assertTrue(contracts.path_allowed(path, scope))
-                self.assertFalse(contracts.write_allowed(path, scope))
+                # fnmatchcase `*` crosses `/`, so the pattern itself matches.
+                self.assertTrue(fnmatch.fnmatchcase(path, scope[0]))
+                self.assertIsNotNone(contracts.forbidden_write_directory(path))
+                self.assertFalse(contracts.path_allowed(path, scope))
 
     def test_an_ordinary_path_in_scope_is_still_allowed(self) -> None:
-        self.assertTrue(contracts.write_allowed("docs/notes.md", ["**/*.md"]))
-        self.assertTrue(contracts.write_allowed("docs/l9/notes.md", ["docs/**"]))
-        self.assertFalse(contracts.write_allowed("src/x.py", ["**/*.md"]))
+        self.assertTrue(contracts.path_allowed("docs/notes.md", ["**/*.md"]))
+        self.assertTrue(contracts.path_allowed("docs/l9/notes.md", ["docs/**"]))
+        self.assertFalse(contracts.path_allowed("src/x.py", ["**/*.md"]))
 
     def test_a_root_git_path_stays_a_contract_error(self) -> None:
         with self.assertRaises(ContractError):
-            contracts.write_allowed(".git/config", ["**"])
+            contracts.path_allowed(".git/config", ["**"])
 
     def test_a_mediated_write_under_a_forbidden_directory_is_refused(self) -> None:
         contract = {"writable_paths": ["?l9/state.json", "**/*.md"]}

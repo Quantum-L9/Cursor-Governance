@@ -1066,7 +1066,7 @@ def _excluded_directory_named_by(entry: str) -> str | None:
     segment is tested as the glob it is, not as literal text: ``?l9``, ``.g?t``
     and ``node_module?`` each name an excluded directory. A segment made only of
     ``*`` matches every name; such a broad entry (``**/*.md``) stays valid here,
-    and the Controller's write-time check (pec.contracts.write_allowed) keeps its
+    and the Controller's write-time check (pec.contracts.path_allowed) keeps its
     writes out of the excluded directories.
     """
     import fnmatch

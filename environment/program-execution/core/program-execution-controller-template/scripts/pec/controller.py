@@ -58,7 +58,6 @@ from .contracts import (
     forbidden_write_directory,
     path_allowed,
     validate_source_contract,
-    write_allowed,
 )
 from .exec_env import resolve_exec_env, run_validation_command
 from .gates import GATE_EXPECTATION_MISMATCH, REASON_TEXT, derive_gate_result
@@ -3240,7 +3239,7 @@ def verify_attempt(workspace: Path, task_id: str) -> dict[str, Any]:
             gates["changed_files_exact"] = "PASS" if declared == changed else "FAIL"
             patterns = contract.get("writable_paths") or []
             try:
-                in_scope = changed and all(write_allowed(path, patterns) for path in changed)
+                in_scope = changed and all(path_allowed(path, patterns) for path in changed)
             except ContractError:
                 # A touched path the contract grammar refuses outright (git or
                 # controller internals) is a scope FAIL, not a traceback that
@@ -5123,7 +5122,7 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
         refused = [
             path
             for path in outputs
-            if not (path_allowed(path, patterns) and write_allowed(path, writable))
+            if not (path_allowed(path, patterns) and path_allowed(path, writable))
         ] + outside
         record = {
             "task_id": task_id,
