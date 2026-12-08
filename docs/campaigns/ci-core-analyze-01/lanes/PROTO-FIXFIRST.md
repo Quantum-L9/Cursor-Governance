@@ -44,11 +44,18 @@ encodes the protocol.
   checks refuse. There is no parameter or CLI flag that accepts a known failure.
   `TRANSFER_MERGE_BAR` and the CLI help say the same.
 - `ops/autonomy/pr_board.py` (`verdict["board"] = MERGE` with reason
-  `non-required checks red: UNSTABLE`): the merge tool's board deliberately
-  ignores a red non-required check (its docstring: an optional scanner on an empty
-  API key). Every merge reads it, including operator merges outside a CTO
-  campaign, so changing it is a gate change. **Not changed here; raised as a
-  CTO-QUESTION.** The CTO's merge readiness is `ready-check`, which now refuses.
+  `non-required checks red: UNSTABLE`): the merge tool's board ignored a red
+  non-required check. **Fixed here**, as the brief lists it and a CTO ANSWER
+  confirmed: `decide` now returns FIX when any non-required check is red (or
+  GitHub reports UNSTABLE), and WAIT while one is still running. It also records
+  `failing_other` and `pending_other`. A declared leftover (human decision) is
+  decided before this, unchanged. Existing tests that encoded the superseded
+  contract were updated to assert the new one: in `test_pr_board.py`, the
+  optional-red test and the CLI/receipt test; in `test_pr_board_queue.py`, the five
+  `unstable` golden rows (merge to fix, new reason digest; every other row is
+  byte-identical) and the unresolvable-workflow test, split into clean (merge) and
+  unstable (fix). Tests that only needed a green state for reason wording now use
+  CLEAN.
 - `ops/autonomy/merge_policy.py` and `ops/autonomy/audit_verdict.py`: no
   known-failure or "kept" exemption exists. A PASS is carried only across a pure
   merge of the base onto an audited head, which is not a failure acceptance.

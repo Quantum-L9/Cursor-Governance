@@ -1037,6 +1037,38 @@ def decide(
         )
         return verdict
 
+    # FIX-FIRST (operator directive, verbatim, 2026-12-08: "fix-first is the default - update
+    # cto protocol and fix l9-ci-core#444"). Every check on the head counts, required or not,
+    # and one red at base is red here too: it is a fix, never a merge with a known failure.
+    # A check still running is a wait. A declared leftover (human decision) is decided above.
+    required_names = set(required)
+    red_other = sorted(
+        name
+        for name, state in states.items()
+        if name not in required_names and state in FAILING_STATES
+    )
+    pending_other = sorted(
+        name
+        for name, state in states.items()
+        if name not in required_names and state in PENDING_STATES
+    )
+    verdict["failing_other"] = red_other
+    verdict["pending_other"] = pending_other
+    if red_other or merge_state == "UNSTABLE":
+        verdict["board"] = FIX
+        verdict["reason"] = (
+            "fix-first: non-required check(s) red: "
+            + (", ".join(red_other) or f"GitHub reports {merge_state}")
+            + "; fix them first (red at base is still red), never merge over a known failure"
+        )
+        return verdict
+    if pending_other:
+        verdict["board"] = WAIT
+        verdict["reason"] = "fix-first: non-required check(s) still running: " + ", ".join(
+            pending_other
+        )
+        return verdict
+
     if required:
         base_reason = "every required check passed"
     elif matched_satisfied_workflows:
@@ -1054,11 +1086,7 @@ def decide(
     else:
         base_reason = "no required check on this base and GitHub reports it mergeable"
     verdict["board"] = MERGE
-    verdict["reason"] = (
-        base_reason
-        + (f" (non-required checks red: {merge_state})" if merge_state == "UNSTABLE" else "")
-        + "; attempt via stack_safe_merge.py --run"
-    )
+    verdict["reason"] = base_reason + "; attempt via stack_safe_merge.py --run"
     return verdict
 
 
