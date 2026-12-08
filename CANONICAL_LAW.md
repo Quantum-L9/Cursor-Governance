@@ -2779,3 +2779,65 @@ Accelerate qualification; don't abandon continuous intelligence."
 SSOT: this section; the three hooks named in item 1; their tests
 `environment/agents/adapters/claude-code/tests/test_session_end_close.py` and
 `tests/ops/hooks/test_pr_publish_memory_write.py`.
+
+<!-- PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1 -->
+## Program Execution: explicit operator invocation retired (2026-12-08) — CL16; supersedes PROGRAM_EXECUTION_MANUAL_STAGE_V1 items 2–3 and PROGRAM_EXECUTION_REGISTERED_STAGE_V1 items 2–3 on who may invoke and when
+
+Append-only. Operator decision CL16, typed by the operator in the master CTO's
+session on 2026-12-08 and relayed verbatim: "this is a concept that needs to be
+retired... CTO-PEC is the operator of PEC and any other agent that is instructed
+to use it - there should NOT be a constraint on who is able to utilize PEC and
+leverage it's abilities". Authorized directly in the builder's session on
+2026-12-08: "CL16 authorized: retire the operator-invocation gate in
+campaign_authority.py. Any agent instructed to use PEC may use it." It
+supersedes CL15 (a CTO-role gate), which was never built. The superseded
+sections stay on disk as the record.
+
+1. **No gate on who invokes.** Any agent instructed to use Program Execution
+   may invoke it: the operator, a CTO, CTO-PEC, or a builder told to. The
+   runner refuses nobody because of who is calling. The explicit-operator
+   statement (`L9_PE_OPERATOR_INVOCATION` as a precondition,
+   `OPERATOR_INVOCATION_REQUIRED`, `OPERATOR_INVOCATION_NOT_A_STATEMENT`) and
+   the rule that an agent never starts a campaign on its own initiative are
+   retired. No component synthesizes an invocation either
+   (`ops/make/campaign.mk` writes none, #1635).
+2. **An audit record, not a gate.** `runtime/INVOCATION.json` records, for
+   traceability only, the invoking host session, its registered role when a
+   session-role record exists under the account's home (read from the account's
+   home, never through an environment override), the campaign id, the stage, and
+   the requesting instruction text when one was given
+   (`L9_PE_INVOCATION_INSTRUCTION`, or the legacy `L9_PE_OPERATOR_INVOCATION`).
+   A missing field is recorded as `unknown`. The record never refuses.
+3. **The invoker's `/coding-agent` mode is not a precondition.** The run binds
+   the coding-agent execution projection itself, for its workers, at bootstrap
+   and resume: it is still refused unless the binding's own status reader
+   verifies the bundle admitted and current (`PROJECTION_NOT_BOUND`,
+   `PROJECTION_ADMISSION_NOT_PROVED`), and a resume under another bundle is
+   still refused (`PROJECTION_BINDING_DRIFT`). `CODING_AGENT_MODE_OFF` and
+   `CODING_AGENT_MODE_MISMATCH` no longer gate a run.
+4. **Discoverability.** Routing a skill to Program Execution or advertising it
+   at SessionStart is no longer forbidden. None is configured by this section
+   (`campaign_execution.ambient_routing: not_configured`).
+5. **Every limit on WHAT a run may do is unchanged**, because none of them is
+   about who is calling: the `campaign_execution` block and its stage (absence
+   is still retirement), repository, path and scope limits, budgets, provider,
+   the lane ceiling and concurrency (`max_active_dispatches`), verification
+   gates including stack-proof, the one-way autonomy dependency, publication
+   only through the SSOT `make pr` (PROGRAM_EXECUTION_MAKE_PR_FINISH_V1), no
+   merge from Program Execution, workers never publishing, and secrets by name
+   only.
+6. **No authority is widened.** Program Execution campaigns, whoever invokes
+   them, stay under ADR-035 and `Quantum-L9/.github` L9-AUTONOMY-001..003:
+   bounded decision autonomy, with material decisions escalated. An agent that
+   invokes Program Execution gains no authority it did not already have, and a
+   campaign's material-decision and escalation path does not depend on the
+   invoker (a decision is still accepted only by the operator, corroborated by a
+   host-recorded `accept decision <id>` receipt, #1615). `Quantum-L9/.github`
+   holds no operator-only Program Execution invariant (checked at its main
+   `0203266` by the Foundation CTO), so no org amendment is needed.
+
+SSOT: `ops/autonomy/surface_profile.yaml` (`campaign_execution.invocation:
+unrestricted`), `environment/program-execution/scripts/campaign_authority.py`
+(`invocation_record`), `environment/program-execution/scripts/run_campaign.py`
+(`admit_invocation`, `default_bind_projection`),
+`environment/program-execution/container/pec_container.py`.

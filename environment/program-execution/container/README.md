@@ -77,8 +77,10 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
 - **Surface (B5).** `L9_GOVERNANCE_SURFACE=claude-code`,
   `L9_PE_AGENT_REF=claude-code`, `L9_PE_SURFACE=claude-code-cli`,
   `CLAUDE_CODE_ENTRYPOINT=cli`, and `L9_PE_INFERENCE_ROUTE`.
-  `L9_PE_OPERATOR_INVOCATION` is forwarded by name, so the caller supplies it
-  per run.
+  A requesting instruction (`invocation_record.instruction_env_names`:
+  `L9_PE_INVOCATION_INSTRUCTION`, legacy `L9_PE_OPERATOR_INVOCATION`) is
+  forwarded by name when the caller sets it, for the run's audit record only.
+  Who invokes is not a gate (CL16): a run with none is not blocked.
 
 - **Tools for `make pr` (H1).** `tools.make_pr_required` lists every tool
   `make pr` calls inside the container: bash, git, make, python3, uv, gh and
@@ -95,8 +97,8 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
 
 ## Secrets
 
-The Infisical machine identity, the proxy variables and
-`L9_PE_OPERATOR_INVOCATION` are passed as `--env NAME`. The docker client reads
+The Infisical machine identity, the proxy variables and any requesting
+instruction are passed as `--env NAME`. The docker client reads
 each value from the caller's environment, so no value appears in argv, the
 settings, the receipt or the log. `DEEPSEEK_API_KEY` is never read on the host.
 Inside the container the worker binds it in-process

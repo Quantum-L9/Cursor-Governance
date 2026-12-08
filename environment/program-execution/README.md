@@ -45,12 +45,16 @@ make -C "$HOME/.cursor-governance" campaign INTENT=<path>
 `campaign-architecture` is retained only as a compatibility alias to this same
 front door. It does not force or override input classification.
 
-Entry (registered stage, `PROGRAM_EXECUTION_REGISTERED_STAGE_V1`): with
-`/coding-agent on` in the invoking session and workspace,
-`L9_PE_OPERATOR_INVOCATION="<operator's words>" make -C "$HOME/.cursor-governance"
-campaign INTENT=<path> WS="$PWD"`. The runner refuses `CODING_AGENT_MODE_OFF`
-unless that mode is ACTIVE, and `CODING_AGENT_MODE_MISMATCH` unless it binds the
-same projection revision and views the pipeline does.
+Entry (registered stage; who may invoke per CL16,
+`PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1`): any agent instructed to use
+Program Execution runs
+`make -C "$HOME/.cursor-governance" campaign INTENT=<path> WS="$PWD"`. No
+invocation variable is required and the invoker's `/coding-agent` mode is no
+precondition; `runtime/INVOCATION.json` records the invoker (session, registered
+role, and the instruction in `L9_PE_INVOCATION_INSTRUCTION` when given) for
+traceability only. The run binds the coding-agent execution projection itself
+and still refuses one that is not admitted and current, or a resume under
+another bundle.
 
 `run_campaign.py` compiles seeds, admits the Blueprint, boots
 pec without a draft flag, and executes every task to **verified local

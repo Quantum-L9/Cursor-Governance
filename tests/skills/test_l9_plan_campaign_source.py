@@ -200,7 +200,9 @@ def test_the_handoff_names_the_stamped_plan_only_after_the_stamp(
     )
     assert code == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["next"] == [f"make campaign {plan_md.resolve()}"]
+    assert result["next"] == [
+        f'make -C "$HOME/.cursor-governance" campaign INTENT={plan_md.resolve()} WS="$PWD"'
+    ]
     assert (out.parent / "blueprint").is_dir()
     recorded = plan_md.read_text(encoding="utf-8")
     for key in ("campaign_source", "campaign_source_sha256", "campaign_blueprint"):
@@ -301,7 +303,9 @@ def test_persisted_blueprint_keeps_each_validation_command(
     assert str(out.resolve()) in recorded
     assert str((out.parent / "blueprint").resolve()) in recorded
     assert "# body" in recorded.split("---", 2)[-1]
-    assert result["next"] == [f"make campaign {plan_md.resolve()}"]
+    assert result["next"] == [
+        f'make -C "$HOME/.cursor-governance" campaign INTENT={plan_md.resolve()} WS="$PWD"'
+    ]
 
 
 def _plan_kernel_gate():

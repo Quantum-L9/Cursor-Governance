@@ -1,5 +1,5 @@
 {
-  "generation_id": "3d9531061907406e51a648c6f08f3cb549301570b6d0cff009b4b23d92bd7c0c",
+  "generation_id": "703d83ae4057d9f5bdd9d28c59ec3a16c9094e5b08ebecb2be875a94216e1d52",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1278,7 +1278,7 @@
       "path": "skills/l9-plan",
       "reason": "Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) \u2014 renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged \u2014 and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; a campaign runs only on the operator's own words and its broad planning description would hijack l9-plan-simple routing \u2014 user-invoked only",
       "skill_md": "skills/l9-plan/SKILL.md",
-      "skill_sha256": "365f3054e05ff593188411fdb50dae1a43072e678ef7aec180242a917934e75f",
+      "skill_sha256": "80c687b6f88e2322568936e06301e1322b865f1fe6072e22cfb8d3bea8fe376f",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1584,5 +1584,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "e7ae181aef1e3f854747c18f1f373b6a209eaad5ce99db3e9c2a21467d67eba0",
-  "source_skill_corpus_sha256": "5196c7cda9c04f6fa63072b5805640affc879fe2953cb89dc1bdf5ea1302fde4"
+  "source_skill_corpus_sha256": "66f3dea4765ebd417f2e69c88e56873834321a9e6d52b7237b49cdd8801e41ec"
 }
