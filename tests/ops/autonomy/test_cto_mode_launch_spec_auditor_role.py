@@ -270,7 +270,12 @@ def _base_projection_mode(base: str, tmp_path: Path) -> Any:
     spec = importlib.util.spec_from_file_location("_a1_base_projection_mode", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # Dataclass definitions resolve their module through sys.modules while it executes.
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.modules.pop(spec.name, None)
     return module
 
 
@@ -296,3 +301,50 @@ def test_coding_agent_and_cto_specs_are_byte_identical_to_origin_main(tmp_path: 
     assert projection_mode.render_reporting_cto_prompt(
         contract, CTO
     ) == old.render_reporting_cto_prompt(contract, CTO)
+
+
+# --- M-A1-2: the gate admits the launch-spec auditor output -------------------------------
+
+PREFIX = "mcp__claude-code-remote__"
+
+
+@pytest.fixture
+def gate_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
+    monkeypatch.setenv("L9_CTO_POOL_DIR", str(tmp_path / "pools"))
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CTO)
+    monkeypatch.delenv("CURSOR_SESSION_ID", raising=False)
+    monkeypatch.delenv("L9_UNBRIEFED_LAUNCH_AUTHORIZED", raising=False)
+    return tmp_path
+
+
+def _gate(create: dict[str, Any]) -> str | None:
+    event = {"session_id": CTO, "cwd": "/nonexistent-workspace", "tool_input": create}
+    return swarm_role_gate.evaluate(PREFIX + "create_session", event, hold_reader=lambda _ws: None)
+
+
+@pytest.mark.parametrize("reporting", [True, False], ids=["reporting-cto", "root-cto"])
+def test_gate_admits_the_launch_spec_auditor_output(
+    gate_env: Path, tmp_path: Path, reporting: bool
+) -> None:
+    if reporting:
+        session_role.register_cto("session_master", session_id=CTO)
+    create = _auditor_spec(tmp_path)["create_session"]
+    assert _gate(create) is None
+    # The pool observer records it as the CTO's auditor, so a second one is refused.
+    session_role.add_pool_member(
+        CTO, "session_aud1", swarm_pool_posttool.launched_role(create, session_role)
+    )
+    assert _gate(create) == swarm_role_gate.SECOND_AUDITOR_REASON
+
+
+def test_gate_still_denies_a_coding_agent_prompt_carrying_the_verdict_block(
+    gate_env: Path, tmp_path: Path
+) -> None:
+    # The witness of 2026-12-08: the canonical child prompt plus the AUDIT VERDICT block is not
+    # the canonical child prompt and not an auditor launch, so a reporting CTO is denied it.
+    session_role.register_cto("session_master", session_id=CTO)
+    brief = _brief(tmp_path, AUDITOR_BRIEF)
+    create = _spec(_launch(tmp_path, "--brief", str(brief)))["create_session"]
+    assert cto_mode.AUDIT_VERDICT_INSTRUCTION in create["append_system_prompt"]
+    assert _gate(create) == swarm_role_gate.CTO_TIER_REASON
