@@ -2266,6 +2266,13 @@ def _commit_message(verb: str, args: list[str], stdin: str | None, repo: Path) -
     reused = list(_option_values(args, _COMMIT_REUSE_OPTIONS))
     if verb == "commit" and "--amend" in args and not parts and not reused:
         reused.append("HEAD")
+    if verb == "commit" and not parts and not reused:
+        # `git commit --no-edit` during a merge, cherry-pick or squash takes the message git
+        # prepared in the git directory, which any process can rewrite (auditor round 3).
+        prepared = _prepared_messages(repo, ("MERGE_MSG", "SQUASH_MSG"))
+        if prepared is None:
+            return None
+        parts.extend(prepared)
     for revision in reused:
         proc = subprocess.run(
             ["git", "-C", str(repo), "log", "-1", "--format=%B", revision, "--"],
@@ -2295,7 +2302,8 @@ def auditor_trailer_forge_decision(
     who = role or "an unregistered session"
     # An editor the command sets anywhere (`export GIT_EDITOR=…; git commit`) writes the
     # message of every later commit it opens (auditor round 1, D1).
-    editor_set = bool(_EDITOR_ASSIGNMENT.search(command))
+    assigned = [_unquote(value) for value in _EDITOR_ASSIGNMENT.findall(command)]
+    editor_set = any(value not in _NOOP_EDITORS for value in assigned)
     for segment, stdin in judged:
         try:
             raw = shlex.split(segment, comments=True)
@@ -2317,10 +2325,33 @@ def auditor_trailer_forge_decision(
         ):
             continue  # the parser's alternate read of a heredoc judged with its body
         args = words[words.index(verb) + 1 :]
-        _targets, opaque = _git_side_effects(raw)
+        repo = here
+        for index, word in enumerate(words[1:], start=1):
+            if word == verb:
+                break
+            if word == "-C" and index + 1 < len(words):
+                step = Path(os.path.expanduser(words[index + 1]))
+                repo = step if step.is_absolute() else repo / step
+        # A no-op editor (`GIT_EDITOR=true`) leaves the prepared message as it is; it is not a
+        # program that writes one, so it is not an opaque side effect.
+        visible = [word for word in raw if not _noop_editor_assignment(word)]
+        _targets, opaque = _git_side_effects(visible)
         if opaque or (editor_set and _opens_editor(verb, args)):
             if opaque or verb != "fast-import":
                 return _unreadable(who, segment, roles)
+        if verb in _CONTINUABLE and "--continue" in args:
+            # Auditor round 3: `--continue` commits the message git prepared, through the
+            # editor git resolves (`git config core.editor` included). Only a no-op editor
+            # leaves the prepared message as written, and that message is then judged.
+            if not _editor_is_noop(repo, command):
+                return _unreadable(who, segment, roles)
+            names = ("MERGE_MSG",) if verb != "rebase" else _REBASE_MESSAGES
+            prepared = _prepared_messages(repo, names)
+            if prepared is None:
+                return _unreadable(who, segment, roles)
+            if any(roles._carries_auditor_trailer(text.strip()) for text in prepared):
+                return _forged(who, segment, roles)
+            continue
         if verb == "rebase":
             # `--exec <cmd>` runs a command after each replayed commit: judge it as one.
             for program in _option_values(args, frozenset({"-x", "--exec"})):
@@ -2336,13 +2367,6 @@ def auditor_trailer_forge_decision(
             continue
         if verb in {"commit", "merge"} and _opens_editor(verb, args):
             return _unreadable(who, segment, roles)
-        repo = here
-        for index, word in enumerate(words[1:], start=1):
-            if word == verb:
-                break
-            if word == "-C" and index + 1 < len(words):
-                step = Path(os.path.expanduser(words[index + 1]))
-                repo = step if step.is_absolute() else repo / step
         if verb == "fast-import":
             if stdin is None or roles.AUDITOR_TRAILER.split(":")[0].lower() in stdin.lower():
                 return Decision(
@@ -2368,8 +2392,104 @@ def auditor_trailer_forge_decision(
 _COMMIT_CREATORS = frozenset(
     {"commit", "commit-tree", "merge", "rebase", "revert", "cherry-pick", "fast-import"}
 )
-#: An editor assignment in the command text (`GIT_EDITOR=…`, `export EDITOR=…`).
-_EDITOR_ASSIGNMENT = re.compile(r"(?<![\w-])(?:GIT_EDITOR|EDITOR|VISUAL|GIT_SEQUENCE_EDITOR)=")
+#: An editor assignment in the command text (`GIT_EDITOR=…`, `export EDITOR=…`); the group is
+#: its value.
+_EDITOR_ASSIGNMENT = re.compile(
+    r"(?<![\w-])(?:GIT_EDITOR|EDITOR|VISUAL|GIT_SEQUENCE_EDITOR)=('[^']*'|\"[^\"]*\"|[^\s;&|]*)"
+)
+#: Editors that leave the prepared message as it is.
+_NOOP_EDITORS = frozenset({"true", ":", "/bin/true", "/usr/bin/true"})
+#: Verbs whose `--continue` commits a message git prepared after a stop.
+_CONTINUABLE = frozenset({"merge", "rebase", "cherry-pick", "revert"})
+#: Where a stopped rebase keeps the message of the commit it will make.
+_REBASE_MESSAGES = ("rebase-merge/message", "rebase-apply/final-commit", "MERGE_MSG")
+
+
+def _unquote(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        value = value[1:-1]
+    return value.strip()
+
+
+def _noop_editor_assignment(word: str) -> bool:
+    name, sep, value = word.partition("=")
+    return (
+        bool(sep) and name in {"GIT_EDITOR", "EDITOR", "VISUAL"} and value.strip() in _NOOP_EDITORS
+    )
+
+
+def _editor_is_noop(repo: Path, command: str) -> bool:
+    """True only when the editor a `--continue` runs is certainly a no-op, whatever the
+    session's environment (auditor round 3). git resolves GIT_EDITOR, then core.editor, then
+    VISUAL, then EDITOR, then `vi`:
+
+    * the command assigns GIT_EDITOR (inline or exported) only to no-op values: True;
+    * the command unsets a variable (`unset`, `env -u`): False, the chain is not readable;
+    * a core.editor that is not a no-op: False, the command alone decides whether it runs;
+    * otherwise the inherited GIT_EDITOR, core.editor, VISUAL, EDITOR in that order, and
+      `vi` when none is set: True only when the first one present is a no-op.
+    An unreadable configuration is False (fail closed)."""
+    assigned = [
+        _unquote(v)
+        for v in re.findall(r"(?<![\w-])GIT_EDITOR=('[^']*'|\"[^\"]*\"|[^\s;&|]*)", command)
+    ]
+    if assigned:
+        return all(value in _NOOP_EDITORS for value in assigned)
+    if re.search(r"(?<![\w-])unset\b|(?<![\w-])env\b[^;&|]*\s-u\b", command):
+        return False
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "config", "--get", "core.editor"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode not in (0, 1):
+        return False
+    configured = proc.stdout.decode(errors="replace").strip()
+    if configured and configured not in _NOOP_EDITORS:
+        return False
+    for value in (
+        os.environ.get("GIT_EDITOR"),
+        configured,
+        os.environ.get("VISUAL"),
+        os.environ.get("EDITOR"),
+    ):
+        if value:
+            return value.strip() in _NOOP_EDITORS
+    return False
+
+
+def _prepared_messages(repo: Path, names: tuple[str, ...]) -> list[str] | None:
+    """The messages git prepared in ``repo``'s git directory under ``names`` (absent ones are
+    skipped); None when the git directory or an existing file cannot be read."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--absolute-git-dir"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return [] if not repo.exists() else None
+    git_dir = Path(proc.stdout.decode(errors="replace").strip())
+    found: list[str] = []
+    for name in names:
+        path = git_dir / name
+        if not path.exists():
+            continue
+        try:
+            found.append(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            return None
+    return found
+
+
 #: Message text the shell produces at run time: a command substitution, a backtick or a
 #: variable expansion (a single-quoted `$` is lost to shlex, so it is read the same way).
 _RUNTIME_TEXT = re.compile(r"\$\(|`|\$\{?[A-Za-z_]")

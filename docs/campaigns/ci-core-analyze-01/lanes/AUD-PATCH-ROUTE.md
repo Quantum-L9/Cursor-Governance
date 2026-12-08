@@ -72,6 +72,22 @@ moves the baseline itself.
   - Round 2 (auditor at `d53284c`): `--fixup=amend:<rev>` and `--fixup=reword:<rev>` (also
     with the value as a separate word) take the new message from the editor. They are
     refused as unreadable, with or without `-m`.
+  - Round 3 (auditor at `f6a92a8`): `--continue` (`merge`, `rebase`, `cherry-pick`, `revert`)
+    commits the message git prepared after a stop, through the editor git resolves, which can
+    be a `core.editor` set by a plain `git config`. `_editor_is_noop` decides without relying
+    on the session's own environment, which a command can `unset`:
+    - Safe only when the command assigns `GIT_EDITOR` only to no-op values (`true`, `:`).
+    - Unreadable when the command unsets a variable, or when `core.editor` is set to a real
+      editor.
+    - Otherwise the first of the inherited `GIT_EDITOR`, `core.editor`, `VISUAL` and `EDITOR`
+      must be a no-op. With none of them set, git falls back to `vi`, which is unreadable.
+
+    With a no-op editor, the prepared message is judged: `MERGE_MSG`, or
+    `rebase-merge/message` / `rebase-apply/final-commit` for a rebase. A trailered one is
+    refused. A `commit` with no message source (`--no-edit` during a merge, cherry-pick or
+    squash) is judged on `MERGE_MSG`/`SQUASH_MSG`. A no-op editor assignment
+    (`GIT_EDITOR=true git merge …`) no longer counts as an opaque program. Tests: the round-3
+    round-3 section of `tests/ops/autonomy/test_aud_patch_route_forms.py`.
 
   Tests: the auditor's `test_audit_every_commit_form_carrying_the_trailer_is_refused[*]`, and
   `tests/ops/autonomy/test_aud_patch_route_forms.py` for the adjacent forms. The lane's test
