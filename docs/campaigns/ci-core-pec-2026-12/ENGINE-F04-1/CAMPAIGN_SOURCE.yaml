@@ -1,0 +1,397 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: ci-core-pec-2026-12-engine-f04-1
+  title: 'Declared selection: refuse an ownerless python_ecosystem unknown (semantic_owner absent, blank or non-string)'
+  version: 1.0.0
+  created_at: '2026-12-08T13:20:00Z'
+  status: operator_intake
+  owner: ci-core-lcto-pec
+  intended_host: Quantum-L9/l9-semantic-compiler-engine
+  intended_drop_path: docs/campaigns/ci-core-pec-2026-12/ENGINE-F04-1/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: 'Make the engine fail closed exactly where RC-040 does (Quantum-L9/.github PR #316 head 978ad99, scripts/validate-semantics.py
+    _rc040_select_clauses, guard at 19944-19952). For the python_ecosystem clause only, reached when the ecosystem
+    is neither resolved nor incompatible: if the declared unknown_owner is not a string, or the value it resolves
+    to in the manifest is absent, an empty or whitespace-only string, or not a string (for example 7, a list or
+    a map), the binding is refused with code python_ecosystem_unknown_owner_unresolved and no owner: no selection
+    outcome, never ''selected''. When the owner is a non-blank string it is passed through VERBATIM (no strip, no
+    coercion) exactly as today. RC-040 principle: a typed unknown has an owner; without one the evaluator fails
+    closed rather than emit an ownerless UNKNOWN. Do not change the distribution clause, whose unknown_owner is
+    a literal, and do not generalise literal-versus-path handling.'
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: ci-core-pec-2026-12-engine-f04-1
+  name: 'Declared selection: refuse an ownerless python_ecosystem unknown (semantic_owner absent, blank or non-string)'
+  version: 1.0.0
+  owner: ci-core-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-08'
+  target_repository_id: Quantum-L9/l9-semantic-compiler-engine
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: 'Make the engine fail closed exactly where RC-040 does (Quantum-L9/.github PR #316 head 978ad99, scripts/validate-semantics.py
+    _rc040_select_clauses, guard at 19944-19952). For the python_ecosystem clause only, reached when the ecosystem
+    is neither resolved nor incompatible: if the declared unknown_owner is not a string, or the value it resolves
+    to in the manifest is absent, an empty or whitespace-only string, or not a string (for example 7, a list or
+    a map), the binding is refused with code python_ecosystem_unknown_owner_unresolved and no owner: no selection
+    outcome, never ''selected''. When the owner is a non-blank string it is passed through VERBATIM (no strip, no
+    coercion) exactly as today. RC-040 principle: a typed unknown has an owner; without one the evaluator fails
+    closed rather than emit an ownerless UNKNOWN. Do not change the distribution clause, whose unknown_owner is
+    a literal, and do not generalise literal-versus-path handling.'
+  problem_statement: 'At Quantum-L9/l9-semantic-compiler-engine 9294e4e, src/l9_semantic_compiler/passes/declared_selection.py
+    _ecosystem (~L166-175) builds the python_ecosystem unknown as {status: unresolved, reason: <unknown_code>, owner:
+    _dotted(manifest, unknown_owner), owner_path: unknown_owner} without checking the resolved owner. When the manifest''s
+    identity.semantic_owner is absent, blank or not a string, evaluate_selection still returns result ''selected''
+    carrying an ownerless typed unknown. The Foundation reference contract RC-040 in Quantum-L9/.github fails closed
+    on the same inputs. Found by Foundation QUAL-316 (finding F04).'
+  target_state: An absent, blank or non-string identity.semantic_owner makes evaluate_selection raise SelectionRefused
+    with a stable reason naming the owner path; a valid non-empty string owner keeps today's output byte for byte
+    (E1_SELECTION witness unchanged).
+  scope:
+    include:
+    - src/l9_semantic_compiler/passes/declared_selection.py
+    - tests/test_scu_w2_rg02_dependency_selection.py
+    - docs/campaigns/ci-core-pec-2026-12/ENGINE-F04-1/REPORT.md
+    exclude:
+    - authority/**
+    - semantics.lock.yaml
+    - tests/specimens/**
+    - contracts/**
+    - remote mutation, push, PR, merge, release, deploy
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+  budgets:
+    task_budget_minutes: 45
+    dispatch_seconds: 1800
+targets:
+- id: TARGET-001
+  name: l9-semantic-compiler-engine
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-semantic-compiler-engine
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-semantic-compiler-engine
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 9294e4ef50621e922fb3d68335c1f9d36a004a0a
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: ci-core-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'At Quantum-L9/l9-semantic-compiler-engine 9294e4e, src/l9_semantic_compiler/passes/declared_selection.py
+    _ecosystem (~L166-175) builds the python_ecosystem unknown as {status: unresolved, reason: <unknown_code>, owner:
+    _dotted(manifest, unknown_owner), owner_path: unknown_owner} without checking the resolved owner. When the manifest''s
+    identity.semantic_owner is absent, blank or not a string, evaluate_selection still returns result ''selected''
+    carrying an ownerless typed unknown. The Foundation reference contract RC-040 in Quantum-L9/.github fails closed
+    on the same inputs. Found by Foundation QUAL-316 (finding F04).'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-semantic-compiler-engine
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: engine_owner_fail_closed
+  objective: 'Make the engine fail closed exactly where RC-040 does (Quantum-L9/.github PR #316 head 978ad99, scripts/validate-semantics.py
+    _rc040_select_clauses, guard at 19944-19952). For the python_ecosystem clause only, reached when the ecosystem
+    is neither resolved nor incompatible: if the declared unknown_owner is not a string, or the value it resolves
+    to in the manifest is absent, an empty or whitespace-only string, or not a string (for example 7, a list or
+    a map), the binding is refused with code python_ecosystem_unknown_owner_unresolved and no owner: no selection
+    outcome, never ''selected''. When the owner is a non-blank string it is passed through VERBATIM (no strip, no
+    coercion) exactly as today. RC-040 principle: a typed unknown has an owner; without one the evaluator fails
+    closed rather than emit an ownerless UNKNOWN. Do not change the distribution clause, whose unknown_owner is
+    a literal, and do not generalise literal-versus-path handling.'
+  owner: ci-core-lcto-pec
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-001
+  to: TASK-002
+  kind: finish_to_start
+waves:
+- id: W0
+  name: fail_closed_retirement
+  task_ids: &id001
+  - TASK-001
+  - TASK-002
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: Refuse an ownerless python_ecosystem unknown, failing-first tests
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: First add three failing tests to tests/test_scu_w2_rg02_dependency_selection.py, reusing the module's
+    existing selection fixtures, where identity.semantic_owner is (a) absent, (b) "" and "  ", (c) the integer 7.
+    Each must expect a refusal (SelectionRefused, the module's existing refusal mechanism) carrying the code python_ecosystem_unknown_owner_unresolved
+    and no owner, never result 'selected'. Add one positive test that a non-blank owner with surrounding spaces
+    is carried verbatim. Confirm the failing ones fail against the unchanged code, then change _ecosystem in declared_selection.py
+    (and only what evaluate_selection needs to surface the refusal) so the resolved owner must be a non-empty string,
+    else the binding is refused. Keep every existing test green and the E1_SELECTION witness unchanged. Do not encode
+    the old ownerless output as expected (no encoded red), do not skip or xfail any test, do not touch authority/**
+    or specimens.
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - src/l9_semantic_compiler/passes/declared_selection.py
+  - tests/test_scu_w2_rg02_dependency_selection.py
+  consumers:
+  - ci_core_lane_cto
+  - nightly_sink_operators
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: Absent, blank and non-string semantic_owner each raise SelectionRefused with a named reason; the
+      three tests failed before the fix and pass after it; every pre-existing test and the E1_SELECTION witness
+      pass unchanged.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-001
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/test_scu_w2_rg02_dependency_selection.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001B
+    method: command
+    command_or_inspection: ruff check src/l9_semantic_compiler/passes/declared_selection.py tests/test_scu_w2_rg02_dependency_selection.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - encoded_red
+  - ownerless_unknown_still_selected
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-002
+  title: Lane report
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/campaigns/ci-core-pec-2026-12/ENGINE-F04-1/REPORT.md: the refusal reason chosen, the three
+    failing-first tests with their pre-fix failure, and a section titled "RC-040 alignment" stating that the exact
+    RC-040 wording lives in Quantum-L9/.github and was checked by the CTO, plus a section titled "Hosted receipt"
+    stating that QUAL-316 witness 4 on the merged engine sha is UNKNOWN until Foundation re-runs it.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/ci-core-pec-2026-12/ENGINE-F04-1/REPORT.md
+  consumers:
+  - ci_core_lane_cto
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-002
+    statement: Report carries the RC-040 alignment and Hosted receipt sections.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-002
+    method: command
+    command_or_inspection: grep -q "RC-040 alignment" docs/campaigns/ci-core-pec-2026-12/ENGINE-F04-1/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: engine_owner_fail_closed_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: A worker could change other selection outcomes or edit the E1_SELECTION witness to make tests pass.
+  owner: ci-core-lcto-pec
+  likelihood: possible
+  impact: high
+  mitigations:
+  - E1_SELECTION witness must stay unchanged.
+  - authority/** and specimens prohibited.
+  - Independent audit before merge.
+  acceptance_status: accepted
+- id: RISK-002
+  statement: 'Default task budget too small for this lane. First container run of CI-LAT-6-SHADOW (pec-campaign_source-20261208T033056Z-dac583)
+    resolved task_budget_minutes 15 / dispatch_seconds 777 (run_campaign.py TASK_BUDGET_MINUTES default) and the
+    worker was killed at 775 s with no output (PROVIDER_FAILOVER_UNSAFE: peer_execution_timeout).'
+  owner: ci-core-lcto-pec
+  likelihood: likely
+  impact: medium
+  mitigations:
+  - program.budgets declares task_budget_minutes 45 and dispatch_seconds 1800 (the worker-default profile value),
+    inside the governed ceilings of environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml lines
+    4-13 (7200 s / 240 min / 3600 s); no ceiling, cap, policy or concurrency is changed. Sanctioned by master CTO
+    ANSWER PEC-CORE-3 (2026-12-08).
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: authority/**
+  rationale: Admitted authority is not edited by this lane.
+- id: DNB-002
+  statement: tests/specimens/**
+  rationale: Frozen specimens of upstream semantics.
+- id: DNB-003
+  statement: semantics.lock.yaml
+  rationale: The semantics pin is not moved here.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails
