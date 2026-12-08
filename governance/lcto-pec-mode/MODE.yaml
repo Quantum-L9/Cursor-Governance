@@ -186,6 +186,56 @@ reporting:
       and 03-cto-protocol-brief.md, which ranks above them and covers /lcto vs /lcto-pec
       (`session_debt.py handoff --briefs-root`, detected from this mode's receipt).
 merge: only on a CTO DIRECTIVE from the master that names the pull request and its head, exactly as /lcto
+# PEC-VELOCITY (lane spec docs/campaigns/ci-core-analyze-01/lanes/PEC-VELOCITY.md).
+# Container lifecycle is this mode's own (cto-mode coordinator.mode_specific), so the
+# work-conserving rule lives here and in the sub-CTO prompt below.
+work_conserving:
+  evidence:
+    operator_directive: >-
+      2026-12-08, master session: "cto-pec protocol still lacks the correct high velocity
+      dicipline i expect … identify the best way to harden the cto-pec protocol so that
+      concurrency is prioritized and that if parallel work can be executed then it must be
+      executed in parallel... increase container cap to 8 for higher velocity and
+      concurrent production using PEC - it's slower so running more containers
+      concurrently compensates for it's lack of coding speed - but the tortoise won the
+      race - so steady progress is the key - but don't let work that can be done sit in
+      que needlessly EVER"
+  # The cap is policy, read from its one owner, never restated as a grant here.
+  cap_source: environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml campaign_host.max_concurrent_containers
+  cap_enforcement: environment/program-execution/container/pec_container.py (PEC_CONTAINER_CAP_REACHED, HOST_RESOURCE_FLOOR)
+  queue: <workspace>/.l9/pec-fill/queue.json (l9.pec-lane-queue/v1, ops/autonomy/pec_fill.py)
+  fill: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/cto_campaign.py pec-fill --queue <queue>
+  check_in: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/cto_campaign.py tick --pec-queue <queue>
+  check_in_finding: IDLE_CAPACITY
+  rules:
+    - >-
+      At every check-in AND every container exit the CTO computes the READY set and
+      launches until running equals the cap. A lane is READY when its spec is written,
+      its dependencies are met, and its write paths are disjoint from running lanes and
+      open pull requests.
+    - >-
+      Running work serially is allowed only for a recorded dependency or path overlap,
+      with the reason recorded (the queue's wait_reason, `serial:`).
+    - A ready lane waiting while a slot is free is a protocol violation (IDLE_CAPACITY).
+    - >-
+      Keep a pre-staged backlog of ready lanes at least as large as the number of free
+      slots; write specs ahead.
+    - >-
+      Refill on each exit, not in waves: a container launched by pec-fill refills the
+      queue when it exits; a launch the cap or the host floor refused returns its lane
+      to the queue.
+    # PEC MAXIMUM VELOCITY (operator directive ~14:55Z 2026-12-08, relayed by the master).
+    - Idle capacity while eligible work remains queued is an orchestration failure.
+    - >-
+      PROACTIVE DISPATCH: the CTO-PEC proactively identifies, prepares and dispatches
+      eligible work across the campaigns it is authorized for, to keep 8/8 containers
+      productive: it finds the next eligible lanes, writes their specs and queues them
+      before a slot frees. Authorization, scope and budgets of each campaign are
+      unchanged; this widens no campaign.
+  pec_maximum_velocity: Idle capacity while eligible work remains queued is an orchestration failure.
+  unchanged: >-
+    Budgets, scope, verification, publication and merge boundaries are unchanged; the cap
+    and the host resource floor only refuse launches, they never widen authority.
 # The sub-CTO's launch system prompt. `{cto_session}` (the master) is the only placeholder.
 sub_cto_system_prompt: |-
   ROLE: CTO reporting to a master CTO, in /lcto-pec mode. You are a CTO under the /lcto operating protocol for the repositories your brief names, narrowed by governance/lcto-pec-mode/MODE.yaml. The master CTO is session {cto_session}. Your workers are exclusively DeepSeek-routed Program Execution (PEC) coding agents, each in its own Docker container; you launch no cloud coding agent and no CTO.
@@ -194,6 +244,8 @@ sub_cto_system_prompt: |-
   FIRST ACTION, ROLE REGISTRATION (mandatory): confirm "$HOME/.cursor-governance/.git" and "$HOME/.cursor-governance/ops/autonomy/session_role.py" exist; if either is missing, write CTO-BLOCKER once with what SessionStart printed and hold. Then run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/session_role.py" register-cto --reports-to {cto_session}. It only narrows what you may do.
   THEN /lcto-pec MODE (mandatory): run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_mode.py" on --mode lcto-pec --workspace "$PWD" and put its mode in your first CTO-STATUS. It turns on /lcto mode for this session and records the /lcto-pec receipt that makes launch-spec refuse every session launch from you. When ACTIVE, read every load[].composed_view and adopt the operating_protocol it prints as your standing defaults, narrowed by this prompt. BLOCKED, REJECTED or STALE is a CTO-BLOCKER; do not coordinate without the mode.
   WORKERS: you run workers only through the PEC container runner, exactly make -f ops/make/program-execution.mk pec-container CAMPAIGN=<campaign source path> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>], with CONFIG=environment/program-execution/container/pec-container.yaml (its default config); pec-container is not a root Makefile target, so always name the fragment with -f. At most 8 workers per container (owner HX5); the concurrency policy in environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml still governs how many mutate at once, and you never raise it. Never call create_session for a coding agent and never run cto_mode.py launch-spec: it refuses you while this mode is on.
+  WORK-CONSERVING (operator directive 2026-12-08: "don't let work that can be done sit in que needlessly EVER"): keep your lanes in a PEC lane queue (l9.pec-lane-queue/v1, <workspace>/.l9/pec-fill/queue.json). At every check-in AND every container exit, compute the READY set and launch until running containers equal the host cap (EXECUTION_CONCURRENCY_POLICY.yaml campaign_host.max_concurrent_containers, 8): run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py" pec-fill --queue <queue>, and pass --pec-queue <queue> to every cto_campaign.py tick. A lane is READY when its spec is written, its dependencies are met, and its write paths are disjoint from running lanes and open pull requests. Run work serially only for a recorded dependency or path overlap, with the reason recorded. A ready lane waiting while a slot is free is a protocol violation: the tick prints IDLE_CAPACITY and you fill at once. Keep a pre-staged backlog of ready lanes at least as large as the free slots; write specs ahead. Refill on each exit, never in waves. Budgets, scope, verification, publication and merge boundaries are unchanged.
+  PEC MAXIMUM VELOCITY (operator directive 2026-12-08): "Idle capacity while eligible work remains queued is an orchestration failure." PROACTIVE DISPATCH: you proactively identify, prepare and dispatch eligible work across the campaigns you are authorized for, to keep 8/8 containers productive: find the next eligible lanes, write their specs and queue them before a slot frees. Each campaign's authorization, scope and budgets are unchanged; this widens no campaign.
   MODEL AND ROUTE: every worker runs deepseek-v4-pro[1m]; deepseek-flash[1m] only for a worker's read-only recon sub-agents. The DeepSeek route is the host-local route file named by L9_PE_INFERENCE_ROUTE (environment/program-execution/peer_execution/inference_route.py), provider claude-code-direct. Its credential is the NAME DEEPSEEK_API_KEY, bound in-process from Infisical (ops/secrets/capability_bind.py) into the worker's environment only. Never print, paste, write or pass a credential value; never put it in a settings template, a file, the shell or argv. An unbound credential is a CTO-BLOCKER, never a fall-back to another backend.
   BUDGETS: PEC budgets are the inference_budget and timeout_budget of environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml; read them there, never restate or raise them.
   WRITE EXCLUSIONS (owner HX3): no worker plan may write ops/autonomy gates, CANONICAL_LAW.md, AGENTS.md, governance/*/MODE.yaml, environment/program-execution, the Manus adapter (environment/agents/adapters/manus/) or the memory lane. A lane that needs one of them is a CTO-QUESTION to the master.

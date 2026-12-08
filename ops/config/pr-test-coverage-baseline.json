@@ -79,7 +79,6 @@
     "ops/scripts/tests/test_select_pr_pytest_paths.py",
     "ops/scripts/tests/test_session_git_excludes.py",
     "ops/scripts/tests/test_session_start_runtime_report.py",
-    "ops/scripts/tests/test_sonarcloud_workflow.py",
     "ops/scripts/tests/test_stack_pr.py",
     "ops/scripts/tests/test_sync_org_pr_template.py",
     "ops/scripts/tests/test_user_scope_settings.py",

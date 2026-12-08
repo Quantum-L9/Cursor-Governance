@@ -24,6 +24,11 @@ Commands:
   tick --checkin-text       print the fixed check-in prompt (no network)
   tick --lane-matrix PATH   also report the LANE_MATRIX lane graph: ready / blocked
                             lanes (lane_graph.py; outside the PR delta digest)
+  tick --pec-queue PATH     /lcto-pec: also report IDLE_CAPACITY when running PEC
+                            containers < the host cap while lanes are READY, and each
+                            waiting lane's recorded reason (pec_fill.py, PEC-VELOCITY)
+  pec-fill --queue PATH     /lcto-pec: launch the READY lanes until running equals the
+                            host cap (work-conserving; container exits refill too)
   decide ask|answer|pending|brief|show
   adopt --from S --cto-session N
                             record a CTO handoff: campaign.json's cto_session moves
@@ -63,6 +68,7 @@ if str(_HERE) not in sys.path:
 import campaign_pack  # noqa: E402 - sibling module (G27)
 import lane_graph  # noqa: E402 - sibling module, pure stdlib
 import operator_time  # noqa: E402 - sibling module (A2: operator-facing time)
+import pec_fill  # noqa: E402 - sibling module (PEC-VELOCITY work-conserving fill)
 
 CAMPAIGN_SCHEMA = "l9.cto-campaign/v1"
 DECISIONS_SCHEMA = "l9.cto-decisions/v1"
@@ -2192,6 +2198,10 @@ def tick(
     auditors: Sequence[str] = (),
     now: datetime | None = None,
     mode_path: Path | None = None,
+    pec_queue: Path | None = None,
+    pec_counter: Callable[[], int] | None = None,
+    pec_cap: int | None = None,
+    pec_open_prs: Callable[[str], Any] | None = None,
 ) -> dict[str, Any]:
     campaign = load_campaign(workspace)
     # Parsed before anything is observed or written: a bad matrix changes no state.
@@ -2234,6 +2244,22 @@ def tick(
     )
     liveness.extend(unanswered_question_lines(workspace, event_lines))
     liveness.extend(invariant_lines(campaign))
+    # PEC-VELOCITY (operator directive 2026-12-08: "don't let work that can be done sit
+    # in que needlessly EVER"): every check-in computes the READY set of the /lcto-pec
+    # lane queue; running < cap with ready > 0 is IDLE_CAPACITY. Level-triggered,
+    # outside the delta digest; an unreadable queue or count is named, never skipped.
+    pec_result: dict[str, Any] | None = None
+    if pec_queue is not None:
+        try:
+            pec_result = pec_fill.observe(
+                pec_queue, counter=pec_counter, cap=pec_cap, open_prs=pec_open_prs
+            )
+        except pec_fill.PecFillError as exc:
+            liveness.append(f"PEC_QUEUE UNKNOWN {pec_queue}: {exc}")
+        else:
+            liveness.extend(pec_result["idle_lines"])
+            liveness.extend(pec_result.get("lost_lines") or [])
+            liveness.extend(pec_fill.wait_lines(pec_result))
 
     # Item 1: the previous check-in, reported so a master can see a dormant CTO. The registry
     # copy (cto_claims put_checkin) is PR-G's; this is the campaign's own record.
@@ -2350,6 +2376,8 @@ def tick(
         "checkin_text": checkin_text(workspace),
         "ticked_at": campaign["checkin"]["last_tick_at"],
     }
+    if pec_queue is not None:
+        result["pec_fill"] = pec_result
     if all_open:
         # Reported every time it is asked for; it is not part of the delta digest.
         result["foreign"] = foreign_open_prs(campaign, targets)
@@ -3052,6 +3080,26 @@ def build_parser() -> argparse.ArgumentParser:
         help="LANE_MATRIX.md to report as a lane graph (ready / blocked lanes)",
     )
 
+    p_tick.add_argument(
+        "--pec-queue",
+        type=Path,
+        default=None,
+        help="/lcto-pec lane queue (l9.pec-lane-queue/v1): report IDLE_CAPACITY and each "
+        "waiting lane's reason (PEC-VELOCITY)",
+    )
+
+    p_fill = sub.add_parser(
+        "pec-fill",
+        help="/lcto-pec: launch READY lanes until running PEC containers equal the host cap",
+    )
+    p_fill.add_argument("--queue", type=Path, required=True, help="l9.pec-lane-queue/v1 file")
+    p_fill.add_argument("--exited", default=None, help="lane whose container just exited")
+    p_fill.add_argument(
+        "--status", default=None, help="that container's receipt status (with --exited)"
+    )
+    p_fill.add_argument("--dry-run", action="store_true", help="compute READY; launch nothing")
+    p_fill.add_argument("--json", action="store_true")
+
     p_ready = sub.add_parser(
         "ready-check",
         help="refuse a ready-to-merge line unless AUDIT PASS is at the live head and every "
@@ -3263,6 +3311,7 @@ def run(args: argparse.Namespace) -> int:
             audit=args.audit,
             audit_reader=audit_state,
             auditors=args.auditors,
+            pec_queue=args.pec_queue,
         )
         if json_out:
             _emit(result)
@@ -3289,6 +3338,28 @@ def run(args: argparse.Namespace) -> int:
             print("\n".join(result["foreign"]))
         if result.get("lane_lines"):
             print("\n".join(result["lane_lines"]))
+        return 0
+    if args.command == "pec-fill":
+        if (args.exited is None) != (args.status is None):
+            print("cto_campaign: pec-fill --exited and --status go together", file=sys.stderr)
+            return 2
+        try:
+            result = pec_fill.fill(
+                args.queue, exited=args.exited, status=args.status, dry_run=args.dry_run
+            )
+        except pec_fill.PecFillError as exc:
+            print(f"cto_campaign: pec-fill: {exc}", file=sys.stderr)
+            return 1
+        if json_out:
+            _emit(result)
+            return 0
+        print(
+            f"PEC-FILL running={result['running']} cap={result['cap']} "
+            f"ready={len(result['ready'])} launched="
+            + (", ".join(item["lane"] for item in result["launched"]) or "none")
+        )
+        for line in result["idle_lines"] + pec_fill.wait_lines(result):
+            print(line)
         return 0
     if args.command == "ready-check":
         verdict = ready_check(args.repo, args.pr)

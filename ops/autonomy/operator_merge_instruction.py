@@ -2042,8 +2042,13 @@ def capture_instructions(
     open_pull_requests: Callable[[str], list[int]] | None = None,
     context: ConversationContext | None = None,
     parsed: tuple[list[dict[str, Any]], list[str]] | None = None,
+    keep: Callable[[dict[str, Any]], bool] | None = None,
 ) -> dict[str, Any]:
     """Record every instruction in ``prompt``; return ``{"recorded", "notes"}``.
+
+    ``keep``, when given, drops every parsed instruction it rejects before
+    anything is written (the disabled switch keeps only
+    :data:`SWITCH_EXEMPT_REPOSITORIES`).
 
     ``parsed`` replaces the chat parser's reading of ``prompt`` with
     instructions already read from a host event (a typed fleet invocation,
@@ -2076,6 +2081,8 @@ def capture_instructions(
         if parsed is not None
         else parse_prompt(prompt, cwd_repo=resolved_cwd_repo, context=context)
     )
+    if keep is not None:
+        items = [item for item in items if keep(item)]
     if not items:
         return {"recorded": [], "notes": notes}
     lister = open_pull_requests or list_open_pull_requests
@@ -2897,6 +2904,18 @@ def _describe(entry: dict[str, Any]) -> str:
     return f"{entry.get('kind')} {target} [id {entry['id']}]"
 
 
+#: Repositories whose merge instructions are recorded even while the
+#: merge-authority switch is disabled (DOTGITHUB-QUEUE, CTO answer Q1 (A)).
+#: ``stack_safe_merge.excluded_repository_refusal`` admits a ``--queue`` into
+#: these only on a recorded operator instruction, so with nothing recorded the
+#: operator's own directive could never be honoured. Lower-case ``owner/name``.
+SWITCH_EXEMPT_REPOSITORIES = frozenset({"quantum-l9/.github"})
+
+
+def _switch_exempt(item: dict[str, Any]) -> bool:
+    return str(item.get("repo") or "").strip().lower() in SWITCH_EXEMPT_REPOSITORIES
+
+
 def _enforcement_disabled() -> bool:
     """The merge-authority switch (§6.2.16). Both hosts load this module by
     path (Cursor's ``before_submit_merge_instruction.py`` without ``main``), so
@@ -2947,9 +2966,13 @@ def capture_from_payload(payload: dict[str, Any], host: str) -> dict[str, Any]:
 def _capture_merge_from_payload(
     payload: dict[str, Any], host: str, provenance: dict[str, Any] | None
 ) -> dict[str, Any]:
-    """The merge-instruction half of :func:`capture_from_payload`."""
-    if _enforcement_disabled():
-        return {"recorded": [], "notes": [], "provenance": None}
+    """The merge-instruction half of :func:`capture_from_payload`.
+
+    While the switch is disabled only instructions for
+    :data:`SWITCH_EXEMPT_REPOSITORIES` are recorded, and no merge note is
+    emitted; a prompt naming none of them records nothing, as before.
+    """
+    disabled = _enforcement_disabled()
     if provenance is None:
         return {"recorded": [], "notes": [], "provenance": None}
     prompt = _payload_prompt(payload)
@@ -2992,7 +3015,12 @@ def _capture_merge_from_payload(
         provenance=provenance,
         context=context,
         parsed=parsed,
+        keep=_switch_exempt if disabled else None,
     )
+    if disabled:
+        if not result["recorded"]:
+            return {"recorded": [], "notes": [], "provenance": None}
+        result = {**result, "notes": []}
     return {**result, "provenance": provenance}
 
 
