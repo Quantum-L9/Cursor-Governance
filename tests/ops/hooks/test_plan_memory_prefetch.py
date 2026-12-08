@@ -368,3 +368,64 @@ def test_disabled_switch_skips(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     )
     assert result["status"] == "SKIP"
     assert result["reason"] == "disabled"
+
+
+# --- MEM-G10: plan prefetch is an explicit opt-in (operator decision MEM3) ----
+
+
+def _plan_payload() -> dict[str, object]:
+    return {"prompt": "/l9-plan lock a campaign", "composerMode": "plan"}
+
+
+def _recording_prefetch(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+    called: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        hook, "prefetch", lambda **k: called.append(k) or {"status": "OK", "state": "HIT"}
+    )
+    return called
+
+
+def test_unset_switch_makes_no_memory_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("L9_PLAN_MEMORY_PREFETCH", raising=False)
+    monkeypatch.setenv("L9_MEMORY_ENABLED", "1")
+    called = _recording_prefetch(monkeypatch)
+    result = hook.run_for_payload(_plan_payload(), workspace=tmp_path, force=True)
+    assert result["status"] == "SKIP"
+    assert result["reason"] == "disabled"
+    assert called == []
+
+
+@pytest.mark.parametrize("value", ["", " ", "true", "yes", "on", "2", "0"])
+def test_non_one_switch_values_make_no_memory_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("L9_PLAN_MEMORY_PREFETCH", value)
+    monkeypatch.setenv("L9_MEMORY_ENABLED", "1")
+    called = _recording_prefetch(monkeypatch)
+    result = hook.run_for_payload(_plan_payload(), workspace=tmp_path, force=True)
+    assert result["status"] == "SKIP"
+    assert called == []
+
+
+def test_explicit_one_makes_the_memory_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("L9_PLAN_MEMORY_PREFETCH", "1")
+    monkeypatch.setenv("L9_MEMORY_ENABLED", "1")
+    called = _recording_prefetch(monkeypatch)
+    result = hook.run_for_payload(_plan_payload(), workspace=tmp_path, force=True)
+    assert result["status"] == "OK"
+    assert len(called) == 1
+    assert called[0]["workspace"] == tmp_path.resolve()
+
+
+def test_memory_disabled_still_wins_over_explicit_opt_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("L9_PLAN_MEMORY_PREFETCH", "1")
+    monkeypatch.setenv("L9_MEMORY_ENABLED", "0")
+    called = _recording_prefetch(monkeypatch)
+    result = hook.run_for_payload(_plan_payload(), workspace=tmp_path, force=True)
+    assert result["status"] == "SKIP"
+    assert result["reason"] == "disabled"
+    assert called == []

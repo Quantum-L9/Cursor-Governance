@@ -1,0 +1,1564 @@
+{
+  "counts": {
+    "Quantum-L9/Cursor-Governance": {
+      "eligible_first_pass_cases": 61,
+      "excluded_by_kind": {
+        "pending": 1
+      },
+      "failed_pr_runs_agent_branch": 172,
+      "required_contexts": [
+        "Analyze (central Core)",
+        "Lint and Type Check",
+        "Root-file append-only gate",
+        "Test Suite",
+        "governance-self-check",
+        "repo-hygiene"
+      ]
+    },
+    "Quantum-L9/l9-ci-core": {
+      "eligible_first_pass_cases": 19,
+      "excluded_by_kind": {},
+      "failed_pr_runs_agent_branch": 75,
+      "required_contexts": ["Analyze (central Core)"]
+    },
+    "Quantum-L9/l9-ci-sdk": {
+      "eligible_first_pass_cases": 7,
+      "excluded_by_kind": {},
+      "failed_pr_runs_agent_branch": 31,
+      "required_contexts": ["Analyze (central Core)", "Lint, type-check, test, coverage"]
+    }
+  },
+  "pool": {
+    "Quantum-L9/Cursor-Governance": [
+      {
+        "head_branch": "agent/lane-e/cto-campaign",
+        "head_sha": "94df5fb32e16e22043576286c1cb1a2298a266ff",
+        "job": "Analyze (central Core)",
+        "job_id": 137848611573,
+        "kind": "gate_config",
+        "pr": 1157,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-11-23T16:40:51Z",
+        "run_id": 45219222288,
+        "triage": {
+          "evidence": "UNKNOWN_SCRIPT missing makefile /home/runner/work/Cursor-Governance/Cursor-Governance/$(MAKE_FRAGMENTS)",
+          "failing_paths": [],
+          "verdict": "gate_config"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude/cto-integrate",
+        "head_sha": "f03a85cb33706b2e2d57bda4a61f31f92a24b1e1",
+        "job": "Analyze (central Core)",
+        "job_id": 137848644566,
+        "kind": "gate_config",
+        "pr": 1158,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-11-23T16:40:55Z",
+        "run_id": 45219233658,
+        "triage": {
+          "evidence": "UNKNOWN_SCRIPT missing makefile /home/runner/work/Cursor-Governance/Cursor-Governance/$(MAKE_FRAGMENTS)",
+          "failing_paths": [],
+          "verdict": "gate_config"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lane-b/cto-version-drivers-ci-triage",
+        "head_sha": "96cd80bbc7a3ca2903f355eff406c19197d1893c",
+        "job": "Analyze (central Core)",
+        "job_id": 137850231776,
+        "kind": "gate_config",
+        "pr": 1159,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-11-23T16:43:20Z",
+        "run_id": 45219678506,
+        "triage": {
+          "evidence": "UNKNOWN_SCRIPT missing makefile /home/runner/work/Cursor-Governance/Cursor-Governance/$(MAKE_FRAGMENTS)",
+          "failing_paths": [],
+          "verdict": "gate_config"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude/cto-lane-a-merge-train",
+        "head_sha": "2e9c13c7e3aaea1b75ad046c7cd8b6ef21aa1d0b",
+        "job": "Analyze (central Core)",
+        "job_id": 137850404032,
+        "kind": "gate_config",
+        "pr": 1161,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-11-23T16:43:36Z",
+        "run_id": 45219725438,
+        "triage": {
+          "evidence": "UNKNOWN_SCRIPT missing makefile /home/runner/work/Cursor-Governance/Cursor-Governance/$(MAKE_FRAGMENTS)",
+          "failing_paths": [],
+          "verdict": "gate_config"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lane-b/cto-lane-b-replacement",
+        "head_sha": "88e9f12d25229965ff51ab86c2fd1571a72ce18f",
+        "job": "Analyze (central Core)",
+        "job_id": 137868327901,
+        "kind": "gate_config",
+        "pr": 1163,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-11-23T17:10:58Z",
+        "run_id": 45224811575,
+        "triage": {
+          "evidence": "UNKNOWN_SCRIPT make test runs no command the judge can classify: bash \"./ops/scripts/ensure_uv_environment.sh\" \".\"",
+          "failing_paths": [],
+          "verdict": "gate_config"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lane-e/cto-workflow-wiring",
+        "head_sha": "b4958d8af3d32555074b966843d8857ba6697bff",
+        "job": "Analyze (central Core)",
+        "job_id": 137880200963,
+        "kind": "gate_config",
+        "pr": 1165,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-11-23T17:29:09Z",
+        "run_id": 45228166103,
+        "triage": {
+          "evidence": "UNKNOWN_SCRIPT make test runs no command the judge can classify: bash \"./ops/scripts/ensure_uv_environment.sh\" \".\"",
+          "failing_paths": [],
+          "verdict": "gate_config"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lane-c/g06-overlap-staleness",
+        "head_sha": "fe185beaf3325fe144d2405f9c5e4a4e8c1fa89f",
+        "job": "Test Suite",
+        "job_id": 142296004178,
+        "kind": "code",
+        "pr": 1210,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-01T00:30:34Z",
+        "run_id": 46545784826,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_pr_overlap_pagination.py::test_open_prs_paginates_the_same_way - AssertionError: assert {'number': 99...sha': '', ...} == {'number': 99...base': 'main'}",
+          "failing_paths": ["tests/ops/scripts/test_pr_overlap_pagination.py"],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/lane-f/g14-workflow-hygiene-detect",
+        "head_sha": "2d01ae67e6b9611727a2de648e6e0780f9fc7c4e",
+        "job": "governance-self-check",
+        "job_id": 142355307713,
+        "kind": "code",
+        "pr": 1232,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-01T02:42:32Z",
+        "run_id": 46563109879,
+        "triage": {
+          "evidence": "FAILED environment/agents/adapters/claude-code/tests/test_install_mounts.py::InstallMountTests::test_check_mode_uses_live_ssot_not_workspace_clone - AssertionError: 'BLOCKED' == 'BLOCKED'",
+          "failing_paths": ["environment/agents/adapters/claude-code/tests/test_install_mounts.py"],
+          "verdict": "code"
+        },
+        "workflow": "governance-self-check"
+      },
+      {
+        "head_branch": "agent/lane-g/g29-admission-authority-audit",
+        "head_sha": "3e8f6624648d8e5600a06cbd7cad5f62bcd38838",
+        "job": "Analyze (central Core)",
+        "job_id": 142494349396,
+        "kind": "unknown",
+        "pr": 1258,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-01T08:11:25Z",
+        "run_id": 46604683981,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": [],
+          "verdict": "unknown"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lm-9/hook-token",
+        "head_sha": "e68e315005e0aa4600b6109f5aef9ed57d54d2c9",
+        "job": "governance-self-check",
+        "job_id": 142845331999,
+        "kind": "code",
+        "pr": 1287,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-01T17:31:17Z",
+        "run_id": 46704103322,
+        "triage": {
+          "evidence": "FAILED environment/agents/adapters/claude-code/tests/test_memory_relay_gate.py::HostedDrainGateTests::test_a_refusal_is_settled_not_asked_for - KeyError: '925513de7894ebb3'",
+          "failing_paths": [
+            "environment/agents/adapters/claude-code/tests/test_memory_relay_gate.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "governance-self-check"
+      },
+      {
+        "head_branch": "agent/lane-d/g34-strict-bypass",
+        "head_sha": "9c042e19e1a6ba9e842f8877e2951acbdc20967a",
+        "job": "Analyze (central Core)",
+        "job_id": 142928299953,
+        "kind": "code",
+        "pr": 1302,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-01T19:30:58Z",
+        "run_id": 46727188281,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_core_contract.py::test_no_functional_file_carries_the_literal_name - AssertionError: functional files carry the literal 'Analyze (central Core)'; read it with ops/script\u2026",
+          "failing_paths": ["tests/ops/scripts/test_core_contract.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lane-a/mqc-gate-denies-other-enqueue",
+        "head_sha": "58096cd8e01424fd90c8ef6202d61bb1be45575e",
+        "job": "Test Suite",
+        "job_id": 143021635800,
+        "kind": "code",
+        "pr": 1320,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-01T21:49:57Z",
+        "run_id": 46753208988,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_merge_authority_switch.py::test_disabled_gate_allows_every_merge_and_grant_path[event0] - AssertionError: assert not True",
+          "failing_paths": [
+            "tests/ops/autonomy/test_merge_authority_switch.py",
+            "tests/ops/autonomy/test_merge_gate_swarm_child.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/lane-c/mq-e",
+        "head_sha": "08d20948e266d41e3f2dc69498a98fa4ec010cdc",
+        "job": "Analyze (central Core)",
+        "job_id": 143030652344,
+        "kind": "code",
+        "pr": 1322,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-01T22:04:02Z",
+        "run_id": 46755736281,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 1 collected test files run in no CI job that triggers on pull\u2026",
+          "failing_paths": ["tests/ops/scripts/test_pr_ci_test_coverage.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lane-h/g28-acceptance",
+        "head_sha": "997fd49881c26d6862d307736075d11b04d7b025",
+        "job": "Test Suite",
+        "job_id": 143079038619,
+        "kind": "code",
+        "pr": 1325,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-01T23:24:52Z",
+        "run_id": 46769515158,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py::test_modes_and_the_cursor_host_select_v2[governance/architect-mode/MODE.yaml-selection] - AssertionError: ('governance/architect\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_g28_contracts_conformance_v2_rebind.py"],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "claude/charming-ramanujan-9elu8j",
+        "head_sha": "b614bcd8a07401103a1d1dbe3acea79406b89082",
+        "job": "Analyze (central Core)",
+        "job_id": 143172124280,
+        "kind": "unknown",
+        "pr": 1347,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T02:38:36Z",
+        "run_id": 46796597417,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": [],
+          "verdict": "unknown"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lane-d/mqa-queue-tool-fixes",
+        "head_sha": "7bc33590d17d8927e73aac127b0886832689fa63",
+        "job": "Analyze (central Core)",
+        "job_id": 143174334636,
+        "kind": "code",
+        "pr": 1332,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T02:43:57Z",
+        "run_id": 46797259744,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_stack_safe_merge_queue_r01_readback_head.py::test_watch_final_readback_of_another_head_is_not_certified - AssertionError: {'repo': 'Quantum-L9/Cursor-Governance', 'pr':\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_stack_safe_merge_queue_r01_readback_head.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lane-e/mqb-build",
+        "head_sha": "affbac897cd47f42821f4adea4e2a126434a8ce0",
+        "job": "Analyze (central Core)",
+        "job_id": 143174735145,
+        "kind": "code",
+        "pr": 1335,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T02:44:54Z",
+        "run_id": 46797380033,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_cto_train_queue_r05_r09.py::test_r05_row_without_a_head_is_not_merged - AssertionError: [{'pr': 1, 'head': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'head_ref': 'feat\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_cto_train_queue_r05_r09.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lane-j/e2-e5-land-supersede",
+        "head_sha": "5d0cf3d26d2943ccb3ac1a5b6f4b96b1810df46c",
+        "job": "Analyze (central Core)",
+        "job_id": 143175365341,
+        "kind": "code",
+        "pr": 1338,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T02:46:24Z",
+        "run_id": 46797575851,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_cto_land_r02_r04.py::test_r04_a_second_row_for_the_pr_at_another_head_is_not_dropped - AssertionError: {'schema': 'l9.cto-land.v1', 'status': 'MERGED', 'repo': 'Quantum\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_cto_land_r02_r04.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/lane-a/e3-launch-spec-acceptance",
+        "head_sha": "851d61876971680ce2693706af022b11f1bd2b44",
+        "job": "Test Suite",
+        "job_id": 143175953954,
+        "kind": "code",
+        "pr": 1324,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T02:47:52Z",
+        "run_id": 46797754814,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_cto_mode_launch_spec_docs_scope_audit.py::test_docs_brief_listing_a_code_path_is_refused[asterisk-item] - AssertionError: (0, '{\\n \"add_repo\": [\\n {\\n \"access\": \"push\",\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_cto_mode_launch_spec_docs_scope_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/lane-i/e4-lane-graph",
+        "head_sha": "03de1b99769c1eff38081f983a0117768a0d0a2f",
+        "job": "Test Suite",
+        "job_id": 143178172955,
+        "kind": "code",
+        "pr": 1341,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T02:53:02Z",
+        "run_id": 46798393424,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_lane_graph_r13_sequencing.py::test_real_matrix_has_no_hard_edge_cycle - AssertionError: ['G03a', 'G26', 'G28', 'G03a']",
+          "failing_paths": ["tests/ops/autonomy/test_lane_graph_r13_sequencing.py"],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/lm-12/stdio-door-retire",
+        "head_sha": "bf5a61f71102912f5e521c2361290fb8d4bb288c",
+        "job": "Test Suite",
+        "job_id": 143181081182,
+        "kind": "code",
+        "pr": 1314,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T02:59:43Z",
+        "run_id": 46799228405,
+        "triage": {
+          "evidence": "FAILED tests/ops/memory/test_run_memory_mcp_hosted_stale_keys_audit.py::test_hosted_container_with_stale_keys_does_not_open_stdio - AssertionError: (0, 'claude-code L9_MEMORY_AGENTS_DOOR_SECRET L9_ME\u2026",
+          "failing_paths": ["tests/ops/memory/test_run_memory_mcp_hosted_stale_keys_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/builder-d/ci-dedup-cg",
+        "head_sha": "17558b94e6a66c3f9938b9a23ea1cbb04ab6f837",
+        "job": "Analyze (central Core)",
+        "job_id": 143228305072,
+        "kind": "code",
+        "pr": 1358,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T04:54:21Z",
+        "run_id": 46813201128,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 235 collected test files run in no CI job that triggers on pu\u2026",
+          "failing_paths": ["tests/ops/scripts/test_pr_ci_test_coverage.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/gm-14/cg-docs-memory",
+        "head_sha": "fd9a04ba8a9af04ff982c3e7e7dc8f767c3cadc3",
+        "job": "Analyze (central Core)",
+        "job_id": 143228394189,
+        "kind": "code",
+        "pr": 1294,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T04:54:34Z",
+        "run_id": 46813227380,
+        "triage": {
+          "evidence": "FAILED environment/agents/tools/test_validators.py::test_validators_self_test - AssertionError: ['T2 principals render with role-correct grants', 'T2b gemini planned excluded by default', 'T2b gemini\u2026",
+          "failing_paths": ["environment/agents/tools/test_validators.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/b4/mq-d-law",
+        "head_sha": "072f21fc52d11bf219428541ae99a6ded5efb325",
+        "job": "Analyze (central Core)",
+        "job_id": 143406135303,
+        "kind": "code",
+        "pr": 1366,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T10:52:56Z",
+        "run_id": 46865633589,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_merge_authority_switch.py::test_disabled_gate_allows_every_merge_and_grant_path[event0] - AssertionError: assert not True",
+          "failing_paths": [
+            "tests/ops/autonomy/test_merge_authority_switch.py",
+            "tests/ops/autonomy/test_merge_gate_swarm_child.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/b5/g20-audit-verdict",
+        "head_sha": "591706cc98f4547f714abf08d647676149657441",
+        "job": "Analyze (central Core)",
+        "job_id": 143408959070,
+        "kind": "code",
+        "pr": 1364,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T10:57:43Z",
+        "run_id": 46866427291,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_audit_verdict_malformed_fail_audit.py::test_a_malformed_fail_at_the_head_after_a_pass_is_not_a_pass[auditor-missing] - AssertionError: VerdictRecord(repo='acme/widgets'\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_audit_verdict_malformed_fail_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/b1/g35-gate-wrapper",
+        "head_sha": "c123e3aeec4388ec4f823a96d1331995d122d742",
+        "job": "Analyze (central Core)",
+        "job_id": 143431991648,
+        "kind": "code",
+        "pr": 1367,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T11:37:14Z",
+        "run_id": 46872999867,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_gate_wrapper_unlisted_audit.py::test_an_unlisted_wrapper_does_not_hide_the_full_suite[A-here-string] - AssertionError: bash <<< 'make test'",
+          "failing_paths": ["tests/ops/autonomy/test_gate_wrapper_unlisted_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/b2/merge-precondition",
+        "head_sha": "2f9db704e09e08217ef21b472966afc6e13308e0",
+        "job": "Analyze (central Core)",
+        "job_id": 143538190312,
+        "kind": "code",
+        "pr": 1371,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T14:29:37Z",
+        "run_id": 46903209492,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_core_contract.py::test_no_functional_file_carries_the_literal_name - AssertionError: functional files carry the literal 'Analyze (central Core)'; read it with ops/script\u2026",
+          "failing_paths": ["tests/ops/scripts/test_core_contract.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/b1/g35-residual",
+        "head_sha": "bc65e94bd8b4c1641ac01107431d9511da33583a",
+        "job": "Analyze (central Core)",
+        "job_id": 143545628428,
+        "kind": "code",
+        "pr": 1372,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T14:40:09Z",
+        "run_id": 46905272656,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_gate_wrapper_residual_class_b_audit.py::test_a_data_heads_command_running_subcommand_is_read[git-bisect-run] - AssertionError: git bisect run make test",
+          "failing_paths": ["tests/ops/autonomy/test_gate_wrapper_residual_class_b_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/b3/g13-role-gates",
+        "head_sha": "d1c434a4171c3ab74327939b92a035252a09c2cb",
+        "job": "Analyze (central Core)",
+        "job_id": 143550692756,
+        "kind": "code",
+        "pr": 1373,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T14:47:18Z",
+        "run_id": 46906690017,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_auditor_authored_gate_bypass_audit.py::test_a_non_identical_patch_to_the_auditor_file_is_refused[git apply {p}] - AssertionError: Decision(allow=True, reason='no audito\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_auditor_authored_gate_bypass_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/b5/g27-pack-published",
+        "head_sha": "804c4c336dc452fdd0fb58efad9cf1dde9ca8da6",
+        "job": "Analyze (central Core)",
+        "job_id": 143559407943,
+        "kind": "code",
+        "pr": 1374,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T14:59:33Z",
+        "run_id": 46909120614,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_campaign_pack_spec_is_a_file_audit.py::test_a_directory_is_not_a_published_spec[docs] - AssertionError: PackSpec(repo='acme/widgets', path='docs', commit='ddddddddddddd\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_campaign_pack_spec_is_a_file_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/b4/stale-granularity",
+        "head_sha": "bebd562126b9ecdad2f45f8813966fa2303eee4f",
+        "job": "governance-self-check",
+        "job_id": 143579232393,
+        "kind": "unknown",
+        "pr": 1375,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T15:26:47Z",
+        "run_id": 46914667082,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": [],
+          "verdict": "unknown"
+        },
+        "workflow": "governance-self-check"
+      },
+      {
+        "head_branch": "agent/b2/mq-e-live",
+        "head_sha": "a64632d4a0ae3d441169718c231ce69fae13fa68",
+        "job": "Analyze (central Core)",
+        "job_id": 143610621740,
+        "kind": "code",
+        "pr": 1376,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-02T16:11:29Z",
+        "run_id": 46923212019,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_gate_queued_push_audit.py::test_a_push_onto_a_queued_pr_is_denied[timeout] - AssertionError: ('timeout 30 git push origin agent/x/lane', [])",
+          "failing_paths": ["tests/ops/autonomy/test_gate_queued_push_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/b4/test-fast-coverage",
+        "head_sha": "6d8930b38666602a44e7abe9c6db7dc9e9d6f93f",
+        "job": "Test Suite",
+        "job_id": 143934443787,
+        "kind": "code",
+        "pr": 1381,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T01:34:50Z",
+        "run_id": 47012730793,
+        "triage": {
+          "evidence": "FAILED tests/test_coding_projection_evaluator_unavailable_audit.py::test_an_unloadable_evaluator_at_main_is_a_named_status_not_an_exception - tools.authority.verify_coding_projection.Unobserved: cont\u2026",
+          "failing_paths": ["tests/test_coding_projection_evaluator_unavailable_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/gm-16/provenance-tags",
+        "head_sha": "1231d8b8b7f7c4685614fc9c64733dc259ad060f",
+        "job": "governance-self-check",
+        "job_id": 143937587367,
+        "kind": "unknown",
+        "pr": 1340,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T01:41:30Z",
+        "run_id": 47013655675,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": [],
+          "verdict": "unknown"
+        },
+        "workflow": "governance-self-check"
+      },
+      {
+        "head_branch": "agent/gv2-b3/GV2-03",
+        "head_sha": "3dd6ec224af29929c87418814d62d8851eae1b25",
+        "job": "Analyze (central Core)",
+        "job_id": 144031358640,
+        "kind": "code",
+        "pr": 1404,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T05:19:09Z",
+        "run_id": 47041696367,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 1 collected test files run in no CI job that triggers on pull\u2026",
+          "failing_paths": ["tests/ops/scripts/test_pr_ci_test_coverage.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/gv2-b2/gv2-02",
+        "head_sha": "048b791c838081e48511049846cfd6e3af7b77bb",
+        "job": "Analyze (central Core)",
+        "job_id": 144039129714,
+        "kind": "code",
+        "pr": 1405,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T05:38:03Z",
+        "run_id": 47044002457,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_refusal_commands_runnable.py::test_branch_refusal_does_not_suggest_a_checkout[detached] - AssertionError: open_pr_after_gate.sh detached refusal still suggests a branch \u2026",
+          "failing_paths": ["tests/ops/scripts/test_refusal_commands_runnable.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/gv2-b4/GV2-04",
+        "head_sha": "a5a934a185ee3ddb8397898a5ed1a384be246812",
+        "job": "Analyze (central Core)",
+        "job_id": 144040211835,
+        "kind": "code",
+        "pr": 1406,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T05:40:44Z",
+        "run_id": 47044323805,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_worktree_isolation_scope.py::test_env_named_repository_outside_scratch_is_not_exempt_for_switch[GIT_DIR={foreign}/.git GIT_WORK_TREE={foreign}] - AssertionError: GIT_DI\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_worktree_isolation_scope.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-code/cip-retire",
+        "head_sha": "ed28cd699b35b2b38db9bebc9082c17dec97daa8",
+        "job": "governance-self-check",
+        "job_id": 144568593834,
+        "kind": "unknown",
+        "pr": 1434,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T20:18:08Z",
+        "run_id": 47194469188,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": [],
+          "verdict": "unknown"
+        },
+        "workflow": "governance-self-check"
+      },
+      {
+        "head_branch": "agent/claude-code/l1-p1a-pec-path-anchoring",
+        "head_sha": "dd82673167644bf9fd223387bfb35694ac7c22bf",
+        "job": "Lint and Type Check",
+        "job_id": 144643843540,
+        "kind": "unknown",
+        "pr": 1455,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T22:15:57Z",
+        "run_id": 47215508097,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": [],
+          "verdict": "unknown"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/claude-code/l3-p2a-pec-container",
+        "head_sha": "268ecf2ec514154d15d19a8d9d49a28d6c060b8e",
+        "job": "Analyze (central Core)",
+        "job_id": 144651492062,
+        "kind": "code",
+        "pr": 1479,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T22:28:26Z",
+        "run_id": 47217710597,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 1 collected test files run in no CI job that triggers on pull\u2026",
+          "failing_paths": ["tests/ops/scripts/test_pr_ci_test_coverage.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-l5p2d/L5-P2D",
+        "head_sha": "6b460a6fa1f09d55c97c9e667c73804eb6f5491b",
+        "job": "Lint and Type Check",
+        "job_id": 144661244979,
+        "kind": "code",
+        "pr": 1453,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T22:44:30Z",
+        "run_id": 47220522943,
+        "triage": {
+          "evidence": "tests/ops/scripts/test_validate_cited_commits_audit.py:1:101: E501 Line too long (101 > 100)",
+          "failing_paths": ["tests/ops/scripts/test_validate_cited_commits_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/claude-code/L2-P1C",
+        "head_sha": "c3fa93e0ea01bc0d5a0c181bed88aab343334d05",
+        "job": "Lint and Type Check",
+        "job_id": 144664844189,
+        "kind": "unknown",
+        "pr": 1486,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T22:50:36Z",
+        "run_id": 47221561167,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": [],
+          "verdict": "unknown"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/claude-code/l4-p0-lcto-pec",
+        "head_sha": "0be26e0a794c4f6e5b21f34c210f15ccb24fbd27",
+        "job": "Analyze (central Core)",
+        "job_id": 144671616651,
+        "kind": "code",
+        "pr": 1478,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T23:02:15Z",
+        "run_id": 47223504522,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_lcto_pec_mode_audit.py::test_sub_cto_cannot_lift_its_own_restriction_by_switching_off - AssertionError: (0, '{",
+          "failing_paths": ["tests/ops/autonomy/test_lcto_pec_mode_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-pg7/P-G7",
+        "head_sha": "3e8458fa3a2ce990c6f8f14550a9b1428b73f435",
+        "job": "Analyze (central Core)",
+        "job_id": 144674610109,
+        "kind": "code",
+        "pr": 1488,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-03T23:07:34Z",
+        "run_id": 47224360365,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_gate_prose_and_proc_cwd_audit.py::test_removal_of_an_auditor_test_is_refused[xargs-I-rm] - AssertionError: printf '%s\\n' tests/test_coding_projection_evaluator_unavaila\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_gate_prose_and_proc_cwd_audit.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-code/l3-p2a-pec-container-v3",
+        "head_sha": "ecb4f946217bc485cd567f827515a80bf85e17bf",
+        "job": "Analyze (central Core)",
+        "job_id": 144703236576,
+        "kind": "code",
+        "pr": 1491,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-04T00:00:52Z",
+        "run_id": 47232532404,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 2 collected test files run in no CI job that triggers on pull\u2026",
+          "failing_paths": ["tests/ops/scripts/test_pr_ci_test_coverage.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "claude/cto-campaign-bootstrap-readiness-r9czbg",
+        "head_sha": "360363c851ae7f435dc7d0b89fd1ea249df9d29d",
+        "job": "Lint and Type Check",
+        "job_id": 144707371332,
+        "kind": "code",
+        "pr": 1492,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-04T00:09:07Z",
+        "run_id": 47233768564,
+        "triage": {
+          "evidence": "docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/evidence/probes/tables.py:55:101: E501 Line too long (138 > 100)",
+          "failing_paths": [
+            "docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/evidence/probes/tables.py",
+            "docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/evidence/probes/mem/probe_v11.py",
+            "docs/campaigns/12-03-26/CONSTELLATION-INTELLIGENCE-CURRENTNESS-v5/CTO-Meta-TOP-Residual/v5/evidence/probes/analyze.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/claude-code/P1-E",
+        "head_sha": "10319fbe2f84c75b186795e7d56fea7104ba15a5",
+        "job": "Analyze (central Core)",
+        "job_id": 144785567268,
+        "kind": "code",
+        "pr": 1501,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-04T03:06:34Z",
+        "run_id": 47256673629,
+        "triage": {
+          "evidence": "FAILED environment/program-execution/scripts/tests/test_pec_path_anchoring.py::CheckInputBareDirectoryTests::test_exact_file_scope_is_accepted_at_check_input - AssertionError: 2 != 0 : PE_CAMPAIGN_IN\u2026",
+          "failing_paths": [
+            "environment/program-execution/scripts/tests/test_pec_path_anchoring.py",
+            "environment/program-execution/scripts/tests/test_pec_path_anchoring_audit.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-p1f/P1-F",
+        "head_sha": "7bf9dadc8ad625048e2d1a39968773247ae42e62",
+        "job": "Lint and Type Check",
+        "job_id": 144786273537,
+        "kind": "unknown",
+        "pr": 1502,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-04T03:08:11Z",
+        "run_id": 47256882978,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": [],
+          "verdict": "unknown"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/claude-code/P1-D",
+        "head_sha": "6d4f4947b2f6687ed7d975e6eefccac8064627f4",
+        "job": "Test Suite",
+        "job_id": 144837723503,
+        "kind": "code",
+        "pr": 1504,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-04T05:13:50Z",
+        "run_id": 47272312770,
+        "triage": {
+          "evidence": "FAILED environment/program-execution/scripts/tests/test_pe_smoke_campaign.py::PeSmokeCampaignTests::test_mixed_batch_reconciles_every_child_before_raising - TypeError: catching classes that do not in\u2026",
+          "failing_paths": [
+            "environment/program-execution/scripts/tests/test_pe_smoke_campaign.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/claude-code/P2-B1",
+        "head_sha": "44cce0d33060c89d267c970e730c5baa49af3996",
+        "job": "Test Suite",
+        "job_id": 144843256560,
+        "kind": "code",
+        "pr": 1506,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-04T05:27:37Z",
+        "run_id": 47274014782,
+        "triage": {
+          "evidence": "FAILED environment/program-execution/scripts/tests/test_pe_smoke_campaign.py::PeSmokeCampaignTests::test_mixed_batch_reconciles_every_child_before_raising - TypeError: catching classes that do not in\u2026",
+          "failing_paths": [
+            "environment/program-execution/scripts/tests/test_pe_smoke_campaign.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/claude-code/v4-pack-lanes",
+        "head_sha": "f2a66ce5e8487f8c41fedc5b73a3fe7bf530dc04",
+        "job": "Analyze (central Core)",
+        "job_id": 145463298219,
+        "kind": "code",
+        "pr": 1516,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-05T00:24:34Z",
+        "run_id": 47454139654,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 1 collected test files run in no CI job that triggers on pull\u2026",
+          "failing_paths": [
+            "tests/ops/scripts/test_pr_ci_test_coverage.py",
+            "tests/ops/scripts/test_required_ci_collects_all_tests.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-code/scu-P5",
+        "head_sha": "4e2c6987e12c5724d5811ba6f59e363459e4a2a2",
+        "job": "Analyze (central Core)",
+        "job_id": 145853827681,
+        "kind": "code",
+        "pr": 1531,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-05T22:31:56Z",
+        "run_id": 47577421272,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_cto_mode_bounded_replanning.py::test_cli_on_is_unaffected_for_launch_and_child_prompt - AssertionError:",
+          "failing_paths": ["tests/ops/autonomy/test_cto_mode_bounded_replanning.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-code/scu-p4-census",
+        "head_sha": "0cad6f1997bd797f1e60f5b011374ec4ba936c53",
+        "job": "Analyze (central Core)",
+        "job_id": 145857784468,
+        "kind": "code",
+        "pr": 1525,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-05T22:45:02Z",
+        "run_id": 47578623278,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 1 collected test files run in no CI job that triggers on pull\u2026",
+          "failing_paths": [
+            "tests/ops/scripts/test_pr_ci_test_coverage.py",
+            "tests/ops/scripts/test_required_ci_collects_all_tests.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-code/cwd-1",
+        "head_sha": "f8924368d05ab6fac00524cbe81b1fb06a4e7ffe",
+        "job": "Lint and Type Check",
+        "job_id": 146167665033,
+        "kind": "code",
+        "pr": 1549,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-06T17:01:38Z",
+        "run_id": 47676579275,
+        "triage": {
+          "evidence": "environment/program-execution/scripts/tests/test_run_campaign_cwd_independence.py:44:101: E501 Line too long (107 > 100)",
+          "failing_paths": [
+            "environment/program-execution/scripts/tests/test_run_campaign_cwd_independence.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/memory-lcto-pec/pec-expected-revision-start",
+        "head_sha": "a5c4cd6650b6b5bc49dd24ea077132aa11a29460",
+        "job": "Analyze (central Core)",
+        "job_id": 146184894669,
+        "kind": "code",
+        "pr": 1551,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-06T17:54:46Z",
+        "run_id": 47681976846,
+        "triage": {
+          "evidence": "FAILED environment/program-execution/scripts/tests/test_pe_smoke_campaign.py::PeSmokeCampaignTests::test_public_campaign_path_reaches_task001_from_a_campaign_source - run_campaign_smoke.CampaignError\u2026",
+          "failing_paths": [
+            "environment/program-execution/scripts/tests/test_pe_smoke_campaign.py",
+            "environment/program-execution/scripts/tests/test_prepare_resumable.py",
+            "environment/program-execution/scripts/tests/test_prepare_benchmark.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-code/p1-b-mediated-writes",
+        "head_sha": "5e868d7036e35e8dfa23dc2088296ad3a84e2e45",
+        "job": "Test Suite",
+        "job_id": 146268171143,
+        "kind": "code",
+        "pr": 1503,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-06T22:10:14Z",
+        "run_id": 47708411214,
+        "triage": {
+          "evidence": "FAILED environment/program-execution/scripts/tests/test_pe_scripts_package_binding.py::SysPathHygieneTests::test_no_module_prepends_the_subsystem_root - AssertionError: Lists differ: ['scripts/tests/\u2026",
+          "failing_paths": [
+            "environment/program-execution/scripts/tests/test_pe_scripts_package_binding.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/claude-code/P2-B1-A5b",
+        "head_sha": "65ff780f3763ce51ceb1d4337b2f1b7d84fae19f",
+        "job": "Test Suite",
+        "job_id": 146271469723,
+        "kind": "code",
+        "pr": 1557,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-06T22:19:54Z",
+        "run_id": 47709420551,
+        "triage": {
+          "evidence": "FAILED environment/program-execution/scripts/tests/test_pe_scripts_package_binding.py::SysPathHygieneTests::test_no_module_prepends_the_subsystem_root - AssertionError: Lists differ: ['scripts/tests/\u2026",
+          "failing_paths": [
+            "environment/program-execution/scripts/tests/test_pe_scripts_package_binding.py",
+            "tests/environment/program-execution/test_pec_worker_environment_audit.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/claude-code/P1-D2",
+        "head_sha": "a98871d5125fc2a2da3b1dadea3da92d3f90fb00",
+        "job": "Test Suite",
+        "job_id": 146275527842,
+        "kind": "code",
+        "pr": 1556,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-06T22:32:19Z",
+        "run_id": 47710702859,
+        "triage": {
+          "evidence": "FAILED environment/program-execution/scripts/tests/test_pe_scripts_package_binding.py::SysPathHygieneTests::test_no_module_prepends_the_subsystem_root - AssertionError: Lists differ: ['scripts/tests/\u2026",
+          "failing_paths": [
+            "environment/program-execution/scripts/tests/test_pe_scripts_package_binding.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "L9 Lint and Test"
+      },
+      {
+        "head_branch": "agent/p4-census/cto-proto",
+        "head_sha": "28258f2a2038ac2d329e8c358651871a9bfd5b04",
+        "job": "Analyze (central Core)",
+        "job_id": 146275926987,
+        "kind": "code",
+        "pr": 1559,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-06T22:33:48Z",
+        "run_id": 47710854336,
+        "triage": {
+          "evidence": "FAILED tests/ops/autonomy/test_cto_campaign_liveness.py::test_auditor_launch_spec_emits_the_template_in_spec_and_prompt - AssertionError: {\"mode\": \"REFUSED\", \"preflight\": {\"check\": \"stub_revision\", \"\u2026",
+          "failing_paths": ["tests/ops/autonomy/test_cto_campaign_liveness.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/v0/cto-proto-gates",
+        "head_sha": "101e3fad52d3404e3b620d0355e9c46c780e53da",
+        "job": "Analyze (central Core)",
+        "job_id": 146276084931,
+        "kind": "code",
+        "pr": 1560,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-06T22:34:17Z",
+        "run_id": 47710903705,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_core_contract.py::test_no_functional_file_carries_the_literal_name - AssertionError: functional files carry the literal 'Analyze (central Core)'; read it with ops/script\u2026",
+          "failing_paths": [
+            "tests/ops/scripts/test_core_contract.py",
+            "tests/ops/scripts/test_pr_ci_test_coverage.py",
+            "tests/ops/scripts/test_required_ci_collects_all_tests.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/master-cto/cg-arc-01-g0",
+        "head_sha": "f5334e4807f46ed00d97f3794be5ee7fbbbe6d75",
+        "job": "Analyze (central Core)",
+        "job_id": 146295717062,
+        "kind": "code",
+        "pr": 1563,
+        "repo": "Quantum-L9/Cursor-Governance",
+        "run_created_at": "2026-12-06T23:34:55Z",
+        "run_id": 47717062036,
+        "triage": {
+          "evidence": "FAILED tests/ops/scripts/test_pr_ci_test_coverage.py::test_every_collected_test_file_runs_on_pull_requests_or_is_pinned - AssertionError: 1 collected test files run in no CI job that triggers on pull\u2026",
+          "failing_paths": [
+            "tests/ops/scripts/test_pr_ci_test_coverage.py",
+            "tests/ops/scripts/test_required_ci_collects_all_tests.py"
+          ],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      }
+    ],
+    "Quantum-L9/l9-ci-core": [
+      {
+        "head_branch": "agent/claude-code/judge-cg-fragments",
+        "head_sha": "1592618a765e6827227c65a15166a3b250e9f280",
+        "job": "Analyze (central Core)",
+        "job_id": 137856077174,
+        "kind": "code",
+        "pr": 366,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-11-23T16:52:15Z",
+        "run_id": 45221330765,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "claude/ci-core-analyze-01-campaign-pack",
+        "head_sha": "cef90422b412a6e3bc72a69ed8f07703d2941388",
+        "job": "Analyze (central Core)",
+        "job_id": 142339323308,
+        "kind": "code",
+        "pr": 379,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-01T02:05:39Z",
+        "run_id": 46558428528,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "claude/ci-core-analyze-01-l1-budgeted-full-suite",
+        "head_sha": "b9d5ac5ba2682af93e28f1ea7da5b551bf7afb55",
+        "job": "Analyze (central Core)",
+        "job_id": 142358199733,
+        "kind": "code",
+        "pr": 381,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-01T02:49:33Z",
+        "run_id": 46563978638,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude/l5-sink-scan-scope",
+        "head_sha": "6d07dcdaae3dfe6ed2bc26172d8606be25edde33",
+        "job": "Analyze (central Core)",
+        "job_id": 142838966823,
+        "kind": "code",
+        "pr": 393,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-01T17:22:13Z",
+        "run_id": 46702332092,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "claude/ci-core-analyze-01-pack-l8",
+        "head_sha": "dd187da99c4d34ec189f4758391d1bae21530a51",
+        "job": "Analyze (central Core)",
+        "job_id": 142886182416,
+        "kind": "code",
+        "pr": 394,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-01T18:30:03Z",
+        "run_id": 46715454392,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude/pin-1-render-sdk-pins",
+        "head_sha": "695cceafbb92f6fd54113b9d8ed14569ab08e0fa",
+        "job": "Analyze (central Core)",
+        "job_id": 142980314986,
+        "kind": "code",
+        "pr": 400,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-01T20:47:48Z",
+        "run_id": 46741698903,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude/ci-class-spec",
+        "head_sha": "388501cf49598b5c0d5c27699db7e85bfa8d004f",
+        "job": "Analyze (central Core)",
+        "job_id": 143012643054,
+        "kind": "code",
+        "pr": 401,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-01T21:36:17Z",
+        "run_id": 46750690331,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude/pin-2-self-reference",
+        "head_sha": "c6da73d18255c136e63d2e110ee224884cc01bda",
+        "job": "Analyze (central Core)",
+        "job_id": 143031613147,
+        "kind": "code",
+        "pr": 403,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-01T22:05:30Z",
+        "run_id": 46756010477,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude/pin-2a-checker-tests",
+        "head_sha": "07ffc89065ae2d71856aa9f081c580d9ee14a89c",
+        "job": "Analyze (central Core)",
+        "job_id": 143067134494,
+        "kind": "code",
+        "pr": 406,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-01T23:03:52Z",
+        "run_id": 46766113756,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/builder-a/sdk-admit",
+        "head_sha": "6eb98ffc3278ee4930afdfdd4e3abb0f0b64dd2e",
+        "job": "Analyze (central Core)",
+        "job_id": 143204639344,
+        "kind": "code",
+        "pr": 408,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-02T03:55:59Z",
+        "run_id": 46806174493,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/builder-a/shadow-mismatch-counter",
+        "head_sha": "6b56371d45ee1febd51feecd6fdc1abbd103b625",
+        "job": "Analyze (central Core)",
+        "job_id": 143400548589,
+        "kind": "code",
+        "pr": 413,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-02T10:43:25Z",
+        "run_id": 46864040220,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/builder-d/codeql-base-reuse",
+        "head_sha": "2c9867d9fb2e01766dc0ba1c73546c21552cfe7c",
+        "job": "Analyze (central Core)",
+        "job_id": 143454612745,
+        "kind": "unknown",
+        "pr": 416,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-02T12:17:07Z",
+        "run_id": 46879545338,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": [],
+          "verdict": "unknown"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/builder-a/nightly-retire-fix",
+        "head_sha": "a5a516c0988e9d800a31553a64a1d22c0cbe0fe5",
+        "job": "Analyze (central Core)",
+        "job_id": 143583544320,
+        "kind": "code",
+        "pr": 418,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-02T15:32:38Z",
+        "run_id": 46915869069,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "claude/determined-pascal-tqnjoh-codeql-head-only",
+        "head_sha": "b7a8de242098c32f817e0b1a4d966f157c385cc9",
+        "job": "Analyze (central Core)",
+        "job_id": 144396080596,
+        "kind": "code",
+        "pr": 422,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-03T16:06:12Z",
+        "run_id": 47146565390,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "claude/determined-pascal-tqnjoh-pr-test-scope",
+        "head_sha": "8031df50312de5571951229885b777e0ae0ef0f6",
+        "job": "Analyze (central Core)",
+        "job_id": 144502585920,
+        "kind": "code",
+        "pr": 424,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-03T18:39:05Z",
+        "run_id": 47176192680,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-code/core-shadow",
+        "head_sha": "97c194145e6e552266cdc87dd3f7032208a22337",
+        "job": "Analyze (central Core)",
+        "job_id": 145391042170,
+        "kind": "code",
+        "pr": 428,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-04T21:54:07Z",
+        "run_id": 47433050055,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-code/core-codeql-oom",
+        "head_sha": "b6d572651dc54af9e4b86bf9e8b0936354bf298e",
+        "job": "Analyze (central Core)",
+        "job_id": 145439111951,
+        "kind": "code",
+        "pr": 430,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-04T23:28:51Z",
+        "run_id": 47447061596,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-code/core-432",
+        "head_sha": "042e4ac737a937e999fbf8b501e6ae34406b65e8",
+        "job": "Analyze (central Core)",
+        "job_id": 145502503905,
+        "kind": "code",
+        "pr": 433,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-05T02:10:19Z",
+        "run_id": 47465900071,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/builder-resval/core-obs-shadow",
+        "head_sha": "889801c7f0e7f23b9b001a3bcc0f8e629f75f40b",
+        "job": "Analyze (central Core)",
+        "job_id": 145524903586,
+        "kind": "code",
+        "pr": 434,
+        "repo": "Quantum-L9/l9-ci-core",
+        "run_created_at": "2026-12-05T03:20:31Z",
+        "run_id": 47472702891,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": ["x.py", "src/x.py"],
+          "verdict": "code"
+        },
+        "workflow": "Organization CI (Core)"
+      }
+    ],
+    "Quantum-L9/l9-ci-sdk": [
+      {
+        "head_branch": "agent/claude/l8-sdk-routing-narrowing",
+        "head_sha": "4501ef3bd1191728c411bec333cefb4c5397bd30",
+        "job": "Lint, type-check, test, coverage",
+        "job_id": 142876654998,
+        "kind": "scope_unknown",
+        "pr": 149,
+        "repo": "Quantum-L9/l9-ci-sdk",
+        "run_created_at": "2026-12-01T18:16:34Z",
+        "run_id": 46712813979,
+        "triage": {
+          "evidence": "============================== 48 passed in 0.46s ============================== then Process completed with exit code 1. (reason not in the log)",
+          "failing_paths": [],
+          "verdict": "scope_unknown"
+        },
+        "workflow": "SDK self-validation"
+      },
+      {
+        "head_branch": "agent/claude/sdk-cred-secret-reference",
+        "head_sha": "4e8d81e2aa0e18cc8a3d7a8ed122972f3796ea32",
+        "job": "Lint, type-check, test, coverage",
+        "job_id": 142996298063,
+        "kind": "scope_unknown",
+        "pr": 151,
+        "repo": "Quantum-L9/l9-ci-sdk",
+        "run_created_at": "2026-12-01T21:11:47Z",
+        "run_id": 46746140298,
+        "triage": {
+          "evidence": "============================== 48 passed in 0.40s ============================== then Process completed with exit code 1. (reason not in the log)",
+          "failing_paths": [],
+          "verdict": "scope_unknown"
+        },
+        "workflow": "SDK self-validation"
+      },
+      {
+        "head_branch": "agent/claude/sdk-routing-2-tests",
+        "head_sha": "8031e5f6fba3ac3fa181f338041fe49c691063a0",
+        "job": "Lint, type-check, test, coverage",
+        "job_id": 143033019499,
+        "kind": "scope_unknown",
+        "pr": 153,
+        "repo": "Quantum-L9/l9-ci-sdk",
+        "run_created_at": "2026-12-01T22:07:42Z",
+        "run_id": 46756403587,
+        "triage": {
+          "evidence": "============================== 48 passed in 0.30s ============================== then Process completed with exit code 1. (reason not in the log)",
+          "failing_paths": [],
+          "verdict": "scope_unknown"
+        },
+        "workflow": "SDK self-validation"
+      },
+      {
+        "head_branch": "agent/claude-code/sdk-pr-coverage",
+        "head_sha": "eda2bd595f26f8fca835b420f98d0769f8bb7026",
+        "job": "Analyze (central Core)",
+        "job_id": 143564807387,
+        "kind": "unknown",
+        "pr": 154,
+        "repo": "Quantum-L9/l9-ci-sdk",
+        "run_created_at": "2026-12-02T15:07:01Z",
+        "run_id": 46910645317,
+        "triage": {
+          "evidence": "Process completed with exit code 1.",
+          "failing_paths": [],
+          "verdict": "unknown"
+        },
+        "workflow": "Organization CI (Core)"
+      },
+      {
+        "head_branch": "agent/claude-code/sdk-eval-api",
+        "head_sha": "ca50cf5443f02e0a725a8973d3146668e69ea118",
+        "job": "Lint, type-check, test, coverage",
+        "job_id": 145351872944,
+        "kind": "code",
+        "pr": 159,
+        "repo": "Quantum-L9/l9-ci-sdk",
+        "run_created_at": "2026-12-04T20:45:14Z",
+        "run_id": 47421774362,
+        "triage": {
+          "evidence": "FAILED tests/repository/test_pr_test_coverage.py::test_audit_a_file_hidden_by_a_conftest_fails_the_guard - AssertionError: deselect hook: tests/yaml/test_auditprobe.py runs on no pull request, yet th\u2026",
+          "failing_paths": ["tests/repository/test_pr_test_coverage.py"],
+          "verdict": "code"
+        },
+        "workflow": "SDK self-validation"
+      },
+      {
+        "head_branch": "agent/claude-sdk-r1/sdk-r1-coverage",
+        "head_sha": "c712b15e60a056e18ef19b7c15ff0b926a82b50f",
+        "job": "Lint, type-check, test, coverage",
+        "job_id": 145443359765,
+        "kind": "scope_unknown",
+        "pr": 160,
+        "repo": "Quantum-L9/l9-ci-sdk",
+        "run_created_at": "2026-12-04T23:38:11Z",
+        "run_id": 47448319366,
+        "triage": {
+          "evidence": "============================== 48 passed in 0.54s ============================== then Process completed with exit code 1. (reason not in the log)",
+          "failing_paths": [],
+          "verdict": "scope_unknown"
+        },
+        "workflow": "SDK self-validation"
+      },
+      {
+        "head_branch": "agent/claude-code/sdk-eval-impl",
+        "head_sha": "0f84363d089cbd2f3a3dbabffa7a9f367616c789",
+        "job": "Lint, type-check, test, coverage",
+        "job_id": 145455937011,
+        "kind": "code",
+        "pr": 161,
+        "repo": "Quantum-L9/l9-ci-sdk",
+        "run_created_at": "2026-12-05T00:07:16Z",
+        "run_id": 47452016339,
+        "triage": {
+          "evidence": "FAILED tests/commands/test_observation_cli.py::test_observation_build_cli - AssertionError: assert '2.1.0' == '2.0.0'",
+          "failing_paths": ["tests/commands/test_observation_cli.py"],
+          "verdict": "code"
+        },
+        "workflow": "SDK self-validation"
+      }
+    ]
+  },
+  "window": "2026-11-23T00:00:00Z..2026-12-06T23:59:59Z"
+}
