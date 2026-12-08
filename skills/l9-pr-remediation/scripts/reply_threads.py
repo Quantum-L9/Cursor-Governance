@@ -24,6 +24,13 @@ instead — see `_require_inspected`.
 
 Run with `python3 -u` (or this file's prints flush). Inspect cited files
 before setting inspected=true — this script refuses unverified dispositions.
+
+Before any GitHub write, every text it would post (each reply body and each
+batch summary) is checked by ops/scripts/validate_cited_commits.py against the
+checkout named by `--repo-path` (default: the current directory): a cited
+commit that no `refs/remotes/origin/*` ref (or `--evidence-ref`) carries is
+refused, and so is a check that cannot be evaluated (no git repository, no
+origin ref). Nothing is posted in either case (#1473).
 """
 
 from __future__ import annotations
@@ -43,6 +50,8 @@ if str(_OPS_SCRIPTS) not in sys.path:
 from lib.pr_thread_routes import comment as _comment_route  # noqa: E402
 from lib.pr_thread_routes import reply as _reply_route  # noqa: E402
 from lib.pr_thread_routes import resolve as _resolve_route  # noqa: E402
+from validate_cited_commits import EvaluationError as _CitationUnresolved  # noqa: E402
+from validate_cited_commits import scan_texts as _scan_cited_commits  # noqa: E402
 
 GH_TIMEOUT_SEC = 30
 CHUNK_SIZE = 6
@@ -268,6 +277,59 @@ def _post_summary(repo: str, number: int, body: str) -> None:
     _comment_route(repo, number, body, run=_run_gh)
 
 
+def _outgoing_texts(
+    prs: list[dict[str, Any]],
+    *,
+    summary_only: bool,
+    no_summary: bool,
+    cycle: int,
+    commit: str,
+    verify: str,
+) -> list[tuple[str, str]]:
+    """Every text this run would post, labelled for a finding."""
+    texts: list[tuple[str, str]] = []
+    for pr in prs:
+        number = pr.get("number")
+        threads = list(pr.get("threads") or [])
+        if not summary_only:
+            for th in threads:
+                texts.append((f"PR #{number} thread {_th_label(th)} reply", str(th["body"])))
+        if not no_summary:
+            summary = _summary_markdown(
+                pr,
+                cycle=cycle,
+                commit=commit,
+                verify=verify,
+                threads_resolved=None if summary_only else len(threads),
+            )
+            texts.append((f"PR #{number} batch summary", summary))
+    return texts
+
+
+def _require_published_citations(
+    texts: list[tuple[str, str]], repo_path: Path, evidence_refs: list[str]
+) -> None:
+    """Refuse to post a commit origin does not carry; refuse when that cannot be decided."""
+    try:
+        findings, stats = _scan_cited_commits(texts, repo_path, evidence_refs)
+    except _CitationUnresolved as exc:
+        _fail(
+            f"cannot verify the commits these replies cite ({exc}); nothing was posted. "
+            "Run from the PR's checkout (or pass --repo-path) with origin fetched"
+        )
+    if findings:
+        lines = [
+            f"{f.path} line {f.line}: {f.token} ({f.sha or 'ambiguous'}) {f.status}: {f.detail}"
+            for f in findings
+        ]
+        _fail(
+            "a reply cites a commit origin does not carry; nothing was posted. "
+            "Push the commit (or fix the citation), `git fetch origin`, then rerun:\n  "
+            + "\n  ".join(lines)
+        )
+    _log(f"cited commits: {stats['commits']} checked, all on origin")
+
+
 def _load_input(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -292,6 +354,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="reply + resolve without the per-PR batch summary",
     )
+    parser.add_argument(
+        "--repo-path",
+        type=Path,
+        default=Path.cwd(),
+        help="checkout whose origin refs judge cited commits (default: current directory)",
+    )
+    parser.add_argument(
+        "--evidence-ref",
+        action="append",
+        default=[],
+        dest="evidence_refs",
+        help="a local ref that also counts as published (repeatable)",
+    )
     args = parser.parse_args(argv)
 
     rest = _rest_only()
@@ -303,6 +378,18 @@ def main(argv: list[str] | None = None) -> int:
     cycle = int(data.get("cycle") or 1)
     commit = str(data.get("commit") or "none")
     verify = str(data.get("local_verify") or "Unknown")
+    _require_published_citations(
+        _outgoing_texts(
+            prs,
+            summary_only=args.summary_only,
+            no_summary=args.no_summary,
+            cycle=cycle,
+            commit=commit,
+            verify=verify,
+        ),
+        args.repo_path,
+        args.evidence_refs,
+    )
 
     gh_calls = 0
     replied = 0

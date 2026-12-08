@@ -24,6 +24,10 @@ correctness@1``): an unreadable file, a path that is not a git repository, an
 evidence ref that does not resolve, or a repository with no origin ref and no
 evidence ref leaves reachability unresolved, and the run exits 2 instead of 0.
 
+Sources: positional files, ``--body-file`` (a draft text such as a review reply, repeatable)
+and ``--stdin``. At least one is required. ``scan_texts`` is the in-process form that
+``skills/l9-pr-remediation/scripts/reply_threads.py`` calls before it posts a reply (#1473).
+
 Exit codes: 0 every cited commit is reachable, 1 at least one finding,
 2 the run could not be evaluated.
 
@@ -195,11 +199,30 @@ def _container_local(text: str) -> bool:
     return bool(CONTAINER_LOCAL.search(text)) and not NEGATED_CONTAINER_LOCAL.search(text)
 
 
+def _lines(text: str) -> list[str]:
+    """Split ``text`` exactly as ``_read`` splits a file."""
+    return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
+
+
 def scan(
     files: list[Path], repo: Path, evidence_refs: list[str]
 ) -> tuple[list[Finding], dict[str, int]]:
+    documents = [(str(path), _read(path)) for path in files]
+    return _scan_documents(documents, repo, evidence_refs)
+
+
+def scan_texts(
+    texts: list[tuple[str, str]], repo: Path, evidence_refs: list[str]
+) -> tuple[list[Finding], dict[str, int]]:
+    """Judge in-memory texts, each a ``(label, text)`` pair; the label names it in findings."""
+    documents = [(label, _lines(text)) for label, text in texts]
+    return _scan_documents(documents, repo, evidence_refs)
+
+
+def _scan_documents(
+    documents: list[tuple[str, list[str]]], repo: Path, evidence_refs: list[str]
+) -> tuple[list[Finding], dict[str, int]]:
     resolver = Resolver(repo, evidence_refs)
-    documents = [(path, _read(path)) for path in files]
     occurrences: list[tuple[str, int, str]] = []
     exempt = 0
     for path, lines in documents:
@@ -210,11 +233,11 @@ def scan(
             if _container_local(text):
                 exempt += len(tokens)
                 continue
-            occurrences.extend((str(path), number, t) for t in tokens)
+            occurrences.extend((path, number, t) for t in tokens)
     resolver.classify({t for _, _, t in occurrences})
     findings: list[Finding] = []
     stats = {
-        "files": len(files),
+        "files": len(documents),
         "tokens": len(occurrences) + exempt,
         "container_local": exempt,
         "commits": 0,
@@ -255,13 +278,32 @@ def scan(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("files", nargs="+", type=Path)
+    parser.add_argument("files", nargs="*", type=Path)
+    parser.add_argument(
+        "--body-file",
+        action="append",
+        default=[],
+        type=Path,
+        dest="body_files",
+        help="a draft text to check, such as a review reply body (repeatable)",
+    )
+    parser.add_argument(
+        "--stdin", action="store_true", help="also check the text read from standard input"
+    )
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--evidence-ref", action="append", default=[], dest="evidence_refs")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    if not args.files and not args.body_files and not args.stdin:
+        parser.error("name at least one source: FILE, --body-file or --stdin")
     try:
-        findings, stats = scan(args.files, args.repo, args.evidence_refs)
+        documents = [(str(path), _read(path)) for path in [*args.files, *args.body_files]]
+        if args.stdin:
+            try:
+                documents.append(("<stdin>", _lines(sys.stdin.read())))
+            except (OSError, UnicodeDecodeError) as exc:
+                raise EvaluationError(f"cannot read standard input: {exc}") from exc
+        findings, stats = _scan_documents(documents, args.repo, args.evidence_refs)
     except EvaluationError as exc:
         if args.json:
             print(json.dumps({"verdict": "UNRESOLVED", "error": str(exc)}))
