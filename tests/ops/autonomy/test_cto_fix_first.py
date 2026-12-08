@@ -472,3 +472,68 @@ def test_audit4_pr_board_keeps_a_red_run_of_another_workflow() -> None:
 
 
 # AUDITOR-SECTION-4-END
+
+
+# AUDITOR-SECTION-5-BEGIN
+# Round 5 (re-audit at 72a27977). pr_board now tells two workflows apart through
+# `_rest_workflow_names`, the suite -> workflow map. That probe is best effort: when the
+# `actions/runs` read fails it returns {}, every run's workflow becomes "", and a newer
+# green run of workflow B hides a red run of workflow A again. ready-check refuses an
+# unreadable workflow; pr_board must not report MERGE on the collapsed state either.
+
+
+def test_audit5_pr_board_never_merges_when_the_workflow_map_is_unreadable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import pr_board  # noqa: PLC0415
+
+    def fake_gh_json(args: list[str]) -> Any:
+        path = args[-1]
+        if "/actions/runs" in path:
+            raise RuntimeError("actions/runs probe failed")
+        if "/check-runs" in path:
+            return {
+                "check_runs": [
+                    {
+                        "id": 10,
+                        "name": _AUDIT_CORE_CHECK,
+                        "status": "completed",
+                        "conclusion": "success",
+                        "started_at": "2026-12-08T08:00:00Z",
+                        "app": {"id": 15368},
+                        "check_suite": {"id": 900},
+                    },
+                    {
+                        "id": 11,
+                        "name": "Test Suite",
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "started_at": "2026-12-08T08:00:00Z",
+                        "app": {"id": 15368},
+                        "check_suite": {"id": 901},
+                    },
+                    {
+                        "id": 12,
+                        "name": "Test Suite",
+                        "status": "completed",
+                        "conclusion": "success",
+                        "started_at": "2026-12-08T08:05:00Z",
+                        "app": {"id": 15368},
+                        "check_suite": {"id": 902},
+                    },
+                ]
+            }
+        if path.endswith("/status"):
+            return {"state": "success", "statuses": []}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake_gh_json)
+    try:
+        rollup = pr_board._rest_rollup("o/r", HEAD)
+    except pr_board.BoardError:
+        return  # unreadable telemetry is never a merge
+    verdict = pr_board.decide(_audit_board_facts(rollup, "CLEAN"))
+    assert verdict["board"] != pr_board.MERGE, verdict
+
+
+# AUDITOR-SECTION-5-END
