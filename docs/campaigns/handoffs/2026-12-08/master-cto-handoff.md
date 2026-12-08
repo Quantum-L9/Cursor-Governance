@@ -152,3 +152,79 @@ After each parent lands, run ready-check on the child at the same head. A head t
 - **Idle agents** came from the master having no recurring check-in and from trusting reports. Fix: a pulse plus a live sweep.
 - **Escalations to the operator** came from doctrine that wrongly says hosted surfaces hold no credentials. The vault fix (A–F) is pending.
 - **Ready lines** from CTOs must be checked with ready-check. Several were malformed (prose lane spec) or stale (moved heads).
+
+## CTO-PEC drain results (21:19Z)
+
+**The PE defect "verify passes an uncommitted change" is P0.** It reproduced deterministically and blocks UV-PIN-RANGE and MEM-I9b-R-S.
+
+| Run | Result |
+|---|---|
+| UV-PIN-RANGE r4 | NOTHING_TO_PUBLISH again |
+| MEM-I9b-R-S r3 | Published memory#307 at #305's head, without the removals. CTO-PEC closed it as a duplicate. #305 stays open with V-001 red. |
+| PROJ-IDENTITY-REGEN r1 | Refused by peer verify (Diagnose First). Needs a re-spec that states the diagnosis up front. |
+| R-459-E | The last run still in flight at the halt |
+
+Full details are in CTO-PEC's `HANDOFF.md`.
+
+## Cursor-Governance CTO handoff
+
+It is Cursor-Governance#1709, at `docs/roadmap/end-session-briefs/session_01X2K62HQm161oxvQHXctmSb/` (01 repository, 02 friction, 03 protocol).
+
+The lanes that never started (PE-HARDEN, CORE-IDENTITY-CHECK) are listed first. Their prompts are at `.l9/cto-mode/briefs/` in its clone.
+
+## Master 2 brief: Constellation Convergence, Compiler, EIE×CEG
+
+Master 2 is session_01X2K62Fs9h9Pq28LecUkEFs. It applied the halt [M-163]. Its hourly trigger is disabled.
+
+**Sessions**
+
+| Role | Session |
+|---|---|
+| CTO-META (META-REL-01) | session_01X2K62H6rUrhsfEuDBKpiFq |
+| CTO-TOP (TOPO-REL-01) | session_01X2K62KKHtusskMVnbeUbFW |
+| CTO-COMPILER (SCE-REL) | session_01X2K62JU8Bapu1CMGNejt4w |
+| CTO-INTELLIGENCE (EIE×CEG) | session_01X2K62JGqniNwgt2jUDjiYs |
+| AUD-PAIR (auditor) | session_01X2K62GKdAPoELy353ptQVk |
+
+Each publishes its own handoff PR. Nothing merged this session.
+
+**Queue at halt**
+
+- **CG #1695 @b7edd709.** Sub-CTOs launch their one auditor; the operator approved this.
+  - All green; needs auditor-2's PASS.
+  - Once it merges, the four sub-CTOs launch their auditors.
+- **CG #1694 @c49fc718.** PEC container targets for Meta and Topology; needs a re-audit.
+  - Follow-ups: Meta's `validate` vs `validate:pr`, and a race on the shared `/workspace` `node_modules` in `inner.sh`.
+- **Topology #92 @225624c2.** Green except SonarCloud; with AUD-PAIR.
+  - #91 needs #92 plus the T-3 compile-smoke fix.
+- **Meta Dependabot #172 and #173.** Green except SonarCloud; with AUD-PAIR.
+- **Compiler.**
+  - REL20-RESTAMP (branch `claude/rel20-restamp`) is stacked on REL20-NOTES.
+  - DEPLOCK (`requirements/runtime.lock`) fixes pip-audit on #110 and #111.
+  - REL20-BUILD comes after both.
+  - The v0.19.0 tag is not moved; the next release is v0.20.0.
+
+**Operator blocker: SonarCloud is red org-wide** on the plan quota.
+- The API reports "maximum allowed lines limit of 50000", with LOC usage at 189515/277812.
+- It is not a required check.
+- Unblock by upgrading the plan, dropping low-value projects, or accepting it as non-required.
+
+**PEC compiler findings (for a CG lane)**
+
+| | Finding |
+|---|---|
+| (a) | `architecture_to_campaign.py:1177-1189` emits a read_only task with paths `[]` when write paths are a bulleted list |
+| (b) | Validations are capped at 6, padded with full-suite defaults or truncated |
+| (c) | `architecture_extractor.py:186` `_PATH_RE` requires `/`, and `lstrip("./")` mangles root dotfiles; use `removeprefix` |
+| (d) | The lane-spec template should encode one task section, "MUST change `<path>`", and at most 6 commands |
+| (e) | `pec_fill.compute` treats a lane that continues an open PR as overlapping that PR, so the lane is never READY. Fix: a lane field naming the PR it continues, excluded from the overlap set. |
+
+Capacity: `HOST_RESOURCE_FLOOR` admits about 4-5 containers on hosts with 4 vCPU.
+
+**Open operator decisions for EIE×CEG**
+- D19: the CTO recommends A, closing the domain-neutral campaign.
+- Q-R1VOCAB, Q-CRITERIA, Q-SECTRIAGE.
+- OD-9 (#535), OD-10.
+- #400 D-4.
+- Breaker semantics.
+- #440 thresholds.
