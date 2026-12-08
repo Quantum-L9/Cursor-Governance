@@ -261,6 +261,16 @@ def test_begin_then_authorize_needs_no_kernel_artifacts(
         "authorized_at",
         "pr_template",
         "doctrine",
+        # #1069 (CL12): the exact-tree binding split into governing inputs and
+        # generator outputs, the generator identity, the pre-freeze heal record,
+        # and the identity a rebound receipt's lineage names. Still tree
+        # binding only; no kernel field.
+        "receipt_id",
+        "authorization_kind",
+        "generated_heal",
+        "generator",
+        "input_digest",
+        "generated_outputs",
     }
     for doc in (state, receipt, json.loads(state_path(stacked_repo).read_text())):
         assert not any("kernel" in key for key in doc)

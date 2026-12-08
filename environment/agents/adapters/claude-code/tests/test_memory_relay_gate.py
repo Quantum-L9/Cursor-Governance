@@ -136,10 +136,18 @@ class RelayGateTests(unittest.TestCase):
 
 
 class _FakeHostedResult:
-    def __init__(self, verdict: str, receipt_id: str | None = None, reason: str | None = None):
+    def __init__(
+        self,
+        verdict: str,
+        receipt_id: str | None = None,
+        reason: str | None = None,
+        status: str | None = None,
+    ):
         self.verdict = verdict
         self.receipt_id = receipt_id
         self.reason = reason
+        # The settled status an OK hosted result carries (MEM-G3, MEM-Q5).
+        self.status = status
 
     @property
     def ok(self) -> bool:
@@ -160,7 +168,7 @@ class _FakeHostedTransport:
         self.calls.append((operation, dict(arguments)))
         content = str(arguments.get("content", ""))
         if content.startswith("ok"):
-            return _FakeHostedResult("ok", receipt_id=str(uuid.uuid4()))
+            return _FakeHostedResult("ok", receipt_id=str(uuid.uuid4()), status="admitted")
         if content.startswith("refuse"):
             return _FakeHostedResult("refused", reason="rejected: namespace not granted")
         return _FakeHostedResult("unavailable", reason="URLError reaching the endpoint")
