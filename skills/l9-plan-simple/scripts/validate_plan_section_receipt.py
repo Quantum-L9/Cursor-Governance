@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from paths import is_under, plans_store_root, safe_cli_path
+from paths import is_under, plans_store_root, safe_cli_input_path
 from plan_sections import (
     GAR_SKILL_REF,
     LEGACY_PLAN_SCHEMA_REFS,
@@ -229,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     failed = False
     for raw in args.receipts:
-        path = safe_cli_path(raw)
+        path = safe_cli_input_path(raw)
         errors = check_receipt(path)
         if errors:
             failed = True

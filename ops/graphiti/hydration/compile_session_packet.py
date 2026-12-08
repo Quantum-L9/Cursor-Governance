@@ -50,6 +50,13 @@ HOOK_SURFACE = "cursor-session-start"
 HEADING = "### memory hydrate"
 
 
+#: ``fact_previews.maxItems`` in ``session_hydration_packet.schema.yaml``. The
+#: packet must validate against the schema it declares; the MEM-G2 audit test
+#: compiles a many-section packet against that schema, so the two cannot drift
+#: silently.
+FACT_PREVIEW_LIMIT = 3
+
+
 def _hydration_budget() -> int:
     raw = os.environ.get("MEMORY_HYDRATION_CHAR_BUDGET", "").strip()
     if raw.isdigit():
@@ -225,11 +232,19 @@ def compile_session_packet(
         context_parts.append(f"[{memory_class}]\n{content}")
     context_slice = "\n---\n".join(p for p in context_parts if p)
 
+    # Each preview takes its ids from its own section. A section can hold
+    # several records, so the flat ``record_ids`` list is not aligned with the
+    # sections and is never paired with them by position. A section with no
+    # reported ids gets an empty ``uuid``, never another section's id.
+    # Capped at the packet schema's ``fact_previews.maxItems``, in section
+    # order: the reserved 24h agent-lane head comes first, as in the reserve.
     fact_previews = [
-        {"uuid": record_id[:64], "text_head": content.replace("\n", " ")}
-        for (record_id, (_cls, content)) in zip(
-            hydration.record_ids, hydration.context_sections, strict=False
-        )
+        {
+            "uuid": section.record_ids[0][:64] if section.record_ids else "",
+            "record_ids": [record_id[:64] for record_id in section.record_ids],
+            "text_head": section.content.replace("\n", " "),
+        }
+        for section in hydration.sections[:FACT_PREVIEW_LIMIT]
     ]
 
     hydrate_stats = {

@@ -231,6 +231,13 @@ def evidence(
 
 
 def assemble(run: Path) -> dict[str, Any]:
+    # A swarm-auditor bundle (scripts/swarm_audit.py) is one auditor's evidence; assembling it
+    # into a deep audit would present single-auditor work as lane-and-verifier work.
+    if (run / "swarm-audit.json").exists():
+        raise InputError(
+            "run directory holds a swarm-auditor bundle (topology single-auditor); "
+            "it is not a deep-audit run and cannot be assembled into audit.json"
+        )
     frozen = load(run / "frozen-pr-set.json")
     repo, main_sha = frozen["repository"], frozen["default_branch_sha"]
     snaps = {p["pr"]: load(run / "snapshots" / f"pr-{p['pr']}.json") for p in frozen["prs"]}

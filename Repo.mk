@@ -230,6 +230,9 @@ REPO_TEST_FAST_PATHS += \
 	skills/l9-coding-agent/tests/test_selection_partition.py \
 	tests/ops/audit
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
+# A5 (conformance-auditor-2026-12-08): the PR-audit skill suite ran in no required
+# pull-request check, so its swarm-auditor tests never ran on a lane's head.
+REPO_TEST_FAST_PATHS += tests/skills/l9_pr_audit
 # P-CI (2026-12-03, campaign pec-hardening-2026-12): the Program Execution,
 # autonomy and environment test roots ran in no required pull-request check, so
 # a lane's tests and its auditor's tests never ran on its own head. Literal
@@ -245,6 +248,7 @@ REPO_TEST_FAST_PATHS += \
 # scu-2026-12 (#1563): the campaign handoff audit runs on its own pull request.
 # Literal file only; tests/governance/policy stays on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/governance/test_scu_2026_12_handoff_audit.py
+REPO_TEST_FAST_PATHS += tests/governance/test_authorized_independent_verification_contributions_audit.py
 # CG-ARC-01 ARC-G (2026-12-07): tests/org_policy (the org-policy validator,
 # the D5 grammar-identity witnesses and the auditor's digest-binding tests) ran
 # only in validate-org-policy, which is not a required check. Literal path.
