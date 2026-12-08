@@ -148,18 +148,78 @@ def _scan_segments(command: str) -> list[str] | None:
     parentheses counted), ``<( … )``, ``>( … )`` or backticks. An unquoted ``#`` that
     starts a word comments out the rest of its line, as in bash.
     """
-    segments: list[str] = []
+    scanned = _scan_records(command)
+    if scanned is None:
+        return None
+    return [record.text for record in scanned.records]
+
+
+class _SegmentRecord:
+    """One top-level segment: its text, its span in the command, the separator after it."""
+
+    __slots__ = ("end", "op", "start", "text")
+
+    def __init__(self, text: str, start: int, end: int, op: str) -> None:
+        self.text = text
+        self.start = start
+        self.end = end
+        self.op = op
+
+
+class _ScanResult:
+    """``_scan_records`` output; ``anomalous`` marks an empty segment between separators."""
+
+    __slots__ = ("anomalous", "records")
+
+    def __init__(self, records: list[_SegmentRecord], anomalous: bool) -> None:
+        self.records = records
+        self.anomalous = anomalous
+
+
+def _scan_records(command: str) -> _ScanResult | None:
+    """The scanner behind ``_scan_segments``, keeping spans and separators.
+
+    ``op`` is the separator that ended the segment (``&&``, ``||``, ``;``, ``|``,
+    ``|&``, ``&``, a newline, or ``""`` at the end). A blank line after ``&&`` /
+    ``||`` / ``|`` continues the list, so it does not replace that separator.
+    """
+    records: list[_SegmentRecord] = []
     buf: list[str] = []
     stack: list[str] = []
     index = 0
     length = len(command)
+    span_start = 0
+    span_end = 0
+    previous_length = 0
+    previous_index = 0
+    anomalous = False
 
-    def flush() -> None:
-        if buf:
-            segments.append("".join(buf))
-            buf.clear()
+    def flush(op: str) -> None:
+        nonlocal anomalous
+        text = "".join(buf).strip()
+        buf.clear()
+        if not text:
+            if op not in ("\n", ""):
+                anomalous = True
+            return
+        start, end = span_start, span_end
+        while start < end and command[start].isspace():
+            start += 1
+        while end > start and command[end - 1].isspace():
+            end -= 1
+        records.append(_SegmentRecord(text, start, end, op))
+
+    def track() -> None:
+        nonlocal span_start, span_end, previous_length
+        if len(buf) > previous_length:
+            if previous_length == 0:
+                span_start = previous_index
+            span_end = index
+        previous_length = len(buf)
 
     while index < length:
+        track()
+        previous_index = index
         ch = command[index]
         nxt = command[index + 1 : index + 2]
         top = stack[-1] if stack else None
@@ -222,10 +282,12 @@ def _scan_segments(command: str) -> list[str] | None:
             continue
         pair = command[index : index + 2]
         if pair in _SEPARATOR_PAIRS:
-            flush()
+            flush(pair)
             index += 2
             continue
         if ch == "&" and index > 0 and command[index - 1] == "|":
+            if records and records[-1].op == "|":
+                records[-1].op = "|&"
             index += 1
             continue
         if ch == "|" and index > 0 and command[index - 1] == ">":
@@ -234,15 +296,16 @@ def _scan_segments(command: str) -> list[str] | None:
             index += 1
             continue
         if ch in _SEPARATOR_SINGLES or ch == "\n" or _is_background_ampersand(command, index):
-            flush()
+            flush("\n" if ch == "\n" else ch)
             index += 1
             continue
         buf.append(ch)
         index += 1
+    track()
     if stack:
         return None
-    flush()
-    return [segment.strip() for segment in segments if segment.strip()]
+    flush("")
+    return _ScanResult(records, anomalous)
 
 
 def _legacy_split_segments(command: str) -> list[str]:
@@ -1000,19 +1063,19 @@ def _peel(
             if scan and name not in _DATA_HEADS and not _INTERPRETER.fullmatch(name):
                 _scan_words(words, depth, max_depth, out, problems)
             break
-        rest, strings, problem = _peel_launcher(name, launcher, words[1:])
+        launched, strings, problem = _peel_launcher(name, launcher, words[1:])
         if problem:
             problems.append(problem)
             return
         for string in strings:
             _unwrap_text(string, depth + 1, max_depth, out, problems, carried=True)
-        if rest is None:
+        if launched is None:
             return
-        if name == "watch" and rest:
+        if name == "watch" and launched:
             # watch runs its arguments through `sh -c`.
-            _unwrap_text(" ".join(rest), depth + 1, max_depth, out, problems, carried=True)
+            _unwrap_text(" ".join(launched), depth + 1, max_depth, out, problems, carried=True)
             return
-        words, peeled = rest, True
+        words, peeled = launched, True
     else:
         problems.append(f"more than {_UNWRAP_MAX_PEELS} wrapper words")
         return
@@ -1546,6 +1609,475 @@ def _segment_named_roots(top: str) -> list[str]:
     return roots
 
 
+# --- Literal shell variables assigned earlier in the same command (#1190, #1222, #1417)
+#
+# `S=/tmp/x; rm -rf $S/stage` names a path the gates can know: S is a literal the
+# same command assigned. The gates read `$S` from the hook's environment instead
+# (which is not the shell's), so they denied it as unresolved, judged a
+# `git -C $S` by the session cwd, and dropped a `make pr WS=$S`.
+# ``resolve_literal_variables`` rewrites such uses to the literal, for the gates'
+# evaluation only -- the shell still runs the original command.
+#
+# Fail-closed rules. A value is literal only when it holds no expansion, quote,
+# glob, tilde, brace or whitespace and is non-empty (an empty value is exactly
+# how `rm -rf $S/x` becomes `rm -rf /x`). An assignment counts only when it is
+# certain to have run, in the current shell, before the use: not inside a
+# pipeline or a background list, and not after `||` or a conditional `&&` that
+# the use does not share. A name the command assigns any other way (an
+# expansion, a conditional or subshell assignment, a `NAME=v cmd` prefix,
+# `read`, `unset`, `declare`, `+=`, `${S:=...}`, or anything after `eval` /
+# `source`) is renamed to a variable no environment holds, so it can no longer
+# be resolved from the hook's environment either. Compound syntax (`if`, `for`,
+# `case`, `{ }`, `( )`, functions), heredocs, or a segmentation anomaly leave the
+# command unchanged: the behaviour before this resolver existed.
+
+#: Prefix that renames a variable so no environment can resolve it.
+UNRESOLVED_VARIABLE_PREFIX = "__L9_UNRESOLVED__"
+_LITERAL_VALUE_RE = re.compile(r"^[A-Za-z0-9_./:@%+,=-]+$")
+_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_APPEND_OR_INDEX_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\+=|\[)")
+_ASSIGNING_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?[=?])")
+_COMPOUND_HEADS = frozenset(
+    {
+        "if",
+        "then",
+        "else",
+        "elif",
+        "fi",
+        "for",
+        "while",
+        "until",
+        "do",
+        "done",
+        "case",
+        "esac",
+        "select",
+        "function",
+        "coproc",
+        "{",
+        "}",
+        "!",
+        "[[",
+        "]]",
+    }
+)
+#: Builtins that assign the names they are given.
+_ASSIGNING_BUILTINS = frozenset(
+    {
+        "read",
+        "unset",
+        "readonly",
+        "mapfile",
+        "readarray",
+        "getopts",
+        "printf",
+        "let",
+        "export",
+        "wait",
+    }
+)
+#: Builtins after which any name may hold anything.
+_OPAQUE_BUILTINS = frozenset({"eval", "source", ".", "builtin", "command", "enable", "trap"})
+#: Heads that make the whole command unresolvable here: namerefs
+#: (`declare -n R=S` then `R=/x` assigns S) and scoping.
+_BAIL_HEADS = frozenset({"declare", "typeset", "local"})
+#: Names the shell itself changes, or that change how a substituted value is
+#: split (`IFS=/` turns `/tmp/x` into three words): never resolved.
+_SHELL_MANAGED_NAMES = frozenset(
+    {
+        "IFS",
+        "PWD",
+        "OLDPWD",
+        "RANDOM",
+        "SRANDOM",
+        "SECONDS",
+        "LINENO",
+        "BASHPID",
+        "EPOCHSECONDS",
+        "EPOCHREALTIME",
+        "HISTCMD",
+        "OPTIND",
+        "OPTARG",
+        "REPLY",
+        "PIPESTATUS",
+        "BASH_COMMAND",
+        "BASH_REMATCH",
+        "UID",
+        "EUID",
+        "PPID",
+        "GROUPS",
+        "SHELLOPTS",
+        "BASHOPTS",
+        "BASH_VERSINFO",
+        "_",
+    }
+)
+
+
+def _literal_value(value: str) -> str | None:
+    """``value`` (one whole quoting allowed) when it is a plain literal, else None."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        value = value[1:-1]
+    return value if _LITERAL_VALUE_RE.match(value) else None
+
+
+def _shell_words(text: str) -> list[str]:
+    """Raw words of a segment: split on whitespace outside quotes, ``$( )`` and backticks.
+
+    Unlike ``segment_words`` (shlex), ``S=$(mktemp -d)`` stays one word.
+    """
+    words: list[str] = []
+    current: list[str] = []
+    quote: str | None = None
+    depth = 0
+    index = 0
+    while index < len(text):
+        ch = text[index]
+        if ch == "\\" and quote != "'":
+            current.append(text[index : index + 2])
+            index += 2
+            continue
+        if quote == "'":
+            if ch == "'":
+                quote = None
+        elif quote == "`":
+            if ch == "`":
+                quote = None
+        elif ch in "'`" and quote is None:
+            quote = ch
+        elif ch == '"':
+            quote = '"' if quote is None else None
+        elif ch == "(" and (depth or text[index - 1 : index] in ("$", "<", ">")):
+            depth += 1
+        elif ch == ")" and depth:
+            depth -= 1
+        elif ch.isspace() and quote is None and depth == 0:
+            if current:
+                words.append("".join(current))
+                current = []
+            index += 1
+            continue
+        current.append(ch)
+        index += 1
+    if current:
+        words.append("".join(current))
+    return words
+
+
+class _VariableState:
+    """What the shell provably holds, for the names this command assigns."""
+
+    def __init__(self) -> None:
+        #: Certain to hold this literal when the next segment runs.
+        self.known: dict[str, str] = {}
+        #: Assigned after a conditional `&&` in the current list: valid only
+        #: while that list continues with `&&`.
+        self.conditional: dict[str, str] = {}
+        #: Assigned by this command, not provably literal now.
+        self.dirty: set[str] = set()
+
+    def lookup(self, name: str) -> str | None:
+        if name in self.conditional:
+            return self.conditional[name]
+        return self.known.get(name)
+
+    def tracked(self, name: str) -> bool:
+        return name in self.known or name in self.conditional or name in self.dirty
+
+    def set_dirty(self, name: str) -> None:
+        self.known.pop(name, None)
+        self.conditional.pop(name, None)
+        self.dirty.add(name)
+
+    def set_literal(self, name: str, value: str, *, certain: bool) -> None:
+        if name in _SHELL_MANAGED_NAMES:
+            self.set_dirty(name)
+            return
+        self.dirty.discard(name)
+        self.known.pop(name, None)
+        self.conditional.pop(name, None)
+        if certain:
+            self.known[name] = value
+        else:
+            self.conditional[name] = value
+
+    def drop_conditional(self) -> None:
+        for name in list(self.conditional):
+            self.set_dirty(name)
+
+    def dirty_everything(self) -> None:
+        for name in [*self.known, *self.conditional]:
+            self.set_dirty(name)
+
+
+class _SegmentRewriter:
+    """Rewrite one segment's variable uses from a ``_VariableState``.
+
+    Leading ``NAME=value`` words chain left to right, as bash assigns them
+    (``A=/x B=$A cmd`` gives B=/x). The command's own words are expanded
+    before those prefix assignments apply, so they see only the state.
+    """
+
+    def __init__(self, text: str, state: _VariableState) -> None:
+        self.text = text
+        self.state = state
+        self.out: list[str] = []
+        self.local: dict[str, str] = {}
+        self.local_dirty: set[str] = set()
+        self.in_prefix = True
+        self.word_is_assignment = False
+        self.word_start = 0
+
+    def run(self) -> str:
+        text = self.text
+        quote: str | None = None
+        depth = 0
+        at_word_start = True
+        index = 0
+        while index < len(text):
+            ch = text[index]
+            if quote is None and depth == 0 and ch.isspace():
+                if not at_word_start:
+                    self._close_word()
+                at_word_start = True
+                self.out.append(ch)
+                index += 1
+                continue
+            if at_word_start:
+                at_word_start = False
+                self.word_start = len(self.out)
+                self.word_is_assignment = self.in_prefix and bool(ENV_ASSIGN_RE.match(text[index:]))
+                self.in_prefix = self.word_is_assignment
+            if ch == "\\" and quote != "'":
+                self.out.append(text[index : index + 2])
+                index += 2
+                continue
+            if quote == "'":
+                if ch == "'":
+                    quote = None
+                elif ch == "$":
+                    # Text to this shell, but a nested `bash -c '...'` expands it
+                    # in a shell this gate cannot see: never resolve it there.
+                    index = self._variable(index, resolve=False)
+                    continue
+                self.out.append(ch)
+                index += 1
+                continue
+            if ch == "'" and quote is None:
+                quote = "'"
+            elif ch == '"':
+                quote = '"' if quote is None else None
+            elif ch == "$" and text[index + 1 : index + 2] == "(":
+                depth += 1
+                self.out.append("$(")
+                index += 2
+                continue
+            elif ch == "(" and depth:
+                depth += 1
+            elif ch == ")" and depth:
+                depth -= 1
+            elif ch == "$":
+                index = self._variable(index, resolve=True)
+                continue
+            self.out.append(ch)
+            index += 1
+        if not at_word_start:
+            self._close_word()
+        return "".join(self.out)
+
+    def _variable(self, index: int, *, resolve: bool) -> int:
+        """Emit the variable use at ``index``; return the index after it."""
+        text = self.text
+        braced = text[index + 1 : index + 2] == "{"
+        match = _NAME_RE.match(text, index + (2 if braced else 1))
+        if match is None:
+            self.out.append("$")
+            return index + 1
+        name = match.group(0)
+        simple = not braced or text[match.end() : match.end() + 1] == "}"
+        chained = self.word_is_assignment and (name in self.local or name in self.local_dirty)
+        if chained:
+            value = self.local.get(name)
+        else:
+            value = self.state.lookup(name)
+        if resolve and simple and value is not None:
+            self.out.append(value)
+            return match.end() + (1 if braced else 0)
+        if not (chained or self.state.tracked(name)):
+            self.out.append(text[index : match.end()])
+            return match.end()
+        self.out.append("${" + UNRESOLVED_VARIABLE_PREFIX + name)
+        if braced:
+            return match.end()
+        self.out.append("}")
+        return match.end()
+
+    def _close_word(self) -> None:
+        if not self.word_is_assignment:
+            return
+        word = "".join(self.out[self.word_start :])
+        name = word.partition("=")[0]
+        try:
+            parts = shlex.split(word)
+        except ValueError:
+            parts = []
+        if len(parts) == 1 and parts[0].startswith(name + "="):
+            literal = _literal_value(parts[0][len(name) + 1 :])
+            if literal is not None and name not in _SHELL_MANAGED_NAMES:
+                self.local[name] = literal
+                self.local_dirty.discard(name)
+                return
+        self.local.pop(name, None)
+        self.local_dirty.add(name)
+
+
+def _apply_segment(
+    words: list[str], original: str, state: _VariableState, *, certain: bool, persists: bool
+) -> None:
+    """Update ``state`` with what a segment assigns (``words`` already rewritten)."""
+    for match in _ASSIGNING_EXPANSION_RE.finditer(original):
+        state.set_dirty(match.group(1))
+    index = 0
+    assignments: list[tuple[str, str]] = []
+    while index < len(words) and ENV_ASSIGN_RE.match(words[index]):
+        name, _, value = words[index].partition("=")
+        assignments.append((name, value))
+        index += 1
+    rest = words[index:]
+    if not rest:
+        for name, value in assignments:
+            literal = _literal_value(value)
+            if literal is None or not persists:
+                state.set_dirty(name)
+            else:
+                state.set_literal(name, literal, certain=certain)
+        return
+    # `NAME=v cmd`: v is the command's environment, not the shell's. Fail closed
+    # for later uses rather than model special-builtin persistence.
+    for name, _ in assignments:
+        state.set_dirty(name)
+    head = rest[0]
+    append = _APPEND_OR_INDEX_RE.match(head)
+    if append:
+        state.set_dirty(append.group(1))
+    if head in _OPAQUE_BUILTINS:
+        state.dirty_everything()
+        return
+    if head == "export" and persists:
+        for word in rest[1:]:
+            if ENV_ASSIGN_RE.match(word):
+                name, _, value = word.partition("=")
+                literal = _literal_value(value)
+                if literal is None:
+                    state.set_dirty(name)
+                else:
+                    state.set_literal(name, literal, certain=certain)
+            elif not word.startswith("-") and _NAME_RE.fullmatch(word) is None:
+                state.set_dirty(word.partition("=")[0])
+        return
+    if head in _ASSIGNING_BUILTINS:
+        for word in rest[1:]:
+            target = _NAME_RE.match(word)
+            if target is not None:
+                state.set_dirty(target.group(0))
+
+
+def _head(words: list[str]) -> str:
+    """The command word, past leading ``NAME=value`` prefixes ("" for none)."""
+    for word in words:
+        if not ENV_ASSIGN_RE.match(word):
+            return word
+    return ""
+
+
+def _is_compound(words: list[str]) -> bool:
+    head = _head(words)
+    if not head:
+        return False
+    return head in _COMPOUND_HEADS or head[:1] in "({" or head.endswith(")")
+
+
+def resolve_literal_variables(command: str) -> str:
+    """``command`` with uses of variables it assigned a literal resolved to that literal.
+
+    For gate evaluation only: the shell still runs the original text. Uses of
+    a name the command assigned in a way that cannot be proven literal are
+    renamed (``UNRESOLVED_VARIABLE_PREFIX``) so that no environment resolves
+    them. Names the command never assigns are left exactly as they were. See
+    the block comment above for the fail-closed rules.
+    """
+    if "$" not in command or "=" not in command:
+        return command
+    if strip_heredoc_bodies(command) != command or "IFS" in command:
+        return command
+    scanned = _scan_records(command)
+    if scanned is None or scanned.anomalous:
+        return command
+    segments: list[tuple[_SegmentRecord, list[str]]] = []
+    for record in scanned.records:
+        words = _shell_words(command[record.start : record.end])
+        if not words or _is_compound(words) or _head(words) in _BAIL_HEADS:
+            return command
+        segments.append((record, words))
+
+    state = _VariableState()
+    pieces: list[str] = []
+    cursor = 0
+    previous_op = ";"
+    # Whether every pipeline so far in this list was a pure literal assignment
+    # joined by `&&` (so the next pipeline is certain to run).
+    list_unconditional = True
+    list_names: set[str] = set()
+    in_pipeline = False
+    for position, (record, words) in enumerate(segments):
+        op = record.op
+        if previous_op in (";", "\n", "&"):
+            list_unconditional = True
+            list_names = set()
+        elif previous_op == "||":
+            state.drop_conditional()
+            list_unconditional = False
+        pipeline_member = in_pipeline or op in ("|", "|&")
+        original = command[record.start : record.end]
+        rewritten = _SegmentRewriter(original, state).run()
+        pieces.append(command[cursor : record.start])
+        pieces.append(rewritten)
+        cursor = record.end
+        new_words = _shell_words(rewritten)
+        background = _list_is_backgrounded(segments, position)
+        persists = not pipeline_member and not background
+        before = set(state.known) | set(state.conditional) | state.dirty
+        _apply_segment(new_words, original, state, certain=list_unconditional, persists=persists)
+        list_names |= (set(state.known) | set(state.conditional) | state.dirty) - before
+        # Only a literal assignment is certain to succeed: `A=$(false) && S=/x`
+        # never assigns S.
+        pure_literal = bool(new_words) and all(
+            ENV_ASSIGN_RE.match(word) and _literal_value(word.partition("=")[2]) is not None
+            for word in new_words
+        )
+        if not (pure_literal and persists and op == "&&"):
+            list_unconditional = False
+        in_pipeline = op in ("|", "|&")
+        if op in (";", "\n", "&", ""):
+            state.drop_conditional()
+            if op == "&":
+                for name in list_names:
+                    state.set_dirty(name)
+        previous_op = op
+    pieces.append(command[cursor:])
+    return "".join(pieces)
+
+
+def _list_is_backgrounded(segments: list[tuple[_SegmentRecord, list[str]]], position: int) -> bool:
+    """True when the and-or list holding ``segments[position]`` ends with ``&``."""
+    for record, _ in segments[position:]:
+        if record.op in (";", "\n", ""):
+            return False
+        if record.op == "&":
+            return True
+    return False
+
+
 # --- Effective directory per segment (#971) -----------------------------------
 
 _DYNAMIC_PATH_CHARS = frozenset("$`()*?[]{}~")
@@ -1558,8 +2090,12 @@ def _static_path(token: str) -> str | None:
     return value
 
 
-def _git_dash_c(words: list[str], cwd: Path) -> Path | None:
-    """The directory a ``git`` word list runs in after its ``-C`` options."""
+def _git_dash_c(words: list[str], cwd: Path | None) -> Path | None:
+    """The directory a ``git`` word list runs in after its ``-C`` options.
+
+    An absolute ``-C`` names its directory whatever the cwd is, so it is
+    honoured even when the cwd is unknown (None); a relative one then is not.
+    """
     index = 1
     here = cwd
     while index < len(words):
@@ -1568,7 +2104,12 @@ def _git_dash_c(words: list[str], cwd: Path) -> Path | None:
             path = _static_path(words[index + 1])
             if path is None:
                 return None
-            here = here / path
+            if Path(path).is_absolute():
+                here = Path(path)
+            elif here is None:
+                return None
+            else:
+                here = here / path
             index += 2
             continue
         if word.startswith("-"):
@@ -1609,7 +2150,7 @@ def segments_with_directories(
             else:
                 cwd = cwd / target if cwd is not None else None
             here = cwd
-        elif words and PurePosixPath(words[0]).name == "git" and here is not None:
+        elif words and PurePosixPath(words[0]).name == "git":
             here = _git_dash_c(words, here)
         found.append((segment, here))
         if not nested:
@@ -1617,7 +2158,7 @@ def segments_with_directories(
         for inner in wrapper_subcommands(segment):
             inner_words = segment_words(inner)
             inner_here = here
-            if inner_words and PurePosixPath(inner_words[0]).name == "git" and inner_here:
+            if inner_words and PurePosixPath(inner_words[0]).name == "git":
                 inner_here = _git_dash_c(inner_words, inner_here)
             found.append((inner, inner_here))
     return found
