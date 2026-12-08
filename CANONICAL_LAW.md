@@ -2613,7 +2613,7 @@ Operator instruction (2026-12-07): merge-queue friction blocks downstream work a
 6. **Unchanged.** Merge authority, `--admin`, force-push, hard reset, the queue's required checks and thread resolution. The rollout bar for another repository is section 7 of `docs/campaigns/12-01-26/CG_Governance_Friction_Campaign_v1/facts/merge-queue-activation-runbook.md`.
 
 <!-- AUTHORIZED_INDEPENDENT_VERIFICATION_CONTRIBUTIONS_V1 -->
-## 6.2.22 Authorized independent verification contributions (2026-12-08) — conformance-auditor-2026-12-08 lane A2; supersedes §6.2.10 (2026-10-04) item 2 and the §6.2.20 item 1 refusal route only for verified, authorized independent verification contributions; takes effect only when the publication gate realizes it
+## 6.2.22 Authorized independent verification contributions (2026-12-08) — conformance-auditor-2026-12-08 lane A2; supersedes §6.2.10 (2026-10-04) items 2 and 3 and the §6.2.20 item 1 refusal route only for verified, authorized independent verification contributions; takes effect only when the publication gate realizes it
 
 Append-only. Operator decision D4 of campaign conformance-auditor-2026-12-08
 approved this text for authoring and publication. Spec:
