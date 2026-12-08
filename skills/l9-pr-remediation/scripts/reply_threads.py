@@ -27,10 +27,13 @@ before setting inspected=true — this script refuses unverified dispositions.
 
 Before any GitHub write, every text it would post (each reply body and each
 batch summary) is checked by ops/scripts/validate_cited_commits.py against the
-checkout named by `--repo-path` (default: the current directory): a cited
-commit that no `refs/remotes/origin/*` ref (or `--evidence-ref`) carries is
-refused, and so is a check that cannot be evaluated (no git repository, no
-origin ref). Nothing is posted in either case (#1473).
+checkout named by `--repo-path` (default: the current directory), against
+what origin advertises now (`git ls-remote origin`): a cited commit that no
+ref origin serves is or contains is refused. A local ref name (a branch,
+`HEAD`, a hand-made remote-tracking or evidence ref) publishes nothing; an
+`--evidence-ref` must itself be served by origin. A check that cannot be
+evaluated (no git repository, origin unreachable) refuses too. Nothing is
+posted in any of these cases (#1473).
 """
 
 from __future__ import annotations
@@ -311,7 +314,7 @@ def _require_published_citations(
 ) -> None:
     """Refuse to post a commit origin does not carry; refuse when that cannot be decided."""
     try:
-        findings, stats = _scan_cited_commits(texts, repo_path, evidence_refs)
+        findings, stats = _scan_cited_commits(texts, repo_path, evidence_refs, live_origin=True)
     except _CitationUnresolved as exc:
         _fail(
             f"cannot verify the commits these replies cite ({exc}); nothing was posted. "
@@ -365,7 +368,7 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         dest="evidence_refs",
-        help="a local ref that also counts as published (repeatable)",
+        help="a ref vouching for citations; it must itself be served by origin (repeatable)",
     )
     args = parser.parse_args(argv)
 

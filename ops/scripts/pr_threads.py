@@ -10,10 +10,10 @@ subcommands.
     python3 ops/scripts/pr_threads.py comment --pr N
 
 ``reply`` refuses a body that cites a commit origin does not carry, judged by
-``validate_cited_commits.py`` against this checkout's ``refs/remotes/origin/*``
-(lines marked ``container-local`` are exempt, as there). When the body cites a
-commit-id-shaped token and the check cannot run (no git repository, no origin
-ref), it refuses too: nothing is posted (#1473).
+``validate_cited_commits.py`` against what origin advertises now (``git ls-remote
+origin``), never a local ref name (lines marked ``container-local`` are exempt, as
+there). When the body cites a commit-id-shaped token and the check cannot run (no
+git repository, origin unreachable), it refuses too: nothing is posted (#1473).
 
 ``reply`` and ``comment`` read the body on stdin. The PR must be this
 checkout's open PR: the one named by ``.l9/pr/pr-summary.json`` when that
@@ -50,7 +50,7 @@ def _require_published_citations(root: Path, body: str) -> None:
     if not cites_candidates(body):
         return
     try:
-        findings, _ = scan_texts([("reply", body)], root, [])
+        findings, _ = scan_texts([("reply", body)], root, [], live_origin=True)
     except EvaluationError as exc:
         fail(
             f"cannot verify the commits this reply cites ({exc}); nothing was posted. "

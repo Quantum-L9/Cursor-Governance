@@ -117,3 +117,20 @@ def test_a_citation_that_cannot_be_checked_fails_closed(
         _reply(root, "**Fixed** in `abcdef1`\n")
     assert exc.value.code == 1
     assert "cannot verify" in capsys.readouterr().err
+
+
+def test_a_hand_made_remote_tracking_ref_publishes_nothing(
+    checkout: tuple[Path, str, str],
+) -> None:
+    """Same rule as reply_threads: only what origin serves now counts."""
+    root, _, local = checkout
+    _git(root, "update-ref", "refs/remotes/origin/forged", local)
+    with pytest.raises(SystemExit) as exc:
+        _reply(root, f"**Fixed** in `{local[:7]}`\n")
+    assert exc.value.code == 1
+
+
+def test_a_pushed_but_unfetched_commit_is_posted(checkout: tuple[Path, str, str]) -> None:
+    root, _, local = checkout
+    _git(root, "push", "-q", "origin", f"{local}:refs/heads/fix")
+    assert _reply(root, f"**Fixed** in `{local[:7]}`\n")

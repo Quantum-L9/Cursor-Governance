@@ -86,3 +86,27 @@ def test_scan_texts_labels_findings(shas: tuple[Path, str, str]) -> None:
     repo, _, local = shas
     findings, _ = validator.scan_texts([("reply 1", f"x\nFixed in {local[:7]}")], repo, [])
     assert [(f.path, f.line, f.status) for f in findings] == [("reply 1", 2, "unreachable")]
+
+
+def test_live_origin_ignores_a_forged_remote_tracking_ref(
+    tmp_path: Path, shas: tuple[Path, str, str]
+) -> None:
+    repo, published, local = shas
+    git(repo, "update-ref", "refs/remotes/origin/forged", local)
+    body = tmp_path / "reply.md"
+    body.write_text(f"Fixed in {local[:8]}\n", encoding="utf-8")
+    # The local-ref mode is fooled by the forged name; live origin is not.
+    assert validator.main(["--repo", str(repo), "--body-file", str(body)]) == 0
+    assert validator.main(["--repo", str(repo), "--live-origin", "--body-file", str(body)]) == 1
+    body.write_text(f"Fixed in {published[:8]}\n", encoding="utf-8")
+    assert validator.main(["--repo", str(repo), "--live-origin", "--body-file", str(body)]) == 0
+
+
+def test_live_origin_refuses_a_local_evidence_ref(
+    tmp_path: Path, shas: tuple[Path, str, str]
+) -> None:
+    repo, _, _ = shas
+    body = tmp_path / "reply.md"
+    body.write_text("nothing cited\n", encoding="utf-8")
+    argv = ["--repo", str(repo), "--live-origin", "--evidence-ref", "HEAD"]
+    assert validator.main([*argv, "--body-file", str(body)]) == 2
