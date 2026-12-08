@@ -38,13 +38,15 @@ Commissioning means running the merged code paths end to end, not restating thei
    `admitted_subjects_verifiable` and the other existing kinds already mark the claim.
    **Refinement (CTO REMEDIATE M-W1-3, CA-D23), part 1:** `native_consumer_resolution:
    NOT_APPLICABLE` closes a registration-style claim only when the verdict's Consumer census
-   (`consumer_census`) is stated and says zero consumers. Every census the verdict states must say
-   so, and only explicit forms count: "none", "zero", "0", "no consumers". Otherwise the verdict is
-   refused `NATIVE_CONSUMER_EVIDENCE_MISSING`, with a reason that names the NOT_APPLICABLE escape.
-   **Part 2 (exclude `integrated_subject_review` from the trigger) is NOT landed.** It would break
-   the auditor's
-   `test_w1_commissioning_audit.py::test_each_registration_claim_without_a_native_line_is_refused[integrated_subject_review]`,
-   which this lane may not edit. Held on CTO-QUESTION W1-Q2.
+   (`consumer_census`) is stated and says zero consumers. Every census the verdict states must be a
+   plain zero, matched as the whole text: "none", "zero", "0", "zero consumers", "0 consumers" or
+   "no consumers", with an optional final period. A census such as "None of the consumers were
+   checked" or "zero consumers found so far, one suspected" does not count (L9-UNKNOWN-001).
+   Otherwise the verdict is refused `NATIVE_CONSUMER_EVIDENCE_MISSING`, with a reason that names
+   the NOT_APPLICABLE escape.
+   **Part 2:** `integrated_subject_review`, the CTO combined-proof review, is not a registration
+   claim and does not trigger the rule. It landed once the auditor revised its criteria to CA-D23
+   (`002d6c310`, M-AUD-36), which answered CTO-QUESTION W1-Q2.
 3. **§10 negative witnesses.** Each is a failing input that must be REJECTED:
    - (a) agent-generated approval accepted as human approval;
    - (b) absent scanner output treated as "fixed";
@@ -70,7 +72,7 @@ Commissioning means running the merged code paths end to end, not restating thei
 ## Record
 
 All new tests are in `tests/ops/autonomy/test_w1_commissioning.py` (below, `W1::`). They ran on
-`06836c93` plus this lane's commits, and the 32 W1 tests pass. With them, these existing groups also
+`06836c93` plus this lane's commits, and the 33 W1 tests pass. With them, these existing groups also
 pass: 302 passed in total, across W1 and these existing files:
 - `test_auditor_contribution_publication.py`
 - `test_auditor_assignment_attestation.py`
@@ -82,7 +84,7 @@ pass: 302 passed in total, across W1 and these existing files:
 - `tests/skills/l9_pr_audit/test_swarm_auditor_profile.py`
 - `test_open_pr_after_gate_contribution.py`
 
-After the M-W1-3 refinement (part 1), every test file that imports `audit_verdict` passed: 388
+After both parts of the M-W1-3 refinement, every test file that imports `audit_verdict` passed: 398
 tests in 16 files, W1 and the auditor's `test_w1_commissioning_audit.py` included. Full suite: NOT RUN (gate).
 
 ### Item 1 — placeholder-first end to end, admission INERT: **PASS** (admission path **UNKNOWN**, not live)
@@ -246,8 +248,12 @@ The verdict now requires native consumer evidence (amendment M-W1-2, CTO-QUESTIO
 - `tests/ops/autonomy/test_audit_verdict_evidence.py::test_obligation_lines_parse`: under CA-D23
   its fixture now also carries a zero-consumer census. Its assertions are unchanged. Every other
   test that imports `audit_verdict` is unchanged and still passes.
-- The auditor's `tests/ops/autonomy/test_w1_commissioning_audit.py` (commit `fb1760901`) passes
-  unchanged: 21 tests.
+- `W1::test_w1_witness_c_control_integrated_subject_review_alone_is_not_a_registration_claim`
+  (M-W1-3 part 2 control).
+- The auditor's `tests/ops/autonomy/test_w1_commissioning_audit.py` (latest commit `002d6c310`)
+  passes unchanged: 30 tests. Its strict-census criteria
+  (`test_a_census_that_does_not_plainly_say_zero_never_closes_a_claim`) failed on `002d6c310`
+  until the whole-text census match landed.
 
 ## Not delivered this campaign
 

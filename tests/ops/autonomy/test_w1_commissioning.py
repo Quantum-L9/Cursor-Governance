@@ -639,11 +639,19 @@ def test_w1_witness_c_control_not_applicable_with_a_zero_consumer_census_is_acce
             NATIVE_NA,
             "",
             "**Finding F1: no consumer of the admitted subject**",
-            "- **Consumer census:** zero consumers (searched every importer at the head)",
+            "- **Consumer census:** zero consumers",
         )
     )
     assert isinstance(record, av.VerdictRecord), record
     av.validate_record(record.to_dict())
+
+
+def test_w1_witness_c_control_integrated_subject_review_alone_is_not_a_registration_claim() -> None:
+    """M-W1-3 part 2: the CTO combined-proof review is not a registration claim."""
+    record = av.parse_comment(
+        _verdict_comment("PASS", "Obligation integrated_subject_review: PASS — CTO proof")
+    )
+    assert isinstance(record, av.VerdictRecord), record
 
 
 @pytest.mark.parametrize(
