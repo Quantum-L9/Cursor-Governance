@@ -42,10 +42,10 @@ governance control is weakened, and no operator invocation is fabricated.
 2. **Role records only narrow.** `session_role.py` says so (its docstring) and
    honours `L9_SESSION_ROLE_DIR`. A reader an agent runs must not take the role
    record from an environment-named directory (#1615 lesson).
-3. **`ops/make/campaign.mk:41-43` synthesizes an invocation**
-   (`L9_PE_OPERATOR_INVOCATION="make campaign <plan>"`) when a plan path is given
-   and the variable is empty, contrary to "the runner never writes it". Outside
-   this lane's paths; reported to the CTO.
+3. **`ops/make/campaign.mk:41-43` synthesized an invocation**
+   (`L9_PE_OPERATOR_INVOCATION="make campaign <plan>"`) when a plan path was given
+   and the variable was empty, contrary to "the runner never writes it". Removed
+   in this lane (CTO ANSWER Q3); see **Q3** below.
 4. **Route write.** The host classifier refused a heredoc that hand-wrote the
    route file. Nothing governed wrote it.
 
@@ -81,8 +81,25 @@ hand-writes it, and `pec_container.py` never writes it: an absent file is still
 (`json.dumps(indent=2, sort_keys=True)` plus a newline). Only documented fields:
 provider `claude-code-direct`, `ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic`,
 `ANTHROPIC_MODEL=deepseek-v4-pro[1m]`, credential `DEEPSEEK_API_KEY` delivered as
-`ANTHROPIC_AUTH_TOKEN`, `clear_env [ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN]`.
-`deepseek-flash[1m]` waits on CTO-QUESTION Q2.
+`ANTHROPIC_AUTH_TOKEN`, `clear_env [ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN]`,
+and the flash model through the variables Claude Code's own documentation names
+(CTO ANSWER Q2):
+
+- `CLAUDE_CODE_SUBAGENT_MODEL=deepseek-flash[1m]`: "The default model for
+  subagents, agent team teammates, and workflow agents that aren't assigned a
+  model another way" (https://code.claude.com/docs/en/model-config;
+  https://code.claude.com/docs/en/sub-agents, "Choose a model"). The docs note it
+  does not change the built-in Explore and Plan subagents unless
+  `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` (v2.1.257+); this route does not force it,
+  and a sub-agent definition's own `model` still takes precedence.
+- `ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-flash[1m]`: "The model to use for
+  `haiku`, or background functionality" (https://code.claude.com/docs/en/model-config).
+  `ANTHROPIC_SMALL_FAST_MODEL` is documented only as deprecated in its favour, so
+  it is not set.
+
+Gap recorded: MODE.yaml reserves flash for *read-only recon* sub-agents. The
+documented variable is the default for every sub-agent that names no model, so a
+worker sub-agent that should run on v4-pro must name its model.
 
 **Behaviour.**
 
@@ -104,7 +121,45 @@ Exit 0 written or unchanged, 3 refused.
 `test_route_init_never_silently_overwrites_a_diverged_file`,
 `test_route_init_check_writes_nothing`, `test_canonical_route_is_what_the_worker_reader_accepts`,
 `test_binding_goes_through_capability_bind`,
-`test_the_container_entrypoint_never_writes_the_route`.
+`test_the_container_entrypoint_never_writes_the_route`,
+`test_flash_model_is_set_through_the_documented_claude_code_variables`.
+
+## CONTEXT7_API_KEY forwarding (separate deliverable)
+
+CTO ANSWER 2026-12-08: the same discipline as `DEEPSEEK_API_KEY`.
+
+| Rule | Where |
+|---|---|
+| `pec-container.yaml` `context7.credential_env_names: [CONTEXT7_API_KEY]` (schema: `pec-container.schema.json` `context7`, required) | config |
+| `pec_container.py` forwards it as `--env CONTEXT7_API_KEY` (NAME only) when the caller's environment holds it, beside the proxy names; never `NAME=value`, never in `container_env`, the route file or the receipt | entrypoint |
+| Inside the container, `context7_stack_proof.resolve_context7()` uses a forwarded key or binds it in-process from Infisical through `ops/secrets/capability_bind.py` (the forwarded machine identity); the value never enters `os.environ`, argv or the receipt | `environment/program-execution/scripts/context7_stack_proof.py:163-195` (unchanged) |
+| Unbound: `_headers()` raises `CONTEXT7_API_KEY missing on the live stack-proof path (source=…)`; the stack-proof FAILs with that cause, never a skip | `context7_stack_proof.py:184-195` (unchanged, now pinned) |
+
+Tests (`tests/environment/program-execution/test_pec_context7_forwarding.py`):
+`test_config_names_the_key_and_carries_no_value`, `test_the_key_is_forwarded_by_name_only`,
+`test_an_absent_key_is_not_forwarded`, `test_an_unbound_key_fails_the_stack_proof_by_name`.
+
+## Q3: `make campaign` never writes the invocation
+
+`ops/make/campaign.mk` no longer sets or exports `L9_PE_OPERATOR_INVOCATION`; its
+header comment no longer calls the plan path the invocation. Tests
+(`tests/environment/program-execution/test_campaign_mk_invocation.py`): no assignment
+or export in the fragment, and the recipe passes an absent invocation through
+unset (run with a stand-in interpreter).
+
+What depended on the synthesis (origin: #1059, `b746903b`):
+
+- `skills/l9-plan/SKILL.md:75` says "The command line is the operator invocation"
+  and `skills/l9-plan/scripts/render_campaign_source.py:701` prints
+  `make campaign <plan.md>` as the operator's `next` line. An operator who runs
+  that line now also supplies their words
+  (`L9_PE_OPERATOR_INVOCATION="<their words>" make campaign <plan.md>`); the bare
+  line is refused `OPERATOR_INVOCATION_REQUIRED`. Both files are outside this
+  lane's paths: reported to the CTO, not edited.
+- Inside a PEC container `inner.sh` step 8 runs `make campaign`; the invocation is
+  forwarded by name (direct or delegated), so the container never relied on it.
+- No test pinned the synthesis; `test_launchability.py:629,674,843,858` set the
+  variable explicitly.
 
 ## Acceptance criteria → tests (delegation)
 

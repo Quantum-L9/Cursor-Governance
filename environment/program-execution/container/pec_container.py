@@ -570,6 +570,9 @@ def build_plan(
                 f"the runner never writes it (no delegation: {why})",
             )
     forwarded += [name for name in config["proxy"]["env_names"] if environ.get(name)]
+    # The stack-proof's Context7 key, by NAME only and only when the caller holds
+    # it; without it the container binds it from Infisical (context7_stack_proof).
+    forwarded += [name for name in config["context7"]["credential_env_names"] if environ.get(name)]
     # GitHub credentials reach the container only for a run that publishes.
     if config["campaign"]["until"] == "pr":
         names = config["github"]["credential_env_names"]

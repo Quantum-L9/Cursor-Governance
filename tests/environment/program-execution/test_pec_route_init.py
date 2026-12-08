@@ -143,3 +143,15 @@ def test_the_container_entrypoint_never_writes_the_route(tmp_path: Path) -> None
     (blocker,) = [b for b in plan.blockers if b["code"] == "INFERENCE_ROUTE_FILE_MISSING"]
     assert "route_init.py" in blocker["detail"]
     assert not route.exists()
+
+
+def test_flash_model_is_set_through_the_documented_claude_code_variables() -> None:
+    """Q2: Claude Code documents CLAUDE_CODE_SUBAGENT_MODEL ("The default model for
+    subagents") and ANTHROPIC_DEFAULT_HAIKU_MODEL ("background functionality") at
+    https://code.claude.com/docs/en/model-config and /sub-agents. The worker model
+    stays deepseek-v4-pro[1m]."""
+    route = route_init.validate(route_init.canonical_bytes())
+    assert route.env["ANTHROPIC_MODEL"] == "deepseek-v4-pro[1m]"
+    assert route.env["CLAUDE_CODE_SUBAGENT_MODEL"] == "deepseek-flash[1m]"
+    assert route.env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "deepseek-flash[1m]"
+    assert "ANTHROPIC_SMALL_FAST_MODEL" not in route.env  # deprecated in the docs
