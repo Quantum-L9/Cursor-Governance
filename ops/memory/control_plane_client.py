@@ -1180,16 +1180,20 @@ class MemoryControlPlaneClient:
         knowledge = candidate.get("knowledge") or {}
         primary_class = knowledge.get("primary_class") if isinstance(knowledge, Mapping) else None
         body = json.dumps(dict(candidate), sort_keys=True)
+        # Read the target namespace before the guard so the hook envelope's
+        # namespace bound (ADR-0033 B7) applies to candidate ingest too (MEM-G5).
+        # An unnamed candidate stays ``None``: the bound checks only a named one.
+        namespace = str((candidate.get("source") or {}).get("namespace") or "")
+        namespaces = (namespace,) if namespace else ()
         if guard := self._guard(
             "ingest_candidate",
             memory_class=str(primary_class) if primary_class else None,
             records=1,
             byte_size=len(body.encode("utf-8")),
             provenance=bool(isinstance(source, Mapping) and source.get("repository")),
+            namespace=namespace or None,
         ):
             return guard
-        namespace = str((candidate.get("source") or {}).get("namespace") or "")
-        namespaces = (namespace,) if namespace else ()
         if relayed := self._relayed(
             "ingest_candidate",
             workspace=workspace,
