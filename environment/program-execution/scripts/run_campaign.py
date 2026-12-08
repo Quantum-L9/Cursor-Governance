@@ -2465,17 +2465,7 @@ def default_make_pr(pec_workspace: Path, campaign_id: str) -> dict[str, Any]:
     SSOT `make pr`; this runner only hands it the verified tree.
     """
     module = _load_script("campaign_publish", PE_ROOT / "scripts" / "campaign_publish.py")
-    launch_path = pec_workspace / "runtime" / "LAUNCH.json"
-    try:
-        launch = json.loads(launch_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise CampaignError(f"cannot publish: launch pointer unreadable at {launch_path}") from exc
-    target = Path(str(launch.get("target_worktree") or launch.get("target_tree") or ""))
-    blueprint = Path(str(launch.get("blueprint") or ""))
-    if not target.is_dir() or not blueprint.is_dir():
-        raise CampaignError(
-            f"cannot publish: launch pointer names no target/blueprint ({launch_path})"
-        )
+    target, blueprint = _launch_target(pec_workspace)
     authority, _invocation = admit_operator_invocation()
     try:
         return module.publish_campaign(
@@ -2506,18 +2496,129 @@ def publication_stack(pec_workspace: Path) -> dict[str, Any] | None:
         raise CampaignError(str(exc), error_code=exc.code) from exc
 
 
+LAUNCH_PATH_UNRESOLVED = "LAUNCH_PATH_UNRESOLVED"
+LAUNCH_WORKTREE_REPAIR_FAILED = "LAUNCH_WORKTREE_REPAIR_FAILED"
+
+
+def _launch_root_map(launch: dict[str, Any], pec_workspace: Path) -> tuple[Path, Path] | None:
+    """``(recorded .l9 root, this machine's .l9 root)`` when the pointer was written elsewhere.
+
+    A PEC container mounts the host run directory at its HOME, so a pointer it
+    wrote names ``/pec/home/.l9/...`` while the host finds that same pointer
+    under ``<run_dir>/.l9``. The pointer's own ``pec_workspace``
+    (``<root>/programs/<cid>``) names the root it was written under; where the
+    pointer was read from names this machine's. None when they are the same
+    place (a container-native publish), or when the recorded workspace does not
+    have that shape, so nothing is re-rooted and an absent path is refused.
+    """
+    recorded = str(launch.get("pec_workspace") or "").strip()
+    if not recorded:
+        return None
+    recorded_ws = Path(recorded)
+    actual_ws = pec_workspace.resolve()
+    if not recorded_ws.is_absolute() or recorded_ws == actual_ws:
+        return None
+    if recorded_ws.exists() and recorded_ws.resolve() == actual_ws:
+        return None
+    if recorded_ws.parts[-2:] != actual_ws.parts[-2:] or actual_ws.parent.name != "programs":
+        return None
+    return recorded_ws.parent.parent, actual_ws.parent.parent
+
+
+def _launch_dir(
+    raw: str, field: str, root_map: tuple[Path, Path] | None, launch_path: Path
+) -> Path:
+    """The directory ``raw`` names on this machine, re-rooted when the pointer was written
+    elsewhere. Refused (LAUNCH_PATH_UNRESOLVED) when it cannot be resolved; never guessed."""
+    if not raw:
+        raise CampaignError(
+            f"cannot publish: launch pointer names no {field} ({launch_path}); "
+            f"{LAUNCH_PATH_UNRESOLVED}",
+            error_code=LAUNCH_PATH_UNRESOLVED,
+        )
+    path = Path(raw)
+    if root_map is not None:
+        recorded_root, host_root = root_map
+        if path.is_relative_to(recorded_root):
+            mapped = host_root / path.relative_to(recorded_root)
+            if mapped.is_dir():
+                return mapped
+            raise CampaignError(
+                f"cannot publish: launch pointer {field} {raw} re-roots from {recorded_root} "
+                f"to {mapped}, which is not a directory on this machine ({launch_path}); "
+                f"{LAUNCH_PATH_UNRESOLVED}",
+                error_code=LAUNCH_PATH_UNRESOLVED,
+            )
+    if path.is_dir():
+        return path
+    where = (
+        f"not under the recorded root {root_map[0]}"
+        if root_map is not None
+        else "and the pointer records no pec_workspace this machine can re-root from"
+    )
+    raise CampaignError(
+        f"cannot publish: launch pointer {field} {raw} is not a directory on this machine, "
+        f"{where} ({launch_path}); refusing to guess; {LAUNCH_PATH_UNRESOLVED}",
+        error_code=LAUNCH_PATH_UNRESOLVED,
+    )
+
+
+def _repair_relocated_worktrees(target: Path, pec_workspace: Path) -> None:
+    """Re-link the integration worktrees a relocated run carries to this machine's paths.
+
+    ``git worktree add`` inside the container wrote absolute container paths into
+    both links (the target's ``.git/worktrees/<name>/gitdir`` and the worktree's
+    ``.git`` file); on the host they name nothing, and the publisher would refuse
+    the worktree as foreign. ``git worktree repair <path>`` run in the moved main
+    worktree re-establishes both directions. Only worktrees under this campaign's
+    ``integration/`` are touched; a failed repair refuses publication.
+    """
+    integration = pec_workspace / "integration"
+    linked = sorted(p for p in integration.glob("*") if (p / ".git").is_file())
+    if not linked:
+        return
+    repaired = run_cmd(
+        ["git", "-C", str(target), "worktree", "repair", *(str(p) for p in linked)],
+        timeout=GIT_TIMEOUT_S,
+        env=git_env(),
+    )
+    if repaired.returncode != 0:
+        raise CampaignError(
+            f"cannot publish: git worktree repair in {target} failed for the relocated "
+            f"integration worktrees: {(repaired.stderr or repaired.stdout).strip()}; "
+            f"{LAUNCH_WORKTREE_REPAIR_FAILED}",
+            error_code=LAUNCH_WORKTREE_REPAIR_FAILED,
+        )
+
+
 def _launch_target(pec_workspace: Path) -> tuple[Path, Path]:
+    """The target checkout and Blueprint the launch pointer names, on this machine.
+
+    The one LAUNCH.json reader for publication: the runner's pr stage
+    (``campaign.until: pr``, inside the container) and ``pec-publish`` on the
+    host both come here. A pointer written in a PEC container is re-rooted from
+    the container's ``.l9`` to the host run directory's (``_launch_root_map``),
+    including pointers written before this re-rooting existed, and its
+    integration worktrees are re-linked; a container-native pointer is used as
+    written. Verification and stack proof stay with campaign_publish.
+    """
     launch_path = pec_workspace / "runtime" / "LAUNCH.json"
     try:
         launch = json.loads(launch_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise CampaignError(f"cannot publish: launch pointer unreadable at {launch_path}") from exc
-    target = Path(str(launch.get("target_worktree") or launch.get("target_tree") or ""))
-    blueprint = Path(str(launch.get("blueprint") or ""))
-    if not target.is_dir() or not blueprint.is_dir():
-        raise CampaignError(
-            f"cannot publish: launch pointer names no target/blueprint ({launch_path})"
-        )
+    if not isinstance(launch, dict):
+        raise CampaignError(f"cannot publish: launch pointer unreadable at {launch_path}")
+    root_map = _launch_root_map(launch, pec_workspace)
+    target = _launch_dir(
+        str(launch.get("target_worktree") or launch.get("target_tree") or ""),
+        "target",
+        root_map,
+        launch_path,
+    )
+    blueprint = _launch_dir(str(launch.get("blueprint") or ""), "blueprint", root_map, launch_path)
+    if root_map is not None:
+        _repair_relocated_worktrees(target, pec_workspace)
     return target, blueprint
 
 
