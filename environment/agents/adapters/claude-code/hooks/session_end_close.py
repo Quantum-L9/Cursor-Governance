@@ -15,6 +15,10 @@ close runs second under a bounded budget. A close the host kills leaves its
 obligation receipt as ``close_incomplete``, which the next SessionStart reports
 as ``CLOSE_GAP`` with ``REPAIR: /end-session``.
 
+Automatic Memory writes are default OFF (operator decision MEM16,
+CANONICAL_LAW §8.18): the close runs only when ``L9_MEMORY_SESSION_END_WRITES``
+is ``1``. Preserve is local git work and runs either way.
+
 Never pushes, never stages, never touches the worktree (rules/49 item 8;
 CANONICAL_LAW §5.1). A subagent or background run closes nothing. Identity is
 derived from host markers (``ops/memory/agent_identity.py``), never configured.
@@ -33,6 +37,14 @@ from typing import Any
 MEM = Path(__file__).resolve().parent.parent / "memory"
 DEFAULT_TOTAL_BUDGET = 50.0
 MIN_ROOT_BUDGET = 5.0
+#: Automatic SessionEnd Memory writes are off unless this is exactly ``1``
+#: (operator decision MEM16, CANONICAL_LAW §8.18). Preserve still runs.
+WRITES_SWITCH = "L9_MEMORY_SESSION_END_WRITES"
+
+
+def writes_enabled() -> bool:
+    """True only when the operator switched automatic SessionEnd writes on."""
+    return os.environ.get(WRITES_SWITCH, "").strip() == "1"
 
 
 def _governance_root() -> Path:
@@ -95,6 +107,10 @@ def close_roots(event: dict[str, Any], session_id: str) -> list[Path]:
 
 
 def close(event: dict[str, Any], session_id: str) -> list[str]:
+    if not writes_enabled():
+        # No Memory call of any kind, and no relay drain: owed entries stay owed.
+        _log(f"automatic Memory close off ({WRITES_SWITCH} is not 1; CANONICAL_LAW §8.18)")
+        return [f"writes_off ({WRITES_SWITCH} unset)"]
     agent_id = st.bind_identity_env()
     if not agent_id:
         return [f"identity_unresolved ({st.unresolved_identity_reason()})"]
