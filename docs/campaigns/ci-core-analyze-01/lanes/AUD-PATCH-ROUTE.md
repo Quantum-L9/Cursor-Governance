@@ -87,7 +87,32 @@ moves the baseline itself.
     refused. A `commit` with no message source (`--no-edit` during a merge, cherry-pick or
     squash) is judged on `MERGE_MSG`/`SQUASH_MSG`. A no-op editor assignment
     (`GIT_EDITOR=true git merge …`) no longer counts as an opaque program. Tests: the round-3
-    round-3 section of `tests/ops/autonomy/test_aud_patch_route_forms.py`.
+    section of `tests/ops/autonomy/test_aud_patch_route_forms.py`.
+  - Round 4 (auditor at `c83a3bf`, CTO REMEDIATE: judge the root, not one pattern). A
+    stopped operation resumes from plain files under the git directory, and any process can
+    rewrite them. So a resume is judged on the steps it will run, and the edits themselves
+    are judged when they take effect. The resumes are `rebase --continue|--skip`,
+    `cherry-pick|revert --continue|--skip` and `am --continue|--skip|--resolved`
+    (`_resume_decision`):
+    - Rebase, merge backend: every remaining step of `rebase-merge/git-rebase-todo` is
+      judged.
+      - An `exec` step goes through the whole Bash chain (`_bash_chain`: assignment store,
+        grant file, CTO write effect, trailer forging, the auditor route and G13), exactly
+        as if typed. `rebase --exec` on the command line is judged the same way.
+      - A replaying step (`pick`, `reword`, `edit`, `squash`, `fixup`, `merge -C|-c`) must
+        replay history of the branch being rebased (an ancestor of `orig-head`), or a commit
+        that verifies as the registered auditor's own.
+      - Inert steps (`break`, `drop`, `label`, `reset`, `update-ref`, `noop`) pass. An
+        unknown step is refused.
+    - Rebase, apply backend, and am: every remaining patch `rebase-apply/NNNN` (`next` to
+      `last`) is judged the same way, by its `From <sha>` line and its message.
+    - Cherry-pick and revert: `CHERRY_PICK_HEAD` and every `pick` of `sequencer/todo` are
+      judged.
+    - A state file that exists but cannot be read is refused.
+
+    The same round fixed `_mails`. A patch with no diff, such as an empty commit, has no `---`
+    line, and its message, trailer included, had been read as diff text. Tests: the round-4
+    section of `test_aud_patch_route_forms.py`.
 
   Tests: the auditor's `test_audit_every_commit_form_carrying_the_trailer_is_refused[*]`, and
   `tests/ops/autonomy/test_aud_patch_route_forms.py` for the adjacent forms. The lane's test

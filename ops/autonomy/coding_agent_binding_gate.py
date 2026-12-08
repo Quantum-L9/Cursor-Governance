@@ -2289,11 +2289,25 @@ def _commit_message(verb: str, args: list[str], stdin: str | None, repo: Path) -
 
 
 def auditor_trailer_forge_decision(
-    command: str, cwd: Path, role: str | None, roles: Any
+    command: str,
+    cwd: Path,
+    role: str | None,
+    roles: Any,
+    *,
+    chain: Callable[[str, Path], Decision | None] | None = None,
 ) -> Decision | None:
-    """Refuse a non-auditor commit that carries the auditor trailer (None = no ruling)."""
+    """Refuse a non-auditor commit that carries the auditor trailer (None = no ruling).
+
+    ``chain`` judges a command git runs later on the session's behalf (a stopped rebase's
+    `exec` step); ``evaluate`` passes the whole Bash chain, and a direct call judges it with
+    this function alone."""
     if role == roles.ROLE_AUDITOR or "git" not in command:
         return None
+    if chain is None:
+
+        def chain(inner: str, where: Path) -> Decision | None:
+            return auditor_trailer_forge_decision(inner, where, role, roles)
+
     try:
         judged = _executed_segments(command)
     except _TooDeep:
@@ -2339,6 +2353,15 @@ def auditor_trailer_forge_decision(
         if opaque or (editor_set and _opens_editor(verb, args)):
             if opaque or verb != "fast-import":
                 return _unreadable(who, segment, roles)
+        if _resumes(verb, args):
+            # Auditor round 4: a resume runs the steps git saved when the operation stopped
+            # (a rebase todo, a sequencer list, the patches of an am). Those files are plain
+            # files any process can rewrite, so the resume is judged on what they now say.
+            ruling = _resume_decision(verb, repo, who, segment, roles, chain)
+            if ruling is not None:
+                return ruling
+        if verb == "am":
+            continue  # its patches are judged by auditor_patch_route_decision
         if verb in _CONTINUABLE and "--continue" in args:
             # Auditor round 3: `--continue` commits the message git prepared, through the
             # editor git resolves (`git config core.editor` included). Only a no-op editor
@@ -2355,7 +2378,7 @@ def auditor_trailer_forge_decision(
         if verb == "rebase":
             # `--exec <cmd>` runs a command after each replayed commit: judge it as one.
             for program in _option_values(args, frozenset({"-x", "--exec"})):
-                ruling = auditor_trailer_forge_decision(program, here, role, roles)
+                ruling = chain(program, here)
                 if ruling is not None:
                     return ruling
             if {"-i", "--interactive"}.intersection(args) or "--edit-todo" in args:
@@ -2390,8 +2413,225 @@ def auditor_trailer_forge_decision(
 
 #: git commands that create a commit whose message the command can choose.
 _COMMIT_CREATORS = frozenset(
-    {"commit", "commit-tree", "merge", "rebase", "revert", "cherry-pick", "fast-import"}
+    {"commit", "commit-tree", "merge", "rebase", "revert", "cherry-pick", "fast-import", "am"}
 )
+#: Options that resume a stopped operation from the state git saved.
+_RESUME_OPTIONS = frozenset({"--continue", "--skip"})
+#: Rebase todo commands, by every spelling git accepts.
+_TODO_REPLAYS = frozenset({"pick", "p", "reword", "r", "edit", "e", "squash", "s", "fixup", "f"})
+_TODO_EXEC = frozenset({"exec", "x"})
+_TODO_MERGE = frozenset({"merge", "m"})
+_TODO_INERT = frozenset(
+    {"break", "b", "drop", "d", "label", "l", "reset", "t", "update-ref", "u", "noop"}
+)
+_MAIL_SHA = re.compile(r"^From ([0-9a-f]{40}) ", re.MULTILINE)
+
+
+def _resumes(verb: str, args: list[str]) -> bool:
+    if verb in {"rebase", "cherry-pick", "revert"}:
+        return bool(_RESUME_OPTIONS.intersection(args))
+    if verb == "am":
+        return bool(_RESUME_OPTIONS.intersection(args) or {"-r", "--resolved"}.intersection(args))
+    return False
+
+
+def _git_dir(repo: Path) -> Path | None:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--absolute-git-dir"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return Path(proc.stdout.decode(errors="replace").strip())
+
+
+def _is_ancestor(repo: Path, commit: str, of: str) -> bool:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "merge-base", "--is-ancestor", commit, of],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0
+
+
+def _replayed_commit_reason(
+    repo: Path,
+    commit: _AuditorCommit,
+    sha: str | None,
+    orig_head: str | None,
+    roles: Any,
+) -> str | None:
+    """None when replaying ``commit`` writes no auditor trailer it may not: it carries none,
+    it is already history of the branch being replayed (``orig_head``), or it verifies as
+    the registered auditor's own commit."""
+    if not roles._carries_auditor_trailer(commit.message):
+        return None
+    if sha and orig_head and _is_ancestor(repo, sha, orig_head):
+        return None
+    cto = _lane_cto_session(roles)
+    registered = registered_auditors(repo, cto, roles) if cto else {}
+    return verify_auditor_commit(commit, registered, roles)
+
+
+def _read(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _resume_decision(
+    verb: str,
+    repo: Path,
+    who: str,
+    segment: str,
+    roles: Any,
+    chain: Callable[[str, Path], Decision | None],
+) -> Decision | None:
+    """Judge what resuming ``verb`` will do, from the state git saved (auditor round 4).
+
+    * rebase (merge backend): every remaining step of ``rebase-merge/git-rebase-todo``.
+      An ``exec`` step is judged by ``chain`` as the command it is. A step that replays a
+      commit (``pick``/``reword``/``edit``/``squash``/``fixup``/``merge -C|-c``) must replay
+      history of the branch being rebased, or a commit that verifies as the registered
+      auditor's own. Inert steps pass; an unknown step is refused.
+    * rebase (apply backend) and am: every remaining patch of ``rebase-apply``, judged the
+      same way by its ``From <sha>`` line and message.
+    * cherry-pick and revert: ``CHERRY_PICK_HEAD`` and every ``pick`` of ``sequencer/todo``.
+    A state file that exists but cannot be read is refused. No saved state: nothing to judge."""
+    git_dir = _git_dir(repo)
+    if git_dir is None:
+        return None  # not a repository: git itself refuses the resume
+    refuse = Decision
+
+    def unreadable(what: str) -> Decision:
+        return refuse(
+            False,
+            f"cannot read {what}, which `{segment.strip()[:80]}` would resume; a resume by "
+            f"{who} is judged on every step it runs. {ROLE_LAW}.",
+        )
+
+    def replay(sha: str, orig: str | None) -> Decision | None:
+        commits = _picked_commits(repo, [sha])
+        if commits is None:
+            return unreadable(f"commit {sha}")
+        for commit in commits:
+            reason = _replayed_commit_reason(repo, commit, sha, orig, roles)
+            if reason is not None:
+                return refuse(
+                    False,
+                    f"`{segment.strip()[:80]}` would replay {sha[:12]}, marked "
+                    f"{roles.AUDITOR_TRAILER!r}, which is neither history of the branch being "
+                    f"rewritten nor a verified auditor commit: {reason}. {ROLE_LAW}.",
+                )
+        return None
+
+    def patches(apply_dir: Path, orig: str | None) -> Decision | None:
+        nxt, last = _read(apply_dir / "next"), _read(apply_dir / "last")
+        if nxt is None or last is None:
+            return unreadable(f"{apply_dir}/next|last")
+        try:
+            first, final = int(nxt.strip()), int(last.strip())
+        except ValueError:
+            return unreadable(f"{apply_dir}/next|last")
+        for number in range(first, final + 1):
+            text = _read(apply_dir / f"{number:04d}")
+            if text is None:
+                return unreadable(f"{apply_dir}/{number:04d}")
+            shas = _MAIL_SHA.findall(text)
+            for index, commit in enumerate(_mails(text)):
+                sha = shas[index] if index < len(shas) else None
+                reason = _replayed_commit_reason(repo, commit, sha, orig, roles)
+                if reason is not None:
+                    return refuse(
+                        False,
+                        f"`{segment.strip()[:80]}` would apply patch {number:04d}, marked "
+                        f"{roles.AUDITOR_TRAILER!r}, which does not verify: {reason}. "
+                        f"{ROLE_LAW}.",
+                    )
+        return None
+
+    merge_dir, apply_dir = git_dir / "rebase-merge", git_dir / "rebase-apply"
+    if verb == "rebase" and merge_dir.is_dir():
+        todo = _read(merge_dir / "git-rebase-todo")
+        orig = _read(merge_dir / "orig-head")
+        if todo is None or orig is None:
+            return unreadable(f"{merge_dir}/git-rebase-todo")
+        for line in todo.splitlines():
+            step = line.strip()
+            if not step or step.startswith("#"):
+                continue
+            word, _, rest = step.partition(" ")
+            if word in _TODO_EXEC:
+                ruling = chain(rest.strip(), repo)
+                if ruling is not None:
+                    return ruling
+            elif word in _TODO_REPLAYS:
+                tokens = [t for t in rest.split() if t not in {"-C", "-c"}]
+                if not tokens:
+                    return unreadable(f"the step {step!r}")
+                ruling = replay(tokens[0], orig.strip())
+                if ruling is not None:
+                    return ruling
+            elif word in _TODO_MERGE:
+                tokens = rest.split()
+                for at, token in enumerate(tokens[:-1]):
+                    if token in {"-C", "-c"}:
+                        ruling = replay(tokens[at + 1], orig.strip())
+                        if ruling is not None:
+                            return ruling
+            elif word not in _TODO_INERT:
+                return refuse(
+                    False,
+                    f"the stopped rebase holds a step the gate does not know ({step!r}); "
+                    f"{who} may resume it only when every step is judged. {ROLE_LAW}.",
+                )
+        return None
+    if verb in {"rebase", "am"} and apply_dir.is_dir():
+        orig = _read(apply_dir / "orig-head") if verb == "rebase" else None
+        return patches(apply_dir, orig.strip() if orig else None)
+    if verb in {"cherry-pick", "revert"}:
+        if verb == "cherry-pick":
+            head = _read(git_dir / "CHERRY_PICK_HEAD")
+            if head is not None:
+                ruling = replay(head.strip(), None)
+                if ruling is not None:
+                    return ruling
+        todo_path = git_dir / "sequencer" / "todo"
+        if todo_path.exists():
+            todo = _read(todo_path)
+            if todo is None:
+                return unreadable(str(todo_path))
+            for line in todo.splitlines():
+                step = line.strip()
+                if not step or step.startswith("#"):
+                    continue
+                word, _, rest = step.partition(" ")
+                if word in {"pick", "p"}:
+                    tokens = rest.split()
+                    if not tokens:
+                        return unreadable(f"the step {step!r}")
+                    ruling = replay(tokens[0], None)
+                    if ruling is not None:
+                        return ruling
+                elif word not in {"revert", "r"}:
+                    return refuse(
+                        False,
+                        f"the stopped {verb} holds a step the gate does not know ({step!r}). "
+                        f"{ROLE_LAW}.",
+                    )
+    return None
+
+
 #: An editor assignment in the command text (`GIT_EDITOR=…`, `export EDITOR=…`); the group is
 #: its value.
 _EDITOR_ASSIGNMENT = re.compile(
@@ -2748,8 +2988,12 @@ def _mails(text: str) -> list[_AuditorCommit]:
         payload = mail.get_payload()
         body = payload if isinstance(payload, str) else ""
         notes, _sep, diff = body.partition("\n---\n")
-        if not _sep:
+        if not _sep and "\ndiff --git " in "\n" + body:
             notes, diff = "", body
+        elif not _sep:
+            # A patch with no diff (an empty commit) has no `---` line: its whole body is the
+            # message, up to the `-- ` signature format-patch appends.
+            notes, diff = body.split("\n-- \n", 1)[0], ""
         paths = tuple(
             match.group(1).strip()
             for section in _DIFF_GIT.split(diff)[1:]
@@ -4459,6 +4703,42 @@ def assignment_store_bash_decision(
     return None
 
 
+def _bash_chain(
+    command: str,
+    cwd: Path,
+    role: str | None,
+    roles: Any,
+    env: Any,
+    own_ids: tuple[str, ...],
+) -> Decision:
+    """Every Bash ruling, in order, for ``command`` run in ``cwd``.
+
+    It is also the judge of a command git will run later on the session's behalf: an `exec`
+    step of a stopped rebase is judged by this same chain when `--continue` resumes it
+    (AUD-PATCH-ROUTE auditor round 4)."""
+
+    def chain(inner: str, where: Path) -> Decision | None:
+        verdict = _bash_chain(inner, where, role, roles, env, own_ids)
+        return None if verdict.allow else verdict
+
+    store_write = assignment_store_bash_decision(command, cwd, role, env=env)
+    if store_write is not None:
+        return store_write
+    grant_write = cto_grant_file_bash_decision(command, cwd, role, roles)
+    if grant_write is not None:
+        return grant_write
+    out_of_scope = cto_bash_write_decision(command, cwd, role, roles, own_ids)
+    if out_of_scope is not None:
+        return out_of_scope
+    forged = auditor_trailer_forge_decision(command, cwd, role, roles, chain=chain)
+    if forged is not None:
+        return forged
+    route, accepted = auditor_patch_route_decision(command, cwd, role, roles)
+    if route is not None:
+        return route
+    return bash_auditor_decision(command, cwd, role, roles, accepted_auditor_paths=accepted)
+
+
 def evaluate(
     tool_name: str,
     tool_input: Any,
@@ -4484,25 +4764,8 @@ def evaluate(
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        store_write = assignment_store_bash_decision(str(command or ""), cwd, role, env=env)
-        if store_write is not None:
-            return store_write
-        grant_write = cto_grant_file_bash_decision(str(command or ""), cwd, role, roles)
-        if grant_write is not None:
-            return grant_write
         own_ids = (session_id or "", roles.remote_session_id())
-        out_of_scope = cto_bash_write_decision(str(command or ""), cwd, role, roles, own_ids)
-        if out_of_scope is not None:
-            return out_of_scope
-        forged = auditor_trailer_forge_decision(str(command or ""), cwd, role, roles)
-        if forged is not None:
-            return forged
-        route, accepted = auditor_patch_route_decision(str(command or ""), cwd, role, roles)
-        if route is not None:
-            return route
-        return bash_auditor_decision(
-            str(command or ""), cwd, role, roles, accepted_auditor_paths=accepted
-        )
+        return _bash_chain(str(command or ""), cwd, role, roles, env, own_ids)
 
     target = mutated_path(tool_name, tool_input)
     anchor = target if target is not None else cwd

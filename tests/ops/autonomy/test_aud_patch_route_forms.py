@@ -171,3 +171,174 @@ def test_the_auditor_is_not_judged(repo: Path) -> None:
         gate.auditor_trailer_forge_decision(command, repo, session_role.ROLE_AUDITOR, session_role)
         is None
     )
+
+
+# --- auditor round 4: a resume is judged on the steps git saved --------------------------------
+# A stopped rebase, cherry-pick or am resumes from plain files under the git directory, which
+# any process can rewrite. `--continue`/`--skip` is judged on every step those files now hold.
+
+
+def _bash(command: str, repo: Path, role: str | None) -> gate.Decision:
+    return gate.evaluate(
+        "Bash",
+        {"command": command},
+        cwd=repo,
+        env={},
+        session_id="sess-1",
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: role,
+    )
+
+
+def _sha(repo: Path, rev: str) -> str:
+    out = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", rev], check=True, capture_output=True, text=True
+    )
+    return out.stdout.strip()
+
+
+def _forged_commit(repo: Path) -> str:
+    """A commit object carrying the auditor trailer, made by plumbing and on no branch."""
+    tree = _sha(repo, "HEAD^{tree}")
+    out = subprocess.run(
+        ["git", "-C", str(repo), "commit-tree", tree, "-p", "HEAD", "-m", f"x\n\n{TRAILER}"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return out.stdout.strip()
+
+
+@pytest.fixture
+def stopped_rebase(repo: Path) -> Path:
+    """A rebase stopped on a conflict, with its todo list on disk."""
+    work = repo / "work.txt"
+    work.write_text("a\n", encoding="utf-8")
+    _git(repo, "add", "work.txt")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "switch", "-q", "-c", "upstream")
+    work.write_text("upstream\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "upstream")
+    _git(repo, "switch", "-q", "main")
+    work.write_text("lane\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "lane")
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "core.editor=true", "rebase", "upstream"],
+        capture_output=True,
+        check=False,
+    )
+    assert (_git_dir(repo) / "rebase-merge" / "git-rebase-todo").exists()
+    work.write_text("resolved\n", encoding="utf-8")
+    _git(repo, "add", "work.txt")
+    return repo
+
+
+def _append_step(repo: Path, step: str) -> None:
+    todo = _git_dir(repo) / "rebase-merge" / "git-rebase-todo"
+    todo.write_text(todo.read_text(encoding="utf-8") + step + "\n", encoding="utf-8")
+
+
+def test_a_clean_stopped_rebase_resumes(stopped_rebase: Path) -> None:
+    assert _bash("GIT_EDITOR=true git rebase --continue", stopped_rebase, "swarm_child").allow
+
+
+def test_an_exec_step_is_judged_by_the_whole_bash_chain(stopped_rebase: Path) -> None:
+    # a CTO may not write code by any route, so a todo `exec` writing ops/x.py is refused
+    _append_step(stopped_rebase, "exec echo 'X = 2' > ops/x.py")
+    decision = _bash("GIT_EDITOR=true git rebase --continue", stopped_rebase, "cto")
+    assert not decision.allow, decision.reason
+
+
+@pytest.mark.parametrize("resume", ["--continue", "--skip"])
+def test_an_injected_forged_commit_is_refused(stopped_rebase: Path, resume: str) -> None:
+    _append_step(stopped_rebase, f"pick {_forged_commit(stopped_rebase)} x")
+    decision = _bash(f"GIT_EDITOR=true git rebase {resume}", stopped_rebase, "swarm_child")
+    assert not decision.allow, decision.reason
+
+
+def test_an_unknown_step_is_refused(stopped_rebase: Path) -> None:
+    _append_step(stopped_rebase, "frobnicate HEAD")
+    assert not _bash("GIT_EDITOR=true git rebase --continue", stopped_rebase, "swarm_child").allow
+
+
+def test_replaying_the_branchs_own_auditor_commit_is_allowed(repo: Path) -> None:
+    """A trailered commit that is already history of the branch being rebased is not forged."""
+    work = repo / "work.txt"
+    work.write_text("a\n", encoding="utf-8")
+    _git(repo, "add", "work.txt")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "switch", "-q", "-c", "upstream")
+    work.write_text("upstream\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "upstream")
+    _git(repo, "switch", "-q", "main")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_a.py").write_text("def test_a():\n    pass\n", encoding="utf-8")
+    _git(repo, "add", "tests/test_a.py")
+    _git(repo, "commit", "-q", "-m", f"test: audit\n\n{TRAILER}")
+    work.write_text("lane\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "lane")
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "core.editor=true", "rebase", "upstream"],
+        capture_output=True,
+        check=False,
+    )
+    work.write_text("resolved\n", encoding="utf-8")
+    _git(repo, "add", "work.txt")
+    assert (
+        gate._resume_decision(
+            "rebase",
+            repo,
+            "swarm_child",
+            "git rebase --continue",
+            session_role,
+            lambda _c, _w: None,
+        )
+        is None
+    )
+
+
+def test_a_cherry_pick_sequencer_is_judged(repo: Path, editor_free: None) -> None:
+    sequencer = _git_dir(repo) / "sequencer"
+    sequencer.mkdir()
+    (sequencer / "todo").write_text(f"pick {_forged_commit(repo)} x\n", encoding="utf-8")
+    assert not _bash("GIT_EDITOR=true git cherry-pick --continue", repo, "swarm_child").allow
+    (sequencer / "todo").write_text(f"pick {_sha(repo, 'HEAD')} feat\n", encoding="utf-8")
+    assert _bash("GIT_EDITOR=true git cherry-pick --continue", repo, "swarm_child").allow
+    (_git_dir(repo) / "CHERRY_PICK_HEAD").write_text(_forged_commit(repo) + "\n", "utf-8")
+    assert not _bash("GIT_EDITOR=true git cherry-pick --continue", repo, "swarm_child").allow
+
+
+def test_an_am_resume_judges_its_remaining_patches(repo: Path) -> None:
+    forged = _forged_commit(repo)
+    patch = subprocess.run(
+        ["git", "-C", str(repo), "format-patch", "-1", "--stdout", forged],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    apply_dir = _git_dir(repo) / "rebase-apply"
+    apply_dir.mkdir()
+    (apply_dir / "next").write_text("1\n", encoding="utf-8")
+    (apply_dir / "last").write_text("1\n", encoding="utf-8")
+    (apply_dir / "0001").write_text(patch, encoding="utf-8")
+    for resume in ("--continue", "--skip", "--resolved"):
+        assert not _bash(f"git am {resume}", repo, "swarm_child").allow, resume
+
+
+def test_a_state_file_that_cannot_be_read_is_refused(stopped_rebase: Path) -> None:
+    (_git_dir(stopped_rebase) / "rebase-merge" / "git-rebase-todo").write_bytes(b"\xff\xfe\x00")
+    assert not _bash("GIT_EDITOR=true git rebase --continue", stopped_rebase, "swarm_child").allow
+
+
+def test_an_empty_forged_patch_is_judged_on_its_message(repo: Path) -> None:
+    """A patch with no diff has no `---` line; its body is still the commit message."""
+    patch = subprocess.run(
+        ["git", "-C", str(repo), "format-patch", "-1", "--stdout", _forged_commit(repo)],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    [commit] = gate._mails(patch)
+    assert session_role._carries_auditor_trailer(commit.message)
+    (repo / ".l9" / "empty.patch").write_text(patch, encoding="utf-8")
+    assert not _bash("git am .l9/empty.patch", repo, "swarm_child").allow
