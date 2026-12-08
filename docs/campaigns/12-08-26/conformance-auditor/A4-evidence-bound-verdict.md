@@ -77,6 +77,33 @@ Obligation integrated_subject_review: NOT_APPLICABLE
   states them. `governance/cto-mode/schemas/audit_verdict.schema.json` gains them as optional
   properties (an additive amendment; the schema stays `v1`).
 
+## Narrow supersede (directive M-A4-3)
+
+Before this change, a FAIL and a later PASS at the same head were always `VERDICT_CONTRADICTED`.
+That forced a synthetic head move after a CTO grant cleared a scope-only FAIL. A later verdict may
+now supersede an earlier one when it carries both of these lines:
+
+```text
+Supersedes: <comment id of the earlier verdict>
+Grant: <decision id, e.g. CA-D15> — <the scope the grant cleared>
+```
+
+- **The two lines travel together.** Either one alone, a non-numeric id, a grant with no scope, or
+  more than one of either line is `SUPERSEDE_MALFORMED`.
+- **The supersede holds only when** the target is an earlier verdict on the same PR, at the same
+  head, by the same auditor.
+- **A different auditor's supersede is ignored**, so the two verdicts still contradict:
+  `VERDICT_CONTRADICTED`.
+- **These targets are refused (`SUPERSEDE_REFUSED`):** no verdict on this PR (another PR's comment
+  is never on this PR), a verdict at another head, or a verdict that is not earlier.
+- **A grant never clears a red criterion.** A FAIL that names an executable failing criterion (an
+  `expect:fail` audit test, or a closure's negative regression witness test) is still red at the
+  same head. Superseding it is `SUPERSEDE_REFUSED`.
+- **merge_policy honors only the latest verdict that has not been superseded,** because it reads
+  `verify()`.
+
+The schema gains `supersedes` and `grant` as optional properties.
+
 ## The evidence check (`ops/autonomy/merge_policy.py`)
 
 `evaluate()` checks the audit tests only after `audit_verdict.verify` accepts a PASS at the live
@@ -113,7 +140,11 @@ default.
 3. A PASS listing an UNKNOWN (or FAIL) applicable obligation is rejected, and so is a PASS whose
    named audit test is intentionally failing (`expect:fail`).
 4. Closure fields, audit tests and obligations round-trip through parse and render.
-5. The targeted tests pass; the full suite is NOT RUN (gate). The new tests are in
+5. (M-A4-3) A granted supersede by the same auditor at the same head stands, and merge_policy
+   honors it. Negative tests cover: a different auditor (still contradicted); no `Supersedes`
+   line (contradicted); a target at another head or on no verdict of this PR, or a target that is
+   not earlier (refused); a superseded FAIL whose criterion is red (refused); and malformed lines.
+6. The targeted tests pass; the full suite is NOT RUN (gate). The new tests are in
    `tests/ops/autonomy`, which `REPO_TEST_FAST_PATHS` already collects, so `Repo.mk` needs no
    change.
 

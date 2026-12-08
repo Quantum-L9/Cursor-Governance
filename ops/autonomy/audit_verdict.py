@@ -22,6 +22,9 @@ and, optionally (lane A4, CA-D12, amended in place; a verdict without them is un
     Audit tests:                                        (auditor-contributed tests the PASS
     - <path> sha256:<64-hex> [expect:fail]               rests on; or 'Audit tests: none')
     Obligation <name>: PASS|FAIL|UNKNOWN|NOT_APPLICABLE [— <note>]   (composition obligations)
+    Supersedes: <comment id of an earlier verdict>      (M-A4-3: only with a Grant line; same
+    Grant: <decision id> — <the scope it cleared>        head, same auditor, never over a red
+                                                          criterion)
 
 A PASS that names an ``expect:fail`` audit test (an intentionally failing criterion) or an
 obligation that is FAIL or UNKNOWN is refused: a green verdict never stands on an unmet or unknown
@@ -92,6 +95,8 @@ AUDIT_TESTS_MALFORMED = "AUDIT_TESTS_MALFORMED"
 OBLIGATION_MALFORMED = "OBLIGATION_MALFORMED"
 OBLIGATION_NOT_CLOSED = "OBLIGATION_NOT_CLOSED"
 PASS_WITH_FAILING_CRITERION = "PASS_WITH_FAILING_CRITERION"
+SUPERSEDE_MALFORMED = "SUPERSEDE_MALFORMED"
+SUPERSEDE_REFUSED = "SUPERSEDE_REFUSED"
 
 #: Composition obligations (master directive, folded into A4; the names of the swarm-auditor
 #: profile's composition obligations in skills/l9-pr-audit).
@@ -155,6 +160,12 @@ _CLOSURE_FIELD = re.compile(
 )
 _WITNESS_TEST = re.compile(
     r"`?(?P<path>[A-Za-z0-9_./-]+\.py)`?[^\n]*?sha256[: ]?[ \t]*`?(?P<sha>[0-9a-f]{64})`?"
+)
+_SUPERSEDES_LEAD = re.compile(r"^[ \t]*supersedes[ \t]*:", re.I)
+_SUPERSEDES = re.compile(r"^[ \t]*Supersedes: (?P<id>[1-9][0-9]*)[ \t]*$")
+_GRANT_LEAD = re.compile(r"^[ \t]*grant[ \t]*:", re.I)
+_GRANT = re.compile(
+    r"^[ \t]*Grant: (?P<id>[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)[ \t]+(?:—|-)[ \t]+(?P<scope>\S.*?)[ \t]*$"
 )
 _ISSUE_URL = re.compile(rf"/repos/(?P<repo>{_REPO})/issues/(?P<pr>{_PR})/?$")
 
@@ -256,6 +267,17 @@ class Closure:
 
 
 @dataclass(frozen=True)
+class Grant:
+    """The clearing grant a superseding verdict cites: a decision id and the scope it cleared."""
+
+    decision: str
+    scope: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {"decision": self.decision, "scope": self.scope}
+
+
+@dataclass(frozen=True)
 class VerdictRecord:
     """One verdict, schema ``l9.audit-verdict/v1``."""
 
@@ -272,6 +294,8 @@ class VerdictRecord:
     closures: tuple[Closure, ...] = field(default=())
     audit_tests: tuple[AuditTest, ...] | None = None
     obligations: tuple[Obligation, ...] = field(default=())
+    supersedes: int | None = None
+    grant: Grant | None = None
 
     @property
     def passed(self) -> bool:
@@ -301,6 +325,10 @@ class VerdictRecord:
             extra["audit_tests"] = [test.to_dict() for test in self.audit_tests]
         if self.obligations:
             extra["obligations"] = [ob.to_dict() for ob in self.obligations]
+        if self.supersedes is not None:
+            extra["supersedes"] = self.supersedes
+        if self.grant is not None:
+            extra["grant"] = self.grant.to_dict()
         return extra
 
 
@@ -447,6 +475,94 @@ def _obligations(body: str) -> tuple[Obligation, ...] | Refusal:
     return tuple(found)
 
 
+def _supersede(body: str) -> tuple[int, Grant] | Refusal | None:
+    """The ``Supersedes:`` and ``Grant:`` pair, which only travel together (M-A4-3)."""
+    leads = [line for line in body.splitlines() if _SUPERSEDES_LEAD.match(line)]
+    grants = [line for line in body.splitlines() if _GRANT_LEAD.match(line)]
+    if not leads and not grants:
+        return None
+    if len(leads) != 1 or len(grants) != 1:
+        return Refusal(
+            SUPERSEDE_MALFORMED,
+            "a superseding verdict carries exactly one 'Supersedes: <comment id>' line and "
+            "exactly one 'Grant: <decision id> — <scope>' line",
+        )
+    target = _SUPERSEDES.match(leads[0])
+    if not target:
+        return Refusal(
+            SUPERSEDE_MALFORMED, f"{leads[0].strip()[:120]!r} is not 'Supersedes: <comment id>'"
+        )
+    grant = _GRANT.match(grants[0])
+    if not grant:
+        return Refusal(
+            SUPERSEDE_MALFORMED,
+            f"{grants[0].strip()[:120]!r} is not 'Grant: <decision id> — <scope it cleared>'",
+        )
+    return int(target["id"]), Grant(grant["id"], grant["scope"])
+
+
+def _red_criteria(record: VerdictRecord) -> list[str]:
+    """Executable failing criteria a verdict names: expect:fail audit tests, closure witnesses."""
+    red = [test.path for test in record.audit_tests or () if test.expect == "fail"]
+    red += [path for closure in record.closures for path, _ in closure.witness_tests]
+    return sorted(set(red))
+
+
+def _apply_supersedes(
+    at_head: list[VerdictRecord], by_id: Mapping[int, VerdictRecord]
+) -> list[VerdictRecord] | Refusal:
+    """The verdicts at the head that no valid ``Supersedes:`` replaces.
+
+    A supersede holds only for an earlier verdict on the same PR at the same head by the same
+    auditor. One by another auditor is ignored, so the two still contradict. One pointing at no
+    verdict, at another head or PR, or at a FAIL that names an executable failing criterion is
+    refused: at the same head that criterion is still red, and a grant clears scope, never a red
+    criterion.
+    """
+    superseded: set[int] = set()
+    for record in at_head:
+        if record.supersedes is None:
+            continue
+        target = by_id.get(record.supersedes)
+        if target is None:
+            return Refusal(
+                SUPERSEDE_REFUSED,
+                f"comment {record.comment_id} supersedes {record.supersedes}, "
+                "which is no verdict on this PR",
+            )
+        if (
+            target.repo.lower() != record.repo.lower()
+            or target.pr != record.pr
+            or target.head_sha != record.head_sha
+        ):
+            return Refusal(
+                SUPERSEDE_REFUSED,
+                f"comment {record.comment_id} supersedes {target.comment_id}, a verdict at "
+                f"{target.repo}#{target.pr}@{target.head_sha}, not at this head",
+            )
+        if _order_key(target) >= _order_key(record):
+            return Refusal(
+                SUPERSEDE_REFUSED,
+                f"comment {record.comment_id} supersedes {target.comment_id}, which is not earlier",
+            )
+        if target.auditor != record.auditor:
+            continue  # another auditor's verdict stands; the contradiction check decides
+        red = _red_criteria(target) if not target.passed else []
+        if red:
+            return Refusal(
+                SUPERSEDE_REFUSED,
+                f"comment {record.comment_id} supersedes FAIL {target.comment_id}, whose "
+                f"executable criterion is still red at {record.head_sha}: {', '.join(red)}; "
+                "a grant clears scope, never a red criterion",
+            )
+        superseded.add(target.comment_id)
+    return [record for record in at_head if record.comment_id not in superseded]
+
+
+def _order_key(record: VerdictRecord) -> tuple[str, int]:
+    return record.issued_at, record.comment_id
+
+
 def _closures(body: str) -> tuple[Closure, ...]:
     """Closure records of the findings a comment describes. Lenient: prose is never refused."""
     closures: list[Closure] = []
@@ -580,6 +696,9 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
     obligations = _obligations(body)
     if isinstance(obligations, Refusal):
         return obligations
+    supersede = _supersede(body)
+    if isinstance(supersede, Refusal):
+        return supersede
     if line.group("verdict") == "PASS":
         failing = [t.path for t in audit_tests or () if t.expect == "fail"]
         if failing:
@@ -617,6 +736,8 @@ def parse_comment(comment: Mapping[str, Any]) -> VerdictRecord | Refusal:
         closures=_closures(body),
         audit_tests=audit_tests,
         obligations=obligations,
+        supersedes=supersede[0] if supersede else None,
+        grant=supersede[1] if supersede else None,
     )
     import jsonschema  # noqa: PLC0415 - governance venv dependency
 
@@ -695,6 +816,7 @@ def verify(
         return Refusal(COMMENTS_UNREADABLE, f"cannot read {repo}#{pr}'s comments: {exc}")
 
     at_head: list[VerdictRecord] = []
+    by_id: dict[int, VerdictRecord] = {}
     malformed_at_head: list[str] = []
     skipped = 0
     for comment in sorted(comments, key=_order):
@@ -706,6 +828,7 @@ def verify(
             if _names_head(comment, repo, pr, head_sha):
                 malformed_at_head.append(f"comment {comment.get('id')}: {parsed.reason}")
             continue
+        by_id[parsed.comment_id] = parsed
         if parsed.repo.lower() == repo.lower() and parsed.pr == pr and parsed.head_sha == head_sha:
             at_head.append(parsed)
     if not at_head:
@@ -718,6 +841,10 @@ def verify(
             VERDICT_MALFORMED_AT_HEAD,
             f"a verdict at {head_sha} does not parse ({'; '.join(malformed_at_head)})",
         )
+    standing = _apply_supersedes(at_head, by_id)
+    if isinstance(standing, Refusal):
+        return standing
+    at_head = standing
     if len({record.verdict for record in at_head}) > 1:
         sequence = ", ".join(f"{r.verdict} (comment {r.comment_id})" for r in at_head)
         return Refusal(VERDICT_CONTRADICTED, f"verdicts at {head_sha} disagree: {sequence}")

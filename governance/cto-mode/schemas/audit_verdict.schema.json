@@ -239,6 +239,27 @@
           }
         }
       }
+    },
+    "supersedes": {
+      "description": "Optional (M-A4-3): the comment id of an earlier verdict this one supersedes, from its 'Supersedes: <comment id>' line; always paired with grant. verify() honors it only for an earlier verdict on the same PR at the same head by the same auditor, and refuses it for a FAIL whose executable criterion (an expect:fail audit test or a closure witness test) is still red at that head.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "grant": {
+      "description": "Optional (M-A4-3): the clearing grant a superseding verdict cites, from its 'Grant: <decision id> \u2014 <scope>' line; always paired with supersedes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "scope"],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$"
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   },
   "$defs": {

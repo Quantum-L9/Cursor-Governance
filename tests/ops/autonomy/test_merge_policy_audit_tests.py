@@ -302,3 +302,22 @@ def test_rest_tree_client(monkeypatch: pytest.MonkeyPatch) -> None:
         tree.file_bytes(REPO, HEAD, "broken.py")
     assert calls[0][-1] == f"repos/{REPO}/contents/present.py?ref={HEAD}"
     assert "Accept: application/vnd.github.raw" in calls[0]
+
+
+def test_merge_policy_honors_only_the_latest_non_superseded_verdict() -> None:
+    """M-A4-3: a granted supersede by the same auditor at the same head clears a scope-only FAIL."""
+    fail = _verdict()
+    fail["id"] = 10
+    fail["created_at"] = "2026-12-08T01:59:00Z"
+    fail["body"] = fail["body"].replace("AUDIT PASS", "AUDIT FAIL").split("Audit tests:")[0]
+    fakes = Fakes(_files())
+    fakes.comments[0]["body"] += "\nSupersedes: 10\nGrant: CA-D15 — the scope-only finding"
+    fakes.comments.insert(0, fail)
+    result = _evaluate(fakes)
+    assert result.met, result.findings
+    assert result.verdict_comment == 11
+    fakes.comments[1]["body"] = fakes.comments[1]["body"].replace("Supersedes: 10\n", "")
+    fakes.comments[1]["body"] = fakes.comments[1]["body"].replace(
+        "\nGrant: CA-D15 — the scope-only finding", ""
+    )
+    assert not _evaluate(fakes).met

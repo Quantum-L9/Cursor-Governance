@@ -280,3 +280,131 @@ def test_audit_tests_and_obligations_round_trip() -> None:
     assert record.audit_tests == tests
     assert record.obligations == obligations
     assert av.parse_comment(_comment("PASS", av.render_audit_tests(()))).audit_tests == ()  # type: ignore[union-attr]
+
+
+# ------------------------------------------------- narrow supersede (directive M-A4-3)
+
+OTHER_HEAD = "9" * 40
+GRANT = "Grant: CA-D15 — Repo.mk is admitted to the lane's write paths"
+
+
+def _at(
+    verdict: str, comment_id: int, *extra: str, auditor: str = "auditor-1", head: str = HEAD
+) -> dict[str, Any]:
+    comment = _comment(verdict, *extra)
+    comment["id"] = comment_id
+    comment["created_at"] = f"2026-12-08T01:{comment_id:02d}:00Z"
+    comment["body"] = (
+        comment["body"]
+        .replace(f"@{HEAD}", f"@{head}")
+        .replace("Auditor: auditor-1", f"Auditor: {auditor}")
+    )
+    return comment
+
+
+class _Client:
+    def __init__(self, comments: list[dict[str, Any]]) -> None:
+        self.comments = comments
+
+    def pull_head(self, repo: str, pr: int) -> str:
+        return HEAD
+
+    def issue_comments(self, repo: str, pr: int) -> list[dict[str, Any]]:
+        return self.comments
+
+
+@pytest.fixture()
+def published(monkeypatch: pytest.MonkeyPatch) -> None:
+    import campaign_pack
+
+    monkeypatch.setattr(
+        campaign_pack,
+        "check",
+        lambda repo, path, commit, client: campaign_pack.PackSpec(repo, path, commit),
+    )
+
+
+SCOPE_FAIL = "**Finding F1: the lane edits Repo.mk outside its write paths**"
+
+
+@pytest.mark.usefixtures("published")
+def test_a_granted_supersede_by_the_same_auditor_stands() -> None:
+    comments = [_at("FAIL", 1, SCOPE_FAIL), _at("PASS", 2, "Supersedes: 1", GRANT)]
+    record = av.verify(REPO, PR, HEAD, _Client(comments))
+    assert isinstance(record, av.VerdictRecord), record
+    assert (record.comment_id, record.supersedes) == (2, 1)
+    assert record.grant == av.Grant("CA-D15", "Repo.mk is admitted to the lane's write paths")
+    av.validate_record(record.to_dict())
+
+
+@pytest.mark.usefixtures("published")
+def test_a_supersede_by_another_auditor_still_contradicts() -> None:
+    comments = [
+        _at("FAIL", 1, SCOPE_FAIL),
+        _at("PASS", 2, "Supersedes: 1", GRANT, auditor="auditor-2"),
+    ]
+    result = av.verify(REPO, PR, HEAD, _Client(comments))
+    assert isinstance(result, av.Refusal)
+    assert result.reason == av.VERDICT_CONTRADICTED
+
+
+@pytest.mark.usefixtures("published")
+def test_no_supersedes_line_still_contradicts() -> None:
+    result = av.verify(REPO, PR, HEAD, _Client([_at("FAIL", 1, SCOPE_FAIL), _at("PASS", 2)]))
+    assert isinstance(result, av.Refusal)
+    assert result.reason == av.VERDICT_CONTRADICTED
+
+
+@pytest.mark.usefixtures("published")
+@pytest.mark.parametrize(
+    "comments",
+    [
+        # the target is a verdict at another head of this PR
+        [_at("FAIL", 1, SCOPE_FAIL, head=OTHER_HEAD), _at("PASS", 2, "Supersedes: 1", GRANT)],
+        # the target is no verdict on this PR (another PR's comment, or none at all)
+        [_at("FAIL", 1, SCOPE_FAIL), _at("PASS", 2, "Supersedes: 99", GRANT)],
+        # the target is not earlier
+        [_at("PASS", 2, "Supersedes: 3", GRANT), _at("PASS", 3)],
+    ],
+)
+def test_a_supersede_of_the_wrong_verdict_is_refused(comments: list[dict[str, Any]]) -> None:
+    result = av.verify(REPO, PR, HEAD, _Client(comments))
+    assert isinstance(result, av.Refusal)
+    assert result.reason == av.SUPERSEDE_REFUSED
+
+
+@pytest.mark.usefixtures("published")
+@pytest.mark.parametrize(
+    "red",
+    [
+        ("Audit tests:", f"- tests/ops/autonomy/test_x_audit.py sha256:{SHA_A} expect:fail"),
+        (
+            SCOPE_FAIL,
+            "- **Negative regression witness:** "
+            f"`tests/ops/autonomy/test_x_audit.py` sha256 `{SHA_A}`",
+        ),
+    ],
+)
+def test_a_grant_never_supersedes_a_red_criterion(red: tuple[str, str]) -> None:
+    comments = [_at("FAIL", 1, *red), _at("PASS", 2, "Supersedes: 1", GRANT)]
+    result = av.verify(REPO, PR, HEAD, _Client(comments))
+    assert isinstance(result, av.Refusal)
+    assert result.reason == av.SUPERSEDE_REFUSED
+    assert "never a red criterion" in result.detail
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Supersedes: 1"],
+        [GRANT],
+        ["Supersedes: one", GRANT],
+        ["Supersedes: 1", "Grant: CA-D15"],
+        ["Supersedes: 1", "Grant: lowercase — scope"],
+        ["Supersedes: 1", "Supersedes: 2", GRANT],
+    ],
+)
+def test_a_malformed_supersede_is_refused(lines: list[str]) -> None:
+    refusal = av.parse_comment(_comment("PASS", *lines))
+    assert isinstance(refusal, av.Refusal)
+    assert refusal.reason == av.SUPERSEDE_MALFORMED
