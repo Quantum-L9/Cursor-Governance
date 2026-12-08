@@ -1522,6 +1522,10 @@
       "sha256": "2bc0e5f9fb9936f1fbfe155ca216f650dee5ab02ed7f18b3a5fc14b18148d51d"
     },
     {
+      "path": "container/inference-route.json",
+      "sha256": "9df5f2dac83be0db602df564df74a74ecf2562565468beae3676d93543fcd2d4"
+    },
+    {
       "path": "container/inner.sh",
       "sha256": "9aa38bdf16b3ed98aae114be3247f7c95afbc9ef5c603d3ecee404f5a8f86ae7"
     },
@@ -1535,7 +1539,11 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "5b374a0d17b657fd96cd295919fed8c45b85d667b8163b63787287155c871aef"
+      "sha256": "8531eaeea3fb150c371e946c9d32182b2926ec0c1aa307f77857574b223c6343"
+    },
+    {
+      "path": "container/route_init.py",
+      "sha256": "8f46a61a400463e6eb3b2df542173d1a55238adb749473b0e85aeefe1f1400ff"
     },
     {
       "path": "container/route_preflight.py",
@@ -2091,7 +2099,7 @@
     },
     {
       "path": "scripts/campaign_authority.py",
-      "sha256": "c5fdb95b9a81a744c0feff02f64a2ef2420aacf0262beafd2c2cfb20e4eebbf6"
+      "sha256": "a727f42a69a7f72e54abc18264cb1814268bede92c38ba8fe74e66b12f450326"
     },
     {
       "path": "scripts/campaign_exec.py",
@@ -2359,7 +2367,7 @@
     },
     {
       "path": "scripts/tests/test_pe_smoke_campaign.py",
-      "sha256": "c255e1e36d5dbdff55e70771059d33451d2e21da9f660ba598a12d51a051eaed"
+      "sha256": "45355d10f248eef611cf49bd17930d21aff6b1488392450e99e05090d9ad9dc9"
     },
     {
       "path": "scripts/tests/test_pe_trace.py",
