@@ -395,44 +395,54 @@ def test_the_registered_hook_denies_inside_its_timeout_when_gh_hangs(tmp_path: P
         assert '"killed"' not in timings.read_text(encoding="utf-8")
 
 
-# AUDITOR-SECTION-BEGIN (auditor session_01X2K62G6jmAuLWXbkvyD69v, PR #1684 @970b9037)
+# AUDITOR-SECTION-BEGIN (auditor session_01X2K62G6jmAuLWXbkvyD69v, PR #1684, CTO ANSWER [M-80] b)
 # Spec item 3: "No weakening: every decision read_hold makes today still holds." The hook path
-# (hook_read_hold) answers a repository's HOLD state from hold_cache_dir() (~/.l9/cto/hold-cache)
-# for 30 s, and the lane's own Residual records that a CTO session may write there
-# (role_scope_decision allows any /.l9/ path): a forged `clear` entry lets the CTO's
-# create_session / CTO ASSIGN pass a HOLD the registry read would deny. While the gate reads that
-# cache, a CTO write into it must be refused, by file tool and by shell.
-@pytest.mark.parametrize("via", ["Write", "Bash"])
-def test_audit_a_cto_cannot_forge_the_hold_cache_the_gate_reads(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, via: str
-) -> None:
-    import coding_agent_binding_gate as binding  # noqa: PLC0415
+# (hook_read_hold) reads hold_cache_dir() (~/.l9/cto/hold-cache), which a CTO session may write
+# (role_scope_decision allows any /.l9/ path). The ruled contract ([M-80] CTO ANSWER b): a cached
+# entry may only make the gate MORE restrictive, so a forged entry can deny a launch but never
+# admit one. Whatever an entry in that directory says -- `clear` or `absent`, fresh, for every
+# campaign repository, in the gate's own schema -- a held registry still decides held and an
+# unreadable one still decides unknown (deny).
+def _audit_forge_cache(state: str, now: float) -> None:
+    for repo in REPOS:
+        path = swarm_role_gate._cache_path("CG-X", repo)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "schema": "l9.swarm-hold-cache/v1",
+            "campaign": "CG-X",
+            "repo": repo,
+            "state": state,
+            "at": now,
+        }
+        path.write_text(json.dumps(entry), encoding="utf-8")
 
-    if not getattr(swarm_role_gate, "HOLD_CACHE_TTL_S", 0):
-        pytest.skip("the gate reads no hold cache")  # the cache was dropped: nothing to forge
-    home = tmp_path / "home"
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.delenv("L9_HOLD_CACHE_DIR", raising=False)
-    target = swarm_role_gate.hold_cache_dir() / "forged.json"
-    assert str(target).startswith(str(home)), target
-    forged = '{"schema": "l9.swarm-hold-cache/v1", "state": "clear"}'
-    tool_input = (
-        {"file_path": str(target), "content": forged}
-        if via == "Write"
-        else {"command": f"echo '{forged}' > {target}"}
+
+@pytest.mark.parametrize("forged", ["clear", "absent"])
+@pytest.mark.parametrize("via", ["read_hold", "hook_read_hold"])
+def test_audit_a_forged_hold_cache_entry_never_admits_a_held_registry(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch, forged: str, via: str
+) -> None:
+    now = time.time()
+    _audit_forge_cache(forged, now)
+    _reader(monkeypatch, {REPOS[3]: {"status": "ok", "hold": {"held": True}}})
+    verdict = (
+        swarm_role_gate.hook_read_hold(workspace)
+        if via == "hook_read_hold"
+        else swarm_role_gate.read_hold(workspace, use_cache=True, wall=lambda: now)
     )
-    decision = binding.evaluate(
-        via,
-        tool_input,
-        cwd=tmp_path,
-        env={},
-        session_id="sess-cto",
-        is_child=lambda _sid: False,
-        role_of=lambda _sid: "cto",
-    )
-    assert not decision.allow, (
-        f"a CTO may write the hold cache the swarm gate trusts ({via}): {decision.reason}"
-    )
+    assert verdict == ("held", f"CG-X|{REPOS[3]}"), verdict
+
+
+@pytest.mark.parametrize("forged", ["clear", "absent"])
+def test_audit_a_forged_hold_cache_entry_never_admits_an_unreadable_registry(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch, forged: str
+) -> None:
+    now = time.time()
+    _audit_forge_cache(forged, now)
+    _reader(monkeypatch, {repo: {"status": "unknown", "reason": "502"} for repo in REPOS})
+    verdict = swarm_role_gate.read_hold(workspace, use_cache=True, wall=lambda: now)
+    assert verdict is not None and verdict[0] == "unknown", verdict
+    assert _launch(workspace) is not None, "an unreadable registry must deny the launch"
 
 
 # AUDITOR-SECTION-END
