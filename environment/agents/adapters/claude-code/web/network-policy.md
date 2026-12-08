@@ -43,7 +43,7 @@ the CI-parity scanners add `sonarcloud.io` (read-only) and `api.osv.dev`.
 
 | Host | Capability that requires it |
 |---|---|
-| `github.com`, `codeload.github.com`, `*.githubusercontent.com` | governance clone/fetch; `pre-commit` hook repos; **gitleaks release download** (`install.sh` pins 8.24.3) |
+| `github.com`, `codeload.github.com`, `*.githubusercontent.com` | governance clone/fetch; `pre-commit` hook repos; **gh and gitleaks release downloads** (Core's binary locks, digest-verified, once per cached environment) |
 | `api.github.com` | `gh` auth, PR/CI reads, `l9-pr-remediation` |
 | `cli.github.com` | `gh` apt package install |
 | `objects.githubusercontent.com` | GitHub release asset redirects (gitleaks tarball) |

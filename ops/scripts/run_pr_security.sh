@@ -54,16 +54,20 @@ PR_SECURITY_ADVISORY="${PR_SECURITY_ADVISORY:-0}"
 PR_BASE="${PR_BASE:-}"
 GITLEAKS_CONFIG="${GITLEAKS_CONFIG:-$GOV_ROOT/.gitleaks.toml}"
 # Pins: Python tools from requirements.txt (a mirror of Core's lock). gitleaks is a
-# machine CLI pinned once, by the bootstrap that installs it
-# (bootstrap_agent_environment.sh, mirroring l9-ci-core security.yml). Read the
-# pin from there instead of keeping a second literal that can drift.
+# machine CLI whose pin Core owns (l9-ci-core #438 binary lock, vendored under
+# ops/config/vendor/l9-ci-core). Read it through core_binary_lock.py, the one
+# reader, instead of keeping a second literal that can drift.
 REQ_FILE="${REQ_FILE:-$GOV_ROOT/requirements.txt}"
 pin_from_req() {
   local name="$1"
   awk -F== -v n="$name" '$1==n {print $2; exit}' "$REQ_FILE"
 }
-GITLEAKS_PIN="$(sed -nE 's/^GITLEAKS_PIN="([^"]+)".*/\1/p' \
-  "$SCRIPT_DIR/bootstrap_agent_environment.sh" 2>/dev/null | head -1)"
+# Under errexit an unreadable pin (no python3 on a bare PATH, a partial tree) must
+# not end the gate silently: it is classified as empty, and the gitleaks step
+# reports "pin unreadable" instead of checking the version.
+if ! GITLEAKS_PIN="$(python3 "$SCRIPT_DIR/core_binary_lock.py" version gitleaks 2>/dev/null)"; then
+  GITLEAKS_PIN=""
+fi
 BANDIT_PIN="$(pin_from_req bandit)"
 PIP_AUDIT_PIN="$(pin_from_req pip-audit)"
 BANDIT_PIN="${BANDIT_PIN:-1.8.6}"
@@ -239,12 +243,12 @@ run_gitleaks() {
     return 0
   fi
   local ver
-  # Output looks like "gitleaks version 8.24.3" — take the last token, not a space-stripped blob.
+  # Output looks like "gitleaks version X.Y.Z" — take the last token, not a space-stripped blob.
   ver="$("$gitleaks_bin" version 2>/dev/null | head -1 | awk '{print $NF}' || true)"
   if [[ -z "$GITLEAKS_PIN" ]]; then
-    note "WARN: gitleaks pin unreadable from bootstrap_agent_environment.sh; version $ver not checked"
+    note "WARN: gitleaks pin unreadable from Core's binary lock; version $ver not checked"
   elif [[ -n "$ver" && "$ver" != "$GITLEAKS_PIN" ]]; then
-    note "WARN: gitleaks $ver at $gitleaks_bin (expected $GITLEAKS_PIN, pinned in bootstrap_agent_environment.sh)"
+    note "WARN: gitleaks $ver at $gitleaks_bin (expected $GITLEAKS_PIN, Core binary lock)"
   fi
   local cfg_args=()
   # Absolute: the scan below runs from inside the temp tree.

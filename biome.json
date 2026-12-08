@@ -27,6 +27,7 @@
       "!**/ops/generated",
       "!**/generated",
       "!**/environment/program-execution",
+      "!**/ops/config/vendor",
       "!**/docs/plans/**/*.json",
       "!**/environment/agents/adapters/manus/infisical_capabilities.json",
       "!schemas/org-invariants.schema.json",
