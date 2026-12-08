@@ -73,6 +73,8 @@ class Harness:
         self.lock_dir = root / "locks"
         # Hermetic by default: lane B's version driver is absent unless a test registers it.
         self.registrar = _registrar(root, versions=False)
+        # Reviewed PR states (INTEGRATE-MERGED): every PR is open unless a test merges it.
+        self.states: dict[int, dict[str, Any]] = {}
 
     def pr(self, number: int, files: dict[str, str]) -> str:
         _git(self.origin, "checkout", "-q", "-B", f"pr{number}", self.base)
@@ -101,9 +103,40 @@ class Harness:
         path.write_text(json.dumps(doc), encoding="utf-8")
         return path
 
+    def merged(self, number: int, merge_commit: str | None, files: list[dict[str, str]]) -> None:
+        """Record PR `number` as merged by GitHub, with its REST file footprint."""
+        self.states[number] = {
+            "pull": {
+                "number": number,
+                "state": "closed",
+                "merged": True,
+                "merge_commit_sha": merge_commit,
+            },
+            "files": files,
+        }
+
+    def states_file(self) -> Path:
+        train = json.loads(
+            (self.workspace / ".l9" / "cto-mode" / "train.json").read_text(encoding="utf-8")
+        )
+        doc = {
+            str(p["number"]): self.states.get(
+                p["number"],
+                {"pull": {"number": p["number"], "state": "open", "merged": False}, "files": []},
+            )
+            for p in train["prs"]
+        }
+        path = self.root / "pr-states.json"
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        return path
+
     def build(self, *extra: str, workdir: Path | None = None) -> tuple[int, dict[str, Any]]:
+        states = (
+            () if "--pr-states-file" in extra else ("--pr-states-file", str(self.states_file()))
+        )
         return self.cli(
             "build",
+            *states,
             "--workspace",
             str(self.workspace),
             "--remote",
@@ -922,3 +955,114 @@ def test_check_verifies_included_open_heads_and_fails_closed_on_a_moved_head(h: 
         "check", "--receipt", path, "--heads", f"1={s1}", "--open-heads", f"2={s2},3={moved}"
     )
     assert rc == 1, chk
+
+
+# --- INTEGRATE-MERGED: a merged train PR is verified in place, never re-merged ---------------
+
+
+def _squash_onto_main(h: Harness, files: dict[str, str]) -> str:
+    """GitHub's squash merge: one new commit on main with the PR's changes."""
+    _git(h.origin, "checkout", "-q", "main")
+    return _commit(h.origin, files, "squash")
+
+
+def test_a_merged_squash_pr_is_verified_without_a_merge_attempt(h: Harness) -> None:
+    # PR 1 edits shared.txt; main then squash-merges it AND moves the same line again.
+    # Re-merging the pre-squash head would conflict (the campaign-close keep-main case).
+    h.pr(1, {"shared.txt": "one\nPR\nthree\n", "new.txt": "n\n"})
+    squash = _squash_onto_main(h, {"shared.txt": "one\nPR\nthree\n", "new.txt": "n\n"})
+    _commit(h.origin, {"shared.txt": "one\nLATER\nthree\n"}, "later main change")
+    h.merged(
+        1,
+        squash,
+        [
+            {"filename": "shared.txt", "status": "modified"},
+            {"filename": "new.txt", "status": "added"},
+        ],
+    )
+    s2 = h.pr(2, {"two.txt": "2\n"})
+    h.train([1, 2])
+    rc, out = h.build("--candidate", "m1")
+    assert rc == 0, out
+    assert out["status"] == "built"
+    [verdict] = out["merged_prs"]
+    assert verdict == {
+        "number": 1,
+        "merge_commit": squash,
+        "files_checked": 2,
+        "verdict": "pass",
+        "reasons": [],
+    }
+    clone = Path(out["clone"])
+    log = _git(clone, "log", "--format=%s", "refs/l9/base..HEAD")
+    assert "l9 integrate PR #1" not in log, "a merged PR is never merged again"
+    assert "l9 integrate PR #2" in log and (clone / "two.txt").is_file()
+    assert (clone / "shared.txt").read_text(encoding="utf-8") == "one\nLATER\nthree\n"
+    assert out["heads"]["2"] == s2
+
+
+def test_a_merged_pr_whose_commit_is_missing_from_main_fails(h: Harness) -> None:
+    head = h.pr(1, {"one.txt": "1\n"})
+    # GitHub says merged, but the named commit is not on main (e.g. merged into another base).
+    h.merged(1, head, [{"filename": "one.txt", "status": "added"}])
+    h.train([1])
+    rc, out = h.build("--candidate", "m2")
+    assert rc == 1, out
+    assert out["status"] == "stopped" and out["reason"] == "merged_pr_not_on_base"
+    assert out["failed"] == [1]
+    [verdict] = out["merged_prs"]
+    assert verdict["verdict"] == "fail"
+    assert any("not an ancestor of the base" in r for r in verdict["reasons"])
+    assert any("one.txt (absent on the base)" in r for r in verdict["reasons"])
+
+
+def test_a_merged_pr_with_its_footprint_missing_fails(h: Harness) -> None:
+    h.pr(1, {"gone.txt": "g\n"})
+    squash = _squash_onto_main(h, {"gone.txt": "g\n"})
+    _git(h.origin, "rm", "-q", "gone.txt")
+    _git(h.origin, "commit", "-q", "-m", "drop it again")
+    h.merged(
+        1,
+        squash,
+        [{"filename": "gone.txt", "status": "added"}, {"filename": "a.txt", "status": "removed"}],
+    )
+    h.train([1])
+    rc, out = h.build("--candidate", "m3")
+    assert rc == 1, out
+    [verdict] = out["merged_prs"]
+    assert verdict["verdict"] == "fail"
+    assert verdict["reasons"] == [
+        "file footprint not on the base: a.txt (still present on the base), "
+        "gone.txt (absent on the base)"
+    ]
+
+
+def test_merged_without_a_merge_commit_fails(h: Harness) -> None:
+    h.pr(1, {"one.txt": "1\n"})
+    h.merged(1, None, [])
+    h.train([1])
+    rc, out = h.build("--candidate", "m4")
+    assert rc == 1 and out["merged_prs"][0]["reasons"] == [
+        "GitHub reports it merged but names no merge commit"
+    ]
+
+
+def test_an_open_pr_is_unchanged(h: Harness) -> None:
+    s1 = h.pr(1, {"one.txt": "1\n"})
+    h.train([1])
+    rc, out = h.build("--candidate", "m5")
+    assert rc == 0, out
+    assert out["merged_prs"] == []
+    assert out["heads"] == {"1": s1}
+    clone = Path(out["clone"])
+    assert "l9 integrate PR #1" in _git(clone, "log", "--format=%s", "refs/l9/base..HEAD")
+
+
+def test_unreadable_pr_states_stop_the_build(h: Harness) -> None:
+    h.pr(1, {"one.txt": "1\n"})
+    h.train([1])
+    bad = h.root / "bad-states.json"
+    bad.write_text("{}", encoding="utf-8")
+    rc, out = h.build("--candidate", "m6", "--pr-states-file", str(bad))
+    assert rc == 2, out
+    assert "no pull state for #1" in json.dumps(out)
