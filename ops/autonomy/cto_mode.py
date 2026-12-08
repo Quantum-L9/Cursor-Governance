@@ -10,8 +10,9 @@ create_session arguments and the child's add_repo list (CTO mode only). assign-s
 CTO ASSIGN for an idle pool session with the brief inline, judged as launch-spec judges it
 (item 15) and carries ``brief_delivery`` (B7): a committed, pushed brief is cited by
 ``path@sha``, anything else travels inline; a container-local path is never what is sent.
-launch-spec's own output is unchanged (its acceptance test fixes its keys); the brief of a
-launched child is sent with assign-spec.
+launch-spec with ``--brief`` also carries the brief text as ``create_session.prompt`` (the
+child's seed prompt, SWARM-LAUNCH), so the CTO passes create_session unchanged; a launch with no
+brief (``--role cto``) carries no seed prompt.
 ``--mode lcto-pec`` selects /lcto-pec (governance/lcto-pec-mode/MODE.yaml): launch-spec --role cto
 renders a sub-CTO from that contract (as many as the master decides, [M-89-A] 2026-12-08)
 and refuses a brief or --role coding-agent; on/off/status
@@ -1287,6 +1288,12 @@ class CtoMode(ProjectionMode):
             return code
         spec = json.loads(printed)
         spec["brief"] = record
+        # SWARM-LAUNCH (FACTORY-RELIABILITY-01): the brief is the child's seed prompt, so the
+        # CTO passes create_session unchanged and never pastes the brief by hand. It is the
+        # exact text whose sha256 the record carries.
+        session = spec.get("create_session")
+        if isinstance(session, dict):
+            session["prompt"] = text
         if record["kind"] == "auditor":
             spec["audit_verdict_template"] = AUDIT_VERDICT_TEMPLATE
             session = spec.get("create_session") or {}

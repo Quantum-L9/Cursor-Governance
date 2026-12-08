@@ -349,12 +349,13 @@ def _unarchive_reason(
 HoldReader = Any
 
 
-#: read_hold's whole wall-clock budget (#1667). The hook's registered timeout (15 s) is larger
-#: than this plus interpreter start-up, so the gate always decides before the host can kill it;
-#: a killed hook is a non-blocking error to the host, which runs the tool (fail open). Measured
-#: 2026-12-08: nine registry reads in parallel took 1.5-5.6 s live, so 8 s leaves headroom; a
-#: read past it is a deny, and the hook's cache makes a repeat call within the TTL local.
-HOLD_DEADLINE_S = 8.0
+#: read_hold's whole wall-clock budget (#1667). The gate decides inside the 5 s launch budget
+#: (FACTORY-RELIABILITY-01 SWARM-LAUNCH): this deadline plus interpreter start-up and the
+#: launcher stays under 5 s. The hook's registered timeout (15 s) stays larger, so the host
+#: never kills the hook first; a killed hook is a non-blocking error to the host, which runs the
+#: tool (fail open). A read past the deadline is a deny, never an allow: a slow registry (live
+#: reads measured 1.5-5.6 s on 2026-12-08) costs a retried launch, not an unjudged one.
+HOLD_DEADLINE_S = 3.5
 #: How long one repository's read hold state is reused (#1667). Only a read that succeeded is
 #: kept; an unreadable state is never cached, so it is read again on the next call.
 HOLD_CACHE_TTL_S = 30.0
