@@ -62,9 +62,12 @@ pin_from_req() {
   local name="$1"
   awk -F== -v n="$name" '$1==n {print $2; exit}' "$REQ_FILE"
 }
-# `|| true`: under errexit an unreadable pin (no python3 on a bare PATH, a partial
-# tree) must reach the "pin unreadable" WARN below, never end the gate silently.
-GITLEAKS_PIN="$(python3 "$SCRIPT_DIR/core_binary_lock.py" version gitleaks 2>/dev/null || true)"
+# Under errexit an unreadable pin (no python3 on a bare PATH, a partial tree) must
+# not end the gate silently: it is classified as empty, and the gitleaks step
+# reports "pin unreadable" instead of checking the version.
+if ! GITLEAKS_PIN="$(python3 "$SCRIPT_DIR/core_binary_lock.py" version gitleaks 2>/dev/null)"; then
+  GITLEAKS_PIN=""
+fi
 BANDIT_PIN="$(pin_from_req bandit)"
 PIP_AUDIT_PIN="$(pin_from_req pip-audit)"
 BANDIT_PIN="${BANDIT_PIN:-1.8.6}"
