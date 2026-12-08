@@ -62,5 +62,13 @@ identity-attribution@1 and strategic-value@1.
 
 - **Canary:** CTO-RESOLVER `session_013kCcgMvqKMVk33q725REEE` (child of the master) launched one coding agent, `session_013kCcgLRwDbjGUpaLpGV9Sv`, nested under itself. The child's CTO-STATUS at 2026-12-08T14:11:10Z carries `coding_agent_mode` ACTIVE (ADMITTED_AND_CURRENT, bundle `acbd296b0714`, no blockers). CTO-RESOLVER reported `canary-active` at 14:14:53Z. That proves the launch mechanics only. Enforcement is next.
 - **Enforcement (P0 [Cursor-Governance#1667](https://github.com/Quantum-L9/Cursor-Governance/issues/1667)):** on the master's host, PreToolUse `swarm_role_gate_wrap.py` (timeout 5 s) was killed (`outcome: killed`, exit 143) on `create_session` (`toolu_013FnJtQ5Wwjk59SpSuuEFE5`, 4991 ms) and on `send_message` with `CTO ASSIGN` (`toolu_013LMjM38HM2nLmui4JTuVB1`, 4996 ms). Both tools executed. Cause: `swarm_role_gate.read_hold()` makes sequential REST reads per campaign repository, each bounded only at 60 s. Measured at 8.78 s with nine repositories. The gate fails open whenever it outlives the host timeout.
-- **Hold:** no further subordinate-CTO launch until #1667 carries the negative controls listed there. CTO-RESOLVER holds its own pool expansion, and its own gate record is requested. Independently authorized work continues.
-- **Delivery (FW-D3):** the CTO-RESOLVER `create_session` initial prompt did not arrive. The brief was delivered once by `send_message` `[M-1]`. The child's delivery timeline is requested from CTO-RESOLVER and stays UNKNOWN until reported.
+- **Hold:** no further subordinate-CTO launch until #1667 carries the negative controls listed there. CTO-RESOLVER acknowledged at 14:17:06Z and holds its pool at 3 sessions (canary-1, builder-2, auditor-1), all launched before the hold reached it. Independently authorized work continues.
+- **Delivery (FW-D3), reconciled from session state and transcripts:** for CTO-RESOLVER itself, the `create_session` initial prompt did not arrive. The brief was delivered once by `send_message` `[M-1]`, with no duplicate session. For its coding agent `session_013kCcgLRwDbjGUpaLpGV9Sv` (reported by CTO-RESOLVER from its own transcript):
+  - created 14:00:36.64Z;
+  - task delivered: the initial prompt arrived with no resend (exact time UNKNOWN, no later than 14:01:44.66Z);
+  - role registered: register-child at 14:01:54Z and `coding_agent_mode on` at 14:02:01Z;
+  - acknowledged: first CTO-STATUS at 14:08:50Z, without the mode JSON;
+  - operationally ready under the protocol (first CTO-STATUS with mode ACTIVE): 14:11:10Z.
+
+  The initial-prompt drop is therefore intermittent, not systematic. 1 of 2 launches observed dropped it.
+- **Gate on the reporting CTO's host:** all 5 of its gate records completed (exit 0, outcome exit), 241 ms without `campaign.json` and 1377–1539 ms with one repository, including 3 launches. Latency scales with the number of campaign repositories; see the #1667 comment.
