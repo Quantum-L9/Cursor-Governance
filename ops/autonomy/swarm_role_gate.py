@@ -164,6 +164,13 @@ POOL_REASON = (
     "session you launched that the record misses (an archived child included) is recorded "
     "from the host's parent_session_id by list_sessions(children: true) or get_session on it."
 )
+ARCHIVED_MEMBER_REASON = (
+    "denied: the target is not in this CTO's pool record: {targets} was archived from it "
+    "(pool record {pool}), and an archived session is not re-recorded until the host proves "
+    "parentage. Remedy: call mcp__claude-code-remote__get_session with session_id={first} "
+    "(or list_sessions with children: true); a host parent_session_id equal to this CTO "
+    "re-records it, then retry unarchive_session (G13, POOL-UNARCHIVE)."
+)
 POOL_UNREADABLE_REASON = (
     "denied: this CTO's pool record cannot be read ({detail}); steering fails closed (G13)."
 )
@@ -302,16 +309,14 @@ def _pool_reason(
 def _unarchive_reason(
     targets: set[str], allowed: set[str], pool: dict[str, Any], cto: str
 ) -> str | None:
-    """Unarchive only this CTO's own children, and never a second live auditor (G13).
+    """Unarchive only inside the pool, never a second live auditor (G13).
 
-    Archiving removes a child from the pool record, so the pool alone cannot admit its
-    unarchive (POOL-UNARCHIVE). This CTO's archived children are recorded beside the pool
-    (``pool_archive``): the observer writes that sidecar only from the host's
-    ``archive_session`` result for a session that was in this CTO's pool, and every pool
-    member entered from the host (this CTO's own ``create_session`` result, or a
-    host-reported ``parent_session_id`` equal to this CTO). A target there is this CTO's
-    child and may come back; any other session stays refused. An unreadable sidecar admits
-    nothing beyond the pool and keeps the one-auditor rule closed.
+    Archiving removes a child from the pool record, so its unarchive is refused until the
+    host proves parentage: ``get_session`` on it (or a ``list_sessions(children: true)``
+    sweep) whose ``parent_session_id`` is this CTO re-records it (``swarm_pool_posttool``).
+    When every refused target is one this CTO archived (``pool_archive``), the refusal names
+    that remedy (POOL-UNARCHIVE); a foreign session, or an unreadable archive record, gets
+    the plain pool refusal. Nothing here admits a session the pool does not list.
     """
     import pool_archive  # noqa: PLC0415 - sibling module
 
@@ -319,11 +324,18 @@ def _unarchive_reason(
         archived: dict[str, str] | None = pool_archive.archived_roles(cto)
     except pool_archive.ArchiveUnreadable:
         archived = None
-    if targets - (allowed | set(archived or {})):
+    outside = targets - allowed
+    if outside:
+        if archived is not None and outside <= set(archived):
+            return ARCHIVED_MEMBER_REASON.format(
+                targets=", ".join(sorted(outside)),
+                first=sorted(outside)[0],
+                pool=session_role.pool_path(cto),
+            )
         return POOL_REASON.format(pool=session_role.pool_path(cto))
     if session_role.pool_has_auditor(pool):
-        # An archived auditor must not come back beside a live auditor: one auditor per
-        # pool (G13). Unreadable sidecar: fail closed.
+        # An archived auditor recovered into the pool as a child must not come back
+        # beside a live auditor: one auditor per pool (G13). Unreadable: fail closed.
         if archived is None:
             return SECOND_AUDITOR_REASON
         if any(archived.get(t) == session_role.ROLE_AUDITOR for t in targets):
