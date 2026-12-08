@@ -243,7 +243,10 @@ class UpstreamApiClassifierTests(_Base):
             with self.subTest(text=text):
                 self.assertIn("upstream-api", self._names(text))
 
-    def test_a_link_to_an_issue_or_docs_page_is_not(self) -> None:
+    def test_any_url_on_a_real_host_still_fails_closed(self) -> None:
+        # CTO test-ownership ruling on #1639: a URL on a real (non-reserved) host is
+        # evidence of an upstream dependency until docs vouch for it, so it infers
+        # upstream-api; only reserved and documentation hosts are exempt.
         for text in (
             "Fix https://github.com/org/repo/pull/12",
             "Follow https://docs.python.org/3/library/fnmatch.html",
@@ -251,7 +254,7 @@ class UpstreamApiClassifierTests(_Base):
             "See https://vendor.io/apis-overview",
         ):
             with self.subTest(text=text):
-                self.assertNotIn("upstream-api", self._names(text))
+                self.assertIn("upstream-api", self._names(text))
 
 
 # --- auditor-contributed criteria (audit of PR #1639 @ 9f44bca5, auditor session
