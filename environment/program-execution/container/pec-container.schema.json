@@ -83,6 +83,9 @@
         },
         "node": {
           "type": "boolean"
+        },
+        "installable": {
+          "type": "boolean"
         }
       }
     }

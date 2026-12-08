@@ -152,6 +152,22 @@ targets:
     requirements_files: [requirements.txt]
     validation_command: ""
     node: false
+  # Core (ci-core-analyze-01 lane PEC-TARGET). Not an installable package: its
+  # pyproject is tool configuration plus a `dev` extra, and its tests run as
+  # `python -m unittest` over tools/ and tests/ from the repository root.
+  # `installable: false` replaces the editable install, which failed to build
+  # (ExecEnvError, CI-LAT-6-SHADOW), with the toolchain interpreter and the
+  # repository root on PYTHONPATH. Validation runs exactly as declared; an
+  # undeclared target that cannot be installed stays a named failure.
+  Quantum-L9/l9-ci-core:
+    installable: false
+    pythonpath: [.]
+    python_packages:
+      - PyYAML==6.0.3
+      - jsonschema==4.26.0
+    requirements_files: []
+    validation_command: ""
+    node: false
 
 tools:
   # Static binaries mounted read-only from the host at a pinned version (H1).

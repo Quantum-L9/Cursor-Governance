@@ -107,7 +107,7 @@ files:
 - path: scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
 - path: scripts/pec/exec_env.py
-  sha256: 946bef76a3accb32714eb0218237adafa5d526b95edf60d106907d31061adda8
+  sha256: 396ce248c30df3ed5c72e56efa6615332ae34afa3dffd825bcaddb43bda91e3c
 - path: scripts/pec/gates.py
   sha256: 32a07cdb47b48ec3cd40ffa131561e9183a46201a97604b6c1aaeb2083cb29af
 - path: scripts/pec/ledger.py
