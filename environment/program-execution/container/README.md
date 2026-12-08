@@ -58,6 +58,13 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
   validation resolves it inside its own task worktree.
   `Quantum-L9/l9-graphiti-memory` uses it, because that repository ships no
   requirements file and its tests import from `src`.
+  An optional `installable: false` declares a target that is not an installable
+  package (`Quantum-L9/l9-ci-core`). `pec.exec_env` then skips the editable
+  install and validates with the toolchain interpreter, with the target's
+  `pythonpath` roots on `PYTHONPATH`, resolved inside each task worktree. It
+  arrives as `L9_PE_TARGET_INSTALLABLE` / `L9_PE_TARGET_PYTHONPATH`. A target
+  that does not declare it is installed editable, and a failed install stays a
+  named `ExecEnvError`. Validation runs either way.
 - **Plumbing (B4).**
   - `--network host`; proxy and CA variables, including `UV_NATIVE_TLS=1`.
   - The Claude binary is mounted read-only.
