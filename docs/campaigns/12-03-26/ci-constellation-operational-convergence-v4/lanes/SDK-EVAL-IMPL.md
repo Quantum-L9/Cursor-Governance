@@ -15,7 +15,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-sdk#161: merged as `a187568607733655a24cd153ad42fb6159cee9ff` into main; PR head `7eebdad4900812f4035c171e170ff8e02ca7be22`, audited head `7eebdad4900812f4035c171e170ff8e02ca7be22`
 
-## Frontier (amendment A2)
+## Frontier (amendment A3)
 
 - Rank: 3 (with SDK-EVAL-IMPL, LSP-SDK-BIND, E2E-EDITOR-SDK)
 - Objective: Implement accepted ADR 0026 and bind the editor to it (operator decision D10)

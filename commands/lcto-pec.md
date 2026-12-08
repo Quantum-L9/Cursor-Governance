@@ -59,4 +59,12 @@ DeepSeek through Program Execution (PEC). Contract: `governance/lcto-pec-mode/MO
 
 `child-prompt --mode lcto-pec` prints the sub-CTO launch prompt alone.
 
+Nesting (PROTO-NEST). The operator directive of 2026-12-08, verbatim: "surgically add to cto
+protocol: master cto must nest all sub-cto children under master cto to keep the workspace
+organized... and each sub-cto must nest their coding-agent children under them". The master
+CTO launches the sub-CTO from its own session, so the sub-CTO's parent is the master.
+`launch-spec` refuses a `--cto-session` other than the calling session
+(`LAUNCH_PARENT_NOT_CALLER`). The sub-CTO's coding agents run as its PEC containers, not as
+cloud sessions, so there is nothing for it to launch under itself here.
+
 --- End Command ---

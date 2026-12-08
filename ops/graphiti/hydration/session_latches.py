@@ -27,10 +27,17 @@ STATUS_CLOSE_INCOMPLETE = "close_incomplete"
 #: stays a close gap on purpose — a human or a new key has to settle it.
 STATUS_CLOSE_CONFLICTED = "close_conflicted"
 #: The automatic close did not run because it is switched off on purpose
-#: (``L9_MEMORY_SESSION_END_WRITES`` is not ``1``, CANONICAL_LAW §8.18, or Graphiti is
-#: disabled). Nothing failed and nothing is owed to repair: it is reported with its
-#: own status at the next SessionStart, never as a CLOSE_GAP with a repair prompt.
+#: (``L9_MEMORY_SESSION_END_WRITES`` is not ``1``, CANONICAL_LAW §8.18). Nothing failed
+#: and nothing is owed to repair: it is reported with its own status
+#: (``CLOSE_DISABLED``) at the next SessionStart, never as a CLOSE_GAP with a repair
+#: prompt.
 STATUS_CLOSE_DISABLED = "skipped_disabled"
+#: The automatic close did not run because Graphiti memory itself was disabled for that
+#: session. A different cause from STATUS_CLOSE_DISABLED, so it is never counted as a
+#: switched-off close: the next SessionStart reports it under its own status
+#: (``CLOSE_GRAPHITI_DISABLED``), not as a CLOSE_GAP. Receipts written before this
+#: status existed carry ``skipped_disabled`` for both causes and still read as that.
+STATUS_GRAPHITI_DISABLED = "skipped_graphiti_disabled"
 
 RECEIPT_STATUSES = frozenset(
     {
@@ -44,6 +51,7 @@ RECEIPT_STATUSES = frozenset(
         "close_failed",
         "skipped_no_project",
         "skipped_disabled",
+        "skipped_graphiti_disabled",
         "skipped_cli_missing",
     }
 )
@@ -437,10 +445,21 @@ def receipt_is_close_disabled(receipt: dict[str, Any] | None) -> bool:
     return str(receipt.get("status") or "") == STATUS_CLOSE_DISABLED
 
 
+def receipt_is_graphiti_disabled(receipt: dict[str, Any] | None) -> bool:
+    """True when the close was skipped because Graphiti memory was disabled."""
+    if not receipt or receipt_is_successful_close(receipt):
+        return False
+    return str(receipt.get("status") or "") == STATUS_GRAPHITI_DISABLED
+
+
 def receipt_is_close_gap(receipt: dict[str, Any] | None) -> bool:
     if receipt is None:
         return True
-    if receipt_is_successful_close(receipt) or receipt_is_close_disabled(receipt):
+    if (
+        receipt_is_successful_close(receipt)
+        or receipt_is_close_disabled(receipt)
+        or receipt_is_graphiti_disabled(receipt)
+    ):
         return False
     if int(receipt.get("write_count") or 0) <= 0:
         return True
@@ -469,6 +488,20 @@ def close_disabled_reason(project_dir: Path, current_session_id: str) -> str:
     return (
         f"prior session {prior} close was switched off ({STATUS_CLOSE_DISABLED}: "
         "L9_MEMORY_SESSION_END_WRITES is not 1, CANONICAL_LAW §8.18); nothing to repair"
+    )
+
+
+def graphiti_disabled_reason(project_dir: Path, current_session_id: str) -> str:
+    """Why the prior session has no close because Graphiti was disabled; empty otherwise."""
+    prior = prior_session_id(project_dir, current_session_id)
+    if not prior:
+        return ""
+    receipt = load_close_receipt(project_dir, prior)
+    if not receipt_is_graphiti_disabled(receipt):
+        return ""
+    return (
+        f"prior session {prior} close was skipped because Graphiti memory was disabled "
+        f"({STATUS_GRAPHITI_DISABLED}); not a switched-off close"
     )
 
 

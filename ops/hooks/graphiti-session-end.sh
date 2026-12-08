@@ -94,7 +94,10 @@ _record_skip() {
 graphiti_load_env
 if ! graphiti_enabled; then
   echo "ERROR: Graphiti disabled — close skipped" >&2
-  _record_skip skipped_disabled
+  # Its own status: Graphiti being off is not the close switched off below
+  # (L9_MEMORY_SESSION_END_WRITES), and SessionStart reports each separately
+  # (CLOSE_GRAPHITI_DISABLED vs CLOSE_DISABLED).
+  _record_skip skipped_graphiti_disabled
   exit 0
 fi
 
