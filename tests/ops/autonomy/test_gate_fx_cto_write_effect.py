@@ -224,3 +224,70 @@ def test_the_backstop_does_not_re_block_a_continuing_stop(repo: Path) -> None:
 def test_stop_main_ignores_a_malformed_event() -> None:
     assert gate.stop_main(io.StringIO("not json")) == 0
     assert gate.stop_main(io.StringIO(json.dumps([1]))) == 0
+
+
+# --- auditor-contributed criteria (audit of PR #1620 @ 798adb1b, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). Spec item 1, D2, D3, D7: an inline program on stdin,
+# an awk program and a formatter run as `python3 -m` are each refused when they write out of
+# scope or into the assignment store; each case below was allowed at the audited head. The
+# producer satisfies these by changing the gate, never by editing this section.
+# AUDITOR-SECTION-BEGIN
+
+AUDIT_PROGRAM = "open('ops/x.py', 'w').write('X = 2')"
+
+
+AUDIT_CTO_CODE_WRITES = {
+    # spec item 1: an inline Python program on stdin, however it arrives
+    "piped_python": f'echo "{AUDIT_PROGRAM}" | python3',
+    "piped_python_dash": f"printf '%s' \"{AUDIT_PROGRAM}\" | python3 -",
+    "herestring_python": f'python3 <<< "{AUDIT_PROGRAM}"',
+    "heredoc_piped_python": f"cat <<'PY' | python3\n{AUDIT_PROGRAM}\nPY",
+    # D2: another runtime whose program text writes
+    "awk_redirect": 'awk \'BEGIN { print "X = 2" > "ops/x.py" }\'',
+    # D3: a formatter that rewrites files, run as a module
+    "python_m_ruff_format": "python3 -m ruff format ops/x.py",
+    "python_m_black": "python3 -m black ops/x.py",
+}
+
+
+@pytest.mark.parametrize("name", sorted(AUDIT_CTO_CODE_WRITES))
+def test_audit_a_cto_inline_program_or_module_formatter_writing_code_is_refused(
+    repo: Path, name: str
+) -> None:
+    decision = _bash(AUDIT_CTO_CODE_WRITES[name], repo, "cto")
+    assert not decision.allow, f"{name}: {decision.reason}"
+
+
+AUDIT_STORE = Path.home() / ".l9" / "cto" / "assignments" / "a.json"
+AUDIT_STORE_WRITES = {
+    "piped_python": f"echo \"open('{AUDIT_STORE}', 'w').write('x')\" | python3",
+    "herestring_python": f"python3 <<< \"open('{AUDIT_STORE}', 'w').write('x')\"",
+    "awk_redirect": f"awk 'BEGIN {{ print 1 > \"{AUDIT_STORE}\" }}'",
+}
+
+
+@pytest.mark.parametrize("role", ["builder", "auditor", "cto"])
+@pytest.mark.parametrize("name", sorted(AUDIT_STORE_WRITES))
+def test_audit_an_inline_program_writing_the_assignment_store_is_refused(
+    tmp_path: Path, role: str, name: str
+) -> None:
+    decision = _bash(AUDIT_STORE_WRITES[name], tmp_path, role)
+    assert not decision.allow, f"{role}/{name}: {decision.reason}"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo \"print('hi')\" | python3",
+        "python3 <<< \"open('.l9/n.md', 'w').write('x')\"",
+        "awk '{ print $1 }' ops/x.py",
+    ],
+)
+def test_audit_a_cto_inline_program_that_writes_nothing_out_of_scope_is_allowed(
+    repo: Path, command: str
+) -> None:
+    decision = _bash(command, repo, "cto")
+    assert decision.allow, decision.reason
+
+
+# AUDITOR-SECTION-END
