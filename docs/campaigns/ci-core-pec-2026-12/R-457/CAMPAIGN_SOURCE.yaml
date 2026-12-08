@@ -1,0 +1,431 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: ci-core-pec-2026-12-r-457
+  title: 'Nightly sink: retire a scanner category only on authoritative lifecycle evidence [R-457: supersedes #457,
+    fixes its audit finding]'
+  version: 1.0.0
+  created_at: '2026-12-08T15:20:00Z'
+  status: operator_intake
+  owner: ci-core-lcto-pec
+  intended_host: Quantum-L9/l9-ci-core
+  intended_drop_path: docs/campaigns/ci-core-pec-2026-12/R-457/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: 'Stop tools/nightly_sink.py from closing code-scanning alerts as Fixed when a non-CodeQL scanner produced
+    no SARIF tonight. Retirement must come from authoritative intended-scanner lifecycle evidence, never from missing
+    output; a failed, skipped, unavailable or unknown scanner run preserves its findings. AUDIT FINDING TO FIX (auditor,
+    #457@55f7d1b): retired(alerts, files, intended=set()) must NOT retire anything. An empty inventory names no
+    removal, so it is unknown evidence and must be handled exactly like intended=None (preserve every category;
+    L9-UNKNOWN-001). Any existing test that passes intended=set() to prove a retirement (for example test_a_removed_instance_keeps_the_tool_that_raised_its_alerts
+    and test_a_category_whose_tool_cannot_be_told_is_left_open) is changed to pass a NON-EMPTY inventory that still
+    exercises its original assertion, and REPORT.md must not describe retire-all-on-empty as intended. Add failing-first
+    tests: intended=set() with categories lacking SARIF tonight retires nothing; the same with a non-empty inventory
+    naming a removed instance retires only that one.'
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: ci-core-pec-2026-12-r-457
+  name: 'Nightly sink: retire a scanner category only on authoritative lifecycle evidence [R-457: supersedes #457,
+    fixes its audit finding]'
+  version: 1.0.0
+  owner: ci-core-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-08'
+  target_repository_id: Quantum-L9/l9-ci-core
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: 'Make retired() in tools/nightly_sink.py fail closed, so an l9-central category is retired (an empty
+    analysis uploaded, closing its alerts) only when an authoritative intended-scanner inventory says that scanner
+    instance was intentionally removed for that repository. AUDIT FINDING TO FIX (auditor, #457@55f7d1b): retired(alerts,
+    files, intended=set()) must NOT retire anything. An empty inventory names no removal, so it is unknown evidence
+    and must be handled exactly like intended=None (preserve every category; L9-UNKNOWN-001). Any existing test
+    that passes intended=set() to prove a retirement (for example test_a_removed_instance_keeps_the_tool_that_raised_its_alerts
+    and test_a_category_whose_tool_cannot_be_told_is_left_open) is changed to pass a NON-EMPTY inventory that still
+    exercises its original assertion, and REPORT.md must not describe retire-all-on-empty as intended. Add failing-first
+    tests: intended=set() with categories lacking SARIF tonight retires nothing; the same with a non-empty inventory
+    naming a removed instance retires only that one.'
+  problem_statement: retired() (tools/nightly_sink.py ~L387-428, called from _cmd_publish ~L2376) treats every l9-central
+    category with open alerts and no SARIF file tonight as retired and uploads an empty run for it, so code scanning
+    closes those alerts as Fixed. A scanner that failed, timed out, was skipped or was unavailable tonight produces
+    no file either, so real findings are silently closed. Only the codeql-* categories are protected today.
+  target_state: 'retired() returns an empty analysis for a category only when an authoritative intended-scanner
+    lifecycle source, readable by the sink at publish time, positively states that the scanner instance (tool and
+    category) is no longer intended for that repository. Absent, unreadable, ambiguous or conflicting lifecycle
+    evidence retires nothing and emits one NOT_RETIRED line per preserved category to the job summary. If no such
+    authoritative source exists in Core today, retired() retires nothing, and the task records that fact plus the
+    smallest source it would need in the lane report. AUDIT FINDING TO FIX (auditor, #457@55f7d1b): retired(alerts,
+    files, intended=set()) must NOT retire anything. An empty inventory names no removal, so it is unknown evidence
+    and must be handled exactly like intended=None (preserve every category; L9-UNKNOWN-001). Any existing test
+    that passes intended=set() to prove a retirement (for example test_a_removed_instance_keeps_the_tool_that_raised_its_alerts
+    and test_a_category_whose_tool_cannot_be_told_is_left_open) is changed to pass a NON-EMPTY inventory that still
+    exercises its original assertion, and REPORT.md must not describe retire-all-on-empty as intended. Add failing-first
+    tests: intended=set() with categories lacking SARIF tonight retires nothing; the same with a non-empty inventory
+    naming a removed instance retires only that one.'
+  scope:
+    include:
+    - tools/nightly_sink.py
+    - tests/tools/test_nightly_sink.py
+    - docs/campaigns/ci-core-pec-2026-12/R-457/REPORT.md
+    exclude:
+    - .github/workflows/**
+    - .l9/pr-classes.json
+    - .l9/promotion-canary.json
+    - tools/pr_expense_guard.py
+    - tools/nightly_apply.py
+    - tools/nightly_dispatch.py
+    - remote mutation, push, PR, merge, release, deploy
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+  budgets:
+    task_budget_minutes: 45
+    dispatch_seconds: 1800
+targets:
+- id: TARGET-001
+  name: l9-ci-core
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-ci-core
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-ci-core
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 94f715e3cc2e1860ca1a96b22f993b0c792a45c2
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: ci-core-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: At l9-ci-core f750d4b, tools/nightly_sink.py retired() derives retirement from the set difference between
+    open l9-central alert categories and tonight's SARIF file stems, excluding only codeql-* categories; _cmd_publish
+    uploads every returned empty analysis.
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-ci-core
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: sink_retire_fail_closed
+  objective: 'Make nightly sink retirement fail closed on missing scanner output. AUDIT FINDING TO FIX (auditor,
+    #457@55f7d1b): retired(alerts, files, intended=set()) must NOT retire anything. An empty inventory names no
+    removal, so it is unknown evidence and must be handled exactly like intended=None (preserve every category;
+    L9-UNKNOWN-001). Any existing test that passes intended=set() to prove a retirement (for example test_a_removed_instance_keeps_the_tool_that_raised_its_alerts
+    and test_a_category_whose_tool_cannot_be_told_is_left_open) is changed to pass a NON-EMPTY inventory that still
+    exercises its original assertion, and REPORT.md must not describe retire-all-on-empty as intended. Add failing-first
+    tests: intended=set() with categories lacking SARIF tonight retires nothing; the same with a non-empty inventory
+    naming a removed instance retires only that one.'
+  owner: ci-core-lcto-pec
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-001
+  to: TASK-002
+  kind: finish_to_start
+waves:
+- id: W0
+  name: fail_closed_retirement
+  task_ids: &id001
+  - TASK-001
+  - TASK-002
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: Fail-closed retirement with negative witnesses
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Change retired() (and only what it needs in _cmd_publish) so a category is retired only on positive
+    authoritative lifecycle evidence for that scanner instance. Search Core for an existing authoritative intended-scanner
+    inventory the sink can read at publish time (for example the sink''s own plan/plan_matrix output, a .l9 contract,
+    or the rendered nightly-sink.yml inputs); use it only if it positively names intended scanners per repository.
+    Never infer retirement from a missing file, an empty file, a failed or skipped step, or an unknown tool. Where
+    no authoritative source exists, retire nothing. Emit one NOT_RETIRED line per preserved category through _summarise.
+    Keep the existing codeql-* protection and the single-driver rule. Add unit tests in tests/tools/test_nightly_sink.py,
+    one negative witness each for semgrep, bandit, actionlint and biome, proving that an open alert in a category
+    whose scanner produced no SARIF tonight is NOT retired; plus one test that a run reported failed, skipped, unavailable
+    or unknown preserves its findings, and, if an authoritative source is used, one positive test that an intentionally
+    removed scanner instance is still retired. Do not weaken, skip or delete any existing test; existing tests that
+    asserted retirement-on-missing-output must be changed only where they encode the defect, and each such change
+    is listed in the report. AUDIT FINDING TO FIX (auditor, #457@55f7d1b): retired(alerts, files, intended=set())
+    must NOT retire anything. An empty inventory names no removal, so it is unknown evidence and must be handled
+    exactly like intended=None (preserve every category; L9-UNKNOWN-001). Any existing test that passes intended=set()
+    to prove a retirement (for example test_a_removed_instance_keeps_the_tool_that_raised_its_alerts and test_a_category_whose_tool_cannot_be_told_is_left_open)
+    is changed to pass a NON-EMPTY inventory that still exercises its original assertion, and REPORT.md must not
+    describe retire-all-on-empty as intended. Add failing-first tests: intended=set() with categories lacking SARIF
+    tonight retires nothing; the same with a non-empty inventory naming a removed instance retires only that one.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - tools/nightly_sink.py
+  - tests/tools/test_nightly_sink.py
+  consumers:
+  - ci_core_lane_cto
+  - nightly_sink_operators
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: retired() retires a category only on positive authoritative lifecycle evidence; semgrep, bandit,
+      actionlint and biome negative witnesses pass; failed/skipped/unavailable/unknown runs preserve findings; NOT_RETIRED
+      lines are emitted; no existing test is skipped or weakened; the rendered nightly-sink.yml is unchanged.
+    required_evidence_types:
+    - test_result
+    - inspection
+  - id: AC-TASK-001-AUDIT
+    statement: 'AUDIT FINDING TO FIX (auditor, #457@55f7d1b): retired(alerts, files, intended=set()) must NOT retire
+      anything. An empty inventory names no removal, so it is unknown evidence and must be handled exactly like
+      intended=None (preserve every category; L9-UNKNOWN-001). Any existing test that passes intended=set() to prove
+      a retirement (for example test_a_removed_instance_keeps_the_tool_that_raised_its_alerts and test_a_category_whose_tool_cannot_be_told_is_left_open)
+      is changed to pass a NON-EMPTY inventory that still exercises its original assertion, and REPORT.md must not
+      describe retire-all-on-empty as intended. Add failing-first tests: intended=set() with categories lacking
+      SARIF tonight retires nothing; the same with a non-empty inventory naming a removed instance retires only
+      that one.'
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-001
+    method: command
+    command_or_inspection: python -m unittest tests.tools.test_nightly_sink
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001B
+    method: command
+    command_or_inspection: ruff check tools/nightly_sink.py tests/tools/test_nightly_sink.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - retirement_inferred_from_missing_output
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-002
+  title: Lane report
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/campaigns/ci-core-pec-2026-12/R-457/REPORT.md stating which lifecycle source retired()
+    now trusts (or that none exists and it retires nothing), the smallest authoritative source Core would need if
+    none exists, every existing test changed and why, and a section titled "False-closure census" that states the
+    census of past false closures is collected separately from live code-scanning data (remote read, outside this
+    campaign) and is UNKNOWN here. Add a section titled "Audit finding" naming the #457 finding, the fix, and the
+    failing-first tests that pin it.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/ci-core-pec-2026-12/R-457/REPORT.md
+  consumers:
+  - ci_core_lane_cto
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-002
+    statement: The report names the trusted lifecycle source or its absence, lists every changed existing test,
+      and carries the False-closure census section.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-002
+    method: command
+    command_or_inspection: grep -q "False-closure census" docs/campaigns/ci-core-pec-2026-12/R-457/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: r_457_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: A worker could keep a retirement path that still fires on missing output, or edit the generated nightly-sink.yml.
+  owner: ci-core-lcto-pec
+  likelihood: possible
+  impact: high
+  mitigations:
+  - Negative witnesses for four non-CodeQL scanners.
+  - .github/workflows/** prohibited.
+  - Independent audit before merge.
+  acceptance_status: accepted
+- id: RISK-002
+  statement: 'Default task budget too small for this lane. First container run of CI-LAT-6-SHADOW (pec-campaign_source-20261208T033056Z-dac583)
+    resolved task_budget_minutes 15 / dispatch_seconds 777 (run_campaign.py TASK_BUDGET_MINUTES default) and the
+    worker was killed at 775 s with no output (PROVIDER_FAILOVER_UNSAFE: peer_execution_timeout).'
+  owner: ci-core-lcto-pec
+  likelihood: likely
+  impact: medium
+  mitigations:
+  - program.budgets declares task_budget_minutes 45 and dispatch_seconds 1800 (the worker-default profile value),
+    inside the governed ceilings of environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml lines
+    4-13 (7200 s / 240 min / 3600 s); no ceiling, cap, policy or concurrency is changed. Sanctioned by master CTO
+    ANSWER PEC-CORE-3 (2026-12-08).
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: .github/workflows/**
+  rationale: nightly-sink.yml is generated and CI authority is not this campaign's.
+- id: DNB-002
+  statement: .l9/pr-classes.json
+  rationale: Owned by the CG CTO.
+- id: DNB-003
+  statement: .github/workflows/promotion-canary.yml
+  rationale: CORE-CANARY lane (CG builder) owns it.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails

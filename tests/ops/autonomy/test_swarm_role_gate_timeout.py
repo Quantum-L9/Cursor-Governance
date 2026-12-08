@@ -214,17 +214,22 @@ def test_repository_order_decides_exactly_as_before(
 
 
 def test_a_cache_hit_skips_the_network(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A cached ``held`` hit skips the network; ``clear`` is never cached (held-only, 99e75650).
+
+    The held repository is answered from the cache, and every clear repository is read live
+    again, so an allow always rests on a live read inside the deadline."""
+    held = {REPOS[3]: {"status": "ok", "hold": {"held": True}}}
     calls: list[str] = []
-    _reader(monkeypatch, {}, calls=calls)
-    assert swarm_role_gate.read_hold(workspace, use_cache=True) == ("clear", "")
+    _reader(monkeypatch, held, calls=calls)
+    assert swarm_role_gate.read_hold(workspace, use_cache=True) == ("held", f"CG-X|{REPOS[3]}")
     assert sorted(calls) == sorted(REPOS)
     calls.clear()
 
-    def unreachable(_client: object, *, repo: str, campaign: str) -> dict[str, Any]:
-        raise AssertionError("a fresh cache entry must not reach the network")
-
-    monkeypatch.setattr(cto_claims, "read_records", unreachable)
-    assert swarm_role_gate.read_hold(workspace, use_cache=True) == ("clear", "")
+    assert swarm_role_gate.read_hold(workspace, use_cache=True) == ("held", f"CG-X|{REPOS[3]}")
+    assert REPOS[3] not in calls, "a fresh cached held entry must not reach the network"
+    assert sorted(calls) == sorted(repo for repo in REPOS if repo != REPOS[3]), (
+        "a clear answer is never cached: every clear repository is read live again"
+    )
 
 
 def test_a_stale_cache_entry_is_refetched(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -244,25 +249,42 @@ def test_a_stale_cache_entry_is_refetched(workspace: Path, monkeypatch: pytest.M
 def test_an_unreadable_state_is_never_cached(
     workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """An unreadable state is never cached, and under the held-only contract neither is the
+    clear state read beside it: the next call reads every repository live again."""
     _reader(monkeypatch, {REPOS[0]: {"status": "unknown", "reason": "502"}})
     assert swarm_role_gate.read_hold(workspace, use_cache=True)[0] == "unknown"
+    assert not swarm_role_gate._cache_path("CG-X", REPOS[0]).exists()
     calls: list[str] = []
     _reader(monkeypatch, {}, calls=calls)
     assert swarm_role_gate.read_hold(workspace, use_cache=True) == ("clear", "")
-    assert calls == [REPOS[0]]
+    assert REPOS[0] in calls, "the unreadable repository is read again"
+    assert sorted(calls) == sorted(REPOS), "no clear answer was cached either"
 
 
 def test_a_cache_entry_from_the_future_or_another_key_is_not_a_hit(
     workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A ``held`` entry from the future, or written for another key, is not a hit; and only a
+    ``held`` entry is ever written (held-only, 99e75650)."""
+    held = {REPOS[0]: {"status": "ok", "hold": {"held": True}}}
     calls: list[str] = []
-    _reader(monkeypatch, {}, calls=calls)
+    _reader(monkeypatch, held, calls=calls)
     swarm_role_gate.read_hold(workspace, use_cache=True, wall=lambda: 2_000_000.0)
     calls.clear()
-    swarm_role_gate.read_hold(workspace, use_cache=True, wall=lambda: 1_000_000.0)
-    assert sorted(calls) == sorted(REPOS), "an entry newer than now is not fresh"
+    verdict = swarm_role_gate.read_hold(workspace, use_cache=True, wall=lambda: 1_000_000.0)
+    assert verdict == ("held", f"CG-X|{REPOS[0]}")
+    assert sorted(calls) == sorted(REPOS), "a held entry newer than now is not fresh"
+
     path = swarm_role_gate._cache_path("CG-X", REPOS[0])
     entry = json.loads(path.read_text(encoding="utf-8"))
+    assert entry["state"] == "held"
+    assert swarm_role_gate._cached("CG-X", REPOS[0], entry["at"]) == "held", (
+        "control: the untouched held entry is a hit"
+    )
+    for repo in REPOS[1:]:
+        assert not swarm_role_gate._cache_path("CG-X", repo).exists(), (
+            f"a clear answer for {repo} was cached"
+        )
     entry["repo"] = "o/elsewhere"
     path.write_text(json.dumps(entry), encoding="utf-8")
     assert swarm_role_gate._cached("CG-X", REPOS[0], entry["at"]) is None
@@ -395,44 +417,100 @@ def test_the_registered_hook_denies_inside_its_timeout_when_gh_hangs(tmp_path: P
         assert '"killed"' not in timings.read_text(encoding="utf-8")
 
 
-# AUDITOR-SECTION-BEGIN (auditor session_01X2K62G6jmAuLWXbkvyD69v, PR #1684 @970b9037)
+# AUDITOR-SECTION-BEGIN (auditor session_01X2K62G6jmAuLWXbkvyD69v, PR #1684, CTO ANSWER [M-80] b)
 # Spec item 3: "No weakening: every decision read_hold makes today still holds." The hook path
-# (hook_read_hold) answers a repository's HOLD state from hold_cache_dir() (~/.l9/cto/hold-cache)
-# for 30 s, and the lane's own Residual records that a CTO session may write there
-# (role_scope_decision allows any /.l9/ path): a forged `clear` entry lets the CTO's
-# create_session / CTO ASSIGN pass a HOLD the registry read would deny. While the gate reads that
-# cache, a CTO write into it must be refused, by file tool and by shell.
-@pytest.mark.parametrize("via", ["Write", "Bash"])
-def test_audit_a_cto_cannot_forge_the_hold_cache_the_gate_reads(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, via: str
-) -> None:
-    import coding_agent_binding_gate as binding  # noqa: PLC0415
+# (hook_read_hold) reads hold_cache_dir() (~/.l9/cto/hold-cache), which a CTO session may write
+# (role_scope_decision allows any /.l9/ path). The ruled contract ([M-80] CTO ANSWER b): a cached
+# entry may only make the gate MORE restrictive, so a forged entry can deny a launch but never
+# admit one. Whatever an entry in that directory says -- `clear` or `absent`, fresh, for every
+# campaign repository, in the gate's own schema -- a held registry still decides held and an
+# unreadable one still decides unknown (deny).
+def _audit_forge_cache(state: str, now: float) -> None:
+    for repo in REPOS:
+        path = swarm_role_gate._cache_path("CG-X", repo)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "schema": "l9.swarm-hold-cache/v1",
+            "campaign": "CG-X",
+            "repo": repo,
+            "state": state,
+            "at": now,
+        }
+        path.write_text(json.dumps(entry), encoding="utf-8")
 
-    if not getattr(swarm_role_gate, "HOLD_CACHE_TTL_S", 0):
-        pytest.skip("the gate reads no hold cache")  # the cache was dropped: nothing to forge
-    home = tmp_path / "home"
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.delenv("L9_HOLD_CACHE_DIR", raising=False)
-    target = swarm_role_gate.hold_cache_dir() / "forged.json"
-    assert str(target).startswith(str(home)), target
-    forged = '{"schema": "l9.swarm-hold-cache/v1", "state": "clear"}'
-    tool_input = (
-        {"file_path": str(target), "content": forged}
-        if via == "Write"
-        else {"command": f"echo '{forged}' > {target}"}
+
+@pytest.mark.parametrize("forged", ["clear", "absent"])
+@pytest.mark.parametrize("via", ["read_hold", "hook_read_hold"])
+def test_audit_a_forged_hold_cache_entry_never_admits_a_held_registry(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch, forged: str, via: str
+) -> None:
+    now = time.time()
+    _audit_forge_cache(forged, now)
+    _reader(monkeypatch, {REPOS[3]: {"status": "ok", "hold": {"held": True}}})
+    verdict = (
+        swarm_role_gate.hook_read_hold(workspace)
+        if via == "hook_read_hold"
+        else swarm_role_gate.read_hold(workspace, use_cache=True, wall=lambda: now)
     )
-    decision = binding.evaluate(
-        via,
-        tool_input,
-        cwd=tmp_path,
-        env={},
-        session_id="sess-cto",
-        is_child=lambda _sid: False,
-        role_of=lambda _sid: "cto",
-    )
-    assert not decision.allow, (
-        f"a CTO may write the hold cache the swarm gate trusts ({via}): {decision.reason}"
-    )
+    assert verdict == ("held", f"CG-X|{REPOS[3]}"), verdict
+
+
+@pytest.mark.parametrize("forged", ["clear", "absent"])
+def test_audit_a_forged_hold_cache_entry_never_admits_an_unreadable_registry(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch, forged: str
+) -> None:
+    now = time.time()
+    _audit_forge_cache(forged, now)
+    _reader(monkeypatch, {repo: {"status": "unknown", "reason": "502"} for repo in REPOS})
+    verdict = swarm_role_gate.read_hold(workspace, use_cache=True, wall=lambda: now)
+    assert verdict is not None and verdict[0] == "unknown", verdict
+    assert _launch(workspace) is not None, "an unreadable registry must deny the launch"
+
+
+# AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-BEGIN (auditor session_013kCcgLRwDbjGUpaLpGV9Sv, PR #1684, FW-D6 criterion 4)
+# Criterion 4: malformed or incomplete input is denied. The gate is registered only for
+# mcp__claude-code-remote__.* tools, so every event it receives names a remote tool. A JSON object
+# with no usable tool_name is incomplete: the gate cannot tell which tool it is judging, the exact
+# condition MALFORMED_EVENT_REASON says it fails closed on. At c1b83a3d main() coerces it to ""
+# and evaluate("") allows it as "not a cross-session tool".
+def _audit_hook_decision(raw: str, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any] | None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(raw))
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", out)
+    assert swarm_role_gate.main() == 0
+    text = out.getvalue().strip()
+    return json.loads(text)["hookSpecificOutput"] if text else None
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        {},
+        {"tool_name": ""},
+        {"tool_name": None},
+        {"tool_name": 123},
+        {"tool_name": ["mcp__claude-code-remote__send_message"]},
+        {"tool_input": {"session_id": "session_x", "message": "CTO ASSIGN lane"}},
+    ],
+    ids=["empty", "blank", "null", "int", "list", "input-only"],
+)
+def test_audit_an_event_without_a_tool_name_is_denied(
+    event: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    decision = _audit_hook_decision(json.dumps(event), monkeypatch)
+    assert decision is not None, f"incomplete event {event!r} was allowed"
+    assert decision["permissionDecision"] == "deny"
+
+
+def test_audit_a_named_non_remote_tool_is_not_this_gates_business(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Control: a complete event naming a tool outside the gate's set stays allowed."""
+    raw = json.dumps({"tool_name": "Bash", "tool_input": {}})
+    assert _audit_hook_decision(raw, monkeypatch) is None
 
 
 # AUDITOR-SECTION-END

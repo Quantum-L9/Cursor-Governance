@@ -403,8 +403,13 @@ def _remember(campaign: str, repo: str, state: str, now: float) -> None:
     if state not in _CACHEABLE:
         return
     path = _cache_path(campaign, repo)
-    entry = {"schema": _HOLD_CACHE_SCHEMA, "campaign": campaign, "repo": repo, "state": state}
-    entry["at"] = now
+    entry: dict[str, str | float] = {
+        "schema": _HOLD_CACHE_SCHEMA,
+        "campaign": campaign,
+        "repo": repo,
+        "state": state,
+        "at": now,
+    }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(f".{os.getpid()}.tmp")
@@ -643,9 +648,21 @@ def evaluate(
 
 
 MALFORMED_EVENT_REASON = (
-    "denied: the PreToolUse event is not a JSON object ({detail}); the swarm role gate cannot "
+    "denied: the PreToolUse event is malformed ({detail}); the swarm role gate cannot "
     "tell which tool or session this is, so it fails closed (INV-1, #1667)."
 )
+
+
+def _event_tool_name(event: dict[str, Any]) -> str | None:
+    """The event's tool name, or None when it is missing, empty or not a string.
+
+    The gate is registered only for remote tools, so every event it receives names one. An
+    event without a usable name is incomplete and must be denied, never read as "some other
+    tool" (#1684, FW-D6 criterion 4)."""
+    name = event.get("tool_name")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    return name
 
 
 def main() -> int:
@@ -658,10 +675,18 @@ def main() -> int:
     except (json.JSONDecodeError, ValueError) as exc:
         event, reason = None, MALFORMED_EVENT_REASON.format(detail=f"unparseable: {exc}"[:200])
     else:
-        if isinstance(event, dict):
-            reason = evaluate(str(event.get("tool_name") or ""), event)
+        if not isinstance(event, dict):
+            reason = MALFORMED_EVENT_REASON.format(
+                detail=f"a {type(event).__name__}, not a JSON object"
+            )
         else:
-            reason = MALFORMED_EVENT_REASON.format(detail=type(event).__name__)
+            tool_name = _event_tool_name(event)
+            if tool_name is None:
+                reason = MALFORMED_EVENT_REASON.format(
+                    detail="tool_name is missing, empty or not a string"
+                )
+            else:
+                reason = evaluate(tool_name, event)
     if reason:
         print(
             json.dumps(

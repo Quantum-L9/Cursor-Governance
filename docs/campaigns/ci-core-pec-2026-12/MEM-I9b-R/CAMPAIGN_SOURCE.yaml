@@ -1,0 +1,489 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: ci-core-pec-2026-12-mem-i9b-r
+  title: A search whose candidate window was never read reports truncation as unknown (MEM-I9b) [MEM-I9b-R]
+  version: 1.0.0
+  created_at: '2026-12-08T16:30:00Z'
+  status: operator_intake
+  owner: ci-core-lcto-pec
+  intended_host: Quantum-L9/l9-graphiti-memory
+  intended_drop_path: docs/campaigns/ci-core-pec-2026-12/MEM-I9b-R/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: 'When the canonical store window was not read (search_record_window raised, including a deadline interrupt),
+    the SearchReceipt carries candidate_window_truncated=None, never False. When the window was read, the receipt
+    carries the store''s explicit True/False exactly as on main. Update the receipts.py field comment, which currently
+    says the planner always stamps True or False, to state the None case. Status, hits, stores_failed, strategies
+    and result_digest are unchanged for every existing case. The bounded PR suite the required CI job runs (tests/unit
+    tests/regression tests/security tests/conformance) must pass, plus ruff check . and mypy src/l9_graphite_memory.
+    No skipped, xfail or weakened test. Do not touch tests/qualification, tests/integration/test_neo4j_graph_on_isolation.py,
+    docs/graph-intelligence/** (open PR #300) or any carrier/release/deployment file. REVERSED EXPECTATION (Memory
+    CTO ANSWER MEM-Q32, owner of MEM-I9; residual finding of the #298 audit: on a FAILED read nothing was observed
+    about the window, so a False stamp is an unsupported ''not truncated'' claim). In tests/unit/test_mem_i9_truncated_window.py
+    change ONLY test_a_failed_store_read_still_stamps_a_boolean: rename it to test_a_failed_store_read_stamps_no_window_claim,
+    keep its FAILED-status assertion, and assert `receipt.candidate_window_truncated is None` and `receipt.model_dump(mode="json")["candidate_window_truncated"]
+    is None` (docstring updated to match). Every other test in that file stays byte-identical; the success-path
+    assertions that the value is a bool and never null on the wire keep holding for answered (OK/EMPTY) receipts.
+    The contracts/receipts.py field comment says: bool for every answered read, None only when the read FAILED.
+    REPORT.md lists the reversed expectation and why. No other path changes.'
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: ci-core-pec-2026-12-mem-i9b-r
+  name: A search whose candidate window was never read reports truncation as unknown (MEM-I9b) [MEM-I9b-R]
+  version: 1.0.0
+  owner: ci-core-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-08'
+  target_repository_id: Quantum-L9/l9-graphiti-memory
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: 'When the canonical store window was not read (search_record_window raised, including a deadline interrupt),
+    the SearchReceipt carries candidate_window_truncated=None, never False. When the window was read, the receipt
+    carries the store''s explicit True/False exactly as on main. Update the receipts.py field comment, which currently
+    says the planner always stamps True or False, to state the None case. Status, hits, stores_failed, strategies
+    and result_digest are unchanged for every existing case. The bounded PR suite the required CI job runs (tests/unit
+    tests/regression tests/security tests/conformance) must pass, plus ruff check . and mypy src/l9_graphite_memory.
+    No skipped, xfail or weakened test. Do not touch tests/qualification, tests/integration/test_neo4j_graph_on_isolation.py,
+    docs/graph-intelligence/** (open PR #300) or any carrier/release/deployment file. REVERSED EXPECTATION (Memory
+    CTO ANSWER MEM-Q32, owner of MEM-I9; residual finding of the #298 audit: on a FAILED read nothing was observed
+    about the window, so a False stamp is an unsupported ''not truncated'' claim). In tests/unit/test_mem_i9_truncated_window.py
+    change ONLY test_a_failed_store_read_still_stamps_a_boolean: rename it to test_a_failed_store_read_stamps_no_window_claim,
+    keep its FAILED-status assertion, and assert `receipt.candidate_window_truncated is None` and `receipt.model_dump(mode="json")["candidate_window_truncated"]
+    is None` (docstring updated to match). Every other test in that file stays byte-identical; the success-path
+    assertions that the value is a bool and never null on the wire keep holding for answered (OK/EMPTY) receipts.
+    The contracts/receipts.py field comment says: bool for every answered read, None only when the read FAILED.
+    REPORT.md lists the reversed expectation and why. No other path changes.'
+  problem_statement: 'At Quantum-L9/l9-graphiti-memory b3d8e1c, RetrievalPlanner.search (src/l9_graphite_memory/retrieval/planner.py:206)
+    initialises window_truncated = False and only overwrites it from the store window (:226). When store.search_record_window
+    raises (store failure or deadline), the receipt is stamped candidate_window_truncated=False: an unread window
+    is reported as proven not truncated. contracts/receipts.py:255-263 already defines None as ''not reported''.'
+  target_state: 'When the canonical store window was not read (search_record_window raised, including a deadline
+    interrupt), the SearchReceipt carries candidate_window_truncated=None, never False. When the window was read,
+    the receipt carries the store''s explicit True/False exactly as on main. Update the receipts.py field comment,
+    which currently says the planner always stamps True or False, to state the None case. Status, hits, stores_failed,
+    strategies and result_digest are unchanged for every existing case. The bounded PR suite the required CI job
+    runs (tests/unit tests/regression tests/security tests/conformance) must pass, plus ruff check . and mypy src/l9_graphite_memory.
+    No skipped, xfail or weakened test. Do not touch tests/qualification, tests/integration/test_neo4j_graph_on_isolation.py,
+    docs/graph-intelligence/** (open PR #300) or any carrier/release/deployment file. REVERSED EXPECTATION (Memory
+    CTO ANSWER MEM-Q32, owner of MEM-I9; residual finding of the #298 audit: on a FAILED read nothing was observed
+    about the window, so a False stamp is an unsupported ''not truncated'' claim). In tests/unit/test_mem_i9_truncated_window.py
+    change ONLY test_a_failed_store_read_still_stamps_a_boolean: rename it to test_a_failed_store_read_stamps_no_window_claim,
+    keep its FAILED-status assertion, and assert `receipt.candidate_window_truncated is None` and `receipt.model_dump(mode="json")["candidate_window_truncated"]
+    is None` (docstring updated to match). Every other test in that file stays byte-identical; the success-path
+    assertions that the value is a bool and never null on the wire keep holding for answered (OK/EMPTY) receipts.
+    The contracts/receipts.py field comment says: bool for every answered read, None only when the read FAILED.
+    REPORT.md lists the reversed expectation and why. No other path changes.'
+  scope:
+    include:
+    - src/l9_graphite_memory/retrieval/planner.py
+    - src/l9_graphite_memory/contracts/receipts.py
+    - tests/unit/test_search_receipt_unread_window.py
+    - docs/campaigns/ci-core-pec-2026-12/MEM-I9b-R/REPORT.md
+    - tests/unit/test_mem_i9_truncated_window.py
+    exclude:
+    - .github/workflows/**
+    - .l9/**
+    - tests/qualification/**
+    - docs/graph-intelligence/**
+    - deploy/**
+    - remote mutation, push, PR, merge, release, deploy
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+  budgets:
+    task_budget_minutes: 45
+    dispatch_seconds: 1800
+targets:
+- id: TARGET-001
+  name: l9-graphiti-memory
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-graphiti-memory
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-graphiti-memory
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: b3d8e1cbf94d1128c0c800c60a4593192ed66e0b
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: ci-core-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'At Quantum-L9/l9-graphiti-memory b3d8e1c, RetrievalPlanner.search (src/l9_graphite_memory/retrieval/planner.py:206)
+    initialises window_truncated = False and only overwrites it from the store window (:226). When store.search_record_window
+    raises (store failure or deadline), the receipt is stamped candidate_window_truncated=False: an unread window
+    is reported as proven not truncated. contracts/receipts.py:255-263 already defines None as ''not reported''.'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-graphiti-memory
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: mem_i9b
+  objective: 'When the canonical store window was not read (search_record_window raised, including a deadline interrupt),
+    the SearchReceipt carries candidate_window_truncated=None, never False. When the window was read, the receipt
+    carries the store''s explicit True/False exactly as on main. Update the receipts.py field comment, which currently
+    says the planner always stamps True or False, to state the None case. Status, hits, stores_failed, strategies
+    and result_digest are unchanged for every existing case. The bounded PR suite the required CI job runs (tests/unit
+    tests/regression tests/security tests/conformance) must pass, plus ruff check . and mypy src/l9_graphite_memory.
+    No skipped, xfail or weakened test. Do not touch tests/qualification, tests/integration/test_neo4j_graph_on_isolation.py,
+    docs/graph-intelligence/** (open PR #300) or any carrier/release/deployment file. REVERSED EXPECTATION (Memory
+    CTO ANSWER MEM-Q32, owner of MEM-I9; residual finding of the #298 audit: on a FAILED read nothing was observed
+    about the window, so a False stamp is an unsupported ''not truncated'' claim). In tests/unit/test_mem_i9_truncated_window.py
+    change ONLY test_a_failed_store_read_still_stamps_a_boolean: rename it to test_a_failed_store_read_stamps_no_window_claim,
+    keep its FAILED-status assertion, and assert `receipt.candidate_window_truncated is None` and `receipt.model_dump(mode="json")["candidate_window_truncated"]
+    is None` (docstring updated to match). Every other test in that file stays byte-identical; the success-path
+    assertions that the value is a bool and never null on the wire keep holding for answered (OK/EMPTY) receipts.
+    The contracts/receipts.py field comment says: bool for every answered read, None only when the read FAILED.
+    REPORT.md lists the reversed expectation and why. No other path changes.'
+  owner: ci-core-lcto-pec
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-001
+  to: TASK-002
+  kind: finish_to_start
+waves:
+- id: W0
+  name: fail_closed_retirement
+  task_ids: &id001
+  - TASK-001
+  - TASK-002
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: A search whose candidate window was never read reports truncation as unknown (MEM-I9b) [MEM-I9b-R]
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'When the canonical store window was not read (search_record_window raised, including a deadline interrupt),
+    the SearchReceipt carries candidate_window_truncated=None, never False. When the window was read, the receipt
+    carries the store''s explicit True/False exactly as on main. Update the receipts.py field comment, which currently
+    says the planner always stamps True or False, to state the None case. Status, hits, stores_failed, strategies
+    and result_digest are unchanged for every existing case. The bounded PR suite the required CI job runs (tests/unit
+    tests/regression tests/security tests/conformance) must pass, plus ruff check . and mypy src/l9_graphite_memory.
+    No skipped, xfail or weakened test. Do not touch tests/qualification, tests/integration/test_neo4j_graph_on_isolation.py,
+    docs/graph-intelligence/** (open PR #300) or any carrier/release/deployment file. Failing-first tests in tests/unit/test_search_receipt_unread_window.py:
+    (a) store window raises a generic error -> candidate_window_truncated is None and status is not COMPLETE; (b)
+    store window raises a deadline interrupt -> None and status DEFERRED; (c) window read, truncated -> True; (d)
+    window read, not truncated -> False. Use the in-memory store or a small fake store; no PostgreSQL. REVERSED
+    EXPECTATION (Memory CTO ANSWER MEM-Q32, owner of MEM-I9; residual finding of the #298 audit: on a FAILED read
+    nothing was observed about the window, so a False stamp is an unsupported ''not truncated'' claim). In tests/unit/test_mem_i9_truncated_window.py
+    change ONLY test_a_failed_store_read_still_stamps_a_boolean: rename it to test_a_failed_store_read_stamps_no_window_claim,
+    keep its FAILED-status assertion, and assert `receipt.candidate_window_truncated is None` and `receipt.model_dump(mode="json")["candidate_window_truncated"]
+    is None` (docstring updated to match). Every other test in that file stays byte-identical; the success-path
+    assertions that the value is a bool and never null on the wire keep holding for answered (OK/EMPTY) receipts.
+    The contracts/receipts.py field comment says: bool for every answered read, None only when the read FAILED.
+    REPORT.md lists the reversed expectation and why. No other path changes.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - src/l9_graphite_memory/retrieval/planner.py
+  - src/l9_graphite_memory/contracts/receipts.py
+  - tests/unit/test_search_receipt_unread_window.py
+  - tests/unit/test_mem_i9_truncated_window.py
+  consumers:
+  - ci_core_lane_cto
+  - nightly_sink_operators
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: 'When the canonical store window was not read (search_record_window raised, including a deadline
+      interrupt), the SearchReceipt carries candidate_window_truncated=None, never False. When the window was read,
+      the receipt carries the store''s explicit True/False exactly as on main. Update the receipts.py field comment,
+      which currently says the planner always stamps True or False, to state the None case. Status, hits, stores_failed,
+      strategies and result_digest are unchanged for every existing case. The bounded PR suite the required CI job
+      runs (tests/unit tests/regression tests/security tests/conformance) must pass, plus ruff check . and mypy
+      src/l9_graphite_memory. No skipped, xfail or weakened test. Do not touch tests/qualification, tests/integration/test_neo4j_graph_on_isolation.py,
+      docs/graph-intelligence/** (open PR #300) or any carrier/release/deployment file.'
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-001
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/unit tests/regression tests/security tests/conformance
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001B
+    method: command
+    command_or_inspection: ruff check .
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001C
+    method: command
+    command_or_inspection: mypy src/l9_graphite_memory
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-F00
+    method: command
+    command_or_inspection: ruff check --no-cache src/l9_graphite_memory/retrieval/planner.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-F01
+    method: command
+    command_or_inspection: ruff format --check --no-cache src/l9_graphite_memory/retrieval/planner.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-F10
+    method: command
+    command_or_inspection: ruff check --no-cache src/l9_graphite_memory/contracts/receipts.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-F11
+    method: command
+    command_or_inspection: ruff format --check --no-cache src/l9_graphite_memory/contracts/receipts.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-F20
+    method: command
+    command_or_inspection: ruff check --no-cache tests/unit/test_search_receipt_unread_window.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-F21
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/unit/test_search_receipt_unread_window.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-P0
+    method: command
+    command_or_inspection: ruff check --no-cache tests/unit/test_mem_i9_truncated_window.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-P1
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/unit/test_mem_i9_truncated_window.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - ruleset_edited
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-002
+  title: Lane report
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/campaigns/ci-core-pec-2026-12/MEM-I9b-R/REPORT.md: the defect with file:line at b3d8e1c,
+    the change, the failing-first tests and their pre-fix failure, and a section titled "Hosted receipt" stating
+    that CI on the PR head is UNKNOWN until it runs.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/ci-core-pec-2026-12/MEM-I9b-R/REPORT.md
+  consumers:
+  - ci_core_lane_cto
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-002
+    statement: Report carries the Hosted receipt section.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-002
+    method: command
+    command_or_inspection: grep -q "Hosted receipt" docs/campaigns/ci-core-pec-2026-12/MEM-I9b-R/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: mem_i9b_r_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: A worker could change list/search behaviour beyond the named defect.
+  owner: ci-core-lcto-pec
+  likelihood: possible
+  impact: high
+  mitigations:
+  - Workflows, qualification and carrier paths prohibited.
+  - Independent audit before merge.
+  acceptance_status: accepted
+- id: RISK-002
+  statement: 'Default task budget too small for this lane. First container run of CI-LAT-6-SHADOW (pec-campaign_source-20261208T033056Z-dac583)
+    resolved task_budget_minutes 15 / dispatch_seconds 777 (run_campaign.py TASK_BUDGET_MINUTES default) and the
+    worker was killed at 775 s with no output (PROVIDER_FAILOVER_UNSAFE: peer_execution_timeout).'
+  owner: ci-core-lcto-pec
+  likelihood: likely
+  impact: medium
+  mitigations:
+  - program.budgets declares task_budget_minutes 45 and dispatch_seconds 1800 (the worker-default profile value),
+    inside the governed ceilings of environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml lines
+    4-13 (7200 s / 240 min / 3600 s); no ceiling, cap, policy or concurrency is changed. Sanctioned by master CTO
+    ANSWER PEC-CORE-3 (2026-12-08).
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: .github/workflows/**
+  rationale: CI authority is not this lane's.
+- id: DNB-002
+  statement: tests/qualification/**
+  rationale: 'Owned by open PR #300 (MEM-GQ1).'
+- id: DNB-003
+  statement: deploy/**
+  rationale: Carrier and release files belong to the Memory CTO.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails

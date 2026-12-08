@@ -19,7 +19,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c2d57f8642b43ec5dcdbb8409641e83550769cff2fe56d8a6d811c1d8baf32c4"
+      "sha256": "2c94c8b4aa72621d65399f1bbc9a7d3a3a1517c582bc355b0eb1c323f4dfd6a3"
     },
     {
       "path": "Run 1 Agent Feedback Analysis.md",
@@ -131,7 +131,7 @@
     },
     {
       "path": "adapters/claude-code/permission_renderer.py",
-      "sha256": "8f8691ba097fb7b0393bd4a12e253573b4acc9435726d55747abe5025e57cd36"
+      "sha256": "d56976fa4729e8332c864ecb219a731ff8c63c18c3a73262bad271d842ab869f"
     },
     {
       "path": "adapters/claude-code/provider.py",
@@ -1515,7 +1515,7 @@
     },
     {
       "path": "container/README.md",
-      "sha256": "8da35bdb852bdd8542570ec87255ab9f36a8bf5bcf7eb448a63f32d6b0b819e6"
+      "sha256": "f0ce24df07e89d6bdda3b03a1b5d7b4e9c0176d2ee18a538394a45131edf7883"
     },
     {
       "path": "container/campaign_preflight.py",
@@ -1539,7 +1539,7 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "cbf622737fdeeed905319cdf8e9ace95a9e8b2fc0fd34f749b316e5ffcc2c130"
+      "sha256": "4ec15d20b9f18f314ce73ae3874680cff94e975a0c1a0bc7f50656e947993bb1"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -1778,6 +1778,10 @@
       "sha256": "ca4ce8b178ff9b28729fe9ac49ebac63143001d2f412b60ae98fa190b72d1d51"
     },
     {
+      "path": "peer_execution/autonomy/campaign_host.py",
+      "sha256": "ea53da72a78121a8cf92ec8caff43bc5c8497017b5882d135641a5feccde4a68"
+    },
+    {
       "path": "peer_execution/autonomy/claim_lease.py",
       "sha256": "8bd413d168912a1e6f3fabe9d8db27d28779ba7c870ba37877fcd0f78e408423"
     },
@@ -1883,7 +1887,7 @@
     },
     {
       "path": "peer_execution/autonomy/validate_autonomy.py",
-      "sha256": "2a5e751f9da62267889e370240c89b732ad32baa2ae4e0f64cfda7db92142ab0"
+      "sha256": "9076fa6c19884f3962791b560c380201941684a11d04d1ae0af55c8853454137"
     },
     {
       "path": "peer_execution/autonomy/worker_lane.py",
@@ -2059,7 +2063,7 @@
     },
     {
       "path": "registry/EXECUTION_CONCURRENCY_POLICY.yaml",
-      "sha256": "70af766f7e4318e1196fa568650d9097bf12322442ad20c7b88c182aa02cebfb"
+      "sha256": "be7340b3a05a0cac1112311c93d35b29f0f4ad798034529e85d935271aa07c8c"
     },
     {
       "path": "registry/EXECUTION_ERROR_MAPPING.yaml",
@@ -2167,7 +2171,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "2bd6867e1ad225873d9cae90e1a0f8536bb45fd2b9280edbe0e49b76050cfa34"
+      "sha256": "27d5f5b6ea9b44fbec5bd43168676b690bc1dcf46ce5061e31c34ea781906839"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2239,7 +2243,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "b2570965c7d7c732e36a1ff2aa346856772040e51ebf20b3421e3aba1eab6b45"
+      "sha256": "e2c1bc95beabddaa6adc4efb03d810b2a95ca688aa251af284549c984abc1b62"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2419,7 +2423,7 @@
     },
     {
       "path": "scripts/tests/test_pe_smoke_campaign.py",
-      "sha256": "45355d10f248eef611cf49bd17930d21aff6b1488392450e99e05090d9ad9dc9"
+      "sha256": "5b4ae1f7a4bd5722768b00232b178f3f6f2b77c8bc77c3bca90fe50edd17aa44"
     },
     {
       "path": "scripts/tests/test_pe_trace.py",
@@ -2460,6 +2464,14 @@
     {
       "path": "scripts/tests/test_pec_formatter_equivalence_audit.py",
       "sha256": "a99d0c4c0c541fced180f83d23a77e19f0d76358ab4de08b5149f3dce626a2e7"
+    },
+    {
+      "path": "scripts/tests/test_pec_generators_dispatch.py",
+      "sha256": "1e52c7e7f2348eb70b597fe90d965e97c75f287e7b6d2cbd410cf23664d4f749"
+    },
+    {
+      "path": "scripts/tests/test_pec_host_publish.py",
+      "sha256": "5039d8d7f6191ca827a66cdcb08ab8d0c7cbf2299a9a3acaf909a8204f7eac5f"
     },
     {
       "path": "scripts/tests/test_pec_lease_cap.py",
@@ -2519,7 +2531,7 @@
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel.py",
-      "sha256": "043fa3b6dcff6b45b03d74877da50d25dafda06b54ed261f7b577f9c417d3ad5"
+      "sha256": "8880a5bb2722a6fe3258fec61c8691f9f90f3502a182a46587f26aa5c50eefa4"
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel_audit.py",

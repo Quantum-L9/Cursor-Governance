@@ -1034,6 +1034,14 @@ class PeSmokeCampaignTests(unittest.TestCase):
             unittest.mock.patch.object(
                 self.mod, "_plan_peer_task_batch", return_value=["TASK-A", "TASK-B"]
             ),
+            # PEC-CONCURRENCY-ON: the shipped policy admits scope-disjoint batches, so the
+            # loop plans through plan_peer_task_batch; both planner seams return the same
+            # batch, keeping this test about reconciliation order, not the planner.
+            unittest.mock.patch.object(
+                self.mod,
+                "plan_peer_task_batch",
+                return_value=self.mod.PeerBatchPlan(selected=["TASK-A", "TASK-B"]),
+            ),
             unittest.mock.patch.object(self.mod, "_prepare_peer_unit", side_effect=fake_prepare),
             unittest.mock.patch.object(self.mod, "_dispatch_peer_batch", side_effect=fake_dispatch),
             unittest.mock.patch.object(self.mod, "_finish_peer_unit", side_effect=fake_finish),
