@@ -469,6 +469,10 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   operator-dependent blockers.
 - KEEP THE SWARM BUSY: keep every builder and auditor busy with authorized independent
   work; stand down and archive only when no work remains.
+- AUDIT RE-RELAY (item o (c), CTO ANSWER [M-126], the approved [M-81] cadence): the
+  re-relay threshold follows the check-in pulse;
+  operating_protocol.audit_relay.relay_due_after_min is 7 minutes, the pulse while a
+  head awaits audit (was 60).
 - **Fixed pool superseded.** The IDLE STAND-DOWN rule above supersedes "a fixed pool of
   at most five agents launched once and reused" and supersedes "nothing is relaunched"
   in the CTO MODE steps above; the pool cap still holds.

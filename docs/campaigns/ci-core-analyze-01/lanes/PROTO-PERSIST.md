@@ -140,6 +140,11 @@ subsystem:
 - **(c) held.** Aligning `operating_protocol.audit_relay.relay_due_after_min` (60) to the
   pulse needs the RELAY-DUE suite's shipped-value pin changed, and that suite is
   auditor-authored, which a builder never edits. Raised to the CTO; the value stays 60 here.
+- **(c) landed (CTO ANSWER [M-126], ruling A).** auditor-2 changes the RELAY-DUE suite's
+  shipped-value pin from 60 to 7 on this branch. The builder sets `relay_due_after_min` to 7, the
+  approved [M-81] audit pulse, and adds AUDIT RE-RELAY to all five surfaces with pins and a
+  CTO-PEC marker. This also satisfies auditor-2's `relay_due_after_min <= 20` test, and answers
+  its 20-or-7 question: 7.
 
 Each landed rule is a master invariant, a line in both rendered prompts after NESTING, a
 bullet in both command files and a CTO-PEC required marker. Pins: the item-o tests in the

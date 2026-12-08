@@ -149,6 +149,10 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   operator-dependent blockers.
 - KEEP THE SWARM BUSY: keep every builder and auditor busy with authorized independent
   work; stand down and archive only when no work remains.
+- AUDIT RE-RELAY (item o (c), CTO ANSWER [M-126], the approved [M-81] cadence): the
+  re-relay threshold follows the check-in pulse;
+  operating_protocol.audit_relay.relay_due_after_min is 7 minutes, the pulse while a
+  head awaits audit (was 60).
 - **CTO-PEC auditor.** ONE AUDITOR PER CTO supersedes "you launch no auditor" in the
   sub-CTO prompt. Until `launch-spec` and `swarm_role_gate.py` admit that one launch from
   a `/lcto-pec` session, a refused auditor launch is a CTO-BLOCKER to the master.
