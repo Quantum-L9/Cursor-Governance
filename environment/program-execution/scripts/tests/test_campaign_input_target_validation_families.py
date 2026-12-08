@@ -51,6 +51,17 @@ def _load():
     return module
 
 
+def _core_check_name() -> str:
+    """The org's central required check, read from its one source (core_contract)."""
+    spec = importlib.util.spec_from_file_location(
+        "core_contract_pe_a", PE_ROOT.parents[1] / "ops/scripts/core_contract.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.required_check_name()
+
+
 def _source(paths: list[str], validations: list[str]) -> dict:
     document = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8"))
     task = document["tasks"][0]
@@ -119,7 +130,9 @@ class RegistryFamilyTests(_Base):
         families = self.registry["targets"][GOV]["families"]
         self.assertIn("advisory", families["typecheck"]["waiver"])
         static = families["static_analysis"]
-        self.assertEqual(static["required_check"], "Analyze (central Core)")
+        # The registry names CodeQL's required check; it must stay the one the
+        # vendored Core contract declares, so a rename there fails here.
+        self.assertEqual(static["required_check"], _core_check_name())
         self.assertIn("not equivalent", static["stand_in"].lower())
         self.assertIn("bandit -lll -q {path}", static["rules"][0]["commands"])
 
@@ -171,7 +184,7 @@ class FamilyObligationTests(_Base):
             f"ruff check --no-cache {self.PY} (lint, Lint and Type Check)",
             f"ruff format --check --no-cache {self.PY} (lint, Lint and Type Check)",
             "python3 ops/scripts/validate_python_contract.py (governance_tests, Test Suite)",
-            f"bandit -lll -q {self.PY} (static_analysis, Analyze (central Core))",
+            f"bandit -lll -q {self.PY} (static_analysis, {_core_check_name()})",
         ):
             self.assertIn(owed, reason)
         self.assertNotIn("mypy", reason)
