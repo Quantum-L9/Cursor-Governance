@@ -1515,7 +1515,7 @@
     },
     {
       "path": "container/README.md",
-      "sha256": "853c85268897b8cb5a5269011a0fbd68d2e1ee04703cad0dad80551dcb360716"
+      "sha256": "c3d8a4278f358082e8bd33262fc8b262aed4f0483da34528175cb665f4fb535e"
     },
     {
       "path": "container/campaign_preflight.py",
@@ -1539,7 +1539,7 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "6b1c3db97590ffcf3e0e511f0a91a2b44126be4ca41af8e074ea20b6774b3a92"
+      "sha256": "877f3b4cfeadbbae27127d1cc86dc05585cce06487cfcaa90b2696a57ae2fd1c"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -2239,7 +2239,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "4f2173b516e2be617415411d6072cf3b4fb028888b507c076afb0584dbd10a92"
+      "sha256": "e8917413e6998c8552b4b7e019730bfd4662008385cafaf368a7d86a86162706"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2455,7 +2455,7 @@
     },
     {
       "path": "scripts/tests/test_pec_host_publish.py",
-      "sha256": "5039d8d7f6191ca827a66cdcb08ab8d0c7cbf2299a9a3acaf909a8204f7eac5f"
+      "sha256": "b189a71e617b3b941fb71a71b5c0d9561ef37c5b3d0f4607d794ef28d8b8e03e"
     },
     {
       "path": "scripts/tests/test_pec_lease_cap.py",

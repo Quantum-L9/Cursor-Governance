@@ -124,6 +124,13 @@ def _codes(plan) -> set[str]:
     return {b["code"] for b in plan.blockers}
 
 
+def _only_receipt(ws: Path) -> Path:
+    """The one run's receipt in ``ws`` (receipts are per run: runs/<container_name>/)."""
+    receipts = pec.run_receipts(ws)
+    assert len(receipts) == 1, receipts
+    return receipts[0]
+
+
 # --- settings ---------------------------------------------------------------
 
 
@@ -192,7 +199,7 @@ def test_no_secret_value_in_argv_env_stdout_or_receipt(setup, capsys) -> None:
         os.environ.update(old)
     assert code == 0
     out = capsys.readouterr()
-    receipt = (setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8")
+    receipt = _only_receipt(setup.ws).read_text(encoding="utf-8")
     for value in ALL_SECRETS:
         assert value not in out.out + out.err
         assert value not in receipt
@@ -295,7 +302,7 @@ def test_dry_run_prints_the_command_and_steps_and_runs_nothing(setup, monkeypatc
     assert out.splitlines()[1].startswith("docker run --detach")
     for name, _ in pec.IN_CONTAINER_STEPS:
         assert f"PEC-STEP {name}:" in out
-    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
     assert receipt["status"] == "dry_run"
     assert receipt["container_id"] is None
     assert receipt["campaign"]["path"] == str(setup.campaign)
@@ -306,7 +313,7 @@ def test_blocked_run_never_calls_docker(setup, monkeypatch) -> None:
     monkeypatch.setattr(pec.subprocess, "run", lambda *a, **k: pytest.fail("docker called"))
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
-    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
     assert receipt["status"] == "blocked"
 
 
@@ -349,7 +356,7 @@ def test_run_records_container_id_and_status(
     monkeypatch.setattr(pec.subprocess, "Popen", FakeLogs)
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == code
-    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
     assert receipt["container_id"] == "c0ffee123"
     assert receipt["status"] == status
     # Host provisioning (H1, H2) runs before the container starts.
@@ -371,7 +378,7 @@ def test_host_provisioning_failure_blocks_before_docker(setup, monkeypatch) -> N
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
     assert not any(argv[0] == "docker" for argv in calls)
-    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
     assert receipt["status"] == "blocked"
     assert receipt["blockers"][-1]["code"] == "HOST_PROVISION_FAILED"
 
@@ -444,7 +451,7 @@ def test_a_missing_mounted_tool_blocks_before_any_docker_run(setup, monkeypatch,
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
     assert not any(argv and argv[0] in ("docker", "bash", "git") for argv in calls)
-    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
+    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
     assert {
         "code": "TOOL_MISSING",
         "detail": "gitleaks: not found on the host to mount read-only",
