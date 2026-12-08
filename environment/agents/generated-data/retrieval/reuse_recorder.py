@@ -65,6 +65,19 @@ VALID_OUTCOMES = SUCCESSFUL_OUTCOMES | {
     "incorrect",
 }
 
+#: The memory record_reuse attribution fields (l9-graphiti-memory ADR-110,
+#: ``MemoryReuseEvent``), in ladder order. Each value is an evidence reference
+#: (1..2048 characters). An absent field means "not established": it is never
+#: sent empty or defaulted.
+REUSE_ATTRIBUTION_FIELDS = (
+    "retrieval_ref",
+    "delivery_ref",
+    "influence_ref",
+    "action_ref",
+    "benefit_ref",
+)
+EVIDENCE_REF_MAX_LENGTH = 2048
+
 NEGATIVE_INVALIDATION_CANDIDATE_OUTCOMES = {
     "stale",
     "incorrect",
@@ -362,6 +375,7 @@ class ReuseRecorder:
             stage=ReuseStage.FINALIZED,
             outcome=finalization.outcome,
         )
+        attribution = self.attribution(pending, finalized_event_id=event_id)
 
         event = {
             "schema_version": "1.0.0",
@@ -384,6 +398,7 @@ class ReuseRecorder:
                 "proven_reuse": True,
                 **dict(finalization.metadata),
             },
+            **attribution,
         }
 
         _, created = self._record_local(
@@ -419,6 +434,42 @@ class ReuseRecorder:
             remote_response=remote_response,
             invalidation_candidate=(invalidation_candidate),
         )
+
+    def attribution(
+        self,
+        pending: PendingReuse,
+        *,
+        finalized_event_id: str,
+    ) -> dict[str, str]:
+        """The ADR-110 attribution references this recorder can evidence.
+
+        Only fields backed by a recorded fact are present, in ladder order:
+
+        * ``retrieval_ref``: the local SELECTED lifecycle event for this
+          record, when it was recorded (its selection evidence names the
+          search or hydrate that surfaced the record);
+        * ``delivery_ref``: the local INJECTED lifecycle event, when recorded
+          (it carries ``injection_method`` and ``context_pack_id``);
+        * ``influence_ref``: the finalized event itself, which is the reusing
+          agent's statement of use (its ``outcome``).
+
+        ``action_ref`` and ``benefit_ref`` have no source in this recorder and
+        stay absent ("not established"); nothing is defaulted.
+        """
+
+        refs: dict[str, str] = {}
+        for field_name, stage in (
+            ("retrieval_ref", ReuseStage.SELECTED),
+            ("delivery_ref", ReuseStage.INJECTED),
+        ):
+            stage_id = deterministic_event_id(pending, stage=stage, outcome=None)
+            if self.state_store.get_reuse_event(stage_id) is not None:
+                refs[field_name] = stage_id
+        refs["influence_ref"] = finalized_event_id
+        for value in refs.values():
+            if not 1 <= len(value) <= EVIDENCE_REF_MAX_LENGTH:
+                raise ReuseProtocolError(f"attribution reference out of bounds: {value!r}")
+        return {name: refs[name] for name in REUSE_ATTRIBUTION_FIELDS if name in refs}
 
     def _record_local_stage(
         self,
