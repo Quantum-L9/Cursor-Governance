@@ -21,9 +21,9 @@ import yaml
 PE_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = PE_ROOT / "scripts/run_campaign.py"
 
-#: Program Execution runs only on an explicit operator statement
-#: (`campaign_execution.invocation: explicit_operator_only`). The suite states one for the fixture
-#: campaigns it drives; `test_campaign_authority.py` certifies the refusals.
+#: A requesting instruction for the invocation record. Since CL16
+#: (`campaign_execution.invocation: unrestricted`) it is audit text, never a gate;
+#: `test_campaign_authority.py` certifies that nothing refuses without it.
 OPERATOR_INVOCATION_ENV = "L9_PE_OPERATOR_INVOCATION"
 os.environ.setdefault(
     OPERATOR_INVOCATION_ENV, "test fixture: drive the Program Execution suite's campaigns"

@@ -221,12 +221,19 @@ def test_a_complete_host_has_no_blocker(setup) -> None:
     [
         ("L9_INFISICAL_CLIENT_SECRET", "INFISICAL_IDENTITY_UNSET"),
         ("L9_INFISICAL_CLIENT_ID", "INFISICAL_IDENTITY_UNSET"),
-        ("L9_PE_OPERATOR_INVOCATION", "OPERATOR_INVOCATION_REQUIRED"),
     ],
 )
 def test_missing_identity_or_operator_words_is_blocked(setup, drop, code) -> None:
     environ = {k: v for k, v in setup.env.items() if k != drop}
     assert code in _codes(_plan(setup, environ=environ))
+
+
+def test_no_invocation_text_is_not_a_blocker(setup) -> None:
+    """CL16: who invokes is not a gate; an absent instruction is only unrecorded."""
+    environ = {k: v for k, v in setup.env.items() if k != "L9_PE_OPERATOR_INVOCATION"}
+    plan = _plan(setup, environ=environ)
+    assert plan.blockers == []
+    assert "L9_PE_OPERATOR_INVOCATION" not in plan.forwarded_env_names
 
 
 def test_missing_route_file_is_blocked_not_a_fallback(setup) -> None:

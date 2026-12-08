@@ -51,8 +51,9 @@ def campaign_stamp_plan(tmp: str) -> Path:
 
 
 def campaign_stamp_next_line(errors: list[str], stdout: str, plan_md: Path) -> None:
-    """The operator next line names only the plan the renderer just stamped."""
-    if "make campaign" not in stdout or str(plan_md.resolve()) not in stdout:
+    """The next line names only the plan the renderer just stamped (CL16 form)."""
+    expected = f'make -C "$HOME/.cursor-governance" campaign INTENT={plan_md.resolve()}'
+    if expected not in stdout:
         errors.append("an admitted render must print the stamped plan as the next line")
 
 
