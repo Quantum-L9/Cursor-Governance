@@ -5506,15 +5506,30 @@ def _worktree_directories(worktree: Path) -> set[str]:
     return found
 
 
+#: Key of the worktree's pre-run git index in a ``_snapshot_dirty`` result (NUL: never
+#: a path git reports).
+_INDEX_SNAPSHOT = "\0index"
+
+
+def _index_path(worktree: Path) -> Path | None:
+    found = _git_text(worktree, "rev-parse", "--path-format=absolute", "--git-path", "index")
+    return Path(found) if found else None
+
+
 def _snapshot_dirty(worktree: Path, fingerprint: Mapping[str, str | None]) -> dict[str, Any]:
     """Pre-run bytes of every changed or untracked path a refused run may need restored.
 
     Ignored files are fingerprinted by stat only (they can be large); they are not
-    snapshotted, and a refused run that rewrote one names it as unrestorable.
+    snapshotted, and a refused run that rewrote one names it as unrestorable. The
+    worktree's git index is saved too (audit #1691): a refused generator that stages
+    its edit changes the index, and a clean path is restored from the index.
     """
     import os
 
     saved: dict[str, Any] = {}
+    index = _index_path(worktree)
+    if index is not None:
+        saved[_INDEX_SNAPSHOT] = (str(index), index.read_bytes() if index.is_file() else None)
     for rel, signature in fingerprint.items():
         if signature is not None and str(signature).startswith("stat:"):
             continue
@@ -5547,6 +5562,19 @@ def _restore_refused_run(
     import shutil
 
     unrestorable: list[str] = []
+    # The pre-run index first (audit #1691): a refused generator that `git add`ed its
+    # edit would otherwise have its staged bytes restored back as the "clean" state,
+    # and a new file it staged would look tracked.
+    index = saved.get(_INDEX_SNAPSHOT)
+    if index is not None:
+        index_file = Path(index[0])
+        try:
+            if index[1] is None:
+                index_file.unlink(missing_ok=True)
+            else:
+                index_file.write_bytes(index[1])
+        except OSError:
+            unrestorable.append(".git/index")
     for rel in outputs:
         path = worktree / rel
         prior = before.get(rel, _CLEAN)
