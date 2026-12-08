@@ -276,6 +276,17 @@ operating_protocol:
       records the byte-identity check of each auditor-authored test file at the audited
       head. Enforcement is procedural: this protocol and the audit verdict; no
       mechanical check exists yet.
+    auditor_patch_route: >-
+      AUD-PATCH-ROUTE. On a lane with no pull request yet, the auditor delivers its commit
+      as a git format-patch and the builder applies it with git am. The binding gate
+      accepts it only as a registered auditor's own commit: it carries the auditor trailer
+      and exactly one Claude-Session naming an auditor in the auditors field of the
+      campaign's committed docs/campaigns/<campaign>/cto-grants.json at origin/main
+      (written by a docs-only PR from one of that CTO's builders, never by the auditor
+      itself), its author is that auditor's registered author, and it changes test paths
+      only. The applied commit is the new auditor baseline. A builder never writes the
+      auditor trailer itself, and every commit carrying it that enters HEAD's history must
+      verify the same way.
     cto_integrates_never_remediates: >-
       The CTO reviews every lane diff against its brief and merges on the operator's
       authority. The proof for one merge is required CI green on the PR's live head, and
@@ -898,7 +909,9 @@ operating_protocol:
       integration_receipt: <workspace>/.l9/cto-mode/integration/<candidate>.json (l9.cto-integration-receipt/v1, governance/cto-mode/schemas/integration-receipt.schema.json)
       ownership: governance/cto-mode/ownership.yaml
     campaign_start:
-      - '`cto_campaign.py init --campaign <id> --cto-session <this session> --repo <owner/name>` once, then `cto_campaign.py pool set --agent <a> --session <s> --lane <lane>` for every launched pool agent, and `lane set` / `pool set --state` as lanes move.'
+      - '`cto_campaign.py init --campaign <id> --cto-session <this session> --repo <owner/name>` once, then `cto_campaign.py pool set --agent <a> --session <s> --lane <lane> --brief-sha256 <sha256 of the brief sent>` at launch for every launched pool agent, whatever its spec state, and `lane set` / `pool set --state` as lanes move.'
+      - 'Launch order under SPEC-IN-PR (#1446, CL8): the planned assignment is recorded at launch (brief sha256, lane, owner, state `assigned`, `spec_state: unpublished`); the spec does not exist until the builder''s PR does. When it does, `pool set --spec <owner>/<repo>:<path>@<sha>` binds the published spec, which declares the brief it implements on a `Brief-SHA256: <hex>` line. An unpublished spec is never represented as published: G27 qualification and `ready-check` still require the bound spec, and a spec whose declared brief differs from the launch brief (or that cannot be read) blocks `ready-check` until `pool set --reconcile-brief <reason>` records why it stands for the brief.'
+      - 'The G13 pool record (`~/.l9/cto/pools/<cto>.json`) is the host''s, not the CTO''s: `create_session` adds the launched session, and a `list_sessions(children: true)` or `get_session` result adds every session whose host-reported `parent_session_id` is this CTO. A child the record misses (an archived one before unarchive included) is recovered that way; `pool set` never writes it, so a CTO cannot steer a session it did not launch. Archiving a child keeps its role in the `<pool>.archived.json` sidecar, so unarchiving an auditor beside a live auditor is refused as a second auditor.'
       - 'Before assigning a lane, `cto_claims.py check --repo <owner/name> --paths <lane paths> --campaign <id> --role <role>`; on no conflict `cto_claims.py register` the lane, and `cto_claims.py label` each lane PR once published.'
       - An overlap with another campaign or open PR is sequenced, never edited concurrently. A path whose governance/cto-mode/ownership.yaml owner differs from the role is a CTO-QUESTION to that owner, not a lane assignment.
     decisions:
