@@ -2243,7 +2243,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "b2570965c7d7c732e36a1ff2aa346856772040e51ebf20b3421e3aba1eab6b45"
+      "sha256": "e2c1bc95beabddaa6adc4efb03d810b2a95ca688aa251af284549c984abc1b62"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2468,6 +2468,10 @@
     {
       "path": "scripts/tests/test_pec_generators_dispatch.py",
       "sha256": "1e52c7e7f2348eb70b597fe90d965e97c75f287e7b6d2cbd410cf23664d4f749"
+    },
+    {
+      "path": "scripts/tests/test_pec_host_publish.py",
+      "sha256": "5039d8d7f6191ca827a66cdcb08ab8d0c7cbf2299a9a3acaf909a8204f7eac5f"
     },
     {
       "path": "scripts/tests/test_pec_lease_cap.py",
