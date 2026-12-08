@@ -158,3 +158,11 @@ def test_all_open_prs_is_never_expanded_into_pull_request_numbers(prompt: str) -
 
 def test_a_number_without_a_hash_in_a_space_list_is_not_a_pr() -> None:
     assert _bound("merge #12 in 5 minutes") == {(CWD, 12)}
+
+
+def test_the_hook_output_names_the_unbound_prs_to_the_operator() -> None:
+    _found, notes = _parse("Merge #335 first. Also have a look at #400 and #401.")
+    # hook_context takes recorded receipts; the notes are what reach the operator.
+    context = omi.hook_context([], notes, None)
+    assert "#400" in context and "#401" in context
+    assert "NOT recorded" in context

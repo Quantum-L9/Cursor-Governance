@@ -56,6 +56,19 @@ operator authority recorded before it; a cancellation never expires on its
 own, so its lapse can never revive an older authorization. A merge of a branch
 ("don't merge main into it") is not a cancellation of a pull request.
 
+Lists (M-111). A merge verb's object may be a comma- or space-separated list
+("merge #12 #14 #15"), led by its repository ("merge Quantum-L9/.github PRs #41,
+#42"), scoped by a repository written before it ("In owner/name: merge #12, #14"),
+or written on the lines after a merge line that ends in a colon ("Merge these, in
+this order:" then "- #51" lines). A repository a list states once carries to its
+bare members ("owner/name#101, #102"). A batch line ("Batch 1: Immediately
+eligible: #335, #308") authorizes its list only when the same prompt directs a
+merge and cancels nothing; a withheld header ("Blocked:", "not eligible") never
+does, and numbers inside a header ("Eligible after #335 lands") are conditions,
+not targets. Every pull request the operator's text names that no instruction
+bound is reported by number in the hook's output; nothing is recorded silently
+or partially, and "all open" is never expanded into numbers.
+
 A cohort instruction ("all open PRs in <owner/name>") snapshots the
 repository's open pull requests through the GitHub REST path at recording time;
 a pull request not in the snapshot — opened later, or closed at the time and
@@ -120,7 +133,7 @@ admission or deployment authority (INV-DECISION-ACCEPT-01).
 Metadata:
   layer: ops
   role: merge_authorization
-  version: 4.1.0
+  version: 4.2.0
 """
 
 from __future__ import annotations
@@ -264,7 +277,13 @@ _RANGE_TAIL = (
     r"(?P<end>[1-9]\d*)\b"
 )
 _PR_REF_RANGE = re.compile(rf"{_PR_REF.pattern}(?:{_RANGE_TAIL})?", re.I)
-_REF_SEPARATOR = r"(?:\s*,\s*(?:and\s+)?|\s+(?:and/or|and|&|then|plus)\s+)"
+#: List separators. Plain whitespace separates only when the next reference
+#: starts with "#", a github.com URL or ``owner/name#`` (M-111: "merge #12 #14 #15");
+#: "merge #12 in 5 minutes" never reads "5" as a pull request.
+_REF_SEPARATOR = (
+    r"(?:\s*,\s*(?:and\s+)?|\s+(?:and/or|and|&|then|plus)\s+"
+    rf"|\s+(?=#[1-9]|https?://(?:www\.)?github\.com/|{_SLUG}#[1-9]))"
+)
 #: Bare numbers continuing a run that opened with a plural PR noun ("PRs 96, 97").
 _BARE_CONTINUATION = re.compile(rf"(?:{_REF_SEPARATOR}#?([1-9]\d*)\b)+", re.I)
 _BARE_NUMBER = re.compile(r"([1-9]\d*)\b")
@@ -272,6 +291,13 @@ _PLURAL_PR_LEAD = re.compile(r"^\s*(?:pull[\s-]*requests|prs)\b", re.I)
 _PR_REF_ANON = re.sub(r"\(\?P<\w+>", "(?:", _PR_REF_RANGE.pattern)
 _REF_RUN = re.compile(
     rf"(?:{_PR_REF_ANON})(?:{_REF_SEPARATOR}(?:{_PR_REF_ANON}))*",
+    re.I,
+)
+#: A list's repository stated as its lead: "Quantum-L9/.github PRs #41, #42",
+#: "in https://github.com/o/n: #1 #2" (M-111). Only before an explicit reference.
+_LIST_REPO_LEAD = re.compile(
+    rf"^(?:(?:in|on|for|from)\s+)?(?P<repo>https?://(?:www\.)?github\.com/{_SLUG}/?|{_SLUG})"
+    rf"(?:'s)?\s*(?:{_PR_NOUN})?\s*[:,]?\s*(?=#[1-9])",
     re.I,
 )
 _MERGE_VERB = re.compile(r"\bmerg(?:e|es|ing)\b", re.I)
@@ -448,6 +474,11 @@ _REPORTING = re.compile(
 _INTERJECTION = re.compile(
     r"^\s*(?:ship\s+it|go|ok|okay|lgtm|approved|yes|sure|decision|instruction|final\s+answer)\s*$",
     re.I,
+)
+#: "In Quantum-L9/l9-core: merge #12, #14" -- a colon after a bare repository scope
+#: introduces the instruction, not presented material (M-111).
+_REPO_SCOPE = re.compile(
+    rf"^\s*(?:(?:in|on|for)\s+)?(?:https?://(?:www\.)?github\.com/)?{_SLUG}/?\s*$", re.I
 )
 #: "Can you merge #96?" is a request; "can you merge #96 or should we wait?" and
 #: "could you check whether #96 should merge?" are questions.
@@ -757,7 +788,11 @@ def _clauses(sentence: str) -> list[tuple[str, bool]]:
         chunk = sentence[position : match.start()].strip()
         if chunk:
             parts.append((chunk, presented))
-        presented = match.group(0).strip().startswith(":") and not _INTERJECTION.match(chunk)
+        presented = (
+            match.group(0).strip().startswith(":")
+            and not _INTERJECTION.match(chunk)
+            and not _REPO_SCOPE.match(chunk)
+        )
         position = match.end()
     tail = sentence[position:].strip()
     if tail:
@@ -1023,6 +1058,15 @@ def _objects_after(
         return cohort, []
     stripped = glue.match(tail)
     rest = tail[stripped.end() :] if stripped else tail
+    # M-111: "merge Quantum-L9/.github PRs #41, #42" -- the list states its repository once.
+    lead_repo: str | None = None
+    lead = _LIST_REPO_LEAD.match(rest)
+    if lead:
+        token = lead.group("repo").rstrip("/")
+        candidate = repo_from_token(token) or token
+        if plausible_repo(candidate, known_owners):
+            lead_repo = candidate
+            rest = rest[lead.end() :]
     run = _REF_RUN.match(rest)
     if not run:
         return None, []
@@ -1032,7 +1076,26 @@ def _objects_after(
         if more:
             repo = refs[-1][0]
             refs.extend((repo, int(n)) for n in _BARE_NUMBER.findall(more.group(0)))
-    return None, refs
+    return None, _carry_list_repo(refs, lead_repo)
+
+
+def _carry_list_repo(
+    refs: list[tuple[str | None, int]], lead_repo: str | None = None
+) -> list[tuple[str | None, int]]:
+    """A repository stated once in a list applies to its bare members (M-111).
+
+    ``owner/name#101, #102`` binds #102 to ``owner/name``; a list led by a repository
+    (``owner/name PRs #1, #2``) binds every bare member to it. A member that states its
+    own repository keeps it, and its repository carries to the bare members after it.
+    Nothing is carried backwards and nothing is inferred beyond the operator's text.
+    """
+    carried = lead_repo
+    out: list[tuple[str | None, int]] = []
+    for repo, number in refs:
+        if repo:
+            carried = repo
+        out.append((repo or carried, number))
+    return out
 
 
 def condition_status(conj: str, body: str) -> str | None:
@@ -1250,6 +1313,82 @@ def completion_form(clause: str) -> str:
     return _LAND.sub("merge", clause, count=1)
 
 
+#: M-111: list lines in an operator prompt.
+#: A bullet or numbering a list line may open with.
+_LIST_BULLET = re.compile(r"^\s*(?:[-*\u2022+]\s+|\d+[.)]\s+)")
+#: A sentence that is only list numbering ("1.") left by sentence splitting.
+_LIST_NUMBERING = re.compile(r"^\s*\d+[.)]?\s*$")
+#: What may close a list line: punctuation or an ellipsis.
+_LIST_END = re.compile(r"[\s.;,\u2026]*$")
+#: A batch or eligibility header: "Batch 1", "Wave 2", "Immediately eligible".
+_BATCH_HEADER = re.compile(r"\b(?:batch|wave|tranche)\s*#?\d+[a-z]?\b|\beligible\b", re.I)
+#: A header that withholds its list: blocked, held, skipped, not or ineligible.
+_HEADER_WITHHELD = re.compile(
+    r"\b(?:not|no|never|ineligible|blocked|block|hold|held|on\s+hold|skip(?:ped)?|"
+    r"exclude[sd]?|excluding|defer(?:red)?|wait(?:ing)?|don'?t|do\s+not|draft|red|"
+    r"failing|pending)\b",
+    re.I,
+)
+
+
+def _list_refs(
+    text: str, known_owners: frozenset[str] = frozenset()
+) -> list[tuple[str | None, int]] | None:
+    """The references of a line that is only a list of references, else None (M-111).
+
+    A list may open with a bullet or a number and with its repository
+    ("Quantum-L9/.github PRs #1, #2"), and may close with punctuation; anything else on
+    the line (a word, a cohort such as "all open PRs") makes it not a list.
+    """
+    rest = _LIST_BULLET.sub("", text.strip(), count=1).strip()
+    rest = rest[: _LIST_END.search(rest).start()] if rest else rest  # type: ignore[union-attr]
+    lead_repo: str | None = None
+    lead = _LIST_REPO_LEAD.match(rest)
+    if lead:
+        token = lead.group("repo").rstrip("/")
+        candidate = repo_from_token(token) or token
+        if not plausible_repo(candidate, known_owners):
+            return None
+        lead_repo = candidate
+        rest = rest[lead.end() :]
+    if not rest or not _REF_RUN.fullmatch(rest):
+        return None
+    refs = _refs_in_run(rest, known_owners)
+    return _carry_list_repo(refs, lead_repo) or None
+
+
+def _batch_line(
+    sentence: str, known_owners: frozenset[str] = frozenset()
+) -> tuple[str, list[tuple[str | None, int]], bool] | None:
+    """``(header, refs, withheld)`` of a "Batch 1: eligible: #1, #2" line, else None.
+
+    The list is what follows the colon that precedes it; numbers inside the header
+    ("Eligible after #335 lands") are conditions, never targets.
+    """
+    stripped = _LIST_BULLET.sub("", sentence, count=1)
+    for index in range(len(stripped) - 1, -1, -1):
+        if stripped[index] != ":":
+            continue
+        header, tail = stripped[:index], stripped[index + 1 :]
+        refs = _list_refs(tail, known_owners)
+        if refs is None:
+            continue
+        if not _BATCH_HEADER.search(header):
+            return None
+        return header, refs, bool(_HEADER_WITHHELD.search(header))
+    return None
+
+
+def _named_numbers(sentences: list[str], known_owners: frozenset[str]) -> list[int]:
+    """Every pull-request number the operator's text names, in order (M-111 reporting)."""
+    named: list[int] = []
+    for sentence in sentences:
+        for _repo, number in _sentence_refs(sentence, None, known_owners):
+            if number not in named:
+                named.append(number)
+    return named
+
+
 def parse_prompt(
     prompt: str,
     *,
@@ -1367,7 +1506,18 @@ def parse_prompt(
         return members
 
     sentences = _sentences(cleaned)
+    #: M-111: sentences read as a list item of an earlier merge line, and batch lines
+    #: held until the whole prompt is read (they authorize only under its direction).
+    consumed: set[int] = set()
+    batches: list[tuple[str, list[tuple[str | None, int]], bool]] = []
+    list_headed = False
     for position, sentence in enumerate(sentences):
+        if position in consumed:
+            continue
+        batch = _batch_line(sentence, known)
+        if batch is not None:
+            batches.append((sentence, batch[1], batch[2]))
+            continue
         if _is_question(sentence):
             continue
         before = len(found)
@@ -1411,6 +1561,22 @@ def parse_prompt(
                 source = "range" if len(refs) > len(_PR_REF.findall(tail)) else "prompt"
                 _refs(KIND_AUTHORIZE, refs, said, source, sentence_slugs, condition)
                 continue
+            if index == len(clauses) - 1 and sentence.rstrip().endswith(":"):
+                # M-111: "Merge these, in this order:" followed by list lines.
+                listed: list[tuple[str | None, int]] = []
+                for later in range(position + 1, len(sentences)):
+                    if _LIST_NUMBERING.match(sentences[later]):
+                        consumed.add(later)
+                        continue
+                    items = _list_refs(sentences[later], known)
+                    if items is None:
+                        break
+                    consumed.add(later)
+                    listed.extend(items)
+                if listed:
+                    list_headed = True
+                    _refs(KIND_AUTHORIZE, listed, said, "list", sentence_slugs, condition)
+                    continue
             deictic = _deictic_object(tail)
             if deictic:
                 single = bool(deictic.group("single"))
@@ -1444,6 +1610,24 @@ def parse_prompt(
             notes.append(
                 f"'{sentence.strip()[:80]}' mentions merging a pull request but was not read as "
                 "a merge instruction; if the operator meant one, nothing was recorded"
+            )
+    # M-111: a batch line authorizes its list only when this prompt itself directs a
+    # merge and cancels nothing; a withheld header ("Blocked:", "not eligible") never does.
+    directed = list_headed or any(item["kind"] == KIND_AUTHORIZE for item in found)
+    cancelled = any(item["kind"] == KIND_REVOKE for item in found)
+    for line, refs, withheld in batches:
+        if withheld or not directed or cancelled:
+            continue
+        _refs(KIND_AUTHORIZE, refs, line, "batch", _slug_candidates(line, known))
+    # M-111: every pull request the operator named that no instruction bound is said,
+    # by number, whenever the prompt carries merge intent. Never silent, never partial.
+    if found or notes or batches:
+        bound = {item["pr"] for item in found if item["pr"] is not None}
+        unbound = [n for n in _named_numbers(sentences, known) if n not in bound]
+        if unbound:
+            notes.append(
+                "pull requests named in this prompt but not bound to any merge instruction, so "
+                "nothing was recorded for them: " + ", ".join(f"#{n}" for n in unbound)
             )
     return found, notes
 
