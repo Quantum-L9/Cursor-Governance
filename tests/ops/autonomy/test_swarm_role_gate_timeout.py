@@ -214,17 +214,22 @@ def test_repository_order_decides_exactly_as_before(
 
 
 def test_a_cache_hit_skips_the_network(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A cached ``held`` hit skips the network; ``clear`` is never cached (held-only, 99e75650).
+
+    The held repository is answered from the cache, and every clear repository is read live
+    again, so an allow always rests on a live read inside the deadline."""
+    held = {REPOS[3]: {"status": "ok", "hold": {"held": True}}}
     calls: list[str] = []
-    _reader(monkeypatch, {}, calls=calls)
-    assert swarm_role_gate.read_hold(workspace, use_cache=True) == ("clear", "")
+    _reader(monkeypatch, held, calls=calls)
+    assert swarm_role_gate.read_hold(workspace, use_cache=True) == ("held", f"CG-X|{REPOS[3]}")
     assert sorted(calls) == sorted(REPOS)
     calls.clear()
 
-    def unreachable(_client: object, *, repo: str, campaign: str) -> dict[str, Any]:
-        raise AssertionError("a fresh cache entry must not reach the network")
-
-    monkeypatch.setattr(cto_claims, "read_records", unreachable)
-    assert swarm_role_gate.read_hold(workspace, use_cache=True) == ("clear", "")
+    assert swarm_role_gate.read_hold(workspace, use_cache=True) == ("held", f"CG-X|{REPOS[3]}")
+    assert REPOS[3] not in calls, "a fresh cached held entry must not reach the network"
+    assert sorted(calls) == sorted(repo for repo in REPOS if repo != REPOS[3]), (
+        "a clear answer is never cached: every clear repository is read live again"
+    )
 
 
 def test_a_stale_cache_entry_is_refetched(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -244,25 +249,42 @@ def test_a_stale_cache_entry_is_refetched(workspace: Path, monkeypatch: pytest.M
 def test_an_unreadable_state_is_never_cached(
     workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """An unreadable state is never cached, and under the held-only contract neither is the
+    clear state read beside it: the next call reads every repository live again."""
     _reader(monkeypatch, {REPOS[0]: {"status": "unknown", "reason": "502"}})
     assert swarm_role_gate.read_hold(workspace, use_cache=True)[0] == "unknown"
+    assert not swarm_role_gate._cache_path("CG-X", REPOS[0]).exists()
     calls: list[str] = []
     _reader(monkeypatch, {}, calls=calls)
     assert swarm_role_gate.read_hold(workspace, use_cache=True) == ("clear", "")
-    assert calls == [REPOS[0]]
+    assert REPOS[0] in calls, "the unreadable repository is read again"
+    assert sorted(calls) == sorted(REPOS), "no clear answer was cached either"
 
 
 def test_a_cache_entry_from_the_future_or_another_key_is_not_a_hit(
     workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A ``held`` entry from the future, or written for another key, is not a hit; and only a
+    ``held`` entry is ever written (held-only, 99e75650)."""
+    held = {REPOS[0]: {"status": "ok", "hold": {"held": True}}}
     calls: list[str] = []
-    _reader(monkeypatch, {}, calls=calls)
+    _reader(monkeypatch, held, calls=calls)
     swarm_role_gate.read_hold(workspace, use_cache=True, wall=lambda: 2_000_000.0)
     calls.clear()
-    swarm_role_gate.read_hold(workspace, use_cache=True, wall=lambda: 1_000_000.0)
-    assert sorted(calls) == sorted(REPOS), "an entry newer than now is not fresh"
+    verdict = swarm_role_gate.read_hold(workspace, use_cache=True, wall=lambda: 1_000_000.0)
+    assert verdict == ("held", f"CG-X|{REPOS[0]}")
+    assert sorted(calls) == sorted(REPOS), "a held entry newer than now is not fresh"
+
     path = swarm_role_gate._cache_path("CG-X", REPOS[0])
     entry = json.loads(path.read_text(encoding="utf-8"))
+    assert entry["state"] == "held"
+    assert swarm_role_gate._cached("CG-X", REPOS[0], entry["at"]) == "held", (
+        "control: the untouched held entry is a hit"
+    )
+    for repo in REPOS[1:]:
+        assert not swarm_role_gate._cache_path("CG-X", repo).exists(), (
+            f"a clear answer for {repo} was cached"
+        )
     entry["repo"] = "o/elsewhere"
     path.write_text(json.dumps(entry), encoding="utf-8")
     assert swarm_role_gate._cached("CG-X", REPOS[0], entry["at"]) is None
