@@ -302,3 +302,42 @@ Merged: memory#304. Closed: memory#307, a duplicate caused by PE defect 2.
 | PROJ-IDENTITY-REGEN r1 | Refused by peer verify (Diagnose First) | Re-spec with the diagnosis up front |
 | MEM-I9b-R-S r3 | Produced #307, a duplicate, which was closed | Re-run with 060040da after the fix |
 | R-459-E | Published as #467 at 51ac6f8a | CI pending; F1 remains for R-459-F |
+
+## Memory CTO handoff (campaign memory-12-07-26, full text as sent under [M-165])
+
+**Sessions**
+
+| Role | Session |
+|---|---|
+| Memory CTO | session_01X2K62JwcApdtpWG9MUL29H |
+| MEM-AUDIT | session_01X2K62LFid7HrJuGSVuE9FQ, registered in `l9-graphiti-memory:docs/campaigns/memory-12-07-26/cto-grants.json` (#301) and CG #1649 |
+
+**Merged**
+
+| Repository | PRs |
+|---|---|
+| l9-graphiti-memory | #286, #287, #289, #291, #292, #293, #294, #296, #297, #298, #301, #303 (MEM-GQ1 phase 1, d8cc8d8c), #304 (MEM-I8c, e547b1c1) |
+| Cursor-Governance | #1621, #1622, #1629, #1630, #1633, #1634, #1641, #1643, #1647, #1649 |
+
+**3.4.6 status**
+- Built: release run 48074214243 and container run 48078921538.
+- Deploy run l9-deploy 48080230260 waits for the operator's GitHub environment approval. Whether it has been approved since is UNKNOWN.
+
+### Open at the halt
+
+Re-check each live head; these are as last seen.
+
+| Item | State | Next step |
+|---|---|---|
+| MEM-I9b-R, memory#305 @e5305775 | V-001 is red: 3 renamed test ids are not declared as removals | **Master ruling [M-159] supersedes [M-151].** One superseding PR from #305's head plus the 3 removals. It is blocked on PE defect 2 (the verify fail-open), then closes #305. |
+| MEM-G6, P3 session_01X2K62Kz5mbPRiPtmNBpCor | CG branch `agent/p3-mem-cg-a/MEM-G6` @3a2c6efd, unpushed, no PR. make pr fails on 6 auditor-locked tests in `tests/ops/memory/test_hook_envelope.py`, which need the auditor's 0f3cfd75 (blob c96f4156). | **Master ruling for next session:** the auditor's locked tests arrive as the auditor's own commit, by the sanctioned AUD-PATCH-ROUTE. P3 then runs make pr. No breakglass, and the builder never edits the locked tests. |
+| MEM-REL-347 (3.4.7), P4 session_01X2K62FvfHPGUzPw7KybZPg | memory#306 @1cd94396; validate is red until the 4 carrier lines land | Apply exactly `Dockerfile:9`, `Dockerfile:62`, `.l9/deployment.yaml:8` and `.l9/deployment.yaml:258` on #306; audit; merge; then MEM-REL-347-RECEIPT. Release and deploy approval is the operator's GitHub button only. |
+| MEM-GQ1 phase 2 | Parked. No separate reader user exists. | Operator C1 item: create `l9_graph_reader` and store it in Infisical. Then a new lane: P-1 edits `.l9/deployment.yaml:66`, P-2 adds `L9_MEMORY_GRAPH_SCHEMA_FINGERPRINT`. |
+| MEM23 | After MEM-G6 lands | The CG CTO amends rule 03 / ADR-0033 |
+| Branch cleanup | memory `claude/mem-gq1-graph-on-qualification-v1..v4`; auditor `audit/MEM-GQ1`, `audit/MEM-GQ1c` | A human deletes them |
+| P3 session repair | Prior session 3821493d CLOSE_GAP | Repair from a branch worktree |
+| #269 / #146 | memory issues | Re-probe against the live 3.4.6 |
+
+**Children at the halt:** P3 (MEM-G6 unpushed), P4 (#306 open), P5 (clean) and MEM-AUDIT (queue: the #305 superseding PR, #306, the MEM-G6 PR). None are archived, because of the open work.
+
+**Rulings in force:** M-135, M-151 (superseded for #305 by M-159), M-122/M-140, MEM-Q32, MEM-Q36, MEM-Q34 (M-91), MEM2–MEM5, MEM25; C1 is protected; hook-lane writes stay off.
