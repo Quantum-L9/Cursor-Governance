@@ -160,6 +160,53 @@ _NO_FAULT_STATUSES = frozenset(
 _ENVIRONMENT_FAULT_STATUSES = frozenset({OutcomeStatus.BINDING_FAILED})
 
 
+def _read_status(receipt: HydrationReceipt | SearchReceipt) -> tuple[OutcomeStatus, str | None]:
+    """Map a hydrate or search receipt to an outcome without asserting absence.
+
+    ``NO_HITS`` says memory holds nothing for the read, so it needs a receipt
+    that proves it (L9-UNKNOWN-001): ``complete``, no served record, and a
+    known-empty set of records left out (hydrate: ``dropped_record_ids``;
+    search: ``candidate_window_truncated`` false). A receipt that served
+    nothing for any other reason failed to answer fully:
+
+    - the deadline expired (``deferred``) -> ``TIMEOUT``;
+    - partial, records dropped, the window truncated, or the evidence absent
+      -> ``PARTIAL_PROJECTION_DEGRADED``.
+
+    Returns the status and, when it is not a plain answer, the reason.
+    """
+
+    if receipt.status == "failed":
+        return OutcomeStatus.CANONICAL_UNAVAILABLE, None
+    if receipt.has_hits:
+        return OutcomeStatus.OK, None
+    if receipt.deadline_hit:
+        return (
+            OutcomeStatus.TIMEOUT,
+            "memory's deadline expired before the read completed "
+            f"(status={receipt.status}); no hit does not mean no memory",
+        )
+    if receipt.proven_empty:
+        return OutcomeStatus.NO_HITS, None
+    reasons = [f"status={receipt.status}"]
+    if isinstance(receipt, HydrationReceipt):
+        dropped = receipt.dropped_record_ids
+        if dropped is None:
+            reasons.append("dropped_record_ids not reported")
+        elif dropped:
+            reasons.append(f"{len(dropped)} matching record(s) dropped")
+    else:
+        truncated = receipt.candidate_window_truncated
+        if truncated is None:
+            reasons.append("candidate_window_truncated not reported")
+        elif truncated:
+            reasons.append("candidate window truncated")
+    return (
+        OutcomeStatus.PARTIAL_PROJECTION_DEGRADED,
+        "memory served no record but did not prove absence (" + "; ".join(reasons) + ")",
+    )
+
+
 def fault_class_for(status: OutcomeStatus | str) -> str:
     """Classify an outcome status as ``none`` / ``environment`` / ``canonical``."""
 
@@ -885,14 +932,15 @@ class MemoryControlPlaneClient:
                 namespaces=namespaces,
                 task_signature=task_signature,
             )
-        if receipt.status == "failed":
-            status = OutcomeStatus.CANONICAL_UNAVAILABLE
-        elif receipt.has_hits:
-            status = OutcomeStatus.OK
-        else:
-            status = OutcomeStatus.NO_HITS
+        status, detail = _read_status(receipt)
         return self._outcome(
-            "hydrate", status, raw, receipt, namespaces=namespaces, task_signature=task_signature
+            "hydrate",
+            status,
+            raw,
+            receipt,
+            namespaces=namespaces,
+            task_signature=task_signature,
+            error_override=detail,
         )
 
     def search(
@@ -1019,14 +1067,15 @@ class MemoryControlPlaneClient:
                 receipt,
                 hits=tuple(h for h in receipt.hits if _recorded_since(h.record, recorded_after)),
             )
-        if receipt.status == "failed":
-            status = OutcomeStatus.CANONICAL_UNAVAILABLE
-        elif receipt.has_hits:
-            status = OutcomeStatus.OK
-        else:
-            status = OutcomeStatus.NO_HITS
+        status, detail = _read_status(receipt)
         return self._outcome(
-            "search", status, raw, receipt, namespaces=namespaces, task_signature=task_signature
+            "search",
+            status,
+            raw,
+            receipt,
+            namespaces=namespaces,
+            task_signature=task_signature,
+            error_override=detail,
         )
 
     def write(
