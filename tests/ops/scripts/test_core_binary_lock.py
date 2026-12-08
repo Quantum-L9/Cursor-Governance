@@ -249,3 +249,52 @@ def test_security_gate_survives_an_unreadable_gitleaks_pin(tmp_path: Path) -> No
     out = proc.stdout + proc.stderr
     assert "gitleaks pin unreadable" in out or "gitleaks is NOT INSTALLED" in out, out
     assert "RESULT:" in out, out
+
+
+# --- auditor-contributed criteria (audit of PR #1626 @ 9ab2276e, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). Spec: "Bootstrap installs gitleaks and gh from Core's
+# lock with digest verification and fails closed on mismatch". The bootstrap skips the
+# install whenever `check` passes, and `check` accepts any binary that prints the locked
+# version string, so an image-provided or substituted binary is never digest-verified. A
+# binary that is not the one extracted from the verified asset must not pass `check`. Each
+# case below passed at the audited head. The producer satisfies these by changing the
+# candidate, never by editing this section.
+# AUDITOR-SECTION-BEGIN
+
+
+def _audit_imposter(directory: Path, fx: Fixture) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / fx.tool
+    path.write_text(f"#!/bin/sh\necho '{fx.version}'\n# not Core's asset\n", encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def test_audit_check_refuses_an_unverified_binary_in_the_bin_dir(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    _audit_imposter(fx.bin, fx)
+    with pytest.raises(cbl.LockError):
+        cbl.check(fx.tool, bin_dir=fx.bin, repo=fx.repo)
+
+
+def test_audit_check_refuses_an_unverified_binary_on_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fx = Fixture(tmp_path)
+    elsewhere = tmp_path / "image-bin"
+    _audit_imposter(elsewhere, fx)
+    monkeypatch.setenv("PATH", f"{elsewhere}:/usr/bin:/bin")
+    with pytest.raises(cbl.LockError):
+        cbl.check(fx.tool, bin_dir=fx.bin, repo=fx.repo)
+
+
+def test_audit_check_accepts_the_binary_installed_from_the_verified_asset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fx = Fixture(tmp_path)
+    fx.serve(monkeypatch, fx.asset)
+    fx.install()
+    assert "Core lock" in cbl.check(fx.tool, bin_dir=fx.bin, repo=fx.repo)
+
+
+# AUDITOR-SECTION-END
