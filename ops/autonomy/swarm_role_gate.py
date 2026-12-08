@@ -294,6 +294,17 @@ def _pool_reason(
         outside = _targets(tool_input) - allowed
         if outside:
             return POOL_REASON.format(pool=session_role.pool_path(session_id or ""))
+        if short == "unarchive_session" and session_role.pool_has_auditor(pool):
+            # An archived auditor recovered into the pool as a child must not come back
+            # beside a live auditor: one auditor per pool (G13). Unreadable: fail closed.
+            import pool_archive  # noqa: PLC0415 - sibling module
+
+            try:
+                archived = pool_archive.archived_roles(session_id or "")
+            except pool_archive.ArchiveUnreadable:
+                return SECOND_AUDITOR_REASON
+            if any(archived.get(t) == session_role.ROLE_AUDITOR for t in _targets(tool_input)):
+                return SECOND_AUDITOR_REASON
     return None
 
 

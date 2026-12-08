@@ -48,6 +48,15 @@ def _response_text(response: Any) -> str:
         return str(response)
 
 
+def _member_roles(pool: Any) -> dict[str, str]:
+    members = pool.get("members", []) if isinstance(pool, dict) else []
+    return {
+        str(m.get("session_id")): str(m.get("role") or "")
+        for m in members
+        if isinstance(m, dict) and m.get("session_id")
+    }
+
+
 def created_session_id(response: Any) -> str | None:
     """The new session's id from a create_session result, or None."""
     if isinstance(response, dict):
@@ -59,19 +68,31 @@ def created_session_id(response: Any) -> str | None:
     return found[0] if found else None
 
 
+def _parsed(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
 def _decoded(response: Any) -> Any:
-    """The tool response with MCP text content parsed as JSON where it is JSON."""
+    """The host's own structure: the response, with MCP ``text`` content items parsed.
+
+    Only the response itself and the ``text`` of a content item are parsed. A string field
+    inside the host's record (a title, a prompt, a summary) is text a session wrote, never
+    the host's statement of who launched whom, so JSON inside it is left a string.
+    """
     if isinstance(response, str):
-        try:
-            return json.loads(response)
-        except (json.JSONDecodeError, ValueError):
-            return response
+        return _parsed(response)
     if isinstance(response, list):
-        return [_decoded(item) for item in response]
+        return [_decoded(item) if isinstance(item, dict | list) else item for item in response]
     if isinstance(response, dict):
         if response.get("type") == "text" and isinstance(response.get("text"), str):
-            return _decoded(response["text"])
-        return {key: _decoded(value) for key, value in response.items()}
+            return _parsed(response["text"])
+        return {
+            key: _decoded(value) if isinstance(value, dict | list) else value
+            for key, value in response.items()
+        }
     return response
 
 
@@ -132,8 +153,26 @@ def record(event: dict[str, Any], roles: Any) -> str | None:
             value = tool_input.get("session_id")
             if isinstance(value, str):
                 ids.append(value)
+        import pool_archive  # noqa: PLC0415 - sibling of session_role on the same path
+
+        role_of = _member_roles(roles.read_pool(owner))
         removed = [m for m in ids if roles.remove_pool_member(owner, m)]
+        # The archived role is kept aside (pool_archive): the member leaves the pool, so it is
+        # no longer the live auditor, but a host-parent recovery must not forget it was one.
+        for member in removed:
+            pool_archive.record_archived(owner, member, role_of.get(member, roles.ROLE_CHILD))
         return f"removed {', '.join(removed)}" if removed else None
+    if short == "unarchive_session":
+        import pool_archive  # noqa: PLC0415
+
+        target = tool_input.get("session_id") if isinstance(tool_input, dict) else None
+        if not isinstance(target, str):
+            return None
+        role = pool_archive.take_archived(owner, target)
+        if role is None:
+            return None
+        roles.add_pool_member(owner, target, role)
+        return f"restored {target} ({role})"
     if short in ("list_sessions", "get_session"):
         children = children_of(owner, event.get("tool_response"))
         if not children:

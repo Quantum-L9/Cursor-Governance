@@ -52,6 +52,16 @@ finding from the conformance-auditor CTO. Both have the same root cause.
    launch is still refused. Archive still removes the member, so the
    one-auditor rule is unchanged. The `swarm_role_gate.py` denial text names
    the recovery.
+   Audit on #1644 (b8f581cc) added two criteria:
+   - Only the host's own structure is parsed: the response itself and MCP
+     `text` content items. JSON inside a string field the CTO wrote, such as a
+     title, is never read as a parent.
+   - The one-auditor rule survives recovery. `archive_session` records the
+     archived member's role in a hook-written sidecar,
+     `<pool>.archived.json` (`ops/autonomy/pool_archive.py`). The gate refuses
+     to unarchive an archived auditor while another auditor is live, and fails
+     closed on an unreadable sidecar. A successful `unarchive_session` (now on
+     the observer's matcher) restores the role.
 6. **Ordering text (held).** The `commands/lcto.md` (Start) and
    `governance/cto-mode/MODE.yaml` (`campaign_start`) hunks giving the launch
    order are held by CTO ANSWER (sequencing). MODE.yaml has one writer at a
