@@ -2723,3 +2723,59 @@ authority, and admits nothing.
    is UNKNOWN until it is shown.
 
 This section changes no gate, test, status or admission field.
+
+## 8.18 Automatic hook-lane Memory writes default off (2026-12-08)
+
+Append-only. Operator decision MEM16 (2026-12-08, relayed by the master CTO
+and recorded in campaign memory-12-07-26): "Automatic SessionEnd and
+PR-publish Memory writes default OFF until independently qualified and
+explicitly authorized. Preserve manual authorized writes, existing durable
+records and unsettled delivery obligations (do not drop the relay queue).
+Accelerate qualification; don't abandon continuous intelligence."
+
+1. **Two switches, both default off.** Each is read in its hook before any
+   Memory I/O. Only the exact value `1` enables it; unset, empty or any other
+   value is off.
+   - `L9_MEMORY_SESSION_END_WRITES=1` enables the automatic SessionEnd close:
+     Claude `environment/agents/adapters/claude-code/hooks/session_end_close.py`
+     and Cursor `ops/hooks/graphiti-session-end.sh` (which subagentStop also
+     runs).
+   - `L9_MEMORY_PR_PUBLISH_WRITES=1` enables the automatic PR-publish write,
+     `ops/hooks/pr_publish_memory_write.py`.
+2. **Off means no Memory call.** The hook makes no Memory operation of any
+   kind (no close, distill, ingest_candidate, write or relay drain) and prints
+   one stderr line naming its switch. Local work that is not Memory I/O is
+   unchanged: Claude's `session_end_preserve` refs, Cursor's local
+   `skipped_disabled` close receipt and transcript archive, and the
+   PR-publish local receipt `.l9/pr/pr-publish-memory.json`.
+3. **Preserved.** Manual authorized writes are untouched: the operator CLI
+   (`python -m ops.memory.cli`), the agent lane `memory.write_agent` and
+   `memory.phase_lock` → `memory.write_governed`, and `/end-session` repair.
+   Existing durable records are untouched. The relay queue
+   (`<workspace>/.l9/memory/relay/`) is neither drained nor deleted by a hook
+   whose switch is off: owed entries stay owed.
+4. **Amends.** This section amends, for these two hooks only, the text that
+   describes their writes as running by default:
+   - §8.6 item 2's table row "Automatic hook (SessionStart / End, prefetch, PR
+     publish, PE/SGD ingest)" (CANONICAL_LAW.md line 1151): the SessionEnd and
+     PR-publish writes run only under their switch.
+   - §8.12 item 4 (line 2109) and §8.15 item 4 (lines 2226-2240) describe the
+     Claude Stop hook's drain and post-publish close. Those live in
+     `environment/agents/adapters/claude-code/hooks/memory_writeback.py`
+     (`:393` drain, `:727` close) and
+     `governance_handoff_writeback.py` (`:244` write). This section does not
+     switch them; whether MEM16 covers them is an open campaign question, and
+     until it is answered they run as §8.15 states.
+   - §8.15 items 2-3 (lines 2204-2225), the bounded flush: unchanged for any
+     record a switched-on hook queues.
+5. **Unchanged.** SessionStart stays memory health-only (§8.9). Automatic
+   Memory reads are already default off (CG#1621, merge 1f5353b). No envelope,
+   grant, namespace, hook registration or hosted-service setting changes.
+6. **Turning a switch on** requires the evidence and the authorizing operator
+   record listed in
+   `docs/campaigns/memory-12-07-26/memory-hook-write-qualification-plan.md`.
+   No switch is turned on by this section.
+
+SSOT: this section; the three hooks named in item 1; their tests
+`environment/agents/adapters/claude-code/tests/test_session_end_close.py` and
+`tests/ops/hooks/test_pr_publish_memory_write.py`.
