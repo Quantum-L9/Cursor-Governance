@@ -72,12 +72,18 @@ def setup(tmp_path: Path, monkeypatch):
     config["runtime"]["run_root"] = str(tmp_path / "runs")
     tools = tmp_path / "tools"
     tools.mkdir()
-    for name, line in (("gh", "gh version 2.89.0 (2026-03-26)"), ("gitleaks", "8.24.3")):
+    pinned = {
+        name: pec.core_locked_version(spec["core_lock"])
+        for name, spec in config["tools"]["mounts"].items()
+    }
+    for name, line in (
+        ("gh", f"gh version {pinned['gh']} (fixture)"),
+        ("gitleaks", pinned["gitleaks"]),
+    ):
         tool = tools / name
         tool.write_text(f"#!/bin/sh\necho '{line}'\n", encoding="utf-8")
         tool.chmod(0o755)
         config["tools"]["mounts"][name]["host_path"] = str(tool)
-    pinned = {name: spec["version"] for name, spec in config["tools"]["mounts"].items()}
     # Probing runs a host binary; tests that fake subprocess keep the pin honest here.
     monkeypatch.setattr(pec, "host_tool_version", lambda path, _args: pinned.get(path.name))
     config_path = tmp_path / "pec-container.yaml"
@@ -467,7 +473,8 @@ def test_a_tool_at_the_wrong_version_is_blocked(setup) -> None:
         version_of=lambda _p, _a: "8.0.0",
     )
     details = [b["detail"] for b in plan.blockers if b["code"] == "TOOL_VERSION_MISMATCH"]
-    assert len(details) == 2 and any("pinned 8.24.3" in d for d in details)
+    gitleaks = pec.core_locked_version("gitleaks")
+    assert len(details) == 2 and any(f"Core lock {gitleaks}" in d for d in details)
 
 
 def test_an_unprovided_make_pr_tool_is_named(setup) -> None:
@@ -491,12 +498,11 @@ def test_the_make_pr_tool_list_covers_what_the_gate_scripts_call() -> None:
         "gitleaks" in scripts["run_pr_security.sh"] and "have uv" in scripts["run_pr_security.sh"]
     )
     assert {"gh", "gitleaks", "git", "python3", "uv", "make", "bash"} <= required
-    pin = re.search(
-        r'^GITLEAKS_PIN="([^"]+)"',
-        (REPO / "ops/scripts/bootstrap_agent_environment.sh").read_text(encoding="utf-8"),
-        re.MULTILINE,
-    )
-    assert pin and config["tools"]["mounts"]["gitleaks"]["version"] == pin.group(1)
+    # Core owns the gh and gitleaks pins (l9-ci-core #438): each mount names its lock and
+    # carries no version of its own.
+    for name, spec in config["tools"]["mounts"].items():
+        assert spec["core_lock"] == name and "version" not in spec
+        assert re.fullmatch(r"[0-9]+(\.[0-9]+)+", pec.core_locked_version(name))
 
 
 def test_inner_script_blocks_when_a_make_pr_tool_is_absent(tmp_path: Path) -> None:

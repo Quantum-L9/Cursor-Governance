@@ -1515,7 +1515,7 @@
     },
     {
       "path": "container/README.md",
-      "sha256": "ffb962225f747ebd6862566a7e77d1c96cc818a07f1d3cccc5c88d2cdbcec380"
+      "sha256": "bd64dc7b4279c320ba36a29c639135c80a43cbda630a93a314660b05d1e2b006"
     },
     {
       "path": "container/campaign_preflight.py",
@@ -1527,15 +1527,19 @@
     },
     {
       "path": "container/pec-container.schema.json",
-      "sha256": "6e21b8f6b516762b9543775bef770897d8951ed3ee6c3eeef9d0e448d852129e"
+      "sha256": "ba45f204bc7d09dacead99b626f4b34665c0e2f919a485032cd170dbc9a202c6"
     },
     {
       "path": "container/pec-container.yaml",
-      "sha256": "a1a37277203ecfa6b3a8d335b56c7482f378433955142077484ae6d50218cbd6"
+      "sha256": "173f5f8607a279963ff1871029d4d3295202793d40ed5f4b06abeafbf66b8d26"
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "5b374a0d17b657fd96cd295919fed8c45b85d667b8163b63787287155c871aef"
+      "sha256": "b14339921a2ab08e49b5c5b9f2686f3f75a5206197e83f87858354b484d45147"
+    },
+    {
+      "path": "container/prove_make_pr.sh",
+      "sha256": "0efbcdf813712859e5c4054caf457e95d033f2dc1fac2f1e4bd09039974efd9e"
     },
     {
       "path": "container/route_preflight.py",
