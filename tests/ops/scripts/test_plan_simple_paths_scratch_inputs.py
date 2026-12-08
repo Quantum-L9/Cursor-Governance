@@ -17,14 +17,34 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[3] / "skills" / "l9-plan-simple" / "scripts"
 
 
-def _load(name: str):
-    if str(SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(SCRIPTS))
-    spec = importlib.util.spec_from_file_location(f"plan_simple_{name}", SCRIPTS / f"{name}.py")
+def _exec(module_name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(module_name, path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _load(name: str):
+    """Load an l9-plan-simple script with its own ``paths`` sibling.
+
+    The scripts do ``from paths import ...``. In the full suite another test can
+    leave a different ``paths`` (l9-plan's) in ``sys.modules`` first, so bind
+    l9-plan-simple's paths.py there for the import and restore the previous
+    entry afterwards.
+    """
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    missing = object()
+    previous = sys.modules.get("paths", missing)
+    sys.modules["paths"] = _exec("paths", SCRIPTS / "paths.py")
+    try:
+        return _exec(f"plan_simple_{name}", SCRIPTS / f"{name}.py")
+    finally:
+        if previous is missing:
+            del sys.modules["paths"]
+        else:
+            sys.modules["paths"] = previous
 
 
 @pytest.fixture
@@ -99,3 +119,29 @@ def test_section_receipt_generator_writes_only_inside_cwd(layout, monkeypatch) -
                 str(layout["scratch"] / "receipt.json"),
             ]
         )
+
+
+L9_PLAN_PATHS = SCRIPTS.parents[1] / "l9-plan" / "scripts" / "paths.py"
+
+
+@pytest.mark.parametrize(
+    "name", ["paths", "validate_plan_section_receipt", "generate_plan_section_receipt"]
+)
+def test_loader_ignores_a_foreign_paths_module(layout, monkeypatch, name) -> None:
+    """The full suite can leave l9-plan's ``paths`` in ``sys.modules`` first.
+
+    l9-plan-simple's scripts do ``from paths import is_under``; that must bind
+    to l9-plan-simple's own paths.py whatever an earlier test imported, and the
+    earlier entry must be back in place afterwards.
+    """
+    spec = importlib.util.spec_from_file_location("paths", L9_PLAN_PATHS)
+    assert spec and spec.loader
+    foreign = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(foreign)
+    assert not hasattr(foreign, "is_under"), "the pre-seeded module must lack is_under"
+    monkeypatch.setitem(sys.modules, "paths", foreign)
+
+    module = _load(name)
+
+    assert callable(module.is_under)
+    assert sys.modules["paths"] is foreign
