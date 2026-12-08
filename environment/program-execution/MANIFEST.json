@@ -2167,11 +2167,11 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "3c850afa0553cdae4707f9dfc68bcc09496cb8a68026b6f4f635941a0c153038"
+      "sha256": "1109d96365c7172a047bd494ceb32aaa33dd30da450f9579ad301040e2c04829"
     },
     {
       "path": "scripts/context7_stack_proof.py",
-      "sha256": "3ab83e3c2b2194961e8c8ac0c86c802e96b937854780ed8b894a94ed35920dba"
+      "sha256": "c43610c7dac0d5b8207362688958b8f271f6eda4845b82f229f67056a89918fd"
     },
     {
       "path": "scripts/evidence_causality.py",
@@ -2588,6 +2588,10 @@
     {
       "path": "scripts/tests/test_stack_docs_records.py",
       "sha256": "7d826cefc960a518623d90d3e6ba3fedaa4382378cba190f6c5ad0dc18bdd13f"
+    },
+    {
+      "path": "scripts/tests/test_stack_proof_inference_parity.py",
+      "sha256": "69267856c4e22d3300dd4967692f6bf9789834ea11b41dbf370bb15fc17d8e40"
     },
     {
       "path": "scripts/tests/test_universal_architecture_ingress.py",
