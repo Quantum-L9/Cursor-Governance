@@ -176,13 +176,18 @@ def _rest_workflow_names(repo: str, sha: str) -> dict[str, str]:
 
     Required-workflow rules name a workflow *file*; rollup nodes carry the
     workflow's display name. REST check runs carry neither, only the suite id,
-    so the runs listing is what bridges them. Best effort: an unmatched
-    workflow stays pending rather than inventing a state.
+    so the runs listing is what bridges them. An unmatched workflow stays
+    pending rather than inventing a state.
+
+    The map is also how the board tells two workflows' same-named checks apart
+    (fix-first), so an unreadable listing raises BoardError: without it a green
+    run of one workflow could hide a red run of another, and an undecidable
+    board is a wait, never a merge.
     """
     try:
         payload = _gh_json(["api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100"])
-    except RuntimeError:
-        return {}
+    except RuntimeError as exc:
+        raise BoardError(f"actions/runs probe failed: {exc}") from exc
     names: dict[str, str] = {}
     for run in (payload or {}).get("workflow_runs") or []:
         if not isinstance(run, dict):
@@ -233,7 +238,18 @@ def _latest_check_runs(
         app_id = str(app.get("id")) if isinstance(app, dict) and app.get("id") is not None else ""
         suite = run.get("check_suite")
         suite_id = suite.get("id") if isinstance(suite, dict) else None
-        workflow = workflows.get(str(suite_id), "") if suite_id is not None else ""
+        workflow = ""
+        if suite_id is not None:
+            # A suite the map does not name stays its own check: collapsing it
+            # into another workflow's could hide a red run (fail safe).
+            # Only Actions runs have a workflow; another app's re-run in a new
+            # suite still supersedes its older run.
+            is_actions = isinstance(app, dict) and (
+                app.get("slug") == "github-actions" or str(app.get("id")) == "15368"
+            )
+            workflow = workflows.get(str(suite_id)) or (
+                f"suite:{suite_id}" if workflows and is_actions else ""
+            )
         key = (name, app_id, workflow)
         prior = latest.get(key)
         if prior is None or _check_run_rank(run) >= _check_run_rank(prior):

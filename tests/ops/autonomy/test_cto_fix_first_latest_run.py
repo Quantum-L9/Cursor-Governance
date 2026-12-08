@@ -140,3 +140,35 @@ def test_pr_board_latest_runs_keep_each_workflow() -> None:
     assert sorted(r["id"] for r in kept) == [2, 3]
     kept = pr_board._latest_check_runs(runs[:2], {"11": "A", "22": "B"})
     assert sorted(r["conclusion"] for r in kept) == ["failure", "success"]
+
+
+def test_pr_board_unmapped_actions_suite_stays_its_own_check() -> None:
+    """A partial workflow map never folds an unnamed Actions suite into another."""
+    import pr_board  # noqa: PLC0415
+
+    def run(run_id: int, suite: int, conclusion: str, app_id: int = 15368) -> dict[str, Any]:
+        return {
+            "id": run_id,
+            "name": "Test Suite",
+            "app": {"id": app_id},
+            "check_suite": {"id": suite},
+            "conclusion": conclusion,
+            "started_at": f"2026-12-08T08:0{run_id}:00Z",
+        }
+
+    kept = pr_board._latest_check_runs([run(1, 11, "failure"), run(2, 22, "success")], {"22": "B"})
+    assert sorted(r["conclusion"] for r in kept) == ["failure", "success"]
+    other = [run(1, 11, "cancelled", 99), run(2, 22, "success", 99)]
+    kept = pr_board._latest_check_runs(other, {"33": "A"})
+    assert [r["conclusion"] for r in kept] == ["success"]
+
+
+def test_pr_board_unreadable_workflow_map_is_a_board_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    import pr_board  # noqa: PLC0415
+
+    def fake(args: list[str]) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(pr_board, "_gh_json", fake)
+    with pytest.raises(pr_board.BoardError, match="actions/runs probe failed"):
+        pr_board._rest_workflow_names("o/r", "abc")
