@@ -523,6 +523,18 @@ operating_protocol:
       a later message.
     - A child launch prompt never instructs, mentions as a reporting route, or
       pre-approves a cross-session send tool.
+    - 'Nesting (PROTO-NEST; operator directive 2026-12-08, verbatim: "surgically add to cto
+      protocol: master cto must nest all sub-cto children under master cto to keep the
+      workspace organized... and each sub-cto must nest their coding-agent children under
+      them"). The master CTO launches every sub-CTO from its own session, so the host''s
+      parent_session_id of each sub-CTO is the master. Each sub-CTO launches its coding
+      agents and its auditor from its own session, so their parent is that sub-CTO. A CTO
+      never launches a session from another session, or for another CTO''s pool, and
+      `cto_mode.py launch-spec` refuses a --cto-session other than the calling session
+      (LAUNCH_PARENT_NOT_CALLER). A session the operator started directly (for example
+      from the desktop app) has no parent: it is recorded as operator-launched, never
+      failed. `cto_campaign.py tick --children` reports MISPARENTED for a pool session
+      whose parent is not the campaign''s CTO.'
   # The canonical child launch system prompt. `{cto_session}` is the only placeholder.
   child_system_prompt: |-
     ROLE: CODING AGENT in a CTO-led swarm, one of a fixed pool reused for the whole campaign. The CTO is session {cto_session}. You hold no CTO, coordination, integration or merge authority.
