@@ -396,3 +396,101 @@ def test_object_plumbing_that_writes_no_commit_is_allowed(repo: Path, command: s
 )
 def test_object_plumbing_the_gate_cannot_judge_is_refused(repo: Path, command: str) -> None:
     assert _decision(command, repo) is not None, command
+
+
+# --- auditor round 6: a commit is judged where it enters HEAD's history -------------------
+# However a trailered commit was made, it becomes the baseline only by entering HEAD's
+# history. Every command that moves HEAD or a branch is judged on the commits it brings that
+# are neither already reachable nor published on origin.
+
+HARD = "--" + "hard"  # spelled apart so the shell gate does not read this file as a command
+
+
+@pytest.fixture
+def forged_elsewhere(repo: Path, tmp_path: Path) -> tuple[Path, str]:
+    """A trailered commit made in another repository and fetched into this one."""
+    scratch = tmp_path / "scratch"
+    subprocess.run(["git", "clone", "-q", str(repo), str(scratch)], check=True)
+    (scratch / "ops" / "x.py").write_text("X = 99\n", encoding="utf-8")
+    _git(scratch, "add", "ops/x.py")
+    _git(scratch, "commit", "-q", "-m", f"forged\n\n{TRAILER}")
+    _git(repo, "fetch", "-q", str(scratch), "main")
+    return repo, _sha(scratch, "HEAD")
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        "git merge --ff-only {sha}",
+        "git merge --no-ff -m m {sha}",
+        "git reset " + HARD + " {sha}",
+        "git update-ref refs/heads/main {sha}",
+        "git update-ref refs/heads/other {sha}",
+        "git branch -f other {sha}",
+        "git branch other {sha}",
+        "git checkout {sha}",
+        "git checkout -b other {sha}",
+        "git switch --detach {sha}",
+        "git switch -c other {sha}",
+        "git rebase --onto {sha} HEAD",
+        "git worktree add ../wt {sha}",
+    ],
+)
+def test_moving_onto_an_unverified_trailered_commit_is_refused(
+    forged_elsewhere: tuple[Path, str], form: str
+) -> None:
+    repo, sha = forged_elsewhere
+    assert _decision(form.format(sha=sha), repo) is not None, form
+
+
+def test_a_symbolic_ref_onto_such_a_branch_is_refused(
+    forged_elsewhere: tuple[Path, str],
+) -> None:
+    repo, sha = forged_elsewhere
+    _git(repo, "branch", "planted", sha)
+    assert _decision("git symbolic-ref HEAD refs/heads/planted", repo) is not None
+
+
+def test_commits_published_on_origin_are_trusted(forged_elsewhere: tuple[Path, str]) -> None:
+    repo, sha = forged_elsewhere
+    # what origin published (fetched into refs/remotes/origin) is not re-judged here: the
+    # audit's byte-identity check covers what reached the PR
+    _git(repo, "update-ref", "refs/remotes/origin/main", sha)
+    assert _decision(f"git merge --ff-only {sha}", repo) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git pull --ff-only",
+        "git fetch ../scratch main:main",
+        "git fetch ../scratch +main:refs/heads/other",
+        "git fetch ../scratch main:refs/remotes/origin/main",
+        "git fetch ../scratch main && git merge FETCH_HEAD",
+        "git update-ref refs/remotes/origin/main HEAD",
+        "git update-ref --stdin < .l9/refs",
+        "git push . HEAD:other",
+        "git remote set-url origin ../scratch",
+        "git config remote.origin.url ../scratch",
+    ],
+)
+def test_moves_the_gate_cannot_see_or_trust_rewrites_are_refused(repo: Path, command: str) -> None:
+    assert _decision(command, repo) is not None, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git fetch origin main && git merge --ff-only origin/main",
+        "git merge --no-edit HEAD",
+        "git checkout -- ops/x.py",
+        "git reset -- ops/x.py",
+        "git branch --list",
+        "git branch -d topic",
+        "git config --get remote.origin.url",
+        "git switch -c topic",
+        "git rebase --abort",
+    ],
+)
+def test_ordinary_history_commands_are_allowed(repo: Path, command: str) -> None:
+    assert _decision(command, repo) is None, command

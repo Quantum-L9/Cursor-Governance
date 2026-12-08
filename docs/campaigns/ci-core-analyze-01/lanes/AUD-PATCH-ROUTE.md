@@ -129,6 +129,28 @@ moves the baseline itself.
     command's text shows. Only the CTO's write-effect rule constrains it, and the audit's
     byte-identity check stays the backstop. Tests: the round-5 section of
     `test_aud_patch_route_forms.py`.
+  - Round 6 (auditor at `1ae84e7`): judging the commands that create a trailered commit can
+    never be complete. A commit made anywhere matters only once it enters HEAD's history,
+    because that is what makes it the baseline. So entry is judged
+    (`_history_entry_decision`). Every command that moves HEAD or a branch is judged on the
+    commits it brings: `merge`, `rebase <upstream>`/`--onto`, `reset <rev>`,
+    `checkout`/`switch` to a commit or `-b/-c <new> <start>`, `branch <name> <start>`/`-f`,
+    `update-ref <ref> <new>`, `symbolic-ref HEAD <ref>` and `worktree add <path> <rev>`.
+    - The commits judged are those in
+      `rev-list <target> --not <current> --remotes=origin`. Each one that carries the
+      auditor trailer must verify as the registered auditor's own (D2). Commits published
+      on `origin` are trusted, because the audit's byte-identity check covers the PR.
+    - Refused, because the commits cannot be seen before the command runs: `pull`, a
+      `fetch` refspec into `refs/heads`/`HEAD`, `push .`, `update-ref --stdin`, and a
+      `fetch` from a remote other than `origin` followed by a move in the same command.
+    - Refused, because they rewrite the trust anchor: an `origin` URL change
+      (`remote set-url`, `config remote.origin.*`), a refspec into `refs/remotes/origin`
+      from another remote, and `update-ref refs/remotes/origin/*`.
+    - Still allowed: a resume or abort (judged by `_resume_decision`), path-only
+      `checkout -- p` and `reset -- p`, branch listing and deletion, and
+      `fetch origin … && merge origin/…`.
+
+    Tests: the round-6 section of `test_aud_patch_route_forms.py`.
 
   Tests: the auditor's `test_audit_every_commit_form_carrying_the_trailer_is_refused[*]`, and
   `tests/ops/autonomy/test_aud_patch_route_forms.py` for the adjacent forms. The lane's test

@@ -2332,6 +2332,15 @@ def auditor_trailer_forge_decision(
             if ruling is not None:
                 return ruling
             continue
+        if verb in _HISTORY_MOVERS:
+            # Auditor round 6: a trailered commit becomes the baseline by entering HEAD's
+            # history, however it was made. Every command that moves HEAD or a branch is judged
+            # on the commits it brings in.
+            ruling = _history_entry_decision(
+                verb, words, _segment_repo(words, verb, here), who, segment, roles, judged
+            )
+            if ruling is not None:
+                return ruling
         if verb not in _COMMIT_CREATORS:
             continue
         if (
@@ -2525,6 +2534,347 @@ def _object_write_decision(
             return _unreadable(who, segment, roles)
         if roles._carries_auditor_trailer(message.strip()):
             return _forged(who, segment, roles)
+    return None
+
+
+#: git commands that move HEAD or a branch onto other commits (auditor round 6), plus those
+#: that bring in commits the gate cannot see before they run.
+_HISTORY_MOVERS = frozenset(
+    {
+        "merge",
+        "rebase",
+        "reset",
+        "update-ref",
+        "branch",
+        "checkout",
+        "switch",
+        "symbolic-ref",
+        "worktree",
+        "pull",
+        "fetch",
+        "push",
+        "remote",
+        "config",
+    }
+)
+#: Options of a stopped operation, never a move onto new commits.
+_STOPPED_OPTIONS = frozenset(
+    {"--continue", "--skip", "--abort", "--quit", "--edit-todo", "--show-current-patch"}
+)
+#: Options that take a value, per verb, so the value is never read as a target.
+_MOVER_VALUED: dict[str, frozenset[str]] = {
+    "merge": frozenset(
+        {
+            "-m",
+            "-F",
+            "--file",
+            "-s",
+            "--strategy",
+            "-X",
+            "--strategy-option",
+            "--into-name",
+            "-S",
+            "--gpg-sign",
+            "--cleanup",
+        }
+    ),
+    "rebase": frozenset(
+        {
+            "--onto",
+            "-x",
+            "--exec",
+            "-s",
+            "--strategy",
+            "-X",
+            "--strategy-option",
+            "-S",
+            "--gpg-sign",
+            "--whitespace",
+            "-C",
+        }
+    ),
+    "reset": frozenset({"--pathspec-from-file"}),
+    "branch": frozenset(
+        {
+            "-t",
+            "--track",
+            "-u",
+            "--set-upstream-to",
+            "--contains",
+            "--no-contains",
+            "--merged",
+            "--no-merged",
+            "--sort",
+            "--format",
+            "--points-at",
+            "--column",
+        }
+    ),
+    "checkout": frozenset({"-b", "-B", "--orphan", "--conflict", "--pathspec-from-file"}),
+    "switch": frozenset(
+        {"-c", "-C", "--create", "--force-create", "--orphan", "--conflict", "-t", "--track"}
+    ),
+    "update-ref": frozenset({"-m"}),
+    "worktree": frozenset({"-b", "-B", "--reason"}),
+}
+
+
+def _segment_repo(words: list[str], verb: str, here: Path) -> Path:
+    """The repository a git segment runs in: ``here`` moved by every ``-C <dir>``."""
+    repo = here
+    for index, word in enumerate(words[1:], start=1):
+        if word == verb:
+            break
+        if word == "-C" and index + 1 < len(words):
+            step = Path(os.path.expanduser(words[index + 1]))
+            repo = step if step.is_absolute() else repo / step
+    return repo
+
+
+def _resolves(repo: Path, rev: str) -> str | None:
+    """The commit ``rev`` names in ``repo``, or None."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{rev}^{{commit}}"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = proc.stdout.decode(errors="replace").strip()
+    return out if proc.returncode == 0 and out else None
+
+
+#: How many entering commits one move may bring; more is refused rather than half-judged.
+_ENTERING_LIMIT = 2000
+
+
+def _entering_reason(repo: Path, target: str, base: str, roles: Any) -> str | None:
+    """Why moving ``base`` to ``target`` would bring an unverified auditor commit, or None.
+
+    The commits judged are those ``target`` brings that are in neither ``base`` nor anything
+    published on ``origin`` (``rev-list <target> --not <base> --remotes=origin``). Each one
+    carrying the auditor trailer must verify as the registered auditor's own (D2). A target
+    that does not resolve brings nothing (git refuses the move itself)."""
+    sha = _resolves(repo, target)
+    if sha is None:
+        return None
+    exclude = [base] if _resolves(repo, base) else []
+    try:
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "rev-list",
+                f"--max-count={_ENTERING_LIMIT + 1}",
+                sha,
+                "--not",
+                *exclude,
+                "--remotes=origin",
+            ],
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"cannot list the commits it brings ({exc})"
+    if proc.returncode != 0:
+        return "cannot list the commits it brings"
+    shas = proc.stdout.decode(errors="replace").split()
+    if len(shas) > _ENTERING_LIMIT:
+        return f"it brings more than {_ENTERING_LIMIT} commits, more than the gate judges"
+    commits = _picked_commits(repo, shas) if shas else []
+    if commits is None:
+        return "cannot read the commits it brings"
+    registered: dict[str, str] | None = None
+    for entering, commit in zip(shas, commits, strict=True):
+        if not roles._carries_auditor_trailer(commit.message):
+            continue
+        if registered is None:
+            cto = _lane_cto_session(roles)
+            registered = registered_auditors(repo, cto, roles) if cto else {}
+        reason = verify_auditor_commit(commit, registered, roles)
+        if reason is not None:
+            return f"{entering[:12]} is marked {roles.AUDITOR_TRAILER!r} but {reason}"
+    return None
+
+
+def _history_entry_decision(
+    verb: str,
+    words: list[str],
+    repo: Path,
+    who: str,
+    segment: str,
+    roles: Any,
+    judged: list[tuple[str, str | None]],
+) -> Decision | None:
+    """Judge a command that moves HEAD or a branch by the commits it brings (auditor round 6).
+
+    The baseline of an auditor test is the newest trailered commit in HEAD's history. A
+    commit made anywhere (a script, another repository) only matters once it enters that
+    history, so the entry is judged, not each way of making a commit:
+
+    * ``merge``, ``rebase <upstream>``/``--onto``, ``reset <rev>``, ``checkout``/``switch``
+      to a commit, ``branch <name> <start>``/``-f``, ``update-ref <ref> <new>``,
+      ``symbolic-ref HEAD <ref>`` and ``worktree add <path> <rev>``: every commit the target
+      brings that is neither already reachable nor published on ``origin``, and that carries
+      the auditor trailer, must verify as the registered auditor's own (D2).
+    * Commands whose commits the gate cannot see before they run are refused: ``pull``, a
+      ``fetch`` refspec into ``refs/heads`` or ``HEAD`` or into ``refs/remotes/origin`` from
+      another remote, ``push`` to the repository itself, ``update-ref --stdin``, and a
+      ``fetch`` followed by a move in the same command. So is rewriting the trust anchor:
+      changing the ``origin`` URL, or ``update-ref`` of ``refs/remotes/origin/*``."""
+    args = words[words.index(verb) + 1 :]
+
+    def refuse(why: str) -> Decision:
+        return Decision(
+            False,
+            f"{segment.strip()[:100]!r}: {why}. A commit marked {roles.AUDITOR_TRAILER!r} "
+            f"enters {who}'s history only as the registered auditor's own (git am route). "
+            f"{ROLE_LAW}.",
+        )
+
+    def judge(target: str, base: str = "HEAD") -> Decision | None:
+        reason = _entering_reason(repo, target, base, roles)
+        return refuse(reason) if reason is not None else None
+
+    if _STOPPED_OPTIONS.intersection(args):
+        return None  # a resume is judged by _resume_decision; an abort brings nothing
+    valued = _MOVER_VALUED.get(verb, frozenset())
+    operands = _non_options(args, valued)
+    if verb == "fetch":
+        remote = operands[0] if operands else "origin"
+        for spec in operands[1:]:
+            dest = spec.lstrip("+").partition(":")[2]
+            if not dest:
+                continue
+            if dest in {"HEAD"} or dest.startswith(("refs/heads/", "heads/")) or "/" not in dest:
+                return refuse(
+                    f"the refspec {spec!r} writes a local branch from commits the "
+                    "gate cannot see before they arrive"
+                )
+            if dest.startswith("refs/remotes/origin/") and remote != "origin":
+                return refuse(
+                    f"the refspec {spec!r} rewrites origin's published refs from {remote!r}"
+                )
+        if remote == "origin":
+            return None  # what it brings lands under refs/remotes/origin, already trusted
+        later = False
+        for other, _body in judged:
+            if later:
+                try:
+                    other_words = _peel_launchers(shlex.split(other, comments=True))
+                except ValueError:
+                    continue
+                if (
+                    other_words
+                    and Path(other_words[0]).name == "git"
+                    and _git_verb(other_words) in _HISTORY_MOVERS - {"fetch", "config", "remote"}
+                ):
+                    return refuse(
+                        "a fetch and a move in one command: the gate judges the move "
+                        "before the fetch has brought its commits; run them apart"
+                    )
+            if other == segment:
+                later = True
+        return None
+    if verb == "pull":
+        return refuse(
+            "git pull merges commits the gate cannot see before they arrive; "
+            "run git fetch, then git merge"
+        )
+    if verb == "push":
+        if operands and operands[0] in {".", str(repo), "./"}:
+            return refuse("a push into the repository itself moves its branches unjudged")
+        return None
+    if verb == "remote":
+        if (
+            len(operands) >= 2
+            and operands[0] in {"set-url", "rename", "remove", "rm"}
+            and (operands[1] == "origin")
+        ):
+            return refuse("origin is what the gate trusts as published; it is not rewritten")
+        return None
+    if verb == "config":
+        keys = [w for w in operands if w.lower().startswith("remote.origin.")]
+        reads = {"--get", "--get-all", "--get-regexp", "--list", "-l", "get", "list"}
+        if keys and not reads.intersection(args):
+            return refuse("origin is what the gate trusts as published; it is not rewritten")
+        return None
+    if verb == "update-ref":
+        if "--stdin" in args:
+            return refuse("update-ref --stdin moves refs the command does not show")
+        if "-d" in args or "--delete" in args:
+            return None
+        if len(operands) < 2:
+            return None
+        ref, new = operands[0], operands[1]
+        if ref.startswith(("refs/remotes/origin/", "remotes/origin/")):
+            return refuse("origin's published refs are not rewritten locally")
+        base = ref if _resolves(repo, ref) else "HEAD"
+        return judge(new, base)
+    if verb == "symbolic-ref":
+        if len(operands) >= 2 and operands[0] == "HEAD":
+            return judge(operands[1])
+        return None
+    if verb == "worktree":
+        if operands[:1] == ["add"] and len(operands) >= 3:
+            return judge(operands[2])
+        return None
+    if verb == "merge":
+        targets = operands or (["@{upstream}"] if _resolves(repo, "@{upstream}") else [])
+        for target in targets:
+            ruling = judge(target)
+            if ruling is not None:
+                return ruling
+        return None
+    if verb == "rebase":
+        targets = _option_values(args, frozenset({"--onto"}))
+        targets += operands[:1] or (["@{upstream}"] if _resolves(repo, "@{upstream}") else [])
+        for target in targets:
+            ruling = judge(target)
+            if ruling is not None:
+                return ruling
+        return None
+    if verb == "reset":
+        if "--" in args:
+            return None  # paths only: the index, not HEAD
+        for target in operands[:1]:
+            return judge(target)
+        return None
+    if verb == "branch":
+        listing = {
+            "-l",
+            "--list",
+            "-a",
+            "-r",
+            "--all",
+            "--remotes",
+            "-d",
+            "-D",
+            "--delete",
+            "-m",
+            "-M",
+            "--move",
+            "--show-current",
+            "-v",
+            "-vv",
+        }
+        if listing.intersection(args) or len(operands) < 2:
+            return None
+        return judge(operands[1])
+    if verb in {"checkout", "switch"}:
+        if "--" in args:
+            return None  # paths only
+        # `-b <new> [<start>]`: the new name is the option's value, so the first operand is
+        # the start point (or the branch or commit checked out).
+        for target in operands[:1]:
+            if _resolves(repo, target) is None:
+                return None  # a path, or nothing git can check out
+            return judge(target)
+        return None
     return None
 
 
