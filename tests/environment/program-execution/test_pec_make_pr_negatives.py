@@ -95,7 +95,8 @@ def _inner(
         "git",
         f'echo "git $*" >> {calls}\n'
         f'if [ "$1" = clone ]; then mkdir -p {gov}/.venv/bin {gov}/ops/autonomy; '
-        f"printf '#!/bin/bash\\nexit 0\\n' > {gov}/.venv/bin/python; chmod +x {gov}/.venv/bin/python; fi\n"
+        f"printf '#!/bin/bash\\nexit 0\\n' > {gov}/.venv/bin/python; "
+        f"chmod +x {gov}/.venv/bin/python; fi\n"
         'case "$1" in rev-parse) echo 0000000;; esac\nexit 0',
     )
     _stub(bin_dir, "uv", "exit 0")
