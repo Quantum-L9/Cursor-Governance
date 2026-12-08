@@ -109,12 +109,12 @@ class HostPublishTest(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def _container_run_on_host(self, **pointer: str) -> Path:
+    def _container_run_on_host(self, name: str = "pec-run-1", **pointer: str) -> Path:
         """Build under a container home, then move it where the host keeps the run."""
         container_home = self.root / "pec" / "home"
         _build_campaign(container_home, pointer=pointer or None)
-        run_dir = self.root / "runs" / "pec-run-1"
-        run_dir.parent.mkdir(parents=True)
+        run_dir = self.root / "runs" / name
+        run_dir.parent.mkdir(parents=True, exist_ok=True)
         container_home.rename(run_dir)
         self.assertFalse(container_home.exists())
         return run_dir / ".l9"
@@ -135,7 +135,7 @@ class HostPublishTest(unittest.TestCase):
             publish_campaign=publish_campaign, PublicationError=real.PublicationError
         )
 
-    def _publish(self, l9_root: Path) -> tuple[int, str]:
+    def _publish(self, l9_root: Path | None, *args: str) -> tuple[int, str]:
         stub = self._stub_publisher()
         loader = self.mod._load_script
 
@@ -159,8 +159,87 @@ class HostPublishTest(unittest.TestCase):
             unittest.mock.patch("sys.stderr", new_callable=_Capture, sink=err),
             unittest.mock.patch("sys.stdout", new_callable=_Capture, sink=[]),
         ):
-            code = self.mod.publish_command(["--campaign", CID, "--l9-root", str(l9_root)])
+            root = ["--l9-root", str(l9_root)] if l9_root is not None else []
+            code = self.mod.publish_command(["--campaign", CID, *root, *args])
         return code, "".join(err)
+
+    # -- each run publishes through its own receipt -------------------------------------
+
+    def _receipt(self, ws: Path, name: str, **fields: object) -> Path:
+        """The per-run receipt pec_container writes in the shared WS."""
+        path = ws / ".l9" / "pec-container" / "runs" / name / "receipt.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "schema": "l9.pec-container.receipt/v1",
+            "container_name": name,
+            "run_dir": str(self.root / "runs" / name),
+            "status": "succeeded",
+        }
+        payload.update(fields)
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    def test_two_runs_on_one_workspace_each_publish_their_own_receipt(self) -> None:
+        ws = self.root / "ws"
+        runs = ("pec-lane-20261208T000000Z-aaaaaa", "pec-lane-20261208T000000Z-bbbbbb")
+        receipts = {}
+        for name in runs:
+            self._container_run_on_host(name)
+            receipts[name] = self._receipt(ws, name)
+        for name in reversed(runs):
+            code, err = self._publish(None, "--pec-receipt", str(receipts[name]))
+            self.assertEqual(code, 0, err)
+            call = self.calls[-1]
+            l9 = self.root / "runs" / name / ".l9"
+            self.assertEqual(call["pec_workspace"], l9 / "programs" / CID)
+            self.assertEqual(call["target"], l9 / "program-worktrees" / CID)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_a_receipt_that_is_not_a_pec_container_receipt_is_refused(self) -> None:
+        name = "pec-lane-20261208T000000Z-cccccc"
+        self._container_run_on_host(name)
+        ws = self.root / "ws"
+        for bad in (
+            {"schema": "something/else"},
+            {"run_dir": ""},
+            {"container_name": "pec-lane-other"},
+        ):
+            with self.subTest(bad=bad):
+                code, err = self._publish(
+                    None, "--pec-receipt", str(self._receipt(ws, name, **bad))
+                )
+                self.assertNotEqual(code, 0)
+                self.assertIn("PEC_RECEIPT_INVALID", err)
+        self.assertEqual(self.calls, [])
+
+    def test_a_receipt_and_an_l9_root_together_are_refused(self) -> None:
+        name = "pec-lane-20261208T000000Z-dddddd"
+        l9 = self._container_run_on_host(name)
+        receipt = self._receipt(self.root / "ws", name)
+        code, err = self._publish(l9, "--pec-receipt", str(receipt))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(self.calls, [])
+
+    def test_the_make_target_forwards_the_receipt(self) -> None:
+        fragment = PE_ROOT.parents[1] / "ops" / "make" / "program-execution.mk"
+        done = subprocess.run(
+            [
+                "make",
+                "-n",
+                "-f",
+                str(fragment),
+                "pec-publish",
+                f"CAMPAIGN={CID}",
+                "PEC_RECEIPT=/runs/r/receipt.json",
+                "PYTHON=python3",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=PE_ROOT.parents[1],
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('--pec-receipt "/runs/r/receipt.json"', done.stdout)
 
     # -- a container-path LAUNCH.json publishes from the host ----------------------------
 

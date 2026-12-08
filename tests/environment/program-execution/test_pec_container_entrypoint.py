@@ -1249,3 +1249,84 @@ def test_launches_in_the_same_second_get_distinct_runs(setup, monkeypatch) -> No
         assert plan.container_name.startswith("pec-")
         assert "-20261206T142720Z-" in plan.container_name
         assert re.fullmatch(r"[0-9a-f]{6}", plan.container_name.rsplit("-", 1)[1])
+
+
+# --- per-run receipts (PEC-HOST-PUBLISH, parallel containers on one WS) ------
+# Parallel containers that share one target WS each wrote the one
+# <WS>/.l9/pec-container/receipt.json (through one shared .tmp name), so the last
+# run to finish won and the others' receipts were lost. A receipt is keyed by its
+# run: <WS>/.l9/pec-container/runs/<container_name>/receipt.json.
+
+
+def test_the_receipt_path_is_keyed_by_the_run(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    name = "pec-lane-20261208T000000Z-abc123"
+    assert pec.receipt_path(ws, name) == (
+        ws / ".l9" / "pec-container" / "runs" / name / "receipt.json"
+    )
+
+
+def test_two_runs_on_one_workspace_keep_two_distinct_receipts(setup, monkeypatch) -> None:
+    monkeypatch.setattr(pec.subprocess, "run", lambda *a, **k: pytest.fail("dry-run ran"))
+    assert _run_main(setup, monkeypatch, "--dry-run") == 0
+    assert _run_main(setup, monkeypatch, "--dry-run") == 0
+    receipts = pec.run_receipts(setup.ws)
+    assert len(receipts) == 2
+    names = set()
+    for path in receipts:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        assert payload["schema"] == pec.RECEIPT_SCHEMA
+        assert payload["container_name"] == path.parent.name
+        names.add(payload["container_name"])
+    assert len(names) == 2
+    # No shared "latest" receipt: nothing reads one, and two writers would race on it.
+    assert not (setup.ws / ".l9" / "pec-container" / "receipt.json").exists()
+
+
+def test_concurrent_writers_keep_every_receipt_intact(tmp_path: Path) -> None:
+    import threading
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    names = [f"pec-lane-20261208T000000Z-{i:06x}" for i in range(4)]
+    errors: list[BaseException] = []
+    start = threading.Barrier(len(names))
+
+    def writer(name: str) -> None:
+        try:
+            start.wait()
+            for step in range(40):
+                pec.write_receipt(
+                    ws,
+                    {
+                        "schema": pec.RECEIPT_SCHEMA,
+                        "container_name": name,
+                        "status": "running",
+                        "step": step,
+                        "padding": name * 200,
+                    },
+                )
+        except BaseException as exc:  # noqa: BLE001 - surfaced below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=writer, args=(name,)) for name in names]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    receipts = {path.parent.name: path for path in pec.run_receipts(ws)}
+    assert sorted(receipts) == sorted(names)
+    for name, path in receipts.items():
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        assert payload["container_name"] == name
+        assert payload["step"] == 39
+    leftovers = [p for p in (ws / ".l9" / "pec-container").rglob("*") if p.name.endswith(".tmp")]
+    assert leftovers == []
+
+
+def test_write_receipt_refuses_a_payload_that_names_no_run(tmp_path: Path) -> None:
+    with pytest.raises(pec.PecContainerError, match="container_name"):
+        pec.write_receipt(tmp_path, {"schema": pec.RECEIPT_SCHEMA, "container_name": ""})
+    with pytest.raises(pec.PecContainerError, match="container_name"):
+        pec.write_receipt(tmp_path, {"schema": pec.RECEIPT_SCHEMA, "container_name": "../x"})
