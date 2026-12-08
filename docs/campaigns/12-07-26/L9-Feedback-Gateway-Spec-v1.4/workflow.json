@@ -37,7 +37,7 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const item = $input.first().json;\nconst blockers = [\n  \"origin:user is not an admitted label\",\n  \"evidence ref is unproven\",\n  \"hosted chat authentication is not bound\",\n  \"n8n server version was not reported by the API\",\n];\nreturn [{\n  json: {\n    ...item,\n    publication_enabled: false,\n    publication_blockers: blockers,\n    model_id: \"deepseek-flash\",\n  },\n}];\n"
+        "jsCode": "const incoming = $input.first();\nlet item = incoming.json || {};\nif (typeof item.data === \"string\") {\n  try { item = { ...item, ...JSON.parse(item.data) }; } catch (error) {}\n} else if (item.data && typeof item.data === \"object\") {\n  item = { ...item, ...item.data };\n}\nconst blockers = [\n  \"origin:user is not an admitted label\",\n  \"screenshot publication is blocked: odoo.sh receives every push and branch builds are unproven\",\n  \"hosted chat authentication is not bound\",\n  \"n8n server version was not reported by the API\",\n];\nreturn [{\n  json: {\n    ...item,\n    publication_enabled: false,\n    publication_blockers: blockers,\n    model_id: \"deepseek-flash\",\n  },\n  binary: incoming.binary,\n}];\n"
       },
       "notes": "Fails closed. This node never calls GitHub. publication_enabled stays false until the admitted-label and evidence-ref receipts exist."
     },
@@ -161,7 +161,7 @@
       "instance": "https://ibeylin.app.n8n.cloud",
       "n8n_server_version": "unknown",
       "workflow_id": "QY3Mc3owBeNuxPGU",
-      "version_id": "602e7e29-0306-4e84-9626-184f5d5d2f52",
+      "version_id": "c584d032-9aba-4699-97d9-f348ac489caf",
       "version_counter": 3,
       "active": false,
       "model_slot": {

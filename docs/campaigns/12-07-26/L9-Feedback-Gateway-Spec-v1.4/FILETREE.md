@@ -71,7 +71,7 @@ Freeze v1.4 at the specification level. Runtime artifacts must be traceable to t
 
 ## Executable draft (2026-12-07)
 
-`workflow.json` is the secret-free export of inactive workflow `QY3Mc3owBeNuxPGU` on `https://ibeylin.app.n8n.cloud`, version `602e7e29-0306-4e84-9626-184f5d5d2f52`. It is not an employee link. Chat Trigger `public` is false. No GitHub node and no agent tool is connected. The publication gate sets `publication_enabled` false. The requirements-analyst system message is the frozen `INTAKE_PROMPT.md` body plus a workflow authorization block that says publication is closed.
+`workflow.json` is the secret-free export of inactive workflow `QY3Mc3owBeNuxPGU` on `https://ibeylin.app.n8n.cloud`, version `c584d032-9aba-4699-97d9-f348ac489caf`. It is not an employee link. Chat Trigger `public` is false. No GitHub node and no agent tool is connected. The publication gate sets `publication_enabled` false. The requirements-analyst system message is the frozen `INTAKE_PROMPT.md` body plus a workflow authorization block that says publication is closed.
 
 Employee release stays **NOT READY** until these receipts exist:
 
@@ -87,3 +87,7 @@ The n8n validator returned valid, with warnings. The missing-tool warning is int
 The Language model node is the swap slot. Its credential is `DeepSeek - L9 Feedback` (`94mCZUDR7weAjiq2`, type `openAiApi`, URL `https://api.deepseek.com/v1`). The model id is `parameters.model.value`. The default is `deepseek-flash` because `GET /models` reports image input for Flash and text-only input for `deepseek-v4-pro`. Changing that one value is the experiment. Do not paste the key into the export.
 
 `GITHUB_TOKEN` in Infisical is login `cryptoxdog` and can administer private `cryptoxdog/IB-Odoo_19`. n8n stores that identity as `GitHub cryptoxdog - L9 Feedback` (`5kFfsCCPBwaNa8dz`). No workflow node references it. Publication stays closed.
+
+## Component (2026-12-08)
+
+The versioned decisions live in `ops/feedback_gateway/`. Tests live in `tests/ops/feedback_gateway/`. They reuse `compose_issue_body.py` and do not call GitHub or n8n. The publication gate in `workflow.json` must contain the same blocker strings. Screenshot publication stays closed: an active `www.odoo.sh` webhook receives every push, and GitHub does not show whether an unlisted branch is built. `Staging`, `Production`, and `Development` are refused by name. The current bug form also requires `environment` and `done`; the intake does not invent those answers.
