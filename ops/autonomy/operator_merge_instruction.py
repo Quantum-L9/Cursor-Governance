@@ -187,6 +187,22 @@ KINDS = (KIND_AUTHORIZE, KIND_REVOKE)
 #: merge kind: it is kept out of ``KINDS`` so no merge reader can take it.
 KIND_ACCEPT_DECISION = "accept_decision"
 DECISION_KINDS = (KIND_ACCEPT_DECISION,)
+#: An operator's delegation of one Program Execution campaign to the session it
+#: was typed in, and its withdrawal (PEC-DELEG). Not merge kinds either.
+KIND_DELEGATE_CAMPAIGN = "delegate_campaign"
+KIND_REVOKE_DELEGATION = "revoke_delegation"
+DELEGATION_KINDS = (KIND_DELEGATE_CAMPAIGN, KIND_REVOKE_DELEGATION)
+SCOPE_CAMPAIGN = "pe_campaign"
+SOURCE_DELEGATION = "campaign_delegation"
+#: The terms a delegation receipt is recorded under. A receipt of another
+#: revision is stale: its terms are not the ones the reader enforces.
+DELEGATION_REVISION = 1
+#: What a delegation receipt authorizes; stored on the receipt.
+DELEGATION_AUTHORIZES = (
+    "Program Execution dispatch of the named campaign by the session the operator typed it "
+    "in, while that session is a registered CTO reporting to a master, within every "
+    "repository, path, budget, provider, concurrency, publication and verification limit",
+)
 SCOPE_DECISION = "pe_decision"
 SOURCE_DECISION = "decision_acceptance"
 #: What a decision-acceptance receipt authorizes; stored on the receipt.
@@ -1899,6 +1915,7 @@ def _instruction_id(host: str, session_id: str, digest: str, item: dict[str, Any
             if item["kind"] in DECISION_KINDS
             else []
         )
+        + ([str(item.get("campaign_id"))] if item["kind"] in DELEGATION_KINDS else [])
     )
     return hashlib.sha256(seed.encode("utf-8")).hexdigest()[:16]
 
@@ -1936,7 +1953,9 @@ def is_live(entry: dict[str, Any], now: float) -> bool:
     recorded = entry.get("recorded_at")
     if not isinstance(recorded, (int, float)) or isinstance(recorded, bool):
         return False
-    if entry.get("recorder") != RECORDER or entry.get("kind") not in KINDS + DECISION_KINDS:
+    if entry.get("recorder") != RECORDER or entry.get("kind") not in (
+        KINDS + DECISION_KINDS + DELEGATION_KINDS
+    ):
         return False
     host = str(entry.get("host") or "")
     if not _valid_provenance(host, entry.get("provenance"), str(entry.get("session_id") or "")):
@@ -1957,6 +1976,10 @@ def _retained(entries: list[dict[str, Any]], now: float) -> list[dict[str, Any]]
     # Decision acceptances are capped on their own; a used one stays until it
     # lapses so its reuse is refused as a replay, not as a missing receipt.
     acceptances = [e for e in live if e.get("kind") in DECISION_KINDS][-MAX_RECORDS:]
+    # Delegations and their withdrawals are kept apart, so a burst of grants can
+    # never push a withdrawal out of the store.
+    acceptances += [e for e in live if e.get("kind") == KIND_DELEGATE_CAMPAIGN][-MAX_RECORDS:]
+    acceptances += [e for e in live if e.get("kind") == KIND_REVOKE_DELEGATION][-MAX_REVOCATIONS:]
     if len(revocations) > MAX_REVOCATIONS:
         # Drop cancellations a later grantable authorization has superseded
         # first; one still in force goes only when the cap leaves no choice.
@@ -2862,6 +2885,233 @@ def decision_acceptance_verdict(
     }
 
 
+# --- operator campaign delegation (PEC-DELEG) ---------------------------------------
+#
+# INV-CAMPAIGN-DELEGATION-01: a host-recorded `delegate campaign <id>` receipt lets
+# the session it was typed in dispatch that one Program Execution campaign while the
+# receipt is live and unrevoked. It is never merge, publication, admission or
+# deployment authority, it widens no execution limit, and a reader an agent runs
+# reads it only from the account's store.
+
+_CAMPAIGN_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}?"
+_DELEGATE_CAMPAIGN = re.compile(
+    rf"(?:please\s+)?delegate\s+campaign\s+(?P<id>{_CAMPAIGN_ID})\s*[.!]?",
+    re.I,
+)
+_REVOKE_DELEGATION = re.compile(
+    r"(?:please\s+)?(?:revoke|withdraw|cancel)\s+(?:the\s+)?delegation\s+(?:of\s+)?"
+    rf"(?:campaign\s+)?(?P<id>{_CAMPAIGN_ID})\s*[.!]?",
+    re.I,
+)
+#: Any mention of delegating a campaign, for notes and failure reporting.
+_DELEGATION_MENTION = re.compile(r"\b(?:delegate\s+campaign|delegation)\b", re.I)
+
+
+def parse_campaign_delegations(prompt: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """``(items, notes)``: one item per sentence that is exactly
+    ``delegate campaign <id>`` or ``revoke delegation [of campaign] <id>``.
+    Pasted, quoted and relayed text is removed first (:func:`sanitize_prompt`)."""
+    cleaned = sanitize_prompt(prompt)
+    if cleaned is None:
+        return [], []
+    items: list[dict[str, Any]] = []
+    notes: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for sentence in _sentences(cleaned):
+        text = sentence.strip()
+        if not text:
+            continue
+        kind = None
+        match = _DELEGATE_CAMPAIGN.fullmatch(text)
+        if match is not None:
+            kind = KIND_DELEGATE_CAMPAIGN
+        else:
+            match = _REVOKE_DELEGATION.fullmatch(text)
+            if match is not None:
+                kind = KIND_REVOKE_DELEGATION
+        if kind is None or match is None:
+            if _DELEGATION_MENTION.search(text):
+                notes.append(
+                    f"{text[:120]!r} is not exactly 'delegate campaign <id>' or "
+                    "'revoke delegation <id>' as its own sentence"
+                )
+            continue
+        key = (kind, match.group("id"))
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(
+            {
+                "kind": kind,
+                "scope": SCOPE_CAMPAIGN,
+                "repo": None,
+                "pr": None,
+                "campaign_id": match.group("id"),
+                "source": SOURCE_DELEGATION,
+                "excerpt": text[:EXCERPT_CHARS],
+            }
+        )
+    return items, notes
+
+
+def capture_campaign_delegations(
+    prompt: str,
+    *,
+    host: str,
+    session_id: str,
+    provenance: dict[str, Any] | None,
+    cwd: str | None = None,
+    path: Path | None = None,
+    now: float | None = None,
+    ttl_seconds: int = DEFAULT_TTL_SECONDS,
+) -> dict[str, Any]:
+    """Record one receipt per delegation or withdrawal in ``prompt``.
+
+    Host prompt hooks only: without the hook's provenance this is a
+    ``ValueError``, never a receipt, and the typed-command expansion event is
+    not a delegation channel.
+    """
+    if host not in HOSTS:
+        raise ValueError(f"host must be one of {HOSTS}")
+    if ttl_seconds <= 0 or ttl_seconds > DEFAULT_TTL_SECONDS:
+        raise ValueError(f"ttl_seconds must be in 1..{DEFAULT_TTL_SECONDS}")
+    if not _valid_provenance(host, provenance, session_id) or (
+        isinstance(provenance, dict) and provenance.get("hook_event_name") == EXPANSION_EVENT
+    ):
+        raise ValueError(
+            "a campaign delegation needs the host prompt-submission hook's provenance; "
+            "an agent-shaped payload records nothing"
+        )
+    assert provenance is not None
+    items, notes = parse_campaign_delegations(prompt)
+    if not items:
+        return {"recorded": [], "notes": notes}
+    stamp = float(now) if now is not None else time.time()
+    digest = prompt_digest(prompt)
+    target = path or default_store_path()
+    kept = _retained(load_instructions(target), stamp)
+    written: list[dict[str, Any]] = []
+    for item in items:
+        entry: dict[str, Any] = {
+            "id": _instruction_id(host, session_id, digest, item),
+            "schema": SCHEMA,
+            "recorder": RECORDER,
+            "kind": item["kind"],
+            "host": host,
+            "session_id": session_id,
+            "cwd": str(cwd) if cwd else None,
+            "recorded_at": stamp,
+            "expires_at": stamp + int(ttl_seconds),
+            "scope": SCOPE_CAMPAIGN,
+            "repo": None,
+            "pr": None,
+            "source": SOURCE_DELEGATION,
+            "campaign_id": item["campaign_id"],
+            "delegation_revision": DELEGATION_REVISION,
+            "authorizes": (
+                list(DELEGATION_AUTHORIZES) if item["kind"] == KIND_DELEGATE_CAMPAIGN else []
+            ),
+            "excerpt": item["excerpt"],
+            "prompt_sha256": digest,
+            "provenance": dict(provenance),
+        }
+        kept = [k for k in kept if k.get("id") != entry["id"]]
+        kept.append(entry)
+        written.append(entry)
+    _write_store(target, _retained(kept, stamp))
+    return {"recorded": written, "notes": notes}
+
+
+def delegation_verdict(
+    campaign_id: str,
+    *,
+    session_id: str,
+    path: Path | None = None,
+    now: float | None = None,
+    transcript_path: str | None = None,
+) -> dict[str, Any]:
+    """Whether a host-recorded operator grant delegates ``campaign_id`` to ``session_id``.
+
+    ``{"ok", "code", "reason", "receipt"}``. ``path`` defaults to the account's
+    store; a reader an agent runs passes nothing else. Refused, each with its
+    code: no grant (``DELEGATION_NOT_GRANTED``), a grant only for other
+    campaigns (``DELEGATION_OUT_OF_SCOPE``), a grant recorded in another session
+    (``DELEGATION_SESSION_MISMATCH``), an expired grant or one of another revision
+    (``DELEGATION_STALE``), a withdrawal at or after it (``DELEGATION_REVOKED``),
+    and a grant no human turn of its host transcript carries, a relayed quote or
+    an agent-authored record (``DELEGATION_UNCORROBORATED``).
+    """
+    stamp = time.time() if now is None else now
+    store = path or account_store_path()
+
+    def refuse(code: str, reason: str, receipt: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {"ok": False, "code": code, "reason": f"{code}: {reason}", "receipt": receipt}
+
+    wanted = (campaign_id or "").strip()
+    session = (session_id or "").strip()
+    if not wanted or not session:
+        return refuse("DELEGATION_NOT_GRANTED", "no campaign id or no session to check")
+    entries = load_instructions(store)
+    grants = [
+        e
+        for e in entries
+        if e.get("kind") == KIND_DELEGATE_CAMPAIGN and e.get("recorder") == RECORDER
+    ]
+    for_campaign = [e for e in grants if e.get("campaign_id") == wanted]
+    if not for_campaign:
+        if any(is_live(e, stamp) and e.get("session_id") == session for e in grants):
+            return refuse(
+                "DELEGATION_OUT_OF_SCOPE",
+                f"this session's operator grant names another campaign, not {wanted}",
+            )
+        return refuse(
+            "DELEGATION_NOT_GRANTED",
+            f"no host-recorded 'delegate campaign {wanted}' receipt",
+        )
+    mine = [e for e in for_campaign if e.get("session_id") == session]
+    if not mine:
+        return refuse(
+            "DELEGATION_SESSION_MISMATCH",
+            f"the operator delegated {wanted} in another session, not {session}",
+        )
+    live = [e for e in mine if is_live(e, stamp)]
+    if not live:
+        return refuse("DELEGATION_STALE", f"the grant for {wanted} has expired", _latest(mine))
+    entry = _latest(live)
+    assert entry is not None
+    if entry.get("delegation_revision") != DELEGATION_REVISION:
+        return refuse(
+            "DELEGATION_STALE",
+            f"grant revision {entry.get('delegation_revision')!r} is not {DELEGATION_REVISION}",
+            entry,
+        )
+    withdrawn = [
+        e
+        for e in entries
+        if e.get("kind") == KIND_REVOKE_DELEGATION
+        and e.get("campaign_id") == wanted
+        and is_live(e, stamp)
+        and float(e["recorded_at"]) >= float(entry["recorded_at"])
+    ]
+    if withdrawn:
+        return refuse(
+            "DELEGATION_REVOKED",
+            f"withdrawn by operator receipt {_latest(withdrawn)['id']}",  # type: ignore[index]
+            entry,
+        )
+    bound = _bound_and_corroborated(
+        entry, now=stamp, session_id=session, transcript_path=transcript_path
+    )
+    if not bound.get("ok"):
+        return refuse("DELEGATION_UNCORROBORATED", str(bound.get("reason")), entry)
+    return {
+        "ok": True,
+        "code": "DELEGATED",
+        "reason": f"operator delegated {wanted} to session {session}: {bound.get('reason')}",
+        "receipt": dict(entry),
+    }
+
+
 # --- hook entrypoint -----------------------------------------------------------
 
 
@@ -2934,14 +3184,29 @@ def capture_from_payload(payload: dict[str, Any], host: str) -> dict[str, Any]:
             provenance=provenance,
             cwd=provenance.get("cwd"),
         )
+    delegations: dict[str, Any] = {"recorded": [], "notes": []}
+    if provenance is not None and provenance.get("hook_event_name") != EXPANSION_EVENT:
+        delegations = capture_campaign_delegations(
+            _payload_prompt(payload),
+            host=host,
+            session_id=str(provenance["session_id"]),
+            provenance=provenance,
+            cwd=provenance.get("cwd"),
+        )
     merged = _capture_merge_from_payload(payload, host, provenance)
-    if not decisions["recorded"] and not decisions["notes"]:
+    if not any(
+        (decisions["recorded"], decisions["notes"], delegations["recorded"], delegations["notes"])
+    ):
         return merged
-    return {
+    result = {
         **merged,
-        "recorded": [*merged["recorded"], *decisions["recorded"]],
-        "decision_notes": decisions["notes"],
+        "recorded": [*merged["recorded"], *decisions["recorded"], *delegations["recorded"]],
     }
+    if decisions["recorded"] or decisions["notes"]:
+        result["decision_notes"] = decisions["notes"]
+    if delegations["recorded"] or delegations["notes"]:
+        result["delegation_notes"] = delegations["notes"]
+    return result
 
 
 def _capture_merge_from_payload(
@@ -3005,6 +3270,7 @@ def hook_context(
     notes: list[str],
     failure: str | None,
     decision_notes: list[str] | None = None,
+    delegation_notes: list[str] | None = None,
 ) -> str:
     """The ``additionalContext`` the agent sees. Empty when the prompt had no merge intent.
 
@@ -3030,6 +3296,30 @@ def hook_context(
             + ". It authorizes accepting exactly that decision, once, in this session "
             "(pec set-decision <id> accepted --actor operator); a changed decision record "
             "voids it. It authorizes NO execution, publication, merge, admission or deployment."
+        )
+    delegated = [e for e in recorded if e.get("kind") == KIND_DELEGATE_CAMPAIGN]
+    if delegated:
+        parts.append(
+            "L9 operator campaign delegation recorded (PEC-DELEG): "
+            + "; ".join(f"campaign {e.get('campaign_id')} [id {e.get('id')}]" for e in delegated)
+            + ". This session, while it is a registered CTO reporting to a master, may "
+            "dispatch that campaign's Program Execution runs without a per-run invocation "
+            "until the grant expires or is withdrawn. It widens no repository, path, budget, "
+            "provider, concurrency, publication or verification limit, and it authorizes NO "
+            "merge, publication outside make pr, admission or deployment."
+        )
+    withdrawn = [e for e in recorded if e.get("kind") == KIND_REVOKE_DELEGATION]
+    if withdrawn:
+        parts.append(
+            "L9 operator campaign delegation WITHDRAWN: "
+            + "; ".join(f"campaign {e.get('campaign_id')} [id {e.get('id')}]" for e in withdrawn)
+            + ". Do not dispatch it on the earlier grant."
+        )
+    if delegation_notes:
+        parts.append(
+            "Campaign delegation NOT recorded, so nothing was delegated: "
+            + "; ".join(delegation_notes)
+            + ". Tell the operator why; do not record or claim the delegation yourself."
         )
     if decision_notes:
         parts.append(
@@ -3158,13 +3448,22 @@ def main(argv: list[str] | None = None) -> int:
         failure = f"{type(exc).__name__}: {exc}"[:300]
         print(f"WARN: operator merge instruction recorder degraded: {failure}", file=sys.stderr)
         prompt = _payload_prompt(payload) if host_provenance(args.host, payload) else ""
-        if not (prompt and (_MERGE_VERB.search(prompt) or _DECISION_MENTION.search(prompt))):
+        mentioned = (
+            _MERGE_VERB.search(prompt)
+            or _DECISION_MENTION.search(prompt)
+            or _DELEGATION_MENTION.search(prompt)
+        )
+        if not (prompt and mentioned):
             failure = None
     if args.host == "cursor":
         print(json.dumps({"continue": True}))
         return 0
     context = hook_context(
-        captured["recorded"], captured["notes"], failure, captured.get("decision_notes")
+        captured["recorded"],
+        captured["notes"],
+        failure,
+        captured.get("decision_notes"),
+        captured.get("delegation_notes"),
     )
     if context:
         event = str(payload.get("hook_event_name") or "")

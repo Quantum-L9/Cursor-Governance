@@ -7,7 +7,10 @@ campaign runner reads the three things that connect it to that plane:
 * the `campaign_execution` block of `ops/autonomy/surface_profile.yaml`, which
   is what authorizes a campaign to execute at all and names the stage in force;
 * the operator's explicit invocation, which the `manual` stage requires for
-  every run and which is recorded beside the campaign;
+  every run and which is recorded beside the campaign -- either the operator's
+  own words for this run (standalone), or a host-recorded operator grant that
+  delegates one campaign to a registered CTO session (:func:`delegated_invocation`,
+  PEC-DELEG);
 * the coding-agent execution projection, which the pipeline is bound to before
   a campaign is bootstrapped or resumed, through the same admitted binding and
   the same classifier SessionStart and `/coding-agent` use.
@@ -23,6 +26,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -185,15 +189,155 @@ def operator_invocation(
             f"{name} must carry the operator's instruction verbatim; a flag is not one",
         )
     session = next((env.get(key) for key in SESSION_ENVS if env.get(key)), None)
-    return {
+    record: dict[str, Any] = {
         "schema": INVOCATION_SCHEMA,
         "stage": authority.get("stage"),
         "invocation": authority.get("invocation"),
+        "mode": INVOCATION_MODE_DIRECT,
         "evidence_env": name,
         "statement": statement,
         "statement_digest": _digest_text(statement),
         "governance_surface": env.get("L9_GOVERNANCE_SURFACE") or None,
         "host_session_id": session,
+        "recorded_at": _now(),
+    }
+    # A container run started on a delegation carries the host-verified receipt
+    # id beside the operator's recorded words. Evidence only: it grants nothing.
+    receipt = str(env.get(DELEGATION_RECEIPT_ENV) or "").strip()
+    if receipt:
+        record["mode"] = INVOCATION_MODE_DELEGATED
+        record["delegation_receipt"] = receipt
+    return record
+
+
+# -- delegated invocation (PEC-DELEG) -----------------------------------------
+
+#: The host prompt-hook recorder that holds operator receipts.
+OPERATOR_RECORDER = "ops/autonomy/operator_merge_instruction.py"
+#: The session-role record a CTO writes when it reports to a master CTO.
+ROLE_SCHEMA = "l9.session-role/v1"
+ROLE_CTO = "cto"
+ROLES_RELATIVE = Path(".l9") / "cto" / "roles"
+#: Carries the delegation receipt id into the container's invocation record.
+DELEGATION_RECEIPT_ENV = "L9_PE_DELEGATION_RECEIPT"
+INVOCATION_MODE_DIRECT = "direct"
+INVOCATION_MODE_DELEGATED = "delegated"
+_ROLE_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _load_recorder(governance_root: Path) -> Any:
+    source = governance_root / OPERATOR_RECORDER
+    if not source.is_file():
+        raise CampaignAuthorityError(
+            "DELEGATION_RECORDER_UNAVAILABLE", f"{OPERATOR_RECORDER} is not in {governance_root}"
+        )
+    spec = importlib.util.spec_from_file_location("pe_operator_instruction_recorder", source)
+    if spec is None or spec.loader is None:
+        raise CampaignAuthorityError(
+            "DELEGATION_RECORDER_UNAVAILABLE", f"cannot load {OPERATOR_RECORDER}"
+        )
+    module = importlib.util.module_from_spec(spec)
+    sibling = str(source.parent)
+    appended = sibling not in sys.path
+    if appended:
+        sys.path.append(sibling)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        if appended and sibling in sys.path:
+            sys.path.remove(sibling)
+    if not hasattr(module, "delegation_verdict"):
+        raise CampaignAuthorityError(
+            "DELEGATION_RECORDER_UNAVAILABLE", f"{OPERATOR_RECORDER} records no delegation"
+        )
+    return module
+
+
+def _role_record(home: Path, session_id: str) -> dict[str, Any] | None:
+    """The session-role record under the account's home; never an environment override."""
+    path = home / ROLES_RELATIVE / f"{_ROLE_SAFE.sub('_', session_id)[:160]}.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def delegated_invocation(
+    governance_root: Path,
+    authority: Mapping[str, Any],
+    *,
+    campaign_id: str,
+    session_id: str,
+    recorder: Any = None,
+    now: float | None = None,
+) -> dict[str, Any]:
+    """The operator's delegation of ``campaign_id`` to ``session_id``, or a refusal.
+
+    The chain, every link verified here and nothing taken from the caller's
+    environment (#1615): a host-recorded ``delegate campaign <id>`` receipt the
+    operator typed in ``session_id`` (read from the account's store, live,
+    unrevoked, of the current revision, carried by a human turn of that
+    session's host transcript), and that session's role record under the
+    account's home: a CTO that reports to a master CTO. A session that is not
+    one (standalone, a swarm child, an auditor, unregistered) gets nothing here
+    and still needs the operator's own words for the run (:func:`operator_invocation`).
+
+    The returned statement is the operator's recorded words, verbatim; it is
+    evidence, never synthesized. The grant widens no limit the run is held to.
+    """
+    session = (session_id or "").strip()
+    campaign = (campaign_id or "").strip()
+    module = recorder if recorder is not None else _load_recorder(governance_root)
+    home = module.account_home.account_home()
+    role = _role_record(home, session) if session else None
+    if role is None:
+        raise CampaignAuthorityError(
+            "DELEGATION_CHILD_NOT_REGISTERED",
+            f"session {session or '<unresolved>'} has no session-role record; a delegated run "
+            "needs a CTO registered to a master (session_role.py register-cto --reports-to)",
+        )
+    master = str(role.get("cto_session") or "").strip()
+    if (
+        role.get("schema") != ROLE_SCHEMA
+        or role.get("session_id") != session
+        or role.get("role") != ROLE_CTO
+        or not master
+        or master == session
+    ):
+        raise CampaignAuthorityError(
+            "DELEGATION_CHILD_FORGED",
+            f"the role record for {session} is not a CTO reporting to another (master) session "
+            f"(role {role.get('role')!r}, session {role.get('session_id')!r}, master "
+            f"{master or None!r})",
+        )
+    verdict = module.delegation_verdict(
+        campaign, session_id=session, path=module.account_store_path(), now=now
+    )
+    if not verdict.get("ok"):
+        raise CampaignAuthorityError(str(verdict.get("code")), str(verdict.get("reason")))
+    receipt = verdict.get("receipt") or {}
+    statement = str(receipt.get("excerpt") or "").strip()
+    return {
+        "schema": INVOCATION_SCHEMA,
+        "stage": authority.get("stage"),
+        "invocation": authority.get("invocation"),
+        "mode": INVOCATION_MODE_DELEGATED,
+        "evidence_env": None,
+        "statement": statement,
+        "statement_digest": _digest_text(statement),
+        "governance_surface": None,
+        "host_session_id": session,
+        "delegation": {
+            "receipt_id": receipt.get("id"),
+            "campaign_id": campaign,
+            "master_session": master,
+            "delegate_session": session,
+            "recorded_at": receipt.get("recorded_at"),
+            "expires_at": receipt.get("expires_at"),
+            "delegation_revision": receipt.get("delegation_revision"),
+            "reason": verdict.get("reason"),
+        },
         "recorded_at": _now(),
     }
 

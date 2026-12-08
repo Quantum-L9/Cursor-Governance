@@ -1,0 +1,19 @@
+{
+  "providers": {
+    "claude-code-direct": {
+      "clear_env": [
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN"
+      ],
+      "credential": {
+        "env": "ANTHROPIC_AUTH_TOKEN",
+        "name": "DEEPSEEK_API_KEY"
+      },
+      "env": {
+        "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic",
+        "ANTHROPIC_MODEL": "deepseek-v4-pro[1m]"
+      }
+    }
+  },
+  "schema": "l9.pe-inference-route.v1"
+}
