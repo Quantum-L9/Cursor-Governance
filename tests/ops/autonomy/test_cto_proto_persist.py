@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -346,3 +347,65 @@ def test_every_audit_verdict_is_acted_on_in_the_same_turn(surface: str) -> None:
 
 def test_lcto_pec_contract_requires_the_act_on_verdict_marker() -> None:
     assert ACT_ON_VERDICT[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
+
+
+#: Item n (operator decision 2026-12-08, relayed by the CTO, verbatim: "audit helpers yes").
+OLD_NO_SUBAGENT = "never launch a subagent or another session to review for you"
+AUDIT_HELPERS = (
+    'AUDIT HELPERS (operator decision 2026-12-08, verbatim: "audit helpers yes")',
+    "READ-ONLY helper subagents to gather evidence per head: diff summaries, test runs and "
+    "file reads",
+    "read every diff yourself, decide every verdict and post each one yourself",
+    "Verdicts may be posted in completion order rather than relayed order",
+    "Helpers never write, push, comment, approve or decide",
+    "Each verdict records which evidence came from a helper",
+)
+HELPERS_SUPERSEDE = f'supersedes "{OLD_NO_SUBAGENT}"'
+
+
+def _auditor() -> str:
+    return _flat(projection_mode.render_auditor_prompt(cto_mode.load_contract(), MASTER))
+
+
+def _child() -> str:
+    return _flat(projection_mode.render_child_prompt(cto_mode.load_contract(), MASTER))
+
+
+@pytest.mark.parametrize("render", [_auditor, _child], ids=["auditor", "child"])
+def test_rendered_prompt_carries_the_audit_helpers_rule(render: Any) -> None:
+    text = render()
+    for token in (*AUDIT_HELPERS, HELPERS_SUPERSEDE):
+        assert _flat(token) in text, token
+
+
+@pytest.mark.parametrize("render", [_auditor, _child], ids=["auditor", "child"])
+def test_no_unqualified_never_launch_a_subagent(render: Any) -> None:
+    """Every "never launch a subagent" is superseded by the AUDIT HELPERS text rendered after it."""
+    text = render()
+    rule_at = text.find(_flat(AUDIT_HELPERS[0]))
+    assert rule_at >= 0
+    masked = text[rule_at:]
+    head = text[:rule_at]
+    assert "never launch a subagent" not in masked.replace(_flat(HELPERS_SUPERSEDE), "")
+    assert head.count("never launch a subagent") >= 1  # the original line stays (append only)
+
+
+def test_auditor_prompt_supersedes_one_at_a_time_ordering() -> None:
+    assert 'supersedes "one at a time in the order relayed"' in _auditor()
+
+
+def test_master_invariant_supersedes_the_no_review_subagent_rule() -> None:
+    invariants = cto_mode.load_contract()["operating_protocol"]["invariants"]
+    text = _flat(invariants["audit_helpers"])
+    assert 'supersedes "never launches a review subagent' in text
+    for token in AUDIT_HELPERS[1:]:
+        assert _flat(token).replace("yourself", "itself") in text.replace("yourself", "itself"), (
+            token
+        )
+
+
+@pytest.mark.parametrize("surface", ["pec", "lcto_md", "lcto_pec_md"])
+def test_audit_helpers_reach_the_cto_pec_prompt_and_both_commands(surface: str) -> None:
+    text = SURFACES[surface]()
+    assert _flat(AUDIT_HELPERS[0]) in text
+    assert "Helpers never write, push, comment, approve or decide" in text
