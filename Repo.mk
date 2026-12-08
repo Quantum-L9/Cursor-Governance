@@ -264,6 +264,9 @@ REPO_TEST_FAST_PATHS += ops/scripts/tests/test_compose_pr_problem_intent_audit.p
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_cited_commits.py
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_threads_cited_commits.py
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_live_origin.py
+# L9 Feedback (2026-12-08): the intake gate tests run on their own pull request.
+# Literal file only.
+REPO_TEST_FAST_PATHS += tests/ops/feedback_gateway/test_gate.py
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
