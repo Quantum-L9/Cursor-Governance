@@ -76,6 +76,24 @@ code from CTO sessions on 2026-12-08 (#1610).
   additive: no existing line changes. A section at the end of the file collided
   textually with open PR #1615 (lane OPS-1499), which also appends there.
 
+- **D7 — CTO assignment store (scope addition, CTO ANSWER GATE-FX 2026-12-08, approved
+  by the master as conformance-auditor CA-Q3).** `assignment_store_decision(path,
+  tool_name, role)` refuses, for every role, a write, move, delete or link into
+  `$HOME/.l9/cto/assignments/**` or the directory `$L9_SESSION_ASSIGNMENT_DIR` names,
+  judged both as written and as resolved (a symlink into the store is refused; a path
+  that names the store but cannot be resolved is refused). It runs before every other
+  ruling on the file tools (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`), and
+  `assignment_store_bash_decision` applies it to every Bash write effect this lane
+  classifies, plus `ln` sources in the store. A Bash command that names the store and
+  whose targets cannot be determined is refused. Reads are never refused, and
+  `~/.l9/cto/roles/` behaves as before. The conformance campaign's A3 lane owns the
+  store's observer and reader. Tests: `tests/ops/autonomy/test_gate_fx_assignment_store.py`.
+- **Path fence (CTO ANSWER GATE-FX).** This lane edits nothing under `ops/memory/**`,
+  `tests/ops/memory/**`, `ops/config/memory-hook-envelopes.json`,
+  `ops/graphiti/hydration/**`, `ops/hooks/plan_memory_prefetch.py`,
+  `ops/hooks/lifecycle-subagent-start.sh`, `ops/hooks/graphiti_common.sh` or
+  `ops/hooks/hooks.json.template`.
+
 ## Open item (CTO-QUESTION)
 
 Registering the Stop adapter changes the hook inventory that

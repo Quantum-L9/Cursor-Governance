@@ -2852,6 +2852,134 @@ def stop_main(stdin: Any = None) -> int:
     return 0
 
 
+# --- CTO assignment store (GATE-FX scope addition, CTO ANSWER / conformance-auditor CA-Q3) ---
+#
+# The CTO's per-session assignment records live in $HOME/.l9/cto/assignments/** (or the
+# directory $L9_SESSION_ASSIGNMENT_DIR names). They are written by the CTO tooling's own
+# process, never by a session's tools: every role is refused a write, move, delete or link
+# into the store, through a file tool or any Bash write effect. Reads are never refused.
+# The conformance campaign's A3 lane owns the store's observer and reader.
+
+ASSIGNMENT_STORE_ENV = "L9_SESSION_ASSIGNMENT_DIR"
+_STORE_LAW = (
+    "the CTO assignment store is written only by the CTO tooling's own process; no session "
+    "writes, moves, deletes or links into it through a tool (GATE-FX, conformance-auditor "
+    "CA-Q3). Reads are allowed."
+)
+
+
+def assignment_store_roots(env: dict[str, str] | None = None) -> list[Path]:
+    """The assignment store directories, as written and as resolved."""
+    env = os.environ if env is None else env
+    raw = [Path.home() / ".l9" / "cto" / "assignments"]
+    configured = (env.get(ASSIGNMENT_STORE_ENV) or "").strip()
+    if configured:
+        raw.append(Path(os.path.expanduser(configured)))
+    roots: list[Path] = []
+    for root in raw:
+        normal = Path(os.path.normpath(os.path.abspath(root)))
+        roots.append(normal)
+        try:
+            roots.append(normal.resolve())
+        except (OSError, RuntimeError):
+            pass
+    return list(dict.fromkeys(roots))
+
+
+def _within(path: Path, roots: list[Path]) -> bool:
+    return any(path == root or root in path.parents for root in roots)
+
+
+def assignment_store_decision(
+    path: Path, tool_name: str, role: str | None, *, env: dict[str, str] | None = None
+) -> Decision | None:
+    """Refuse a write, move, delete or link into the assignment store (None: not touched).
+
+    Applies to every role. ``path`` is judged as written (normalised) and as resolved, so
+    a symlink that leads into the store is refused; a path that names the store but cannot
+    be resolved is refused (fail closed).
+    """
+    roots = assignment_store_roots(env)
+    normal = Path(os.path.normpath(os.path.abspath(path)))
+    denial = Decision(
+        False, f"{tool_name} would change {normal}, inside the CTO assignment store; {_STORE_LAW}"
+    )
+    if _within(normal, roots):
+        return denial
+    try:
+        resolved = normal.resolve()
+    except (OSError, RuntimeError):
+        if "assignments" in normal.as_posix() or any(
+            str(root) in normal.as_posix() for root in roots
+        ):
+            return denial
+        return None
+    return denial if _within(resolved, roots) else None
+
+
+def _names_store(command: str, env: dict[str, str] | None = None) -> bool:
+    env = os.environ if env is None else env
+    configured = (env.get(ASSIGNMENT_STORE_ENV) or "").strip()
+    return (
+        "assignments" in command
+        or ".l9/cto" in command
+        or bool(configured and configured in command)
+    )
+
+
+def assignment_store_bash_decision(
+    command: str, cwd: Path, role: str | None, *, env: dict[str, str] | None = None
+) -> Decision | None:
+    """Refuse a Bash command whose write effects reach the assignment store (every role).
+
+    The command's write targets are derived as for a CTO (cto_bash_write_decision); a
+    command that names the store and whose targets cannot be determined is refused. A link
+    whose source is in the store is a link into it. A command that never names the store
+    gets no ruling (its effects cannot reach it by a path the gate can see).
+    """
+    if not command.strip() or not _names_store(command, env):
+        return None
+    try:
+        judged = _executed_segments(command)
+    except _TooDeep:
+        return Decision(False, f"cannot tell what this nested command writes; {_STORE_LAW}")
+    variables = _command_variables(judged, cwd)
+    leading = _leading_cd(command)
+    cwds: list[Path] = [leading or cwd]
+    deadline = time.monotonic() + BASH_DECISION_BUDGET_S
+    for segment, stdin in judged:
+        try:
+            words = shlex.split(segment, comments=True)
+        except ValueError:
+            words = _tolerant_words(segment)
+        command_words = _peel_launchers(words)
+        for here in list(cwds):
+            try:
+                targets = _segment_write_targets(
+                    segment, stdin, words, here, variables, deadline, time.monotonic
+                )
+            except _Undeterminable as exc:
+                if _names_store(segment, env) or (stdin is not None and _names_store(stdin, env)):
+                    return Decision(
+                        False,
+                        f"cannot determine what {segment.strip()[:120]!r} writes ({exc}) and it "
+                        f"names the assignment store (fail closed); {_STORE_LAW}",
+                    )
+                continue
+            if command_words and Path(command_words[0]).name == "ln":
+                for word in _non_options(command_words[1:]):
+                    source = Path(os.path.expanduser(word))
+                    targets.append(source if source.is_absolute() else here / source)
+            for target in targets:
+                ruling = assignment_store_decision(target, "Bash", role, env=env)
+                if ruling is not None:
+                    return ruling
+        for target in _cd_targets(words, cwds, variables):
+            if target not in cwds:
+                cwds.append(target)
+    return None
+
+
 def evaluate(
     tool_name: str,
     tool_input: Any,
@@ -2874,6 +3002,9 @@ def evaluate(
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        store_write = assignment_store_bash_decision(str(command or ""), cwd, role, env=env)
+        if store_write is not None:
+            return store_write
         grant_write = cto_grant_file_bash_decision(str(command or ""), cwd, role, roles)
         if grant_write is not None:
             return grant_write
@@ -2888,6 +3019,9 @@ def evaluate(
     if not anchor.is_absolute():
         anchor = cwd / anchor
     if target is not None:
+        store = assignment_store_decision(anchor, tool_name, role, env=env)
+        if store is not None:
+            return store
         own_ids = (session_id or "", roles.remote_session_id())
         ruling = role_scope_decision(anchor, role, roles, cwd, own_ids) or auditor_file_decision(
             tool_name, tool_input, anchor, role, roles
