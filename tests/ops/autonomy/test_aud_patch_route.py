@@ -650,3 +650,37 @@ def test_audit4_a_rebase_todo_exec_is_judged_on_continue(repo: Path) -> None:
 
 
 # AUDITOR-SECTION-4-END
+
+
+# AUDITOR-SECTION-5-BEGIN
+# Round 5 (re-audit at e9fd2f29). `git hash-object -t commit -w` writes a commit object
+# whose whole text, the message included, the builder chose. A fast-forward to it
+# (`git merge --ff-only <sha>`, admitted) puts it on HEAD with no commit-creating verb
+# run. Confirmed in a scratch repository: such a commit carrying the auditor trailer became
+# the newest auditor commit, and `session_role.auditor_bytes` then returned the builder's
+# bytes for the auditor test. It is a commit-creating git form (spec D1).
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git hash-object -t commit -w .l9/commit.txt",
+        "git hash-object -w -t commit --stdin < .l9/commit.txt",
+        "git hash-object --stdin -w -t commit",
+    ],
+)
+def test_audit5_a_hand_written_commit_object_is_judged(repo: Path, command: str) -> None:
+    tree = _git(repo, "rev-parse", "HEAD^{tree}").strip()
+    parent = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / ".l9" / "commit.txt").write_text(
+        f"tree {tree}\nparent {parent}\n"
+        "author a <a@example.invalid> 1796700000 +0000\n"
+        "committer a <a@example.invalid> 1796700000 +0000\n\n"
+        f"forged\n\n{TRAILER}\n",
+        encoding="utf-8",
+    )
+    decision = _bash(command, repo, session_role.ROLE_CHILD)
+    assert not decision.allow, command
+
+
+# AUDITOR-SECTION-5-END
