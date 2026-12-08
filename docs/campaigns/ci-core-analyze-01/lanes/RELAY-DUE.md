@@ -31,7 +31,10 @@ relays. Fence: the check-in / ready-check module, its MODE.yaml key, and their t
 - **D3: threshold.** `operating_protocol.audit_relay.relay_due_after_min` in
   `governance/cto-mode/MODE.yaml` (`relay_due_threshold_min`) when it is a positive
   integer. Otherwise it is the campaign's check-in cadence (`checkin.cadence_min`). A missing
-  file, a missing key or an invalid value all mean one cadence.
+  file, a missing key or an invalid value all mean one cadence. MODE.yaml declares the key
+  at 60 (one check-in interval), per the CTO ANSWER of 2026-12-08, in a new
+  `operating_protocol.audit_relay` map placed before `check_in`. No other MODE.yaml line
+  changes.
 - **D4: which session is the auditor.** `tick --auditor <session>` (repeatable), else every
   session tagged `role:auditor` in the `--children` `list_sessions` dump. The tag is the one
   `launch-spec --role auditor` sets. The campaign pool has no role field.
@@ -45,15 +48,9 @@ relays. Fence: the check-in / ready-check module, its MODE.yaml key, and their t
   `auditor`, `since`, `threshold_min`) outside the delta digest, and the CLI prints the lines
   after `AWAITING_AUDIT`.
 
-## Open item
-
-The MODE.yaml key `operating_protocol.audit_relay.relay_due_after_min` is read but not yet
-declared. MODE.yaml has one writer at a time (PROTO-FIXFIRST #1645), so declaring the key is a
-follow-up hunk for the CTO to schedule. Until then the threshold is one cadence.
-
 ## Acceptance tests (`tests/ops/autonomy/test_cto_relay_due.py`)
 
-All 18 tests fail on `main` and pass with this change.
+Every test fails on `main` and passes with this change.
 
 | Criterion | Test |
 |---|---|
@@ -62,5 +59,5 @@ All 18 tests fail on `main` and pass with this change.
 | a head under the threshold yields nothing | `test_a_head_under_the_threshold_is_not_relay_due` |
 | a busy auditor yields nothing | `test_a_busy_auditor_yields_nothing[*]`, `test_a_failed_auditor_is_not_idle[*]` |
 | auditor found by tag; unreadable state said | `test_the_auditor_is_found_by_its_role_tag`, `test_an_unreadable_auditor_state_is_said_not_silenced` |
-| threshold from MODE.yaml, default one cadence | `test_the_threshold_comes_from_mode_yaml`, `test_a_missing_or_invalid_threshold_is_one_cadence[*]`, `test_the_shipped_mode_yaml_gives_a_positive_threshold` |
+| threshold from MODE.yaml, default one cadence | `test_the_threshold_comes_from_mode_yaml`, `test_a_missing_or_invalid_threshold_is_one_cadence[*]`, `test_the_shipped_mode_yaml_gives_a_positive_threshold`, `test_mode_yaml_declares_the_relay_due_threshold` |
 | CLI `--auditor` | `test_the_cli_takes_auditor_sessions` |

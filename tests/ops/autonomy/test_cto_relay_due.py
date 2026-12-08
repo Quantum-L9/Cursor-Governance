@@ -62,6 +62,8 @@ def _children(status: str = "idle", bucket: str = "completed", **extra: Any) -> 
 def _tick(ws: Path, *, at: datetime, children: Any = None, **kwargs: Any) -> dict[str, Any]:
     kwargs.setdefault("audit_reader", _reader({}))
     kwargs.setdefault("auditors", [AUDITOR])
+    # These cases pin the default (one cadence); the shipped MODE.yaml value is tested apart.
+    kwargs.setdefault("mode_path", ws / "MODE-without-the-key.yaml")
     return cto_campaign.tick(ws, children=children, now=at, **kwargs)
 
 
@@ -184,3 +186,12 @@ def test_the_cli_takes_auditor_sessions(ws: Path, gh: Any, capsys: Any) -> None:
     out = json.loads(capsys.readouterr().out)
     assert out["relay_due"] == []  # first sight of the head: it has not waited yet
     assert "relay_due_entries" in out
+
+
+def test_mode_yaml_declares_the_relay_due_threshold() -> None:
+    """CTO ANSWER: the key is declared in MODE.yaml, at one check-in interval (60 min)."""
+    import yaml
+
+    mode = yaml.safe_load(cto_campaign.MODE_PATH.read_text(encoding="utf-8"))
+    assert mode["operating_protocol"]["audit_relay"]["relay_due_after_min"] == 60
+    assert cto_campaign.relay_due_threshold_min(CADENCE) == 60
