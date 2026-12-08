@@ -194,36 +194,95 @@ MERGE_PENDING_EXIT = 3
 #: Exit status for "the merge call returned success but GitHub does not show it merged".
 MERGE_UNVERIFIED_EXIT = 4
 
-#: Repositories no agent merges into, whatever any grant or switch says (operator
-#: directive 2026-12-08, lane MERGE-PERM: agent merges are authorized in every
-#: repository except the org authority repository). Compared case-insensitively.
-#: This tool enforces it; no permission rule is relied on.
+#: Repositories no agent merges into on its own (operator directive 2026-12-08, lane
+#: MERGE-PERM). Compared case-insensitively. This tool enforces it; no permission rule
+#: is relied on.
+#:
+#: Operator clarification 2026-12-08 (lane DOTGITHUB-QUEUE), verbatim: "i said no agent
+#: can merge into https://github.com/Quantum-L9/.github without explicit instructions
+#: which im' giving don't tell me to merge them myself!" and "PRs to move into the merge
+#: queue now - merge que enabled for https://github.com/Quantum-L9/.github for faster
+#: merging - use the que do not merge these manually". So an agent enqueues a pull
+#: request here ONLY on the operator's explicit, host-recorded instruction naming this
+#: repository and that pull request, ONLY through ``--queue`` (the merge queue), and
+#: never merges one directly (``--run``) or through ``--train``.
 EXCLUDED_MERGE_REPOSITORIES = frozenset({"quantum-l9/.github"})
 #: Exit code of a refusal under EXCLUDED_MERGE_REPOSITORIES: never waiting on a grant.
 EXCLUDED_REPOSITORY_EXIT = 6
+MODE_RUN = "run"
+MODE_QUEUE = "queue"
+MODE_TRAIN = "train"
 
 
-def excluded_repository_refusal(repo: str) -> dict[str, str] | None:
-    """The refusal for a merge or enqueue into an excluded repository, or None.
-
-    Decided from ``--repo`` alone, before any GitHub call, so a refused run issues
-    no request at all.
-    """
+def _normalized_repository(repo: str) -> str:
     normalized = str(repo or "").strip().strip("'\"").strip("/").lower()
     if normalized.endswith(".git") and not normalized.endswith("/.git"):
         normalized = normalized[: -len(".git")]
-    if normalized not in EXCLUDED_MERGE_REPOSITORIES:
+    return normalized
+
+
+def operator_instruction_for(repo: str, pr: str) -> tuple[bool, str]:
+    """Whether a live, corroborated operator instruction names ``repo#pr``.
+
+    The instruction is the one the host prompt hook recorded (CANONICAL_LAW
+    §6.2.13-§6.2.14, ``operator_merge_instruction.py``), read only from the
+    account's store, never through an environment override. It must still be in
+    force and unrevoked (``find_instruction``) and a human turn of its host
+    transcript must carry it (``receipt_verdict``). A relayed or agent-written
+    record is not one.
+    """
+    store = _instruction_store_path()
+    entry = omi.find_instruction(repo, pr, path=store)
+    if entry is None:
+        return False, f"no live operator instruction recorded for {repo}#{pr}"
+    verdict = omi.receipt_verdict(entry)
+    if not verdict.get("ok"):
+        return (
+            False,
+            f"the instruction for {repo}#{pr} is not corroborated: {verdict.get('reason')}",
+        )
+    return True, f"operator instruction {entry.get('id')} names {repo}#{pr}"
+
+
+def excluded_repository_refusal(
+    repo: str, *, mode: str = MODE_RUN, prs: list[str] | None = None
+) -> dict[str, str] | None:
+    """The refusal for a merge or enqueue into an excluded repository, or None.
+
+    Decided before any GitHub call, so a refused run issues no request at all. In
+    an excluded repository ``--run`` and ``--train`` are always refused; ``--queue``
+    passes only when every queued pull request carries the operator's recorded
+    instruction (:func:`operator_instruction_for`). Every other gate (the
+    queue-tip probe, the exact head, the required checks) still runs after this.
+    """
+    if _normalized_repository(repo) not in EXCLUDED_MERGE_REPOSITORIES:
         return None
-    return {
-        "status": "REFUSED",
-        "code": "MERGE_REPOSITORY_EXCLUDED",
-        "repo": str(repo),
-        "reason": (
-            f"{repo} is outside agent merge authority: the operator authorized agent "
-            "merges in every repository except Quantum-L9/.github (directive 2026-12-08). "
-            "A human merges there."
-        ),
-    }
+    base = {"status": "REFUSED", "code": "MERGE_REPOSITORY_EXCLUDED", "repo": str(repo)}
+    if mode != MODE_QUEUE:
+        return {
+            **base,
+            "reason": (
+                "Quantum-L9/.github is never merged directly by an agent: on the operator's "
+                "explicit "
+                "recorded instruction naming the pull request, enqueue it with --queue "
+                "(operator directive 2026-12-08: use the queue, do not merge manually)."
+            ),
+        }
+    missing = []
+    for pr in prs or []:
+        ok, why = operator_instruction_for(repo, pr)
+        if not ok:
+            missing.append(why)
+    if not prs or missing:
+        return {
+            **base,
+            "reason": (
+                "Quantum-L9/.github is enqueued only on the operator's explicit instruction naming "
+                "this repository and each pull request (operator directive 2026-12-08): "
+                + ("; ".join(missing) if missing else "no pull request named")
+            ),
+        }
+    return None
 
 
 #: The human session breakglass merge_gate.py reads from the hook environment (D-02 F7).
@@ -2560,7 +2619,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if args.run or args.queue or args.train:
-        excluded = excluded_repository_refusal(args.repo)
+        mode = MODE_TRAIN if args.train else MODE_QUEUE if args.queue else MODE_RUN
+        queued: list[str] = []
+        if mode == MODE_QUEUE:
+            queued = [str(item).partition("@")[0].strip() for item in args.queue]
+        excluded = excluded_repository_refusal(args.repo, mode=mode, prs=queued)
         if excluded is not None:
             print(json.dumps(excluded, indent=2, sort_keys=True))
             print(f"REFUSED: {excluded['reason']}", file=sys.stderr)

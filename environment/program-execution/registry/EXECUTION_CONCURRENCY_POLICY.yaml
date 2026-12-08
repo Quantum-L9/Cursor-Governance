@@ -34,3 +34,22 @@ law:
   owner: peer_execution_core
   provider_specific_scheduler_weights: forbidden
   controller_readiness_is_authoritative: true
+# PEC-VELOCITY (operator directive 2026-12-08: "increase container cap to 8 for
+# higher velocity and concurrent production using PEC - it's slower so running
+# more containers concurrently compensates for it's lack of coding speed - but
+# the tortoise won the race - so steady progress is the key - but don't let work
+# that can be done sit in que needlessly EVER"). Per campaign host, enforced by
+# environment/program-execution/container/pec_container.py before each docker
+# run, under a host launch lock:
+#   max_concurrent_containers -> running pec-campaign containers on this host;
+#     the next launch past it is refused as PEC_CONTAINER_CAP_REACHED
+#   resource_floor -> a launch is refused as HOST_RESOURCE_FLOOR (named, never
+#     silent) when available memory or idle CPUs on the host are below it
+# Both are judged by peer_execution/autonomy/campaign_host.py, the same function
+# validate_autonomy.py applies; a missing block, an unknown field or a malformed
+# value is refused. Per-container limits (pec-container.yaml) are unchanged.
+campaign_host:
+  max_concurrent_containers: 8
+  resource_floor:
+    min_available_memory_mb: 2048
+    min_available_cpus: 1.0

@@ -552,6 +552,16 @@ LCTO_PEC_PROMPT_REQUIRED = (
     LCTO_PEC_RUNNER_CONFIG,
     "At most 8 workers per container",
     "Never call create_session for a coding agent",
+    # PEC-VELOCITY: the work-conserving fill rule and its check-in finding.
+    "WORK-CONSERVING",
+    'cto_campaign.py" pec-fill --queue',
+    "--pec-queue",
+    "IDLE_CAPACITY",
+    "Refill on each exit, never in waves",
+    # PEC MAXIMUM VELOCITY (operator directive ~14:55Z 2026-12-08), verbatim.
+    "Idle capacity while eligible work remains queued is an orchestration failure.",
+    "PROACTIVE DISPATCH",
+    "keep 8/8 containers productive",
     LCTO_PEC_WORKER_MODEL,
     LCTO_PEC_RECON_MODEL,
     "L9_PE_INFERENCE_ROUTE",
@@ -579,6 +589,13 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "FIX-FIRST (operator directive 2026-12-08)",
     "NESTING (PROTO-NEST",
 )
+#: PEC-VELOCITY: the contract's work_conserving block names the cap's one owner and the
+#: check-in finding, so the rule cannot be dropped while the prompt still cites it.
+LCTO_PEC_CAP_SOURCE = (
+    "environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml "
+    "campaign_host.max_concurrent_containers"
+)
+LCTO_PEC_IDLE_FINDING = "IDLE_CAPACITY"
 _SEND_TOOL_NAMES = ("send_message", "SendMessage")
 #: A credential VALUE shape (``NAME=value``, a bearer or an ``sk-`` key) never appears in
 #: the contract or its rendered prompt; only the credential NAME does.
@@ -632,6 +649,12 @@ def load_lcto_pec_contract(path: Path | None = None) -> dict[str, Any]:
             str((doc.get("enforcement") or {}).get("no_cloud_coding_agents", "")).split()
         )
         == LCTO_PEC_ENFORCEMENT,
+        "work_conserving.cap_source": (doc.get("work_conserving") or {}).get("cap_source")
+        == LCTO_PEC_CAP_SOURCE,
+        "work_conserving.check_in_finding": (doc.get("work_conserving") or {}).get(
+            "check_in_finding"
+        )
+        == LCTO_PEC_IDLE_FINDING,
     }
     failed = sorted(name for name, ok in checks.items() if not ok)
     if failed:

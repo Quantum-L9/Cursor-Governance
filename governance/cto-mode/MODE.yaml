@@ -866,6 +866,10 @@ operating_protocol:
       - write mediation
       - worker timeouts and PATCH_LEDGER
       - container lifecycle
+      # PEC-VELOCITY (operator directive 2026-12-08: "don't let work that can be done sit
+      # in que needlessly EVER"): /lcto-pec fills free container slots at every check-in
+      # and every container exit (governance/lcto-pec-mode/MODE.yaml work_conserving).
+      - work-conserving container fill (`cto_campaign.py pec-fill`, `tick --pec-queue` IDLE_CAPACITY; ops/autonomy/pec_fill.py)
   # Standing protocol lessons, highest value first. Brief 3 (CP-1) renders them as its
   # standing ranked changes, so every CTO protocol brief carries them until an owner
   # decision closes one. A lesson grants nothing; a PROPOSAL is not implemented.
@@ -915,6 +919,7 @@ operating_protocol:
       cto_integrate: ops/autonomy/cto_integrate.py
       cto_train: ops/autonomy/cto_train.py
       stack_safe_merge: ops/autonomy/stack_safe_merge.py
+      pec_fill: ops/autonomy/pec_fill.py
     files:
       campaign: <workspace>/.l9/cto-mode/campaign.json (l9.cto-campaign/v1, governance/cto-mode/schemas/campaign.schema.json)
       decisions: <workspace>/.l9/cto-mode/decisions.json (l9.cto-decisions/v1, governance/cto-mode/schemas/decisions.schema.json)
