@@ -58,13 +58,15 @@ update is scope-expanding. These tests concern the merge queue, PR identity and
 push recovery, not the footprint. Their fixtures replace the decision CLI with an
 admitting stand-in, as the A3b publisher test already does.
 
-- **Fixed in this lane** (builder files): `test_open_pr_after_gate_queue_live.py`,
-  `test_open_pr_after_gate_pr_identity.py`, `test_pr_lifecycle.py` (65 pass).
-- **Pending an auditor fixture-only change** (CTO ANSWER FOOTPRINT-1616; a
-  builder may not edit these): the shared bare-origin harness `_run` in the
-  auditor-authored queue test module (`tests/ops/scripts/`, the
-  `..._after_gate_queue` module without suffix). Two other modules load that
-  harness by path, so one change clears all 13 tests:
+- **Fixed in this lane** (builder files): `test_open_pr_after_gate_queue_live.py`
+  and `test_open_pr_after_gate_pr_identity.py`.
+- **Fixed by auditor-2's fixture-only patch** (28ddb470, routed per CTO ruling
+  CL20, applied with `git am` as 37b6e1fe, sha256-verified mbox): the shared
+  bare-origin harness `_run` in the auditor-authored queue test module, and
+  `_recover_harness` in `test_pr_lifecycle.py`. The builder's own lifecycle
+  stand-in was dropped (4e3583ee) so the auditor's version is the only one. The
+  queue harness is loaded by path by two other modules, so this clears all 13
+  formerly red tests:
   - queue module:
     - `test_a_dequeued_pr_pushes`
     - `test_github_queued_refusal_fails_fast_with_that_reason`
