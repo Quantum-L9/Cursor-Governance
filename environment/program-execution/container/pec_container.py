@@ -1173,6 +1173,40 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "receipt":
         return _print_receipt(args.workspace.expanduser().absolute(), args.run)
+    # PEC-VELOCITY audit (#1671): a run launched from a lane queue releases its lane on
+    # EVERY exit, not only the follow and refusal paths. A path that returns, raises or
+    # is interrupted before recording its exit is recorded here, exactly once.
+    global _exit_recorded
+    _exit_recorded = False
+    try:
+        code = _run(args, parser)
+    except KeyboardInterrupt:
+        _record_exit_once("interrupted")
+        raise
+    except SystemExit as exc:
+        _record_exit_once("succeeded" if exc.code in (0, None) else "blocked")
+        raise
+    except BaseException:
+        _record_exit_once("failed")
+        raise
+    if not args.dry_run:
+        _record_exit_once(
+            "succeeded" if code == 0 else ("blocked" if code == EXIT_BLOCKED else "failed")
+        )
+    return code
+
+
+#: Set once this process has handed its exit to the lane queue (``refill_on_exit``).
+_exit_recorded = False
+
+
+def _record_exit_once(status: str) -> None:
+    """Hand this run's exit to the lane queue unless a path already did."""
+    if not _exit_recorded:
+        refill_on_exit(status)
+
+
+def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.campaign is None:
         parser.error("run requires --campaign")
 
@@ -1278,6 +1312,9 @@ def _follow_and_record(
                 **common,
             ),
         )
+        # The container is stopped: its slot is free, so the lane is released and
+        # the queue refilled before KeyboardInterrupt continues outward.
+        refill_on_exit("interrupted")
         raise
     path = write_receipt(
         workspace,
@@ -1315,8 +1352,10 @@ def refill_on_exit(status: str) -> None:
     run is untouched. A refill failure is reported by name and never changes this
     run's exit code or receipt.
     """
+    global _exit_recorded
     if not os.environ.get("L9_PEC_QUEUE"):
         return
+    _exit_recorded = True
     try:
         result = _pec_fill_module().on_container_exit(status)
     except Exception as exc:  # noqa: BLE001 - reported, never swallowed silently

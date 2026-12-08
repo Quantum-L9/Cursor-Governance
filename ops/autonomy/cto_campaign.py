@@ -1958,6 +1958,7 @@ def tick(
             liveness.append(f"PEC_QUEUE UNKNOWN {pec_queue}: {exc}")
         else:
             liveness.extend(pec_result["idle_lines"])
+            liveness.extend(pec_result.get("lost_lines") or [])
             liveness.extend(pec_fill.wait_lines(pec_result))
 
     # Item 1: the previous check-in, reported so a master can see a dormant CTO. The registry

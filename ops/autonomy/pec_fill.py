@@ -330,6 +330,12 @@ def observe(
     pr_paths = (open_prs or gh_open_pr_paths)(repo) if repo else {}
     result = compute(queue, running=counter(), cap=cap, open_pr_paths=pr_paths)
     result["idle_lines"] = idle_capacity_lines(result, queue_path)
+    # Read-only: a lost runner is named here; pec-fill releases it.
+    result["lost_lines"] = [
+        f"PEC-LOST lane {lane}: runner pid {pid} is gone with no exit recorded; "
+        f"run cto_campaign.py pec-fill --queue {queue_path} to release its slot"
+        for lane, pid in lost_runners(queue)
+    ]
     return result
 
 
@@ -408,6 +414,40 @@ def make_launcher(lane: Mapping[str, Any], queue_path: Path) -> dict[str, Any]:
     return {"pid": proc.pid, "log": str(log)}
 
 
+def pid_alive(pid: int) -> bool:
+    """True while a process with this pid exists on this host (signal 0 probe)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # it exists; another user owns it
+    return True
+
+
+#: Exit status recorded for a lane whose runner process is gone without recording one.
+LOST_STATUS = "runner_lost"
+
+
+def lost_runners(
+    queue: Mapping[str, Any], alive: Callable[[int], bool] | None = None
+) -> list[tuple[str, int]]:
+    """Running lanes whose recorded runner pid no longer exists (PEC-VELOCITY audit).
+
+    A runner killed outside its own exit handling (SIGKILL, a host restart) records no
+    exit, and a ``running`` lane holds a slot and its write paths for good. A lane
+    launched without a recorded pid cannot be judged and is left as it is.
+    """
+    alive = alive or pid_alive
+    out: list[tuple[str, int]] = []
+    for lane in queue.get("lanes") or []:
+        pid = lane.get("runner_pid")
+        if lane.get("state") == "running" and isinstance(pid, int) and not isinstance(pid, bool):
+            if not alive(pid):
+                out.append((str(lane["lane"]), pid))
+    return out
+
+
 def fill(
     queue_path: Path,
     *,
@@ -418,8 +458,12 @@ def fill(
     exited: str | None = None,
     status: str | None = None,
     dry_run: bool = False,
+    alive: Callable[[int], bool] | None = None,
 ) -> dict[str, Any]:
     """Record an exit (when named), compute READY, and launch up to the cap.
+
+    A running lane whose runner process is gone is released first (``runner_lost``),
+    so a runner that died without recording its exit cannot hold a slot forever.
 
     Called at every check-in (``cto_campaign.py pec-fill``) and at every container
     exit (``pec_container.py`` with ``L9_PEC_QUEUE`` set), so free slots refill on
@@ -445,6 +489,12 @@ def fill(
                 refill = False
             else:
                 lane["state"] = "done" if status in DONE_STATUSES else "failed"
+        released = lost_runners(queue, alive)
+        by_id = {lane["lane"]: lane for lane in queue["lanes"]}
+        for lane_id, _pid in released:
+            by_id[lane_id].update(
+                {"state": "failed", "exit_status": LOST_STATUS, "exited_at": now_iso()}
+            )
         repo = queue.get("repo")
         pr_paths = open_prs(repo) if repo else {}
         result = compute(queue, running=counter(), cap=cap, open_pr_paths=pr_paths)
@@ -461,6 +511,10 @@ def fill(
                 handle = dict(launcher(lane, queue_path))
                 lane["state"] = "running"
                 lane["launched_at"] = now_iso()
+                if isinstance(handle.get("pid"), int):
+                    lane["runner_pid"] = handle["pid"]
+                for stale in ("exit_status", "exited_at"):
+                    lane.pop(stale, None)
                 launched.append({"lane": lane_id, **handle})
         queue["updated_at"] = now_iso()
         save_queue(queue_path, queue)
@@ -474,6 +528,7 @@ def fill(
             "exit_status": status,
             "refilled": refill and not dry_run,
             "launched": launched,
+            "released": [{"lane": lane, "pid": pid} for lane, pid in released],
             "idle_lines": idle_capacity_lines(result, queue_path) if still_idle else [],
         }
     )

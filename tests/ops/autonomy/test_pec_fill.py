@@ -352,3 +352,45 @@ def test_dropping_the_maximum_velocity_line_fails_the_contract(tmp_path: Path, t
     path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     with pytest.raises(cto_mode.ContractError, match="LCTO_PEC_PROMPT_INCOMPLETE"):
         cto_mode.load_lcto_pec_contract(path)
+
+
+# --- audit #1671: a runner that dies without recording its exit cannot hold a slot -----
+
+
+def test_fill_records_each_runners_pid(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")]))
+    _fill(path, running=0, alive=lambda _pid: True)
+    lane = json.loads(path.read_text())["lanes"][0]
+    assert (lane["state"], lane["runner_pid"]) == ("running", 1)
+
+
+def test_a_lost_runner_is_released_and_its_slot_refilled(root: Path) -> None:
+    lanes = [
+        _lane("A", "running", paths=["src/x/"], runner_pid=4242),
+        _lane("B", paths=["src/x/y.py"]),
+    ]
+    path = _write(root, _queue(root, lanes))
+    result, launched = _fill(path, running=0, cap=1, alive=lambda pid: pid != 4242)
+    assert result["released"] == [{"lane": "A", "pid": 4242}]
+    assert launched == ["B"]  # A's slot and its overlapping paths are free again
+    lane = json.loads(path.read_text())["lanes"][0]
+    assert (lane["state"], lane["exit_status"]) == ("failed", pec_fill.LOST_STATUS)
+
+
+def test_a_live_runner_and_a_pidless_lane_are_left_running(root: Path) -> None:
+    lanes = [_lane("A", "running", runner_pid=7), _lane("B", "running")]
+    path = _write(root, _queue(root, lanes))
+    result, _launched = _fill(path, running=2, cap=2, alive=lambda _pid: True)
+    assert result["released"] == []
+    states = [x["state"] for x in json.loads(path.read_text())["lanes"]]
+    assert states == ["running", "running"]
+
+
+def test_tick_names_a_lost_runner(root: Path, tmp_path: Path, monkeypatch) -> None:
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    _campaign(workspace)
+    monkeypatch.setattr(pec_fill, "pid_alive", lambda _pid: False)
+    queue = _write(root, _queue(root, [_lane("A", "running", runner_pid=99)]))
+    result = _tick(workspace, queue, running=1)
+    assert any(line.startswith("PEC-LOST lane A: runner pid 99") for line in result["liveness"])
