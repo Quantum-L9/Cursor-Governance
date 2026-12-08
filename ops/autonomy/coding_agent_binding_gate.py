@@ -4816,6 +4816,153 @@ def _segment_write_targets(
     return paths
 
 
+#: The one history move a CTO may make in its own clone (lane GATE-FX-2, item 2): catch up
+#: with the integration branch. Every other merge, a dirty tree, another target or another
+#: clone keeps the classification above (an undeterminable work-tree rewrite).
+_FF_SYNC_TARGET = "origin/main"
+_FF_SYNC_OPTIONS = frozenset({"--ff-only", "-q", "--quiet"})
+
+
+def _toplevel(path: Path) -> Path | None:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = proc.stdout.decode(errors="replace").strip()
+    return Path(os.path.realpath(out)) if proc.returncode == 0 and out else None
+
+
+def cto_ff_sync(words: list[str], here: Path, own: Path) -> bool:
+    """True when ``words`` is exactly ``git [-C <dir>] merge --ff-only origin/main`` run in
+    the session's own clone (``own``'s repository), on a clean tree, with origin/main a
+    remote-tracking branch.
+
+    Judged by effect: a fast-forward to the integration branch writes only what is already
+    merged on origin/main, so it authors nothing. Anything that can do more is not this form:
+    a program git would run (``-c``, an environment assignment, a launcher), another option
+    (``--squash``, ``--no-ff``, a strategy, a message), another target, a dirty or untracked
+    tree (ignored files do not count), or a repository other than the session's own."""
+    if len(words) < 3 or words[0] != "git":
+        return False
+    rest = words[1:]
+    repo = here
+    if rest[:1] == ["-C"]:
+        if len(rest) < 2:
+            return False
+        step = Path(os.path.expanduser(rest[1]))
+        repo = step if step.is_absolute() else here / step
+        rest = rest[2:]
+    if rest[:1] != ["merge"]:
+        return False
+    args = rest[1:]
+    if "--ff-only" not in args:
+        return False
+    if any(word.startswith("-") and word not in _FF_SYNC_OPTIONS for word in args):
+        return False
+    if [word for word in args if not word.startswith("-")] != [_FF_SYNC_TARGET]:
+        return False
+    top, own_top = _toplevel(repo), _toplevel(own)
+    if top is None or own_top is None or top != own_top:
+        return False
+    try:
+        ref = subprocess.run(
+            ["git", "-C", str(top), "show-ref", "--verify", "-q", "refs/remotes/origin/main"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+        status = subprocess.run(
+            ["git", "-C", str(top), "status", "--porcelain", "--untracked-files=all"],
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return ref.returncode == 0 and status.returncode == 0 and not status.stdout.strip()
+
+
+#: The Claude Code session scratchpad: ``<tmp>/claude-<uid>/s/<id>/scratchpad``.
+_CLAUDE_SCRATCHPAD = re.compile(r"^(?P<tmp>/.*)/claude-(?P<uid>\d+)/s/[^/]+/scratchpad(?:/|$)")
+
+
+def _scratch_root_names() -> tuple[str, ...]:
+    from git_guardrails import SCRATCH_ROOT_ENV  # noqa: PLC0415 - one list of scratch roots
+
+    return tuple(SCRATCH_ROOT_ENV)
+
+
+def _scratch_roots(env: Any) -> list[str]:
+    roots: list[str] = []
+    for name in _scratch_root_names():
+        value = (env or {}).get(name) or ""
+        if value.strip() and Path(value).is_absolute():
+            roots.append(os.path.normpath(value))
+    return roots
+
+
+def in_session_scratchpad(path: Path, env: Any) -> bool:
+    """True when ``path`` is inside this session's own scratchpad (lane GATE-FX-2, item 3).
+
+    A scratchpad is a root an environment variable names (``git_guardrails.SCRATCH_ROOT_ENV``)
+    or the Claude Code layout ``<tmp>/claude-<uid>/s/<id>/scratchpad`` of this OS user (the
+    temp directory is ``/tmp``, ``/private/tmp`` or the interpreter's temp directory). The
+    path is judged as written and as resolved, so ``..`` and a symlink out of the scratchpad
+    are not inside it."""
+    import tempfile  # noqa: PLC0415
+
+    forms = {os.path.normpath(path.as_posix()), os.path.realpath(path.as_posix())}
+    roots = _scratch_roots(env)
+    tmps = {"/tmp", "/private/tmp", os.path.normpath(tempfile.gettempdir())}
+
+    def inside(form: str) -> bool:
+        for root in roots:
+            for base in {root, os.path.realpath(root)}:
+                if form == base or form.startswith(base.rstrip("/") + "/"):
+                    return True
+        match = _CLAUDE_SCRATCHPAD.match(form)
+        return bool(match and match.group("tmp") in tmps and int(match.group("uid")) == os.getuid())
+
+    return all(inside(form) for form in forms)
+
+
+def _scratch_redirects(
+    segment: str,
+    stdin: str | None,
+    here: Path,
+    variables: dict[str, list[str]],
+    env: Any,
+) -> list[str]:
+    """Normalised redirect targets of ``segment`` that land in the session scratchpad.
+
+    Only a command's redirected output qualifies: a segment fed a heredoc or a here-string is
+    writing text it authored, not capturing output, so it gets none."""
+    if stdin is not None or _here_string(segment) is not None:
+        return []
+    found: list[str] = []
+    for word in _redirect_targets(segment):
+        if "$(" in word or "`" in word:
+            continue
+        expanded = os.path.expanduser(word)
+        if any(
+            (match.group(1) or match.group(2)) not in variables
+            for match in _VARIABLE.finditer(expanded)
+        ):
+            continue
+        for token in _expand_word(expanded, variables, here):
+            if not token or _GLOB_CHARS.intersection(token):
+                continue
+            candidate = Path(token) if Path(token).is_absolute() else here / token
+            if in_session_scratchpad(candidate, env):
+                found.append(os.path.normpath(candidate.as_posix()))
+    return found
+
+
 def cto_bash_write_decision(
     command: str,
     cwd: Path,
@@ -4825,13 +4972,20 @@ def cto_bash_write_decision(
     *,
     budget_s: float = BASH_DECISION_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
+    env: Any = None,
 ) -> Decision | None:
     """Refuse a CTO Bash command that writes outside the CTO's scope (None = no ruling).
 
     Every write target is derived from the command's effect and judged by is_allowed_write;
     a target the command text cannot show is refused (fail closed). Non-CTO sessions get no
     ruling here.
+
+    Two forms are judged by their effect as writing nothing the CTO authors (GATE-FX-2):
+    ``git merge --ff-only origin/main`` in the session's own clean clone (``cto_ff_sync``),
+    and a command's output redirected into the session's own scratchpad
+    (``in_session_scratchpad``). Every other write keeps its classification.
     """
+    env = os.environ if env is None else env
     if role != roles.ROLE_CTO or not command.strip():
         return None
     deadline = clock() + budget_s
@@ -4850,6 +5004,10 @@ def cto_bash_write_decision(
             f"xargs hands a writer paths the command text does not show (fail closed); {law}",
         )
     variables = _command_variables(judged, cwd)
+    for root_name in _scratch_root_names():
+        value = env.get(root_name) if hasattr(env, "get") else None
+        if value and root_name not in variables:
+            variables[root_name] = [value]
     leading = _leading_cd(command)
     cwds: list[Path] = [leading or cwd]
     verdicts: dict[str, bool] = {}
@@ -4866,6 +5024,8 @@ def cto_bash_write_decision(
         for here in list(cwds):
             if clock() > deadline:
                 return _budget_denial(segment.strip()[:80], "CTO write-target scan", budget_s)
+            if cto_ff_sync(words, here, cwd):
+                continue
             try:
                 targets = _segment_write_targets(
                     segment, stdin, words, here, variables, deadline, clock, piped=piped, fed=is_fed
@@ -4876,8 +5036,14 @@ def cto_bash_write_decision(
                     f"cannot determine what {segment.strip()[:120]!r} writes ({exc}); a CTO "
                     f"session refuses an undeterminable write (fail closed). {law}",
                 )
+            # Redirected output into the scratchpad: exempt once per redirect, so the same
+            # path written another way in this segment (`tee x > x`) is still judged.
+            exempt = _scratch_redirects(segment, stdin, here, variables, env)
             for target in targets:
                 key = os.path.normpath(target.as_posix())
+                if key in exempt:
+                    exempt.remove(key)
+                    continue
                 if key not in verdicts:
                     verdicts[key] = is_allowed_write(
                         role, target, cwd=here, session_ids=session_ids, roles=roles
@@ -5178,7 +5344,7 @@ def _bash_chain(
     grant_write = cto_grant_file_bash_decision(command, cwd, role, roles)
     if grant_write is not None:
         return grant_write
-    out_of_scope = cto_bash_write_decision(command, cwd, role, roles, own_ids)
+    out_of_scope = cto_bash_write_decision(command, cwd, role, roles, own_ids, env=env)
     if out_of_scope is not None:
         return out_of_scope
     forged = auditor_trailer_forge_decision(command, cwd, role, roles, chain=chain)
@@ -5218,7 +5384,9 @@ def evaluate(
         own_ids = (session_id or "", roles.remote_session_id())
         # CTO_NO_CODE_BY_EFFECT_V1 (validate_cto_write_effect.py): the Bash branch itself judges
         # every write target; _bash_chain repeats it for commands git runs later (an `exec`).
-        out_of_scope = cto_bash_write_decision(str(command or ""), cwd, role, roles, own_ids)
+        out_of_scope = cto_bash_write_decision(
+            str(command or ""), cwd, role, roles, own_ids, env=env
+        )
         if out_of_scope is not None:
             return out_of_scope
         return _bash_chain(str(command or ""), cwd, role, roles, env, own_ids)
