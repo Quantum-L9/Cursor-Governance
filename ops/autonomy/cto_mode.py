@@ -396,6 +396,14 @@ AUDIT_VERDICT_INSTRUCTION = (
 )
 
 
+def launch_caller_session() -> str:
+    """The cross-session id of the session running launch-spec, or "" when the host does
+    not name one (PROTO-NEST). create_session makes the caller the child's parent."""
+    from session_role import remote_session_id  # noqa: PLC0415 - session_role imports this
+
+    return remote_session_id()
+
+
 def _refuse(reason: str) -> int:
     print(json.dumps({"mode": "REFUSED", "reason": reason}, sort_keys=True))
     return BRIEF_REFUSED_EXIT
@@ -1185,6 +1193,13 @@ class CtoMode(ProjectionMode):
             parser.error("launch-spec requires at least one --lane-repo")
         if not args.model or not args.model.strip():
             parser.error("launch-spec requires --model")
+        # PROTO-NEST: the host makes the calling session the child's parent, so the child's
+        # CTO (--cto-session) must be the caller. A launch for another CTO's pool, or from
+        # another session, is refused. A caller the host does not name (a local or
+        # operator-driven session) is not judged.
+        caller = launch_caller_session()
+        if caller and args.cto_session.strip() != caller:
+            return _refuse("LAUNCH_PARENT_NOT_CALLER")
         if args.mode == LCTO_PEC:
             return self._print_lcto_pec_launch_spec(args)
         # Interim worker restriction (governance/lcto-pec-mode/MODE.yaml enforcement): a
