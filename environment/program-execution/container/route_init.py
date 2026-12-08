@@ -64,10 +64,12 @@ def canonical_bytes(source: Path = CANONICAL) -> bytes:
 
 
 def _route_reader() -> Any:
+    # Appended, never prepended: the subsystem root must not shadow a shared
+    # top-level name for the rest of this process (test_pe_scripts_package_binding).
     root = str(PE_ROOT)
     added = root not in sys.path
     if added:
-        sys.path.insert(0, root)
+        sys.path.append(root)
     try:
         from peer_execution import inference_route  # noqa: PLC0415
 
@@ -96,9 +98,10 @@ def validate(content: bytes, provider: str = PROVIDER) -> Any:
 
 
 def _default_status() -> StatusReader:
+    # capability_bind imports its siblings by bare name; appended, never prepended.
     secrets_dir = str(CAPABILITY_BIND.parent)
     if secrets_dir not in sys.path:
-        sys.path.insert(0, secrets_dir)
+        sys.path.append(secrets_dir)
     import importlib.util  # noqa: PLC0415
 
     spec = importlib.util.spec_from_file_location("route_init_capability_bind", CAPABILITY_BIND)
