@@ -258,9 +258,9 @@
       "alias": null,
       "class": "always",
       "output": "53-pr-overlap-guardrail.md",
-      "output_sha256": "be0e2193a3322388b738735db1fcb6e041dd1e127db9129b5558219f3f83d387",
+      "output_sha256": "f68297a7503836c04be51e0187e4c22b4de907a82ab1915f1cc58cf47005cc49",
       "source": "rules/53-pr-overlap-guardrail.mdc",
-      "source_sha256": "8ae918ee5bdca0b200bf62cb38e94d0558736ffe3daa0f0ab9a6cb30836b83d1",
+      "source_sha256": "bc0a39aeb756d2f8f13e250b9da78e7f7fa222245ee7f248528498aaa9d5c891",
       "stem": "53-pr-overlap-guardrail"
     },
     {
@@ -632,5 +632,5 @@
     "skipped_agent_requested": 14,
     "source_mdc": 68
   },
-  "tree_sha256": "be5a47593c031dbc1f45e846a912764ee7218a55d4260d5a5d8157a7f1899fbd"
+  "tree_sha256": "cb4ef05920e750c2e07580aa4339d8efbe1b85bca0fcece2ef30bb3b8988d1f1"
 }

@@ -125,3 +125,38 @@ def test_global_options_do_not_hide_the_subcommand(tmp_path: Path, template: str
     dirty = _repo(tmp_path / "dirty", dirty=True)
     command = template.format(repo=dirty)
     assert command_violates_worktree_isolation(command, root=dirty), command
+
+
+def test_guardrail_resolves_a_dash_c_variable_assigned_in_the_command(tmp_path: Path) -> None:
+    """#1222: `S=<repo>; git -C $S checkout` from a non-repo cwd faulted on I017."""
+    session = tmp_path / "home"
+    session.mkdir()
+    clean = _repo(tmp_path / "clean")
+    command = f"S={clean}; git -C $S checkout other"
+    assert command_requires_human(command, root=session) is None
+    assert (
+        command_requires_human(f'S="{clean}" && git -C "$S" checkout other', root=session) is None
+    )
+
+
+def test_guardrail_dash_c_variable_still_judges_a_dirty_target(tmp_path: Path) -> None:
+    session = tmp_path / "home"
+    session.mkdir()
+    dirty = _repo(tmp_path / "dirty", dirty=True)
+    reason = command_requires_human(f"S={dirty}; git -C $S clean -fd", root=session)
+    assert reason and "foreign-notes.md" in reason, reason
+
+
+def test_guardrail_dynamic_dash_c_variable_still_fails_closed(tmp_path: Path) -> None:
+    """A `-C $S` the command assigned from an expansion stays unknown (I017)."""
+    session = tmp_path / "home"
+    session.mkdir()
+    clean = _repo(tmp_path / "clean")
+    command = f'S=$(echo {clean}); git -C "$S" checkout other'
+    reason = command_requires_human(command, root=session)
+    assert reason and "I017" in reason, reason
+
+
+def test_guardrail_absolute_dash_c_with_no_session_root(tmp_path: Path) -> None:
+    clean = _repo(tmp_path / "clean")
+    assert command_requires_human(f"git -C {clean} checkout other", root=None) is None

@@ -1139,3 +1139,68 @@ def test_a_detached_worker_accepts_proof_another_worker_finished(tmp_path: Path)
     assert worker.returncode == 0, combined
     assert "already proven" in combined, combined
     assert len(_installs(calls)) == installs_before, calls.read_text(encoding="utf-8")
+
+
+# --- #1183: the lockfile picks the package manager --------------------------------
+#
+# Website-Bot ships package-lock.json, yet session-deps always ran
+# `pnpm install --ignore-scripts`: pnpm ignored the npm lock, copied the
+# `file:` package without its build, and left better-sqlite3 with no native
+# binding. The lockfile now names the manager, and the lock's own rebuild
+# step builds native and `file:` packages after the script-free install.
+
+
+def _node_shims(shims: Path, calls: Path) -> None:
+    shims.mkdir()
+    for tool in ("npm", "pnpm"):
+        (shims / tool).write_text(
+            "#!/usr/bin/env bash\n"
+            '[ "${1:-}" = "--version" ] && { echo "9.9.9"; exit 0; }\n'
+            f'echo "{tool} cwd=$PWD $*" >> "{calls}"\n'
+            "mkdir -p node_modules\n"
+            "exit 0\n",
+            encoding="utf-8",
+        )
+        (shims / tool).chmod(0o755)
+
+
+def _node_repo(workspace: Path, lockfile: str) -> Path:
+    repo = make_repo(workspace, "webapp")
+    (repo / "package.json").write_text('{"name":"webapp","private":true}\n', encoding="utf-8")
+    (repo / lockfile).write_text("{}\n" if lockfile.endswith(".json") else "x: 1\n")
+    return repo
+
+
+def _node_calls(calls: Path, repo: Path) -> list[str]:
+    prefix_len = len(f"cwd={repo} ")
+    out = []
+    for line in calls.read_text(encoding="utf-8").splitlines():
+        tool, _, rest = line.partition(" ")
+        assert rest.startswith(f"cwd={repo} "), line
+        out.append(f"{tool} {rest[prefix_len:]}")
+    return out
+
+
+def test_a_package_lock_installs_with_npm_ci_then_rebuilds(tmp_path: Path) -> None:
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = _node_repo(workspace, "package-lock.json")
+    calls = tmp_path / "calls.log"
+    _node_shims(tmp_path / "bin", calls)
+    result = run(workspace, tmp_path / "home", budget="60", path_prefix=tmp_path / "bin")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _node_calls(calls, repo) == ["npm ci --ignore-scripts", "npm rebuild"]
+
+
+def test_a_pnpm_lock_installs_frozen_then_rebuilds(tmp_path: Path) -> None:
+    workspace = tmp_path / "container"
+    workspace.mkdir()
+    repo = _node_repo(workspace, "pnpm-lock.yaml")
+    calls = tmp_path / "calls.log"
+    _node_shims(tmp_path / "bin", calls)
+    result = run(workspace, tmp_path / "home", budget="60", path_prefix=tmp_path / "bin")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _node_calls(calls, repo) == [
+        "pnpm install --frozen-lockfile --ignore-scripts",
+        "pnpm rebuild",
+    ]

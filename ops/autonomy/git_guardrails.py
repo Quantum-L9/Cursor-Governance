@@ -61,6 +61,7 @@ if str(_HERE) not in sys.path:
 
 from command_parse import (  # noqa: E402
     git_toplevel,
+    resolve_literal_variables,
     segment_head,
     segment_words,
     segments_with_directories,
@@ -2220,17 +2221,27 @@ def classify_segment(ctx: GuardContext, segment: str) -> Finding | None:
     return _classify_rm(ctx, words)
 
 
-def evaluate_command(command: str, ctx: GuardContext | None = None) -> Decision:
+def evaluate_command(
+    command: str, ctx: GuardContext | None = None, *, resolve_variables: bool = True
+) -> Decision:
     """Effective outcome for a whole command (contract ``algorithm``).
 
     Never raises. A fault while classifying a *potentially destructive* effect
     becomes DENY_REQUIRES_HUMAN (I017); a command that is provably read-only
     stays ALLOW even with every governance dependency down (I016).
+
+    Variables the command itself assigned a literal are judged as that literal
+    (``resolve_literal_variables``, #1190). ``resolve_variables=False`` is for a
+    caller that already resolved the whole command and now passes a fragment
+    of it: re-resolving a fragment would read its rejoined segments as one
+    unconditional list.
     """
     ctx = ctx or GuardContext()
     if not command or not command.strip():
         return Decision(Outcome.ALLOW, (), "empty command")
     try:
+        if resolve_variables:
+            command = resolve_literal_variables(command)
         segments = _segments(command)
     except Exception as exc:  # noqa: BLE001 - parser fault must not fail open
         if _looks_provably_read_only(command):
@@ -2420,10 +2431,13 @@ def command_requires_human(command: str, *, root: Path | None = None) -> str | N
     it, and only an unprovable sensitive mutation is denied.
     """
     try:
+        # `S=/x; rm -rf $S/y` / `git -C $S ...`: judge the literal the command
+        # itself assigned, never the hook's environment (#1190, #1222).
+        command = resolve_literal_variables(command)
         groups = _repository_groups(command, root)
         for group_root, group_command in groups:
             ctx = live_context(group_root)
-            decision = evaluate_command(group_command, ctx)
+            decision = evaluate_command(group_command, ctx, resolve_variables=False)
             result = run_guards(decision, ctx)
             if not result.allowed:
                 return f"git guardrails ({CONTRACT_ID}): {result.reason}"
