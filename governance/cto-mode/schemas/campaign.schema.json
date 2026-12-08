@@ -135,6 +135,31 @@
             "path": { "type": "string", "minLength": 1 },
             "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
           }
+        },
+        "assignment": {
+          "description": "The planned assignment recorded at launch (#1446, CL8). Under SPEC-IN-PR the lane spec rides the lane's own PR, so an entry may be assigned on its brief with the spec unpublished. spec_state stays unpublished until `pool set --spec` binds the published spec; G27 qualification and ready checks still require that bound spec, and a spec that declares a different Brief-SHA256 blocks ready until reconciled.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["brief_sha256", "assigned_at", "spec_state"],
+          "properties": {
+            "brief_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "assigned_at": { "type": "string", "minLength": 1 },
+            "spec_state": { "enum": ["unpublished", "published"] },
+            "spec_bound_at": { "type": "string", "minLength": 1 },
+            "spec_digest": { "enum": ["read", "unreadable"] },
+            "spec_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "spec_brief_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "reconciled": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reason", "spec_sha256", "at"],
+              "properties": {
+                "reason": { "type": "string", "minLength": 1 },
+                "spec_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                "at": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
         }
       }
     }

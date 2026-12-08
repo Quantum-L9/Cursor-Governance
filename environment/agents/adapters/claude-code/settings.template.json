@@ -254,7 +254,7 @@
         ]
       },
       {
-        "matcher": "mcp__claude-code-remote__(create_session|archive_session)",
+        "matcher": "mcp__claude-code-remote__(create_session|archive_session|list_sessions|get_session)",
         "hooks": [
           {
             "type": "command",

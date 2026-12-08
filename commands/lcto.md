@@ -130,7 +130,13 @@ Bound projections (all required):
    paths and commands are `operating_protocol.campaign_tooling` in
    [`governance/cto-mode/MODE.yaml`](../governance/cto-mode/MODE.yaml); this list only
    orders them. Every tool prints `grants_permission: false` and none is a lock.
-   - **Start:** `cto_campaign.py init`, then `pool set` per launched agent.
+   - **Start:** `cto_campaign.py init`, then `pool set --brief-sha256 <brief digest>` per
+     launched agent at launch, spec or no spec (#1446, CL8): the assignment is `assigned`
+     with its spec unpublished until the builder's PR carries it; then `pool set --spec`
+     binds the published spec (which declares `Brief-SHA256:`). `ready-check` refuses an
+     unbound or diverging spec until `pool set --reconcile-brief <reason>`. Steering a child
+     the G13 pool record misses: `list_sessions(children: true)` records it from the host's
+     `parent_session_id`.
      `cto_claims.py check` before assigning a lane, then `register`; `label` each lane PR.
      An `ownership.yaml` mismatch is a question to that owner.
    - **Decisions:** `cto_campaign.py decide ask` records each operator question and prints

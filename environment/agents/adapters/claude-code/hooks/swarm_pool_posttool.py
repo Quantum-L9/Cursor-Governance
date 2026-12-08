@@ -8,6 +8,13 @@ role its launch prompt registers: ``auditor`` (``register-auditor``), ``cto``
 leave the pool. ``ops/autonomy/swarm_role_gate.py`` reads the record to refuse steering
 outside the pool and a second auditor.
 
+A ``list_sessions`` or ``get_session`` result also records, as ``swarm_child``, every
+session whose host-reported ``parent_session_id`` is the caller (#1446, CL8). That is the
+host's own statement of who launched the session, so a CTO whose record missed a launch
+(a response the id was not read from, a launch before this hook, an archived child it now
+unarchives) recovers it, and a session it did not launch is never added: the parent comes
+from the host, not from anything the CTO writes. A recorded member keeps its role.
+
 An observer: it never blocks and never prints a decision. A pool that is not recorded
 leaves the pool rule unchanged (no record, no rule); an unreadable record makes the gate
 fail closed, so this hook never overwrites one it cannot read.
@@ -52,6 +59,46 @@ def created_session_id(response: Any) -> str | None:
     return found[0] if found else None
 
 
+def _decoded(response: Any) -> Any:
+    """The tool response with MCP text content parsed as JSON where it is JSON."""
+    if isinstance(response, str):
+        try:
+            return json.loads(response)
+        except (json.JSONDecodeError, ValueError):
+            return response
+    if isinstance(response, list):
+        return [_decoded(item) for item in response]
+    if isinstance(response, dict):
+        if response.get("type") == "text" and isinstance(response.get("text"), str):
+            return _decoded(response["text"])
+        return {key: _decoded(value) for key, value in response.items()}
+    return response
+
+
+def _session_of(row: dict[str, Any]) -> str | None:
+    for key in ("session_id", "id"):
+        value = row.get(key)
+        if isinstance(value, str) and _SESSION_ID.fullmatch(value):
+            return value
+    return None
+
+
+def children_of(owner: str, response: Any) -> list[str]:
+    """Sessions the host reports with ``parent_session_id == owner``, in response order."""
+    found: list[str] = []
+    stack = [_decoded(response)]
+    while stack:
+        node = stack.pop(0)
+        if isinstance(node, dict):
+            member = _session_of(node)
+            if member and member != owner and node.get("parent_session_id") == owner:
+                found.append(member)
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return list(dict.fromkeys(found))
+
+
 def launched_role(tool_input: Any, roles: Any) -> str:
     prompt = tool_input.get("append_system_prompt") if isinstance(tool_input, dict) else None
     text = prompt if isinstance(prompt, str) else ""
@@ -87,6 +134,16 @@ def record(event: dict[str, Any], roles: Any) -> str | None:
                 ids.append(value)
         removed = [m for m in ids if roles.remove_pool_member(owner, m)]
         return f"removed {', '.join(removed)}" if removed else None
+    if short in ("list_sessions", "get_session"):
+        children = children_of(owner, event.get("tool_response"))
+        if not children:
+            return None
+        pool = roles.read_pool(owner)
+        known = roles.pool_member_ids(pool) if pool else set()
+        added = [m for m in children if m not in known]
+        for member in added:
+            roles.add_pool_member(owner, member, roles.ROLE_CHILD)
+        return f"recorded children {', '.join(added)}" if added else None
     return None
 
 
