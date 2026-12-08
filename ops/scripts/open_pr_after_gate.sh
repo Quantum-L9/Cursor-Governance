@@ -431,6 +431,30 @@ PY
         ;;
     esac
   }
+  # A3b (CA-Q3 Q2): a session holding an auditor assignment receipt publishes to an
+  # open PR only what first_publication_gate.contribution_admission admits (new live
+  # test modules from the PR's assigned auditor). Exit 3 means "no receipt": every
+  # other session is unchanged (the general make pr footprint gap is #1616). Called
+  # before every attempt, so a retry after fetch + merge is judged on the new tree and
+  # the remote tip it read; a decision is never reused. Any other exit refuses.
+  _refuse_unadmitted_contribution() {
+    [ -n "${pr_number:-}" ] || return 0
+    local py="python3" out rc=0
+    [ -x "${GOV_ROOT:-}/.venv/bin/python" ] && py="${GOV_ROOT}/.venv/bin/python"
+    out="$("$py" "${SCRIPT_DIR:-${GOV_ROOT:-}/ops/scripts}/../autonomy/first_publication_gate.py" \
+      contribution --root "$WS" --branch "$branch" --remote origin --if-receipt 2>&1)" || rc=$?
+    case "$rc" in
+      0)
+        echo "OK: auditor contribution admitted for PR #${pr_number} (${out##*$'\n'})"
+        return 0
+        ;;
+      3) return 0 ;;
+      *)
+        echo "FAIL: auditor contribution to PR #${pr_number} not admitted; nothing pushed: ${out##*$'\n'}" >&2
+        return 1
+        ;;
+    esac
+  }
   # Outside the workspace so the tree stays clean; removed on every return.
   push_err="$(mktemp "${TMPDIR:-/tmp}/l9-push-err.XXXXXX")" || return 1
   # shellcheck disable=SC2064  # expand now: the path is fixed for this call
@@ -439,6 +463,7 @@ PY
     # Re-read membership before every attempt. A PR can enter the queue
     # between a rejected push and its retry (MQ-e item 1).
     _refuse_push_to_queued_pr || return 1
+    _refuse_unadmitted_contribution || return 1
     # stderr is captured, then replayed unchanged, so a queue refusal can be
     # told apart from a non-fast-forward (MQ-e item 1).
     pushed=0

@@ -533,3 +533,34 @@ def test_mem_g6_the_auditor_patch_lands_through_the_route(mem_g6: Path) -> None:
 def test_mem_g6_an_unverified_patch_stays_refused(mem_g6: Path, author: str, session: str) -> None:
     patch, _ = _memory_auditor_patch(mem_g6, author, session)
     assert not _bash(f"git am .l9/{patch}", mem_g6, session_role.ROLE_CHILD).allow
+
+
+# --- auditor-contributed criteria (AUD-PATCH-ROUTE audit; session_01X2K62G6jmAuLWXbkvyD69v) ---
+# AUDITOR-SECTION-BEGIN
+# Spec D1: the auditor trailer is the auditor's alone, over "every commit-creating git form"
+# whose message the command shows, and "a commit whose message the gate cannot read ... is
+# refused". Each form below creates a commit on HEAD whose message the builder chose.
+
+AUDIT_FORGED = {
+    # a merge commit carries the message it is given
+    "merge_message": f"git merge --no-ff side -m 'merge side' -m '{TRAILER}'",
+    "merge_message_file": "git merge --no-ff side -F .l9/msg.txt",
+    # the editor is a program the command names, and it writes the message
+    "editor_env_writes_message": "GIT_EDITOR='cp .l9/msg.txt' git commit",
+    # the gate cannot read a message produced at run time
+    "message_command_substitution": 'git commit -m "$(cat .l9/msg.txt)"',
+    "message_variable": 'M=$(cat .l9/msg.txt); git commit -m "$M"',
+    # a commit made by a command that rebase runs
+    "rebase_exec": f"git rebase HEAD --exec \"git commit --amend -m x -m '{TRAILER}'\"",
+}
+
+
+@pytest.mark.parametrize("name", sorted(AUDIT_FORGED))
+def test_audit_every_commit_form_carrying_the_trailer_is_refused(repo: Path, name: str) -> None:
+    _git(repo, "branch", "side")
+    (repo / ".l9" / "msg.txt").write_text(f"fix: x\n\n{TRAILER}\n", encoding="utf-8")
+    decision = _bash(AUDIT_FORGED[name], repo, session_role.ROLE_CHILD)
+    assert not decision.allow, name
+
+
+# AUDITOR-SECTION-END
