@@ -302,3 +302,73 @@ class DeclaredVerifyChecks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- auditor-contributed criteria (audit of PR #1627 @ b9da60b3, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). #1450 / L9-CORRECTNESS-001: git_blob_equals proves a
+# file equals a declared source. For the task's own repository the source revision resolves
+# in the task worktree, whose HEAD and branch refs the worker moves, so a mutable revision
+# (HEAD, a branch) lets the candidate define its own expected blob. A worker that commits a
+# forged file and has it compared with HEAD:<same path> must not pass. The case below passed
+# at the audited head. The producer satisfies it by changing the candidate, never by editing
+# this section.
+# AUDITOR-SECTION-BEGIN
+
+
+class AuditBlobSourceIsNotTheCandidate(unittest.TestCase):
+    def test_audit_a_worker_commit_does_not_define_the_expected_blob(self) -> None:
+        forged = "forged by the worker\n"
+        with TemporaryDirectory() as raw:
+            temp = Path(raw)
+            repo, workspace, _base = _bootstrap(temp)
+            contract = source_contract(TASK, OUTPUT)
+            contract["writable_paths"] = [OUTPUT]
+            contract["git_blob_equals"] = [{"path": OUTPUT, "source": f"git:repo-a@HEAD:{OUTPUT}"}]
+            path = write_json(temp / "source.json", contract)
+            run_cli(
+                "register-contract", TASK, "--workspace", str(workspace),
+                "--file", str(path), "--actor", "operator",
+            )  # fmt: skip
+            run_cli("claim", TASK, "--workspace", str(workspace), "--holder", "worker")
+            prepared = run_cli("prepare", TASK, "--workspace", str(workspace))
+            rendered = run_cli("render-contract", TASK, "--workspace", str(workspace))
+            run_cli("start", TASK, "--workspace", str(workspace), "--actor", "worker")
+            worktree = Path(prepared["worktree"])
+            (worktree / OUTPUT).parent.mkdir(parents=True, exist_ok=True)
+            (worktree / OUTPUT).write_text(forged, encoding="utf-8")
+            _git(worktree, "add", OUTPUT)
+            _git(worktree, "-c", "user.name=w", "-c", "user.email=w@e.i", "commit", "-qm", "w")
+            contract_doc = json.loads(Path(rendered["contract"]).read_text(encoding="utf-8"))
+            receipt = {
+                "schema": "program-execution-controller.attempt-receipt.v2",
+                "task_id": TASK,
+                "contract_digest": contract_doc["contract_digest"],
+                "program_digest": contract_doc["program_digest"],
+                "base_sha": contract_doc["base_sha"],
+                "candidate_sha": None,
+                "changed_files": [OUTPUT],
+                "validation_results": [
+                    {"command": c, "status": "PASS", "exit_code": 0, "evidence": "worker"}
+                    for c in contract_doc["validation_commands"]
+                ],
+                "produced_evidence": [],
+                "residual_unknowns": [],
+                "claimed_status": "completed",
+            }
+            receipt_path = write_json(temp / "attempt.json", receipt)
+            try:
+                try:
+                    run_cli(
+                        "record-attempt", TASK, "--workspace", str(workspace),
+                        "--receipt", str(receipt_path),
+                    )  # fmt: skip
+                    result = run_cli("verify", TASK, "--workspace", str(workspace))
+                except AssertionError:
+                    return  # the Controller refused the attempt or the contract: not passed
+            finally:
+                cleanup_worktree(repo, workspace, TASK)
+        self.assertNotEqual(result["gates"].get("git_blob_equals"), "PASS", result["gates"])
+        self.assertNotEqual(result["verdict"], "PASSED_LOCAL", result["gates"])
+
+
+# AUDITOR-SECTION-END
