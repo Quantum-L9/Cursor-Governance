@@ -492,3 +492,24 @@ def test_item_o_wake_supersedes_the_cron_only_wakeup() -> None:
 def test_item_o_markers_are_required_in_the_cto_pec_prompt() -> None:
     for rule in ITEM_O.values():
         assert rule[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
+
+
+#: Rule h (PEC-VELOCITY #1671), written by its own lane and pinned here in both rendered
+#: prompts once landed: the 8-container cap, work-conserving fill and the operator's sentence.
+PEC_VELOCITY = (
+    "PEC MAXIMUM VELOCITY",
+    "Idle capacity while eligible work remains queued is an orchestration failure.",
+    "WORK-CONSERVING",
+    "max_concurrent_containers, 8",
+)
+
+
+@pytest.mark.parametrize("surface", ["reporting", "pec"])
+def test_landed_rule_h_is_in_both_rendered_prompts(surface: str) -> None:
+    text = SURFACES[surface]()
+    for token in PEC_VELOCITY:
+        assert _flat(token) in text, (surface, token)
+
+
+def test_lcto_pec_contract_requires_the_h_marker() -> None:
+    assert PEC_VELOCITY[0] in cto_mode.LCTO_PEC_PROMPT_REQUIRED
