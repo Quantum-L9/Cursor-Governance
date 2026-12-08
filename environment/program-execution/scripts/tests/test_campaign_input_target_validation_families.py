@@ -312,3 +312,56 @@ class AuditExcludedScopeGlobTests(_Base):
 
 
 # AUDITOR-SECTION-END
+
+
+# --- auditor-contributed criteria, round 2 (CTO scope call on #1617, auditor session
+# session_01X2K62G6jmAuLWXbkvyD69v). A broad glob such as `**/*.md` stays accepted at
+# intake; the control directories are protected where the writing happens: the Controller
+# refuses any worker write whose resolved path falls under .l9/, .cursor-commands/, .git/,
+# .venv/, node_modules/ or __pycache__/, whatever glob granted it. A refusal is
+# `path_allowed` returning False or raising ContractError. The producer satisfies these by
+# changing the candidate, never by editing this section.
+# AUDITOR-SECTION-2-BEGIN
+
+_AUDIT2_PEC_SCRIPTS = PE_ROOT / "core/program-execution-controller-template/scripts"
+
+
+def _audit2_contracts():
+    """``pec.contracts`` imported as part of its package (it uses relative imports)."""
+    sys.path.insert(0, str(_AUDIT2_PEC_SCRIPTS))
+    try:
+        from pec import contracts  # noqa: PLC0415
+    finally:
+        sys.path.remove(str(_AUDIT2_PEC_SCRIPTS))
+    return contracts
+
+
+class AuditControllerControlDirectoryWriteTests(unittest.TestCase):
+    WRITES = (
+        ".l9/x.md",
+        ".cursor-commands/x.md",
+        ".git/x.md",
+        ".venv/x.md",
+        "node_modules/x.md",
+        "__pycache__/x.md",
+    )
+
+    def setUp(self) -> None:
+        self.contracts = _audit2_contracts()
+
+    def _allowed(self, path: str, patterns: list[str]) -> bool:
+        try:
+            return self.contracts.path_allowed(path, patterns)
+        except self.contracts.ContractError:
+            return False
+
+    def test_audit2_a_glob_scope_does_not_grant_a_control_directory_write(self) -> None:
+        for path in self.WRITES:
+            with self.subTest(path=path):
+                self.assertFalse(self._allowed(path, ["**/*.md", "*"]), path)
+
+    def test_audit2_the_same_glob_still_grants_an_ordinary_write(self) -> None:
+        self.assertTrue(self._allowed("docs/x.md", ["**/*.md"]))
+
+
+# AUDITOR-SECTION-2-END
