@@ -37,6 +37,7 @@ Named pointers only. One line + path. Bind from live law at refresh time.
 | Validation failure or unresolved mandatory evidence stops publication; repair is a separate action and any authored tree change invalidates prior L4 authorization | `rules/45-pre-action-verification.mdc`; `CANONICAL_LAW.md` `PUBLISH_ASSURANCE_DECOUPLING_V1`; `ops/autonomy/l4_local.py` |
 | A receipt binds to the artifact actually authorized or validated; L4 binds worktree content via `tree_digest` and the publication gate binds its deterministic gate state | `ops/autonomy/receipt_binding.py`; `ops/autonomy/l4_local.py`; `ops/scripts/run_pr_gate.sh` |
 | **INV-03b — two lanes, one `MemoryService`.** Agents are first-class real-time memory writers and may invoke the public `l9-memory` / MCP write surface directly; Cursor-Governance must not mediate or gate those writes. Automatic hooks use purpose-bounded write / distill / close operations with restricted hook principals. Both lanes converge directly on `MemoryService`; neither may access providers or persistence behind it. Ratchet: no memory persistence or cognition bypasses `MemoryService`; agent adapters may invoke public `MemoryService` operations directly; automatic hooks may only invoke their bounded operations; Cursor-Governance may not interpose an authorization wall on agent-initiated memory writes | [`docs/decisions/ADR-0033-two-lanes-one-memoryservice.md`](docs/decisions/ADR-0033-two-lanes-one-memoryservice.md); `CANONICAL_LAW.md` `MEMORY_TWO_LANES_V1`; [`ops/config/memory-hook-envelopes.json`](ops/config/memory-hook-envelopes.json); [`tests/ops/memory/test_no_local_memory_cognition.py`](tests/ops/memory/test_no_local_memory_cognition.py); [`tests/ops/memory/test_no_agent_lane_interposition.py`](tests/ops/memory/test_no_agent_lane_interposition.py); [`ops/scripts/validate_legacy_doctrine_residue.py`](ops/scripts/validate_legacy_doctrine_residue.py) (`local-memory-cognition`, `agent-lane-interposition`); [`ops/scripts/validate_memory_egress_boundary.py`](ops/scripts/validate_memory_egress_boundary.py) lane scan (hook lane → `MemoryControlPlaneClient` only; agent lane → public `l9-memory` / MCP only; `agent_lane_callers` declared in the envelope registry) via [`tests/ops/memory/test_egress_boundary.py`](tests/ops/memory/test_egress_boundary.py); caller placement in [`tests/ops/memory/test_hook_envelope.py`](tests/ops/memory/test_hook_envelope.py) |
+| <!-- CTO_NO_CODE_BY_EFFECT_V1 --> **CTO no-code rule is judged by effect (2026-12-08, #1610).** A session registered as a CTO writes only `.l9/**`, its own `docs/roadmap/end-session-briefs/<session-id>/**` and the paths its master granted it, whichever tool does the writing. Every PreToolUse Bash command of a CTO is judged by its write targets and a target the gate cannot determine is refused (fail closed); one exported predicate, `is_allowed_write(session_role, path)`, is asked by every effect check and is the seam a shared predicate later replaces; an end-of-turn backstop compares the worktree's diff, untracked set and unpushed commits against the same predicate | [`ops/autonomy/coding_agent_binding_gate.py`](ops/autonomy/coding_agent_binding_gate.py) (`cto_bash_write_decision`, `is_allowed_write`, `stop_backstop_decision`); [`ops/scripts/validate_cto_write_effect.py`](ops/scripts/validate_cto_write_effect.py); [`tests/ops/autonomy/test_gate_fx_cto_write_effect.py`](tests/ops/autonomy/test_gate_fx_cto_write_effect.py); [`docs/campaigns/ci-core-analyze-01/lanes/GATE-FX.md`](docs/campaigns/ci-core-analyze-01/lanes/GATE-FX.md) |
 
 Org-policy invariant IDs and enforcement text live only in the YAML `invariants:` block. Point there; do not duplicate.
 
@@ -105,18 +106,3 @@ must intersect the index with `origin/main` via `comm -13` (`git ls-files`
 vs `git ls-tree`). A per-path `git ls-files --error-unmatch` loop is a
 fail-closed regression (`validate_pack_structure.py`). Do not restore
 `ls-files --others` — excludesfile misses ignored colliding copies.
-
-<!-- CTO_NO_CODE_BY_EFFECT_V1 -->
-## CTO no-code rule is judged by effect (2026-12-08)
-
-Additive index row only. Do not fold the table. A session registered as a CTO
-writes only `.l9/**`, its own `docs/roadmap/end-session-briefs/<session-id>/**`
-and the paths its master granted it, whichever tool does the writing (#1610).
-`ops/autonomy/coding_agent_binding_gate.py` judges every PreToolUse Bash
-command of a CTO by its write targets (`cto_bash_write_decision`), refuses a
-target it cannot determine (fail closed), and asks one exported predicate,
-`is_allowed_write(session_role, path)`, the seam a shared predicate later
-replaces. `stop_backstop_decision` compares the worktree's diff, untracked set
-and unpushed commits against the same predicate. Losing any of these is a
-fail-closed regression (`ops/scripts/validate_cto_write_effect.py`;
-`tests/ops/autonomy/test_gate_fx_cto_write_effect.py`).

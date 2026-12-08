@@ -71,6 +71,11 @@ code from CTO sessions on 2026-12-08 (#1610).
   The Stop adapter is `environment/agents/adapters/claude-code/hooks/coding_agent_scope_backstop_wrap.py`
   (observer: it never blocks a stop on its own fault).
 
+- **D6 — where the invariant sits.** One added row at the end of the `INVARIANTS.md`
+  `## Invariant list` table, carrying the `CTO_NO_CODE_BY_EFFECT_V1` marker. It is
+  additive: no existing line changes. A section at the end of the file collided
+  textually with open PR #1615 (lane OPS-1499), which also appends there.
+
 ## Open item (CTO-QUESTION)
 
 Registering the Stop adapter changes the hook inventory that
