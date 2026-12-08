@@ -13,7 +13,8 @@ CTO ASSIGN for an idle pool session with the brief inline, judged as launch-spec
 launch-spec's own output is unchanged (its acceptance test fixes its keys); the brief of a
 launched child is sent with assign-spec.
 ``--mode lcto-pec`` selects /lcto-pec (governance/lcto-pec-mode/MODE.yaml): launch-spec --role cto
-renders the one sub-CTO from that contract and refuses a brief or --role coding-agent; on/off/status
+renders a sub-CTO from that contract (as many as the master decides, [M-89-A] 2026-12-08)
+and refuses a brief or --role coding-agent; on/off/status
 also record/remove the sub-CTO receipt under .l9/lcto-pec-mode/. Without the flag every command is
 /lcto, byte for byte, except that launch-spec refuses while this session holds that receipt.
 Exit codes: 0 ACTIVE or OFF, 3 BLOCKED, 1 REJECTED or STALE, 2 usage, 4 launch refused.
@@ -519,6 +520,9 @@ LCTO_PEC_CONTRACT = REPO / "governance" / "lcto-pec-mode" / "MODE.yaml"
 LCTO_PEC_SCHEMA = "l9.cursor-governance.lcto-pec-mode/v1"
 LCTO_PEC_STATE_SCHEMA = "l9.lcto-pec-mode-session/v1"
 LCTO_PEC_STATE_REL = Path(".l9") / "lcto-pec-mode" / "session.json"
+#: [M-89-A] (operator directive "PEC Maximum Velocity", 2026-12-08): how many /lcto-pec
+#: sub-CTOs a master launches in a campaign is the master's decision. Not a number.
+LCTO_PEC_SUB_CTOS_PER_CAMPAIGN = "decided_by_master"
 LCTO_PEC_WORKER_CEILING = 8
 LCTO_PEC_WORKER_MODEL = "deepseek-v4-pro[1m]"
 LCTO_PEC_RECON_MODEL = "deepseek-flash[1m]"
@@ -615,7 +619,11 @@ def load_lcto_pec_contract(path: Path | None = None) -> dict[str, Any]:
     model = workers.get("model") or {}
     launch = doc.get("launch") or {}
     checks = {
-        "launch.sub_ctos_per_master_campaign": launch.get("sub_ctos_per_master_campaign") == 1,
+        # [M-89-A] (operator, 2026-12-08): how many sub-CTOs is the master's decision; a
+        # contract that reinstates a numeric cap is refused.
+        "launch.sub_ctos_per_master_campaign": launch.get("sub_ctos_per_master_campaign")
+        == LCTO_PEC_SUB_CTOS_PER_CAMPAIGN,
+        "launch.launched_by": launch.get("launched_by") == "master_cto",
         "launch.coding_agent_role": launch.get("coding_agent_role") == "refused",
         "launch.hand_written_brief": launch.get("hand_written_brief") == "refused",
         "workers.exclusive": workers.get("exclusive") is True,
@@ -676,7 +684,11 @@ def build_lcto_pec_launch_spec(
     title: str | None = None,
     tags: list[str] | None = None,
 ) -> dict[str, Any]:
-    """create_session arguments for the one /lcto-pec sub-CTO, from the contract only."""
+    """create_session arguments for one /lcto-pec sub-CTO, from the contract only.
+
+    Called once per sub-CTO: the master launches as many as it decides, each nested under
+    the master session through its tag and prompt.
+    """
     from projection_mode import (  # noqa: PLC0415
         LAUNCH_HOST,
         LAUNCH_SPEC_SCHEMA,
@@ -1341,7 +1353,7 @@ class CtoMode(ProjectionMode):
     # --- /lcto-pec: reached only with --mode lcto-pec -------------------------------------
 
     def _print_lcto_pec_launch_spec(self, args: argparse.Namespace) -> int:
-        """The one /lcto-pec sub-CTO's create_session arguments; never a coding agent."""
+        """One /lcto-pec sub-CTO's create_session arguments; never a coding agent."""
         if args.role != ROLE_CTO:
             return _refuse("LCTO_PEC_NO_CLOUD_CODING_AGENTS")
         if args.brief is not None:

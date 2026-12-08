@@ -122,7 +122,7 @@ def test_contract_declares_the_mode() -> None:
     assert doc["activation"]["default"] is False and doc["activation"]["always_enabled"] is False
     assert doc["grants_permission"] is False
     assert doc["launch"]["launched_by"] == "master_cto"
-    assert doc["launch"]["sub_ctos_per_master_campaign"] == 1
+    assert doc["launch"]["sub_ctos_per_master_campaign"] == "decided_by_master"
     workers = doc["workers"]
     assert workers["exclusive"] is True
     assert workers["kind"] == "pec_container_coding_agent"
