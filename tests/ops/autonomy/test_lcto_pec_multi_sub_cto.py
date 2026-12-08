@@ -164,13 +164,15 @@ ACTIVE = (
     "CANONICAL_LAW.md",
     "AGENTS.md",
 )
+#: Phrasings that state the limit. The amendment's own wording ("no single-CTO-PEC limit",
+#: "supersedes the single-sub-CTO reading") names the limit to remove it, so a bare
+#: "single-CTO-PEC" is not a hit; a limit is "exactly/only/at most one" sub-CTO or CTO-PEC.
 SINGLE_SUB_CTO = re.compile(
-    r"exactly\s+one\**\s+(?:/lcto-pec\s+)?sub-CTO"
+    r"(?:exactly|only|at\s+most|no\s+more\s+than)\s+one\**\s+(?:/lcto-pec\s+)?(?:sub-CTO|CTO-PEC)"
     r"|launches\s+exactly\s+one\**\s"
     r"|\bthe\s+one\s+(?:/lcto-pec\s+)?sub-CTO"
     r"|\bone\s+sub-CTO\s+whose\s+workers"
-    r"|sub_ctos_per_master_campaign\s*[:=]+\s*1\b"
-    r"|single[-\s](?:sub-CTO|CTO-PEC|/lcto-pec)",
+    r"|sub_ctos_per_master_campaign\s*[:=]+\s*1\b",
     re.IGNORECASE,
 )
 

@@ -31,6 +31,14 @@ evidence:
     which exclusively uses this configuration and the master cto launches 1 cto agent who
     owns multiple docker container coding agents on deepseek"
   owner_lcto_unchanged: '"/lcto mode is to stay as it is" (2026-12-03, via the master)'
+  # 2026-12-08 amendment [M-89-A]; supersedes the single-sub-CTO reading of owner_request
+  # above (its "1 cto agent"), which stays as the record of the original decision.
+  owner_amendment_multi_sub_cto: >-
+    2026-12-08, operator directive "PEC Maximum Velocity", relayed by the master CTO: a
+    master CTO may launch multiple /lcto-pec sub-CTOs within one campaign, deciding how many
+    from campaign decomposition, independent workstreams, resource capacity and maximum
+    velocity. There is no single-CTO-PEC limit and no additional operator approval because
+    another CTO-PEC is already active. No other numeric cap replaces it.
   decisions: docs/campaigns/12-02-26/cto-pec-executor-design-v0.3/DECISIONS.yaml
   lane_spec: docs/campaigns/pec-hardening-2026-12/lanes/L4-P0.md
 activation:
@@ -50,9 +58,12 @@ activation:
   repository_presence_alone_activates: false
   skill_presence_alone_activates: false
 launch:
-  # A master CTO launches exactly one sub-CTO in this mode per campaign.
+  # Only a master CTO launches a sub-CTO in this mode, and every one stays nested under it.
+  # How many per campaign is the master's decision (evidence.owner_amendment_multi_sub_cto,
+  # 2026-12-08): campaign decomposition, independent workstreams, resource capacity and
+  # maximum velocity. No numeric cap; another active CTO-PEC needs no further approval.
   launched_by: master_cto
-  sub_ctos_per_master_campaign: 1
+  sub_ctos_per_master_campaign: decided_by_master
   command: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/cto_mode.py launch-spec --role cto --mode lcto-pec --cto-session <master session id> --lane-repo <owner/name> --model <model>
   # The sub-CTO prompt is rendered from sub_cto_system_prompt below, never hand-written:
   # launch-spec --mode lcto-pec refuses a --brief.
