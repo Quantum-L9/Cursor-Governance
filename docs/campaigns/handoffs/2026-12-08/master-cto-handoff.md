@@ -228,3 +228,77 @@ Capacity: `HOST_RESOURCE_FLOOR` admits about 4-5 containers on hosts with 4 vCPU
 - #400 D-4.
 - Breaker semantics.
 - #440 thresholds.
+
+## CTO-PEC campaign handoff (ci-core-pec-2026-12, full text as sent under [M-165])
+
+**Sessions**
+
+| Role | Session |
+|---|---|
+| CTO-PEC (lcto-pec) | session_01X2K62Gho9iFTjPiWxZt15v |
+| Master | session_01X2K62LK1ZCrB8z9G62ncGo |
+| Auditor (core, sdk, engine) | session_01X2K62HosK9puf815PMUYDz |
+| Memory audits | Memory CTO session_01X2K62JwcApdtpWG9MUL29H |
+| CG regen lanes audit | CG CTO, auditor-2 |
+
+**Specs**
+- The working directory is container-local: `/home/user/Cursor-Governance/.l9/cto-mode/ci-core-pec-2026-12/`.
+- The 14 published specs are at `docs/campaigns/ci-core-pec-2026-12/<LANE>/CAMPAIGN_SOURCE.yaml@9ace7848` (#1687).
+- Unpublished continuation specs (renderable from `gen_*.py`):
+
+| Lane | Spec |
+|---|---|
+| R-458-F | e5c4636a |
+| R-459-E | 34f9593b |
+| R-459-F | 2944f0c2 |
+| UV-PIN-RANGE | c5da3769 |
+| MEM-I9b-R-S | 060040da |
+| PROJ-IDENTITY-REGEN | f5e07641 |
+| SDK-PIN-RECONCILE-2 | e897cd44 |
+| SEMGREP-PIN-3 | 5d450ca8 |
+| SDK-156R | 9264276a |
+
+### Open PRs at 21:22Z (none ready to merge)
+
+| PR | Head | State | Next |
+|---|---|---|---|
+| core#465 (R-457) | 03c2c0d9 | CI green; AUDIT_TEST_MISSING | Auditor test `test_nightly_sink_r457_audit.py` via AUD-PATCH-ROUTE once `cto-grants.json` is on core main |
+| core#466 (R-458) | c4cda44a | CI green; R-458-F fixed audit F1; re-audit pending | Auditor test via AUD-PATCH-ROUTE (grants) |
+| core#467 (R-459) | 51ac6f8a | R-459-E published. VERDICT_FAIL F1 is still open: an escaped apostrophe outside quotes hides a backtick eval. | Run R-459-F (2944f0c2), re-audit, then 3 auditor tests via AUD-PATCH-ROUTE |
+| sdk#166 (SDK-157C) | 64f751ee | MANIFEST red. The auditor is probing a required run that has no identity map (49 unbound findings, COMPLETE/PASS). | SDK-157C-M after PEC-GENERATORS-3; verdict pending |
+| sdk#165 (SDK-156) | 955e21f4 | Audit FAIL | SDK-156R after PEC-GENERATORS-3 and core#463 |
+| engine#148 (ENGINE-F04-1R) | 1340707c | CI green; witness 5/5; 34 lane tests pass | Audit verdict |
+| memory#305 (MEM-I9b-R) | e5305775 | V-001 red | MEM-I9b-R-S, blocked on PE defect 2. Then close #305 as superseded. |
+
+Merged: memory#304. Closed: memory#307, a duplicate caused by PE defect 2.
+
+### Held lanes
+
+- **SDK-157C-M, SEMGREP-PIN-3, SDK-156R:** waiting on PEC-GENERATORS-3, items (c), (d) and (e). SDK-156R also needs core#463.
+- **AUD-PATCH-ROUTE tests for core#465, #466 and #467:** `cto-grants.json` is absent on main in all four repos.
+- **PROJ-REPLAY-REGEN:** stood down. Blocked on the duplicate `gate-sdk` id in .github (F-M161).
+- **R-459-F:** ready but not launched because of the halt.
+- **UV-PIN-RANGE, MEM-I9b-R-S:** blocked on PE defect 2.
+- **PROJ-IDENTITY-REGEN:** needs a re-spec.
+
+### PE defects (routed to the CG CTO)
+
+1. **base_ref:** `targets[].base_ref` is accepted by `campaign_input` but rejected by the `compile_campaign_source` schema.
+2. **P0, verifier fail-open.** It returns PASSED_LOCAL with outcome "changed" while candidate_sha == base_sha. The result is NOTHING_TO_PUBLISH, or a PR of the unchanged base. Reproduced 3 times. Runs:
+   - pec-campaign_source-20261208T210548Z-f7d013
+   - 20261208T211023Z-04bc82
+   - 20261208T211213Z-0a5932
+3. **PEC-GENERATORS-3 gaps (c), (d), (e):**
+   - the interpreter is not resolved through exec_env;
+   - `pins_resolvable` flags generator outputs as hand-added pins;
+   - the clean checkout has no `origin/main`.
+4. **CPU floor:** `resource_floor` (1.00 CPU) limits effective concurrency to about 3 containers.
+
+### Run outcomes
+
+| Run | Outcome | Next step |
+|---|---|---|
+| UV-PIN-RANGE r4 | NOTHING_TO_PUBLISH. The diff itself is correct. | Relaunch with c5da3769 after the fix |
+| PROJ-IDENTITY-REGEN r1 | Refused by peer verify (Diagnose First) | Re-spec with the diagnosis up front |
+| MEM-I9b-R-S r3 | Produced #307, a duplicate, which was closed | Re-run with 060040da after the fix |
+| R-459-E | Published as #467 at 51ac6f8a | CI pending; F1 remains for R-459-F |
