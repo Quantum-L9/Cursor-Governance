@@ -118,6 +118,17 @@ def _fresh_caches() -> None:
     hht.reset_caches()
 
 
+@pytest.fixture(autouse=True)
+def _publish_path_writes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Setup only (MEM-G12, CTO answer MEM-Q13): keep the switch-on behaviour.
+
+    The Stop-hook hosted relay flush is default off since MEM16 (CANONICAL_LAW
+    §8.18). These tests verify its token budget when it runs, so they set
+    ``L9_MEMORY_PR_PUBLISH_WRITES=1``.
+    """
+    monkeypatch.setenv("L9_MEMORY_PR_PUBLISH_WRITES", "1")
+
+
 @pytest.fixture
 def issuer() -> Issuer:
     return Issuer()

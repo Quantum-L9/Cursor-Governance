@@ -2195,7 +2195,7 @@
     },
     {
       "path": "scripts/pe_worker.py",
-      "sha256": "2806092f25c500f1f73269f5718f934a8c6692628c73a8524a80fe8a6afdf168"
+      "sha256": "378415be24b09d55628fa61a8eb83dda1ca84b6b733de5f06c16465479d0a17c"
     },
     {
       "path": "scripts/peer_execution_cli.py",
@@ -2231,7 +2231,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "65069507bb9d5fbb29467492dead2950ee20a878639dcae237da6233154d68ae"
+      "sha256": "36368d37dc0ac17244eb1a36519bacc0996383c12a654dea12a93d935ecac641"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2488,6 +2488,10 @@
     {
       "path": "scripts/tests/test_pec_reserved_sequence_delivery_audit.py",
       "sha256": "0f46d2d5470500a5a93c44aaccab311d0e5f37c3e8219d66ab1f622c205fc18b"
+    },
+    {
+      "path": "scripts/tests/test_pec_retry_hardening.py",
+      "sha256": "ce092fde41de8fa1e0648145b20b24b882978a1a8819368de6e7d588c8620068"
     },
     {
       "path": "scripts/tests/test_pec_same_default_guard_audit.py",

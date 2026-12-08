@@ -75,6 +75,11 @@ class IngestMemoryCandidateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.module = _load()
         self.client = _Client()
+        # Automatic PE/SGD ingest is default off since MEM16 (§8.18, MEM-G12);
+        # these tests pin main's behaviour with the switch on.
+        switch = patch.dict("os.environ", {"L9_MEMORY_PE_INGEST_WRITES": "1"})
+        switch.start()
+        self.addCleanup(switch.stop)
 
     def test_dry_run_calls_no_memory(self) -> None:
         result = self.module.ingest_candidate(
@@ -143,3 +148,111 @@ class IngestMemoryCandidateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IngestSwitchedOffTests(unittest.TestCase):
+    """MEM-G12: automatic PE/SGD ingest is off unless L9_MEMORY_PE_INGEST_WRITES=1."""
+
+    def setUp(self) -> None:
+        self.module = _load()
+        self.client = _Client()
+
+    def _off(self, value: str | None):
+        env = {} if value is None else {"L9_MEMORY_PE_INGEST_WRITES": value}
+        patcher = patch.dict("os.environ", env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        if value is None:
+            import os  # noqa: PLC0415
+
+            os.environ.pop("L9_MEMORY_PE_INGEST_WRITES", None)
+
+    def test_default_off_makes_no_memory_call_and_defers(self) -> None:
+        for value in (None, "", "0", "true"):
+            with self.subTest(switch=value):
+                self._off(value)
+                stderr = io.StringIO()
+                with patch.object(sys, "stderr", stderr):
+                    result = self.module.ingest_candidate(
+                        _candidate(), client=self.client, workspace=REPO
+                    )
+                self.assertEqual(self.client.calls, [])
+                # Deferred, not rejected: the delivery worker deletes a rejected
+                # candidate, and a deferred one stays in its outbox, owed.
+                self.assertEqual(result["status"], "deferred")
+                self.assertIn("L9_MEMORY_PE_INGEST_WRITES", stderr.getvalue())
+                self.assertEqual(len(stderr.getvalue().strip().splitlines()), 1)
+
+    def test_main_reports_deferred_with_a_failing_exit_while_off(self) -> None:
+        self._off(None)
+        stdin = types.SimpleNamespace(buffer=io.BytesIO(json.dumps(_candidate()).encode("utf-8")))
+        stdout = io.StringIO()
+        with (
+            patch.object(sys, "stdin", stdin),
+            patch.object(sys, "stdout", stdout),
+            patch.object(sys, "stderr", io.StringIO()),
+            patch.object(self.module, "_memory_client", lambda *_a: self.fail("Memory client")),
+        ):
+            code = self.module.main(["--workspace", str(REPO)])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue())["status"], "deferred")
+
+    def test_dry_run_still_works_while_off(self) -> None:
+        self._off(None)
+        result = self.module.ingest_candidate(
+            _candidate(), dry_run=True, client=self.client, workspace=REPO
+        )
+        self.assertEqual(result["status"], "accepted")
+        self.assertEqual(self.client.calls, [])
+
+
+class AuditMemG12PeIngestOffStaysOwedTests(unittest.TestCase):
+    """Auditor finding (MEM-G12): while the PE ingest switch is off, the candidate stays owed.
+
+    MEM16 preserves unsettled delivery obligations, and the adapter's own
+    contract says a deferred candidate "stays in the outbox, still owed". So
+    the real Program Execution drain path must neither consume a delivery
+    attempt toward the dead letter nor dead-letter the job when the adapter
+    reports ``deferred``: the delivery worker drains the memory outbox through
+    this adapter as its command transport (``delivery_worker.py``
+    ``_drain_transport``), with the switch unset.
+    """
+
+    def test_audit_mem_g12_drain_while_off_never_dead_letters_the_candidate(self) -> None:
+        import os  # noqa: PLC0415
+        import tempfile  # noqa: PLC0415
+
+        integration = Path(__file__).resolve().parent / "integration"
+        spec = importlib.util.spec_from_file_location(
+            "audit_mem_g12_drain_harness", integration / "test_memory_outbox_drain.py"
+        )
+        assert spec is not None and spec.loader is not None
+        harness = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(harness)
+
+        env = {k: v for k, v in os.environ.items() if k != "L9_MEMORY_PE_INGEST_WRITES"}
+        with patch.dict("os.environ", env, clear=True), tempfile.TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            case = harness.MemoryOutboxDrainTests()
+            _worker, outbox, job_id, store = case._enqueue(tmp)
+            # The shared fixture packet names an unregistered repository, which
+            # the adapter rejects before the switch is read. Point the queued
+            # candidates at a registered one so the switch path is exercised.
+            for queued in outbox.glob("memcand-*.json"):
+                payload = json.loads(queued.read_text(encoding="utf-8"))
+                payload["source"]["repository"] = "Quantum-L9/Cursor-Governance"
+                queued.write_text(json.dumps(payload), encoding="utf-8")
+            drained = case._drain_worker(
+                tmp,
+                command=[sys.executable, str(ADAPTER), "--workspace", str(REPO)],
+                retry_policy=harness.RetryPolicy(max_attempts=1),
+            ).drain_memory_outbox(actor="audit-mem-g12")
+            self.assertTrue(drained)
+            self.assertTrue(
+                list(outbox.glob("memcand-*.json")), "the owed candidate left the outbox"
+            )
+            self.assertNotEqual(
+                store.get_job(job_id).state,
+                harness.PipelineState.DEAD_LETTERED,
+                f"switch off dead-lettered the owed candidate: {drained}",
+            )

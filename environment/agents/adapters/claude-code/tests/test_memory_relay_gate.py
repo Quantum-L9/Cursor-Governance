@@ -27,6 +27,8 @@ from contextlib import redirect_stderr
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 CLAUDE_DIR = Path(__file__).resolve().parent.parent
 HOOKS = CLAUDE_DIR / "hooks"
 MEM = CLAUDE_DIR / "memory"
@@ -35,6 +37,18 @@ for _p in (str(MEM), str(HOOKS)):
         sys.path.insert(0, _p)
 
 REPO_ROOT = CLAUDE_DIR.parents[3]
+
+
+@pytest.fixture(autouse=True)
+def _publish_path_writes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Setup only (MEM-G12, CTO answer MEM-Q11): keep the switch-on behaviour.
+
+    Automatic publish-path Memory writes are default off since MEM16
+    (CANONICAL_LAW §8.18). These tests verify what the hook does when they run,
+    so they set ``L9_MEMORY_PR_PUBLISH_WRITES=1``. The default-off witness is
+    ``test_memory_writeback_announcement.py``.
+    """
+    monkeypatch.setenv("L9_MEMORY_PR_PUBLISH_WRITES", "1")
 
 
 def _tree_relay() -> types.ModuleType:

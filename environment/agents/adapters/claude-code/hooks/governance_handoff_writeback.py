@@ -67,6 +67,45 @@ from workspace_roots import workspace_roots as _shared_workspace_roots  # noqa: 
 #: record, 16 KiB, namespaces [cursor-governance].
 GOVERNANCE_SURFACE = "claude-governance-handoff"
 GOVERNANCE_LEDGER_REL = Path(".l9") / "memory" / "governance-handoffs"
+
+#: The governance handoff write fires once per publication, on the Stop after
+#: it: the publish path, as the post-publish close in ``memory_writeback.py``.
+#: So it shares the PR-publish switch (MEM-G12; MEM3, MEM16, §8.18).
+
+
+def _load_publish_switch() -> Any:
+    """The PR-publish switch helper from ``ops/hooks/pr_publish_memory_write.py``.
+
+    One definition of the publish-path switch (CG#1634, CANONICAL_LAW §8.18):
+    loaded by path from this governance tree, never copied. ``None`` when it
+    cannot be loaded, which the caller treats as off (fail-closed).
+    """
+    name = "pr_publish_memory_write"
+    if name in sys.modules:
+        return sys.modules[name]
+    path = _GOV_LIB.parents[1] / "hooks" / "pr_publish_memory_write.py"
+    try:
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception:  # noqa: BLE001 - fail-closed: an unloadable switch is off
+        return None
+    sys.modules[name] = module
+    return module
+
+
+_PUBLISH_SWITCH = _load_publish_switch()
+#: Same switch as the PR-publish write (MEM-G11/G12; MEM3, MEM16, §8.18).
+WRITES_SWITCH = getattr(_PUBLISH_SWITCH, "WRITES_SWITCH", "L9_MEMORY_PR_PUBLISH_WRITES")
+
+
+def writes_enabled() -> bool:
+    """The PR-publish switch as ``pr_publish_memory_write.writes_enabled`` reads it."""
+    return bool(_PUBLISH_SWITCH is not None and _PUBLISH_SWITCH.writes_enabled())
+
+
 RECEIPT_SUFFIX = ".governance-handoff"
 SKIP_LOG_LINES = 20
 
@@ -185,6 +224,8 @@ def collect_observed(contract: dict, receipt_id: str, started_at: float) -> dict
 
 
 def _outcome_line(outcome: object) -> tuple[bool, str]:
+    if isinstance(outcome, _WritesOff):
+        return False, f"not written (automatic writes off: {WRITES_SWITCH} unset)"
     if getattr(outcome, "ok", False):
         receipt = getattr(outcome, "receipt", None)
         ident = getattr(receipt, "record_id", None) or getattr(receipt, "receipt_id", None)
@@ -206,6 +247,8 @@ def compose_announcement(
     namespace = gh.GOVERNANCE_NAMESPACE
     if outcome is None:
         title = "NOTHING TO REPORT" if brief is not None else "NOT CAPTURED"
+    elif isinstance(outcome, _WritesOff):
+        title = f"OFF ({WRITES_SWITCH} unset; CANONICAL_LAW §8.18)"
     else:
         ok, _ = _outcome_line(outcome)
         title = ("WRITTEN" if brief is not None else "PARTIAL") if ok else "FAILED"
@@ -238,6 +281,14 @@ def compose_announcement(
 
 
 def _write(text: str, pub: dict, session_id: str) -> object:
+    if not writes_enabled():
+        # No Memory call of any kind; the announcement and the friction intake
+        # (GitHub, not Memory) still run.
+        print(
+            f"governance-handoff: write off ({WRITES_SWITCH} is not 1; CANONICAL_LAW §8.18)",
+            file=sys.stderr,
+        )
+        return _WritesOff()
     gov = mb.find_governance_root()
     try:
         client = mb.memory_client(session_id, surface=GOVERNANCE_SURFACE)
@@ -258,6 +309,15 @@ def _write(text: str, pub: dict, session_id: str) -> object:
         )
     except Exception as exc:  # noqa: BLE001 - reported, never silent
         return _Failure(exc)
+
+
+class _WritesOff:
+    """The write did not run because automatic writes are off (not a failure)."""
+
+    ok = False
+    receipt = None
+    status = "writes_off"
+    error = ""
 
 
 class _Failure:
