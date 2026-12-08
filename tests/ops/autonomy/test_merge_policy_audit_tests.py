@@ -421,3 +421,103 @@ def test_a_pass_with_no_supersede_anywhere_is_ready() -> None:
         mp._supersede_finding(REPO, PR, mp.audit_verdict.parse_comment(fakes.comments[0]), fakes)
         is None
     )  # type: ignore[arg-type]
+
+
+# ------------------------------------------------- CG-MP1: literal node --test recipe lines
+
+NODE_TEST = "tests/unit/widget-audit.test.ts"
+NODE_BYTES = b"import test from 'node:test';\ntest('widget', () => {});\n"
+NODE_SHA = hashlib.sha256(NODE_BYTES).hexdigest()
+NODE_REPO_MK = (
+    b"repo-test-fast: ## Bounded PR selection\n"
+    b"\tL9_MEMORY_MODE=disabled node --import tsx --test --test-timeout=240000 "
+    b"tests/unit/other.test.ts " + NODE_TEST.encode() + b"\n"
+    b"\n"
+    b"\t# a recipe comment\n"
+    b"\tL9_MEMORY_MODE=disabled node --import tsx --test --test-timeout=600000 "
+    b"--test-concurrency=1 \\\n\t\ttests/unit/continued.test.ts\n"
+    b"\n"
+    b"repo-test: ## Whole suite\n"
+    b"\tnode --test tests/unit/whole-suite-only.test.ts\n"
+)
+
+
+def _node_files(**extra: bytes) -> dict[str, bytes]:
+    files = {"Repo.mk": NODE_REPO_MK, NODE_TEST: NODE_BYTES}
+    files.update(extra)
+    return files
+
+
+def test_recipe_reader_collects_literal_node_test_lines() -> None:
+    assert mp.recipe_test_paths(NODE_REPO_MK.decode()) == [
+        "tests/unit/other.test.ts",
+        NODE_TEST,
+        "tests/unit/continued.test.ts",
+    ]
+
+
+def test_a_file_a_literal_node_test_recipe_line_names_is_collected() -> None:
+    """Website-Bot #446: the file Repo.mk's repo-test-fast recipe runs is not uncollected."""
+    result = _evaluate(Fakes(_node_files(), tests=((NODE_TEST, NODE_SHA),)))
+    assert result.met, result.findings
+
+
+def test_a_file_not_in_the_recipe_stays_uncollected() -> None:
+    for path in ("tests/unit/absent.test.ts", "tests/unit/whole-suite-only.test.ts"):
+        files = _node_files(**{path: NODE_BYTES})
+        result = _evaluate(Fakes(files, tests=((path, NODE_SHA),)))
+        assert _codes(result) == [mp.AUDIT_TEST_UNCOLLECTED], path
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "node --test --test-name-pattern=widget {f}",
+        "node --test --test-only {f}",
+        "node --test --test-shard=1/2 {f}",
+        "node --test --unknown-flag {f}",
+        "node --test $(TESTS) {f}",
+        "node --test tests/unit/*.test.ts {f}",
+        "node --test tests/unit {f}",
+        "node --test {f} && true",
+        "node --test {f} | tee log",
+        "node --test 'unterminated {f}",
+        "npx node --test {f}",
+        "node {f}",
+        "$(NODE) --test {f}",
+    ],
+)
+def test_an_unprovable_recipe_line_fails_closed(line: str) -> None:
+    repo_mk = f"repo-test-fast:\n\t{line.format(f=NODE_TEST)}\n".encode()
+    assert mp.recipe_test_paths(repo_mk.decode()) == []
+    result = _evaluate(Fakes(_node_files(**{"Repo.mk": repo_mk}), tests=((NODE_TEST, NODE_SHA),)))
+    assert _codes(result) == [mp.AUDIT_TEST_UNCOLLECTED]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"test.skip('widget', () => {});\n",
+        b"test('widget', { skip: true }, () => {});\n",
+        b"describe.todo('widget');\n",
+    ],
+)
+def test_a_skipped_node_test_is_disabled(body: bytes) -> None:
+    sha = hashlib.sha256(body).hexdigest()
+    result = _evaluate(Fakes(_node_files(**{NODE_TEST: body}), tests=((NODE_TEST, sha),)))
+    assert _codes(result) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_the_repo_test_fast_paths_variable_is_unchanged() -> None:
+    """REPO_TEST_FAST_PATHS still collects pytest roots, alone and beside a node recipe."""
+    assert mp.fast_paths(REPO_MK.decode()) == ["tests/ops/autonomy", "tests/ops/memory"]
+    assert mp.recipe_test_paths(REPO_MK.decode()) == []
+    assert _evaluate(Fakes(_files())).met
+    both = REPO_MK + b"\n" + NODE_REPO_MK
+    files = _files(**{"Repo.mk": both})
+    files[NODE_TEST] = NODE_BYTES
+    assert _evaluate(Fakes(files)).met
+    assert _evaluate(Fakes(files, tests=((NODE_TEST, NODE_SHA),))).met
+    path = "tests/governance/test_widget_audit.py"
+    files[path] = TEST_BYTES
+    assert _codes(_evaluate(Fakes(files, tests=((path, TEST_SHA),)))) == [mp.AUDIT_TEST_UNCOLLECTED]
