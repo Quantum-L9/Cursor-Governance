@@ -11,6 +11,9 @@ Caller taxonomy (ADR-0030): this is the operator / deterministic-adapter
 form — ``python -m ops.memory.cli write``. It is not the model's
 ``write_governed`` path and it is never a reason to import a provider client.
 
+Default OFF (operator decision MEM16, CANONICAL_LAW §8.18): the write runs
+only when ``L9_MEMORY_PR_PUBLISH_WRITES=1``; otherwise no Memory call is made.
+
 Fail-open: a missing runtime, a refused write, or ``L9_PR_PUBLISH_MEMORY=0``
 must not fail a PR that already opened. Exit 0 always.
 """
@@ -46,6 +49,16 @@ TIMEOUT_RETURNCODE = 124
 #: the identity the caller just supplied, and the handoff would be written
 #: under the previous PR's idempotency key.
 IDENTITY_KEYS = ("repo", "number", "head_sha", "head")
+
+
+#: Automatic PR-publish Memory writes are off unless this is exactly ``1``
+#: (operator decision MEM16, CANONICAL_LAW §8.18). Read before any Memory I/O.
+WRITES_SWITCH = "L9_MEMORY_PR_PUBLISH_WRITES"
+
+
+def writes_enabled() -> bool:
+    """True only when the operator switched automatic PR-publish writes on."""
+    return os.environ.get(WRITES_SWITCH, "").strip() == "1"
 
 
 def _enabled() -> bool:
@@ -337,6 +350,23 @@ def main(argv: list[str] | None = None) -> int:
     agent_id = (
         args.agent_id or _derived_agent_id() or os.environ.get("L9_MEMORY_AGENT_ID") or "cursor"
     )
+
+    if not writes_enabled():
+        # No Memory call of any kind; the relay queue is not touched.
+        print(
+            f"pr publish memory: off ({WRITES_SWITCH} is not 1; CANONICAL_LAW §8.18)",
+            file=sys.stderr,
+        )
+        _write_receipt(
+            workspace,
+            {
+                "schema": SCHEMA,
+                "status": "SKIP",
+                "reason": f"automatic writes off ({WRITES_SWITCH} unset)",
+                "written_at": datetime.now(UTC).isoformat(),
+            },
+        )
+        return 0
 
     if not _enabled():
         print("pr publish memory: SKIP (disabled)")

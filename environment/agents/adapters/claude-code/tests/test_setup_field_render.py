@@ -10,6 +10,7 @@ thing a human pastes.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -159,7 +160,12 @@ def test_setup_runs_the_prelude_first_and_the_epilogue_on_exit() -> None:
     hook = text.index(
         'if [ "${L9_GOVERNANCE_BOOTSTRAPPED:-}" = "1" ]; then\n  _L9_BOOTSTRAP_STEPS='
     )
-    assert hook < text.index("if ! have gh; then")  # before setup.sh's own first step
+    # Before setup.sh's own first step, anchored on the numbered step marker
+    # ("# 1) ...") rather than on that step's command, so a change to what step 1
+    # runs (D2-ENV) cannot move the anchor.
+    first_step = re.search(r"(?m)^# [1-9][0-9]*\) ", text)
+    assert first_step is not None, "setup.sh has no numbered step after the hand-off"
+    assert hook < first_step.start()
     block = text[hook : text.index("\nfi\n", hook)]
     assert block.index("l9_bootstrap_prelude") < block.index(
         "trap 'l9_bootstrap_epilogue \"$?\"' EXIT"

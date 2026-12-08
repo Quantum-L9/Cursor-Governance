@@ -790,3 +790,104 @@ def test_host_session_start_hook_is_context_only(host: str) -> None:
             assert token not in command, f"{rel}: SessionStart hook contains {token!r}"
         assert "ops/config/memory-auth0-onboarding.yaml" in command
         assert "memory.write_agent" in command
+
+
+# ---------------------------------------------------------------------------
+# MEM-G5: the namespace bound applies to candidate ingest
+# ---------------------------------------------------------------------------
+
+_CANDIDATE_ADMITTED = {
+    "status": "admitted",
+    "candidate_id": "cursor-continuation:x",
+    "namespace": "cursor-governance",
+    "record_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "write_receipt_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+    "storage_committed": True,
+    "memory_state": "active",
+    "reason": None,
+}
+
+
+def _bounded_client(bound, fake_cli: FakeMemoryCli) -> MemoryControlPlaneClient:
+    """claude-session-end (admits ingest_candidate) bound to {cursor-governance}."""
+
+    import dataclasses  # noqa: PLC0415
+
+    client = _client(bound, fake_cli, "claude-session-end")
+    assert client.envelope is not None
+    client.envelope = dataclasses.replace(
+        client.envelope, namespaces=frozenset({"cursor-governance"})
+    )
+    return client
+
+
+def _in_namespace(namespace: str | None) -> dict:
+    candidate = _candidate()
+    source = dict(candidate["source"])
+    if namespace is None:
+        source.pop("namespace", None)
+    else:
+        source["namespace"] = namespace
+    return {**candidate, "source": source}
+
+
+@pytest.mark.parametrize("carrier", ["local", "relay"])
+def test_candidate_outside_the_declared_namespaces_is_refused_before_spawn_or_relay(
+    bound, fake_cli, tmp_path, monkeypatch, carrier
+) -> None:
+    from ops.memory import relay  # noqa: PLC0415
+    from ops.memory.hook_carrier import CARRIER_ENV  # noqa: PLC0415
+
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setenv(CARRIER_ENV, carrier)
+    client = _bounded_client(bound, fake_cli)
+    outcome = client.ingest_candidate(_in_namespace("website-bot"), workspace=str(tmp_path))
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert "may write only to cursor-governance" in (outcome.error or "")
+    assert "'website-bot'" in (outcome.error or "")
+    assert outcome.fault_class == FAULT_CANONICAL
+    assert fake_cli.calls == [], "an envelope refusal must never reach the memory CLI"
+    assert relay.pending(tmp_path) == [], "an envelope refusal must never be relayed"
+
+
+def test_candidate_in_a_declared_namespace_reaches_the_next_stage(bound, fake_cli) -> None:
+    fake_cli.reply("ingest-governed-candidate", 0, _CANDIDATE_ADMITTED)
+    client = _bounded_client(bound, fake_cli)
+    outcome = client.ingest_candidate(_in_namespace("cursor-governance"), workspace=WS)
+    assert outcome.status is OutcomeStatus.OK, outcome.error
+    assert any("ingest-governed-candidate" in args for args, _cwd, _stdin in fake_cli.calls)
+
+
+@pytest.mark.parametrize("namespace", [None, ""])
+def test_candidate_with_no_namespace_is_not_bound_by_the_namespace_list(
+    bound, fake_cli, namespace
+) -> None:
+    """Unchanged from main: an unnamed candidate is not checked against namespaces."""
+
+    fake_cli.reply("ingest-governed-candidate", 0, _CANDIDATE_ADMITTED)
+    client = _bounded_client(bound, fake_cli)
+    outcome = client.ingest_candidate(_in_namespace(namespace), workspace=WS)
+    assert outcome.status is OutcomeStatus.OK, outcome.error
+    assert any("ingest-governed-candidate" in args for args, _cwd, _stdin in fake_cli.calls)
+
+
+def test_audit_mem_g5_candidate_with_a_non_mapping_source_is_refused_as_on_main(
+    bound, fake_cli
+) -> None:
+    """Auditor finding (MEM-G5): a candidate naming no namespace behaves as on main.
+
+    A candidate whose ``source`` is not a mapping names no namespace. On main the
+    envelope guard runs first and refuses it on a provenance-required surface
+    (``provenance`` is False when ``source`` is not a mapping), so the caller gets
+    ``REJECTED:envelope`` and nothing reaches the memory CLI. Reading
+    ``source.namespace`` before the guard must not turn that refusal into a crash.
+    """
+
+    client = _client(bound, fake_cli, "claude-session-end")
+    assert client.envelope is not None and client.envelope.provenance_required
+    candidate = {**_candidate(), "source": "not-a-mapping"}
+    outcome = client.ingest_candidate(candidate, workspace=WS)
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert fake_cli.calls == [], "an envelope refusal must never reach the memory CLI"

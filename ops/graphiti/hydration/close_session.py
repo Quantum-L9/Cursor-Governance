@@ -106,6 +106,8 @@ DISTILL_MIN_BUDGET = 3.0
 
 STATUS_CLOSED_CANONICALLY = _latches.STATUS_CLOSED_CANONICALLY
 STATUS_CLOSE_INCOMPLETE = _latches.STATUS_CLOSE_INCOMPLETE
+#: Why a close without a resolvable HEAD stays incomplete (MEM-G4).
+HEAD_UNRESOLVED_REASON = "head unresolved; continuation not written"
 STATUS_CLOSE_CONFLICTED = _latches.STATUS_CLOSE_CONFLICTED
 PRODUCER_VERSION = "2.0.0"
 
@@ -617,6 +619,30 @@ def close_session(
     workspace = context.git_root or str(project)
     head = repository_state_digest(project)
     repository_identity = context.repository_identity or namespace
+    if not head:
+        # MEM-G4: never fabricate a source SHA. The governed candidate's
+        # ``source_sha`` binds the continuation's freshness to a checkout
+        # (ops/memory/session_contracts.py); a placeholder would assert a
+        # checkout that does not exist. Without HEAD no continuation is written
+        # and the close is left incomplete through the same obligation path an
+        # unbound runtime takes below (``close_incomplete``, surfaced by
+        # SessionStart as CLOSE_GAP and repaired by /end-session). No Memory
+        # call is made.
+        reason_text = HEAD_UNRESOLVED_REASON
+        report["warnings"].append(reason_text)
+        report["incomplete_reason"] = reason_text
+        report["status"] = STATUS_CLOSE_INCOMPLETE
+        _persist_obligation(
+            project,
+            session_id,
+            report,
+            status=STATUS_CLOSE_INCOMPLETE,
+            dry_run=dry_run,
+            canonical_namespace_requested=namespace,
+            failure_class="head_unresolved",
+            last_error_code="HEAD_UNRESOLVED",
+        )
+        return report
 
     if is_background_agent and not transcript:
         report["warnings"].append("background agent without transcript — Phase A git-only")
@@ -668,7 +694,7 @@ def close_session(
     previous = _previous_continuation(project, session_id, carrier) if carrier else None
     candidate = capsule.to_governed_candidate(
         namespace=namespace,
-        source_sha=head or "0" * 40,
+        source_sha=head,
         agent_id=identity["agent_id"],
         supersedes=[previous] if previous else (),
     )
