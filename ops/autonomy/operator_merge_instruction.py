@@ -117,6 +117,14 @@ else: it is never a merge instruction (:func:`receipt_verdict` refuses it,
 :func:`find_instruction` never covers it), never publication, execution,
 admission or deployment authority (INV-DECISION-ACCEPT-01).
 
+A third kind, **campaign delegation** (PEC-DELEG): ``delegate campaign <id>``
+and ``revoke delegation [of campaign] <id>``, each its own sentence, typed in
+the session that will dispatch. :func:`delegation_verdict` is its reader and
+``campaign_authority.delegated_invocation`` chains it with that session's role
+record (a CTO reporting to a master). It lets that session run the campaign's
+Program Execution without retyping an invocation per run, and nothing else
+(INV-CAMPAIGN-DELEGATION-01).
+
 Metadata:
   layer: ops
   role: merge_authorization
