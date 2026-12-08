@@ -19,7 +19,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c2d57f8642b43ec5dcdbb8409641e83550769cff2fe56d8a6d811c1d8baf32c4"
+      "sha256": "2c94c8b4aa72621d65399f1bbc9a7d3a3a1517c582bc355b0eb1c323f4dfd6a3"
     },
     {
       "path": "Run 1 Agent Feedback Analysis.md",
@@ -131,7 +131,7 @@
     },
     {
       "path": "adapters/claude-code/permission_renderer.py",
-      "sha256": "8f8691ba097fb7b0393bd4a12e253573b4acc9435726d55747abe5025e57cd36"
+      "sha256": "d56976fa4729e8332c864ecb219a731ff8c63c18c3a73262bad271d842ab869f"
     },
     {
       "path": "adapters/claude-code/provider.py",
@@ -2167,7 +2167,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "3c850afa0553cdae4707f9dfc68bcc09496cb8a68026b6f4f635941a0c153038"
+      "sha256": "a7a9257dcda7e1872f824d64f956662957261a271b8a1cbf0035d014b38e0e84"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2452,6 +2452,10 @@
     {
       "path": "scripts/tests/test_pec_formatter_equivalence_audit.py",
       "sha256": "a99d0c4c0c541fced180f83d23a77e19f0d76358ab4de08b5149f3dce626a2e7"
+    },
+    {
+      "path": "scripts/tests/test_pec_generators_dispatch.py",
+      "sha256": "1e52c7e7f2348eb70b597fe90d965e97c75f287e7b6d2cbd410cf23664d4f749"
     },
     {
       "path": "scripts/tests/test_pec_lease_cap.py",
