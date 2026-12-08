@@ -472,10 +472,12 @@ def _lcto_pec_reason(
 def _is_lcto_pec_auditor_launch(tool_input: Any, held: dict[str, Any], session: str | None) -> bool:
     """True only for the sub-CTO's own auditor, launched exactly as launch-spec prints it.
 
-    The receipt must be readable and name this session, the prompt must be byte for byte
-    ``cto_mode.auditor_launch_prompt`` for this session, and no ``role:cto`` tag may ride on
-    it. Anything else (a coding agent, a CTO, an edited prompt, another CTO's auditor) stays
-    denied. A contract that cannot be loaded admits nothing (fail closed).
+    The receipt must be readable and name this session (the host id PreToolUse sends), the
+    prompt must be byte for byte ``cto_mode.auditor_launch_prompt`` for the receipt's CTO
+    address (``cto_mode.lcto_pec_cto_address``: the cross-session id on cloud), and no
+    ``role:cto`` tag may ride on it. Anything else (a coding agent, a CTO, an edited prompt,
+    another CTO's auditor) stays denied. A contract that cannot be loaded admits nothing
+    (fail closed).
     """
     if not isinstance(tool_input, dict) or not _is_auditor_launch(tool_input):
         return False
@@ -491,7 +493,12 @@ def _is_lcto_pec_auditor_launch(tool_input: Any, held: dict[str, Any], session: 
     try:
         import cto_mode  # noqa: PLC0415 - loaded only for a /lcto-pec auditor launch
 
-        expected = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), owner.strip())
+        # The auditor registers against the sub-CTO's canonical address: its cross-session id
+        # on cloud (what create_session makes the parent), else its host id.
+        address = cto_mode.lcto_pec_cto_address(held, session)
+        if address is None:
+            return False
+        expected = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), address)
     except Exception:  # noqa: BLE001 - an unreadable contract admits no launch
         return False
     return tool_input.get("append_system_prompt") == expected

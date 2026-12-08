@@ -815,20 +815,50 @@ def lcto_pec_receipt(workspace: Path, session_id: str | None = None) -> dict[str
     return {**state, "path": str(path)}
 
 
-def lcto_pec_launch_refusal(held: dict[str, Any], role: str, cto_session: str) -> str | None:
+def lcto_pec_cto_address(held: dict[str, Any], current_session: str | None = None) -> str | None:
+    """The one id the /lcto-pec sub-CTO's own children address as their CTO, or None.
+
+    On Claude Code cloud a session has two ids: the host id the receipt is keyed by
+    (``resolve_session_id``, what PreToolUse sends as ``session_id``) and the cross-session id
+    ``session_<x>`` (``session_role.remote_session_id``), which create_session makes the
+    child's parent and which PROTO-NEST requires as ``--cto-session``. The receipt binds both;
+    the cross-session id is the canonical address when one is known, else the host id.
+
+    A receipt written before it bound the cross-session id resolves it from the live host only
+    when ``current_session`` is the receipt's own session. Fail closed: an unreadable receipt,
+    or one without an owning session, has no address.
+    """
+    if held.get("state") == "UNREADABLE":
+        return None
+    owner = held.get("session_id")
+    if not isinstance(owner, str) or not owner.strip():
+        return None
+    bound = held.get("remote_session_id")
+    if isinstance(bound, str) and bound.strip():
+        return bound.strip()
+    if current_session and current_session.strip() == owner.strip():
+        live = launch_caller_session()
+        if live:
+            return live
+    return owner.strip()
+
+
+def lcto_pec_launch_refusal(
+    held: dict[str, Any], role: str, cto_session: str, current_session: str | None = None
+) -> str | None:
     """The launch-spec refusal for a /lcto-pec receipt holder, or None for its one auditor.
 
     ONE AUDITOR PER CTO (governance/lcto-pec-mode/MODE.yaml): the sub-CTO launches one auditor
     only, as its own child. Every other role (a coding agent, a CTO) stays refused. Fail
-    closed: an unreadable receipt, or one that does not name the auditor's CTO session as its
-    own, refuses the auditor too.
+    closed: an unreadable receipt, or one whose CTO address (``lcto_pec_cto_address``) is not
+    the auditor's ``--cto-session``, refuses the auditor too.
     """
     if role != ROLE_AUDITOR:
         return "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION"
-    owner = held.get("session_id")
-    if held.get("state") == "UNREADABLE" or not isinstance(owner, str) or not owner.strip():
+    address = lcto_pec_cto_address(held, current_session)
+    if address is None:
         return "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION"
-    if cto_session.strip() != owner.strip():
+    if cto_session.strip() != address:
         return "LCTO_PEC_AUDITOR_NOT_OWN_CHILD"
     return None
 
@@ -847,6 +877,8 @@ def request_lcto_pec(workspace: Path, session_id: str | None = None) -> Path:
         "schema": LCTO_PEC_STATE_SCHEMA,
         "mode": LCTO_PEC,
         "session_id": current,
+        # The cross-session id this session's children address as their CTO (cloud only).
+        "remote_session_id": launch_caller_session() or None,
         "contract": str(LCTO_PEC_CONTRACT),
         "contract_sha256": hashlib.sha256(LCTO_PEC_CONTRACT.read_bytes()).hexdigest(),
         "enforcement": LCTO_PEC_ENFORCEMENT,
@@ -1292,7 +1324,9 @@ class CtoMode(ProjectionMode):
         # below. No receipt, no change.
         held = lcto_pec_receipt(args.workspace.resolve(), args.session_id)
         if held is not None:
-            refused = lcto_pec_launch_refusal(held, args.role, args.cto_session)
+            refused = lcto_pec_launch_refusal(
+                held, args.role, args.cto_session, resolve_session_id(args.session_id)
+            )
             if refused:
                 return _refuse(refused)
         record: dict[str, Any] | None = None
