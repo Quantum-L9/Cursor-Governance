@@ -2466,7 +2466,7 @@ def default_make_pr(pec_workspace: Path, campaign_id: str) -> dict[str, Any]:
     """
     module = _load_script("campaign_publish", PE_ROOT / "scripts" / "campaign_publish.py")
     target, blueprint = _launch_target(pec_workspace)
-    authority, _invocation = admit_operator_invocation()
+    authority, _invocation = admit_invocation()
     try:
         return module.publish_campaign(
             pec_workspace=pec_workspace,
@@ -2631,7 +2631,7 @@ def default_publish_task(pec_workspace: Path, campaign_id: str, task_id: str) ->
     """
     module = campaign_publish_module()
     target, blueprint = _launch_target(pec_workspace)
-    authority, _invocation = admit_operator_invocation()
+    authority, _invocation = admit_invocation()
     try:
         return module.publish_task(
             pec_workspace=pec_workspace,
@@ -7552,45 +7552,36 @@ def _campaign_authority_module() -> Any:
     return _load_script("pe_campaign_authority", PE_ROOT / "scripts/campaign_authority.py")
 
 
-def admit_operator_invocation() -> tuple[dict[str, Any], dict[str, Any]]:
-    """The profile's campaign authority and the operator's invocation for this run.
+def admit_invocation() -> tuple[dict[str, Any], dict[str, Any]]:
+    """The profile's campaign authority and the record of who invoked this run.
 
-    Program Execution is connected to the Autonomy Surface Profile and runs
-    only at the stage that profile names. At the `manual` stage that means an
-    explicit operator statement for every run -- fresh or resumed -- so the
-    runner refuses here, before it compiles, writes or executes anything.
+    Program Execution runs only at the stage the Autonomy Surface Profile names
+    (an absent block or an unknown stage still executes nothing). Who invokes
+    it is not a gate (CL16, operator decision 2026-12-08): any agent instructed
+    to use it may. The invocation record is traceability only; it never
+    refuses.
     """
     module = _campaign_authority_module()
     try:
         authority = module.load_campaign_authority(GOV_ROOT)
-        invocation = module.operator_invocation(authority)
     except module.CampaignAuthorityError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
-    return authority, invocation
-
-
-def require_coding_agent_mode(authority: dict[str, Any]) -> dict[str, Any]:
-    """The operator's /coding-agent session mode, or CODING_AGENT_MODE_OFF."""
-    module = _campaign_authority_module()
-    try:
-        return module.coding_agent_mode(authority)
-    except module.CampaignAuthorityError as exc:
-        raise CampaignError(str(exc), error_code=exc.code) from exc
+    return authority, module.invocation_record(authority)
 
 
 def default_bind_projection(authority: dict[str, Any]) -> dict[str, Any]:
-    """Bind at bootstrap and resume, only while the operator has /coding-agent on.
+    """Bind the run to the admitted coding-agent execution projection.
 
-    The session mode is read first (CODING_AGENT_MODE_OFF unless ACTIVE), the
-    pipeline then binds through the profile's own status reader, and the two
-    must name the same bundle revision and view digests
-    (CODING_AGENT_MODE_MISMATCH). Live path never honors a skip env; tests
-    inject Hooks.bind_projection.
+    The projection is a property of the run and its workers' contract, not of
+    the invoking session: the invoker's own /coding-agent mode is no
+    precondition (CL16). The binding is still refused unless the profile's own
+    status reader verifies the bundle as admitted and current, and a resume
+    under a different bundle is refused (PROJECTION_BINDING_DRIFT). Live path
+    never honors a skip env; tests inject Hooks.bind_projection.
     """
     module = _campaign_authority_module()
     try:
-        mode = module.coding_agent_mode(authority)
-        return module.bind_with_mode(module.bind_coding_projection(GOV_ROOT, authority), mode)
+        return module.bind_coding_projection(GOV_ROOT, authority)
     except module.CampaignAuthorityError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
 
@@ -7602,21 +7593,25 @@ def record_campaign_admission(
     *,
     trace: pe_trace.ExecutionTrace | None,
 ) -> None:
-    """Persist who asked for this run and what the pipeline was bound to."""
+    """Persist who invoked this run (audit only, CL16) and what the pipeline was bound to."""
     module = _campaign_authority_module()
+    record = dict(invocation)
+    if record.get("campaign_id") in (None, "", "unknown"):
+        record["campaign_id"] = pec_workspace.name
     try:
         module.record_projection_binding(pec_workspace, binding)
-        module.record_invocation(pec_workspace, invocation)
+        module.record_invocation(pec_workspace, record)
     except module.CampaignAuthorityError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
     emit(
         trace,
         "CAMPAIGN_ADMITTED",
         "authority",
-        "operator_invocation_and_projection_binding",
+        "invocation_record_and_projection_binding",
         metadata={
-            "stage": invocation.get("stage"),
-            "statement_digest": invocation.get("statement_digest"),
+            "stage": record.get("stage"),
+            "invoker_role": (record.get("invoker") or {}).get("role"),
+            "instruction_digest": record.get("instruction_digest"),
             "profile_ref": binding.get("profile_ref"),
             "bundle_revision": binding.get("bundle_revision"),
             "projection_status": binding.get("status"),
@@ -7750,7 +7745,7 @@ def resume_live_campaign(
     admit_resume_identity(pec_workspace, campaign_id)
     # A resumed run is a new run: it needs the operator's invocation again and
     # the projection must still be the one this campaign was bootstrapped under.
-    campaign_authority, invocation = admit_operator_invocation()
+    campaign_authority, invocation = admit_invocation()
     with traced(trace, "bootstrap", "bind_coding_projection"):
         projection_binding = (hooks.bind_projection or default_bind_projection)(campaign_authority)
     record_campaign_admission(pec_workspace, invocation, projection_binding, trace=trace)
@@ -8561,7 +8556,7 @@ def _stage_runtime(run: _CampaignRun) -> CampaignReport:
 
     # The pipeline is bound to the coding-agent execution projection before a
     # runtime exists for it: an unverified binding bootstraps nothing.
-    campaign_authority, invocation = admit_operator_invocation()
+    campaign_authority, invocation = admit_invocation()
     with traced(trace, "bootstrap", "bind_coding_projection"):
         projection_binding = (hooks.bind_projection or default_bind_projection)(campaign_authority)
     bound_revision = str(projection_binding.get("bundle_revision"))[:12]
@@ -9108,7 +9103,7 @@ def _run_campaign_stages(
     requested_until = until
     until = normalize_until(until)
     hooks = hooks or Hooks()
-    campaign_authority, _invocation = admit_operator_invocation()
+    campaign_authority, _invocation = admit_invocation()
     fast = fast_mode(fast)
     timing = _load_script("pe_timing", PE_ROOT / "scripts/pe_timing.py")
     timer = timing.StageTimer()
@@ -9156,12 +9151,6 @@ def _run_campaign_stages(
     finished = _stage_classify_and_prime(run)
     if finished is not None:
         return finished
-    if hooks.bind_projection is None:
-        # The input is classified (a rejected input is answered first); refuse
-        # before isolation, compile or any write when the operator's
-        # /coding-agent mode is off. Bootstrap and resume check it again and
-        # bind against it, so a mode turned off mid-campaign still stops.
-        require_coding_agent_mode(campaign_authority)
     for stage in (
         _stage_isolate_and_emit,
         _stage_blueprint,
