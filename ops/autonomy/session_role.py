@@ -462,6 +462,182 @@ def seed_assignment(text: str) -> dict[str, str] | None:
     return {"lane": lane.group("lane"), "lane_pr": pr.group("pr")}
 
 
+# --- CG#1623: the CTO launch record ---------------------------------------------------
+# Equality of the server parent with the ``cto_session`` the auditor registered under does
+# not prove the parent is a commissioned CTO: any session can launch a child, and the child
+# chooses what it registers. ``cto_mode.py launch-spec --commission-event`` (from a session in
+# CTO mode) appends one ``L9-Launch-Record:`` line to the auditor's seed. It binds the seed
+# body (sha256), lane, Lane-PR and parent, and names the parent's commissioning event: the
+# operator's own typed ``/lcto`` in the parent session. The child re-reads that event from
+# the server (``get_event`` on the parent) and accepts only a human-typed ``/lcto``. A model
+# can write a record but cannot type an operator message into its own session.
+
+LAUNCH_RECORD_SCHEMA = "l9.cto-launch-record/v1"
+LAUNCH_RECORD_PREFIX = "L9-Launch-Record:"
+COMMISSION_COMMAND = "/lcto"
+#: inbound origins of events a session or tool produced, never an operator typing.
+_MACHINE_ORIGINS = frozenset({SEED_ORIGIN, "send_message", "mcp_send_message", "trigger"})
+_COMMISSION = re.compile(
+    r"(?:^|<command-name>)" + re.escape(COMMISSION_COMMAND) + r"(?:\s|</command-name>|$)"
+)
+
+
+def encode_launch_record(record: dict[str, Any]) -> str:
+    """The seed line carrying ``record`` (canonical JSON, base64url, no padding)."""
+    import base64  # noqa: PLC0415
+
+    raw = json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return f"{LAUNCH_RECORD_PREFIX} {base64.urlsafe_b64encode(raw).decode('ascii').rstrip('=')}"
+
+
+def build_launch_record(
+    *, cto_session: str, lane: str, lane_pr: str, body: str, commission_event: str, nonce: str
+) -> dict[str, Any]:
+    return {
+        "schema": LAUNCH_RECORD_SCHEMA,
+        "role": ROLE_AUDITOR,
+        "cto_session": cto_session,
+        "lane": lane,
+        "lane_pr": lane_pr,
+        "body_sha256": _digest(body),
+        "commission": {"session": cto_session, "event_uuid": commission_event},
+        "nonce": nonce,
+    }
+
+
+def split_launch_record(text: str) -> tuple[dict[str, Any] | None, str, str | None]:
+    """(record, body, error) from a seed. The record is the seed's last non-empty line and
+    the only ``L9-Launch-Record:`` line; the body is everything before it."""
+    import base64  # noqa: PLC0415
+
+    lines = text.rstrip("\n").split("\n")
+    marked = [i for i, line in enumerate(lines) if line.startswith(LAUNCH_RECORD_PREFIX)]
+    if not marked:
+        return None, text, "seed carries no L9-Launch-Record (CG#1623)"
+    if len(marked) != 1 or marked[0] != len(lines) - 1:
+        return None, text, "L9-Launch-Record must be the seed's single last line"
+    body = "\n".join(lines[:-1])
+    token = lines[-1][len(LAUNCH_RECORD_PREFIX) :].strip()
+    try:
+        record = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+    except (ValueError, TypeError):
+        return None, body, "L9-Launch-Record does not decode"
+    if not isinstance(record, dict) or record.get("schema") != LAUNCH_RECORD_SCHEMA:
+        return None, body, f"L9-Launch-Record is not {LAUNCH_RECORD_SCHEMA}"
+    return record, body, None
+
+
+def launch_record_reasons(seed_text: str, *, parent: str) -> tuple[list[str], dict[str, Any]]:
+    """Why the seed's launch record does not bind this seed to ``parent`` (the server parent).
+
+    Returns (reasons, commission) where commission is the record's {session, event_uuid}."""
+    record, body, error = split_launch_record(seed_text)
+    if record is None:
+        return [str(error)], {}
+    reasons: list[str] = []
+    if record.get("role") != ROLE_AUDITOR:
+        reasons.append("launch record is not an auditor launch")
+    if not parent or record.get("cto_session") != parent:
+        reasons.append("launch record names another parent than the server's")
+    if record.get("body_sha256") != _digest(body):
+        reasons.append("launch record body digest differs from the seed body")
+    assigned = seed_assignment(body)
+    if assigned is None or (
+        record.get("lane") != assigned["lane"]
+        or str(record.get("lane_pr") or "").lower() != assigned["lane_pr"].lower()
+    ):
+        reasons.append("launch record lane or Lane-PR differs from the seed's")
+    raw = record.get("commission")
+    commission: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    if commission.get("session") != parent or not commission.get("event_uuid"):
+        reasons.append("launch record commission does not name the parent's own event")
+    return reasons, commission
+
+
+def _event_text(content: Any) -> str | None:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        texts = [b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+        if texts and all(isinstance(t, str) for t in texts):
+            return "\n".join(texts)
+    return None
+
+
+def commission_event_reason(response: Any, event_uuid: str) -> str | None:
+    """None when ``response`` (a get_event result) is the operator's own typed ``/lcto``."""
+    response = _as_json(response)
+    ccr = response.get("ccr") if isinstance(response, dict) else None
+    ccr = ccr if isinstance(ccr, dict) else response
+    data = ccr.get("data") if isinstance(ccr, dict) else None
+    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+        return "commission result is not one server event"
+    user = data[0].get("user")
+    catchall = user.get("internal_anthropic_catchall") if isinstance(user, dict) else None
+    if not isinstance(catchall, dict) or user.get("uuid") != event_uuid:
+        return "commission result is not the named event"
+    if catchall.get("text_not_typed") or catchall.get("inbound_origin") in _MACHINE_ORIGINS:
+        return "commission event was not typed by the operator"
+    if catchall.get("inbound_origin"):
+        return f"commission event origin {catchall['inbound_origin']!r} is not an operator's"
+    message = catchall.get("message")
+    text = _event_text(message.get("content")) if isinstance(message, dict) else None
+    if not text or not _COMMISSION.search(text.strip()):
+        return f"commission event does not invoke {COMMISSION_COMMAND}"
+    return None
+
+
+def _transcript_tool_calls(transcript: Path, tool_name: str) -> list[tuple[Any, Any]]:
+    """Every (input, result content) pair the host transcript records for ``tool_name``:
+    an assistant ``tool_use`` answered by a non-error user ``tool_result``."""
+    uses: dict[str, Any] = {}
+    results: dict[str, Any] = {}
+    try:
+        lines = transcript.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        message = record.get("message") if isinstance(record, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if record.get("type") == "assistant" and block.get("type") == "tool_use":
+                if block.get("name") == tool_name and isinstance(block.get("id"), str):
+                    uses[block["id"]] = block.get("input")
+            elif (
+                record.get("type") == "user"
+                and block.get("type") == "tool_result"
+                and not block.get("is_error")
+                and isinstance(block.get("tool_use_id"), str)
+            ):
+                results[block["tool_use_id"]] = block.get("content")
+    return [(uses[k], results[k]) for k in uses if k in results]
+
+
+def commission_reasons(transcript: Path, commission: dict[str, Any]) -> list[str]:
+    """[] when this session's host transcript holds a ``get_event`` of the parent's
+    commissioning event and the server returned the operator's typed ``/lcto``."""
+    session, uuid = str(commission.get("session") or ""), str(commission.get("event_uuid") or "")
+    last = "host transcript holds no get_event of the parent's commissioning event"
+    for tool_input, content in _transcript_tool_calls(transcript, ASSIGNMENT_TOOL):
+        if not isinstance(tool_input, dict) or tool_input.get("session_id") != session:
+            continue
+        if tool_input.get("event_uuid") != uuid:
+            continue
+        reason = commission_event_reason(content, uuid)
+        if reason is None:
+            return []
+        last = reason
+    return [last]
+
+
 def _targets_own_session(tool_input: Any, remote_id: str, *, required: bool) -> bool:
     """The tool call addressed this session: its ``session_id`` argument, compared against
     the id the host gives this session (never taken from the argument itself)."""
@@ -705,6 +881,13 @@ def assignment_reasons(
         reasons.append("the get_session result describes another session")
     elif not cto_session or record[1] != cto_session:
         reasons.append("host-observed parent session is not this session's CTO")
+    else:
+        # CG#1623: equality is not registration. The seed must carry the parent's launch
+        # record, and the parent's commissioning event must be the operator's typed /lcto.
+        launch, commission = launch_record_reasons(seed["text"], parent=record[1])
+        reasons.extend(launch)
+        if not launch:
+            reasons.extend(commission_reasons(transcript, commission))
     return reasons
 
 

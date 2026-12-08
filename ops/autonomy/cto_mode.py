@@ -405,6 +405,49 @@ def launch_caller_session() -> str:
     return remote_session_id()
 
 
+def _attach_launch_record(
+    spec: dict[str, Any], args: argparse.Namespace, brief: str, kind: str
+) -> str | None:
+    """CG#1623: render the auditor's complete seed with its launch record; or why not.
+
+    The caller must be in CTO mode (``session_role.cto_session_mode``: a role record ``cto``
+    or this session's /lcto marker in the workspace). The record binds the seed body, lane,
+    Lane-PR and parent, and names the commissioning event the child re-reads from the server.
+    """
+    import secrets  # noqa: PLC0415
+
+    import session_role  # noqa: PLC0415 - session_role imports this module
+
+    if kind != "auditor":
+        return "LAUNCH_RECORD_NEEDS_AUDITOR_BRIEF"
+    workspace = Path(args.workspace).resolve()
+    if session_role.cto_session_mode(args.session_id, workspace) is None:
+        return "LAUNCH_RECORD_CALLER_NOT_CTO"
+    event = str(args.commission_event).strip()
+    if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", event):
+        return "LAUNCH_RECORD_COMMISSION_EVENT_MALFORMED"
+    lane_pr = session_role._LANE_PR.search(brief)
+    if lane_pr is None:
+        return "LAUNCH_RECORD_LANE_PR_MISSING"
+    lane = (getattr(args, "launch_lane", None) or "").strip() or Path(args.brief).stem
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", lane):
+        return "LAUNCH_RECORD_LANE_MALFORMED"
+    verdict = AUDIT_VERDICT_INSTRUCTION.rstrip("\n")
+    body = f"CTO ASSIGN {lane}\n\n{brief.rstrip()}\n\n{verdict}"
+    launch = session_role.build_launch_record(
+        cto_session=args.cto_session.strip(),
+        lane=lane,
+        lane_pr=lane_pr.group("pr"),
+        body=body,
+        commission_event=event,
+        nonce=secrets.token_hex(16),
+    )
+    session = spec.setdefault("create_session", {})
+    session["prompt"] = body + "\n" + session_role.encode_launch_record(launch)
+    spec["launch_record"] = launch
+    return None
+
+
 def _refuse(reason: str) -> int:
     print(json.dumps({"mode": "REFUSED", "reason": reason}, sort_keys=True))
     return BRIEF_REFUSED_EXIT
@@ -1223,6 +1266,21 @@ class CtoMode(ProjectionMode):
             ),
         )
         parser.add_argument(
+            "--commission-event",
+            default=None,
+            help=(
+                "launch-spec, Brief-Kind: auditor (CG#1623): the uuid of this CTO session's own "
+                "operator-typed /lcto event. Renders the complete seed (create_session.prompt) "
+                "ending in an L9-Launch-Record line the auditor verifies against the server. "
+                "Refused unless this session is in CTO mode. Absent: the spec is unchanged"
+            ),
+        )
+        parser.add_argument(
+            "--launch-lane",
+            default=None,
+            help="with --commission-event: the lane id named in the seed's CTO ASSIGN line",
+        )
+        parser.add_argument(
             "--mode",
             choices=MODE_CHOICES,
             default=None,
@@ -1287,6 +1345,10 @@ class CtoMode(ProjectionMode):
             return code
         spec = json.loads(printed)
         spec["brief"] = record
+        if getattr(args, "commission_event", None):
+            refused = _attach_launch_record(spec, args, text, record["kind"])
+            if refused is not None:
+                return _refuse(refused)
         if record["kind"] == "auditor":
             spec["audit_verdict_template"] = AUDIT_VERDICT_TEMPLATE
             session = spec.get("create_session") or {}
