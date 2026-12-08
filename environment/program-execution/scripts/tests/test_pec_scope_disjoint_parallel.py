@@ -254,6 +254,8 @@ class PolicyValidatorTests(unittest.TestCase):
         here = self.tmp / "peer_execution" / "autonomy"
         here.mkdir(parents=True, exist_ok=True)
         shutil.copy(PE_ROOT / "peer_execution/autonomy/scope_disjoint.py", here)
+        # PEC-VELOCITY: the validator also judges the campaign_host block by this sibling.
+        shutil.copy(PE_ROOT / "peer_execution/autonomy/campaign_host.py", here)
         (self.tmp / "registry").mkdir(exist_ok=True)
         (self.tmp / "registry/EXECUTION_CONCURRENCY_POLICY.yaml").write_text(
             yaml.safe_dump(policy), encoding="utf-8"

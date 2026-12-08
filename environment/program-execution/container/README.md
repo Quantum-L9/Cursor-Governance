@@ -117,7 +117,14 @@ backend.
 
 ## Receipt
 
-`<WS>/.l9/pec-container/receipt.json` (`l9.pec-container.receipt/v1`) records:
+Each run writes its own receipt,
+`<WS>/.l9/pec-container/runs/<run id>/receipt.json` (`l9.pec-container.receipt/v1`),
+where the run id is the container name. Parallel containers on one WS therefore
+never overwrite each other's receipt (PEC-VELOCITY), and there is no shared
+"latest" file. Resolve one run's receipt with
+`pec_container.py receipt --workspace <WS> --run <run id>` (no `--run` lists every
+run's receipt); inside the container `PEC_RUN_ID` and `PEC_RECEIPT` name the run
+being executed and published. The receipt records:
 
 - `container_id`, `container_name` and `status`: `dry_run`, `blocked`,
   `running`, `succeeded`, `failed`, `timeout` or `interrupted` (the runner was
@@ -135,6 +142,31 @@ for the preflight, toolchain and baseline steps.
 
 The container is kept after it exits so it can be inspected. Remove it with
 `docker rm <container_id>`.
+
+## Host cap, resource floor and refill (PEC-VELOCITY)
+
+Operator directive (2026-12-08): "increase container cap to 8 for higher velocity
+and concurrent production using PEC - it's slower so running more containers
+concurrently compensates for it's lack of coding speed - but the tortoise won the
+race - so steady progress is the key - but don't let work that can be done sit in
+que needlessly EVER".
+
+- Every container carries the label `l9.pec-campaign=<run id>`. Under a host-wide
+  launch lock (`~/.l9/pec-container/launch.lock`), just before `docker run`, the
+  runner counts this host's running pec-campaign containers and refuses the launch
+  past `campaign_host.max_concurrent_containers` (8) of
+  `registry/EXECUTION_CONCURRENCY_POLICY.yaml` as `PEC_CONTAINER_CAP_REACHED`.
+  An uncountable host is `PEC_CONTAINER_COUNT_UNKNOWN`.
+- A launch is refused as `HOST_RESOURCE_FLOOR` while available memory or idle CPUs
+  (CPU count minus the 1-minute load) are below `campaign_host.resource_floor`, and
+  as `HOST_RESOURCE_UNKNOWN` when either cannot be measured. Every refusal is a
+  named blocker in the run's receipt.
+- A run launched from an /lcto-pec lane queue (`L9_PEC_QUEUE`, `L9_PEC_LANE`, set by
+  `cto_campaign.py pec-fill`) refills the queue when its container exits
+  (`ops/autonomy/pec_fill.py`). A launch the cap or floor refused returns its lane
+  to the queue and refills nothing.
+
+Per-container limits in `pec-container.yaml` are unchanged.
 
 ## Limits
 
