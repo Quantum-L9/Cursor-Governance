@@ -371,6 +371,7 @@ def search_payload(*records: dict[str, Any], status: str = "complete") -> dict[s
             {"record": record, "score": 0.8, "matched_by": ["canonical-store", "tag"]}
             for record in records
         ],
+        "candidate_window_truncated": False,
     }
 
 

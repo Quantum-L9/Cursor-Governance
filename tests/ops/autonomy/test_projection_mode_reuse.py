@@ -442,10 +442,57 @@ def test_5_decisions_are_byte_identical_with_reuse_on_and_off(
     assert "refused_tampered" not in tally
 
 
+#: Definitions lane A1 (conformance-auditor-2026-12-08) had to change to add the auditor launch
+#: role, and the ones it added. B9 (MODE.yaml invariants.spec_self_check): the whole-file guard
+#: forbade the change that lane's spec requires, so it narrows to every other definition. The
+#: launch output of the coding-agent and cto roles stays pinned to origin/main by
+#: test_cto_mode_launch_spec_auditor_role.py
+#: (test_coding_agent_and_cto_specs_are_byte_identical_to_origin_main).
+A1_CHANGED = frozenset(
+    {"check_operating_protocol", "build_launch_spec", "LAUNCH_ROLES", "ProjectionMode._parser"}
+)
+A1_ADDED = frozenset(
+    {
+        "ROLE_AUDITOR",
+        "AUDITOR_PROMPT_REQUIRED",
+        "AUDITOR_PROMPT_WRONG_ROLE",
+        "check_auditor_system_prompt",
+        "render_auditor_prompt",
+    }
+)
+
+
+def _definitions(source: str) -> dict[str, str]:
+    """Every top-level function, class method and assigned name, by its AST dump."""
+    import ast  # noqa: PLC0415
+
+    found: dict[str, str] = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            found[node.name] = ast.dump(node)
+        elif isinstance(node, ast.ClassDef):
+            body = [
+                n for n in node.body if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+            ]
+            found[node.name] = ast.dump(ast.ClassDef(**{**node.__dict__, "body": body}))
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    found[f"{node.name}.{item.name}"] = ast.dump(item)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    found[target.id] = ast.dump(node)
+        else:
+            found[f"<stmt {ast.dump(node)}>"] = ast.dump(node)
+    return found
+
+
 def test_5_projection_mode_itself_is_unchanged() -> None:
-    # Reuse plugs in through evaluate's existing ``verify`` parameter. projection_mode.py stays
-    # byte-identical to the merge base, so /lcto and every CLI call are untouched (the
-    # pec-hardening L4-P0 guard in test_lcto_pec_mode.py asserts the same file).
+    # Reuse plugs in through evaluate's existing ``verify`` parameter. Every definition of
+    # projection_mode.py stays identical to the merge base, so /lcto and every CLI call are
+    # untouched (the pec-hardening L4-P0 guard in test_lcto_pec_mode.py asserts the same file),
+    # except the A1 auditor launch role named above (B9).
     base = subprocess.run(
         ["git", "-C", str(ROOT), "merge-base", "HEAD", "origin/main"],
         capture_output=True,
@@ -454,8 +501,64 @@ def test_5_projection_mode_itself_is_unchanged() -> None:
     ).stdout.strip()
     if not base:
         pytest.skip("origin/main is not available in this checkout")
-    diff = subprocess.run(
-        ["git", "-C", str(ROOT), "diff", "--quiet", base, "--", "ops/autonomy/projection_mode.py"],
-        check=False,
+    then = subprocess.run(
+        ["git", "-C", str(ROOT), "show", f"{base}:ops/autonomy/projection_mode.py"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    now = (ROOT / "ops" / "autonomy" / "projection_mode.py").read_text("utf-8")
+    assert _unexpected_changes(then, now) == []
+
+
+def _unexpected_changes(then_source: str, now_source: str) -> list[str]:
+    """Every definition changed, removed or added outside the named A1 set."""
+    then, now = _definitions(then_source), _definitions(now_source)
+    changed = {name for name in then.keys() & now.keys() if then[name] != now[name]}
+    return sorted(
+        [f"changed {name}" for name in changed - A1_CHANGED]
+        + [f"removed {name}" for name in then.keys() - now.keys()]
+        + [f"added {name}" for name in now.keys() - then.keys() - A1_ADDED]
     )
-    assert diff.returncode == 0
+
+
+_PM_SOURCE = (ROOT / "ops" / "autonomy" / "projection_mode.py").read_text("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "finding"),
+    [
+        # a method body outside the A1 set (the reuse path: evaluate's verify parameter)
+        ("    def evaluate(", "    def evaluate_renamed(", "removed ProjectionMode.evaluate"),
+        (
+            'LAUNCH_SPEC_SCHEMA = "l9.cto-child-launch-spec/v1"',
+            'LAUNCH_SPEC_SCHEMA = "l9.cto-child-launch-spec/v2"',
+            "changed LAUNCH_SPEC_SCHEMA",
+        ),
+        (
+            "def render_child_prompt(",
+            "def _extra_helper() -> None:\n    return None\n\n\ndef render_child_prompt(",
+            "added _extra_helper",
+        ),
+        (
+            '        raise ContractError("CHILD_SYSTEM_PROMPT_UNDECLARED")',
+            '        raise ContractError("CHILD_PROMPT_UNDECLARED")',
+            "changed render_child_prompt",
+        ),
+    ],
+)
+def test_5_narrowed_guard_still_fails_outside_the_a1_set(old: str, new: str, finding: str) -> None:
+    # CTO ANSWER M-A1-4 (B9 ruling, option a): the narrowed guard must still catch any change
+    # outside the named A1 definitions.
+    assert _PM_SOURCE.count(old) == 1, old
+    assert finding in _unexpected_changes(_PM_SOURCE, _PM_SOURCE.replace(old, new))
+
+
+def test_5_narrowed_guard_allows_only_the_a1_set() -> None:
+    assert _unexpected_changes(_PM_SOURCE, _PM_SOURCE) == []
+    edited = _PM_SOURCE.replace(
+        "LAUNCH_ROLES = (ROLE_CODING_AGENT, ROLE_CTO, ROLE_AUDITOR)",
+        "LAUNCH_ROLES = (ROLE_CTO, ROLE_CODING_AGENT, ROLE_AUDITOR)",
+    )
+    assert edited != _PM_SOURCE
+    assert _unexpected_changes(_PM_SOURCE, edited) == []
