@@ -173,4 +173,3 @@ contribution has published through it.
 6. **Store root alignment rests on the hook's `HOME`.** `coding_agent_binding_gate.assignment_store_roots`
    (#1620) derives its root from `Path.home()` in the hook process. That file is outside this
    lane, so the account-derived root is not added there. Equal in the host case; UNKNOWN otherwise.
-
