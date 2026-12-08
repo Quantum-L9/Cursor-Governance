@@ -48,18 +48,15 @@ API_RE = re.compile(
     r"\b(rest\s+api|graphql|openapi|vendor\s+api)\b",
     re.I,
 )
-#: A URL is evidence of an upstream API only when it names an API endpoint on a
-#: real host: an `api.` host label, or an `api` / `graphql` path segment. A link
-#: to an issue, a pull request or a documentation page is prose, not a vendor
-#: contract, and a reserved or documentation host (RFC 2606 / RFC 6761) never
-#: serves one: a test fixture such as `wget -qO- https://example.invalid/x` is
-#: not an integration. The bare `https?://` alternative used to classify every
-#: seed that cited a URL as needing "upstream-api" docs (F-JUDGE-1), a
-#: pseudo-stack no docs source can satisfy.
+#: Any URL on a real host is evidence of an upstream API: the classifier fails
+#: closed, because an endpoint need not look like one (graph.microsoft.com,
+#: hooks.slack.com, an AWS execute-api host). Only a reserved or documentation
+#: host (RFC 2606 / RFC 6761) is excluded: it never serves a vendor contract, and
+#: test fixtures use it by convention, so `wget -qO- https://example.invalid/x`
+#: in a Make-recipe fixture (F-JUDGE-1) is not an integration.
 URL_RE = re.compile(r"https?://([^\s/\"'<>`)?#]+)([^\s\"'<>`)]*)", re.I)
 _RESERVED_HOSTS = frozenset({"example.com", "example.net", "example.org", "localhost"})
 _RESERVED_TLDS = frozenset({"example", "invalid", "test", "localhost"})
-_API_PATH_SEGMENTS = frozenset({"api", "graphql"})
 
 
 def _reserved_host(host: str) -> bool:
@@ -71,16 +68,8 @@ def _reserved_host(host: str) -> bool:
 
 
 def names_api_url(text: str) -> bool:
-    """True when ``text`` cites an API endpoint on a real (non-reserved) host."""
-    for match in URL_RE.finditer(text):
-        host, path = match.group(1), match.group(2)
-        if _reserved_host(host):
-            continue
-        name = host.rsplit("@", 1)[-1].split(":", 1)[0].lower()
-        segments = {part.lower() for part in re.split(r"[/?#]", path) if part}
-        if name.startswith("api.") or segments & _API_PATH_SEGMENTS:
-            return True
-    return False
+    """True when ``text`` cites a URL on a real (non-reserved) host."""
+    return any(not _reserved_host(match.group(1)) for match in URL_RE.finditer(text))
 
 
 MCP_RE = re.compile(r"\b(mcp__|mcp server|mcp tool|model context protocol)\b", re.I)

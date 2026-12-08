@@ -108,8 +108,12 @@ CTO-PEC's refusal evidence (Core WS 06d7423, relayed by the CTO):
 F-JUDGE-1 is GNU Make and shell tokenization of `$$(` in `tools/pr_expense_guard.py`;
 it calls no vendor API. **A false positive, fixed at the root:**
 
-- A URL is evidence of an API only when it names an endpoint on a real host
-  (`names_api_url`): an `api.` host label, or an `api` / `graphql` path segment.
+- Any URL on a real host is still evidence of an upstream API (`names_api_url`), as on
+  main: the classifier fails closed, since an endpoint need not look like one
+  (`graph.microsoft.com`, `hooks.slack.com`, an AWS `execute-api` host). An earlier
+  revision of this PR narrowed URL evidence to `api.` hosts and `api`/`graphql` path
+  segments; the auditor showed that weakened the gate (audit at 9f44bca5), and it was
+  reverted.
 - Reserved and documentation hosts never count, whatever their path (RFC 2606 /
   RFC 6761): `example.com`, `example.net`, `example.org` and their subdomains,
   `localhost`, and the `.example`, `.invalid`, `.test` and `.localhost` TLDs. Test
@@ -119,8 +123,8 @@ it calls no vendor API. **A false positive, fixed at the root:**
   the prose with URLs removed, so `graphql` inside a reserved URL cannot re-admit it.
 
 Tests: the exact F-JUDGE-1 fixture text infers no `upstream-api` (fails on main);
-reserved hosts with API-shaped paths infer none; API endpoints on real hosts and the API
-phrases still do; issue, manual and docs links do not.
+reserved hosts with API-shaped paths infer none; every URL on a real host and the API
+phrases still do (auditor criteria included).
 
 Out of lane (CTO ANSWER): whether `pec-container.yaml` should forward
 `CONTEXT7_API_KEY` by name goes to PEC-DELEG. `pec-container.yaml` is unchanged.
