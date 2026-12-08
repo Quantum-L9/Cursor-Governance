@@ -303,6 +303,10 @@ def test_l9_ci_core_is_declared_not_installable_with_its_root_on_pythonpath() ->
     target = config["targets"]["Quantum-L9/l9-ci-core"]
     assert target["installable"] is False
     assert target["pythonpath"] == ["."]
+    # The toolchain is the repository's own setup (Repo.mk `repo-setup`), read from
+    # its own requirements files at run time: no copy of its pins lives here.
+    assert target["requirements_files"] == ["requirements-ci.txt", "requirements-repo-runtime.txt"]
+    assert target["python_packages"] == []
     # No other target changed its install mode.
     others = {k: v for k, v in config["targets"].items() if k != "Quantum-L9/l9-ci-core"}
     assert all(v.get("installable", True) is True for v in others.values())

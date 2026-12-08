@@ -34,7 +34,7 @@ the brief's step 2: an explicit declaration.
 | Piece | Where |
 |---|---|
 | A target may declare `installable: false`, a boolean added to the targets schema. | `environment/program-execution/container/pec-container.schema.json` |
-| `Quantum-L9/l9-ci-core` target: `installable: false`, `pythonpath: [.]`, PyYAML and jsonschema at the governance pins, and no baseline `validation_command`, so lanes' declared validations verify. | `environment/program-execution/container/pec-container.yaml` |
+| `Quantum-L9/l9-ci-core` target: `installable: false`, `pythonpath: [.]`, its own requirement files installed into the toolchain at run time (`requirements_files: [requirements-ci.txt, requirements-repo-runtime.txt]`, no `python_packages`), and no baseline `validation_command`, so lanes' declared validations verify. | `environment/program-execution/container/pec-container.yaml` |
 | The container exports `L9_PE_TARGET_INSTALLABLE` (`true`/`false`) and `L9_PE_TARGET_PYTHONPATH`, next to `PEC_PYTHONPATH`. | `environment/program-execution/container/pec_container.py` (target-derived env entries only) |
 | `target_installable()` refuses any value other than true or false. Declared `false` means no editable install: the toolchain interpreter is used, and the declared roots, resolved inside the task worktree, are set on `PYTHONPATH`. Each root must stay inside the worktree. Declared `false` without an `L9_PE_PYTHON` toolchain is a named ExecEnvError. | `core/.../scripts/pec/exec_env.py` |
 | The worker gets the same `PYTHONPATH` through the existing `provider.worker_exec_environment`, which already forwards a resolved `PYTHONPATH`. | no change |
@@ -82,9 +82,20 @@ a named `ExecEnvError` (#1399).
 - Witness after merge: CTO-PEC re-runs CI-LAT-6-SHADOW, and it must verify and
   commit.
 
-## Open
+## Toolchain for l9-ci-core (CTO ANSWER, 2026-12-08; read by the CTO on l9-ci-core main)
 
-- l9-ci-core is outside this lane's repository set, so its `dev` extra could
-  not be read here. The toolchain is PyYAML and jsonschema at the governance
-  pins. If its unittest suites import anything else, that belongs in
-  `python_packages` (CTO-QUESTION raised).
+The target mirrors the repository's own setup instead of a copied list:
+
+- `Repo.mk:34-36` `repo-setup` runs `pip install -r requirements-ci.txt`, then
+  `-r requirements-repo-runtime.txt`.
+- `requirements-ci.txt`: PyYAML==6.0.3, types-PyYAML==6.0.12.20260724. This
+  matches `pyproject.toml:18-19`, `[project.optional-dependencies] dev`.
+- `requirements-repo-runtime.txt`: jsonschema==4.26.0, mypy==2.3.0,
+  ruff==0.16.1, types-jsonschema==4.26.0.20261006.
+
+`inner.sh` step 6 installs each `requirements_files` entry from the target
+checkout (`-r $PEC_WORKSPACE/<file>`), so the toolchain carries exactly the
+repository's pins with no copy kept in PEC. All six are pinned with `==`, so
+there is no unpinned-dependency finding. One caveat: `inner.sh` only prints
+"skipped" when a listed file is absent. A future removal of either file would
+show up as a missing import at validation, not at setup.
