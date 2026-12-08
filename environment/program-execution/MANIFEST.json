@@ -1515,7 +1515,7 @@
     },
     {
       "path": "container/README.md",
-      "sha256": "8da35bdb852bdd8542570ec87255ab9f36a8bf5bcf7eb448a63f32d6b0b819e6"
+      "sha256": "f0ce24df07e89d6bdda3b03a1b5d7b4e9c0176d2ee18a538394a45131edf7883"
     },
     {
       "path": "container/campaign_preflight.py",
@@ -1539,7 +1539,7 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "cbf622737fdeeed905319cdf8e9ace95a9e8b2fc0fd34f749b316e5ffcc2c130"
+      "sha256": "1ea1104dd8bd34b5bb062232f29ad262bb9d4569514baef19b3a2d6236402e89"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -1778,6 +1778,10 @@
       "sha256": "ca4ce8b178ff9b28729fe9ac49ebac63143001d2f412b60ae98fa190b72d1d51"
     },
     {
+      "path": "peer_execution/autonomy/campaign_host.py",
+      "sha256": "ea53da72a78121a8cf92ec8caff43bc5c8497017b5882d135641a5feccde4a68"
+    },
+    {
       "path": "peer_execution/autonomy/claim_lease.py",
       "sha256": "8bd413d168912a1e6f3fabe9d8db27d28779ba7c870ba37877fcd0f78e408423"
     },
@@ -1883,7 +1887,7 @@
     },
     {
       "path": "peer_execution/autonomy/validate_autonomy.py",
-      "sha256": "2a5e751f9da62267889e370240c89b732ad32baa2ae4e0f64cfda7db92142ab0"
+      "sha256": "9076fa6c19884f3962791b560c380201941684a11d04d1ae0af55c8853454137"
     },
     {
       "path": "peer_execution/autonomy/worker_lane.py",
@@ -2059,7 +2063,7 @@
     },
     {
       "path": "registry/EXECUTION_CONCURRENCY_POLICY.yaml",
-      "sha256": "70af766f7e4318e1196fa568650d9097bf12322442ad20c7b88c182aa02cebfb"
+      "sha256": "c5cfc8a09bc249116407ce0e8562bf2b3fce641d9a6635fdd1752e8732ecd4b0"
     },
     {
       "path": "registry/EXECUTION_ERROR_MAPPING.yaml",
@@ -2511,7 +2515,7 @@
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel.py",
-      "sha256": "043fa3b6dcff6b45b03d74877da50d25dafda06b54ed261f7b577f9c417d3ad5"
+      "sha256": "69cf6281639d81a8ca8dbb45f4aef7a4d91b93b6d0131c2b6a21a751d10647d6"
     },
     {
       "path": "scripts/tests/test_pec_scope_disjoint_parallel_audit.py",

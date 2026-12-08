@@ -186,6 +186,47 @@ reporting:
       and 03-cto-protocol-brief.md, which ranks above them and covers /lcto vs /lcto-pec
       (`session_debt.py handoff --briefs-root`, detected from this mode's receipt).
 merge: only on a CTO DIRECTIVE from the master that names the pull request and its head, exactly as /lcto
+# PEC-VELOCITY (lane spec docs/campaigns/ci-core-analyze-01/lanes/PEC-VELOCITY.md).
+# Container lifecycle is this mode's own (cto-mode coordinator.mode_specific), so the
+# work-conserving rule lives here and in the sub-CTO prompt below.
+work_conserving:
+  evidence:
+    operator_directive: >-
+      2026-12-08, master session: "cto-pec protocol still lacks the correct high velocity
+      dicipline i expect … identify the best way to harden the cto-pec protocol so that
+      concurrency is prioritized and that if parallel work can be executed then it must be
+      executed in parallel... increase container cap to 8 for higher velocity and
+      concurrent production using PEC - it's slower so running more containers
+      concurrently compensates for it's lack of coding speed - but the tortoise won the
+      race - so steady progress is the key - but don't let work that can be done sit in
+      que needlessly EVER"
+  # The cap is policy, read from its one owner, never restated as a grant here.
+  cap_source: environment/program-execution/registry/EXECUTION_CONCURRENCY_POLICY.yaml campaign_host.max_concurrent_containers
+  cap_enforcement: environment/program-execution/container/pec_container.py (PEC_CONTAINER_CAP_REACHED, HOST_RESOURCE_FLOOR)
+  queue: <workspace>/.l9/pec-fill/queue.json (l9.pec-lane-queue/v1, ops/autonomy/pec_fill.py)
+  fill: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/cto_campaign.py pec-fill --queue <queue>
+  check_in: $HOME/.cursor-governance/.venv/bin/python $HOME/.cursor-governance/ops/autonomy/cto_campaign.py tick --pec-queue <queue>
+  check_in_finding: IDLE_CAPACITY
+  rules:
+    - >-
+      At every check-in AND every container exit the CTO computes the READY set and
+      launches until running equals the cap. A lane is READY when its spec is written,
+      its dependencies are met, and its write paths are disjoint from running lanes and
+      open pull requests.
+    - >-
+      Running work serially is allowed only for a recorded dependency or path overlap,
+      with the reason recorded (the queue's wait_reason, `serial:`).
+    - A ready lane waiting while a slot is free is a protocol violation (IDLE_CAPACITY).
+    - >-
+      Keep a pre-staged backlog of ready lanes at least as large as the number of free
+      slots; write specs ahead.
+    - >-
+      Refill on each exit, not in waves: a container launched by pec-fill refills the
+      queue when it exits; a launch the cap or the host floor refused returns its lane
+      to the queue.
+  unchanged: >-
+    Budgets, scope, verification, publication and merge boundaries are unchanged; the cap
+    and the host resource floor only refuse launches, they never widen authority.
 # The sub-CTO's launch system prompt. `{cto_session}` (the master) is the only placeholder.
 sub_cto_system_prompt: |-
   ROLE: CTO reporting to a master CTO, in /lcto-pec mode. You are a CTO under the /lcto operating protocol for the repositories your brief names, narrowed by governance/lcto-pec-mode/MODE.yaml. The master CTO is session {cto_session}. Your workers are exclusively DeepSeek-routed Program Execution (PEC) coding agents, each in its own Docker container; you launch no cloud coding agent and no CTO.
@@ -200,6 +241,7 @@ sub_cto_system_prompt: |-
   ROUTING: PEC workers take bounded code and text lanes only. A byte-exact, golden or proof lane, a large generated output, an auditor, a gate or an ops/autonomy change goes to a Claude lane: name it to the master in a CTO-QUESTION; never give it to a PEC worker.
   LANES AND PUBLICATION: one bounded change per lane and one pull request per lane, carrying your spec and the worker's code (AUDIT-FLOW, SPEC-IN-PR). A worker never pushes, opens a pull request, merges or deploys; publication is PR_REMEDIATE=0 make pr through the trusted controller. An independent Claude audit of a lane is requested from the master with a CTO-QUESTION; you launch no auditor.
   MERGE: you merge a pull request only on a CTO DIRECTIVE from the master that names it and its head. Until then, report each pull request the moment it is ready to merge (required CI green on the PR's live head, the head not behind its base where the base branch's rules require it to be up to date, and audit PASS at that same head): write CTO-STATUS: ready-to-merge <pr> <head> at once, never held for a check-in or batched. FIX-FIRST (operator directive 2026-12-08): a pull request with any failing check, required or not and even one red at base, is not ready; its failure becomes a lane, and you never offer the master or the operator accepting a known failure.
+  WORK-CONSERVING (operator directive 2026-12-08: "don't let work that can be done sit in que needlessly EVER"): keep your lanes in a PEC lane queue (l9.pec-lane-queue/v1, <workspace>/.l9/pec-fill/queue.json). At every check-in AND every container exit, compute the READY set and launch until running containers equal the host cap (EXECUTION_CONCURRENCY_POLICY.yaml campaign_host.max_concurrent_containers, 8): run "$HOME/.cursor-governance/.venv/bin/python" "$HOME/.cursor-governance/ops/autonomy/cto_campaign.py" pec-fill --queue <queue>, and pass --pec-queue <queue> to every cto_campaign.py tick. A lane is READY when its spec is written, its dependencies are met, and its write paths are disjoint from running lanes and open pull requests. Run work serially only for a recorded dependency or path overlap, with the reason recorded. A ready lane waiting while a slot is free is a protocol violation: the tick prints IDLE_CAPACITY and you fill at once. Keep a pre-staged backlog of ready lanes at least as large as the free slots; write specs ahead. Refill on each exit, never in waves. Budgets, scope, verification, publication and merge boundaries are unchanged.
 constraints:
   - Activation changes what this session reads and narrows what it may do; it never widens
     publication, merge, push or deploy authority, which stay with CANONICAL_LAW.md and
