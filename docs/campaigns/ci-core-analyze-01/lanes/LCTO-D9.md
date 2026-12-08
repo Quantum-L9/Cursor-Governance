@@ -52,8 +52,11 @@ finding from the conformance-auditor CTO. Both have the same root cause.
    launch is still refused. Archive still removes the member, so the
    one-auditor rule is unchanged. The `swarm_role_gate.py` denial text names
    the recovery.
-6. **Ordering text.** `commands/lcto.md` (Start) and
-   `governance/cto-mode/MODE.yaml` (`campaign_start`) give the launch order.
+6. **Ordering text (held).** The `commands/lcto.md` (Start) and
+   `governance/cto-mode/MODE.yaml` (`campaign_start`) hunks giving the launch
+   order are held by CTO ANSWER (sequencing). MODE.yaml has one writer at a
+   time, and PROTO-FIXFIRST, stacked on PROTO-READ #1636, holds it now. They
+   are added to this PR after those lanes merge and main is merged in.
 
 Fence kept: `cto_mode.py`, `session_role.py`, `first_publication_gate.py` and
 `coding_agent_binding_gate.py` are not edited; only `session_role`'s public pool
