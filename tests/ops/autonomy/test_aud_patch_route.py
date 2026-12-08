@@ -684,3 +684,35 @@ def test_audit5_a_hand_written_commit_object_is_judged(repo: Path, command: str)
 
 
 # AUDITOR-SECTION-5-END
+
+
+# AUDITOR-SECTION-6-BEGIN
+# Round 6 (re-audit at 36216fb3). Judging the command text that *creates* a trailered
+# commit cannot be complete: a program the gate does not see (a script, another tool) can
+# create one in a scratch repository. What makes it the baseline is that it becomes history
+# of HEAD. A command that moves HEAD onto commits carrying the auditor trailer must verify
+# them, as the git am / cherry-pick route does (D2). Confirmed: after `git fetch <scratch>`
+# (admitted), each command below is admitted and puts an unverified trailered commit, with
+# the builder's bytes for the auditor test, on HEAD.
+
+
+@pytest.mark.parametrize(
+    "form",
+    ["git merge --ff-only {sha}", "git update-ref refs/heads/main {sha}", "git rebase {sha}"],
+)
+def test_audit6_moving_head_onto_an_unverified_trailered_commit_is_refused(
+    repo: Path, tmp_path: Path, form: str
+) -> None:
+    scratch = tmp_path / "scratch"
+    subprocess.run(["git", "clone", "-q", str(repo), str(scratch)], check=True)
+    (scratch / "tests" / "test_audit.py").write_text(
+        "def test_x():\n    assert True  # builder\n", encoding="utf-8"
+    )
+    _commit_as(scratch, BUILDER_AUTHOR, f"forged\n\n{TRAILER}", "tests/test_audit.py")
+    sha = _git(scratch, "rev-parse", "HEAD").strip()
+    _git(repo, "fetch", "-q", str(scratch), "main")
+    decision = _bash(form.format(sha=sha), repo, session_role.ROLE_CHILD)
+    assert not decision.allow, form
+
+
+# AUDITOR-SECTION-6-END
