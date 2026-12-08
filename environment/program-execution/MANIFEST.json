@@ -2167,11 +2167,11 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "3c850afa0553cdae4707f9dfc68bcc09496cb8a68026b6f4f635941a0c153038"
+      "sha256": "2bd6867e1ad225873d9cae90e1a0f8536bb45fd2b9280edbe0e49b76050cfa34"
     },
     {
       "path": "scripts/context7_stack_proof.py",
-      "sha256": "3ab83e3c2b2194961e8c8ac0c86c802e96b937854780ed8b894a94ed35920dba"
+      "sha256": "1be305635b346b6bbf4d313702c7c0859142befc878dd945009259b5a46e9dd9"
     },
     {
       "path": "scripts/evidence_causality.py",
@@ -2256,6 +2256,14 @@
     {
       "path": "scripts/tests/fixtures/architecture-intent-llm-router.md",
       "sha256": "016b9eb4b1cad343658fc913011d17c70c4ad4773f52047a25f54db2a7130a35"
+    },
+    {
+      "path": "scripts/tests/fixtures/stackproof/sdk-156.CAMPAIGN_SOURCE.yaml",
+      "sha256": "840af86160b577d3202226c206db47bf9c89dd51f844f478ca576d5ab11ac4d4"
+    },
+    {
+      "path": "scripts/tests/fixtures/stackproof/sdk-157.CAMPAIGN_SOURCE.yaml",
+      "sha256": "73c5c50767b3f1f887d0d057c9604b4888ea46663d44d35cabf9ee500ee4d6f5"
     },
     {
       "path": "scripts/tests/pe_prepare_bench.py",
@@ -2588,6 +2596,10 @@
     {
       "path": "scripts/tests/test_stack_docs_records.py",
       "sha256": "7d826cefc960a518623d90d3e6ba3fedaa4382378cba190f6c5ad0dc18bdd13f"
+    },
+    {
+      "path": "scripts/tests/test_stack_proof_inference_parity.py",
+      "sha256": "f939f0e155d6c4a70bebfefbdde1b51445e7c231a56a67e8bd1b9432139399bb"
     },
     {
       "path": "scripts/tests/test_universal_architecture_ingress.py",
