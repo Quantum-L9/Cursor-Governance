@@ -112,11 +112,13 @@ class UserScopeSettingsTests(unittest.TestCase):
         # gate it always behaved as (it denies) — 2026-11-15.
         # hook_timeout_posttool.py (PostToolUse, every tool) is an observer that
         # names a PreToolUse hook the host timed out — 2026-12-03 (HOOK-TIMING-LEDGER).
-        self.assertEqual(len(commands), 24, "every L9 hook registration must reach user scope")
+        # session_assignment_posttool.py (PostToolUse on get_session|get_event) is an
+        # observer that records an auditor's host-observed CTO assignment — 2026-12-08 (A3).
+        self.assertEqual(len(commands), 25, "every L9 hook registration must reach user scope")
         self.assertEqual(sum("--class gate" in c for c in commands), 6)
-        self.assertEqual(sum("--class observer" in c for c in commands), 18)
+        self.assertEqual(sum("--class observer" in c for c in commands), 19)
         names = {c.rsplit(" ", 1)[-1].rstrip("'") for c in commands}
-        self.assertEqual(len(names), 22, "twenty-two distinct hook scripts")
+        self.assertEqual(len(names), 23, "twenty-three distinct hook scripts")
         self.assertIn("hook_timeout_posttool.py", names)
         self.assertIn("swarm_role_gate_wrap.py", names)
         self.assertIn("session_end_close.py", names)

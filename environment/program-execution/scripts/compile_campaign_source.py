@@ -2185,6 +2185,13 @@ def _compile_into(
                 # Mediated writes (P1-B): declared verbatim; the Source Contract validates them.
                 **({"git_sources": item["git_sources"]} if item.get("git_sources") else {}),
                 **({"generators": item["generators"]} if item.get("generators") else {}),
+                # PE-B: declared verify checks, carried verbatim; the Source Contract
+                # validates them and the Controller evaluates them at verify.
+                **{
+                    field: item[field]
+                    for field in ("invariant_paths", "git_blob_equals", "declared_pins")
+                    if item.get(field)
+                },
                 "objective": str(item["objective"]).strip(),
                 "authority_basis_ids": item["authority_basis_ids"],
                 "required_decision_ids": item.get("required_decision_ids") or [],
