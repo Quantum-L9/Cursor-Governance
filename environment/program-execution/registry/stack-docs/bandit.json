@@ -1,0 +1,10 @@
+{
+  "bytes": 5495,
+  "digest": "sha256:c3150e3f5c9ab7b7573d8ff26641b055636110e9bf3922452edc08382fdf95bb",
+  "fetched_at": "2026-12-08T03:54:53Z",
+  "http_status": 200,
+  "name": "bandit",
+  "schema": "l9.program-execution.stack-docs-record.v1",
+  "snapshot": "bandit.rst.gz",
+  "source_url": "https://raw.githubusercontent.com/PyCQA/bandit/cc4f8e86a50b6c9b7ca45d94125830e2d8432633/doc/source/man/bandit.rst"
+}
