@@ -580,7 +580,9 @@ def test_search_truncated_window_is_never_no_hits(bound, fake_cli) -> None:
 
 
 def test_search_unreported_truncation_is_unknown_not_no_hits(bound, fake_cli) -> None:
-    outcome = _search(bound, fake_cli, search_payload())
+    payload = search_payload()
+    payload.pop("candidate_window_truncated", None)
+    outcome = _search(bound, fake_cli, payload)
     assert outcome.status is OutcomeStatus.PARTIAL_PROJECTION_DEGRADED
     assert "candidate_window_truncated not reported" in (outcome.error or "")
 

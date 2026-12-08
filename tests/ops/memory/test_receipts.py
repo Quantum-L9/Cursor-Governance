@@ -205,7 +205,9 @@ def test_hydration_proven_empty_requires_complete_and_known_zero_dropped() -> No
 
 
 def test_search_window_truncation_is_parsed_and_absence_is_unknown() -> None:
-    absent = receipts.SearchReceipt.parse(search_payload())
+    unreported = search_payload()
+    unreported.pop("candidate_window_truncated", None)
+    absent = receipts.SearchReceipt.parse(unreported)
     assert absent.candidate_window_truncated is None
     assert absent.proven_empty is False
     for value in (True, False):
