@@ -2292,16 +2292,50 @@ def auditor_trailer_forge_decision(
     except _TooDeep:
         return None  # bash_auditor_decision refuses an over-deep command itself
     here = _leading_cd(command) or cwd
+    who = role or "an unregistered session"
+    # An editor the command sets anywhere (`export GIT_EDITOR=…; git commit`) writes the
+    # message of every later commit it opens (auditor round 1, D1).
+    editor_set = bool(_EDITOR_ASSIGNMENT.search(command))
     for segment, stdin in judged:
         try:
-            words = _peel_launchers(shlex.split(segment, comments=True))
+            raw = shlex.split(segment, comments=True)
         except ValueError:
             continue
+        words = _peel_launchers(raw)
         if not words or Path(words[0]).name != "git":
             continue
         verb = _git_verb(words)
-        if verb not in {"commit", "commit-tree", "fast-import"}:
+        if verb not in _COMMIT_CREATORS:
             continue
+        if (
+            stdin is None
+            and any(word.startswith("<<") for word in raw)
+            and any(
+                body is not None and _heredoc_opener(other) == _heredoc_opener(segment)
+                for other, body in judged
+            )
+        ):
+            continue  # the parser's alternate read of a heredoc judged with its body
+        args = words[words.index(verb) + 1 :]
+        _targets, opaque = _git_side_effects(raw)
+        if opaque or (editor_set and _opens_editor(verb, args)):
+            if opaque or verb != "fast-import":
+                return _unreadable(who, segment, roles)
+        if verb == "rebase":
+            # `--exec <cmd>` runs a command after each replayed commit: judge it as one.
+            for program in _option_values(args, frozenset({"-x", "--exec"})):
+                ruling = auditor_trailer_forge_decision(program, here, role, roles)
+                if ruling is not None:
+                    return ruling
+            if {"-i", "--interactive"}.intersection(args) or "--edit-todo" in args:
+                return _unreadable(who, segment, roles)
+            continue
+        if verb in {"revert", "cherry-pick"}:
+            if {"-e", "--edit"}.intersection(args):
+                return _unreadable(who, segment, roles)
+            continue
+        if verb in {"commit", "merge"} and _opens_editor(verb, args):
+            return _unreadable(who, segment, roles)
         repo = here
         for index, word in enumerate(words[1:], start=1):
             if word == verb:
@@ -2309,8 +2343,6 @@ def auditor_trailer_forge_decision(
             if word == "-C" and index + 1 < len(words):
                 step = Path(os.path.expanduser(words[index + 1]))
                 repo = step if step.is_absolute() else repo / step
-        args = words[words.index(verb) + 1 :]
-        who = role or "an unregistered session"
         if verb == "fast-import":
             if stdin is None or roles.AUDITOR_TRAILER.split(":")[0].lower() in stdin.lower():
                 return Decision(
@@ -2324,16 +2356,62 @@ def auditor_trailer_forge_decision(
         if any(_TRAILER_WORD.match(value) for value in trailers):
             return _forged(who, segment, roles)
         message = _commit_message(verb, args, stdin, repo)
-        if message is None:
-            return Decision(
-                False,
-                f"cannot read the message this commit takes ({segment.strip()[:120]!r}); a "
-                f"commit by {who} must show its message so the gate can tell it does not carry "
-                f"{roles.AUDITOR_TRAILER!r}. {ROLE_LAW}.",
-            )
+        if message is None or _RUNTIME_TEXT.search(message):
+            # `-m "$(cat f)"`, `-m "$M"`, a backtick: the message is made when the command runs.
+            return _unreadable(who, segment, roles)
         if roles._carries_auditor_trailer(message):
             return _forged(who, segment, roles)
     return None
+
+
+#: git commands that create a commit whose message the command can choose.
+_COMMIT_CREATORS = frozenset(
+    {"commit", "commit-tree", "merge", "rebase", "revert", "cherry-pick", "fast-import"}
+)
+#: An editor assignment in the command text (`GIT_EDITOR=…`, `export EDITOR=…`).
+_EDITOR_ASSIGNMENT = re.compile(r"(?<![\w-])(?:GIT_EDITOR|EDITOR|VISUAL|GIT_SEQUENCE_EDITOR)=")
+#: Message text the shell produces at run time: a command substitution, a backtick or a
+#: variable expansion (a single-quoted `$` is lost to shlex, so it is read the same way).
+_RUNTIME_TEXT = re.compile(r"\$\(|`|\$\{?[A-Za-z_]")
+
+
+def _heredoc_opener(segment: str) -> str:
+    """The command words before a heredoc operator, quoting removed."""
+    return segment.split("<<", 1)[0].replace("'", "").replace('"', "").strip()
+
+
+def _opens_editor(verb: str, args: list[str]) -> bool:
+    """True when this commit-creating command takes its message from an editor."""
+    if {"-e", "--edit"}.intersection(args):
+        return True
+    if verb == "commit":
+        if _option_values(args, frozenset({"-c", "--reedit-message"})):
+            return True
+        given = _option_values(
+            args,
+            _COMMIT_MESSAGE_OPTIONS | _COMMIT_FILE_OPTIONS | frozenset({"-C", "--reuse-message"}),
+        )
+        if (
+            given
+            or "--no-edit" in args
+            or "--fixup" in args
+            or any(a.startswith("--fixup=") for a in args)
+        ):
+            return False
+        return True
+    if verb == "rebase":
+        return bool({"-i", "--interactive", "--edit-todo"}.intersection(args))
+    return False
+
+
+def _unreadable(who: str, segment: str, roles: Any) -> Decision:
+    return Decision(
+        False,
+        f"cannot read the message this commit takes ({segment.strip()[:120]!r}): an editor, a "
+        f"command substitution, a variable or an unreadable file writes it. A commit by {who} "
+        f"must show its message so the gate can tell it does not carry "
+        f"{roles.AUDITOR_TRAILER!r}. {ROLE_LAW}.",
+    )
 
 
 def _forged(who: str, segment: str, roles: Any) -> Decision:

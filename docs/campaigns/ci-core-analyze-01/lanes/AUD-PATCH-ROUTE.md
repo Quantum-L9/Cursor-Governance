@@ -54,6 +54,25 @@ moves the baseline itself.
   `git fast-import` whose stream is unseen or names the trailer. `session_role.py` is
   unchanged: with forging refused at creation, a trailered commit reachable from HEAD is
   either the auditor's own or one that came in through the verified route (D2).
+
+  Auditor round 1 (at `d2640be`) found six more forms that create a commit whose message a
+  builder chooses. Every commit-creating verb (`commit`, `commit-tree`, `merge`, `rebase`,
+  `revert`, `cherry-pick`, `fast-import`) is now judged as follows:
+  - `merge -m`/`-F` messages are read like `commit`'s.
+  - An editor writes a message the gate cannot read. That covers `GIT_EDITOR`/`EDITOR`/
+    `VISUAL`/`GIT_SEQUENCE_EDITOR`, whether assigned or exported anywhere in the command; a
+    `-c core.editor`; any program `_git_side_effects` finds; `-e`/`--edit`; `commit -c`; a
+    bare `commit` with no message source; and `rebase -i`. All of these are refused.
+  - A message produced at run time (`$(…)`, a backtick, `$VAR`, `${VAR}`) is refused.
+  - `rebase --exec`/`-x` commands are judged recursively as commands.
+  - A heredoc commit (`commit -F - <<MSG`) is judged on its body. The parser's alternate
+    read of the same heredoc, which has no body, does not count.
+  - Unchanged and still allowed: a readable message, `--no-edit`, `--fixup`, a plain
+    `rebase`/`cherry-pick`/`revert --no-edit`, and `rebase --exec` running tests.
+
+  Tests: the auditor's `test_audit_every_commit_form_carrying_the_trailer_is_refused[*]`, and
+  `tests/ops/autonomy/test_aud_patch_route_forms.py` for the adjacent forms. The lane's test
+  file is now auditor-authored, so the builder's regressions live beside it.
 - **D2 — the verified `git am` route.** `auditor_patch_route_decision` runs after D1, for
   every non-auditor Bash command. It reads the commits a `git am` brings (each
   `From <sha>` mail of the mbox, from a file or a heredoc) or a `git cherry-pick` applies
