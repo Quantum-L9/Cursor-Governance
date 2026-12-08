@@ -1,0 +1,370 @@
+[
+  {
+    "head_branch": "agent/lane-c/g06-overlap-staleness",
+    "head_sha": "fe185beaf3325fe144d2405f9c5e4a4e8c1fa89f",
+    "job": "Test Suite",
+    "job_id": 142296004178,
+    "kind": "code",
+    "pr": 1210,
+    "repo": "Quantum-L9/Cursor-Governance",
+    "run_created_at": "2026-12-01T00:30:34Z",
+    "run_id": 46545784826,
+    "triage": {
+      "evidence": "FAILED tests/ops/scripts/test_pr_overlap_pagination.py::test_open_prs_paginates_the_same_way - AssertionError: assert {'number': 99...sha': '', ...} == {'number': 99...base': 'main'}",
+      "failing_paths": [
+        "tests/ops/scripts/test_pr_overlap_pagination.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "L9 Lint and Test"
+  },
+  {
+    "head_branch": "agent/lane-e/cto-campaign",
+    "head_sha": "94df5fb32e16e22043576286c1cb1a2298a266ff",
+    "job": "Analyze (central Core)",
+    "job_id": 137848611573,
+    "kind": "gate_config",
+    "pr": 1157,
+    "repo": "Quantum-L9/Cursor-Governance",
+    "run_created_at": "2026-11-23T16:40:51Z",
+    "run_id": 45219222288,
+    "triage": {
+      "evidence": "UNKNOWN_SCRIPT missing makefile /home/runner/work/Cursor-Governance/Cursor-Governance/$(MAKE_FRAGMENTS)",
+      "failing_paths": [],
+      "verdict": "gate_config"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "agent/lane-g/g29-admission-authority-audit",
+    "head_sha": "3e8f6624648d8e5600a06cbd7cad5f62bcd38838",
+    "job": "Analyze (central Core)",
+    "job_id": 142494349396,
+    "kind": "unknown",
+    "pr": 1258,
+    "repo": "Quantum-L9/Cursor-Governance",
+    "run_created_at": "2026-12-01T08:11:25Z",
+    "run_id": 46604683981,
+    "triage": {
+      "evidence": "Process completed with exit code 1.",
+      "failing_paths": [],
+      "verdict": "unknown"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "agent/lane-f/g14-workflow-hygiene-detect",
+    "head_sha": "2d01ae67e6b9611727a2de648e6e0780f9fc7c4e",
+    "job": "governance-self-check",
+    "job_id": 142355307713,
+    "kind": "code",
+    "pr": 1232,
+    "repo": "Quantum-L9/Cursor-Governance",
+    "run_created_at": "2026-12-01T02:42:32Z",
+    "run_id": 46563109879,
+    "triage": {
+      "evidence": "FAILED environment/agents/adapters/claude-code/tests/test_install_mounts.py::InstallMountTests::test_check_mode_uses_live_ssot_not_workspace_clone - AssertionError: 'BLOCKED' == 'BLOCKED'",
+      "failing_paths": [
+        "environment/agents/adapters/claude-code/tests/test_install_mounts.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "governance-self-check"
+  },
+  {
+    "head_branch": "agent/claude/cto-integrate",
+    "head_sha": "f03a85cb33706b2e2d57bda4a61f31f92a24b1e1",
+    "job": "Analyze (central Core)",
+    "job_id": 137848644566,
+    "kind": "gate_config",
+    "pr": 1158,
+    "repo": "Quantum-L9/Cursor-Governance",
+    "run_created_at": "2026-11-23T16:40:55Z",
+    "run_id": 45219233658,
+    "triage": {
+      "evidence": "UNKNOWN_SCRIPT missing makefile /home/runner/work/Cursor-Governance/Cursor-Governance/$(MAKE_FRAGMENTS)",
+      "failing_paths": [],
+      "verdict": "gate_config"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "claude/charming-ramanujan-9elu8j",
+    "head_sha": "b614bcd8a07401103a1d1dbe3acea79406b89082",
+    "job": "Analyze (central Core)",
+    "job_id": 143172124280,
+    "kind": "unknown",
+    "pr": 1347,
+    "repo": "Quantum-L9/Cursor-Governance",
+    "run_created_at": "2026-12-02T02:38:36Z",
+    "run_id": 46796597417,
+    "triage": {
+      "evidence": "Process completed with exit code 1.",
+      "failing_paths": [],
+      "verdict": "unknown"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "agent/lm-9/hook-token",
+    "head_sha": "e68e315005e0aa4600b6109f5aef9ed57d54d2c9",
+    "job": "governance-self-check",
+    "job_id": 142845331999,
+    "kind": "code",
+    "pr": 1287,
+    "repo": "Quantum-L9/Cursor-Governance",
+    "run_created_at": "2026-12-01T17:31:17Z",
+    "run_id": 46704103322,
+    "triage": {
+      "evidence": "FAILED environment/agents/adapters/claude-code/tests/test_memory_relay_gate.py::HostedDrainGateTests::test_a_refusal_is_settled_not_asked_for - KeyError: '925513de7894ebb3'",
+      "failing_paths": [
+        "environment/agents/adapters/claude-code/tests/test_memory_relay_gate.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "governance-self-check"
+  },
+  {
+    "head_branch": "agent/claude-code/judge-cg-fragments",
+    "head_sha": "1592618a765e6827227c65a15166a3b250e9f280",
+    "job": "Analyze (central Core)",
+    "job_id": 137856077174,
+    "kind": "code",
+    "pr": 366,
+    "repo": "Quantum-L9/l9-ci-core",
+    "run_created_at": "2026-11-23T16:52:15Z",
+    "run_id": 45221330765,
+    "triage": {
+      "evidence": "Process completed with exit code 1.",
+      "failing_paths": [
+        "x.py",
+        "src/x.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "agent/builder-d/codeql-base-reuse",
+    "head_sha": "2c9867d9fb2e01766dc0ba1c73546c21552cfe7c",
+    "job": "Analyze (central Core)",
+    "job_id": 143454612745,
+    "kind": "unknown",
+    "pr": 416,
+    "repo": "Quantum-L9/l9-ci-core",
+    "run_created_at": "2026-12-02T12:17:07Z",
+    "run_id": 46879545338,
+    "triage": {
+      "evidence": "Process completed with exit code 1.",
+      "failing_paths": [],
+      "verdict": "unknown"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "claude/ci-core-analyze-01-campaign-pack",
+    "head_sha": "cef90422b412a6e3bc72a69ed8f07703d2941388",
+    "job": "Analyze (central Core)",
+    "job_id": 142339323308,
+    "kind": "code",
+    "pr": 379,
+    "repo": "Quantum-L9/l9-ci-core",
+    "run_created_at": "2026-12-01T02:05:39Z",
+    "run_id": 46558428528,
+    "triage": {
+      "evidence": "Process completed with exit code 1.",
+      "failing_paths": [
+        "x.py",
+        "src/x.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "claude/ci-core-analyze-01-l1-budgeted-full-suite",
+    "head_sha": "b9d5ac5ba2682af93e28f1ea7da5b551bf7afb55",
+    "job": "Analyze (central Core)",
+    "job_id": 142358199733,
+    "kind": "code",
+    "pr": 381,
+    "repo": "Quantum-L9/l9-ci-core",
+    "run_created_at": "2026-12-01T02:49:33Z",
+    "run_id": 46563978638,
+    "triage": {
+      "evidence": "Process completed with exit code 1.",
+      "failing_paths": [
+        "x.py",
+        "src/x.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "agent/claude/l5-sink-scan-scope",
+    "head_sha": "6d07dcdaae3dfe6ed2bc26172d8606be25edde33",
+    "job": "Analyze (central Core)",
+    "job_id": 142838966823,
+    "kind": "code",
+    "pr": 393,
+    "repo": "Quantum-L9/l9-ci-core",
+    "run_created_at": "2026-12-01T17:22:13Z",
+    "run_id": 46702332092,
+    "triage": {
+      "evidence": "Process completed with exit code 1.",
+      "failing_paths": [
+        "x.py",
+        "src/x.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "claude/ci-core-analyze-01-pack-l8",
+    "head_sha": "dd187da99c4d34ec189f4758391d1bae21530a51",
+    "job": "Analyze (central Core)",
+    "job_id": 142886182416,
+    "kind": "code",
+    "pr": 394,
+    "repo": "Quantum-L9/l9-ci-core",
+    "run_created_at": "2026-12-01T18:30:03Z",
+    "run_id": 46715454392,
+    "triage": {
+      "evidence": "Process completed with exit code 1.",
+      "failing_paths": [
+        "x.py",
+        "src/x.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "agent/claude/pin-1-render-sdk-pins",
+    "head_sha": "695cceafbb92f6fd54113b9d8ed14569ab08e0fa",
+    "job": "Analyze (central Core)",
+    "job_id": 142980314986,
+    "kind": "code",
+    "pr": 400,
+    "repo": "Quantum-L9/l9-ci-core",
+    "run_created_at": "2026-12-01T20:47:48Z",
+    "run_id": 46741698903,
+    "triage": {
+      "evidence": "Process completed with exit code 1.",
+      "failing_paths": [
+        "x.py",
+        "src/x.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "agent/claude-code/sdk-eval-api",
+    "head_sha": "ca50cf5443f02e0a725a8973d3146668e69ea118",
+    "job": "Lint, type-check, test, coverage",
+    "job_id": 145351872944,
+    "kind": "code",
+    "pr": 159,
+    "repo": "Quantum-L9/l9-ci-sdk",
+    "run_created_at": "2026-12-04T20:45:14Z",
+    "run_id": 47421774362,
+    "triage": {
+      "evidence": "FAILED tests/repository/test_pr_test_coverage.py::test_audit_a_file_hidden_by_a_conftest_fails_the_guard - AssertionError: deselect hook: tests/yaml/test_auditprobe.py runs on no pull request, yet th\u2026",
+      "failing_paths": [
+        "tests/repository/test_pr_test_coverage.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "SDK self-validation"
+  },
+  {
+    "head_branch": "agent/claude/l8-sdk-routing-narrowing",
+    "head_sha": "4501ef3bd1191728c411bec333cefb4c5397bd30",
+    "job": "Lint, type-check, test, coverage",
+    "job_id": 142876654998,
+    "kind": "scope_unknown",
+    "pr": 149,
+    "repo": "Quantum-L9/l9-ci-sdk",
+    "run_created_at": "2026-12-01T18:16:34Z",
+    "run_id": 46712813979,
+    "triage": {
+      "evidence": "============================== 48 passed in 0.46s ============================== then Process completed with exit code 1. (reason not in the log)",
+      "failing_paths": [],
+      "verdict": "scope_unknown"
+    },
+    "workflow": "SDK self-validation"
+  },
+  {
+    "head_branch": "agent/claude-code/sdk-pr-coverage",
+    "head_sha": "eda2bd595f26f8fca835b420f98d0769f8bb7026",
+    "job": "Analyze (central Core)",
+    "job_id": 143564807387,
+    "kind": "unknown",
+    "pr": 154,
+    "repo": "Quantum-L9/l9-ci-sdk",
+    "run_created_at": "2026-12-02T15:07:01Z",
+    "run_id": 46910645317,
+    "triage": {
+      "evidence": "Process completed with exit code 1.",
+      "failing_paths": [],
+      "verdict": "unknown"
+    },
+    "workflow": "Organization CI (Core)"
+  },
+  {
+    "head_branch": "agent/claude-code/sdk-eval-impl",
+    "head_sha": "0f84363d089cbd2f3a3dbabffa7a9f367616c789",
+    "job": "Lint, type-check, test, coverage",
+    "job_id": 145455937011,
+    "kind": "code",
+    "pr": 161,
+    "repo": "Quantum-L9/l9-ci-sdk",
+    "run_created_at": "2026-12-05T00:07:16Z",
+    "run_id": 47452016339,
+    "triage": {
+      "evidence": "FAILED tests/commands/test_observation_cli.py::test_observation_build_cli - AssertionError: assert '2.1.0' == '2.0.0'",
+      "failing_paths": [
+        "tests/commands/test_observation_cli.py"
+      ],
+      "verdict": "code"
+    },
+    "workflow": "SDK self-validation"
+  },
+  {
+    "head_branch": "agent/claude/sdk-cred-secret-reference",
+    "head_sha": "4e8d81e2aa0e18cc8a3d7a8ed122972f3796ea32",
+    "job": "Lint, type-check, test, coverage",
+    "job_id": 142996298063,
+    "kind": "scope_unknown",
+    "pr": 151,
+    "repo": "Quantum-L9/l9-ci-sdk",
+    "run_created_at": "2026-12-01T21:11:47Z",
+    "run_id": 46746140298,
+    "triage": {
+      "evidence": "============================== 48 passed in 0.40s ============================== then Process completed with exit code 1. (reason not in the log)",
+      "failing_paths": [],
+      "verdict": "scope_unknown"
+    },
+    "workflow": "SDK self-validation"
+  },
+  {
+    "head_branch": "agent/claude/sdk-routing-2-tests",
+    "head_sha": "8031e5f6fba3ac3fa181f338041fe49c691063a0",
+    "job": "Lint, type-check, test, coverage",
+    "job_id": 143033019499,
+    "kind": "scope_unknown",
+    "pr": 153,
+    "repo": "Quantum-L9/l9-ci-sdk",
+    "run_created_at": "2026-12-01T22:07:42Z",
+    "run_id": 46756403587,
+    "triage": {
+      "evidence": "============================== 48 passed in 0.30s ============================== then Process completed with exit code 1. (reason not in the log)",
+      "failing_paths": [],
+      "verdict": "scope_unknown"
+    },
+    "workflow": "SDK self-validation"
+  }
+]
