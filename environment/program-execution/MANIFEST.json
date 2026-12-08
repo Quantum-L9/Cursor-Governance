@@ -2159,7 +2159,7 @@
     },
     {
       "path": "scripts/campaign_stack.py",
-      "sha256": "d7c3ee00ce29bd5c63a0f262d7d8e90fd64a623cb60e7ca15e8ecc8260702742"
+      "sha256": "3d1e56b3f2dfc0e1525bad6342ddb94d6aa15b3479606845f728077aab30c62f"
     },
     {
       "path": "scripts/collect_evidence.py",
@@ -2276,6 +2276,10 @@
     {
       "path": "scripts/tests/test_activation_receipt.py",
       "sha256": "a3a3ef54ae25518829f57ec42e8f52c59a4de223f3a9b06674248dc984838ea6"
+    },
+    {
+      "path": "scripts/tests/test_base_ref_agreement.py",
+      "sha256": "8ad3a7f4958e125b1e4be99adb7960bbd36dcdbcf47de8d9c3a3970687891ece"
     },
     {
       "path": "scripts/tests/test_blueprint_ops.py",
