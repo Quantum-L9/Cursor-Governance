@@ -2658,59 +2658,7 @@ def build_publish_parser() -> argparse.ArgumentParser:
     parser.add_argument("--campaign", required=True, help="campaign id")
     parser.add_argument("--task", default=None, help="publish only this task (TASK-NNN)")
     parser.add_argument("--l9-root", type=Path, default=None)
-    parser.add_argument(
-        "--pec-receipt",
-        type=Path,
-        default=None,
-        help=(
-            "publish the run this PEC container receipt names "
-            "(<WS>/.l9/pec-container/runs/<run>/receipt.json); its run_dir/.l9 is the root"
-        ),
-    )
     return parser
-
-
-#: pec_container.RECEIPT_SCHEMA: the per-run receipt a PEC container run writes.
-PEC_CONTAINER_RECEIPT_SCHEMA = "l9.pec-container.receipt/v1"
-PEC_RECEIPT_INVALID = "PEC_RECEIPT_INVALID"
-
-
-def pec_receipt_root(receipt: Path) -> Path:
-    """The runtime root (``<run_dir>/.l9``) of the one run a PEC container receipt names.
-
-    Parallel containers on one WS each keep their own receipt
-    (``runs/<container_name>/receipt.json``), so publishing from a receipt
-    publishes exactly that run, never whichever run finished last. The receipt
-    must be a PEC container receipt whose ``container_name`` is the run directory
-    it sits in and that names its ``run_dir``; anything else is refused.
-    """
-    try:
-        payload = json.loads(receipt.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise CampaignError(
-            f"PEC receipt {receipt} is unreadable: {exc}; {PEC_RECEIPT_INVALID}",
-            error_code=PEC_RECEIPT_INVALID,
-        ) from exc
-    if not isinstance(payload, dict):
-        raise CampaignError(
-            f"PEC receipt {receipt} is not a JSON object; {PEC_RECEIPT_INVALID}",
-            error_code=PEC_RECEIPT_INVALID,
-        )
-    problems = []
-    if payload.get("schema") != PEC_CONTAINER_RECEIPT_SCHEMA:
-        problems.append(f"schema is {payload.get('schema')!r}, not {PEC_CONTAINER_RECEIPT_SCHEMA}")
-    name = str(payload.get("container_name") or "")
-    if name != receipt.parent.name:
-        problems.append(f"container_name {name!r} is not its run directory {receipt.parent.name!r}")
-    run_dir = str(payload.get("run_dir") or "")
-    if not run_dir:
-        problems.append("it names no run_dir (a dry-run or blocked run has none)")
-    if problems:
-        raise CampaignError(
-            f"PEC receipt {receipt}: {'; '.join(problems)}; {PEC_RECEIPT_INVALID}",
-            error_code=PEC_RECEIPT_INVALID,
-        )
-    return Path(run_dir) / ".l9"
 
 
 def publish_command(argv: list[str]) -> int:
@@ -2719,15 +2667,7 @@ def publish_command(argv: list[str]) -> int:
     campaign_id = str(args.campaign).strip()
     try:
         refuse_hash_campaign_id(campaign_id)
-        if args.pec_receipt is not None and args.l9_root is not None:
-            raise CampaignError(
-                "--pec-receipt names the run's own root; give it or --l9-root, not both",
-                error_code=PEC_RECEIPT_INVALID,
-            )
-        if args.pec_receipt is not None:
-            root = pec_receipt_root(args.pec_receipt.expanduser()).expanduser().resolve()
-        else:
-            root = (args.l9_root or campaign_runtime_root()).expanduser().resolve()
+        root = (args.l9_root or campaign_runtime_root()).expanduser().resolve()
         pec_workspace = root / "programs" / campaign_id
         if not (pec_workspace / "runtime").is_dir():
             raise CampaignError(

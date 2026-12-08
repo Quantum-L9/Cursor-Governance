@@ -124,13 +124,6 @@ def _codes(plan) -> set[str]:
     return {b["code"] for b in plan.blockers}
 
 
-def _only_receipt(ws: Path) -> Path:
-    """The one run's receipt in ``ws`` (receipts are per run: runs/<container_name>/)."""
-    receipts = pec.run_receipts(ws)
-    assert len(receipts) == 1, receipts
-    return receipts[0]
-
-
 # --- settings ---------------------------------------------------------------
 
 
@@ -199,7 +192,7 @@ def test_no_secret_value_in_argv_env_stdout_or_receipt(setup, capsys) -> None:
         os.environ.update(old)
     assert code == 0
     out = capsys.readouterr()
-    receipt = _only_receipt(setup.ws).read_text(encoding="utf-8")
+    receipt = (setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8")
     for value in ALL_SECRETS:
         assert value not in out.out + out.err
         assert value not in receipt
@@ -309,7 +302,7 @@ def test_dry_run_prints_the_command_and_steps_and_runs_nothing(setup, monkeypatc
     assert out.splitlines()[1].startswith("docker run --detach")
     for name, _ in pec.IN_CONTAINER_STEPS:
         assert f"PEC-STEP {name}:" in out
-    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
+    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
     assert receipt["status"] == "dry_run"
     assert receipt["container_id"] is None
     assert receipt["campaign"]["path"] == str(setup.campaign)
@@ -320,7 +313,7 @@ def test_blocked_run_never_calls_docker(setup, monkeypatch) -> None:
     monkeypatch.setattr(pec.subprocess, "run", lambda *a, **k: pytest.fail("docker called"))
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
-    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
+    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
     assert receipt["status"] == "blocked"
 
 
@@ -363,7 +356,7 @@ def test_run_records_container_id_and_status(
     monkeypatch.setattr(pec.subprocess, "Popen", FakeLogs)
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == code
-    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
+    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
     assert receipt["container_id"] == "c0ffee123"
     assert receipt["status"] == status
     # Host provisioning (H1, H2) runs before the container starts.
@@ -385,7 +378,7 @@ def test_host_provisioning_failure_blocks_before_docker(setup, monkeypatch) -> N
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
     assert not any(argv[0] == "docker" for argv in calls)
-    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
+    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
     assert receipt["status"] == "blocked"
     assert receipt["blockers"][-1]["code"] == "HOST_PROVISION_FAILED"
 
@@ -458,7 +451,7 @@ def test_a_missing_mounted_tool_blocks_before_any_docker_run(setup, monkeypatch,
     monkeypatch.setattr(pec.shutil, "which", lambda *_a, **_k: "/usr/bin/docker")
     assert _run_main(setup, monkeypatch) == pec.EXIT_BLOCKED
     assert not any(argv and argv[0] in ("docker", "bash", "git") for argv in calls)
-    receipt = json.loads(_only_receipt(setup.ws).read_text(encoding="utf-8"))
+    receipt = json.loads((setup.ws / pec.RECEIPT_RELATIVE).read_text(encoding="utf-8"))
     assert {
         "code": "TOOL_MISSING",
         "detail": "gitleaks: not found on the host to mount read-only",
@@ -1263,84 +1256,3 @@ def test_launches_in_the_same_second_get_distinct_runs(setup, monkeypatch) -> No
         assert plan.container_name.startswith("pec-")
         assert "-20261206T142720Z-" in plan.container_name
         assert re.fullmatch(r"[0-9a-f]{6}", plan.container_name.rsplit("-", 1)[1])
-
-
-# --- per-run receipts (PEC-HOST-PUBLISH, parallel containers on one WS) ------
-# Parallel containers that share one target WS each wrote the one
-# <WS>/.l9/pec-container/receipt.json (through one shared .tmp name), so the last
-# run to finish won and the others' receipts were lost. A receipt is keyed by its
-# run: <WS>/.l9/pec-container/runs/<container_name>/receipt.json.
-
-
-def test_the_receipt_path_is_keyed_by_the_run(tmp_path: Path) -> None:
-    ws = tmp_path / "ws"
-    name = "pec-lane-20261208T000000Z-abc123"
-    assert pec.receipt_path(ws, name) == (
-        ws / ".l9" / "pec-container" / "runs" / name / "receipt.json"
-    )
-
-
-def test_two_runs_on_one_workspace_keep_two_distinct_receipts(setup, monkeypatch) -> None:
-    monkeypatch.setattr(pec.subprocess, "run", lambda *a, **k: pytest.fail("dry-run ran"))
-    assert _run_main(setup, monkeypatch, "--dry-run") == 0
-    assert _run_main(setup, monkeypatch, "--dry-run") == 0
-    receipts = pec.run_receipts(setup.ws)
-    assert len(receipts) == 2
-    names = set()
-    for path in receipts:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        assert payload["schema"] == pec.RECEIPT_SCHEMA
-        assert payload["container_name"] == path.parent.name
-        names.add(payload["container_name"])
-    assert len(names) == 2
-    # No shared "latest" receipt: nothing reads one, and two writers would race on it.
-    assert not (setup.ws / ".l9" / "pec-container" / "receipt.json").exists()
-
-
-def test_concurrent_writers_keep_every_receipt_intact(tmp_path: Path) -> None:
-    import threading
-
-    ws = tmp_path / "ws"
-    ws.mkdir()
-    names = [f"pec-lane-20261208T000000Z-{i:06x}" for i in range(4)]
-    errors: list[BaseException] = []
-    start = threading.Barrier(len(names))
-
-    def writer(name: str) -> None:
-        try:
-            start.wait()
-            for step in range(40):
-                pec.write_receipt(
-                    ws,
-                    {
-                        "schema": pec.RECEIPT_SCHEMA,
-                        "container_name": name,
-                        "status": "running",
-                        "step": step,
-                        "padding": name * 200,
-                    },
-                )
-        except BaseException as exc:  # noqa: BLE001 - surfaced below
-            errors.append(exc)
-
-    threads = [threading.Thread(target=writer, args=(name,)) for name in names]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    assert errors == []
-    receipts = {path.parent.name: path for path in pec.run_receipts(ws)}
-    assert sorted(receipts) == sorted(names)
-    for name, path in receipts.items():
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        assert payload["container_name"] == name
-        assert payload["step"] == 39
-    leftovers = [p for p in (ws / ".l9" / "pec-container").rglob("*") if p.name.endswith(".tmp")]
-    assert leftovers == []
-
-
-def test_write_receipt_refuses_a_payload_that_names_no_run(tmp_path: Path) -> None:
-    with pytest.raises(pec.PecContainerError, match="container_name"):
-        pec.write_receipt(tmp_path, {"schema": pec.RECEIPT_SCHEMA, "container_name": ""})
-    with pytest.raises(pec.PecContainerError, match="container_name"):
-        pec.write_receipt(tmp_path, {"schema": pec.RECEIPT_SCHEMA, "container_name": "../x"})

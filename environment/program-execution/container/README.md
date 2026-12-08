@@ -117,11 +117,7 @@ backend.
 
 ## Receipt
 
-One receipt per run, at
-`<WS>/.l9/pec-container/runs/<container_name>/receipt.json`
-(`l9.pec-container.receipt/v1`); its path is printed when the container
-starts. Parallel containers on one WS each keep their own receipt, written
-atomically; there is no shared "latest" receipt. It records:
+`<WS>/.l9/pec-container/receipt.json` (`l9.pec-container.receipt/v1`) records:
 
 - `container_id`, `container_name` and `status`: `dry_run`, `blocked`,
   `running`, `succeeded`, `failed`, `timeout` or `interrupted` (the runner was
@@ -136,13 +132,6 @@ repository it clones the target into `<run_dir>/.l9/program-worktrees/<campaign_
 and commits verified tasks on `campaign/<campaign_id>` there. With
 `until: execute`, read or fetch the results from that clone; WS is used only
 for the preflight, toolchain and baseline steps.
-
-To publish a verified run from the host without re-running it, name that run's
-receipt: `make -f ops/make/program-execution.mk pec-publish CAMPAIGN=<id>
-PEC_RECEIPT=<WS>/.l9/pec-container/runs/<container_name>/receipt.json`. The
-receipt's `run_dir/.l9` is the root; the container paths in that run's
-`LAUNCH.json` (`/pec/home/.l9/...`) are re-rooted onto it, and a path that
-cannot be re-rooted is refused.
 
 The container is kept after it exits so it can be inspected. Remove it with
 `docker rm <container_id>`.

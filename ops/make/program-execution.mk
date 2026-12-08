@@ -184,10 +184,8 @@ program-execution-controller-tests:
 # Program Execution container (lane L3-P2A): one governed entrypoint that runs
 # a campaign in a container. Settings: environment/program-execution/container/
 # pec-container.yaml (CONFIG= overrides). DRY_RUN=1 prints the docker command and
-# the in-container steps without running them. Receipt, one per run (parallel
-# containers on one WS keep theirs apart; there is no shared "latest"):
-# $(WS)/.l9/pec-container/runs/<container name>/receipt.json, printed at start.
-# This fragment stays uncomposed:
+# the in-container steps without running them. Receipt:
+# $(WS)/.l9/pec-container/receipt.json. This fragment stays uncomposed:
 #   make -f ops/make/program-execution.mk PYTHON=.venv/bin/python pec-container \
 #     CAMPAIGN=<campaign source> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]
 # ---------------------------------------------------------------------------
@@ -215,11 +213,9 @@ pec-container:
 # $(L9_ROOT)/programs/<cid>/integration/campaign__<cid> itself, checks the
 # integration branch still descends from its recorded source, and targets the
 # recorded stack base's PR branch when the campaign was stacked (base_ref /
-# STACK_ON at run time). Never merges. A run made by pec-container is published
-# from the host with PEC_RECEIPT=<that run's receipt>: its run_dir/.l9 is the
-# root, and LAUNCH.json's container paths are re-rooted onto it.
+# STACK_ON at run time). Never merges.
 #   make -f ops/make/program-execution.mk PYTHON=.venv/bin/python pec-publish \
-#     CAMPAIGN=<campaign id> [TASK=<TASK-NNN>] [PEC_RECEIPT=<run receipt>]
+#     CAMPAIGN=<campaign id> [TASK=<TASK-NNN>]
 # ---------------------------------------------------------------------------
 pec-publish:
 	@test -n "$(if $(filter command line,$(origin CAMPAIGN)),$(CAMPAIGN))" || ( \
@@ -228,8 +224,7 @@ pec-publish:
 	)
 	$(or $(PYTHON),.venv/bin/python) $(PE_ROOT)/scripts/run_campaign.py publish \
 		--campaign "$(CAMPAIGN)" \
-		$(if $(TASK),--task "$(TASK)") \
-		$(if $(PEC_RECEIPT),--pec-receipt "$(PEC_RECEIPT)")
+		$(if $(TASK),--task "$(TASK)")
 # ---------------------------------------------------------------------------
 # Program Execution retry-from-base entrypoint (issue #1452). Parks the
 # campaign's programs/, primed/ and program-worktrees/ state under

@@ -18,11 +18,9 @@ read here; the worker binds it in-process inside the container. An unbindable
 key is BLOCKED in the container before any campaign stage (route_preflight.py),
 never a fall-back to the default backend.
 
-Receipt: ``<WS>/.l9/pec-container/runs/<container_name>/receipt.json`` names the
-container id, the campaign, the run directory and the status (dry_run | blocked |
-running | succeeded | failed | timeout | interrupted). One per run: parallel
-containers on one WS each keep their own, and ``pec-publish PEC_RECEIPT=<it>``
-publishes exactly that run. There is no shared "latest" receipt; nothing reads one.
+Receipt: ``<WS>/.l9/pec-container/receipt.json`` names the container id, the
+campaign and the status (dry_run | blocked | running | succeeded | failed |
+timeout | interrupted).
 
 Route (PEC-DELEG). The route file is written by one governed, idempotent
 command, ``route_init.py`` (the committed canonical document, the credential
@@ -107,11 +105,7 @@ HOST_STEPS: tuple[tuple[str, str], ...] = (
 )
 
 RECEIPT_SCHEMA = "l9.pec-container.receipt/v1"
-#: Per-run receipts: ``<WS>/RECEIPT_RUNS/<container_name>/receipt.json``. The one
-#: shared ``.l9/pec-container/receipt.json`` this replaced was overwritten by every
-#: parallel container on the same WS, so the last run to finish won.
-RECEIPT_RUNS = Path(".l9/pec-container/runs")
-RECEIPT_NAME = "receipt.json"
+RECEIPT_RELATIVE = Path(".l9/pec-container/receipt.json")
 EXIT_BLOCKED = 3
 
 # Container mount points. Fixed: they are this runner's contract with inner.sh.
@@ -726,38 +720,12 @@ def build_plan(
     return plan
 
 
-def receipt_path(workspace: Path, container_name: str) -> Path:
-    """The receipt of one run: ``<WS>/.l9/pec-container/runs/<container_name>/receipt.json``."""
-    if (
-        not container_name
-        or container_name in {".", ".."}
-        or "/" in container_name
-        or "\\" in container_name
-    ):
-        raise PecContainerError(f"receipt container_name {container_name!r} names no run")
-    return workspace / RECEIPT_RUNS / container_name / RECEIPT_NAME
-
-
-def run_receipts(workspace: Path) -> list[Path]:
-    """Every run's receipt under ``workspace``, oldest run name first."""
-    return sorted((workspace / RECEIPT_RUNS).glob(f"*/{RECEIPT_NAME}"))
-
-
 def write_receipt(workspace: Path, payload: dict[str, Any]) -> Path:
-    """Write the run's own receipt atomically: a temp file unique to this writer, then rename.
-
-    Keyed by ``payload["container_name"]``, so concurrent runs on one WS never share a
-    path, and a writer never shares a temp name with another (rename is atomic on one
-    filesystem, so a reader sees the old receipt or the new one, never a torn one).
-    """
-    path = receipt_path(workspace, str(payload.get("container_name") or ""))
+    path = workspace / RECEIPT_RELATIVE
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.parent / f".{RECEIPT_NAME}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
-    try:
-        tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
     return path
 
 
@@ -1036,7 +1004,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_BLOCKED
     started = _now()
     status, container_id, code = _start(plan)
-    receipt = write_receipt(
+    write_receipt(
         workspace,
         _receipt(
             plan,
@@ -1049,10 +1017,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     if container_id is None:
         return code or 1
-    print(
-        f"PEC container {container_id} ({plan.container_name}) started; receipt {receipt}",
-        file=sys.stderr,
-    )
+    print(f"PEC container {container_id} ({plan.container_name}) started", file=sys.stderr)
     return _follow_and_record(
         plan,
         container_id,
