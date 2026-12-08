@@ -26,6 +26,11 @@ STATUS_CLOSE_INCOMPLETE = "close_incomplete"
 #: close under this key, so retrying the same request cannot resolve it. It
 #: stays a close gap on purpose — a human or a new key has to settle it.
 STATUS_CLOSE_CONFLICTED = "close_conflicted"
+#: The automatic close did not run because it is switched off on purpose
+#: (``L9_MEMORY_SESSION_END_WRITES`` is not ``1``, CANONICAL_LAW §8.18, or Graphiti is
+#: disabled). Nothing failed and nothing is owed to repair: it is reported with its
+#: own status at the next SessionStart, never as a CLOSE_GAP with a repair prompt.
+STATUS_CLOSE_DISABLED = "skipped_disabled"
 
 RECEIPT_STATUSES = frozenset(
     {
@@ -43,13 +48,15 @@ RECEIPT_STATUSES = frozenset(
     }
 )
 
+#: Statuses that leave a close owed: the next SessionStart reports CLOSE_GAP and
+#: ``REPAIR: /end-session``. ``skipped_disabled`` is deliberately absent (see
+#: STATUS_CLOSE_DISABLED).
 SKIP_OR_FAIL_STATUSES = frozenset(
     {
         STATUS_CLOSE_INCOMPLETE,
         STATUS_CLOSE_CONFLICTED,
         "close_failed",
         "skipped_no_project",
-        "skipped_disabled",
         "skipped_cli_missing",
     }
 )
@@ -423,10 +430,17 @@ def receipt_is_successful_close(receipt: dict[str, Any] | None) -> bool:
     return False
 
 
+def receipt_is_close_disabled(receipt: dict[str, Any] | None) -> bool:
+    """True when the close was switched off on purpose (not a failure, nothing to repair)."""
+    if not receipt or receipt_is_successful_close(receipt):
+        return False
+    return str(receipt.get("status") or "") == STATUS_CLOSE_DISABLED
+
+
 def receipt_is_close_gap(receipt: dict[str, Any] | None) -> bool:
     if receipt is None:
         return True
-    if receipt_is_successful_close(receipt):
+    if receipt_is_successful_close(receipt) or receipt_is_close_disabled(receipt):
         return False
     if int(receipt.get("write_count") or 0) <= 0:
         return True
@@ -442,6 +456,20 @@ def prior_session_id(project_dir: Path, current_session_id: str) -> str | None:
     if (prev or {}).get("background") is True:
         return None
     return sid
+
+
+def close_disabled_reason(project_dir: Path, current_session_id: str) -> str:
+    """Why the prior session has no close because it was switched off; empty otherwise."""
+    prior = prior_session_id(project_dir, current_session_id)
+    if not prior:
+        return ""
+    receipt = load_close_receipt(project_dir, prior)
+    if not receipt_is_close_disabled(receipt):
+        return ""
+    return (
+        f"prior session {prior} close was switched off ({STATUS_CLOSE_DISABLED}: "
+        "L9_MEMORY_SESSION_END_WRITES is not 1, CANONICAL_LAW §8.18); nothing to repair"
+    )
 
 
 def close_gap_reason(project_dir: Path, current_session_id: str) -> str:
