@@ -733,3 +733,40 @@ def test_aud_1718_a_pr_reference_to_a_base_disabling_option_on_an_audit_block_is
 
 
 # AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (audit of #1732 @338969878bdd5e03311dd53462dd0a6c6659899f)
+# MP2-FIX taints a name only when a single top-level chunk both binds it and carries the
+# disabling form. A binding the first-name regex does not read (a second declarator, a
+# destructuring pattern) or a declaration that js_top_level_chunks splits at a top-level newline
+# after `=>` (the Website-Bot needsPresentationSchema shape) still escapes the scoped scan.
+
+
+@pytest.mark.parametrize(
+    ("base_tail", "use"),
+    [
+        (
+            b'const ready = true, offWhenMissing = { skip: "NOT_RUN: awaiting an input" };\n',
+            b"offWhenMissing",
+        ),
+        (
+            b"const { offWhenMissing } = "
+            b'{ offWhenMissing: { skip: "NOT_RUN: awaiting an input" } };\n',
+            b"offWhenMissing",
+        ),
+        (
+            b'const offWhenMissing = () =>\n  ({ skip: "NOT_RUN: awaiting an input" });\n',
+            b"offWhenMissing()",
+        ),
+    ],
+    ids=["second-declarator", "destructuring", "arrow-split-at-newline"],
+)
+def test_aud_1732_a_base_disabling_binding_in_any_declaration_form_is_refused(
+    base_tail: bytes, use: bytes
+) -> None:
+    base = BASE_FILE + base_tail
+    block = b'\nvoid test("AUDIT-1: the audit criterion", ' + use + b", () => {});\n"
+    assert _scoped(base + block, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+# AUDITOR-SECTION-2-END
