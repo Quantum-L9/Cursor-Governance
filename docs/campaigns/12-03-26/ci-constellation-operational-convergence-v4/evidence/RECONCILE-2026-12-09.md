@@ -4,15 +4,17 @@ Amendment A4 continues revision 4. It replaces nothing and changes no acceptance
 and D24 stand. Nothing in this file is acceptance evidence (D23). It records merges, operator
 decisions and launch state since A3.
 
-Master CTO session `session_013kCcgPMGXCB33EN7knn6gb`. Every SHA below is a REST read of
-`repos/Quantum-L9/<repo>/commits/main` or `/pulls/<n>` taken at 2026-12-09T00:32Z.
+Master CTO session `session_013kCcgPMGXCB33EN7knn6gb`. Main heads are `git ls-remote <repo> refs/heads/main`
+reads taken at 2026-12-09T00:49:55Z. The first read (REST `commits/main`, 00:32Z) returned `.github` `575ed15e`, which was
+already behind `refs/heads/main` (`4054cd82`, committed 00:31:00Z; auditor-1, comment 7536073357), so all heads were re-read
+over git. PR heads and merge commits are REST reads of `/pulls/<n>` at 00:32Z.
 
 ## Main heads
 
 | Repository | main |
 |---|---|
-| .github | `575ed15e534530ae9f94af3b50fbdd37a12535dc` |
-| Cursor-Governance | `d999f5b53d259a909c43fe5a080c85a5e8ec3fa0` |
+| .github | `8f0ac1d628d342cb6ae6794efdab57a0dbae7e78` |
+| Cursor-Governance | `ea56d4a39ea0344d9fd21eb38d9f6df5592dc36f` |
 | l9-ci-core | `39b03bac9ef68d618989fc142424f0d860e30d38` |
 | l9-assurance | `42fd8d578601b1517d6449ad565f3ba4a336f321` |
 | l9-ci-sdk | `342f80b547eb228b394cb70464d34ac0897ec2bc` |

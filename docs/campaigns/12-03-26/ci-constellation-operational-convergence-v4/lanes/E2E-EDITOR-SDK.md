@@ -16,7 +16,7 @@
 - l9-ci-debt-lsp#98: merged as `76c3778c2e5006870f58a95ee7ca6ccb96881423` into main; PR head `acf75bdabc18463160e263b776a9c50f35f84041`, audited head `acf75bdabc18463160e263b776a9c50f35f84041` (LSP-PUBLISH-FIX, run without a lane file: the E2E on 7a3ae4c7 failed; #98 publishes fresh diagnostics)
 - Blocker: the final editor-to-SDK E2E on LSP main 76c3778c (B05, B07) has not run (owner: E2E-EDITOR-SDK lane (agent), then an independent repeat (D23))
 
-## Frontier (amendment A3)
+## Frontier (amendment A4)
 
 - Rank: 3 (with SDK-EVAL-IMPL, LSP-SDK-BIND, E2E-EDITOR-SDK)
 - Objective: Implement accepted ADR 0026 and bind the editor to it (operator decision D10)

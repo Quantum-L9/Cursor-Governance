@@ -1965,7 +1965,7 @@
         "SDK-REL-2 blocker made exact: only v1.0.0 and v0.1.0 tagged; Assurance trusts >=2.0.0 <3.0.0"
       ],
       "evidence": "evidence/RECONCILE-2026-12-09.md",
-      "reconciliation": "Main heads and merged SHAs re-read on 2026-12-09T00:32Z over REST; see evidence/RECONCILE-2026-12-09.md."
+      "reconciliation": "Main heads re-read on 2026-12-09T00:49:55Z over git ls-remote; merged SHAs and PR heads over REST at 00:32Z; see evidence/RECONCILE-2026-12-09.md."
     }
   ],
   "authority": "Operator request 2026-12-03 (verbatim in DECISIONS.md). Planner projections ADMITTED_AND_CURRENT at .github acbd296b (main 95015fcb). Grants no execution, merge, release, deploy or settings authority.",
