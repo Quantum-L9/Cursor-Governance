@@ -116,6 +116,7 @@ def test_the_resource_floor_refuses_by_name() -> None:
         plan,
         count=lambda: [],
         resources=lambda: {"available_memory_mb": 100.0, "available_cpus": 0.2},
+        sleep=lambda _s: None,
     )
     assert [b["code"] for b in plan.blockers] == ["HOST_RESOURCE_FLOOR"]
     detail = plan.blockers[0]["detail"]
@@ -130,6 +131,168 @@ def test_an_unmeasurable_host_refuses_by_name() -> None:
         plan, count=lambda: [], resources=lambda: {"available_memory_mb": None, "available_cpus": 4}
     )
     assert [b["code"] for b in plan.blockers] == ["HOST_RESOURCE_UNKNOWN"]
+
+
+# --- PEC-HOST-FLOOR-R: idle CPUs from /proc/stat, the floor re-measured ----------
+
+
+def _stat(tmp_path: Path, *lines: str) -> Path:
+    path = tmp_path / "stat"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def test_proc_stat_idle_fraction_counts_idle_and_iowait(tmp_path) -> None:
+    path = _stat(tmp_path, "cpu  100 0 50 800 50 0 0 0 7 7", "cpu0 1 2 3 4 5 6 7 8 0 0")
+    # idle = idle + iowait; total = user..steal (guest fields already in user/nice)
+    assert pec.read_proc_stat_cpu(path) == (850, 1000)
+    first, second = (850, 1000), (850 + 300, 1000 + 400)
+    assert pec.idle_cpus_between(first, second, 4) == pytest.approx(3.0)
+    assert pec.idle_cpus_between(first, first, 4) is None  # no tick elapsed
+
+
+def test_available_cpus_measures_instantaneous_idle_from_two_samples(tmp_path) -> None:
+    path = tmp_path / "stat"
+    samples = iter(["cpu  100 0 0 900 0 0 0 0 0 0", "cpu  200 0 0 1200 0 0 0 0 0 0"])
+    path.write_text(next(samples), encoding="utf-8")
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        path.write_text(next(samples), encoding="utf-8")
+
+    cpus, method = pec.available_cpus(
+        stat_path=path, sleep=sleep, cpu_count=lambda: 4, loadavg=lambda: (99.0, 0, 0)
+    )
+    # 300 idle of 400 ticks on 4 CPUs; the lagging load average (99) is not used
+    assert (cpus, method) == (pytest.approx(3.0), pec.CPU_METHOD_PROC_STAT)
+    assert slept == [pec.CPU_SAMPLE_INTERVAL_S]
+
+
+def test_available_cpus_falls_back_to_loadavg_without_proc_stat(tmp_path) -> None:
+    cpus, method = pec.available_cpus(
+        stat_path=tmp_path / "absent",
+        sleep=lambda _s: pytest.fail("no sample interval without /proc/stat"),
+        cpu_count=lambda: 4,
+        loadavg=lambda: (1.5, 0, 0),
+    )
+    assert (cpus, method) == (pytest.approx(2.5), pec.CPU_METHOD_LOADAVG)
+
+
+def test_available_cpus_is_none_when_nothing_can_be_read(tmp_path) -> None:
+    def no_loadavg():
+        raise OSError("unavailable")
+
+    cpus, method = pec.available_cpus(
+        stat_path=tmp_path / "absent", cpu_count=lambda: 4, loadavg=no_loadavg
+    )
+    assert (cpus, method) == (None, pec.CPU_METHOD_NONE)
+    plan = _plan()
+    pec.launch_admission(
+        plan,
+        count=lambda: [],
+        resources=lambda: {"available_memory_mb": 1e6, "available_cpus": cpus},
+        sleep=lambda _s: pytest.fail("an unmeasurable host is refused at once"),
+    )
+    assert [b["code"] for b in plan.blockers] == ["HOST_RESOURCE_UNKNOWN"]
+
+
+def _sequence(*cpus: float):
+    readings = iter(cpus)
+    calls = []
+
+    def measure():
+        calls.append(1)
+        return {
+            "available_memory_mb": 1e6,
+            "available_cpus": next(readings),
+            "cpu_method": pec.CPU_METHOD_PROC_STAT,
+        }
+
+    return measure, calls
+
+
+def test_a_spike_that_clears_within_the_retry_window_is_admitted() -> None:
+    measure, calls = _sequence(0.26, 3.1)
+    slept = []
+    plan = _plan()
+    pec.launch_admission(plan, count=lambda: [], resources=measure, sleep=slept.append)
+    assert plan.blockers == []
+    assert len(calls) == 2
+    assert slept == [pec.FLOOR_BACKOFF_S[0]]
+
+
+def test_every_sample_below_the_floor_refuses_naming_each_sample() -> None:
+    measure, calls = _sequence(0.81, 0.4, 0.26)
+    slept = []
+    plan = _plan()
+    pec.launch_admission(plan, count=lambda: [], resources=measure, sleep=slept.append)
+    assert [b["code"] for b in plan.blockers] == ["HOST_RESOURCE_FLOOR"]
+    assert len(calls) == pec.FLOOR_ATTEMPTS == 3
+    assert slept == list(pec.FLOOR_BACKOFF_S)
+    detail = plan.blockers[0]["detail"]
+    for sample in ("#1 memory", "CPUs 0.81", "CPUs 0.40", "CPUs 0.26"):
+        assert sample in detail
+    assert pec.CPU_METHOD_PROC_STAT in detail
+    assert "resource_floor" in detail
+
+
+def test_retry_window_stays_bounded() -> None:
+    worst = pec.FLOOR_ATTEMPTS * pec.CPU_SAMPLE_INTERVAL_S + sum(
+        pec.FLOOR_BACKOFF_S[: pec.FLOOR_ATTEMPTS - 1]
+    )
+    assert worst < 30
+
+
+def test_a_saturated_host_is_still_refused(tmp_path) -> None:
+    path = tmp_path / "stat"
+    ticks = {"busy": 0, "idle": 0}
+
+    def write():
+        path.write_text(f"cpu  {ticks['busy']} 0 0 {ticks['idle']} 0 0 0 0 0 0", encoding="utf-8")
+
+    write()
+
+    def sleep(_seconds):  # every interval: 4 CPUs fully busy, 1% idle
+        ticks["busy"] += 396
+        ticks["idle"] += 4
+        write()
+
+    def measure():
+        cpus, method = pec.available_cpus(
+            stat_path=path, sleep=sleep, cpu_count=lambda: 4, loadavg=lambda: (0.0, 0, 0)
+        )
+        return {"available_memory_mb": 1e6, "available_cpus": cpus, "cpu_method": method}
+
+    plan = _plan()
+    pec.launch_admission(plan, count=lambda: [], resources=measure, sleep=sleep)
+    assert [b["code"] for b in plan.blockers] == ["HOST_RESOURCE_FLOOR"]
+    detail = plan.blockers[0]["detail"]
+    for attempt in range(1, pec.FLOOR_ATTEMPTS + 1):
+        assert f"#{attempt} memory 1000000 MB, CPUs 0.04 (proc_stat_idle)" in detail
+
+
+def test_a_launch_the_cap_refuses_is_measured_once() -> None:
+    measure, calls = _sequence(0.2, 0.2, 0.2)
+    plan = _plan()
+    eight = [f"pec-{i}" for i in range(8)]
+    pec.launch_admission(
+        plan, count=lambda: eight, resources=measure, sleep=lambda _s: pytest.fail("no retry")
+    )
+    assert [b["code"] for b in plan.blockers] == [
+        "PEC_CONTAINER_CAP_REACHED",
+        "HOST_RESOURCE_FLOOR",
+    ]
+    assert len(calls) == 1
+
+
+def test_host_resources_reports_the_cpu_method() -> None:
+    have = pec.host_resources()
+    assert have["cpu_method"] in {
+        pec.CPU_METHOD_PROC_STAT,
+        pec.CPU_METHOD_LOADAVG,
+        pec.CPU_METHOD_NONE,
+    }
 
 
 # --- the validator: a missing or malformed cap is rejected -----------------------
@@ -281,6 +444,8 @@ def _queue(tmp_path: Path) -> Path:
                 "schema": pec_fill.QUEUE_SCHEMA,
                 "grants_permission": False,
                 "root": str(tmp_path),
+                # Without a repo, open-PR disjointness is unproven and nothing launches.
+                "repo": "o/r",
                 "lanes": lanes,
             }
         ),
@@ -297,6 +462,7 @@ def test_a_container_exit_triggers_the_refill_computation(tmp_path, monkeypatch)
     )
     monkeypatch.setattr(pec_fill, "docker_running_count", lambda: 0)
     monkeypatch.setattr(pec_fill, "container_cap", lambda: 8)
+    monkeypatch.setattr(pec_fill, "gh_open_pr_paths", lambda _repo: {})
     monkeypatch.setattr(pec, "_pec_fill_module", lambda: pec_fill)
     monkeypatch.setenv("L9_PEC_QUEUE", str(queue))
     monkeypatch.setenv("L9_PEC_LANE", "A")
@@ -319,6 +485,7 @@ def test_a_cap_refusal_requeues_and_does_not_refill(tmp_path, monkeypatch) -> No
     )
     monkeypatch.setattr(pec_fill, "docker_running_count", lambda: 8)
     monkeypatch.setattr(pec_fill, "container_cap", lambda: 8)
+    monkeypatch.setattr(pec_fill, "gh_open_pr_paths", lambda _repo: {})
     monkeypatch.setattr(pec, "_pec_fill_module", lambda: pec_fill)
     monkeypatch.setenv("L9_PEC_QUEUE", str(queue))
     monkeypatch.setenv("L9_PEC_LANE", "A")
