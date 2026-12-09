@@ -5064,6 +5064,8 @@ _CLAUDE_SCRATCHPAD = re.compile(
 #: Claude Code scratchpad. ``<dir>/<scratchpad id>`` names the owning session and
 #: ``<dir>/by-session/<session id>`` names the session's one scratchpad.
 SCRATCHPAD_CLAIMS_DIR = Path.home() / ".l9" / "scratchpad-claims"
+#: Claude Code sets it in the hook process to the session id its hook payload carries.
+SESSION_ID_ENV = "CLAUDE_CODE_SESSION_ID"
 _CLAIM_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 
 
@@ -5132,13 +5134,15 @@ def in_session_scratchpad(path: Path, env: Any, session_id: str | None = None) -
     path is judged as written and as resolved, so ``..`` and a symlink out of the scratchpad
     are not inside it.
 
-    A Claude Code layout path counts only when it is ``session_id``'s own scratchpad
-    (``claim_scratchpad``): another session's scratchpad, any ``/tmp`` path outside the
-    layout, and a call with no session id are refused."""
+    A Claude Code layout path counts only when it is the session's own scratchpad
+    (``claim_scratchpad``). The session is ``session_id``, else the hook process's own
+    ``CLAUDE_CODE_SESSION_ID`` (the same id Claude Code puts in the hook payload). Another
+    session's scratchpad, any ``/tmp`` path outside the layout, and no session are refused."""
     import tempfile  # noqa: PLC0415
 
     forms = {os.path.normpath(path.as_posix()), os.path.realpath(path.as_posix())}
     roots = _scratch_roots(env)
+    session = session_id or str((env or {}).get(SESSION_ID_ENV) or "") or None
     tmps = {"/tmp", "/private/tmp", os.path.normpath(tempfile.gettempdir())}
 
     def inside(form: str) -> bool:
@@ -5149,7 +5153,7 @@ def in_session_scratchpad(path: Path, env: Any, session_id: str | None = None) -
         match = _CLAUDE_SCRATCHPAD.match(form)
         if not (match and match.group("tmp") in tmps and int(match.group("uid")) == os.getuid()):
             return False
-        return claim_scratchpad(match.group("sid"), session_id)
+        return claim_scratchpad(match.group("sid"), session)
 
     return all(inside(form) for form in forms)
 
@@ -5160,7 +5164,6 @@ def _scratch_redirects(
     here: Path,
     variables: dict[str, list[str]],
     env: Any,
-    session_id: str | None = None,
 ) -> list[str]:
     """Normalised redirect targets of ``segment`` that land in the session scratchpad.
 
@@ -5182,7 +5185,7 @@ def _scratch_redirects(
             if not token or _GLOB_CHARS.intersection(token):
                 continue
             candidate = Path(token) if Path(token).is_absolute() else here / token
-            if in_session_scratchpad(candidate, env, session_id):
+            if in_session_scratchpad(candidate, env):
                 found.append(os.path.normpath(candidate.as_posix()))
     return found
 
@@ -5262,9 +5265,7 @@ def cto_bash_write_decision(
                 )
             # Redirected output into the scratchpad: exempt once per redirect, so the same
             # path written another way in this segment (`tee x > x`) is still judged.
-            exempt = _scratch_redirects(
-                segment, stdin, here, variables, env, next((i for i in session_ids if i), None)
-            )
+            exempt = _scratch_redirects(segment, stdin, here, variables, env)
             for target in targets:
                 key = os.path.normpath(target.as_posix())
                 if key in exempt:

@@ -109,7 +109,7 @@ def _cto_redirect(target: Path, session_id: str, cwd: Path) -> gate.Decision:
         "Bash",
         {"command": f"git status > {target}"},
         cwd=cwd,
-        env={},
+        env={gate.SESSION_ID_ENV: session_id},
         session_id=session_id,
         is_child=lambda _sid: False,
         role_of=lambda _sid: "cto",
@@ -122,3 +122,25 @@ def test_a_cto_redirect_reaches_only_its_own_scratchpad(tmp_path: Path) -> None:
     assert _cto_redirect(_pad("111", "status.txt"), "sess-cto", tmp_path).allow
     assert not _cto_redirect(_pad("222", "status.txt"), "sess-cto", tmp_path).allow
     assert not _cto_redirect(Path("/tmp/status.txt"), "sess-cto", tmp_path).allow
+
+
+def test_the_hook_process_session_id_names_the_owner() -> None:
+    env = {gate.SESSION_ID_ENV: "session-a"}
+    assert gate.in_session_scratchpad(_pad("111"), env)
+    assert not gate.in_session_scratchpad(_pad("111"), {gate.SESSION_ID_ENV: "session-b"})
+    assert gate.in_session_scratchpad(_pad("111"), {}, "session-a")
+    assert not gate.in_session_scratchpad(_pad("111"), env, "session-b")
+
+
+def test_a_cto_redirect_without_any_session_is_refused(tmp_path: Path) -> None:
+    assert gate.claim_scratchpad("111", "sess-cto")
+    decision = gate.evaluate(
+        "Bash",
+        {"command": f"git status > {_pad('111', 'status.txt')}"},
+        cwd=tmp_path,
+        env={},
+        session_id="sess-cto",
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: "cto",
+    )
+    assert not decision.allow
