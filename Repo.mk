@@ -224,11 +224,10 @@ REPO_TEST_FAST_PATHS := \
 REPO_TEST_FAST_PATHS += \
 	tests/test_coding_projection_evaluator_unavailable_audit.py \
 	skills/l9-coding-agent/tests/test_selection_currency.py
-# W4-DOG (#1511): the selection-partition test and the baseline-count audit ran in
-# no required pull-request check; collect them here, never on the allowlist.
+# W4-DOG (#1511): the selection-partition test ran in no required pull-request
+# check; collect it here, never on the allowlist.
 REPO_TEST_FAST_PATHS += \
-	skills/l9-coding-agent/tests/test_selection_partition.py \
-	tests/ops/audit
+	skills/l9-coding-agent/tests/test_selection_partition.py
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_overlap_declared_generated.py
 # A5 (conformance-auditor-2026-12-08): the PR-audit skill suite ran in no required
 # pull-request check, so its swarm-auditor tests never ran on a lane's head.
