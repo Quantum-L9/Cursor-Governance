@@ -39,6 +39,12 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1702
   - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/first_publication_gate.py#L912
+  - 'ADR-0052 footprint check refused adding the lane''s own required brief docs/campaigns/FACTORY-RELIABILITY-01/lanes/AUDITOR.brief.md
+    to #1756 on both routes (make pr: kind scope_expansion; advancing git push: Publication plane denial),
+    2026-12-09T01:29Z and 01:36Z; the brief landed only as stacked child #1759'
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1756
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1759
+  - CTO ANSWER (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:52Z)
   owner: GATE-EFFECT
   tracking: CG#1702
 - id: FR-003
@@ -1873,6 +1879,12 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1743
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - 'ADR-0052 footprint check refused adding the lane''s own required brief docs/campaigns/FACTORY-RELIABILITY-01/lanes/AUDITOR.brief.md
+    to #1756 on both routes (make pr: kind scope_expansion; advancing git push: Publication plane denial),
+    2026-12-09T01:29Z and 01:36Z; the brief landed only as stacked child #1759'
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1756
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1759
+  - CTO ANSWER (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:52Z)
   owner: GATE-EFFECT
   tracking: CG#1743
   wave: wave-2
@@ -2220,13 +2232,16 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W7
   lane: CI-MAIN
-  disposition: routed
+  disposition: already-satisfied
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1721
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  owner: CI-MAIN
-  tracking: CG#1721
+  - 'https://github.com/Quantum-L9/Cursor-Governance/pull/1721#issuecomment-7536826260 (AUDIT PASS at
+    c4743a2c: make -n repo-test-fast selects tests/governance; the Analyze (central Core) job owns the
+    PR selection)'
+  - CTO ANSWER (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:52Z)
   wave: qualification
+  notes: tests/governance runs exactly once in the required run (the Analyze job); no duplicate execution
+    and no new exclusions
 - id: FR-159
   title: 'CG #1726: prompt digest fidelity and a 5 s response with the registry unavailable.'
   sources:
