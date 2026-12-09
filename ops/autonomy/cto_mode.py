@@ -411,6 +411,18 @@ def _refuse(reason: str) -> int:
     return BRIEF_REFUSED_EXIT
 
 
+def _seeded_with_brief(spec: dict[str, Any], brief: str) -> dict[str, Any]:
+    """SWARM-LAUNCH (FACTORY-RELIABILITY-01): the brief is the child's seed prompt.
+
+    ``create_session.prompt`` is the exact brief text whose sha256 the spec's brief record
+    carries, so the CTO passes create_session unchanged and never pastes the brief by hand.
+    A later, fuller seed (an auditor launch record) replaces it."""
+    session = spec.get("create_session")
+    if isinstance(session, dict):
+        session["prompt"] = brief
+    return spec
+
+
 # --- B7: brief delivery ------------------------------------------------------------------
 # A child reads its brief as inline text or at a committed, pushed path. A path that exists
 # only in the CTO's container never reaches the child, so it is never what the CTO sends.
@@ -1286,7 +1298,7 @@ class CtoMode(ProjectionMode):
         if code != 0:
             sys.stdout.write(printed)
             return code
-        spec = json.loads(printed)
+        spec = _seeded_with_brief(json.loads(printed), text)
         spec["brief"] = record
         if record["kind"] == "auditor":
             spec["audit_verdict_template"] = AUDIT_VERDICT_TEMPLATE
@@ -1296,12 +1308,6 @@ class CtoMode(ProjectionMode):
                 session["append_system_prompt"] = (
                     prompt.rstrip("\n") + "\n" + AUDIT_VERDICT_INSTRUCTION
                 )
-        # SWARM-LAUNCH (FACTORY-RELIABILITY-01): the brief is the child's seed prompt, so the
-        # CTO passes create_session unchanged and never pastes the brief by hand. It is the
-        # exact text whose sha256 the record carries. A seed already rendered above wins.
-        seed = spec.get("create_session")
-        if isinstance(seed, dict):
-            seed.setdefault("prompt", text)
         print(json.dumps(spec, indent=2, sort_keys=True))
         return 0
 
