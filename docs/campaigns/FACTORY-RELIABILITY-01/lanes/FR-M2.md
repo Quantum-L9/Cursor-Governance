@@ -1,21 +1,36 @@
-# FR-M2 — a lane's own remediation stays in its PR
+# FR-M2 — a lane's CTO-authorised remediation stays in its PR
 
-Campaign FACTORY-RELIABILITY-01 · CTO DIRECTIVE (P0) to lane GATE-EFFECT, CTO session `session_0144YsRzwidan5yND3hXgRHp` · Brief-SHA256: 17026f54c7a7 (GATE-EFFECT brief prefix)
+Campaign FACTORY-RELIABILITY-01 · CTO DIRECTIVE FR-M2 (P0) and M-FR01-017 (authorization binding) to lane GATE-EFFECT, CTO session `session_0144YsRzwidan5yND3hXgRHp` · Brief-SHA256: 17026f54c7a7 (GATE-EFFECT brief prefix)
 
 ## Defect
 
-The ADR-0052 footprint check (`first_publication_gate.open_pr_update_decision`, shared by a raw push and `make pr`) refused the auditor's test-file pushes onto the lane PRs it audits (#1732, #1727, #1716, #1695: "the auditor test file is outside the PR's existing file scope"). The A3b contribution decision admits only new test modules, so an auditor test added to an existing file the lane's acceptance names (#1732: `tests/ops/autonomy/test_merge_policy_audit_tests.py`) had no route, and the audit loop deadlocked.
+The ADR-0052 footprint check (`first_publication_gate.open_pr_update_decision`, shared by a raw push and `make pr`) refused the auditor's test-file pushes onto the lane PRs it audits (#1732, #1727, #1716, #1695: "the auditor test file is outside the PR's existing file scope"). The A3b contribution decision admits only new test modules, so an auditor test added to an existing file had no route, and the audit loop deadlocked.
+
+## Authorization defect in the first fix (M-FR01-017)
+
+The first fix (head `3f8f23b1`) admitted any path a lane spec's Acceptance section named on the remote branch. The lane's builder publishes that spec itself. A builder could publish a spec naming a file, then push that file: scope expanded in two publications. This is reproduced as `test_a_modified_spec_authorises_nothing_two_publication_bypass`, which fails at `3f8f23b1`.
 
 ## Fix
 
-`_lane_remediation`: an outgoing out-of-footprint file is admitted when the Acceptance section of a lane spec (`docs/campaigns/<campaign>/lanes/<LANE>.md`) that the PR already carries names it. The spec is read at the remote branch tip (as published before this push), so a push cannot admit files by naming them in the same push. Every other out-of-footprint file is still scope expansion. A read that fails admits nothing.
+`_lane_remediation` admits an out-of-footprint file only when a CTO-issued grant authorises it. The grant must be in `docs/campaigns/<campaign>/cto-grants.json` (`l9.cto-grants/v1`) as committed at `refs/remotes/<remote>/main`. It counts only when all of these hold:
+- the grantee is this session (its registered `remote_session_id` or `session_id`);
+- the grantor is the CTO this session registered under (swarm child or auditor);
+- it is not a self-grant;
+- no commit of the grantee's own (`Claude-Session` naming it) added it.
+
+Paths match as CTO-PATHS-GRANT does: `fnmatch`, or a granted directory prefix. A lane spec, any document on the lane branch, the working tree, and the auditor trailer authorise nothing. A read that fails admits nothing.
 
 ## Acceptance
 
-- Allow: `tests/ops/autonomy/test_fr_m2_lane_remediation.py::test_an_auditor_test_file_the_acceptance_names_is_admitted`, `test_a_file_the_lane_spec_acceptance_names_is_admitted`.
-- Deny: `test_an_unrelated_non_test_file_is_still_scope_expansion`, `test_an_unrelated_file_beside_an_admitted_one_is_still_refused`, `test_files_outside_the_remediation_rule_are_still_refused` (a test file without the trailer, an auditor-trailer test file the spec does not name, a non-test file with the trailer, paths named outside Acceptance), `test_a_push_cannot_name_its_own_files_in_the_spec`.
-- The A3b / CA-Q3 controls in `tests/ops/autonomy/test_auditor_contribution_publication.py`, `test_auditor_contribution_publication_audit.py` and `test_w1_commissioning.py` stay green unchanged.
+- Allow: `tests/ops/autonomy/test_fr_m2_lane_remediation.py::test_a_granted_auditor_test_file_is_admitted_on_the_lane_pr`, `test_a_file_under_a_granted_directory_is_admitted`, `test_an_auditor_session_is_admitted_by_its_own_grant`.
+- Deny, the negative controls M-FR01-017 names:
+  - a modified spec: `test_a_modified_spec_authorises_nothing_two_publication_bypass`;
+  - a forged auditor trailer: `test_a_forged_auditor_trailer_authorises_nothing`;
+  - a self-issued assignment: `test_a_self_issued_or_foreign_grant_authorises_nothing` (self-grant, foreign grantor), `test_a_grant_added_by_the_grantees_own_commit_authorises_nothing`, `test_a_grant_only_on_the_lane_branch_authorises_nothing`;
+  - the wrong auditor identity: `test_the_wrong_auditor_identity_is_not_admitted`, `test_a_session_registered_under_another_cto_is_not_admitted`, `test_an_unregistered_session_is_not_admitted`;
+  - unrelated implementation files: `test_unrelated_implementation_files_are_still_scope_expansion`, `test_an_unrelated_file_beside_an_admitted_one_is_still_refused`.
+- The A3b / CA-Q3 controls (`tests/ops/autonomy/test_auditor_contribution_publication.py`, `test_auditor_contribution_publication_audit.py`, `test_w1_commissioning.py`) and CTO-PATHS-GRANT (`test_cto_paths_grant.py`, `test_cto_paths_grant_audit.py`) stay green unchanged.
 
-## Decision recorded
+## Operating consequence
 
-The directive also asked to admit any test file carrying the auditor trailer. That would fail 11 existing A3b/CA-Q3 negative controls (a self-registered builder, a forged receipt, a contribution forged in a relocated tree). In those tests the trailer is forgeable text, and a session without an auditor assignment receipt must not widen what it publishes. Trailer-only admission is therefore not implemented; it is raised as a CTO-QUESTION. Residual risk: the lane spec is published by the lane's builder, so its Acceptance section is trusted as the CTO wrote it.
+To unblock an auditor's test-file push onto a lane PR, the lane's CTO commits a grant on main naming the auditor's session as grantee and the test path, by pull request. This is the same route CTO-PATHS-GRANT already uses for lane CTOs.

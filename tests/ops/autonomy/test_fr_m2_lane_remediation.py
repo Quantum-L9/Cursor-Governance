@@ -1,15 +1,20 @@
-"""Ruling FR-M2 (campaign FACTORY-RELIABILITY-01): a lane's own remediation stays in its PR.
+"""Ruling FR-M2, bound per CTO DIRECTIVE M-FR01-017 (campaign FACTORY-RELIABILITY-01).
 
 The ADR-0052 footprint check refused the auditor's test-file pushes onto the lane PR it
-audits (#1732, #1727, #1716, #1695: "the auditor test file is outside the PR's existing
-file scope"), deadlocking the audit loop. A file outside the PR's footprint is now
-admitted when the Acceptance section of the PR's lane spec (as published before the push)
-names it. The auditor trailer alone admits nothing: the A3b contribution decision (CA-Q3)
-still governs a test file the spec does not name. Unrelated scope expansion is refused.
+audits (#1732, #1727, #1716, #1695), deadlocking the audit loop. The first FR-M2 fix
+admitted any path the lane spec's Acceptance named on the remote branch. The builder
+publishes that spec itself, so a spec published naming a file, then the file, expanded
+scope in two publications (reproduced below).
+
+Authorisation is now a CTO-issued grant committed at the published main
+(docs/campaigns/<campaign>/cto-grants.json): its grantee is this session and its grantor is
+the CTO the session registered under. It is not a self-grant, and no commit of the
+grantee's own added it. Every negative control the directive names is a deny test.
 """
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -23,15 +28,13 @@ import first_publication_gate as fpg  # noqa: E402
 import session_role  # noqa: E402
 
 BRANCH = "agent/x/lane"
+CTO = "session_cto"
+ME = "session_me"
 PR_FILES = {"src/pr_file.py", "docs/campaigns/c1/lanes/LANE.md"}
 SPEC = "docs/campaigns/c1/lanes/LANE.md"
-SPEC_TEXT = (
-    "# LANE\n\n## Fix\n\nTouches `src/elsewhere.py` in passing.\n\n"
-    "## Acceptance\n\n- The auditor's tests in `tests/ops/test_lane_audit.py` green.\n"
-    "- Builder tests: `tests/ops/test_lane_builder.py`.\n"
-    "- `src/required_by_spec.py` exports the helper.\n\n## Notes\n\n`src/noted.py`\n"
-)
-AUDITOR = f"test: audit\n\n{session_role.AUDITOR_TRAILER}\nClaude-Session: session_aud"
+GRANTS = "docs/campaigns/c1/cto-grants.json"
+AUDIT_TEST = "tests/ops/test_lane_audit.py"
+AUDITOR = f"test: audit\n\n{session_role.AUDITOR_TRAILER}\nClaude-Session: {ME}"
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -48,9 +51,27 @@ def _commit(work: Path, rel: str, text: str, message: str) -> None:
     _git(work, "commit", "-q", "-m", message)
 
 
-@pytest.fixture
-def clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A clone whose branch is an open PR carrying src/pr_file.py and its lane spec."""
+def _grants(*entries: dict) -> str:
+    return json.dumps({"schema": "l9.cto-grants/v1", "campaign": "c1", "grants": list(entries)})
+
+
+def _grant(grantee: str = ME, grantor: str = CTO, paths: list[str] | None = None) -> dict:
+    return {
+        "grantor": grantor,
+        "grantee": grantee,
+        "paths": paths or [AUDIT_TEST, "src/required/"],
+        "granted_at": "2026-12-09T00:00:00Z",
+    }
+
+
+def _role(monkeypatch: pytest.MonkeyPatch, role: str = session_role.ROLE_CHILD, **extra) -> None:
+    record = {"role": role, "cto_session": CTO, "remote_session_id": ME, "session_id": "host-1"}
+    record.update(extra)
+    monkeypatch.setattr(session_role, "current_session_id", lambda explicit=None: "host-1")
+    monkeypatch.setattr(session_role, "read_role", lambda sid, home=None: dict(record))
+
+
+def _clone(tmp_path: Path, grants_on_main: str | None, message: str = "docs: CTO grants") -> Path:
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     work = tmp_path / "ws"
@@ -58,77 +79,138 @@ def clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     _git(work, "config", "user.email", "t@example.invalid")
     _git(work, "config", "user.name", "t")
     _commit(work, "base.txt", "base\n", "base")
+    if grants_on_main is not None:
+        _commit(work, GRANTS, grants_on_main, message)
     _git(work, "push", "-q", "origin", "main")
     _git(work, "checkout", "-q", "-b", BRANCH)
     _commit(work, "src/pr_file.py", "X = 1\n", "the PR")
-    _commit(work, SPEC, SPEC_TEXT, "docs: lane spec")
+    _commit(work, SPEC, "# LANE\n\n## Acceptance\n\n- `src/pr_file.py`\n", "docs: lane spec")
     _git(work, "push", "-q", "origin", BRANCH)
     _git(work, "fetch", "-q", "origin")
+    return work
+
+
+@pytest.fixture
+def stubbed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fpg, "_open_pr_files", lambda root, branch, remote="origin": PR_FILES)
     monkeypatch.setattr(fpg, "holds_assignment_receipt", lambda: False)
-    return work
+    _role(monkeypatch)
+
+
+@pytest.fixture
+def clone(tmp_path: Path, stubbed: None) -> Path:
+    return _clone(tmp_path, _grants(_grant()))
 
 
 def _decision(work: Path) -> dict:
     return fpg.open_pr_update_decision(work, BRANCH)
 
 
-# --- admitted: the lane's own remediation ---------------------------------------------------
+# --- admitted: what the lane's CTO granted, committed at main -----------------------------
 
 
-def test_an_auditor_test_file_the_acceptance_names_is_admitted(clone: Path) -> None:
-    _commit(clone, "tests/ops/test_lane_audit.py", "def test_x():\n    assert 1\n", AUDITOR)
+def test_a_granted_auditor_test_file_is_admitted_on_the_lane_pr(clone: Path) -> None:
+    _commit(clone, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
     decision = _decision(clone)
     assert decision["allowed"] is True and decision["kind"] == "in_footprint", decision
 
 
-def test_a_file_the_lane_spec_acceptance_names_is_admitted(clone: Path) -> None:
-    _commit(clone, "src/required_by_spec.py", "def helper():\n    return 1\n", "feat: helper")
-    _commit(clone, "tests/ops/test_lane_builder.py", "def test_y():\n    assert 1\n", "test")
+def test_a_file_under_a_granted_directory_is_admitted(clone: Path) -> None:
+    _commit(clone, "src/required/helper.py", "def helper():\n    return 1\n", "feat: helper")
     assert _decision(clone)["allowed"] is True
 
 
-# --- still refused: unrelated scope expansion -----------------------------------------------
-
-
-def test_an_unrelated_non_test_file_is_still_scope_expansion(clone: Path) -> None:
-    _commit(clone, "src/unrelated.py", "Y = 1\n", "feat: unrelated")
-    decision = _decision(clone)
-    assert decision["kind"] == "scope_expansion" and decision["expanded"] == ["src/unrelated.py"]
-
-
-def test_an_unrelated_file_beside_an_admitted_one_is_still_refused(clone: Path) -> None:
-    _commit(clone, "tests/ops/test_lane_audit.py", "def test_x():\n    assert 1\n", AUDITOR)
-    _commit(clone, "src/unrelated.py", "Y = 1\n", "feat: unrelated")
-    assert _decision(clone)["expanded"] == ["src/unrelated.py"]
-
-
-@pytest.mark.parametrize(
-    ("path", "message"),
-    [
-        ("tests/ops/test_other.py", "test: builder-written, no trailer"),
-        ("tests/ops/test_other_audit.py", AUDITOR),  # the trailer alone admits nothing (CA-Q3)
-        ("src/audited.py", AUDITOR),
-        ("src/elsewhere.py", "feat: named outside Acceptance"),
-        ("src/noted.py", "feat: named in a later section"),
-    ],
-)
-def test_files_outside_the_remediation_rule_are_still_refused(
-    clone: Path, path: str, message: str
+def test_an_auditor_session_is_admitted_by_its_own_grant(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _commit(clone, path, "Z = 1\n", message)
-    assert _decision(clone)["expanded"] == [path]
+    _role(monkeypatch, role=session_role.ROLE_AUDITOR)
+    work = _clone(tmp_path, _grants(_grant()))
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    assert _decision(work)["allowed"] is True
 
 
-def test_a_push_cannot_name_its_own_files_in_the_spec(clone: Path) -> None:
-    _commit(clone, SPEC, SPEC_TEXT + "\n## Acceptance (more)\n\n- `src/sneaky.py`\n", "docs")
-    _commit(clone, "src/sneaky.py", "S = 1\n", "feat: sneaky")
+# --- negative controls (CTO DIRECTIVE M-FR01-017) ------------------------------------------
+
+
+def test_a_modified_spec_authorises_nothing_two_publication_bypass(clone: Path) -> None:
+    text = "# LANE\n\n## Acceptance\n\n- `src/pr_file.py`\n- `src/sneaky.py`\n"
+    _commit(clone, SPEC, text, "docs: spec names another file")
+    _git(clone, "push", "-q", "origin", BRANCH)  # publication 1
+    _commit(clone, "src/sneaky.py", "S = 1\n", "feat: sneaky")  # publication 2
     assert _decision(clone)["expanded"] == ["src/sneaky.py"]
 
 
-def test_acceptance_paths_reads_only_the_acceptance_section() -> None:
-    assert fpg._acceptance_paths(SPEC_TEXT) == {
-        "tests/ops/test_lane_audit.py",
-        "tests/ops/test_lane_builder.py",
-        "src/required_by_spec.py",
-    }
+def test_a_forged_auditor_trailer_authorises_nothing(clone: Path) -> None:
+    rel = "tests/ops/test_not_granted.py"
+    _commit(clone, rel, "def test_x():\n    assert 1\n", AUDITOR)
+    assert _decision(clone)["expanded"] == [rel]
+
+
+@pytest.mark.parametrize(
+    "grant",
+    [
+        _grant(grantor=ME),  # self-grant
+        _grant(grantor="session_some_other_cto"),  # not the session's registered CTO
+    ],
+    ids=["self-grant", "foreign-grantor"],
+)
+def test_a_self_issued_or_foreign_grant_authorises_nothing(
+    tmp_path: Path, stubbed: None, grant: dict
+) -> None:
+    work = _clone(tmp_path, _grants(grant))
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    assert _decision(work)["expanded"] == [AUDIT_TEST]
+
+
+def test_a_grant_added_by_the_grantees_own_commit_authorises_nothing(
+    tmp_path: Path, stubbed: None
+) -> None:
+    message = f"docs: grant myself\n\nClaude-Session: https://claude.ai/code/{ME}"
+    work = _clone(tmp_path, _grants(_grant()), message=message)
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    assert _decision(work)["expanded"] == [AUDIT_TEST]
+
+
+def test_a_grant_only_on_the_lane_branch_authorises_nothing(tmp_path: Path, stubbed: None) -> None:
+    work = _clone(tmp_path, None)
+    _commit(work, GRANTS, _grants(_grant()), "docs: grant on the lane branch")
+    _git(work, "push", "-q", "origin", BRANCH)
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    assert AUDIT_TEST in _decision(work)["expanded"]
+
+
+def test_the_wrong_auditor_identity_is_not_admitted(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = _clone(tmp_path, _grants(_grant(grantee="session_other_auditor")))
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    assert _decision(work)["expanded"] == [AUDIT_TEST]
+
+
+def test_a_session_registered_under_another_cto_is_not_admitted(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _role(monkeypatch, cto_session="session_other_cto")
+    _commit(clone, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    assert _decision(clone)["expanded"] == [AUDIT_TEST]
+
+
+def test_an_unregistered_session_is_not_admitted(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(session_role, "read_role", lambda sid, home=None: None)
+    _commit(clone, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    assert _decision(clone)["expanded"] == [AUDIT_TEST]
+
+
+@pytest.mark.parametrize("path", ["src/unrelated.py", "src/required_sibling.py", "ops/x.py"])
+def test_unrelated_implementation_files_are_still_scope_expansion(clone: Path, path: str) -> None:
+    _commit(clone, path, "Y = 1\n", "feat: unrelated")
+    decision = _decision(clone)
+    assert decision["kind"] == "scope_expansion" and decision["expanded"] == [path]
+
+
+def test_an_unrelated_file_beside_an_admitted_one_is_still_refused(clone: Path) -> None:
+    _commit(clone, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    _commit(clone, "src/unrelated.py", "Y = 1\n", "feat: unrelated")
+    assert _decision(clone)["expanded"] == ["src/unrelated.py"]

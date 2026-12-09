@@ -27,6 +27,7 @@ expiring publish-path receipt (``ops/autonomy/breakglass_receipt.py``).
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -938,67 +939,118 @@ def _open_pr(root: Path | None, branch: str | None, remote: str | None) -> bool 
     return open_pr_for_branch(root, target, remote=remote or "origin")
 
 
-#: A lane spec: docs/campaigns/<campaign>/lanes/<LANE>.md.
-_LANE_SPEC = re.compile(r"^docs/campaigns/[^/]+/lanes/[^/]+\.md$")
-#: A repository path quoted in a spec: `tests/ops/x.py`.
-_SPEC_PATH = re.compile(r"`([A-Za-z0-9_.][A-Za-z0-9_./-]*)`")
-_SPEC_HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+#: A campaign's CTO grant file (cto-grants.schema.json), read only as committed at the
+#: published main: authored by the master CTO by pull request, never by a lane branch.
+_GRANT_FILE = re.compile(
+    r"^docs/campaigns/(?P<campaign>[A-Za-z0-9][A-Za-z0-9._-]*)/cto-grants\.json$"
+)
+_GRANT_KEYS = frozenset({"grantor", "grantee", "paths", "granted_at"})
+_SESSION_TRAILER = re.compile(r"^Claude-Session:\s*(\S+)\s*$", re.MULTILINE | re.IGNORECASE)
 
 
-def _acceptance_paths(text: str) -> set[str]:
-    """Backticked paths named in a lane spec's Acceptance section(s)."""
-    named: set[str] = set()
-    level: int | None = None
-    for line in text.splitlines():
-        heading = _SPEC_HEADING.match(line)
-        if heading:
-            depth = len(heading.group(1))
-            if level is not None and depth <= level:
-                level = None
-            if level is None and "acceptance" in heading.group(2).lower():
-                level = depth
+def _valid_grant(entry: Any) -> bool:
+    if not isinstance(entry, dict) or set(entry) != _GRANT_KEYS:
+        return False
+    if not all(isinstance(entry[k], str) and entry[k].strip() for k in _GRANT_KEYS - {"paths"}):
+        return False
+    paths = entry["paths"]
+    return (
+        isinstance(paths, list)
+        and bool(paths)
+        and all(isinstance(path, str) and path.strip() and ".." not in path for path in paths)
+    )
+
+
+def _issued_by(root: Path, ref: str, rel: str, grantee: str) -> bool:
+    """True when a commit at ``ref`` that added ``grantee`` to ``rel`` names ``grantee`` as
+    its own session, or when that cannot be read (a grantee never issues its own grant)."""
+    log = _git_out(root, "log", "--format=%x01%B", f"-S{grantee}", ref, "--", rel)
+    if log is None:
+        return True
+    bodies = [body for body in log.split("\x01") if body.strip()]
+    if not bodies:
+        return True
+    for body in bodies:
+        for value in _SESSION_TRAILER.findall(body):
+            if value.rstrip("/").rsplit("/", 1)[-1] == grantee:
+                return True
+    return False
+
+
+def _granted_remediation(root: Path, remote: str) -> list[str]:
+    """Path patterns this session's CTO granted it in a committed ``cto-grants.json``.
+
+    Only a grant read at ``refs/remotes/<remote>/main`` counts (never the lane branch, the
+    working tree or a document the session itself published), only when its grantee is this
+    session, its grantor is the CTO this session registered under (swarm child or auditor),
+    it is not a self-grant, and no commit of the grantee's own added it. Any read that fails
+    grants nothing."""
+    roles = _session_role()
+    try:
+        record = roles.read_role(roles.current_session_id()) or {}
+    except Exception:  # noqa: BLE001 - an unreadable role grants nothing
+        return []
+    if record.get("role") not in {roles.ROLE_CHILD, roles.ROLE_AUDITOR}:
+        return []
+    cto = str(record.get("cto_session") or "").strip()
+    own = {
+        value.strip()
+        for value in (record.get("remote_session_id"), record.get("session_id"))
+        if isinstance(value, str) and value.strip()
+    }
+    if not cto or not own:
+        return []
+    ref = f"refs/remotes/{remote}/main"
+    listing = _git_out(root, "ls-tree", "-r", "--name-only", ref, "--", "docs/campaigns")
+    patterns: list[str] = []
+    for rel in (listing or "").splitlines():
+        match = _GRANT_FILE.match(rel.strip())
+        if match is None:
             continue
-        if level is not None:
-            named.update(path for path in _SPEC_PATH.findall(line) if "/" in path)
-    return named
+        try:
+            document = json.loads(_git_out(root, "show", f"{ref}:{rel.strip()}") or "")
+        except ValueError:
+            continue
+        if not isinstance(document, dict) or document.get("schema") != "l9.cto-grants/v1":
+            continue
+        if document.get("campaign") != match.group("campaign"):
+            continue
+        for entry in document.get("grants") or []:
+            if not _valid_grant(entry) or entry["grantor"] == entry["grantee"]:
+                continue
+            if entry["grantor"] != cto or entry["grantee"] not in own:
+                continue
+            if _issued_by(root, ref, rel.strip(), entry["grantee"]):
+                continue
+            patterns.extend(entry["paths"])
+    return patterns
 
 
 def _lane_remediation(
     root: Path | None, branch: str | None, remote: str | None, expanded: list[str]
 ) -> list[str]:
-    """The outgoing out-of-footprint files that are the lane's own remediation (ruling
-    FR-M2): what the lane's acceptance requires stays in the lane's PR.
+    """The outgoing out-of-footprint files the lane's CTO authorised as its remediation
+    (ruling FR-M2, bound per CTO DIRECTIVE M-FR01-017).
 
-    A file counts when the Acceptance section of a lane spec the PR already carries names
-    it, read at the remote branch tip (as published before this push, so a push cannot
-    name its own files). That covers the auditor's test file the acceptance requires
-    (#1732: `tests/ops/autonomy/test_merge_policy_audit_tests.py`, an existing file the A3b
-    contribution decision, which admits only new test modules, refused). The auditor
-    trailer alone admits nothing: it is text a commit can carry, and a session without an
-    auditor assignment receipt still publishes no test file the PR and its spec do not
-    already name (A3b, CA-Q3). Anything else stays scope expansion; a read that fails
-    admits nothing. Witnesses: #1732, #1727, #1716, #1695."""
-    try:
-        from l4_local import current_branch
-    except ImportError:  # pragma: no cover - package import
-        from ops.autonomy.l4_local import current_branch
+    Authorisation comes only from a CTO-issued grant committed at the published main
+    (``_granted_remediation``): a path matching a pattern the session's CTO granted it
+    (``fnmatch``, or a granted directory prefix), the CTO-PATHS-GRANT semantics. A lane spec
+    on the remote branch is a document the builder publishes itself, so it authorises
+    nothing (the two-publication bypass: publish a spec naming a file, then push the file).
+    Neither does the auditor trailer, which is text any commit can carry (A3b, CA-Q3).
+    Witnesses: #1732, #1727, #1716, #1695."""
     if root is None or not expanded:
         return []
-    target = branch if branch and branch != "HEAD" else current_branch(root)
-    if not target or target == "HEAD":
+    patterns = _granted_remediation(root, remote or "origin")
+    if not patterns:
         return []
-    remote_name = remote or "origin"
-    rev = _remote_branch_rev(root, remote_name, target)
-    if not rev:
-        return []
-    base = _git_out(root, "rev-parse", "--verify", f"{remote_name}/main")
-    changed = _git_out(root, "diff", "--name-only", f"{base}...{rev}") if base else None
-    named: set[str] = set()
-    for spec in (changed or "").splitlines():
-        if _LANE_SPEC.match(spec.strip()):
-            text = _git_out(root, "show", f"{rev}:{spec.strip()}")
-            named |= _acceptance_paths(text or "")
-    return [path for path in expanded if path in named]
+    admitted: list[str] = []
+    for path in expanded:
+        for pattern in patterns:
+            if fnmatch.fnmatch(path, pattern) or path.startswith(pattern.rstrip("/") + "/"):
+                admitted.append(path)
+                break
+    return admitted
 
 
 def open_pr_update_decision(
