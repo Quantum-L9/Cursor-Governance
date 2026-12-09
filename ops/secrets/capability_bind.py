@@ -62,7 +62,6 @@ INVENTORY = HERE / "infisical-cursor-governance.yaml"
 #: Names and hosts only — never a value (capabilities.yaml contract S6).
 CAPABILITY_REGISTRY = HERE / "capabilities.yaml"
 BRIDGE_REGISTRY = HERE / "vault-mcp-bridges.json"
-VAULT_HTTP_REGISTRY = HERE / "vault-http.json"
 HTTP_RETRIES = 2
 
 #: Names that must never be bound, even if they appear in an inventory edit.
@@ -485,9 +484,11 @@ def _host_of(raw: str) -> str:
 def host_registry() -> dict[str, tuple[str, ...]]:
     """Every host a registered credential may be sent to, and the names for it.
 
-    Union of ``capabilities.yaml`` (``upstream_host`` -> ``secret_refs``),
-    ``vault-mcp-bridges.json`` (bridge URL host -> ``secret``) and
-    ``vault-http.json`` (host -> ``secrets``). Names and hosts only.
+    The capability bindings are the authority: ``capabilities.yaml``
+    (``upstream_host`` -> ``secret_refs``) and ``vault-mcp-bridges.json`` (bridge
+    URL host -> ``secret``). A transport table (``vault-http.json``) is not a
+    source: it says *how* to present a credential, never *where* it may go.
+    Names and hosts only.
     """
     from urllib.parse import urlsplit
 
@@ -513,11 +514,6 @@ def host_registry() -> dict[str, tuple[str, ...]]:
         for entry in (raw.get("bridges") or {}).values():
             if isinstance(entry, dict):
                 add(urlsplit(str(entry.get("url") or "")).hostname, entry.get("secret"))
-    if VAULT_HTTP_REGISTRY.is_file():
-        raw = json.loads(VAULT_HTTP_REGISTRY.read_text(encoding="utf-8"))
-        for host, entry in (raw.get("hosts") or {}).items():
-            if isinstance(entry, dict):
-                add(host, entry.get("secrets") or [])
     return {host: tuple(names) for host, names in mapping.items()}
 
 

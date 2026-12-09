@@ -6,9 +6,14 @@ outside the platform proxy, a Context7 doc). The value must not pass through
 the model: no ``echo $TOKEN``, no ``curl -H "Authorization: …"`` in argv, no
 ``.netrc``. This tool closes that gap:
 
-* The host must be registered in ``vault-http.json``. The credential is the
-  first of that host's names that ``capability_bind`` binds (or ``--secret``,
-  which must be one of them). A caller cannot send a name to another host.
+* Where a credential may go is decided by the credential's own capability
+  binding (``capability_bind.names_for_host``: ``capabilities.yaml``
+  ``upstream_host`` -> ``secret_refs``, ``vault-mcp-bridges.json``), from the
+  host and name this call uses. ``vault-http.json`` only says how to present
+  it (header, format, read methods); a row there that the binding does not
+  declare is refused. The credential is the first declared name that binds (or
+  ``--secret``, which must be declared). A caller cannot send a name to another
+  host, and an undeclared host is refused before anything is bound.
 * The value is rendered into the registered header only, on an HTTPS request to
   exactly that host (``safe_https.exchange``: verified TLS, no redirects, a
   host allow-list of one). It is never in argv, the environment, a file, stdout
@@ -51,6 +56,11 @@ import capability_bind as cb  # noqa: E402
 from provider_error import redact  # noqa: E402
 
 REGISTRY = HERE / "vault-http.json"
+#: The canonical invocation (the form a settings pre-approval would name).
+VAULT_HTTP_COMMAND = (
+    '"$HOME/.cursor-governance/.venv/bin/python" '
+    '"$HOME/.cursor-governance/ops/secrets/vault_http.py"'
+)
 SCHEMA = "l9.vault-http.v1"
 READ_METHODS = frozenset({"GET", "HEAD"})
 MAX_PATH = 2000
@@ -135,12 +145,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    registry = load_registry()
+    registry = load_registry(REGISTRY)
     host = (args.host or "").strip().lower()
     entry = registry.get(host)
-    if entry is None:
+    declared = cb.names_for_host(host) if entry is not None else ()
+    usable = [name for name in (entry or {}).get("secrets", []) if name in declared]
+    if entry is None or not usable:
         # Never echo the caller's host: only registry literals are printed.
-        _err("host not registered in vault-http.json; registered: " + ", ".join(sorted(registry)))
+        known = sorted(
+            h for h, e in registry.items() if set(e["secrets"]) & set(cb.names_for_host(h))
+        )
+        _err("host has no capability-declared credential; declared: " + ", ".join(known))
         return EXIT_USAGE
     method = (args.method or "").upper()
     if method not in entry["methods"]:
@@ -149,11 +164,11 @@ def main(argv: list[str] | None = None) -> int:
     if not valid_path(args.path):
         _err("path refused: it must be one '/'-rooted request path on the registered host")
         return EXIT_USAGE
-    names = entry["secrets"]
+    names = usable
     if args.secret:
         chosen = next((n for n in names if n == args.secret), "")
         if not chosen:
-            _err(f"--secret is not registered for {host}; registered: {', '.join(names)}")
+            _err(f"--secret is not declared for {host}; declared: {', '.join(names)}")
             return EXIT_USAGE
         names = [chosen]
 
