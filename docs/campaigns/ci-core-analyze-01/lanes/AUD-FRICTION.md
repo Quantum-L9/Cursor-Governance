@@ -52,21 +52,6 @@ full-suite gate is intentional), F7 (a known degraded mode).
   in place of a lane-spec reference, are still refused. Only the messages, the
   docstring, `--help` and the prompt change.
 
-## What a stack base requires (F6)
-
-A PR whose base is a stack parent, not the repository's default branch, has no
-ruleset and therefore no required checks. Its auditor writes
-`Required CI at <head sha>: none declared (stack base)`, never `0/0 success`.
-Every check run at the head must still be green (FIX-FIRST), and the verdict and
-ready-check report `REQUIRED_CI_NONE_DECLARED`. The PR becomes ready to merge
-once it is retargeted to the default branch, where its required checks are
-declared and judged.
-
-## Tests
-
-- `tests/ops/autonomy/test_git_guardrails_fresh_clone.py` (F1)
-- `tests/ops/autonomy/test_audit_friction_verdict.py` (F2, F6, F8)
-
 ## F1b (re-audit of #1685 @d6ccd647): a failed clone must not fall through to the session
 
 Auditor finding (comment 7536446594): with `;`, `|| :` or `|| true;` joining the clone to the
@@ -86,3 +71,18 @@ Executable criterion: the auditor's
 (AUDITOR-SECTION-2, commit `4a0f17d0`). In an untracked copy it fails 3 times on d6ccd647 and
 passes with this fix. It lands through the auditor's own route; the builder does not
 transcribe it.
+
+## What a stack base requires (F6)
+
+A PR whose base is a stack parent, not the repository's default branch, has no
+ruleset and therefore no required checks. Its auditor writes
+`Required CI at <head sha>: none declared (stack base)`, never `0/0 success`.
+Every check run at the head must still be green (FIX-FIRST), and the verdict and
+ready-check report `REQUIRED_CI_NONE_DECLARED`. The PR becomes ready to merge
+once it is retargeted to the default branch, where its required checks are
+declared and judged.
+
+## Tests
+
+- `tests/ops/autonomy/test_git_guardrails_fresh_clone.py` (F1)
+- `tests/ops/autonomy/test_audit_friction_verdict.py` (F2, F6, F8)
