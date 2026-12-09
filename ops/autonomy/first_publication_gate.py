@@ -798,6 +798,26 @@ def _rest_json(args: list[str], cwd: Path) -> Any | None:
         return None
 
 
+def _open_pr_base(root: Path, branch: str, remote: str = "origin") -> str | None:
+    """The base branch of ``branch``'s open PR over REST, or None when it cannot be read."""
+    try:
+        from open_pr_probe import repo_slug
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.open_pr_probe import repo_slug
+    slug = repo_slug(root, remote)
+    if slug is None or not branch or branch == "HEAD":
+        return None
+    owner = slug.split("/", 1)[0]
+    pulls = _rest_json(
+        [f"repos/{slug}/pulls?head={owner}:{branch}&state=open&per_page=1"], cwd=root
+    )
+    if not isinstance(pulls, list) or not pulls or not isinstance(pulls[0], dict):
+        return None
+    base = pulls[0].get("base")
+    ref = base.get("ref") if isinstance(base, dict) else None
+    return ref if isinstance(ref, str) and ref.strip() else None
+
+
 def _rest_open_pr_files(root: Path, slug: str, branch: str) -> set[str] | None:
     """Files of ``branch``'s open PR over REST, or None when any read fails.
 
@@ -985,7 +1005,16 @@ def _scope_expanding_files(
         branch_diff = _git_out(root, "diff", "--name-only", f"{base_ref}...{tip}")
         branch_files = {line.strip() for line in (branch_diff or "").splitlines() if line.strip()}
         outgoing = [f for f in outgoing if f in branch_files]
-        authored = _authored_files(root, rev, tip, [base_ref])
+        integrated = [base_ref]
+        # A stacked PR's base is its parent PR's branch: commits already on it are the
+        # parent's, judged by the parent's own footprint, so merging them in authors nothing
+        # here (#1705, stacked-footprint against the correct base).
+        pr_base = _open_pr_base(root, target, remote_name)
+        if pr_base and pr_base != "main":
+            parent_tip = _remote_branch_rev(root, remote_name, pr_base)
+            if parent_tip:
+                integrated.append(parent_tip)
+        authored = _authored_files(root, rev, tip, integrated)
         if authored is not None:
             outgoing = [f for f in outgoing if f in authored]
     return [

@@ -414,6 +414,59 @@ def test_the_footprint_is_judged_on_the_revision_the_refspec_sends(
     assert fpg.first_publication_verdict("git push origin", root=stacked)
 
 
+CHILD = "agent/x/child-of-parent"
+PARENT = "agent/x/parent"
+
+
+@pytest.fixture
+def child_of_parent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A child PR whose base is its parent PR's branch (not main); the parent then moves."""
+    origin = tmp_path / "origin2.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    work = tmp_path / "ws2"
+    subprocess.run(["git", "clone", "-q", str(origin), str(work)], check=True, capture_output=True)
+    _ident(work)
+    _commit(work, "base.txt", "base\n", "base")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "checkout", "-q", "-b", PARENT)
+    _commit(work, "src/parent.py", "P = 1\n", "parent PR")
+    _git(work, "push", "-q", "origin", PARENT)
+    _git(work, "checkout", "-q", "-b", CHILD)
+    _commit(work, "src/pr_file.py", "X = 1\n", "child PR")
+    _git(work, "push", "-q", "origin", CHILD)
+    _git(work, "checkout", "-q", PARENT)
+    _commit(work, "src/parent_more.py", "Q = 1\n", "parent PR moves")
+    _git(work, "push", "-q", "origin", PARENT)
+    _git(work, "checkout", "-q", CHILD)
+    _git(work, "fetch", "-q", "origin")
+    monkeypatch.setattr(fpg, "_open_pr_files", lambda root, branch, remote="origin": PR_FILES)
+    monkeypatch.setattr(fpg, "_open_pr_base", lambda root, branch, remote="origin": PARENT)
+    monkeypatch.setattr(fpg, "holds_assignment_receipt", lambda: False)
+    return work
+
+
+def test_merging_the_parent_pr_into_a_stacked_child_is_in_footprint(child_of_parent: Path) -> None:
+    _git(child_of_parent, "merge", "-q", "--no-edit", f"origin/{PARENT}")
+    decision = fpg.open_pr_update_decision(child_of_parent, CHILD)
+    assert decision["allowed"] is True and decision["kind"] == "in_footprint", decision
+
+
+def test_the_child_authoring_its_parents_file_is_still_refused(child_of_parent: Path) -> None:
+    _git(child_of_parent, "merge", "-q", "--no-edit", f"origin/{PARENT}")
+    _commit(child_of_parent, "src/parent_more.py", "Q = 2\n", "child edits a parent file")
+    decision = fpg.open_pr_update_decision(child_of_parent, CHILD)
+    assert decision["expanded"] == ["src/parent_more.py"], decision
+
+
+def test_an_evil_merge_of_the_parent_is_still_refused(child_of_parent: Path) -> None:
+    _git(child_of_parent, "merge", "-q", "--no-commit", f"origin/{PARENT}")
+    (child_of_parent / "src" / "parent_more.py").write_text("rewritten\n", encoding="utf-8")
+    _git(child_of_parent, "add", "src/parent_more.py")
+    _git(child_of_parent, "commit", "-q", "-m", "merge parent, and rewrite its file")
+    decision = fpg.open_pr_update_decision(child_of_parent, CHILD)
+    assert decision["expanded"] == ["src/parent_more.py"], decision
+
+
 def test_a_redirect_is_not_a_refspec_or_a_force(stacked: Path) -> None:
     command = f"git push origin HEAD:{BRANCH} 2>&1 | tail -5"
     assert [form["branch"] for form in fpg.publication_forms(command)] == [BRANCH]
