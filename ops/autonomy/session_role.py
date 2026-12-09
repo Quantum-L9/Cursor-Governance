@@ -562,8 +562,9 @@ def _event_text(content: Any) -> str | None:
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        texts = [b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"]
-        if texts and all(isinstance(t, str) for t in texts):
+        raw = [b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+        texts = [t for t in raw if isinstance(t, str)]
+        if texts and len(texts) == len(raw):
             return "\n".join(texts)
     return None
 
@@ -577,7 +578,9 @@ def commission_event_reason(response: Any, event_uuid: str) -> str | None:
     if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
         return "commission result is not one server event"
     user = data[0].get("user")
-    catchall = user.get("internal_anthropic_catchall") if isinstance(user, dict) else None
+    if not isinstance(user, dict):
+        return "commission result is not the named event"
+    catchall = user.get("internal_anthropic_catchall")
     if not isinstance(catchall, dict) or user.get("uuid") != event_uuid:
         return "commission result is not the named event"
     if catchall.get("text_not_typed") or catchall.get("inbound_origin") in _MACHINE_ORIGINS:
