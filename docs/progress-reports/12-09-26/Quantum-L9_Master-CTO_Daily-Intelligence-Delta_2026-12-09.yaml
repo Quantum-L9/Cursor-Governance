@@ -52,7 +52,7 @@ signals:
 - id: constellation:active-ecosystem-capabilities
   classification: intelligence_quality_change
   observed_facts:
-  - Registry-scoped recompilation of P1 (36 -> 35 repositories) and P3 (16 -> 15); P2 and P4 unchanged; validation passed on 4/4 partitions.
+  - Registry-scoped recompilation of P1 (36 -> 35 repositories) and P3 (16 -> 15); P2 and P4 unchanged; validation and determinism passed on 4/4 partitions.
   - Capabilities 376 -> 137 (66 http-route, 38 command, 31 library-export, 2 service-action).
   - Observed production implementations 2 -> 0; both were in the retired repositories.
   - Suspected overlaps 139 -> 49; exposed with no observed consumer 346 -> 122.

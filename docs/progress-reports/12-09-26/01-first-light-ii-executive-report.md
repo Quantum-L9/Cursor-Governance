@@ -31,7 +31,7 @@ The 61 repository revisions frozen for First Light were reprocessed unchanged. T
 | **In scope** | **59**: 56 observed; Deckhouse and IB-Founderos-Runtime empty; odoo-enterprise a coverage gap (343 MB, over the 256 MiB packet bound) |
 | Hosted but unregistered / registered but not hosted | 0 / 0 |
 
-The affected partitions were recompiled: P1-platform (35 repositories, previously 36) and P3-applications-a (15, previously 16). P2 and P4 are byte-identical to the org-enumerated run. All four partitions passed validation; determinism is recorded per partition in the receipts.
+The affected partitions were recompiled: P1-platform (35 repositories, previously 36) and P3-applications-a (15, previously 16). P2 and P4 are byte-identical to the org-enumerated run. All four partitions passed validation and determinism.
 
 | Measure | Org-enumerated (historical) | Registry-scoped (active) |
 |---|---|---|
