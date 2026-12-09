@@ -32,7 +32,10 @@ host's running pec-campaign containers and refuses the launch past
 ``campaign_host.max_concurrent_containers`` of
 ``registry/EXECUTION_CONCURRENCY_POLICY.yaml`` (PEC_CONTAINER_CAP_REACHED), and
 refuses a launch while host memory or idle CPUs are below
-``campaign_host.resource_floor`` (HOST_RESOURCE_FLOOR). Both refusals are named
+``campaign_host.resource_floor`` (HOST_RESOURCE_FLOOR). Idle CPUs come from two
+``/proc/stat`` samples (the load-average formula only where /proc/stat is
+unreadable), and the floor refuses only when every one of ``FLOOR_ATTEMPTS``
+measurements is below it (PEC-HOST-FLOOR-R). Both refusals are named
 blockers in the run's receipt, never silent. A run launched from a PEC lane queue
 (``L9_PEC_QUEUE``) refills the queue on exit (``ops/autonomy/pec_fill.py``).
 
@@ -56,6 +59,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -211,6 +215,10 @@ RUN_AUTHORITY = ".l9/authority/.github"
 #: read-only governance clone.
 RUN_UV_STATE = ".pec-uv-state"
 UV_STATE_ENV = "L9_UV_ENV_STATE_DIR"
+ARCHITECTURE_EXTRACTOR_ENV = "L9_ARCHITECTURE_EXTRACTOR"
+TARGET_ENV = "TARGET"
+#: The open pull request a campaign stacks on (run_campaign.STACK_ON_ENV).
+STACK_ON_ENV = "STACK_ON"
 _VERSION = re.compile(r"\b(\d+(?:\.\d+)+)\b")
 
 
@@ -334,12 +342,82 @@ def host_resources() -> dict[str, float | None]:
         memory = None
     if memory is None and sys.platform == "darwin":
         memory = _darwin_available_mb()
-    cpus: float | None
+    cpus, method = available_cpus()
+    return {"available_memory_mb": memory, "available_cpus": cpus, "cpu_method": method}
+
+
+# Idle CPUs are measured from two /proc/stat samples of the aggregate ``cpu`` line
+# (PEC-HOST-FLOOR-R). The 1-minute load average lags about a minute, so a brief
+# validation burst refused launches on a mostly idle host.
+PROC_STAT = Path("/proc/stat")
+CPU_SAMPLE_INTERVAL_S = 1.0
+# Before HOST_RESOURCE_FLOOR is declared the host is re-measured: FLOOR_ATTEMPTS
+# measurements, FLOOR_BACKOFF_S between them. Worst case is 3 samples of
+# CPU_SAMPLE_INTERVAL_S plus 5 + 10 s of backoff, about 18 s, under the 30 s bound.
+FLOOR_ATTEMPTS = 3
+FLOOR_BACKOFF_S = (5.0, 10.0)
+CPU_METHOD_PROC_STAT = "proc_stat_idle"
+CPU_METHOD_LOADAVG = "loadavg_1m"
+CPU_METHOD_NONE = "unmeasurable"
+
+
+def read_proc_stat_cpu(path: Path = PROC_STAT) -> tuple[int, int] | None:
+    """(idle ticks, total ticks) of the aggregate ``cpu`` line; None when unreadable.
+
+    Idle is ``idle + iowait``. Total is ``user`` through ``steal``; ``guest`` and
+    ``guest_nice`` are already counted in ``user`` and ``nice`` and are left out.
+    """
     try:
-        cpus = float(os.cpu_count() or 0) - os.getloadavg()[0]
+        for line in path.read_text(encoding="utf-8").splitlines():
+            fields = line.split()
+            if fields and fields[0] == "cpu":
+                ticks = [int(v) for v in fields[1:9]]
+                if len(ticks) < 5:
+                    return None
+                return ticks[3] + ticks[4], sum(ticks)
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def idle_cpus_between(
+    first: tuple[int, int], second: tuple[int, int], cpu_count: int
+) -> float | None:
+    """cpu_count x idle fraction between two samples; None when no tick elapsed."""
+    total = second[1] - first[1]
+    idle = second[0] - first[0]
+    if total <= 0 or idle < 0 or cpu_count <= 0:
+        return None
+    return cpu_count * min(idle / total, 1.0)
+
+
+def available_cpus(
+    *,
+    stat_path: Path = PROC_STAT,
+    interval: float = CPU_SAMPLE_INTERVAL_S,
+    sleep=time.sleep,
+    cpu_count=os.cpu_count,
+    loadavg=None,
+) -> tuple[float | None, str]:
+    """Idle CPUs now and the method that measured them.
+
+    /proc/stat instantaneous idle first; the 1-minute load-average formula where
+    /proc/stat is unreadable (macOS); None when neither can be read.
+    """
+    count = cpu_count() or 0
+    first = read_proc_stat_cpu(stat_path)
+    if first is not None:
+        sleep(interval)
+        second = read_proc_stat_cpu(stat_path)
+        if second is not None:
+            cpus = idle_cpus_between(first, second, count)
+            if cpus is not None:
+                return cpus, CPU_METHOD_PROC_STAT
+    try:
+        load = (loadavg or os.getloadavg)()[0]
     except (OSError, AttributeError):
-        cpus = None
-    return {"available_memory_mb": memory, "available_cpus": cpus}
+        return None, CPU_METHOD_NONE
+    return float(count) - load, CPU_METHOD_LOADAVG
 
 
 def _darwin_available_mb() -> float | None:
@@ -364,8 +442,15 @@ def launch_admission(
     policy_path: Path = CONCURRENCY_POLICY,
     count=None,
     resources=None,
+    sleep=None,
 ) -> None:
-    """Refuse a launch past the host cap or below the resource floor, by name."""
+    """Refuse a launch past the host cap or below the resource floor, by name.
+
+    The floor is refused only when every one of FLOOR_ATTEMPTS measurements is
+    below it, so a burst that clears inside the retry window does not refuse. A
+    launch the cap already refuses is measured once. An unmeasurable resource
+    refuses at once (HOST_RESOURCE_UNKNOWN), exactly as before.
+    """
     try:
         cap, floor = host_policy(policy_path)
     except PecContainerError as exc:
@@ -385,27 +470,44 @@ def launch_admission(
             "EXECUTION_CONCURRENCY_POLICY campaign_host.max_concurrent_containers is "
             f"{cap}, so container #{len(names) + 1} is refused",
         )
-    have = (resources or host_resources)()
-    memory, cpus = have.get("available_memory_mb"), have.get("available_cpus")
-    unknown = [k for k, v in (("memory", memory), ("cpus", cpus)) if v is None]
-    if unknown:
-        plan.block(
-            "HOST_RESOURCE_UNKNOWN",
-            f"host {' and '.join(unknown)} could not be measured; the campaign_host "
-            "resource_floor cannot be proven, so the launch is refused",
-        )
-    low = []
-    if memory is not None and memory < floor["min_available_memory_mb"]:
-        low.append(
-            f"available memory {memory:.0f} MB < floor {floor['min_available_memory_mb']:.0f} MB"
-        )
-    if cpus is not None and cpus < floor["min_available_cpus"]:
-        low.append(f"available CPUs {cpus:.2f} < floor {floor['min_available_cpus']:.2f}")
-    if low:
-        plan.block(
-            "HOST_RESOURCE_FLOOR",
-            "; ".join(low) + " (EXECUTION_CONCURRENCY_POLICY campaign_host.resource_floor)",
-        )
+    measure = resources or host_resources
+    pause = sleep or time.sleep
+    samples: list[str] = []
+    attempts = 1 if plan.blockers else FLOOR_ATTEMPTS
+    for attempt in range(1, attempts + 1):
+        have = measure()
+        memory, cpus = have.get("available_memory_mb"), have.get("available_cpus")
+        method = have.get("cpu_method", "injected")
+        unknown = [k for k, v in (("memory", memory), ("cpus", cpus)) if v is None]
+        if unknown:
+            plan.block(
+                "HOST_RESOURCE_UNKNOWN",
+                f"host {' and '.join(unknown)} could not be measured; the campaign_host "
+                "resource_floor cannot be proven, so the launch is refused",
+            )
+        low = []
+        if memory is not None and memory < floor["min_available_memory_mb"]:
+            low.append(
+                f"available memory {memory:.0f} MB < floor "
+                f"{floor['min_available_memory_mb']:.0f} MB"
+            )
+        if cpus is not None and cpus < floor["min_available_cpus"]:
+            low.append(f"available CPUs {cpus:.2f} < floor {floor['min_available_cpus']:.2f}")
+        if not low:
+            return
+        mem_text = "unknown" if memory is None else f"{memory:.0f} MB"
+        cpu_text = "unknown" if cpus is None else f"{cpus:.2f}"
+        samples.append(f"#{attempt} memory {mem_text}, CPUs {cpu_text} ({method})")
+        if unknown or attempt == attempts:
+            break
+        pause(FLOOR_BACKOFF_S[min(attempt - 1, len(FLOOR_BACKOFF_S) - 1)])
+    plan.block(
+        "HOST_RESOURCE_FLOOR",
+        "; ".join(low)
+        + f" on every one of {len(samples)} measurement(s), CPU method {method}: "
+        + "; ".join(samples)
+        + " (EXECUTION_CONCURRENCY_POLICY campaign_host.resource_floor)",
+    )
 
 
 @contextmanager
@@ -892,6 +994,37 @@ def build_plan(
         UV_STATE_ENV: f"{runtime['home']}/{RUN_UV_STATE}",
         CONTAINER_SESSION_ENV: plan.session_id,
     }
+    # The architecture extractor the in-container compile uses
+    # (compiler/architecture_extractor.py resolve_extractor). Declared per target,
+    # never inherited: unset leaves the extractor's own auto-selection.
+    if target.get("architecture_extractor"):
+        env[ARCHITECTURE_EXTRACTOR_ENV] = target["architecture_extractor"]
+    # The repository the campaign targets, derived from WS's origin (the same
+    # read select_target uses). `make campaign` reads it as a make variable
+    # (run_campaign --target). Without it the in-container compile binds tasks to
+    # the host repository (run_campaign.HOST_REPO_DEFAULT, Cursor-Governance) and
+    # a consumer campaign fails ("task does not use a repository Source Contract",
+    # verification_deadlock). A configured target is named by its config key, so
+    # the casing of WS's remote URL never reaches the campaign; an origin with no
+    # configured target passes through as read. An unresolvable origin sets none.
+    #
+    # TARGET_CHECKOUT is deliberately never set. /workspace is WS, mounted
+    # writable, and a rendered-plan campaign treats its --target-checkout as its
+    # exclusive clone (run_campaign default_ensure_target_checkout quarantines a
+    # dirty tree, resets a clean one). The campaign keeps its own program
+    # worktree; the operator's WS is never its target.
+    repository = origin_repository(workspace)
+    if repository:
+        env[TARGET_ENV] = plan.target if plan.target != "default" else repository
+    # STACK_ON: the open pull request the campaign stacks on. run_campaign reads
+    # it from the environment (campaign_stack_base) so isolation starts at that
+    # PR's head, not origin/main; without it a lane whose WS is on an open PR's
+    # branch commits a tree that reverts the parent PR's files. Passed by value
+    # (non-secret, recorded in the plan); campaign_stack.parse_stack_on inside the
+    # container stays its one validator. Unset or blank on the host sets nothing.
+    stack_on = (environ.get(STACK_ON_ENV) or "").strip()
+    if stack_on:
+        env[STACK_ON_ENV] = stack_on
     for name in config["ca_bundle"]["native_tls_env_names"]:
         env[name] = "1"
     if ca_path is not None:
