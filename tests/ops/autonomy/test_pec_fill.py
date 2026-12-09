@@ -44,6 +44,8 @@ def root(tmp_path: Path) -> Path:
 
 
 def _queue(root: Path, lanes: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
+    # A queue names its repository: without one, open-PR disjointness is unproven.
+    extra.setdefault("repo", "o/r")
     return {
         "schema": pec_fill.QUEUE_SCHEMA,
         "grants_permission": False,
@@ -608,3 +610,55 @@ def test_fill_hands_the_queues_config_to_the_launcher(root: Path) -> None:
     pec_fill.fill(path, launcher=launcher, counter=lambda: 0, cap=8, open_prs=lambda _r: {})
     assert seen == ["/cfg/queue.yaml"]
     assert "config" not in json.loads(path.read_text())["lanes"][0]  # the queue is not rewritten
+
+
+# --- PE-COMPILER (CTO ANSWER FR-M7) pe-pec-fill-overlap-open-pr ---------------------
+#
+# A queue that named no ``repo`` read open pull requests as none at all ({}), so every
+# lane was "disjoint" from every open PR and pec-fill launched lanes over them. A
+# renamed file was also listed only under its new name.
+
+
+def test_a_queue_without_a_repo_proves_no_disjointness_and_launches_nothing(root: Path) -> None:
+    queue = _queue(root, [_lane("A")])
+    queue.pop("repo", None)
+    path = _write(root, queue)
+    result = pec_fill.fill(
+        path,
+        launcher=lambda lane, _q: {"pid": 1},
+        counter=lambda: 0,
+        cap=8,
+        open_prs=lambda _repo: {},
+    )
+    assert result["launched"] == []
+    assert result["waiting"]["A"].startswith("not ready: open pull request paths unknown")
+    assert "repo" in result["waiting"]["A"]
+
+
+def test_observe_without_a_repo_reports_the_same_wait(root: Path) -> None:
+    queue = _queue(root, [_lane("A")])
+    queue.pop("repo", None)
+    path = _write(root, queue)
+    result = pec_fill.observe(path, counter=lambda: 0, cap=8, open_prs=lambda _r: {})
+    assert result["ready"] == [] and result["idle_lines"] == []
+
+
+def test_a_renamed_files_old_path_is_part_of_the_open_prs_footprint(monkeypatch) -> None:
+    pages = {
+        "repos/o/r/pulls?state=open&per_page=100&page=1": [{"number": 7}],
+        "repos/o/r/pulls/7/files?per_page=100&page=1": [
+            {"filename": "src/new.py", "previous_filename": "src/old.py", "status": "renamed"},
+            {"filename": "src/other.py", "status": "modified"},
+        ],
+    }
+
+    class _Done:
+        def __init__(self, body: Any) -> None:
+            self.returncode, self.stdout, self.stderr = 0, json.dumps(body), ""
+
+    monkeypatch.setattr(pec_fill.subprocess, "run", lambda argv, **_kw: _Done(pages[argv[-1]]))
+    assert sorted(pec_fill.gh_open_pr_paths("o/r")["o/r#7"]) == [
+        "src/new.py",
+        "src/old.py",
+        "src/other.py",
+    ]
