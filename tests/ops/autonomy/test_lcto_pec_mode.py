@@ -104,7 +104,11 @@ def _brief(tmp_path: Path, text: str) -> Path:
 def _refused(result: subprocess.CompletedProcess[str], reason: str) -> None:
     assert result.returncode == REFUSED_EXIT, (result.returncode, result.stdout, result.stderr)
     verdict = json.loads(result.stdout)
-    assert verdict == {"mode": "REFUSED", "reason": reason}, verdict
+    expected = {"mode": "REFUSED", "reason": reason}
+    if reason in cto_mode.REFUSAL_EXPECTED:
+        # SWARM-LAUNCH: a brief refusal also names the form that clears it.
+        expected["expected"] = cto_mode.REFUSAL_EXPECTED[reason]
+    assert verdict == expected, verdict
     assert "create_session" not in result.stdout
 
 
@@ -463,7 +467,15 @@ def test_lcto_output_is_byte_identical_to_origin_main(tmp_path: Path) -> None:
     for argv in _lcto_invocations(tmp_path):
         now = _run(*argv)
         then = _run(*argv, script=base_script)
-        assert (now.returncode, now.stdout) == (then.returncode, then.stdout), argv
+        expected = then.stdout
+        if "--brief" in argv and then.returncode == 0:
+            # SWARM-LAUNCH (FACTORY-RELIABILITY-01) seeds a briefed launch with its brief:
+            # create_session.prompt is exactly the brief text. Everything else is unchanged.
+            spec = json.loads(then.stdout)
+            brief_text = Path(argv[argv.index("--brief") + 1]).read_text(encoding="utf-8")
+            spec["create_session"]["prompt"] = brief_text
+            expected = json.dumps(spec, indent=2, sort_keys=True) + "\n"
+        assert (now.returncode, now.stdout) == (then.returncode, expected), argv
         # An unbriefed coding-agent launch is /lcto's BRIEF_REQUIRED refusal, identically.
         bare = argv[0] == "launch-spec" and "--brief" not in argv and "--role" not in argv
         assert now.returncode == (REFUSED_EXIT if bare else 0), (argv, now.stdout, now.stderr)

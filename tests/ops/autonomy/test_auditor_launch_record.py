@@ -404,7 +404,10 @@ def test_launch_spec_without_the_flag_is_unchanged(tmp_path: Path) -> None:
     done = _launch_spec(tmp_path, AUDITOR_BRIEF)
     assert done.returncode == 0, (done.stdout, done.stderr)
     spec = json.loads(done.stdout)
-    assert "launch_record" not in spec and "prompt" not in spec["create_session"]
+    # Unchanged from main: SWARM-LAUNCH seeds the brief itself, and no record is appended.
+    assert "launch_record" not in spec
+    assert spec["create_session"]["prompt"] == AUDITOR_BRIEF
+    assert session_role.LAUNCH_RECORD_PREFIX not in spec["create_session"]["prompt"]
 
 
 # --- FR-M1 (master decision): the auditor decodes its record to find the parent's event ----
