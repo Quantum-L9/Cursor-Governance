@@ -37,8 +37,9 @@ Brief-SHA256: 2bd79d5e0cb4 (prefix; full sha in the CTO's pool record)
 ## Files in scope
 
 `docs/campaigns/FACTORY-RELIABILITY-01/**`,
-`tests/governance/test_factory_reliability_findings.py`, and one literal
-`REPO_TEST_FAST_PATHS` line in `Repo.mk` (additive) so the test runs on pull requests.
+and `tests/governance/test_factory_reliability_findings.py`. The test is collected on
+pull requests through CI-MAIN's `REPO_TEST_FAST_PATHS += tests/governance` (#1721); this
+lane stacks on #1721 rather than adding a competing Repo.mk line.
 
 ## Inventory contract (`findings.yaml`)
 
