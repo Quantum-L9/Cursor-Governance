@@ -1,16 +1,25 @@
-# CORE-FEEDBACK-TRIGGER — design receipt (2026-12-09)
+# CORE-FEEDBACK-TRIGGER — design receipt: option A verification (2026-12-09)
 
 Campaign `CI-CONSTELLATION-OPERATIONAL-CONVERGENCE` rev 4, amendment A3, CTO-CORE pool. Brief-Kind: docs.
 Residual: FW-D7 — no listener invokes resolver feedback when a central nightly run in Core fails.
-Lane spec: launch brief plus [`lanes/RES-FEEDBACK.md`](../lanes/RES-FEEDBACK.md). Constraint: D19
-([`DECISIONS.md:40-46`](../DECISIONS.md)).
+Scope: launch brief, narrowed by the CTO DIRECTIVE of 2026-12-09. The master adopted **option A** from
+CTO-INTELLIGENCE's design (`Quantum-L9/l9-ci-debt-intelligence#130@441d0f41`). This receipt verifies option A
+read-only and proposes no other design. Constraint: D19 ([`DECISIONS.md:40-46`](../DECISIONS.md)).
 
-**Outcome.** No existing edge carries a failed Core central nightly run to `resolver-feedback.yml`. Core has
-no feedback listener, and Core contains no reference to the resolver feedback workflow or to `RESOLVER_REF`.
-Design T1 is recommended: a new opt-in scheduled poller owned by Intelligence. It calls the existing reusable
-workflow with `repository: Quantum-L9/l9-ci-core` and needs no Core change (D19: zero Core diff). One prerequisite
-is UNKNOWN: whether the caller's ambient token can read Core's job logs and artifacts across repositories.
-That has to be witnessed before T1 is enabled.
+**Option A, as adopted:** one new standalone workflow under Core `.github/workflows/`, triggered by
+`workflow_run` on `"Nightly findings sink (Core)"` with `conclusion == 'failure'`, with permissions
+`contents: read` and `actions: read`. It calls
+`Quantum-L9/l9-ci-debt-resolver/.github/workflows/resolver-feedback.yml@989def38` with `run-id` and
+`attempt-number`.
+
+**Verdict.** Every point checked holds at the pinned SHAs, with one exception and two UNKNOWNs:
+
+- **(F1) Core's workflow inventory is exact.** One new file alone fails Core's own test
+  `tests/workflows/test_phase_scope.py:130-131` (`EXPECTED_WORKFLOWS == workflow_inventory(WORKFLOWS)`, set at
+  L40). Option A therefore needs a second, Core-internal write: one entry in `EXPECTED_WORKFLOWS`. That entry is
+  not consumer-facing, and D19 still holds (§4). It does change the change from one file to two.
+- **UNKNOWN:** the names of the feedback secrets in Core. Not discovered, per the directive.
+- **UNKNOWN:** the organization's policy on public reusable workflows, as an API fact.
 
 This receipt is design only. Nothing was written, dispatched or commented in Core, Resolver or Intelligence.
 
@@ -27,166 +36,131 @@ Authority applied: source class `l9.projection/coding-agent-execution@1` (ADMITT
 `acbd296b0714`). Invariants L9-AUTH-001 (no self-expansion: access was not widened), L9-EVIDENCE-001 (this
 receipt confers no authority) and L9-UNKNOWN-001 (unreadable state stays UNKNOWN).
 
-### UNKNOWN (access refused, not widened)
-
 REST GET on Core was refused for this session (`GitHub access to this repository is not enabled for this
-session … (HTTP 403)`) for `repos/Quantum-L9/l9-ci-core`, `…/actions/runs/47301120016` and
-`…/actions/workflows/nightly-sink.yml/runs`. Widening this would need `add_repo` with push, which this lane
-does not take. So the following stay **UNKNOWN**:
+session … (HTTP 403)`), for `repos/Quantum-L9/l9-ci-core`, `…/actions/runs/47301120016` and
+`…/actions/workflows/nightly-sink.yml/runs`. Access was not widened. Repository settings, secrets, rulesets and
+run history are therefore UNKNOWN unless a line below cites other evidence.
 
-- live Core nightly run history and conclusions;
-- the repository's visibility as an API fact (`add_repo` described Core, Resolver and Intelligence as public);
-- whether `L9_FEEDBACK_TOKEN` and `L9_FEEDBACK_PSEUDONYM_KEY` are organization secrets or repository secrets,
-  and in which repositories;
-- whether a caller repository's `github.token` can download another public repository's job logs and run
-  artifacts (`resolver-feedback.yml:81,127` use the caller's `github.token`).
+## (1) `resolver-feedback.yml@989def38`: inputs, secrets, cross-repository call
 
-## Edge map
+Source: [`.github/workflows/resolver-feedback.yml`](https://github.com/Quantum-L9/l9-ci-debt-resolver/blob/989def385b1a49e450163bec87627a2c962ea705/.github/workflows/resolver-feedback.yml).
 
-### Core central nightly workflows (Core @ `39b03bac`)
+| Item | Declaration (file:line) | Option A binding |
+|---|---|---|
+| Trigger | `on: workflow_call` only (L18-19) | called as a job-level `uses:` |
+| `run-id` | `required: true`, `type: string` (L21-24) | `${{ github.event.workflow_run.id }}` |
+| `repository` | `required: false`, `type: string`, `default: ""`; resolves to `inputs.repository \|\| github.repository` (L25-29; used at L82, L128, L521) | omitted → `github.repository` = `Quantum-L9/l9-ci-core`, the caller, which is correct |
+| `attempt-number` | `required: false`, `type: number`, `default: 1` (L30-34) | `${{ github.event.workflow_run.run_attempt }}` |
+| Secret `L9_FEEDBACK_TOKEN` | `required: true` (L36-37); the bearer for the Intelligence ingress (L15) | must be passed. Core secret name **UNKNOWN** |
+| Secret `L9_FEEDBACK_PSEUDONYM_KEY` | `required: true` (L38-39); ≥ 32 bytes, "stable across all events" (L16) | must be passed with the **same value** Intelligence's listener uses, or Core events get a different repository pseudonym scheme. Core secret name **UNKNOWN** |
+| Called-workflow permissions | `contents: read`, `actions: read` (L40-42) | equal to option A's grant; a called workflow can only keep or downgrade the caller's `GITHUB_TOKEN` permissions (GitHub docs, "Reusing workflow configurations") |
+| Token use | `github.token` for acquisition (L81) and artifact lookup (L127-137) | a same-repository token reads Core's own run logs and artifacts. The token question raised in the earlier draft does not arise under option A |
+| Pinned resolver | `RESOLVER_REF: "858d42f5…"` (L54), checked out at L61-67 | see §3 |
+| Egress | `publish-feedback --destination https://feedback.quantumaipartners.com/api/v1/events` (L606-610) | unchanged |
 
-| Workflow | `name:` | Trigger | Edge to Intelligence or Resolver |
-|---|---|---|---|
-| [`nightly-sink.yml`](https://github.com/Quantum-L9/l9-ci-core/blob/39b03bac9ef68d618989fc142424f0d860e30d38/.github/workflows/nightly-sink.yml#L27-L31) | `Nightly findings sink (Core)` | `schedule` `47 8 * * *`, `workflow_dispatch` (L28-31) | Scans every repository in `.l9/promotion-canary.json`. The matrix job is `Nightly ${{ matrix.repository }}` (L67-68) and writes `.l9/runtime/<matrix-id>/finding-bundle.json` (L302, L325). This is the job name and artifact the resolver looks up (below). No call to Resolver or Intelligence. |
-| [`org-nightly-dispatch.yml`](https://github.com/Quantum-L9/l9-ci-core/blob/39b03bac9ef68d618989fc142424f0d860e30d38/.github/workflows/org-nightly-dispatch.yml#L25-L29) | `Organization nightly plan and apply` | `schedule` `17 7 * * *`, `workflow_dispatch` | `apply` (L109-199) mints `L9_NIGHTLY_APP` with `actions: write` for every `scheduling: dispatch` repository (L143-174) and runs `tools/nightly_apply.py apply` (L175-184). That dispatches each changed repository's deep entrypoint, Intelligence and Resolver included (next row). This is the only Core→Intelligence/Resolver *write* edge. |
-| [`nightly-deep.yml`](https://github.com/Quantum-L9/l9-ci-core/blob/39b03bac9ef68d618989fc142424f0d860e30d38/.github/workflows/nightly-deep.yml#L20-L24) | `Nightly deep tests` | `schedule` `17 7 * * *`, `workflow_dispatch` | Core's own deep suite (`scheduling: self`). No edge. |
-| [`nightly-full-suite.yml`](https://github.com/Quantum-L9/l9-ci-core/blob/39b03bac9ef68d618989fc142424f0d860e30d38/.github/workflows/nightly-full-suite.yml#L16-L20) | `Nightly full suite (Core)` | `schedule` `13 10 * * *`, `workflow_dispatch` | Matrix `Full suite ${{ matrix.repository }}` (L72-73) through `run-repository-verification`. No call to Resolver or Intelligence. |
+**Fit with nightly-sink runs.** The "Locate SDK finding bundle" step matches only jobs named
+`Nightly <owner/name>` (L208-219, citing Core `nightly-sink.yml:68`), and those are the jobs option A's trigger
+produces. A failure in the sink's `plan` job (`Plan the nightly sink`, `nightly-sink.yml:44-45`) has no such job.
+It yields an event with a named absence and does not fail. Resolver tests covering this lookup:
+`tests/feedback/test_feedback_sink_lookup.py` (14/14 at `858d42f5`, per `docs/specs/RES-REF-ADVANCE.md:90`; not
+re-run here).
 
-### Every existing Core→Intelligence/Resolver edge (Core @ `39b03bac`)
+**Can Core call it cross-repository?**
 
-`git grep` for `intelligence|debt-resolver|resolver[-_]feedback|RESOLVER_REF|feedback\.quantum|workflow_run|repository_dispatch`
-over Core found these, and only these, that name Intelligence or Resolver as a target:
+- **Rule (GitHub docs, Context7 `/websites/github_en_actions`, "Access to reusable workflows"):** a reusable
+  workflow is callable from another repository if it lives in a public repository *and the organization allows
+  public reusable workflows*. A private repository instead needs its Actions "Access" setting opened. A public
+  caller can reach only public reusable workflows.
+- **Resolver visibility:** public, by observation. The session's git proxy served an anonymous clone and
+  `add_repo` classified the repository as "a public repository". The API `visibility` field is UNKNOWN (REST 403).
+- **Precedent for a cross-repository call:** Intelligence already calls this workflow from another repository
+  (`l9-ci-debt-intelligence` `.github/workflows/resolver-feedback-listener.yml:35`, `@a0c000ca`), and its runs
+  reached the ingress with HTTP 201 (Intelligence run 47451744017;
+  [`RECONCILE-2026-12-08.md:88-89`](RECONCILE-2026-12-08.md)). The organization therefore admits at least one
+  cross-repository call to this resolver workflow. The organization policy and Core's own Actions policy are
+  UNKNOWN as API facts.
+- **Conclusion:** Core can call it, by observation and inference: the repository is public and an equivalent
+  cross-repository call already succeeds in Intelligence. A live Core call is NOT RUN.
 
-1. [`.github/nightly/deep-entrypoints.json:23-40`](https://github.com/Quantum-L9/l9-ci-core/blob/39b03bac9ef68d618989fc142424f0d860e30d38/.github/nightly/deep-entrypoints.json#L23-L40):
-   Intelligence and Resolver `deep-plan.yml`, contracts `intelligence-deep/v1` and `resolver-deep/v1`,
-   `scheduling: dispatch`. Consumed by `org-nightly-dispatch.yml` apply. Both targets are named
-   `Deep nightly` (Intelligence and Resolver `deep-plan.yml:18`).
-2. `.github/actions/run-repository-verification/contract-policy.json:23,25` and
-   `required-repositories.receipt.json:32,34`: Intelligence and Resolver are verification subjects of the full suite.
-Not an edge: `.l9/promotion-canary.json` (the nightly-sink and full-suite scan set) names Cursor-Governance,
-Cognitive.Engine.Graphs, Enrichment.Inference.Engine, l9-ci-sdk, l9-ci-core and `.github`. It names neither
-Intelligence nor Resolver. A failed Core nightly-sink run is therefore about those subjects, and the resolver
-binds each bundle to its own subject (below).
+## (2) The exact `name:` of Core `nightly-sink.yml` at `39b03bac`
 
-No Core file contains a `workflow_run` trigger, a `resolver-feedback` reference, `RESOLVER_REF`, or the ingress
-host. This agrees with Command 13 in [`RES-ACQ-WITNESS-BRIEFS-2026-12-08.md`](RES-ACQ-WITNESS-BRIEFS-2026-12-08.md)
-(Core at `e59d14cb`, no match).
+[`.github/workflows/nightly-sink.yml:27`](https://github.com/Quantum-L9/l9-ci-core/blob/39b03bac9ef68d618989fc142424f0d860e30d38/.github/workflows/nightly-sink.yml#L27):
+`name: Nightly findings sink (Core)`, byte-for-byte the string in option A. Triggers: `schedule` `47 8 * * *` and
+`workflow_dispatch` (L28-36). The matrix job is `Nightly ${{ matrix.repository }}` (L67-68).
 
-### Resolver feedback producer (Resolver @ `989def38`)
+The file is generated: `tools/nightly_sink.py render` writes it from `central-semgrep.yml` (header L1-4), and
+`tests/tools/test_nightly_sink.py` fails on drift. A future change to the generator's `name:` would silently
+detach option A's `workflow_run` filter. Nothing in Core pins the name today. Recorded as coupling, not a blocker.
 
-- [`resolver-feedback.yml:17-42`](https://github.com/Quantum-L9/l9-ci-debt-resolver/blob/989def385b1a49e450163bec87627a2c962ea705/.github/workflows/resolver-feedback.yml#L17-L42):
-  `on: workflow_call` only. Inputs `run-id` (required), `repository` (optional, default caller) and
-  `attempt-number`. Secrets `L9_FEEDBACK_TOKEN` and `L9_FEEDBACK_PSEUDONYM_KEY` are required. The pseudonym key
-  must be stable across all events (L16). Permissions `contents: read`, `actions: read`.
-  **The interface already accepts a foreign repository.** A Core run can be fed back with no Resolver change.
-- L78-105, "Acquire failed run": `GITHUB_TOKEN: ${{ github.token }}`, `REPOSITORY: ${{ inputs.repository || github.repository }}` (L81-82).
-- L107-517, "Locate SDK finding bundle": uses the same `github.token` against `repos/${REPOSITORY}/…` (L127-137).
-  It matches only jobs named `Nightly <owner/name>` (L208-219, citing Core `nightly-sink.yml:68`) and binds each
-  bundle to its scanned subject. This step was written for Core nightly-sink runs.
-- L518-587 "Build feedback event", L588-617 "Publish feedback" (`publish-feedback --destination
-  https://feedback.quantumaipartners.com/api/v1/events`, L606-610), L618+ outbox preserved on failure.
-- `src/l9_debt_resolver/feedback/`: `builder.py:76-87` (identity from the repository pseudonym plus the failure
-  fingerprint), `emission.py:34-46` (all additive fields default off), `delivery.py`, `outbox.py`.
-- Resolver has no listener of its own (`resolver-feedback` appears only in `resolver-feedback.yml`). Its own
-  `Deep nightly` failures are not fed back either. That is a related gap outside FW-D7.
-- Prior witness: `docs/specs/RES-REF-ADVANCE.md:43` records this workflow's acquire, locate and build scripts run
-  locally against `Quantum-L9/l9-ci-core` run 47301120016 at `858d42f5`, every step exit 0. The run was local
-  with an operator token, not a cross-repository `github.token` run, so it does not settle the token UNKNOWN.
+`workflow_run` fires only from the workflow file on Core's default branch, which is where option A's file would live.
 
-### Intelligence listener (Intelligence @ `31a8da77`)
+## (3) `RESOLVER_REF` pin owner
 
-- [`.github/workflows/resolver-feedback-listener.yml:12-39`](https://github.com/Quantum-L9/l9-ci-debt-intelligence/blob/31a8da77e98926837f8e96258891038b92110779/.github/workflows/resolver-feedback-listener.yml#L12-L39):
-  `workflow_run`, `types: [completed]`, over 12 workflow names. All are Intelligence's own workflows,
-  `Deep nightly` included (L20). It calls `resolver-feedback.yml@a0c000ca…` (L35) with no `repository` input,
-  using `secrets: inherit`. `workflow_run` names workflows of the listener's own repository, which is why its
-  header (L3-5) gives the trigger as "a token scoped to this repository". Inference, not re-witnessed: the trigger
-  cannot observe a Core run. Core-dispatched `Deep nightly` runs *in Intelligence* are covered. Core's central runs are not.
-- Its pin `a0c000ca` carries `RESOLVER_REF 0e392ae5` (`git show a0c000ca:.github/workflows/resolver-feedback.yml:50`),
-  which is behind main's `858d42f5`. INT-LISTENER-REPIN owns that pin. It is not this lane's.
-- [`src/l9_debt_intelligence/ingestion/resolver_feedback.py:34-109`](https://github.com/Quantum-L9/l9-ci-debt-intelligence/blob/31a8da77e98926837f8e96258891038b92110779/src/l9_debt_intelligence/ingestion/resolver_feedback.py#L34-L109):
-  `PRODUCER_ID` is the Resolver and the contract is `l9.intelligence-feedback-event/v1`. It projects onto
-  `l9.corpus-event/v1` and does not check the originating repository.
-- `schemas/intelligence/consumers/resolver-feedback.schema.json`: the repository appears only as
-  `repository_pseudonym` `^repository_[0-9a-f]{64}$` (L41-43). There is no allowlist of producing repositories,
-  so an event about a Core run is admissible as is.
+- **Location:** `Quantum-L9/l9-ci-debt-resolver`, [`.github/workflows/resolver-feedback.yml:54`](https://github.com/Quantum-L9/l9-ci-debt-resolver/blob/989def385b1a49e450163bec87627a2c962ea705/.github/workflows/resolver-feedback.yml#L49-L54):
+  `RESOLVER_REF: "858d42f50f9eee8810a5b4a639501ea27fd3c1da"`, with its reason at L49-53. Set by #97 (`989def3`).
+- **Excludes #95:** yes. `git merge-base --is-ancestor fdc2913 858d42f` returns false, and `858d42f` is an
+  ancestor of main `989def3`. Main order: `858d42f` (#96) → `fdc2913` (#95) → `989def3` (#97). #95 only adds a
+  default-off refusal of the `subject_unbound` absence reason, which "No producer emits" (commit message), so
+  running without it emits nothing #95 would refuse.
+- **Owner: Resolver. Core does not own it.** A `git grep` for `RESOLVER_REF`, `858d42f5` and `resolver-feedback`
+  over Core `39b03bac` returns no match. Option A pins the *workflow* at `989def38`, and that commit carries
+  `RESOLVER_REF 858d42f5` ("Bump both together", L49), so the resolver code is selected in the Resolver repository.
+  Advancing `RESOLVER_REF` later is a Resolver change. Core then only moves its `@989def38` workflow pin, a
+  Core-internal edit. The separate Intelligence pin (`resolver-feedback-listener.yml:35`, `@a0c000ca`, which
+  carries `RESOLVER_REF 0e392ae5`) belongs to INT-LISTENER-REPIN and is unaffected.
 
-## RESOLVER_REF pin
+## (4) D19 statement
 
-- **Location:** `Quantum-L9/l9-ci-debt-resolver`, [`.github/workflows/resolver-feedback.yml:54`](https://github.com/Quantum-L9/l9-ci-debt-resolver/blob/989def385b1a49e450163bec87627a2c962ea705/.github/workflows/resolver-feedback.yml#L49-L54)
-  `RESOLVER_REF: "858d42f50f9eee8810a5b4a639501ea27fd3c1da"`, with its reason at L49-53. It was set by #97 (`989def3`).
-- **Excludes #95:** yes. #95 merged as `fdc29132`. `git merge-base --is-ancestor fdc2913 858d42f` returns false,
-  and `858d42f` is an ancestor of main `989def3`. Order on main: `858d42f` (#96) → `fdc2913` (#95) → `989def3` (#97).
-  #95 adds only a default-off refusal of the `subject_unbound` absence reason, and "No producer emits it"
-  (commit message). Running at a pin without #95 therefore emits nothing that #95 would refuse.
-- **Does Core own it?** **No.** A `git grep` for `RESOLVER_REF`, `858d42f5` and `resolver-feedback.yml@` over Core
-  `39b03bac` returns no match. The only other pin on the path is Intelligence
-  `resolver-feedback-listener.yml:35` (`@a0c000ca`), owned by Intelligence. Moving either pin needs no Core change.
+> "if any changes to l9-ci-core will make downstream consumers fail ci or need a version bump or repin DO NOT DO IT" (D19)
 
-## Trigger designs
+Statement over option A's full Core diff, as adjusted by F1: one new file `.github/workflows/<listener>.yml`,
+plus one added entry in `tests/workflows/test_phase_scope.py` `EXPECTED_WORKFLOWS`.
 
-All three call the existing `resolver-feedback.yml` unchanged, with `repository: Quantum-L9/l9-ci-core`, `run-id`
-and `attempt-number` of the failed Core run. Ingress idempotency (`builder.py:76-87`) collapses re-observed runs,
-so a polling overlap does not double-count.
+- **No consumer reads or pins it.** Consumers bind Core through `org-ci.yml` (organization-required workflow),
+  the reusable `uses:` workflows, the composite actions, the `install-consumer-ci@v2` facade and the published
+  schemas. A `workflow_run` listener has no `workflow_call` trigger, so it cannot be called, and nothing
+  references the new path. No required check is added: `org-ci.yml` is untouched, and the new workflow runs only
+  in Core on Core's own events. No input, output, facade, tag or pin changes, so no consumer needs a version bump
+  or repin.
+- **Core's own gates the file must pass**, all Core-internal:
+  - `tests/workflows/test_workflow_permissions.py:12-16` needs `contents: read`, which option A has.
+  - `:35-46` refuses any `write` outside three listed workflows; option A has none.
+  - `tests/architecture/test_external_action_pins.py:14-36` needs a full 40-hex SHA on every external `uses:`;
+    `@989def385b1a49e450163bec87627a2c962ea705` satisfies it, but `@989def38` (short) would **fail** it.
+  - `tests/workflows/test_phase_scope.py:130-131` is the exact inventory (F1).
+- **Production effect:** a Core merge is fleet production (D19 note, org ruleset 21895545). The new workflow
+  adds a Core-only job after a failed sink run. It reads Core logs and artifacts and posts one event per bundle to
+  the Intelligence ingress. It does not write to Core or to any consumer repository.
+- **Verdict:** D19 is satisfied. The change is Core-internal, additive, and changes no consumer check, input,
+  facade or pin.
 
-### T1 — Intelligence-owned scheduled poller (RECOMMENDED)
+**Not D19, but a governance fact for the CTO.** Core `.github/workflows/` nightly paths are claimed by campaign
+`ci-core-analyze-01` (owner `ci-core-architect`, per the launch brief). The F1 test entry is also a Core path.
+Whoever writes option A needs that claim released or delegated.
 
-- **Write:** `Quantum-L9/l9-ci-debt-intelligence` `.github/workflows/core-nightly-feedback-poller.yml` (new file). Nothing else.
-- **Shape:** `schedule` after Core's last central cron (for example `43 11 * * *`, after sink 08:47 and full
-  suite 10:13), plus `workflow_dispatch` with an optional `run-id`. The job runs only when the repository variable
-  `L9_CORE_FEEDBACK_ENABLED == 'true'`, so it is opt-in and off by default. The plan job does a REST GET of
-  `repos/Quantum-L9/l9-ci-core/actions/workflows/{nightly-sink,nightly-full-suite,nightly-deep,org-nightly-dispatch}.yml/runs?status=failure&created=>=<now-26h>`
-  and emits a matrix of `(id, run_attempt)`. The feedback job is `uses: Quantum-L9/l9-ci-debt-resolver/.github/workflows/resolver-feedback.yml@989def385b1a49e450163bec87627a2c962ea705`
-  with `repository: Quantum-L9/l9-ci-core` and `secrets: inherit`. That SHA is the workflow commit that carries
-  `RESOLVER_REF 858d42f5`, so the workflow and the resolver move together, per the L49 rule.
-- **Why Intelligence:** it already holds the listener, the `secrets: inherit` feedback secrets and the corpus that
-  consumes the events (the first real consumer). It also keeps the existing listener file and its pin, which
-  belong to INT-LISTENER-REPIN, untouched.
-- **Core change:** none.
-- **D19:** zero Core diff. No Core required check, input, facade or pin changes, and no consumer needs a bump or
-  repin. Core is only read. Coupling recorded: the poller depends on Core's workflow file names and, through the
-  resolver, on the `Nightly <owner/name>` job name and `l9-semgrep-nightly-*` artifact name. If Core renames them,
-  events degrade to named absences and do not fail Core.
-- **Prerequisite (UNKNOWN, gates enablement):** Intelligence's `github.token` must read Core run job logs and
-  artifacts (`resolver-feedback.yml:81,127`). Witness it with one `workflow_dispatch` on a known failed Core run,
-  with the variable on, before enabling the schedule. If the read is refused, T1 needs an App token with
-  `actions: read` on Core. `resolver-feedback.yml` has no input for one today, and adding an optional secret input
-  is a Resolver interface change → CTO-QUESTION, not part of this design.
+## Context: existing Core → Intelligence/Resolver edges (Core @ `39b03bac`)
 
-### T2 — Resolver-owned scheduled poller
-
-- **Write:** `Quantum-L9/l9-ci-debt-resolver` `.github/workflows/core-nightly-feedback.yml` (new). The shape is the
-  same as T1 but calls `./.github/workflows/resolver-feedback.yml` in the same repository, so there is no
-  cross-repository workflow pin.
-- **Core change:** none. **D19:** zero Core diff, the same coupling as T1.
-- **Cost:** needs `L9_FEEDBACK_TOKEN` and the *same* `L9_FEEDBACK_PSEUDONYM_KEY` value as Intelligence
-  (L14-16; the pseudonym must be stable), available in Resolver. Their presence there is UNKNOWN. It shares T1's
-  cross-repository token UNKNOWN. A poller in the producer's repository would also make the producer the
-  scheduler of feedback about another repository, which duplicates the Intelligence listener's role.
-
-### T3 — Core-side `workflow_run` listener (not recommended)
-
-- **Write:** `Quantum-L9/l9-ci-core` `.github/workflows/resolver-feedback-listener.yml` (new), from the Resolver
-  template `docs/templates/resolver-feedback-listener.yml`, listing the four Core workflow names.
-- **Core change:** yes. This is a Core merge, which is fleet production (D19), in the nightly area that
-  `ci-core-analyze-01` (owner `ci-core-architect`) has claimed. It needs feedback secrets in Core, and it must pass
-  Core's SHA-pin rule (`nightly-sink.yml:1593-1614` family) and workflow inventory tests.
-- **D19:** additive. It changes no consumer check, input, facade or pin, so it would satisfy D19, but it remains
-  a Core change outside this campaign's write authority. It solves the token UNKNOWN, because a same-repository
-  token reads its own logs. Keep it only as the fallback if T1's witness fails *and* the Resolver interface
-  change is declined. It would then be routed to `ci-core-architect`.
-
-## Recommendation and next owner
-
-T1. It is additive, opt-in (off by default), touches only Intelligence and makes no Core change. Next: a lane in
-`l9-ci-debt-intelligence` writes the single poller file, then one witness dispatch against a failed Core
-nightly-sink run settles the token UNKNOWN. Acceptance is one schema-valid event per evidence bundle reaching
-`/api/v1/events`, with the run id recorded. Until that evidence exists, every acceptance case for this residual
-stays NOT_RUN.
+- [`.github/nightly/deep-entrypoints.json:23-40`](https://github.com/Quantum-L9/l9-ci-core/blob/39b03bac9ef68d618989fc142424f0d860e30d38/.github/nightly/deep-entrypoints.json#L23-L40):
+  Intelligence and Resolver `deep-plan.yml` (`Deep nightly`), `scheduling: dispatch`, consumed by
+  `org-nightly-dispatch.yml` apply (L109-199). This is the only Core → Intelligence/Resolver write edge today.
+- `.github/actions/run-repository-verification/contract-policy.json:23,25` and `required-repositories.receipt.json:32,34`:
+  both repositories are verification subjects of `nightly-full-suite.yml`.
+- `.l9/promotion-canary.json` (the nightly-sink scan set) names Cursor-Governance, Cognitive.Engine.Graphs,
+  Enrichment.Inference.Engine, l9-ci-sdk, l9-ci-core and `.github`, and neither Intelligence nor Resolver. A
+  failed sink run is about those subjects, and the resolver binds each bundle to its own subject.
+- No Core file contains `workflow_run` as a trigger, `resolver-feedback`, `RESOLVER_REF` or the ingress host,
+  which agrees with Command 13 of [`RES-ACQ-WITNESS-BRIEFS-2026-12-08.md`](RES-ACQ-WITNESS-BRIEFS-2026-12-08.md).
+- Intelligence consumer side: `ingestion/resolver_feedback.py:34-109` and
+  `schemas/intelligence/consumers/resolver-feedback.schema.json:41-43` identify the repository only by
+  `repository_pseudonym` and keep no producing-repository allowlist, so a Core-originated event is admissible
+  unchanged.
 
 ## Commands run
 
-- `coding_agent_mode.py on --authority-root $HOME/.l9/authority/.github` → `mode: ACTIVE`, blockers `[]`.
+- `coding_agent_mode.py on --authority-root $HOME/.l9/authority/.github` → `mode: ACTIVE`, blockers `[]`
+  (primary checkout and task worktree).
 - `git clone --depth 50` of the three repositories (anonymous, read-only), then `git grep`, `sed -n`,
   `git merge-base --is-ancestor`, `git show <sha>:<path>` as cited.
+- Context7 `query-docs /websites/github_en_actions` on reusable-workflow access and `GITHUB_TOKEN` permission downgrade.
 - `gh api -X GET` on Core (three endpoints) → HTTP 403, recorded above.
-- Tests: NOT RUN (docs-only receipt; no code changed).
+- Tests: NOT RUN (docs-only receipt; no code changed in any repository).
