@@ -1288,12 +1288,6 @@ class CtoMode(ProjectionMode):
             return code
         spec = json.loads(printed)
         spec["brief"] = record
-        # SWARM-LAUNCH (FACTORY-RELIABILITY-01): the brief is the child's seed prompt, so the
-        # CTO passes create_session unchanged and never pastes the brief by hand. It is the
-        # exact text whose sha256 the record carries.
-        session = spec.get("create_session")
-        if isinstance(session, dict):
-            session["prompt"] = text
         if record["kind"] == "auditor":
             spec["audit_verdict_template"] = AUDIT_VERDICT_TEMPLATE
             session = spec.get("create_session") or {}
@@ -1302,6 +1296,12 @@ class CtoMode(ProjectionMode):
                 session["append_system_prompt"] = (
                     prompt.rstrip("\n") + "\n" + AUDIT_VERDICT_INSTRUCTION
                 )
+        # SWARM-LAUNCH (FACTORY-RELIABILITY-01): the brief is the child's seed prompt, so the
+        # CTO passes create_session unchanged and never pastes the brief by hand. It is the
+        # exact text whose sha256 the record carries. A seed already rendered above wins.
+        seed = spec.get("create_session")
+        if isinstance(seed, dict):
+            seed.setdefault("prompt", text)
         print(json.dumps(spec, indent=2, sort_keys=True))
         return 0
 
