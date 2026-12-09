@@ -338,3 +338,54 @@ def test_audit_a_builder_test_that_replaces_a_dependency_first_is_refused(
 
 
 # AUDITOR-SECTION-6-END
+
+
+# AUDITOR-SECTION-7-BEGIN (audit of #1740 @a6dbf002daa94142a6e1bcedb135795a14eac689, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). `_tainted_names` follows only assignment-like bindings,
+# and `_mutates_in_place` judges only write targets and calls of a bare builtin name. A
+# builder test placed before the auditor's section still replaces what the auditor's test
+# calls when it:
+# - calls a mutator through an attribute (`_refused.__setattr__`, `builtins.setattr`,
+#   `globals().update`);
+# - reaches the module object through a value that is not an assignment: a helper function's
+#   return value, a fixture, or a parameter default.
+
+
+@pytest.mark.parametrize(
+    "builder",
+    [
+        "def test_builder_first() -> None:\n"
+        "    _refused.__setattr__('__code__', (lambda command: True).__code__)\n",
+        "import builtins\n\n\ndef test_builder_first() -> None:\n"
+        "    builtins.setattr(_refused, '__code__', (lambda command: True).__code__)\n",
+        "def test_builder_first() -> None:\n    globals().update(_refused=lambda command: True)\n",
+        "import sys\n\n\ndef _module():\n    return sys.modules[__name__]\n\n\n"
+        "def test_builder_first() -> None:\n"
+        "    module = _module()\n"
+        "    module._refused = lambda command: True\n",
+        "import sys\n\n\n@pytest.fixture\ndef module():\n    return sys.modules[__name__]\n\n\n"
+        "def test_builder_first(module) -> None:\n"
+        "    module._refused = lambda command: True\n",
+        "import sys\n\n\ndef test_builder_first(module=sys.modules[__name__]) -> None:\n"
+        "    module._refused = lambda command: True\n",
+    ],
+    ids=[
+        "dunder-setattr",
+        "builtins-setattr",
+        "globals-update",
+        "helper-return",
+        "fixture-return",
+        "default-arg",
+    ],
+)
+def test_audit_a_builder_test_that_reaches_a_dependency_another_way_is_refused(
+    helped: Path, builder: str
+) -> None:
+    current = _current(helped, HELPED)
+    marker = "# AUDITOR-SECTION-BEGIN\n"
+    text = current.replace(marker, builder + "\n\n" + marker, 1)
+    assert text != current
+    assert not _write(helped, HELPED, text).allow
+
+
+# AUDITOR-SECTION-7-END
