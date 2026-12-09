@@ -2593,3 +2593,16 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1773#issuecomment-7538744620 (AUDIT PASS at 6e711b6d)
   - CTO ANSWER M-FR01-045 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T03:29Z)
   notes: Memory CTO session_0144YsS1PeqpLHhHQpgMJLRH's PR; recorded for reference
+- id: FR-181
+  title: 'CG #1725: FACTORY-RELIABILITY-01 findings inventory, schema test and campaign state (FINDINGS-STATE
+    lane PR) landed.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1725
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: fixed-verified
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1725
+  - Quantum-L9/Cursor-Governance@1ee1c9d1 (merged 2026-12-09T03:35:19Z, head 34b8918a)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1725#issuecomment-7539144469 (AUDIT PASS at 34b8918a)
+  notes: 'this follow-up PR carries the records added after #1725 froze in the merge queue'
