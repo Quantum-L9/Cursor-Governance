@@ -1,0 +1,13 @@
+{
+  "schema": "l9.cto-grants/v1",
+  "campaign": "SCE-UNBLOCK-01",
+  "grants": [],
+  "auditors": [
+    {
+      "session": "session_0144YsS5NdCPPXnvsXkfSDoA",
+      "cto_session": "session_0144YsS2MugzBLYzUnZYQ6VD",
+      "author": "Claude <noreply@anthropic.com>",
+      "brief_sha256": "cbe609b1d76fe6c39bff5d7ef25dcc294ded17e94a11df65f2d158ff88d567a5"
+    }
+  ]
+}
