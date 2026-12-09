@@ -268,6 +268,11 @@ REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_live_o
 # in no required pull-request check. Literal file only; tests/governance/policy
 # stays on the pinned baseline.
 REPO_TEST_FAST_PATHS += tests/governance/test_ci_core_pec_campaign_sources.py
+# CI-MAIN (FACTORY-RELIABILITY-01, 2026-12-08): tests/governance runs whole, so
+# tests/governance/policy leaves the shrink-only baseline: it ran in no required
+# pull-request check. The literal tests/governance files above stay; pytest
+# collects each test once. Literal directory; 38 tests, under a second.
+REPO_TEST_FAST_PATHS += tests/governance
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
