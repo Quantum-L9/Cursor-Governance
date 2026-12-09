@@ -2423,7 +2423,7 @@
     },
     {
       "path": "scripts/tests/test_markdown_route_fidelity.py",
-      "sha256": "2ac64d2961407d1fe473523bf0d97efd826d9ec307a964feed2f48ad5b0609f9"
+      "sha256": "9bea374be8a6cec313a38b660edfef2e55913c469b6712f1add1ddd80bb8e5bf"
     },
     {
       "path": "scripts/tests/test_pe_local_commit_only.py",

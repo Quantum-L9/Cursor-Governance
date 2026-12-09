@@ -167,9 +167,31 @@ def test_plan_todos_keep_generators_budgets_and_validation() -> None:
 # --- campaign source (end to end through run_campaign --until activate) --------------
 
 
+RUN_CAMPAIGN = RC._load("run_campaign_markdown_fidelity", RC.SCRIPT)
+
+
+def test_the_live_route_consumes_the_patched_archived_compilers() -> None:
+    """`make campaign` on a memo loads exactly the two files this lane patched.
+
+    The archived skill directory is live code: run_campaign's defaults load the
+    brief compiler and the activation compiler from it by path. If either moved,
+    the fixes here would be dead code; this pins the binding.
+    """
+    archived = GOV / "skills/_archived/l9-pe-campaign-activate/scripts"
+    assert RUN_CAMPAIGN.BRIEF_SCRIPT == archived / "compile_brief.py"
+    assert RUN_CAMPAIGN.ACTIVATE_SCRIPT == archived / "compile_activation_files.py"
+    assert RUN_CAMPAIGN.Hooks().compile_activation is None  # the default is used
+
+
 def _source_from_memo(text: str) -> dict[str, Any]:
-    mod = RC._load("run_campaign_markdown_fidelity", RC.SCRIPT)
-    activate = RC._load("compile_activation_markdown_fidelity", RC.ACTIVATE)
+    """Run `run_campaign --until activate` on the memo with the live defaults.
+
+    Only the hooks that need a network or a verified authority checkout are
+    stood in (stack proof, projection binding, task output). Brief compilation,
+    the plan window and `compile_activation` are the defaults, so the refusal of
+    a plan window that is neither Ready nor ConditionallyReady stays in force.
+    """
+    mod = RUN_CAMPAIGN
     with tempfile.TemporaryDirectory() as raw:
         root = RC._host_repo(Path(raw))
         brief = Path(raw) / "PE- Router.md"
@@ -186,7 +208,6 @@ def _source_from_memo(text: str) -> dict[str, Any]:
                 context7_stack=RC._stack_ok,
                 bind_projection=RC._projection_ok,
                 write_task_output=RC._write_task_output,
-                compile_activation=activate.compile_activation,
             ),
         )
         sources = list(root.glob("environment/program-execution/campaigns/*/CAMPAIGN_SOURCE.yaml"))
