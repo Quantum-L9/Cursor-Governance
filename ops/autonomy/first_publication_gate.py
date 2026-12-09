@@ -938,6 +938,69 @@ def _open_pr(root: Path | None, branch: str | None, remote: str | None) -> bool 
     return open_pr_for_branch(root, target, remote=remote or "origin")
 
 
+#: A lane spec: docs/campaigns/<campaign>/lanes/<LANE>.md.
+_LANE_SPEC = re.compile(r"^docs/campaigns/[^/]+/lanes/[^/]+\.md$")
+#: A repository path quoted in a spec: `tests/ops/x.py`.
+_SPEC_PATH = re.compile(r"`([A-Za-z0-9_.][A-Za-z0-9_./-]*)`")
+_SPEC_HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+
+
+def _acceptance_paths(text: str) -> set[str]:
+    """Backticked paths named in a lane spec's Acceptance section(s)."""
+    named: set[str] = set()
+    level: int | None = None
+    for line in text.splitlines():
+        heading = _SPEC_HEADING.match(line)
+        if heading:
+            depth = len(heading.group(1))
+            if level is not None and depth <= level:
+                level = None
+            if level is None and "acceptance" in heading.group(2).lower():
+                level = depth
+            continue
+        if level is not None:
+            named.update(path for path in _SPEC_PATH.findall(line) if "/" in path)
+    return named
+
+
+def _lane_remediation(
+    root: Path | None, branch: str | None, remote: str | None, expanded: list[str]
+) -> list[str]:
+    """The outgoing out-of-footprint files that are the lane's own remediation (ruling
+    FR-M2): what the lane's acceptance requires stays in the lane's PR.
+
+    A file counts when the Acceptance section of a lane spec the PR already carries names
+    it, read at the remote branch tip (as published before this push, so a push cannot
+    name its own files). That covers the auditor's test file the acceptance requires
+    (#1732: `tests/ops/autonomy/test_merge_policy_audit_tests.py`, an existing file the A3b
+    contribution decision, which admits only new test modules, refused). The auditor
+    trailer alone admits nothing: it is text a commit can carry, and a session without an
+    auditor assignment receipt still publishes no test file the PR and its spec do not
+    already name (A3b, CA-Q3). Anything else stays scope expansion; a read that fails
+    admits nothing. Witnesses: #1732, #1727, #1716, #1695."""
+    try:
+        from l4_local import current_branch
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.l4_local import current_branch
+    if root is None or not expanded:
+        return []
+    target = branch if branch and branch != "HEAD" else current_branch(root)
+    if not target or target == "HEAD":
+        return []
+    remote_name = remote or "origin"
+    rev = _remote_branch_rev(root, remote_name, target)
+    if not rev:
+        return []
+    base = _git_out(root, "rev-parse", "--verify", f"{remote_name}/main")
+    changed = _git_out(root, "diff", "--name-only", f"{base}...{rev}") if base else None
+    named: set[str] = set()
+    for spec in (changed or "").splitlines():
+        if _LANE_SPEC.match(spec.strip()):
+            text = _git_out(root, "show", f"{rev}:{spec.strip()}")
+            named |= _acceptance_paths(text or "")
+    return [path for path in expanded if path in named]
+
+
 def open_pr_update_decision(
     root: Path | None,
     branch: str | None,
@@ -969,6 +1032,8 @@ def open_pr_update_decision(
                 "cannot run; an unknown scope is not an in-scope push (E6)"
             ),
         }
+    admitted = _lane_remediation(root, branch, remote, expanded) if expanded else []
+    expanded = [path for path in expanded if path not in admitted]
     if expanded and holds_assignment_receipt():
         # A3b: a session holding an auditor assignment receipt is judged by the
         # contribution decision instead; every other session keeps the refusal below.
