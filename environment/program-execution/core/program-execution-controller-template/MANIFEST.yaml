@@ -163,7 +163,7 @@ files:
 - path: scripts/tests/test_decision_unknown.py
   sha256: 83203a741cab8e49e4a49f7adb313c221f63a9f546448a86ace25960ceabc174
 - path: scripts/tests/test_declared_verify_checks.py
-  sha256: e2e33f6941d0a13b8f7ce4aa3f5d34bd364c8994df338a200a06d7caded34e36
+  sha256: 547e06a7f422b5fd9e5aec4b4b33e4dee7f18a6dd0d988b3d82c9bb6c3ee6347
 - path: scripts/tests/test_deferral_repairs.py
   sha256: 8fd96068f7442f96de8af2abc401ff1cbf3800cfe227b2bccef55869d2dbeadf
 - path: scripts/tests/test_do_not_build_verify.py
