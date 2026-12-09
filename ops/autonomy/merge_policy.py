@@ -944,8 +944,12 @@ def _base_disabling_reference(base_chunks: Sequence[str], changed: str) -> str |
 
 
 def _refers_to(text: str, name: str) -> bool:
-    """True when ``text`` uses identifier ``name`` (not a property, not a longer name)."""
-    return re.search(rf"(?<![\w$.]){re.escape(name)}(?![\w$])", text) is not None
+    """True when ``text`` uses identifier ``name`` (not a property, not a longer name).
+
+    A spread (``...name``, F3 on #1732) is a use: only a single ``.`` marks a property.
+    """
+    pattern = rf"(?:(?<=\.\.\.)|(?<![\w$.])){re.escape(name)}(?![\w$])"
+    return re.search(pattern, text) is not None
 
 
 def audit_test_findings(
