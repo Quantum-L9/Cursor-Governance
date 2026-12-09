@@ -2460,3 +2460,16 @@ findings:
   tracking: 'first real stacked PEC run after W1 qualification (operator rule: no PEC runs until W1 is
     qualified)'
   wave: qualification
+- id: FR-174
+  title: 'PE-REPORT-MANIFEST (P1): the Program Execution REPORT commit skips MANIFEST regeneration, so
+    derived-state checks stay red on PEC PRs.'
+  sources:
+  - CTO ANSWER M-FR01-025 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:44Z)
+  workstream: W1
+  lane: PE-HARDEN
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-025 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:44Z)
+  - Quantum-L9/l9-ci-sdk#166 (witness, relayed from the CI CTO's builder B5)
+  owner: PE-HARDEN
+  tracking: 'PE-HARDEN: fix with a failing-first test'
