@@ -26,8 +26,14 @@ re-issued.
 ``operator_only_keys`` is empty. Presence in the vault authorizes a bind on
 Cursor and Claude. Values stay in this process.
 
+A refusal keeps its evidence: a login or fetch the provider refused records the
+provider's status and error body, redacted by ``provider_error.redact``, as the
+status ``detail``. Values are never part of it.
+
 Usage:
-  capability_bind.py --check SEMGREP_APP_TOKEN   # names + source only
+  capability_bind.py --check SEMGREP_APP_TOKEN   # names + source (+ detail) only
+  capability_bind.py --list                      # every bindable name, no fetch
+  capability_bind.py --for-host api.github.com   # the names registered for a host
 """
 
 from __future__ import annotations
@@ -52,6 +58,11 @@ except ImportError:  # pragma: no cover
     yaml = None  # type: ignore[assignment]
 
 INVENTORY = HERE / "infisical-cursor-governance.yaml"
+#: Registries that bind a credential name to the one host it may be sent to.
+#: Names and hosts only — never a value (capabilities.yaml contract S6).
+CAPABILITY_REGISTRY = HERE / "capabilities.yaml"
+BRIDGE_REGISTRY = HERE / "vault-mcp-bridges.json"
+VAULT_HTTP_REGISTRY = HERE / "vault-http.json"
 HTTP_RETRIES = 2
 
 #: Names that must never be bound, even if they appear in an inventory edit.
@@ -80,6 +91,8 @@ IDENTITY_SOURCE_PROFILE = "profile"
 
 _VALUES: dict[str, str] = {}
 _SOURCES: dict[str, str] = {}
+#: Redacted provider evidence for a name that did not bind (``provider_error``).
+_DETAILS: dict[str, str] = {}
 _PROFILE: dict[str, str] | None = None
 _PROFILE_SOURCE = ""
 _PROFILE_LOADED = False
@@ -93,6 +106,8 @@ _CONTEXT_FINGERPRINT: str | None = None
 #: ~1.1 s, four of them per SessionStart, inside a 30 s hook budget. Cleared only
 #: by ``reset_cache`` or an environment context change.
 _LOGIN_STATE: dict[str, bool] = {"failed": False}
+#: The redacted refusal of that lost login, reported as every name's detail.
+_LOGIN_DETAIL: dict[str, str] = {}
 #: ``None`` means the next allow-list read lists prod ``/`` once. A frozenset,
 #: including an empty one, is the cached or injected listing and is not fetched.
 _VAULT_NAMES: frozenset[str] | None = None
@@ -180,6 +195,8 @@ def reset_cache() -> None:
     global _CONTEXT_FINGERPRINT
     _VALUES.clear()
     _SOURCES.clear()
+    _DETAILS.clear()
+    _LOGIN_DETAIL.clear()
     _PROFILE = None
     _PROFILE_SOURCE = ""
     _PROFILE_LOADED = False
@@ -274,13 +291,19 @@ def _ua_token(profile: dict[str, str], env: Mapping[str, str] | None = None) -> 
         return _UA_TOKEN
     if _LOGIN_STATE["failed"]:
         return None
-    from infisical_http import universal_auth_login
+    from infisical_http import last_login_refusal, universal_auth_login
 
     token = universal_auth_login(
         profile["host"], profile["client_id"], profile["client_secret"], retries=HTTP_RETRIES
     )
     if not token:
         _LOGIN_STATE["failed"] = True
+        refusal = last_login_refusal()
+        if refusal:
+            _LOGIN_DETAIL["detail"] = (
+                f"login refused: http {int(refusal.get('status') or 0)}: "
+                f"{refusal.get('error') or 'no provider body'}"
+            )
         return None
     _UA_TOKEN = token
     return _UA_TOKEN
@@ -328,7 +351,17 @@ def _from_machine_profile(name: str, env: Mapping[str, str] | None = None) -> st
         retries=HTTP_RETRIES,
     )
     raw_value = _secret_from_payload(payload if isinstance(payload, dict) else {}, name)
-    if status != 200 or not raw_value or not _accepted_secret(name, raw_value):
+    if status != 200:
+        from provider_error import redact
+
+        provider_body = payload.get("error") if isinstance(payload, dict) else ""
+        _DETAILS[name] = (
+            f"secret fetch refused: http {int(status)}: "
+            f"{redact(provider_body, secrets=(token,)) or 'no provider body'}"
+        )
+        return None
+    if not raw_value or not _accepted_secret(name, raw_value):
+        _DETAILS[name] = "secret fetch: http 200 but no usable value for this name"
         return None
     return raw_value
 
@@ -421,31 +454,138 @@ def literal_source(raw: object) -> str:
 
 
 def bind_status(name: str, *, env: Mapping[str, str] | None = None) -> dict[str, str | bool]:
-    """Availability only. The value is never included."""
+    """Availability only. The value is never included.
+
+    ``detail`` is present only when the provider refused this name or the login
+    it depends on: the provider's status and redacted error body.
+    """
     _ensure_context(env)
     if name not in _SOURCES:
         bind(name, env=env)
     source = _SOURCES.get(name, SOURCE_UNBOUND)
     bound = source in {SOURCE_ENV, SOURCE_INFISICAL}
-    return {"name": name, "bound": bound, "source": source}
+    status: dict[str, str | bool] = {"name": name, "bound": bound, "source": source}
+    if not bound:
+        detail = _DETAILS.get(name) or (
+            _LOGIN_DETAIL.get("detail", "") if _LOGIN_STATE["failed"] else ""
+        )
+        if detail:
+            status["detail"] = detail
+    return status
+
+
+def _host_of(raw: str) -> str:
+    """A bare lowercase hostname, or ``""`` for anything else (URL, host:port, path)."""
+    host = (raw or "").strip().lower()
+    if not host or not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", host):
+        return ""
+    return host
+
+
+def host_registry() -> dict[str, tuple[str, ...]]:
+    """Every host a registered credential may be sent to, and the names for it.
+
+    Union of ``capabilities.yaml`` (``upstream_host`` -> ``secret_refs``),
+    ``vault-mcp-bridges.json`` (bridge URL host -> ``secret``) and
+    ``vault-http.json`` (host -> ``secrets``). Names and hosts only.
+    """
+    from urllib.parse import urlsplit
+
+    mapping: dict[str, list[str]] = {}
+
+    def add(host: object, names: object) -> None:
+        key = _host_of(str(host or ""))
+        if not key:
+            return
+        bucket = mapping.setdefault(key, [])
+        for name in names if isinstance(names, (list, tuple)) else [names]:
+            text = str(name or "")
+            if _NAME_RE.fullmatch(text) and text not in bucket and text not in REFUSED_NAMES:
+                bucket.append(text)
+
+    if yaml is not None and CAPABILITY_REGISTRY.is_file():
+        raw = yaml.safe_load(CAPABILITY_REGISTRY.read_text(encoding="utf-8")) or {}
+        for entry in raw.get("capabilities") or []:
+            if isinstance(entry, dict):
+                add(entry.get("upstream_host"), entry.get("secret_refs") or [])
+    if BRIDGE_REGISTRY.is_file():
+        raw = json.loads(BRIDGE_REGISTRY.read_text(encoding="utf-8"))
+        for entry in (raw.get("bridges") or {}).values():
+            if isinstance(entry, dict):
+                add(urlsplit(str(entry.get("url") or "")).hostname, entry.get("secret"))
+    if VAULT_HTTP_REGISTRY.is_file():
+        raw = json.loads(VAULT_HTTP_REGISTRY.read_text(encoding="utf-8"))
+        for host, entry in (raw.get("hosts") or {}).items():
+            if isinstance(entry, dict):
+                add(host, entry.get("secrets") or [])
+    return {host: tuple(names) for host, names in mapping.items()}
+
+
+def names_for_host(host: str) -> tuple[str, ...]:
+    """The credential names registered for ``host`` (a bare hostname), or ``()``."""
+    return host_registry().get(_host_of(host), ())
+
+
+def listable_names(env: Mapping[str, str] | None = None) -> list[str]:
+    """Every bindable name, sorted. Values-off listing + mirror; nothing is fetched."""
+    names = allowed_names() if env is None else allowed_names(env)
+    return sorted(name for name in names if name not in REFUSED_NAMES)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Bind an inventory secret in-process (never print it)."
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
         "--check",
         action="store_true",
-        required=True,
-        help="report bound/source; never values",
+        help="report bound/source (and a refusal's redacted provider detail); never values",
+    )
+    mode.add_argument(
+        "--list",
+        action="store_true",
+        help="print every bindable name (values-off listing + mirror); fetches no value",
+    )
+    mode.add_argument(
+        "--for-host",
+        metavar="HOST",
+        help="report the names registered for HOST and whether each binds; never values",
     )
     parser.add_argument(
         "names",
-        nargs="+",
+        nargs="*",
         help="inventory env-var names, or legacy openclaw-igorbot/<svc>#<key> refs",
     )
     args = parser.parse_args(argv)
+
+    if args.list:
+        for name in listable_names():
+            print(name)
+        return 0
+
+    if args.for_host is not None:
+        registry = host_registry()
+        key = _host_of(args.for_host)
+        # Echo only the registry's own host literal, never the caller's argument.
+        shown_host = next((known for known in registry if known == key), "")
+        if not shown_host:
+            print("<host-not-registered>: no credential is registered for this host")
+            return 2
+        any_bound = False
+        for name in registry[shown_host]:
+            status = bind_status(name)
+            source = literal_source(status["source"])
+            label = "bound" if status["bound"] else source
+            any_bound = any_bound or bool(status["bound"])
+            line = f"{shown_host} {name}: {label} source={source}"
+            if status.get("detail"):
+                line += f" detail={status['detail']}"
+            print(line)
+        return 0 if any_bound else 1
+
+    if not args.names:
+        parser.error("--check needs at least one name")
 
     from legacy_refs import infisical_name, is_legacy_ref
 
@@ -461,7 +601,10 @@ def main(argv: list[str] | None = None) -> int:
         # The name is echoed only when it is an inventory name (a literal of the
         # inventory), never the caller's raw argument.
         shown = next((known for known in allowed if known == name), "<not-in-inventory>")
-        print(f"{shown}: {label} source={source}")
+        line = f"{shown}: {label} source={source}"
+        if status.get("detail"):
+            line += f" detail={status['detail']}"
+        print(line)
         if not status["bound"]:
             exit_code = 1
     return exit_code
