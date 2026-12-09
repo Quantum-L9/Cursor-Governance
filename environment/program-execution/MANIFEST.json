@@ -1539,7 +1539,7 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "35f16494f79e5fd5542b3b105d1c04fd33126c82ef582fd368239006305cdb8c"
+      "sha256": "8d7cd27a4f06df9315edf597405689c34f3e3c78c484fdd36eff3732e2b6b72d"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -2159,7 +2159,7 @@
     },
     {
       "path": "scripts/campaign_stack.py",
-      "sha256": "d7c3ee00ce29bd5c63a0f262d7d8e90fd64a623cb60e7ca15e8ecc8260702742"
+      "sha256": "33da213638101bbbdc6de9712e9a96803122e09362a637a59fbd530932ff97fb"
     },
     {
       "path": "scripts/collect_evidence.py",
@@ -2243,7 +2243,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "e2c1bc95beabddaa6adc4efb03d810b2a95ca688aa251af284549c984abc1b62"
+      "sha256": "8ca21591b10c3503e788ae3dba5ef11bac896136d3e8057d9d6962f79c0c74f1"
     },
     {
       "path": "scripts/run_conformance.py",

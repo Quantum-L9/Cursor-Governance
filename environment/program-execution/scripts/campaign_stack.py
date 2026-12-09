@@ -248,6 +248,69 @@ def resolve_stack(
     }
 
 
+# -- the host-resolved record (PE-STACK-BASE-HOST) -----------------------------
+
+#: The stack base the host resolved, passed into the PEC container as JSON. The
+#: container holds no GitHub credential, so it never resolves the base itself.
+HOST_RECORD_ENV = "PEC_STACK_BASE"
+
+
+def host_resolver(raw: str) -> Callable[[Mapping[str, Any]], dict[str, Any]]:
+    """A resolver that answers from the host's record instead of GitHub.
+
+    The record is accepted only for the declaration it was resolved for: the
+    same repository and the same declared base. Anything else -- a malformed
+    record, or one made for another base -- fails closed rather than binding
+    the campaign to a commit it did not declare.
+    """
+    try:
+        record = json.loads(raw)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise StackError(
+            "STACK_BASE_HOST_RECORD_INVALID", f"{HOST_RECORD_ENV} is not JSON: {exc}"
+        ) from exc
+    sha = str(record.get("base_sha") or "") if isinstance(record, dict) else ""
+    if (
+        not isinstance(record, dict)
+        or record.get("schema") != STACK_SCHEMA
+        or not COMMIT.fullmatch(sha)
+        or len(sha) != 40
+        or not record.get("head_ref")
+        or not record.get("pull_request")
+        or not record.get("repository")
+        or not record.get("declared")
+    ):
+        raise StackError(
+            "STACK_BASE_HOST_RECORD_INVALID", f"{HOST_RECORD_ENV} is not a {STACK_SCHEMA} record"
+        )
+
+    def resolve(declaration: Mapping[str, Any]) -> dict[str, Any]:
+        repository = str(declaration.get("repository_id") or "")
+        declared = str(declaration.get("declared") or "")
+        if repository.lower() != str(record["repository"]).lower() or declared != str(
+            record["declared"]
+        ):
+            raise StackError(
+                "STACK_BASE_HOST_MISMATCH",
+                f"the host resolved {record['repository']} {record['declared']}, but the "
+                f"campaign declares {repository or '<no repository>'} {declared or '<nothing>'}",
+            )
+        return dict(record)
+
+    return resolve
+
+
+def host_stack_on(raw: str) -> str | None:
+    """The ``STACK_ON`` the host resolved, when ``STACK_ON`` (not base_ref) declared it."""
+    try:
+        record = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    if not isinstance(record, dict) or "STACK_ON" not in str(record.get("declared_by") or ""):
+        return None
+    return str(record.get("pull_request") or "") or None
+
+
 # -- agreement with expected_revision -----------------------------------------
 
 
