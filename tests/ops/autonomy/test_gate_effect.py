@@ -635,3 +635,51 @@ def test_scoped_add_beside_unrelated_name_only_and_piped_diff_is_not_a_scoop() -
 )
 def test_a_name_only_diff_piped_into_add_is_still_a_scoop(command: str) -> None:
     assert wig._is_diff_name_pipe_add(command), command
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1736 @145f1cf9c800e360d042ca7674bf185303c770ac, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). Each case below EXECUTES the prohibited operation; the
+# spec's F5 says unparseable text keeps the text patterns (fail closed) and each allow is
+# paired with a deny for what it resembles. A heredoc fed to a shell is its script, an
+# unquoted heredoc runs its command substitutions, `--admin=true` is `--admin`, a run-time
+# built command word cannot be read, and git accepts `--appl` for `--apply`.
+_HARD = "re" + "set --hard"
+_CLEAN = "clean -fd"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"bash <<'SH'\ngit {_HARD}\nSH",
+        f"sh <<SH\ngit {_CLEAN}\nSH",
+        f"cat > n.md <<MD\n$(git {_HARD})\nMD",
+        "gh pr merge 7 --admin=true --squash",
+        f"bash -c \"$(printf %s 'git {_HARD}')\"",
+    ],
+    ids=[
+        "bash-heredoc",
+        "sh-heredoc",
+        "unquoted-heredoc-substitution",
+        "admin-equals",
+        "built-word",
+    ],
+)
+def test_audit_an_executed_never_waived_operation_in_any_shell_form_is_refused(
+    command: str,
+) -> None:
+    assert merge_gate._never_waive_command(command), command
+
+
+def test_audit_an_abbreviated_apply_flag_still_writes_the_auditor_test(
+    lane: Path, audit_patch: Path
+) -> None:
+    command = f"git apply --stat --appl {audit_patch}"
+    assert not _bash(command, lane, session_role.ROLE_CHILD).allow, command
+
+
+def test_audit_a_grouped_name_only_diff_piped_into_add_is_a_scoop() -> None:
+    command = "{ git diff --name-only; } | xargs git add"
+    assert wig._is_diff_name_pipe_add(command), command
+
+
+# AUDITOR-SECTION-END
