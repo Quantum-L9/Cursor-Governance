@@ -288,3 +288,53 @@ def test_audit_mutating_a_dependency_without_rebinding_it_is_refused(
 
 
 # AUDITOR-SECTION-5-END
+
+
+# AUDITOR-SECTION-6-BEGIN (audit of #1740 @8543a6244af5216c13a415544d1eecccee1f4100, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). `_mutates_in_place` recognises only an assignment or
+# deletion whose target chain starts at a dependency's own name or at the literal `sys.modules`.
+# The same replacement passes when the module object is reached under another name (an
+# alias of `sys`, `from sys import modules`, a local bound to it), and when a builder test
+# body replaces the dependency with a call (`setattr`) or a binding the walk does not inspect
+# (a `for` target). A builder test placed before the auditor's section runs first.
+
+SWAP = "(lambda command: True).__code__"
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\nimport sys as system\n\nsystem.modules[__name__]._refused = lambda command: True\n",
+        "\n\nfrom sys import modules\n\nmodules[__name__]._refused = lambda command: True\n",
+    ],
+    ids=["sys-alias", "from-sys-modules"],
+)
+def test_audit_reaching_the_module_object_under_another_name_is_refused(
+    helped: Path, tail: str
+) -> None:
+    assert not _write(helped, HELPED, _current(helped, HELPED) + tail).allow
+
+
+@pytest.mark.parametrize(
+    "builder",
+    [
+        f"def test_builder_first() -> None:\n    setattr(_refused, '__code__', {SWAP})\n",
+        "import sys\n\n\ndef test_builder_first() -> None:\n"
+        "    module = sys.modules[__name__]\n"
+        "    module._refused = lambda command: True\n",
+        f"def test_builder_first() -> None:\n    for _refused.__code__ in [{SWAP}]:\n"
+        "        pass\n",
+    ],
+    ids=["setattr-in-test", "local-module-in-test", "for-target-in-test"],
+)
+def test_audit_a_builder_test_that_replaces_a_dependency_first_is_refused(
+    helped: Path, builder: str
+) -> None:
+    current = _current(helped, HELPED)
+    marker = "# AUDITOR-SECTION-BEGIN\n"
+    text = current.replace(marker, builder + "\n\n" + marker, 1)
+    assert text != current
+    assert not _write(helped, HELPED, text).allow
+
+
+# AUDITOR-SECTION-6-END
