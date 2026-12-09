@@ -1530,3 +1530,37 @@ def test_a_refused_run_that_staged_a_new_file_is_restored(tmp_path: Path) -> Non
     assert not (worktree / "new").exists()
     assert _git(worktree, "status", "--porcelain=v1", "--untracked-files=all") == status_before
     assert _git(worktree, "diff", "--cached", "--name-only") == ""
+
+
+def test_a_refused_run_that_staged_a_pre_run_dirty_path_restores_its_index(
+    tmp_path: Path,
+) -> None:
+    """Audit #1691 (b), second case: a path already dirty before the run comes back
+    with its pre-run bytes AND its pre-run index entry, so the refused run's staging
+    of it is undone too."""
+    scripts = str(CONTROLLER / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from pec import controller  # noqa: PLC0415
+
+    worktree = tmp_path / "wt"
+    worktree.mkdir()
+    _git(worktree, "init", "-q", "-b", "main")
+    _git(worktree, "config", "user.email", "t@example.invalid")
+    _git(worktree, "config", "user.name", "t")
+    (worktree / "dirty.txt").write_text("base\n")
+    _git(worktree, "add", "dirty.txt")
+    _git(worktree, "commit", "-qm", "base")
+    (worktree / "dirty.txt").write_text("edited before the run, unstaged\n")
+    status_before = _git(worktree, "status", "--porcelain=v1", "--untracked-files=all")
+    before = controller._worktree_fingerprint(worktree)
+    saved = controller._snapshot_dirty(worktree, before)
+    dirs_before = controller._worktree_directories(worktree)
+    (worktree / "dirty.txt").write_text("rewritten and staged by a refused generator\n")
+    _git(worktree, "add", "dirty.txt")
+    after = controller._worktree_fingerprint(worktree)
+    outputs = sorted(rel for rel in after if after.get(rel) != before.get(rel))
+    assert controller._restore_refused_run(worktree, before, saved, dirs_before, outputs) == []
+    assert (worktree / "dirty.txt").read_text() == "edited before the run, unstaged\n"
+    assert _git(worktree, "status", "--porcelain=v1", "--untracked-files=all") == status_before
+    assert _git(worktree, "diff", "--cached", "--name-only") == ""

@@ -165,9 +165,9 @@
             "minLength": 1
           },
           "base_ref": {
-            "description": "The open pull request head this campaign stacks on: pull/<N>/head, or that head's commit id (lane P2-C, #1485). Isolation, admission evidence and campaign/<id> start there; publication targets that PR's head branch.",
+            "description": "The open pull request head this campaign stacks on: pull/<N>/head, or that head's lower-case commit id (lane P2-C, #1485), spelled exactly: no surrounding whitespace, no trailing newline, and a quoted string even when every character is a digit. campaign_stack.py reads this pattern, so intake and compile accept the same spellings (PE-COMPILER, FACTORY-RELIABILITY-01). Isolation, admission evidence and campaign/<id> start there; publication targets that PR's head branch.",
             "type": "string",
-            "pattern": "^(pull/[1-9][0-9]*/head|[0-9a-f]{7,40})$"
+            "pattern": "^(pull/[1-9][0-9]*/head|[0-9a-f]{7,40})(?!\\n)$"
           },
           "workspace_path": {
             "type": "string",
