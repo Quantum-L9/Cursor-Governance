@@ -107,7 +107,7 @@ files:
 - path: schemas/task-card.schema.json
   sha256: 49713e146de1991478f9f30e5f443c79d41d0fe75a13038fa59395199d6485b7
 - path: schemas/task-cards.schema.json
-  sha256: bc5f373da3830152b17e940e9cc458ddf3d9654293b641bd3246f0667551bc44
+  sha256: ecfd645df806cc0a8b4281d114fdc51ee48b1c45cfbea65fce05a72f5d3ddf2f
 - path: schemas/unknown-register.schema.json
   sha256: 6e84ce48972fb1f8bb951990c8b54873fd96a86c1c3c468679458c73d5c60239
 - path: schemas/waiver-register.schema.json
