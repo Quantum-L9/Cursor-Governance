@@ -136,9 +136,17 @@ findings:
     auditor commit 8e28b767); swarm_child may not change it'''
   - auditor commit 122b4f46 is on no GitHub ref (REST 422 'No commit found'); exists only as a stranded
     mbox
+  - CTO ANSWER M-FR01-026 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:53Z)
+  - 'main b0919779: Test Suite run 1 FAILED on this test (job 147962858982, runner image ubuntu-26.04
+    version 20261129.15.1); the re-run passed'
+  - 'main ddc4dcb2, ca00875d, b9303d8f, 47816d0f, 463d7896: Test Suite success'
   owner: CI-MAIN
   tracking: CG#1727 (CI-MAIN, P0); CG#1707
-  notes: 'file carries an auditor trailer; CI-MAIN #1727 carries the fix'
+  notes: 'Environment-dependent, not a deterministic main red (M-FR01-026): it fails only on a runner
+    image with the /bin -> /usr/bin alias plus a dangling /usr/bin symlink (grub-ntldr-img). Main''s own
+    runs are mostly green and the merge queue is not ejecting, but main does hit it intermittently (b0919779
+    run 1). P0 latent; fix is #1727 (lexists), landing through the auditor commit 717e4e94 once #1756
+    registers the auditor.'
 - id: FR-009
   title: 'The #1710 comment that #1693 fixed the binary-lock failure is wrong: #1693 only registered the
     PEC campaign-source tests.'
@@ -1467,7 +1475,8 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1710#issuecomment-7536788461 (AUDIT PASS at c1832e68)
   - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
   wave: merged
-  notes: 'merged while main was still red on the binary-lock fixture (FR-008, #1727 open)'
+  notes: merged while the environment-dependent binary-lock fixture (FR-008) was still unfixed (#1727
+    open)
 - id: FR-107
   title: 'pe-pins-vs-generators: PE pins_resolvable flags generator outputs as hand-added pins.'
   sources:
