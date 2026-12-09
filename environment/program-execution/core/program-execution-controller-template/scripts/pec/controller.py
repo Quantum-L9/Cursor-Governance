@@ -3310,6 +3310,37 @@ def _status_excluding_wiring(worktree: Path) -> str:
     return "\n".join(kept)
 
 
+def _acceptance_gate(
+    acceptance_ids: list[str],
+    lock_validations: list[Any],
+    validations: list[dict[str, Any]],
+) -> str | None:
+    """``acceptance_bound``: every acceptance obligation is proven by a command that passed.
+
+    PE-HARDEN W1-3 (witness REL20-NOTES): a run converged with every task
+    verified while its spec's acceptance criteria were never checked -- the
+    validation commands passed, but none of them tested what acceptance
+    required. A validation entry may name the obligations it proves
+    (``acceptance_ids``, emitted by the campaign compiler). Once any entry of
+    the task does, an obligation no passing command validation names is
+    INCOMPLETE: nothing proved it, so the verdict cannot claim it. A lock
+    compiled before the field existed carries no binding and gets no gate
+    (None), unchanged.
+    """
+    entries = [item for item in lock_validations if isinstance(item, dict)]
+    if not any("acceptance_ids" in item for item in entries):
+        return None
+    passed = {str(item.get("command")) for item in validations if item.get("status") == "PASS"}
+    proven: set[str] = set()
+    for item in entries:
+        if item.get("method") not in {"command", "command_and_inspection"}:
+            continue
+        if str(item.get("command_or_inspection") or "") in passed:
+            proven |= {str(value) for value in item.get("acceptance_ids") or []}
+    required = {str(value) for value in acceptance_ids if str(value)}
+    return "PASS" if required <= proven else "INCOMPLETE"
+
+
 def _verification_outcome(
     gates: dict[str, str], base_sha: str | None, candidate_sha: str | None
 ) -> str:
@@ -3834,6 +3865,20 @@ def verify_attempt(
                 )
                 gates["scope"] = "PASS" if satisfied else "FAIL"
                 gates["no_change_required"] = "PASS" if satisfied else "FAIL"
+            bound = _acceptance_gate(
+                [str(item) for item in contract.get("acceptance_obligation_ids") or []],
+                next(
+                    (
+                        item.get("validation") or []
+                        for item in lock.get("tasks") or []
+                        if isinstance(item, dict) and item.get("id") == task_id
+                    ),
+                    [],
+                ),
+                validations,
+            )
+            if bound is not None:
+                gates["acceptance_bound"] = bound
             gates["wiring"] = _wiring_gate(contract, task)
             # Controller-owned candidate identity. The worker cannot git add or
             # git commit (permission_renderer denials) and must return
