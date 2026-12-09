@@ -2522,3 +2522,35 @@ findings:
   - verified by the master; no verdict from our auditor by design (the auditor does not audit the PR that
     registers it)
   - CTO ANSWER M-FR01-030 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:04Z)
+- id: FR-177
+  title: 'FR-BRIEF-XCHECK (P2): cto-grants.json brief_sha256 is validated only for hex shape and never
+    cross-checked against a committed brief file.'
+  sources:
+  - CTO DIRECTIVE M-FR01-032 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:07Z)
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - Quantum-L9/Cursor-Governance@3419103e:ops/autonomy/coding_agent_binding_gate.py#L3373-L3386 (_SHA256
+    = ^[0-9a-f]{64}$; the auditor entry passes on _SHA256.match alone)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1756
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1759 (the brief committed beside the grant; its
+    sha256 a70703887de0... equals the grant only by construction, nothing checks it)
+  - CTO DIRECTIVE M-FR01-032 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:07Z)
+  owner: AUDITOR-CONVERGE
+  tracking: 'AUDITOR-CONVERGE: weigh whether the grant must bind to a committed brief file'
+- id: FR-178
+  title: 'CG #1759: FACTORY-RELIABILITY-01 auditor''s commissioned launch brief (stacked child of #1756,
+    retargeted to main after #1756 merged); normal audit by our auditor.'
+  sources:
+  - CTO DIRECTIVE M-FR01-032 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:07Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1759
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1759
+  - head 401669a8 (origin/main merged; diff vs main is only lanes/AUDITOR.brief.md, sha256 a70703887de0f97c984cb48f038925f9a3461f26cf9248d814cb0d7ecc0146ff)
+  - CTO DIRECTIVE M-FR01-032 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:07Z)
+  owner: pool AUDITOR session_0144YsS4PAADzHenhW2ybtKn
+  tracking: 'CG#1759 @401669a8: audit'
