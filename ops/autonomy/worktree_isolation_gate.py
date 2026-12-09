@@ -148,6 +148,9 @@ _CHECKOUT_BRANCH = re.compile(
 )
 
 _DIFF_NAME = re.compile(r"\bgit\s+diff\b", re.I)
+#: A pipe (not `||`), and the list operators that end the command feeding one.
+_SINGLE_PIPE = re.compile(r"(?<!\|)\|(?!\|)")
+_LIST_OPERATOR = re.compile(r"&&|\|\||;|\n")
 _ADD = re.compile(r"\bgit\s+add\b", re.I)
 
 
@@ -165,7 +168,19 @@ def _is_diff_name_pipe_add(command: str) -> bool:
         return False
     if not _DIFF_NAME.search(command) or not _ADD.search(command):
         return False
-    return ("--name-only" in command) or ("--name-status" in command)
+    # The scoop is the diff's file list flowing through a pipe into `git add`: judge each
+    # pipe by the command that feeds it and what runs after it, not by the words appearing
+    # anywhere in the line (lane GATE-EFFECT witness: `git add -- <paths> && git merge-tree
+    # --name-only … && git diff --stat … | tail -1` was refused as a scoop loop).
+    for pipe in _SINGLE_PIPE.finditer(command):
+        feeder = _LIST_OPERATOR.split(command[: pipe.start()])[-1]
+        if not _DIFF_NAME.search(feeder):
+            continue
+        if ("--name-only" in feeder or "--name-status" in feeder) and _ADD.search(
+            command[pipe.end() :]
+        ):
+            return True
+    return False
 
 
 def _is_branch_switch(command: str) -> bool:

@@ -421,9 +421,7 @@ def _seed_event(response: Any) -> dict[str, str] | None:
     response = _as_json(response)
     if not isinstance(response, dict):
         return None
-    ccr = response.get("ccr")
-    if not isinstance(ccr, dict):
-        ccr = response
+    ccr = response.get("ccr") if isinstance(response.get("ccr"), dict) else response
     data = ccr.get("data")
     if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
         return None
@@ -443,9 +441,7 @@ def _session_record(response: Any) -> tuple[str, str] | None:
     response = _as_json(response)
     if not isinstance(response, dict):
         return None
-    ccr = response.get("ccr")
-    if not isinstance(ccr, dict):
-        ccr = response
+    ccr = response.get("ccr") if isinstance(response.get("ccr"), dict) else response
     sid, parent = ccr.get("id"), ccr.get("parent_session_id")
     if isinstance(sid, str) and sid and isinstance(parent, str) and parent:
         return sid, parent

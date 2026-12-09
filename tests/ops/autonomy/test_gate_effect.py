@@ -465,3 +465,28 @@ def test_a_checkout_in_the_dirty_checkout_is_still_refused(
     assert wig.command_violates_worktree_isolation(exported, root=dirty_root)
     reinit = f"git init -q {dirty_root} && cd {dirty_root} && git checkout -q side"
     assert wig.command_violates_worktree_isolation(reinit, root=dirty_root)
+
+
+# --- worktree isolation: a scoop loop is a name-only diff piped into `git add` -------------
+
+
+def test_scoped_add_beside_unrelated_name_only_and_piped_diff_is_not_a_scoop() -> None:
+    command = (
+        "git add -- ops/a.py docs/b.md && git merge-tree --write-tree --name-only X HEAD "
+        "&& git diff --stat origin/main...HEAD | tail -1"
+    )
+    assert not wig._is_diff_name_pipe_add(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git diff --name-only | xargs git add",
+        "git diff --name-only -z | xargs -0 git add --",
+        'git diff --name-status | while read s f; do git add "$f"; done',
+        "git diff --name-only | grep -v WIP | xargs git add",
+        "cd /x && git diff --name-only origin/main | xargs -I{} git add {}",
+    ],
+)
+def test_a_name_only_diff_piped_into_add_is_still_a_scoop(command: str) -> None:
+    assert wig._is_diff_name_pipe_add(command), command

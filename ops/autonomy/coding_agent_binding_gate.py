@@ -5395,18 +5395,12 @@ def assignment_store_decision(
     return denial if _within(resolved, roots) else None
 
 
-#: ``.l9/cto`` as a whole path component (the store's parent), not a prefix of a sibling
-#: such as ``.l9/cto-mode``, the CTO's own state (lane GATE-EFFECT witness: a program that
-#: wrote one repository file was refused because its text mentioned ``.l9/cto-mode``).
-_STORE_PARENT = re.compile(r"\.l9/cto(?![\w.-])")
-
-
 def _names_store(command: str, env: dict[str, str] | None = None) -> bool:
     env = os.environ if env is None else env
     configured = (env.get(ASSIGNMENT_STORE_ENV) or "").strip()
     return (
         "assignments" in command
-        or bool(_STORE_PARENT.search(command))
+        or ".l9/cto" in command
         or bool(configured and configured in command)
     )
 
@@ -5421,7 +5415,7 @@ def assignment_store_bash_decision(
     whose source is in the store is a link into it. A command that never names the store
     gets no ruling (its effects cannot reach it by a path the gate can see).
     """
-    if not command.strip() or not _names_store(command, env):
+    if not command.strip() or not _names_store(_without_siblings(command), env):
         return None
     try:
         judged = _executed_segments(command)
@@ -5457,7 +5451,8 @@ def assignment_store_bash_decision(
                 )
             except _Undeterminable as exc:
                 if any(
-                    text is not None and _names_store(text, env) for text in (segment, stdin, piped)
+                    text is not None and _names_store(_without_siblings(text), env)
+                    for text in (segment, stdin, piped)
                 ):
                     return Decision(
                         False,
@@ -5477,6 +5472,19 @@ def assignment_store_bash_decision(
             if target not in cwds:
                 cwds.append(target)
     return None
+
+
+#: ``.l9/cto`` as the prefix of a sibling name such as ``.l9/cto-mode`` (the CTO's own state),
+#: not the store's parent directory ``.l9/cto``.
+_STORE_SIBLING = re.compile(r"\.l9/cto(?=[\w.-])")
+
+
+def _without_siblings(text: str | None) -> str:
+    """``text`` with every ``.l9/cto<suffix>`` sibling name blanked, so naming the store's
+    parent is judged on ``.l9/cto`` as a whole path component (lane GATE-EFFECT witness: a
+    program that wrote one repository file was refused because its text mentioned
+    ``.l9/cto-mode``). The other store names are judged as before."""
+    return _STORE_SIBLING.sub(".l9/~", text or "")
 
 
 def _bash_chain(
