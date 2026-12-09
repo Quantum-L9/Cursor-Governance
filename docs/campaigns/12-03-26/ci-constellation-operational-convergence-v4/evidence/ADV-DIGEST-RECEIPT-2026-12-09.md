@@ -1,59 +1,89 @@
 # ADV-DIGEST receipt — 2026-12-09
 
-Status: **BLOCKED — real-data digest NOT RUN.** T04: **NOT_RUN** (D23). The witnesses below were run.
-They do not cover the live nightly-sink data. Advisory only (D06/D26): this receipt gates nothing,
-claims no prevention effectiveness or corpus support, and adds no rule ids.
+Status: **live digest produced on run `48023458856`. Run admissibility is PENDING a CTO decision.**
+The lane says to use the "latest successful" nightly-sink run within its 14-day retention. No such run
+exists (see Run selection), which is the lane's first stop condition. The digest below is evidence prepared
+on the newest in-retention run. It counts as the lane's digest only if the CTO admits that run.
+T04: **NOT_RUN** (D23) until a different agent regenerates the same digest hash.
+
+Advisory only (D06/D26): this receipt gates nothing, opens nothing in any consumer repository, claims no
+prevention effectiveness or corpus support, and adds no rule ids. A `candidate shared upstream cause` stays a
+candidate until Meta/TOP read-only intelligence (NF22) or Intelligence evidence confirms it.
 
 ## Coordinates
 
 - Lane spec: [`lanes/ADV-DIGEST.md`](../lanes/ADV-DIGEST.md). Decisions D06, D19, D22, D23 and D26 are in [`DECISIONS.md`](../DECISIONS.md).
 - Cursor-Governance base: `origin/main` @ `d999f5b53d259a909c43fe5a080c85a5e8ec3fa0`, branch `agent/claude-code/ADV-DIGEST`.
-- Core read at `main` @ `39b03ba` (shallow clone; brief base `e59d14cb153bb84a08267ff907baf1a95772092d` is present in its history).
-  SDK read at `main` @ `342f80b`.
-- Coding-agent mode: ACTIVE, `l9.projection/coding-agent-execution@1` ADMITTED_AND_CURRENT (bundle `acbd296b0714`,
-  authority `origin/main` `4054cd829a6c`).
+- Core read at `main` @ `39b03ba` (brief base `e59d14cb153bb84a08267ff907baf1a95772092d` is in its history).
+  SDK read at `main` @ `342f80b547eb`.
+- Coding-agent mode: ACTIVE, `l9.projection/coding-agent-execution@1` ADMITTED_AND_CURRENT (bundle `acbd296b0714`).
+- Core REST access: attached with `add_repo` push on the CTO's 2026-12-09 answer, used for GETs only.
+  No write was made in Core or in any consumer repository.
 - Canary set (`l9-ci-core:.l9/promotion-canary.json`): Cursor-Governance, Cognitive.Engine.Graphs,
   Enrichment.Inference.Engine, l9-ci-sdk, l9-ci-core. `Quantum-L9/.github` is `nightly: false` and excluded.
-- Artifact sources (`l9-ci-core:.github/workflows/nightly-sink.yml`):
-  - central set `l9-semgrep-nightly-<slug>-<run_id>-<attempt>` (line 213);
-  - instance bundles `l9-instance-bundles-nightly-<slug>-<attempt>` (line 596);
-  - retention 14 days.
 - Canonical id: `l9_ci.identity.resolve_rule_identity` (`l9-ci-sdk:l9_ci/identity/resolver.py:85`) never
-  synthesizes an id. The bundle's `findings[].canonical_rule_id` is that resolver's output. A null value is
-  `UNRESOLVED`, and the digest refuses it.
+  synthesizes an id. Each bundle finding carries the resolver's output (`canonical_rule_id` plus
+  `attributes.identity_resolution_status`). In run `48023458856` there are 88 `trusted_metadata` findings,
+  5 `explicit_mapping` findings and 0 `unresolved`. A null id is refused.
 
-## Blocker
+## Run selection
 
-Every Core REST read was refused by the session gateway with HTTP 403 "GitHub access to this repository is
-not enabled for this session". The refused reads are `actions/workflows`, `actions/runs` and
-`runs/<id>/artifacts`. The same 403 came back with `gh api` and with anonymous `curl`.
+`gh api "repos/Quantum-L9/l9-ci-core/actions/workflows/nightly-sink.yml/runs?per_page=20"` exited 0.
 
-`add_repo` with `access:"read"` provides anonymous git only. Attaching credentials requires `access:"push"`,
-and write access outside the lane set is a CTO-QUESTION. Raised to the CTO on 2026-12-09.
+- Every scheduled run from `45045102416` (2026-11-22) to `48023458856` (2026-12-08) has `conclusion: failure`.
+- The newest `success` is `44932737998` (2026-11-21, `workflow_dispatch`). It is 18 days old, outside the
+  14-day retention.
 
-The nightly run id, artifact ids, bundle revisions and main heads at run are therefore **UNKNOWN** for all
-five repositories. CEG and EIE are UNKNOWN on the same ground.
+`48023458856` is the newest completed run (2026-12-08T08:50:43Z, attempt 1, Core head `a4f5df5e`).
+`gh api ".../actions/runs/48023458856/jobs?per_page=100"` exited 0. Its jobs:
 
-Next owner: the CTO (decide on REST credentials), then this lane re-runs the commands below.
+| Job | Conclusion | Failing step |
+|---|---|---|
+| Plan the nightly sink | success | |
+| Enrichment.Inference.Engine | success | |
+| Cursor-Governance | failure | Update the nightly findings issue and apply the ratchet |
+| Cognitive.Engine.Graphs | failure | Update the nightly findings issue and apply the ratchet |
+| l9-ci-sdk | failure | Upload SARIF to code scanning |
+| l9-ci-core | failure | Upload SARIF to code scanning |
 
-## Procedure, ready to run once REST GET is available
+Every failing step runs after the bundle and `validate-bundle` steps. All 20 artifacts are `expired: false`.
+The lane spec cites failed run `47301120016` as the first consumer signal. Whether a run with a `failure`
+conclusion and successful bundle steps satisfies "latest successful" is the CTO's decision (CTO-QUESTION,
+2026-12-09). This receipt does not decide it.
 
-1. Select the run:
-   `gh api "repos/Quantum-L9/l9-ci-core/actions/workflows/nightly-sink.yml/runs?status=success&per_page=20"`.
-   Take the newest run with `created_at` inside 14 days. If there is none, that is a stop condition.
-2. List its artifacts: `gh api "repos/Quantum-L9/l9-ci-core/actions/runs/<run_id>/artifacts?per_page=100"`.
-   Record `id`, `name` and `expired`.
-3. Download each artifact:
-   `gh api "repos/Quantum-L9/l9-ci-core/actions/artifacts/<artifact_id>/zip" > <artifact_id>.zip`.
-   Unzip each into its own empty directory.
-4. Get each repository's main head at that run. It is the plan job's matrix `revision`
-   (`gh api repos/Quantum-L9/l9-ci-core/actions/runs/<run_id>/jobs`, then the plan job log). Cross-check
-   with `gh api "repos/<repo>/commits?sha=main&until=<run created_at>&per_page=1"`.
-5. Write `manifest.json` with one entry per `finding-bundle.json`:
-   `{repository, run_id, artifact_id, artifact_name, bundle_path, expected_revision}`.
-6. Run `python3 -I adv_digest.py manifest.json > digest.json`. Exit 2 means a schema failure, which is a stop
-   condition to report. Then run `sha256sum digest.json`. An auditor re-runs steps 2–6 on the same run id and
-   compares the hashes (T04).
+Main heads at run time come from the plan job log
+(`gh api --allow-escape-sequences repos/Quantum-L9/l9-ci-core/actions/jobs/147330079783/logs`, exit 0, lines 124–128):
+
+| Repository | main head at run |
+|---|---|
+| Cursor-Governance | `62f67c7996ddf3a5d0fb2e86a6c72845c53307a3` |
+| Cognitive.Engine.Graphs | `d5493ec9ae6acf6c48d861595fc43a7add952a38` |
+| Enrichment.Inference.Engine | `d7f7b810c35a3fd0fce73b0464a428d6960fca6b` |
+| l9-ci-sdk | `342f80b547eb228b394cb70464d34ac0897ec2bc` |
+| l9-ci-core | `a4f5df5e8864beecd6df55b23c6a9164a643a757` |
+
+## Regeneration (T04), exact commands, all run 2026-12-09 with exit 0
+
+1. `gh api "repos/Quantum-L9/l9-ci-core/actions/runs/48023458856/artifacts?per_page=100"` lists the artifacts.
+2. For each artifact id `16151606516 16151501743 16151295888 16151216216 16151056204 16151455974 16150283127 16150158536 16150038003 16149733766`:
+   `gh api repos/Quantum-L9/l9-ci-core/actions/artifacts/<id>/zip > a<id>.zip`, then extract into `a<id>/`.
+   `16150283127` (l9-ci-sdk) and `16150158536` (l9-ci-core) are instance-bundle artifacts that contain no
+   `finding-bundle.json`, only `results/semgrep-python.json`, `aggregate.json`, `plan.json` and
+   `inventory.json`. Bandit and shadow-observation artifacts are not finding bundles and are out of scope.
+3. Build the manifest with one entry per `a*/**/finding-bundle.json`. Exclude `*.raw*.json`.
+   - The repository comes from the artifact name.
+   - `artifact_name` is `<artifact name>:<path inside zip>`.
+   - `expected_revision` comes from the table above.
+   - `run_id` is `48023458856`.
+
+   That gives 9 bundles, all `schema == l9.finding-bundle/v1`, with every `snapshot.revision` equal to the
+   main head at run.
+4. `python3 -I adv_digest.py manifest.json > digest.json` exited 0. Output:
+   `schema_failures: []`, `refused: []`.
+5. `sha256sum digest.json` gives **`fc8df4e86e9267ac18999cac493066c21e0e87d7beb5a9ad1d65c3cbfd76e3e1`**.
+   A second run piped to `sha256sum` gave the identical hash.
+   The hash is stable only when `bundle_path` values are the same: they are absolute paths and appear in
+   no output field. The auditor compares this hash.
 
 ## Digest script (verbatim; sha256 `d3a22802bf1443694cb67b0c56e21376550148773649e4f688229a4042307a16`)
 
@@ -183,18 +213,64 @@ The witness inputs were made with `copy.deepcopy` of the fixture, applying only 
 row. Every manifest entry uses `expected_revision = 0275d03511b9498ab6c689459b46497c6ded40d6` and
 `run_id = "WITNESS"`.
 
-## Per-campaign advisory digest (live nightly data)
+## Per-campaign advisory digest — run 48023458856
 
-| Campaign | Repositories | Status |
-|---|---|---|
-| CEG | Cognitive.Engine.Graphs | UNKNOWN: Core REST refused |
-| EIE | Enrichment.Inference.Engine | UNKNOWN: Core REST refused |
-| Governance | Cursor-Governance | UNKNOWN: Core REST refused |
-| SDK/Core stabilization | l9-ci-sdk, l9-ci-core | UNKNOWN: Core REST refused |
+Cross-repository candidates (same canonical id in two or more repositories):
 
-The lane brief's prior signal is reported context only, not reproduced here: run `47301120016`, 38
-`L9-PYTHON-BROAD-EXCEPT` in CEG and 3 in EIE. Meta/TOP attribution stays UNKNOWN (NF22).
+- `L9-PYTHON-BROAD-EXCEPT`: Cursor-Governance, Cognitive.Engine.Graphs, Enrichment.Inference.Engine, l9-ci-sdk.
+- `l9:semgrep:python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args`:
+  Cognitive.Engine.Graphs, l9-ci-core.
+
+### CEG — ADVISORY (D06/D26)
+
+| Repository | Canonical rule id | Scope | Count | Severity | Run | Artifact | Bundle revision |
+|---|---|---|---|---|---|---|---|
+| Cognitive.Engine.Graphs | `L9-PYTHON-BROAD-EXCEPT` | candidate shared upstream cause | 25 | informational | 48023458856 | 16151056204 | `d5493ec9ae6a` |
+| Cognitive.Engine.Graphs | `l9:semgrep:python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args` | candidate shared upstream cause | 1 | high | 48023458856 | 16151056204 | `d5493ec9ae6a` |
+| Cognitive.Engine.Graphs | `l9:semgrep:python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure` | local | 2 | medium | 48023458856 | 16151056204 | `d5493ec9ae6a` |
+
+- Paths, Cognitive.Engine.Graphs `L9-PYTHON-BROAD-EXCEPT`: `chassis/chassis_app.py`, `chassis/handler_registration.py`, `engine/compliance/pii.py`×2, `engine/feedback/graph_inference_trigger.py`, `engine/gds/scheduler.py`×2, `engine/handlers.py`×11, `engine/inference_rule_registry.py`, `engine/kge/beam_search.py`, `engine/kge/pareto_ensemble.py`, `engine/traversal/multihop.py`, `engine/traversal/pseudo_query.py`×3
+- Paths, Cognitive.Engine.Graphs `l9:semgrep:python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args`: `tools/scanner_outcomes.py`
+- Paths, Cognitive.Engine.Graphs `l9:semgrep:python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure`: `chassis/auth/auth.py`×2
+- Clean signals (empty bundle, reported, not omitted): artifact 16150038003 `consumer-quantum-l9.cognitive.engine.graphs/finding-bundle.json` @ `d5493ec9ae6a`
+
+### EIE — ADVISORY (D06/D26)
+
+| Repository | Canonical rule id | Scope | Count | Severity | Run | Artifact | Bundle revision |
+|---|---|---|---|---|---|---|---|
+| Enrichment.Inference.Engine | `L9-PYTHON-BROAD-EXCEPT` | candidate shared upstream cause | 3 | informational | 48023458856 | 16151501743 | `d7f7b810c35a` |
+
+- Paths, Enrichment.Inference.Engine `L9-PYTHON-BROAD-EXCEPT`: `chassis/middleware.py`, `odoo_modules/plasticos_research_enrichment/models/perplexity_client.py`, `tools/audit_engine.py`
+- Clean signals (empty bundle, reported, not omitted): artifact 16151455974 `consumer-quantum-l9.enrichment.inference.engine/finding-bundle.json` @ `d7f7b810c35a`
+
+### Governance — ADVISORY (D06/D26)
+
+| Repository | Canonical rule id | Scope | Count | Severity | Run | Artifact | Bundle revision |
+|---|---|---|---|---|---|---|---|
+| Cursor-Governance | `L9-PYTHON-BROAD-EXCEPT` | candidate shared upstream cause | 59 | informational | 48023458856 | 16151295888 | `62f67c7996dd` |
+
+- Paths, Cursor-Governance `L9-PYTHON-BROAD-EXCEPT`: `conftest.py`, `docs/campaigns/12-01-26/Cursor-Governance-reaudit-round-2-2026-12-01/replay_current.py`, `environment/agents/adapters/claude-code/hooks/governance_handoff_writeback.py`, `environment/agents/adapters/claude-code/hooks/local_execution_gate_wrap.py`, `environment/agents/adapters/claude-code/hooks/memory_prefetch.py`×2, `environment/agents/adapters/claude-code/hooks/memory_writeback.py`×8, `environment/agents/adapters/claude-code/hooks/session_debt_wrap.py`, `environment/agents/adapters/claude-code/memory/post_publish.py`×2, `environment/agents/adapters/manus/render_infisical_mcp_connector.py`, `environment/program-execution/core/program-execution-controller-template/scripts/pec/runtime.py`, `ops/autonomy/coding_agent_binding_gate.py`, `ops/autonomy/cto_campaign.py`×2, `ops/autonomy/first_publication_gate.py`×3, `ops/autonomy/l4_local.py`×4, `ops/autonomy/merge_gate.py`, `ops/autonomy/merge_policy.py`, `ops/autonomy/queue_train.py`, `ops/autonomy/session_role.py`×6, `ops/autonomy/swarm_role_gate.py`×2, `ops/hooks/before_mcp_merge_gate.py`×3, `ops/hooks/pr_publish_memory_write.py`, `ops/memory/cli.py`×2, `ops/memory/control_plane_client.py`, `ops/memory/hook_carrier.py`×2, `ops/memory/relay.py`, `ops/scripts/claude_bootstrap_receipt.py`, `ops/scripts/claude_projection.py`×2, `ops/scripts/emit_claude_readiness.py`, `ops/scripts/reconcile_claude_l9_skills.py`, `ops/scripts/session_start_runtime_report.py`×2, `ops/secrets/capability_bind.py`, `ops/secrets/session_start_secrets.py`
+- Clean signals (empty bundle, reported, not omitted): artifact 16149733766 `consumer-quantum-l9.cursor-governance/finding-bundle.json` @ `62f67c7996dd`; artifact 16149733766 `typescript/finding-bundle.json` @ `62f67c7996dd`
+
+### SDK/Core stabilization — ADVISORY (D06/D26)
+
+| Repository | Canonical rule id | Scope | Count | Severity | Run | Artifact | Bundle revision |
+|---|---|---|---|---|---|---|---|
+| l9-ci-core | `l9:semgrep:python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args` | candidate shared upstream cause | 2 | high | 48023458856 | 16151216216 | `a4f5df5e8864` |
+| l9-ci-sdk | `L9-PYTHON-BROAD-EXCEPT` | candidate shared upstream cause | 1 | informational | 48023458856 | 16151606516 | `342f80b547eb` |
+
+- Paths, l9-ci-core `l9:semgrep:python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args`: `.github/actions/run-repository-verification/run.py`, `.github/actions/validate-bundle/validate.py`
+- Paths, l9-ci-sdk `L9-PYTHON-BROAD-EXCEPT`: `l9_ci/evaluation/source.py`
+- Clean signals (empty bundle, reported, not omitted): none
 
 ## Residual
 
-- T04: NOT_RUN. CI run ids: none. PR: not published (stop condition: no live bundle could be read).
+- **Run admissibility:** CTO-QUESTION. Is `48023458856` (conclusion `failure`, bundle steps successful) the
+  lane's run? If not, the lane stops: there has been no successful nightly-sink run within retention since
+  2026-11-21.
+- **Nightly-sink failures:** `failure` on every scheduled run since 2026-11-22 (ratchet and SARIF-upload
+  steps). This is a Core observation, outside this lane's write scope; the owner is the CTO.
+- **Prior signal:** the lane brief records 38 `L9-PYTHON-BROAD-EXCEPT` in CEG at run `47301120016`; this run
+  shows 25. The count is reported as observed. No cause or effectiveness is claimed.
+- **Open items:** Meta/TOP attribution UNKNOWN (NF22). T04 NOT_RUN. CI run ids: none yet. PR: not published
+  pending the run decision.
