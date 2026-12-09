@@ -134,3 +134,27 @@ def test_f2_a_witness_loop_or_test_call_on_the_base_still_holds() -> None:
     )
     head = base + b'\nvoid test("AUDIT-1", () => {\n  assert.equal(1, 1);\n});\n'
     assert _disabled(head, base) is None
+
+
+# --- auditor finding F3 on #1732: a spread of a base disabling object --------------------------
+
+
+@pytest.mark.parametrize(
+    "spread",
+    [
+        b"\nconst offWhenMissing = { ...pending, timeout: 5000 };\n",
+        b"\nconst offWhenMissing = [...pending];\n",
+        b"\nconst offWhenMissing = Object.assign({}, ...[pending]);\n",
+    ],
+)
+def test_f3_a_spread_of_a_base_disabling_object_is_refused(spread: bytes) -> None:
+    base = HEADER + b'\nconst pending = { skip: "NOT_RUN" };\n' + spread
+    head = base + b'\nvoid test("AUDIT-1", offWhenMissing, () => {});\n'
+    reason = _disabled(head, base)
+    assert reason is not None and "offWhenMissing" in reason, reason
+
+
+def test_f3_a_property_named_like_a_tainted_binding_is_still_not_a_reference() -> None:
+    base = HEADER + b'\nconst pending = { skip: "x" };\nconst cfg = { a: 1 };\n'
+    head = base + b'\nvoid test("AUDIT-1", () => {\n  assert.equal(cfg.pending, undefined);\n});\n'
+    assert _disabled(head, base) is None
