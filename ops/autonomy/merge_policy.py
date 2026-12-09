@@ -793,7 +793,16 @@ def _node_disabled(
                 scanned = "\n".join(changed)
                 pattern = _NODE_DISABLING_SCOPED
                 applied = _base_disabling_reference(kept, scanned)
-                if applied is not None:
+                if applied is _UNREADABLE_BASE_DISABLING:
+                    # F2 (#1732): a disabling form in base code that is neither a test-call
+                    # witness nor a readable binding: what reaches it cannot be proven, so the
+                    # whole file is scanned (fail closed).
+                    scope = (
+                        "the whole file (a disabling form in unchanged code binds no readable name)"
+                    )
+                    scanned = text
+                    pattern = _NODE_DISABLING
+                elif applied is not None:
                     return (
                         f"{path} applies {applied!r}, a disabling option declared in code already "
                         f"on the base, in {scope}"
@@ -804,13 +813,96 @@ def _node_disabled(
     return f"{path} carries {marker.group(0).strip()!r} in {scope}"
 
 
-#: MP2-FIX: the names a top-level JS/TS statement binds: a declaration, or an assignment.
-_JS_BINDING = re.compile(
-    r"^\s*(?:export\s+(?:default\s+)?)?(?:(?:const|let|var)\s+(?P<decl>[A-Za-z_$][\w$]*)"
-    r"|(?:async\s+)?function\s*\*?\s*(?P<func>[A-Za-z_$][\w$]*)"
-    r"|class\s+(?P<cls>[A-Za-z_$][\w$]*)"
-    r"|(?P<assign>[A-Za-z_$][\w$]*)\s*(?:\.[\w$]+\s*|\[[^\]]*\]\s*)*=(?!=))"
+#: MP2-FIX F2: a top-level chunk that continues onto the next line (``const off = () =>`` then
+#: ``({ skip })``; a ternary split before ``?`` / ``:``). Joined before bindings are read.
+_CONTINUES_AFTER = re.compile(
+    r"(?:=>|[=?:,(\[{+\-*/%|&]|\?\?|\b(?:return|new|typeof|await|yield|in|of))\s*$"
 )
+_CONTINUES_BEFORE = re.compile(r"^\s*(?:[?:.)\]},|&]|\?\?|=>)")
+#: A base statement that is a test-call witness (a foreign ``todo`` test, a loop of them): it
+#: binds nothing another chunk can apply, so a disabling form inside it taints nothing.
+_WITNESS_STATEMENT = re.compile(
+    r"^\s*(?:void\s+|await\s+)?(?:(?:test|it|describe|suite|before|after|beforeEach|afterEach)"
+    r"\b(?:\s*\.\s*[A-Za-z_$][\w$]*)*\s*\(|for\s*(?:await\s*)?\()"
+)
+_DECLARATION_HEAD = re.compile(
+    r"^\s*(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:const|let|var)\s+"
+)
+_NAMED_DECLARATION = re.compile(
+    r"^\s*(?:export\s+(?:default\s+)?)?(?:declare\s+)?(?:abstract\s+)?"
+    r"(?:(?:async\s+)?function\s*\*?|class)\s*(?P<name>[A-Za-z_$][\w$]*)"
+)
+_ASSIGNMENT_TARGET = re.compile(
+    r"^\s*(?P<name>[A-Za-z_$][\w$]*)\s*(?:\.[\w$]+\s*|\[[^\]]*\]\s*)*"
+    r"(?:[+\-*/%|&^]|\?\?|\|\||&&)?=(?![=>])"
+)
+_IDENTIFIER = re.compile(r"(?<![\w$.])[A-Za-z_$][\w$]*")
+#: The sentinel :func:`_base_disabling_reference` returns when base code carries a disabling
+#: form it cannot attribute to a name (fail closed: the caller scans the whole file).
+_UNREADABLE_BASE_DISABLING = "\x00unreadable"
+
+
+def _join_continuations(chunks: Sequence[str]) -> list[str]:
+    """Top-level chunks rejoined where one statement continues onto the next chunk (F2)."""
+    statements: list[str] = []
+    for chunk in chunks:
+        if statements and (
+            _CONTINUES_AFTER.search(statements[-1]) or _CONTINUES_BEFORE.match(chunk)
+        ):
+            statements[-1] = f"{statements[-1]}\n{chunk}"
+        else:
+            statements.append(chunk)
+    return statements
+
+
+def _split_top_level(text: str, separator: str) -> list[str]:
+    """``text`` split at ``separator`` outside brackets and string literals (best effort)."""
+    parts: list[str] = []
+    depth = 0
+    quote: str | None = None
+    start = 0
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if quote:
+            if char == "\\":
+                index += 2
+                continue
+            if char == quote:
+                quote = None
+        elif char in "'\"`":
+            quote = char
+        elif char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        elif depth == 0 and text.startswith(separator, index):
+            if separator != "=" or (
+                text[index + 1 : index + 2] not in ("=", ">")
+                and text[index - 1 : index] not in ("=", "!", "<", ">")
+            ):
+                parts.append(text[start:index])
+                start = index + len(separator)
+        index += 1
+    parts.append(text[start:])
+    return parts
+
+
+def _bound_names(statement: str) -> set[str]:
+    """Every name a top-level statement binds: each declarator (destructuring included, read
+    generously), a function or class name, or an assignment target. Empty when none is read."""
+    head = _DECLARATION_HEAD.match(statement)
+    if head:
+        names: set[str] = set()
+        for declarator in _split_top_level(statement[head.end() :], ","):
+            target = _split_top_level(declarator, "=")[0]
+            names.update(_IDENTIFIER.findall(target))
+        return names
+    named = _NAMED_DECLARATION.match(statement)
+    if named:
+        return {named.group("name")}
+    assigned = _ASSIGNMENT_TARGET.match(statement)
+    return {assigned.group("name")} if assigned else set()
 
 
 def _base_disabling_reference(base_chunks: Sequence[str], changed: str) -> str | None:
@@ -818,29 +910,32 @@ def _base_disabling_reference(base_chunks: Sequence[str], changed: str) -> str |
 
     MP2-FIX (auditor finding F1 on #1718): ``const off = () => ({ skip: "NOT_RUN" })`` on the
     base and ``test("AUDIT-1", off(), ...)`` in the PR's changed code disables the audit test,
-    though the changed chunk carries no ``skip`` token. A base chunk that binds a name and
-    carries a disabling form taints that name, and a chunk that refers to a tainted name taints
-    the names it binds (to a fixpoint). A changed chunk that refers to a tainted name is
-    refused. A base chunk that binds nothing (a foreign ``todo`` witness test) taints nothing.
+    though the changed chunk carries no ``skip`` token. Base chunks are rejoined into statements
+    where one continues onto the next line (F2 on #1732). A statement that carries a disabling
+    form taints every name it binds (each declarator, destructuring included), and a statement
+    that refers to a tainted name taints the names it binds, to a fixpoint. A changed chunk that
+    refers to a tainted name is refused. A test-call witness (a foreign ``todo`` test or a loop
+    of them) taints nothing. Any other base statement that carries a disabling form but binds no
+    readable name returns ``_UNREADABLE_BASE_DISABLING``: the caller scans the whole file.
     """
-    bindings: list[tuple[str, str]] = []
-    for chunk in base_chunks:
-        match = _JS_BINDING.match(chunk)
-        if match is None:
-            continue
-        name = next(group for group in match.groups() if group)
-        bindings.append((name, chunk))
+    bindings: list[tuple[set[str], str]] = []
+    for statement in _join_continuations(base_chunks):
+        names = _bound_names(statement)
+        if names:
+            bindings.append((names, statement))
+        elif _NODE_DISABLING_SCOPED.search(statement) and not _WITNESS_STATEMENT.match(statement):
+            return _UNREADABLE_BASE_DISABLING
     tainted: set[str] = set()
     grew = True
     while grew:
         grew = False
-        for name, chunk in bindings:
-            if name in tainted:
+        for names, statement in bindings:
+            if names <= tainted:
                 continue
-            if _NODE_DISABLING_SCOPED.search(chunk) or any(
-                _refers_to(chunk, other, own=name) for other in tainted
+            if _NODE_DISABLING_SCOPED.search(statement) or any(
+                _refers_to(statement, other) for other in tainted - names
             ):
-                tainted.add(name)
+                tainted |= names
                 grew = True
     for name in sorted(tainted):
         if _refers_to(changed, name):
@@ -848,10 +943,8 @@ def _base_disabling_reference(base_chunks: Sequence[str], changed: str) -> str |
     return None
 
 
-def _refers_to(text: str, name: str, *, own: str | None = None) -> bool:
+def _refers_to(text: str, name: str) -> bool:
     """True when ``text`` uses identifier ``name`` (not a property, not a longer name)."""
-    if name == own:
-        return False
     return re.search(rf"(?<![\w$.]){re.escape(name)}(?![\w$])", text) is not None
 
 
