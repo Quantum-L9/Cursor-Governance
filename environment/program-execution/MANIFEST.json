@@ -1539,7 +1539,7 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "8d7cd27a4f06df9315edf597405689c34f3e3c78c484fdd36eff3732e2b6b72d"
+      "sha256": "3c386c0192ce8c90934cc0a0cb1ea1e68b667d86eb35c3c55c9b772a922f459d"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -2031,7 +2031,7 @@
     },
     {
       "path": "peer_execution/tests/test_validation_command.py",
-      "sha256": "35bf20665c581b0f29beefb0c3d28694a08b04d9ec500d43c2d6a3a2cd5f9364"
+      "sha256": "bad7dac6c2612e7eff5c0ce632e6760053933b9272af604b7574aed8fe3fe6b7"
     },
     {
       "path": "peer_execution/tests/test_worktree_observation.py",
@@ -2040,6 +2040,10 @@
     {
       "path": "peer_execution/validation_command.py",
       "sha256": "e0c051bb4b79a03557ad63dfc94722607a5af2c8b992ed4bcf90c56cc22c09c5"
+    },
+    {
+      "path": "peer_execution/validation_gate.py",
+      "sha256": "4311c8f4788fc914d2a74b11761d1a53c717d62b0c6f7e512e25e6920e7546e3"
     },
     {
       "path": "peer_execution/validation_methods.py",
@@ -2110,6 +2114,22 @@
       "sha256": "2b28556b5afa1a042e1a24892ecbc9d59e62cec79b102b024561fc0f8a20de4a"
     },
     {
+      "path": "registry/stack-docs/docker.json",
+      "sha256": "5c2af8c8eb121923c02ef3c010b15e53e1daffd92da147e31a6e1e8d29bfed77"
+    },
+    {
+      "path": "registry/stack-docs/docker.md.gz",
+      "sha256": "f5e9aedd58454462b19df1469e2b07e798df44b67fa313f55af052d010be62fc"
+    },
+    {
+      "path": "registry/stack-docs/neo4j.html.gz",
+      "sha256": "984401785b9e7b67bd2f74cbf0df0d9c18b66d1e6b78ce21353b43c2feb536d0"
+    },
+    {
+      "path": "registry/stack-docs/neo4j.json",
+      "sha256": "dbfcbfe3a1b57ca2bfed9de1661054eb8a1b07bed491fcf647426750278d58dd"
+    },
+    {
       "path": "registry/stack-docs/semgrep.json",
       "sha256": "b3ccb14dd3980d951916de316b8151756f0a58fd9b2f88589319927f2172d1c2"
     },
@@ -2171,11 +2191,11 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "27d5f5b6ea9b44fbec5bd43168676b690bc1dcf46ce5061e31c34ea781906839"
+      "sha256": "b39e42b98cd83b64bec0e7a98b263198e52672f417ffe2cccb3841d00a9ab517"
     },
     {
       "path": "scripts/context7_stack_proof.py",
-      "sha256": "1be305635b346b6bbf4d313702c7c0859142befc878dd945009259b5a46e9dd9"
+      "sha256": "87fbb189c9bbbdfadca2cbe84910753b15b4b2b8fddcba88d36ad3ca481acada"
     },
     {
       "path": "scripts/evidence_causality.py",
@@ -2339,7 +2359,7 @@
     },
     {
       "path": "scripts/tests/test_compile_campaign_source.py",
-      "sha256": "1f6a6d7372679e17e0d7d779c314a98bd834606448ebefd28c86c179b6df880f"
+      "sha256": "ff76a9db65b3b769734061a0755c78dde4ccf8f7f2c1811fafe38a7268768d14"
     },
     {
       "path": "scripts/tests/test_compile_declared_checks.py",

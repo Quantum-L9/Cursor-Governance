@@ -1,0 +1,10 @@
+{
+  "bytes": 69527,
+  "digest": "sha256:6b90a2c9b4d3d7c85453d3a4bece429a6264ded300d636d2b0a1e8c38bb29a39",
+  "fetched_at": "2026-12-08T22:41:24Z",
+  "http_status": 200,
+  "name": "neo4j",
+  "schema": "l9.program-execution.stack-docs-record.v1",
+  "snapshot": "neo4j.html.gz",
+  "source_url": "https://neo4j.com/docs/python-manual/current/query-simple/"
+}
