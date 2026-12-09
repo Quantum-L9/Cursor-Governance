@@ -14,7 +14,7 @@
 - State: BLOCKED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - Blocker: host owner and storage root UNKNOWN; a 201 is admission, not storage (owner: Ingress host owner (operator))
 
-## Frontier (amendment A3)
+## Frontier (amendment A4)
 
 - Rank: 1 (with I-READBACK)
 - Objective: Durable listener readback (201 is admission, not storage)
