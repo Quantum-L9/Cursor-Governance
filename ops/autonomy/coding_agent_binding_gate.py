@@ -3398,16 +3398,40 @@ def _lane_cto_session(roles: Any) -> str | None:
     return cto if isinstance(cto, str) and cto.strip() else None
 
 
+def _verified_grants_ref(workspace: Path) -> str | None:
+    """The remote's own main tip (``first_publication_gate.verified_remote_main``), or None.
+
+    GRANTS_REF names ``origin/main``, but the local ref of that name is one the gated
+    session can move (``git update-ref``): a registry read there binds to whatever commit
+    the session pointed it at (auditor finding F1 on #1743). Every auditor-registry read
+    resolves the sha through the one shared helper instead (CTO DIRECTIVE M-FR01-027). A
+    helper fault is None: fail closed."""
+    try:
+        import first_publication_gate as fpg  # noqa: PLC0415 - the one verified-main reader
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy import first_publication_gate as fpg
+    try:
+        return fpg.verified_remote_main(workspace)
+    except Exception:  # noqa: BLE001 - an unverifiable main grants nothing
+        return None
+
+
 def _self_registered(
-    workspace: Path, rel: str, session: str, roles: Any, deadline: float, clock: Any
+    workspace: Path,
+    rel: str,
+    session: str,
+    roles: Any,
+    deadline: float,
+    clock: Any,
+    ref: str = GRANTS_REF,
 ) -> bool:
-    """True when a commit at GRANTS_REF that added ``session`` to ``rel`` is that auditor's
+    """True when a commit at ``ref`` that added ``session`` to ``rel`` is that auditor's
     own (its Claude-Session names it, or it carries the auditor trailer), or when that cannot
     be read: an auditor never registers itself (CTO ANSWER AUD-PATCH-ROUTE)."""
     try:
         done = roles._git_bounded(
             workspace,
-            ["log", "--format=%B%x00", f"-S{session}", GRANTS_REF, "--", rel],
+            ["log", "--format=%B%x00", f"-S{session}", ref, "--", rel],
             deadline,
             clock,
         )
@@ -3437,20 +3461,28 @@ def registered_auditors(
     *,
     budget_s: float = GRANT_READ_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
+    ref: str | None = None,
 ) -> dict[str, str]:
     """{auditor session id: author identity} that ``cto_session`` registered.
 
     Read from the ``auditors`` field of every ``docs/campaigns/<campaign>/cto-grants.json``
-    as committed at GRANTS_REF (a builder's container holds no CTO pool record). An entry
+    as committed at the remote's own main (``ref``, a sha the caller already verified, or
+    ``_verified_grants_ref``; never the local ``origin/main`` ref, which the session can
+    move; an unverifiable main names no auditor). A builder's container holds no CTO pool
+    record. An entry
     counts when its ``cto_session`` is the builder's CTO and no commit that added it is the
     auditor's own. A missing field, an unreadable ref, a git call past the budget or a
     malformed file yields nothing (fail closed: the route is unavailable, never granted by
     default)."""
     deadline = clock() + budget_s
+    if ref is None:
+        ref = _verified_grants_ref(workspace)
+    if ref is None:
+        return {}
     try:
         listing = roles._git_bounded(
             workspace,
-            ["ls-tree", "-r", "--name-only", GRANTS_REF, "--", "docs/campaigns"],
+            ["ls-tree", "-r", "--name-only", ref, "--", "docs/campaigns"],
             deadline,
             clock,
         )
@@ -3464,7 +3496,7 @@ def registered_auditors(
         if len(parts) != 4 or parts[3] != "cto-grants.json":
             continue
         try:
-            shown = roles._git_bounded(workspace, ["show", f"{GRANTS_REF}:{rel}"], deadline, clock)
+            shown = roles._git_bounded(workspace, ["show", f"{ref}:{rel}"], deadline, clock)
             document = json.loads(shown.stdout.decode("utf-8")) if shown.returncode == 0 else None
         except Exception:  # noqa: BLE001 - one unreadable grant file names no auditor
             continue
@@ -3473,7 +3505,7 @@ def registered_auditors(
         for entry in document.get("auditors", []):
             if entry["cto_session"] != cto_session:
                 continue
-            if _self_registered(workspace, rel, entry["session"], roles, deadline, clock):
+            if _self_registered(workspace, rel, entry["session"], roles, deadline, clock, ref):
                 continue
             found[entry["session"]] = entry["author"].strip()
     return found
@@ -3486,11 +3518,31 @@ def _names_campaign_grants(text: str) -> bool:
     return _GRANT_FILE_NAME in text
 
 
+def _names_grant_path(word: str) -> bool:
+    """True when ``word`` names a grant file as a path: the word, or its value after a
+    ``key=`` / ``--option=`` prefix, is one whitespace-free path whose last component is
+    the grant file. Prose that mentions the file (a comment body, a commit message with
+    words around the name) is not a path and writes nothing (MEM-FR01-G13-COMMENT)."""
+    values = [word]
+    if "=" in word:
+        values.append(word.split("=", 1)[1])
+    return any(
+        value and not any(ch.isspace() for ch in value) and Path(value).name == _GRANT_FILE_NAME
+        for value in values
+    )
+
+
 def auditor_grant_file_decision(
     tool_name: str, tool_input: Any, cwd: Path, role: str | None, roles: Any
 ) -> Decision | None:
     """An auditor never writes a campaign grant file, so it cannot register itself in the
-    ``auditors`` field (CTO ANSWER AUD-PATCH-ROUTE). None = no ruling."""
+    ``auditors`` field (CTO ANSWER AUD-PATCH-ROUTE). None = no ruling.
+
+    Judged by effect, not by the name appearing in the text (CTO DIRECTIVE M-FR01-030): a
+    shell segment that names the file is refused when it redirects into it, feeds it stdin,
+    runs program text (an interpreter or a shell), or passes the file as a path argument to
+    anything but a read. A segment whose only mention is inside prose (a REST comment body,
+    witness CG #1745) writes nothing and is not refused."""
     if role != roles.ROLE_AUDITOR:
         return None
     denial = Decision(
@@ -3518,7 +3570,18 @@ def auditor_grant_file_decision(
             words = shlex.split(segment, comments=True)
         except ValueError:
             return denial
-        if stdin is not None or not _segment_reads(words):
+        if stdin is not None:
+            return denial
+        if _segment_reads(words):
+            continue
+        program = _command_words(list(words))
+        if not program:
+            return denial
+        import command_parse  # noqa: PLC0415 - sibling module, as _executed_segments
+
+        if command_parse.is_interpreter(program[0]) or command_parse.is_shell(program[0]):
+            return denial
+        if any(_names_grant_path(word) for word in words):
             return denial
     return None
 

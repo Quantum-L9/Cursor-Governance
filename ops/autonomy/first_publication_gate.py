@@ -1026,7 +1026,8 @@ def _verified_auditor_tests(root: Path, rev: str, expanded: list[str]) -> list[s
 
     Verified as the binding gate verifies an auditor commit a builder applies with
     ``git am`` (CTO ANSWER Q1): ``coding_agent_binding_gate.registered_auditors`` reads the
-    ``auditors`` field of the committed ``cto-grants.json`` at origin/main for this session's
+    ``auditors`` field of the committed ``cto-grants.json`` at the remote's own main
+    (``verified_remote_main``) for this session's
     CTO (an entry the auditor added itself counts for nothing), and
     ``verify_auditor_commit`` requires the auditor trailer, exactly one ``Claude-Session``
     naming a registered auditor, the registered author, and test paths only. The trailer
@@ -1040,13 +1041,12 @@ def _verified_auditor_tests(root: Path, rev: str, expanded: list[str]) -> list[s
     except ImportError:  # pragma: no cover - package import
         from ops.autonomy import coding_agent_binding_gate as binding
     roles = _session_role()
-    # registered_auditors reads origin/main locally; that read is the published main only
-    # when the local ref is exactly the verified remote tip (auditor finding F1).
+    # The registry is read at the remote's own main, never the local origin/main ref
+    # (auditor finding F1; one shared helper, CTO DIRECTIVE M-FR01-027).
     verified = verified_remote_main(root)
-    local = _git_out(root, "rev-parse", "--verify", "-q", "refs/remotes/origin/main")
-    if verified is None or local != verified:
+    if verified is None:
         return []
-    auditors = binding.registered_auditors(root, cto, roles)
+    auditors = binding.registered_auditors(root, cto, roles, ref=verified)
     if not auditors:
         return []
     admitted: list[str] = []
