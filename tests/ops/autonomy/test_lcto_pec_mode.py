@@ -886,3 +886,74 @@ def test_cloud_gate_admits_the_auditor_addressed_to_the_cross_session_id(
         _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, auditor))
         == swarm_role_gate.SECOND_AUDITOR_REASON
     )
+
+
+# AUDITOR-SECTION-BEGIN (FAIL 7534738871 on #1695 @712d4aaa, criterion 4; reproduced by
+# session_0144YsS4PAADzHenhW2ybtKn because aud-1695-r2 / b3f01b17 is on no reachable ref)
+AUD_HOST = "4d1c2b3a-aaaa-4bbb-8ccc-ddddeeeeffff"
+AUD_REMOTE = "session_01AuditCloudSubCtoProbe"
+AUD_ENV = {
+    "CLAUDE_CODE_SESSION_ID": AUD_HOST,
+    "CLAUDE_CODE_REMOTE_SESSION_ID": "cse_" + AUD_REMOTE.removeprefix("session_"),
+}
+
+
+def _aud_on(tmp_path: Path) -> None:
+    workspace = _workspace(tmp_path)
+    subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
+    _run("on", "--mode", "lcto-pec", "--workspace", str(workspace), env=_env(**AUD_ENV))
+    assert (workspace / ".l9" / "lcto-pec-mode" / "session.json").is_file()
+
+
+def test_audit_cloud_sub_cto_launch_spec_admits_its_own_auditor(tmp_path: Path) -> None:
+    _aud_on(tmp_path)
+    result = _run(
+        "launch-spec",
+        "--cto-session",
+        AUD_REMOTE,
+        "--lane-repo",
+        "acme/lane",
+        "--model",
+        MODEL,
+        "--workspace",
+        str(_workspace(tmp_path)),
+        *_auditor_args(tmp_path),
+        env=_env(**AUD_ENV),
+    )
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    prompt = json.loads(result.stdout)["create_session"]["append_system_prompt"]
+    assert f"register-auditor --cto-session {AUD_REMOTE}" in prompt
+    assert AUD_HOST not in prompt
+
+
+def test_audit_cloud_sub_cto_has_some_admitted_auditor_launch() -> None:
+    held = {"session_id": AUD_HOST, "remote_session_id": AUD_REMOTE}
+    address = cto_mode.lcto_pec_cto_address(held, AUD_HOST)
+    assert address == AUD_REMOTE
+    assert cto_mode.lcto_pec_launch_refusal(held, "auditor", address, AUD_HOST) is None
+
+
+def test_audit_cloud_gate_admits_the_correctly_addressed_auditor(
+    gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    swarm_role_gate, _ = gate
+    monkeypatch.setenv("L9_CTO_POOL_DIR", str(tmp_path / "pools"))
+    workspace = _workspace(tmp_path)
+    path = workspace / ".l9" / "lcto-pec-mode" / "session.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "schema": cto_mode.LCTO_PEC_STATE_SCHEMA,
+                "mode": "lcto-pec",
+                "session_id": AUD_HOST,
+                "remote_session_id": AUD_REMOTE,
+            }
+        ),
+        encoding="utf-8",
+    )
+    auditor = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), AUD_REMOTE)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, AUD_HOST, auditor)) is None
+
+
+# AUDITOR-SECTION-END
