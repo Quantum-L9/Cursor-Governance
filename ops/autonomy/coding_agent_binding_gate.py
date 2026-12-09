@@ -1957,8 +1957,9 @@ def _leading_cd(command: str, cwd: Path | None = None) -> Path | None:
         return None
     rest = command[match.end() :]
     # Only `&&` chains: after `;`, `||`, a newline or `&` a later command runs even when
-    # the cd failed, in the starting directory.
-    if _RETURNS_TO_START.search(rest) or re.search(r";|\|\||\n|(?<!&)&(?!&)", rest):
+    # the cd failed, in the starting directory. The `&` of a redirection (`2>&1`, `>&2`,
+    # `&>file`) is not a background job (lane GATE-EFFECT witness).
+    if _RETURNS_TO_START.search(rest) or re.search(r";|\|\||\n|(?<![&<>])&(?![&>])", rest):
         return None
     written = Path(match.group("dir"))
     if not written.is_absolute():

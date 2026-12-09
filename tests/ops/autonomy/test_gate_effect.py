@@ -121,6 +121,20 @@ def test_a_builder_relative_cd_judges_paths_where_the_command_runs(lane: Path) -
     assert decision.allow, decision.reason
 
 
+@pytest.mark.parametrize("redirect", ["2>&1", ">&2", "&>/dev/null", "2>&1 | tail -1"])
+def test_a_redirect_ampersand_keeps_the_leading_cd(lane: Path, redirect: str) -> None:
+    # Witness: `cd <worktree> && … 2>&1` read the `&` of `2>&1` as a background job, dropped
+    # the cd, and judged the command in the hook cwd.
+    command = f"cd .l9/cto-mode/briefs && cat a b > PE-HARDEN.md {redirect}"
+    decision = _bash(command, lane, "cto")
+    assert decision.allow, decision.reason
+
+
+def test_a_background_job_still_runs_in_the_hook_cwd(lane: Path) -> None:
+    command = "cd .l9/cto-mode/briefs && true & cat a b > PE-HARDEN.md"
+    assert not _bash(command, lane, "cto").allow
+
+
 def test_a_builder_relative_cd_into_the_auditor_test_is_still_refused(lane: Path) -> None:
     command = "cd tests && echo x >> ops/test_audit.py"
     assert not _bash(command, lane, session_role.ROLE_CHILD).allow
