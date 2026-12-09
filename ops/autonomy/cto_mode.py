@@ -10,8 +10,9 @@ create_session arguments and the child's add_repo list (CTO mode only). assign-s
 CTO ASSIGN for an idle pool session with the brief inline, judged as launch-spec judges it
 (item 15) and carries ``brief_delivery`` (B7): a committed, pushed brief is cited by
 ``path@sha``, anything else travels inline; a container-local path is never what is sent.
-launch-spec's own output is unchanged (its acceptance test fixes its keys); the brief of a
-launched child is sent with assign-spec.
+launch-spec with ``--brief`` also carries the brief text as ``create_session.prompt`` (the
+child's seed prompt, SWARM-LAUNCH), so the CTO passes create_session unchanged; a launch with no
+brief (``--role cto``) carries no seed prompt.
 ``--mode lcto-pec`` selects /lcto-pec (governance/lcto-pec-mode/MODE.yaml): launch-spec --role cto
 renders a sub-CTO from that contract (as many as the master decides, [M-89-A] 2026-12-08)
 and refuses a brief or --role coding-agent; on/off/status
@@ -405,9 +406,38 @@ def launch_caller_session() -> str:
     return remote_session_id()
 
 
+#: SWARM-LAUNCH (FACTORY-RELIABILITY-01): a brief refusal names the form that clears it, so a
+#: CTO fixes the brief in one pass instead of reading judge_brief.
+REFUSAL_EXPECTED = {
+    "BRIEF_SPEC_ACCEPTANCE_MISSING": (
+        "a '## SPEC' section naming the lane spec as a .md path, e.g. 'Spec file: "
+        "docs/campaigns/<campaign>/lanes/<LANE>.md', and at least one '- ' list item that "
+        "is a concrete acceptance criterion (no TODO/TBD/n/a/deferral)"
+    ),
+    "BRIEF_PUBLISH_STEP_MISSING": (
+        "a '## PUBLISH' section naming 'PR_REMEDIATE=0 make pr' (or 'PR_REMEDIATE=0 l9 pr')"
+    ),
+}
+
+
 def _refuse(reason: str) -> int:
-    print(json.dumps({"mode": "REFUSED", "reason": reason}, sort_keys=True))
+    verdict = {"mode": "REFUSED", "reason": reason}
+    if reason in REFUSAL_EXPECTED:
+        verdict["expected"] = REFUSAL_EXPECTED[reason]
+    print(json.dumps(verdict, sort_keys=True))
     return BRIEF_REFUSED_EXIT
+
+
+def _seeded_with_brief(spec: dict[str, Any], brief: str) -> dict[str, Any]:
+    """SWARM-LAUNCH (FACTORY-RELIABILITY-01): the brief is the child's seed prompt.
+
+    ``create_session.prompt`` is the exact brief text whose sha256 the spec's brief record
+    carries, so the CTO passes create_session unchanged and never pastes the brief by hand.
+    A later, fuller seed (an auditor launch record) replaces it."""
+    session = spec.get("create_session")
+    if isinstance(session, dict):
+        session["prompt"] = brief
+    return spec
 
 
 # --- B7: brief delivery ------------------------------------------------------------------
@@ -1285,7 +1315,7 @@ class CtoMode(ProjectionMode):
         if code != 0:
             sys.stdout.write(printed)
             return code
-        spec = json.loads(printed)
+        spec = _seeded_with_brief(json.loads(printed), text)
         spec["brief"] = record
         if record["kind"] == "auditor":
             spec["audit_verdict_template"] = AUDIT_VERDICT_TEMPLATE

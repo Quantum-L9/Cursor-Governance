@@ -27,6 +27,16 @@ STACK_SCHEMA = "l9.program-execution.stack-base.v1"
 STACK_RECORD = Path("runtime") / "STACK_BASE.json"
 PULL_HEAD = re.compile(r"pull/([1-9][0-9]*)/head")
 COMMIT = re.compile(r"[0-9a-f]{7,40}")
+#: The compile schema owns the ``targets[].base_ref`` grammar (PE-COMPILER,
+#: FACTORY-RELIABILITY-01): intake reads its pattern so a spelling intake accepts
+#: is never one compile rejects, and the reverse.
+CAMPAIGN_SOURCE_SCHEMA = (
+    Path(__file__).resolve().parents[1]
+    / "core"
+    / "shared"
+    / "schemas"
+    / "campaign-source.schema.json"
+)
 STACK_ON_VALUE = re.compile(r"#?([1-9][0-9]*)")
 GH_TIMEOUT_S = 60
 GIT_TIMEOUT_S = 120
@@ -54,6 +64,12 @@ def _now() -> str:
 # -- the declaration ----------------------------------------------------------
 
 
+def base_ref_pattern() -> str:
+    """The ``targets[].base_ref`` pattern of the campaign-source schema, verbatim."""
+    schema = json.loads(CAMPAIGN_SOURCE_SCHEMA.read_text(encoding="utf-8"))
+    return str(schema["properties"]["targets"]["items"]["properties"]["base_ref"]["pattern"])
+
+
 def parse_stack_on(value: str | int | None) -> int | None:
     """``STACK_ON=<pr>`` (``123`` or ``#123``) as a pull number; blank means none."""
     text = str(value if value is not None else "").strip()
@@ -78,21 +94,20 @@ def declared_stack(
     number = parse_stack_on(stack_on)
     targets = [item for item in document.get("targets") or [] if isinstance(item, Mapping)]
     declared: list[dict[str, Any]] = []
+    grammar = re.compile(base_ref_pattern())
     for target in targets:
-        raw = str(target.get("base_ref") or "").strip()
-        if not raw:
+        raw = target.get("base_ref")
+        if raw is None or raw == "":
             continue
-        if PULL_HEAD.fullmatch(raw):
-            kind = "pull"
-        elif COMMIT.fullmatch(raw.lower()):
-            kind = "commit"
-            raw = raw.lower()
-        else:
+        # Verbatim, as the schema reads it (jsonschema applies `pattern` with
+        # re.search): no strip, no lower-casing, no stringified YAML integer.
+        if not isinstance(raw, str) or not grammar.search(raw):
             raise StackError(
                 "BASE_REF_INVALID",
                 f"target {target.get('id')}: base_ref {raw!r} is neither pull/<N>/head nor a "
-                "commit id",
+                "lower-case commit id spelled exactly (quote an all-digit commit id)",
             )
+        kind = "pull" if PULL_HEAD.fullmatch(raw) else "commit"
         declared.append(
             {
                 "target_id": str(target.get("id") or ""),
