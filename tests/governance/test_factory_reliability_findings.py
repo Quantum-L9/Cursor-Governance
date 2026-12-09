@@ -3,11 +3,13 @@
 Every 2026-12-08 debrief finding has exactly one disposition, the fields that disposition
 requires, and non-empty evidence (lane spec
 ``docs/campaigns/FACTORY-RELIABILITY-01/lanes/FINDINGS-STATE.md``). The campaign state
-directory holds the lane index (the campaign.json snapshot test lands with the snapshot).
+directory holds the lane index and the CTO's snapshot, bound by digest and to each other.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -18,6 +20,7 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "docs" / "campaigns" / "FACTORY-RELIABILITY-01"
 FINDINGS = ROOT / "findings.yaml"
 LANES = ROOT / "state" / "lanes.yaml"
+SNAPSHOT = ROOT / "state" / "campaign.json"
 
 DISPOSITIONS = {
     "fixed-verified",
@@ -170,3 +173,29 @@ def test_lane_index_lists_every_campaign_lane() -> None:
         spec = lane.get("spec")
         if spec is not None:
             assert (REPO / spec).is_file(), f"{lane['id']}: spec {spec} does not exist"
+
+
+def test_campaign_snapshot_is_bound_by_digest() -> None:
+    doc = yaml.safe_load(LANES.read_text(encoding="utf-8"))
+    raw = SNAPSHOT.read_bytes()
+    json.loads(raw)
+    assert doc["snapshot_sha256"] == hashlib.sha256(raw).hexdigest()
+
+
+def test_lane_index_matches_the_snapshot_pool() -> None:
+    lanes = yaml.safe_load(LANES.read_text(encoding="utf-8"))
+    snapshot = json.loads(SNAPSHOT.read_bytes())
+    pool = {m["agent"]: m for m in snapshot["pool"]}
+    for lane in lanes["lanes"]:
+        member = pool[lane["id"]]
+        assert lane["session"] == member["session"], lane["id"]
+        assert lane["brief_sha256_prefix"] == member["brief_sha256_prefix"], lane["id"]
+        assert lane["workstream"] in snapshot["workstreams"], lane["id"]
+    assert lanes["auditor"]["session"] == pool["AUDITOR"]["session"]
+
+
+def test_findings_use_the_campaign_workstreams() -> None:
+    doc = yaml.safe_load(FINDINGS.read_text(encoding="utf-8"))
+    snapshot = json.loads(SNAPSHOT.read_bytes())
+    assert set(doc["workstreams"]) == WORKSTREAMS == set(snapshot["workstreams"])
+    assert doc["workstreams"] == snapshot["workstreams"]

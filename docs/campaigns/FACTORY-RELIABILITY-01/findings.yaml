@@ -3,8 +3,14 @@
 schema: l9.findings-inventory.v1
 campaign: FACTORY-RELIABILITY-01
 as_of: '2026-12-08'
-workstream_map_note: 'Provisional lane-to-workstream map pending CTO definitions: W1 PE/PEC, W2 swarm,
-  W3 auditor, W4 gate effect, W5 vault, W6 campaign state, W7 CI.'
+workstreams:
+  W1: 'PEC Reliability (P0): verify fail-open, compiler, PEC PRs'
+  W2: 'Governance Friction: gates judge effect, not text'
+  W3: 'Auditor Convergence (P0): commissioning, patch route, revision-bound verdicts'
+  W4: 'Swarm Reliability: launch, holds, merge lists, protocol persistence'
+  W5: 'Capability and Credential Access: vault A-F, canary 403, code-scanning read'
+  W6: 'State and Continuity: no container-only state'
+  W7: 'CI Convergence: binary-lock, test collection, mypy, pycache, identity --check'
 findings:
 - id: FR-001
   title: 'Auditor attestation must prove the parent is a commissioned CTO (--commission-event + MODE.yaml
@@ -27,7 +33,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1702
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -79,7 +85,7 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1684
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1667
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W2
+  workstream: W4
   lane: SWARM-LAUNCH
   disposition: fixed-verified
   evidence:
@@ -93,7 +99,7 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1667
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1684
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W2
+  workstream: W4
   lane: SWARM-LAUNCH
   disposition: routed
   evidence:
@@ -125,8 +131,8 @@ findings:
   - auditor commit 122b4f46 is on no GitHub ref (REST 422 'No commit found'); exists only as a stranded
     mbox
   owner: CI-MAIN
-  tracking: CG#1707; auditor patch 122b4f46 (P0)
-  notes: 'file carries an auditor trailer: lands via the auditor commit 122b4f46 / AUD-PATCH-ROUTE'
+  tracking: CG#1727 (CI-MAIN, P0); CG#1707
+  notes: 'file carries an auditor trailer; CI-MAIN #1727 carries the fix'
 - id: FR-009
   title: 'The #1710 comment that #1693 fixed the binary-lock failure is wrong: #1693 only registered the
     PEC campaign-source tests.'
@@ -148,7 +154,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1654
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W2
+  workstream: W4
   lane: PROTO-SWARM
   disposition: blocked
   evidence:
@@ -185,7 +191,7 @@ findings:
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1692
-  workstream: W2
+  workstream: W4
   lane: SWARM-LAUNCH
   disposition: routed
   evidence:
@@ -198,7 +204,7 @@ findings:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1695
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1714
-  workstream: W2
+  workstream: W4
   lane: SWARM-LAUNCH
   disposition: routed
   evidence:
@@ -249,7 +255,7 @@ findings:
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1690
-  workstream: W2
+  workstream: W4
   lane: PROTO-SWARM
   disposition: routed
   evidence:
@@ -297,7 +303,7 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1707
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1681
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -312,7 +318,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1705
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -340,7 +346,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1679
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -352,7 +358,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1688
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -365,7 +371,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1689
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -378,7 +384,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1701
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -390,7 +396,7 @@ findings:
     branch to commit to (workaround CL20/#1647 was one-off).'
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1678
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -406,7 +412,7 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1700
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1661
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -600,7 +606,7 @@ findings:
   title: Hold enforcement does not stop merges during an operator HOLD.
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W2
+  workstream: W4
   lane: PROTO-SWARM
   disposition: routed
   evidence:
@@ -612,7 +618,7 @@ findings:
   title: Sessions created but never started are not detected.
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W2
+  workstream: W4
   lane: PROTO-SWARM
   disposition: routed
   evidence:
@@ -624,7 +630,7 @@ findings:
   title: The launch spec carries no prompt and the refusal is terse.
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W2
+  workstream: W4
   lane: SWARM-LAUNCH
   disposition: routed
   evidence:
@@ -636,7 +642,7 @@ findings:
   title: Decision stores are per-container, so decisions are lost with the container.
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W2
+  workstream: W4
   lane: PROTO-SWARM
   disposition: routed
   evidence:
@@ -648,7 +654,7 @@ findings:
   title: Sub-CTOs are denied stack_safe_merge --run.
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W2
+  workstream: W4
   lane: PROTO-SWARM
   disposition: routed
   evidence:
@@ -660,7 +666,7 @@ findings:
   title: 'Confirm #1652/#1651 cover cto_integrate merged-PR mode and pool-set-before-spec.'
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W2
+  workstream: W4
   lane: SWARM-LAUNCH
   disposition: routed
   evidence:
@@ -703,7 +709,7 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1698
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1703
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  workstream: W7
+  workstream: W5
   lane: CI-MAIN
   disposition: routed
   evidence:
@@ -844,7 +850,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/claude-code/CTO-HANDOFF-ci-core-analyze-01/docs/roadmap/end-session-briefs/session_01X2K62HQm161oxvQHXctmSb/01-repository-handoff.md
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  workstream: W2
+  workstream: W4
   lane: SWARM-LAUNCH
   disposition: fixed-verified
   evidence:
@@ -961,7 +967,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/claude-code/CTO-HANDOFF-ci-core-analyze-01/docs/roadmap/end-session-briefs/session_01X2K62HQm161oxvQHXctmSb/01-repository-handoff.md
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  workstream: W2
+  workstream: W4
   lane: PROTO-SWARM
   disposition: routed
   evidence:
@@ -976,7 +982,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/claude-code/CTO-HANDOFF-ci-core-analyze-01/docs/roadmap/end-session-briefs/session_01X2K62HQm161oxvQHXctmSb/02-governance-friction-handoff.md
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  workstream: W2
+  workstream: W4
   lane: SWARM-LAUNCH
   disposition: routed
   evidence:
@@ -990,7 +996,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/claude-code/CTO-HANDOFF-ci-core-analyze-01/docs/roadmap/end-session-briefs/session_01X2K62HQm161oxvQHXctmSb/02-governance-friction-handoff.md
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/cto-compiler/sce-rel-handoff/docs/roadmap/end-session-briefs/session_01X2K62JU8Bapu1CMGNejt4w/02-governance-friction-handoff.md
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -1057,7 +1063,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/foundation-aud-322w-audit-handoff.md
-  workstream: W2
+  workstream: W4
   lane: PROTO-SWARM
   disposition: blocked
   evidence:
@@ -1168,7 +1174,7 @@ findings:
     and audit/MEM-GQ1(c) branches.'
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: blocked
   evidence:
@@ -1231,7 +1237,7 @@ findings:
     work.
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  workstream: W2
+  workstream: W4
   lane: SWARM-LAUNCH
   disposition: routed
   evidence:
@@ -1336,7 +1342,7 @@ findings:
     named local branch or stacked child cannot merge its parent's auditor commits.
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/claude-code/END-SESSION-01X2K62JfrP4k9HwjLjw1EBH/docs/roadmap/end-session-briefs/session_01X2K62JfrP4k9HwjLjw1EBH/02-governance-friction-handoff.md
-  workstream: W4
+  workstream: W2
   lane: GATE-EFFECT
   disposition: routed
   evidence:
@@ -1379,7 +1385,7 @@ findings:
   - 'CTO ANSWER FR-M6 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:03Z): SONAR_TOKEN, SEMGREP_APP_TOKEN,
     CONTEXT7_API_KEY bound source=infisical on env 12-01-26'
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1718
-  workstream: W2
+  workstream: W4
   lane: PROTO-SWARM
   disposition: routed
   evidence:
@@ -1388,18 +1394,24 @@ findings:
   owner: PROTO-SWARM
   tracking: MP2-FIX lane
 - id: FR-104
-  title: FR-NEW-REPARENT (named in CTO ANSWER FR-M6; statement to be supplied by the CTO).
+  title: 'FR-NEW-REPARENT (P1): a CTO reparent needs an operator instruction id from the §6.2.13 store
+    (session_role.py:1321-1333), but the operator_merge_instruction.py hook records only merge/decision
+    prompts, so an operator ''report to <master>'' prompt is never recorded and the reparent can never
+    clear.'
   sources:
   - 'CTO ANSWER FR-M6 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:03Z): SONAR_TOKEN, SEMGREP_APP_TOKEN,
     CONTEXT7_API_KEY bound source=infisical on env 12-01-26'
-  workstream: W2
+  - CTO ANSWER of 2026-12-09T00:52Z (session_0144YsRzwidan5yND3hXgRHp)
+  workstream: W4
   lane: SWARM-LAUNCH
   disposition: routed
   evidence:
-  - 'CTO ANSWER FR-M6 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:03Z): SONAR_TOKEN, SEMGREP_APP_TOKEN,
-    CONTEXT7_API_KEY bound source=infisical on env 12-01-26'
+  - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/session_role.py#L1321-L1333
+  - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/operator_merge_instruction.py
+  - 'CTO ANSWER of 2026-12-09T00:52Z (session_0144YsRzwidan5yND3hXgRHp) (witness: CG CTO session, 2026-12-09
+    ~00:00Z)'
   owner: SWARM-LAUNCH
-  tracking: FR-NEW-REPARENT
+  tracking: FR-NEW-REPARENT (SWARM-LAUNCH)
 - id: FR-105
   title: '#1709 (ci-core-analyze-01 sub-CTO handoff) landed on main.'
   sources:
@@ -1422,8 +1434,7 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1710
   - Quantum-L9/Cursor-Governance@7f221ffd (origin/main merged, base=main)
-  unblocker: 'auditor applies 122b4f46 (lexists fix at the binary-lock fixture line 226) on main or on
-    #1710; builders are refused by G13'
+  unblocker: 'CI-MAIN #1727 (P0, binary-lock fix) merges to main; then merge main into #1710'
 - id: FR-107
   title: 'pe-pins-vs-generators: PE pins_resolvable flags generator outputs as hand-added pins.'
   sources:

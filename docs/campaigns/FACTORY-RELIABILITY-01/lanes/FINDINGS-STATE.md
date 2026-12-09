@@ -31,7 +31,7 @@ Brief-SHA256: 2bd79d5e0cb4 (prefix; full sha in the CTO's pool record)
   validates that every entry has exactly one allowed disposition, the fields that
   disposition requires, and non-empty evidence.
 - #1710 and #1709 are green at their live heads with `origin/main` merged in.
-- `state/` holds `lanes.yaml` (the lane specs index) and `campaign.json` (the CTO's
+- `state/` holds `lanes.yaml` (the lane specs index), `briefs.md` and `campaign.json` (the CTO's
   snapshot).
 
 ## Files in scope
@@ -66,10 +66,16 @@ never a guessed `fixed-verified`.
 
 ## Campaign state (`state/`)
 
-- `state/lanes.yaml` — every lane of the campaign: id, workstream, spec path (or
-  `null` while the spec is unpublished), PR, branch.
-- `state/campaign.json` — the CTO's campaign snapshot, byte-for-byte as sent (pending the
-  CTO's snapshot; its digest test lands with it).
+- `state/lanes.yaml` — every lane of the campaign: id, workstream, session, brief sha256
+  prefix, spec path (or `null` while the spec is unpublished), PR, branch; plus the pool
+  auditor and `snapshot_sha256`.
+- `state/campaign.json` — the CTO's campaign snapshot (pool, decisions, workstreams),
+  rendered as JSON from the CTO ANSWER that carried it, values unchanged, Biome-formatted.
+- `state/briefs.md` — the brief index (lane, session, brief sha256 prefix, spec). Full
+  brief texts are committed by each lane's builder beside its own spec, never here.
+
+The test binds `lanes.yaml` to `campaign.json` by digest, its sessions and brief prefixes
+to the snapshot pool, and `findings.yaml`'s workstream map to the snapshot's.
 
 ### Refresh procedure
 
@@ -77,9 +83,10 @@ The CTO session owns the campaign state; this directory is its durable copy, so 
 container does not lose the campaign.
 
 1. The CTO sends the new snapshot (CTO ANSWER, or a commit on this lane's branch).
-2. The FINDINGS-STATE builder replaces `state/campaign.json` with it unchanged, updates
-   `state/lanes.yaml` for any lane added, renamed or published, and records
-   `snapshot_sha256` of the new `campaign.json` in `lanes.yaml`.
+2. The FINDINGS-STATE builder renders it to `state/campaign.json` with values unchanged
+   (`biome format --write`), updates `state/lanes.yaml` and `state/briefs.md` for any lane
+   added, renamed or published, and records `snapshot_sha256` of the new `campaign.json`
+   in `lanes.yaml`.
 3. Run `.venv/bin/python -m pytest -q tests/governance/test_factory_reliability_findings.py`,
    commit both files by pathspec and push through the lane's open PR (or
    `PR_REMEDIATE=0 make pr` once it has merged).
