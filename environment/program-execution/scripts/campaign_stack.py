@@ -27,6 +27,16 @@ STACK_SCHEMA = "l9.program-execution.stack-base.v1"
 STACK_RECORD = Path("runtime") / "STACK_BASE.json"
 PULL_HEAD = re.compile(r"pull/([1-9][0-9]*)/head")
 COMMIT = re.compile(r"[0-9a-f]{7,40}")
+#: The compile schema owns the ``targets[].base_ref`` grammar (PE-COMPILER,
+#: FACTORY-RELIABILITY-01): intake reads its pattern so a spelling intake accepts
+#: is never one compile rejects, and the reverse.
+CAMPAIGN_SOURCE_SCHEMA = (
+    Path(__file__).resolve().parents[1]
+    / "core"
+    / "shared"
+    / "schemas"
+    / "campaign-source.schema.json"
+)
 STACK_ON_VALUE = re.compile(r"#?([1-9][0-9]*)")
 GH_TIMEOUT_S = 60
 GIT_TIMEOUT_S = 120
@@ -54,6 +64,12 @@ def _now() -> str:
 # -- the declaration ----------------------------------------------------------
 
 
+def base_ref_pattern() -> str:
+    """The ``targets[].base_ref`` pattern of the campaign-source schema, verbatim."""
+    schema = json.loads(CAMPAIGN_SOURCE_SCHEMA.read_text(encoding="utf-8"))
+    return str(schema["properties"]["targets"]["items"]["properties"]["base_ref"]["pattern"])
+
+
 def parse_stack_on(value: str | int | None) -> int | None:
     """``STACK_ON=<pr>`` (``123`` or ``#123``) as a pull number; blank means none."""
     text = str(value if value is not None else "").strip()
@@ -78,21 +94,20 @@ def declared_stack(
     number = parse_stack_on(stack_on)
     targets = [item for item in document.get("targets") or [] if isinstance(item, Mapping)]
     declared: list[dict[str, Any]] = []
+    grammar = re.compile(base_ref_pattern())
     for target in targets:
-        raw = str(target.get("base_ref") or "").strip()
-        if not raw:
+        raw = target.get("base_ref")
+        if raw is None or raw == "":
             continue
-        if PULL_HEAD.fullmatch(raw):
-            kind = "pull"
-        elif COMMIT.fullmatch(raw.lower()):
-            kind = "commit"
-            raw = raw.lower()
-        else:
+        # Verbatim, as the schema reads it (jsonschema applies `pattern` with
+        # re.search): no strip, no lower-casing, no stringified YAML integer.
+        if not isinstance(raw, str) or not grammar.search(raw):
             raise StackError(
                 "BASE_REF_INVALID",
                 f"target {target.get('id')}: base_ref {raw!r} is neither pull/<N>/head nor a "
-                "commit id",
+                "lower-case commit id spelled exactly (quote an all-digit commit id)",
             )
+        kind = "pull" if PULL_HEAD.fullmatch(raw) else "commit"
         declared.append(
             {
                 "target_id": str(target.get("id") or ""),
@@ -246,6 +261,110 @@ def resolve_stack(
         **resolved,
         "resolved_at": _now(),
     }
+
+
+# -- the host-resolved record (PE-STACK-BASE-HOST) -----------------------------
+
+#: The stack base the host resolved, passed into the PEC container as JSON. The
+#: container holds no GitHub credential, so it never resolves the base itself.
+HOST_RECORD_ENV = "PEC_STACK_BASE"
+
+
+def host_resolver(raw: str) -> Callable[[Mapping[str, Any]], dict[str, Any]]:
+    """A resolver that answers from the host's record instead of GitHub.
+
+    The record is accepted only for the declaration it was resolved for: the
+    same repository and the same declared base. Anything else -- a malformed
+    record, or one made for another base -- fails closed rather than binding
+    the campaign to a commit it did not declare.
+    """
+    try:
+        record = json.loads(raw)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise StackError(
+            "STACK_BASE_HOST_RECORD_INVALID", f"{HOST_RECORD_ENV} is not JSON: {exc}"
+        ) from exc
+    sha = str(record.get("base_sha") or "") if isinstance(record, dict) else ""
+    if (
+        not isinstance(record, dict)
+        or record.get("schema") != STACK_SCHEMA
+        or not COMMIT.fullmatch(sha)
+        or len(sha) != 40
+        or not record.get("head_ref")
+        or not record.get("pull_request")
+        or not record.get("repository")
+        or not record.get("declared")
+    ):
+        raise StackError(
+            "STACK_BASE_HOST_RECORD_INVALID", f"{HOST_RECORD_ENV} is not a {STACK_SCHEMA} record"
+        )
+
+    def resolve(declaration: Mapping[str, Any]) -> dict[str, Any]:
+        repository = str(declaration.get("repository_id") or "")
+        declared = str(declaration.get("declared") or "")
+        if repository.lower() != str(record["repository"]).lower() or declared != str(
+            record["declared"]
+        ):
+            raise StackError(
+                "STACK_BASE_HOST_MISMATCH",
+                f"the host resolved {record['repository']} {record['declared']}, but the "
+                f"campaign declares {repository or '<no repository>'} {declared or '<nothing>'}",
+            )
+        return {**dict(record), "resolved_via": "host"}
+
+    return resolve
+
+
+def verify_host_record(target: Path, record: Mapping[str, Any]) -> None:
+    """Prove, without GitHub's API, that a host record is still the PR's head.
+
+    The container cannot re-read the pull request, but git serves it: the
+    pull request's head ref (``refs/pull/<N>/head``) and its head branch must
+    both name the record's ``base_sha``. A record whose commit was swapped,
+    or that the pull request has since moved past, is STALE; an origin that
+    cannot be read leaves the record UNVERIFIED. Both refuse the bind.
+    """
+    sha = str(record.get("base_sha") or "").lower()
+    number = int(record.get("pull_request") or 0)
+    branch = str(record.get("head_ref") or "")
+    refs = [f"refs/pull/{number}/head", f"refs/heads/{branch}"]
+    listed = subprocess.run(  # noqa: S603 - fixed argv, read-only
+        ["git", "-C", str(target), "ls-remote", "origin", *refs],
+        capture_output=True,
+        text=True,
+        timeout=GIT_TIMEOUT_S,
+        check=False,
+    )
+    if listed.returncode != 0:
+        raise StackError(
+            "STACK_BASE_HOST_UNVERIFIED",
+            f"cannot read {', '.join(refs)} from origin of {target}: "
+            f"{(listed.stderr or listed.stdout).strip()[:300]}",
+        )
+    seen: dict[str, str] = {}
+    for line in listed.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            seen[parts[1]] = parts[0].lower()
+    for ref in refs:
+        if seen.get(ref) != sha:
+            raise StackError(
+                "STACK_BASE_HOST_STALE",
+                f"the host resolved #{number} ({branch}) to {sha}, but origin's {ref} is "
+                f"{seen.get(ref) or 'absent'}; the record is substituted or the pull request "
+                "has moved since it was resolved",
+            )
+
+
+def host_stack_on(raw: str) -> str | None:
+    """The ``STACK_ON`` the host resolved, when ``STACK_ON`` (not base_ref) declared it."""
+    try:
+        record = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    if not isinstance(record, dict) or "STACK_ON" not in str(record.get("declared_by") or ""):
+        return None
+    return str(record.get("pull_request") or "") or None
 
 
 # -- agreement with expected_revision -----------------------------------------

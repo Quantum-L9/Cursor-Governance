@@ -735,6 +735,54 @@ def _container_name(campaign: Path) -> str:
     return f"pec-{stem or 'campaign'}-{stamp}-{secrets.token_hex(3)}"
 
 
+def _stack_module() -> Any:
+    """``campaign_stack.py``, the one owner of stack-base declaration and resolution."""
+    import importlib.util
+
+    path = GOV_ROOT / "environment/program-execution/scripts/campaign_stack.py"
+    name = "pec_container_campaign_stack"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise PecContainerError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _host_stack_base(
+    campaign: Path, environ: dict[str, str], plan: Plan, resolver: Any
+) -> str | None:
+    """The declared stack base, resolved here on the host, as the JSON the container reads.
+
+    The container holds no GitHub credential, so it cannot resolve
+    ``STACK_ON`` / ``targets[].base_ref`` itself. An unstacked campaign returns
+    None and reads nothing remote; a base the host cannot resolve blocks the
+    run, naming why, instead of starting a container that would fail at arm.
+    """
+    module = _stack_module()
+    try:
+        document = (
+            yaml.safe_load(campaign.read_text(encoding="utf-8")) if campaign.is_file() else {}
+        )
+    except (OSError, yaml.YAMLError):
+        document = {}
+    try:
+        declaration = module.declared_stack(
+            document if isinstance(document, dict) else {}, environ.get("STACK_ON")
+        )
+        if declaration is None:
+            return None
+        resolved = (resolver or module.resolve_stack)(declaration)
+        module.require_agreement(declaration, resolved)
+    except module.StackError as exc:
+        plan.block(exc.code, str(exc))
+        return None
+    return json.dumps(dict(resolved), sort_keys=True)
+
+
 def build_plan(
     config: dict[str, Any],
     *,
@@ -745,8 +793,14 @@ def build_plan(
     image_override: str | None = None,
     policy_path: Path = CONCURRENCY_POLICY,
     version_of=None,
+    stack_resolver=None,
 ) -> Plan:
-    """Render the docker command and collect every blocker. Runs nothing."""
+    """Render the docker command and collect every blocker. Runs nothing.
+
+    The one remote read is the stack base of a stacked campaign
+    (``stack_resolver``, a REST GET of the declared pull request): the host
+    holds the GitHub credential the container lacks (PE-STACK-BASE-HOST).
+    """
     campaign = campaign.expanduser().absolute()
     workspace = workspace.expanduser().absolute()
     image = resolve_image(config, image_override)
@@ -1025,6 +1079,9 @@ def build_plan(
     stack_on = (environ.get(STACK_ON_ENV) or "").strip()
     if stack_on:
         env[STACK_ON_ENV] = stack_on
+    host_stack = _host_stack_base(campaign, environ, plan, stack_resolver)
+    if host_stack is not None:
+        env[_stack_module().HOST_RECORD_ENV] = host_stack
     for name in config["ca_bundle"]["native_tls_env_names"]:
         env[name] = "1"
     if ca_path is not None:
