@@ -143,10 +143,7 @@ def test_a_refused_login_keeps_the_redacted_provider_body(
     monkeypatch.delenv("SONAR_TOKEN", raising=False)
 
     def fake_req(host, method, path, token=None, body=None, retries=6):
-        return 401, {
-            "error": '{"message":"Invalid credentials for identity",'
-            '"echo":"CANARY_BOOTSTRAP_SECRET_VALUE"}'
-        }
+        return 401, {"error": '{"message":"Invalid credentials for identity","reqId":"r-2"}'}
 
     monkeypatch.setattr(infisical_http, "infisical_req", fake_req)
     status = cb.bind_status("SONAR_TOKEN")
@@ -158,6 +155,44 @@ def test_a_refused_login_keeps_the_redacted_provider_body(
     refusal = infisical_http.last_login_refusal()
     assert refusal is not None and refusal["status"] == 401
     assert "CANARY_BOOTSTRAP_SECRET_VALUE" not in refusal["error"]
+
+
+def test_a_refused_login_that_echoes_the_client_secret_is_withheld_whole(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import infisical_http
+
+    for name, value in IDENTITY_ENV.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("SONAR_TOKEN", raising=False)
+
+    def fake_req(host, method, path, token=None, body=None, retries=6):
+        return 401, {"error": '{"message":"bad","echo":"CANARY_BOOTSTRAP_SECRET_VALUE"}'}
+
+    monkeypatch.setattr(infisical_http, "infisical_req", fake_req)
+    status = cb.bind_status("SONAR_TOKEN")
+    assert "provider body withheld: it echoed the client secret" in status["detail"]
+    assert "CANARY_BOOTSTRAP_SECRET_VALUE" not in status["detail"]
+
+
+def test_a_refused_fetch_that_echoes_the_identity_token_is_withheld_whole(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import infisical_http
+
+    for name, value in IDENTITY_ENV.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("SONAR_TOKEN", raising=False)
+
+    def fake_req(host, method, path, token=None, body=None, retries=6):
+        if path == "/api/v1/auth/universal-auth/login":
+            return 200, {"accessToken": "ua-token-ECHOED"}
+        return 403, {"error": '{"message":"denied","token":"ua-token-ECHOED"}'}
+
+    monkeypatch.setattr(infisical_http, "infisical_req", fake_req)
+    status = cb.bind_status("SONAR_TOKEN")
+    assert "provider body withheld: it echoed the identity token" in status["detail"]
+    assert "ua-token-ECHOED" not in status["detail"]
 
 
 def test_a_refused_secret_fetch_keeps_the_redacted_provider_body(
@@ -295,13 +330,29 @@ def test_vault_http_refusal_keeps_the_redacted_provider_body(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("GITHUB_TOKEN", CANARY)
-    body = f'{{"message":"Bad credentials","echo":"{CANARY}"}}'.encode()
+    body = b'{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest"}'
     monkeypatch.setattr(vault_http, "_send", _Captured(status=403, body=body))
     code = vault_http.main(["--host", "api.github.com", "--path", "/user"])
     out, err = capsys.readouterr()
     assert code == vault_http.EXIT_REFUSED
     assert "http 403" in err
     assert "Bad credentials" in err
+    assert "https://docs.github.com/rest" in err
+    assert CANARY not in out + err
+
+
+def test_vault_http_refusal_that_echoes_the_credential_is_withheld_whole(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The credential never flows into printed evidence, not even through redaction."""
+    monkeypatch.setenv("GITHUB_TOKEN", CANARY)
+    body = f'{{"message":"Bad credentials","echo":"{CANARY}"}}'.encode()
+    monkeypatch.setattr(vault_http, "_send", _Captured(status=403, body=body))
+    code = vault_http.main(["--host", "api.github.com", "--path", "/user"])
+    out, err = capsys.readouterr()
+    assert code == vault_http.EXIT_REFUSED
+    assert "http 403" in err
+    assert "provider body withheld: it echoed the credential" in err
     assert CANARY not in out + err
 
 
@@ -415,7 +466,7 @@ def test_vault_http_registry_names_only_inventory_names_and_read_methods() -> No
     for host, entry in registry.items():
         assert host == host.lower()
         assert set(entry["methods"]) <= {"GET", "HEAD"}, host
-        for name in entry["secrets"]:
+        for name in entry["names"]:
             assert name in allowed, f"{host}: {name} not an inventory name"
             assert name not in cb.REFUSED_NAMES
         assert "{value}" in entry["format"]

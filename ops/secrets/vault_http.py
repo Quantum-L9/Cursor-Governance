@@ -82,6 +82,22 @@ def _err(message: str) -> None:
     print(f"vault_http: {message}", file=sys.stderr)
 
 
+def _echoes(text: str, held: tuple[str, ...]) -> bool:
+    return any(item and item in text for item in held)
+
+
+def _provider_evidence(provider_body: str, held: tuple[str, ...]) -> str:
+    """The provider's redacted refusal body, or a literal when it echoed the credential.
+
+    The held credential never flows into what is printed: a body that contains
+    it is replaced as a whole by a literal notice, and any other body is
+    redacted for credential-shaped material only.
+    """
+    if _echoes(provider_body, held):
+        return "provider body withheld: it echoed the credential"
+    return redact(provider_body) or "no provider body"
+
+
 def load_registry(path: Path | None = None) -> dict[str, dict[str, Any]]:
     """The host table. Refuses a registry that names a write method or a refused name."""
     raw = json.loads((path or REGISTRY).read_text(encoding="utf-8"))
@@ -91,19 +107,19 @@ def load_registry(path: Path | None = None) -> dict[str, dict[str, Any]]:
     hosts: dict[str, dict[str, Any]] = {}
     for host, entry in (raw.get("hosts") or {}).items():
         methods = [str(m).upper() for m in entry.get("methods") or []]
-        secrets = [str(n) for n in entry.get("secrets") or []]
+        names = [str(n) for n in entry.get("secrets") or []]
         fmt = str(entry.get("format") or "")
         if not set(methods) <= READ_METHODS:
             msg = f"vault-http registry: {host} declares a non-read method"
             raise ValueError(msg)
-        if any(name in cb.REFUSED_NAMES for name in secrets):
+        if any(name in cb.REFUSED_NAMES for name in names):
             msg = f"vault-http registry: {host} names a refused credential"
             raise ValueError(msg)
-        if "{value}" not in fmt or not secrets:
-            msg = f"vault-http registry: {host} needs secrets and a {{value}} format"
+        if "{value}" not in fmt or not names:
+            msg = f"vault-http registry: {host} needs credential names and a {{value}} format"
             raise ValueError(msg)
         hosts[str(host).lower()] = {
-            "secrets": secrets,
+            "names": names,
             "header": str(entry.get("header") or "Authorization"),
             "format": fmt,
             "methods": methods,
@@ -138,7 +154,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", required=True, help="a host registered in vault-http.json")
     parser.add_argument("--path", required=True, help="request path (and query), starting with /")
     parser.add_argument("--method", default="GET", help="a registered read method (GET, HEAD)")
-    parser.add_argument("--secret", default="", help="one of the host's registered names")
+    parser.add_argument(
+        "--secret", dest="credential", default="", help="one of the host's declared names"
+    )
     parser.add_argument("--accept", default="application/json", help="Accept header")
     parser.add_argument(
         "--timeout", type=float, default=float(os.environ.get("L9_VAULT_HTTP_TIMEOUT", "20"))
@@ -149,11 +167,11 @@ def main(argv: list[str] | None = None) -> int:
     host = (args.host or "").strip().lower()
     entry = registry.get(host)
     declared = cb.names_for_host(host) if entry is not None else ()
-    usable = [name for name in (entry or {}).get("secrets", []) if name in declared]
+    usable = [name for name in (entry or {}).get("names", []) if name in declared]
     if entry is None or not usable:
         # Never echo the caller's host: only registry literals are printed.
         known = sorted(
-            h for h, e in registry.items() if set(e["secrets"]) & set(cb.names_for_host(h))
+            h for h, e in registry.items() if set(e["names"]) & set(cb.names_for_host(h))
         )
         _err("host has no capability-declared credential; declared: " + ", ".join(known))
         return EXIT_USAGE
@@ -165,8 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         _err("path refused: it must be one '/'-rooted request path on the registered host")
         return EXIT_USAGE
     names = usable
-    if args.secret:
-        chosen = next((n for n in names if n == args.secret), "")
+    if args.credential:
+        chosen = next((n for n in names if n == args.credential), "")
         if not chosen:
             _err(f"--secret is not declared for {host}; declared: {', '.join(names)}")
             return EXIT_USAGE
@@ -199,7 +217,7 @@ def main(argv: list[str] | None = None) -> int:
             "User-Agent": "l9-vault-http",
         },
     )
-    secrets = (value, header_value)
+    held = (value, header_value)
     try:
         status, body = _send(req, host=host, timeout=args.timeout)
     except urllib.error.HTTPError as exc:
@@ -209,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
             provider_body = ""
         _err(
             f"refused: http {int(exc.code)} from {host} using {used}: "
-            f"{redact(provider_body, secrets=secrets) or 'no provider body'}"
+            f"{_provider_evidence(provider_body, held)}"
         )
         return EXIT_REFUSED
     except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
@@ -218,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_UNREACHABLE
 
     text = body.decode("utf-8", errors="replace")
-    if any(s and s in text for s in secrets):
+    if _echoes(text, held):
         _err(f"response withheld: http {int(status)} from {host} echoed the credential")
         return EXIT_WITHHELD
     sys.stdout.write(text)

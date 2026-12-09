@@ -107,13 +107,15 @@ def universal_auth_login(host: str, client_id: str, client_secret: str, *, retri
         return token
     from provider_error import redact
 
-    provider_body = (payload or {}).get("error") if isinstance(payload, dict) else ""
-    _LOGIN_REFUSAL.update(
-        {
-            "status": int(status),
-            "error": redact(provider_body, secrets=(client_secret,)) or "no provider body",
-        }
+    provider_body = str(((payload or {}).get("error") if isinstance(payload, dict) else "") or "")
+    # The client secret never flows into the evidence: a body that echoes it is
+    # withheld whole; any other body is redacted for credential shapes.
+    evidence = (
+        "provider body withheld: it echoed the client secret"
+        if client_secret and client_secret in provider_body
+        else (redact(provider_body) or "no provider body")
     )
+    _LOGIN_REFUSAL.update({"status": int(status), "error": evidence})
     return ""
 
 

@@ -353,11 +353,15 @@ def _from_machine_profile(name: str, env: Mapping[str, str] | None = None) -> st
     if status != 200:
         from provider_error import redact
 
-        provider_body = payload.get("error") if isinstance(payload, dict) else ""
-        _DETAILS[name] = (
-            f"secret fetch refused: http {int(status)}: "
-            f"{redact(provider_body, secrets=(token,)) or 'no provider body'}"
+        provider_body = str((payload.get("error") if isinstance(payload, dict) else "") or "")
+        # The identity token never flows into the detail: a body that echoes it
+        # is withheld whole; any other body is redacted for credential shapes.
+        evidence = (
+            "provider body withheld: it echoed the identity token"
+            if token in provider_body
+            else (redact(provider_body) or "no provider body")
         )
+        _DETAILS[name] = f"secret fetch refused: http {int(status)}: {evidence}"
         return None
     if not raw_value or not _accepted_secret(name, raw_value):
         _DETAILS[name] = "secret fetch: http 200 but no usable value for this name"
