@@ -5053,7 +5053,59 @@ def cto_ff_sync(words: list[str], here: Path, own: Path) -> bool:
 
 
 #: The Claude Code session scratchpad: ``<tmp>/claude-<uid>/s/<id>/scratchpad``.
-_CLAUDE_SCRATCHPAD = re.compile(r"^(?P<tmp>/.*)/claude-(?P<uid>\d+)/s/[^/]+/scratchpad(?:/|$)")
+_CLAUDE_SCRATCHPAD = re.compile(
+    r"^(?P<tmp>/.*)/claude-(?P<uid>\d+)/s/(?P<sid>[^/]+)/scratchpad(?:/|$)"
+)
+
+#: Which session owns which Claude Code scratchpad (B4 GATE-SCRATCHPAD). Nothing the gate
+#: sees ties a scratchpad id (``s/<id>``) to the hook's ``session_id``, so the binding is a
+#: first claim: a session's first scratchpad write binds that id to the session, and from
+#: then on only that session may write there and that session may write in no other
+#: Claude Code scratchpad. ``<dir>/<scratchpad id>`` names the owning session and
+#: ``<dir>/by-session/<session id>`` names the session's one scratchpad.
+SCRATCHPAD_CLAIMS_DIR = Path.home() / ".l9" / "scratchpad-claims"
+_CLAIM_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+
+
+def _read_claim(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def _write_claim(path: Path, value: str) -> str | None:
+    """Create ``path`` holding ``value`` unless it exists; return what it holds after."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return _read_claim(path)
+    except OSError:
+        return None
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(value)
+    return value
+
+
+def claim_scratchpad(scratch_id: str, session_id: str | None) -> bool:
+    """True when Claude Code scratchpad ``scratch_id`` is ``session_id``'s own (first claim).
+
+    Fail closed: no session id, a malformed id, another session's claim, a session that
+    already owns a different scratchpad, or an unwritable claim store all refuse."""
+    if not session_id or not _CLAIM_NAME.match(scratch_id) or not _CLAIM_NAME.match(session_id):
+        return False
+    owner_path = SCRATCHPAD_CLAIMS_DIR / scratch_id
+    mine_path = SCRATCHPAD_CLAIMS_DIR / "by-session" / session_id
+    owner = _read_claim(owner_path)
+    if owner is not None:
+        return owner == session_id
+    mine = _read_claim(mine_path)
+    if mine is not None and mine != scratch_id:
+        return False
+    if _write_claim(mine_path, scratch_id) != scratch_id:
+        return False
+    return _write_claim(owner_path, session_id) == session_id
 
 
 def _scratch_root_names() -> tuple[str, ...]:
@@ -5071,14 +5123,18 @@ def _scratch_roots(env: Any) -> list[str]:
     return roots
 
 
-def in_session_scratchpad(path: Path, env: Any) -> bool:
+def in_session_scratchpad(path: Path, env: Any, session_id: str | None = None) -> bool:
     """True when ``path`` is inside this session's own scratchpad (lane GATE-FX-2, item 3).
 
     A scratchpad is a root an environment variable names (``git_guardrails.SCRATCH_ROOT_ENV``)
     or the Claude Code layout ``<tmp>/claude-<uid>/s/<id>/scratchpad`` of this OS user (the
     temp directory is ``/tmp``, ``/private/tmp`` or the interpreter's temp directory). The
     path is judged as written and as resolved, so ``..`` and a symlink out of the scratchpad
-    are not inside it."""
+    are not inside it.
+
+    A Claude Code layout path counts only when it is ``session_id``'s own scratchpad
+    (``claim_scratchpad``): another session's scratchpad, any ``/tmp`` path outside the
+    layout, and a call with no session id are refused."""
     import tempfile  # noqa: PLC0415
 
     forms = {os.path.normpath(path.as_posix()), os.path.realpath(path.as_posix())}
@@ -5091,7 +5147,9 @@ def in_session_scratchpad(path: Path, env: Any) -> bool:
                 if form == base or form.startswith(base.rstrip("/") + "/"):
                     return True
         match = _CLAUDE_SCRATCHPAD.match(form)
-        return bool(match and match.group("tmp") in tmps and int(match.group("uid")) == os.getuid())
+        if not (match and match.group("tmp") in tmps and int(match.group("uid")) == os.getuid()):
+            return False
+        return claim_scratchpad(match.group("sid"), session_id)
 
     return all(inside(form) for form in forms)
 
@@ -5102,6 +5160,7 @@ def _scratch_redirects(
     here: Path,
     variables: dict[str, list[str]],
     env: Any,
+    session_id: str | None = None,
 ) -> list[str]:
     """Normalised redirect targets of ``segment`` that land in the session scratchpad.
 
@@ -5123,7 +5182,7 @@ def _scratch_redirects(
             if not token or _GLOB_CHARS.intersection(token):
                 continue
             candidate = Path(token) if Path(token).is_absolute() else here / token
-            if in_session_scratchpad(candidate, env):
+            if in_session_scratchpad(candidate, env, session_id):
                 found.append(os.path.normpath(candidate.as_posix()))
     return found
 
@@ -5203,7 +5262,9 @@ def cto_bash_write_decision(
                 )
             # Redirected output into the scratchpad: exempt once per redirect, so the same
             # path written another way in this segment (`tee x > x`) is still judged.
-            exempt = _scratch_redirects(segment, stdin, here, variables, env)
+            exempt = _scratch_redirects(
+                segment, stdin, here, variables, env, next((i for i in session_ids if i), None)
+            )
             for target in targets:
                 key = os.path.normpath(target.as_posix())
                 if key in exempt:
@@ -5603,7 +5664,7 @@ def evaluate(
     # A file in the session's own scratchpad is no code change: the mode precondition is
     # for changing a repository (lane GATE-EFFECT witness: a swarm child's Write of a probe
     # file into its scratchpad was refused because no mode state sits above /tmp).
-    scratch = target is not None and in_session_scratchpad(anchor, env)
+    scratch = target is not None and in_session_scratchpad(anchor, env, session_id)
     if not scratch and child_probe(session_id):
         child = child_mode_decision(anchor, target, session_id)
         if not child.allow:

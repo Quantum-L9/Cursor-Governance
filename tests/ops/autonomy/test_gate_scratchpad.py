@@ -1,0 +1,124 @@
+"""B4 GATE-SCRATCHPAD: a Claude Code scratchpad is writable only by the session that owns it.
+
+The gate sees the hook's ``session_id`` but nothing that names the session's scratchpad id
+(``/tmp/claude-<uid>/s/<id>/scratchpad``), so ownership is a first claim
+(``claim_scratchpad``): a session's first scratchpad write binds that id to the session.
+Another session's scratchpad, a second scratchpad for the same session, any other ``/tmp``
+path, and a call with no session id stay refused.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
+
+import coding_agent_binding_gate as gate  # noqa: E402
+
+UID = os.getuid()
+
+
+def _pad(scratch_id: str, rest: str = "out.txt") -> Path:
+    return Path(f"/tmp/claude-{UID}/s/{scratch_id}/scratchpad/{rest}")
+
+
+@pytest.fixture(autouse=True)
+def claims(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    store = tmp_path / "claims"
+    monkeypatch.setattr(gate, "SCRATCHPAD_CLAIMS_DIR", store)
+    return store
+
+
+def test_a_session_writes_its_own_scratchpad() -> None:
+    assert gate.in_session_scratchpad(_pad("111"), {}, "session-a")
+    assert gate.in_session_scratchpad(_pad("111", "deep/er/x.json"), {}, "session-a")
+
+
+def test_another_sessions_scratchpad_stays_refused() -> None:
+    assert gate.in_session_scratchpad(_pad("111"), {}, "session-a")
+    assert not gate.in_session_scratchpad(_pad("111"), {}, "session-b")
+
+
+def test_a_session_owns_one_scratchpad_only() -> None:
+    assert gate.in_session_scratchpad(_pad("111"), {}, "session-a")
+    assert not gate.in_session_scratchpad(_pad("222"), {}, "session-a")
+    assert gate.in_session_scratchpad(_pad("222"), {}, "session-b")
+
+
+def test_arbitrary_tmp_paths_stay_refused() -> None:
+    for path in (
+        Path("/tmp/x.txt"),
+        Path(f"/tmp/claude-{UID}/x.txt"),
+        Path(f"/tmp/claude-{UID}/s/111/other/x.txt"),
+        Path(f"/tmp/claude-{UID + 1}/s/111/scratchpad/x.txt"),
+        Path(f"/tmp/claude-{UID}/s/111/scratchpad/../../x.txt"),
+    ):
+        assert not gate.in_session_scratchpad(path, {}, "session-a"), path
+
+
+def test_no_session_id_is_refused_and_claims_nothing(claims: Path) -> None:
+    assert not gate.in_session_scratchpad(_pad("111"), {}, None)
+    assert not gate.in_session_scratchpad(_pad("111"), {}, "")
+    assert not claims.exists()
+    assert gate.in_session_scratchpad(_pad("111"), {}, "session-a")
+
+
+def test_a_malformed_id_never_reaches_the_claim_store(claims: Path) -> None:
+    assert not gate.claim_scratchpad("111", "../escape")
+    assert not gate.claim_scratchpad("a/b", "session-a")
+    assert not claims.exists()
+
+
+def test_the_claim_is_durable_across_calls(claims: Path) -> None:
+    assert gate.claim_scratchpad("111", "session-a")
+    assert (claims / "111").read_text(encoding="utf-8") == "session-a"
+    assert (claims / "by-session" / "session-a").read_text(encoding="utf-8") == "111"
+    assert gate.claim_scratchpad("111", "session-a")
+    assert not gate.claim_scratchpad("111", "session-b")
+
+
+def test_a_named_scratch_root_is_unchanged(tmp_path: Path) -> None:
+    root = tmp_path / "named"
+    root.mkdir()
+    env = {"L9_SCRATCH_ROOT": str(root)}
+    assert gate.in_session_scratchpad(root / "x.txt", env)
+    assert not gate.in_session_scratchpad(tmp_path / "elsewhere.txt", env)
+
+
+def test_a_swarm_child_write_into_another_sessions_scratchpad_is_not_exempt() -> None:
+    assert gate.claim_scratchpad("111", "session-a")
+    decision = gate.evaluate(
+        "Write",
+        {"file_path": str(_pad("111")), "content": "x"},
+        cwd=Path("/"),
+        env={},
+        session_id="session-b",
+        is_child=lambda _sid: True,
+        role_of=lambda _sid: None,
+    )
+    assert not decision.allow
+
+
+def _cto_redirect(target: Path, session_id: str, cwd: Path) -> gate.Decision:
+    return gate.evaluate(
+        "Bash",
+        {"command": f"git status > {target}"},
+        cwd=cwd,
+        env={},
+        session_id=session_id,
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: "cto",
+    )
+
+
+def test_a_cto_redirect_reaches_only_its_own_scratchpad(tmp_path: Path) -> None:
+    assert gate.claim_scratchpad("111", "sess-cto")
+    assert gate.claim_scratchpad("222", "sess-other")
+    assert _cto_redirect(_pad("111", "status.txt"), "sess-cto", tmp_path).allow
+    assert not _cto_redirect(_pad("222", "status.txt"), "sess-cto", tmp_path).allow
+    assert not _cto_redirect(Path("/tmp/status.txt"), "sess-cto", tmp_path).allow

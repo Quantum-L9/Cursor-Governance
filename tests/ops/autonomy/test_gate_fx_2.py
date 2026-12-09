@@ -250,10 +250,16 @@ def test_without_a_known_scratchpad_the_redirect_stays_refused(
     assert not _bash("git log > $CLAUDE_SCRATCHPAD/log.txt", cto_clone, {}).allow
 
 
-def test_the_claude_code_scratchpad_layout_is_this_users_scratchpad() -> None:
+def test_the_claude_code_scratchpad_layout_is_this_users_scratchpad(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # B4 GATE-SCRATCHPAD narrowed "this user's layout" to "this session's own scratchpad":
+    # the session that first writes a scratchpad owns it (test_gate_scratchpad.py).
+    monkeypatch.setattr(gate, "SCRATCHPAD_CLAIMS_DIR", tmp_path / "claims")
     uid = os.getuid()
     own = Path(f"/tmp/claude-{uid}/s/883126361292/scratchpad/out.txt")
-    assert gate.in_session_scratchpad(own, {})
+    assert gate.in_session_scratchpad(own, {}, "session-a")
+    assert not gate.in_session_scratchpad(own, {})
     assert not gate.in_session_scratchpad(Path(f"/tmp/claude-{uid + 1}/s/1/scratchpad/x"), {})
     assert not gate.in_session_scratchpad(Path(f"/tmp/claude-{uid}/s/1/other/x"), {})
     assert not gate.in_session_scratchpad(Path(f"/tmp/claude-{uid}/s/1/scratchpad/../../x"), {})
