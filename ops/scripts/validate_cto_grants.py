@@ -20,7 +20,13 @@ read or parsed is a failure, never a skip, and a root with no grant file is not 
 ``--auditor-entry`` prints one ``auditors`` entry for a CTO to commit: ``brief_sha256`` is the
 sha256 of the auditor brief file's bytes, the ``brief.sha256`` that ``cto_mode.py launch-spec``
 prints for that brief. The entry is checked against the schema and the gate before it is
-printed; a refusal exits 2 with the reason.
+printed; a refusal exits 2 with the reason. The brief must be one ``launch-spec --role auditor``
+accepts (``Brief-Kind: auditor``, ``cto_mode.judge_brief``).
+
+``--verify-briefs`` (CG#1699 wave 2) also binds each auditor entry to its commissioned brief:
+its ``brief_sha256`` must equal the sha256 of a file committed under that campaign's own
+``docs/campaigns/<campaign>/`` (W6 commits each launch brief there), so a digest of any other
+text, a brief edited after registration, or another campaign's brief is a failure.
 """
 
 from __future__ import annotations
@@ -48,12 +54,46 @@ def _gate() -> Any:
     return gate
 
 
+def _cto_mode() -> Any:
+    sys.path.insert(0, str(GOVERNANCE / GATE_DIR_REL))
+    try:
+        import cto_mode  # noqa: PLC0415
+    finally:
+        sys.path.pop(0)
+    return cto_mode
+
+
 def _schema() -> dict[str, Any]:
     return json.loads((GOVERNANCE / SCHEMA_REL).read_text(encoding="utf-8"))
 
 
-def validate(root: Path) -> list[str]:
-    """Every problem found under ``root``; an empty list means every grant file is valid."""
+def _campaign_digests(campaign_dir: Path) -> set[str]:
+    """sha256 of every file under one campaign directory (its committed briefs among them)."""
+    return {
+        hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in campaign_dir.rglob("*")
+        if path.is_file() and path.name != "cto-grants.json"
+    }
+
+
+def _brief_problems(rel: Path, campaign_dir: Path, document: dict[str, Any]) -> list[str]:
+    digests = _campaign_digests(campaign_dir)
+    problems = []
+    for entry in document.get("auditors", []):
+        digest = entry["brief_sha256"]
+        if digest not in digests:
+            problems.append(
+                f"{rel}: auditor {entry['session']} brief_sha256 {digest[:12]} matches no brief "
+                f"committed under {campaign_dir.name}/ (commit the launch brief verbatim, W6)"
+            )
+    return problems
+
+
+def validate(root: Path, *, verify_briefs: bool = False) -> list[str]:
+    """Every problem found under ``root``; an empty list means every grant file is valid.
+
+    With ``verify_briefs`` each auditor entry must also name a brief committed in its campaign.
+    """
     import jsonschema  # noqa: PLC0415 - a locked governance dependency
 
     gate = _gate()
@@ -82,6 +122,9 @@ def validate(root: Path) -> list[str]:
                 f"{rel}: the binding gate would read this file as granting nothing (campaign "
                 f"must equal {path.parent.name!r}; an auditor may not be its own cto_session)"
             )
+            continue
+        if verify_briefs:
+            problems.extend(_brief_problems(rel, path.parent, document))
     return problems
 
 
@@ -95,8 +138,15 @@ def auditor_entry(
         raise ValueError("--auditor-entry needs --brief <the auditor brief file>")
     try:
         raw = brief.read_bytes()
-    except OSError as exc:
+        text = raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
         raise ValueError(f"cannot read the brief {brief}: {exc}") from exc
+    reason, kind = _cto_mode().judge_brief(text)
+    if reason or kind != "auditor":
+        raise ValueError(
+            f"{brief} is not a Brief-Kind: auditor brief that launch-spec --role auditor "
+            f"accepts ({reason or 'kind ' + kind})"
+        )
     entry = {
         "session": session,
         "cto_session": cto_session,
@@ -126,6 +176,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cto-session", default="", help="--auditor-entry: the launching CTO")
     parser.add_argument("--author", default="", help="--auditor-entry: 'Name <email>'")
     parser.add_argument("--brief", type=Path, default=None, help="--auditor-entry: brief file")
+    parser.add_argument(
+        "--verify-briefs",
+        action="store_true",
+        help="each auditor brief_sha256 must match a brief committed in its campaign directory",
+    )
     args = parser.parse_args(argv)
     if args.auditor_entry:
         try:
@@ -135,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         print(json.dumps(entry, sort_keys=True))
         return 0
-    problems = validate(args.root.resolve())
+    problems = validate(args.root.resolve(), verify_briefs=args.verify_briefs)
     for problem in problems:
         print(f"FAIL: {problem}")
     if problems:
