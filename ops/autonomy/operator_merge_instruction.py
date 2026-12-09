@@ -200,6 +200,13 @@ KINDS = (KIND_AUTHORIZE, KIND_REVOKE)
 #: merge kind: it is kept out of ``KINDS`` so no merge reader can take it.
 KIND_ACCEPT_DECISION = "accept_decision"
 DECISION_KINDS = (KIND_ACCEPT_DECISION,)
+#: An operator's instruction that this session's CTO now reports to a named master CTO
+#: (FR-NEW-REPARENT). Not a merge kind and not a decision kind: only
+#: ``session_role.recorded_reparent`` reads it, for the one master it names.
+KIND_REPARENT = "reparent"
+REPARENT_KINDS = (KIND_REPARENT,)
+SCOPE_REPARENT = "cto_reparent"
+SOURCE_REPARENT = "reparent_instruction"
 SCOPE_DECISION = "pe_decision"
 SOURCE_DECISION = "decision_acceptance"
 #: What a decision-acceptance receipt authorizes; stored on the receipt.
@@ -2133,6 +2140,7 @@ def _instruction_id(host: str, session_id: str, digest: str, item: dict[str, Any
             if item["kind"] in DECISION_KINDS
             else []
         )
+        + ([str(item.get("reports_to"))] if item["kind"] in REPARENT_KINDS else [])
     )
     return hashlib.sha256(seed.encode("utf-8")).hexdigest()[:16]
 
@@ -2170,7 +2178,9 @@ def is_live(entry: dict[str, Any], now: float) -> bool:
     recorded = entry.get("recorded_at")
     if not isinstance(recorded, (int, float)) or isinstance(recorded, bool):
         return False
-    if entry.get("recorder") != RECORDER or entry.get("kind") not in KINDS + DECISION_KINDS:
+    if entry.get("recorder") != RECORDER or entry.get("kind") not in (
+        KINDS + DECISION_KINDS + REPARENT_KINDS
+    ):
         return False
     host = str(entry.get("host") or "")
     if not _valid_provenance(host, entry.get("provenance"), str(entry.get("session_id") or "")):
@@ -2191,6 +2201,7 @@ def _retained(entries: list[dict[str, Any]], now: float) -> list[dict[str, Any]]
     # Decision acceptances are capped on their own; a used one stays until it
     # lapses so its reuse is refused as a replay, not as a missing receipt.
     acceptances = [e for e in live if e.get("kind") in DECISION_KINDS][-MAX_RECORDS:]
+    reparents = [e for e in live if e.get("kind") in REPARENT_KINDS][-MAX_RECORDS:]
     if len(revocations) > MAX_REVOCATIONS:
         # Drop cancellations a later grantable authorization has superseded
         # first; one still in force goes only when the cap leaves no choice.
@@ -2198,7 +2209,7 @@ def _retained(entries: list[dict[str, Any]], now: float) -> list[dict[str, Any]]
         excess = len(revocations) - MAX_REVOCATIONS
         drop = {id(e) for e in spent[:excess]}
         revocations = [e for e in revocations if id(e) not in drop][-MAX_REVOCATIONS:]
-    keep = {id(entry) for entry in authorizations + revocations + acceptances}
+    keep = {id(entry) for entry in authorizations + revocations + acceptances + reparents}
     return [entry for entry in live if id(entry) in keep]
 
 
@@ -3021,6 +3032,204 @@ def capture_decision_acceptances(
     return {"recorded": written, "notes": notes}
 
 
+# --- operator CTO reparent (FR-NEW-REPARENT) -----------------------------------------
+#
+# A reparent receipt authorizes ``session_role.register_cto --reports-to <master>`` for the
+# one master session it names, in the session the operator typed it. It is never merge,
+# decision, publication or execution authority.
+
+#: The verb: "CTO REPARENT", or "report(s) to" as an instruction.
+_REPARENT_VERB = re.compile(r"\bcto\s+reparent\b|\breports?\s+to\b", re.I)
+#: A negated or withdrawn reparent: "do not report to", "no longer report to", "never reparent".
+_REPARENT_NEGATION = re.compile(
+    r"\b(?:don'?t|do\s+not|never|not|no\s+longer|stop|cancel|shouldn'?t|should\s+not|"
+    r"must\s+not|won'?t|will\s+not)\b(?:\s+\w+){0,2}?\s+(?:reports?\s+to|reparent)\b",
+    re.I,
+)
+#: A cross-session id, the only address a master CTO is reached by.
+_SESSION_ID = re.compile(r"\bsession_[A-Za-z0-9]{8,64}\b")
+
+
+def parse_reparent_instructions(prompt: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """``(reparents, notes)`` for ``prompt``: one item per sentence that instructs this
+    session to report to exactly one named master session. Pasted, quoted and relayed text is
+    removed first (:func:`sanitize_prompt`); a question, a negation, a sentence that names no
+    master or names two is a note, never a receipt."""
+    cleaned = sanitize_prompt(prompt)
+    if cleaned is None:
+        return [], []
+    items: list[dict[str, Any]] = []
+    notes: list[str] = []
+    seen: set[str] = set()
+    for sentence in _sentences(cleaned):
+        text = sentence.strip()
+        if not text or not _REPARENT_VERB.search(text):
+            continue
+        if _is_question(text) or _REPARENT_NEGATION.search(text):
+            continue
+        targets = sorted(set(_SESSION_ID.findall(text)))
+        if len(targets) != 1:
+            notes.append(
+                f"{text[:120]!r} names {len(targets)} master sessions; a reparent names "
+                "exactly one (report to session_<id>)"
+            )
+            continue
+        target = targets[0]
+        if target in seen:
+            continue
+        seen.add(target)
+        items.append(
+            {
+                "kind": KIND_REPARENT,
+                "scope": SCOPE_REPARENT,
+                "repo": None,
+                "pr": None,
+                "reports_to": target,
+                "source": SOURCE_REPARENT,
+                "excerpt": text[:EXCERPT_CHARS],
+            }
+        )
+    return items, notes
+
+
+def capture_reparent_instructions(
+    prompt: str,
+    *,
+    host: str,
+    session_id: str,
+    provenance: dict[str, Any] | None,
+    cwd: str | None = None,
+    path: Path | None = None,
+    now: float | None = None,
+    ttl_seconds: int = DEFAULT_TTL_SECONDS,
+) -> dict[str, Any]:
+    """Record one receipt per reparent instruction in ``prompt``.
+
+    Host prompt-submission hooks only: without the hook's provenance this is a
+    ``ValueError``, never a receipt, and the typed-command expansion event is not a
+    reparent channel."""
+    if host not in HOSTS:
+        raise ValueError(f"host must be one of {HOSTS}")
+    if ttl_seconds <= 0 or ttl_seconds > DEFAULT_TTL_SECONDS:
+        raise ValueError(f"ttl_seconds must be in 1..{DEFAULT_TTL_SECONDS}")
+    if not _valid_provenance(host, provenance, session_id) or (
+        isinstance(provenance, dict) and provenance.get("hook_event_name") == EXPANSION_EVENT
+    ):
+        raise ValueError(
+            "a reparent instruction needs the host prompt-submission hook's provenance; "
+            "an agent-shaped payload records nothing"
+        )
+    assert provenance is not None
+    items, notes = parse_reparent_instructions(prompt)
+    if not items:
+        return {"recorded": [], "notes": notes}
+    stamp = float(now) if now is not None else time.time()
+    digest = prompt_digest(prompt)
+    target = path or default_store_path()
+    kept = _retained(load_instructions(target), stamp)
+    written: list[dict[str, Any]] = []
+    for item in items:
+        entry_id = _instruction_id(host, session_id, digest, item)
+        prior = next((k for k in kept if k.get("id") == entry_id), None)
+        if prior is not None and prior.get("consumed_at") is not None:
+            notes.append(
+                f"reparent to {item['reports_to']} NOT re-recorded: receipt {entry_id} was "
+                "already used (replay)"
+            )
+            continue
+        entry: dict[str, Any] = {
+            "id": entry_id,
+            "schema": SCHEMA,
+            "recorder": RECORDER,
+            "kind": KIND_REPARENT,
+            "host": host,
+            "session_id": session_id,
+            "cwd": str(cwd) if cwd else None,
+            "recorded_at": stamp,
+            "expires_at": stamp + int(ttl_seconds),
+            "scope": SCOPE_REPARENT,
+            "repo": None,
+            "pr": None,
+            "source": SOURCE_REPARENT,
+            "reports_to": item["reports_to"],
+            "consumed_at": None,
+            "excerpt": item["excerpt"],
+            "prompt_sha256": digest,
+            "provenance": dict(provenance),
+        }
+        kept = [k for k in kept if k.get("id") != entry["id"]]
+        kept.append(entry)
+        written.append(entry)
+    if written:
+        _write_store(target, _retained(kept, stamp))
+    return {"recorded": written, "notes": notes}
+
+
+def reparent_verdict(
+    instruction_id: str,
+    reports_to: str,
+    *,
+    session_id: str,
+    store: Path | None = None,
+    now: float | None = None,
+    consume: bool = False,
+) -> dict[str, Any]:
+    """``{"ok", "code", "reason"[, "receipt"]}`` for moving ``session_id``'s CTO to
+    ``reports_to`` on receipt ``instruction_id`` (FR-NEW-REPARENT).
+
+    Bound three ways: the instruction (that exact receipt id, kind ``reparent``, live),
+    the identity (recorded in ``session_id``'s own prompt, corroborated as a human turn of
+    the host transcript) and the destination (``reports_to`` is the master it names). A
+    receipt is used once: ``consume`` marks it, and a used receipt is ``REPLAY``.
+    """
+    stamp = float(now) if now is not None else time.time()
+    target = store or account_store_path()
+    wanted = (instruction_id or "").strip()
+    master = (reports_to or "").strip()
+
+    def refuse(code: str, reason: str) -> dict[str, Any]:
+        return {"ok": False, "code": code, "reason": reason}
+
+    if not wanted or not master or not (session_id or "").strip():
+        return refuse("NO_RECEIPT", "instruction id, destination and session are all required")
+    entry = next(
+        (
+            e
+            for e in load_instructions(target)
+            if e.get("id") == wanted and e.get("kind") == KIND_REPARENT
+        ),
+        None,
+    )
+    if entry is None:
+        return refuse("NO_RECEIPT", f"no host-recorded reparent receipt {wanted!r}")
+    if entry.get("reports_to") != master:
+        return refuse(
+            "DESTINATION_MISMATCH",
+            f"receipt {wanted} reparents to {entry.get('reports_to')}, not {master}",
+        )
+    if entry.get("consumed_at") is not None:
+        return refuse("REPLAY", f"receipt {wanted} was already used")
+    bound = _bound_and_corroborated(
+        entry, now=stamp, session_id=session_id.strip(), transcript_path=None
+    )
+    if not bound.get("ok"):
+        return refuse("UNBOUND", str(bound.get("reason")))
+    if consume:
+        entries = load_instructions(target)
+        for item in entries:
+            if item.get("id") == wanted and item.get("kind") == KIND_REPARENT:
+                if item.get("consumed_at") is not None:
+                    return refuse("REPLAY", f"receipt {wanted} was already used")
+                item["consumed_at"] = stamp
+        _write_store(target, entries)
+    return {
+        "ok": True,
+        "code": "REPARENT",
+        "reason": f"operator reparent to {master}: {bound.get('reason')}",
+        "receipt": dict(entry),
+    }
+
+
 def decision_acceptance_verdict(
     decision_id: str,
     *,
@@ -3187,7 +3396,22 @@ def capture_from_payload(payload: dict[str, Any], host: str) -> dict[str, Any]:
             provenance=provenance,
             cwd=provenance.get("cwd"),
         )
+    reparents: dict[str, Any] = {"recorded": [], "notes": []}
+    if provenance is not None and provenance.get("hook_event_name") != EXPANSION_EVENT:
+        reparents = capture_reparent_instructions(
+            _payload_prompt(payload),
+            host=host,
+            session_id=str(provenance["session_id"]),
+            provenance=provenance,
+            cwd=provenance.get("cwd"),
+        )
     merged = _capture_merge_from_payload(payload, host, provenance)
+    if reparents["recorded"] or reparents["notes"]:
+        merged = {
+            **merged,
+            "recorded": [*merged["recorded"], *reparents["recorded"]],
+            "reparent_notes": reparents["notes"],
+        }
     if not decisions["recorded"] and not decisions["notes"]:
         return merged
     return {
@@ -3267,6 +3491,7 @@ def hook_context(
     notes: list[str],
     failure: str | None,
     decision_notes: list[str] | None = None,
+    reparent_notes: list[str] | None = None,
 ) -> str:
     """The ``additionalContext`` the agent sees. Empty when the prompt had no merge intent.
 
@@ -3292,6 +3517,20 @@ def hook_context(
             + ". It authorizes accepting exactly that decision, once, in this session "
             "(pec set-decision <id> accepted --actor operator); a changed decision record "
             "voids it. It authorizes NO execution, publication, merge, admission or deployment."
+        )
+    reparented = [e for e in recorded if e.get("kind") == KIND_REPARENT]
+    if reparented:
+        parts.append(
+            "L9 operator CTO reparent recorded (FR-NEW-REPARENT): "
+            + "; ".join(f"report to {e.get('reports_to')} [id {e.get('id')}]" for e in reparented)
+            + ". Run session_role.py register-cto --reports-to <that master> --instruction-id "
+            "<id>. It authorizes that reparent only: NO merge, publication or execution."
+        )
+    if reparent_notes:
+        parts.append(
+            "CTO reparent NOT recorded, so this CTO's master is unchanged: "
+            + "; ".join(reparent_notes)
+            + ". Tell the operator; do not record or claim the reparent yourself."
         )
     if decision_notes:
         parts.append(
@@ -3420,13 +3659,18 @@ def main(argv: list[str] | None = None) -> int:
         failure = f"{type(exc).__name__}: {exc}"[:300]
         print(f"WARN: operator merge instruction recorder degraded: {failure}", file=sys.stderr)
         prompt = _payload_prompt(payload) if host_provenance(args.host, payload) else ""
-        if not (prompt and (_MERGE_VERB.search(prompt) or _DECISION_MENTION.search(prompt))):
+        mentions = (_MERGE_VERB, _DECISION_MENTION, _REPARENT_VERB)
+        if not (prompt and any(pattern.search(prompt) for pattern in mentions)):
             failure = None
     if args.host == "cursor":
         print(json.dumps({"continue": True}))
         return 0
     context = hook_context(
-        captured["recorded"], captured["notes"], failure, captured.get("decision_notes")
+        captured["recorded"],
+        captured["notes"],
+        failure,
+        captured.get("decision_notes"),
+        captured.get("reparent_notes"),
     )
     if context:
         event = str(payload.get("hook_event_name") or "")

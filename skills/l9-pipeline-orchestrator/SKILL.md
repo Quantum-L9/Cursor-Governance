@@ -66,8 +66,10 @@ STAGE 2  Claude Code     Routine fires a FRESH session per contract, self-advanc
 ## Requires
 - The emitted contract set from `l9-claude-coding-contract-compiler` (`out/PR-*/`).
 - Python `pyyaml` (advance/make_state); `jsonschema` not required here.
-- For live GitHub actions: a token in env (`GITHUB_TOKEN`) and/or the GitHub MCP tools
-  (`enable_pr_auto_merge`, `merge_pull_request`).
+- For live GitHub actions: `GITHUB_TOKEN` bound from the vault
+  (`ops/secrets/capability_bind.py --check GITHUB_TOKEN`; skill `l9-secrets`) and/or
+  the GitHub MCP tools (`enable_pr_auto_merge`, `merge_pull_request`). A binding is the
+  credential, not merge authority; never ask for or paste a token.
 
 ## Validation
 Not complete unless: `make_state.py` builds an ordered state from an emitted set; `advance.py`

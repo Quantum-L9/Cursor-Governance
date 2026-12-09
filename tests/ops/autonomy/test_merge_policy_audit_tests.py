@@ -684,3 +684,107 @@ def test_js_top_level_chunks() -> None:
     assert "const half = 4 / 2" in chunks
     for broken in ("test('x', () => {", "const s = 'open", "/* open", "const t = `open", "a)"):
         assert mp.js_top_level_chunks(broken) is None, broken
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1718 @196e1554ef6999126acae114af35287c70e4e9aa)
+# A disabling options value declared in a top-level chunk that is already on the base branch is
+# applied to an audit test by a reference in code the PR adds or changes. The reference carries no
+# skip/todo token, so a scan limited to changed chunks finds nothing while node:test still skips
+# (or todo-marks) the audit test. Website-Bot's tests/unit/c11-enforcement-lifecycle.test.ts:578 at
+# f990a4be7ea0123c241cce2420ca65ddbb3d202e already carries this shape (needsPresentationSchema()
+# returning { skip: ... }). The whole-file scan before CG-MP2 refused it; the scoped scan must too.
+
+_AUD_BASE_OPTIONS_HELPER = BASE_FILE + (
+    b"const offWhenMissing = (): { skip?: string } =>\n"
+    b'  existsSync("absent") ? {} : { skip: "NOT_RUN: awaiting an input" };\n'
+)
+_AUD_BASE_OPTIONS_OBJECT = BASE_FILE + b'const pending = { todo: "C11-L7-F09: open finding" };\n'
+
+
+@pytest.mark.parametrize(
+    ("base", "block"),
+    [
+        (
+            _AUD_BASE_OPTIONS_HELPER,
+            b'\nvoid test("AUDIT-1: the audit criterion", offWhenMissing(), () => {\n'
+            b"  assert.equal(1 + 1, 2);\n});\n",
+        ),
+        (
+            _AUD_BASE_OPTIONS_OBJECT,
+            b'\nvoid test("AUDIT-1: the audit criterion", pending, () => {\n'
+            b"  assert.equal(1 + 1, 2);\n});\n",
+        ),
+    ],
+    ids=["base-helper-returns-skip", "base-object-carries-todo"],
+)
+def test_aud_1718_a_base_disabling_option_applied_by_pr_code_is_refused(
+    base: bytes, block: bytes
+) -> None:
+    assert _scoped(base + block, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_aud_1718_a_pr_reference_to_a_base_disabling_option_on_an_audit_block_is_refused() -> None:
+    """The builder rebinds the auditor's enabled block to the base helper: refused."""
+    base = _AUD_BASE_OPTIONS_HELPER + AUDIT_BLOCK
+    head = _AUD_BASE_OPTIONS_HELPER + AUDIT_BLOCK.replace(
+        b'criterion", () =>', b'criterion", offWhenMissing(), () =>'
+    )
+    assert _scoped(head, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+# AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (audit of #1732 @338969878bdd5e03311dd53462dd0a6c6659899f)
+# MP2-FIX taints a name only when a single top-level chunk both binds it and carries the
+# disabling form. A binding the first-name regex does not read (a second declarator, a
+# destructuring pattern) or a declaration that js_top_level_chunks splits at a top-level newline
+# after `=>` (the Website-Bot needsPresentationSchema shape) still escapes the scoped scan.
+
+
+@pytest.mark.parametrize(
+    ("base_tail", "use"),
+    [
+        (
+            b'const ready = true, offWhenMissing = { skip: "NOT_RUN: awaiting an input" };\n',
+            b"offWhenMissing",
+        ),
+        (
+            b"const { offWhenMissing } = "
+            b'{ offWhenMissing: { skip: "NOT_RUN: awaiting an input" } };\n',
+            b"offWhenMissing",
+        ),
+        (
+            b'const offWhenMissing = () =>\n  ({ skip: "NOT_RUN: awaiting an input" });\n',
+            b"offWhenMissing()",
+        ),
+    ],
+    ids=["second-declarator", "destructuring", "arrow-split-at-newline"],
+)
+def test_aud_1732_a_base_disabling_binding_in_any_declaration_form_is_refused(
+    base_tail: bytes, use: bytes
+) -> None:
+    base = BASE_FILE + base_tail
+    block = b'\nvoid test("AUDIT-1: the audit criterion", ' + use + b", () => {});\n"
+    assert _scoped(base + block, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+# AUDITOR-SECTION-2-END
+
+
+# AUDITOR-SECTION-3-BEGIN (audit of #1732 @3cb8a8b123c1ad75c713351e286648d0c6c25243)
+# A base binding built by spreading a tainted base object (`const off = { ...base }`) carries the
+# disabling option, but `_refers_to` excludes a name preceded by `.`, so `...base` is not read as a
+# reference and `off` is never tainted. The whole-file scan before CG-MP2 refused this file.
+
+
+def test_aud_1732_a_spread_of_a_base_disabling_object_is_refused() -> None:
+    base = BASE_FILE + (
+        b'const pending = { skip: "NOT_RUN: awaiting an input" };\n'
+        b"const offWhenMissing = { ...pending, timeout: 5000 };\n"
+    )
+    block = b'\nvoid test("AUDIT-1: the audit criterion", offWhenMissing, () => {});\n'
+    assert _scoped(base + block, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+# AUDITOR-SECTION-3-END
