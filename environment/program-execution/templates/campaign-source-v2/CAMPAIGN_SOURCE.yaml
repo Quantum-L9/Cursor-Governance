@@ -138,6 +138,11 @@ targets:
       - local
     mutability: reversible
     expected_revision: UNKNOWN
+    # A continuation lane stacks on an open pull request's head. Declare it here in
+    # exactly one of the two spellings the compile schema and intake both accept
+    # (a quoted string, no surrounding whitespace; a commit id is lower-case hex):
+    # base_ref: "pull/1234/head"
+    # base_ref: "0123abcd"
 
 authorities:
   - id: AUTH-001

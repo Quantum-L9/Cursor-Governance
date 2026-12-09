@@ -27,6 +27,20 @@ written).
 ``IDLE_CAPACITY`` is emitted whenever running < cap while the ready set is not
 empty: a ready lane waiting while a slot is free is a protocol violation.
 
+A halt stops every launch (PE-COMPILER finding (f), FACTORY-RELIABILITY-01): after
+operator HALT [M-163] the queue-exit refill auto-launched a lane because nothing
+here read the halt. Three sources halt the fill, checked on every path (check-in,
+container exit, observe): the queue's own ``halt`` field (a non-empty reason the
+CTO writes), a ``HALT`` file beside the queue (the operator's switch; its text is
+the reason, an empty file still halts), and the ``L9_PEC_HALT`` environment
+variable. A halted fill still records an exit and releases a lost runner, so the
+queue stays true, but launches nothing and reports no IDLE_CAPACITY.
+
+A continuation lane names its own open pull request (``own_pr``:
+``<owner>/<repo>#<n>`` of the queue's repository, finding (e)); that one pull
+request's footprint is the lane's own work, not a collision. Every other open
+pull request still serialises it.
+
 Everything here is advisory coordination state: it grants no permission, holds
 no repository lock (rules/96 E7/E8/E10), and never pushes, publishes or merges.
 Launching runs the governed PEC container runner
@@ -40,6 +54,7 @@ import fcntl
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -70,6 +85,11 @@ REQUEUE_STATUS = "refused"
 QUEUE_ENV = "L9_PEC_QUEUE"
 LANE_ENV = "L9_PEC_LANE"
 _GLOB_CHARS = ("*", "?", "[")
+#: The operator's halt switch: a file of this name beside the queue file.
+HALT_FILE = "HALT"
+#: Environment halt (any non-empty value is the reason).
+HALT_ENV = "L9_PEC_HALT"
+_OWN_PR = re.compile(r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)")
 
 
 class PecFillError(RuntimeError):
@@ -165,7 +185,51 @@ def queue_findings(queue: Any) -> list[str]:
             out.append(f"{where}.paths must be a non-empty list of write paths")
         if not isinstance(lane.get("depends_on", []), list):
             out.append(f"{where}.depends_on must be a list")
+        if "config" in lane and not _is_text(lane["config"]):
+            out.append(f"{where}.config, when present, must be a non-empty path")
+        if "own_pr" in lane:
+            out.extend(_own_pr_findings(where, lane.get("own_pr"), queue.get("repo")))
+    if "config" in queue and not _is_text(queue["config"]):
+        out.append("config, when present, must be a non-empty path")
+    if "halt" in queue and (not isinstance(queue["halt"], str) or not queue["halt"].strip()):
+        out.append("halt, when present, must be a non-empty reason string")
     return out
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _own_pr_findings(where: str, own_pr: Any, repo: Any) -> list[str]:
+    """``own_pr`` is one spelling: ``<owner>/<repo>#<n>`` of the queue's repository."""
+    match = _OWN_PR.fullmatch(own_pr) if isinstance(own_pr, str) else None
+    if match is None:
+        return [f"{where}.own_pr must be '<owner>/<repo>#<n>' (got {own_pr!r})"]
+    if match.group(1) != repo:
+        return [f"{where}.own_pr {own_pr!r} is not a pull request of the queue repo {repo!r}"]
+    return []
+
+
+def halt_reason(
+    queue: Mapping[str, Any], queue_path: Path | None, environ: Mapping[str, str] | None = None
+) -> str | None:
+    """The active halt's reason, or None. Any one source halts every launch."""
+    env = os.environ if environ is None else environ
+    from_env = str(env.get(HALT_ENV) or "").strip()
+    if from_env:
+        return from_env
+    if queue_path is not None:
+        marker = queue_path.parent / HALT_FILE
+        if marker.is_file():
+            try:
+                text = marker.read_text(encoding="utf-8").strip()
+            except OSError:
+                text = ""
+            return text or f"operator halt file {marker}"
+    halt = queue.get("halt")
+    if isinstance(halt, str) and halt.strip():
+        return halt.strip()
+    return None
 
 
 @contextmanager
@@ -231,6 +295,7 @@ def compute(
     running: int,
     cap: int,
     open_pr_paths: Mapping[str, Sequence[str]] | None = None,
+    halted: str | None = None,
 ) -> dict[str, Any]:
     """The READY set, each waiting lane's reason, and the idle-capacity verdict.
 
@@ -238,6 +303,8 @@ def compute(
     the queue's own running lanes). ``open_pr_paths`` maps "repo#n" to that open
     pull request's changed files; None means they could not be read, and then no
     lane is proven disjoint from open PRs, so each waits with that reason named.
+    ``halted`` (a reason) empties the launch set and silences IDLE_CAPACITY; the
+    READY set and wait reasons are still computed so the CTO can read them.
     """
     lanes = list(queue.get("lanes") or [])
     by_id = {lane["lane"]: lane for lane in lanes}
@@ -274,7 +341,10 @@ def compute(
         if clash is None and open_pr_paths is None:
             clash = "not ready: open pull request paths unknown; disjointness not proven"
         if clash is None:
+            own = lane.get("own_pr")
             for pr, files in sorted((open_pr_paths or {}).items()):
+                if own is not None and pr == own:
+                    continue  # a continuation lane's own PR is its footprint
                 hit = first_overlap(lane.get("paths") or [], list(files))
                 if hit:
                     clash = f"serial: path overlap with open PR {pr} ({hit[0]} ~ {hit[1]})"
@@ -294,8 +364,9 @@ def compute(
         "free": free,
         "ready": ready,
         "waiting": waiting,
-        "idle_capacity": running < cap and bool(ready),
-        "launch": ready[:free],
+        "halted": halted,
+        "idle_capacity": halted is None and running < cap and bool(ready),
+        "launch": [] if halted is not None else ready[:free],
     }
 
 
@@ -312,7 +383,10 @@ def idle_capacity_lines(result: Mapping[str, Any], queue_path: Path | str) -> li
 
 
 def wait_lines(result: Mapping[str, Any]) -> list[str]:
-    return [f"PEC-WAIT lane {lane}: {why}" for lane, why in sorted(result["waiting"].items())]
+    head = [f"PEC-HALTED: no lane launches ({result['halted']})"] if result.get("halted") else []
+    return head + [
+        f"PEC-WAIT lane {lane}: {why}" for lane, why in sorted(result["waiting"].items())
+    ]
 
 
 def observe(
@@ -328,7 +402,8 @@ def observe(
     counter = counter or docker_running_count
     repo = queue.get("repo")
     pr_paths = (open_prs or gh_open_pr_paths)(repo) if repo else {}
-    result = compute(queue, running=counter(), cap=cap, open_pr_paths=pr_paths)
+    halted = halt_reason(queue, queue_path.expanduser().absolute())
+    result = compute(queue, running=counter(), cap=cap, open_pr_paths=pr_paths, halted=halted)
     result["idle_lines"] = idle_capacity_lines(result, queue_path)
     # Read-only: a lost runner is named here; pec-fill releases it.
     result["lost_lines"] = [
@@ -383,7 +458,22 @@ def gh_open_pr_paths(repo: str) -> dict[str, list[str]] | None:
 Launcher = Callable[[Mapping[str, Any], Path], Mapping[str, Any]]
 
 
-def make_launcher(lane: Mapping[str, Any], queue_path: Path) -> dict[str, Any]:
+def lane_config(lane: Mapping[str, Any], queue: Mapping[str, Any] | None = None) -> str | None:
+    """The pec-container config a lane runs under: its own, else the queue's, else none.
+
+    SCE-REL friction #2 (#1711): the launcher passed no ``CONFIG=``, so a lane whose
+    target needs a non-default ``pec-container.yaml`` ran under the default one.
+    """
+    for source in (lane, queue or {}):
+        value = source.get("config")
+        if _is_text(value):
+            return str(value).strip()
+    return None
+
+
+def make_launcher(
+    lane: Mapping[str, Any], queue_path: Path, queue: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
     """Start the governed runner for one lane, detached; its exit refills the queue."""
     logs = queue_path.parent / "pec-fill-logs"
     logs.mkdir(parents=True, exist_ok=True)
@@ -400,6 +490,9 @@ def make_launcher(lane: Mapping[str, Any], queue_path: Path) -> dict[str, Any]:
     ]
     if lane.get("workers"):
         argv.append(f"WORKERS={lane['workers']}")
+    config = lane_config(lane, queue)
+    if config:
+        argv.append(f"CONFIG={config}")
     env = {**os.environ, QUEUE_ENV: str(queue_path), LANE_ENV: str(lane["lane"])}
     with log.open("ab") as handle:
         proc = subprocess.Popen(
@@ -497,7 +590,11 @@ def fill(
             )
         repo = queue.get("repo")
         pr_paths = open_prs(repo) if repo else {}
-        result = compute(queue, running=counter(), cap=cap, open_pr_paths=pr_paths)
+        # Read the halt on every path, the exit refill included (finding (f)).
+        halted = halt_reason(queue, queue_path)
+        if halted is not None:
+            refill = False
+        result = compute(queue, running=counter(), cap=cap, open_pr_paths=pr_paths, halted=halted)
         for lane in queue["lanes"]:
             if lane["lane"] in result["waiting"]:
                 lane["wait_reason"] = result["waiting"][lane["lane"]]
@@ -508,7 +605,10 @@ def fill(
             by_id = {lane["lane"]: lane for lane in queue["lanes"]}
             for lane_id in result["launch"]:
                 lane = by_id[lane_id]
-                handle = dict(launcher(lane, queue_path))
+                # The queue's config reaches the launcher on the lane it launches.
+                config = lane_config(lane, queue)
+                launch = {**lane, "config": config} if config else lane
+                handle = dict(launcher(launch, queue_path))
                 lane["state"] = "running"
                 lane["launched_at"] = now_iso()
                 if isinstance(handle.get("pid"), int):
