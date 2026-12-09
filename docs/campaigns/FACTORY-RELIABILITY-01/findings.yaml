@@ -2083,16 +2083,14 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W1
   lane: PEC-CONVERGE
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1691
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
-  owner: pool AUDITOR session_0144YsS4PAADzHenhW2ybtKn
-  tracking: 'CG#1691: enqueued 2026-12-09T01:14Z (position 5 of 1730, 1739, 1737, 1726, 1691) with our
-    AUDIT PASS at fdd59778; fixed-verified once its merge sha exists'
+  - Quantum-L9/Cursor-Governance@2366374a (merged 2026-12-09T01:55:56Z, head bb24df78)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1691#issuecomment-7537310762 (AUDIT PASS at bb24df78)
+  - CTO ANSWER M-FR01-028 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:56Z)
   notes: live head was fdd59778 at 2026-12-09T01:00Z, not the directive's b7100bc6
-  wave: merge-queue
+  wave: merged
 - id: FR-148
   title: 'CG #1696: child of #1685: ready-check refuses a non-default base. Never squash the parent so
     the child is lost or duplicated.'
@@ -2184,13 +2182,13 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W4
   lane: SWARM-LAUNCH
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1734
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  owner: SWARM-LAUNCH
-  tracking: CG#1734 (stack 1726->1734)
-  wave: stack-child
+  - Quantum-L9/Cursor-Governance@142b3dc0 (merged 2026-12-09T01:55:56Z, head d9bb6421)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1734#issuecomment-7537016174 (AUDIT PASS at d9bb6421)
+  - CTO ANSWER M-FR01-028 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:56Z)
+  wave: merged
 - id: FR-155
   title: 'CG #1740: child of #1736: audit against #1736 once it resolves. Never squash the parent so the
     child is lost or duplicated.'
@@ -2241,14 +2239,13 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W7
   lane: CI-MAIN
-  disposition: already-satisfied
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1721
-  - 'https://github.com/Quantum-L9/Cursor-Governance/pull/1721#issuecomment-7536826260 (AUDIT PASS at
-    c4743a2c: make -n repo-test-fast selects tests/governance; the Analyze (central Core) job owns the
-    PR selection)'
-  - CTO ANSWER (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:52Z)
-  wave: qualification
+  - Quantum-L9/Cursor-Governance@07b1020b (merged 2026-12-09T01:55:56Z, head c4743a2c)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1721#issuecomment-7536826260 (AUDIT PASS at c4743a2c)
+  - CTO ANSWER M-FR01-028 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:56Z)
+  wave: merged
   notes: tests/governance runs exactly once in the required run (the Analyze job); no duplicate execution
     and no new exclusions
 - id: FR-159
@@ -2303,15 +2300,13 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W1
   lane: PE-HARDEN
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1739
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
-  owner: PE-HARDEN
-  tracking: 'CG#1739: enqueued 2026-12-09T01:14Z (position 2 of 1730, 1739, 1737, 1726, 1691) with our
-    AUDIT PASS at 7058ce83; fixed-verified once its merge sha exists'
-  wave: merge-queue
+  - Quantum-L9/Cursor-Governance@b0fff163 (merged 2026-12-09T01:55:56Z, head 8d51fd49)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1739#issuecomment-7537310235 (AUDIT PASS at 8d51fd49)
+  - CTO ANSWER M-FR01-028 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:56Z)
+  wave: merged
 - id: FR-163
   title: 'CG #1741: titled stacked on #1730 but targets main and carries #1730''s changes; isolate its
     delta and prove the archived markdown compiler path is consumed.'
