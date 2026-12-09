@@ -360,8 +360,8 @@ files:
   sha256: 4e58c3f8bf289230612369e9174020e1c3ada7a55ffd8bd50238b81ed01b9080
   bytes: 42050
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: 553a3c96afd6c46245ad325402ae5ee008132531d93790fd3393d737612914b6
-  bytes: 253316
+  sha256: 641ad67d35a203184c6ac997f482b36e11587905ac9323f963344b44da115e60
+  bytes: 260666
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
@@ -630,8 +630,8 @@ files:
   sha256: f6d7dce38cac015d0549f1c4d499d840c99d9a9b7e350fd81f171a1f9956b31b
   bytes: 981
 - path: shared/schemas/campaign-source.schema.json
-  sha256: 8d5918256bcb435227a719688e20d09f086677512c62236658ae4ba39220f050
-  bytes: 20946
+  sha256: da1a03725ecd2d0d86018b95dfdfa81a4ebf14eb843b4dc395a30fa0db00f7fd
+  bytes: 21212
 - path: shared/schemas/evidence-reference.schema.json
   sha256: a40c5ddc764d4c99bfe0c501def26ac26ad025d5cc799e9aa0bf412cdf125ba8
   bytes: 2076
@@ -688,4 +688,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 227
-  total_bytes: 1379724
+  total_bytes: 1387340
