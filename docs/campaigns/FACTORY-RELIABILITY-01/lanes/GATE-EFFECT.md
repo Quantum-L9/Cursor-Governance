@@ -56,9 +56,9 @@ Interface note: `_scope_expanding_files` gained an optional `source` keyword; fo
 
 Handoff brief `02-governance-friction-handoff.md` (branch `agent/claude-code/CTO-HANDOFF-ci-core-analyze-01`): item 2 (CTO Bash writes refused when the gate cannot resolve a path) — the relative-`cd` case is F1; `$n`/`$p` loop variables and `python -c` writes stay refused by design (fail closed on an undeterminable target). Items 1, 3-8 are host capacity, `launch-spec` UX, ready-line staleness, `gh` log flags and PEC capacity: **routed**, none is a gate classifier.
 
-## Duplicate enforcement
+## Duplicate enforcement (CTO ANSWER Q3)
 
-`merge_gate` refuses every executed `git reset --hard` / `git clean -fd` ("never waived"), while `git_guardrails` (rule 54) judges the same commands by effect and allows them on a clean or disposable tree. F5 keeps merge_gate's rule and only stops it firing on text. Whether merge_gate should defer to the guardrail verdict is a policy relaxation raised as a CTO-QUESTION, not made here.
+`merge_gate` and `git_guardrails` each parsed `git reset --hard` and `git clean`. They disagreed on what they matched: merge_gate missed `git clean -f -d` and `-df`, and its whole-line patterns refused mentions. Per CTO ANSWER Q3, `git_guardrails` is now the one classifier. merge_gate's `_guardrail_destroys` asks `git_guardrails.evaluate_command` with a static clean probe and refuses when the guardrail names a hard reset or a forced clean of directories. merge_gate keeps its rule that these are never waived, whatever the tree holds. The guardrail keeps judging them by what the tree holds. merge_gate still reads `gh pr merge --admin` itself, since no guardrail classifies it. It also keeps its fail-closed text check for an inline git alias the guardrail does not resolve, and for a command no parser can read. No protection is lost: `test_both_entry_points_still_refuse_hard_reset_and_clean` proves both entry points refuse the six forms (two of which merge_gate missed before). `test_merge_gate_reads_reset_and_clean_through_git_guardrails` proves the delegation.
 
 ## Residual
 
