@@ -1,0 +1,438 @@
+{
+ "schema": "first-light.revision-inventory/v1",
+ "organization": "Quantum-L9",
+ "enumerated_via": "claude-code-remote list_repos (61, has_more=false)",
+ "head_verification": "git ls-remote HEAD; checkout rev-parse equals it",
+ "frozen_at_utc": "2026-12-09T21:45:22Z",
+ "repository_count": 61,
+ "repositories": [
+  {
+   "full_name": "Quantum-L9/.github",
+   "frozen_revision": "71a96ee000170c2e80312d824c7efba119d0cce3",
+   "first_light_revision": "2dc02100293666bac908462ae96eec81557e1587",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/.github"
+  },
+  {
+   "full_name": "Quantum-L9/Cognitive.Engine.Graphs",
+   "frozen_revision": "2e6b953ea2cb77121fc8c3ab34da39aad07069df",
+   "first_light_revision": "b2c24330385235ac4d3fd326c7bba6930df97d6d",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/Cognitive.Engine.Graphs"
+  },
+  {
+   "full_name": "Quantum-L9/Constellation.Gate",
+   "frozen_revision": "1b599afb19e82d973463f85f999cd690e258bc79",
+   "first_light_revision": "1b599afb19e82d973463f85f999cd690e258bc79",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/Constellation.Gate"
+  },
+  {
+   "full_name": "Quantum-L9/Cursor-Governance",
+   "frozen_revision": "013fbf6671af31a7cc148aac77bbd8a0fde7898c",
+   "first_light_revision": "1ee1c9d14885fbd5ddd383193370fad71c5f9e38",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/Cursor-Governance"
+  },
+  {
+   "full_name": "Quantum-L9/Deckhouse",
+   "frozen_revision": null,
+   "freeze_status": "EMPTY_OR_UNREADABLE",
+   "ls_remote_exit": 0,
+   "checkout": null
+  },
+  {
+   "full_name": "Quantum-L9/DeckhouseOdoo",
+   "frozen_revision": "db1d80334eb1c3baf91fe6989801eeae18a1d382",
+   "first_light_revision": "db1d80334eb1c3baf91fe6989801eeae18a1d382",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/DeckhouseOdoo"
+  },
+  {
+   "full_name": "Quantum-L9/Enrichment.Inference.Engine",
+   "frozen_revision": "6ffb04c32e0bc9878d6dbb9df9caa7f15326e9fd",
+   "first_light_revision": "98bfd91cca89762e3f5e0bb1d70a887601db48d2",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/Enrichment.Inference.Engine"
+  },
+  {
+   "full_name": "Quantum-L9/Gate_SDK",
+   "frozen_revision": "160c7a5aed5b937c04e2b5d6a9d0009dd97bd51e",
+   "first_light_revision": "160c7a5aed5b937c04e2b5d6a9d0009dd97bd51e",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/Gate_SDK"
+  },
+  {
+   "full_name": "Quantum-L9/Governance-Active",
+   "frozen_revision": "cb9f151e2abefbf1961079e63fa0a88dc705cb71",
+   "first_light_revision": "cb9f151e2abefbf1961079e63fa0a88dc705cb71",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/Governance-Active"
+  },
+  {
+   "full_name": "Quantum-L9/IB-Founderos-Runtime",
+   "frozen_revision": null,
+   "freeze_status": "EMPTY_OR_UNREADABLE",
+   "ls_remote_exit": 0,
+   "checkout": null
+  },
+  {
+   "full_name": "Quantum-L9/IB-IdentityOS",
+   "frozen_revision": "f9fdd090e4dd85a63c6497d34d894e6313ef80a3",
+   "first_light_revision": "f9fdd090e4dd85a63c6497d34d894e6313ef80a3",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/IB-IdentityOS"
+  },
+  {
+   "full_name": "Quantum-L9/IdeaOS",
+   "frozen_revision": "2198aef38d1bf6620f9ac63b0f2ae19ec24fe105",
+   "first_light_revision": "2198aef38d1bf6620f9ac63b0f2ae19ec24fe105",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/IdeaOS"
+  },
+  {
+   "full_name": "Quantum-L9/L9-Ops-MCP",
+   "frozen_revision": "e372d303ee03cefc56f0179098eb6a2ebb011257",
+   "first_light_revision": "e372d303ee03cefc56f0179098eb6a2ebb011257",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/L9-Ops-MCP"
+  },
+  {
+   "full_name": "Quantum-L9/L9-Prompt-Generator",
+   "frozen_revision": "b643b6cc8e9d5070810be24335f7b2e90955f180",
+   "first_light_revision": "b643b6cc8e9d5070810be24335f7b2e90955f180",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/L9-Prompt-Generator"
+  },
+  {
+   "full_name": "Quantum-L9/L9_Original_Repo",
+   "frozen_revision": "d398d7fa9959502774d1d2350480bc13e933bc83",
+   "first_light_revision": "d398d7fa9959502774d1d2350480bc13e933bc83",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/L9_Original_Repo"
+  },
+  {
+   "full_name": "Quantum-L9/LLM-Router",
+   "frozen_revision": "d97ea2e1233329960c5bee1de58f09f7beb1a125",
+   "first_light_revision": "d97ea2e1233329960c5bee1de58f09f7beb1a125",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/LLM-Router"
+  },
+  {
+   "full_name": "Quantum-L9/Mack-5.0",
+   "frozen_revision": "614f50fea02a14565a2fff2c46a4f5e92da94396",
+   "first_light_revision": "614f50fea02a14565a2fff2c46a4f5e92da94396",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/Mack-5.0"
+  },
+  {
+   "full_name": "Quantum-L9/Quantum-Website-Cursor",
+   "frozen_revision": "2ca0a961e0c104884d110099dc1c878b08708604",
+   "first_light_revision": "2ca0a961e0c104884d110099dc1c878b08708604",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/Quantum-Website-Cursor"
+  },
+  {
+   "full_name": "Quantum-L9/SEO-Bot",
+   "frozen_revision": "bce953fbdfc752577be5d82c5750139dd6de6443",
+   "first_light_revision": "bce953fbdfc752577be5d82c5750139dd6de6443",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/SEO-Bot"
+  },
+  {
+   "full_name": "Quantum-L9/SM-MicroBidLocal",
+   "frozen_revision": "6b730b685e71717338a007b0526b1384a7c1a84f",
+   "first_light_revision": "6b730b685e71717338a007b0526b1384a7c1a84f",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/SM-MicroBidLocal"
+  },
+  {
+   "full_name": "Quantum-L9/SplitWisely.ai",
+   "frozen_revision": "4d733ec38513c65f9c21b2fdbfb6e52142da597a",
+   "first_light_revision": "4d733ec38513c65f9c21b2fdbfb6e52142da597a",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/SplitWisely.ai"
+  },
+  {
+   "full_name": "Quantum-L9/SustainabilitySolutions1",
+   "frozen_revision": "d4678e1ee65d661b088e5e04745dbb588391707f",
+   "first_light_revision": "d4678e1ee65d661b088e5e04745dbb588391707f",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/SustainabilitySolutions1"
+  },
+  {
+   "full_name": "Quantum-L9/Website-Bot",
+   "frozen_revision": "41f2573bfff2fc74db9f4f30263cd036d843bbe6",
+   "first_light_revision": "41f2573bfff2fc74db9f4f30263cd036d843bbe6",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/Website-Bot"
+  },
+  {
+   "full_name": "Quantum-L9/clawdbot",
+   "frozen_revision": "ea2baf3ea59673d6347b5a93c2511b876119bde2",
+   "first_light_revision": "ea2baf3ea59673d6347b5a93c2511b876119bde2",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/clawdbot"
+  },
+  {
+   "full_name": "Quantum-L9/emma_v1.0",
+   "frozen_revision": "b2b281b1f5d17a32c1e7403c38734394ba884d38",
+   "first_light_revision": "b2b281b1f5d17a32c1e7403c38734394ba884d38",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/emma_v1.0"
+  },
+  {
+   "full_name": "Quantum-L9/golden-repo",
+   "frozen_revision": "0b9f9202c80fc066e8c23dc1d783b99a2789160b",
+   "first_light_revision": "0b9f9202c80fc066e8c23dc1d783b99a2789160b",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/golden-repo"
+  },
+  {
+   "full_name": "Quantum-L9/igorbot",
+   "frozen_revision": "d943e796e4ab84fa26fc36680e61da40c0cac960",
+   "first_light_revision": "d943e796e4ab84fa26fc36680e61da40c0cac960",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/igorbot"
+  },
+  {
+   "full_name": "Quantum-L9/infisical-config",
+   "frozen_revision": "331ef590a73dd208e705d99a1f5137fa094de910",
+   "first_light_revision": "331ef590a73dd208e705d99a1f5137fa094de910",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/infisical-config"
+  },
+  {
+   "full_name": "Quantum-L9/l9-assurance",
+   "frozen_revision": "42fd8d578601b1517d6449ad565f3ba4a336f321",
+   "first_light_revision": "42fd8d578601b1517d6449ad565f3ba4a336f321",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-assurance"
+  },
+  {
+   "full_name": "Quantum-L9/l9-ci-core",
+   "frozen_revision": "7f4c764f0a7764a3f4be53639abb27f0ee5e3cda",
+   "first_light_revision": "003b9c13e94810101f8279967ac6285538b75021",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/l9-ci-core"
+  },
+  {
+   "full_name": "Quantum-L9/l9-ci-debt-intelligence",
+   "frozen_revision": "7e409f4195386496fc1ff41518a0cb4f5952f079",
+   "first_light_revision": "0a0a740f8f4ae0b51341a61c1cff95c1d9bcc7d9",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/l9-ci-debt-intelligence"
+  },
+  {
+   "full_name": "Quantum-L9/l9-ci-debt-lsp",
+   "frozen_revision": "c779a0fd07a77ec562fbea696d345aa438c56ed3",
+   "first_light_revision": "9987d41b364fb739b2188858a716ebe1e650583f",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/l9-ci-debt-lsp"
+  },
+  {
+   "full_name": "Quantum-L9/l9-ci-debt-resolver",
+   "frozen_revision": "af24165e6c89b822f80763751109040fe893bc20",
+   "first_light_revision": "af24165e6c89b822f80763751109040fe893bc20",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-ci-debt-resolver"
+  },
+  {
+   "full_name": "Quantum-L9/l9-ci-sdk",
+   "frozen_revision": "9a178c53fb8c16c711048be3b1149f53e76a763e",
+   "first_light_revision": "ca78c6de64fce1bec8c2410b9648d3bba76172fd",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/l9-ci-sdk"
+  },
+  {
+   "full_name": "Quantum-L9/l9-codegen",
+   "frozen_revision": "ecdd14fdd23d0e366887366d0200d433bd2c6458",
+   "first_light_revision": "ecdd14fdd23d0e366887366d0200d433bd2c6458",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-codegen"
+  },
+  {
+   "full_name": "Quantum-L9/l9-cognitive-runtime",
+   "frozen_revision": "50621935a3b745c52313f443fd802212b6a5daa9",
+   "first_light_revision": "50621935a3b745c52313f443fd802212b6a5daa9",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-cognitive-runtime"
+  },
+  {
+   "full_name": "Quantum-L9/l9-conformance",
+   "frozen_revision": "42dcd69a109ad1d5ad44605fb225cff70a13f74c",
+   "first_light_revision": "42dcd69a109ad1d5ad44605fb225cff70a13f74c",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-conformance"
+  },
+  {
+   "full_name": "Quantum-L9/l9-constellation-ingest",
+   "frozen_revision": "eb900366acb0d3244657f959986b43dc1d6d5680",
+   "first_light_revision": "eb900366acb0d3244657f959986b43dc1d6d5680",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-constellation-ingest"
+  },
+  {
+   "full_name": "Quantum-L9/l9-constellation-topology",
+   "frozen_revision": "ec92dc81cbbf38dfebbbb06b71940b080126d35c",
+   "first_light_revision": "740d7edaf2358a2b2ba3354ffc9192b56eaa157d",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/l9-constellation-topology"
+  },
+  {
+   "full_name": "Quantum-L9/l9-cto",
+   "frozen_revision": "776bf151e2fd3a87ce00eea7929142b05c61555d",
+   "first_light_revision": "776bf151e2fd3a87ce00eea7929142b05c61555d",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-cto"
+  },
+  {
+   "full_name": "Quantum-L9/l9-dependency-template",
+   "frozen_revision": "16af6991305d3e208eccddbc6e37bf07273a6d87",
+   "first_light_revision": "16af6991305d3e208eccddbc6e37bf07273a6d87",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-dependency-template"
+  },
+  {
+   "full_name": "Quantum-L9/l9-deploy",
+   "frozen_revision": "cb40977db6f8221ac7bb7a45ec54e768ca686732",
+   "first_light_revision": "cb40977db6f8221ac7bb7a45ec54e768ca686732",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-deploy"
+  },
+  {
+   "full_name": "Quantum-L9/l9-devpack-compiler",
+   "frozen_revision": "41bdf37db27e287cac57a6dbe5ced04182051836",
+   "first_light_revision": "41bdf37db27e287cac57a6dbe5ced04182051836",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-devpack-compiler"
+  },
+  {
+   "full_name": "Quantum-L9/l9-goose",
+   "frozen_revision": "fa9bc956c3c1a8a15336c65d8714cd586d7edbba",
+   "first_light_revision": "fa9bc956c3c1a8a15336c65d8714cd586d7edbba",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-goose"
+  },
+  {
+   "full_name": "Quantum-L9/l9-graphiti-memory",
+   "frozen_revision": "e86307a16a0125e8ab11af91c921fb215a97e1f2",
+   "first_light_revision": "e86307a16a0125e8ab11af91c921fb215a97e1f2",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-graphiti-memory"
+  },
+  {
+   "full_name": "Quantum-L9/l9-harness",
+   "frozen_revision": "dcd461c26417020523cf0fa26b2a9ba119ee5360",
+   "first_light_revision": "dcd461c26417020523cf0fa26b2a9ba119ee5360",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-harness"
+  },
+  {
+   "full_name": "Quantum-L9/l9-meta-injector",
+   "frozen_revision": "d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf",
+   "first_light_revision": "22b1949bf1ca895f8d3082f84e4859a3a281c3b8",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/l9-meta-injector"
+  },
+  {
+   "full_name": "Quantum-L9/l9-node-chain-of-search",
+   "frozen_revision": "fce7b213b54a716b275f46f63f1cb4a6808a9c06",
+   "first_light_revision": "fce7b213b54a716b275f46f63f1cb4a6808a9c06",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-node-chain-of-search"
+  },
+  {
+   "full_name": "Quantum-L9/l9-node-template",
+   "frozen_revision": "5c2d93ae9273adef54d15b6afdd8b8124f16bf35",
+   "first_light_revision": "5c2d93ae9273adef54d15b6afdd8b8124f16bf35",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-node-template"
+  },
+  {
+   "full_name": "Quantum-L9/l9-observability-core",
+   "frozen_revision": "45d925fc10a2b75d7973879ca3e754f44dd61201",
+   "first_light_revision": "45d925fc10a2b75d7973879ca3e754f44dd61201",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-observability-core"
+  },
+  {
+   "full_name": "Quantum-L9/l9-pr-repair",
+   "frozen_revision": "4a05eb0791fc1b6e2fe1d96135860d3ed48f3e1a",
+   "first_light_revision": "48f74f5c3492a54f6f159d88e8ab633f89d04175",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/l9-pr-repair"
+  },
+  {
+   "full_name": "Quantum-L9/l9-repo-template",
+   "frozen_revision": "2e4fed79dc43b693513c3d896da2e1dad69d8b48",
+   "first_light_revision": "2e4fed79dc43b693513c3d896da2e1dad69d8b48",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-repo-template"
+  },
+  {
+   "full_name": "Quantum-L9/l9-semantic-compiler-engine",
+   "frozen_revision": "2a8fc06dd928e539beeb8d3c15723c6903d4d1ec",
+   "first_light_revision": "f590ab34b8f57da2c48affa988355f443c891819",
+   "freeze_status": "CHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl3/src/l9-semantic-compiler-engine"
+  },
+  {
+   "full_name": "Quantum-L9/l9-state",
+   "frozen_revision": "354a177e0fa7e3e50d7954df00ea9b5f796fccf7",
+   "first_light_revision": "354a177e0fa7e3e50d7954df00ea9b5f796fccf7",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-state"
+  },
+  {
+   "full_name": "Quantum-L9/l9-wip",
+   "frozen_revision": "8112a1bd2256f0fe4a502e2dfafb6d80dbb07260",
+   "first_light_revision": "8112a1bd2256f0fe4a502e2dfafb6d80dbb07260",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/l9-wip"
+  },
+  {
+   "full_name": "Quantum-L9/odoo-enterprise",
+   "frozen_revision": "3225e0e80692b77e49e0bfe021aab0ee6f757b96",
+   "first_light_revision": "3225e0e80692b77e49e0bfe021aab0ee6f757b96",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/odoo-enterprise"
+  },
+  {
+   "full_name": "Quantum-L9/openclaw",
+   "frozen_revision": "f7669cb8847966437d3280c282e1ed34c2ff42c1",
+   "first_light_revision": "f7669cb8847966437d3280c282e1ed34c2ff42c1",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/openclaw"
+  },
+  {
+   "full_name": "Quantum-L9/platform-state-service",
+   "frozen_revision": "bafb98b5d9a3aaea0c27ea9766c9488625e0d1c8",
+   "first_light_revision": "bafb98b5d9a3aaea0c27ea9766c9488625e0d1c8",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/platform-state-service"
+  },
+  {
+   "full_name": "Quantum-L9/quantum-dashboard",
+   "frozen_revision": "2b36b727d0f3157bb6e50f345c26083149cf73c8",
+   "first_light_revision": "2b36b727d0f3157bb6e50f345c26083149cf73c8",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/quantum-dashboard"
+  },
+  {
+   "full_name": "Quantum-L9/safehavenrr-site",
+   "frozen_revision": "6c9433fac841cad85a051601db9ce9a642a5ca4a",
+   "first_light_revision": "6c9433fac841cad85a051601db9ce9a642a5ca4a",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/safehavenrr-site"
+  },
+  {
+   "full_name": "Quantum-L9/venture-forge-toolbox",
+   "frozen_revision": "fba7c1d6f6ab8f8a716d16bcbcef686873afcd18",
+   "first_light_revision": "fba7c1d6f6ab8f8a716d16bcbcef686873afcd18",
+   "freeze_status": "UNCHANGED_SINCE_FIRST_LIGHT",
+   "checkout": "${FL_ROOT}/fl/src/venture-forge-toolbox"
+  }
+ ],
+ "path_redaction": "checkout paths rewritten relative to ${FL_ROOT}; unredacted copy in first-light-ii-2026-12-09.zip"
+}

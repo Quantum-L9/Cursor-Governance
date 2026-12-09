@@ -1,0 +1,483 @@
+{
+ "schema": "first-light-ii.delivery-manifest/v1",
+ "produced": "2026-12-09",
+ "pair": {
+  "meta": {
+   "version": "4.6.0",
+   "commit": "d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf"
+  },
+  "topology": {
+   "version": "4.1.0",
+   "commit": "ec92dc81cbbf38dfebbbb06b71940b080126d35c"
+  }
+ },
+ "status": "advisory_non_admitted",
+ "grants_permission": false,
+ "assurance": "self-verified by producing agent; not independent",
+ "repository_copy_excludes": [
+  "artifacts/snapshot/reports/*/uncertainty-json (about 9 MB)",
+  "artifacts/*/rmp-emission-receipt.json (contain container paths)"
+ ],
+ "files": [
+  {
+   "path": "DAILY_OBSERVATION_RUNBOOK.md",
+   "sha256": "dd47f651c75b3fe11e3ec0e7c388db3505f7795ac1bced4f2a6f27ebf35a49f7",
+   "bytes": 2529
+  },
+  {
+   "path": "EXECUTIVE_REPORT.md",
+   "sha256": "10ca52d8456bdf05b08c2128e87bca995dcaccf958117fbdb5541bb699035d61",
+   "bytes": 7666
+  },
+  {
+   "path": "artifacts/impact/claims-diff-P2-summary.json",
+   "sha256": "24669065b2af79acb8292fc5e410c7cb3ec1988a81ed9c1e3703f5b55b3fbf53",
+   "bytes": 46935
+  },
+  {
+   "path": "artifacts/impact/impact-l9-ci-core-fl2.json",
+   "sha256": "8232bb79e485566f63db5486c8254d146184e339af2c00c96b8d1831fb57882e",
+   "bytes": 342
+  },
+  {
+   "path": "artifacts/impact/impact-l9-ci-core-fl3.json",
+   "sha256": "8232bb79e485566f63db5486c8254d146184e339af2c00c96b8d1831fb57882e",
+   "bytes": 342
+  },
+  {
+   "path": "artifacts/impact/impact-l9-ci-sdk-fl2.json",
+   "sha256": "dfa23964466e4ad0c9cd70a43e5ee6d85f0218ff240c6be343692f143b90c5a7",
+   "bytes": 341
+  },
+  {
+   "path": "artifacts/impact/impact-l9-ci-sdk-fl3.json",
+   "sha256": "dfa23964466e4ad0c9cd70a43e5ee6d85f0218ff240c6be343692f143b90c5a7",
+   "bytes": 341
+  },
+  {
+   "path": "artifacts/impact/impact-l9-meta-injector-fl2.json",
+   "sha256": "f130363928786e0425729e84b5c081f0495195a940aecccabc7274c7c7d96d5c",
+   "bytes": 661
+  },
+  {
+   "path": "artifacts/impact/impact-l9-meta-injector-fl3.json",
+   "sha256": "6e0c16c3cf286a105ede4a8e19db36b1fd793f94f8528e20be00bbefb5251e92",
+   "bytes": 661
+  },
+  {
+   "path": "artifacts/memory/publication-plan-manifest.json",
+   "sha256": "52eaffcbcc6d2063ebda5805d940f8f4b718fd25745bfb0450a86f19ea71167d",
+   "bytes": 785
+  },
+  {
+   "path": "artifacts/reprocess/analysis-first-light-baseline.json",
+   "sha256": "ce804bcaf9e210b1a0703a8698c586e4afc5356561f8b861315ae15849c946a6",
+   "bytes": 160188
+  },
+  {
+   "path": "artifacts/reprocess/analysis-first-light-ii.json",
+   "sha256": "257d120a02f0439cb031b710d008986437f96ce4b19f8a5e40df0c2369bde396",
+   "bytes": 192725
+  },
+  {
+   "path": "artifacts/reprocess/comparison-vs-first-light.json",
+   "sha256": "04764ce94ac82cc205e53df7c83723f68dc887700783cec34efff33149b3f714",
+   "bytes": 24581
+  },
+  {
+   "path": "artifacts/reprocess/receipts/determinism-P1-platform.json",
+   "sha256": "ba2210275eaf78dacf424ddec066c98df568c0674f460deb9f93f0681797e45f",
+   "bytes": 635
+  },
+  {
+   "path": "artifacts/reprocess/receipts/determinism-P2-governance.json",
+   "sha256": "a51b8feda2fa2ae4c74f2cb6ec01eb056a6780b336eb3c1bde4f26f9d47ea7e3",
+   "bytes": 635
+  },
+  {
+   "path": "artifacts/reprocess/receipts/determinism-P3-applications-a.json",
+   "sha256": "5bfa23102d43d8d33673af6fd368b8ffd2c38ef01ae213dd3e868b10a2878cd5",
+   "bytes": 635
+  },
+  {
+   "path": "artifacts/reprocess/receipts/determinism-P4-applications-b.json",
+   "sha256": "28bbfcd05b03672a6c53b89ec116c8b9bd7880ff69cec97ca1ac7b1b11891c39",
+   "bytes": 635
+  },
+  {
+   "path": "artifacts/reprocess/receipts/validate-P1-platform.json",
+   "sha256": "031415e5fa5be252e02c9e28e89b0efe11d65affd3e0aafa4b42e356e68e0cd8",
+   "bytes": 354
+  },
+  {
+   "path": "artifacts/reprocess/receipts/validate-P2-governance.json",
+   "sha256": "85907036ab885f825019d7f5e7b28c2e9ea93ed8368ccb225eec82f008fb137e",
+   "bytes": 354
+  },
+  {
+   "path": "artifacts/reprocess/receipts/validate-P3-applications-a.json",
+   "sha256": "29014dcd7336d426fba09222f704afc1d0705f868f645e6feeb09db7fdc7f965",
+   "bytes": 354
+  },
+  {
+   "path": "artifacts/reprocess/receipts/validate-P4-applications-b.json",
+   "sha256": "43523c889573a9b3c53c9d2fb6b971acdc565af173a3491ba2ab1ab2a43ab211",
+   "bytes": 354
+  },
+  {
+   "path": "artifacts/reprocess/revision-inventory-frozen.json",
+   "sha256": "fb6e1f46dc13ea0181e20c1961ee20f997239e1e23bd488aec374688677489f1",
+   "bytes": 26086
+  },
+  {
+   "path": "artifacts/reprocess/rmp-emission-receipt.json",
+   "sha256": "986ee9648f5c9ae0d5766b88e46a5fbc84bc94d9cd01e377d2f386641eb0f810",
+   "bytes": 42003
+  },
+  {
+   "path": "artifacts/snapshot/analysis-current.json",
+   "sha256": "49e263a59b26763c91d6a618a4b07723b0deee7320eb3f6926cafe4c126bdd9b",
+   "bytes": 192725
+  },
+  {
+   "path": "artifacts/snapshot/comparison-vs-first-light-ii.json",
+   "sha256": "3e57f224fc60abb4db5dae7f32fe2ea161c11a3418c3ae435e17242888d17d66",
+   "bytes": 14897
+  },
+  {
+   "path": "artifacts/snapshot/receipts/determinism-P1-platform.json",
+   "sha256": "d3839c3fa9c009db6b7d13e14b1cf939aeb991a3aab2e69e57a5d5aa5edbf16f",
+   "bytes": 635
+  },
+  {
+   "path": "artifacts/snapshot/receipts/determinism-P2-governance.json",
+   "sha256": "384ca63bec8596f60aefcecf71c2ec004edc3c3448d6416b4abe6dd5bc8b64e3",
+   "bytes": 635
+  },
+  {
+   "path": "artifacts/snapshot/receipts/determinism-P3-applications-a.json",
+   "sha256": "0f01593151e00e2cc8910400ed0a52efddad1a151c09bb4ddd031fa8f9049734",
+   "bytes": 635
+  },
+  {
+   "path": "artifacts/snapshot/receipts/determinism-P4-applications-b.json",
+   "sha256": "e66b228aa9bf5fa515c5f9798f9979416ff0d716003d50a2dd841f4cbd7e9234",
+   "bytes": 635
+  },
+  {
+   "path": "artifacts/snapshot/receipts/validate-P1-platform.json",
+   "sha256": "a1f99500ea5dc6808ae7f12b56c64c6d0d49f38bcd4c75a7fa3fdcf0698af608",
+   "bytes": 354
+  },
+  {
+   "path": "artifacts/snapshot/receipts/validate-P2-governance.json",
+   "sha256": "1856ca6005d72b1fe9d1f1cdc00b74be027e78267ab3a1c831fbaf522fc8e37e",
+   "bytes": 354
+  },
+  {
+   "path": "artifacts/snapshot/receipts/validate-P3-applications-a.json",
+   "sha256": "c0dca20066e030ed637b23918db3c0e08d07145eb0363655f0f089b39e3eaa60",
+   "bytes": 354
+  },
+  {
+   "path": "artifacts/snapshot/receipts/validate-P4-applications-b.json",
+   "sha256": "1b89d52a56a9831c96a424a3b718a74f2ff46339955d1e412212126106c9bed9",
+   "bytes": 354
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/bridge-gaps-json/bridge-gaps.json",
+   "sha256": "b37869ca187fa0c7c5ebf4b60f1308b9a6a242fb162ff7807b0e14bffbf2c58b",
+   "bytes": 91375
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/bridge-gaps-json/report-manifest.json",
+   "sha256": "4e19d6d5e6d018e083bbbfd69fb1292aff7e9595b1eb55c8aa78226dbbb979a5",
+   "bytes": 821
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/capability-discovery-json/capability-discovery.json",
+   "sha256": "2164a5e6450dc19c96062a3c9ac7228c02060a445411de4f5dc1f0258dc9c593",
+   "bytes": 104735
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/capability-discovery-json/report-manifest.json",
+   "sha256": "02950fe18547676c029716ec089a1a1b2e1884eb21c7f348b985d6bae4af6e31",
+   "bytes": 839
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/dependency-resolution-json/dependency-resolution.json",
+   "sha256": "300845ff654b325a7cfe0fea5bc256e3e5f57ba2d4b0bdc18b15a2ba1099140c",
+   "bytes": 13438
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/dependency-resolution-json/report-manifest.json",
+   "sha256": "59d3d86f82c886c5e0decec9ead64ba71afa8befde90921f4dc191e2bbbb7668",
+   "bytes": 841
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/maturity-csv/maturity-scorecard.csv",
+   "sha256": "70316e93bce91e3b8684e1d53b478adba900c4a92176276d5a541d75fcde6ee4",
+   "bytes": 2488
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/maturity-csv/report-manifest.json",
+   "sha256": "dd54797e3ed20931139586acd32316890accb94ee988d399a10642ee73ace969",
+   "bytes": 815
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/risk-markdown/report-manifest.json",
+   "sha256": "41ccff746522009d8ee846bf32295d4d79c36bd47a9ca9db83b799fcb408b3df",
+   "bytes": 815
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/risk-markdown/risk-register.md",
+   "sha256": "03033336939db4c5d8da692d23d21cb10cabc1cbd938d53031b1d00cb31369ac",
+   "bytes": 18582
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/uncertainty-json/report-manifest.json",
+   "sha256": "70d8925858d9fed6e80164a0a40262d0d2a7e51ddcf502660dd30b925b4eea11",
+   "bytes": 821
+  },
+  {
+   "path": "artifacts/snapshot/reports/P1-platform/uncertainty-json/uncertainty.json",
+   "sha256": "388904eb5264f472aa6a367406bae890d36b175f038e8fbac34a2175f953dd5e",
+   "bytes": 3147145
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/bridge-gaps-json/bridge-gaps.json",
+   "sha256": "79394e0986c308851f2aacf4ecbed3b6d02d32b2f290a22d03a75584f8b3e70d",
+   "bytes": 22787
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/bridge-gaps-json/report-manifest.json",
+   "sha256": "c52c2769d7ab6188cfdad242acfde051fc55493a98c026273b97a133a240268e",
+   "bytes": 821
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/capability-discovery-json/capability-discovery.json",
+   "sha256": "19d21b2d54953883a7694b48bd26564e7c4ccf3dded14d9d638c20d9fcc06d78",
+   "bytes": 22682
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/capability-discovery-json/report-manifest.json",
+   "sha256": "ebd6e2c59dc8e34ee24ceeffa16567500e64a808afd74ba5b5b8d6d6881817be",
+   "bytes": 839
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/dependency-resolution-json/dependency-resolution.json",
+   "sha256": "83052aba03b1e6ba020462fa14d1e73b0a1bb23f4c9ce7526f0244e54bcb27e2",
+   "bytes": 8539
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/dependency-resolution-json/report-manifest.json",
+   "sha256": "74557bf02f6f6fd77a0b835fbee69280a353ca22a4dbda298fa864a7c20be197",
+   "bytes": 841
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/maturity-csv/maturity-scorecard.csv",
+   "sha256": "8c3d7719cde3d90c9ff260e27f4f715c6829eb9d45faa5a7f235706bf8e03cf7",
+   "bytes": 590
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/maturity-csv/report-manifest.json",
+   "sha256": "c0747a677bfc539c5226ab29388a81d0d3cb718437db7a353f1f22ebe16f6af2",
+   "bytes": 815
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/risk-markdown/report-manifest.json",
+   "sha256": "d6c65f0bbd55b9001fc21d14f9afa7df5563835b0a8ded9cb018f73ab6e17bad",
+   "bytes": 815
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/risk-markdown/risk-register.md",
+   "sha256": "c44524fdc93718e15cec660541d0b02f71bd7bfcb09a86a2cf13947a308536ed",
+   "bytes": 2435
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/uncertainty-json/report-manifest.json",
+   "sha256": "6d934d23767a7e9718dbd4854f0859450385983bcb4e57bf3dabcda4f959461d",
+   "bytes": 821
+  },
+  {
+   "path": "artifacts/snapshot/reports/P2-governance/uncertainty-json/uncertainty.json",
+   "sha256": "ec15865e2c86a3491b8df394b09a9f504d1443080fd8f2fef3659ad374be514f",
+   "bytes": 1609383
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/bridge-gaps-json/bridge-gaps.json",
+   "sha256": "afd9b16eeff073d5abe6c3324b90d46902efaeba14f0e9e022f974ccce5e181b",
+   "bytes": 285484
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/bridge-gaps-json/report-manifest.json",
+   "sha256": "ca3e9b6ca0f9ed286dd30ff09ab2dd340dc469be08f5242f98b6ae8f805d7458",
+   "bytes": 821
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/capability-discovery-json/capability-discovery.json",
+   "sha256": "38bbc37bd802219589e521547fa4a3abd609f39a9aace046fc4122d36950b67a",
+   "bytes": 419252
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/capability-discovery-json/report-manifest.json",
+   "sha256": "babbc6c4b9b91f35bed428cbdd1837a2b0dea8b825cdac1b16905c7cca78ddeb",
+   "bytes": 839
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/dependency-resolution-json/dependency-resolution.json",
+   "sha256": "7217b6ce7fd7533c140a24bda30cdbb51031eaae47178c96c8adcd32d2a2b130",
+   "bytes": 6154
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/dependency-resolution-json/report-manifest.json",
+   "sha256": "36da2ebaea1dfa4c070da96dbcd8faae231fe9531675636ed7328dca5330ee3f",
+   "bytes": 841
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/maturity-csv/maturity-scorecard.csv",
+   "sha256": "0a2d5eef350c872bfe697f61f924a2d62023934f0f78609ce3fa98393157318d",
+   "bytes": 1164
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/maturity-csv/report-manifest.json",
+   "sha256": "aa850aa6cc24e3ecc3b92dd8742062aa891c5fce03215bbe77e42495fcb8496d",
+   "bytes": 815
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/risk-markdown/report-manifest.json",
+   "sha256": "35b234f574d6d8c2a46c27e74a44e204159bdbd197e97104abc5f392bae148d6",
+   "bytes": 815
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/risk-markdown/risk-register.md",
+   "sha256": "f5b86d744bf916889fbc0100bf92cc93509569c7792082a97eea61a9c22d0655",
+   "bytes": 9107
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/uncertainty-json/report-manifest.json",
+   "sha256": "66681fe63815a0c504bfec4c3c42569c319a98a6686ee110f751a8e469f92d99",
+   "bytes": 821
+  },
+  {
+   "path": "artifacts/snapshot/reports/P3-applications-a/uncertainty-json/uncertainty.json",
+   "sha256": "bc2440da776be5e7fa2b402e82ff5c9fff95483dd989bf6231afb239487a55fd",
+   "bytes": 1859344
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/bridge-gaps-json/bridge-gaps.json",
+   "sha256": "b7368445ee060a1d53b84923a4548e715e23c6ba6299853c4492dcda48fe8c30",
+   "bytes": 53560
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/bridge-gaps-json/report-manifest.json",
+   "sha256": "2a780d242711c20910a3d70d2c6462987fb81cfda4a7aec28baa86896dc75e37",
+   "bytes": 821
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/capability-discovery-json/capability-discovery.json",
+   "sha256": "6befb9c716a9a429ccaa27a04d93d8acf38c55b09162b2a478be12af2bfc2434",
+   "bytes": 89478
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/capability-discovery-json/report-manifest.json",
+   "sha256": "9e55544bd06bcc30819b8cadb00e82dcce08ae1e20baa949fcc07cc352dd5b00",
+   "bytes": 839
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/dependency-resolution-json/dependency-resolution.json",
+   "sha256": "5099720918b1bfe0270736a8c80c09228231a97d84a0ce1a457af56b20d77fbd",
+   "bytes": 6154
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/dependency-resolution-json/report-manifest.json",
+   "sha256": "200644b89067c01ceb541378a2f239042db99b264d9507150d5c79155f864013",
+   "bytes": 841
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/maturity-csv/maturity-scorecard.csv",
+   "sha256": "b63fdd8bafe333e554fdfa9e78cba1a07d4160fcb970c89b2727b1c7fc2d08a5",
+   "bytes": 1215
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/maturity-csv/report-manifest.json",
+   "sha256": "a50e9b39a424781a9e1f957f1344addd0b8fc944e05d1092c83e230d242d12d8",
+   "bytes": 815
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/risk-markdown/report-manifest.json",
+   "sha256": "69aa896920fbf2164f2a5bd21f7277a76aa7d0af4bd7ca5c3d5a1a360334fc43",
+   "bytes": 815
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/risk-markdown/risk-register.md",
+   "sha256": "48ede3287ce63acc599621defb4a65a631efe7a1e2cd7f53e2eda9263cca5ca7",
+   "bytes": 8767
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/uncertainty-json/report-manifest.json",
+   "sha256": "de24a56648b3d55a4b08ca0d1e229cdc5314f46228ec29bd29d0f583d6e4769c",
+   "bytes": 821
+  },
+  {
+   "path": "artifacts/snapshot/reports/P4-applications-b/uncertainty-json/uncertainty.json",
+   "sha256": "552ea7b1d0e8f464a601e70e269a2141258ec05c42b5619ece96bf1e83da62bd",
+   "bytes": 2573732
+  },
+  {
+   "path": "artifacts/snapshot/revision-inventory.json",
+   "sha256": "41e066b6061633578452d8fcd2ebb071b62f376d7795d991c16faa90a2b1e139",
+   "bytes": 19675
+  },
+  {
+   "path": "artifacts/snapshot/rmp-emission-receipt.json",
+   "sha256": "5beca1443f910c2f0908838a144652dd3a662f2f4eced917fc65f1c341044d95",
+   "bytes": 42001
+  },
+  {
+   "path": "process/analyze.py",
+   "sha256": "30b558d968fa1e53e6efcc9389103e2d17bfadc3ab349040d0f12b7c29708137",
+   "bytes": 3400
+  },
+  {
+   "path": "process/compare.py",
+   "sha256": "479ccd2a64d438847be9e282e8f5093d90003456fcc94fd546aa0adf47dca668",
+   "bytes": 3175
+  },
+  {
+   "path": "process/compile_parts.sh",
+   "sha256": "7fadb4ec323acf2590f763e0d072fda7c42a85c34e5ea10fcbf008b13dae65be",
+   "bytes": 431
+  },
+  {
+   "path": "process/emit_rmps.py",
+   "sha256": "44d2754bc360e6fd485dcf54c60651f6a612cd9e6dc304b6fbeaecb0f203cefe",
+   "bytes": 1988
+  },
+  {
+   "path": "process/partitions.json",
+   "sha256": "1218ec21fdfb39cca0d939bff309b3cebe948e55d6c9c996a34f4b192f5dbb7e",
+   "bytes": 1821
+  },
+  {
+   "path": "process/post_parts.sh",
+   "sha256": "a734537feb1235d3dc7681f0cf20deae46c92d0b81b424ac200e3d515ef1d2a4",
+   "bytes": 1274
+  },
+  {
+   "path": "process/snapshot.py",
+   "sha256": "52d03e70cfd88f4100dbe3f45f61bed491148262acdbbc96a4eace41811d26ba",
+   "bytes": 2228
+  },
+  {
+   "path": "process/summarize_diff.py",
+   "sha256": "df505e1a2fbc831276f30a4b2f895389f9f85968efa6fdc98a111dd4f19cc25f",
+   "bytes": 2103
+  }
+ ],
+ "repository_copy_modified": [
+  "artifacts/*/revision-inventory*.json (checkout paths redacted to ${FL_ROOT})",
+  "process/* (machine paths replaced by FL_ROOT / TOPOLOGY_CHECKOUT)"
+ ],
+ "hashes_refer_to": "first-light-ii-2026-12-09.zip contents (sha256 f16cc470f9178c7a9a35569ca6a01077b457d23d8715e4206a86aaff24838eb1)"
+}
