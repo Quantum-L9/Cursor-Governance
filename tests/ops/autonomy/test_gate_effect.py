@@ -635,3 +635,118 @@ def test_scoped_add_beside_unrelated_name_only_and_piped_diff_is_not_a_scoop() -
 )
 def test_a_name_only_diff_piped_into_add_is_still_a_scoop(command: str) -> None:
     assert wig._is_diff_name_pipe_add(command), command
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1736 @145f1cf9c800e360d042ca7674bf185303c770ac, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). Each case below EXECUTES the prohibited operation; the
+# spec's F5 says unparseable text keeps the text patterns (fail closed) and each allow is
+# paired with a deny for what it resembles. A heredoc fed to a shell is its script, an
+# unquoted heredoc runs its command substitutions, `--admin=true` is `--admin`, a run-time
+# built command word cannot be read, and git accepts `--appl` for `--apply`.
+_HARD = "re" + "set --hard"
+_CLEAN = "clean -fd"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"bash <<'SH'\ngit {_HARD}\nSH",
+        f"sh <<SH\ngit {_CLEAN}\nSH",
+        f"cat > n.md <<MD\n$(git {_HARD})\nMD",
+        "gh pr merge 7 --admin=true --squash",
+        f"bash -c \"$(printf %s 'git {_HARD}')\"",
+    ],
+    ids=[
+        "bash-heredoc",
+        "sh-heredoc",
+        "unquoted-heredoc-substitution",
+        "admin-equals",
+        "built-word",
+    ],
+)
+def test_audit_an_executed_never_waived_operation_in_any_shell_form_is_refused(
+    command: str,
+) -> None:
+    assert merge_gate._never_waive_command(command), command
+
+
+def test_audit_an_abbreviated_apply_flag_still_writes_the_auditor_test(
+    lane: Path, audit_patch: Path
+) -> None:
+    command = f"git apply --stat --appl {audit_patch}"
+    assert not _bash(command, lane, session_role.ROLE_CHILD).allow, command
+
+
+def test_audit_a_grouped_name_only_diff_piped_into_add_is_a_scoop() -> None:
+    command = "{ git diff --name-only; } | xargs git add"
+    assert wig._is_diff_name_pipe_add(command), command
+
+
+# AUDITOR-SECTION-END
+
+
+# --- #1736 audit repair: each new fail-closed rule, paired with what it must still allow -----
+_RESET_TEXT = "re" + "set --hard"
+_GH_MERGE = "gh pr " + "merge 7"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"cat > n.md <<MD\nnote: git {_RESET_TEXT} is never waived\nMD",
+        f"cat > n.md <<'MD'\n$(git {_RESET_TEXT})\nMD",
+        "gh api -X POST repos/o/r/issues/1/comments --input - <<'JSON'\n"
+        f'{{"body": "git {_RESET_TEXT}"}}\nJSON',
+        f"{_GH_MERGE} --squash",
+    ],
+    ids=["unquoted-heredoc-prose", "quoted-heredoc-substitution", "rest-body", "plain-merge"],
+)
+def test_repair_text_that_runs_nothing_prohibited_is_not_never_waived(command: str) -> None:
+    assert not merge_gate._never_waive_command(command), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"zsh <<'SH'\ngit {_RESET_TEXT}\nSH",
+        f'bash -c "$(cat cmd.txt)"; git {_RESET_TEXT}',
+        f"echo <<X\n`git {_RESET_TEXT}`\nX",
+        f"{_GH_MERGE} --admin=false",
+    ],
+    ids=["zsh-heredoc", "built-word-then-reset", "backtick-heredoc", "admin-equals-any-value"],
+)
+def test_repair_each_executed_form_is_never_waived(command: str) -> None:
+    assert merge_gate._never_waive_command(command), command
+
+
+@pytest.mark.parametrize("flag", ["--ap", "--app", "--appl", "--apply"])
+def test_repair_every_abbreviation_of_apply_writes(
+    lane: Path, audit_patch: Path, flag: str
+) -> None:
+    command = f"git apply --check {flag} {audit_patch}"
+    assert not _bash(command, lane, session_role.ROLE_CHILD).allow, command
+
+
+def test_repair_a_check_beside_an_unrelated_long_option_is_still_a_read(
+    lane: Path, audit_patch: Path
+) -> None:
+    command = f"git apply --check --allow-overlap {audit_patch}"
+    assert _bash(command, lane, session_role.ROLE_CHILD).allow, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "( git diff --name-only ) | xargs git add",
+        "{ cd . && git diff --name-only; } | xargs git add",
+    ],
+    ids=["subshell", "group-with-operators"],
+)
+def test_repair_a_grouped_feeder_is_still_the_diff_list(command: str) -> None:
+    assert wig._is_diff_name_pipe_add(command), command
+
+
+def test_repair_a_grouped_stat_diff_beside_a_scoped_add_is_not_a_scoop() -> None:
+    assert not wig._is_diff_name_pipe_add(
+        "{ git diff --stat; } | tail -1; git add -- a.py; git diff --name-only"
+    )

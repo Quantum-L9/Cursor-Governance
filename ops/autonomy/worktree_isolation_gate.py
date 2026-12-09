@@ -162,6 +162,32 @@ def _authorized(env_key: str) -> bool:
     return bool(os.environ.get(env_key, "").strip())
 
 
+def _pipe_feeder(before: str) -> str:
+    """The command that feeds a pipe: the text back to the last list operator at the top
+    level. Operators inside a ``{ …; }`` or ``( … )`` group belong to the group, so a
+    grouped ``{ git diff --name-only; } | xargs git add`` is fed by the whole group (#1736
+    audit), not by the empty text after its inner ``;``."""
+    depth = 0
+    start = 0
+    index = 0
+    while index < len(before):
+        char = before[index]
+        prev = before[index - 1] if index else " "
+        nxt = before[index + 1] if index + 1 < len(before) else " "
+        if char == "(" or (char == "{" and prev in " \t\n;&|(" and nxt in " \t\n"):
+            depth += 1
+        elif depth and (char == ")" or (char == "}" and prev in " \t\n;")):
+            depth -= 1
+        elif depth == 0:
+            match = _LIST_OPERATOR.match(before, index)
+            if match:
+                start = match.end()
+                index = match.end()
+                continue
+        index += 1
+    return before[start:]
+
+
 def _is_diff_name_pipe_add(command: str) -> bool:
     """True for ``git diff --name-only | while read; do git add`` scoop loops."""
     if "|" not in command:
@@ -173,7 +199,7 @@ def _is_diff_name_pipe_add(command: str) -> bool:
     # anywhere in the line (lane GATE-EFFECT witness: `git add -- <paths> && git merge-tree
     # --name-only … && git diff --stat … | tail -1` was refused as a scoop loop).
     for pipe in _SINGLE_PIPE.finditer(command):
-        feeder = _LIST_OPERATOR.split(command[: pipe.start()])[-1]
+        feeder = _pipe_feeder(command[: pipe.start()])
         if not _DIFF_NAME.search(feeder):
             continue
         if ("--name-only" in feeder or "--name-status" in feeder) and _ADD.search(

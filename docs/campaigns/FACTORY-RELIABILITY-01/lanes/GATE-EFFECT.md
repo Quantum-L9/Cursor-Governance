@@ -38,6 +38,27 @@ Failing-first evidence: the new file was run against `git archive origin/main op
 
 Interface note: `_scope_expanding_files` gained an optional `source` keyword; four test stubs that pinned the old 3-argument seam (`test_publish_path_gate.py`, `test_pr_g_publication_gate.py`, `test_l4_local.py`, `test_git_execution_exemption.py`) now accept it, and one exact push-form dict gained `"source": "feat-a"`. No assertion was weakened.
 
+## Audit repair (#1736 @f65350ca, CTO REMEDIATE; master M-FR01-034)
+
+The auditor's section (`test_gate_effect.py`, auditor commit 542a9829, applied unedited with
+`git am`) showed seven forms that run a never-waived or writing operation and were allowed.
+Each is now refused, under F5's rule that text the gate cannot read keeps the text patterns.
+
+| # | Form | Cause | Repair |
+|---|---|---|---|
+| A1 | `bash <<'SH'` / `sh <<SH` running a hard reset or forced clean | F5 stripped heredoc bodies before unwrapping, so a shell's script on stdin was read as data | `unwrap_command(command)` unstripped (it already reads a heredoc fed to a shell as that shell's script), and every git builtin it unwraps is put to the guardrail again on its own |
+| A2 | unquoted heredoc whose body runs `$(git … hard reset)` | an unquoted body runs its command substitutions; the unwrapper reads every body as data | `_expanding_heredoc_bodies`: an unquoted body carrying `$(` or a backtick keeps the text patterns |
+| A3 | `gh pr merge --admin=true` | only the bare word `--admin` was matched | `_names_admin`: `--admin` or `--admin=<any value>`, also in `_shell_merge_reason` |
+| A4 | `bash -c "$(printf %s 'git … hard reset')"` | the unwrapper reported the run-time-built command word in `unparseable`, which F5 ignored | any `unparseable` report keeps the text patterns over the whole command |
+| A5 | `git apply --stat --appl` | git accepts a unique prefix of a long option; only `--apply` itself was read as applying | `_spells_apply`: every prefix of `--apply` from `--a` is an apply (fail closed) |
+| A6 | `{ git diff --name-only; } \| xargs git add` | the pipe's feeder was the text after the last `;`, which sits inside the group | `_pipe_feeder`: the feeder runs back to the last list operator at the top level, so a `{ …; }` or `( … )` group feeds the pipe whole |
+
+Paired tests (`test_repair_*`): allowed are an unquoted heredoc of prose, a quoted heredoc
+holding `$(…)`, a REST body naming the reset, a plain merge, `git apply --check
+--allow-overlap`, and a grouped `--stat` diff beside a scoped add. Refused are a `zsh` heredoc, a
+built word before a reset, a backtick heredoc, `--admin=false`, `--ap`/`--app`/`--appl`/`--apply`,
+and a subshell or operator-bearing group feeding `git add`.
+
 ## Corpus disposition
 
 | Issue | Friction id | Disposition | Evidence |

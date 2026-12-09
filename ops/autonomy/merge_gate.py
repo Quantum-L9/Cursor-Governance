@@ -1665,7 +1665,7 @@ def _shell_merge_reason(command: str, tool_name: str) -> str | None:
             "repository, PR and head; run the merge as its own command)"
         )
     for segment in segments:
-        if "--admin" in _argv_skip_env(segment_words(segment)):
+        if _names_admin(_argv_skip_env(segment_words(segment))):
             return NEVER_WAIVE_REASON
         reason = _authorized_merge_reason(
             segment, tool_name, {"command": segment}, _segment_merge_target(segment)
@@ -1810,6 +1810,38 @@ def _guardrail_destroys(command: str) -> bool | None:
     return False
 
 
+def _names_admin(words: list[str]) -> bool:
+    """``--admin`` in any spelling gh accepts: bare, or ``--admin=<value>`` (#1736 audit)."""
+    return any(word == "--admin" or word.startswith("--admin=") for word in words)
+
+
+#: A heredoc opener and its delimiter; group 1 is the quote (or backslash) that makes the
+#: body literal. An unquoted body runs its ``$( … )`` and backtick substitutions.
+_HEREDOC_OPENER = re.compile(r"<<-?\s*(['\"\\]?)([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _expanding_heredoc_bodies(command: str) -> list[str]:
+    """Bodies of unquoted heredocs that carry a command substitution (the shell runs it)."""
+    lines = command.splitlines()
+    found: list[str] = []
+    index = 0
+    while index < len(lines):
+        opener = _HEREDOC_OPENER.search(lines[index])
+        if opener is None:
+            index += 1
+            continue
+        quoted, delimiter = opener.group(1), opener.group(2)
+        end = next(
+            (later for later in range(index + 1, len(lines)) if lines[later].strip() == delimiter),
+            len(lines),
+        )
+        body = "\n".join(lines[index + 1 : end])
+        if not quoted and ("$(" in body or "`" in body):
+            found.append(body)
+        index = end + 1
+    return found
+
+
 def _executes_never_waived(command: str) -> bool:
     """True when a command this one executes is a hard reset, a forced clean of directories
     or an admin merge (lane GATE-EFFECT).
@@ -1822,26 +1854,41 @@ def _executes_never_waived(command: str) -> bool:
     read here (no guardrail classifies it). A git word that is not a builtin (an alias the
     guardrail does not resolve) and a command no parser can read are still judged by the
     patterns on their own text (fail closed).
+
+    Fail closed (spec F5, #1736 audit): a heredoc fed to a shell is that shell's script and
+    is unwrapped as commands (bodies are not stripped first); an unquoted heredoc runs its
+    command substitutions, so such a body keeps the text patterns; and when the unwrapper
+    reports anything it could not read (a command word built at run time, an unterminated
+    quote, nesting too deep), the whole command keeps the text patterns. Each command the
+    unwrapper does read is put to the guardrail again on its own.
     """
+
+    def patterned(text: str) -> bool:
+        return any(pattern.search(text) for pattern in _NEVER_WAIVE_TEXT)
+
     destroys = _guardrail_destroys(command)
     if destroys is None:
-        return any(pattern.search(command) for pattern in _NEVER_WAIVE_TEXT)
+        return patterned(command)
     if destroys:
         return True
+    if any(patterned(body) for body in _expanding_heredoc_bodies(command)):
+        return True
     try:
-        commands = unwrap_command(strip_heredoc_bodies(command)).commands
+        unwrapped = unwrap_command(command)
     except Exception:  # noqa: BLE001 - an unreadable command keeps the old, wider rule
-        return any(pattern.search(command) for pattern in _NEVER_WAIVE_TEXT)
+        return patterned(command)
+    if unwrapped.unparseable:
+        return patterned(command)
     builtins = None
-    for inner in commands:
+    for inner in unwrapped.commands:
         try:
             words = _argv_skip_env(segment_words(inner))
         except ValueError:
-            if any(pattern.search(inner) for pattern in _NEVER_WAIVE_TEXT):
+            if patterned(inner):
                 return True
             continue
         if words and Path(words[0]).name == "gh":
-            if words[1:3] == ["pr", "merge"] and "--admin" in words:
+            if words[1:3] == ["pr", "merge"] and _names_admin(words):
                 return True
             continue
         sub, _args = _git_subcommand(words)
@@ -1849,7 +1896,11 @@ def _executes_never_waived(command: str) -> bool:
             continue
         if builtins is None:
             builtins = _git_builtin_names()
-        if sub not in builtins and any(pattern.search(inner) for pattern in _NEVER_WAIVE_TEXT):
+        if sub not in builtins:
+            if patterned(inner):
+                return True
+            continue
+        if _guardrail_destroys(inner) is not False:
             return True
     return False
 
