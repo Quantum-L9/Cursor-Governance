@@ -1279,7 +1279,6 @@ def open_pr_update_decision(
     remote: str = "origin",
     *,
     label: str | None = None,
-    destination_overrides: list[str] | None = None,
 ) -> dict[str, Any]:
     """CANONICAL_LAW §6.2.10 item 2 / ADR-0052 for one update to an open PR's branch.
 
@@ -1290,12 +1289,6 @@ def open_pr_update_decision(
     a session holding an auditor assignment receipt is judged by the A3b contribution
     decision instead (CA-Q3). An undeterminable footprint refuses (E6). It never decides
     a first publication: callers reach it only for a branch whose PR is open.
-
-    ``destination_overrides`` names configuration the push command sets for its own run
-    that can change where it writes (``git -c remote.origin.pushurl=…``, a URL rewrite, an
-    include, a ``GIT_CONFIG_*`` environment form). Grants and the auditor registry are
-    read from the repository the configured remote names, so with any such override
-    nothing is admitted beyond the PR's own footprint (auditor finding F4 on #1743).
 
     Returns ``{"allowed": bool, "kind": str, ...}`` with a ``reason`` when refused.
     """
@@ -1311,11 +1304,7 @@ def open_pr_update_decision(
                 "cannot run; an unknown scope is not an in-scope push (E6)"
             ),
         }
-    admitted = (
-        _lane_remediation(root, branch, remote, expanded)
-        if expanded and not destination_overrides
-        else []
-    )
+    admitted = _lane_remediation(root, branch, remote, expanded) if expanded else []
     expanded = [path for path in expanded if path not in admitted]
     if expanded and holds_assignment_receipt():
         # A3b: a session holding an auditor assignment receipt is judged by the
@@ -1398,13 +1387,24 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
         branch = form.get("branch") or "the current branch"
         if branch == "HEAD":
             branch = "the current branch"
+        if answer is True and form.get("destination_overrides"):
+            # Auditor finding F4 on #1743: grants and the auditor registry are read from the
+            # repository the configured remote names, but this push sets configuration for its
+            # own run that can send it elsewhere (`git -c remote.origin.pushurl=…`, a URL
+            # rewrite, an include, a GIT_CONFIG_* environment form). Nothing is admitted
+            # beyond the PR's own footprint: no grant, no auditor admission.
+            outside = _scope_expanding_files(push_root, form.get("branch"), form.get("remote"))
+            if outside is None or outside:
+                overrides = ", ".join(form["destination_overrides"])
+                return _deny(
+                    "git push",
+                    f"it sets its own destination configuration ({overrides}), so nothing "
+                    f"outside {branch!r}'s PR footprint is admitted: {outside or 'unreadable'}",
+                    is_first=False,
+                )
         if answer is True:
             update = open_pr_update_decision(
-                push_root,
-                form.get("branch"),
-                str(form.get("remote") or "origin"),
-                label=branch,
-                destination_overrides=form.get("destination_overrides"),
+                push_root, form.get("branch"), str(form.get("remote") or "origin"), label=branch
             )
             if not update["allowed"]:
                 return _deny("git push", update["reason"], is_first=False)
