@@ -519,8 +519,8 @@
    },
    {
     "path": "artifacts/snapshot-registry-scoped/observation-scope.json",
-    "sha256": "5ef9f433ee57f74b02b6984997d3c3fa97c3daf076de1b15e73ca0bc10453916",
-    "bytes": 10985
+    "sha256": "6b4242fe73aa16dd6ccffa842da41bb5a69fbb1360d7c3b89a4712cb3ef14eca",
+    "bytes": 10986
    },
    {
     "path": "artifacts/snapshot-registry-scoped/receipts/determinism-P1-platform.json",
@@ -769,8 +769,8 @@
    },
    {
     "path": "process/partitions-registry-scoped.json",
-    "sha256": "f921c00eab6b28c6798996695eb1a351d20e6f306b9b408bec1e36efba237b94",
-    "bytes": 1782
+    "sha256": "3204a8a0de4d3e545045c65f534a3c52642854d8e60304ec29a9a8e900c5800c",
+    "bytes": 1783
    }
   ]
  }
