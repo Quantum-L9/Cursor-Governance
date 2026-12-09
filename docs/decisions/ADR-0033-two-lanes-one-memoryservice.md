@@ -49,7 +49,27 @@ pipeline; agents are first-class real-time producers on it; hooks are bounded
 producers on it; Cursor-Governance owns *no* memory semantics and interposes
 *no* authorization wall on agent-initiated writes.
 
-## Decision — the key invariant (INV-03b)
+## Options Considered
+
+Recorded 2026-12-09 (MEM23) from the alternatives this ADR already rejects in
+*Context* and *Why `write_governed` is optional*; it records no new decision.
+
+1. **One canonical egress read as "all memory traffic goes through
+   Cursor-Governance"**: every agent read and write routed through
+   `MemoryControlPlaneClient`. Rejected: it makes Cursor-Governance a toll
+   booth and an agent's fact visible to another agent only after a session
+   close, a distill, a PR gate or a governance receipt (Context item 2).
+2. **`memory.phase_lock → memory.write_governed` as the only model write**
+   (ADR-0030 items 7–9). Rejected: it makes every ordinary lesson or decision
+   look like it needs a governance step; the lock stays available as an
+   optional conflict-sensitive write.
+3. **Two lanes into one `MemoryService`**: agents write directly through the
+   public surface, hooks write through a bounded envelope, neither reaches
+   providers or persistence behind the service. This is the decision.
+
+## Decision
+
+The key invariant (INV-03b):
 
 > Agents are first-class real-time memory writers and may invoke the public
 > `l9-memory` / MCP write surface directly; Cursor-Governance must not mediate
@@ -179,3 +199,31 @@ the interpreter.
   degradation).
 - `docs/MEMORY_PIPELINE_MAP.md` "Lanes".
 - Plan: `docs/plans/upstream_memory_realignment_8b0f30f5.plan.md`.
+
+## Amendment (2026-12-09) — hook-lane principals do not distill or phase_lock (MEM-G6 / MEM23)
+
+This amendment supersedes every statement above that a hook-lane caller runs
+`distill`: the INV-03b quotation ("purpose-bounded write / distill / close"),
+the lane diagram (`automatic hook ───► bounded distill`), the "Automatic hook"
+producer row, "bounded `distill` on the redacted excerpt" under *What
+Cursor-Governance may still do*, the `close_session.py` caller row
+("capsule ingest, `close`, `distill`"), the "bounded distill" close-time
+operation under *Consequences*, and the "cross-repo proof of the bounded
+distill" under *Enforcement*. Those paragraphs stay as the 2026-09-15 record.
+
+- **Hook-lane principals cannot distill or `phase_lock`.** The memory server
+  forbids both for every hook principal (`HOOK_FORBIDDEN_OPERATIONS`,
+  l9-graphiti-memory `src/l9_graphite_memory/authz/hook_principal.py`). Since
+  MEM-G6 (Cursor-Governance#1791) `ops/config/memory-hook-envelopes.json`
+  admits neither on any surface, so `MemoryControlPlaneClient(surface=…)`
+  refuses them client-side (`REJECTED`, envelope) before any process is spawned.
+- **Session-end close writes the close record and reports distill as
+  skipped.** `close_session.py` admits the capsule and calls `memory.close`; on
+  a hook surface it does not attempt distill and records
+  `report["distill"]["status"] == "SKIPPED"` with the reason in `warnings`.
+  That skip is by design, not a fault, and does not change the close verdict.
+- **Distillation of a session is not a hook-lane operation.** The hook lane's
+  write operations are exactly the envelope file's `write_operations`
+  (`write`, `ingest_candidate`, `close`, `write_probe` after MEM-G6), plus the
+  read-only operations each surface lists. Lane classification of every other
+  caller is unchanged.

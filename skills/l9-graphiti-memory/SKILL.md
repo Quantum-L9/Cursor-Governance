@@ -40,7 +40,7 @@ episodic memory.
 | Model, mid-session, ordinary durable fact | MCP `l9-graphite-memory` | `memory.write_agent` (no phase_lock) |
 | Model, mid-session, conflict-sensitive fact | MCP `l9-graphite-memory` | `memory.phase_lock` → `memory.write_governed` |
 | Model, reading | MCP `memory.search` / `memory.hydrate`, or `memcli search` / `memcli hydrate` | read-only |
-| SessionStart / sessionEnd hooks | `ops/memory` (`canonical_hydrate`, `close_session.py`) | `hydrate`, `ingest_candidate`, `close` |
+| SessionStart / sessionEnd hooks | `ops/memory` (SessionStart: one bounded `health` call, no hydrate, CANONICAL_LAW §8.9; sessionEnd: `close_session.py`) | `health`; `ingest_candidate`, `close` |
 | `/end-session` repair, reconciliation, diagnostics, Program Execution, human operator | `python -m ops.memory.cli` / `hydration.cli repair-write` / `make memory-reconcile-legacy` | purpose-specific; `write` is the operator form |
 
 The memory phase-lock is a memory-write consistency precondition. It is
@@ -194,10 +194,11 @@ Boundary: [`ops/memory/README.md`](../../ops/memory/README.md).
 
 ## Session lifecycle
 
-1. **sessionStart** — open latch, then `ops.memory.hydration.canonical_hydrate`
-   (health → hydrate → typed continuation records) composes the
-   `SessionHydrationPacket` (`next=` + evidence). A stale capsule loses to the
-   current git state and is not a fault. The packet carries three typed
+1. **sessionStart** — health only (CANONICAL_LAW §8.9): one bounded `health`
+   call through the canonical control plane; it does not hydrate, search, or
+   inject resume content. Resume is on demand:
+   `python -m ops.memory.cli hydrate "<task>" --workspace <repo>` (or MCP
+   `memory.hydrate`). The health report carries three typed
    conditions (ADR-0032): a prior-session close-gap leads with `CLOSE_GAP` +
    `REPAIR: /end-session`; an unbound runtime leads with `ENVIRONMENT_FAULT`
    + `REPAIR: make -C ~/.cursor-governance memory-readiness`; only canonical

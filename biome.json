@@ -28,7 +28,7 @@
       "!**/generated",
       "!**/environment/program-execution",
       "!**/ops/config/vendor",
-      "!**/docs/plans/**/*.json",
+      "!docs",
       "!**/environment/agents/adapters/manus/infisical_capabilities.json",
       "!schemas/org-invariants.schema.json",
       "!governance-health-report.json",
