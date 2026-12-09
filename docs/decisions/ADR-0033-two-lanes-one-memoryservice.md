@@ -49,7 +49,27 @@ pipeline; agents are first-class real-time producers on it; hooks are bounded
 producers on it; Cursor-Governance owns *no* memory semantics and interposes
 *no* authorization wall on agent-initiated writes.
 
-## Decision — the key invariant (INV-03b)
+## Options Considered
+
+Recorded 2026-12-09 (MEM23) from the alternatives this ADR already rejects in
+*Context* and *Why `write_governed` is optional*; it records no new decision.
+
+1. **One canonical egress read as "all memory traffic goes through
+   Cursor-Governance"**: every agent read and write routed through
+   `MemoryControlPlaneClient`. Rejected: it makes Cursor-Governance a toll
+   booth and an agent's fact visible to another agent only after a session
+   close, a distill, a PR gate or a governance receipt (Context item 2).
+2. **`memory.phase_lock → memory.write_governed` as the only model write**
+   (ADR-0030 items 7–9). Rejected: it makes every ordinary lesson or decision
+   look like it needs a governance step; the lock stays available as an
+   optional conflict-sensitive write.
+3. **Two lanes into one `MemoryService`**: agents write directly through the
+   public surface, hooks write through a bounded envelope, neither reaches
+   providers or persistence behind the service. This is the decision.
+
+## Decision
+
+The key invariant (INV-03b):
 
 > Agents are first-class real-time memory writers and may invoke the public
 > `l9-memory` / MCP write surface directly; Cursor-Governance must not mediate
