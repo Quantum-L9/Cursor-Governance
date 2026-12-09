@@ -31,6 +31,5 @@ MEM-G6 is finished by its reconstruction:
 (spec RECONSTRUCTED, decision MEM-FR01-D2: A). The 6 locked tests were
 re-authored by the Memory auditor and applied via `git am` as
 `2b8da1f203db200b704ade0e4a6a6482f57b9a78` and
-`f094ccd10a3e4c9d9cad358d0f457526fbed7fae` (`351695c7` and `7d237c38` were the
-auditor's local commit ids before `git am` re-created them); the resulting `tests/ops/memory/test_hook_envelope.py` is blob
+`f094ccd10a3e4c9d9cad358d0f457526fbed7fae`; the resulting `tests/ops/memory/test_hook_envelope.py` is blob
 `4e0bb5117d1d60bcb8f60d9fe41ec61e2d0b8143`.
