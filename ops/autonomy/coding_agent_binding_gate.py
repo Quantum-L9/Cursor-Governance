@@ -3514,22 +3514,38 @@ def registered_auditors(
 _GRANT_FILE_NAME = "cto-grants.json"
 
 
+def _decoded(text: str) -> str:
+    """``text`` with percent-escapes decoded until stable (a REST path may spell the
+    grant file ``cto-grants%2Ejson``, or encode the escape again), lowercased."""
+    from urllib.parse import unquote  # noqa: PLC0415 - only on the grant-file path
+
+    for _ in range(4):
+        decoded = unquote(text)
+        if decoded == text:
+            break
+        text = decoded
+    return text.lower()
+
+
 def _names_campaign_grants(text: str) -> bool:
-    return _GRANT_FILE_NAME in text
+    return _GRANT_FILE_NAME in _decoded(text)
 
 
 def _names_grant_path(word: str) -> bool:
     """True when ``word`` names a grant file as a path: the word, or its value after a
     ``key=`` / ``--option=`` prefix, is one whitespace-free path whose last component is
-    the grant file. Prose that mentions the file (a comment body, a commit message with
-    words around the name) is not a path and writes nothing (MEM-FR01-G13-COMMENT)."""
+    the grant file. A URL's query or fragment (``…/cto-grants.json?branch=main``) and
+    percent-escapes do not hide the name (#1799 audit). Prose that mentions the file (a
+    comment body, a commit message with words around the name) is not a path and writes
+    nothing (MEM-FR01-G13-COMMENT)."""
     values = [word]
     if "=" in word:
         values.append(word.split("=", 1)[1])
-    return any(
-        value and not any(ch.isspace() for ch in value) and Path(value).name == _GRANT_FILE_NAME
-        for value in values
-    )
+    for value in values:
+        path = _decoded(value).split("?", 1)[0].split("#", 1)[0]
+        if path and not any(ch.isspace() for ch in path) and Path(path).name == _GRANT_FILE_NAME:
+            return True
+    return False
 
 
 def auditor_grant_file_decision(
@@ -3581,9 +3597,37 @@ def auditor_grant_file_decision(
 
         if command_parse.is_interpreter(program[0]) or command_parse.is_shell(program[0]):
             return denial
+        if _gh_api_reads(program):
+            continue
         if any(_names_grant_path(word) for word in words):
             return denial
     return None
+
+
+#: ``gh api`` options that send a request body, which makes gh default to POST.
+_GH_API_BODY = frozenset({"-f", "-F", "--field", "--raw-field", "--input"})
+_GH_API_METHOD = frozenset({"-X", "--method"})
+
+
+def _gh_api_reads(program: list[str]) -> bool:
+    """True when ``program`` is a ``gh api`` call that only reads: no body option (one
+    makes gh send POST) and either no method or an explicit GET/HEAD. Any other method,
+    an unreadable method, or a body is a write (fail closed)."""
+    if len(program) < 2 or Path(program[0]).name != "gh" or program[1] != "api":
+        return False
+    method = None
+    words = program[2:]
+    for index, word in enumerate(words):
+        flag, has_value, value = word.partition("=")
+        if flag in _GH_API_BODY or any(
+            word.startswith(short) and len(word) > 2 for short in ("-f", "-F")
+        ):
+            return False
+        if flag in _GH_API_METHOD:
+            method = value if has_value else (words[index + 1] if index + 1 < len(words) else "")
+        elif word.startswith("-X") and len(word) > 2:
+            method = word[2:]
+    return method is None or method.upper() in {"GET", "HEAD"}
 
 
 def _trailer_values(message: str, token: str, roles: Any) -> list[str]:
