@@ -15,7 +15,8 @@
         "tests/ops/memory/test_hook_envelope.py",
         "tests/ops/memory/test_close.py",
         "tests/ops/memory/test_hosted_hook_carrier.py",
-        "tests/ops/memory/test_hook_relay.py"
+        "tests/ops/memory/test_hook_relay.py",
+        "tests/ops/memory/test_cross_repo_lifecycle.py"
       ]
     }
   ],
