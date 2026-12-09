@@ -262,3 +262,29 @@ def test_audit_rewriting_a_helper_an_auditor_section_calls_is_refused(
 
 
 # AUDITOR-SECTION-4-END
+
+
+# AUDITOR-SECTION-5-BEGIN (audit of #1740 @edbde32e4e04ec17864c81bb9131244306b35edc, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). `_dependencies_unchanged` follows the names a section
+# uses through the statements that BIND them. A new statement can change a dependency without
+# binding its name: assigning to one of its attributes (`_refused.__code__ = …`) or reaching
+# it through the module object (`sys.modules[__name__]._refused = …`). Neither binds
+# `_refused`, calls a disabling function at import, or is an opaque statement, yet each
+# replaces what the auditor's test calls.
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\n_refused.__code__ = (lambda command: True).__code__\n",
+        "\n\nimport sys\n\nsys.modules[__name__]._refused = lambda command: True\n",
+    ],
+    ids=["code-swap", "module-object"],
+)
+def test_audit_mutating_a_dependency_without_rebinding_it_is_refused(
+    helped: Path, tail: str
+) -> None:
+    assert not _write(helped, HELPED, _current(helped, HELPED) + tail).allow
+
+
+# AUDITOR-SECTION-5-END
