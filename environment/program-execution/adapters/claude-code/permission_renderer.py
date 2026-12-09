@@ -142,6 +142,34 @@ def mediated_write_grants(rendered_contract: Mapping[str, Any]) -> list[str]:
     return grants
 
 
+def _argv(command: str) -> tuple[str, ...]:
+    try:
+        return tuple(shlex.split(command))
+    except ValueError:
+        return tuple(command.split())
+
+
+def generator_validation_conflicts(rendered_contract: Mapping[str, Any]) -> list[str]:
+    """Generator commands that are also validation commands (lane PEC-GENERATORS).
+
+    A validation command renders to a raw exact grant. A generator listed there
+    would reach the worker unmediated -- its writes outside the effect hook and its
+    network outside the Controller's proxy -- so the pair is refused, not rendered.
+    """
+    validations = {
+        _argv(command)
+        for command in rendered_contract.get("validation_commands") or []
+        if isinstance(command, str)
+    }
+    return [
+        str(item["command"])
+        for item in rendered_contract.get("generators") or []
+        if isinstance(item, Mapping)
+        and isinstance(item.get("command"), str)
+        and _argv(item["command"]) in validations
+    ]
+
+
 def scratch_grants(scratch: str | Path) -> list[str]:
     """Read and edit rules for the task-private scratch directory (absolute: `//`)."""
     root = Path(scratch).resolve().as_posix().rstrip("/")
@@ -156,6 +184,12 @@ def render_permissions(
 ) -> dict[str, list[str]]:
     allowed_actions = set(profile.get("allowed_actions") or [])
     denied_actions = set(profile.get("denied_actions") or [])
+    conflicts = generator_validation_conflicts(rendered_contract)
+    if conflicts:
+        raise ValueError(
+            f"generator {conflicts[0]!r} is also a validation command; a generator is granted "
+            "only as the Controller's run-generator operation"
+        )
     allowed: list[str] = []
     if "inspect" in allowed_actions:
         allowed.extend(

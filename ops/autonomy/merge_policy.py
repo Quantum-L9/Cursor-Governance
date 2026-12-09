@@ -31,9 +31,13 @@ Audit tests (lane A4). A PASS may name auditor-contributed tests on an ``Audit t
 bound to its sha256. The verdict's claim is not the evidence: the tool re-reads every named test at
 the live head and refuses unless it is present, byte-identical, collected by a required check
 (the coverage guard's definition: ``REPO_TEST_FAST_PATHS`` in ``Repo.mk`` and the pytest paths
-``governance-self-check`` names, outside ``norecursedirs``), and neither skip/xfail-marked nor
+``governance-self-check`` names, outside ``norecursedirs``; or a file a literal ``node --test``
+line of the ``repo-test-fast`` recipe names, CG-MP1), and neither skip/xfail-marked nor
 dropped from collection by ``pytest`` options or an ancestor ``conftest.py``. That covers a builder
-who keeps the bytes but disables collection, and a merged tree that lost the test.
+who keeps the bytes but disables collection, and a merged tree that lost the test. For a node test
+file, the skip/todo scan covers the top-level code the PR adds or changes since its merge base
+(``MergeFacts.merge_base``), so another lane's open-finding ``todo`` already on the base branch is
+not the audit test; an unproven merge base or an uncertain split scans the whole file (CG-MP2).
 
 Reads go through injectable clients so callers and tests need no network. Unknown is never a pass:
 an unreadable read is a finding. An unreadable policy file evaluates in ``report`` mode, so it can
@@ -101,6 +105,28 @@ GOVERNANCE_SELF_CHECK = ".github/workflows/governance-self-check.yml"
 GOVERNANCE_SELF_CHECK_PATHS = ("environment/agents/adapters/claude-code/tests",)
 TEST_FILE_PATTERNS = ("test_*.py", "*_test.py")
 _FAST_ASSIGN = re.compile(r"^REPO_TEST_FAST_PATHS\s*(?::=|\+=|=)\s*(.*)$")
+#: The fast target whose recipe lines may name literal ``node --test`` files (Website-Bot).
+REPO_TEST_FAST_TARGET = "repo-test-fast"
+_ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=[^$`]*$")
+_SHELL_OPERATORS = (";", "&&", "||", "|", ">", "<", "$(", "`")
+#: node options that take a value (``--flag value`` or ``--flag=value``) and select no tests.
+_NODE_VALUE_OPTIONS = frozenset(
+    {"--import", "--require", "-r", "--loader", "--experimental-loader", "--conditions", "-C"}
+)
+#: node test-runner options that select no tests; accepted only as ``--flag=value``.
+_NODE_TEST_VALUE_OPTIONS = frozenset(
+    {"--test-timeout", "--test-concurrency", "--test-reporter", "--test-reporter-destination"}
+)
+_NODE_TEST_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx")
+#: In-file calls and options that skip or todo a ``node:test`` test: ``test.skip(``, the runtime
+#: ``t.skip()`` / ``context.todo()`` on any test-context name, a ``skip``/``todo`` option with any
+#: value but literal ``false``, and the ``{ skip }`` shorthand. The colon is matched before the
+#: lookahead so whitespace cannot backtrack past it (``{ skip: false }`` is enabled, CG-MP1 NM2).
+_NODE_DISABLING = re.compile(
+    r"\b[A-Za-z_$][\w$]*\s*\.\s*(?:skip|todo)\s*\("
+    r"|\b(?:skip|todo)[\"']?\s*:(?!\s*false\b)"
+    r"|[{,]\s*(?:skip|todo)\s*(?=[,}])"
+)
 #: In-file markers that skip, xfail or uncollect a test.
 _DISABLING_MARKERS = re.compile(
     r"pytest\.mark\.(?:skip|skipif|xfail)\b|pytest\.(?:skip|xfail|importorskip)\s*\("
@@ -220,6 +246,15 @@ class GhMergeFacts:
         if len(files) >= COMPARE_FILE_LIMIT:
             raise RuntimeError(f"{base}...{head} lists {len(files)} files; the list may be cut")
         return {str(f["filename"]) for f in files}
+
+    def merge_base(self, repo: str, pr: int, head: str) -> str:
+        """The merge base of ``head`` and the PR's base branch (optional ``MergeFacts`` fact)."""
+        base = str(self._get(f"repos/{repo}/pulls/{pr}")["base"]["ref"])
+        compare = self._get(f"repos/{repo}/compare/{base}...{head}")
+        sha = (compare.get("merge_base_commit") or {}).get("sha")
+        if not isinstance(sha, str) or not sha:
+            raise RuntimeError(f"{base}...{head} names no merge base")
+        return sha
 
 
 @dataclass(frozen=True)
@@ -381,6 +416,76 @@ def fast_paths(repo_mk: str) -> list[str]:
     return paths
 
 
+def recipe_test_paths(repo_mk: str, target: str = REPO_TEST_FAST_TARGET) -> list[str]:
+    """The literal test files the ``target`` recipe in a ``Repo.mk`` text runs with ``node --test``.
+
+    Each recipe command is read on its own. It yields files only when it is provably a
+    ``node ... --test <files>`` command: optional leading ``NAME=value`` assignments, ``node``,
+    known options only, no option that deselects tests (``--test-only``, name or skip patterns,
+    shards), no shell operator, and every file word literal (no ``$``, glob or directory) with a
+    script extension. Any other command, or one that does not tokenize, yields nothing, so a file
+    reached only through it stays uncollected (fail closed). Comment and blank lines are skipped.
+    """
+    lines = repo_mk.splitlines()
+    rule = re.compile(rf"^{re.escape(target)}\s*:(?![:=])")
+    paths: list[str] = []
+    index = 0
+    while index < len(lines) and not rule.match(lines[index]):
+        index += 1
+    index += 1
+    while index < len(lines):
+        line = lines[index]
+        index += 1
+        if not line.strip() or line.startswith("#"):
+            continue
+        if not line.startswith("\t"):
+            break
+        command = line[1:]
+        while command.rstrip().endswith("\\") and index < len(lines):
+            command = command.rstrip()[:-1] + " " + lines[index].lstrip("\t")
+            index += 1
+        paths += _node_test_files(command.strip().lstrip("@-+").strip())
+    return paths
+
+
+def _node_test_files(command: str) -> list[str]:
+    """The files one recipe command runs with ``node --test``; empty unless fully proven."""
+    if not command or command.startswith("#") or any(op in command for op in _SHELL_OPERATORS):
+        return []
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return []
+    index = 0
+    while index < len(words) and _ENV_ASSIGN.match(words[index]):
+        index += 1
+    if index >= len(words) or words[index] != "node":
+        return []
+    index += 1
+    tested = False
+    files: list[str] = []
+    while index < len(words):
+        word = words[index]
+        index += 1
+        if word.startswith("-"):
+            flag, has_value, _ = word.partition("=")
+            if flag == "--test" and not has_value:
+                tested = True
+            elif flag in _NODE_VALUE_OPTIONS:
+                if not has_value:
+                    if index >= len(words):
+                        return []
+                    index += 1
+            elif not (flag in _NODE_TEST_VALUE_OPTIONS and has_value):
+                # Unknown, or deselecting (--test-only, --test-name-pattern, --test-shard, ...).
+                return []
+            continue
+        if any(char in word for char in "$*?[]{}") or not word.endswith(_NODE_TEST_SUFFIXES):
+            return []
+        files.append(word.removeprefix("./"))
+    return files if tested else []
+
+
 def self_check_paths(workflow: str | None) -> list[str]:
     """The named paths governance-self-check's workflow text runs pytest on."""
     if not workflow:
@@ -522,13 +627,191 @@ def _addopts_disables(path: str, source: str | None, options: Mapping[str, Any])
     return None
 
 
+#: A disabling call whose receiver sits on an earlier top-level line (``test\n  .skip(``): in code
+#: the PR adds or changes, the receiver may be in an unchanged chunk, so any ``.skip(`` counts.
+_NODE_DISABLING_SCOPED = re.compile(rf"{_NODE_DISABLING.pattern}|\.\s*(?:skip|todo)\s*\(")
+#: Tokens after which ``/`` opens a regular expression literal rather than dividing.
+_REGEX_AFTER_WORDS = frozenset(
+    {"return", "typeof", "case", "do", "else", "in", "of", "void", "yield", "await", "delete",
+     "instanceof", "new", "throw"}
+)  # fmt: skip
+_CLOSERS = {")": "(", "]": "[", "}": "{"}
+
+
+def js_top_level_chunks(source: str) -> list[str] | None:
+    """A JS/TS source split at its top-level statement boundaries, or None when not certain.
+
+    A boundary is a newline or ``;`` with no bracket, string, template, comment or regular
+    expression open. Each chunk is stripped; empty chunks are dropped. An unterminated string,
+    comment, template or regular expression, or an unbalanced bracket, returns None: the caller
+    then cannot locate the code a change touched and must scan the whole file.
+    """
+    stack: list[str] = []
+    chunks: list[str] = []
+    start = 0
+    index = 0
+    last = ""  # the last significant code character, for the regex-or-divide decision
+    word = ""  # the last identifier, for the same decision
+    size = len(source)
+
+    def boundary(at: int) -> None:
+        nonlocal start
+        text = source[start:at].strip()
+        if text:
+            chunks.append(text)
+        start = at + 1
+
+    while index < size:
+        char = source[index]
+        if stack and stack[-1] == "`":
+            if char == "\\":
+                index += 2
+                continue
+            if char == "`":
+                stack.pop()
+                last, word = "`", ""
+            elif source.startswith("${", index):
+                stack.append("${")
+                last, word = "{", ""
+                index += 2
+                continue
+            index += 1
+            continue
+        if source.startswith("//", index):
+            end = source.find("\n", index)
+            index = size if end < 0 else end
+            continue
+        if source.startswith("/*", index):
+            end = source.find("*/", index + 2)
+            if end < 0:
+                return None
+            index = end + 2
+            continue
+        if char in "'\"":
+            index += 1
+            while index < size and source[index] != char:
+                if source[index] == "\n":
+                    return None
+                index += 2 if source[index] == "\\" else 1
+            if index >= size:
+                return None
+            last, word = char, ""
+            index += 1
+            continue
+        opens_regex = not last or last in "(,=:[!&|?{};+-*%<>~^" or word in _REGEX_AFTER_WORDS
+        if char == "/" and opens_regex:
+            index += 1
+            in_class = False
+            while index < size and (in_class or source[index] != "/"):
+                if source[index] == "\n":
+                    return None
+                if source[index] == "\\":
+                    index += 1
+                elif source[index] == "[":
+                    in_class = True
+                elif source[index] == "]":
+                    in_class = False
+                index += 1
+            if index >= size:
+                return None
+            last, word = "/", ""
+            index += 1
+            continue
+        if char == "`":
+            stack.append("`")
+        elif char in "([{":
+            stack.append(char)
+        elif char in ")]}":
+            if stack and stack[-1] == "${" and char == "}":
+                stack.pop()
+            elif not stack or stack.pop() != _CLOSERS[char]:
+                return None
+        elif not stack and char in "\n;":
+            boundary(index)
+        if char.isalnum() or char in "_$":
+            word = word + char if last and (last.isalnum() or last in "_$") else char
+            last = char
+        elif not char.isspace():
+            last, word = char, ""
+        index += 1
+    if stack:
+        return None
+    boundary(size)
+    return chunks
+
+
+def _merge_base(repo: str, pr: int, head_sha: str, merge_facts: Any) -> str | None:
+    """The merge base from ``merge_facts.merge_base`` when it offers one; None if unproven."""
+    reader = getattr(merge_facts, "merge_base", None)
+    if not callable(reader):
+        return None
+    try:
+        sha = reader(repo, pr, head_sha)
+    except Exception:  # noqa: BLE001 - unproven: the caller scans the whole file
+        return None
+    return sha if isinstance(sha, str) and sha else None
+
+
+def _node_disabled(
+    repo: str, path: str, data: bytes, tree: TreeClient, base_sha: str | None
+) -> str | None:
+    """Why a node-collected audit test is disabled, or None (CG-MP1 NM1/NM2, CG-MP2).
+
+    The verdict binds the whole file but names no test, so the audit tests are located by the
+    PR's own change: the top-level chunks of the file at the head that are not in the file at the
+    merge base. A disabling form there (an added or changed test, describe, loop or option) is
+    refused. A chunk byte-identical to one at the merge base is code already on the base branch,
+    such as another lane's open-finding ``todo`` witness, and is not the audit test. When the merge
+    base, its copy of the file, or either file's top-level split is not certain, the whole file is
+    scanned (fail closed). A file new at the head is scanned whole by the same rule.
+    """
+    text = data.decode("utf-8", "replace")
+    scope = "the whole file"
+    scanned = text
+    pattern = _NODE_DISABLING
+    if base_sha is not None:
+        try:
+            before = tree.file_bytes(repo, base_sha, path)
+        except Exception:  # noqa: BLE001 - unreadable base: scan the whole file
+            before = None
+            scope = f"the whole file (unreadable at merge base {base_sha})"
+        else:
+            head_chunks = js_top_level_chunks(text)
+            base_text = before.decode("utf-8", "replace") if before is not None else ""
+            base_chunks = js_top_level_chunks(base_text)
+            if head_chunks is None or base_chunks is None:
+                scope = "the whole file (its top-level code could not be split with certainty)"
+            else:
+                unchanged: dict[str, int] = {}
+                for chunk in base_chunks:
+                    unchanged[chunk] = unchanged.get(chunk, 0) + 1
+                changed: list[str] = []
+                for chunk in head_chunks:
+                    if unchanged.get(chunk, 0):
+                        unchanged[chunk] -= 1
+                    else:
+                        changed.append(chunk)
+                scope = f"code the PR adds or changes since merge base {base_sha}"
+                scanned = "\n".join(changed)
+                pattern = _NODE_DISABLING_SCOPED
+    marker = pattern.search(scanned)
+    if marker is None:
+        return None
+    return f"{path} carries {marker.group(0).strip()!r} in {scope}"
+
+
 def audit_test_findings(
     repo: str,
     head_sha: str,
     tests: Sequence[audit_verdict.AuditTest],
     tree: TreeClient,
+    base_sha: str | None = None,
 ) -> list[Finding]:
-    """Why the named audit tests do not hold at ``head_sha`` (empty when every one holds)."""
+    """Why the named audit tests do not hold at ``head_sha`` (empty when every one holds).
+
+    ``base_sha`` is the PR's merge base. With it, a node test file's disabled check covers only the
+    code the PR adds or changes (``_node_disabled``); without it, the whole file (fail closed).
+    """
     try:
         repo_mk = tree.file_bytes(repo, head_sha, REPO_MK)
         workflow = tree.file_bytes(repo, head_sha, GOVERNANCE_SELF_CHECK)
@@ -538,9 +821,12 @@ def audit_test_findings(
     except Exception as exc:  # noqa: BLE001 - unreadable is never a pass
         return [Finding(AUDIT_TEST_UNREADABLE, f"collector files at {head_sha}: {exc}")]
     norecurse = [str(item) for item in config.get("norecursedirs", [])]
-    collected = fast_paths((repo_mk or b"").decode("utf-8", "replace")) + self_check_paths(
+    repo_mk_text = (repo_mk or b"").decode("utf-8", "replace")
+    collected = fast_paths(repo_mk_text) + self_check_paths(
         workflow.decode("utf-8", "replace") if workflow else None
     )
+    # Files the repo-test-fast recipe runs by name with node --test: exact files, not pytest roots.
+    node_collected = frozenset(recipe_test_paths(repo_mk_text))
     findings: list[Finding] = []
     for test in tests:
         path = test.path
@@ -561,6 +847,11 @@ def audit_test_findings(
                 )
             )
             continue
+        if path in node_collected:
+            why = _node_disabled(repo, path, data, tree, base_sha)
+            if why is not None:
+                findings.append(Finding(AUDIT_TEST_DISABLED, f"{path} at {head_sha}: {why}"))
+            continue
         try:
             options = _addopts_disables(path, source, config)
         except ValueError as exc:
@@ -578,7 +869,8 @@ def audit_test_findings(
                 Finding(
                     AUDIT_TEST_UNCOLLECTED,
                     f"{path} is collected by no required check at {head_sha} "
-                    "(REPO_TEST_FAST_PATHS in Repo.mk, governance-self-check)",
+                    "(REPO_TEST_FAST_PATHS or a literal node --test line of the "
+                    f"{REPO_TEST_FAST_TARGET} recipe in Repo.mk, governance-self-check)",
                 )
             )
             continue
@@ -592,12 +884,14 @@ def audit_test_findings(
             directory = "/".join(parts[:depth])
             conftest = f"{directory}/conftest.py" if directory else "conftest.py"
             try:
-                source = tree.file_bytes(repo, head_sha, conftest)
+                conftest_source = tree.file_bytes(repo, head_sha, conftest)
             except Exception as exc:  # noqa: BLE001
                 why = f"{conftest} unreadable: {exc}"
                 break
-            if source is not None:
-                why = _conftest_disables(path, directory, source.decode("utf-8", "replace"))
+            if conftest_source is not None:
+                why = _conftest_disables(
+                    path, directory, conftest_source.decode("utf-8", "replace")
+                )
         if why is not None:
             findings.append(Finding(AUDIT_TEST_DISABLED, f"{path} at {head_sha}: {why}"))
     return findings
@@ -785,7 +1079,11 @@ def evaluate(
             findings.insert(0, superseded)
         if result.audit_tests:
             findings[:0] = audit_test_findings(
-                repo, head_sha, result.audit_tests, _tree_for(verdict_client, tree_client)
+                repo,
+                head_sha,
+                result.audit_tests,
+                _tree_for(verdict_client, tree_client),
+                base_sha=_merge_base(repo, pr, head_sha, merge_facts),
             )
         stated = result.required_ci
         if stated is not None and live is not None and (stated.passed, stated.total) != live:
@@ -845,6 +1143,7 @@ __all__ = [
     "TreeClient",
     "audit_test_findings",
     "fast_paths",
+    "recipe_test_paths",
     "self_check_paths",
     "MergeFacts",
     "PolicyUnreadable",
