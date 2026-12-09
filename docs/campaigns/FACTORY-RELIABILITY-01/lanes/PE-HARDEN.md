@@ -32,3 +32,14 @@ after this merges; never rerun them on the defective verifier.
 - A test proves a dirty working tree never yields PASSED_LOCAL.
 - A no-change run reports a distinct no-change outcome, covered by a test.
 - Existing PE verify/publish tests stay green and unweakened.
+
+## Scope amendment (CTO ANSWER M-FR01-003)
+
+Scope adds two verify/publish bindings:
+
+- **W1-2:** the empty-diff guard against an empty or duplicate publish
+  (witness memory#307).
+- **W1-3:** a run that converged without acceptance (witness REL20-NOTES).
+
+`base_ref` at `campaign_input.py:646` belongs to PE-COMPILER and is not
+edited here.
