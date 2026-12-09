@@ -351,6 +351,55 @@ def test_a_reset_alias_is_judged_by_its_text() -> None:
     assert merge_gate._never_waive_command("git -c alias.wipe='reset --hard' wipe")
 
 
+# --- CTO ANSWER Q3: git_guardrails is the one classifier; merge_gate delegates -------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git reset --hard origin/main",
+        "git -C /tmp/x reset -q --hard HEAD~1",
+        "bash -c 'git reset --hard'",
+        "git clean -fd",
+        "git clean -f -d",  # missed by merge_gate's own `-fd` parse before delegation
+        "git clean -df build/",
+    ],
+)
+def test_both_entry_points_still_refuse_hard_reset_and_clean(command: str) -> None:
+    import git_guardrails  # noqa: PLC0415
+
+    # merge_gate: never waived, whatever the tree holds.
+    assert merge_gate._never_waive_command(command), command
+    # git_guardrails: refused when the tree holds work it would destroy.
+    dirty = git_guardrails.StaticProbe(
+        dirty=(git_guardrails.DirtyPath("a.py", git_guardrails.Ownership.USER_OR_FOREIGN),),
+        clean_targets=("build/x", "untracked.py"),
+        published_head=True,
+        unique_commits=True,
+        lease_known=False,
+    )
+    context = git_guardrails.GuardContext(env={}, probe=dirty)
+    outcome = git_guardrails.evaluate_command(command, context).outcome
+    assert outcome is git_guardrails.Outcome.DENY_REQUIRES_HUMAN, command
+
+
+def test_merge_gate_reads_reset_and_clean_through_git_guardrails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[str] = []
+    import git_guardrails  # noqa: PLC0415
+
+    real = git_guardrails.evaluate_command
+
+    def spy(command: str, *args, **kwargs):  # noqa: ANN002, ANN003
+        seen.append(command)
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(git_guardrails, "evaluate_command", spy)
+    assert merge_gate._never_waive_command("git reset --hard")
+    assert seen, "merge_gate classified a hard reset without git_guardrails"
+
+
 # --- first publication gate: footprint by authored commits, from the pushed revision -------
 
 BRANCH = "agent/x/child"

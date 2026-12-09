@@ -1776,16 +1776,58 @@ _ALIAS_NEVER_WAIVED = re.compile(r"\breset\b[^;&|]*\s--hard\b|\bclean\s+-fd\b", 
 _NEVER_WAIVE_TEXT = (HARD_RESET_BASH, CLEAN_FD_BASH, ADMIN_MERGE_BASH, _ALIAS_NEVER_WAIVED)
 
 
-def _executes_never_waived(command: str) -> bool:
-    """True when a command this one executes is a hard reset, a ``git clean -fd`` or an admin
-    merge (lane GATE-EFFECT).
+def _guardrail_destroys(command: str) -> bool | None:
+    """True when ``git_guardrails`` (the one brain for destructive git effects, CTO ANSWER
+    Q3) reads a hard reset or a forced clean of directories in what ``command`` executes;
+    None when it cannot read the command.
 
-    Judged on each executed command's own argv, as ``_forces_push`` judges a push: before
-    this, the patterns ran over the whole line, so a heredoc that wrote a note mentioning
-    ``git reset --hard``, or a ``gh api`` call whose body quoted it, was refused as a hard
-    reset. A git word that is not a builtin (an alias) and a command the parser cannot read
-    are still judged by the patterns on their own text (fail closed).
+    The guardrail is asked with a static clean probe, so it names each operation's effect
+    without reading any repository: merge_gate's rule is that these operations are never
+    waived, whatever the tree holds, while the guardrail itself judges the same operations
+    by what the tree holds."""
+    try:
+        import git_guardrails  # noqa: PLC0415 - one classifier for destructive git effects
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy import git_guardrails  # type: ignore[no-redef]
+    probe = git_guardrails.StaticProbe(published_head=False, unique_commits=False, lease_known=True)
+    try:
+        decision = git_guardrails.evaluate_command(
+            command, git_guardrails.GuardContext(env={}, probe=probe)
+        )
+    except Exception:  # noqa: BLE001 - an unreadable command is judged by the old patterns
+        return None
+    for finding in decision.findings:
+        operation = finding.operation
+        if operation.startswith("git reset --hard"):
+            return True
+        if operation.startswith("git clean") and finding.effect is (
+            git_guardrails.Effect.UNTRACKED_DELETION
+        ):
+            flags = [word for word in operation.split()[2:] if word.startswith("-")]
+            short = "".join(word[1:] for word in flags if not word.startswith("--"))
+            if "d" in short:
+                return True
+    return False
+
+
+def _executes_never_waived(command: str) -> bool:
+    """True when a command this one executes is a hard reset, a forced clean of directories
+    or an admin merge (lane GATE-EFFECT).
+
+    Hard reset and clean are read by ``git_guardrails`` (``_guardrail_destroys``), the one
+    classifier for destructive git effects (CTO ANSWER Q3): merge_gate keeps the rule that
+    they are never waived and no longer parses them itself. Before this, merge_gate ran its
+    own patterns over the whole line, so a heredoc or a ``gh api`` body that mentioned
+    ``git reset --hard`` was refused, while ``git clean -f -d`` was not. An admin merge is
+    read here (no guardrail classifies it). A git word that is not a builtin (an alias the
+    guardrail does not resolve) and a command no parser can read are still judged by the
+    patterns on their own text (fail closed).
     """
+    destroys = _guardrail_destroys(command)
+    if destroys is None:
+        return any(pattern.search(command) for pattern in _NEVER_WAIVE_TEXT)
+    if destroys:
+        return True
     try:
         commands = unwrap_command(strip_heredoc_bodies(command)).commands
     except Exception:  # noqa: BLE001 - an unreadable command keeps the old, wider rule
@@ -1802,14 +1844,8 @@ def _executes_never_waived(command: str) -> bool:
             if words[1:3] == ["pr", "merge"] and "--admin" in words:
                 return True
             continue
-        sub, args = _git_subcommand(words)
+        sub, _args = _git_subcommand(words)
         if sub is None:
-            continue
-        if sub == "reset" and "--hard" in args:
-            return True
-        if sub == "clean" and args[:1] == ["-fd"]:
-            return True
-        if sub in {"reset", "clean"}:
             continue
         if builtins is None:
             builtins = _git_builtin_names()
