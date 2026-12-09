@@ -37,6 +37,38 @@ PRINCIPAL_OPERATOR = "operator"
 #: than on prose.
 REJECTED_PREFIX = "REJECTED:envelope"
 
+#: Operations the memory server refuses to any hook principal, mirrored from
+#: ``Quantum-L9/l9-graphiti-memory`` ``src/l9_graphite_memory/authz/hook_principal.py``
+#: ``HOOK_FORBIDDEN_OPERATIONS`` (MEM-G6). The server refuses a binding that
+#: lists one by name at startup; this side refuses the same set before any
+#: spawn, relay or network call, so no hook surface can be configured or
+#: invoked into an operation the server would reject. ``distill`` and
+#: ``phase_lock`` are the two this registry ever declared; the rest are
+#: listed so a later envelope cannot reintroduce one.
+HOOK_FORBIDDEN_OPERATIONS: frozenset[str] = frozenset(
+    {
+        "distill",
+        "phase_lock",
+        "promote",
+        "delete",
+        "admin",
+        "archive",
+        "retention",
+        "bootstrap",
+        "write_agent",
+        "write_governed",
+        "invalidate_source",
+        "record_reuse",
+        "synthesize_procedures",
+    }
+)
+
+
+def forbidden_for_hooks(operation: str) -> bool:
+    """True when the memory server forbids ``operation`` for every hook principal."""
+
+    return operation in HOOK_FORBIDDEN_OPERATIONS
+
 
 class UnknownHookSurface(ValueError):
     """A caller named a hook surface the envelope registry does not declare.
@@ -80,6 +112,11 @@ class HookEnvelope:
         provenance concept (reads), ``True``/``False`` when it does.
         """
 
+        if forbidden_for_hooks(operation):
+            return (
+                f"{REJECTED_PREFIX} {self.surface} may not perform {operation!r}: the memory "
+                "server forbids it for every hook principal"
+            )
         if operation not in self.allowed_operations:
             return f"{REJECTED_PREFIX} {self.surface} does not permit operation {operation!r}"
         if memory_class is not None and memory_class not in self.record_classes:
@@ -108,6 +145,11 @@ class HookEnvelope:
             )
         return None
 
+    def permits(self, operation: str) -> bool:
+        """True when this surface may invoke ``operation`` at all."""
+
+        return operation in self.allowed_operations and not forbidden_for_hooks(operation)
+
     def principal(self) -> dict[str, Any]:
         return {
             "type": PRINCIPAL_HOOK,
@@ -131,11 +173,22 @@ def _parse(document: dict[str, Any]) -> dict[str, HookEnvelope]:
     reads = set(document.get("read_operations") or ())
     writes = set(document.get("write_operations") or ())
     known = reads | writes
+    forbidden = known & HOOK_FORBIDDEN_OPERATIONS
+    if forbidden:
+        raise ValueError(
+            "memory-hook-envelopes.json: the registry declares operations the memory "
+            f"server forbids for hook principals: {sorted(forbidden)}"
+        )
     parsed: dict[str, HookEnvelope] = {}
     for surface, spec in surfaces.items():
         if not isinstance(spec, dict):
             raise ValueError(f"memory-hook-envelopes.json: surface {surface!r} is not an object")
         ops = frozenset(str(op) for op in spec.get("allowed_operations") or ())
+        if banned := ops & HOOK_FORBIDDEN_OPERATIONS:
+            raise ValueError(
+                f"memory-hook-envelopes.json: surface {surface!r} lists operations the "
+                f"memory server forbids for hook principals: {sorted(banned)}"
+            )
         unknown = ops - known
         if unknown:
             raise ValueError(
@@ -193,12 +246,14 @@ def hook_surfaces(path: Path | str = ENVELOPES_PATH) -> tuple[str, ...]:
 
 __all__ = [
     "ENVELOPES_PATH",
+    "HOOK_FORBIDDEN_OPERATIONS",
     "PRINCIPAL_HOOK",
     "PRINCIPAL_OPERATOR",
     "REJECTED_PREFIX",
     "HookEnvelope",
     "UnknownHookSurface",
     "envelope_for",
+    "forbidden_for_hooks",
     "hook_surfaces",
     "load_envelopes",
     "operator_principal",
