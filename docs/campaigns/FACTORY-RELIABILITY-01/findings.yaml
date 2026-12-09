@@ -2492,3 +2492,33 @@ findings:
   - Quantum-L9/l9-ci-sdk#166 (witness, relayed from the CI CTO's builder B5)
   owner: PE-HARDEN
   tracking: 'PE-HARDEN: fix with a failing-first test'
+- id: FR-175
+  title: 'MEM-FR01-G13-COMMENT (P1): coding_agent_binding_gate.py refuses any auditor command whose text
+    mentions docs/campaigns/<c>/cto-grants.json, including a PR-comment POST; it should judge the effect,
+    not the string.'
+  sources:
+  - CTO ANSWER M-FR01-030 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:04Z)
+  workstream: W2
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-030 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:04Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1745 (witness)
+  - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/coding_agent_binding_gate.py
+  owner: GATE-EFFECT
+  tracking: FACTORY-RELIABILITY-01/GATE-EFFECT lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-176
+  title: 'CG #1756: FACTORY-RELIABILITY-01 cto-grants.json registers the pool auditor (P0 grants unblock).'
+  sources:
+  - CTO ANSWER M-FR01-030 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:04Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1756
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: fixed-verified
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1756
+  - Quantum-L9/Cursor-Governance@3419103e (merged 2026-12-09T01:57:42Z, head c99fb0d7)
+  - verified by the master; no verdict from our auditor by design (the auditor does not audit the PR that
+    registers it)
+  - CTO ANSWER M-FR01-030 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:04Z)
