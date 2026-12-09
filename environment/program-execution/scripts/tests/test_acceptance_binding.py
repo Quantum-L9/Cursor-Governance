@@ -176,3 +176,52 @@ def test_a_read_only_task_keeps_every_criterion() -> None:
     entries = CCS.normalize_task_validation(copy.deepcopy(task), "009")
     assert [entry["command_or_inspection"] for entry in entries] == ["first", "second"]
     assert all(entry["method"] == "inspection" for entry in entries)
+
+
+# --- the version gate (CTO ASSIGN, W1-3) -----------------------------------------------
+#
+# The refusal applies to campaign-source schema_version 2.1.0. A 2.0.0 source -- the
+# digest-pinned legacy campaigns and every copy of them -- still compiles unchanged;
+# acceptance_gate_findings still names its unbound criteria.
+
+PINNED = PE_ROOT / "campaigns/bounded-replanning-v1/CAMPAIGN_SOURCE.yaml"
+PINNED_DIGEST = "9528abeaf8117dd0598036216784593a62e88948800636c2eced9dc6262ae010"
+
+
+def test_the_template_is_at_the_binding_version() -> None:
+    assert _template()["schema_version"] == CCS.ACCEPTANCE_BINDING_VERSION == "2.1.0"
+
+
+def test_a_legacy_source_still_compiles_and_its_unbound_criteria_stay_named() -> None:
+    src = _template()
+    src["schema_version"] = "2.0.0"
+    row = _writing_task(src)["acceptance"][0]
+    row.pop("validation_ids", None)
+    _preflight(src)  # compiles: the gate does not refuse a 2.0.0 source
+    refuse, findings = CCS.acceptance_gate_findings(src)
+    assert refuse is False
+    assert len(findings) == 1 and row["id"] in findings[0] and "TASK-001" in findings[0]
+
+
+def test_the_pinned_legacy_campaign_is_untouched_and_passes_the_gate() -> None:
+    import hashlib
+
+    assert hashlib.sha256(PINNED.read_bytes()).hexdigest() == PINNED_DIGEST
+    src = yaml.safe_load(PINNED.read_text(encoding="utf-8"))
+    assert src["schema_version"] == "2.0.0"
+    assert CCS.acceptance_gate_findings(src)[0] is False  # legacy: warn, never refuse
+
+
+def test_the_same_unbound_source_is_refused_at_the_binding_version() -> None:
+    src = _template()
+    src["schema_version"] = "2.1.0"
+    _writing_task(src)["acceptance"][0].pop("validation_ids", None)
+    with pytest.raises(CCS.CompileError, match="acceptance not bound"):
+        _preflight(src)
+
+
+def test_an_unknown_schema_version_is_refused_by_the_schema() -> None:
+    src = _template()
+    src["schema_version"] = "2.2.0"
+    with pytest.raises(CCS.CompileError, match="schema"):
+        _preflight(src)

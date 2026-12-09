@@ -850,18 +850,41 @@ def acceptance_binding_errors(item: dict[str, Any]) -> list[str]:
     return errors
 
 
-def _require_acceptance_bound(src: dict[str, Any]) -> None:
-    """Refuse, closed, every acceptance criterion no command validation proves."""
-    errors = [
+#: The campaign-source schema_version from which an unbound criterion is refused.
+#: 2.0.0 sources (the digest-pinned legacy campaigns and every copy of them) still
+#: compile unchanged (CTO ASSIGN W1-3); `acceptance_gate_findings` still names their
+#: unbound criteria for any caller that asks.
+ACCEPTANCE_BINDING_VERSION = "2.1.0"
+
+
+def _version_tuple(value: Any) -> tuple[int, ...]:
+    try:
+        return tuple(int(part) for part in str(value).split("."))
+    except ValueError:
+        return ()
+
+
+def acceptance_gate_findings(src: dict[str, Any]) -> tuple[bool, list[str]]:
+    """(refuse, findings) for the W1-3 acceptance binding under the version gate."""
+    findings = [
         error
         for task in src.get("tasks") or []
         if isinstance(task, dict)
         for error in acceptance_binding_errors(task)
     ]
-    if errors:
+    enforced = _version_tuple(src.get("schema_version")) >= _version_tuple(
+        ACCEPTANCE_BINDING_VERSION
+    )
+    return enforced and bool(findings), findings
+
+
+def _require_acceptance_bound(src: dict[str, Any]) -> None:
+    """Refuse, closed, at 2.1.0 every criterion no command validation proves."""
+    refuse, findings = acceptance_gate_findings(src)
+    if refuse:
         raise CompileError(
             "acceptance not bound to verification (a run could converge without it):\n  - "
-            + "\n  - ".join(errors)
+            + "\n  - ".join(findings)
         )
 
 

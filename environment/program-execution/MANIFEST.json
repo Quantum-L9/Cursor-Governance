@@ -2191,7 +2191,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "15b36ce6d8a79f1dc509958bc88e15eede32b7d2c96b64933c7f69b193d35946"
+      "sha256": "01bb73c05d3b8e405d80f6286ed9865197b81d417cf80f3c96b33a925d1c1d91"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2295,7 +2295,7 @@
     },
     {
       "path": "scripts/tests/test_acceptance_binding.py",
-      "sha256": "2666cf61a3b008dd140d714aface10a9277589a169d460f7471883fcdbd5ca32"
+      "sha256": "a346a58d9aae579e925bc3ae8f1e0507964804b5259c89c066025b605e7cc178"
     },
     {
       "path": "scripts/tests/test_activation_receipt.py",
@@ -2679,7 +2679,7 @@
     },
     {
       "path": "templates/campaign-source-v2/CAMPAIGN_SOURCE.yaml",
-      "sha256": "e8d5f68d8e46dc316bcd98b2e0ff2b148d190b3f5ca41bfef30fb44909704f17"
+      "sha256": "46d49e9114560a0a6b59a45b6a6909bfcad22c85a4ff1d34a24d4f32d311f88b"
     },
     {
       "path": "templates/campaign-source-v2/README.md",
