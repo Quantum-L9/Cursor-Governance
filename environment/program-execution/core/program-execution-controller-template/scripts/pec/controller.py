@@ -59,7 +59,7 @@ from .contracts import (
     path_allowed,
     validate_source_contract,
 )
-from .exec_env import resolve_exec_env, run_validation_command
+from .exec_env import ExecEnv, ExecEnvError, resolve_exec_env, run_validation_command
 from .gates import GATE_EXPECTATION_MISMATCH, REASON_TEXT, derive_gate_result
 from .ledger import EventLedger
 from .runtime import (
@@ -2976,12 +2976,21 @@ def _pin_in_base_tree(worktree: Path, base_sha: str, pin: str) -> bool | None:
 
 
 def _pin_findings(
-    worktree: Path, contract: Mapping[str, Any], base_sha: str, changed: list[str]
+    worktree: Path,
+    contract: Mapping[str, Any],
+    base_sha: str,
+    changed: list[str],
+    *,
+    reproduced: Mapping[str, Mapping[str, Any]] | None = None,
+    attributions: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, str]]:
     """#1465: every digest or uses:@sha pin the change adds resolves from a declared source.
 
     Declared sources are the base tree and the contract's `declared_pins`. A pin
-    already present in the same file at the base is not an addition.
+    already present in the same file at the base is not an addition. [M-127] (d): a
+    pin inside a declared generator's REPRODUCED output (``reproduced``, from
+    ``_generator_replay``) is that generator's, not a hand-added one: it is appended to
+    ``attributions`` (generator index, command, output path) instead of failing.
     """
     declared: set[str] = set()
     for pin in contract.get("declared_pins") or []:
@@ -2993,11 +3002,16 @@ def _pin_findings(
             continue
         base = _base_bytes(worktree, base_sha, rel)
         added = sorted(_pins(current) - (_pins(base) if base is not None else set()))
+        producer = (reproduced or {}).get(rel)
+        attributed: list[str] = []
         for pin in added:
             if pin.split(":", 1)[-1] in declared:
                 continue
             found = _pin_in_base_tree(worktree, base_sha, pin)
             if found is True:
+                continue
+            if producer is not None:
+                attributed.append(pin)
                 continue
             findings.append(
                 {
@@ -3008,6 +3022,15 @@ def _pin_findings(
                         if found is False
                         else f"adds pin {pin}; the base tree could not be searched for it"
                     ),
+                }
+            )
+        if attributed and attributions is not None:
+            attributions.append(
+                {
+                    "generator_index": int(producer["generator_index"]),
+                    "command": str(producer["command"]),
+                    "path": rel,
+                    "pins": attributed,
                 }
             )
     return findings
@@ -3064,7 +3087,13 @@ def _clean_checkout_fingerprint(checkout: Path) -> dict[str, str | None]:
     return fingerprint
 
 
-def _materialize_clean_checkout(worktree: Path, changed: list[str], target: Path) -> None:
+def _materialize_clean_checkout(
+    worktree: Path,
+    changed: list[str],
+    target: Path,
+    *,
+    origin: tuple[str, str] | None = None,
+) -> None:
     """The worker's result, alone: HEAD's tree plus the observed changed files.
 
     A fresh git directory borrows the task repository's objects (alternates) and
@@ -3093,6 +3122,22 @@ def _materialize_clean_checkout(worktree: Path, changed: list[str], target: Path
     )
     if checkout.returncode != 0:
         raise OSError(checkout.stderr.decode("utf-8", "replace").strip() or "checkout failed")
+    if origin is not None:
+        # [M-127] (e): a generator that reads origin/<base> (promotion_canary.py's render)
+        # sees the run's recorded base, read from the borrowed objects. Never fetched:
+        # the live tip of the remote is not part of the result being judged.
+        branch, base_sha = origin
+        made = subprocess.run(
+            ["git", "-C", str(target), "update-ref", f"refs/remotes/origin/{branch}", base_sha],
+            capture_output=True,
+            check=False,
+            env=env,
+        )
+        if made.returncode != 0:
+            raise OSError(
+                f"origin/{branch} at {base_sha}: "
+                + (made.stderr.decode("utf-8", "replace").strip() or "update-ref failed")
+            )
     for rel in changed:
         source, dest = worktree / rel, target / rel
         if dest.is_symlink() or dest.is_file():
@@ -3106,9 +3151,47 @@ def _materialize_clean_checkout(worktree: Path, changed: list[str], target: Path
 
 
 def _generator_findings(
-    worktree: Path, contract: Mapping[str, Any], changed: list[str]
+    worktree: Path,
+    contract: Mapping[str, Any],
+    changed: list[str],
+    *,
+    origin: tuple[str, str] | None = None,
 ) -> list[dict[str, str]]:
+    """The findings of ``_generator_replay`` (its reproduced outputs dropped)."""
+    return _generator_replay(worktree, contract, changed, origin=origin)[0]
+
+
+def _stat_key(path: Path) -> tuple[int, int, int] | None:
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    return (info.st_ctime_ns, info.st_mtime_ns, info.st_ino)
+
+
+def _written(stat_before: Any, path: Path) -> bool:
+    """True when ``path`` was (re)written since ``stat_before`` was taken (ctime moves)."""
+    try:
+        now = path.lstat()
+    except OSError:
+        return False
+    return stat_before is None or (now.st_ctime_ns, now.st_mtime_ns, now.st_ino) != stat_before
+
+
+def _generator_replay(
+    worktree: Path,
+    contract: Mapping[str, Any],
+    changed: list[str],
+    *,
+    origin: tuple[str, str] | None = None,
+) -> tuple[list[dict[str, str]], dict[str, dict[str, Any]]]:
     """Lane PEC-GENERATORS: every declared generator reproduces the worker's result.
+
+    Returns ``(findings, reproduced)``. ``reproduced`` maps a changed path to the
+    generator that rewrote it in the clean checkout with the worker's exact bytes
+    ([M-127] (d)): the generator exited 0, asked for no undeclared host, its declared
+    outputs match the path, it actually wrote the path (a hand-written file under the
+    pattern is not its output), and no finding names the path.
 
     Each generator runs, in declaration order, in a clean checkout of the result.
     The checkout must be byte-identical afterwards: a path the generator creates,
@@ -3121,10 +3204,11 @@ def _generator_findings(
 
     generators = [item for item in contract.get("generators") or [] if isinstance(item, dict)]
     findings: list[dict[str, str]] = []
+    reproduced: dict[str, dict[str, Any]] = {}
     with tempfile.TemporaryDirectory(prefix="pec-reproduce-") as raw:
         checkout = Path(raw) / "result"
         try:
-            _materialize_clean_checkout(worktree, changed, checkout)
+            _materialize_clean_checkout(worktree, changed, checkout, origin=origin)
             current = _clean_checkout_fingerprint(checkout)
         except (OSError, subprocess.CalledProcessError) as exc:
             return [
@@ -3134,11 +3218,28 @@ def _generator_findings(
                     "detail": f"no clean checkout of the result to re-run it in: {exc}",
                 }
                 for item in generators
-            ]
-        for item in generators:
+            ], {}
+        try:
+            replay_env = _replay_exec_env(resolve_exec_env(worktree), worktree, checkout)
+        except ExecEnvError as exc:
+            return [
+                {
+                    "gate": "generators_reproducible",
+                    "path": str(item.get("command") or ""),
+                    "detail": f"no target environment to re-run it in: {exc}",
+                }
+                for item in generators
+            ], {}
+        for index, item in enumerate(generators):
             command = str(item.get("command") or "")
             network = [str(host) for host in item.get("network") or []]
-            run = _run_declared_generator(shlex.split(command), checkout, network)
+            patterns = [str(pattern) for pattern in item.get("outputs") or []]
+            candidates = {
+                rel: _stat_key(checkout / rel) for rel in changed if path_allowed(rel, patterns)
+            }
+            run = _run_declared_generator(
+                shlex.split(command), checkout, network, exec_env=replay_env
+            )
             if run["refused_hosts"]:
                 findings.append(
                     {
@@ -3184,8 +3285,15 @@ def _generator_findings(
                             ),
                         }
                     )
+            if run["exit_code"] == 0 and not run["refused_hosts"]:
+                for rel, stat_before in candidates.items():
+                    if current.get(rel, _CLEAN) == after.get(rel, _CLEAN) and _written(
+                        stat_before, checkout / rel
+                    ):
+                        reproduced[rel] = {"generator_index": index, "command": command}
             current = after
-    return findings
+    failed = {finding["path"] for finding in findings}
+    return findings, {rel: who for rel, who in reproduced.items() if rel not in failed}
 
 
 DOD_GATES = (
@@ -3635,6 +3743,7 @@ def verify_attempt(
         observed_digests: dict[str, str] = {}
         validations: list[dict[str, Any]] = []
         check_findings: list[dict[str, str]] = []
+        pin_attributions: list[dict[str, Any]] = []
         candidate_sha = None
         # What the do_not_build gate does NOT cover. Semantic prohibitions carry
         # no path to match (W8/S1), so a PASS from that gate means "the changed
@@ -3721,14 +3830,36 @@ def verify_attempt(
                 _blob_equals_findings(worktree, contract, source_checkouts, base_sha)
             )
             gates["git_blob_equals"] = _gate_from(check_findings, "git_blob_equals")
-            check_findings.extend(_pin_findings(worktree, contract, base_sha, changed))
+            # Lane PEC-GENERATORS: the reproducibility proof runs before the pin check,
+            # so a pin inside a REPRODUCED generator output is attributed to that
+            # generator ([M-127] (d)). Only a contract that declares generators has
+            # anything to prove here.
+            reproduced: dict[str, dict[str, Any]] = {}
+            generator_findings: list[dict[str, str]] = []
+            if contract.get("generators"):
+                repository = db.repository(str(task.get("repository_id") or "")) or {}
+                branch = str(repository.get("current_branch") or "")
+                generator_findings, reproduced = _generator_replay(
+                    worktree,
+                    contract,
+                    changed,
+                    origin=(branch, base_sha) if branch and base_sha else None,
+                )
+            check_findings.extend(
+                _pin_findings(
+                    worktree,
+                    contract,
+                    base_sha,
+                    changed,
+                    reproduced=reproduced,
+                    attributions=pin_attributions,
+                )
+            )
             gates["pins_resolvable"] = _gate_from(check_findings, "pins_resolvable")
             check_findings.extend(_scratch_findings(worktree, contract, changed))
             gates["scratch_paths"] = _gate_from(check_findings, "scratch_paths")
             if contract.get("generators"):
-                # Lane PEC-GENERATORS: the reproducibility proof. Only a contract
-                # that declares generators has anything to prove here.
-                check_findings.extend(_generator_findings(worktree, contract, changed))
+                check_findings.extend(generator_findings)
                 for name in GENERATOR_GATES:
                     gates[name] = _gate_from(check_findings, name)
             claimed_results = receipt.get("validation_results") or []
@@ -3841,6 +3972,7 @@ def verify_attempt(
             "observed_file_digests": observed_digests,
             "validations": validations,
             "declared_check_findings": check_findings,
+            "pin_attributions": pin_attributions,
             "unenforced_prohibitions": unenforced_prohibitions,
             "gates": gates,
             "kernel_verdict": kernel_verdict,
@@ -5674,8 +5806,58 @@ def _undeclared_network_reason(command: str, hosts: list[str]) -> str:
     return f"generator {command!r} needs network host(s) {hosts} it does not declare"
 
 
-def _run_declared_generator(argv: list[str], cwd: Path, network: list[str]) -> dict[str, Any]:
+def _generator_argv(command: str) -> list[str]:
+    import shlex
+
+    return shlex.split(command)
+
+
+def _generator_exec_env(worktree: Path) -> ExecEnv:
+    """The target's own interpreter and environment for a generator ([M-123]).
+
+    Resolved by ``pec.exec_env`` exactly as ``run_declared_validations`` resolves it,
+    once from the task worktree, so the worker's run and the verify replay use the
+    same interpreter and environment. Unresolvable is a named refusal, never a fall
+    back to the controller's own environment.
+    """
+    try:
+        return resolve_exec_env(worktree)
+    except ExecEnvError as exc:
+        raise _mediated_refusal(
+            "GENERATOR_EXEC_ENV_UNRESOLVED",
+            f"no target environment for the generator in {worktree}: {exc}",
+        ) from exc
+
+
+def _replay_exec_env(resolved: ExecEnv, worktree: Path, checkout: Path) -> ExecEnv:
+    """The worker's resolved environment, re-anchored to the clean checkout.
+
+    Import roots ``exec_env`` declared inside the task worktree (``PYTHONPATH`` from
+    the target's own CI) point at the same relative roots of the checkout, so the
+    replay imports the result it judges. Interpreter and PATH stay the worker's.
+    """
+    import os
+
+    env = dict(resolved.env)
+    roots = env.get("PYTHONPATH")
+    if roots:
+        base = str(worktree)
+        rebased = []
+        for root in roots.split(os.pathsep):
+            if root == base or root.startswith(base + os.sep):
+                root = str(checkout) + root[len(base) :]
+            rebased.append(root)
+        env["PYTHONPATH"] = os.pathsep.join(rebased)
+    return ExecEnv(python=resolved.python, env=env)
+
+
+def _run_declared_generator(
+    argv: list[str], cwd: Path, network: list[str], *, exec_env: ExecEnv | None = None
+) -> dict[str, Any]:
     """Run one declared generator in its sandbox, behind its network guard.
+
+    The base environment is the target's resolved ``exec_env`` ([M-123]): its
+    interpreter heads PATH, so ``python3`` is the target's, never the controller's.
 
     HOME, TMPDIR and the XDG directories point into a private directory for the
     run, so a write to any of them is seen and refused rather than landing
@@ -5694,9 +5876,10 @@ def _run_declared_generator(argv: list[str], cwd: Path, network: list[str]) -> d
         for label in _GENERATOR_OUTSIDE_ROOTS:
             (sandbox / label).mkdir()
         home, tmp = str(sandbox / "home"), str(sandbox / "tmp")
+        base = (exec_env or resolve_exec_env(cwd)).env
         with GeneratorNetwork(network, os.environ) as guard:
             environment = {
-                **os.environ,
+                **base,
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "HOME": home,
                 "TMPDIR": tmp,
@@ -5761,11 +5944,12 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
             if script
             else {"path": None, "provenance": "declared_command", "sha256": None}
         )
+        resolved = _generator_exec_env(worktree)
         before = _worktree_fingerprint(worktree)
         saved = _snapshot_dirty(worktree, before)
         dirs_before = _worktree_directories(worktree)
         network = [str(host) for host in generator.get("network") or []]
-        run = _run_declared_generator(argv, worktree, network)
+        run = _run_declared_generator(argv, worktree, network, exec_env=resolved)
         exit_code, failure, outside = run["exit_code"], run["failure"], run["outside"]
         after = _worktree_fingerprint(worktree)
         # A path absent from a fingerprint was clean then; a deleted path is
