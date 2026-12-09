@@ -98,6 +98,7 @@ exclude = [
     "**/archived",
     "current_work/harvested",
     "C_GOV_FILES",
+    "docs/plans",
     # docs/** is documentation, not code: generic code-quality scans never
     # read it (operator P0 MAIN-RED directive). Machine-consumed artifacts that
     # live there are checked by their own validators.
