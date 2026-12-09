@@ -1,0 +1,530 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: state-witness-c-w1-r3
+  title: 'C-W1: the compiler stops requiring workflow.calculus_ref (operator ruling: compiler over-reaches)'
+  version: 1.0.0
+  created_at: '2026-12-08T23:30:00Z'
+  status: operator_intake
+  owner: cto-compiler-lcto-pec
+  intended_host: Quantum-L9/l9-semantic-compiler-engine
+  intended_drop_path: .l9/pec-fill/specs/C-W1/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: 'Apply the operator ruling on witness finding W1 (2026-12-08, operator''s own answer, relayed by
+    the master CTO): "Compiler over-reaches." Only Quantum-L9/.github-admitted authority counts; the compiler
+    must not enforce a WorkflowSpec requirement that .github@95015fcb does not admit.'
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: state-witness-c-w1-r3
+  name: 'C-W1'
+  version: 1.0.0
+  owner: cto-compiler-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-08'
+  target_repository_id: Quantum-L9/l9-semantic-compiler-engine
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: Make workflow.calculus_ref optional in the compiler's vendored WorkflowSpec schema and its
+    digest-bound packaged copy; when present it must be non-blank and must resolve to a workflow calculus
+    the compiler holds (refused otherwise); when absent the compiler records it explicitly as not
+    declared and never fabricates a value; record the operator ruling as the basis; update the tests that
+    encoded the retired requirement; and prove the unmodified l9-state 354a177 specimen now builds
+    birth-ready and reproducibly.
+  problem_statement: 'Witness finding W1: compiler main 9294e4e refuses the unmodified l9-state 354a177
+    witness at Stage 1 (validate_seed) with l9.semantic-compiler.error/INVALID_SPEC, field
+    workflow.calculus_ref, rule required. The requirement exists only in the compiler''s vendored bundle
+    authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml (lines 31-37
+    required list; line 85 semantic rule calculus_ref_must_resolve), recorded in semantics.lock.yaml as
+    mode assumed_admitted_bundle. Quantum-L9/.github at 95015fcb admits no WorkflowSpec schema
+    (templates/semantic-authoring/workflow-spec.yaml lines 1-3 is a candidate scaffold that says no
+    admitted WorkflowSpec schema coordinate is assumed). Today calculus_ref_must_resolve is not enforced by
+    any code: Stage 1 only checks presence and non-blankness. The operator ruled the requirement an
+    over-reach.'
+  target_state: 'Absent calculus_ref passes Stage 1 and is surfaced as not declared wherever the compiler
+    reports the WorkflowSpec; a present calculus_ref that resolves (l9.workflow-calculus/global@1) behaves as
+    today; a present but unknown calculus_ref is refused with a typed failure naming the field and the rule
+    calculus_ref_must_resolve; a blank one is still refused; the unmodified 354a177 specimen builds
+    birth-ready twice byte-identically; the bundle README records the ruling.'
+  scope:
+    include:
+    - authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml
+    - authority/admitted/semantic-compiler-foundation/README.md
+    - src/l9_semantic_compiler/resources/workflow_spec.schema.yaml
+    - src/l9_semantic_compiler/passes/validate.py
+    - src/l9_semantic_compiler/product/compiler.py
+    - tests/test_workflow_spec_seed_schema.py
+    - tests/test_witness_state_unmodified.py
+    - docs/campaigns/state-witness/C-W1/REPORT.md
+    exclude:
+    - semantics.lock.yaml
+    - authority/admitted/.github/**
+    - tests/specimens/**
+    - tests/workflow_calculus_overlay.py
+    - tests/test_harness_data_files.py
+    - remote mutation, push, PR, merge, tag, release, deploy
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+targets:
+- id: TARGET-001
+  name: l9-semantic-compiler-engine
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-semantic-compiler-engine
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-semantic-compiler-engine
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 9294e4ef50621e922fb3d68335c1f9d36a004a0a
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: cto-compiler-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'Admission binds the compiler at 9294e4ef50621e922fb3d68335c1f9d36a004a0a. Facts recorded by the CTO:
+    (A) The operator ruling, verbatim as relayed by the master CTO on 2026-12-08: "Compiler over-reaches."
+    Only Quantum-L9/.github-admitted authority counts; the compiler must not enforce a WorkflowSpec
+    requirement that .github@95015fcb does not admit; l9-state stays untouched. (B) Stage 1 validates every
+    WorkflowSpec against the packaged byte-exact copy src/l9_semantic_compiler/resources/workflow_spec.schema.yaml,
+    bound by _WORKFLOW_SPEC_SCHEMA_SHA256 in src/l9_semantic_compiler/passes/validate.py (lines ~265-290,
+    workflow_spec_schema); tests/test_workflow_spec_seed_schema.py asserts the packaged copy equals the
+    bundle file byte for byte, that calculus_ref is required, and that an omitted or blank calculus_ref is
+    refused. (C) No src code resolves workflow.calculus_ref today; the only workflow calculus the compiler
+    holds is authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml with
+    artifact_id l9.workflow-calculus/global@1. (D) The compiler emits the WorkflowSpec IR as
+    workflow-spec.ir.yaml (product/compiler.py ~4332, build.workflow_ir). (E) Witness: with only the
+    calculus_ref line overlaid, l9-state 354a177 passes product-lock, repo-contracts, birth-closure and
+    node-build --birth-ready (status birth_ready, byte-identical second build); unmodified it is refused at
+    Stage 1. tests/test_harness_data_files.py _prepared (lines ~130-160) shows how to prepare the pinned
+    specimen tests/specimens/l9-state-354a177 offline. No ADR or invariant in the compiler forbids a code
+    lane from editing the vendored bundle; the bundle README names its files and patches.'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-semantic-compiler-engine
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: c_w1
+  objective: Optional calculus_ref per the operator ruling.
+  owner: cto-compiler-lcto-pec
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-001
+  to: TASK-002
+  kind: finish_to_start
+- from: TASK-002
+  to: TASK-003
+  kind: finish_to_start
+waves:
+- id: W0
+  name: package_delivery
+  task_ids: &id001
+  - TASK-001
+  - TASK-002
+  - TASK-003
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: Optional calculus_ref with resolution when present
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'First list every reader of workflow.calculus_ref in src/ (grep) and record them in the report;
+    none may crash or default on its absence. Then: (1) In
+    authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml remove calculus_ref
+    from properties.workflow.required only; keep the semantic rule calculus_ref_must_resolve and every other
+    byte. (2) Copy that file byte for byte to src/l9_semantic_compiler/resources/workflow_spec.schema.yaml
+    and update _WORKFLOW_SPEC_SCHEMA_SHA256 in passes/validate.py to the new sha256. (3) In validate.py,
+    after schema validation of a WorkflowSpec: if workflow.calculus_ref is present it must be non-blank
+    (existing rule) and must equal the artifact_id of the workflow calculus the compiler holds. The
+    installed wheel carries no authority/ tree (pyproject package-data ships only resources/*.yaml), so
+    never read authority/ at runtime and never derive a path from __file__ parents. Instead copy
+    authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml byte for byte to
+    src/l9_semantic_compiler/resources/workflow_calculus.yaml, load it with importlib.resources exactly as
+    workflow_spec_schema() loads its resource, bind it with a _WORKFLOW_CALCULUS_SHA256 constant checked
+    on load the same way _WORKFLOW_SPEC_SCHEMA_SHA256 is, and read its artifact_id from that document (no
+    hard-coded artifact_id string); otherwise raise InvalidSpec with diagnostics field workflow.calculus_ref, rule
+    calculus_ref_must_resolve and schema_ref l9.schema/workflow-spec@1. (4) Where the compiler builds the
+    WorkflowSpec IR, record an absent calculus_ref explicitly (for example calculus_ref null with a
+    calculus_ref_status not_declared, following the IR''s existing style); never fabricate a value. (5) In
+    authority/admitted/semantic-compiler-foundation/README.md append a dated section "Operator amendment
+    (2026-12-08): workflow.calculus_ref is optional" quoting the ruling and naming the changed file and its
+    new sha256.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml
+  - authority/admitted/semantic-compiler-foundation/README.md
+  - src/l9_semantic_compiler/resources/workflow_spec.schema.yaml
+  - src/l9_semantic_compiler/resources/workflow_calculus.yaml
+  - src/l9_semantic_compiler/passes/validate.py
+  - src/l9_semantic_compiler/product/compiler.py
+  consumers:
+  - cto_compiler
+  - state_witness
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: The packaged copy equals the bundle file byte for byte with the new digest bound; absent
+      calculus_ref passes Stage 1 and is recorded as not declared; a resolvable ref behaves as before; an
+      unknown or blank ref is refused with the typed failure naming the field and the rule; no reader
+      crashes or defaults on absence.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-001-LINT
+    method: command
+    command_or_inspection: ruff check --no-cache src/l9_semantic_compiler/passes/validate.py src/l9_semantic_compiler/product/compiler.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-MYPY
+    method: command
+    command_or_inspection: python -m mypy src/l9_semantic_compiler/passes/validate.py src/l9_semantic_compiler/product/compiler.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-CALCULUS-COPY
+    method: command
+    command_or_inspection: cmp authority/admitted/semantic-compiler-foundation/semantics/workflow_calculus.yaml src/l9_semantic_compiler/resources/workflow_calculus.yaml
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-NO-AUTHORITY-READ
+    method: command
+    command_or_inspection: awk '/parents\[/{exit 1}' src/l9_semantic_compiler/passes/validate.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - absent_ref_silently_defaulted
+  - unknown_ref_accepted
+  - packaged_copy_differs_from_bundle
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-002
+  title: Tests for the new contract and the unmodified witness
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Update tests/test_workflow_spec_seed_schema.py only where it encodes the retired requirement,
+    citing the operator ruling in a comment: the packaged-copy test asserts calculus_ref is NOT in the
+    required list (byte equality kept); test_omitted_calculus_ref_is_refused_naming_the_field becomes a test
+    that an omitted ref passes Stage 1; keep the blank-ref refusal test unchanged; add a test that an
+    unknown ref (for example l9.workflow-calculus/unknown@9) is refused with rule calculus_ref_must_resolve;
+    add a test that l9.workflow-calculus/global@1 passes; add a test that the packaged
+    resources/workflow_calculus.yaml is byte-equal to the authority file and its sha256 equals
+    _WORKFLOW_CALCULUS_SHA256. Leave every other test unchanged. Create
+    tests/test_witness_state_unmodified.py: prepare the pinned specimen tests/specimens/l9-state-354a177
+    offline as tests/test_harness_data_files.py _prepared does but WITHOUT overlay_calculus_ref (copy the
+    steps, do not edit that file), then run through the compiler main() birth-closure and node-build
+    --birth-ready --source-revision 354a177e0fa7e3e50d7954df00ea9b5f796fccf7 twice into fresh directories;
+    assert exit 0, status birth_ready, a generated asgi module, and byte-identical output trees; assert the
+    WorkflowSpec IR records calculus_ref as not declared. Offline, no skip, no xfail, never write under
+    tests/specimens. Classify the new module in Repo.mk as tests/test_ci_selection_guard.py requires:
+    measure its wall time; under about 6 s it goes into the repo-test-fast list at its sorted position,
+    otherwise add it to REPO_TEST_SLOW in sorted position with a comment line directly above stating the
+    reason and the measured time, in the style of the existing entries. Change nothing else in Repo.mk.
+    Do not run make test-fast or the whole suite; CI runs it.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - tests/test_workflow_spec_seed_schema.py
+  - tests/test_witness_state_unmodified.py
+  - Repo.mk
+  consumers:
+  - cto_compiler
+  - auditor
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-002
+    statement: The updated schema tests and the new witness test pass; the unmodified 354a177 specimen builds
+      birth-ready twice byte-identically; only assertions encoding the retired requirement changed.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-TASK-002-SCHEMA
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/test_workflow_spec_seed_schema.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-WITNESS
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/test_witness_state_unmodified.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-NEIGHBOURS
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/test_harness_data_files.py tests/test_seeds.py tests/test_rehearsal_state.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-CI-SELECTION
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/test_ci_selection_guard.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-LINT
+    method: command
+    command_or_inspection: ruff check --no-cache tests/test_workflow_spec_seed_schema.py tests/test_witness_state_unmodified.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-FMT
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/test_workflow_spec_seed_schema.py tests/test_witness_state_unmodified.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - unrelated_assertion_changed
+  - specimen_mutated
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-003
+  title: Lane report carrying the lane spec
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/campaigns/state-witness/C-W1/REPORT.md. Section "Lane spec" reproduces verbatim the
+    operator directive objective, the program objective, problem statement, and the objective and acceptance
+    of TASK-001 and TASK-002 (lane C-W1, campaign STATE-WITNESS, CTO-COMPILER). Section "Readers" lists every
+    src reader of workflow.calculus_ref found and how each handles absence. Section "Result" lists the
+    changes, the old and new schema sha256, and every validation command with exit status and counts.
+    Section "Witness" gives the unmodified 354a177 result. Section "Non-goals": product-lock over a real
+    .github checkout in CI (run by the auditor), l9-state edits, semantics.lock.yaml, merge.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/state-witness/C-W1/REPORT.md
+  consumers:
+  - cto_compiler
+  - auditor
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-003
+    statement: REPORT.md exists with Lane spec, Readers, Result, Witness and Non-goals sections.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-003
+    method: command
+    command_or_inspection: grep -q '^## Lane spec' docs/campaigns/state-witness/C-W1/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: c_w1_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: Loosening the schema could let a malformed WorkflowSpec through or fabricate a calculus.
+  owner: cto-compiler-lcto-pec
+  likelihood: possible
+  impact: high
+  mitigations:
+  - Only the one required entry is removed; unknown and blank refs stay refused and are tested.
+  - Absence is recorded explicitly, never defaulted.
+  - Independent audit before merge.
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: semantics.lock.yaml
+  rationale: Compiler-written lock.
+- id: DNB-002
+  statement: tests/specimens/**
+  rationale: Committed specimens are immutable evidence.
+- id: DNB-003
+  statement: authority/admitted/.github/**
+  rationale: Byte-exact .github pins are not touched.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails

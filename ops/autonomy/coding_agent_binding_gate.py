@@ -458,7 +458,7 @@ def cto_grant_file_bash_decision(
     except _TooDeep:
         return denial
     variables = _command_variables(judged, cwd)
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [cwd] + ([leading] if leading is not None else [])
     for segment, stdin in judged:
         try:
@@ -1244,7 +1244,19 @@ def _patch_writes_auditor_files(
     """Auditor-authored paths a patch would change away from the auditor's bytes.
 
     The patch is the file the segment names, or, when it names none, the heredoc body it
-    reads on stdin (``git apply <<'EOF'``)."""
+    reads on stdin (``git apply <<'EOF'``). A patch that is only read changes nothing:
+    ``git apply --check`` / ``--stat`` / ``--numstat`` / ``--summary`` without ``--apply``,
+    and ``patch --dry-run`` (#1679: a builder's ``git apply --check`` of a patch touching
+    an auditor test was refused as a write to it)."""
+    command = _command_words(list(words))
+    program = Path(command[0]).name if command else ""
+    if program == "git" and _git_verb(command) == "apply":
+        if _GIT_APPLY_READS.intersection(command) and not any(
+            _spells_apply(word) for word in command
+        ):
+            return []
+    if program == "patch" and "--dry-run" in command:
+        return []
     argument = _patch_argument(words)
     if argument:
         patch = Path(argument)
@@ -1923,28 +1935,40 @@ _LIST_SOURCES = frozenset({"cat", "head", "tail", "sort", "uniq", "tac"})
 _LIST_READ_BYTES = 65536
 
 
-#: `cd <absolute dir> &&` opening a command: the directory every later segment runs from.
-_LEADING_CD = re.compile(r"\A\s*(?:cd|pushd)\s+(?P<dir>/[^\s;&|<>$`'\"\\()*?\[\]{}~]+)\s*&&")
+#: `cd <literal dir> &&` opening a command: the directory every later segment runs from.
+_LEADING_CD = re.compile(r"\A\s*(?:cd|pushd)\s+(?P<dir>(?!-)[^\s;&|<>$`'\"\\()*?\[\]{}~]+)\s*&&")
 #: Anything that can take a command back to the directory it started in.
 _RETURNS_TO_START = re.compile(r"\bcd\s+-(?:\s|$|;|&|\|)|\bpopd\b|OLDPWD|\bcd\s*(?:$|;|&|\|)")
 
 
-def _leading_cd(command: str) -> Path | None:
-    """The directory a command opens with `cd <absolute dir> &&` into, else None.
+def _leading_cd(command: str, cwd: Path | None = None) -> Path | None:
+    """The directory a command opens with `cd <dir> &&` into, else None.
 
-    Only a literal absolute directory that exists, only when every later command is chained
-    with `&&`, and only when nothing can return to the starting directory (`cd -`, `popd`,
-    `OLDPWD`, a bare `cd`); otherwise the hook's cwd stays judged too (fail closed).
+    Only a literal directory that exists, only when every later command is chained with
+    `&&`, and only when nothing can return to the starting directory (`cd -`, `popd`,
+    `OLDPWD`, a bare `cd`); otherwise the hook's cwd stays judged too (fail closed). A
+    relative directory is resolved against ``cwd``, the directory the shell starts in, as
+    `cd` resolves it (lexically: `..` steps back up the path as written); without ``cwd``
+    only an absolute directory counts. Witness (lane GATE-EFFECT): a CTO's relative
+    `cd <briefs dir> && cat a b > PE-HARDEN.md` was judged as writing
+    `<hook cwd>/PE-HARDEN.md` and refused, though after `&&` the `cat` runs only inside
+    the directory the `cd` entered.
     """
     match = _LEADING_CD.match(command)
     if match is None:
         return None
     rest = command[match.end() :]
     # Only `&&` chains: after `;`, `||`, a newline or `&` a later command runs even when
-    # the cd failed, in the starting directory.
-    if _RETURNS_TO_START.search(rest) or re.search(r";|\|\||\n|(?<!&)&(?!&)", rest):
+    # the cd failed, in the starting directory. The `&` of a redirection (`2>&1`, `>&2`,
+    # `&>file`) is not a background job (lane GATE-EFFECT witness).
+    if _RETURNS_TO_START.search(rest) or re.search(r";|\|\||\n|(?<![&<>])&(?![&>])", rest):
         return None
-    target = Path(os.path.normpath(match.group("dir")))
+    written = Path(match.group("dir"))
+    if not written.is_absolute():
+        if cwd is None:
+            return None
+        written = cwd / written
+    target = Path(os.path.normpath(written))
     return target if _is_directory(target) else None
 
 
@@ -2090,7 +2114,7 @@ def bash_auditor_decision(
     # so its own cwd is that directory and the hook's cwd is not one it can write relative
     # paths in (witness: relative paths judged against the hook cwd, relayed by
     # session_01FYrDGW2Q8cMDHfRpVvLxCH for PR-G). Kept when the command can return there.
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [leading or cwd]
     workspaces = _Workspaces([cwd] + ([leading] if leading is not None else []))
 
@@ -2312,7 +2336,7 @@ def auditor_trailer_forge_decision(
         judged = _executed_segments(command)
     except _TooDeep:
         return None  # bash_auditor_decision refuses an over-deep command itself
-    here = _leading_cd(command) or cwd
+    here = _leading_cd(command, cwd) or cwd
     who = role or "an unregistered session"
     # An editor the command sets anywhere (`export GIT_EDITOR=…; git commit`) writes the
     # message of every later commit it opens (auditor round 1, D1).
@@ -2417,8 +2441,17 @@ def auditor_trailer_forge_decision(
         if any(_TRAILER_WORD.match(value) for value in trailers):
             return _forged(who, segment, roles)
         message = _commit_message(verb, args, stdin, repo)
-        if message is None or _RUNTIME_TEXT.search(message):
-            # `-m "$(cat f)"`, `-m "$M"`, a backtick: the message is made when the command runs.
+        if message is None:
+            return _unreadable(who, segment, roles)
+        # `-m "$(cat f)"`, `-m "$M"`, a backtick: the message is made when the command runs.
+        # Only text the shell expands is judged so: a `-m` value, and a heredoc on stdin whose
+        # delimiter is unquoted. A message file, or a quoted heredoc, is read literally, so a
+        # backtick in it is text (lane GATE-EFFECT witness: `git commit -F <file>` and
+        # `git commit -F - <<'MSG'` refused for code spans in the message).
+        expanded = list(_option_values(args, _COMMIT_MESSAGE_OPTIONS))
+        if stdin is not None and not _LITERAL_HEREDOC.search(segment):
+            expanded.append(stdin)
+        if any(_RUNTIME_TEXT.search(part) for part in expanded):
             return _unreadable(who, segment, roles)
         if roles._carries_auditor_trailer(message):
             return _forged(who, segment, roles)
@@ -2650,17 +2683,28 @@ def _resolves(repo: Path, rev: str) -> str | None:
 _ENTERING_LIMIT = 2000
 
 
+#: The one published history the entry rule trusts without re-judging (GATE-FX-2 item 4,
+#: CTO ANSWER A+C): merged history has passed audit and merge. Any other origin ref is a
+#: branch a builder can push, so a forged trailered commit on it is judged like any other.
+_TRUSTED_ORIGIN_REF = "refs/remotes/origin/main"
+
+
 def _entering_reason(repo: Path, target: str, base: str, roles: Any) -> str | None:
     """Why moving ``base`` to ``target`` would bring an unverified auditor commit, or None.
 
-    The commits judged are those ``target`` brings that are in neither ``base`` nor anything
-    published on ``origin`` (``rev-list <target> --not <base> --remotes=origin``). Each one
-    carrying the auditor trailer must verify as the registered auditor's own (D2). A target
-    that does not resolve brings nothing (git refuses the move itself)."""
+    The commits judged are those ``target`` brings that are in neither ``base`` nor
+    ``origin/main`` (``rev-list <target> --not <base> origin/main``). Each one carrying the
+    auditor trailer must verify as the registered auditor's own (D2) AND be reachable from a
+    head that auditor named in a published verdict on the lane PR
+    (``auditor_verdict_provenance``; GATE-FX-2 item 4). Another origin branch is not
+    trusted: a builder can push one. A target that does not resolve brings nothing (git
+    refuses the move itself)."""
     sha = _resolves(repo, target)
     if sha is None:
         return None
     exclude = [base] if _resolves(repo, base) else []
+    if _resolves(repo, _TRUSTED_ORIGIN_REF):
+        exclude.append(_TRUSTED_ORIGIN_REF)
     try:
         proc = subprocess.run(
             [
@@ -2672,7 +2716,6 @@ def _entering_reason(repo: Path, target: str, base: str, roles: Any) -> str | No
                 sha,
                 "--not",
                 *exclude,
-                "--remotes=origin",
             ],
             capture_output=True,
             timeout=10,
@@ -2695,10 +2738,116 @@ def _entering_reason(repo: Path, target: str, base: str, roles: Any) -> str | No
         if registered is None:
             cto = _lane_cto_session(roles)
             registered = registered_auditors(repo, cto, roles) if cto else {}
-        reason = verify_auditor_commit(commit, registered, roles)
+        reason = verify_auditor_commit(commit, registered, roles) or (
+            auditor_verdict_provenance(repo, entering, commit, roles)
+        )
         if reason is not None:
             return f"{entering[:12]} is marked {roles.AUDITOR_TRAILER!r} but {reason}"
     return None
+
+
+# --- auditor-commit provenance (GATE-FX-2 item 4, CTO ANSWER A+C) ---------------------------
+# Every Claude session commits as the same author (``Claude <noreply@anthropic.com>``), so the
+# author check of verify_auditor_commit is not a discriminator, and the Claude-Session trailer
+# is text. Provenance carries it: an auditor commit that is not on origin/main enters history
+# only when the auditor itself named a head containing it in a published verdict.
+
+_ORIGIN_SLUG = re.compile(r"github\.com[:/](?P<slug>[^/\s]+/[^/\s]+?)(?:\.git)?/?$")
+
+
+def _gh_api_json(path: str) -> Any:
+    """One ``gh api`` GET (REST), parsed; raises on any failure."""
+    proc = subprocess.run(
+        ["gh", "api", "--method", "GET", path],
+        capture_output=True,
+        timeout=20,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.decode(errors="replace").strip()[:200] or "gh api failed")
+    return json.loads(proc.stdout.decode("utf-8", errors="replace"))
+
+
+def _git_out(repo: Path, *args: str) -> str | None:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), *args], capture_output=True, timeout=5, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = proc.stdout.decode(errors="replace").strip()
+    return out if proc.returncode == 0 and out else None
+
+
+def _lane_pulls(repo: Path) -> tuple[str, list[int]] | None:
+    """(owner/name, PR numbers) of the lane: every PR whose head is the current branch."""
+    url = _git_out(repo, "remote", "get-url", "origin")
+    branch = _git_out(repo, "symbolic-ref", "--short", "-q", "HEAD")
+    match = _ORIGIN_SLUG.search(url or "")
+    if match is None or not branch:
+        return None
+    slug = match.group("slug")
+    owner = slug.split("/", 1)[0]
+    pulls = _gh_api_json(f"repos/{slug}/pulls?head={owner}:{branch}&state=all&per_page=100")
+    if not isinstance(pulls, list):
+        raise RuntimeError("the pulls listing is not a list")
+    return slug, [int(pull["number"]) for pull in pulls if isinstance(pull, dict)]
+
+
+def _verdict_heads(slug: str, pulls: list[int], auditor: str) -> set[str]:
+    """Heads ``auditor`` named in a well-formed AUDIT PASS|FAIL verdict on ``pulls``.
+
+    The verdict's auditor is its ``Auditor:`` line (audit_verdict.parse_comment), the
+    campaign's identity convention: GitHub authorship carries none on this surface."""
+    import audit_verdict  # noqa: PLC0415 - read only when an auditor commit is entering
+
+    heads: set[str] = set()
+    for number in pulls:
+        for page in range(1, 51):
+            batch = _gh_api_json(f"repos/{slug}/issues/{number}/comments?per_page=100&page={page}")
+            if not isinstance(batch, list):
+                raise RuntimeError("the comments listing is not a list")
+            for comment in batch:
+                record = audit_verdict.parse_comment(comment)
+                if isinstance(record, audit_verdict.VerdictRecord) and record.auditor == auditor:
+                    heads.add(record.head_sha)
+            if len(batch) < 100:
+                break
+    return heads
+
+
+def auditor_verdict_provenance(
+    repo: Path, sha: str, commit: _AuditorCommit, roles: Any
+) -> str | None:
+    """None when ``sha`` is reachable from a head its auditor named in a published verdict on
+    the lane PR (the PR whose head is the current branch); else why not.
+
+    The auditor is the commit's one ``Claude-Session`` trailer (verify_auditor_commit has
+    already required exactly one, naming a registered auditor). Unreadable GitHub, no lane
+    PR, or a named head this clone does not hold counts as no provenance (fail closed)."""
+    sessions = [
+        value.rstrip("/").rsplit("/", 1)[-1]
+        for value in _trailer_values(commit.message, _SESSION_TRAILER, roles)
+    ]
+    if len(sessions) != 1:
+        return f"it names {len(sessions)} {_SESSION_TRAILER} trailers, not exactly one"
+    auditor = sessions[0]
+    try:
+        lane = _lane_pulls(repo)
+        heads = _verdict_heads(lane[0], lane[1], auditor) if lane else set()
+    except Exception as exc:  # noqa: BLE001 - unreadable provenance is no provenance
+        return f"its provenance cannot be read ({type(exc).__name__}: {exc}) (fail closed)"
+    if lane is None:
+        return "this branch has no lane PR on origin, so no verdict can vouch for it"
+    for head in sorted(heads):
+        if _resolves(repo, head) and _is_ancestor(repo, sha, head):
+            return None
+    return (
+        f"no AUDIT PASS|FAIL verdict by auditor {auditor} on {lane[0]} "
+        f"#{', #'.join(str(n) for n in lane[1]) or '(none)'} names a head that contains it; "
+        "an auditor commit off origin/main enters history only from a head its auditor "
+        "published a verdict on (GATE-FX-2)"
+    )
 
 
 def _history_entry_decision(
@@ -3184,6 +3333,9 @@ def _prepared_messages(repo: Path, names: tuple[str, ...]) -> list[str] | None:
 #: Message text the shell produces at run time: a command substitution, a backtick or a
 #: variable expansion (a single-quoted `$` is lost to shlex, so it is read the same way).
 _RUNTIME_TEXT = re.compile(r"\$\(|`|\$\{?[A-Za-z_]")
+#: A heredoc whose delimiter is quoted (`<<'EOF'`, `<<"EOF"`, `<<\EOF`): its body is literal.
+#: Not a here-string (`<<< "$X"` expands inside double quotes).
+_LITERAL_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*['\"\\]")
 
 
 def _heredoc_opener(segment: str) -> str:
@@ -3605,7 +3757,7 @@ def auditor_patch_route_decision(
         judged = _executed_segments(command)
     except _TooDeep:
         return None, accepted
-    here = _leading_cd(command) or cwd
+    here = _leading_cd(command, cwd) or cwd
     registered: dict[str, str] | None = None
     who = role or "an unregistered session"
     for segment, stdin in judged:
@@ -3780,6 +3932,15 @@ _GIT_COMMIT_VALUED = frozenset(
     }
 )
 _GIT_APPLY_READS = frozenset({"--check", "--stat", "--numstat", "--summary"})
+
+
+def _spells_apply(word: str) -> bool:
+    """True for ``--apply`` and every abbreviation of it: git's option parser accepts a
+    unique prefix of a long option, so ``--appl`` applies the patch (#1736 audit). ``--a``
+    and ``--ap`` are counted too (fail closed)."""
+    return len(word) > 2 and word.startswith("--a") and "--apply".startswith(word)
+
+
 _PATCH_PATHS = re.compile(r"(?m)^(?:\+\+\+ b/|--- a/|rename (?:from|to) |copy to )(.+?)\s*$")
 
 
@@ -4816,6 +4977,157 @@ def _segment_write_targets(
     return paths
 
 
+#: The one history move a CTO may make in its own clone (lane GATE-FX-2, item 2): catch up
+#: with the integration branch. Every other merge, a dirty tree, another target or another
+#: clone keeps the classification above (an undeterminable work-tree rewrite).
+_FF_SYNC_TARGET = "origin/main"
+_FF_SYNC_OPTIONS = frozenset({"--ff-only", "-q", "--quiet"})
+
+
+def _toplevel(path: Path) -> Path | None:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = proc.stdout.decode(errors="replace").strip()
+    return Path(os.path.realpath(out)) if proc.returncode == 0 and out else None
+
+
+def cto_ff_sync(words: list[str], here: Path, own: Path) -> bool:
+    """True when ``words`` is exactly ``git [-C <dir>] merge --ff-only origin/main`` run in
+    the session's own clone (``own``'s repository), on a clean tree, with origin/main a
+    remote-tracking branch.
+
+    Judged by effect: a fast-forward to the integration branch writes only what is already
+    merged on origin/main, so it authors nothing. Anything that can do more is not this form:
+    a program git would run (``-c``, an environment assignment, a launcher), another option
+    (``--squash``, ``--no-ff``, a strategy, a message), another target, a dirty or untracked
+    tree (ignored files do not count), or a repository other than the session's own."""
+    if len(words) < 3 or words[0] != "git":
+        return False
+    rest = words[1:]
+    repo = here
+    if rest[:1] == ["-C"]:
+        if len(rest) < 2:
+            return False
+        step = Path(os.path.expanduser(rest[1]))
+        repo = step if step.is_absolute() else here / step
+        rest = rest[2:]
+    if rest[:1] != ["merge"]:
+        return False
+    args = rest[1:]
+    if "--ff-only" not in args:
+        return False
+    if any(word.startswith("-") and word not in _FF_SYNC_OPTIONS for word in args):
+        return False
+    if [word for word in args if not word.startswith("-")] != [_FF_SYNC_TARGET]:
+        return False
+    top, own_top = _toplevel(repo), _toplevel(own)
+    if top is None or own_top is None or top != own_top:
+        return False
+    # The word git merges is `origin/main`, which git resolves through refs/heads and
+    # refs/tags before refs/remotes (gitrevisions). A local branch or tag of that name would
+    # move HEAD somewhere else, so the exemption holds only when no such ref exists and the
+    # word names exactly the remote-tracking branch (auditor round 1, 50dbb489).
+    tracking = _resolves(top, "refs/remotes/origin/main")
+    if tracking is None or _resolves(top, _FF_SYNC_TARGET) != tracking:
+        return False
+    for shadow in ("refs/heads/origin/main", "refs/tags/origin/main", "refs/origin/main"):
+        if _git_out(top, "rev-parse", "--verify", "-q", shadow) is not None:
+            return False
+    try:
+        status = subprocess.run(
+            ["git", "-C", str(top), "status", "--porcelain", "--untracked-files=all"],
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return status.returncode == 0 and not status.stdout.strip()
+
+
+#: The Claude Code session scratchpad: ``<tmp>/claude-<uid>/s/<id>/scratchpad``.
+_CLAUDE_SCRATCHPAD = re.compile(r"^(?P<tmp>/.*)/claude-(?P<uid>\d+)/s/[^/]+/scratchpad(?:/|$)")
+
+
+def _scratch_root_names() -> tuple[str, ...]:
+    from git_guardrails import SCRATCH_ROOT_ENV  # noqa: PLC0415 - one list of scratch roots
+
+    return tuple(SCRATCH_ROOT_ENV)
+
+
+def _scratch_roots(env: Any) -> list[str]:
+    roots: list[str] = []
+    for name in _scratch_root_names():
+        value = (env or {}).get(name) or ""
+        if value.strip() and Path(value).is_absolute():
+            roots.append(os.path.normpath(value))
+    return roots
+
+
+def in_session_scratchpad(path: Path, env: Any) -> bool:
+    """True when ``path`` is inside this session's own scratchpad (lane GATE-FX-2, item 3).
+
+    A scratchpad is a root an environment variable names (``git_guardrails.SCRATCH_ROOT_ENV``)
+    or the Claude Code layout ``<tmp>/claude-<uid>/s/<id>/scratchpad`` of this OS user (the
+    temp directory is ``/tmp``, ``/private/tmp`` or the interpreter's temp directory). The
+    path is judged as written and as resolved, so ``..`` and a symlink out of the scratchpad
+    are not inside it."""
+    import tempfile  # noqa: PLC0415
+
+    forms = {os.path.normpath(path.as_posix()), os.path.realpath(path.as_posix())}
+    roots = _scratch_roots(env)
+    tmps = {"/tmp", "/private/tmp", os.path.normpath(tempfile.gettempdir())}
+
+    def inside(form: str) -> bool:
+        for root in roots:
+            for base in {root, os.path.realpath(root)}:
+                if form == base or form.startswith(base.rstrip("/") + "/"):
+                    return True
+        match = _CLAUDE_SCRATCHPAD.match(form)
+        return bool(match and match.group("tmp") in tmps and int(match.group("uid")) == os.getuid())
+
+    return all(inside(form) for form in forms)
+
+
+def _scratch_redirects(
+    segment: str,
+    stdin: str | None,
+    here: Path,
+    variables: dict[str, list[str]],
+    env: Any,
+) -> list[str]:
+    """Normalised redirect targets of ``segment`` that land in the session scratchpad.
+
+    Only a command's redirected output qualifies: a segment fed a heredoc or a here-string is
+    writing text it authored, not capturing output, so it gets none."""
+    if stdin is not None or _here_string(segment) is not None:
+        return []
+    found: list[str] = []
+    for word in _redirect_targets(segment):
+        if "$(" in word or "`" in word:
+            continue
+        expanded = os.path.expanduser(word)
+        if any(
+            (match.group(1) or match.group(2)) not in variables
+            for match in _VARIABLE.finditer(expanded)
+        ):
+            continue
+        for token in _expand_word(expanded, variables, here):
+            if not token or _GLOB_CHARS.intersection(token):
+                continue
+            candidate = Path(token) if Path(token).is_absolute() else here / token
+            if in_session_scratchpad(candidate, env):
+                found.append(os.path.normpath(candidate.as_posix()))
+    return found
+
+
 def cto_bash_write_decision(
     command: str,
     cwd: Path,
@@ -4825,13 +5137,20 @@ def cto_bash_write_decision(
     *,
     budget_s: float = BASH_DECISION_BUDGET_S,
     clock: Callable[[], float] = time.monotonic,
+    env: Any = None,
 ) -> Decision | None:
     """Refuse a CTO Bash command that writes outside the CTO's scope (None = no ruling).
 
     Every write target is derived from the command's effect and judged by is_allowed_write;
     a target the command text cannot show is refused (fail closed). Non-CTO sessions get no
     ruling here.
+
+    Two forms are judged by their effect as writing nothing the CTO authors (GATE-FX-2):
+    ``git merge --ff-only origin/main`` in the session's own clean clone (``cto_ff_sync``),
+    and a command's output redirected into the session's own scratchpad
+    (``in_session_scratchpad``). Every other write keeps its classification.
     """
+    env = os.environ if env is None else env
     if role != roles.ROLE_CTO or not command.strip():
         return None
     deadline = clock() + budget_s
@@ -4850,7 +5169,11 @@ def cto_bash_write_decision(
             f"xargs hands a writer paths the command text does not show (fail closed); {law}",
         )
     variables = _command_variables(judged, cwd)
-    leading = _leading_cd(command)
+    for root_name in _scratch_root_names():
+        value = env.get(root_name) if hasattr(env, "get") else None
+        if value and root_name not in variables:
+            variables[root_name] = [value]
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [leading or cwd]
     verdicts: dict[str, bool] = {}
     previous: tuple[str, str | None] | None = None
@@ -4866,6 +5189,8 @@ def cto_bash_write_decision(
         for here in list(cwds):
             if clock() > deadline:
                 return _budget_denial(segment.strip()[:80], "CTO write-target scan", budget_s)
+            if cto_ff_sync(words, here, cwd):
+                continue
             try:
                 targets = _segment_write_targets(
                     segment, stdin, words, here, variables, deadline, clock, piped=piped, fed=is_fed
@@ -4876,8 +5201,14 @@ def cto_bash_write_decision(
                     f"cannot determine what {segment.strip()[:120]!r} writes ({exc}); a CTO "
                     f"session refuses an undeterminable write (fail closed). {law}",
                 )
+            # Redirected output into the scratchpad: exempt once per redirect, so the same
+            # path written another way in this segment (`tee x > x`) is still judged.
+            exempt = _scratch_redirects(segment, stdin, here, variables, env)
             for target in targets:
                 key = os.path.normpath(target.as_posix())
+                if key in exempt:
+                    exempt.remove(key)
+                    continue
                 if key not in verdicts:
                     verdicts[key] = is_allowed_write(
                         role, target, cwd=here, session_ids=session_ids, roles=roles
@@ -5020,20 +5351,28 @@ def stop_main(stdin: Any = None) -> int:
 # The conformance campaign's A3 lane owns the store's observer and reader.
 
 ASSIGNMENT_STORE_ENV = "L9_SESSION_ASSIGNMENT_DIR"
+#: The swarm role gate's hold cache (swarm_role_gate.hold_cache_dir, #1667). The gate answers a
+#: campaign repository's HOLD state from it, so a session that could write it could forge a
+#: `clear` and launch past a HOLD ([M-80] auditor finding at a2ee1c8e). Only the gate's own hook
+#: process writes it, and a hook is not a tool call, so no tool ruling here touches that write.
+HOLD_CACHE_ENV = "L9_HOLD_CACHE_DIR"
 _STORE_LAW = (
-    "the CTO assignment store is written only by the CTO tooling's own process; no session "
-    "writes, moves, deletes or links into it through a tool (GATE-FX, conformance-auditor "
-    "CA-Q3). Reads are allowed."
+    "the CTO assignment store and the swarm gate's hold cache are written only by their own "
+    "tooling's process; no session writes, moves, deletes or links into them through a tool "
+    "(GATE-FX, conformance-auditor CA-Q3; #1667). Reads are allowed."
 )
 
 
 def assignment_store_roots(env: dict[str, str] | None = None) -> list[Path]:
-    """The assignment store directories, as written and as resolved."""
+    """The protected store directories (the CTO assignment store and the swarm gate's hold
+    cache), as written and as resolved."""
     env = os.environ if env is None else env
-    raw = [Path.home() / ".l9" / "cto" / "assignments"]
-    configured = (env.get(ASSIGNMENT_STORE_ENV) or "").strip()
-    if configured:
-        raw.append(Path(os.path.expanduser(configured)))
+    cto = Path.home() / ".l9" / "cto"
+    raw = [cto / "assignments", cto / "hold-cache"]
+    for name in (ASSIGNMENT_STORE_ENV, HOLD_CACHE_ENV):
+        configured = (env.get(name) or "").strip()
+        if configured:
+            raw.append(Path(os.path.expanduser(configured)))
     roots: list[Path] = []
     for root in raw:
         normal = Path(os.path.normpath(os.path.abspath(root)))
@@ -5061,14 +5400,14 @@ def assignment_store_decision(
     roots = assignment_store_roots(env)
     normal = Path(os.path.normpath(os.path.abspath(path)))
     denial = Decision(
-        False, f"{tool_name} would change {normal}, inside the CTO assignment store; {_STORE_LAW}"
+        False, f"{tool_name} would change {normal}, inside a protected CTO store; {_STORE_LAW}"
     )
     if _within(normal, roots):
         return denial
     try:
         resolved = normal.resolve()
     except (OSError, RuntimeError):
-        if "assignments" in normal.as_posix() or any(
+        if any(part in normal.as_posix() for part in ("assignments", "hold-cache")) or any(
             str(root) in normal.as_posix() for root in roots
         ):
             return denial
@@ -5078,11 +5417,18 @@ def assignment_store_decision(
 
 def _names_store(command: str, env: dict[str, str] | None = None) -> bool:
     env = os.environ if env is None else env
-    configured = (env.get(ASSIGNMENT_STORE_ENV) or "").strip()
+    configured = [
+        value
+        for value in (
+            (env.get(name) or "").strip() for name in (ASSIGNMENT_STORE_ENV, HOLD_CACHE_ENV)
+        )
+        if value
+    ]
     return (
         "assignments" in command
+        or "hold-cache" in command
         or ".l9/cto" in command
-        or bool(configured and configured in command)
+        or any(value in command for value in configured)
     )
 
 
@@ -5096,14 +5442,14 @@ def assignment_store_bash_decision(
     whose source is in the store is a link into it. A command that never names the store
     gets no ruling (its effects cannot reach it by a path the gate can see).
     """
-    if not command.strip() or not _names_store(command, env):
+    if not command.strip() or not _names_store(_without_siblings(command), env):
         return None
     try:
         judged = _executed_segments(command)
     except _TooDeep:
         return Decision(False, f"cannot tell what this nested command writes; {_STORE_LAW}")
     variables = _command_variables(judged, cwd)
-    leading = _leading_cd(command)
+    leading = _leading_cd(command, cwd)
     cwds: list[Path] = [leading or cwd]
     deadline = time.monotonic() + BASH_DECISION_BUDGET_S
     previous: tuple[str, str | None] | None = None
@@ -5132,12 +5478,13 @@ def assignment_store_bash_decision(
                 )
             except _Undeterminable as exc:
                 if any(
-                    text is not None and _names_store(text, env) for text in (segment, stdin, piped)
+                    text is not None and _names_store(_without_siblings(text), env)
+                    for text in (segment, stdin, piped)
                 ):
                     return Decision(
                         False,
                         f"cannot determine what {segment.strip()[:120]!r} writes ({exc}) and it "
-                        f"names the assignment store (fail closed); {_STORE_LAW}",
+                        f"names a protected CTO store (fail closed); {_STORE_LAW}",
                     )
                 continue
             if command_words and Path(command_words[0]).name == "ln":
@@ -5152,6 +5499,19 @@ def assignment_store_bash_decision(
             if target not in cwds:
                 cwds.append(target)
     return None
+
+
+#: ``.l9/cto`` as the prefix of a sibling name such as ``.l9/cto-mode`` (the CTO's own state),
+#: not the store's parent directory ``.l9/cto``.
+_STORE_SIBLING = re.compile(r"\.l9/cto(?=[\w.-])")
+
+
+def _without_siblings(text: str | None) -> str:
+    """``text`` with every ``.l9/cto<suffix>`` sibling name blanked, so naming the store's
+    parent is judged on ``.l9/cto`` as a whole path component (lane GATE-EFFECT witness: a
+    program that wrote one repository file was refused because its text mentioned
+    ``.l9/cto-mode``). The other store names are judged as before."""
+    return _STORE_SIBLING.sub(".l9/~", text or "")
 
 
 def _bash_chain(
@@ -5178,7 +5538,7 @@ def _bash_chain(
     grant_write = cto_grant_file_bash_decision(command, cwd, role, roles)
     if grant_write is not None:
         return grant_write
-    out_of_scope = cto_bash_write_decision(command, cwd, role, roles, own_ids)
+    out_of_scope = cto_bash_write_decision(command, cwd, role, roles, own_ids, env=env)
     if out_of_scope is not None:
         return out_of_scope
     forged = auditor_trailer_forge_decision(command, cwd, role, roles, chain=chain)
@@ -5218,7 +5578,9 @@ def evaluate(
         own_ids = (session_id or "", roles.remote_session_id())
         # CTO_NO_CODE_BY_EFFECT_V1 (validate_cto_write_effect.py): the Bash branch itself judges
         # every write target; _bash_chain repeats it for commands git runs later (an `exec`).
-        out_of_scope = cto_bash_write_decision(str(command or ""), cwd, role, roles, own_ids)
+        out_of_scope = cto_bash_write_decision(
+            str(command or ""), cwd, role, roles, own_ids, env=env
+        )
         if out_of_scope is not None:
             return out_of_scope
         return _bash_chain(str(command or ""), cwd, role, roles, env, own_ids)
@@ -5238,7 +5600,11 @@ def evaluate(
         if ruling is not None and not ruling.allow:
             return ruling
     child_probe = is_child if is_child is not None else roles.is_child
-    if child_probe(session_id):
+    # A file in the session's own scratchpad is no code change: the mode precondition is
+    # for changing a repository (lane GATE-EFFECT witness: a swarm child's Write of a probe
+    # file into its scratchpad was refused because no mode state sits above /tmp).
+    scratch = target is not None and in_session_scratchpad(anchor, env)
+    if not scratch and child_probe(session_id):
         child = child_mode_decision(anchor, target, session_id)
         if not child.allow:
             return child

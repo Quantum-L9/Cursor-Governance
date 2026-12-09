@@ -1,0 +1,395 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: ci-core-pec-2026-12-sdk-157b
+  title: 'Coverage partial only on total identity loss or a skipped target (l9-ci-sdk#157; supersedes #164)'
+  version: 1.0.0
+  created_at: '2026-12-08T14:55:00Z'
+  status: operator_intake
+  owner: ci-core-lcto-pec
+  intended_host: Quantum-L9/l9-ci-sdk
+  intended_drop_path: docs/campaigns/ci-core-pec-2026-12/SDK-157B/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: 'Coverage is PARTIAL (the existing coverage.PARTIAL value), with the reason named in the coverage record,
+    in exactly two cases: (1) TOTAL identity loss, i.e. the run produced at least one finding and NONE of them could
+    be bound to a canonical identity; (2) a declared/requested target is absent from the scanned set. Some unresolved
+    findings alongside resolved ones is NOT partial coverage (suite fixtures rely on that). Otherwise coverage stays
+    COMPLETE. No new coverage state; no other provider changes; gate statuses for existing fixtures stay exactly
+    as on main. This supersedes l9-ci-sdk#164, whose broader ''any unresolved finding'' rule turned 13 suite gates
+    INCOMPLETE.'
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: ci-core-pec-2026-12-sdk-157b
+  name: 'Coverage partial only on total identity loss or a skipped target (l9-ci-sdk#157; supersedes #164)'
+  version: 1.0.0
+  owner: ci-core-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-08'
+  target_repository_id: Quantum-L9/l9-ci-sdk
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: 'Coverage is PARTIAL (the existing coverage.PARTIAL value), with the reason named in the coverage record,
+    in exactly two cases: (1) TOTAL identity loss, i.e. the run produced at least one finding and NONE of them could
+    be bound to a canonical identity; (2) a declared/requested target is absent from the scanned set. Some unresolved
+    findings alongside resolved ones is NOT partial coverage (suite fixtures rely on that). Otherwise coverage stays
+    COMPLETE. No new coverage state; no other provider changes; gate statuses for existing fixtures stay exactly
+    as on main. This supersedes l9-ci-sdk#164, whose broader ''any unresolved finding'' rule turned 13 suite gates
+    INCOMPLETE.'
+  problem_statement: 'At Quantum-L9/l9-ci-sdk 342f80b, the Semgrep provider reports coverage ''complete'' (l9_ci/contracts/coverage.py
+    COMPLETE) when (1) every finding comes back with canonical_rule_id unresolved (the loss appears only in limitations),
+    and (2) an explicitly requested target is silently dropped by the scanner (paths.scanned lists fewer files than
+    declared, skipped is None). Unknown is coerced into PASS (issue #157, V4 finding NF23).'
+  target_state: 'Coverage is PARTIAL (the existing coverage.PARTIAL value), with the reason named in the coverage
+    record, in exactly two cases: (1) TOTAL identity loss, i.e. the run produced at least one finding and NONE of
+    them could be bound to a canonical identity; (2) a declared/requested target is absent from the scanned set.
+    Some unresolved findings alongside resolved ones is NOT partial coverage (suite fixtures rely on that). Otherwise
+    coverage stays COMPLETE. No new coverage state; no other provider changes; gate statuses for existing fixtures
+    stay exactly as on main. This supersedes l9-ci-sdk#164, whose broader ''any unresolved finding'' rule turned
+    13 suite gates INCOMPLETE.'
+  scope:
+    include:
+    - l9_ci/providers/semgrep/provider.py
+    - l9_ci/providers/semgrep/report.py
+    - tests/providers/semgrep/test_declared_target_coverage.py
+    - docs/campaigns/ci-core-pec-2026-12/SDK-157B/REPORT.md
+    exclude:
+    - .github/workflows/**
+    - .l9/**
+    - l9_ci/rulesets/**
+    - remote mutation, push, PR, merge, release, deploy
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+  budgets:
+    task_budget_minutes: 45
+    dispatch_seconds: 1800
+targets:
+- id: TARGET-001
+  name: l9-ci-sdk
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-ci-sdk
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-ci-sdk
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 342f80b547eb228b394cb70464d34ac0897ec2bc
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: ci-core-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'At Quantum-L9/l9-ci-sdk 342f80b, the Semgrep provider reports coverage ''complete'' (l9_ci/contracts/coverage.py
+    COMPLETE) when (1) every finding comes back with canonical_rule_id unresolved (the loss appears only in limitations),
+    and (2) an explicitly requested target is silently dropped by the scanner (paths.scanned lists fewer files than
+    declared, skipped is None). Unknown is coerced into PASS (issue #157, V4 finding NF23).'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-ci-sdk
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: sdk_157b
+  objective: 'Coverage is PARTIAL (the existing coverage.PARTIAL value), with the reason named in the coverage record,
+    in exactly two cases: (1) TOTAL identity loss, i.e. the run produced at least one finding and NONE of them could
+    be bound to a canonical identity; (2) a declared/requested target is absent from the scanned set. Some unresolved
+    findings alongside resolved ones is NOT partial coverage (suite fixtures rely on that). Otherwise coverage stays
+    COMPLETE. No new coverage state; no other provider changes; gate statuses for existing fixtures stay exactly
+    as on main. This supersedes l9-ci-sdk#164, whose broader ''any unresolved finding'' rule turned 13 suite gates
+    INCOMPLETE.'
+  owner: ci-core-lcto-pec
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-001
+  to: TASK-002
+  kind: finish_to_start
+waves:
+- id: W0
+  name: fail_closed_retirement
+  task_ids: &id001
+  - TASK-001
+  - TASK-002
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: 'Coverage partial only on total identity loss or a skipped target (l9-ci-sdk#157; supersedes #164)'
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Coverage is PARTIAL (the existing coverage.PARTIAL value), with the reason named in the coverage record,
+    in exactly two cases: (1) TOTAL identity loss, i.e. the run produced at least one finding and NONE of them could
+    be bound to a canonical identity; (2) a declared/requested target is absent from the scanned set. Some unresolved
+    findings alongside resolved ones is NOT partial coverage (suite fixtures rely on that). Otherwise coverage stays
+    COMPLETE. No new coverage state; no other provider changes; gate statuses for existing fixtures stay exactly
+    as on main. This supersedes l9-ci-sdk#164, whose broader ''any unresolved finding'' rule turned 13 suite gates
+    INCOMPLETE. Failing-first tests in tests/providers/semgrep/test_declared_target_coverage.py: (a) every finding
+    unresolved -> PARTIAL with a named reason; (b) a declared target missing from paths.scanned -> PARTIAL naming
+    it; (c) a mix of resolved and unresolved findings with every target scanned -> COMPLETE; (d) fully resolved,
+    fully scanned -> COMPLETE. Use recorded Semgrep JSON payloads; no semgrep binary. The whole SDK test suite must
+    pass, including tests/policy/test_finding_waivers.py, tests/pipeline/test_core_policy_advisory_end_to_end.py
+    and tests/capabilities/test_framework_rule_applicability.py. No skipped, xfail or weakened test; no ruleset
+    edit.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - l9_ci/providers/semgrep/provider.py
+  - l9_ci/providers/semgrep/report.py
+  - tests/providers/semgrep/test_declared_target_coverage.py
+  consumers:
+  - ci_core_lane_cto
+  - nightly_sink_operators
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: 'Coverage is PARTIAL (the existing coverage.PARTIAL value), with the reason named in the coverage
+      record, in exactly two cases: (1) TOTAL identity loss, i.e. the run produced at least one finding and NONE
+      of them could be bound to a canonical identity; (2) a declared/requested target is absent from the scanned
+      set. Some unresolved findings alongside resolved ones is NOT partial coverage (suite fixtures rely on that).
+      Otherwise coverage stays COMPLETE. No new coverage state; no other provider changes; gate statuses for existing
+      fixtures stay exactly as on main. This supersedes l9-ci-sdk#164, whose broader ''any unresolved finding''
+      rule turned 13 suite gates INCOMPLETE.'
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-001
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001B
+    method: command
+    command_or_inspection: ruff check l9_ci/providers/semgrep tests/providers/semgrep/test_declared_target_coverage.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - ruleset_edited
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-002
+  title: Lane report
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/campaigns/ci-core-pec-2026-12/SDK-157B/REPORT.md: the narrowed rule, the failing-first
+    tests and their pre-fix failure, why #164''s rule was too broad (13 suite gates INCOMPLETE), and a section titled
+    "Hosted receipt" stating that CI on the PR head is UNKNOWN until it runs and that MANIFEST.md is regenerated
+    by a separate generator commit after publication.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/ci-core-pec-2026-12/SDK-157B/REPORT.md
+  consumers:
+  - ci_core_lane_cto
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-002
+    statement: Report carries the Hosted receipt section.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-002
+    method: command
+    command_or_inspection: grep -q "Hosted receipt" docs/campaigns/ci-core-pec-2026-12/SDK-157B/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: sdk_157b_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: A worker could change unrelated provider output or edit rulesets.
+  owner: ci-core-lcto-pec
+  likelihood: possible
+  impact: high
+  mitigations:
+  - Rulesets and workflows prohibited.
+  - Independent audit before merge.
+  acceptance_status: accepted
+- id: RISK-002
+  statement: 'Default task budget too small for this lane. First container run of CI-LAT-6-SHADOW (pec-campaign_source-20261208T033056Z-dac583)
+    resolved task_budget_minutes 15 / dispatch_seconds 777 (run_campaign.py TASK_BUDGET_MINUTES default) and the
+    worker was killed at 775 s with no output (PROVIDER_FAILOVER_UNSAFE: peer_execution_timeout).'
+  owner: ci-core-lcto-pec
+  likelihood: likely
+  impact: medium
+  mitigations:
+  - program.budgets declares task_budget_minutes 45 and dispatch_seconds 1800 (the worker-default profile value),
+    inside the governed ceilings of environment/program-execution/registry/EXECUTION_PROFILE_REGISTRY.yaml lines
+    4-13 (7200 s / 240 min / 3600 s); no ceiling, cap, policy or concurrency is changed. Sanctioned by master CTO
+    ANSWER PEC-CORE-3 (2026-12-08).
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: l9_ci/rulesets/**
+  rationale: Rule content changes need the rule owner.
+- id: DNB-002
+  statement: .github/workflows/**
+  rationale: CI authority is not this lane's.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails

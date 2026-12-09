@@ -1,0 +1,250 @@
+From a28ee68f92e3e2ac1cb4219eb6a355239ffce3be Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Tue, 8 Dec 2026 23:16:31 +0000
+Subject: [PATCH 1/2] pec: repository_projection output
+
+---
+ .../passes/repository_projection.py           | 18 +++-
+ ...t_witness_state_projection_not_declared.py | 87 +++++++++++++++++++
+ 2 files changed, 104 insertions(+), 1 deletion(-)
+ create mode 100644 tests/test_witness_state_projection_not_declared.py
+
+diff --git a/src/l9_semantic_compiler/passes/repository_projection.py b/src/l9_semantic_compiler/passes/repository_projection.py
+index 8965ed1..fe268d4 100644
+--- a/src/l9_semantic_compiler/passes/repository_projection.py
++++ b/src/l9_semantic_compiler/passes/repository_projection.py
+@@ -150,9 +150,25 @@ def projection_plan(
+     realize a ``fully_compiled`` output. *gate* is the pending-admission gate value (checked by
+     :func:`repository_projection_gate`) or ``None``. Deterministic: declaration order is kept.
+     """
++    block = repository.get("projection_compilation")
++    if (
++        isinstance(block, Mapping)
++        and "outputs" not in block
++        and "target_bindings" not in block
++    ):
++        calculus = block.get("calculus_ref")
++        not_declared: dict[str, Any] = {
++            "schema": PLAN_SCHEMA,
++            "calculus_ref": calculus,
++            "status": "not_declared",
++            "outputs": [],
++            "target_bindings": [],
++        }
++        if "status" in block:
++            not_declared["declared_status"] = block["status"]
++        return not_declared
+     if gate is not None:
+         repository_projection_gate(gate)
+-    block = repository.get("projection_compilation")
+     if not isinstance(block, Mapping):
+         raise _malformed("is not a mapping", "")
+     outputs = _outputs(block)
+diff --git a/tests/test_witness_state_projection_not_declared.py b/tests/test_witness_state_projection_not_declared.py
+new file mode 100644
+index 0000000..9bbc40e
+--- /dev/null
++++ b/tests/test_witness_state_projection_not_declared.py
+@@ -0,0 +1,87 @@
++"""A RepositorySpec slice that declares no projection is reported ``not_declared``.
++
++The State specimen (``tests/specimens/l9-state-354a177``) declares
++``projection_compilation`` with only a ``status`` and no ``outputs`` or
++``target_bindings``. ``projection_plan`` reports that as a ``not_declared`` plan with
++empty ``outputs`` and ``target_bindings`` and the declared status preserved, without
++consulting the pending-admission gate. A declared-but-malformed block is still refused,
++and an explicitly empty block is planned exactly as before.
++"""
++
++from __future__ import annotations
++
++import copy
++from pathlib import Path
++
++import pytest
++import yaml
++
++from l9_semantic_compiler.engine.errors import InvalidSpec
++from l9_semantic_compiler.passes.repository_projection import (
++    PLAN_SCHEMA,
++    projection_plan,
++)
++from l9_semantic_compiler.passes.repository_projection import (
++    REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE as GATE,
++)
++
++ROOT = Path(__file__).resolve().parents[1]
++SPECIMEN = yaml.safe_load(
++    (
++        ROOT / "tests" / "specimens" / "l9-state-354a177" / "repository-spec.yaml"
++    ).read_text(encoding="utf-8")
++)
++
++
++def test_a_slice_without_outputs_or_target_bindings_is_not_declared():
++    block = SPECIMEN["projection_compilation"]
++    assert isinstance(block, dict)
++    assert "outputs" not in block
++    assert "target_bindings" not in block
++
++    plan = projection_plan(SPECIMEN, gate=None)
++    assert plan["calculus_ref"] is None
++    assert plan["status"] == "not_declared"
++    assert plan["declared_status"] == "not_declared_in_this_slice"
++    assert plan["outputs"] == []
++    assert plan["target_bindings"] == []
++
++
++def test_a_not_declared_slice_does_not_consult_the_gate():
++    plan = projection_plan(SPECIMEN, gate="l9.semantic-compiler.gate/other@1")
++    assert plan["status"] == "not_declared"
++    assert plan["declared_status"] == "not_declared_in_this_slice"
++    assert plan["outputs"] == []
++    assert plan["target_bindings"] == []
++
++
++def test_a_string_outputs_is_still_refused():
++    rs = copy.deepcopy(SPECIMEN)
++    rs["projection_compilation"] = {"outputs": "x"}
++    with pytest.raises(InvalidSpec) as caught:
++        projection_plan(rs, gate=GATE)
++    assert caught.value.diagnostics["field"] == "projection_compilation.outputs"
++
++
++def test_an_explicitly_empty_block_behaves_exactly_as_before():
++    rs = copy.deepcopy(SPECIMEN)
++    rs["projection_compilation"] = {"outputs": [], "target_bindings": []}
++
++    plan = projection_plan(rs, gate=None)
++    assert plan == {
++        "schema": PLAN_SCHEMA,
++        "calculus_ref": None,
++        "authority_status": "not_admitted",
++        "outputs": [],
++        "target_bindings": [],
++    }
++
++    plan = projection_plan(rs, gate=GATE)
++    assert plan == {
++        "schema": PLAN_SCHEMA,
++        "calculus_ref": None,
++        "authority_status": "candidate_pending_admission",
++        "gate": GATE,
++        "outputs": [],
++        "target_bindings": [],
++    }
+-- 
+2.43.0
+
+
+From af92618a39b3f1e216885fbff98752e91b236488 Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Tue, 8 Dec 2026 23:19:38 +0000
+Subject: [PATCH 2/2] pec: REPORT output
+
+---
+ docs/campaigns/state-witness/C-W3/REPORT.md | 92 +++++++++++++++++++++
+ 1 file changed, 92 insertions(+)
+ create mode 100644 docs/campaigns/state-witness/C-W3/REPORT.md
+
+diff --git a/docs/campaigns/state-witness/C-W3/REPORT.md b/docs/campaigns/state-witness/C-W3/REPORT.md
+new file mode 100644
+index 0000000..b5dac05
+--- /dev/null
++++ b/docs/campaigns/state-witness/C-W3/REPORT.md
+@@ -0,0 +1,92 @@
++# C-W3 — STATE-WITNESS lane report (CTO-COMPILER)
++
++## Lane spec
++
++Lane C-W3, campaign STATE-WITNESS, owner CTO-COMPILER. The following are reproduced
++verbatim from the program lock.
++
++Program objective:
++
++> In passes/repository_projection.py, treat a projection_compilation mapping that declares no outputs and no target_bindings (for example State's status not_declared_in_this_slice) as a declared-absent projection with plan status not_declared and empty outputs and target_bindings, instead of raising the malformed refusal; keep every other malformed shape refused; add a witness test over the pinned specimen tests/specimens/l9-state-354a177/repository-spec.yaml.
++
++Problem statement:
++
++> Running repo-contracts over l9-state 354a177 (with the one-line calculus_ref overlay the compiler's tests use) exits 0 but reports projection status refused, "RepositorySpec projection_compilation outputs is not a list" (passes/repository_projection.py _outputs lines ~85-88, called from projection_plan ~155-158). State declares projection_compilation: {status: not_declared_in_this_slice} (repository-spec.yaml lines 363-364). No admitted RepositorySpec schema exists at Quantum-L9/.github 95015fcb (templates/semantic-authoring/repository-spec.yaml is a candidate scaffold), so nothing admitted requires an outputs list; the compiler mislabels a declared-absent projection as malformed.
++
++TASK-001 objective:
++
++> Read src/l9_semantic_compiler/passes/repository_projection.py, every caller of projection_plan, and tests/test_scu_w2_rg06_repository_projection.py first. In projection_plan, when the projection_compilation mapping has neither an outputs key nor a target_bindings key, return a plan with the same schema, calculus_ref as declared (or null), status not_declared, the declared status string under declared_status when present, and empty outputs and target_bindings; do not consult the gate for it. Keep raising the existing malformed refusal when outputs or target_bindings is present but of the wrong type, and when projection_compilation is not a mapping. Make the repo-contracts output report this plan unchanged. Create tests/test_witness_state_projection_not_declared.py: load tests/specimens/l9-state-354a177/repository-spec.yaml and assert projection_plan returns status not_declared with empty outputs and target_bindings and declared_status not_declared_in_this_slice; assert outputs: "x" (a string) still raises; assert a mapping with outputs: [] and target_bindings: [] behaves exactly as before. No change to existing tests, no skip, no xfail.
++
++TASK-001 acceptance:
++
++> The witness test passes, the existing projection tests pass unchanged, malformed shapes stay refused, and ruff and mypy are clean on the changed files.
++
++## Result
++
++Change:
++
++- `src/l9_semantic_compiler/passes/repository_projection.py` — `projection_plan` now takes an
++  early branch (lines 153-169): when `projection_compilation` is a mapping with neither an
++  `outputs` key nor a `target_bindings` key, it returns a `not_declared` plan
++  (`schema` `l9.semantic-compiler.repository-projection-plan/v1`, `calculus_ref` as declared or
++  null, `status` `not_declared`, the declared status string under `declared_status` when present,
++  and empty `outputs` and `target_bindings`) without consulting the pending-admission gate. A
++  mapping with an `outputs` or `target_bindings` of the wrong type, and a non-mapping
++  `projection_compilation`, still raise the existing malformed refusal.
++- `tests/test_witness_state_projection_not_declared.py` — new witness test (4 tests) over the
++  pinned specimen `tests/specimens/l9-state-354a177/repository-spec.yaml`.
++
++Tests:
++
++- `tests/test_witness_state_projection_not_declared.py` — new, 4 tests: a slice without
++  `outputs`/`target_bindings` is `not_declared`; a not-declared slice does not consult the gate;
++  `outputs: "x"` (a string) is still refused; an explicitly empty block behaves exactly as before.
++- `tests/test_scu_w2_rg06_repository_projection.py` — existing, unchanged, 31 tests.
++
++Validation commands (as recorded by TASK-001; exit status and counts):
++
++| # | Command | Exit | Observed |
++|---|---|---|---|
++| 1 | `python -m pytest -q -p no:cacheprovider tests/test_witness_state_projection_not_declared.py` | 0 | `4 passed in 0.17s` |
++| 2 | `python -m pytest -q -p no:cacheprovider tests/test_scu_w2_rg06_repository_projection.py` | 0 | `31 passed in 1.43s` |
++| 3 | `ruff check --no-cache src/l9_semantic_compiler/passes/repository_projection.py tests/test_witness_state_projection_not_declared.py` | 0 | `All checks passed!` |
++| 4 | `ruff format --check --no-cache src/l9_semantic_compiler/passes/repository_projection.py tests/test_witness_state_projection_not_declared.py` | 0 | `2 files already formatted` |
++| 5 | `python -m mypy src/l9_semantic_compiler/passes/repository_projection.py` | 0 | `Success: no issues found in 1 source file` |
++| 6 | `grep -q '^## Lane spec' docs/campaigns/state-witness/C-W3/REPORT.md` | 0 | (this lane report's own validation) |
++
++## Witness
++
++Pinned specimen: `tests/specimens/l9-state-354a177/repository-spec.yaml`, which declares at
++lines 363-364:
++
++```yaml
++projection_compilation:
++  status: not_declared_in_this_slice
++```
++
++Before (at lane base): `projection_plan` treated the block as malformed. It raised
++`InvalidSpec("RepositorySpec projection_compilation outputs is not a list", diagnostics field
++projection_compilation.outputs)`, so repo-contracts reported projection status `refused`.
++
++After (this lane): `projection_plan` returns a declared-absent plan for the same specimen:
++
++```json
++{
++  "schema": "l9.semantic-compiler.repository-projection-plan/v1",
++  "calculus_ref": null,
++  "status": "not_declared",
++  "declared_status": "not_declared_in_this_slice",
++  "outputs": [],
++  "target_bindings": []
++}
++```
++
++So repo-contracts now reports projection status `not_declared`, not `refused`, for the pinned
++l9-state 354a177 specimen, and the declared status string is preserved.
++
++## Non-goals
++
++- W1 (`workflow.calculus_ref`) — an authority question; not addressed by this lane.
++- W4 and W5 — Foundation-gated; not addressed by this lane.
++- Merge — no merge, promotion or deployment; this lane only implements and reports within its
++  declared paths and does not open onto `main`.
+-- 
+2.43.0
+

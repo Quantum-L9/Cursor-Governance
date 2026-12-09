@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -87,11 +88,6 @@ FRAMEWORK_INTENT_RE = re.compile(
     r"\b(install|upgrade|migrate|docker|driver|cypher|gds|openapi|new)\b",
     re.I,
 )
-NEGATION_RE = re.compile(
-    r"\b(?:no(?:t)?\s+new|do\s+not|don't|never|without|"
-    r"not\s+(?:a\s+|the\s+)?(?:new|call|use|add|touch|implement))\b",
-    re.I,
-)
 PURE_FILE_RE = re.compile(
     r"\b(edit existing|existing-file|typo|comment only|rename only)\b",
     re.I,
@@ -131,20 +127,351 @@ def seed_text(seed: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
-def _prior_window(text: str, start: int, size: int = 96) -> str:
-    return text[max(0, start - size) : start]
-
-
 def _around_window(text: str, start: int, end: int, size: int = 48) -> str:
-    return text[max(0, start - size) : min(len(text), end + size)]
+    """Up to ``size`` characters either side of the mention, inside its own clause.
+
+    An intent word in a neighbouring clause is not this mention's intent: "(no new
+    Neo4j). Factor Pydantic validation" must not read "new" as intent for Pydantic.
+    """
+    left, right = _clause_bounds(text, start, end)
+    return text[max(left, start - size) : min(right, end + size)]
 
 
-def _is_negated(text: str, start: int) -> bool:
-    return bool(NEGATION_RE.search(_prior_window(text, start)))
+#: Prohibition scoping (lane PEC-STACK-PROOF). A lane that only *forbids* a stack
+#: ("no edit to Dockerfile", "do not touch docker-compose.yml", "no Docker changes")
+#: does not use it. The judgement is clause-local and fails closed: a mention counts
+#: as use unless its own clause is a recognised prohibition of it. A prohibition
+#: never reaches across a sentence, a semicolon, a quoted field, a bracket or a
+#: contrastive word ("but", "except", "then", ...), and an action verb between the
+#: prohibition and the mention ("do not edit X and build the Docker image") or a
+#: double negative ("never skip the docker build") leaves the mention as use.
+_CLAUSE_BREAK_RE = re.compile(
+    r"[.:](?=\s|$)|[;!?\n\r\"(){}\[\]`]|\s[-\u2013\u2014]+\s"
+    r"|\b(?:but|except|unless|however|instead|then|other\s+than|apart\s+from|"
+    r"only|also|plus|so|while|whereas|although|though)\b",
+    re.I,
+)
+_PROHIBITION_LEAD_RE = re.compile(
+    r"(?<![-\w])(?:"
+    r"(?:must|should|shall|may|will|would|do|does|did|need|can|could)\s*(?:not\b|n't)"
+    r"|cannot\b|can't|won't|mustn't|never\b|without\b|nor\b|zero\b"
+    r"|no\b(?!\s+(?:longer|matter|later|sooner|less|more|fewer|doubt)\b)"
+    r"|not\b(?!\s+(?:only|just|merely|yet|until)\b)"
+    r")",
+    re.I,
+)
+#: Words naming the act a prohibition forbids. Directly after the lead they are the
+#: forbidden act ("no edit to", "do not touch"); after the object they start a new,
+#: unprohibited instruction ("... and build the image").
+_ACTION_WORD_RE = re.compile(
+    r"(?:touch|edit|chang|modif|alter|updat|writ|rewrit|wrote|written|add|creat|delet|remov"
+    r"|renam|mov|use|using|usag|call|invok|run|ran|build|built|install|introduc|import"
+    r"|requir|depend|need|ship|commit|deploy|start|pull|push|mutat|reformat|regenerat"
+    r"|bump|upgrad|migrat|implement|configur|launch|execut|spin|wire|wiring|integrat"
+    r"|replac|patch|fix|refactor|test|enabl|instal)[a-z']*",
+    re.I,
+)
+#: Verbs that invert a prohibition: "never skip the docker build" requires Docker.
+_DOUBLE_NEGATIVE_RE = re.compile(
+    r"(?:skip|omit|forget|forgot|neglect|fail|stop|disabl|drop|bypass|ignor|break|broke"
+    r"|miss|leav|left|lose|lost|avoid|block|prevent|remov|delet|abandon|exclud|defer"
+    r"|postpon|delay|hesitat|worry|overlook)[a-z']*",
+    re.I,
+)
+_PROHIBITION_FILLER = frozenset(
+    "to of in on into with for any anything the a an existing current this that these "
+    "those its their our your ever further be being been is are by at from".split()
+)
+_PROHIBITION_MODIFIER = frozenset(
+    "new additional extra further more other another second fresh separate".split()
+)
+_PROHIBITION_SUFFIX_RE = re.compile(
+    r"\s*(?:(?:is|are|stays?|remains?|must\s+(?:stay|remain)|will\s+(?:stay|remain))\s+)?"
+    r"(?:out\s+of\s+scope|not\s+in\s+scope|forbidden|prohibited|off[- ]limits|unchanged"
+    r"|untouched|read[- ]only|excluded|frozen|not\s+(?:to\s+be\s+)?(?:touched|edited|changed"
+    r"|modified))\b",
+    re.I,
+)
+_SUFFIX_CONJUNCTION = frozenset("and or nor with while so plus then".split())
+_WORD_RE = re.compile(r"[A-Za-z][A-Za-z'_-]*")
+
+
+def _clause_bounds(text: str, start: int, end: int) -> tuple[int, int]:
+    """The clause around ``text[start:end]``: from the last break before it to the next."""
+    left = 0
+    for brk in _CLAUSE_BREAK_RE.finditer(text, 0, start):
+        left = brk.end()
+    nxt = _CLAUSE_BREAK_RE.search(text, end)
+    return left, (nxt.start() if nxt else len(text))
+
+
+def _prefix_prohibits(prefix: str) -> bool:
+    leads = list(_PROHIBITION_LEAD_RE.finditer(prefix))
+    if not leads:
+        return False
+    words = [w.lower() for w in _WORD_RE.findall(prefix[leads[-1].end() :])]
+    object_seen = False
+    for word in words:
+        if _DOUBLE_NEGATIVE_RE.fullmatch(word):
+            return False
+        if _ACTION_WORD_RE.fullmatch(word):
+            if object_seen:
+                return False
+            continue
+        if word in _PROHIBITION_MODIFIER and not object_seen:
+            continue
+        if word in _PROHIBITION_FILLER or word in {"or", "nor", "and"}:
+            continue
+        object_seen = True
+    return True
+
+
+def _suffix_prohibits(suffix: str) -> bool:
+    """``<stack> changes are out of scope``: a short trailing prohibition, no conjunction."""
+    for cut in range(len(suffix) + 1):
+        if cut and (suffix[cut - 1].isalnum() or suffix[cut - 1] in "_-"):
+            continue
+        if _PROHIBITION_SUFFIX_RE.match(suffix, cut):
+            gap = [w.lower() for w in _WORD_RE.findall(suffix[:cut])]
+            if len(gap) > 3 or any(w in _SUFFIX_CONJUNCTION for w in gap):
+                return False
+            return not any(_DOUBLE_NEGATIVE_RE.fullmatch(w) for w in gap)
+    return False
+
+
+def _is_prohibited(text: str, start: int, end: int) -> bool:
+    """True only when the mention at ``text[start:end]`` sits inside a prohibition of it.
+
+    Fails closed: any mention this cannot positively read as forbidden is use.
+    """
+    left, right = _clause_bounds(text, start, end)
+    prefix, suffix = text[left:start], text[end:right]
+    if _double_negation(prefix, suffix):
+        return False
+    if _prefix_prohibits(prefix):
+        return True
+    return _suffix_prohibits(suffix)
+
+
+#: The lead that negates only when nothing else in the clause does: "deploy without
+#: Docker" forbids Docker, "never deploy without Docker" requires it. ``nor`` is not
+#: one: it continues a prohibition ("No Docker, nor Kubernetes"), it never inverts it
+#: (audit of #1764 @ 5ddf5f4a, F1).
+_DEPENDENT_LEAD_RE = re.compile(r"without\b", re.I)
+
+
+def _double_negation(prefix: str, suffix: str) -> bool:
+    """True when a ``without`` lead shares its clause with another negation.
+
+    Audit of #1716 @ ce9af273: judging only the last lead read "Never deploy
+    without Docker", "No merge without a docker build" and "Do not release without a
+    Docker image" as forbidding Docker. Each requires it. Every lead in the clause,
+    on either side of the mention, is judged; two negations of which one is
+    ``without`` are read as use (fail closed), whatever their order ("Without Docker,
+    never deploy", "Neither deploy nor release without Docker"). A ``nor`` with no
+    ``without`` carries the prohibition on, so the clause is judged as a prohibition.
+    """
+    leads = [*_PROHIBITION_LEAD_RE.finditer(prefix), *_PROHIBITION_LEAD_RE.finditer(suffix)]
+    if len(leads) < 2:
+        return False
+    return any(_DEPENDENT_LEAD_RE.fullmatch(lead.group(0)) for lead in leads)
+
+
+def _used(pattern: re.Pattern[str], text: str) -> bool:
+    """True when ``pattern`` names its stack in ``text`` outside a prohibition."""
+    return any(not _is_prohibited(text, m.start(), m.end()) for m in pattern.finditer(text))
+
+
+#: Package resolution for install commands (CTO directive on lane PEC-STACK-PROOF,
+#: M2-SCHEMA): "install" is not a library. A Context7 search for libraryName
+#: "install" proves nothing about what is installed and comes back empty
+#: intermittently, so an install command that names packages proves those packages.
+_INSTALL_COMMAND_RE = re.compile(
+    r"\b(?:pip3?\s+install|uv\s+pip\s+install|uv\s+add|npm\s+install|brew\s+install)\b",
+    re.I,
+)
+#: The command's argument list ends at a shell separator, a quote, a backtick or a
+#: sentence end.
+_COMMAND_END_RE = re.compile(r"&&|\|\||[;|\n\r\"`]|\\[nrt\"]|[.,](?=\s|$)")
+#: Flags whose next token is their argument, not a package.
+_ARG_FLAGS = frozenset(
+    {
+        "-r",
+        "--requirement",
+        "-c",
+        "--constraint",
+        "-e",
+        "--editable",
+        "-i",
+        "--index-url",
+        "--extra-index-url",
+        "-f",
+        "--find-links",
+        "-t",
+        "--target",
+        "--prefix",
+        "--root",
+        "--python",
+        "-p",
+        "--group",
+        "--optional",
+        "--extra",
+        "--registry",
+        "--workspace",
+        "-w",
+        "--tag",
+        "--cache",
+    }
+)
+#: Words that end a prose argument list ("pip install httpx and pin it").
+_ARG_STOPWORDS = frozenset(
+    "and or then to in into for with from the a an of on at by as it this that "
+    "these those so but if when".split()
+)
+_PACKAGE_RE = re.compile(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*")
+
+
+def _package_name(token: str) -> str:
+    """``token`` without its version pin, extras or quoting, or "" when not a package."""
+    token = token.strip("'\"`,()").lower()
+    if not token or token.startswith(("-", ".", "/", "~")) or "://" in token:
+        return ""
+    if token.startswith("@"):
+        scope, _, rest = token.partition("/")
+        name = scope + "/" + rest.split("@", 1)[0]
+    else:
+        name = token.split("@", 1)[0]
+    name = re.split(r"[\[<>=!~;]", name, maxsplit=1)[0]
+    if name.endswith((".txt", ".json", ".toml", ".cfg", ".lock", ".whl", ".gz", ".zip")):
+        return ""
+    return name if _PACKAGE_RE.fullmatch(name) else ""
+
+
+def install_packages(text: str) -> list[str]:
+    """The packages unprohibited install commands in ``text`` name, version pins stripped.
+
+    ``npm install --save-dev --save-exact ajv@8.20.0 ajv-formats@3.0.1`` names
+    ``ajv`` and ``ajv-formats``. A command whose arguments name no package (``npm
+    install`` from a lockfile, ``pip install -r requirements.txt``) contributes none.
+    """
+    found: list[str] = []
+    for match in _INSTALL_COMMAND_RE.finditer(text):
+        if _is_prohibited(text, match.start(), match.end()):
+            continue
+        end = _COMMAND_END_RE.search(text, match.end())
+        args = text[match.end() : end.start() if end else len(text)].split()
+        skip_next = False
+        for token in args:
+            if skip_next:
+                skip_next = False
+                continue
+            if token.startswith("-"):
+                skip_next = token.split("=", 1)[0] in _ARG_FLAGS and "=" not in token
+                continue
+            if token.lower() in _ARG_STOPWORDS:
+                break
+            name = _package_name(token)
+            if not name:
+                break
+            if name not in found:
+                found.append(name)
+    return found
+
+
+def _uses_api_url(text: str) -> bool:
+    """``names_api_url``, less URLs that a clause only forbids calling."""
+    return any(
+        not _reserved_host(m.group(1)) and not _is_prohibited(text, m.start(), m.end())
+        for m in URL_RE.finditer(text)
+    )
+
+
+def inference_seed(document: dict[str, Any]) -> dict[str, Any]:
+    """The one seed both the stack-proof stage and the compile-time bind infer from.
+
+    A campaign-source (``metadata`` / ``program``) is projected onto the fields the
+    stage's seed view carries (``campaign_input.seed_view``): title, objective, problem
+    statement, tasks, target and declared stack tools. An activate seed is already that
+    shape and is returned unchanged. The bind used to rebuild its own seed (objective
+    with a top-level fallback, no title), so the two stages could infer different tool
+    sets from one campaign (STACKPROOF-INFER).
+
+    The target is the stage's target too: when the source declares ``targets[]``, its
+    resolved execution identity is merged over the raw ``target`` mapping exactly as the
+    seed view does (alias gate first, then ``resolve_campaign_target``), so a repository
+    name that mentions a product is inferred by both stages or by neither. A resolver
+    refusal propagates; the stage refuses the same source.
+    """
+
+    if not isinstance(document.get("metadata"), dict) and not isinstance(
+        document.get("program"), dict
+    ):
+        return document
+    metadata = document.get("metadata") or {}
+    program = document.get("program") or {}
+    target = dict(document.get("target") or {})
+    if document.get("targets"):
+        compiler = _campaign_compiler()
+        compiler.resolve_campaign_target_repository(document)
+        target.update(compiler.resolve_campaign_target(document))
+    return {
+        "campaign_id": str(metadata.get("campaign_id") or program.get("id") or "").strip(),
+        "title": str(metadata.get("title") or program.get("name") or "").strip(),
+        "objective": str(program.get("objective") or "").strip(),
+        "problem_statement": str(program.get("problem_statement") or "").strip(),
+        "tasks": list(document.get("tasks") or []),
+        "target": target,
+        "stack_tools": list(document.get("stack_tools") or []),
+    }
+
+
+_COMPILER: Any = None
+
+
+def _campaign_compiler() -> Any:
+    """``compile_campaign_source``, the target resolver the stage's seed view uses.
+
+    Loaded on first use: the compiler loads this module lazily inside its bind, so
+    neither import runs at the other's import time.
+    """
+
+    global _COMPILER
+    if _COMPILER is None:
+        existing = sys.modules.get("compile_campaign_source")
+        if existing is not None and hasattr(existing, "resolve_campaign_target"):
+            _COMPILER = existing
+        else:
+            path = Path(__file__).resolve().parent / "compile_campaign_source.py"
+            spec = importlib.util.spec_from_file_location("compile_campaign_source", path)
+            if spec is None or spec.loader is None:
+                raise StackProofError(f"cannot load {path}")
+            module = importlib.util.module_from_spec(spec)
+            sys.modules["compile_campaign_source"] = module
+            spec.loader.exec_module(module)
+            _COMPILER = module
+    return _COMPILER
+
+
+def _field_texts(seed: dict[str, Any]) -> list[str]:
+    """``seed_text``'s fields, one string each.
+
+    Inference judges negation inside one field: a "never" closing the title no longer
+    negates the first word of the objective, which made the answer depend on which
+    fields a caller happened to join (STACKPROOF-INFER).
+    """
+
+    return [
+        str(seed.get("title") or ""),
+        str(seed.get("objective") or ""),
+        str(seed.get("problem_statement") or ""),
+        json.dumps(seed.get("tasks") or [], sort_keys=True),
+        json.dumps(seed.get("target") or {}, sort_keys=True),
+        str(seed.get("docs_url") or ""),
+    ]
 
 
 def infer_tools(seed: dict[str, Any]) -> list[dict[str, str]]:
-    text = seed_text(seed)
+    fields = [text for text in _field_texts(seed) if text]
     found: list[dict[str, str]] = []
     seen: set[str] = set()
 
@@ -155,23 +482,34 @@ def infer_tools(seed: dict[str, Any]) -> list[dict[str, str]]:
         seen.add(key)
         found.append({"name": name, "kind": kind})
 
-    for match in EXTERNAL_PRODUCT_RE.finditer(text):
-        if not _is_negated(text, match.start()):
-            add(match.group(0), "product")
-    for match in FRAMEWORK_PRODUCT_RE.finditer(text):
-        if _is_negated(text, match.start()):
-            continue
-        if FRAMEWORK_INTENT_RE.search(_around_window(text, match.start(), match.end())):
-            add(match.group(0), "product")
-    # API phrases are read in the prose only: a URL is judged by names_api_url,
+    # A detected product's name is its canonical lower-case spelling, so the tool a
+    # receipt records and the tool a later check looks up never differ by case.
+    for text in fields:
+        for match in EXTERNAL_PRODUCT_RE.finditer(text):
+            if not _is_prohibited(text, match.start(), match.end()):
+                add(match.group(0).lower(), "product")
+    for text in fields:
+        for match in FRAMEWORK_PRODUCT_RE.finditer(text):
+            if _is_prohibited(text, match.start(), match.end()):
+                continue
+            if FRAMEWORK_INTENT_RE.search(_around_window(text, match.start(), match.end())):
+                add(match.group(0).lower(), "product")
+    # API phrases are read in the prose only: a URL is judged by _uses_api_url,
     # so `graphql` in https://example.com/graphql cannot re-admit a reserved host.
-    if API_RE.search(URL_RE.sub(" ", text)) or names_api_url(text):
+    if any(_used(API_RE, URL_RE.sub(" ", text)) or _uses_api_url(text) for text in fields):
         add("upstream-api", "api")
-    if MCP_RE.search(text):
+    if any(_used(MCP_RE, text) for text in fields):
         add("mcp", "mcp")
-    if INSTALL_RE.search(text):
+    # An install command proves the packages it names; the generic "install" stands
+    # only when an install is in play and no package could be parsed (fail closed).
+    packages = [name for text in fields for name in install_packages(text)]
+    for name in packages:
+        # A package already proven as a product (pydantic) is one tool, not two.
+        if not any(item["name"] == name for item in found):
+            add(name, "install")
+    if not packages and any(_used(INSTALL_RE, text) for text in fields):
         add("install", "install")
-    if DOCKER_RE.search(text):
+    if any(_used(DOCKER_RE, text) for text in fields):
         add("docker", "docker")
     for item in seed.get("stack_tools") or []:
         if isinstance(item, dict) and item.get("name"):
@@ -694,7 +1032,7 @@ def prove_stack(
     campaign_id = str(seed.get("campaign_id") or "").strip()
     if not campaign_id:
         raise StackProofError("seed campaign_id is required")
-    inferred = infer_tools(seed)
+    inferred = infer_tools(inference_seed(seed))
     if not inferred:
         receipt = {
             "schema": SCHEMA,

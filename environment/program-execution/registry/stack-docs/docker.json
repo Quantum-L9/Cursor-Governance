@@ -1,0 +1,10 @@
+{
+  "bytes": 126806,
+  "digest": "sha256:ee14f09e6fbb1c82dc4309716de7e0967783df384d2befb8e357cbefb8ae26cb",
+  "fetched_at": "2026-12-08T22:41:24Z",
+  "http_status": 200,
+  "name": "docker",
+  "schema": "l9.program-execution.stack-docs-record.v1",
+  "snapshot": "docker.md.gz",
+  "source_url": "https://docs.docker.com/reference/dockerfile.md"
+}

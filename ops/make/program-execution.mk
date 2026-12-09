@@ -184,8 +184,8 @@ program-execution-controller-tests:
 # Program Execution container (lane L3-P2A): one governed entrypoint that runs
 # a campaign in a container. Settings: environment/program-execution/container/
 # pec-container.yaml (CONFIG= overrides). DRY_RUN=1 prints the docker command and
-# the in-container steps without running them. Receipt:
-# $(WS)/.l9/pec-container/receipt.json. This fragment stays uncomposed:
+# the in-container steps without running them. Receipt, one per run:
+# $(WS)/.l9/pec-container/runs/<run id>/receipt.json. This fragment stays uncomposed:
 #   make -f ops/make/program-execution.mk PYTHON=.venv/bin/python pec-container \
 #     CAMPAIGN=<campaign source> WS=<target checkout> [WORKERS=<n>] [CONFIG=<path>]
 # ---------------------------------------------------------------------------
