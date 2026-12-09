@@ -33,9 +33,6 @@
         "environment/generated/llm-rules/03-graphiti-memory.md",
         "environment/generated/llm-rules/87-cursor-memory-kernel.md",
         "environment/generated/llm-rules/98-graphiti-memory-gate.md",
-        "docs/campaigns/memory-12-07-26/lanes/G13-COMMENT.md",
-        "ops/autonomy/coding_agent_binding_gate.py",
-        "tests/ops/autonomy/test_g13_grant_file_effect.py",
         "docs/campaigns/memory-12-07-26/lanes/MEM-FR01-GRANTS2.md",
         "docs/campaigns/memory-12-07-26/MEM-G6-UNRECOVERABLE.md"
       ]
