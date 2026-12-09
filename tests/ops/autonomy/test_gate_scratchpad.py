@@ -144,3 +144,45 @@ def test_a_cto_redirect_without_any_session_is_refused(tmp_path: Path) -> None:
         role_of=lambda _sid: "cto",
     )
     assert not decision.allow
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1828 @12299eb0ef6a0290a6dd18c1c0fd64ac2f114efd, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). The claim store is the sole authority for which session
+# owns which scratchpad, and it lives under ``~/.l9``, which a CTO may write (``.l9/**``). A CTO
+# that writes ``<store>/<another scratchpad id>`` holding its own session id, or deletes that
+# session's claim and re-claims it, owns the other session's scratchpad on its next redirect.
+# The store must be refused to every session it constrains.
+
+CLAIM_STORE = gate.SCRATCHPAD_CLAIMS_DIR  # the real store, read before the autouse fixture
+
+
+def _cto(tool: str, tool_input: dict, cwd: Path) -> gate.Decision:
+    return gate.evaluate(
+        tool,
+        tool_input,
+        cwd=cwd,
+        env={gate.SESSION_ID_ENV: "sess-cto"},
+        session_id="sess-cto",
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: "cto",
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Write", {"file_path": str(CLAIM_STORE / "222"), "content": "sess-cto"}),
+        ("Bash", {"command": f"printf sess-cto > {CLAIM_STORE / '222'}"}),
+        ("Bash", {"command": f"rm -f {CLAIM_STORE / '222'}"}),
+        ("Bash", {"command": f"rm -f {CLAIM_STORE / 'by-session' / 'sess-cto'}"}),
+    ],
+    ids=["write-claim", "redirect-claim", "delete-claim", "delete-own-binding"],
+)
+def test_audit_a_cto_cannot_rewrite_the_scratchpad_claim_store(
+    tmp_path: Path, tool: str, tool_input: dict
+) -> None:
+    assert CLAIM_STORE == Path.home() / ".l9" / "scratchpad-claims"
+    assert not _cto(tool, tool_input, tmp_path).allow
+
+
+# AUDITOR-SECTION-END
