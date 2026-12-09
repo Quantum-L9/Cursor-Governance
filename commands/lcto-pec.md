@@ -132,8 +132,10 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
   be posted in completion order rather than relayed order. Helpers never write, push,
   comment, approve or decide. Each verdict records which evidence came from a helper.
 - **CTO-PEC auditor.** ONE AUDITOR PER CTO supersedes "you launch no auditor" in the
-  sub-CTO prompt. Until `launch-spec` and `swarm_role_gate.py` admit that one launch from
-  a `/lcto-pec` session, a refused auditor launch is a CTO-BLOCKER to the master.
+  sub-CTO prompt. `launch-spec --role auditor --cto-session <own session> --brief
+  <Brief-Kind: auditor brief>` and `swarm_role_gate.py` admit that one launch from a
+  `/lcto-pec` session; a second live auditor is still refused (G13). A refused auditor
+  launch is a CTO-BLOCKER to the master.
 
 ## Execution
 
@@ -151,9 +153,9 @@ CTO-PEC prompts (`docs/campaigns/ci-core-analyze-01/lanes/PROTO-PERSIST.md`).
    It turns `/lcto` mode on for the session and records the restriction in
    `.l9/lcto-pec-mode/session.json` and in a session-keyed record under
    `~/.l9/lcto-pec-mode/sessions/`. From then on `cto_mode.py launch-spec` refuses every
-   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`), and the
-   PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its `create_session` calls,
-   in any working directory.
+   session launch from this session (`LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION`) except its one
+   auditor, and the PreToolUse gate `ops/autonomy/swarm_role_gate.py` denies its
+   `create_session` calls except that auditor launch, in any working directory.
 3. Read the JSON `mode` exactly as `/lcto`; `lcto_pec` carries this mode's state.
    `status --mode lcto-pec` works the same way. `off --mode lcto-pec` turns `/lcto` mode
    off but keeps the restriction: the session cannot lift it (L9-AUTH-001).

@@ -8,8 +8,8 @@ metadata:
   tags: [l9, infisical, secrets, capability-bind, fail-closed, ssot]
   owner: igor_beylin
   status: active
-  version: 2.1.0
-  updated: 2026-11-19
+  version: 2.2.0
+  updated: 2026-12-08
 ---
 
 # l9-secrets
@@ -46,12 +46,41 @@ The reporter is a derived view. There is no Makefile `secrets-bind` target.
 
 Values never go into git, logs, receipts, or chat.
 
+## Availability, binding, authorization — three facts, never one
+
+This section is the one place these three are defined. Each is answered by its
+own evidence, and none implies another (L9-AUTH-002: capability does not confer
+authority; L9-UNKNOWN-001: an unanswered fact stays unknown).
+
+| Fact | Question | Evidence | Not evidence of |
+|---|---|---|---|
+| **Availability** | Is the name in the vault for this surface? | `capability_bind.py --list` (values-off listing + `root_env_keys` mirror) | that it binds here, or that any use is authorized |
+| **Binding** | Does this surface's machine identity resolve it now? | `capability_bind.py --check NAME` → `bound`, or `--for-host HOST`; a refusal carries the provider's redacted `detail` | authority over the action the credential would perform |
+| **Authorization** | May this session take the action? | the task's scope, the lane brief, `surface_profile.yaml`, the merge/publish gates | — and it never comes from a bind succeeding |
+
+Consequences:
+
+- A name that **binds is the credential grant**: use it for in-scope work
+  without asking. Asking for a credential that binds is a wasted escalation.
+- A bind is **not** an action grant. `GITHUB_TOKEN` binding does not authorize
+  a merge, a push outside `make pr`, an admin call or a write the task did not
+  ask for. That is why `vault_http.py` sends read methods only.
+- A name that is available but **does not bind** is a refusal with evidence:
+  report `source=` and `detail=` verbatim (status + redacted provider body). It
+  is never a reason to paste a value.
+- A name that is **not available** is a vault gap: the fix is adding it in
+  Infisical, never a pasted value.
+
 ## Law — bind Infisical before asking the human
 
 **Hard rule:** If a task needs a credential, token, API key, or password, agents
 MUST bind the Infisical name **before** asking the human.
 
-1. `capability_bind.py --check NAME` (source only). SessionStart already probed
+1. `capability_bind.py --check NAME` (source only), **before** any credential
+   request — in chat, a CTO-QUESTION, a blocker or a brief. Do not know the
+   name? `--for-host HOST` names the credential registered for that host;
+   `--list` names every bindable one. A name that binds is not a question for
+   anyone. SessionStart already probed
    `SEMGREP_APP_TOKEN`, `SONAR_TOKEN`, `GITHUB_TOKEN`, `CONTEXT7_API_KEY`.
 2. Fetchers call `bind_first`. They do not require a `.env`.
 3. The bind authenticates as this surface's Infisical machine identity —
@@ -121,7 +150,13 @@ SECRETS="${GOV}/ops/secrets"
 
 1. `"$PY" "$SECRETS/capability_bind.py" --check NAME` — name and source only, never the value.
    A legacy ref works too: `--check 'openclaw-igorbot/github#token'` checks `GITHUB_TOKEN`.
-2. In code: `capability_bind.bind("NAME")` / `bind_first(...)` — held in-process, never exported
+   `--list` prints every bindable name; `--for-host HOST` prints the names
+   registered for HOST and whether each binds. Neither fetches or prints a value.
+2. In code: `capability_bind.bind("NAME")` / `bind_first(...)` — held in-process, never exported.
+   From a shell, an authenticated read is `vault_http.py --host HOST --path /p`
+   (hosts in `vault-http.json`; read methods only; the value goes only into the
+   request header; a response echoing it is withheld). Never `curl -H` with a
+   value, `echo $TOKEN`, or a `.netrc`.
 3. `source=infisical-machine-absent` means this surface has no machine identity:
    the operator sets `L9_INFISICAL_CLIENT_ID` + `L9_INFISICAL_CLIENT_SECRET` once in the
    environment settings. Never paste anything into chat.
@@ -149,6 +184,8 @@ See [references/infisical-protocol.md](references/infisical-protocol.md).
 - [references/infisical-protocol.md](references/infisical-protocol.md) — Cursor-Governance Infisical project, hydrate, layout
 - [references/resolver-protocol.md](references/resolver-protocol.md) — legacy AWS resolver (Cursor / operator only)
 - Runtime: `ops/secrets/capability_bind.py`, `ops/secrets/legacy_refs.py`
+- Bound HTTP read: `ops/secrets/vault_http.py` + host table `ops/secrets/vault-http.json`;
+  refusal redaction: `ops/secrets/provider_error.py`
 - Infisical inventory + name gate (IDs/keys only): `ops/secrets/infisical-cursor-governance.yaml`
 - Legacy AWS inventory (operator): `ops/secrets/openclaw-igorbot.registry.yaml`
 - Overlays: `ops/secrets/registry.overlays.yaml`
@@ -162,7 +199,7 @@ See [references/infisical-protocol.md](references/infisical-protocol.md).
 
 - `capability_bind.py --check NAME` reports `bound` (no secret value on stdout)
 - Infisical inventory YAML contains project id/slug/key **names** only — never values
-- Unit tests: `tests/ops/secrets/test_capability_bind.py` (Infisical bind, legacy-ref translation); `ops/secrets/test_aws_secrets.py` covers the Cursor AWS bootstrap tools (mocked AWS)
+- Unit tests: `tests/ops/secrets/test_capability_bind.py` (Infisical bind, legacy-ref translation); `tests/ops/secrets/test_vault_access.py` (`--list`, `--for-host`, `vault_http.py`, refusal evidence); `ops/secrets/test_aws_secrets.py` covers the Cursor AWS bootstrap tools (mocked AWS)
 - Registry `source.authority: cursor-governance`
 
 ## Failure handling
@@ -170,8 +207,9 @@ See [references/infisical-protocol.md](references/infisical-protocol.md).
 | Code | Meaning | Next action |
 |---|---|---|
 | `<not-in-inventory>` | Name (or legacy ref) not in the live listing or `root_env_keys` | Add the secret in Infisical; mirror the name into `root_env_keys`; do not invent names |
-| `unbound` | In the inventory but absent from the vault | Create it in Infisical project `cursor-governance` |
+| `unbound` | In the inventory but absent from the vault, or refused (then `detail=` carries the provider's status and redacted body) | Read `detail`; create the name in Infisical project `cursor-governance` if absent, or fix the identity's permission it names |
 | `infisical-machine-absent` | No machine identity on this surface | Operator sets `L9_INFISICAL_CLIENT_ID` + `L9_INFISICAL_CLIENT_SECRET` |
-| `LOGIN_REFUSED` | Infisical refused the identity (revoked, wrong secret) or unreachable | Rotate the identity's client secret in Infisical; re-set it |
+| `LOGIN_REFUSED` | Infisical refused the identity (revoked, wrong secret) or unreachable; the provider's status and redacted body follow it (`provider http <n>: …`, status 0 = unreachable) | Status 401/403: rotate the identity's client secret in Infisical; re-set it. Status 0: a network/egress fault, not the identity |
+| `vault_http` exit 3/4/5/6 | not bound / provider refused (redacted body printed) / unreachable / response echoed the credential and was withheld | Exit 3: `--check`. Exit 4: read the provider body. Never retry with a pasted value |
 | NOT_FOUND / RESOLUTION_ERROR | (Cursor / operator AWS tools) | Check `aws sts get-caller-identity`; prefer the Infisical name |
 | AWS_CLI_NOT_FOUND | (Cursor / operator) aws CLI missing | Install AWS CLI v2 |

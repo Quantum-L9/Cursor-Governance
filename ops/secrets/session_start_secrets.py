@@ -207,12 +207,24 @@ def identity_status(login_state: str, source: str) -> dict[str, Any]:
     else:
         code = IDENTITY_REFUSED
     shown = next((known for known in IDENTITY_SOURCES if known == source), "")
-    return {
+    status: dict[str, Any] = {
         "ok": code == IDENTITY_OK,
         "code": code,
         "source": shown if code in {IDENTITY_OK, IDENTITY_REFUSED} else "",
         "summary": IDENTITY_MESSAGES[code],
     }
+    if code == IDENTITY_REFUSED:
+        # Keep the provider's evidence: refused (401/403) and unreachable (0) are
+        # different repairs. Status and redacted body only (provider_error).
+        from infisical_http import last_login_refusal  # noqa: PLC0415
+
+        refusal = last_login_refusal()
+        if refusal:
+            status["provider"] = {
+                "status": int(refusal.get("status") or 0),
+                "error": str(refusal.get("error") or ""),
+            }
+    return status
 
 
 def _aws_probe() -> dict[str, Any]:
@@ -357,7 +369,13 @@ def main(argv: list[str] | None = None) -> int:
             ),
             IDENTITY_REFUSED,
         )
-        print(f"FAILED: {IDENTITY_MESSAGES[code]}. {binds}", file=sys.stderr)
+        provider = result["identity"].get("provider") or {}
+        evidence = (
+            f" (provider http {provider.get('status')}: {provider.get('error')})"
+            if provider
+            else ""
+        )
+        print(f"FAILED: {IDENTITY_MESSAGES[code]}{evidence}. {binds}", file=sys.stderr)
         return 1
     print(f"session_start_secrets: ok {IDENTITY_MESSAGES[IDENTITY_OK]}. {binds}", file=sys.stderr)
     return 0
