@@ -619,6 +619,13 @@ def role_scope_decision(
     session_ids: tuple[str, ...] = (),
 ) -> Decision | None:
     """Where an auditor or a registered CTO may write at all (None = no ruling)."""
+    if in_claim_store(path):
+        return Decision(
+            False,
+            f"{path} is in the scratchpad claim store; only the binding gate writes it, so no "
+            "session may (audit #1828 F1: a forged or deleted claim would hand one session "
+            "another's scratchpad).",
+        )
     if role == roles.ROLE_AUDITOR:
         rel = roles.scope_path(path)
         if roles.is_test_path(rel):
@@ -5064,6 +5071,36 @@ _CLAUDE_SCRATCHPAD = re.compile(
 #: Claude Code scratchpad. ``<dir>/<scratchpad id>`` names the owning session and
 #: ``<dir>/by-session/<session id>`` names the session's one scratchpad.
 SCRATCHPAD_CLAIMS_DIR = Path.home() / ".l9" / "scratchpad-claims"
+#: The store's name. Only this module writes the store (claim_scratchpad); every session it
+#: constrains is refused it, whatever the role (audit #1828 F1: a CTO may write .l9/**).
+_CLAIM_STORE_NAME = "scratchpad-claims"
+
+
+def in_claim_store(path: Path | str) -> bool:
+    """True when ``path`` is the scratchpad claim store or inside it, as written or resolved.
+
+    Both the configured store and the canonical ``~/.l9/scratchpad-claims`` are protected."""
+    bases: set[str] = set()
+    for root in (SCRATCHPAD_CLAIMS_DIR, Path.home() / ".l9" / _CLAIM_STORE_NAME):
+        bases |= {os.path.normpath(str(root)), os.path.realpath(str(root))}
+    text = str(path)
+    forms = {os.path.normpath(text), os.path.realpath(text)}
+    return any(
+        form == base or form.startswith(base.rstrip("/") + "/") for form in forms for base in bases
+    )
+
+
+def claim_store_bash_decision(command: str) -> Decision | None:
+    """Refuse any Bash command that names the claim store (None = no ruling)."""
+    configured = {str(SCRATCHPAD_CLAIMS_DIR), os.path.realpath(str(SCRATCHPAD_CLAIMS_DIR))}
+    if _CLAIM_STORE_NAME in command or any(path in command for path in configured):
+        return Decision(
+            False,
+            f"{SCRATCHPAD_CLAIMS_DIR} decides which session owns which scratchpad; only the "
+            "binding gate writes it, so no session reads, writes or deletes it with a command "
+            "(audit #1828 F1).",
+        )
+    return None
 #: Claude Code sets it in the hook process to the session id its hook payload carries.
 SESSION_ID_ENV = "CLAUDE_CODE_SESSION_ID"
 _CLAIM_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
@@ -5637,6 +5674,9 @@ def evaluate(
 
     if tool_name == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        claim_store = claim_store_bash_decision(str(command or ""))
+        if claim_store is not None:
+            return claim_store
         own_ids = (session_id or "", roles.remote_session_id())
         # CTO_NO_CODE_BY_EFFECT_V1 (validate_cto_write_effect.py): the Bash branch itself judges
         # every write target; _bash_chain repeats it for commands git runs later (an `exec`).

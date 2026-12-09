@@ -401,3 +401,54 @@ def test_history_merged_on_origin_main_stays_trusted(
     _git(lane, "update-ref", "refs/remotes/origin/main", f"origin/{LANE}")
     _github(monkeypatch, [])
     assert _entry(MERGE, lane) is None
+
+
+# --- B4 audit #1828 F1: no session touches the scratchpad claim store --------------------------
+# (the CTO cases are the auditor's, in test_gate_scratchpad.py; these cover a swarm child)
+
+
+def _child_store(tool: str, tool_input: dict, cwd: Path) -> gate.Decision:
+    return gate.evaluate(
+        tool,
+        tool_input,
+        cwd=cwd,
+        env={gate.SESSION_ID_ENV: "sess-child"},
+        session_id="sess-child",
+        is_child=lambda _sid: True,
+        role_of=lambda _sid: None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Write", {"file_path": "STORE/111", "content": "sess-child"}),
+        ("Bash", {"command": "rm -f STORE/111"}),
+        ("Bash", {"command": "printf sess-child > STORE/by-session/sess-child"}),
+    ],
+    ids=["write-claim", "delete-claim", "redirect-binding"],
+)
+def test_a_swarm_child_cannot_touch_the_claim_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str, tool_input: dict
+) -> None:
+    relocated = tmp_path / "claims"
+    canonical = Path.home() / ".l9" / "scratchpad-claims"
+    monkeypatch.setattr(gate, "SCRATCHPAD_CLAIMS_DIR", relocated)
+    for store in (relocated, canonical):
+        concrete = {
+            key: value.replace("STORE", str(store)) if isinstance(value, str) else value
+            for key, value in tool_input.items()
+        }
+        assert not _child_store(tool, concrete, tmp_path).allow
+
+
+def test_the_claim_store_predicate_covers_both_stores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    relocated = tmp_path / "claims"
+    monkeypatch.setattr(gate, "SCRATCHPAD_CLAIMS_DIR", relocated)
+    assert gate.in_claim_store(relocated / "111")
+    assert gate.in_claim_store(Path.home() / ".l9" / "scratchpad-claims" / "x")
+    assert not gate.in_claim_store(Path.home() / ".l9" / "other")
+    assert gate.claim_scratchpad("111", "session-a")
+    assert (relocated / "111").is_file()
