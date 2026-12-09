@@ -1,0 +1,679 @@
+From fbc4e8c81e01c50cfa932b0e131ebb890ff17c2a Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Tue, 8 Dec 2026 22:45:27 +0000
+Subject: [PATCH 1/3] pec: test_mongodb_replica_set_evidence output
+
+---
+ tests/test_mongodb_replica_set_evidence.py | 466 +++++++++++++++++++++
+ 1 file changed, 466 insertions(+)
+ create mode 100644 tests/test_mongodb_replica_set_evidence.py
+
+diff --git a/tests/test_mongodb_replica_set_evidence.py b/tests/test_mongodb_replica_set_evidence.py
+new file mode 100644
+index 0000000..fd050ac
+--- /dev/null
++++ b/tests/test_mongodb_replica_set_evidence.py
+@@ -0,0 +1,466 @@
++"""Client-provable MongoDB replica-set evidence obligations (docs/MONGODB_RUNTIME.md).
++
++Each test runs only against a real, transaction-capable replica set named by
++``L9_STATE_MONGO_URI``. That variable is an input location, not an authorization switch;
++without it every test is reported as skipped. Each test opens a fresh, uniquely named
++database and drops it afterwards, never reads or prints a credential, and never connects to
++anything other than the named deployment.
++
++Restart/failover is deliberately absent: it is not a client test and is not faked here.
++"""
++
++from __future__ import annotations
++
++import asyncio
++import os
++import uuid
++from collections.abc import AsyncIterator
++from contextlib import asynccontextmanager
++from datetime import UTC, datetime, timedelta
++from typing import Any
++
++import pytest
++from pymongo.errors import DuplicateKeyError, OperationFailure
++from pymongo.read_concern import ReadConcern
++from pymongo.write_concern import WriteConcern
++
++from l9_state.adapters.mongodb import MongoStateStore
++from l9_state.adapters.mongodb_contract import REQUIRED_INDEXES, state_key
++from l9_state.catalog import ConfiguredContractCatalog
++from l9_state.cursor import CursorCodec
++from l9_state.execution import ExecutionBudget
++from l9_state.models import (
++    StateClaimReceipt,
++    StateClaimRequest,
++    StateCreateRequest,
++    StateProblem,
++    StateReadRequest,
++    StateReadResult,
++    StateReceipt,
++    StateTransitionRequest,
++)
++from l9_state.service import CallerContext, StateService
++
++SCHEMA = "a" * 64
++RET = "b" * 64
++SCOPE = "scope.evidence"
++MONGO_URI = os.environ.get("L9_STATE_MONGO_URI")
++
++needs_mongo = pytest.mark.skipif(
++    not MONGO_URI, reason="L9_STATE_MONGO_URI (replica-set URI) not provided"
++)
++
++
++@asynccontextmanager
++async def _fresh_store() -> AsyncIterator[MongoStateStore]:
++    assert MONGO_URI is not None
++    database = f"l9_state_evidence_{uuid.uuid4().hex[:12]}"
++    store = MongoStateStore.from_uri(MONGO_URI, database)
++    try:
++        yield store
++    finally:
++        await store._client.drop_database(database)
++        await store.close()
++
++
++def _catalog() -> ConfiguredContractCatalog:
++    catalog = ConfiguredContractCatalog()
++    catalog.admit_schema("urn:test:v1", SCHEMA, lambda p: isinstance(p.get("value"), int))
++    catalog.admit_retention("retention.test", RET)
++    return catalog
++
++
++def _service(store: MongoStateStore) -> StateService:
++    return StateService(store, _catalog(), cursor_codec=CursorCodec(b"x" * 32))
++
++
++def _caller(name: str = "agent-a", budget_ms: int = 30_000) -> CallerContext:
++    return CallerContext(
++        "tenant-a",
++        name,
++        f"state.authz.tenant-base:{name}",
++        ExecutionBudget.start(budget_ms),
++        f"packet:{name}",
++    )
++
++
++def _create_request(object_id: str, operation_id: str, *, value: int = 1) -> StateCreateRequest:
++    return StateCreateRequest(
++        contract_version="1.0",
++        object_id=object_id,
++        scope_ref=SCOPE,
++        schema_ref="urn:test:v1",
++        schema_digest=SCHEMA,
++        payload={"value": value},
++        operation_id=operation_id,
++        retention_policy_ref="retention.test",
++        retention_policy_digest=RET,
++    )
++
++
++def _claim_request(
++    object_id: str, operation_id: str, *, ttl_seconds: int = 60
++) -> StateClaimRequest:
++    return StateClaimRequest(
++        contract_version="1.0",
++        object_id=object_id,
++        scope_ref=SCOPE,
++        expected_revision=0,
++        operation_id=operation_id,
++        ttl_seconds=ttl_seconds,
++    )
++
++
++def _transition_request(
++    *,
++    object_id: str,
++    operation_id: str,
++    expected_revision: int,
++    expected_state_digest: str,
++    value: int,
++    claim_id: str | None = None,
++    fencing_token: int | None = None,
++) -> StateTransitionRequest:
++    return StateTransitionRequest(
++        contract_version="1.0",
++        object_id=object_id,
++        scope_ref=SCOPE,
++        expected_revision=expected_revision,
++        expected_state_digest=expected_state_digest,
++        expected_schema_ref="urn:test:v1",
++        expected_schema_digest=SCHEMA,
++        payload={"value": value},
++        transition_label="advance",
++        operation_id=operation_id,
++        claim_id=claim_id,
++        fencing_token=fencing_token,
++    )
++
++
++async def _arm_fail_command(store: MongoStateStore, *, data: dict[str, Any]) -> None:
++    try:
++        await store._client.get_database("admin").command(
++            {"configureFailPoint": "failCommand", "mode": {"times": 1}, "data": data}
++        )
++    except OperationFailure as exc:
++        pytest.skip(f"server refused configureFailPoint (enableTestCommands off): {exc}")
++
++
++async def _disarm_fail_command(store: MongoStateStore) -> None:
++    await store._client.get_database("admin").command(
++        {"configureFailPoint": "failCommand", "mode": "off"}
++    )
++
++
++@needs_mongo
++@pytest.mark.asyncio
++async def test_mongo_indexes_are_created_and_enforce_uniqueness() -> None:
++    async with _fresh_store() as store:
++        await store.ensure_indexes()
++
++        collections = {
++            "objects": store._objects,
++            "revisions": store._revisions,
++            "operations": store._operations,
++            "events": store._events,
++            "claims": store._claims,
++            "consumer_cursors": store._consumer_cursors,
++            "scope_counters": store._scope_counters,
++        }
++        for collection_key, _fields, unique, name in REQUIRED_INDEXES:
++            indexes = await collections[collection_key].list_indexes().to_list(None)
++            by_name = {index["name"]: index for index in indexes}
++            assert name in by_name
++            if unique:
++                assert by_name[name].get("unique") is True
++
++        key = state_key("tenant-a", SCOPE, "object.dup")
++        await store._objects.insert_one({**key, "current_revision": 0})
++        with pytest.raises(DuplicateKeyError):
++            await store._objects.insert_one({**key, "current_revision": 0})
++
++
++@needs_mongo
++@pytest.mark.asyncio
++async def test_mongo_snapshot_isolation_and_majority_visibility() -> None:
++    async with _fresh_store() as store:
++        await store.ensure_indexes()
++
++        # Snapshot isolation: an uncommitted transaction write is invisible to a majority read.
++        async with store._client.start_session() as session:
++            await session.start_transaction(
++                read_concern=ReadConcern("snapshot"),
++                write_concern=WriteConcern("majority"),
++            )
++            await store._objects.insert_one(
++                {**state_key("tenant-a", SCOPE, "object.probe"), "current_revision": 0},
++                session=session,
++            )
++            outside = await store._majority_collection(store._objects).find_one(
++                {"object_id": "object.probe"}
++            )
++            assert outside is None
++            await session.abort_transaction()
++
++        # Majority write visibility: a committed create is durably readable at majority.
++        service = _service(store)
++        created = await service.create(_caller(), _create_request("object.majority", "op.create.1"))
++        assert isinstance(created, StateReceipt) and created.status == "committed"
++        read = await store.get_revision("tenant-a", SCOPE, "object.majority")
++        assert read is not None and read.payload == {"value": 1}
++
++
++@needs_mongo
++@pytest.mark.asyncio
++async def test_mongo_simultaneous_cas_writers_exactly_one_wins() -> None:
++    async with _fresh_store() as store:
++        await store.ensure_indexes()
++        service = _service(store)
++        created = await service.create(_caller(), _create_request("object.cas", "op.create.1"))
++        assert isinstance(created, StateReceipt) and created.state_ref is not None
++        digest = created.state_ref.state_digest
++
++        request_a = _transition_request(
++            object_id="object.cas",
++            operation_id="op.cas.a",
++            expected_revision=0,
++            expected_state_digest=digest,
++            value=2,
++        )
++        request_b = _transition_request(
++            object_id="object.cas",
++            operation_id="op.cas.b",
++            expected_revision=0,
++            expected_state_digest=digest,
++            value=3,
++        )
++        results = await asyncio.gather(
++            service.transition(_caller("agent-a"), request_a),
++            service.transition(_caller("agent-b"), request_b),
++        )
++
++        committed = [r for r in results if isinstance(r, StateReceipt) and r.status == "committed"]
++        conflicts = [r for r in results if isinstance(r, StateReceipt) and r.status == "conflict"]
++        assert len(committed) == 1
++        assert len(conflicts) == 1
++        assert conflicts[0].reason_codes == ("REVISION_CONFLICT",)
++
++        current = await store.get_revision("tenant-a", SCOPE, "object.cas")
++        assert current is not None and current.state_ref.revision == 1
++        assert await store._revisions.count_documents({"object_id": "object.cas"}) == 2
++        assert await store._events.count_documents({"object_id": "object.cas"}) == 2
++
++
++@needs_mongo
++@pytest.mark.asyncio
++async def test_mongo_simultaneous_claim_acquire_exactly_one_holder() -> None:
++    async with _fresh_store() as store:
++        await store.ensure_indexes()
++        service = _service(store)
++        created = await service.create(_caller(), _create_request("object.claim", "op.create.1"))
++        assert isinstance(created, StateReceipt)
++
++        request_a = _claim_request("object.claim", "op.claim.a")
++        request_b = _claim_request("object.claim", "op.claim.b")
++        results = await asyncio.gather(
++            service.claim(_caller("agent-a"), request_a),
++            service.claim(_caller("agent-b"), request_b),
++        )
++
++        claimed = [r for r in results if isinstance(r, StateClaimReceipt) and r.status == "claimed"]
++        conflicts = [
++            r for r in results if isinstance(r, StateClaimReceipt) and r.status == "conflict"
++        ]
++        assert len(claimed) == 1
++        assert len(conflicts) == 1
++        assert conflicts[0].reason_codes == ("CLAIM_ACTIVE",)
++
++        lineage = await store._claims.find_one({"object_id": "object.claim"})
++        assert lineage is not None
++        assert lineage["active"] is True
++        assert lineage["holder_ref"] == claimed[0].holder_ref
++        assert lineage["fencing_token"] == 1
++
++
++@needs_mongo
++@pytest.mark.asyncio
++async def test_mongo_server_time_lease_governs_expiry_under_clock_skew(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    async with _fresh_store() as store:
++        await store.ensure_indexes()
++        service = _service(store)
++        created = await service.create(_caller(), _create_request("object.lease", "op.create.1"))
++        assert isinstance(created, StateReceipt)
++
++        real_now = datetime.now(UTC)
++        skewed = real_now + timedelta(days=1)
++        monkeypatch.setattr(StateService, "_now", staticmethod(lambda: skewed))
++
++        # The application clock is genuinely skewed...
++        read = await service.get(
++            _caller(),
++            StateReadRequest(contract_version="1.0", object_id="object.lease", scope_ref=SCOPE),
++        )
++        assert isinstance(read, StateReadResult)
++        assert read.observed_at >= skewed - timedelta(seconds=1)
++
++        # ...but the claim lease is stamped and expired by MongoDB $$NOW, not this clock.
++        claim = await service.claim(
++            _caller(), _claim_request("object.lease", "op.claim.1", ttl_seconds=1)
++        )
++        assert isinstance(claim, StateClaimReceipt) and claim.status == "claimed"
++        assert claim.expires_at is not None
++        assert abs((claim.expires_at - real_now).total_seconds() - 1) < 60
++        assert claim.expires_at < skewed
++
++        await asyncio.sleep(2.0)
++        second = await service.claim(
++            _caller("agent-b"), _claim_request("object.lease", "op.claim.2", ttl_seconds=60)
++        )
++        assert isinstance(second, StateClaimReceipt) and second.status == "claimed"
++        assert second.fencing_token == claim.fencing_token + 1
++
++
++@needs_mongo
++@pytest.mark.asyncio
++@pytest.mark.parametrize(
++    ("fault", "fail_data"),
++    [
++        (
++            "transient_precommit",
++            {
++                "failCommands": ["insert"],
++                "errorCode": 112,
++                "errorLabels": ["TransientTransactionError"],
++            },
++        ),
++        (
++            "ambiguous_commit",
++            {
++                "failCommands": ["commitTransaction"],
++                "errorCode": 91,
++                "errorLabels": ["UnknownTransactionCommitResult"],
++            },
++        ),
++    ],
++)
++async def test_mongo_failpoint_retry_and_reconciliation(
++    fault: str, fail_data: dict[str, Any]
++) -> None:
++    async with _fresh_store() as store:
++        await store.ensure_indexes()
++        service = _service(store)
++        await _arm_fail_command(store, data=fail_data)
++        try:
++            result = await service.create(
++                _caller(budget_ms=2_000), _create_request("object.fail", "op.create.1")
++            )
++        finally:
++            await _disarm_fail_command(store)
++
++        if fault == "transient_precommit":
++            assert isinstance(result, StateReceipt)
++            assert result.status == "committed"
++            assert await store._revisions.count_documents({"object_id": "object.fail"}) == 1
++            assert await store._events.count_documents({"object_id": "object.fail"}) == 1
++            assert await store._operations.count_documents({"scope_ref": SCOPE}) == 1
++        else:
++            assert isinstance(result, StateProblem)
++            assert result.code == "OUTCOME_UNKNOWN"
++            assert result.retry_class == "inspect_then_same_operation"
++            assert await store._objects.count_documents({}) == 0
++            assert await store._revisions.count_documents({}) == 0
++            assert await store._events.count_documents({}) == 0
++            assert await store._operations.count_documents({}) == 0
++
++
++@needs_mongo
++@pytest.mark.asyncio
++async def test_mongo_terminal_conflict_receipt_durable_across_changed_world() -> None:
++    async with _fresh_store() as store:
++        await store.ensure_indexes()
++        service = _service(store)
++        created = await service.create(_caller(), _create_request("object.terminal", "op.create.1"))
++        assert isinstance(created, StateReceipt) and created.state_ref is not None
++        digest0 = created.state_ref.state_digest
++
++        advanced = await service.transition(
++            _caller(),
++            _transition_request(
++                object_id="object.terminal",
++                operation_id="op.transition.1",
++                expected_revision=0,
++                expected_state_digest=digest0,
++                value=2,
++            ),
++        )
++        assert isinstance(advanced, StateReceipt) and advanced.status == "committed"
++        assert advanced.state_ref is not None
++        digest1 = advanced.state_ref.state_digest
++
++        stale_request = _transition_request(
++            object_id="object.terminal",
++            operation_id="op.stale",
++            expected_revision=0,
++            expected_state_digest=digest0,
++            value=99,
++        )
++        stale = await service.transition(_caller(), stale_request)
++        assert isinstance(stale, StateReceipt) and stale.status == "conflict"
++        assert stale.reason_codes == ("REVISION_CONFLICT",)
++
++        # Change the world again, then replay the exact stale operation.
++        await service.transition(
++            _caller(),
++            _transition_request(
++                object_id="object.terminal",
++                operation_id="op.transition.2",
++                expected_revision=1,
++                expected_state_digest=digest1,
++                value=3,
++            ),
++        )
++        replayed = await service.transition(_caller(), stale_request)
++        assert replayed == stale
++        assert isinstance(replayed, StateReceipt) and replayed.status == "conflict"
++        assert replayed.reason_codes == ("REVISION_CONFLICT",)
++        assert await store._operations.count_documents({"operation_id": "op.stale"}) == 1
++
++
++@needs_mongo
++@pytest.mark.asyncio
++async def test_mongo_no_duplicate_revision_event_claim_or_receipt_under_retry() -> None:
++    async with _fresh_store() as store:
++        await store.ensure_indexes()
++        service = _service(store)
++
++        created = await service.create(_caller(), _create_request("object.retry", "op.create.1"))
++        assert isinstance(created, StateReceipt) and created.state_ref is not None
++        assert (
++            await service.create(_caller(), _create_request("object.retry", "op.create.1"))
++            == created
++        )
++
++        claim = await service.claim(_caller(), _claim_request("object.retry", "op.claim.1"))
++        assert isinstance(claim, StateClaimReceipt) and claim.status == "claimed"
++        assert claim.claim_id is not None and claim.fencing_token is not None
++        assert await service.claim(_caller(), _claim_request("object.retry", "op.claim.1")) == claim
++
++        transition_request = _transition_request(
++            object_id="object.retry",
++            operation_id="op.transition.1",
++            expected_revision=0,
++            expected_state_digest=created.state_ref.state_digest,
++            value=2,
++            claim_id=claim.claim_id,
++            fencing_token=claim.fencing_token,
++        )
++        transition = await service.transition(_caller(), transition_request)
++        assert isinstance(transition, StateReceipt) and transition.status == "committed"
++        assert await service.transition(_caller(), transition_request) == transition
++
++        assert await store._revisions.count_documents({"object_id": "object.retry"}) == 2
++        assert await store._events.count_documents({"object_id": "object.retry"}) == 2
++        assert await store._claims.count_documents({"object_id": "object.retry"}) == 1
++        assert await store._operations.count_documents({"scope_ref": SCOPE}) == 3
+-- 
+2.43.0
+
+
+From ac8a5a54d5150ea931629a9a87a654b5f324d747 Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Tue, 8 Dec 2026 22:47:56 +0000
+Subject: [PATCH 2/3] pec: MONGODB_RUNTIME_EVIDENCE output
+
+---
+ docs/MONGODB_RUNTIME_EVIDENCE.md | 83 ++++++++++++++++++++++++++++++++
+ 1 file changed, 83 insertions(+)
+ create mode 100644 docs/MONGODB_RUNTIME_EVIDENCE.md
+
+diff --git a/docs/MONGODB_RUNTIME_EVIDENCE.md b/docs/MONGODB_RUNTIME_EVIDENCE.md
+new file mode 100644
+index 0000000..eb49e10
+--- /dev/null
++++ b/docs/MONGODB_RUNTIME_EVIDENCE.md
+@@ -0,0 +1,83 @@
++# MongoDB runtime evidence map
++
++This document maps each of the ten external-validation obligations in
++[docs/MONGODB_RUNTIME.md](MONGODB_RUNTIME.md) (the "Before merge/release readiness" list) to the
++test node that proves it, or — where a client cannot prove the obligation — to a named manual
++procedure with the evidence it must record.
++
++All client-provable obligations are covered by the real-replica-set suite
++`tests/test_mongodb_replica_set_evidence.py`. Each test there runs only against a real,
++transaction-capable replica set named by the environment variable `L9_STATE_MONGO_URI`, opens a
++fresh uniquely named database, and drops it afterwards. `L9_STATE_MONGO_URI` is an input location,
++not an authorization switch: without it every test is reported skipped.
++
++## Obligation → test node map
++
++| # | Obligation (docs/MONGODB_RUNTIME.md) | Test node id / procedure | Evidence it must record |
++|---|---|---|---|
++| 1 | index creation and uniqueness | `tests/test_mongodb_replica_set_evidence.py::test_mongo_indexes_are_created_and_enforce_uniqueness` | every required index exists by name, unique indexes are unique, and a duplicate logical key raises `DuplicateKeyError` |
++| 2 | snapshot plus majority transaction behavior | `tests/test_mongodb_replica_set_evidence.py::test_mongo_snapshot_isolation_and_majority_visibility` | an uncommitted snapshot write is invisible to a majority read, and a committed create is durably readable at majority |
++| 3 | simultaneous CAS writers | `tests/test_mongodb_replica_set_evidence.py::test_mongo_simultaneous_cas_writers_exactly_one_wins` | exactly one of two concurrent transitions commits, the other returns `conflict` with `REVISION_CONFLICT`, and revision/event counts match one commit plus one conflict receipt |
++| 4 | simultaneous claim acquisition | `tests/test_mongodb_replica_set_evidence.py::test_mongo_simultaneous_claim_acquire_exactly_one_holder` | exactly one of two concurrent acquires is `claimed`, the other `conflict` with `CLAIM_ACTIVE`, and the claim lineage holds the single holder with fencing token 1 |
++| 5 | server-time lease behavior under application clock skew | `tests/test_mongodb_replica_set_evidence.py::test_mongo_server_time_lease_governs_expiry_under_clock_skew` | the claim lease is stamped and expired by MongoDB `$$NOW`, not the skewed application clock, and a later acquire increments the fencing token |
++| 6 | restart/failover behavior | Manual procedure — **Replica-set step-down and member restart** (below) | see the procedure's evidence list below |
++| 7 | pre-commit transient whole-transaction retry within budget | `tests/test_mongodb_replica_set_evidence.py::test_mongo_failpoint_retry_and_reconciliation[transient_precommit]` | a `TransientTransactionError` fail-point on insert yields one committed revision/event/receipt via whole-transaction retry within the request budget |
++| 8 | commit timeout and `UnknownTransactionCommitResult` reconciliation without semantic replay | `tests/test_mongodb_replica_set_evidence.py::test_mongo_failpoint_retry_and_reconciliation[ambiguous_commit]` | an `UnknownTransactionCommitResult` fail-point on `commitTransaction` yields `OUTCOME_UNKNOWN` with `retry_class=inspect_then_same_operation` and no revision, event, or receipt written (no semantic replay) |
++| 9 | exact terminal conflict/refusal receipt durability across changed world state | `tests/test_mongodb_replica_set_evidence.py::test_mongo_terminal_conflict_receipt_durable_across_changed_world` | the exact stale-`conflict` receipt is returned unchanged after the world advances, with exactly one operation receipt persisted for the stale OperationKey |
++| 10 | no duplicate revision, event, claim effect, or receipt under retry | `tests/test_mongodb_replica_set_evidence.py::test_mongo_no_duplicate_revision_event_claim_or_receipt_under_retry` | exact replays of create/claim/transition return the first response and collection counts stay at 2 revisions, 2 events, 1 claim lineage, and 3 receipts |
++
++## Manual procedure — Replica-set step-down and member restart
++
++Restart/failover behavior is deliberately absent from the client suite: it is not a client test and
++is not faked. It is a named manual procedure.
++
++Steps:
++
++1. On the primary, step it down with `replSetStepDown` (for example
++   `db.adminCommand({replSetStepDown: 60})`) and wait for a new primary to be elected.
++2. Kill and restart a member — the stepped-down former primary or a secondary — with the same
++   `--replSet rs0`, and confirm it rejoins and returns to `SECONDARY`.
++
++Evidence it must record:
++
++- the `replSetStepDown` command result and the post-step-down `rs.status()` showing the newly
++  elected primary and each member's state;
++- the member kill/restart timestamps and the post-restart `rs.status()` showing the restarted
++  member back in `SECONDARY` and caught up;
++- proof that operations in flight across the boundary produced exactly one durable terminal receipt
++  per OperationKey — no duplicate revision, event, claim effect, or receipt — and that any
++  `OUTCOME_UNKNOWN` was resolved to the stored receipt via reconciliation, never a semantic replay.
++
++## Running the suite against a local single-region replica set
++
++Start a local single-region replica set:
++
++```bash
++mongo --replSet rs0
++```
++
++then connect with the shell and initialize it:
++
++```javascript
++rs.initiate()
++```
++
++The fail-point tests in the suite arm `configureFailPoint`, which the server refuses unless the
++deployment is started with `enableTestCommands` enabled (for example
++`--setParameter enableTestCommands=1`); without it the two fail-point parametrizations are skipped.
++
++Set the environment variable `L9_STATE_MONGO_URI` (named by name only; no value is recorded here)
++to the local replica-set connection string, then run:
++
++```bash
++python -m pytest tests/test_mongodb_replica_set_evidence.py -v
++```
++
++## GAP-V — deployed server version
++
++State's deployed MongoDB server version is unknown, and the compatible range recorded by the
++compiler evidence is [9.0, 9.1).
++
++## Qualification boundary
++
++A green local run is local evidence only, not production qualification.
+-- 
+2.43.0
+
+
+From aa93942535b1be0028f93b48f406ac4516017068 Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Tue, 8 Dec 2026 22:51:24 +0000
+Subject: [PATCH 3/3] pec: REPORT output
+
+---
+ docs/campaigns/state-first/S-RSET/REPORT.md | 71 +++++++++++++++++++++
+ 1 file changed, 71 insertions(+)
+ create mode 100644 docs/campaigns/state-first/S-RSET/REPORT.md
+
+diff --git a/docs/campaigns/state-first/S-RSET/REPORT.md b/docs/campaigns/state-first/S-RSET/REPORT.md
+new file mode 100644
+index 0000000..07743b9
+--- /dev/null
++++ b/docs/campaigns/state-first/S-RSET/REPORT.md
+@@ -0,0 +1,71 @@
++# S-RSET lane report
++
++Lane: S-RSET · Campaign: STATE-FIRST · Compiler: CTO-COMPILER
++
++## Lane spec
++
++### Program objective
++
++Add tests/test_mongodb_replica_set_evidence.py, one test per client-provable obligation of docs/MONGODB_RUNTIME.md "External validation still required", each skipped with a stated reason when L9_STATE_MONGO_URI is unset, plus docs/MONGODB_RUNTIME_EVIDENCE.md describing how to run it and which obligations remain outside a client test.
++
++### Problem statement
++
++MONGODB_RUNTIME.md (lines ~87-104) lists ten behaviours that must be proven against a real transaction-capable replica set before release readiness, and calls them release-blocking evidence obligations. The repository tests MongoStateStore only against a fake client (tests/test_mongodb_terminal_receipts.py), and only one test (tests/test_replay_timestamp_precision.py) runs against a replica set. Without an executable suite, storage qualification cannot be run.
++
++### TASK-001 objective
++
++Create tests/test_mongodb_replica_set_evidence.py. Read src/l9_state/adapters/mongodb.py, src/l9_state/service.py and tests/test_replay_timestamp_precision.py first and use only APIs that exist. One test (or parametrised group) per obligation that a client can prove: index creation and uniqueness; snapshot plus majority transaction behaviour; simultaneous CAS writers (asyncio.gather, exactly one wins, the loser gets the typed conflict); simultaneous claim acquisition (exactly one holder); server-time lease under application clock skew (inject a skewed application clock and show $$NOW governs expiry); pre-commit transient retry and commit-timeout / UnknownTransactionCommitResult reconciliation using the server failCommand fail point (skip that test with a stated reason when the server refuses configureFailPoint, i.e. enableTestCommands is off); exact terminal receipt durability across changed world state; no duplicate revision, event, claim effect or receipt under retry (count documents after retries). Every test is skipped with a reason when L9_STATE_MONGO_URI is unset, uses a fresh uniquely named database it drops afterwards, never reads or prints a credential, and never connects anywhere else. Restart/failover is not a client test: do not fake it. No src change; no xfail.
++
++### TASK-001 acceptance
++
++The module collects, every test skips with a reason when L9_STATE_MONGO_URI is unset, each client-provable obligation has a test, the module passes ruff check and ruff format --check, and the existing suite still passes.
++
++### TASK-002 objective
++
++Write docs/MONGODB_RUNTIME_EVIDENCE.md: a table mapping each of the ten obligations in docs/MONGODB_RUNTIME.md to its test node id or, for restart/failover and anything a client cannot prove, a named manual procedure (step down the primary with replSetStepDown, kill and restart a member) with the evidence it must record. Give the exact command to run the suite against a local single-region replica set started with mongo --replSet rs0 and rs.initiate(), naming environment variables by name only (L9_STATE_MONGO_URI; no value), and state that fail-point tests need enableTestCommands. State the GAP-V fact: State's deployed server version is unknown and the compatible range recorded by the compiler evidence is [9.0, 9.1). Say that a green local run is local evidence, not production qualification.
++
++### TASK-002 acceptance
++
++Every one of the ten obligations appears in the table with a test node id or a named manual procedure, and no credential value appears.
++
++## Result
++
++### Tests
++
++`tests/test_mongodb_replica_set_evidence.py` — 9 test nodes, all skipped in this lane:
++
++1. `test_mongo_indexes_are_created_and_enforce_uniqueness`
++2. `test_mongo_snapshot_isolation_and_majority_visibility`
++3. `test_mongo_simultaneous_cas_writers_exactly_one_wins`
++4. `test_mongo_simultaneous_claim_acquire_exactly_one_holder`
++5. `test_mongo_server_time_lease_governs_expiry_under_clock_skew`
++6. `test_mongo_failpoint_retry_and_reconciliation[transient_precommit]`
++7. `test_mongo_failpoint_retry_and_reconciliation[ambiguous_commit]`
++8. `test_mongo_terminal_conflict_receipt_durable_across_changed_world`
++9. `test_mongo_no_duplicate_revision_event_claim_or_receipt_under_retry`
++
++### Validation commands (exit status and counts)
++
++TASK-001:
++
++- `python -m pytest -q -p no:cacheprovider tests/test_mongodb_replica_set_evidence.py` — exit 0 — 9 skipped
++- `ruff check --no-cache tests/test_mongodb_replica_set_evidence.py` — exit 0 — All checks passed
++- `ruff format --check --no-cache tests/test_mongodb_replica_set_evidence.py` — exit 0 — 1 file already formatted
++- `python -m pytest -q -p no:cacheprovider tests` — exit 0 — 249 passed, 27 skipped
++
++TASK-002:
++
++- `grep -q 'UnknownTransactionCommitResult' docs/MONGODB_RUNTIME_EVIDENCE.md` — exit 0 — PASS
++
++TASK-003:
++
++- `grep -q '^## Lane spec' docs/campaigns/state-first/S-RSET/REPORT.md` — exit 0 — PASS
++
++No test ran against a replica set in this lane: all 9 replica-set evidence test nodes were reported skipped because `L9_STATE_MONGO_URI` was unset.
++
++## Non-goals
++
++- Running against a replica set
++- Any deployment
++- src changes
++- Merge
+-- 
+2.43.0
+
