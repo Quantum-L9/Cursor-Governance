@@ -24,7 +24,7 @@ Line numbers are at CG 013fbf667 unless marked `mem@e86307a`.
 
 | # | Obligation | Status | Evidence |
 |---|---|---|---|
-| S1 | Delivery truthfulness (allowlist settlement) | SATISFIED-ON-MAIN | `ops/memory/hosted_hook_transport.py:80`, `:616`; `ops/memory/relay.py:81`, `:349`. #1630 (MEM-G3) merged, AUDIT PASS @c44e5ed9. Qualification tests green at 013fbf667 (run Q1). |
+| S1 | Delivery truthfulness (allowlist settlement) | OPEN-APPLICABLE | Implementation on main: `ops/memory/hosted_hook_transport.py:80`, `:616`; `ops/memory/relay.py:81`, `:349` (#1630, MEM-G3). Qualification tests green at 013fbf667 (run Q1, this lane). The plan requires an independent audit verdict at the bound revision; the only verdict is #1630's at its PR head c44e5ed9, not at 013fbf667 (gap G5). |
 | S1-scope | `distill` inside `close_session` on the hook lane | SUPERSEDED by #1791 (MEM-G6), #1800 and #1806 (MEM23) | `ops/config/memory-hook-envelopes.json:151-152`: no surface admits `distill` or `phase_lock`. #1791 AUDIT PASS @cc45dee2. |
 | S2 | Retrieval truth (no absence without proof) | SATISFIED-ON-MAIN | #1622 (MEM-G1) AUDIT PASS @c6e659c5; #1629 (MEM-G2) AUDIT PASS @5fc4ecdc. Run Q2 green. |
 | S3 | Namespace bounds (session-end envelopes) | SATISFIED-ON-MAIN | The plan lists #1633 as open; it merged at ff0643dd, AUDIT PASS @d8d1dbd5. `ops/memory/control_plane_client.py:1203`. Run Q3 green. |
@@ -33,7 +33,7 @@ Line numbers are at CG 013fbf667 unless marked `mem@e86307a`.
 | S6 | Zero-SHA / close identity | SATISFIED-ON-MAIN | `ops/graphiti/hydration/close_session.py:641-642`, `:715`. #1641 (MEM-G4) AUDIT PASS @b2783ca7. Run Q5 green. |
 | S7 | Live canary receipt per surface | OPEN-APPLICABLE | NOT RUN: see gap G1. |
 | S8 | Operator authorizing record for `L9_MEMORY_SESSION_END_WRITES` | OPEN-APPLICABLE | No such record exists. Operator-only; an agent cannot produce it. The switch is off: `environment/agents/adapters/claude-code/hooks/session_end_close.py:42`, `ops/hooks/graphiti-session-end.sh:123`; unset in this container. |
-| P1 | Delivery truthfulness, batched `pr-publish` | SATISFIED-ON-MAIN | As S1. `RELAYED` is never `OK`: §8.15 item 3. Runs Q1 and Q4 green. |
+| P1 | Delivery truthfulness, batched `pr-publish` | OPEN-APPLICABLE | As S1: implementation on main and runs Q1 and Q4 green (`RELAYED` is never `OK`, §8.15 item 3), but no independent audit verdict at the bound revision (gap G5). |
 | P2 | Identity binding of the publication | OPEN-APPLICABLE | Qualification green (run Q6): `ops/hooks/pr_publish_memory_write.py:51`, `:147`, `:192`. #1634's AUDIT PASS @cb751577 judged the off-switch; no independent audit verdict on the identity binding itself was found. |
 | P3 | Namespace bounds (`pr-publish` envelope) | SATISFIED-ON-MAIN | As S3 (#1633). `pr-publish` admits only `resolve`, `health` and `write`: `ops/config/memory-hook-envelopes.json` `surfaces.pr-publish`. |
 | P4 | Supersession of a re-published PR's pickup | SUPERSEDED by l9-graphiti-memory #287 (ADR-109) | As S4: an append from the hook lane; consolidation is MAINTAIN's. |
@@ -75,4 +75,4 @@ Observed in this session (Claude Code web, actor `claude-code`, surface unknown 
 - **G2. Operator records (S8, P7, G12-b turn-on):** operator only.
 - **G3. Agent-lane door absent:** enable the L9-Memory account connector for a session whose OAuth (subject, client) is bound to an actor on the service. Then (a)-(d) can be produced through `memory.write_agent` with `python -m ops.memory.agent_write build`.
 - **G4. Package pin vs report:** CG pins l9-graphite-memory 3.4.5 (`ops/config/memory-binding.json`), which lacks `REUSE_ATTRIBUTION_FIELDS`, so the MEM-I7 report cannot run against CG's environment. A pin decision belongs to the Memory CTO; this lane changes no pin.
-- **G5. Independent audit of P2:** an auditor verdict on the identity binding at the bound revision.
+- **G5. Independent audit verdicts at the bound revision (S1, P1, P2):** an auditor verdict at the bound revision on delivery truthfulness (S1, P1; #1630's PASS is at its PR head c44e5ed9) and on P2's identity binding.
