@@ -1,0 +1,146 @@
+{
+  "grants_permission": false,
+  "lanes": [
+    {
+      "campaign_source": "/home/user/l9-semantic-compiler-engine/.l9/pec-fill/specs/REL20-NOTES/CAMPAIGN_SOURCE.yaml",
+      "depends_on": [],
+      "exit_status": "succeeded",
+      "exited_at": "2026-12-08T23:26:20.043897+00:00",
+      "lane": "REL20-NOTES",
+      "launched_at": "2026-12-08T23:12:07.929774+00:00",
+      "paths": [
+        "docs/release/v0.20.0/DELTA.md",
+        "docs/release/v0.20.0/RELEASE-NOTES.md",
+        "docs/campaigns/sce-rel/REL20-NOTES/REPORT.md"
+      ],
+      "runner_pid": 31542,
+      "spec": "specs/REL20-NOTES/CAMPAIGN_SOURCE.yaml",
+      "state": "done",
+      "ws": "/home/user/l9-semantic-compiler-engine"
+    },
+    {
+      "campaign_source": "/home/user/l9-semantic-compiler-engine/.l9/pec-fill/specs/DEPLOCK/CAMPAIGN_SOURCE.yaml",
+      "depends_on": [],
+      "exit_status": "failed",
+      "exited_at": "2026-12-08T23:48:37.400049+00:00",
+      "lane": "DEPLOCK",
+      "launched_at": "2026-12-08T23:33:45.842177+00:00",
+      "paths": [
+        "requirements/runtime.lock",
+        "docs/campaigns/sce-rel/DEPLOCK/REPORT.md"
+      ],
+      "runner_pid": 5247,
+      "spec": "specs/DEPLOCK/CAMPAIGN_SOURCE.yaml",
+      "state": "failed",
+      "ws": "/home/user/l9-semantic-compiler-engine"
+    },
+    {
+      "campaign_source": "/home/user/l9-semantic-compiler-engine/.l9/pec-fill/specs/REHEARSAL-GATE-PIN/CAMPAIGN_SOURCE.yaml",
+      "depends_on": [],
+      "exit_status": "succeeded",
+      "exited_at": "2026-12-08T22:32:54.503505+00:00",
+      "lane": "REHEARSAL-GATE-PIN",
+      "launched_at": "2026-12-08T22:20:05.873760+00:00",
+      "paths": [
+        "tests/test_rehearsal_product_gate.py",
+        "docs/campaigns/sce-rel/REHEARSAL-GATE-PIN/REPORT.md"
+      ],
+      "runner_pid": 5855,
+      "spec": "specs/REHEARSAL-GATE-PIN/CAMPAIGN_SOURCE.yaml",
+      "state": "done",
+      "ws": "/home/user/l9-semantic-compiler-engine"
+    },
+    {
+      "campaign_source": "/home/user/l9-semantic-compiler-engine/.l9/pec-fill/specs/AUTH-RECON/CAMPAIGN_SOURCE.yaml",
+      "depends_on": [],
+      "exit_status": "succeeded",
+      "exited_at": "2026-12-08T22:33:08.144546+00:00",
+      "lane": "AUTH-RECON",
+      "launched_at": "2026-12-08T22:20:05.874789+00:00",
+      "paths": [
+        "docs/campaigns/sce-rel/AUTH-RECON/REPORT.md"
+      ],
+      "runner_pid": 5861,
+      "spec": "specs/AUTH-RECON/CAMPAIGN_SOURCE.yaml",
+      "state": "done",
+      "ws": "/home/user/l9-semantic-compiler-engine"
+    },
+    {
+      "campaign_source": "/home/user/l9-semantic-compiler-engine/.l9/pec-fill/specs/SCE-GOVCALLER/CAMPAIGN_SOURCE.yaml",
+      "depends_on": [],
+      "exit_status": "succeeded",
+      "exited_at": "2026-12-08T23:42:00.597013+00:00",
+      "lane": "SCE-GOVCALLER",
+      "launched_at": "2026-12-08T23:33:45.843115+00:00",
+      "paths": [
+        ".github/workflows/governance.yml",
+        "docs/campaigns/sce-rel/SCE-GOVCALLER/REPORT.md"
+      ],
+      "runner_pid": 5248,
+      "spec": "specs/SCE-GOVCALLER/CAMPAIGN_SOURCE.yaml",
+      "state": "done",
+      "ws": "/home/user/l9-semantic-compiler-engine"
+    },
+    {
+      "campaign_source": "/home/user/l9-semantic-compiler-engine/.l9/pec-fill/specs/C-W3/CAMPAIGN_SOURCE.yaml",
+      "depends_on": [],
+      "exit_status": "succeeded",
+      "exited_at": "2026-12-08T23:19:40.400982+00:00",
+      "lane": "C-W3",
+      "launched_at": "2026-12-08T23:10:24.834664+00:00",
+      "paths": [
+        "src/l9_semantic_compiler/passes/repository_projection.py",
+        "tests/test_witness_state_projection_not_declared.py",
+        "docs/campaigns/state-witness/C-W3/REPORT.md"
+      ],
+      "runner_pid": 26729,
+      "spec": "specs/C-W3/CAMPAIGN_SOURCE.yaml",
+      "state": "done",
+      "ws": "/home/user/l9-semantic-compiler-engine"
+    },
+    {
+      "campaign_source": "/home/user/l9-semantic-compiler-engine/.l9/pec-fill/specs/C-WITNESS-REPRO/CAMPAIGN_SOURCE.yaml",
+      "depends_on": [],
+      "exit_status": "succeeded",
+      "exited_at": "2026-12-08T23:21:00.295497+00:00",
+      "lane": "C-WITNESS-REPRO",
+      "launched_at": "2026-12-08T23:12:07.931477+00:00",
+      "paths": [
+        "tests/test_witness_state_full_path.py",
+        "docs/campaigns/state-witness/C-WITNESS-REPRO/REPORT.md"
+      ],
+      "runner_pid": 31544,
+      "spec": "specs/C-WITNESS-REPRO/CAMPAIGN_SOURCE.yaml",
+      "state": "done",
+      "ws": "/home/user/l9-semantic-compiler-engine"
+    },
+    {
+      "campaign_source": "/home/user/l9-semantic-compiler-engine/.l9/pec-fill/specs/C-W1/CAMPAIGN_SOURCE.yaml",
+      "depends_on": [],
+      "exit_status": "succeeded",
+      "exited_at": "2026-12-09T01:28:47.208306+00:00",
+      "lane": "C-W1",
+      "launched_at": "2026-12-09T00:45:48.420427+00:00",
+      "paths": [
+        "authority/admitted/semantic-compiler-foundation/semantics/workflow_spec.schema.yaml",
+        "authority/admitted/semantic-compiler-foundation/README.md",
+        "src/l9_semantic_compiler/resources/workflow_spec.schema.yaml",
+        "src/l9_semantic_compiler/resources/workflow_calculus.yaml",
+        "src/l9_semantic_compiler/passes/validate.py",
+        "src/l9_semantic_compiler/product/compiler.py",
+        "tests/test_workflow_spec_seed_schema.py",
+        "tests/test_witness_state_unmodified.py",
+        "docs/campaigns/state-witness/C-W1/REPORT.md",
+        "Repo.mk"
+      ],
+      "runner_pid": 21747,
+      "spec": "specs/C-W1/CAMPAIGN_SOURCE.yaml",
+      "state": "done",
+      "ws": "/home/user/l9-semantic-compiler-engine"
+    }
+  ],
+  "repository": "Quantum-L9/l9-semantic-compiler-engine",
+  "root": "/home/user/l9-semantic-compiler-engine/.l9/pec-fill",
+  "schema": "l9.pec-lane-queue/v1",
+  "updated_at": "2026-12-09T01:28:47.244044+00:00"
+}

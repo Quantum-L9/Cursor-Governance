@@ -1,0 +1,482 @@
+schema: l9.program-execution.campaign-source.v2
+schema_version: 2.0.0
+metadata:
+  campaign_id: state-first-s-nodebuild-wire
+  title: 'S-NODEBUILD-WIRE: drive compiler node-build from State''s semantic build validator'
+  version: 1.0.0
+  created_at: '2026-12-08T23:00:00Z'
+  status: operator_intake
+  owner: cto-compiler-lcto-pec
+  intended_host: Quantum-L9/l9-state
+  intended_drop_path: .l9/pec-fill/state-specs/S-NODEBUILD-WIRE/CAMPAIGN_SOURCE.yaml
+  source_is_immutable: true
+  remote_mutation_during_admission: false
+integrity:
+  digest_algorithm: sha256
+  canonical_encoding: utf-8
+  canonical_line_endings: lf
+  digest_record_location: source-integrity-receipt.json
+  generated_counts_or_digests_may_be_hand_edited: false
+pipeline_contract:
+  pair: program-execution-system.v2
+  blueprint: program-execution-blueprint.v2
+  controller: program-execution-controller.v2
+  compilation_sequence:
+  - preserve_immutable_campaign_source
+  - compile_source_into_complete_native_blueprint
+  - validate_blueprint_in_template_mode
+  - collect_admission_evidence
+  - accept_blueprint
+  - bootstrap_pec
+  authority_boundaries:
+    campaign_source_owns: immutable_operator_intent_and_campaign_semantics
+    blueprint_owns: accepted_program_definition
+    controller_owns: mutable_runtime_state_and_gate_results
+    adapters_own: target_translation_and_execution_receipts
+operator_directive:
+  objective: Make State's semantic build validator produce and verify the node package (ADR-015) through
+    the compiler's node-build command, so the M3 node package build is one repeatable command.
+  mode: controlled_autonomous_until_material_boundary
+  auto_continue:
+  - read_only_inspection
+  - blueprint_materialization
+  - reversible_repo_local_work
+  - local_validation
+  pause_only_for:
+  - missing_or_conflicting_semantic_authority
+  - material_scope_expansion
+  - unresolved_blocking_unknown
+  - failed_blocking_gate
+  - security_or_secret_boundary
+  - exact_remote_mutation_approval
+program:
+  id: state-first-s-nodebuild-wire
+  name: 'S-NODEBUILD-WIRE'
+  version: 1.0.0
+  owner: cto-compiler-lcto-pec
+  definition_status: draft
+  snapshot_at: '2026-12-08'
+  target_repository_id: Quantum-L9/l9-state
+  contracts:
+    blueprint: program-execution-blueprint.v2
+    controller_minimum: program-execution-controller.v2
+    pair: program-execution-system.v2
+  objective: Add a node-build stage to scripts/validate_semantic_node_build.py compile_state, after the
+    wiring replay, that runs the compiler's node-build --birth-ready --source-revision over the
+    materialized State tree, records its typed refusal or its package evidence, verifies the declared
+    node_runtime targets in the generated package, and adds the package artifacts to the determinism
+    comparison; plus unit tests that exercise the new stage without a compiler.
+  problem_statement: ADR-015 declares the node build inputs and names the compiler command node-build
+    --birth-ready --source-root . (docs/adr/ADR-015-node-build-declarations.md lines ~88-89), and the
+    compiler's node-build (Stages 13-15) writes <output-dir>/product, <output-dir>/implementation and
+    <output-dir>/node, the last holding the generated package plus evidence/artifact-manifest.yaml and
+    evidence/compilation-receipt.yaml. State's validator (scripts/validate_semantic_node_build.py) runs
+    only product-lock, product-build and compile (node-wiring), never node-build. So no State run
+    produces or checks the node package, and the realization claim stays "no node package was built".
+  target_state: compile_state runs node-build after a clean wiring replay, records failure
+    node_build.refused with the compiler's typed document on a non-zero exit, otherwise records the
+    receipt and artifact-manifest digests and verifies that the generated package's asgi module exists
+    and references every node_runtime target declared in repository-spec.yaml; DETERMINISM_PATHS covers
+    the node package evidence; unit tests prove each branch with a stubbed compiler call.
+  scope:
+    include:
+    - scripts/validate_semantic_node_build.py
+    - tests/test_semantic_node_build_stage.py
+    - docs/campaigns/state-first/S-NODEBUILD-WIRE/REPORT.md
+    exclude:
+    - tests/test_semantic_node_build.py
+    - src/**
+    - repository-spec.yaml
+    - workflow-spec.yaml
+    - product-topology.yaml
+    - semantics.lock.yaml
+    - authority/**
+    - .l9/**
+    - Repo.mk
+    - Makefile
+    - remote mutation, push, PR, merge, tag, release, deploy
+  authority_order:
+  - applicable_safety_legal_security_requirements
+  - cursor_governance_canonical_law
+  - latest_explicit_operator_instruction
+  - accepted_program_decision
+  - approved_task_card
+  - repository_local_governance
+  - implementation
+  - documentation
+  operating_rules:
+  - source_is_immutable_after_intake
+  - targets_array_is_the_single_repository_identity
+  - dependency_edges_are_the_only_task_ordering_authority
+  - writable_paths_are_explicit
+  - validation_commands_are_single_admissible_shell_operations
+  - remote_actions_are_forbidden_in_program_execution
+  terminal_verdicts:
+  - CONVERGED
+  - CONVERGED_WITH_NON_BLOCKING_RISKS
+  - NOT_CONVERGED
+  - INCONCLUSIVE
+targets:
+- id: TARGET-001
+  name: l9-state
+  kind: git_repository
+  authority_owner: Quantum-L9/l9-state
+  execution_mode: repo_local
+  adapter: git
+  repository_id: Quantum-L9/l9-state
+  source_of_truth: repository_origin_main
+  environments:
+  - local
+  mutability: reversible
+  expected_revision: 354a177e0fa7e3e50d7954df00ea9b5f796fccf7
+authorities:
+- id: AUTH-001
+  responsibility: program_definition_and_terminal_verdict
+  owner: cto-compiler-lcto-pec
+  scope:
+  - whole_program
+  - scope_changes
+  - terminal_verdict
+- id: AUTH-002
+  responsibility: controller_evidence_and_gate_evaluation
+  owner: controller
+  scope:
+  - evidence_collection
+  - gate_evaluation
+decisions: []
+unknowns: []
+evidence_requirements:
+- id: EVID-001
+  claim: 'Admission binds Quantum-L9/l9-state at 354a177e0fa7e3e50d7954df00ea9b5f796fccf7. Input facts
+    recorded by the CTO from Quantum-L9/l9-semantic-compiler-engine@9294e4e
+    src/l9_semantic_compiler/cli.py lines 300-345: node-build takes --output-dir (default build),
+    --source-root, --topology, --repository-spec, --workflow-spec, --authority-lock, --contract-catalog,
+    --authority-root, --target-binding (optional when the pinned catalog declares exactly one binding for
+    the product kind; State''s is l9.binding/python-gate-node@1), --birth-ready (strict acceptance,
+    binds the closure of the same artifact) and --source-revision (the exact product source revision the
+    birth-ready closure binds). It writes <output-dir>/product, <output-dir>/implementation and
+    <output-dir>/node (generated Python package plus evidence/artifact-manifest.yaml and
+    evidence/compilation-receipt.yaml); exit 0 means built, never realized. In l9-state,
+    scripts/validate_semantic_node_build.py compile_state (lines ~677-793) runs product-lock,
+    product-build, compile node-wiring and a replay through _run_compiler(compiler_src, cwd, *args)
+    returning StepResult with exit_code and document; materialize resolves the source revision; the
+    compiler-backed tests in tests/test_semantic_node_build.py are skipped unless
+    L9_SEMANTIC_COMPILER_REPO, L9_SEMANTIC_COMPILER_REVISION, L9_CANONICAL_AUTHORITY_ROOT and
+    L9_CANONICAL_AUTHORITY_REVISION are set. repository-spec.yaml node_runtime (lines ~176-225) declares
+    the runtime targets the asgi module must reference (catalog
+    configured_catalog_from_environment, StoreLifecycle, CursorCodec, L9_STATE_CONTRACT_CATALOG,
+    create_driver and the create_app entrypoint).'
+  source_type: repository_inspection
+  source_location: Quantum-L9/l9-state
+  collection_method: read_only_inspection
+  freshness: collect_at_admission
+  producer: controller
+  supports:
+  - GATE-001
+  contradicts: []
+workstreams:
+- id: WS-01
+  name: s_nodebuild_wire
+  objective: Node-build stage in the State validator.
+  owner: cto-compiler-lcto-pec
+  target_id: TARGET-001
+dependency_edges:
+- from: TASK-001
+  to: TASK-002
+  kind: finish_to_start
+- from: TASK-002
+  to: TASK-003
+  kind: finish_to_start
+waves:
+- id: W0
+  name: package_delivery
+  task_ids: &id001
+  - TASK-001
+  - TASK-002
+  - TASK-003
+  predecessor_wave_ids: []
+  exit_gate_ids:
+  - GATE-001
+tasks:
+- id: TASK-001
+  title: Node-build stage in compile_state
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'In scripts/validate_semantic_node_build.py, after the wiring replay and the implementation
+    verification in compile_state, add a node-build step through the existing _run_compiler helper:
+    node-build --source-root . --authority-lock semantics.lock.yaml --authority-root <authority_root>
+    --birth-ready --source-revision <the materialized source commit from coordinates> --output-dir
+    build/node-package. Read the file first and reuse its patterns. On a non-zero exit append failure
+    node_build.refused and store the compiler document under evidence["node_build"]. On exit 0 record
+    evidence["node_build"] with the sha256 of node/evidence/compilation-receipt.yaml and
+    node/evidence/artifact-manifest.yaml, then locate the generated package''s asgi.py under
+    build/node-package/node and verify, by AST or text inspection, that it references each node_runtime
+    target declared in repository-spec.yaml; append node_build.runtime_target_missing:<target> for each
+    missing one. Add the two evidence files to DETERMINISM_PATHS so compare_builds covers them. Do not
+    change existing steps or their failure names. If the coordinates carry no source commit, derive it
+    the way materialize already does; do not invent a field.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - scripts/validate_semantic_node_build.py
+  consumers:
+  - cto_compiler
+  - state_node_build_lane
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-001
+    statement: compile_state runs node-build after a clean wiring replay with the exact flags above, records
+      node_build.refused or the receipt and manifest digests, checks every declared node_runtime target in
+      the generated asgi module, extends DETERMINISM_PATHS, and leaves existing steps unchanged.
+    required_evidence_types:
+    - test_result
+    - inspection
+  validation:
+  - id: VAL-TASK-001-LINT
+    method: command
+    command_or_inspection: ruff check --no-cache scripts/validate_semantic_node_build.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-FMT
+    method: command
+    command_or_inspection: ruff format --check --no-cache scripts/validate_semantic_node_build.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-001-EXISTING
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/test_semantic_node_build.py
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - existing_step_or_failure_name_changed
+  - weakened_or_skipped_test
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-002
+  title: Unit tests for the node-build stage
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Create tests/test_semantic_node_build_stage.py that imports the script module the same way
+    tests/test_semantic_node_build.py does and tests the new stage without a compiler, by monkeypatching
+    _run_compiler so earlier steps succeed with minimal fixture files written into a tmp state_root. Cases:
+    (1) node-build exits non-zero -> failure node_build.refused and the document is kept; (2) node-build
+    exits 0 and the generated asgi.py references every declared node_runtime target -> no node_build
+    failure and both evidence digests recorded; (3) the asgi.py omits one target -> exactly
+    node_build.runtime_target_missing:<that target>; (4) the node-build argv contains --birth-ready and
+    --source-revision with the source commit. Keep fixtures minimal and local to the test. No skip, no
+    xfail, no network.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - tests/test_semantic_node_build_stage.py
+  consumers:
+  - cto_compiler
+  - auditor
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-002
+    statement: The four cases pass without a compiler, the module passes ruff, and the full suite passes.
+    required_evidence_types:
+    - test_result
+  validation:
+  - id: VAL-TASK-002
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests/test_semantic_node_build_stage.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-LINT
+    method: command
+    command_or_inspection: ruff check --no-cache tests/test_semantic_node_build_stage.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-FMT
+    method: command
+    command_or_inspection: ruff format --check --no-cache tests/test_semantic_node_build_stage.py
+    environment: repo_local
+    expected_result: PASS
+  - id: VAL-TASK-002-SUITE
+    method: command
+    command_or_inspection: python -m pytest -q -p no:cacheprovider tests
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  - weakened_or_skipped_test
+  - network_access_in_tests
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T2
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+- id: TASK-003
+  title: Lane report carrying the lane spec
+  definition_status: ready
+  workstream_id: WS-01
+  wave_id: W0
+  target_id: TARGET-001
+  execution_kind: repo_local
+  kernel_profile: BUILD
+  objective: 'Write docs/campaigns/state-first/S-NODEBUILD-WIRE/REPORT.md. Section "Lane spec" reproduces
+    verbatim the program objective, problem statement, and the objective and acceptance of TASK-001 and
+    TASK-002 (lane S-NODEBUILD-WIRE, campaign STATE-FIRST, CTO-COMPILER). Section "Result" lists the
+    change, the tests and every validation command with exit status and counts, and states plainly that
+    no real compiler ran in this lane (the compiler-backed tests stayed skipped). Section "Next": the M3
+    Claude lane runs the script against the real compiler after the canonical recompile. Section
+    "Non-goals": committing a built package, src changes, merge.'
+  authority_basis_ids:
+  - AUTH-001
+  required_decision_ids: []
+  blocking_unknown_ids: []
+  input_evidence_ids:
+  - EVID-001
+  paths:
+  - docs/campaigns/state-first/S-NODEBUILD-WIRE/REPORT.md
+  consumers:
+  - cto_compiler
+  - auditor
+  entrypoints:
+  - make campaign
+  actions:
+  - implement_within_declared_paths
+  - record_the_local_validation_result
+  acceptance:
+  - id: AC-TASK-003
+    statement: REPORT.md exists with Lane spec, Result, Next and Non-goals sections.
+    required_evidence_types:
+    - inspection
+  validation:
+  - id: VAL-TASK-003
+    method: command
+    command_or_inspection: grep -q '^## Lane spec' docs/campaigns/state-first/S-NODEBUILD-WIRE/REPORT.md
+    environment: repo_local
+    expected_result: PASS
+  negative_cases:
+  - write_outside_declared_scope
+  rollback:
+    strategy: discard_unaccepted_artifacts_or_revert_local_commit
+    trigger: validation_failure_or_scope_violation
+    validation: git status --short
+  risk:
+    tier: T1
+    reversibility: reversible
+    blast_radius: declared_paths_only
+  authorization_ceiling:
+    inspect: true
+    local_write: true
+    commit: true
+    push: false
+    pull_request: false
+    merge: false
+    publish_or_release: false
+    deploy_or_migrate: false
+    destructive_change: false
+    external_message: false
+  completion_gate_ids:
+  - GATE-001
+gates:
+- id: GATE-001
+  name: s_nodebuild_wire_validated
+  gate_type: completion
+  blocking: true
+  owner_authority_id: AUTH-002
+  task_ids: *id001
+  required_evidence_ids:
+  - EVID-001
+  pass_criteria:
+  - Every task is complete with its declared validation passing.
+  - Admission evidence binds the target repository revision.
+  - No remote mutation was attempted by the campaign.
+  failure_effect: BLOCKED
+risks:
+- id: RISK-001
+  statement: The stage is exercised only with a stubbed compiler in this lane.
+  owner: cto-compiler-lcto-pec
+  likelihood: likely
+  impact: medium
+  mitigations:
+  - The M3 Claude lane runs it against the real compiler.
+  - Independent audit before merge.
+  acceptance_status: accepted
+prohibited_paths:
+- id: DNB-001
+  statement: src/**
+  rationale: Validator and test lane only.
+- id: DNB-002
+  statement: tests/test_semantic_node_build.py
+  rationale: Existing compiler-backed tests stay unchanged.
+- id: DNB-003
+  statement: .l9/**
+  rationale: Compiler outputs.
+observability:
+  program_progress_fields:
+  - compiled_blueprint
+  - admission_evidence
+  - task_completion
+  - gate_status
+cutover_and_rollback:
+  preconditions:
+  - accepted_blueprint
+  - GATE-001_PASS
+  rollback_rules:
+  - preserve_receipts
+  - revert_the_local_commits_when_a_validation_fails
