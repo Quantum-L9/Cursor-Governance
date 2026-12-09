@@ -1413,3 +1413,192 @@ findings:
   - Quantum-L9/Cursor-Governance@7f221ffd (origin/main merged, base=main)
   unblocker: 'auditor applies 122b4f46 (lexists fix at the binary-lock fixture line 226) on main or on
     #1710; builders are refused by G13'
+- id: FR-107
+  title: 'pe-pins-vs-generators: PE pins_resolvable flags generator outputs as hand-added pins.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  owner: PEC-CONVERGE
+  tracking: PE-GENERATOR-PINS lane
+- id: FR-108
+  title: 'pe-stack-base-no-credential: A stacked PE campaign cannot fetch its stack base: the host holds
+    no credential for it.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PE-HARDEN
+  disposition: routed
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  owner: PE-HARDEN
+  tracking: PE-STACK-BASE-HOST lane
+- id: FR-109
+  title: 'pe-markdown-no-generators: The markdown campaign route runs no generators.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  owner: PE-COMPILER
+  tracking: FACTORY-RELIABILITY-01/PE-COMPILER lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-110
+  title: 'pe-markdown-route-budgets: The markdown campaign route has no route budgets.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  owner: PE-COMPILER
+  tracking: FACTORY-RELIABILITY-01/PE-COMPILER lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-111
+  title: 'pe-brief-verification-dropped: The compiler drops the brief''s verification commands from the
+    campaign.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  owner: PE-COMPILER
+  tracking: FACTORY-RELIABILITY-01/PE-COMPILER lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-112
+  title: 'pe-generator-npm-update-notifier: npm''s update notifier writes during a generator run and dirties
+    the tree.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  owner: PE-COMPILER
+  tracking: FACTORY-RELIABILITY-01/PE-COMPILER lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-113
+  title: 'pe-pec-fill-overlap-open-pr: pec_fill treats a lane continuing an open PR as overlapping it,
+    so the lane is never READY.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  owner: PE-COMPILER
+  tracking: FACTORY-RELIABILITY-01/PE-COMPILER lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-114
+  title: 'pe-container-no-eie-ceg: The PEC container has no EIE/CEG targets.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  owner: PEC-CONVERGE
+  tracking: FACTORY-RELIABILITY-01/PEC-CONVERGE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-115
+  title: 'pe-arch-intent-consumer: The architecture intent has no consumer in the compiler.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  owner: PE-COMPILER
+  tracking: FACTORY-RELIABILITY-01/PE-COMPILER lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-116
+  title: 'pe-no-task-resume: a host recycle about every 25 minutes kills long PE campaigns, and a task
+    cannot resume.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PE-HARDEN
+  disposition: routed
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  owner: PE-HARDEN
+  tracking: FACTORY-RELIABILITY-01/PE-HARDEN lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+  notes: spans W1 and W6 (state must survive the container)
+- id: FR-117
+  title: 'pe-validation-hook-refused: a validation command the hook gate refuses is accepted at compile
+    and fails at run.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1719
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1719
+  owner: PE-COMPILER
+  tracking: CG#1719
+- id: FR-118
+  title: 'pe-stackproof-generic-install: stack-proof refuses a generic install it cannot ground in docs
+    (partly fixed in #1716, open).'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1716
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1716
+  owner: PEC-CONVERGE
+  tracking: CG#1716
+- id: FR-119
+  title: 'core-verify-system-pyopenssl: l9-ci-core org-ci.yml:3071 uses the system python3, which breaks
+    l9-state#9.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: blocked
+  evidence:
+  - Quantum-L9/l9-ci-core:.github/workflows/org-ci.yml#L3071
+  - Quantum-L9/l9-state#9
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  unblocker: operator decision on the l9-ci-core verify interpreter (routed to l9-ci-core owners)
+- id: FR-120
+  title: 'CONSTELLATION-CONT PRs adopted into this campaign: #1716, #1695/#1714, #1717/#1720, #1719.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1716
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1695
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1714
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1717
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1720
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1719
+  owner: PEC-CONVERGE
+  tracking: 'CG#1716, #1695, #1714, #1717, #1720, #1719'
+- id: FR-121
+  title: 'Operator rule (2026-12-09T00:08Z): no PEC runs for any target until W1 is qualified.'
+  sources:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  workstream: W1
+  lane: PE-HARDEN
+  disposition: blocked
+  evidence:
+  - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  unblocker: W1 qualified (PE-HARDEN verify fail-open, empty-diff guard, base_ref; FR-011)
