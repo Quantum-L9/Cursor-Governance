@@ -782,18 +782,77 @@ def _node_disabled(
                 for chunk in base_chunks:
                     unchanged[chunk] = unchanged.get(chunk, 0) + 1
                 changed: list[str] = []
+                kept: list[str] = []
                 for chunk in head_chunks:
                     if unchanged.get(chunk, 0):
                         unchanged[chunk] -= 1
+                        kept.append(chunk)
                     else:
                         changed.append(chunk)
                 scope = f"code the PR adds or changes since merge base {base_sha}"
                 scanned = "\n".join(changed)
                 pattern = _NODE_DISABLING_SCOPED
+                applied = _base_disabling_reference(kept, scanned)
+                if applied is not None:
+                    return (
+                        f"{path} applies {applied!r}, a disabling option declared in code already "
+                        f"on the base, in {scope}"
+                    )
     marker = pattern.search(scanned)
     if marker is None:
         return None
     return f"{path} carries {marker.group(0).strip()!r} in {scope}"
+
+
+#: MP2-FIX: the names a top-level JS/TS statement binds: a declaration, or an assignment.
+_JS_BINDING = re.compile(
+    r"^\s*(?:export\s+(?:default\s+)?)?(?:(?:const|let|var)\s+(?P<decl>[A-Za-z_$][\w$]*)"
+    r"|(?:async\s+)?function\s*\*?\s*(?P<func>[A-Za-z_$][\w$]*)"
+    r"|class\s+(?P<cls>[A-Za-z_$][\w$]*)"
+    r"|(?P<assign>[A-Za-z_$][\w$]*)\s*(?:\.[\w$]+\s*|\[[^\]]*\]\s*)*=(?!=))"
+)
+
+
+def _base_disabling_reference(base_chunks: Sequence[str], changed: str) -> str | None:
+    """A name bound by unchanged base code to a disabling option that ``changed`` uses, or None.
+
+    MP2-FIX (auditor finding F1 on #1718): ``const off = () => ({ skip: "NOT_RUN" })`` on the
+    base and ``test("AUDIT-1", off(), ...)`` in the PR's changed code disables the audit test,
+    though the changed chunk carries no ``skip`` token. A base chunk that binds a name and
+    carries a disabling form taints that name, and a chunk that refers to a tainted name taints
+    the names it binds (to a fixpoint). A changed chunk that refers to a tainted name is
+    refused. A base chunk that binds nothing (a foreign ``todo`` witness test) taints nothing.
+    """
+    bindings: list[tuple[str, str]] = []
+    for chunk in base_chunks:
+        match = _JS_BINDING.match(chunk)
+        if match is None:
+            continue
+        name = next(group for group in match.groups() if group)
+        bindings.append((name, chunk))
+    tainted: set[str] = set()
+    grew = True
+    while grew:
+        grew = False
+        for name, chunk in bindings:
+            if name in tainted:
+                continue
+            if _NODE_DISABLING_SCOPED.search(chunk) or any(
+                _refers_to(chunk, other, own=name) for other in tainted
+            ):
+                tainted.add(name)
+                grew = True
+    for name in sorted(tainted):
+        if _refers_to(changed, name):
+            return name
+    return None
+
+
+def _refers_to(text: str, name: str, *, own: str | None = None) -> bool:
+    """True when ``text`` uses identifier ``name`` (not a property, not a longer name)."""
+    if name == own:
+        return False
+    return re.search(rf"(?<![\w$.]){re.escape(name)}(?![\w$])", text) is not None
 
 
 def audit_test_findings(
