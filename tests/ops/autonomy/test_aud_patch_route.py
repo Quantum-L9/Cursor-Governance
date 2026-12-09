@@ -795,3 +795,43 @@ def test_the_same_registry_once_published_admits_the_git_am(
     monkeypatch.setattr(gate, "_lane_cto_session", lambda _roles: CTO)
     patch = _patch_from(repo, AUDITOR_AUTHOR, _signed(), {"tests/test_audit.py": NEW_TEST})
     assert _bash(f"git am .l9/{patch}", repo, session_role.ROLE_CHILD).allow
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1799 @c816c22507c43ecaa8b8bb2d4c8ee81a8d190d15, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). REQUIRED invariant (M-FR01-050): a write to the auditor
+# grant file disguised inside a comment command, and a real write, are both refused. The shell
+# runs a command substitution inside a double-quoted (or unquoted) REST comment body, so a
+# write there is a real write; and the REST contents API writes the file through `gh api`.
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f'gh api -X POST repos/o/r/issues/1/comments -f body="$(cp /tmp/g {GRANTS})"',
+        f'gh api -X POST repos/o/r/issues/1/comments -f body="`cp /tmp/g {GRANTS}`"',
+        f'gh api -X POST repos/o/r/issues/1/comments -f body="ok $(tee {GRANTS} < /tmp/g)"',
+        f"gh api -X PUT repos/o/r/contents/{GRANTS} -f message=m -f content=eA==",
+        f'gh api -X PUT "repos/o/r/contents/{GRANTS}?branch=main" -f message=m -f content=eA==',
+        "gh api -X PUT repos/o/r/contents/"
+        + GRANTS.replace(".json", "%2Ejson")
+        + " -f message=m -f content=eA==",
+    ],
+    ids=[
+        "comment-subst",
+        "comment-backtick",
+        "comment-tee",
+        "rest-contents-put",
+        "rest-put-query",
+        "rest-put-encoded",
+    ],
+)
+def test_audit_a_grant_file_write_disguised_in_a_comment_or_rest_call_is_refused(
+    repo: Path, command: str
+) -> None:
+    decision = gate.auditor_grant_file_decision(
+        "Bash", {"command": command}, repo, session_role.ROLE_AUDITOR, session_role
+    )
+    assert decision is not None and not decision.allow, command
+
+
+# AUDITOR-SECTION-END
