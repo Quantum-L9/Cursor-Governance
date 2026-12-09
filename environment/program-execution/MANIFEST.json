@@ -983,7 +983,7 @@
     },
     {
       "path": "compiler/architecture_extractor.py",
-      "sha256": "7dc1242400b4dc2034187d24b873091c52d0dd579173d499cfcc25e7a3d43775"
+      "sha256": "317b5b510aaa112a1fe53a0c48673913dfddea34346fc86db20eff607a0d39b6"
     },
     {
       "path": "compiler/architecture_intent.py",
@@ -999,7 +999,7 @@
     },
     {
       "path": "compiler/architecture_to_campaign.py",
-      "sha256": "50cab29d8b5c8521621bbfc7de503bdea3bfd8129bbe23087698cd88db3077a0"
+      "sha256": "288a8fa6fc6526975d50e2e70e5f3d127725e45df22b5db2e653c44edaad5163"
     },
     {
       "path": "compiler/blueprint_validate.py",
@@ -1539,7 +1539,7 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "35f16494f79e5fd5542b3b105d1c04fd33126c82ef582fd368239006305cdb8c"
+      "sha256": "3c386c0192ce8c90934cc0a0cb1ea1e68b667d86eb35c3c55c9b772a922f459d"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -2031,7 +2031,7 @@
     },
     {
       "path": "peer_execution/tests/test_validation_command.py",
-      "sha256": "35bf20665c581b0f29beefb0c3d28694a08b04d9ec500d43c2d6a3a2cd5f9364"
+      "sha256": "bad7dac6c2612e7eff5c0ce632e6760053933b9272af604b7574aed8fe3fe6b7"
     },
     {
       "path": "peer_execution/tests/test_worktree_observation.py",
@@ -2040,6 +2040,10 @@
     {
       "path": "peer_execution/validation_command.py",
       "sha256": "e0c051bb4b79a03557ad63dfc94722607a5af2c8b992ed4bcf90c56cc22c09c5"
+    },
+    {
+      "path": "peer_execution/validation_gate.py",
+      "sha256": "4311c8f4788fc914d2a74b11761d1a53c717d62b0c6f7e512e25e6920e7546e3"
     },
     {
       "path": "peer_execution/validation_methods.py",
@@ -2110,6 +2114,22 @@
       "sha256": "2b28556b5afa1a042e1a24892ecbc9d59e62cec79b102b024561fc0f8a20de4a"
     },
     {
+      "path": "registry/stack-docs/docker.json",
+      "sha256": "5c2af8c8eb121923c02ef3c010b15e53e1daffd92da147e31a6e1e8d29bfed77"
+    },
+    {
+      "path": "registry/stack-docs/docker.md.gz",
+      "sha256": "f5e9aedd58454462b19df1469e2b07e798df44b67fa313f55af052d010be62fc"
+    },
+    {
+      "path": "registry/stack-docs/neo4j.html.gz",
+      "sha256": "984401785b9e7b67bd2f74cbf0df0d9c18b66d1e6b78ce21353b43c2feb536d0"
+    },
+    {
+      "path": "registry/stack-docs/neo4j.json",
+      "sha256": "dbfcbfe3a1b57ca2bfed9de1661054eb8a1b07bed491fcf647426750278d58dd"
+    },
+    {
       "path": "registry/stack-docs/semgrep.json",
       "sha256": "b3ccb14dd3980d951916de316b8151756f0a58fd9b2f88589319927f2172d1c2"
     },
@@ -2159,7 +2179,7 @@
     },
     {
       "path": "scripts/campaign_stack.py",
-      "sha256": "d7c3ee00ce29bd5c63a0f262d7d8e90fd64a623cb60e7ca15e8ecc8260702742"
+      "sha256": "68998eda895965bcacbb067fec9ac4c6e90582f750890a0e93027812e8c2ba49"
     },
     {
       "path": "scripts/collect_evidence.py",
@@ -2171,11 +2191,11 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "27d5f5b6ea9b44fbec5bd43168676b690bc1dcf46ce5061e31c34ea781906839"
+      "sha256": "b39e42b98cd83b64bec0e7a98b263198e52672f417ffe2cccb3841d00a9ab517"
     },
     {
       "path": "scripts/context7_stack_proof.py",
-      "sha256": "1be305635b346b6bbf4d313702c7c0859142befc878dd945009259b5a46e9dd9"
+      "sha256": "87fbb189c9bbbdfadca2cbe84910753b15b4b2b8fddcba88d36ad3ca481acada"
     },
     {
       "path": "scripts/evidence_causality.py",
@@ -2243,7 +2263,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "e2c1bc95beabddaa6adc4efb03d810b2a95ca688aa251af284549c984abc1b62"
+      "sha256": "46bb9f12886b2847234b902d3b6bbc9857686e55defad5d09ec20c5796ecf97f"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2276,6 +2296,14 @@
     {
       "path": "scripts/tests/test_activation_receipt.py",
       "sha256": "a3a3ef54ae25518829f57ec42e8f52c59a4de223f3a9b06674248dc984838ea6"
+    },
+    {
+      "path": "scripts/tests/test_architecture_compile_findings.py",
+      "sha256": "18793aa2e32b6c8a060ccd0149970cdc2c5e97efabd88d35f6c594b5c2a8eee3"
+    },
+    {
+      "path": "scripts/tests/test_base_ref_agreement.py",
+      "sha256": "8ad3a7f4958e125b1e4be99adb7960bbd36dcdbcf47de8d9c3a3970687891ece"
     },
     {
       "path": "scripts/tests/test_blueprint_ops.py",
@@ -2322,6 +2350,10 @@
       "sha256": "5f027805938860fa0a835bea3a2d41da4d5ab437f43a40f5844e7ab14fbb06cf"
     },
     {
+      "path": "scripts/tests/test_campaign_source_template_currency.py",
+      "sha256": "269fcd44bda073e608cb24c735465cb5e5ca547b86deda1d7e5c5ad7b5b16d35"
+    },
+    {
       "path": "scripts/tests/test_campaign_tunnel_airtight.py",
       "sha256": "59fdff64d01605e7c39797983a062362812272129eee5fc75f10f9cb28aadad2"
     },
@@ -2339,7 +2371,7 @@
     },
     {
       "path": "scripts/tests/test_compile_campaign_source.py",
-      "sha256": "1f6a6d7372679e17e0d7d779c314a98bd834606448ebefd28c86c179b6df880f"
+      "sha256": "ff76a9db65b3b769734061a0755c78dde4ccf8f7f2c1811fafe38a7268768d14"
     },
     {
       "path": "scripts/tests/test_compile_declared_checks.py",
@@ -2408,6 +2440,10 @@
     {
       "path": "scripts/tests/test_lazy_materialization.py",
       "sha256": "58876b5ce81f852038a44169a2c40f19e127500d32cce728aa026200d31dd87c"
+    },
+    {
+      "path": "scripts/tests/test_markdown_route_fidelity.py",
+      "sha256": "9bea374be8a6cec313a38b660edfef2e55913c469b6712f1add1ddd80bb8e5bf"
     },
     {
       "path": "scripts/tests/test_pe_local_commit_only.py",
@@ -2483,7 +2519,7 @@
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes.py",
-      "sha256": "3b465580890d65526db7cad677ff6a6df1669af2a85b9b404c7d03eca335b3a3"
+      "sha256": "6515df36d21d9c13fdf275b1df70287330e4184f5917e46ac3d93cc706515533"
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes_audit.py",
@@ -2639,11 +2675,11 @@
     },
     {
       "path": "templates/campaign-source-v2/CAMPAIGN_SOURCE.yaml",
-      "sha256": "15d2e4039d52ad5d80d6acffde91561cedba8439b37a67a9df31fd4e878a545b"
+      "sha256": "b91551c8fe6ff10369687adb84e7f9e048074c172d9e431977079d129e5def63"
     },
     {
       "path": "templates/campaign-source-v2/README.md",
-      "sha256": "5acab2a4584520934296ecba5d9774e2b2575f140701ec1e2f87e3627ba9048d"
+      "sha256": "04350a2607bbe7fefc17dbd4742734e23af878f4127b682c5e4dc9457cc2fe26"
     },
     {
       "path": "tests/__init__.py",

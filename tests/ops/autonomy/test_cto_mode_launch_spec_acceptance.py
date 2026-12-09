@@ -209,8 +209,12 @@ def test_a8_complete_builder_brief_is_admitted_and_bound(tmp_path: Path, publish
 
 
 def test_a8_admitted_launch_is_otherwise_unchanged(tmp_path: Path) -> None:
-    """The gate adds the brief record and nothing else to what launch-spec prints."""
+    """The gate adds the brief record and the brief as the seed prompt, and nothing else.
+
+    SWARM-LAUNCH (FACTORY-RELIABILITY-01): create_session.prompt is exactly the brief text, so
+    the CTO passes create_session unchanged; every other key is the contract rendering."""
     spec = _spec(_launch(tmp_path, brief=_brief(tmp_path, BUILDER)))
+    assert spec["create_session"].pop("prompt") == BUILDER
     expected = projection_mode.build_launch_spec(
         projection_mode.ProjectionMode("cto").load_contract(),
         "session_cto_e3",

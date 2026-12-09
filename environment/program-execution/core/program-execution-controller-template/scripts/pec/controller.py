@@ -59,7 +59,7 @@ from .contracts import (
     path_allowed,
     validate_source_contract,
 )
-from .exec_env import resolve_exec_env, run_validation_command
+from .exec_env import ExecEnv, ExecEnvError, resolve_exec_env, run_validation_command
 from .gates import GATE_EXPECTATION_MISMATCH, REASON_TEXT, derive_gate_result
 from .ledger import EventLedger
 from .runtime import (
@@ -2976,12 +2976,21 @@ def _pin_in_base_tree(worktree: Path, base_sha: str, pin: str) -> bool | None:
 
 
 def _pin_findings(
-    worktree: Path, contract: Mapping[str, Any], base_sha: str, changed: list[str]
+    worktree: Path,
+    contract: Mapping[str, Any],
+    base_sha: str,
+    changed: list[str],
+    *,
+    reproduced: Mapping[str, Mapping[str, Any]] | None = None,
+    attributions: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, str]]:
     """#1465: every digest or uses:@sha pin the change adds resolves from a declared source.
 
     Declared sources are the base tree and the contract's `declared_pins`. A pin
-    already present in the same file at the base is not an addition.
+    already present in the same file at the base is not an addition. [M-127] (d): a
+    pin inside a declared generator's REPRODUCED output (``reproduced``, from
+    ``_generator_replay``) is that generator's, not a hand-added one: it is appended to
+    ``attributions`` (generator index, command, output path) instead of failing.
     """
     declared: set[str] = set()
     for pin in contract.get("declared_pins") or []:
@@ -2993,11 +3002,16 @@ def _pin_findings(
             continue
         base = _base_bytes(worktree, base_sha, rel)
         added = sorted(_pins(current) - (_pins(base) if base is not None else set()))
+        producer = (reproduced or {}).get(rel)
+        attributed: list[str] = []
         for pin in added:
             if pin.split(":", 1)[-1] in declared:
                 continue
             found = _pin_in_base_tree(worktree, base_sha, pin)
             if found is True:
+                continue
+            if producer is not None:
+                attributed.append(pin)
                 continue
             findings.append(
                 {
@@ -3008,6 +3022,15 @@ def _pin_findings(
                         if found is False
                         else f"adds pin {pin}; the base tree could not be searched for it"
                     ),
+                }
+            )
+        if attributed and attributions is not None:
+            attributions.append(
+                {
+                    "generator_index": int(producer["generator_index"]),
+                    "command": str(producer["command"]),
+                    "path": rel,
+                    "pins": attributed,
                 }
             )
     return findings
@@ -3064,7 +3087,13 @@ def _clean_checkout_fingerprint(checkout: Path) -> dict[str, str | None]:
     return fingerprint
 
 
-def _materialize_clean_checkout(worktree: Path, changed: list[str], target: Path) -> None:
+def _materialize_clean_checkout(
+    worktree: Path,
+    changed: list[str],
+    target: Path,
+    *,
+    origin: tuple[str, str] | None = None,
+) -> None:
     """The worker's result, alone: HEAD's tree plus the observed changed files.
 
     A fresh git directory borrows the task repository's objects (alternates) and
@@ -3093,6 +3122,22 @@ def _materialize_clean_checkout(worktree: Path, changed: list[str], target: Path
     )
     if checkout.returncode != 0:
         raise OSError(checkout.stderr.decode("utf-8", "replace").strip() or "checkout failed")
+    if origin is not None:
+        # [M-127] (e): a generator that reads origin/<base> (promotion_canary.py's render)
+        # sees the run's recorded base, read from the borrowed objects. Never fetched:
+        # the live tip of the remote is not part of the result being judged.
+        branch, base_sha = origin
+        made = subprocess.run(
+            ["git", "-C", str(target), "update-ref", f"refs/remotes/origin/{branch}", base_sha],
+            capture_output=True,
+            check=False,
+            env=env,
+        )
+        if made.returncode != 0:
+            raise OSError(
+                f"origin/{branch} at {base_sha}: "
+                + (made.stderr.decode("utf-8", "replace").strip() or "update-ref failed")
+            )
     for rel in changed:
         source, dest = worktree / rel, target / rel
         if dest.is_symlink() or dest.is_file():
@@ -3106,9 +3151,47 @@ def _materialize_clean_checkout(worktree: Path, changed: list[str], target: Path
 
 
 def _generator_findings(
-    worktree: Path, contract: Mapping[str, Any], changed: list[str]
+    worktree: Path,
+    contract: Mapping[str, Any],
+    changed: list[str],
+    *,
+    origin: tuple[str, str] | None = None,
 ) -> list[dict[str, str]]:
+    """The findings of ``_generator_replay`` (its reproduced outputs dropped)."""
+    return _generator_replay(worktree, contract, changed, origin=origin)[0]
+
+
+def _stat_key(path: Path) -> tuple[int, int, int] | None:
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    return (info.st_ctime_ns, info.st_mtime_ns, info.st_ino)
+
+
+def _written(stat_before: Any, path: Path) -> bool:
+    """True when ``path`` was (re)written since ``stat_before`` was taken (ctime moves)."""
+    try:
+        now = path.lstat()
+    except OSError:
+        return False
+    return stat_before is None or (now.st_ctime_ns, now.st_mtime_ns, now.st_ino) != stat_before
+
+
+def _generator_replay(
+    worktree: Path,
+    contract: Mapping[str, Any],
+    changed: list[str],
+    *,
+    origin: tuple[str, str] | None = None,
+) -> tuple[list[dict[str, str]], dict[str, dict[str, Any]]]:
     """Lane PEC-GENERATORS: every declared generator reproduces the worker's result.
+
+    Returns ``(findings, reproduced)``. ``reproduced`` maps a changed path to the
+    generator that rewrote it in the clean checkout with the worker's exact bytes
+    ([M-127] (d)): the generator exited 0, asked for no undeclared host, its declared
+    outputs match the path, it actually wrote the path (a hand-written file under the
+    pattern is not its output), and no finding names the path.
 
     Each generator runs, in declaration order, in a clean checkout of the result.
     The checkout must be byte-identical afterwards: a path the generator creates,
@@ -3121,10 +3204,11 @@ def _generator_findings(
 
     generators = [item for item in contract.get("generators") or [] if isinstance(item, dict)]
     findings: list[dict[str, str]] = []
+    reproduced: dict[str, dict[str, Any]] = {}
     with tempfile.TemporaryDirectory(prefix="pec-reproduce-") as raw:
         checkout = Path(raw) / "result"
         try:
-            _materialize_clean_checkout(worktree, changed, checkout)
+            _materialize_clean_checkout(worktree, changed, checkout, origin=origin)
             current = _clean_checkout_fingerprint(checkout)
         except (OSError, subprocess.CalledProcessError) as exc:
             return [
@@ -3134,11 +3218,28 @@ def _generator_findings(
                     "detail": f"no clean checkout of the result to re-run it in: {exc}",
                 }
                 for item in generators
-            ]
-        for item in generators:
+            ], {}
+        try:
+            replay_env = _replay_exec_env(resolve_exec_env(worktree), worktree, checkout)
+        except ExecEnvError as exc:
+            return [
+                {
+                    "gate": "generators_reproducible",
+                    "path": str(item.get("command") or ""),
+                    "detail": f"no target environment to re-run it in: {exc}",
+                }
+                for item in generators
+            ], {}
+        for index, item in enumerate(generators):
             command = str(item.get("command") or "")
             network = [str(host) for host in item.get("network") or []]
-            run = _run_declared_generator(shlex.split(command), checkout, network)
+            patterns = [str(pattern) for pattern in item.get("outputs") or []]
+            candidates = {
+                rel: _stat_key(checkout / rel) for rel in changed if path_allowed(rel, patterns)
+            }
+            run = _run_declared_generator(
+                shlex.split(command), checkout, network, exec_env=replay_env
+            )
             if run["refused_hosts"]:
                 findings.append(
                     {
@@ -3184,8 +3285,15 @@ def _generator_findings(
                             ),
                         }
                     )
+            if run["exit_code"] == 0 and not run["refused_hosts"]:
+                for rel, stat_before in candidates.items():
+                    if current.get(rel, _CLEAN) == after.get(rel, _CLEAN) and _written(
+                        stat_before, checkout / rel
+                    ):
+                        reproduced[rel] = {"generator_index": index, "command": command}
             current = after
-    return findings
+    failed = {finding["path"] for finding in findings}
+    return findings, {rel: who for rel, who in reproduced.items() if rel not in failed}
 
 
 DOD_GATES = (
@@ -3635,6 +3743,7 @@ def verify_attempt(
         observed_digests: dict[str, str] = {}
         validations: list[dict[str, Any]] = []
         check_findings: list[dict[str, str]] = []
+        pin_attributions: list[dict[str, Any]] = []
         candidate_sha = None
         # What the do_not_build gate does NOT cover. Semantic prohibitions carry
         # no path to match (W8/S1), so a PASS from that gate means "the changed
@@ -3721,14 +3830,36 @@ def verify_attempt(
                 _blob_equals_findings(worktree, contract, source_checkouts, base_sha)
             )
             gates["git_blob_equals"] = _gate_from(check_findings, "git_blob_equals")
-            check_findings.extend(_pin_findings(worktree, contract, base_sha, changed))
+            # Lane PEC-GENERATORS: the reproducibility proof runs before the pin check,
+            # so a pin inside a REPRODUCED generator output is attributed to that
+            # generator ([M-127] (d)). Only a contract that declares generators has
+            # anything to prove here.
+            reproduced: dict[str, dict[str, Any]] = {}
+            generator_findings: list[dict[str, str]] = []
+            if contract.get("generators"):
+                repository = db.repository(str(task.get("repository_id") or "")) or {}
+                branch = str(repository.get("current_branch") or "")
+                generator_findings, reproduced = _generator_replay(
+                    worktree,
+                    contract,
+                    changed,
+                    origin=(branch, base_sha) if branch and base_sha else None,
+                )
+            check_findings.extend(
+                _pin_findings(
+                    worktree,
+                    contract,
+                    base_sha,
+                    changed,
+                    reproduced=reproduced,
+                    attributions=pin_attributions,
+                )
+            )
             gates["pins_resolvable"] = _gate_from(check_findings, "pins_resolvable")
             check_findings.extend(_scratch_findings(worktree, contract, changed))
             gates["scratch_paths"] = _gate_from(check_findings, "scratch_paths")
             if contract.get("generators"):
-                # Lane PEC-GENERATORS: the reproducibility proof. Only a contract
-                # that declares generators has anything to prove here.
-                check_findings.extend(_generator_findings(worktree, contract, changed))
+                check_findings.extend(generator_findings)
                 for name in GENERATOR_GATES:
                     gates[name] = _gate_from(check_findings, name)
             claimed_results = receipt.get("validation_results") or []
@@ -3841,6 +3972,7 @@ def verify_attempt(
             "observed_file_digests": observed_digests,
             "validations": validations,
             "declared_check_findings": check_findings,
+            "pin_attributions": pin_attributions,
             "unenforced_prohibitions": unenforced_prohibitions,
             "gates": gates,
             "kernel_verdict": kernel_verdict,
@@ -5459,17 +5591,163 @@ def _ignored_fingerprint(worktree: Path) -> dict[str, str]:
 
 #: Where a generator's HOME, TMPDIR and XDG directories point while it runs.
 _GENERATOR_OUTSIDE_ROOTS = ("home", "tmp")
+#: The sandbox's cache root, relative to its private HOME: XDG_CACHE_HOME, and the
+#: PIP_CACHE_DIR / UV_CACHE_DIR beneath it (lane PEC-GENERATORS-2, [M-118]).
+_GENERATOR_CACHE_ROOT = ".cache"
+
+
+def _cache_residue(sandbox: Path) -> list[Path]:
+    """Files a generator's tools cached under the sandbox's cache root.
+
+    Lane PEC-GENERATORS-2 [M-118]: pip always leaves ``$HOME/.cache/pip/http-v2/...``
+    behind, so counting it as an outside write refused every pip-backed generator. A
+    cache is reproducible from its source by definition, and this one lives in the
+    private sandbox that is deleted with the run, so it cannot carry an unattributed
+    output out of it. It is discarded and counted (``cache_residue_discarded``); every
+    other file under the private HOME or TMPDIR is still an outside write.
+    """
+    root = sandbox / "home" / _GENERATOR_CACHE_ROOT
+    return [p for p in sorted(root.rglob("*")) if p.is_file() or p.is_symlink()]
 
 
 def _outside_writes(sandbox: Path) -> list[str]:
-    """Files a generator left under its private HOME or TMPDIR: writes outside the worktree."""
+    """Files a generator left under its private HOME or TMPDIR: writes outside the worktree.
+
+    The sandbox's cache root is excluded (``_cache_residue``)."""
+    cache = sandbox / "home" / _GENERATOR_CACHE_ROOT
     left: list[str] = []
     for label in _GENERATOR_OUTSIDE_ROOTS:
         root = sandbox / label
         for path in sorted(root.rglob("*")):
+            if path == cache or cache in path.parents:
+                continue
             if path.is_file() or path.is_symlink():
                 left.append(f"${label.upper()}/{path.relative_to(root).as_posix()}")
     return left
+
+
+def _worktree_directories(worktree: Path) -> set[str]:
+    """Every directory in the worktree outside ``.git`` (names only, no file reads)."""
+    import os
+
+    found: set[str] = set()
+    for root, dirs, _files in os.walk(worktree):
+        dirs[:] = [d for d in dirs if not (root == str(worktree) and d == ".git")]
+        for name in dirs:
+            found.add(Path(root, name).relative_to(worktree).as_posix())
+    return found
+
+
+#: Key of the worktree's pre-run git index in a ``_snapshot_dirty`` result (NUL: never
+#: a path git reports).
+_INDEX_SNAPSHOT = "\0index"
+
+
+def _index_path(worktree: Path) -> Path | None:
+    found = _git_text(worktree, "rev-parse", "--path-format=absolute", "--git-path", "index")
+    return Path(found) if found else None
+
+
+def _snapshot_dirty(worktree: Path, fingerprint: Mapping[str, str | None]) -> dict[str, Any]:
+    """Pre-run bytes of every changed or untracked path a refused run may need restored.
+
+    Ignored files are fingerprinted by stat only (they can be large); they are not
+    snapshotted, and a refused run that rewrote one names it as unrestorable. The
+    worktree's git index is saved too (audit #1691): a refused generator that stages
+    its edit changes the index, and a clean path is restored from the index.
+    """
+    import os
+
+    saved: dict[str, Any] = {}
+    index = _index_path(worktree)
+    if index is not None:
+        saved[_INDEX_SNAPSHOT] = (str(index), index.read_bytes() if index.is_file() else None)
+    for rel, signature in fingerprint.items():
+        if signature is not None and str(signature).startswith("stat:"):
+            continue
+        path = worktree / rel
+        if path.is_symlink():
+            saved[rel] = ("link", os.readlink(path))
+        elif path.is_file():
+            saved[rel] = ("file", path.read_bytes(), path.stat().st_mode)
+        else:
+            saved[rel] = ("absent",)
+    return saved
+
+
+def _restore_refused_run(
+    worktree: Path,
+    before: Mapping[str, str | None],
+    saved: Mapping[str, Any],
+    dirs_before: set[str],
+    outputs: list[str],
+) -> list[str]:
+    """Put every path a refused generator run changed back to its pre-run state.
+
+    Lane PEC-GENERATORS-2 [M-118]: the outputs of a refused run used to stay in the
+    worktree and then failed the task as unmediated writes. A path that was dirty or
+    untracked before comes back from its pre-run snapshot, a path that was clean comes
+    back from git, and a path the run created is removed with the directories it made.
+    Returns the paths that could not be restored (named in the refusal, never silent).
+    """
+    import os
+    import shutil
+
+    unrestorable: list[str] = []
+    # The pre-run index first (audit #1691): a refused generator that `git add`ed its
+    # edit would otherwise have its staged bytes restored back as the "clean" state,
+    # and a new file it staged would look tracked.
+    index = saved.get(_INDEX_SNAPSHOT)
+    if index is not None:
+        index_file = Path(index[0])
+        try:
+            if index[1] is None:
+                index_file.unlink(missing_ok=True)
+            else:
+                index_file.write_bytes(index[1])
+        except OSError:
+            unrestorable.append(".git/index")
+    for rel in outputs:
+        path = worktree / rel
+        prior = before.get(rel, _CLEAN)
+        try:
+            if prior is _CLEAN:
+                tracked = _git_bytes(worktree, "ls-files", "--error-unmatch", "--", rel)
+                if tracked.returncode == 0:
+                    if path.is_dir() and not path.is_symlink():
+                        shutil.rmtree(path)
+                    restored = _git_bytes(worktree, "checkout", "--", rel)
+                    if restored.returncode != 0:
+                        unrestorable.append(rel)
+                elif path.is_symlink() or path.is_file():
+                    path.unlink()
+                elif path.is_dir():
+                    shutil.rmtree(path)
+                continue
+            snapshot = saved.get(rel)
+            if snapshot is None:
+                unrestorable.append(rel)  # an ignored file: stat-fingerprinted only
+                continue
+            if path.is_symlink() or path.is_file():
+                path.unlink()
+            elif path.is_dir():
+                shutil.rmtree(path)
+            if snapshot[0] == "file":
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(snapshot[1])
+                os.chmod(path, snapshot[2])
+            elif snapshot[0] == "link":
+                path.parent.mkdir(parents=True, exist_ok=True)
+                os.symlink(snapshot[1], path)
+        except OSError:
+            unrestorable.append(rel)
+    # Directories the run created, deepest first, once they are empty again.
+    for rel in sorted(_worktree_directories(worktree) - dirs_before, key=len, reverse=True):
+        try:
+            (worktree / rel).rmdir()
+        except OSError:
+            pass
+    return unrestorable
 
 
 def _generator_script(argv: list[str]) -> str | None:
@@ -5528,8 +5806,58 @@ def _undeclared_network_reason(command: str, hosts: list[str]) -> str:
     return f"generator {command!r} needs network host(s) {hosts} it does not declare"
 
 
-def _run_declared_generator(argv: list[str], cwd: Path, network: list[str]) -> dict[str, Any]:
+def _generator_argv(command: str) -> list[str]:
+    import shlex
+
+    return shlex.split(command)
+
+
+def _generator_exec_env(worktree: Path) -> ExecEnv:
+    """The target's own interpreter and environment for a generator ([M-123]).
+
+    Resolved by ``pec.exec_env`` exactly as ``run_declared_validations`` resolves it,
+    once from the task worktree, so the worker's run and the verify replay use the
+    same interpreter and environment. Unresolvable is a named refusal, never a fall
+    back to the controller's own environment.
+    """
+    try:
+        return resolve_exec_env(worktree)
+    except ExecEnvError as exc:
+        raise _mediated_refusal(
+            "GENERATOR_EXEC_ENV_UNRESOLVED",
+            f"no target environment for the generator in {worktree}: {exc}",
+        ) from exc
+
+
+def _replay_exec_env(resolved: ExecEnv, worktree: Path, checkout: Path) -> ExecEnv:
+    """The worker's resolved environment, re-anchored to the clean checkout.
+
+    Import roots ``exec_env`` declared inside the task worktree (``PYTHONPATH`` from
+    the target's own CI) point at the same relative roots of the checkout, so the
+    replay imports the result it judges. Interpreter and PATH stay the worker's.
+    """
+    import os
+
+    env = dict(resolved.env)
+    roots = env.get("PYTHONPATH")
+    if roots:
+        base = str(worktree)
+        rebased = []
+        for root in roots.split(os.pathsep):
+            if root == base or root.startswith(base + os.sep):
+                root = str(checkout) + root[len(base) :]
+            rebased.append(root)
+        env["PYTHONPATH"] = os.pathsep.join(rebased)
+    return ExecEnv(python=resolved.python, env=env)
+
+
+def _run_declared_generator(
+    argv: list[str], cwd: Path, network: list[str], *, exec_env: ExecEnv | None = None
+) -> dict[str, Any]:
     """Run one declared generator in its sandbox, behind its network guard.
+
+    The base environment is the target's resolved ``exec_env`` ([M-123]): its
+    interpreter heads PATH, so ``python3`` is the target's, never the controller's.
 
     HOME, TMPDIR and the XDG directories point into a private directory for the
     run, so a write to any of them is seen and refused rather than landing
@@ -5548,15 +5876,20 @@ def _run_declared_generator(argv: list[str], cwd: Path, network: list[str]) -> d
         for label in _GENERATOR_OUTSIDE_ROOTS:
             (sandbox / label).mkdir()
         home, tmp = str(sandbox / "home"), str(sandbox / "tmp")
+        base = (exec_env or resolve_exec_env(cwd)).env
         with GeneratorNetwork(network, os.environ) as guard:
             environment = {
-                **os.environ,
+                **base,
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "HOME": home,
                 "TMPDIR": tmp,
                 "TEMP": tmp,
                 "TMP": tmp,
-                "XDG_CACHE_HOME": f"{home}/.cache",
+                "XDG_CACHE_HOME": f"{home}/{_GENERATOR_CACHE_ROOT}",
+                # pip and uv consult these before XDG (macOS pip otherwise uses
+                # ~/Library/Caches), so their caches land in the discarded root too.
+                "PIP_CACHE_DIR": f"{home}/{_GENERATOR_CACHE_ROOT}/pip",
+                "UV_CACHE_DIR": f"{home}/{_GENERATOR_CACHE_ROOT}/uv",
                 "XDG_CONFIG_HOME": f"{home}/.config",
                 "XDG_DATA_HOME": f"{home}/.local/share",
                 "XDG_STATE_HOME": f"{home}/.local/state",
@@ -5577,10 +5910,12 @@ def _run_declared_generator(argv: list[str], cwd: Path, network: list[str]) -> d
                 failure = str(exc)
             refused_hosts = guard.refused
         outside = _outside_writes(sandbox)
+        residue = len(_cache_residue(sandbox))
     return {
         "exit_code": exit_code,
         "failure": failure,
         "outside": outside,
+        "cache_residue_discarded": residue,
         "refused_hosts": refused_hosts,
     }
 
@@ -5609,9 +5944,12 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
             if script
             else {"path": None, "provenance": "declared_command", "sha256": None}
         )
+        resolved = _generator_exec_env(worktree)
         before = _worktree_fingerprint(worktree)
+        saved = _snapshot_dirty(worktree, before)
+        dirs_before = _worktree_directories(worktree)
         network = [str(host) for host in generator.get("network") or []]
-        run = _run_declared_generator(argv, worktree, network)
+        run = _run_declared_generator(argv, worktree, network, exec_env=resolved)
         exit_code, failure, outside = run["exit_code"], run["failure"], run["outside"]
         after = _worktree_fingerprint(worktree)
         # A path absent from a fingerprint was clean then; a deleted path is
@@ -5641,12 +5979,22 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
             "outputs": [
                 {"path": path, "sha256": _current_sha256(worktree, path)} for path in outputs
             ],
+            "cache_residue_discarded": run["cache_residue_discarded"],
         }
+
+        def _restore() -> None:
+            # A refused run leaves nothing behind for the gate to count as unmediated.
+            unrestorable = _restore_refused_run(worktree, before, saved, dirs_before, outputs)
+            record["restored"] = [path for path in outputs if path not in unrestorable]
+            if unrestorable:
+                record["unrestorable"] = unrestorable
+
         if run["refused_hosts"]:
             # Named before the exit code: a generator refused its index usually
             # fails for that reason, and the reason is the undeclared host.
             record["refused_hosts"] = run["refused_hosts"]
             record["reason"] = _undeclared_network_reason(command, run["refused_hosts"])
+            _restore()
             with db.controller_transaction():
                 ledger.append(MEDIATED_WRITE_REFUSED_EVENT, "controller", record)
             raise _mediated_refusal("GENERATOR_NETWORK_UNDECLARED", record["reason"])
@@ -5658,11 +6006,16 @@ def run_generator(workspace: Path, task_id: str, *, index: int) -> dict[str, Any
             )
             record["refused_paths"] = refused or outputs
             record["reason"] = reason or "output outside its declared patterns or write scope"
+            _restore()
             with db.controller_transaction():
                 ledger.append(MEDIATED_WRITE_REFUSED_EVENT, "controller", record)
+            unrestorable = (
+                f"; NOT restored: {record['unrestorable']}" if record.get("unrestorable") else ""
+            )
             raise _mediated_refusal(
                 "GENERATOR_REFUSED",
-                f"generator {command!r} {record['reason']}: {record['refused_paths']}",
+                f"generator {command!r} {record['reason']}: {record['refused_paths']}"
+                + unrestorable,
             )
         with db.controller_transaction():
             ledger.append(MEDIATED_WRITE_ATTRIBUTED_EVENT, "controller", record)
