@@ -49,3 +49,17 @@ Fix these in the existing PE campaign compiler and pec-fill code:
 
 Finding (d) was asked as a CTO-QUESTION and got no answer before publication. The
 resolution above is the recorded default.
+
+## FR-M7 addendum (CTO ANSWER FR-M7, master M-FR01-010)
+
+Added to this lane after PR #1730 and published as a PR stacked on it. FR-M7 also
+directs that no PEC run starts for any target until W1 is qualified.
+
+| Finding | Root cause | Fix | Test |
+|---|---|---|---|
+| pe-pec-fill-overlap-open-pr | `fill()` and `observe()` turned a queue that names no `repo` into `{}` open PRs, so every lane looked disjoint from every open PR. A renamed file was listed only under its new name. | No repo now means the open-PR paths are unknown, so each lane waits and the reason is named. A rename also counts its `previous_filename`. The velocity fixture now names its repo and stubs the GitHub read that it never made before. | `test_a_queue_without_a_repo_*`, `test_observe_without_a_repo_*`, `test_a_renamed_files_old_path_*` |
+| pe-markdown-no-generators | No markdown form existed for generators. Plan todos dropped them, and `build_source` built tasks from a fixed field list. | Frontmatter `generators` attach to every task that writes paths. A todo's own `generators` win. `build_source` copies them. | `scripts/tests/test_markdown_route_fidelity.py` |
+| pe-markdown-route-budgets | Budgets were never parsed, and `build_source` emitted no `budgets`. | Frontmatter `budgets` become `program.budgets`, and a todo's `budgets` become that task's. | same file |
+| pe-brief-verification-dropped | `## Verification` was never parsed. Its numbered lines could become tasks, and validation was synthesized from paths. | The section is split out before task extraction. Its commands (fenced lines, or a single-backtick bullet) become the validation of every task that declares none. A todo's `validation` list wins. | same file |
+| compile_brief standalone import | Since the archive, `PE_ROOT` was `parents[3]`, which is `skills/`. | `parents[4]`, matching `compile_activation_files.py`. | `test_compile_brief_imports_on_its_own` |
+| pe-generator-npm-update-notifier | The generator schema has no `env` field. | **Held: CTO-QUESTION.** The controller hunks this needs (`_run_declared_generator`, `run_generator`, `_generator_findings`) are being rewritten by open #1712 and #1691 (lanes PEC-GENERATORS-2/3). | none yet |
