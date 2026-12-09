@@ -983,7 +983,7 @@
     },
     {
       "path": "compiler/architecture_extractor.py",
-      "sha256": "7dc1242400b4dc2034187d24b873091c52d0dd579173d499cfcc25e7a3d43775"
+      "sha256": "a88a46e4e1b4dbb8879bb4a212815a0a9a68acfa53c45a549251a7b1b19f06e1"
     },
     {
       "path": "compiler/architecture_intent.py",
@@ -999,7 +999,7 @@
     },
     {
       "path": "compiler/architecture_to_campaign.py",
-      "sha256": "50cab29d8b5c8521621bbfc7de503bdea3bfd8129bbe23087698cd88db3077a0"
+      "sha256": "288a8fa6fc6526975d50e2e70e5f3d127725e45df22b5db2e653c44edaad5163"
     },
     {
       "path": "compiler/blueprint_validate.py",
@@ -2276,6 +2276,10 @@
     {
       "path": "scripts/tests/test_activation_receipt.py",
       "sha256": "a3a3ef54ae25518829f57ec42e8f52c59a4de223f3a9b06674248dc984838ea6"
+    },
+    {
+      "path": "scripts/tests/test_architecture_compile_findings.py",
+      "sha256": "18793aa2e32b6c8a060ccd0149970cdc2c5e97efabd88d35f6c594b5c2a8eee3"
     },
     {
       "path": "scripts/tests/test_base_ref_agreement.py",
