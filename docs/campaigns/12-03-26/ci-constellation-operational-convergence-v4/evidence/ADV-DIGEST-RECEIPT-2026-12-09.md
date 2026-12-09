@@ -110,7 +110,9 @@ they are named here, not omitted.
    The hash is stable only when `bundle_path` values are the same: they are absolute paths and appear in
    no output field. The auditor compares this hash.
 
-## Digest script (verbatim; sha256 `d3a22802bf1443694cb67b0c56e21376550148773649e4f688229a4042307a16`)
+## Digest script (verbatim; sha256 `b0be2337aa1fdc903e65cb021cc6fe080659e551e8f950005d3c60dc6398ada5`)
+
+Ruff-formatted, because CI formats Python blocks in Markdown. The witness hash (`31c3848e…`) and the digest hash (`fc8df4e8…`) were re-verified identical after formatting.
 
 ```python
 #!/usr/bin/env python3
@@ -125,6 +127,7 @@ Exit codes: 0 digest emitted; 2 a bundle failed the schema check (lane stop
 condition). Refused bundles/findings (known-bad witness) are listed, never
 admitted, and do not change the exit code.
 """
+
 from __future__ import annotations
 
 import json
@@ -154,8 +157,13 @@ def main(manifest_path: str) -> int:
         rev = (bundle.get("snapshot") or {}).get("revision")
         prov["bundle_revision"] = rev
         if rev != e["expected_revision"]:
-            refused.append({**prov, "reason": "snapshot.revision != main head at run",
-                            "expected_revision": e["expected_revision"]})
+            refused.append(
+                {
+                    **prov,
+                    "reason": "snapshot.revision != main head at run",
+                    "expected_revision": e["expected_revision"],
+                }
+            )
             continue
         findings = bundle.get("findings") or []
         if not findings:
@@ -166,42 +174,73 @@ def main(manifest_path: str) -> int:
             cid = f.get("canonical_rule_id")
             path = ((f.get("locations") or [{}])[0]).get("normalized_path")
             if not cid:
-                refused.append({**prov, "reason": "finding without canonical id",
-                                "finding_id": f.get("finding_id"),
-                                "provider_rule_id": f.get("provider_rule_id")})
+                refused.append(
+                    {
+                        **prov,
+                        "reason": "finding without canonical id",
+                        "finding_id": f.get("finding_id"),
+                        "provider_rule_id": f.get("provider_rule_id"),
+                    }
+                )
                 continue
-            rows.append({**prov, "canonical_rule_id": cid, "severity": f.get("severity"),
-                         "path": path, "finding_id": f.get("finding_id")})
+            rows.append(
+                {
+                    **prov,
+                    "canonical_rule_id": cid,
+                    "severity": f.get("severity"),
+                    "path": path,
+                    "finding_id": f.get("finding_id"),
+                }
+            )
     repos_by_id = defaultdict(set)
     for r in rows:
         repos_by_id[r["canonical_rule_id"]].add(r["repository"])
     for r in rows:
-        r["scope"] = ("candidate shared upstream cause"
-                      if len(repos_by_id[r["canonical_rule_id"]]) >= 2 else "local")
+        r["scope"] = (
+            "candidate shared upstream cause"
+            if len(repos_by_id[r["canonical_rule_id"]]) >= 2
+            else "local"
+        )
     digests = {}
     for camp, repos in CAMPAIGNS.items():
         agg = defaultdict(lambda: {"count": 0, "severities": set(), "paths": set()})
         for r in rows:
             if r["repository"] in repos:
-                k = (r["repository"], r["canonical_rule_id"], r["scope"], r["run_id"],
-                     r["artifact_id"], r["bundle_revision"])
+                k = (
+                    r["repository"],
+                    r["canonical_rule_id"],
+                    r["scope"],
+                    r["run_id"],
+                    r["artifact_id"],
+                    r["bundle_revision"],
+                )
                 agg[k]["count"] += 1
                 agg[k]["severities"].add(r["severity"])
                 agg[k]["paths"].add(r["path"])
         digests[camp] = {
             "label": "ADVISORY (D06/D26): not a gate, not an effectiveness or corpus claim",
             "items": [
-                {"repository": k[0], "canonical_rule_id": k[1], "scope": k[2], "run_id": k[3],
-                 "artifact_id": k[4], "bundle_revision": k[5], "count": v["count"],
-                 "severities": sorted(s for s in v["severities"] if s),
-                 "paths": sorted(p for p in v["paths"] if p)}
+                {
+                    "repository": k[0],
+                    "canonical_rule_id": k[1],
+                    "scope": k[2],
+                    "run_id": k[3],
+                    "artifact_id": k[4],
+                    "bundle_revision": k[5],
+                    "count": v["count"],
+                    "severities": sorted(s for s in v["severities"] if s),
+                    "paths": sorted(p for p in v["paths"] if p),
+                }
                 for k, v in sorted(agg.items(), key=lambda kv: tuple(str(x) for x in kv[0]))
             ],
             "clean_signals": [c for c in clean if c["repository"] in repos],
         }
-    out = {"schema_failures": schema_failures, "refused": refused,
-           "shared_candidates": sorted(k for k, v in repos_by_id.items() if len(v) >= 2),
-           "digests": digests}
+    out = {
+        "schema_failures": schema_failures,
+        "refused": refused,
+        "shared_candidates": sorted(k for k, v in repos_by_id.items() if len(v) >= 2),
+        "digests": digests,
+    }
     json.dump(out, sys.stdout, indent=1, sort_keys=True)
     sys.stdout.write("\n")
     return 2 if schema_failures else 0
