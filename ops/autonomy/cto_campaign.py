@@ -1922,6 +1922,56 @@ def invariant_lines(campaign: dict[str, Any]) -> list[str]:
     return lines
 
 
+#: PROTO-SWARM item 4: a child's ready line, ``CTO-STATUS: ready-to-merge <pr> <head sha>``
+#: as :func:`events_digest` prefixes it with ``<session> <time>``.
+_READY_LINE = re.compile(
+    r"^(?P<session>\S+) \S+ CTO-STATUS:\s*ready-to-merge\s+"
+    r"(?:(?P<repo>[\w.-]+/[\w.-]+))?#?(?P<pr>[1-9][0-9]*)\s+(?:@\s*)?(?P<sha>[0-9a-fA-F]{7,40})\b"
+)
+
+
+def ready_head_mismatch_lines(
+    event_lines: Sequence[str], observations: dict[str, dict[str, Any]]
+) -> list[str]:
+    """READY_HEAD_MISMATCH for each campaign PR whose latest ready line names a stale head.
+
+    A ready line binds the head it names only (PROTO-SWARM item 4): when the live head
+    differs it is void, and is said every tick. A live head that could not be read is
+    READY_HEAD_UNKNOWN, never a match. A bare ``#N`` resolves to the one campaign PR with
+    that number; a ready line for a PR outside the campaign is not judged here.
+    """
+    latest: dict[str, tuple[str, str]] = {}
+    for line in event_lines:
+        match = _READY_LINE.match(line)
+        if not match:
+            continue
+        number = match.group("pr")
+        if match.group("repo"):
+            key = f"{match.group('repo')}#{number}"
+        else:
+            keys = [k for k in observations if k.endswith(f"#{number}")]
+            if len(keys) != 1:
+                continue
+            key = keys[0]
+        if key in observations:
+            latest[key] = (match.group("sha").lower(), match.group("session"))
+    out: list[str] = []
+    for key in sorted(latest):
+        sha, session = latest[key]
+        head = str(observations[key].get("head") or "").lower()
+        if not head or observations[key].get("state") == "unknown":
+            out.append(
+                f"READY_HEAD_UNKNOWN {key} ready@{sha[:12]} ({session}): the live head could "
+                "not be read, so the ready line is not confirmed"
+            )
+        elif not head.startswith(sha):
+            out.append(
+                f"READY_HEAD_MISMATCH {key} ready@{sha[:12]} live@{head[:12]} ({session}): "
+                "the ready line is void at the live head; re-run ready-check"
+            )
+    return out
+
+
 def tick(
     workspace: Path,
     *,
@@ -1982,6 +2032,7 @@ def tick(
         )
     )
     liveness.extend(unanswered_question_lines(workspace, event_lines))
+    liveness.extend(ready_head_mismatch_lines(event_lines, observations))
     liveness.extend(invariant_lines(campaign))
     # PEC-VELOCITY (operator directive 2026-12-08: "don't let work that can be done sit
     # in que needlessly EVER"): every check-in computes the READY set of the /lcto-pec
