@@ -192,3 +192,34 @@ def test_audit_a_limited_or_withheld_batch_records_nothing_beyond_the_named_merg
 
 
 # AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (audit of #1690 @8fdf9781583d8978e78119bd61aa04019163c9b7, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). The same no-widening rule, in the operator's other words for
+# "nothing beyond this one": a hold, a stop, or leaving the rest does not direct the batch list.
+# A merge conditioned on readiness does not direct an unconditional batch either: a batch PR
+# authorized from it must carry a condition, never `None`. On main none records a batch PR.
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Merge #1, then hold.\nBatch 2: eligible: #9, #10",
+        "Merge #1 and stop.\nBatch 2: eligible: #9, #10",
+        "Merge #1. Leave the rest.\nBatch 2: eligible: #9, #10",
+    ],
+    ids=["then-hold", "and-stop", "leave-the-rest"],
+)
+def test_audit_a_held_batch_records_nothing_beyond_the_named_merge(prompt: str) -> None:
+    assert _bound(prompt) == {(CWD, 1)}
+
+
+def test_audit_a_batch_after_a_conditional_merge_is_never_unconditional() -> None:
+    items, _ = _parse("Merge #1 after CI is green.\nBatch 2: eligible: #9, #10")
+    batch = [
+        item for item in items if item.get("kind") == "authorize" and item.get("pr") in (9, 10)
+    ]
+    assert all(item.get("condition") for item in batch), batch
+
+
+# AUDITOR-SECTION-2-END
