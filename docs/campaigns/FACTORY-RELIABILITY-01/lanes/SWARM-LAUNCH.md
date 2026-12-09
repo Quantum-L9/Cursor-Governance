@@ -63,12 +63,14 @@ Where each #1692 criterion is proven (all on main or in this PR):
 
 ## Added scope (CTO ANSWER M-FR01-003, ruling FR-M2: stays in this PR)
 
+The liveness items (created-never-started, host row spellings) touch
+`ops/autonomy/cto_campaign.py`, outside this PR's footprint, so the publication gate (ADR-0052)
+sends them to a PR stacked on this one.
+
 | Item | Change | Proof |
 |---|---|---|
 | #1667 killed-hook gap | `swarm_role_gate.main()` arms a watchdog (`WATCHDOG_S` 4.5 s). Whatever stalls the decision, it prints deny and exits 0, so the host never kills an undecided hook and runs the tool. Each `main()` call owes exactly one answer. | `test_a_gate_that_cannot_decide_denies_inside_the_budget`, `test_a_decided_gate_prints_exactly_one_answer` |
 | Terse spec refusal | A `BRIEF_SPEC_ACCEPTANCE_MISSING` or `BRIEF_PUBLISH_STEP_MISSING` refusal carries `expected`, the form that clears it (`Spec file: docs/campaigns/<campaign>/lanes/<LANE>.md` plus one concrete `- ` criterion; `PR_REMEDIATE=0 make pr`). | `test_the_spec_refusal_names_the_expected_spec_file_form` (the named form is then admitted) |
-| Created-never-started | `cto_campaign.stalled_children` reports `NEVER-STARTED` for a pool child whose host record moved under 60 s after creation and carries no task or post-turn summary, once it is 5 min old. | `test_a_child_created_and_never_started_is_reported`, `test_a_just_created_child_is_not_yet_never_started` |
-| Host row spellings | The same classifier read only bare `failed`/`idle` in `status`. The host sends `SESSION_STATUS_BUCKET_FAILED` in `status_bucket`, `SESSION_STATUS_IDLE` in `session_status`, and wraps the page in `ccr`, so `STALLED` never fired on a real dump. Both spellings are now read. | `test_host_spelled_failed_and_idle_states_are_stalled` |
 
 ## M-158 host-launch qualification (the CTO runs it; a coding agent cannot call create_session)
 
