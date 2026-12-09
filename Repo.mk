@@ -273,6 +273,11 @@ REPO_TEST_FAST_PATHS += tests/governance/test_ci_core_pec_campaign_sources.py
 # pull-request check. The literal tests/governance files above stay; pytest
 # collects each test once. Literal directory; 38 tests, under a second.
 REPO_TEST_FAST_PATHS += tests/governance
+# CI-MAIN (FACTORY-RELIABILITY-01, 2026-12-09): #1749 added tests/ops/secrets/
+# test_vault_access.py while #1721 made every collected test directory a
+# required-check obligation; tests/ops/secrets ran in no required check, so main
+# went red. Literal directory.
+REPO_TEST_FAST_PATHS += tests/ops/secrets
 REPO_TEST_FAST_COV_FAIL_UNDER := 55
 L9_TARGETS += \
 	repo-test-fast
