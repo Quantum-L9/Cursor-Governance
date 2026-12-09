@@ -54,6 +54,11 @@
       "locality": "governance",
       "note": "validate_max_velocity.py — reads committed profiles only"
     },
+    "tests-no-docs": {
+      "mode": "read_only",
+      "locality": "governance",
+      "note": "validate_tests_no_docs.py — no test resolves a path under this repository's docs/"
+    },
     "gh-package-deps-preflight": {
       "mode": "read_only",
       "locality": "governance",
