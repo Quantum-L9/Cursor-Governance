@@ -41,7 +41,12 @@ def _module():
         "swarm_audit_under_test", SCRIPTS / "swarm_audit.py"
     )
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # Load without writing bytecode: the skill self-test rejects __pycache__ in the pack.
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
     return module
 
 
@@ -520,6 +525,7 @@ def test_deep_assembler_refuses_a_swarm_bundle(bundle: Path) -> None:
         [sys.executable, str(SCRIPTS / "assemble_audit.py"), "--run-dir", str(bundle)],
         capture_output=True,
         text=True,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
     )
     assert done.returncode == 2
     assert "swarm-auditor bundle" in done.stdout
