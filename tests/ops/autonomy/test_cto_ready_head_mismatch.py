@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "ops" / "autonomy"))
 
@@ -221,3 +223,86 @@ def test_the_cli_passes_the_campaign_auditor_and_hold(
     argv = ["ready-check", "--repo", GH, "--pr", "7", "--auditor", CAMPAIGN_AUDITOR, "--json"]
     _fx._cli(ws, *argv)
     assert seen["auditors"] == [CAMPAIGN_AUDITOR] and callable(seen["hold"])
+
+
+# --- master M-FR01-011: mergeable state, and the campaign's registered auditor ----------------
+#
+# ready-check reported #1717 READY on another account's PASS at an older head (taken as a pure
+# base merge) while GitHub showed mergeable_state "dirty". A dirty, behind, blocked or unknown
+# mergeable state refuses the ready line, and the campaign's registered auditor applies
+# without being passed by hand on every call.
+
+
+@pytest.mark.parametrize("state", ["dirty", "behind", "blocked", "unknown"])
+def test_a_dirty_behind_blocked_or_unknown_pr_is_not_ready(monkeypatch: Any, state: str) -> None:
+    monkeypatch.setattr(merge_policy, "evaluate", lambda *a, **k: _Met())
+    verdict = cto_campaign.ready_check(
+        GH,
+        7,
+        fetch=lambda repo, pr: {"state": "open", "head": FULL, "mergeable_state": state},
+        verdict_client=object(),
+        checks_client=object(),
+        merge_facts=object(),
+        all_checks=lambda repo, head: [],
+    )
+    assert verdict["ready"] is False
+    assert f"MERGEABLE_STATE_{state.upper()}" in _codes(verdict), verdict
+
+
+@pytest.mark.parametrize("state", ["clean", "unstable", "has_hooks"])
+def test_a_mergeable_pr_keeps_its_ready_line(monkeypatch: Any, state: str) -> None:
+    monkeypatch.setattr(merge_policy, "evaluate", lambda *a, **k: _Met())
+    verdict = cto_campaign.ready_check(
+        GH,
+        7,
+        fetch=lambda repo, pr: {"state": "open", "head": FULL, "mergeable_state": state},
+        verdict_client=object(),
+        checks_client=object(),
+        merge_facts=object(),
+        all_checks=lambda repo, head: [],
+    )
+    assert verdict["ready"] is True, verdict
+
+
+def test_the_registered_campaign_auditor_applies_without_a_flag(
+    ws: Path, gh: Any, monkeypatch: Any
+) -> None:
+    _open_campaign(ws, gh, 7, FULL)
+    assert _fx._cli(ws, "auditor", "set", "--session", CAMPAIGN_AUDITOR) == 0
+    assert cto_campaign.registered_auditors(ws) == [CAMPAIGN_AUDITOR]
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(
+        cto_campaign,
+        "ready_check",
+        lambda repo, pr: {"repo": repo, "pr": pr, "head": FULL, "ready": True, "findings": []},
+    )
+
+    def gate(verdict: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        seen.update(kwargs)
+        return verdict
+
+    monkeypatch.setattr(cto_campaign, "campaign_ready_gate", gate)
+    _fx._cli(ws, "ready-check", "--repo", GH, "--pr", "7", "--json")
+    assert seen["auditors"] == [CAMPAIGN_AUDITOR]
+
+
+def test_an_unregistered_auditor_pass_is_refused_through_the_cli(
+    ws: Path, gh: Any, monkeypatch: Any
+) -> None:
+    _open_campaign(ws, gh, 7, FULL)
+    assert _fx._cli(ws, "auditor", "set", "--session", CAMPAIGN_AUDITOR) == 0
+    monkeypatch.setattr(
+        cto_campaign,
+        "ready_check",
+        lambda repo, pr: {"repo": repo, "pr": pr, "head": FULL, "ready": True, "findings": []},
+    )
+    real_gate = cto_campaign.campaign_ready_gate
+    client = _Comments(("PASS", "session_another_account"))
+    monkeypatch.setattr(
+        cto_campaign,
+        "campaign_ready_gate",
+        lambda verdict, **kwargs: real_gate(
+            verdict, auditors=kwargs["auditors"], hold=None, client=client
+        ),
+    )
+    assert _fx._cli(ws, "ready-check", "--repo", GH, "--pr", "7") != 0
