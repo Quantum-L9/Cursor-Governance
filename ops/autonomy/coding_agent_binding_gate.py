@@ -4826,26 +4826,49 @@ _COMMAND_VARIABLE = re.compile(
 _SHELL_META = re.compile(r"[;&|<>()$`\\\n'\"]")
 
 
+#: One `NAME=value` opening a command line, ended by `;`, `&&` or a newline.
+_OPENING_VALUE = re.compile(
+    r"\A\s*(?:export\s+)?(?P<name>[A-Za-z_]\w*)="
+    r"(?:\"(?P<dq>[^\"]*)\"|'(?P<sq>[^']*)'|(?P<bare>[^\s;&|<>()$`'\"\\]*))"
+    r"[ \t]*(?:;|&&|\n)"
+)
+
+
+def _opening_values(command: str) -> dict[str, str]:
+    """``NAME=value`` settings that open ``command``, each ended by ``;``, ``&&`` or a
+    newline: the only ones certain to have run before any later command of the line. A
+    value is kept only when it is plain words (no shell metacharacters, quotes inside or
+    expansions)."""
+    found: dict[str, str] = {}
+    rest = command
+    while True:
+        match = _OPENING_VALUE.match(rest)
+        if match is None:
+            return found
+        value = next(v for v in match.group("dq", "sq", "bare") if v is not None)
+        if match.group("dq") is not None:
+            # Inside double quotes the shell expands $HOME; it is the one name resolved here.
+            home = str(Path.home())
+            value = value.replace("${HOME}", home).replace("$HOME", home)
+        if value.strip() and not _SHELL_META.search(value):
+            found[match.group("name")] = value
+        else:
+            found.pop(match.group("name"), None)
+        rest = rest[match.end() :]
+
+
 def _expand_command_variables(command: str, cwd: Path) -> str:
-    """``command`` with each unquoted ``$NAME`` command word replaced by the literal value
-    the command itself assigned it, when that value is plain words (no shell
-    metacharacters, quotes or expansions); otherwise unchanged.
+    """``command`` with each unquoted ``$NAME`` command word replaced by the plain value an
+    opening setting of the same line gave it (``_opening_values``); otherwise unchanged.
 
     The shell word-splits such a word into the command it runs, so that command is what is
     judged. Without this, the shared parser also reads the words after ``$NAME`` as a
-    command of their own (``$NAME`` could be a launcher), and a CTO's
-    ``D="python3 …/cto_campaign.py decide"; $D ask --question "…checks write…"`` was refused
-    as writing ``ask`` (CTO witness, lane GATE-EFFECT). A value naming a launcher (``env``,
-    ``exec``) is still unwrapped after the splice."""
-    try:
-        variables = _command_variables(_executed_segments(command), cwd)
-    except _TooDeep:
-        return command
-    plain: dict[str, str] = {}
-    for name, values in variables.items():
-        distinct = list(dict.fromkeys(values))
-        if len(distinct) == 1 and distinct[0].strip() and not _SHELL_META.search(distinct[0]):
-            plain[name] = distinct[0]
+    command of their own, and a CTO's ``D="python3 …/cto_campaign.py decide"; $D ask
+    --question "…checks write…"`` was refused as writing ``ask`` (CTO witness, lane
+    GATE-EFFECT). A setting after the use, inside a subshell or behind a condition is not
+    certain to have run, so its variable is left as written and judged as before (audit,
+    CTO DIRECTIVE M-FR01-017)."""
+    plain = _opening_values(command)
 
     def splice(found: re.Match[str]) -> str:
         name = found.group("braced") or found.group("name")
@@ -4853,48 +4876,6 @@ def _expand_command_variables(command: str, cwd: Path) -> str:
         return found.group(0) if value is None else found.group("lead") + value
 
     return _COMMAND_VARIABLE.sub(splice, command)
-
-
-def _split_command_variable(
-    command: list[str], segment: str, variables: dict[str, list[str]]
-) -> list[str] | None:
-    """The command an unquoted ``$NAME`` command word runs, word-split as the shell splits it,
-    when the command itself assigned ``NAME`` one literal value; else None.
-
-    Witness (CTO, lane GATE-EFFECT): ``D="python3 …/cto_campaign.py decide"; $D ask
-    --question "…checks write…"`` was judged with ``$D`` as an unknown program fed its
-    arguments, so ``ask`` read as a file it writes. The command is judged as what it runs;
-    a quoted ``"$D"`` is one word and is left as it is."""
-    if not command:
-        return None
-    match = _VARIABLE.fullmatch(command[0])
-    if match is None:
-        return None
-    name = match.group(1) or match.group(2)
-    values = list(dict.fromkeys(variables.get(name) or []))
-    if len(values) != 1:
-        return None
-    if re.search(rf"\"\$\{{?{re.escape(name)}\}}?\"", segment):
-        return None
-    known = {
-        key: distinct
-        for key, value in variables.items()
-        if len(distinct := list(dict.fromkeys(value))) == 1
-    }
-    known.setdefault("HOME", [str(Path.home())])
-
-    def substitute(found: re.Match[str]) -> str:
-        inner = found.group(1) or found.group(2)
-        return known[inner][0] if inner in known and inner != name else found.group(0)
-
-    text = _VARIABLE.sub(substitute, values[0])
-    if _VARIABLE.search(text) or "`" in text or "$(" in text:
-        return None
-    try:
-        split = shlex.split(text)
-    except ValueError:
-        return None
-    return split + command[1:] if split else None
 
 
 def _segment_write_targets(
@@ -4916,9 +4897,6 @@ def _segment_write_targets(
     shell reading stdin would run."""
     raw: list[str] = list(_redirect_targets(segment))
     command = _peel_launchers(words)
-    split = _split_command_variable(command, segment, variables)
-    if split is not None:
-        command = words = split
     paths: list[Path] = []
 
     def nested(text: str, where: Path) -> list[Path]:
@@ -5263,6 +5241,17 @@ def cto_bash_write_decision(
         is_fed = _is_fed(segment, fed_segments)
         piped = _literal_stdout(*previous) if previous and is_fed else None
         previous = (segment, stdin)
+        program = _peel_launchers(list(words))
+        if program and _VARIABLE.fullmatch(program[0]):
+            # The program is whatever the shell holds in that variable when the line runs;
+            # this line did not set it first (`_expand_command_variables`), so what it
+            # writes is unknown (audit, CTO DIRECTIVE M-FR01-017).
+            return Decision(
+                False,
+                f"{segment.strip()[:120]!r} runs the program held in {program[0]}, which this "
+                f"command does not set before it, so what it writes is undeterminable (fail "
+                f"closed). {law}",
+            )
         for here in list(cwds):
             if clock() > deadline:
                 return _budget_denial(segment.strip()[:80], "CTO write-target scan", budget_s)

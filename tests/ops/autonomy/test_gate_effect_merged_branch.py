@@ -156,3 +156,20 @@ def test_a_cto_variable_command_is_judged_as_what_it_runs(lane: Path, command: s
 )
 def test_a_cto_variable_command_that_writes_code_is_still_refused(lane: Path, command: str) -> None:
     assert not _cto(command, lane).allow, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # the assignment comes after the use: at run time $D is the shell's earlier value
+        '$D ops/x.py; D="echo"',
+        '$D -i s/1/2/ ops/x.py && D="echo"',
+        # a subshell assignment does not reach the outer shell
+        '(D="python3 ops/autonomy/cto_campaign.py decide"); $D ops/x.py',
+        # a conditional assignment may not run
+        'false && D="echo"; $D ops/x.py',
+    ],
+    ids=["after-use", "after-use-chained", "subshell", "conditional"],
+)
+def test_a_variable_the_command_may_not_have_set_is_not_spliced(lane: Path, command: str) -> None:
+    assert not _cto(command, lane).allow, command
