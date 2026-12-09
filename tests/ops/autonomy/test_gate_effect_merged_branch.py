@@ -348,3 +348,37 @@ def test_f3_replacing_a_dependency_in_place_is_refused(deps_repo: Path, tail: st
 )
 def test_f3_mutating_what_no_auditor_section_uses_is_allowed(deps_repo: Path, tail: str) -> None:
     assert _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
+
+
+# --- #1740 audit F3 (section 6): mutations judged by where they land, failing closed --------
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\ndef test_builder_first() -> None:\n    f = _refused\n"
+        "    f.__code__ = (lambda command: True).__code__\n",
+        "\n\ndef test_builder_first() -> None:\n    exec('_refused.__defaults__ = ()')\n",
+        "\n\nimport sys\n\n\ndef test_builder_first() -> None:\n"
+        "    getattr(sys, 'modules')[__name__]._refused = None\n",
+        "\n\ndef test_builder_first() -> None:\n    globals()['_refused'].__code__ = None\n",
+    ],
+    ids=["local-alias-of-dependency", "exec", "getattr-root", "globals-root"],
+)
+def test_f3_a_mutation_that_may_reach_a_dependency_is_refused(deps_repo: Path, tail: str) -> None:
+    assert not _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\ndef test_builder_patch(monkeypatch: pytest.MonkeyPatch) -> None:\n"
+        "    monkeypatch.setattr('os.sep', '/')\n",
+        "\n\ndef test_builder_dict() -> None:\n    data = {}\n    data['k'] = 1\n    assert data\n",
+        "\n\nimport types\n\n\ndef test_builder_obj() -> None:\n"
+        "    obj = types.SimpleNamespace()\n    setattr(obj, 'x', 1)\n    assert obj.x == 1\n",
+    ],
+    ids=["monkeypatch", "own-dict-in-test", "setattr-own-object"],
+)
+def test_f3_a_mutation_of_the_builders_own_values_is_allowed(deps_repo: Path, tail: str) -> None:
+    assert _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow

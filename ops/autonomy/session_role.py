@@ -1572,10 +1572,85 @@ def _dependencies_unchanged(
             if ast.dump(node) not in accepted:
                 return False
             wanted |= _used_names([node])
+    tainted = _tainted_names(new, wanted)
     for node in outside:
-        if ast.dump(node) not in accepted and _mutates_in_place(node, wanted):
+        if ast.dump(node) not in accepted and _mutates_in_place(node, tainted):
             return False
     return True
+
+
+#: Names that reach the module object, or run code that can reach it, wherever they appear.
+_MODULE_REACH = frozenset({"sys", "modules", "importlib", "builtins", "__builtins__"})
+_MODULE_REACH_CALLS = frozenset({"globals", "vars", "locals", "__import__"})
+#: Builtin calls that replace an attribute (``setattr``) or run text as code.
+_MUTATING_CALLS = frozenset({"setattr", "delattr", "exec", "eval", "compile"})
+
+
+def _mentions(node: ast.AST, names: set[str]) -> bool:
+    """True when ``node`` reads any of ``names`` or calls a module-reaching builtin."""
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Name) and inner.id in names:
+            return True
+        if (
+            isinstance(inner, ast.Call)
+            and isinstance(inner.func, ast.Name)
+            and inner.func.id in _MODULE_REACH_CALLS
+        ):
+            return True
+    return False
+
+
+def _bindings(tree: ast.Module) -> list[tuple[list[ast.AST], ast.AST | None]]:
+    """Every (targets, value) binding anywhere in ``tree``; an import binds its name to its
+    module (value None, judged by name below)."""
+    found: list[tuple[list[ast.AST], ast.AST | None]] = []
+    for inner in ast.walk(tree):
+        if isinstance(inner, ast.Assign):
+            found.append((list(inner.targets), inner.value))
+        elif isinstance(inner, (ast.AnnAssign, ast.AugAssign)) and inner.value is not None:
+            found.append(([inner.target], inner.value))
+        elif isinstance(inner, ast.NamedExpr):
+            found.append(([inner.target], inner.value))
+        elif isinstance(inner, (ast.For, ast.AsyncFor)):
+            found.append(([inner.target], inner.iter))
+        elif isinstance(inner, (ast.With, ast.AsyncWith)):
+            for item in inner.items:
+                if item.optional_vars is not None:
+                    found.append(([item.optional_vars], item.context_expr))
+        elif isinstance(inner, ast.comprehension):
+            found.append(([inner.target], inner.iter))
+    return found
+
+
+def _tainted_names(tree: ast.Module, wanted: set[str]) -> set[str]:
+    """Names that may refer to a dependency of the auditor's sections or to the module
+    object, anywhere in the file (#1740 audit F3, by effect): the dependencies themselves,
+    every route to the module object (``sys`` and its aliases, ``from sys import modules``,
+    ``importlib``, ``globals()``/``vars()``/``__import__``), and, to a fixed point, every
+    name any binding (assignment, ``for``/``with``/comprehension target, walrus) gives a
+    value that mentions a tainted name."""
+    tainted = set(wanted) | set(_MODULE_REACH)
+    for inner in ast.walk(tree):
+        if isinstance(inner, ast.Import):
+            for alias in inner.names:
+                if alias.name.split(".")[0] in _MODULE_REACH:
+                    tainted.add((alias.asname or alias.name).split(".")[0])
+        elif isinstance(inner, ast.ImportFrom):
+            if (inner.module or "").split(".")[0] in _MODULE_REACH:
+                tainted.update(alias.asname or alias.name for alias in inner.names)
+    bindings = _bindings(tree)
+    changed = True
+    while changed:
+        changed = False
+        for targets, value in bindings:
+            if value is None or not _mentions(value, tainted):
+                continue
+            for target in targets:
+                for name in (n.id for n in ast.walk(target) if isinstance(n, ast.Name)):
+                    if name not in tainted:
+                        tainted.add(name)
+                        changed = True
+    return tainted
 
 
 def _target_root(target: ast.AST) -> ast.AST:
@@ -1585,45 +1660,57 @@ def _target_root(target: ast.AST) -> ast.AST:
     return target
 
 
-def _names_module_object(target: ast.AST) -> bool:
-    """True when the chain reaches the module object itself (``sys.modules[…]``)."""
-    node = target
-    while isinstance(node, (ast.Attribute, ast.Subscript, ast.Starred)):
-        if (
-            isinstance(node, ast.Attribute)
-            and node.attr == "modules"
-            and isinstance(node.value, ast.Name)
-            and node.value.id == "sys"
-        ):
-            return True
-        node = node.value
-    return False
+def _unsafe_root(target: ast.AST, tainted: set[str]) -> bool:
+    """True unless ``target``'s chain is rooted in a plain name proven untainted."""
+    root = _target_root(target)
+    return not isinstance(root, ast.Name) or root.id in tainted
 
 
-def _mutates_in_place(node: ast.stmt, wanted: set[str]) -> bool:
-    """True when ``node``, anywhere in it (a test body runs before the auditor's too), assigns
-    or deletes through an attribute or subscript rooted in a name the auditor's sections
-    depend on, or in the module object: ``_refused.__code__ = …``,
-    ``sys.modules[__name__]._refused = …`` (#1740 audit F3). Such a statement replaces a
-    dependency without a statement that binds its name."""
+def _mutation_targets(node: ast.stmt) -> list[ast.AST]:
+    """Every target ``node`` writes or deletes through, anywhere in it."""
+    targets: list[ast.AST] = []
     for inner in ast.walk(node):
         if isinstance(inner, ast.Assign):
-            targets = list(inner.targets)
+            targets.extend(inner.targets)
         elif isinstance(inner, (ast.AugAssign, ast.AnnAssign)):
-            targets = [inner.target]
+            targets.append(inner.target)
         elif isinstance(inner, ast.Delete):
-            targets = list(inner.targets)
-        else:
+            targets.extend(inner.targets)
+        elif isinstance(inner, (ast.For, ast.AsyncFor)):
+            targets.append(inner.target)
+        elif isinstance(inner, (ast.With, ast.AsyncWith)):
+            targets.extend(i.optional_vars for i in inner.items if i.optional_vars is not None)
+        elif isinstance(inner, ast.comprehension):
+            targets.append(inner.target)
+    return targets
+
+
+def _mutates_in_place(node: ast.stmt, tainted: set[str]) -> bool:
+    """True when ``node``, anywhere in it (a builder test body runs before the auditor's
+    test too), can replace a dependency of the auditor's sections without binding its name
+    (#1740 audit F3, judged by effect, failing closed):
+
+    - a write or deletion through an attribute or subscript (assignment, augmented or
+      annotated assignment, ``del``, a ``for``/``with``/comprehension target) whose chain is
+      not rooted in a plain name proven untainted (``_tainted_names``);
+    - a builtin ``setattr``/``delattr`` whose object is not such a name;
+    - ``exec``/``eval``/``compile`` of anything (the text is unreadable here).
+
+    A mutation the gate cannot prove lands outside the sections' dependencies is refused."""
+    for target in _mutation_targets(node):
+        for part in ast.walk(target):
+            if isinstance(part, (ast.Attribute, ast.Subscript)) and _unsafe_root(part, tainted):
+                return True
+    for inner in ast.walk(node):
+        if not (isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name)):
             continue
-        for target in targets:
-            for part in ast.walk(target):
-                if not isinstance(part, (ast.Attribute, ast.Subscript)):
-                    continue
-                root = _target_root(part)
-                if isinstance(root, ast.Name) and root.id in wanted:
-                    return True
-                if _names_module_object(part):
-                    return True
+        name = inner.func.id
+        if name not in _MUTATING_CALLS:
+            continue
+        if name in {"exec", "eval", "compile"}:
+            return True
+        if not inner.args or _unsafe_root(inner.args[0], tainted):
+            return True
     return False
 
 
