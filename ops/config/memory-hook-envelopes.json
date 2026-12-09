@@ -21,12 +21,7 @@
     "cursor_client_status",
     "cursor_client_verify"
   ],
-  "write_operations": [
-    "write",
-    "ingest_candidate",
-    "close",
-    "write_probe"
-  ],
+  "write_operations": ["write", "ingest_candidate", "close", "write_probe"],
   "surfaces": {
     "cursor-session-start": {
       "callers": [
