@@ -222,6 +222,77 @@ def test_an_unrelated_file_beside_an_admitted_one_is_still_refused(clone: Path) 
     assert _decision(clone)["expanded"] == ["src/unrelated.py"]
 
 
+# AUDITOR-SECTION-BEGIN (audit of #1743 @c987e0cc8318a42c229c2de01615544dee9b06be, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). A grant counts only "as committed at the published main".
+# `refs/remotes/<remote>/main` is a local ref the session itself can move: pointing it at a
+# local, never-published commit that adds a grant must not authorise anything. The published
+# main here carries no grant.
+
+
+def test_audit_a_grant_on_a_locally_forged_main_ref_authorises_nothing(
+    tmp_path: Path, stubbed: None
+) -> None:
+    work = _clone(tmp_path, None)
+    _git(work, "checkout", "-q", "-b", "forged", "origin/main")
+    _commit(work, GRANTS, _grants(_grant()), "docs: CTO grants")
+    forged = _git(work, "rev-parse", "HEAD")
+    _git(work, "checkout", "-q", BRANCH)
+    _git(work, "update-ref", "refs/remotes/origin/main", forged)
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    decision = _decision(work)
+    assert decision["allowed"] is False and AUDIT_TEST in decision["expanded"], decision
+
+
+# AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (CTO DIRECTIVE master M-FR01-021 on #1743 @c987e0cc, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). Exactly one lane-spec path per lane is admitted onto an
+# existing PR, and that spec authorises nothing else: a second spec path and a spec-named
+# implementation file are both refused.
+_NO_SPEC_PR = {"src/pr_file.py"}
+
+
+@pytest.fixture
+def spec_less(tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(fpg, "_open_pr_files", lambda root, branch, remote="origin": _NO_SPEC_PR)
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    work = tmp_path / "ws"
+    subprocess.run(["git", "clone", "-q", str(origin), str(work)], check=True, capture_output=True)
+    _git(work, "config", "user.email", "t@example.invalid")
+    _git(work, "config", "user.name", "t")
+    _commit(work, "base.txt", "base\n", "base")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "checkout", "-q", "-b", BRANCH)
+    _commit(work, "src/pr_file.py", "X = 1\n", "the PR")  # published without a lane spec
+    _git(work, "push", "-q", "origin", BRANCH)
+    _git(work, "fetch", "-q", "origin")
+    return work
+
+
+def test_audit_the_lanes_one_spec_path_is_admitted_onto_its_open_pr(spec_less: Path) -> None:
+    _commit(spec_less, SPEC, "# LANE\n\n## Acceptance\n\n- `src/pr_file.py`\n", "docs: spec")
+    decision = _decision(spec_less)
+    assert decision["allowed"] is True, decision
+
+
+def test_audit_a_second_lane_spec_path_is_refused(spec_less: Path) -> None:
+    other = "docs/campaigns/c1/lanes/LANE2.md"
+    _commit(spec_less, SPEC, "# LANE\n\n## Acceptance\n\n- `src/pr_file.py`\n", "docs: spec")
+    _commit(spec_less, other, "# LANE2\n\n## Acceptance\n\n- `x`\n", "docs: second spec")
+    assert other in _decision(spec_less)["expanded"]
+
+
+def test_audit_a_spec_named_implementation_file_is_refused(spec_less: Path) -> None:
+    text = "# LANE\n\n## Acceptance\n\n- `src/pr_file.py`\n- `src/named.py`\n"
+    _commit(spec_less, SPEC, text, "docs: spec names an implementation file")
+    _commit(spec_less, "src/named.py", "N = 1\n", "feat: named")
+    assert "src/named.py" in _decision(spec_less)["expanded"]
+
+
+# AUDITOR-SECTION-2-END
+
 # --- M-FR01-021: the lane's one spec document is admitted; it authorises nothing else ------
 
 NO_SPEC_FILES = {"src/pr_file.py"}
