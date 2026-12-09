@@ -130,3 +130,27 @@ Tests: in the stacked PR, `tests/ops/autonomy/test_auditor_commission_protocol.p
 criteria stay `test_an_unregistered_sessions_self_launched_auditor_is_refused` (a parent that
 is not a commissioned CTO is refused) and `test_a_commissioned_ctos_launched_auditor_is_accepted`
 (the commission event is accepted).
+
+## M-FR01-017: an authentic operator-typed commission only
+
+Residual risk 2 is now observed rather than inferred. On 2026-12-09, `get_event` read an
+operator-typed prompt in a master CTO session. Its catchall carried `client_platform` and
+`server_received_wall_ms`, no `inbound_origin`, and its content was the typed string. A user
+event the session produced itself (a tool result) carries `tool_use_result`,
+`tool_result_meta` and `tool_result` content blocks instead. `commission_event_reason` now
+requires the positive client evidence and refuses any tool-result shape. That closes one
+defect: a user event mixing a `tool_result` block with `/lcto` text used to commission.
+
+| Case | Test |
+|---|---|
+| no operator client evidence | `test_a_commission_without_client_evidence_is_refused` |
+| self-produced tool result | `test_a_self_produced_tool_result_event_does_not_commission[*]` |
+| `/lcto` text beside a `tool_result` block | `test_lcto_text_beside_a_tool_result_block_does_not_commission` |
+| a seeded CTO's own `/lcto` (self-commissioning) | `test_a_seeded_ctos_own_lcto_does_not_self_commission` |
+| a commission typed into another parent | `test_a_commission_typed_into_another_parent_is_refused` |
+
+Residual risk 3 is concrete in this campaign. The FACTORY-RELIABILITY-01 CTO session is
+mcp-seeded (`origin: claude_code_mcp_seed`, parent = the master), so it has no
+operator-typed `/lcto` of its own and cannot commission an auditor under this lane alone.
+That needs chain verification (master commission plus a recorded launch of the reporting
+CTO), which is a CTO decision.

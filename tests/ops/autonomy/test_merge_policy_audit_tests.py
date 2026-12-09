@@ -421,3 +421,370 @@ def test_a_pass_with_no_supersede_anywhere_is_ready() -> None:
         mp._supersede_finding(REPO, PR, mp.audit_verdict.parse_comment(fakes.comments[0]), fakes)
         is None
     )  # type: ignore[arg-type]
+
+
+# ------------------------------------------------- CG-MP1: literal node --test recipe lines
+
+NODE_TEST = "tests/unit/widget-audit.test.ts"
+NODE_BYTES = b"import test from 'node:test';\ntest('widget', () => {});\n"
+NODE_SHA = hashlib.sha256(NODE_BYTES).hexdigest()
+NODE_REPO_MK = (
+    b"repo-test-fast: ## Bounded PR selection\n"
+    b"\tL9_MEMORY_MODE=disabled node --import tsx --test --test-timeout=240000 "
+    b"tests/unit/other.test.ts " + NODE_TEST.encode() + b"\n"
+    b"\n"
+    b"\t# a recipe comment\n"
+    b"\tL9_MEMORY_MODE=disabled node --import tsx --test --test-timeout=600000 "
+    b"--test-concurrency=1 \\\n\t\ttests/unit/continued.test.ts\n"
+    b"\n"
+    b"repo-test: ## Whole suite\n"
+    b"\tnode --test tests/unit/whole-suite-only.test.ts\n"
+)
+
+
+def _node_files(**extra: bytes) -> dict[str, bytes]:
+    files = {"Repo.mk": NODE_REPO_MK, NODE_TEST: NODE_BYTES}
+    files.update(extra)
+    return files
+
+
+def test_recipe_reader_collects_literal_node_test_lines() -> None:
+    assert mp.recipe_test_paths(NODE_REPO_MK.decode()) == [
+        "tests/unit/other.test.ts",
+        NODE_TEST,
+        "tests/unit/continued.test.ts",
+    ]
+
+
+def test_a_file_a_literal_node_test_recipe_line_names_is_collected() -> None:
+    """Website-Bot #446: the file Repo.mk's repo-test-fast recipe runs is not uncollected."""
+    result = _evaluate(Fakes(_node_files(), tests=((NODE_TEST, NODE_SHA),)))
+    assert result.met, result.findings
+
+
+def test_a_file_not_in_the_recipe_stays_uncollected() -> None:
+    for path in ("tests/unit/absent.test.ts", "tests/unit/whole-suite-only.test.ts"):
+        files = _node_files(**{path: NODE_BYTES})
+        result = _evaluate(Fakes(files, tests=((path, NODE_SHA),)))
+        assert _codes(result) == [mp.AUDIT_TEST_UNCOLLECTED], path
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "node --test --test-name-pattern=widget {f}",
+        "node --test --test-only {f}",
+        "node --test --test-shard=1/2 {f}",
+        "node --test --unknown-flag {f}",
+        "node --test $(TESTS) {f}",
+        "node --test tests/unit/*.test.ts {f}",
+        "node --test tests/unit {f}",
+        "node --test {f} && true",
+        "node --test {f} | tee log",
+        "node --test 'unterminated {f}",
+        "npx node --test {f}",
+        "node {f}",
+        "$(NODE) --test {f}",
+    ],
+)
+def test_an_unprovable_recipe_line_fails_closed(line: str) -> None:
+    repo_mk = f"repo-test-fast:\n\t{line.format(f=NODE_TEST)}\n".encode()
+    assert mp.recipe_test_paths(repo_mk.decode()) == []
+    result = _evaluate(Fakes(_node_files(**{"Repo.mk": repo_mk}), tests=((NODE_TEST, NODE_SHA),)))
+    assert _codes(result) == [mp.AUDIT_TEST_UNCOLLECTED]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"test.skip('widget', () => {});\n",
+        b"test('widget', { skip: true }, () => {});\n",
+        b"describe.todo('widget');\n",
+        # NM1: node:test runtime disabling on any test-context name, and the option shorthand.
+        b"test('widget', (t) => {\n  t.skip();\n});\n",
+        b"test('widget', (t) => {\n  t.skip('later');\n});\n",
+        b"test('widget', async (context) => {\n  context.todo();\n});\n",
+        b"const skip = true;\ntest('widget', { skip }, () => {});\n",
+        b"const todo = 'later';\ntest('widget', { timeout: 5, todo }, () => {});\n",
+        b"test('widget', { skip: 'reason' }, () => {});\n",
+        b"test('widget', { todo:true }, () => {});\n",
+    ],
+)
+def test_a_skipped_node_test_is_disabled(body: bytes) -> None:
+    sha = hashlib.sha256(body).hexdigest()
+    result = _evaluate(Fakes(_node_files(**{NODE_TEST: body}), tests=((NODE_TEST, sha),)))
+    assert _codes(result) == [mp.AUDIT_TEST_DISABLED]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # NM2: an explicitly enabled test, in Biome's formatting and its variants, holds.
+        b"test('widget', { skip: false }, () => {});\n",
+        b"test('widget', { skip: false, timeout: 5 }, () => {});\n",
+        b"test('widget', { todo: false }, () => {});\n",
+        b"test('widget', {\n  skip:   false,\n  todo:false,\n}, () => {});\n",
+    ],
+)
+def test_an_explicitly_enabled_node_test_holds(body: bytes) -> None:
+    sha = hashlib.sha256(body).hexdigest()
+    result = _evaluate(Fakes(_node_files(**{NODE_TEST: body}), tests=((NODE_TEST, sha),)))
+    assert result.met, result.findings
+
+
+def test_the_repo_test_fast_paths_variable_is_unchanged() -> None:
+    """REPO_TEST_FAST_PATHS still collects pytest roots, alone and beside a node recipe."""
+    assert mp.fast_paths(REPO_MK.decode()) == ["tests/ops/autonomy", "tests/ops/memory"]
+    assert mp.recipe_test_paths(REPO_MK.decode()) == []
+    assert _evaluate(Fakes(_files())).met
+    both = REPO_MK + b"\n" + NODE_REPO_MK
+    files = _files(**{"Repo.mk": both})
+    files[NODE_TEST] = NODE_BYTES
+    assert _evaluate(Fakes(files)).met
+    assert _evaluate(Fakes(files, tests=((NODE_TEST, NODE_SHA),))).met
+    path = "tests/governance/test_widget_audit.py"
+    files[path] = TEST_BYTES
+    assert _codes(_evaluate(Fakes(files, tests=((path, TEST_SHA),)))) == [mp.AUDIT_TEST_UNCOLLECTED]
+
+
+# ------------------------------------------------- CG-MP2: the disabled check covers the PR change
+
+BASE = "b" * 40
+FOREIGN_TODO = (
+    b'void test("another lane\'s open finding", {\n'
+    b'  todo: "C11-L7-F04: an open finding witness, already on the base branch",\n'
+    b"}, () => {\n  assert.ok(true);\n});\n"
+)
+BASE_FILE = (
+    b"import test from 'node:test';\nimport assert from 'node:assert/strict';\n\n" + FOREIGN_TODO
+)
+AUDIT_BLOCK = (
+    b'\nvoid test("AUDIT-1: the audit criterion", () => {\n  assert.equal(1 + 1, 2);\n});\n'
+)
+
+
+class BaseFakes(Fakes):
+    """``Fakes`` that also serve files at the merge base, and report that merge base."""
+
+    def __init__(self, files: dict[str, bytes], base_files: dict[str, bytes], **kwargs: Any):
+        super().__init__(files, **kwargs)
+        self.base_files = base_files
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        if sha == BASE:
+            self.read.append(f"{BASE}:{path}")
+            return self.base_files.get(path)
+        return super().file_bytes(repo, sha, path)
+
+
+class MergeBase:
+    """``MergeFacts`` whose optional ``merge_base`` names ``BASE`` (or raises)."""
+
+    def __init__(self, error: Exception | None = None):
+        self.error = error
+
+    def merge_base(self, repo: str, pr: int, head: str) -> str:
+        assert head == HEAD
+        if self.error is not None:
+            raise self.error
+        return BASE
+
+
+def _scoped(head_body: bytes, base_body: bytes | None = BASE_FILE, facts: Any = None) -> list[str]:
+    sha = hashlib.sha256(head_body).hexdigest()
+    base_files = {} if base_body is None else {NODE_TEST: base_body}
+    fakes = BaseFakes(_node_files(**{NODE_TEST: head_body}), base_files, tests=((NODE_TEST, sha),))
+    result = _evaluate(fakes, merge_facts=MergeBase() if facts is None else facts)
+    return _codes(result)
+
+
+def test_a_foreign_todo_beside_an_enabled_audit_block_holds() -> None:
+    """Website-Bot #450: an open-finding todo already on the base is not the audit test."""
+    assert _scoped(BASE_FILE + AUDIT_BLOCK) == []
+    # The same file with no merge base to compare against is scanned whole and refused.
+    assert _scoped(BASE_FILE + AUDIT_BLOCK, facts=object()) == [mp.AUDIT_TEST_DISABLED]
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        b'\nvoid test("AUDIT-1", { todo: "later" }, () => {});\n',
+        b'\nvoid test("AUDIT-1", (t) => {\n  t.skip();\n});\n',
+        b'\nvoid test("AUDIT-1", async (context) => {\n  context.todo("x");\n});\n',
+        b'\nconst skip = true;\nvoid test("AUDIT-1", { skip }, () => {});\n',
+        b'\ndescribe.skip("AUDIT-1", () => {\n  test("inner", () => {});\n});\n',
+        b'\nfor (const name of ["a", "b"]) {\n  test(name, { skip: name }, () => {});\n}\n',
+        b'\ntest\n  .skip("AUDIT-1", () => {});\n',
+    ],
+)
+def test_a_disabled_audit_block_is_refused(block: bytes) -> None:
+    assert _scoped(BASE_FILE + block) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_a_base_block_the_pr_disables_is_refused() -> None:
+    base = BASE_FILE + AUDIT_BLOCK
+    head = BASE_FILE + AUDIT_BLOCK.replace(
+        b'criterion", () =>', b'criterion", { skip: true }, () =>'
+    )
+    assert _scoped(head, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_a_foreign_todo_the_pr_changes_is_in_scope() -> None:
+    head = BASE_FILE.replace(b"already on the base branch", b"reworded by this PR") + AUDIT_BLOCK
+    assert _scoped(head) == [mp.AUDIT_TEST_DISABLED]
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        # Unlocatable: an unterminated template literal, then an unbalanced bracket.
+        BASE_FILE + AUDIT_BLOCK + b"const note = `open\n",
+        BASE_FILE + AUDIT_BLOCK + b"void test('x', () => {\n",
+    ],
+)
+def test_an_unlocatable_block_falls_back_to_the_whole_file(head: bytes) -> None:
+    assert _scoped(head) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_an_unlocatable_base_or_merge_base_falls_back_to_the_whole_file() -> None:
+    head = BASE_FILE + AUDIT_BLOCK
+    assert _scoped(head, BASE_FILE + b"const broken = 'open\n") == [mp.AUDIT_TEST_DISABLED]
+    assert _scoped(head, facts=MergeBase(RuntimeError("compare failed"))) == [
+        mp.AUDIT_TEST_DISABLED
+    ]
+
+
+def test_a_file_new_at_the_head_is_scanned_whole() -> None:
+    assert _scoped(BASE_FILE + AUDIT_BLOCK, base_body=None) == [mp.AUDIT_TEST_DISABLED]
+    assert _scoped(AUDIT_BLOCK, base_body=None) == []
+
+
+def test_the_finding_names_its_scope() -> None:
+    sha = hashlib.sha256(BASE_FILE + b"\nvoid test('A', { todo: 'x' }, () => {});\n").hexdigest()
+    files = _node_files(**{NODE_TEST: BASE_FILE + b"\nvoid test('A', { todo: 'x' }, () => {});\n"})
+    fakes = BaseFakes(files, {NODE_TEST: BASE_FILE}, tests=((NODE_TEST, sha),))
+    (finding,) = _evaluate(fakes, merge_facts=MergeBase()).findings
+    assert f"code the PR adds or changes since merge base {BASE}" in finding.detail
+
+
+def test_js_top_level_chunks() -> None:
+    source = (
+        "import x from 'y';\n"
+        "const s = 'a ) ] } b';\n"
+        'const d = "{ not a block";\n'
+        "const t = `tick ${ { a: [1, 2] }.a } ) and ${`nested ${x}`}`;\n"
+        "const r = /[)\\]}]+/g; const half = 4 / 2;\n"
+        "/* a ) comment */\n"
+        "// another ) comment\n"
+        "test('x', () => {\n  const y = { a: 1 };\n  return y;\n});\n"
+    )
+    chunks = mp.js_top_level_chunks(source)
+    assert chunks is not None
+    assert chunks[-1].startswith("test('x', () => {") and chunks[-1].endswith("})")
+    assert "const half = 4 / 2" in chunks
+    for broken in ("test('x', () => {", "const s = 'open", "/* open", "const t = `open", "a)"):
+        assert mp.js_top_level_chunks(broken) is None, broken
+
+
+# AUDITOR-SECTION-BEGIN (audit of #1718 @196e1554ef6999126acae114af35287c70e4e9aa)
+# A disabling options value declared in a top-level chunk that is already on the base branch is
+# applied to an audit test by a reference in code the PR adds or changes. The reference carries no
+# skip/todo token, so a scan limited to changed chunks finds nothing while node:test still skips
+# (or todo-marks) the audit test. Website-Bot's tests/unit/c11-enforcement-lifecycle.test.ts:578 at
+# f990a4be7ea0123c241cce2420ca65ddbb3d202e already carries this shape (needsPresentationSchema()
+# returning { skip: ... }). The whole-file scan before CG-MP2 refused it; the scoped scan must too.
+
+_AUD_BASE_OPTIONS_HELPER = BASE_FILE + (
+    b"const offWhenMissing = (): { skip?: string } =>\n"
+    b'  existsSync("absent") ? {} : { skip: "NOT_RUN: awaiting an input" };\n'
+)
+_AUD_BASE_OPTIONS_OBJECT = BASE_FILE + b'const pending = { todo: "C11-L7-F09: open finding" };\n'
+
+
+@pytest.mark.parametrize(
+    ("base", "block"),
+    [
+        (
+            _AUD_BASE_OPTIONS_HELPER,
+            b'\nvoid test("AUDIT-1: the audit criterion", offWhenMissing(), () => {\n'
+            b"  assert.equal(1 + 1, 2);\n});\n",
+        ),
+        (
+            _AUD_BASE_OPTIONS_OBJECT,
+            b'\nvoid test("AUDIT-1: the audit criterion", pending, () => {\n'
+            b"  assert.equal(1 + 1, 2);\n});\n",
+        ),
+    ],
+    ids=["base-helper-returns-skip", "base-object-carries-todo"],
+)
+def test_aud_1718_a_base_disabling_option_applied_by_pr_code_is_refused(
+    base: bytes, block: bytes
+) -> None:
+    assert _scoped(base + block, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_aud_1718_a_pr_reference_to_a_base_disabling_option_on_an_audit_block_is_refused() -> None:
+    """The builder rebinds the auditor's enabled block to the base helper: refused."""
+    base = _AUD_BASE_OPTIONS_HELPER + AUDIT_BLOCK
+    head = _AUD_BASE_OPTIONS_HELPER + AUDIT_BLOCK.replace(
+        b'criterion", () =>', b'criterion", offWhenMissing(), () =>'
+    )
+    assert _scoped(head, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+# AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (audit of #1732 @338969878bdd5e03311dd53462dd0a6c6659899f)
+# MP2-FIX taints a name only when a single top-level chunk both binds it and carries the
+# disabling form. A binding the first-name regex does not read (a second declarator, a
+# destructuring pattern) or a declaration that js_top_level_chunks splits at a top-level newline
+# after `=>` (the Website-Bot needsPresentationSchema shape) still escapes the scoped scan.
+
+
+@pytest.mark.parametrize(
+    ("base_tail", "use"),
+    [
+        (
+            b'const ready = true, offWhenMissing = { skip: "NOT_RUN: awaiting an input" };\n',
+            b"offWhenMissing",
+        ),
+        (
+            b"const { offWhenMissing } = "
+            b'{ offWhenMissing: { skip: "NOT_RUN: awaiting an input" } };\n',
+            b"offWhenMissing",
+        ),
+        (
+            b'const offWhenMissing = () =>\n  ({ skip: "NOT_RUN: awaiting an input" });\n',
+            b"offWhenMissing()",
+        ),
+    ],
+    ids=["second-declarator", "destructuring", "arrow-split-at-newline"],
+)
+def test_aud_1732_a_base_disabling_binding_in_any_declaration_form_is_refused(
+    base_tail: bytes, use: bytes
+) -> None:
+    base = BASE_FILE + base_tail
+    block = b'\nvoid test("AUDIT-1: the audit criterion", ' + use + b", () => {});\n"
+    assert _scoped(base + block, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+# AUDITOR-SECTION-2-END
+
+
+# AUDITOR-SECTION-3-BEGIN (audit of #1732 @3cb8a8b123c1ad75c713351e286648d0c6c25243)
+# A base binding built by spreading a tainted base object (`const off = { ...base }`) carries the
+# disabling option, but `_refers_to` excludes a name preceded by `.`, so `...base` is not read as a
+# reference and `off` is never tainted. The whole-file scan before CG-MP2 refused this file.
+
+
+def test_aud_1732_a_spread_of_a_base_disabling_object_is_refused() -> None:
+    base = BASE_FILE + (
+        b'const pending = { skip: "NOT_RUN: awaiting an input" };\n'
+        b"const offWhenMissing = { ...pending, timeout: 5000 };\n"
+    )
+    block = b'\nvoid test("AUDIT-1: the audit criterion", offWhenMissing, () => {});\n'
+    assert _scoped(base + block, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+# AUDITOR-SECTION-3-END
