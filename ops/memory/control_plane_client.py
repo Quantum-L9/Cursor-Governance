@@ -26,7 +26,12 @@ from typing import Any
 
 from ops.memory.canonical_validation import CanonicalValidator, ValidationUnavailable
 from ops.memory.hook_carrier import HOSTED, REMOTE_CARRIERS, CarrierError, resolve_carrier
-from ops.memory.hook_envelope import HookEnvelope, envelope_for, operator_principal
+from ops.memory.hook_envelope import (
+    HookEnvelope,
+    envelope_for,
+    forbidden_for_hooks,
+    operator_principal,
+)
 from ops.memory.receipts import (
     CandidateReceipt,
     CapabilitiesReceipt,
@@ -704,8 +709,22 @@ class MemoryControlPlaneClient:
         the runtime is wrong and nothing canonical is degraded — the *caller*
         asked for more than its surface may. The error text starts with
         ``REJECTED:envelope`` so consumers can tell it from a memory rejection.
+
+        An operation the memory server forbids for every hook principal
+        (``HOOK_FORBIDDEN_OPERATIONS``: ``distill``, ``phase_lock``, …) is
+        refused on a hook surface first, whatever the binding or carrier: no
+        runtime state can make it admissible, so it never reaches a spawn, a
+        relay queue or the hosted endpoint (MEM-G6).
         """
 
+        if self.envelope is not None and forbidden_for_hooks(operation):
+            reason = self.envelope.violation(operation)
+            return self._outcome(
+                operation,
+                OutcomeStatus.REJECTED,
+                _Raw(None, None, "EnvelopeViolation", reason, 0),
+                error_override=reason,
+            )
         if not (self.binding.ok and self.binding.memory_cli):
             return self._outcome(
                 operation,

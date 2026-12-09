@@ -198,6 +198,39 @@
           }
         }
       }
+    },
+    "pin_attributions": {
+      "description": "[M-127] (d): pins the change adds inside a declared generator's REPRODUCED output, attributed to that generator instead of failing pins_resolvable. A hand-added pin, or a pin in an output that did not reproduce, is a pins_resolvable finding instead. Empty when no such pin.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "generator_index",
+          "command",
+          "path",
+          "pins"
+        ],
+        "properties": {
+          "generator_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "command": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "pins": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }
