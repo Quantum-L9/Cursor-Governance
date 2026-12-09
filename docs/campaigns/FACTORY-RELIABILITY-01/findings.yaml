@@ -1233,13 +1233,15 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
   workstream: W6
   lane: FINDINGS-STATE
-  disposition: routed
+  disposition: invalid-superseded
   evidence:
-  - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1704
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1709
-  owner: CTO
-  tracking: CG#1704
+  - Quantum-L9/Cursor-Governance@d999f5b5 (#1709 merged 2026-12-09T00:02:00Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
+  - CTO DIRECTIVE M-FR01-016 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:56Z)
+  notes: '#1704''s items are carried by #1709''s briefs and this inventory: binary-lock FR-008, test collection
+    FR-062, GATE-FX-2 provenance FR-100. Close recommended to the CTO; not closed by this lane.'
 - id: FR-092
   title: Children not archived at the halt (AUDITOR-ATTEST, PE-B, Memory P3/P4/P5/MEM-AUDIT) hold open
     work.
@@ -1719,3 +1721,43 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1723
   owner: l9-ci-core owners
   tracking: CORE-IDENTITY-CHECK lane
+- id: FR-128
+  title: 'CG #1608 (docs/working-tree-2026-12-07) is an unowned pre-campaign dump of a local docs worktree
+    (328 files, +28092/-15469): not superseded (none of its 78 added files is on main), but unmergeable
+    as-is because it deletes docs live files still cite (commands/lcto.md and docs/ACCOUNT_FIELDS.md cite
+    docs/account-fields; CG-ARC-01 CAMPAIGN.yaml cites the 11-18-26 migration campaign).'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1608
+  - CTO DIRECTIVE M-FR01-016 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:56Z)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1608
+  - Quantum-L9/Cursor-Governance@57ddc309:commands/lcto.md (cites docs/account-fields)
+  - Quantum-L9/Cursor-Governance@origin/main:docs/campaigns/scu-2026-12/CG-ARC-01/CAMPAIGN.yaml (cites
+    L9_Governance_Authority_Migration_Campaign_v1)
+  - 'git merge-tree origin/main docs/working-tree-2026-12-07: clean; 3 commits ahead, behind main'
+  owner: FINDINGS-STATE
+  tracking: 'FINDINGS-STATE (W6): salvage the 78 additive docs (cog-rebirth roadmap, end-session-12-05-26
+    briefs, 12-07-26 campaign docs, plans/archive) once the audit queue is under ~10; drop the renames
+    and deletions; then close #1608'
+  notes: not closed by this lane; no new PR opened while the audit queue exceeds ~10 (M-FR01-016)
+- id: FR-129
+  title: 'CG #1676 (feat/l9-feedback-gateway, author cryptoxdog) adds a fail-closed n8n L9 Feedback gateway
+    (ops/feedback_gateway/gate.py, 892 lines, with tests): not superseded (no feedback gateway on main),
+    CI green except a cancelled pr/body run, 155 commits behind main; its only shared surfaces are the
+    ops/secrets Infisical mirror and a capability_bind test.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1676
+  - CTO DIRECTIVE M-FR01-016 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:56Z)
+  workstream: W5
+  lane: VAULT-ACCESS
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1676
+  - 'head f4158708: 23 checks success, pr/body cancelled 2026-12-08T22:57:56Z'
+  - diff touches ops/secrets/infisical-cursor-governance.yaml (feedback_chat_credentials names only) and
+    tests/ops/memory/test_hosted_hook_carrier.py
+  owner: VAULT-ACCESS (secrets-mirror and capability-bind review); feature owner cryptoxdog
+  tracking: 'CG#1676: merge main in, re-run pr/body, audit'
