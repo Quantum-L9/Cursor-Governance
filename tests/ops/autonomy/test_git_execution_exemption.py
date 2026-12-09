@@ -50,7 +50,8 @@ def open_pr(monkeypatch: pytest.MonkeyPatch) -> None:
         open_pr_probe, "open_pr_for_branch", lambda root, branch, remote="origin": True
     )
     monkeypatch.setattr(
-        "first_publication_gate._scope_expanding_files", lambda root, branch, remote: []
+        "first_publication_gate._scope_expanding_files",
+        lambda root, branch, remote, source=None: [],
     )
 
 

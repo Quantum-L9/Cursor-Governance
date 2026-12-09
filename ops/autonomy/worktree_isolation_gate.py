@@ -357,6 +357,69 @@ def _git_words(segment: str) -> tuple[list[str], int] | None:
     return words, index
 
 
+#: `git init` options that take the next word as their value.
+_INIT_VALUED = frozenset(
+    {"-b", "--initial-branch", "--template", "--separate-git-dir", "--object-format", "--shared"}
+)
+
+
+def _fresh_repository_segments(
+    pairs: list[tuple[str, Path | None]],
+) -> set[tuple[str, Path]]:
+    """(segment, directory) pairs that run in a repository an earlier ``git init`` of the
+    same command creates where nothing exists yet (lane GATE-EFFECT).
+
+    Such a repository holds no work but what the command itself puts there, so its dirt is
+    its own: before this, the directory did not exist when the hook ran, ``git_toplevel``
+    found nothing, and the segment was judged by the session checkout's dirt (witness: a
+    `git checkout` in a scratch repository this command had just made was refused as a
+    branch switch in the lane worktree). A directory that already exists is judged as
+    before; `git init` re-initialises an existing repository without emptying it."""
+    created: set[Path] = set()
+    fresh: set[tuple[str, Path]] = set()
+    for segment, directory in pairs:
+        if directory is None:
+            continue
+        here = Path(os.path.normpath(directory))
+        parsed = _git_words(segment)
+        if parsed is None:
+            continue
+        words, index = parsed
+        # --git-dir / --work-tree / a GIT_* assignment point the segment elsewhere.
+        redirected = bool(_repo_option_paths(words, index, here)) or bool(
+            _GIT_ENV_ASSIGNMENT.search(segment)
+        )
+        if here in created and not redirected:
+            fresh.add((segment, directory))
+        if index >= len(words) or words[index] != "init":
+            continue
+        operands: list[str] = []
+        rest = words[index + 1 :]
+        skip = False
+        for word in rest:
+            if skip:
+                skip = False
+                continue
+            if word in _INIT_VALUED:
+                skip = True
+                continue
+            if not word.startswith("-"):
+                operands.append(word)
+        target = here
+        if operands:
+            written = Path(operands[0])
+            if not _STATIC_DIR.match(operands[0]):
+                continue
+            target = Path(os.path.normpath(written if written.is_absolute() else here / written))
+        if not target.exists():
+            created.add(target)
+    return fresh
+
+
+#: A directory operand the gate can pin: no expansion, glob or quoting left in it.
+_STATIC_DIR = re.compile(r"^[^\s$`'\"\\*?\[\]{}~]+$")
+
+
 def _repo_option_paths(words: list[str], stop: int, base: Path) -> list[Path | None]:
     """Resolved ``--git-dir`` / ``--work-tree`` values before the subcommand."""
     found: list[Path | None] = []
@@ -550,15 +613,20 @@ def command_violates_worktree_isolation(command: str, *, root: Path | None = Non
     # `cd <scratch clone> && git checkout --detach <sha>` was judged by the
     # session checkout's dirt and refused. Unknown targets keep the session root.
     targets: dict[str, list[Path | None]] = {}
-    for segment, directory in segments_with_directories(command, root):
+    pairs = segments_with_directories(command, root)
+    for segment, directory in pairs:
         if segment_head(segment) == "git":
             targets.setdefault(segment, []).append(directory)
+    # An earlier `export GIT_DIR=…` anywhere moves every later segment: no exemption then.
+    fresh = set() if _GIT_ENV_ASSIGNMENT.search(sanitized) else _fresh_repository_segments(pairs)
     dirt: dict[tuple[Path | None, bool], bool] = {}
 
     def dirty_for(segment: str, *, ignore_runtime_state: bool = False) -> bool:
         # The same text can run in several repositories; any dirty one counts.
         verdict = False
         for directory in targets.get(segment) or [root]:
+            if directory is not None and (segment, directory) in fresh:
+                continue  # a repository this command creates: no work but its own
             repo = root
             if directory is not None and directory != root:
                 repo = git_toplevel(directory) or root

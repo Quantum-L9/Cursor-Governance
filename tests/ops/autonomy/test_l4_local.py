@@ -131,7 +131,8 @@ def test_gate_denies_mid_execution_remote_mutation(
     # lacks; an unreadable scope denies (G01b/X4). Pin it in-scope so this keeps
     # testing that L4 phase does not decide the push.
     monkeypatch.setattr(
-        "first_publication_gate._scope_expanding_files", lambda root, branch, remote: []
+        "first_publication_gate._scope_expanding_files",
+        lambda root, branch, remote, source=None: [],
     )
     assert evaluate("Bash", {"command": "git push -u origin HEAD"}, root=stacked_repo) is None
 

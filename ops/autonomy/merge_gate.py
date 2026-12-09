@@ -1771,13 +1771,55 @@ def _git_builtin_names() -> frozenset[str]:
     return _git_builtins()
 
 
+#: The body of an inline alias (`git -c alias.x='reset --hard' x`), read without `git`.
+_ALIAS_NEVER_WAIVED = re.compile(r"\breset\b[^;&|]*\s--hard\b|\bclean\s+-fd\b", re.I)
+_NEVER_WAIVE_TEXT = (HARD_RESET_BASH, CLEAN_FD_BASH, ADMIN_MERGE_BASH, _ALIAS_NEVER_WAIVED)
+
+
+def _executes_never_waived(command: str) -> bool:
+    """True when a command this one executes is a hard reset, a ``git clean -fd`` or an admin
+    merge (lane GATE-EFFECT).
+
+    Judged on each executed command's own argv, as ``_forces_push`` judges a push: before
+    this, the patterns ran over the whole line, so a heredoc that wrote a note mentioning
+    ``git reset --hard``, or a ``gh api`` call whose body quoted it, was refused as a hard
+    reset. A git word that is not a builtin (an alias) and a command the parser cannot read
+    are still judged by the patterns on their own text (fail closed).
+    """
+    try:
+        commands = unwrap_command(strip_heredoc_bodies(command)).commands
+    except Exception:  # noqa: BLE001 - an unreadable command keeps the old, wider rule
+        return any(pattern.search(command) for pattern in _NEVER_WAIVE_TEXT)
+    builtins = None
+    for inner in commands:
+        try:
+            words = _argv_skip_env(segment_words(inner))
+        except ValueError:
+            if any(pattern.search(inner) for pattern in _NEVER_WAIVE_TEXT):
+                return True
+            continue
+        if words and Path(words[0]).name == "gh":
+            if words[1:3] == ["pr", "merge"] and "--admin" in words:
+                return True
+            continue
+        sub, args = _git_subcommand(words)
+        if sub is None:
+            continue
+        if sub == "reset" and "--hard" in args:
+            return True
+        if sub == "clean" and args[:1] == ["-fd"]:
+            return True
+        if sub in {"reset", "clean"}:
+            continue
+        if builtins is None:
+            builtins = _git_builtin_names()
+        if sub not in builtins and any(pattern.search(inner) for pattern in _NEVER_WAIVE_TEXT):
+            return True
+    return False
+
+
 def _never_waive_command(command: str) -> bool:
-    return bool(
-        _forces_push(command)
-        or HARD_RESET_BASH.search(command)
-        or CLEAN_FD_BASH.search(command)
-        or ADMIN_MERGE_BASH.search(command)
-    )
+    return _forces_push(command) or _executes_never_waived(command)
 
 
 def _never_waive_tool(tool_name: str, tool_input: dict[str, Any]) -> bool:
@@ -2539,7 +2581,7 @@ def _ff_expand(words: list[str], variables: dict[str, list[str]]) -> tuple[list[
     if not head:
         return words, None
     match = _FF_EXPANSION.match(head[0])
-    resolvable = bool(match) and (match.group(1) or match.group(3)) in variables
+    resolvable = match is not None and (match.group(1) or match.group(3)) in variables
     if (
         _ff_unreadable(head[0])
         and not resolvable
