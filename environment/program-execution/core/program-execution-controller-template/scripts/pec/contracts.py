@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import fnmatch
 import re
+import shlex
 from pathlib import Path
 from typing import Any
 
 from .common import digest_object, load_json, write_json
 from .ledger import EventLedger
+from .runtime import verification_receipt_path
 from .state import StateDB
 
 ACTIONS = {
@@ -73,6 +75,9 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
     ``.github/**`` matches ``.github/workflows/x.yml`` and never
     ``authority/admitted/.github/x.yml``.
 
+    A path under a FORBIDDEN_WRITE_DIRECTORIES name, at any depth, matches no
+    pattern.
+
     ``PurePosixPath.match`` used to be a fallback here. It is right-anchored
     (it matches a suffix of the path's segments), so a pattern also matched the
     same name under any parent directory. For a root-anchored match it accepts
@@ -81,6 +86,12 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
     matches.
     """
     normalized = normalize_repo_path(path, allow_glob=False)
+    # No scope grants a path under a forbidden directory (#1468): a broad glob
+    # such as `**/*.md` stays a valid scope, and `*` crosses `/`, so without this
+    # it would also match `.l9/notes.md`. Refused here, where every write-scope
+    # check (verify gate, mediated writes, generator outputs) asks.
+    if forbidden_write_directory(normalized) is not None:
+        return False
     for raw in patterns:
         directory_scope = isinstance(raw, str) and raw.strip().replace("\\", "/").endswith("/")
         pattern = normalize_repo_path(raw, allow_glob=True)
@@ -89,6 +100,31 @@ def path_allowed(path: str, patterns: list[str]) -> bool:
         if fnmatch.fnmatchcase(normalized, pattern):
             return True
     return False
+
+
+#: Directory names no worker write may land under, at any depth (#1468, lane PE-A).
+#: Control state (.l9, .git), the governance symlink plane (.cursor-commands) and
+#: tool caches (.venv, node_modules, __pycache__): formatters and linters ignore
+#: them, so a write there is never checked, and some are not the repository's.
+#: environment/program-execution/scripts/campaign_input.py refuses a scope that can
+#: name one at intake and restates this tuple; a test holds the two equal.
+FORBIDDEN_WRITE_DIRECTORIES = (
+    ".l9",
+    ".cursor-commands",
+    ".git",
+    ".venv",
+    "node_modules",
+    "__pycache__",
+)
+
+
+def forbidden_write_directory(path: str) -> str | None:
+    """The forbidden directory a repository path lies under, or None."""
+    parts = str(path).replace("\\", "/").split("/")
+    for part in parts:
+        if part in FORBIDDEN_WRITE_DIRECTORIES:
+            return part
+    return None
 
 
 #: Optional Source Contract fields for mediated writes (lane P1-B). A task may
@@ -131,21 +167,145 @@ def _mediated_write_declarations(contract: dict[str, Any]) -> dict[str, Any]:
             raise ContractError("generators must be a list")
         normalized: list[dict[str, Any]] = []
         for index, item in enumerate(generators):
-            if not isinstance(item, dict) or set(item) != {"command", "outputs"}:
-                raise ContractError(f"generators[{index}] must be exactly {{command, outputs}}")
+            if (
+                not isinstance(item, dict)
+                or not {"command", "outputs"} <= set(item) <= GENERATOR_FIELDS
+            ):
+                raise ContractError(
+                    f"generators[{index}] must be exactly {{command, outputs}} plus an "
+                    "optional network"
+                )
             command = item["command"]
             if not isinstance(command, str) or not command.strip() or "\n" in command:
                 raise ContractError(f"generators[{index}].command must be one non-empty line")
             outputs = item["outputs"]
             if not isinstance(outputs, list) or not outputs:
                 raise ContractError(f"generators[{index}].outputs must be a non-empty list")
+            entry: dict[str, Any] = {
+                "command": command.strip(),
+                "outputs": [normalize_repo_path(pattern) for pattern in outputs],
+            }
+            if "network" in item:
+                entry["network"] = _generator_network(index, item["network"])
+            normalized.append(entry)
+        out["generators"] = normalized
+    return out
+
+
+#: The keys a `generators` entry may carry (P1-B; `network` lane PEC-GENERATORS).
+GENERATOR_FIELDS = frozenset({"command", "outputs", "network"})
+
+#: One exact, lowercase DNS host name: no scheme, port, path or wildcard.
+GENERATOR_NETWORK_HOST = re.compile(
+    r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+
+
+def _generator_network(index: int, network: Any) -> list[str]:
+    """A generator's declared hosts, or ContractError naming the field."""
+    if not isinstance(network, list) or not network:
+        raise ContractError(f"generators[{index}].network must be a non-empty list of hosts")
+    hosts: list[str] = []
+    for host in network:
+        if not isinstance(host, str) or not GENERATOR_NETWORK_HOST.match(host):
+            raise ContractError(
+                f"generators[{index}].network entry {host!r} is not one exact lowercase host "
+                "(no scheme, port, path or wildcard)"
+            )
+        if host in hosts:
+            raise ContractError(f"generators[{index}].network repeats {host!r}")
+        hosts.append(host)
+    return hosts
+
+
+def command_argv(command: str) -> tuple[str, ...]:
+    """A command as the argv it runs, so spacing between tokens never decides equality."""
+    try:
+        return tuple(shlex.split(command))
+    except ValueError:
+        return tuple(command.split())
+
+
+def generator_validation_overlap(
+    generators: list[Any], validation_commands: list[Any]
+) -> list[tuple[int, str]]:
+    """`(index, command)` of each generator that is also a validation command.
+
+    A generator rewrites files; a validation command observes them. One command in
+    both roles would let verify's own evidence regenerate what it checks, and would
+    hand the worker the generator as a raw, unmediated grant (lane PEC-GENERATORS).
+    """
+    validations = {
+        command_argv(command)
+        for command in validation_commands
+        if isinstance(command, str) and command.strip()
+    }
+    return [
+        (index, str(item.get("command")))
+        for index, item in enumerate(generators)
+        if isinstance(item, dict)
+        and isinstance(item.get("command"), str)
+        and command_argv(item["command"]) in validations
+    ]
+
+
+#: Optional Source Contract fields for declared verify checks (lane PE-B). Each one
+#: only adds a check `verify` evaluates; none widens what the worker may write.
+DECLARED_CHECK_FIELDS = frozenset({"invariant_paths", "git_blob_equals", "declared_pins"})
+
+#: `git:<repository_id>@<rev>:<path>`, the same grammar `pec write-from-git` takes.
+GIT_SOURCE_SPEC = re.compile(r"^git:(?P<repo>[^@\s]+)@(?P<rev>[^:\s]+):(?P<path>\S+)$")
+_PIN = re.compile(r"^(?:(?:sha256:)?[0-9a-f]{64}|[0-9a-f]{40})$")
+
+
+def _declared_path(field: str, value: Any) -> str:
+    """One exact repository path of a declared check, or ContractError naming the field."""
+    try:
+        return normalize_repo_path(value, allow_glob=False)
+    except ContractError as exc:
+        raise ContractError(f"{field}: {exc}") from exc
+
+
+def _declared_check_declarations(contract: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize the PE-B declared-check fields; absent fields stay absent."""
+    out: dict[str, Any] = {}
+    if "invariant_paths" in contract:
+        paths = contract["invariant_paths"]
+        if not isinstance(paths, list) or not paths:
+            raise ContractError("invariant_paths must be a non-empty list of repository paths")
+        out["invariant_paths"] = sorted({_declared_path("invariant_paths", path) for path in paths})
+    if "git_blob_equals" in contract:
+        entries = contract["git_blob_equals"]
+        if not isinstance(entries, list) or not entries:
+            raise ContractError("git_blob_equals must be a non-empty list")
+        normalized: list[dict[str, str]] = []
+        for index, item in enumerate(entries):
+            if not isinstance(item, dict) or set(item) != {"path", "source"}:
+                raise ContractError(f"git_blob_equals[{index}] must be exactly {{path, source}}")
+            source = item["source"]
+            match = GIT_SOURCE_SPEC.match(source.strip()) if isinstance(source, str) else None
+            if match is None:
+                raise ContractError(
+                    f"git_blob_equals[{index}].source must be git:<repository_id>@<rev>:<path>"
+                )
+            _declared_path(f"git_blob_equals[{index}].source", match.group("path"))
             normalized.append(
                 {
-                    "command": command.strip(),
-                    "outputs": [normalize_repo_path(pattern) for pattern in outputs],
+                    "path": _declared_path(f"git_blob_equals[{index}].path", item["path"]),
+                    "source": source.strip(),
                 }
             )
-        out["generators"] = normalized
+        out["git_blob_equals"] = normalized
+    if "declared_pins" in contract:
+        pins = contract["declared_pins"]
+        if not isinstance(pins, list) or not pins:
+            raise ContractError("declared_pins must be a non-empty list")
+        for pin in pins:
+            if not isinstance(pin, str) or not _PIN.match(pin):
+                raise ContractError(
+                    f"declared_pins entry {pin!r} is not a sha256 digest or a 40-hex commit"
+                )
+        out["declared_pins"] = sorted(set(pins))
     return out
 
 
@@ -176,6 +336,7 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
         "allowed_commands",
     }
     allowed |= MEDIATED_WRITE_FIELDS
+    allowed |= DECLARED_CHECK_FIELDS
     missing = sorted(required - set(contract))
     unknown = sorted(set(contract) - allowed)
     if missing:
@@ -252,7 +413,17 @@ def validate_source_contract(contract: dict[str, Any], task: dict[str, Any]) -> 
         "writable_paths": sorted(set(writable)),
         "validation_commands": list(dict.fromkeys(commands)),
         **_mediated_write_declarations(contract),
+        **_declared_check_declarations(contract),
     }
+    overlap = generator_validation_overlap(
+        validated.get("generators") or [], validated["validation_commands"]
+    )
+    if overlap:
+        index, command = overlap[0]
+        raise ContractError(
+            f"generators[{index}] {command!r} is also a validation command; a generator "
+            "may never be declared as a validation command"
+        )
     if "allowed_commands" in contract:
         validated["allowed_commands"] = validate_allowed_commands(contract["allowed_commands"])
     return validated
@@ -406,7 +577,7 @@ def draft_source_contract(
     declared = source.get("allowed_commands")
     if declared:
         payload["allowed_commands"] = validate_allowed_commands(declared)
-    for field in sorted(MEDIATED_WRITE_FIELDS):
+    for field in sorted(MEDIATED_WRITE_FIELDS | DECLARED_CHECK_FIELDS):
         if field in source:
             payload[field] = source[field]
     payload = validate_source_contract(payload, task)
@@ -490,6 +661,9 @@ def _mediated_write_terms(rendered: dict[str, Any], workspace: Path) -> dict[str
                 ),
                 "runs": generator["command"],
                 "outputs": list(generator["outputs"]),
+                # The hosts the Controller's proxy forwards for this generator; any
+                # other host refuses the run by name (lane PEC-GENERATORS).
+                "network": list(generator.get("network") or []),
             }
         )
     if len(operations) == 1:
@@ -547,6 +721,96 @@ def _provenance_lines(labels: list[dict[str, Any]]) -> list[str]:
     ]
 
 
+#: Bytes of each failing validation stream a retry carries forward. The
+#: verification receipt already holds a tail; this bounds the copy again so a
+#: chatty command cannot bloat every later contract.
+PRIOR_EVIDENCE_STREAM_TAIL = 4000
+
+_EVIDENCE_ATTEMPT = re.compile(r"-(\d+)$")
+
+
+def prior_attempt_evidence(
+    db: StateDB, workspace: Path, task_id: str, attempt_number: int
+) -> dict[str, Any] | None:
+    """The previous attempt's controller verification, carried into a retry (#1451).
+
+    Read from the canonical receipt record (durable typed state), never from a
+    file alone or from conversation. None on a first attempt. A retry whose
+    earlier attempt left no canonical verification states that explicitly
+    (``UNAVAILABLE``) instead of rendering as though nothing had failed.
+    """
+    if attempt_number <= 1:
+        return None
+    record = db.receipt_by_artifact(str(verification_receipt_path(workspace, task_id)))
+    payload = dict((record or {}).get("payload") or {})
+    match = _EVIDENCE_ATTEMPT.search(str(payload.get("evidence_id") or ""))
+    verified_attempt = int(match.group(1)) if match else None
+    if (
+        str(payload.get("task_id") or "") != task_id
+        or verified_attempt is None
+        or verified_attempt >= attempt_number
+    ):
+        return {
+            "status": "UNAVAILABLE",
+            "reason": "no canonical controller verification recorded for an earlier attempt",
+        }
+    tail = PRIOR_EVIDENCE_STREAM_TAIL
+    return {
+        "status": "AVAILABLE",
+        "attempt_number": verified_attempt,
+        "verification_id": str(payload.get("verification_id") or ""),
+        "evidence_id": str(payload.get("evidence_id") or ""),
+        "receipt_digest": str(payload.get("receipt_digest") or ""),
+        "verified_at": str(payload.get("verified_at") or ""),
+        "verdict": str(payload.get("verdict") or "UNKNOWN"),
+        "kernel_verdict": str(payload.get("kernel_verdict") or "UNKNOWN"),
+        "failing_gates": {
+            str(name): str(value)
+            for name, value in sorted((payload.get("gates") or {}).items())
+            if value != "PASS"
+        },
+        "failing_validations": [
+            {
+                "command": str(item.get("command") or ""),
+                "status": str(item.get("status") or "UNKNOWN"),
+                "exit_code": item.get("exit_code"),
+                "stdout_tail": str(item.get("stdout") or "")[-tail:],
+                "stderr_tail": str(item.get("stderr") or "")[-tail:],
+            }
+            for item in payload.get("validations") or []
+            if isinstance(item, dict) and item.get("status") != "PASS"
+        ],
+    }
+
+
+def _prior_evidence_lines(evidence: dict[str, Any] | None) -> list[str]:
+    """Worker-brief section for a retry; empty on a first attempt."""
+    if evidence is None:
+        return []
+    if evidence["status"] != "AVAILABLE":
+        return [
+            "Prior attempt evidence:",
+            f"- UNAVAILABLE: {evidence['reason']}",
+            "",
+        ]
+    lines = [
+        f"Prior attempt evidence (attempt {evidence['attempt_number']}, "
+        f"verdict {evidence['verdict']}, evidence `{evidence['evidence_id']}`, "
+        f"receipt digest `{evidence['receipt_digest']}`):",
+        "This is a retry. Address these failures; do not repeat the prior attempt unchanged.",
+        *[f"- gate `{name}`: {value}" for name, value in evidence["failing_gates"].items()],
+    ]
+    for item in evidence["failing_validations"]:
+        lines.append(
+            f"- validation `{item['command']}`: {item['status']} (exit {item['exit_code']})"
+        )
+        for label in ("stdout_tail", "stderr_tail"):
+            if item[label].strip():
+                body = [f"  {row}" for row in item[label].splitlines()]
+                lines += [f"  {label}:", "  ```", *body, "  ```"]
+    return [*lines, ""]
+
+
 def render_contract(
     db: StateDB, ledger: EventLedger, workspace: Path, task_id: str
 ) -> dict[str, Any]:
@@ -594,6 +858,9 @@ def render_contract(
     rendered["plan_revision"] = plan["plan_revision"]
     rendered["active_replan_revision_id"] = plan.get("active_replan_revision_id")
     rendered["mediated_writes"] = _mediated_write_terms(rendered, workspace)
+    prior = prior_attempt_evidence(db, workspace, task_id, attempt_number)
+    if prior is not None:
+        rendered["prior_attempt_evidence"] = prior
     rendered["contract_digest"] = digest_object(rendered)
     target = workspace / "contracts" / "rendered" / f"{task_id}.json"
     write_json(target, rendered)
@@ -629,6 +896,7 @@ def render_contract(
                 *[f"- `{command}`" for command in rendered["validation_commands"]],
                 "",
                 *_provenance_lines(decision_provenance(db, task)),
+                *_prior_evidence_lines(prior),
                 "Stop immediately on any program, contract, scope, authorization, lease, or base-state drift.",  # noqa: E501
                 "Do not use remote credentials or claim independent verification.",
                 "",

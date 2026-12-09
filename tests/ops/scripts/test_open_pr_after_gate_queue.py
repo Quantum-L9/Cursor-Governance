@@ -131,6 +131,25 @@ def _gh_stub(
     stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
 
 
+#: The first-publication gate's stand-in for these harnesses: it admits every push.
+#: These tests are about the queue read and the push/recovery loop, not about what
+#: the gate decides; the gate has its own suites. A stand-in keeps the harness free of
+#: the real gate's own GitHub reads, so ``gh_calls == []`` here measures the queue
+#: logic alone (FOOTPRINT-1616).
+ADMITTING_GATE = "import json\nimport sys\nprint(json.dumps({'allowed': True}))\nsys.exit(0)\n"
+
+
+def _autonomy_with_admitting_gate(dest: Path) -> None:
+    """``dest`` holds every real ``ops/autonomy`` entry as a symlink, except
+    ``first_publication_gate.py``, which is the admitting stand-in."""
+    dest.mkdir(parents=True)
+    for entry in (ROOT / "ops" / "autonomy").iterdir():
+        if entry.name == "first_publication_gate.py":
+            continue
+        (dest / entry.name).symlink_to(entry)
+    (dest / "first_publication_gate.py").write_text(ADMITTING_GATE, encoding="utf-8")
+
+
 def _run(
     tmp_path: Path,
     *,
@@ -180,9 +199,10 @@ def _run(
     # regenerator, so the recovery path can never rewrite this checkout.
     gov = tmp_path / "gov"
     (gov / "ops" / "scripts").mkdir(parents=True)
-    for rel in ("ops/autonomy", "ops/scripts/lib", "ops/config", "skills", ".venv"):
+    for rel in ("ops/scripts/lib", "ops/config", "skills", ".venv"):
         if (ROOT / rel).exists():
             (gov / rel).symlink_to(ROOT / rel)
+    _autonomy_with_admitting_gate(gov / "ops" / "autonomy")
 
     queue_file = tmp_path / "merge-queue.json"
     if present:

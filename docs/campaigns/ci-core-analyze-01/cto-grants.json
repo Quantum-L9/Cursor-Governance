@@ -1,0 +1,13 @@
+{
+  "schema": "l9.cto-grants/v1",
+  "campaign": "ci-core-analyze-01",
+  "grants": [],
+  "auditors": [
+    {
+      "session": "session_01X2K62G6jmAuLWXbkvyD69v",
+      "cto_session": "session_01X2K62HQm161oxvQHXctmSb",
+      "author": "Claude <noreply@anthropic.com>",
+      "brief_sha256": "60579de53d6532d92e7242273f0400997a8408ff0ad4e8955e4dc0c6f87321e3"
+    }
+  ]
+}

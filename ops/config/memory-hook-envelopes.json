@@ -21,18 +21,11 @@
     "cursor_client_status",
     "cursor_client_verify"
   ],
-  "write_operations": [
-    "write",
-    "ingest_candidate",
-    "close",
-    "distill",
-    "phase_lock",
-    "write_probe"
-  ],
+  "write_operations": ["write", "ingest_candidate", "close", "write_probe"],
   "surfaces": {
     "cursor-session-start": {
       "callers": [
-        "ops/hooks/graphiti-prefetch.sh (Cursor subagentStart, GATES-002 opt-in) -> ops/graphiti/hydration/compile_session_packet.py (canonical_hydrate); Cursor sessionStart no longer hydrates"
+        "ops/hooks/graphiti-prefetch.sh (Cursor subagentStart; default off: runs only when L9_MEMORY_WRITE_GATES=1 (legacy alias GRAPHITI_WRITE_GATES=1), the GATES-002 opt-in, and L9_MEMORY_ENABLED is not 0) -> ops/graphiti/hydration/compile_session_packet.py (canonical_hydrate); Cursor sessionStart no longer hydrates"
       ],
       "allowed_operations": ["resolve", "health", "capabilities", "hydrate", "search", "conflicts"],
       "record_classes": [],
@@ -73,7 +66,6 @@
         "search",
         "ingest_candidate",
         "close",
-        "distill",
         "write"
       ],
       "record_classes": [
@@ -99,8 +91,7 @@
         "hydrate",
         "search",
         "ingest_candidate",
-        "close",
-        "distill"
+        "close"
       ],
       "record_classes": ["session_continuation"],
       "max_records": 8,
@@ -157,6 +148,6 @@
       ]
     }
   },
-  "record_class_note": "Record classes are the canonical memory_class values as they reach l9-memory (resolved by the bound package vocabulary: pickup_context->episodic (+ tag session_continuation; a continuation is tag-selected, not a MemoryClass), lesson->procedural, note->observation). A governed candidate is checked on knowledge.primary_class, where session_continuation is the capsule class; a distill is bounded by memory's own extractor, so record_classes does not apply to it.",
-  "max_bytes_note": "max_bytes bounds one call's payload: write content, the serialized governed candidate, the close summary, or the redacted distill source file (MEMORY_CLOSE_TRANSCRIPT_CHARS chars, so session-end surfaces allow 64 KiB). max_records is a per-client-instance tally of committed records (write / ingest_candidate / close count 1; distill counts the receipt's written_count). Read-only surfaces declare 0/0."
+  "record_class_note": "Record classes are the canonical memory_class values as they reach l9-memory (resolved by the bound package vocabulary: pickup_context->episodic (+ tag session_continuation; a continuation is tag-selected, not a MemoryClass), lesson->procedural, note->observation). A governed candidate is checked on knowledge.primary_class, where session_continuation is the capsule class. distill is not a hook-lane operation: the memory server forbids it for every hook principal (MEM-G6), so no surface admits it.",
+  "max_bytes_note": "max_bytes bounds one call's payload: write content, the serialized governed candidate or the close summary (session-end surfaces allow 64 KiB). max_records is a per-client-instance tally of committed records (write / ingest_candidate / close count 1). distill and phase_lock are not hook-lane operations: the memory server forbids both for every hook principal (MEM-G6). Read-only surfaces declare 0/0."
 }

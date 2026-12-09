@@ -11,16 +11,38 @@ setting comes from ``pec-container.yaml`` (validated against
 ``docker run`` and one fixed in-container script (``inner.sh``); it edits no
 governance file, on the host or in the container.
 
-Secrets: the Infisical machine identity, the proxy URLs and the operator's
-invocation are forwarded as ``-e NAME`` (the docker client reads the value from
+Secrets: the Infisical machine identity, the proxy URLs and any requesting
+instruction text are forwarded as ``-e NAME`` (the docker client reads the value from
 this process's environment), never as ``NAME=value``. DEEPSEEK_API_KEY is never
 read here; the worker binds it in-process inside the container. An unbindable
 key is BLOCKED in the container before any campaign stage (route_preflight.py),
 never a fall-back to the default backend.
 
-Receipt: ``<WS>/.l9/pec-container/receipt.json`` names the container id, the
-campaign and the status (dry_run | blocked | running | succeeded | failed |
-timeout | interrupted).
+Receipt: ``<WS>/.l9/pec-container/runs/<run id>/receipt.json`` names the container
+id, the campaign and the status (dry_run | blocked | running | succeeded | failed |
+timeout | interrupted). The run id is the container name, unique per launch, so
+parallel containers on one WS keep distinct receipts (PEC-VELOCITY); there is no
+shared "latest" file for the last run to overwrite. ``pec_container.py receipt
+--workspace <WS> --run <run id>`` resolves the receipt of one run.
+
+Host cap and floor (PEC-VELOCITY, operator directive 2026-12-08: "increase
+container cap to 8 for higher velocity and concurrent production using PEC").
+Under a host launch lock, just before ``docker run``, the runner counts this
+host's running pec-campaign containers and refuses the launch past
+``campaign_host.max_concurrent_containers`` of
+``registry/EXECUTION_CONCURRENCY_POLICY.yaml`` (PEC_CONTAINER_CAP_REACHED), and
+refuses a launch while host memory or idle CPUs are below
+``campaign_host.resource_floor`` (HOST_RESOURCE_FLOOR). Idle CPUs come from two
+``/proc/stat`` samples (the load-average formula only where /proc/stat is
+unreadable), and the floor refuses only when every one of ``FLOOR_ATTEMPTS``
+measurements is below it (PEC-HOST-FLOOR-R). Both refusals are named
+blockers in the run's receipt, never silent. A run launched from a PEC lane queue
+(``L9_PEC_QUEUE``) refills the queue on exit (``ops/autonomy/pec_fill.py``).
+
+Route (PEC-DELEG). The route file is written by one governed, idempotent
+command, ``route_init.py`` (the committed canonical document, the credential
+named only and checked for binding). This runner never writes it: an absent
+route is INFERENCE_ROUTE_FILE_MISSING, and the blocker names that command.
 """
 
 from __future__ import annotations
@@ -37,6 +59,8 @@ import signal
 import subprocess
 import sys
 import threading
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,6 +77,26 @@ CONCURRENCY_POLICY = (
 )
 CLI_BOOTSTRAP = GOV_ROOT / "environment/agents/adapters/claude-code/cli/bootstrap.sh"
 AUTHORITY_PROVISIONER = GOV_ROOT / "ops/scripts/ensure_authority_checkout.sh"
+#: Core owns the gh and gitleaks pins (l9-ci-core #438 binary locks, vendored with a
+#: source record); a mount names its lock and the version is read here, never written.
+CORE_BINARY_LOCK = GOV_ROOT / "ops/scripts/core_binary_lock.py"
+
+
+def core_locked_version(tool: str) -> str:
+    """Core's locked version for *tool*, read through the one vendored-lock reader."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("core_binary_lock", CORE_BINARY_LOCK)
+    if spec is None or spec.loader is None:
+        raise PecContainerError(f"{CORE_BINARY_LOCK} is unreadable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        return str(module.load_lock(tool, GOV_ROOT)["version"])
+    except module.LockError as exc:
+        raise PecContainerError(f"Core binary lock for {tool}: {exc}") from exc
+
+
 # Host-side session variables (ops/autonomy/projection_mode.SESSION_ENVS order).
 SESSION_ENVS = (
     "CURSOR_SESSION_ID",
@@ -80,8 +124,36 @@ HOST_STEPS: tuple[tuple[str, str], ...] = (
 )
 
 RECEIPT_SCHEMA = "l9.pec-container.receipt/v1"
-RECEIPT_RELATIVE = Path(".l9/pec-container/receipt.json")
+#: One directory per run (the container name): parallel runs on one WS never share
+#: a receipt file. PEC-VELOCITY replaced the single ``receipt.json`` the last run
+#: to finish used to overwrite.
+RECEIPT_RUNS_RELATIVE = Path(".l9/pec-container/runs")
+RECEIPT_NAME = "receipt.json"
 EXIT_BLOCKED = 3
+
+#: Every container this runner starts carries this label (value: the run id), so
+#: the host cap counts exactly the pec-campaign containers.
+CAMPAIGN_LABEL = "l9.pec-campaign"
+#: Names this runner has always given its containers (``_container_name``); a
+#: container started before the label existed is still counted.
+CONTAINER_NAME_PREFIX = "pec-"
+CAMPAIGN_HOST_MODULE = (
+    GOV_ROOT / "environment/program-execution/peer_execution/autonomy/campaign_host.py"
+)
+#: Host-wide launch lock: the count and the ``docker run`` happen under it, so two
+#: concurrent launches cannot both see seven running and both start.
+LAUNCH_LOCK = Path("~/.l9/pec-container/launch.lock")
+PEC_FILL_MODULE = GOV_ROOT / "ops/autonomy/pec_fill.py"
+#: Admission blockers: the launch was refused before a container started.
+ADMISSION_CODES = frozenset(
+    {
+        "PEC_CONTAINER_CAP_REACHED",
+        "PEC_CONTAINER_COUNT_UNKNOWN",
+        "PEC_CONTAINER_POLICY_INVALID",
+        "HOST_RESOURCE_FLOOR",
+        "HOST_RESOURCE_UNKNOWN",
+    }
+)
 
 # Container mount points. Fixed: they are this runner's contract with inner.sh.
 C_WORKSPACE = "/workspace"
@@ -143,6 +215,10 @@ RUN_AUTHORITY = ".l9/authority/.github"
 #: read-only governance clone.
 RUN_UV_STATE = ".pec-uv-state"
 UV_STATE_ENV = "L9_UV_ENV_STATE_DIR"
+ARCHITECTURE_EXTRACTOR_ENV = "L9_ARCHITECTURE_EXTRACTOR"
+TARGET_ENV = "TARGET"
+#: The open pull request a campaign stacks on (run_campaign.STACK_ON_ENV).
+STACK_ON_ENV = "STACK_ON"
 _VERSION = re.compile(r"\b(\d+(?:\.\d+)+)\b")
 
 
@@ -205,6 +281,248 @@ def load_config(path: Path) -> dict[str, Any]:
         detail = "; ".join(f"{'/'.join(map(str, e.path)) or '<root>'}: {e.message}" for e in errors)
         raise PecContainerError(f"settings invalid: {path}: {detail}")
     return document
+
+
+def _load_path_module(path: Path, name: str) -> Any:
+    import importlib.util  # noqa: PLC0415
+
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise PecContainerError(f"{path} is unreadable")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def host_policy(policy_path: Path = CONCURRENCY_POLICY) -> tuple[int, dict[str, float]]:
+    """(cap, resource floor) from the policy, judged by the validator's own function."""
+    try:
+        policy = yaml.safe_load(policy_path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        raise PecContainerError(f"concurrency policy unreadable: {policy_path}: {exc}") from exc
+    host = _load_path_module(CAMPAIGN_HOST_MODULE, "pec_campaign_host")
+    try:
+        return host.container_cap(policy), host.resource_floor(policy)
+    except ValueError as exc:
+        raise PecContainerError(str(exc)) from exc
+
+
+def running_campaign_containers() -> list[str] | None:
+    """Names of this host's running pec-campaign containers; None when unknown."""
+    try:
+        proc = subprocess.run(
+            ["docker", "ps", "--format", '{{.Names}}\t{{.Label "' + CAMPAIGN_LABEL + '"}}'],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    names: list[str] = []
+    for line in proc.stdout.splitlines():
+        name, _, label = line.partition("\t")
+        if label.strip() or name.startswith(CONTAINER_NAME_PREFIX):
+            names.append(name)
+    return names
+
+
+def host_resources() -> dict[str, float | None]:
+    """Available memory (MB) and idle CPUs on this host; None for what cannot be read."""
+    memory: float | None = None
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemAvailable:"):
+                memory = int(line.split()[1]) / 1024
+                break
+    except (OSError, ValueError, IndexError):
+        memory = None
+    if memory is None and sys.platform == "darwin":
+        memory = _darwin_available_mb()
+    cpus, method = available_cpus()
+    return {"available_memory_mb": memory, "available_cpus": cpus, "cpu_method": method}
+
+
+# Idle CPUs are measured from two /proc/stat samples of the aggregate ``cpu`` line
+# (PEC-HOST-FLOOR-R). The 1-minute load average lags about a minute, so a brief
+# validation burst refused launches on a mostly idle host.
+PROC_STAT = Path("/proc/stat")
+CPU_SAMPLE_INTERVAL_S = 1.0
+# Before HOST_RESOURCE_FLOOR is declared the host is re-measured: FLOOR_ATTEMPTS
+# measurements, FLOOR_BACKOFF_S between them. Worst case is 3 samples of
+# CPU_SAMPLE_INTERVAL_S plus 5 + 10 s of backoff, about 18 s, under the 30 s bound.
+FLOOR_ATTEMPTS = 3
+FLOOR_BACKOFF_S = (5.0, 10.0)
+CPU_METHOD_PROC_STAT = "proc_stat_idle"
+CPU_METHOD_LOADAVG = "loadavg_1m"
+CPU_METHOD_NONE = "unmeasurable"
+
+
+def read_proc_stat_cpu(path: Path = PROC_STAT) -> tuple[int, int] | None:
+    """(idle ticks, total ticks) of the aggregate ``cpu`` line; None when unreadable.
+
+    Idle is ``idle + iowait``. Total is ``user`` through ``steal``; ``guest`` and
+    ``guest_nice`` are already counted in ``user`` and ``nice`` and are left out.
+    """
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            fields = line.split()
+            if fields and fields[0] == "cpu":
+                ticks = [int(v) for v in fields[1:9]]
+                if len(ticks) < 5:
+                    return None
+                return ticks[3] + ticks[4], sum(ticks)
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def idle_cpus_between(
+    first: tuple[int, int], second: tuple[int, int], cpu_count: int
+) -> float | None:
+    """cpu_count x idle fraction between two samples; None when no tick elapsed."""
+    total = second[1] - first[1]
+    idle = second[0] - first[0]
+    if total <= 0 or idle < 0 or cpu_count <= 0:
+        return None
+    return cpu_count * min(idle / total, 1.0)
+
+
+def available_cpus(
+    *,
+    stat_path: Path = PROC_STAT,
+    interval: float = CPU_SAMPLE_INTERVAL_S,
+    sleep=time.sleep,
+    cpu_count=os.cpu_count,
+    loadavg=None,
+) -> tuple[float | None, str]:
+    """Idle CPUs now and the method that measured them.
+
+    /proc/stat instantaneous idle first; the 1-minute load-average formula where
+    /proc/stat is unreadable (macOS); None when neither can be read.
+    """
+    count = cpu_count() or 0
+    first = read_proc_stat_cpu(stat_path)
+    if first is not None:
+        sleep(interval)
+        second = read_proc_stat_cpu(stat_path)
+        if second is not None:
+            cpus = idle_cpus_between(first, second, count)
+            if cpus is not None:
+                return cpus, CPU_METHOD_PROC_STAT
+    try:
+        load = (loadavg or os.getloadavg)()[0]
+    except (OSError, AttributeError):
+        return None, CPU_METHOD_NONE
+    return float(count) - load, CPU_METHOD_LOADAVG
+
+
+def _darwin_available_mb() -> float | None:
+    try:
+        out = subprocess.run(
+            ["vm_stat"], capture_output=True, text=True, timeout=10, check=False
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    size = re.search(r"page size of (\d+) bytes", out)
+    pages = 0
+    for key in ("Pages free", "Pages inactive", "Pages speculative"):
+        hit = re.search(rf"{key}:\s+(\d+)", out)
+        if hit:
+            pages += int(hit.group(1))
+    return pages * int(size.group(1)) / (1024 * 1024) if size and pages else None
+
+
+def launch_admission(
+    plan: Plan,
+    *,
+    policy_path: Path = CONCURRENCY_POLICY,
+    count=None,
+    resources=None,
+    sleep=None,
+) -> None:
+    """Refuse a launch past the host cap or below the resource floor, by name.
+
+    The floor is refused only when every one of FLOOR_ATTEMPTS measurements is
+    below it, so a burst that clears inside the retry window does not refuse. A
+    launch the cap already refuses is measured once. An unmeasurable resource
+    refuses at once (HOST_RESOURCE_UNKNOWN), exactly as before.
+    """
+    try:
+        cap, floor = host_policy(policy_path)
+    except PecContainerError as exc:
+        plan.block("PEC_CONTAINER_POLICY_INVALID", f"campaign_host policy refused: {exc}")
+        return
+    names = (count or running_campaign_containers)()
+    if names is None:
+        plan.block(
+            "PEC_CONTAINER_COUNT_UNKNOWN",
+            "docker ps could not count this host's pec-campaign containers; the cap "
+            f"({cap}) cannot be proven, so the launch is refused",
+        )
+    elif len(names) >= cap:
+        plan.block(
+            "PEC_CONTAINER_CAP_REACHED",
+            f"{len(names)} pec-campaign containers already run on this host; "
+            "EXECUTION_CONCURRENCY_POLICY campaign_host.max_concurrent_containers is "
+            f"{cap}, so container #{len(names) + 1} is refused",
+        )
+    measure = resources or host_resources
+    pause = sleep or time.sleep
+    samples: list[str] = []
+    attempts = 1 if plan.blockers else FLOOR_ATTEMPTS
+    for attempt in range(1, attempts + 1):
+        have = measure()
+        memory, cpus = have.get("available_memory_mb"), have.get("available_cpus")
+        method = have.get("cpu_method", "injected")
+        unknown = [k for k, v in (("memory", memory), ("cpus", cpus)) if v is None]
+        if unknown:
+            plan.block(
+                "HOST_RESOURCE_UNKNOWN",
+                f"host {' and '.join(unknown)} could not be measured; the campaign_host "
+                "resource_floor cannot be proven, so the launch is refused",
+            )
+        low = []
+        if memory is not None and memory < floor["min_available_memory_mb"]:
+            low.append(
+                f"available memory {memory:.0f} MB < floor "
+                f"{floor['min_available_memory_mb']:.0f} MB"
+            )
+        if cpus is not None and cpus < floor["min_available_cpus"]:
+            low.append(f"available CPUs {cpus:.2f} < floor {floor['min_available_cpus']:.2f}")
+        if not low:
+            return
+        mem_text = "unknown" if memory is None else f"{memory:.0f} MB"
+        cpu_text = "unknown" if cpus is None else f"{cpus:.2f}"
+        samples.append(f"#{attempt} memory {mem_text}, CPUs {cpu_text} ({method})")
+        if unknown or attempt == attempts:
+            break
+        pause(FLOOR_BACKOFF_S[min(attempt - 1, len(FLOOR_BACKOFF_S) - 1)])
+    plan.block(
+        "HOST_RESOURCE_FLOOR",
+        "; ".join(low)
+        + f" on every one of {len(samples)} measurement(s), CPU method {method}: "
+        + "; ".join(samples)
+        + " (EXECUTION_CONCURRENCY_POLICY campaign_host.resource_floor)",
+    )
+
+
+@contextmanager
+def launch_lock(path: Path | None = None):
+    """Hold the host-wide launch lock across the cap count and ``docker run``."""
+    import fcntl  # noqa: PLC0415 - POSIX only, like the docker client this drives
+
+    lock = _expand(str(path or LAUNCH_LOCK))
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def policy_workers(policy_path: Path = CONCURRENCY_POLICY) -> int:
@@ -417,6 +735,54 @@ def _container_name(campaign: Path) -> str:
     return f"pec-{stem or 'campaign'}-{stamp}-{secrets.token_hex(3)}"
 
 
+def _stack_module() -> Any:
+    """``campaign_stack.py``, the one owner of stack-base declaration and resolution."""
+    import importlib.util
+
+    path = GOV_ROOT / "environment/program-execution/scripts/campaign_stack.py"
+    name = "pec_container_campaign_stack"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise PecContainerError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _host_stack_base(
+    campaign: Path, environ: dict[str, str], plan: Plan, resolver: Any
+) -> str | None:
+    """The declared stack base, resolved here on the host, as the JSON the container reads.
+
+    The container holds no GitHub credential, so it cannot resolve
+    ``STACK_ON`` / ``targets[].base_ref`` itself. An unstacked campaign returns
+    None and reads nothing remote; a base the host cannot resolve blocks the
+    run, naming why, instead of starting a container that would fail at arm.
+    """
+    module = _stack_module()
+    try:
+        document = (
+            yaml.safe_load(campaign.read_text(encoding="utf-8")) if campaign.is_file() else {}
+        )
+    except (OSError, yaml.YAMLError):
+        document = {}
+    try:
+        declaration = module.declared_stack(
+            document if isinstance(document, dict) else {}, environ.get("STACK_ON")
+        )
+        if declaration is None:
+            return None
+        resolved = (resolver or module.resolve_stack)(declaration)
+        module.require_agreement(declaration, resolved)
+    except module.StackError as exc:
+        plan.block(exc.code, str(exc))
+        return None
+    return json.dumps(dict(resolved), sort_keys=True)
+
+
 def build_plan(
     config: dict[str, Any],
     *,
@@ -427,8 +793,14 @@ def build_plan(
     image_override: str | None = None,
     policy_path: Path = CONCURRENCY_POLICY,
     version_of=None,
+    stack_resolver=None,
 ) -> Plan:
-    """Render the docker command and collect every blocker. Runs nothing."""
+    """Render the docker command and collect every blocker. Runs nothing.
+
+    The one remote read is the stack base of a stacked campaign
+    (``stack_resolver``, a REST GET of the declared pull request): the host
+    holds the GitHub credential the container lacks (PE-STACK-BASE-HOST).
+    """
     campaign = campaign.expanduser().absolute()
     workspace = workspace.expanduser().absolute()
     image = resolve_image(config, image_override)
@@ -466,7 +838,7 @@ def build_plan(
         else:
             plan.workers = value
 
-    # -- credentials and operator words: by NAME only ---------------------------
+    # -- credentials and the optional instruction text: by NAME only ----------------
     identity = config["infisical"]["identity_env_names"]
     unset = [name for name in identity if not environ.get(name)]
     if unset:
@@ -475,15 +847,17 @@ def build_plan(
             f"{', '.join(unset)} not set; the worker could not bind its inference key "
             "(no fall-back to the default backend)",
         )
-    invocation = config["operator"]["invocation_env_name"]
-    if not environ.get(invocation, "").strip():
-        plan.block(
-            "OPERATOR_INVOCATION_REQUIRED",
-            f"set {invocation} to the operator's own words for this run; "
-            "the runner never writes it",
-        )
-    forwarded = [*identity, invocation]
+    # Who invokes a run is not a gate (CL16, operator decision 2026-12-08): any
+    # agent instructed to use Program Execution may. A requesting instruction,
+    # when the caller gives one, is forwarded by NAME for the run's audit record.
+    instruction = [
+        name for name in config["invocation_record"]["instruction_env_names"] if environ.get(name)
+    ]
+    forwarded = [*identity, *instruction]
     forwarded += [name for name in config["proxy"]["env_names"] if environ.get(name)]
+    # The stack-proof's Context7 key, by NAME only and only when the caller holds
+    # it; without it the container binds it from Infisical (context7_stack_proof).
+    forwarded += [name for name in config["context7"]["credential_env_names"] if environ.get(name)]
     # GitHub credentials reach the container only for a run that publishes.
     if config["campaign"]["until"] == "pr":
         names = config["github"]["credential_env_names"]
@@ -501,7 +875,9 @@ def build_plan(
     if not route_host.is_file():
         plan.block(
             "INFERENCE_ROUTE_FILE_MISSING",
-            f"route file {route_host} absent; without it the worker would use the default backend",
+            f"route file {route_host} absent; without it the worker would use the default "
+            "backend. Initialize it with python3 "
+            "environment/program-execution/container/route_init.py",
         )
     cli_host = (
         config["claude_cli"]["host_path"] or shutil.which("claude", path=environ.get("PATH")) or ""
@@ -584,11 +960,16 @@ def build_plan(
         if host_path is None or not host_path.is_file():
             plan.block("TOOL_MISSING", f"{name}: not found on the host to mount read-only")
             continue
+        try:
+            pinned = core_locked_version(spec["core_lock"])
+        except PecContainerError as exc:
+            plan.block("TOOL_LOCK_UNVERIFIED", f"{name}: {exc}")
+            continue
         found = (version_of or host_tool_version)(host_path, list(spec["version_args"]))
-        if found != spec["version"]:
+        if found != pinned:
             plan.block(
                 "TOOL_VERSION_MISMATCH",
-                f"{name}: {host_path} reports {found or 'no version'}, pinned {spec['version']}",
+                f"{name}: {host_path} reports {found or 'no version'}, Core lock {pinned}",
             )
             continue
         mounts.append((host_path, spec["container_path"], True))
@@ -617,6 +998,12 @@ def build_plan(
         "PEC_ROUTE_PROVIDER": config["inference_route"]["provider"],
         "PEC_CAMPAIGN": campaign_in,
         "PEC_WORKSPACE": C_WORKSPACE,
+        # PEC-VELOCITY: this run's id and its own receipt inside the container, so a
+        # step that needs the run being published resolves it, never a shared file.
+        "PEC_RUN_ID": plan.container_name,
+        "PEC_RECEIPT": (
+            f"{C_WORKSPACE}/{RECEIPT_RUNS_RELATIVE}/{plan.container_name}/{RECEIPT_NAME}"
+        ),
         "PEC_UNTIL": config["campaign"]["until"],
         "PEC_BOOTSTRAP": f"{C_TOOLS}/cli-bootstrap.sh",
         "PEC_ROUTE_PREFLIGHT": f"{C_TOOLS}/route_preflight.py",
@@ -647,6 +1034,11 @@ def build_plan(
         # relative PYTHONPATH entry against its own working directory, which for
         # a validation is the task's worktree, so workers test their own edits.
         "PEC_PYTHONPATH": ":".join(target.get("pythonpath", [])),
+        # The target's install declaration, read by pec.exec_env on both sides
+        # (worker and `pec verify`). `installable: false` = no editable install:
+        # the toolchain interpreter with these import roots on PYTHONPATH.
+        "L9_PE_TARGET_INSTALLABLE": "true" if target.get("installable", True) else "false",
+        "L9_PE_TARGET_PYTHONPATH": ":".join(target.get("pythonpath", [])),
         "PEC_NODE_BIN": node_bin,
         # The governance clone is read-only; no bytecode is written into it.
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -656,6 +1048,40 @@ def build_plan(
         UV_STATE_ENV: f"{runtime['home']}/{RUN_UV_STATE}",
         CONTAINER_SESSION_ENV: plan.session_id,
     }
+    # The architecture extractor the in-container compile uses
+    # (compiler/architecture_extractor.py resolve_extractor). Declared per target,
+    # never inherited: unset leaves the extractor's own auto-selection.
+    if target.get("architecture_extractor"):
+        env[ARCHITECTURE_EXTRACTOR_ENV] = target["architecture_extractor"]
+    # The repository the campaign targets, derived from WS's origin (the same
+    # read select_target uses). `make campaign` reads it as a make variable
+    # (run_campaign --target). Without it the in-container compile binds tasks to
+    # the host repository (run_campaign.HOST_REPO_DEFAULT, Cursor-Governance) and
+    # a consumer campaign fails ("task does not use a repository Source Contract",
+    # verification_deadlock). A configured target is named by its config key, so
+    # the casing of WS's remote URL never reaches the campaign; an origin with no
+    # configured target passes through as read. An unresolvable origin sets none.
+    #
+    # TARGET_CHECKOUT is deliberately never set. /workspace is WS, mounted
+    # writable, and a rendered-plan campaign treats its --target-checkout as its
+    # exclusive clone (run_campaign default_ensure_target_checkout quarantines a
+    # dirty tree, resets a clean one). The campaign keeps its own program
+    # worktree; the operator's WS is never its target.
+    repository = origin_repository(workspace)
+    if repository:
+        env[TARGET_ENV] = plan.target if plan.target != "default" else repository
+    # STACK_ON: the open pull request the campaign stacks on. run_campaign reads
+    # it from the environment (campaign_stack_base) so isolation starts at that
+    # PR's head, not origin/main; without it a lane whose WS is on an open PR's
+    # branch commits a tree that reverts the parent PR's files. Passed by value
+    # (non-secret, recorded in the plan); campaign_stack.parse_stack_on inside the
+    # container stays its one validator. Unset or blank on the host sets nothing.
+    stack_on = (environ.get(STACK_ON_ENV) or "").strip()
+    if stack_on:
+        env[STACK_ON_ENV] = stack_on
+    host_stack = _host_stack_base(campaign, environ, plan, stack_resolver)
+    if host_stack is not None:
+        env[_stack_module().HOST_RECORD_ENV] = host_stack
     for name in config["ca_bundle"]["native_tls_env_names"]:
         env[name] = "1"
     if ca_path is not None:
@@ -668,6 +1094,7 @@ def build_plan(
         user = f"{os.getuid()}:{os.getgid()}"
 
     argv = ["docker", "run", "--detach", "--init", "--name", plan.container_name]
+    argv += ["--label", f"{CAMPAIGN_LABEL}={plan.container_name}"]
     argv += ["--user", user, "--workdir", C_WORKSPACE, "--network", runtime["network"]]
     for item in plan.mounts:
         spec = f"{item['host']}:{item['container']}" + (":ro" if item["read_only"] else "")
@@ -681,10 +1108,24 @@ def build_plan(
     return plan
 
 
+def receipt_path(workspace: Path, run_id: str) -> Path:
+    """The receipt of one run. Run ids are container names (``_container_name``)."""
+    if not run_id or "/" in run_id or run_id in (".", ".."):
+        raise PecContainerError(f"invalid run id {run_id!r}")
+    return workspace / RECEIPT_RUNS_RELATIVE / run_id / RECEIPT_NAME
+
+
+def run_receipts(workspace: Path) -> list[Path]:
+    """Every run receipt under WS, oldest run directory name first."""
+    root = workspace / RECEIPT_RUNS_RELATIVE
+    return sorted(root.glob(f"*/{RECEIPT_NAME}")) if root.is_dir() else []
+
+
 def write_receipt(workspace: Path, payload: dict[str, Any]) -> Path:
-    path = workspace / RECEIPT_RELATIVE
+    """Write one run's receipt atomically (temp file, then rename) at its own path."""
+    path = receipt_path(workspace, str(payload["container_name"]))
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
+    tmp = path.with_name(f".{RECEIPT_NAME}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     tmp.replace(path)
     return path
@@ -909,14 +1350,55 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=["run"])
-    parser.add_argument("--campaign", type=Path, required=True)
+    parser.add_argument("command", choices=["run", "receipt"])
+    parser.add_argument("--campaign", type=Path, default=None)
     parser.add_argument("--workspace", type=Path, required=True)
+    parser.add_argument(
+        "--run", default=None, help="receipt: the run id (container name) to resolve"
+    )
     parser.add_argument("--workers", default=None)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--image", default=None, help="override the settings image ref")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.command == "receipt":
+        return _print_receipt(args.workspace.expanduser().absolute(), args.run)
+    # PEC-VELOCITY audit (#1671): a run launched from a lane queue releases its lane on
+    # EVERY exit, not only the follow and refusal paths. A path that returns, raises or
+    # is interrupted before recording its exit is recorded here, exactly once.
+    global _exit_recorded
+    _exit_recorded = False
+    try:
+        code = _run(args, parser)
+    except KeyboardInterrupt:
+        _record_exit_once("interrupted")
+        raise
+    except SystemExit as exc:
+        _record_exit_once("succeeded" if exc.code in (0, None) else "blocked")
+        raise
+    except BaseException:
+        _record_exit_once("failed")
+        raise
+    if not args.dry_run:
+        _record_exit_once(
+            "succeeded" if code == 0 else ("blocked" if code == EXIT_BLOCKED else "failed")
+        )
+    return code
+
+
+#: Set once this process has handed its exit to the lane queue (``refill_on_exit``).
+_exit_recorded = False
+
+
+def _record_exit_once(status: str) -> None:
+    """Hand this run's exit to the lane queue unless a path already did."""
+    if not _exit_recorded:
+        refill_on_exit(status)
+
+
+def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    if args.campaign is None:
+        parser.error("run requires --campaign")
 
     try:
         config = load_config(args.config)
@@ -949,22 +1431,24 @@ def main(argv: list[str] | None = None) -> int:
             write_receipt(workspace, _receipt(plan, status="dry_run", **common))
         return EXIT_BLOCKED if plan.blockers else 0
 
+    # Early, unlocked admission: no clone is spent on a launch the cap or the floor
+    # would refuse. The authoritative check runs again under the launch lock.
+    if not plan.blockers:
+        launch_admission(plan)
     if plan.blockers:
-        for b in plan.blockers:
-            print(f"PEC BLOCKED {b['code']}: {b['detail']}", file=sys.stderr)
-        if can_write:
-            write_receipt(workspace, _receipt(plan, status="blocked", **common))
-        return EXIT_BLOCKED
+        return _refuse(plan, workspace, common, can_write=can_write)
 
     Path(plan.run_dir).mkdir(parents=True, exist_ok=True)
     problem = provision(plan, config)
     if problem:
         plan.block("HOST_PROVISION_FAILED", problem)
-        print(f"PEC BLOCKED HOST_PROVISION_FAILED: {problem}", file=sys.stderr)
-        write_receipt(workspace, _receipt(plan, status="blocked", **common))
-        return EXIT_BLOCKED
-    started = _now()
-    status, container_id, code = _start(plan)
+        return _refuse(plan, workspace, common, can_write=True)
+    with launch_lock():
+        launch_admission(plan)
+        if plan.blockers:
+            return _refuse(plan, workspace, common, can_write=True)
+        started = _now()
+        status, container_id, code = _start(plan)
     write_receipt(
         workspace,
         _receipt(
@@ -977,6 +1461,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     if container_id is None:
+        refill_on_exit(status)
         return code or 1
     print(f"PEC container {container_id} ({plan.container_name}) started", file=sys.stderr)
     return _follow_and_record(
@@ -1017,6 +1502,9 @@ def _follow_and_record(
                 **common,
             ),
         )
+        # The container is stopped: its slot is free, so the lane is released and
+        # the queue refilled before KeyboardInterrupt continues outward.
+        refill_on_exit("interrupted")
         raise
     path = write_receipt(
         workspace,
@@ -1030,7 +1518,72 @@ def _follow_and_record(
         ),
     )
     print(f"PEC {status}: receipt {path}", file=sys.stderr)
+    refill_on_exit(status)
     return 0 if status == "succeeded" else (EXIT_BLOCKED if status == "blocked" else 1)
+
+
+def _refuse(plan: Plan, workspace: Path, common: dict[str, Any], *, can_write: bool) -> int:
+    """Record a run that never started a container, then hand the exit to the queue."""
+    for b in plan.blockers:
+        print(f"PEC BLOCKED {b['code']}: {b['detail']}", file=sys.stderr)
+    if can_write:
+        write_receipt(workspace, _receipt(plan, status="blocked", **common))
+    admission_only = {b["code"] for b in plan.blockers} <= ADMISSION_CODES
+    # A launch the cap or the floor refused freed no slot: the lane is re-queued,
+    # never marked failed and never refilled in a loop.
+    refill_on_exit("refused" if admission_only else "blocked")
+    return EXIT_BLOCKED
+
+
+def refill_on_exit(status: str) -> None:
+    """Work-conserving refill (PEC-VELOCITY): each container exit recomputes READY.
+
+    Only a run launched from a PEC lane queue (``L9_PEC_QUEUE``) refills; any other
+    run is untouched. A refill failure is reported by name and never changes this
+    run's exit code or receipt.
+    """
+    global _exit_recorded
+    if not os.environ.get("L9_PEC_QUEUE"):
+        return
+    _exit_recorded = True
+    try:
+        result = _pec_fill_module().on_container_exit(status)
+    except Exception as exc:  # noqa: BLE001 - reported, never swallowed silently
+        print(f"PEC REFILL FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    if result is None:
+        return
+    launched = ", ".join(item["lane"] for item in result.get("launched") or []) or "none"
+    print(
+        f"PEC REFILL running={result['running']} cap={result['cap']} "
+        f"ready={len(result['ready'])} launched={launched}",
+        file=sys.stderr,
+    )
+    for line in result.get("idle_lines") or []:
+        print(line, file=sys.stderr)
+
+
+def _pec_fill_module() -> Any:
+    """ops/autonomy/pec_fill.py, loaded by path (this file also runs as a script)."""
+    return _load_path_module(PEC_FILL_MODULE, "pec_container_pec_fill")
+
+
+def _print_receipt(workspace: Path, run_id: str | None) -> int:
+    """Print one run's receipt, or every run's receipt path when no run is named."""
+    if run_id is None:
+        for path in run_receipts(workspace):
+            print(path)
+        return 0
+    try:
+        path = receipt_path(workspace, run_id)
+    except PecContainerError as exc:
+        print(f"PEC receipt: {exc}", file=sys.stderr)
+        return 2
+    if not path.is_file():
+        print(f"PEC receipt: no receipt for run {run_id} at {path}", file=sys.stderr)
+        return 1
+    print(path.read_text(encoding="utf-8"), end="")
+    return 0
 
 
 if __name__ == "__main__":

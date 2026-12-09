@@ -172,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
             "close_failed",
             "skipped_no_project",
             "skipped_disabled",
+            "skipped_graphiti_disabled",
             "skipped_cli_missing",
         ],
     )

@@ -792,32 +792,32 @@ class PeSmokeCampaignTests(unittest.TestCase):
             self.assertEqual(selected, ["TASK-003"])
 
     def test_peer_batch_harvests_every_parallel_child(self) -> None:
-        import time as time_module
+        import threading
 
         units = [
             {"task_id": "TASK-A", "contract": {"task_id": "TASK-A"}, "grant": {"lease_id": "a"}},
             {"task_id": "TASK-B", "contract": {"task_id": "TASK-B"}, "grant": {"lease_id": "b"}},
         ]
 
+        # Overlap proof, not a wall-clock budget (#963). Each provider window
+        # waits at a two-party barrier, so it can only pass once BOTH windows
+        # are live at the same moment. A serial dispatcher runs one window
+        # alone: its barrier wait times out, the window raises, and the batch
+        # reports a failure instead of two outcomes. Machine load can only make
+        # the barrier slower to trip, never make serial execution pass.
+        both_running = threading.Barrier(2, timeout=5)
+        overlapped: list[str] = []
+
         def fake_peer(_workspace, contract):
-            time_module.sleep(0.2)
+            both_running.wait()
+            overlapped.append(contract["task_id"])
             return {"status": "PASS", "receipt": {"task_id": contract["task_id"]}}
 
-        # `_dispatch_peer_batch` loads the peer pipeline module on the calling
-        # thread before it opens the pool. That import costs ~0.5s once per
-        # process, which is longer than the whole window this test measures — so
-        # a cold run charged a one-time import to the concurrency budget and
-        # read as "the windows did not overlap". Warm it here, outside the
-        # clock: what is under test is whether two provider windows run at once,
-        # not how long an import takes.
-        self.mod._peer_pipeline()
-        started = time_module.monotonic()
         with unittest.mock.patch.object(self.mod, "_run_peer_execution", side_effect=fake_peer):
             outcomes, failures = self.mod._dispatch_peer_batch(Path("."), units)
-        elapsed = time_module.monotonic() - started
+        self.assertEqual(failures, {}, msg="provider windows did not overlap")
         self.assertEqual(set(outcomes), {"TASK-A", "TASK-B"})
-        self.assertEqual(failures, {})
-        self.assertLess(elapsed, 0.35, msg=f"provider windows did not overlap: {elapsed}")
+        self.assertEqual(sorted(overlapped), ["TASK-A", "TASK-B"])
 
     def test_peer_batch_reports_mixed_outcomes_without_raising(self) -> None:
         units = [
@@ -1033,6 +1033,14 @@ class PeSmokeCampaignTests(unittest.TestCase):
             unittest.mock.patch.object(self.mod, "pec_status_tasks", return_value=status_rows),
             unittest.mock.patch.object(
                 self.mod, "_plan_peer_task_batch", return_value=["TASK-A", "TASK-B"]
+            ),
+            # PEC-CONCURRENCY-ON: the shipped policy admits scope-disjoint batches, so the
+            # loop plans through plan_peer_task_batch; both planner seams return the same
+            # batch, keeping this test about reconciliation order, not the planner.
+            unittest.mock.patch.object(
+                self.mod,
+                "plan_peer_task_batch",
+                return_value=self.mod.PeerBatchPlan(selected=["TASK-A", "TASK-B"]),
             ),
             unittest.mock.patch.object(self.mod, "_prepare_peer_unit", side_effect=fake_prepare),
             unittest.mock.patch.object(self.mod, "_dispatch_peer_batch", side_effect=fake_dispatch),

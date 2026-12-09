@@ -103,7 +103,6 @@ Index only. Job tables and pin versions live in the workflow files and `AGENTS.m
 - `branch-hygiene.yml` — schedule / dispatch
 - `codeql-reusable.yml` — `workflow_call` only (not a standalone trigger)
 - `codeql-nightly.yml` — schedule / dispatch on `main` only. Runs `security-extended`. Not a pull-request check and not a required check.
-- `sonarcloud.yml` — job `sonarqube`; `workflow_dispatch` only.
 
 ### Verified exclusions (do not treat as silent skips)
 

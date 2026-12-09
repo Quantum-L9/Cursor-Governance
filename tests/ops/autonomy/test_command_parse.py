@@ -11,8 +11,11 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
 from command_parse import (  # noqa: E402
+    UNRESOLVED_VARIABLE_PREFIX,
     extract_named_roots,
     make_workspace_raw,
+    resolve_literal_variables,
+    segments_with_directories,
     split_segments,
     strip_heredoc_bodies,
 )
@@ -202,3 +205,110 @@ def test_a_backgrounded_push_reaches_the_publication_gate():
 @pytest.mark.parametrize("command", ["a |& b", "a|&b"])
 def test_the_ampersand_of_a_stderr_pipe_is_part_of_the_pipe(command):
     assert split_segments(command) == ["a", "b"]
+
+
+# --- Literal variables assigned earlier in the same command (#1190, #1222, #1417)
+
+_GONE = "${" + UNRESOLVED_VARIABLE_PREFIX + "S}"
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("S=/tmp/x; rm -rf $S/state-stage", "S=/tmp/x; rm -rf /tmp/x/state-stage"),
+        ('S=/tmp/x && rm -rf "$S/a"', 'S=/tmp/x && rm -rf "/tmp/x/a"'),
+        ("S=/tmp/x; rm -rf ${S}/a", "S=/tmp/x; rm -rf /tmp/x/a"),
+        ("export S=/repo; git -C $S checkout main", "export S=/repo; git -C /repo checkout main"),
+        ("S='/tmp/x'; rm -rf $S/y", "S='/tmp/x'; rm -rf /tmp/x/y"),
+        ("S=/r\nrm -rf $S/y 2>&1 | tail -3", "S=/r\nrm -rf /r/y 2>&1 | tail -3"),
+        ("true && S=/x && rm -rf $S/y", "true && S=/x && rm -rf /x/y"),
+        ("S=/a T=$S; rm $T/q", "S=/a T=/a; rm /a/q"),
+        ("S=/a; T=$S/b; rm -rf $T", "S=/a; T=/a/b; rm -rf /a/b"),
+        ('S=/r; make -C /g pr WS="$S"', 'S=/r; make -C /g pr WS="/r"'),
+        ("A=/a && S=/x; rm -rf $S/y", "A=/a && S=/x; rm -rf /x/y"),
+        ("A=$(false) && S=/x && rm -rf $S/y", "A=$(false) && S=/x && rm -rf /x/y"),
+    ],
+)
+def test_literal_assignment_resolves_later_uses(command: str, expected: str) -> None:
+    assert resolve_literal_variables(command) == expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "S=$(mktemp -d); rm -rf $S/x",
+        "S=`mktemp -d`; rm -rf $S/x",
+        "S=/tmp/x; S=$(cmd); rm -rf $S/x",
+        "S=/tmp/x; S=$OTHER; rm -rf $S/x",
+        "false && S=/x; rm -rf $S/y",
+        "S=/x || S=/y; rm -rf $S/z",
+        "S=/x | cat; rm -rf $S/z",
+        "S=/x & rm -rf $S/z",
+        "S=; rm -rf $S/z",
+        'S=""; rm -rf $S/z',
+        'S="/tmp/x y"; rm -rf $S/y',
+        "S=~/x; rm -rf $S/y",
+        "S='/tmp/*'; rm -rf $S/y",
+        "S=/a; unset S; rm -rf $S/z",
+        "S=/a; read S; rm -rf $S/z",
+        "S=/a; source f; rm -rf $S/z",
+        "S=/a; eval x; rm -rf $S/z",
+        "S=/a; S+=b; rm -rf $S/z",
+        "S=/a; printf -v S %s /b; rm -rf $S/z",
+        "S=/a; : ${S:=/b}; rm -rf $S/z",
+        "S=/repo; bash -c 'rm -rf $S/x'",
+        "A=$(false) && S=/x; rm -rf $S/y",
+    ],
+)
+def test_non_literal_or_uncertain_assignment_is_never_resolved(command: str) -> None:
+    """Fail closed: the use is renamed so not even the hook's environment resolves it."""
+    resolved = resolve_literal_variables(command)
+    tail = resolved.rsplit(";", 1)[-1].rsplit("&", 1)[-1]
+    assert "/tmp/x/" not in tail and "/a/z" not in tail and "/x/" not in tail, resolved
+    assert UNRESOLVED_VARIABLE_PREFIX + "S" in tail, resolved
+
+
+def test_prefix_assignment_does_not_reach_the_commands_own_arguments() -> None:
+    """bash expands `rm`'s words before `A=/x` applies: `$A` is the old value."""
+    assert resolve_literal_variables("A=/x rm -rf $A/y") == "A=/x rm -rf $A/y"
+    assert resolve_literal_variables("A=/x make pr WS=$A") == "A=/x make pr WS=$A"
+    assert resolve_literal_variables("A=/x rm -rf $A/y; rm -rf $A/z").endswith(
+        "rm -rf " + "${" + UNRESOLVED_VARIABLE_PREFIX + "A}/z"
+    )
+
+
+def test_prefix_assignment_overrides_nothing_for_the_shell() -> None:
+    assert resolve_literal_variables("S=/a; S=/b rm -rf $S/y") == "S=/a; S=/b rm -rf /a/y"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "rm -rf $S/x",
+        "if true; then S=/x; fi; rm -rf $S/y",
+        "(S=/x); rm -rf $S/y",
+        "f() { S=/x; }; f; rm -rf $S/y",
+        "IFS=/; S=/tmp/x; rm -rf $S",
+        "S=/r; declare -n R=S; R=/e; rm -rf $S",
+        "S=/x; cat <<EOF\n$S\nEOF\nrm -rf $S/y",
+        "S=/a; echo \\$S",
+    ],
+)
+def test_unprovable_structure_leaves_the_command_unchanged(command: str) -> None:
+    assert resolve_literal_variables(command) == command
+
+
+def test_shell_managed_names_are_never_literal() -> None:
+    assert resolve_literal_variables("PWD=/x; rm -rf $PWD/y").endswith(
+        "${" + UNRESOLVED_VARIABLE_PREFIX + "PWD}/y"
+    )
+    command = 'cd "/c" && make -C "/m" pr WS="$PWD"'
+    assert resolve_literal_variables(command) == command
+
+
+def test_absolute_dash_c_is_honoured_when_the_cwd_is_unknown() -> None:
+    """#1222: an absolute `git -C` names its repository whatever the cwd is."""
+    got = segments_with_directories("git -C /srv/r checkout main && git -C rel status", None)
+    assert [str(d) for _s, d in got] == ["/srv/r", "None"]
+    got = segments_with_directories("cd $X && git -C /srv/r reset", Path("/s"))
+    assert [str(d) for _s, d in got] == ["None", "/srv/r"]

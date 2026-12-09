@@ -13,7 +13,11 @@ This is the operator / hook adapter (ADR-0030). It is not
 
 Fail-open on the hook path: stdout is always ``{"continue": true}``. A
 refused or unbound plane records SKIP/WARN; it does not block the prompt.
-Kill switch: ``L9_PLAN_MEMORY_PREFETCH=0``.
+
+Default OFF (operator decision MEM3, 2026-12-08: no automatic Memory
+retrieval runs until separately qualified and authorized). The prefetch runs
+only when ``L9_PLAN_MEMORY_PREFETCH=1`` is set explicitly; unset, empty or any
+other value is off. ``L9_MEMORY_ENABLED=0`` still disables it as well.
 """
 
 from __future__ import annotations
@@ -77,7 +81,8 @@ _NO_ANSWER_STATES = frozenset({STATE_DEGRADED, STATE_ENVIRONMENT_FAULT})
 
 
 def _enabled() -> bool:
-    if os.environ.get("L9_PLAN_MEMORY_PREFETCH", "1").strip() == "0":
+    # Explicit opt-in only (MEM3): automatic retrieval is never a default.
+    if os.environ.get("L9_PLAN_MEMORY_PREFETCH", "").strip() != "1":
         return False
     memory = os.environ.get("L9_MEMORY_ENABLED") or os.environ.get("GRAPHITI_MEMORY_ENABLED")
     return (memory or "1").strip() != "0"

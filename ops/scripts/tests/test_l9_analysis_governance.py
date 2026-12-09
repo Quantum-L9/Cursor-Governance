@@ -4,12 +4,9 @@
 from __future__ import annotations
 
 import json
-import re
 import tempfile
 import unittest
 from pathlib import Path
-
-import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 GOVERNANCE_ROOT = ROOT / ".github" / "governance"
@@ -18,48 +15,20 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 L9_ANALYSIS = WORKFLOWS / "l9-analysis.yml"
 CORE = "Quantum-L9/l9-ci-core/"
 
-# The one sanctioned consumer edge into Core: the reusable Sonar step
-# (l9-ci-core #301, Core AGENTS.md section 36: "a composite action a consumer
-# workflow calls", "Not a required check and not an organization gate",
-# "Consumers reach it by full-SHA pin"), called only from the dispatch-only
-# deep entrypoint that Core's nightly planner admits for this repository
-# (l9-ci-core docs/nightly-deep-consumer-contract.md, cursor-governance-deep/v1).
-# It is not organization analysis: org-ci.yml never calls it, so it is neither
-# a workflow copy nor a Core revision selection for the central check
-# (release-plane consumer rules; l9-ci-sdk ADR 0016).
-SANCTIONED_CORE_CALLER = "sonarcloud.yml"
-SANCTIONED_CORE_EDGE = re.compile(
-    r"^\s*(?:-\s+)?uses:\s*Quantum-L9/l9-ci-core/\.github/actions/run-sonar@[0-9a-f]{40}"
-    r"(?:\s+#.*)?$"
-)
-
-
-def _dispatch_only(text: str) -> bool:
-    """The workflow's only trigger is workflow_dispatch (no PR-time caller)."""
-    doc = yaml.safe_load(text) or {}
-    triggers = doc.get(True, doc.get("on"))
-    if isinstance(triggers, str):
-        triggers = [triggers]
-    return triggers is not None and set(triggers) == {"workflow_dispatch"}
+# No consumer edge into Core remains. The one sanctioned edge was the reusable Sonar step
+# (l9-ci-core #301) called from the dispatch-only SonarCloud deep entrypoint; SonarCloud is
+# retired org-wide (decision CL4=A, lane D3-SONAR), so that workflow is gone and any
+# workflow reaching into Core is a repo-local caller. Analysis runs only as the
+# org-required central check (#732 option B; l9-ci-sdk ADR 0016).
 
 
 def core_analysis_callers(workflows: Path) -> list[str]:
-    """Workflows that reach into Core outside the one sanctioned edge."""
-    offenders = []
-    for path in sorted(workflows.glob("*.y*ml")):
-        text = path.read_text(encoding="utf-8")
-        if CORE not in text:
-            continue
-        edges = [line for line in text.splitlines() if CORE in line]
-        if (
-            path.name == SANCTIONED_CORE_CALLER
-            and _dispatch_only(text)
-            and len(edges) == 1
-            and SANCTIONED_CORE_EDGE.match(edges[0])
-        ):
-            continue
-        offenders.append(path.name)
-    return offenders
+    """Workflows that reach into Core at all."""
+    return [
+        path.name
+        for path in sorted(workflows.glob("*.y*ml"))
+        if CORE in path.read_text(encoding="utf-8")
+    ]
 
 
 class L9AnalysisGovernanceTests(unittest.TestCase):
@@ -94,42 +63,26 @@ class L9AnalysisGovernanceTests(unittest.TestCase):
         self.assertFalse(L9_ANALYSIS.exists(), f"{L9_ANALYSIS} is retired (#732)")
         self.assertEqual(core_analysis_callers(WORKFLOWS), [], "repo-local Core analysis callers")
 
-    def test_the_sanctioned_edge_is_exactly_one_file_and_one_action(self) -> None:
-        """Only sonarcloud.yml, one run-sonar step at a full SHA, only on dispatch."""
+    def test_sonarcloud_is_retired_and_no_edge_into_core_is_sanctioned(self) -> None:
+        """CL4=A: no SonarCloud workflow or config, and no Core step is allowed back."""
+        self.assertFalse((WORKFLOWS / "sonarcloud.yml").exists())
+        for name in ("sonar-project.properties", ".sonarcloud.properties"):
+            self.assertFalse((ROOT / name).exists(), name)
         edge = "      - uses: Quantum-L9/l9-ci-core/.github/actions/run-sonar@" + "a" * 40 + "\n"
         dispatch = "on:\n  workflow_dispatch: {}\njobs:\n  s:\n    steps:\n"
         cases = {
-            "sanctioned": ("sonarcloud.yml", dispatch + edge, []),
-            "another file": ("ci.yml", dispatch + edge, ["ci.yml"]),
-            "another core action": (
-                "sonarcloud.yml",
-                dispatch + edge.replace("run-sonar", "invoke-sdk"),
-                ["sonarcloud.yml"],
-            ),
+            "the retired Sonar edge": ("sonarcloud.yml", dispatch + edge, ["sonarcloud.yml"]),
+            "any other file": ("ci.yml", dispatch + edge, ["ci.yml"]),
             "the central workflow": (
-                "sonarcloud.yml",
-                "on:\n  workflow_dispatch: {}\njobs:\n  a:\n    uses: "
+                "ci.yml",
+                "on:\n  pull_request: {}\njobs:\n  a:\n    uses: "
                 + CORE
                 + ".github/workflows/org-ci.yml@"
                 + "a" * 40
                 + "\n",
-                ["sonarcloud.yml"],
+                ["ci.yml"],
             ),
-            "a second pinned step": (
-                "sonarcloud.yml",
-                dispatch + edge + edge.replace("a" * 40, "b" * 40),
-                ["sonarcloud.yml"],
-            ),
-            "a moving ref": (
-                "sonarcloud.yml",
-                dispatch + edge.replace("@" + "a" * 40, "@main"),
-                ["sonarcloud.yml"],
-            ),
-            "a pull request trigger": (
-                "sonarcloud.yml",
-                dispatch.replace("{}\njobs", "{}\n  pull_request: {}\njobs") + edge,
-                ["sonarcloud.yml"],
-            ),
+            "no Core reference": ("ci.yml", dispatch + "      - run: true\n", []),
         }
         for label, (name, body, expected) in cases.items():
             with self.subTest(label), tempfile.TemporaryDirectory() as tmp:

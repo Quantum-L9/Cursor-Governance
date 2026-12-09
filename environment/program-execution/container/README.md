@@ -58,6 +58,13 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
   validation resolves it inside its own task worktree.
   `Quantum-L9/l9-graphiti-memory` uses it, because that repository ships no
   requirements file and its tests import from `src`.
+  An optional `installable: false` declares a target that is not an installable
+  package (`Quantum-L9/l9-ci-core`). `pec.exec_env` then skips the editable
+  install and validates with the toolchain interpreter, with the target's
+  `pythonpath` roots on `PYTHONPATH`, resolved inside each task worktree. It
+  arrives as `L9_PE_TARGET_INSTALLABLE` / `L9_PE_TARGET_PYTHONPATH`. A target
+  that does not declare it is installed editable, and a failed install stays a
+  named `ExecEnvError`. Validation runs either way.
 - **Plumbing (B4).**
   - `--network host`; proxy and CA variables, including `UV_NATIVE_TLS=1`.
   - The Claude binary is mounted read-only.
@@ -77,24 +84,28 @@ the root graph would need a CANONICAL_LAW amendment, so the entrypoint is the
 - **Surface (B5).** `L9_GOVERNANCE_SURFACE=claude-code`,
   `L9_PE_AGENT_REF=claude-code`, `L9_PE_SURFACE=claude-code-cli`,
   `CLAUDE_CODE_ENTRYPOINT=cli`, and `L9_PE_INFERENCE_ROUTE`.
-  `L9_PE_OPERATOR_INVOCATION` is forwarded by name, so the caller supplies it
-  per run.
+  A requesting instruction (`invocation_record.instruction_env_names`:
+  `L9_PE_INVOCATION_INSTRUCTION`, legacy `L9_PE_OPERATOR_INVOCATION`) is
+  forwarded by name when the caller sets it, for the run's audit record only.
+  Who invokes is not a gate (CL16): a run with none is not blocked.
 
 - **Tools for `make pr` (H1).** `tools.make_pr_required` lists every tool
   `make pr` calls inside the container: bash, git, make, python3, uv, gh and
   gitleaks. The source is `ops/make/publish.mk` target `pr` and the scripts it
   runs. Each must be mounted, image-provided or bootstrap-provided, else BLOCKED
   before dispatch. gh and gitleaks are read-only mounts of host binaries whose
-  reported version must equal the pin. gitleaks 8.24.3 is the gate's pin
-  (`ops/scripts/bootstrap_agent_environment.sh`). The repository declares no
-  gh pin, so `2.89.0` is declared here. Inside the container, step 2b re-checks
+  reported version must equal Core's binary lock. Core owns both pins
+  (l9-ci-core #438, vendored under `ops/config/vendor/l9-ci-core` and read by
+  `ops/scripts/core_binary_lock.py`); each mount names its lock with
+  `core_lock`, and no version is written in this directory. An unverifiable
+  lock is `TOOL_LOCK_UNVERIFIED`. Inside the container, step 2b re-checks
   every tool on PATH. `GH_TOKEN` and `GITHUB_TOKEN` are forwarded by name only,
   and only when `campaign.until` is `pr`.
 
 ## Secrets
 
-The Infisical machine identity, the proxy variables and
-`L9_PE_OPERATOR_INVOCATION` are passed as `--env NAME`. The docker client reads
+The Infisical machine identity, the proxy variables and any requesting
+instruction are passed as `--env NAME`. The docker client reads
 each value from the caller's environment, so no value appears in argv, the
 settings, the receipt or the log. `DEEPSEEK_API_KEY` is never read on the host.
 Inside the container the worker binds it in-process
@@ -106,7 +117,14 @@ backend.
 
 ## Receipt
 
-`<WS>/.l9/pec-container/receipt.json` (`l9.pec-container.receipt/v1`) records:
+Each run writes its own receipt,
+`<WS>/.l9/pec-container/runs/<run id>/receipt.json` (`l9.pec-container.receipt/v1`),
+where the run id is the container name. Parallel containers on one WS therefore
+never overwrite each other's receipt (PEC-VELOCITY), and there is no shared
+"latest" file. Resolve one run's receipt with
+`pec_container.py receipt --workspace <WS> --run <run id>` (no `--run` lists every
+run's receipt); inside the container `PEC_RUN_ID` and `PEC_RECEIPT` name the run
+being executed and published. The receipt records:
 
 - `container_id`, `container_name` and `status`: `dry_run`, `blocked`,
   `running`, `succeeded`, `failed`, `timeout` or `interrupted` (the runner was
@@ -124,6 +142,31 @@ for the preflight, toolchain and baseline steps.
 
 The container is kept after it exits so it can be inspected. Remove it with
 `docker rm <container_id>`.
+
+## Host cap, resource floor and refill (PEC-VELOCITY)
+
+Operator directive (2026-12-08): "increase container cap to 8 for higher velocity
+and concurrent production using PEC - it's slower so running more containers
+concurrently compensates for it's lack of coding speed - but the tortoise won the
+race - so steady progress is the key - but don't let work that can be done sit in
+que needlessly EVER".
+
+- Every container carries the label `l9.pec-campaign=<run id>`. Under a host-wide
+  launch lock (`~/.l9/pec-container/launch.lock`), just before `docker run`, the
+  runner counts this host's running pec-campaign containers and refuses the launch
+  past `campaign_host.max_concurrent_containers` (8) of
+  `registry/EXECUTION_CONCURRENCY_POLICY.yaml` as `PEC_CONTAINER_CAP_REACHED`.
+  An uncountable host is `PEC_CONTAINER_COUNT_UNKNOWN`.
+- A launch is refused as `HOST_RESOURCE_FLOOR` while available memory or idle CPUs
+  (CPU count minus the 1-minute load) are below `campaign_host.resource_floor`, and
+  as `HOST_RESOURCE_UNKNOWN` when either cannot be measured. Every refusal is a
+  named blocker in the run's receipt.
+- A run launched from an /lcto-pec lane queue (`L9_PEC_QUEUE`, `L9_PEC_LANE`, set by
+  `cto_campaign.py pec-fill`) refills the queue when its container exits
+  (`ops/autonomy/pec_fill.py`). A launch the cap or floor refused returns its lane
+  to the queue and refills nothing.
+
+Per-container limits in `pec-container.yaml` are unchanged.
 
 ## Limits
 

@@ -1,0 +1,10 @@
+{
+  "bytes": 42090,
+  "digest": "sha256:7af4974c746afa096b4ee0cf48e1a91110ef0ab9bbb27e4bc61983f0169ef149",
+  "fetched_at": "2026-12-08T03:54:53Z",
+  "http_status": 200,
+  "name": "biome",
+  "schema": "l9.program-execution.stack-docs-record.v1",
+  "snapshot": "biome.mdx.gz",
+  "source_url": "https://raw.githubusercontent.com/biomejs/website/98373f5b95078620e2ac792c05271b5adac54729/src/content/docs/en/reference/cli.mdx"
+}

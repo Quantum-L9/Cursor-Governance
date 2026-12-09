@@ -192,8 +192,8 @@ files:
   sha256: 49713e146de1991478f9f30e5f443c79d41d0fe75a13038fa59395199d6485b7
   bytes: 374
 - path: program-execution-blueprint-template/schemas/task-cards.schema.json
-  sha256: 4a0b3b3aa152997747e48a79a2cedd2c6a53cb8d42749f6dcbbae088a4a431e2
-  bytes: 10953
+  sha256: bc5f373da3830152b17e940e9cc458ddf3d9654293b641bd3246f0667551bc44
+  bytes: 13633
 - path: program-execution-blueprint-template/schemas/unknown-register.schema.json
   sha256: 6e84ce48972fb1f8bb951990c8b54873fd96a86c1c3c468679458c73d5c60239
   bytes: 2140
@@ -327,14 +327,14 @@ files:
   sha256: c71c33aa73f8382311cbc5d71fd5e597f5d0b45f9e9ec798be8a3e189a123643
   bytes: 958
 - path: program-execution-controller-template/schemas/source-contract.schema.json
-  sha256: 331e8bc328d33cad88750f160779d7280b24ef0e0e5742c286879770a711850f
-  bytes: 5793
+  sha256: f9412c1d11a89473a3565c35c08e94d69551ab3ab0874242012372fa6ba26d62
+  bytes: 8143
 - path: program-execution-controller-template/schemas/task-contract.schema.json
-  sha256: f6c7fb7a43c0b429854ddd55c6eb95427d020743f6a25e6dcc235517f627db96
-  bytes: 7146
+  sha256: f726cd87888e0fb97aff83850abf69c3ecd8bc0d2eea709cda20a4ca4f8ca046
+  bytes: 9792
 - path: program-execution-controller-template/schemas/verification-receipt.schema.json
-  sha256: 21c7e97cd549ee6a1552d820ed57c15850617dc0b3a766878e4490e699e6e546
-  bytes: 4095
+  sha256: c23ef54cb3fd83fc032cc684ed628e6b4e6f46fa71e1ec9134c701a7f8e8438f
+  bytes: 6074
 - path: program-execution-controller-template/schemas/waiver.schema.json
   sha256: 6ff6e71f1a820ae05bbd795a50ac96e176bf971ccb8f6e9051f4da1623b087c7
   bytes: 1221
@@ -351,26 +351,29 @@ files:
   sha256: f036839ffc5f4a2034097c1e6b377e28b6f7a07163f70872634a4a896928611f
   bytes: 27540
 - path: program-execution-controller-template/scripts/pec/cli.py
-  sha256: 1253876444af3d07d158eb17bef025a45a87373f10f7d4d59dad277aacf35347
-  bytes: 26665
+  sha256: 2ce31b9bc6f0f8eef505940dc31a0e655481c626abb794f8f3974e7493dc30ff
+  bytes: 27521
 - path: program-execution-controller-template/scripts/pec/common.py
   sha256: 3b5abe5832329ba6f0f6df7cf457f65ea2e26a476d6f2495e4dcb6776bd9c258
   bytes: 3814
 - path: program-execution-controller-template/scripts/pec/contracts.py
-  sha256: d78233b1a0a9c154423beb0a3e7716647acd0a841f9bd5e0ad3a3c5016a3ed25
-  bytes: 30312
+  sha256: 4e58c3f8bf289230612369e9174020e1c3ada7a55ffd8bd50238b81ed01b9080
+  bytes: 42050
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: b167e707cb702e3884a09171c9df722f07f3186613e1afa67b84605b66e0267b
-  bytes: 230713
+  sha256: 307a797f3edd97b0fdf36c76c7da6d0c81851c26dd31ee4f6188deded316ab94
+  bytes: 268056
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
 - path: program-execution-controller-template/scripts/pec/exec_env.py
-  sha256: 946bef76a3accb32714eb0218237adafa5d526b95edf60d106907d31061adda8
-  bytes: 25595
+  sha256: 396ce248c30df3ed5c72e56efa6615332ae34afa3dffd825bcaddb43bda91e3c
+  bytes: 28040
 - path: program-execution-controller-template/scripts/pec/gates.py
   sha256: 32a07cdb47b48ec3cd40ffa131561e9183a46201a97604b6c1aaeb2083cb29af
   bytes: 11760
+- path: program-execution-controller-template/scripts/pec/generator_network.py
+  sha256: 84ae26e0bc22dfbbed8bed54401a94b81d8e1bea77fec58e060e9f1616ccb1b9
+  bytes: 14227
 - path: program-execution-controller-template/scripts/pec/ledger.py
   sha256: 72c1bde6b01abd3bdffaaac66a51aed737b38563131323d2416142ca65b70055
   bytes: 8075
@@ -378,14 +381,14 @@ files:
   sha256: 0d19f9d29aca2432bd13bb045bb0d549bf573e136d77bfd6212b29abbaf96c07
   bytes: 12464
 - path: program-execution-controller-template/scripts/pec/reasons.py
-  sha256: 93895fe2c2fc328635477348c23b1ad6dedc8d359917446002fa30dc2460e196
-  bytes: 4065
+  sha256: 9202ddea8fdf43613a829e3d14da104633736e7b8b37b9f85718231e4844ca84
+  bytes: 4725
 - path: program-execution-controller-template/scripts/pec/replan.py
   sha256: 8f880f6be1df4e0b62f4d04adb855f76d5f38233f385d4dac0ef4c93f56d98ce
   bytes: 17899
 - path: program-execution-controller-template/scripts/pec/runtime.py
-  sha256: 4488bcb683ce44bf8d9b93cbd235b1582011f25f1ba3d8b17f8d3c2c88226d69
-  bytes: 7967
+  sha256: fdf070006f4f3ed07d8604734cd821703a6723a9a4c5bcd09dde6110368d2680
+  bytes: 8596
 - path: program-execution-controller-template/scripts/pec/signals.py
   sha256: 181df8e54d5edd133ba000dc55df46b9459d623085f4d560e142d1f16f4e928b
   bytes: 3010
@@ -441,8 +444,11 @@ files:
   sha256: 77fd8817dbeb512ef455dc72acb1a82d9de173c5b835e652aacae848911fa78f
   bytes: 1983
 - path: program-execution-controller-template/scripts/tests/test_decision_unknown.py
-  sha256: b564797fadb1a16ba35d6d08c71bd742e81e03ca29ec11c86c3e8a44139012bd
-  bytes: 2054
+  sha256: 83203a741cab8e49e4a49f7adb313c221f63a9f546448a86ace25960ceabc174
+  bytes: 5857
+- path: program-execution-controller-template/scripts/tests/test_declared_verify_checks.py
+  sha256: e2e33f6941d0a13b8f7ce4aa3f5d34bd364c8994df338a200a06d7caded34e36
+  bytes: 16834
 - path: program-execution-controller-template/scripts/tests/test_deferral_repairs.py
   sha256: 8fd96068f7442f96de8af2abc401ff1cbf3800cfe227b2bccef55869d2dbeadf
   bytes: 6907
@@ -470,6 +476,9 @@ files:
 - path: program-execution-controller-template/scripts/tests/test_gate_derivation.py
   sha256: 5ee690f2aec3cd94c76e587d11b788a0bf7fc1abbde594a37b65875ab4341e53
   bytes: 12820
+- path: program-execution-controller-template/scripts/tests/test_generator_reproducibility.py
+  sha256: bed419a2420e6292bc904808caece21d52f53705635f98043d2a60648c37cf24
+  bytes: 19023
 - path: program-execution-controller-template/scripts/tests/test_import_graph.py
   sha256: ca6bcfa79727f80b322e47f5fdaa228eaabf96e758e3ba13897aefcbdd734e01
   bytes: 6768
@@ -524,6 +533,9 @@ files:
 - path: program-execution-controller-template/scripts/tests/test_resume_admission.py
   sha256: 2f506b8547a6fbc63d3f274c491c9057ab2e8d4280bfd5660c3512b7cfd595aa
   bytes: 3178
+- path: program-execution-controller-template/scripts/tests/test_retry_prior_evidence.py
+  sha256: 910d3ea0eb095f3310fcf566f8984cbe71901ab9ba10ee43f266d5cf46b66cf9
+  bytes: 4945
 - path: program-execution-controller-template/scripts/tests/test_scope.py
   sha256: 25df4fca8992212c17f6ed5a925b37708d1b4f8bf91d1f8fac45651aee6dae82
   bytes: 558
@@ -618,8 +630,8 @@ files:
   sha256: f6d7dce38cac015d0549f1c4d499d840c99d9a9b7e350fd81f171a1f9956b31b
   bytes: 981
 - path: shared/schemas/campaign-source.schema.json
-  sha256: 7e8fbe96c9647afc2060125557728bc68b1bef80816f89ee945d7e958d29977e
-  bytes: 16336
+  sha256: da1a03725ecd2d0d86018b95dfdfa81a4ebf14eb843b4dc395a30fa0db00f7fd
+  bytes: 21212
 - path: shared/schemas/evidence-reference.schema.json
   sha256: a40c5ddc764d4c99bfe0c501def26ac26ad025d5cc799e9aa0bf412cdf125ba8
   bytes: 2076
@@ -675,5 +687,5 @@ integrity:
   algorithm: sha256
   self_excluded: true
 summary:
-  file_count: 223
-  total_bytes: 1274034
+  file_count: 227
+  total_bytes: 1401068

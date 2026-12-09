@@ -423,11 +423,11 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
     monkeypatch.setattr(cs, "load_transcript_excerpt", lambda **_k: (excerpt, "test"))
     # The automatic session-end hook runs under its *own* envelope (ADR-0033
     # B7), not the operator form this fixture otherwise models. The proof
-    # therefore closes through the real `cursor-session-end` surface, so the
-    # bounded-distill path production hooks take is the path the bound release
-    # is proved against (audit F-604-DISTILL-PROOF).
+    # therefore closes through the real `cursor-session-end` surface. MEM-G6:
+    # the memory server forbids distill for every hook principal, so that
+    # surface does not admit it and the close reports the distill SKIPPED.
     hook = _hook_client(client, cs.DEFAULT_CLOSE_SURFACE)
-    assert hook.envelope is not None and "distill" in hook.envelope.allowed_operations
+    assert hook.envelope is not None and "distill" not in hook.envelope.allowed_operations
     report = cs.close_session(
         project_dir=project,
         session_id="proof-close",
@@ -438,39 +438,45 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
     assert report["status"] == "closed_canonically", report["warnings"]
     assert report["continuation"]["status"] == "admitted"
     assert report["close"]["replayed"] is False
-    # ADR-0033: the redacted excerpt is distilled by memory itself, after the
-    # close, through the bound release's own `l9-memory distill`. The hook lane
-    # only wrote the excerpt to a bounded path; extraction, admission and every
-    # record are memory's. The manifest lists `distill` under
-    # bounded_hook_cli_commands because the 2.4.0 capabilities receipt does not
-    # advertise it, so this is the proof that the bound release ships it.
-    distill = report["distill"]
-    assert distill["status"] == "OK", distill
-    assert distill["extractor"]
-    assert distill["candidate_count"] >= 1
-    assert distill["written_count"] == len(distill["record_ids"]) >= 1
-    assert next(w for w in report["writes"] if w["kind"] == "distill")["status"] == "OK"
-    # The hook lane bounds max_records with the bound release's own contract:
-    # a --dry-run counting pass, then the commit — both parsed by the exact
-    # bound CLI (F-604-DISTILL-CAP). Every option that crossed the boundary is
-    # one the bound parser defines; the unsupported --max-records never does.
-    preflight, commit = _distill_argvs(hook)
-    parser_options = _bound_distill_options(hook)
+    # MEM-G6: on a hook surface the close is the whole lifecycle write. Distill
+    # is SKIPPED (named, not a fault, not OK), leaves no write entry, and no
+    # `l9-memory distill` argv ever reaches the bound CLI.
+    assert report["distill"]["status"] == cs.DISTILL_SKIPPED, report["distill"]
+    assert any(w.startswith("distill skipped: hook surface") for w in report["warnings"])
+    assert all(w["kind"] != "distill" for w in report["writes"])
+    assert _distill_argvs(hook) == []
+    assert hook._records_committed == 1 + 1
+    refused = hook.distill(
+        workspace=str(project), namespace=namespace, source_path=tmp_path / "unused.md"
+    )
+    assert refused.status is OutcomeStatus.REJECTED, refused.error
+    assert (refused.error or "").startswith(REJECTED_PREFIX)
+    assert _distill_argvs(hook) == []
+    # ADR-0033: distillation of the redacted excerpt stays memory's own
+    # cognition through the bound release's `l9-memory distill`, on the
+    # operator lane. A re-run against the same excerpt is a replay, not a
+    # second set of records: memory keys each atomic write by the source digest.
+    distill_source = tmp_path / "excerpt.md"
+    distill_source.write_text(excerpt, encoding="utf-8")
+    first_distill = client.distill(
+        workspace=str(project),
+        namespace=namespace,
+        source_path=distill_source,
+        repository=repository_identity_for(context),
+    )
+    assert first_distill.ok, first_distill.error
+    assert first_distill.receipt.extractor
+    assert first_distill.receipt.candidate_count >= 1
+    record_ids = list(first_distill.receipt.record_ids)
+    assert first_distill.receipt.written_count == len(record_ids) >= 1
+    parser_options = _bound_distill_options(client)
     assert "--max-records" not in parser_options, "the bound release grew an input cap; rebind"
-    for argv in (preflight, commit):
+    for argv in _distill_argvs(client):
         emitted = {a for a in argv[2:] if a.startswith("--")}
         assert emitted <= parser_options, (emitted, parser_options)
         assert emitted <= DISTILL_CLI_OPTIONS, emitted
-    assert "--dry-run" in preflight and "--dry-run" not in commit
-    assert Path(distill_source := commit[2]).is_file()
-    assert Path(distill_source).parent == project / ".l9" / "memory" / "distill"
-    assert preflight[2] == distill_source
-    assert distill["candidate_count"] <= hook.envelope.max_records
-    assert hook._records_committed == 1 + 1 + distill["written_count"]
-    for record_id in distill["record_ids"]:
+    for record_id in record_ids:
         assert _record_state(client, record_id, namespace) == "active"
-    # A re-run against the same excerpt is a replay, not a second set of records:
-    # memory keys each atomic write by the source digest.
     again_distill = client.distill(
         workspace=str(project),
         namespace=namespace,
@@ -478,7 +484,7 @@ def test_lifecycle_against_the_real_memory_runtime(runtime, tmp_path: Path, monk
         repository=repository_identity_for(context),
     )
     assert again_distill.ok, again_distill.error
-    assert set(again_distill.receipt.record_ids) == set(distill["record_ids"])
+    assert set(again_distill.receipt.record_ids) == set(record_ids)
     obligation = load_close_receipt(project, "proof-close")
     assert obligation["status"] == "closed_canonically"
     assert obligation["canonical_operation_id"]
@@ -605,18 +611,20 @@ def _bound_distill_options(client: MemoryControlPlaneClient) -> set[str]:
 def test_hook_distill_record_bound_holds_against_the_exact_bound_cli(
     runtime, tmp_path: Path
 ) -> None:
-    """Audit F-604-DISTILL-CAP closure, against the real release.
+    """Audit F-604-DISTILL-CAP closure, as narrowed by MEM-G6, against the real release.
 
-    A hook with N remaining record slots cannot write more than N: the client
-    counts with the bound release's own ``distill --dry-run`` (which persists
-    nothing) and refuses the commit before any write when the count exceeds
-    N. When it fits, the commit writes exactly what was counted.
+    The memory server forbids distill for every hook principal, so a hook
+    surface may write no distilled record at all: the client refuses
+    ``distill`` as ``REJECTED:envelope`` before any spawn — not even the
+    ``--dry-run`` counting pass reaches the bound CLI — and nothing is
+    committed. The operator lane still distills through the bound release.
     """
     operator, _env = runtime
     context = resolve_namespace_context(ROOT)
     namespace = context.write_namespace_hint
     hook = _hook_client(operator, cs.DEFAULT_CLOSE_SURFACE)
     assert hook.envelope is not None
+    assert "distill" not in hook.envelope.allowed_operations
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
     # One deterministic candidate per sentence (>= 8 chars) on this release.
     sentences = [f"Fact {i} for bound proof {stamp} requires the exact CLI." for i in range(1, 17)]
@@ -624,36 +632,24 @@ def test_hook_distill_record_bound_holds_against_the_exact_bound_cli(
     excess.write_text("\n".join(sentences[:13]) + "\n", encoding="utf-8")
     fits = tmp_path / "fits.md"
     fits.write_text("\n".join(sentences[13:]) + "\n", encoding="utf-8")
-    assert 13 > hook.envelope.max_records >= 3
 
-    refused = hook.distill(workspace=str(ROOT), namespace=namespace, source_path=excess)
-    assert refused.status is OutcomeStatus.REJECTED, refused.error
-    assert (refused.error or "").startswith(REJECTED_PREFIX)
-    assert f"max_records={hook.envelope.max_records}" in refused.error
-    assert "refused before write" in refused.error
+    for source in (excess, fits):
+        refused = hook.distill(workspace=str(ROOT), namespace=namespace, source_path=source)
+        assert refused.status is OutcomeStatus.REJECTED, refused.error
+        assert (refused.error or "").startswith(REJECTED_PREFIX)
+        assert "'distill'" in refused.error
     assert hook._records_committed == 0
-    (counting,) = _distill_argvs(hook)
-    assert "--dry-run" in counting and "--max-records" not in counting
+    assert _distill_argvs(hook) == [], "a hook distill must not reach the bound CLI"
     # Nothing was written: an operator distill of the same excerpt admits every
-    # candidate fresh — had the refused hook pass persisted anything, memory
+    # candidate fresh — had a refused hook pass persisted anything, memory
     # would answer `duplicate` under the same source-digest idempotency keys.
     proof = operator.distill(workspace=str(ROOT), namespace=namespace, source_path=excess)
     assert proof.ok, proof.error
     assert proof.receipt.candidate_count == 13
     statuses = {w["status"] for w in proof.receipt.raw["write_receipts"]}
     assert statuses == {"admitted"}, statuses
-
-    fitting = hook.distill(workspace=str(ROOT), namespace=namespace, source_path=fits)
-    assert fitting.ok, fitting.error
-    assert fitting.receipt.candidate_count == fitting.receipt.written_count == 3
-    assert hook._records_committed == 3 <= hook.envelope.max_records
-    for record_id in fitting.receipt.record_ids:
-        assert _record_state(operator, record_id, namespace) == "active"
-    counting, commit = _distill_argvs(hook)[-2:]  # the recorder is shared with `operator`
-    assert counting[2] == commit[2] == str(fits)
-    assert "--dry-run" in counting and "--dry-run" not in commit
-    parser_options = _bound_distill_options(hook)
-    for argv in (counting, commit):
+    parser_options = _bound_distill_options(operator)
+    for argv in _distill_argvs(operator):
         assert {a for a in argv[2:] if a.startswith("--")} <= parser_options
 
 

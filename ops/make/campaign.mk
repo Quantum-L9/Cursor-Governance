@@ -11,9 +11,13 @@ L9_TARGETS += \
 #
 #   make campaign <plan.md>
 #
-# The plan path is the operator invocation. Make reads it from MAKECMDGOALS
-# and gives that extra goal an empty recipe so an existing file is not a
-# second target. INTENT= remains for a campaign input that is not a rendered
+# The plan path names the campaign. Who invokes is not a gate (CL16,
+# CANONICAL_LAW PROGRAM_EXECUTION_INVOCATION_UNRESTRICTED_V1): any agent
+# instructed to use Program Execution may run this target. The requesting
+# instruction, when given in L9_PE_INVOCATION_INSTRUCTION, is audit text only;
+# this target never writes one.
+# Make reads the plan path from MAKECMDGOALS and gives that extra goal an empty
+# recipe so an existing file is not a second target. INTENT= remains for a campaign input that is not a rendered
 # .plan.md. CAMPAIGN_UNTIL=execute stops at verified local commits; nothing
 # runs past pr.
 # ---------------------------------------------------------------------------
@@ -37,10 +41,6 @@ campaign:
 	@if [ -z "$(CAMPAIGN_INTENT)" ]; then \
 		echo "usage: make campaign <plan.md>" >&2; \
 		exit 2; \
-	fi; \
-	if [ -n "$(CAMPAIGN_PLAN_PATH)" ] && [ -z "$$L9_PE_OPERATOR_INVOCATION" ]; then \
-		L9_PE_OPERATOR_INVOCATION="make campaign $(CAMPAIGN_PLAN_PATH)"; \
-		export L9_PE_OPERATOR_INVOCATION; \
 	fi; \
 	L9_PE_MODE_WORKSPACE="$(WS)" \
 	TARGET="$(TARGET)" \

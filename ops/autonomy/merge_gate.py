@@ -1525,6 +1525,18 @@ def _queue_items(argv: list[str]) -> list[tuple[str, str]]:
     return items
 
 
+def _train_items(argv: list[str]) -> list[str]:
+    """PR numbers following ``--train`` (up to the next flag)."""
+    if "--train" not in argv:
+        return []
+    items: list[str] = []
+    for word in argv[argv.index("--train") + 1 :]:
+        if word.startswith("-"):
+            break
+        items.append(word.strip("'\""))
+    return items
+
+
 def _stack_safe_run_reason(argv: list[str]) -> str | None:
     """Deny a ``stack_safe_merge.py --run`` or ``--queue`` that no human grant covers.
 
@@ -1544,6 +1556,24 @@ def _stack_safe_run_reason(argv: list[str]) -> str | None:
     rest on GitHub; it rests on the watcher.
     """
     queued = _queue_items(argv)
+    trained = _train_items(argv)
+    if trained:
+        # --train enqueues heads that do not exist yet (regen_refresh creates them), so no
+        # grant can name them. It runs only where no per-head grant is required: the
+        # merge-authority switch is disabled, or every PR is routine under scoped authority.
+        repo = _argv_value(argv, "--repo")
+        if merge_authority_switch.disabled():
+            return None
+        unrouted = [pr for pr in trained if not merge_authority_switch.routine(repo, pr)]
+        if not unrouted:
+            return None
+        return (
+            f"{MERGE_DENY_REASON} --train re-enqueues refreshed heads that no grant binds; "
+            "with merge authority enforced, enqueue each granted head with "
+            f"--queue <pr>@<sha> instead (not routine: "
+            + ", ".join(f"#{pr}" for pr in unrouted)
+            + ")"
+        )
     if "--run" not in argv and not queued:
         return None
     # D-02 F7: L9_MERGE_AUTHORIZED is not read here. stack_safe_merge.py never honours it
@@ -1635,7 +1665,7 @@ def _shell_merge_reason(command: str, tool_name: str) -> str | None:
             "repository, PR and head; run the merge as its own command)"
         )
     for segment in segments:
-        if "--admin" in _argv_skip_env(segment_words(segment)):
+        if _names_admin(_argv_skip_env(segment_words(segment))):
             return NEVER_WAIVE_REASON
         reason = _authorized_merge_reason(
             segment, tool_name, {"command": segment}, _segment_merge_target(segment)
@@ -1741,13 +1771,142 @@ def _git_builtin_names() -> frozenset[str]:
     return _git_builtins()
 
 
+#: The body of an inline alias (`git -c alias.x='reset --hard' x`), read without `git`.
+_ALIAS_NEVER_WAIVED = re.compile(r"\breset\b[^;&|]*\s--hard\b|\bclean\s+-fd\b", re.I)
+_NEVER_WAIVE_TEXT = (HARD_RESET_BASH, CLEAN_FD_BASH, ADMIN_MERGE_BASH, _ALIAS_NEVER_WAIVED)
+
+
+def _guardrail_destroys(command: str) -> bool | None:
+    """True when ``git_guardrails`` (the one brain for destructive git effects, CTO ANSWER
+    Q3) reads a hard reset or a forced clean of directories in what ``command`` executes;
+    None when it cannot read the command.
+
+    The guardrail is asked with a static clean probe, so it names each operation's effect
+    without reading any repository: merge_gate's rule is that these operations are never
+    waived, whatever the tree holds, while the guardrail itself judges the same operations
+    by what the tree holds."""
+    try:
+        import git_guardrails  # noqa: PLC0415 - one classifier for destructive git effects
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy import git_guardrails  # type: ignore[no-redef]
+    probe = git_guardrails.StaticProbe(published_head=False, unique_commits=False, lease_known=True)
+    try:
+        decision = git_guardrails.evaluate_command(
+            command, git_guardrails.GuardContext(env={}, probe=probe)
+        )
+    except Exception:  # noqa: BLE001 - an unreadable command is judged by the old patterns
+        return None
+    for finding in decision.findings:
+        operation = finding.operation
+        if operation.startswith("git reset --hard"):
+            return True
+        if operation.startswith("git clean") and finding.effect is (
+            git_guardrails.Effect.UNTRACKED_DELETION
+        ):
+            flags = [word for word in operation.split()[2:] if word.startswith("-")]
+            short = "".join(word[1:] for word in flags if not word.startswith("--"))
+            if "d" in short:
+                return True
+    return False
+
+
+def _names_admin(words: list[str]) -> bool:
+    """``--admin`` in any spelling gh accepts: bare, or ``--admin=<value>`` (#1736 audit)."""
+    return any(word == "--admin" or word.startswith("--admin=") for word in words)
+
+
+#: A heredoc opener and its delimiter; group 1 is the quote (or backslash) that makes the
+#: body literal. An unquoted body runs its ``$( … )`` and backtick substitutions.
+_HEREDOC_OPENER = re.compile(r"<<-?\s*(['\"\\]?)([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _expanding_heredoc_bodies(command: str) -> list[str]:
+    """Bodies of unquoted heredocs that carry a command substitution (the shell runs it)."""
+    lines = command.splitlines()
+    found: list[str] = []
+    index = 0
+    while index < len(lines):
+        opener = _HEREDOC_OPENER.search(lines[index])
+        if opener is None:
+            index += 1
+            continue
+        quoted, delimiter = opener.group(1), opener.group(2)
+        end = next(
+            (later for later in range(index + 1, len(lines)) if lines[later].strip() == delimiter),
+            len(lines),
+        )
+        body = "\n".join(lines[index + 1 : end])
+        if not quoted and ("$(" in body or "`" in body):
+            found.append(body)
+        index = end + 1
+    return found
+
+
+def _executes_never_waived(command: str) -> bool:
+    """True when a command this one executes is a hard reset, a forced clean of directories
+    or an admin merge (lane GATE-EFFECT).
+
+    Hard reset and clean are read by ``git_guardrails`` (``_guardrail_destroys``), the one
+    classifier for destructive git effects (CTO ANSWER Q3): merge_gate keeps the rule that
+    they are never waived and no longer parses them itself. Before this, merge_gate ran its
+    own patterns over the whole line, so a heredoc or a ``gh api`` body that mentioned
+    ``git reset --hard`` was refused, while ``git clean -f -d`` was not. An admin merge is
+    read here (no guardrail classifies it). A git word that is not a builtin (an alias the
+    guardrail does not resolve) and a command no parser can read are still judged by the
+    patterns on their own text (fail closed).
+
+    Fail closed (spec F5, #1736 audit): a heredoc fed to a shell is that shell's script and
+    is unwrapped as commands (bodies are not stripped first); an unquoted heredoc runs its
+    command substitutions, so such a body keeps the text patterns; and when the unwrapper
+    reports anything it could not read (a command word built at run time, an unterminated
+    quote, nesting too deep), the whole command keeps the text patterns. Each command the
+    unwrapper does read is put to the guardrail again on its own.
+    """
+
+    def patterned(text: str) -> bool:
+        return any(pattern.search(text) for pattern in _NEVER_WAIVE_TEXT)
+
+    destroys = _guardrail_destroys(command)
+    if destroys is None:
+        return patterned(command)
+    if destroys:
+        return True
+    if any(patterned(body) for body in _expanding_heredoc_bodies(command)):
+        return True
+    try:
+        unwrapped = unwrap_command(command)
+    except Exception:  # noqa: BLE001 - an unreadable command keeps the old, wider rule
+        return patterned(command)
+    if unwrapped.unparseable:
+        return patterned(command)
+    builtins = None
+    for inner in unwrapped.commands:
+        try:
+            words = _argv_skip_env(segment_words(inner))
+        except ValueError:
+            if patterned(inner):
+                return True
+            continue
+        if words and Path(words[0]).name == "gh":
+            if words[1:3] == ["pr", "merge"] and _names_admin(words):
+                return True
+            continue
+        sub, _args = _git_subcommand(words)
+        if sub is None:
+            continue
+        if builtins is None:
+            builtins = _git_builtin_names()
+        if sub not in builtins:
+            if patterned(inner):
+                return True
+            continue
+        if _guardrail_destroys(inner) is not False:
+            return True
+    return False
+
+
 def _never_waive_command(command: str) -> bool:
-    return bool(
-        _forces_push(command)
-        or HARD_RESET_BASH.search(command)
-        or CLEAN_FD_BASH.search(command)
-        or ADMIN_MERGE_BASH.search(command)
-    )
+    return _forces_push(command) or _executes_never_waived(command)
 
 
 def _never_waive_tool(tool_name: str, tool_input: dict[str, Any]) -> bool:
@@ -2509,7 +2668,7 @@ def _ff_expand(words: list[str], variables: dict[str, list[str]]) -> tuple[list[
     if not head:
         return words, None
     match = _FF_EXPANSION.match(head[0])
-    resolvable = bool(match) and (match.group(1) or match.group(3)) in variables
+    resolvable = match is not None and (match.group(1) or match.group(3)) in variables
     if (
         _ff_unreadable(head[0])
         and not resolvable

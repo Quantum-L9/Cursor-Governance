@@ -1,5 +1,5 @@
 {
-  "generation_id": "2d7e10b667886a3cd29564bded9c146c625d3ef7ff33d2df5e105d89a80989b3",
+  "generation_id": "80c25327e8fd695e61d64331e64f34ddfb92e0a830e1caf82ab1173917fbbc90",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1265,7 +1265,7 @@
       "path": "skills/l9-pipeline-orchestrator",
       "reason": "drives fresh sessions per contract, applies GitHub branch protection, and gates auto-merge with no human tap \u2014 high blast radius; merge authority is a human authorization bound to PR and head (\u00a76.2.12\u2013\u00a76.2.15), never this pack; disable-model-invocation",
       "skill_md": "skills/l9-pipeline-orchestrator/SKILL.md",
-      "skill_sha256": "2010a0c49c3a49a4aa1091cc86017c9655b936d1d7861a04e8b6880b44f59fad",
+      "skill_sha256": "d5815ace89572a9e71c1800a6af8a9b8d641b157ec1ab909bf469adf9003119e",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1278,7 +1278,7 @@
       "path": "skills/l9-plan",
       "reason": "Program Execution campaign planner (PROGRAM_EXECUTION_PLANNER_V1) \u2014 renders a PLAN_DOCUMENT as a campaign-source.v2 that make campaign admits unchanged \u2014 and owner of the PLAN_DOCUMENT schema, validator and renderers that l9-plan-simple runs; a campaign runs only on the operator's own words and its broad planning description would hijack l9-plan-simple routing \u2014 user-invoked only",
       "skill_md": "skills/l9-plan/SKILL.md",
-      "skill_sha256": "365f3054e05ff593188411fdb50dae1a43072e678ef7aec180242a917934e75f",
+      "skill_sha256": "80c687b6f88e2322568936e06301e1322b865f1fe6072e22cfb8d3bea8fe376f",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1304,7 +1304,7 @@
       "path": "skills/l9-pr-audit",
       "reason": "deep revision-bound PR audit that emits evidence bundles and Fable handoffs; never mutates audited PRs; slash or explicit invoke only; disable-model-invocation",
       "skill_md": "skills/l9-pr-audit/SKILL.md",
-      "skill_sha256": "bb9f6f71c9367cfa20af14d14fd49f307b9232a2d67966c5798b37603276f315",
+      "skill_sha256": "ac0b33bfc9c545ec82a745635f13c24b3456eb639af89d1e910723ff7bed4dde",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1343,7 +1343,7 @@
       "path": "skills/l9-pr-remediation",
       "reason": "Diagnose remains hint-routeable. Invoking /l9-pr-remediation Converge remediates all open PRs via make precommit-repo then git push, subscribes/owns them through required checks, then merges oldest-first and stack-safe (squash only when unstacked) \u2014 each PR only under human authorization bound to its exact head; the operator typing /l9-pr-remediation is that authorization for the repo's open PRs (CANONICAL_LAW \u00a76.2.15), an agent's own Skill call never is. The board verdict (merge/fix/wait/leftover) comes from ops/autonomy/pr_board.py on required-check identity, never from an ownership class or a bare check conclusion; leftover requires a declaration. Above-paygrade HUMAN / unfixable required CI / ENVIRONMENT after best-effort opens a GitHub issue and launches l9-issue-remediation via cursor-subagents; do not ask the human to unblock. Mission is open_prs=0. Do not hand the watch back to the human. make pr is not the remediator publish path. Campaigns/make pr stay no-merge. Force-push and admin-merge stay forbidden.",
       "skill_md": "skills/l9-pr-remediation/SKILL.md",
-      "skill_sha256": "3516c18df5aa772b2ee81f73a882e4053bed7704bff6b01c6697798c936f67ad",
+      "skill_sha256": "f42c9b24defd7a74c90c3bd46305f20a7317b8ef2a467048ebf882411e00f54b",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1460,7 +1460,7 @@
       "path": "skills/l9-secrets",
       "reason": "",
       "skill_md": "skills/l9-secrets/SKILL.md",
-      "skill_sha256": "fcfe32c41c235fcf6e4bea1eaab419a8ac9e7feaeafca9a24277ddf28a4a208d",
+      "skill_sha256": "64c9c177b935b8b9bd98e8a6227d58a55142e04a8a58938856c4324f239ba5ad",
       "user_invocable": true,
       "when_to_use": "a command must bind or check a named credential (api key, token, password) from Infisical, a new secret must be added, or a legacy openclaw-igorbot ref must be translated \u2014 never printing values"
     },
@@ -1584,5 +1584,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "e7ae181aef1e3f854747c18f1f373b6a209eaad5ce99db3e9c2a21467d67eba0",
-  "source_skill_corpus_sha256": "08160e38ce74bb284dc1199724b1a4ef2f4be84324bd4e9d8b42bfd6bbb17b13"
+  "source_skill_corpus_sha256": "f57c117cefcc5eb2c86e4281f0539d45e23313b8bc341d7dd99bc11e6f7c0173"
 }

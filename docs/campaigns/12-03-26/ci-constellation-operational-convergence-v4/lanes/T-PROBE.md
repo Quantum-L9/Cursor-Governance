@@ -14,7 +14,7 @@
 - State: RECEIPT_RECORDED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - Note: Receipt evidence/T-PROBE-RECEIPT-2026-12-04.md exists; no D23 repeat and no SDK-owner class acceptance, so T01/T02 stay NOT_RUN.
 
-## Frontier (amendment A2)
+## Frontier (amendment A3)
 
 - Rank: 2 (with T-PROBE)
 - Objective: Evaluator-control receipt and evidence-backed failure-class selection (A1 receipt R7: 49/49 canonical, 0 on held-out and decoy; class L9-PYTHON-BROAD-EXCEPT)

@@ -28,7 +28,7 @@ import time
 import types
 import unittest
 import unittest.mock as mock
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 CLAUDE_DIR = Path(__file__).resolve().parent.parent
@@ -100,6 +100,9 @@ class PostPublishHandoffTest(unittest.TestCase):
         (self.repo / ".git").mkdir()
         self.closes: list[dict] = []
         self.close_status = "closed_canonically"
+        # Automatic publish-path writes are default off since MEM16 (§8.18);
+        # the contract tests below pin main's behaviour with the switch on.
+        self.switch = "1"
 
     # -- fixtures -----------------------------------------------------------
     def _env(self) -> dict[str, str]:
@@ -110,6 +113,7 @@ class PostPublishHandoffTest(unittest.TestCase):
             "CLAUDE_CODE_REMOTE": "false",
             "CLAUDE_CODE_ENTRYPOINT": "cli",
             "CURSOR_AGENT": "",
+            "L9_MEMORY_PR_PUBLISH_WRITES": self.switch,
         }
 
     def _prefetch(self, degraded: bool = False) -> None:
@@ -192,6 +196,83 @@ class PostPublishHandoffTest(unittest.TestCase):
             )
         text = out.getvalue().strip()
         return (json.loads(text) if text else None), receipt
+
+    # -- MEM-G12: automatic publish-path writes default off (MEM3, MEM16) -----
+    def test_post_publish_close_is_off_by_default_and_makes_no_memory_call(self) -> None:
+        for value in ("", "0", "true", "yes"):
+            with self.subTest(switch=value):
+                self.closes.clear()
+                self.switch = value
+                self._prefetch()
+                self._publish()
+                self._write_both()
+                stderr = io.StringIO()
+                with redirect_stderr(stderr):
+                    output, receipt = self._stop()
+                self.assertEqual(self.closes, [], "no Memory close while the switch is off")
+                assert output is not None
+                self.assertIn("L9 MEMORY HANDOFF — OFF", output["systemMessage"])
+                self.assertNotIn("FAILED", output["systemMessage"].splitlines()[0])
+                self.assertIn("writes_off", receipt["close_status"])
+                notes = [
+                    line
+                    for line in stderr.getvalue().splitlines()
+                    if "L9_MEMORY_PR_PUBLISH_WRITES" in line
+                ]
+                self.assertEqual(len(notes), 1)
+                # A fresh publication per subtest: the ledger closes each one once.
+                for ledger in (self.repo / ".l9" / "memory").glob("handoffs*"):
+                    __import__("shutil").rmtree(ledger)
+
+    def test_relay_queue_is_neither_drained_nor_deleted_while_off(self) -> None:
+        self.switch = ""
+        self._prefetch()
+        self._publish()
+        self._write_both()
+        relay = self.repo / ".l9" / "memory" / "relay"
+        relay.mkdir(parents=True)
+        (relay / "outbox.jsonl").write_text(
+            json.dumps(
+                {
+                    "id": "owed-1",
+                    "surface": "pr-publish",
+                    "operation": "write",
+                    "tool": "memory.write_agent",
+                    "arguments": {},
+                    "created_at": "2026-12-08T00:00:00+00:00",
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        before = {p.name: p.read_bytes() for p in relay.iterdir()}
+        touched: list[str] = []
+
+        def _forbidden(name: str):
+            def _record(*_a: object, **_k: object) -> None:
+                touched.append(name)
+                raise AssertionError(f"{name} reached while writes are off")
+
+            return _record
+
+        real_import = __import__
+
+        def _guarded_import(name, *args, **kwargs):
+            if name == "ops.memory.hosted_hook_transport":
+                touched.append(name)
+            return real_import(name, *args, **kwargs)
+
+        with (
+            mock.patch("builtins.__import__", _guarded_import),
+            mock.patch.dict(
+                sys.modules,
+                {"ops.memory.hook_carrier": types.SimpleNamespace(resolve=_forbidden("carrier"))},
+            ),
+        ):
+            self._stop()
+        self.assertEqual(touched, [], "no hosted transport, carrier or drain while off")
+        self.assertEqual(self.closes, [])
+        self.assertEqual({p.name: p.read_bytes() for p in relay.iterdir()}, before)
 
     # -- contract -----------------------------------------------------------
     def test_an_ordinary_turn_without_a_publication_is_silent(self) -> None:

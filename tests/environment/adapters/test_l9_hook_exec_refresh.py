@@ -539,3 +539,88 @@ def test_inherited_attempt_binding_is_never_trusted(tmp_path: Path) -> None:
         extra={"L9_GOV_REFRESH_ATTEMPT_ID": "forged", "L9_GOV_REFRESH_OUTCOME": "fetched"},
     )
     assert "attempt=unset outcome=origin-untrusted" in result.stdout
+
+
+# --- #1138: one transient fetch failure must not cost the session its refresh --
+
+
+def _flaky_git_shim(tmp: Path, failures: int) -> Path:
+    """A `git` on PATH whose first `failures` fetches die like a reset connection."""
+    shims = tmp / "shims"
+    shims.mkdir()
+    counter = tmp / "fetch-count"
+    real_git = subprocess.run(
+        ["bash", "-c", "command -v git"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    (shims / "git").write_text(
+        "#!/usr/bin/env bash\n"
+        'for a in "$@"; do\n'
+        '  if [ "$a" = fetch ]; then\n'
+        f'    n=$(cat "{counter}" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "{counter}"\n'
+        f'    if [ "$n" -le {failures} ]; then\n'
+        '      echo "fatal: unable to access origin: Recv failure: Connection reset by peer" >&2\n'
+        "      exit 128\n"
+        "    fi\n"
+        "    break\n"
+        "  fi\n"
+        "done\n"
+        f'exec "{real_git}" "$@"\n',
+        encoding="utf-8",
+    )
+    (shims / "git").chmod(0o755)
+    return shims
+
+
+def _fetch_count(tmp: Path) -> int:
+    return int((tmp / "fetch-count").read_text(encoding="utf-8").strip())
+
+
+def test_a_transient_fetch_failure_is_retried_and_the_refresh_lands(tmp_path: Path) -> None:
+    origin, old = _origin_with_tip_only_hook(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    gov = _clone_at(home, origin, old)
+    shims = _flaky_git_shim(tmp_path, failures=1)
+
+    result = _run_launcher(
+        home,
+        origin,
+        TIP_HOOK,
+        extra={
+            "PATH": f"{shims}:/usr/bin:/bin:/usr/local/bin",
+            "L9_GOV_REFRESH_FETCH_BACKOFF": "0",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _fetch_count(tmp_path) == 2
+    assert _receipt(home)["outcome"] == "fetched"
+    assert _tip_present(gov)
+
+
+def test_a_persistent_fetch_failure_keeps_its_stderr_in_the_receipt(tmp_path: Path) -> None:
+    origin, old = _origin_with_tip_only_hook(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    gov = _clone_at(home, origin, old)
+    shims = _flaky_git_shim(tmp_path, failures=99)
+
+    result = _run_launcher(
+        home,
+        origin,
+        TIP_HOOK,
+        extra={
+            "PATH": f"{shims}:/usr/bin:/bin:/usr/local/bin",
+            "L9_GOV_REFRESH_FETCH_BACKOFF": "0",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _fetch_count(tmp_path) == 3, "one attempt plus two bounded retries"
+    receipt = _receipt(home)
+    # Success still means exactly what it meant: a failed fetch is fetch-failed.
+    assert receipt["outcome"] == "fetch-failed"
+    assert receipt["state"] == "unknown"
+    assert "Connection reset by peer" in receipt["outcome_detail"]
+    assert "Connection reset by peer" in result.stderr
+    assert not _tip_present(gov)

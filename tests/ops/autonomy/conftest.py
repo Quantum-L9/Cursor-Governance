@@ -98,3 +98,20 @@ def _merge_policy_off(
         '{"schema": "l9.merge-policy.v1", "default": "off", "repos": {}}\n', encoding="utf-8"
     )
     monkeypatch.setenv("L9_MERGE_POLICY_FILE", str(path))
+
+
+@pytest.fixture(autouse=True)
+def _launch_spec_suites_run_without_a_host_caller(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The launch-spec content suites model a host that names no calling session.
+
+    PROTO-NEST: ``cto_mode.py launch-spec`` refuses a ``--cto-session`` other than the calling
+    session (``CLAUDE_CODE_REMOTE_SESSION_ID``). These suites judge the brief and the printed
+    spec with fixed session ids, so run in a cloud session they would read that session's own
+    id and fail for a reason that is not theirs. Parentage is proven by test_cto_proto_nest.py,
+    which sets the caller itself.
+    """
+    module = getattr(request.module, "__name__", "").rpartition(".")[2]
+    if module.startswith("test_cto_mode_launch_spec"):
+        monkeypatch.delenv("CLAUDE_CODE_REMOTE_SESSION_ID", raising=False)

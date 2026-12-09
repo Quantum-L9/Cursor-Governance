@@ -55,7 +55,7 @@ def _consumer_entry() -> dict:
 
 def test_program_execution_is_registered_but_never_required() -> None:
     mod = _load()
-    assert _consumer_entry()["invocation"] == "explicit_operator_only"
+    assert _consumer_entry()["invocation"] == "unrestricted"  # CL16
     # Root autonomy must stay valid without Program Execution.
     assert PE_CONSUMER not in mod.REQUIRED_ARTIFACT_IDS
 
@@ -69,7 +69,7 @@ def test_a_consumer_that_disagrees_with_the_profile_fails() -> None:
     mod = _load()
     for key, value, needle in (
         ("stage", "manual", "disagrees with the surface profile"),
-        ("invocation", "ambient", "invocation must be explicit_operator_only"),
+        ("invocation", "explicit_operator_only", "invocation must be unrestricted"),
         ("provider_id", "someone-else", "provider_id must be root-autonomy-control-plane"),
         ("effect_hook", "missing/hook.py", "missing effect_hook path"),
     ):
