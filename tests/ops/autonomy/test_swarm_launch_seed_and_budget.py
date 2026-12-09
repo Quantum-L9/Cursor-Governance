@@ -25,6 +25,7 @@ CTO_MODE = ROOT / "ops" / "autonomy" / "cto_mode.py"
 sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 
 import projection_mode  # noqa: E402  (read-only: the expected stub revision)
+import pytest  # noqa: E402
 
 
 def _this_checkouts(name: str):  # noqa: ANN202
@@ -126,6 +127,55 @@ def test_the_seed_prompt_is_the_brief_the_spec_hashes(tmp_path: Path) -> None:
     assert hashlib.sha256(prompt.encode("utf-8")).hexdigest() == spec["brief"]["sha256"]
 
 
+@pytest.mark.parametrize(
+    "raw",
+    [
+        BUILDER.encode("utf-8"),
+        BUILDER.replace("\n", "\r\n").encode("utf-8"),
+        ("\ufeff" + BUILDER + "- non-ASCII stays exact: \u2014 \u00e9 \U0001f680  \t").encode(
+            "utf-8"
+        ),
+        BUILDER.rstrip("\n").encode("utf-8"),
+    ],
+    ids=["lf", "crlf", "bom-unicode-trailing-space", "no-final-newline"],
+)
+def test_the_seed_prompt_is_byte_for_byte_the_brief_file(tmp_path: Path, raw: bytes) -> None:
+    """Digest fidelity: the prompt the child receives encodes to exactly the brief file's bytes,
+    so sha256(prompt) is the recorded brief.sha256 and the file's own sha256."""
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    brief = tmp_path / "BRIEF.md"
+    brief.write_bytes(raw)
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(CTO_MODE),
+            "launch-spec",
+            "--cto-session",
+            "session_cto_seed",
+            "--lane-repo",
+            "acme/lane",
+            "--model",
+            "m",
+            "--workspace",
+            str(workspace),
+            "--brief",
+            str(brief),
+        ],
+        capture_output=True,
+        text=True,
+        env=_stub_env(),
+        timeout=120,
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    spec = json.loads(done.stdout)
+    prompt = spec["create_session"]["prompt"]
+    assert prompt.encode("utf-8") == raw
+    digest = hashlib.sha256(raw).hexdigest()
+    assert spec["brief"]["sha256"] == digest
+    assert hashlib.sha256(prompt.encode("utf-8")).hexdigest() == digest
+
+
 def test_a_launch_without_a_brief_has_no_seed_prompt(tmp_path: Path) -> None:
     """--role cto takes no brief, so there is nothing to seed and no empty prompt is sent."""
     spec = _launch_spec(tmp_path, None, "--role", "cto")
@@ -149,14 +199,32 @@ def test_the_hold_deadline_leaves_the_decision_inside_the_budget() -> None:
     assert swarm_role_gate.HOLD_DEADLINE_S <= BUDGET_S - 1.0
 
 
-def test_the_registered_hook_denies_a_hanging_registry_inside_5s(tmp_path: Path) -> None:
+#: The registry as the gate meets it: hanging, refusing the connection, or answering 503.
+UNAVAILABLE_REGISTRIES = {
+    "hanging": "#!/bin/sh\nsleep 60\n",
+    "connection-refused": (
+        "#!/bin/sh\necho 'dial tcp 140.82.112.6:443: connect: connection refused' >&2\nexit 1\n"
+    ),
+    "http-503": (
+        '#!/bin/sh\necho \'{"message":"Service Unavailable"}\'\n'
+        "echo 'gh: Service Unavailable (HTTP 503)' >&2\nexit 1\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("registry", sorted(UNAVAILABLE_REGISTRIES))
+def test_the_registered_hook_denies_an_unavailable_registry_inside_5s(
+    tmp_path: Path, registry: str
+) -> None:
+    """A registry that hangs or is unavailable denies the launch, through the real launcher,
+    inside the 5 s budget; never an allow by default."""
     home = tmp_path / "home"
     home.mkdir()
     (home / ".cursor-governance").symlink_to(ROOT)
     stub = tmp_path / "bin"
     stub.mkdir()
     gh = stub / "gh"
-    gh.write_text("#!/bin/sh\nsleep 60\n", encoding="utf-8")
+    gh.write_text(UNAVAILABLE_REGISTRIES[registry], encoding="utf-8")
     gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
     ws = tmp_path / "ws"
     ws.mkdir()
