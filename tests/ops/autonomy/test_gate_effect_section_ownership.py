@@ -1,0 +1,189 @@
+"""Lane GATE-EFFECT, CTO ANSWER M-FR01-003 item 1 (AUTHORSHIP-SECTION, #1706).
+
+``session_role.auditor_authored`` marks a whole test file once any auditor-trailer commit
+touches it, while auditors fence their tests in ``# AUDITOR-SECTION[-n]-BEGIN/END`` lines and
+treat the rest as builder-written. A pin outside the sections was editable by nobody: the
+binding gate refused the builder, the auditor ruled it the builder's (#1681 held at AUDIT
+FAIL). The auditor now owns its sections; the whole file stays its own when the baseline
+has no sections or carries the auditor header marker (session_role.AUDITOR_MARKER).
+
+Each allow test is paired with a deny test for the prohibited operation it resembles.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+
+import coding_agent_binding_gate as gate  # noqa: E402
+import session_role  # noqa: E402
+
+MIXED = "tests/ops/test_mixed.py"
+BUILDER_PART = "VALUE = 60\n\n\ndef test_builder_pin() -> None:\n    assert VALUE == 60\n"
+SECTION = (
+    "# AUDITOR-SECTION-BEGIN\n"
+    "def test_auditor_contract() -> None:\n"
+    "    assert 1 + 1 == 2\n"
+    "# AUDITOR-SECTION-END\n"
+)
+SECTION_2 = (
+    "# AUDITOR-SECTION-2-BEGIN\ndef test_two() -> None:\n    assert True\n# AUDITOR-SECTION-2-END\n"
+)
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+    ).stdout
+
+
+def _commit(repo: Path, rel: str, text: str, message: str) -> None:
+    (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+    (repo / rel).write_text(text, encoding="utf-8")
+    _git(repo, "add", rel)
+    _git(repo, "commit", "-q", "-m", message)
+
+
+AUDITOR_MESSAGE = f"test: auditor section\n\n{session_role.AUDITOR_TRAILER}\nClaude-Session: x"
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """A builder test file to which an auditor commit appended two fenced sections."""
+    root = tmp_path / "lane"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "agent@example.invalid")
+    _git(root, "config", "user.name", "agent")
+    _commit(root, MIXED, BUILDER_PART, "test: builder pin")
+    _commit(root, MIXED, BUILDER_PART + "\n\n" + SECTION + "\n\n" + SECTION_2, AUDITOR_MESSAGE)
+    return root
+
+
+def _write(repo: Path, rel: str, content: str) -> gate.Decision:
+    return gate.evaluate(
+        "Write",
+        {"file_path": str(repo / rel), "content": content},
+        cwd=repo,
+        env={},
+        session_id="sess-1",
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: session_role.ROLE_CHILD,
+    )
+
+
+def _current(repo: Path, rel: str = MIXED) -> str:
+    return (repo / rel).read_text(encoding="utf-8")
+
+
+# --- the builder owns the lines outside the auditor's sections --------------------------
+
+
+def test_a_builder_edits_its_pin_outside_the_auditor_sections(repo: Path) -> None:
+    decision = _write(repo, MIXED, _current(repo).replace("VALUE = 60", "VALUE = 7"))
+    assert decision.allow, decision.reason
+
+
+def test_a_builder_adds_its_own_test_outside_the_sections(repo: Path) -> None:
+    text = _current(repo) + "\n\ndef test_builder_more() -> None:\n    assert VALUE\n"
+    assert _write(repo, MIXED, text).allow
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda t: t.replace("assert 1 + 1 == 2", "assert True"),
+        lambda t: t.replace("# AUDITOR-SECTION-END\n", ""),
+        lambda t: t.replace("# AUDITOR-SECTION-2-BEGIN\n", "# AUDITOR-SECTION-BEGIN\n", 1),
+        lambda t: t.replace(SECTION_2, ""),
+        lambda t: t.replace(SECTION, "").replace(SECTION_2, SECTION_2 + "\n" + SECTION),
+        lambda t: (
+            t + "\n# AUDITOR-SECTION-9-BEGIN\ndef test_forged():\n    pass\n"
+            "# AUDITOR-SECTION-9-END\n"
+        ),
+        lambda t: "",
+    ],
+    ids=["edit-inside", "drop-end", "rename-fence", "delete-section", "reorder", "forge", "empty"],
+)
+def test_a_change_to_the_auditor_sections_is_still_refused(repo: Path, change) -> None:
+    assert not _write(repo, MIXED, change(_current(repo))).allow
+
+
+def test_a_builder_patch_outside_the_sections_applies(repo: Path, tmp_path: Path) -> None:
+    (repo / MIXED).write_text(_current(repo).replace("VALUE = 60", "VALUE = 7"), "utf-8")
+    patch = tmp_path / "pin.patch"
+    patch.write_text(_git(repo, "diff"), encoding="utf-8")
+    _git(repo, "checkout", "--", MIXED)
+    decision = gate.evaluate(
+        "Bash",
+        {"command": f"git apply {patch}"},
+        cwd=repo,
+        env={},
+        session_id="sess-1",
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: session_role.ROLE_CHILD,
+    )
+    assert decision.allow, decision.reason
+
+
+def test_a_builder_patch_inside_a_section_is_refused(repo: Path, tmp_path: Path) -> None:
+    (repo / MIXED).write_text(_current(repo).replace("1 + 1 == 2", "True"), "utf-8")
+    patch = tmp_path / "section.patch"
+    patch.write_text(_git(repo, "diff"), encoding="utf-8")
+    _git(repo, "checkout", "--", MIXED)
+    decision = gate.evaluate(
+        "Bash",
+        {"command": f"git apply {patch}"},
+        cwd=repo,
+        env={},
+        session_id="sess-1",
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: session_role.ROLE_CHILD,
+    )
+    assert not decision.allow
+
+
+# --- files the auditor owns whole -----------------------------------------------------------
+
+
+def test_a_file_without_sections_stays_owned_whole(repo: Path) -> None:
+    whole = "tests/ops/test_whole.py"
+    _commit(repo, whole, BUILDER_PART, AUDITOR_MESSAGE)
+    assert not _write(repo, whole, BUILDER_PART.replace("60", "7")).allow
+    assert _write(repo, whole, BUILDER_PART).allow  # byte-identical apply
+
+
+def test_a_header_marked_file_stays_owned_whole(repo: Path) -> None:
+    marked = "tests/ops/test_marked.py"
+    text = f"# {session_role.AUDITOR_MARKER}\n" + BUILDER_PART + "\n\n" + SECTION
+    _commit(repo, marked, text, AUDITOR_MESSAGE)
+    assert not _write(repo, marked, text.replace("VALUE = 60", "VALUE = 7")).allow
+
+
+# --- the fence parser -------------------------------------------------------------------------
+
+
+def test_auditor_sections_reads_fences_in_order() -> None:
+    sections = session_role.auditor_sections(BUILDER_PART + SECTION + SECTION_2)
+    assert sections == [SECTION, SECTION_2]
+    assert session_role.auditor_sections(BUILDER_PART) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# AUDITOR-SECTION-END\n",
+        "# AUDITOR-SECTION-BEGIN\nx = 1\n",
+        "# AUDITOR-SECTION-BEGIN\n# AUDITOR-SECTION-2-BEGIN\n# AUDITOR-SECTION-2-END\n"
+        "# AUDITOR-SECTION-END\n",
+        "# AUDITOR-SECTION-2-BEGIN\nx = 1\n# AUDITOR-SECTION-3-END\n",
+    ],
+)
+def test_malformed_fences_parse_as_none(text: str) -> None:
+    assert session_role.auditor_sections(text) is None

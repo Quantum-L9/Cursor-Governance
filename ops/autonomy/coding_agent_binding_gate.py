@@ -388,21 +388,24 @@ def auditor_file_decision(
         )
     if not protected:
         return None
-    try:
-        expected = roles.auditor_bytes(path)
-    except roles.AuthorshipUnknown:
-        expected = None
     result = _resulting_bytes(tool_name, tool_input, path)
-    if expected is not None and result is not None and result == expected:
-        return Decision(True, f"byte-identical apply of the auditor's {path}")
+    try:
+        preserved = roles.preserves_auditor_tests(path, result)
+    except roles.AuthorshipUnknown:
+        preserved = False
+    if preserved:
+        return Decision(
+            True, f"the auditor's tests in {path} stay byte-identical (whole file or sections)"
+        )
     who = role or "an unregistered session"
     return Decision(
         False,
         f"{path} is auditor-authored ({roles.AUDITOR_TRAILER} commit or "
-        f"{roles.AUDITOR_MARKER} marker); {who} may not change it. A builder never edits, "
-        f"moves or deletes the auditor's tests: fix the code until they pass, or raise a "
-        f"CTO-QUESTION if a test is wrong. Only a byte-identical apply of the newest auditor "
-        f"commit is allowed. {ROLE_LAW}.",
+        f"{roles.AUDITOR_MARKER} marker); {who} may not change the auditor's tests. A builder "
+        f"never edits, moves or deletes them: fix the code until they pass, or raise a "
+        f"CTO-QUESTION if a test is wrong. Allowed: a byte-identical apply of the newest "
+        f"auditor commit, or, when that commit fences its tests in AUDITOR-SECTION "
+        f"BEGIN/END lines, a change that leaves every section byte-identical. {ROLE_LAW}.",
     )
 
 
@@ -1286,8 +1289,11 @@ def _patch_writes_auditor_files(
             continue
         current = path.read_text(encoding="utf-8") if path.is_file() else ""
         post = _post_image(current, section)
-        allowed = roles.auditor_bytes(path)
-        if post is None or allowed is None or post.encode() != allowed:
+        try:
+            preserved = post is not None and roles.preserves_auditor_tests(path, post.encode())
+        except roles.AuthorshipUnknown:
+            preserved = False
+        if not preserved:
             changed.append(path)
     return changed
 
@@ -4812,6 +4818,85 @@ def _is_fed(segment: str, fed: set[str] | None) -> bool:
     return fed is None or segment.strip() in fed
 
 
+#: A ``$NAME`` / ``${NAME}`` command word at the start of a command (after a list operator).
+_COMMAND_VARIABLE = re.compile(
+    r"(?P<lead>(?:\A|[;&|\n(])\s*)\$(?:\{(?P<braced>[A-Za-z_]\w*)\}|(?P<name>[A-Za-z_]\w*))(?=\s|$)"
+)
+#: Characters that would make a value's text mean more than its words when spliced in.
+_SHELL_META = re.compile(r"[;&|<>()$`\\\n'\"]")
+
+
+def _expand_command_variables(command: str, cwd: Path) -> str:
+    """``command`` with each unquoted ``$NAME`` command word replaced by the literal value
+    the command itself assigned it, when that value is plain words (no shell
+    metacharacters, quotes or expansions); otherwise unchanged.
+
+    The shell word-splits such a word into the command it runs, so that command is what is
+    judged. Without this, the shared parser also reads the words after ``$NAME`` as a
+    command of their own (``$NAME`` could be a launcher), and a CTO's
+    ``D="python3 …/cto_campaign.py decide"; $D ask --question "…checks write…"`` was refused
+    as writing ``ask`` (CTO witness, lane GATE-EFFECT). A value naming a launcher (``env``,
+    ``exec``) is still unwrapped after the splice."""
+    try:
+        variables = _command_variables(_executed_segments(command), cwd)
+    except _TooDeep:
+        return command
+    plain: dict[str, str] = {}
+    for name, values in variables.items():
+        distinct = list(dict.fromkeys(values))
+        if len(distinct) == 1 and distinct[0].strip() and not _SHELL_META.search(distinct[0]):
+            plain[name] = distinct[0]
+
+    def splice(found: re.Match[str]) -> str:
+        name = found.group("braced") or found.group("name")
+        value = plain.get(name)
+        return found.group(0) if value is None else found.group("lead") + value
+
+    return _COMMAND_VARIABLE.sub(splice, command)
+
+
+def _split_command_variable(
+    command: list[str], segment: str, variables: dict[str, list[str]]
+) -> list[str] | None:
+    """The command an unquoted ``$NAME`` command word runs, word-split as the shell splits it,
+    when the command itself assigned ``NAME`` one literal value; else None.
+
+    Witness (CTO, lane GATE-EFFECT): ``D="python3 …/cto_campaign.py decide"; $D ask
+    --question "…checks write…"`` was judged with ``$D`` as an unknown program fed its
+    arguments, so ``ask`` read as a file it writes. The command is judged as what it runs;
+    a quoted ``"$D"`` is one word and is left as it is."""
+    if not command:
+        return None
+    match = _VARIABLE.fullmatch(command[0])
+    if match is None:
+        return None
+    name = match.group(1) or match.group(2)
+    values = list(dict.fromkeys(variables.get(name) or []))
+    if len(values) != 1:
+        return None
+    if re.search(rf"\"\$\{{?{re.escape(name)}\}}?\"", segment):
+        return None
+    known = {
+        key: distinct
+        for key, value in variables.items()
+        if len(distinct := list(dict.fromkeys(value))) == 1
+    }
+    known.setdefault("HOME", [str(Path.home())])
+
+    def substitute(found: re.Match[str]) -> str:
+        inner = found.group(1) or found.group(2)
+        return known[inner][0] if inner in known and inner != name else found.group(0)
+
+    text = _VARIABLE.sub(substitute, values[0])
+    if _VARIABLE.search(text) or "`" in text or "$(" in text:
+        return None
+    try:
+        split = shlex.split(text)
+    except ValueError:
+        return None
+    return split + command[1:] if split else None
+
+
 def _segment_write_targets(
     segment: str,
     stdin: str | None,
@@ -4831,6 +4916,9 @@ def _segment_write_targets(
     shell reading stdin would run."""
     raw: list[str] = list(_redirect_targets(segment))
     command = _peel_launchers(words)
+    split = _split_command_variable(command, segment, variables)
+    if split is not None:
+        command = words = split
     paths: list[Path] = []
 
     def nested(text: str, where: Path) -> list[Path]:
@@ -5141,6 +5229,7 @@ def cto_bash_write_decision(
     env = os.environ if env is None else env
     if role != roles.ROLE_CTO or not command.strip():
         return None
+    command = _expand_command_variables(command, cwd)
     deadline = clock() + budget_s
     law = (
         "a CTO does not code: it writes only .l9/**, its own "

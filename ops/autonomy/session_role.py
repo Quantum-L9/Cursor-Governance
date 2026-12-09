@@ -1146,6 +1146,80 @@ def auditor_bytes(path: Path) -> bytes | None:
 
 
 # --------------------------------------------------------------------------
+# auditor sections (lane GATE-EFFECT, CTO ANSWER M-FR01-003 item 1: AUTHORSHIP-SECTION)
+#
+# An auditor that adds its tests to a builder's test file fences them with
+# ``# AUDITOR-SECTION[-<name>]-BEGIN`` / ``-END`` comment lines. Whole-file ownership made
+# the lines outside those fences editable by nobody (#1706: the builder was refused, the
+# auditor ruled them builder-written). When the auditor's baseline carries sections, they
+# are what the auditor owns; a file without sections, or with the header marker, stays
+# owned whole.
+
+_SECTION_EDGE = re.compile(
+    r"^[ \t]*#[ \t]*AUDITOR-SECTION(?:-(?P<name>[A-Za-z0-9_.]+(?:-[A-Za-z0-9_.]+)*?))?"
+    r"-(?P<edge>BEGIN|END)[ \t]*\r?$"
+)
+
+
+def auditor_sections(text: str) -> list[str] | None:
+    """The auditor sections of ``text`` in order, each with its BEGIN and END lines, or None
+    when the fences are malformed (an END without its BEGIN, a nested or unclosed section).
+    ``[]`` when the text has none."""
+    sections: list[str] = []
+    open_name: str | None = None
+    current: list[str] = []
+    for line in text.splitlines(keepends=True):
+        match = _SECTION_EDGE.match(line.rstrip("\n"))
+        if match is None:
+            if open_name is not None:
+                current.append(line)
+            continue
+        name = match.group("name") or ""
+        if match.group("edge") == "BEGIN":
+            if open_name is not None:
+                return None
+            open_name, current = name, [line]
+            continue
+        if open_name != name:
+            return None
+        current.append(line)
+        sections.append("".join(current))
+        open_name, current = None, []
+    return None if open_name is not None else sections
+
+
+def preserves_auditor_tests(path: Path, result: bytes | None) -> bool:
+    """True when writing ``result`` to the auditor-authored ``path`` leaves the auditor's
+    tests exactly as the auditor wrote them.
+
+    The baseline is the file at the newest auditor commit (``auditor_bytes``). With the
+    header marker, or with no sections in the baseline, the whole file is the auditor's and
+    only a byte-identical result passes. Otherwise every section of the baseline must
+    appear in ``result``, in order and byte-identical, and ``result`` may hold no other
+    section; the lines outside the sections are the builder's. A deletion, an undecodable
+    file or malformed fences on either side never pass. Raises AuthorshipUnknown when the
+    baseline cannot be read."""
+    if result is None:
+        return False
+    baseline = auditor_bytes(path)
+    if baseline is None:
+        return False
+    if result == baseline:
+        return True
+    try:
+        before = baseline.decode("utf-8")
+        after = result.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    if AUDITOR_MARKER in "".join(before.splitlines(keepends=True)[:_MARKER_LINES]):
+        return False
+    owned = auditor_sections(before)
+    if not owned:
+        return False
+    return auditor_sections(after) == owned
+
+
+# --------------------------------------------------------------------------
 # pools (G13 item 4, D6)
 
 

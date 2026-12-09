@@ -1,0 +1,158 @@
+"""Lane GATE-EFFECT, CTO ANSWER M-FR01-003 item 6: deleting a merged branch (#1700, #1661).
+
+``git_guardrails`` refused every authenticated REST DELETE, so the head branch of a merged PR
+could be removed only by the operator. Deleting a branch whose live tip is already reachable
+from ``origin/main`` loses no commit, and the ref can be recreated at that tip; that DELETE is
+now a GUARD. Every other DELETE keeps the deny: a squash-merged branch (tip not an ancestor),
+a protected branch, another repository, a second path, or an unreadable remote.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "ops" / "autonomy"))
+
+from git_guardrails import (  # noqa: E402
+    GuardContext,
+    LiveProbe,
+    Outcome,
+    StaticProbe,
+    evaluate_command,
+)
+
+DELETE = "gh api -X DELETE repos/o/r/git/refs/heads/{branch}"
+
+
+def _outcome(command: str, merged: bool | None) -> Outcome:
+    context = GuardContext(env={}, probe=StaticProbe(merged_remote_branch=merged))
+    return evaluate_command(command, context).outcome
+
+
+def test_deleting_a_merged_branch_is_guarded_not_denied() -> None:
+    assert _outcome(DELETE.format(branch="agent/x/lane"), True) is Outcome.GUARD_THEN_ALLOW
+    command = "gh api --method DELETE /repos/o/r/git/refs/heads/claude/core-hook-tests"
+    assert _outcome(command, True) is Outcome.GUARD_THEN_ALLOW
+
+
+@pytest.mark.parametrize(
+    ("command", "merged"),
+    [
+        (DELETE.format(branch="agent/x/lane"), False),
+        (DELETE.format(branch="agent/x/lane"), None),
+        (DELETE.format(branch="main"), True),
+        (DELETE.format(branch="release/1.0"), True),
+        (DELETE.format(branch="campaign/c1"), True),
+        ("gh api -X DELETE repos/o/r/git/refs/tags/v1", True),
+        ("gh api -X DELETE repos/o/r/git/refs/heads/a repos/o/r/git/refs/heads/b", True),
+        ("gh api -X DELETE repos/o/r/git/refs/heads/../../tags/v1", True),
+        ("gh api -X DELETE repos/o/r", True),
+    ],
+)
+def test_every_other_delete_is_still_denied(command: str, merged: bool | None) -> None:
+    assert _outcome(command, merged) is Outcome.DENY_REQUIRES_HUMAN, command
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.fixture
+def clone(tmp_path: Path) -> Path:
+    """A clone whose configured origin is github.com/o/r, served by a local bare repository."""
+    bare = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
+    work = tmp_path / "ws"
+    subprocess.run(["git", "clone", "-q", str(bare), str(work)], check=True, capture_output=True)
+    _git(work, "config", "user.email", "t@example.invalid")
+    _git(work, "config", "user.name", "t")
+    _git(work, "remote", "set-url", "origin", "https://github.com/o/r")
+    _git(work, "config", f"url.{bare}.insteadOf", "https://github.com/o/r")
+    (work / "a.txt").write_text("a\n", encoding="utf-8")
+    _git(work, "add", "a.txt")
+    _git(work, "commit", "-q", "-m", "base")
+    _git(work, "push", "-q", "origin", "main")
+    for name in ("merged", "open"):
+        _git(work, "checkout", "-q", "-b", name, "main")
+        (work / f"{name}.txt").write_text(name, encoding="utf-8")
+        _git(work, "add", f"{name}.txt")
+        _git(work, "commit", "-q", "-m", name)
+        _git(work, "push", "-q", "origin", name)
+    _git(work, "checkout", "-q", "main")
+    _git(work, "merge", "-q", "--no-edit", "merged")
+    _git(work, "push", "-q", "origin", "main")
+    _git(work, "fetch", "-q", "origin")
+    return work
+
+
+def test_the_live_probe_reads_merge_state_from_origin(clone: Path) -> None:
+    probe = LiveProbe(clone)
+    assert probe.remote_branch_merged("o/r", "merged") is True
+    assert probe.remote_branch_merged("O/R", "merged") is True
+    assert probe.remote_branch_merged("o/r", "open") is False
+
+
+@pytest.mark.parametrize(("slug", "branch"), [("o/other", "merged"), ("o/r", "missing")])
+def test_the_live_probe_refuses_what_it_cannot_prove(clone: Path, slug: str, branch: str) -> None:
+    from git_guardrails import ProbeError
+
+    with pytest.raises(ProbeError):
+        LiveProbe(clone).remote_branch_merged(slug, branch)
+
+
+# --- binding gate: a `$NAME` command word is judged as the command it runs (CTO witness) ---
+
+import coding_agent_binding_gate as gate  # noqa: E402
+
+
+@pytest.fixture
+def lane(tmp_path: Path) -> Path:
+    root = tmp_path / "lane"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    return root
+
+
+def _cto(command: str, cwd: Path) -> gate.Decision:
+    return gate.evaluate(
+        "Bash",
+        {"command": command},
+        cwd=cwd,
+        env={},
+        session_id="s",
+        is_child=lambda _sid: False,
+        role_of=lambda _sid: "cto",
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'D="python3 ops/autonomy/cto_campaign.py decide"; $D ask --question "which checks write"',
+        'D="$HOME/.venv/bin/python $HOME/ops/autonomy/cto_campaign.py"; '
+        '$D decide ask --question "the gate checks write"',
+    ],
+)
+def test_a_cto_variable_command_is_judged_as_what_it_runs(lane: Path, command: str) -> None:
+    decision = _cto(command, lane)
+    assert decision.allow, decision.reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'D="tee"; echo x | $D ops/y.py',
+        'D="sed -i s/1/2/"; $D ops/x.py',
+        'D="cp /tmp/a"; $D ops/x.py',
+        'D="python3 ops/autonomy/cto_campaign.py decide"; $D ask > ops/y.py',
+    ],
+)
+def test_a_cto_variable_command_that_writes_code_is_still_refused(lane: Path, command: str) -> None:
+    assert not _cto(command, lane).allow, command
