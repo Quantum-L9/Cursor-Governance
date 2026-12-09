@@ -1116,6 +1116,58 @@ class SourcePreflightTests(unittest.TestCase):
         self.assertIn("VAL-001", message)
         self.assertIn("compose multiple shell operations", message)
 
+    def test_gate_refused_unscoped_validation_fails_compile(self) -> None:
+        """A validation the worker's own gate refuses can never pass; compile says so."""
+        for command in ("python -m pytest", "pytest", "pytest -q", "make test"):
+            with self.subTest(command=command):
+                source = self._source()
+                task = self._mutating_task(source)
+                task["validation"] = [
+                    {"id": "VAL-001", "method": "command", "command_or_inspection": command}
+                ]
+                with self.assertRaises(self.compiler.CompileError) as ctx:
+                    self.compiler.preflight_campaign_source_document(source)
+                message = str(ctx.exception)
+                self.assertIn("VAL-001", message)
+                self.assertIn(repr(command), message)
+                self.assertIn("command_runs_unscoped_pytest", message)
+                self.assertIn("target the test path or node", message)
+
+    def test_compile_of_a_seed_with_an_unscoped_validation_fails_closed(self) -> None:
+        """End to end: `compile_source` refuses it, names the reason, creates nothing."""
+        with tempfile.TemporaryDirectory() as raw:
+            source = _with_declared_scope(yaml.safe_load(SOURCE.read_text(encoding="utf-8")))
+            task = next(item for item in source["tasks"] if item["id"] == "TASK-001")
+            task["validation"] = [
+                {"id": "VAL-001", "method": "command", "command_or_inspection": "python -m pytest"}
+            ]
+            seed = Path(raw) / "CAMPAIGN_SOURCE.yaml"
+            seed.write_text(yaml.safe_dump(source, sort_keys=False), encoding="utf-8")
+            target = Path(raw) / "out"
+            with self.assertRaises(self.compiler.CompileError) as ctx:
+                self.compiler.compile_source(
+                    seed, target, stack_proof=_pass_proof(Path(raw) / "stack-proof.json")
+                )
+            message = str(ctx.exception)
+            self.assertIn("'TASK-001'", message)
+            self.assertIn("'python -m pytest'", message)
+            self.assertIn("command_runs_unscoped_pytest", message)
+            self.assertIn("target the test path or node", message)
+            self.assertFalse(target.exists())
+
+    def test_targeted_test_validation_compiles(self) -> None:
+        for command in (
+            "python -m pytest tests/x/test_y.py -q",
+            "pytest tests/x/test_y.py::test_z",
+        ):
+            with self.subTest(command=command):
+                source = self._source()
+                task = self._mutating_task(source)
+                task["validation"] = [
+                    {"id": "VAL-001", "method": "command", "command_or_inspection": command}
+                ]
+                self.compiler.preflight_campaign_source_document(source)
+
     def test_command_with_omitted_method_is_grammar_checked_at_preflight(self) -> None:
         """The seam: lowering executes it as shell, so preflight must read it as shell."""
         source = self._source()
