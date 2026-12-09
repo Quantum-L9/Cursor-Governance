@@ -30,4 +30,8 @@ This runbook produces the Topology delta that feeds the Executive Intelligence B
   - vendored `SOURCE.txt` lineage
   - `.l9/ci.json` org-CI declarations
 
+**Retention limit.** Packets are 230–390 MB per partition and are not kept in the repository. There is no durable packet store, because Memory publication is blocked. Two kinds of comparison are therefore available:
+- **Aggregate comparison** (`compare.py`) runs against the committed `analysis*.json`.
+- **Claim-level comparison** (`query-claims --compare-bundle`) needs the previous packet. In a fresh session, rebuild that packet from the previous committed inventory (frozen revisions) before comparing, or report the claim-level diff as `NOT RUN`.
+
 **Runtime observed (2026-12-09, this container):** about 15 minutes per partition for compile, render and determinism. Change-only emission completed in minutes for 12 changed repositories.
