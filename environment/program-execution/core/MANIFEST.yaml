@@ -360,8 +360,8 @@ files:
   sha256: 4e58c3f8bf289230612369e9174020e1c3ada7a55ffd8bd50238b81ed01b9080
   bytes: 42050
 - path: program-execution-controller-template/scripts/pec/controller.py
-  sha256: 4f0056c6cb7fa691d51af99401bdf1a348f2fa87e988efe2952c127091d940b1
-  bytes: 255272
+  sha256: d29dce7a3c15284f695bd14e5e07cd48d885469238ccc5f32304043eb85ca060
+  bytes: 257367
 - path: program-execution-controller-template/scripts/pec/dispatch.py
   sha256: 87e8619e49131144071d7eff92100888241b4903e742c68a2cf09ffbb2603fb7
   bytes: 5846
@@ -413,6 +413,9 @@ files:
 - path: program-execution-controller-template/scripts/tests/helpers.py
   sha256: 505a2dd390098ccc40501ab589774ca0b1ce0bca9ee0dabecc9c039400a2b882
   bytes: 27074
+- path: program-execution-controller-template/scripts/tests/test_acceptance_bound_gate.py
+  sha256: 7b5dd145b59250ae202d3bd60c1f33a281c075ebfd9dffd4d86799a73e51969a
+  bytes: 3230
 - path: program-execution-controller-template/scripts/tests/test_already_satisfied.py
   sha256: 5037bdbeb77d3dbe8ca05805ce3c3d69d1b466a791b8dfd5a4e2315cb8ecbd74
   bytes: 10328
@@ -690,5 +693,5 @@ integrity:
   algorithm: sha256
   self_excluded: true
 summary:
-  file_count: 228
-  total_bytes: 1394765
+  file_count: 229
+  total_bytes: 1400090
