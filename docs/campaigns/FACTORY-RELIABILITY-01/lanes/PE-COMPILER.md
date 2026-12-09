@@ -119,3 +119,9 @@ Witness: REL20-NOTES (#1711) converged 2/2 tasks while failing both spec accepta
 | Generators | The architecture compiler, the markdown route and `render_campaign_source` emit 2.0.0. | Unchanged, per CTO ASSIGN 2 (minimum the compiler change needs): with the gate they compile as before. Moving them to 2.1.0, binding only the criteria they derive from their own commands and refusing the rest, is the follow-up stacked child that ASSIGN 3 allows. | n/a |
 
 Context7 checked: `/websites/json-schema_understanding-json-schema` (`minItems`, `uniqueItems`, `additionalProperties: false`).
+
+### W1-3 remediation (CTO REMEDIATE #1803, auditor F1)
+
+The compiler half did not connect to the verify half. PE-HARDEN #1782 (`pec/controller.py` `_acceptance_gate`) reads `acceptance_ids` on each lock validation entry, and its gate stays dormant when no entry of a task carries the field. This compiler bound only `acceptance[].validation_ids`, so with both merged no compiled campaign would reach `acceptance_bound`.
+
+Fix: `_task_validations` now emits, on each compiled validation entry a criterion binds, `acceptance_ids`, the inverse of `validation_ids`, listed in criterion order. An entry no criterion names carries no key, so an unbound legacy source keeps the gate dormant. `task-cards.schema.json` admits `acceptance_ids` on validation items. The auditor's test (`a25071e0`, AUDITOR-SECTION) is applied unedited with `git am` and passes; `test_an_unbound_legacy_source_emits_no_acceptance_ids` covers the dormant case.

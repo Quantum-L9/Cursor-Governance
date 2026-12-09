@@ -303,6 +303,16 @@
                   "enum": [
                     "PASS"
                   ]
+                },
+                "acceptance_ids": {
+                  "description": "The acceptance criteria this validation proves: the inverse of acceptance[].validation_ids, emitted by the campaign compiler (W1-3). The Controller's acceptance_bound gate reads it from the lock; a task none of whose entries carry it gets no gate.",
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
                 }
               },
               "additionalProperties": false

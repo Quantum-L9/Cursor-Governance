@@ -889,8 +889,26 @@ def _require_acceptance_bound(src: dict[str, Any]) -> None:
 
 
 def _task_validations(item: dict[str, Any], suffix: str) -> list[dict[str, Any]]:
-    """Lower exactly the normalized ledger preflight already inspected."""
-    return normalize_task_validation(item, suffix)
+    """Lower exactly the normalized ledger preflight already inspected.
+
+    Each entry a criterion binds through ``acceptance[].validation_ids`` carries
+    the inverse, ``acceptance_ids``: the field the Controller's acceptance_bound
+    gate reads from the lock (W1-3, the verify half). An entry no criterion names
+    carries no such key, so a source with no binding keeps the gate dormant.
+    """
+    proves: dict[str, list[str]] = {}
+    for row in item.get("acceptance") or []:
+        if not isinstance(row, dict) or not str(row.get("id") or "").strip():
+            continue
+        for ref in row.get("validation_ids") or []:
+            ids = proves.setdefault(str(ref), [])
+            if str(row["id"]) not in ids:
+                ids.append(str(row["id"]))
+    entries = normalize_task_validation(item, suffix)
+    for entry in entries:
+        if proves.get(entry["id"]):
+            entry["acceptance_ids"] = list(proves[entry["id"]])
+    return entries
 
 
 def _task_kernel_profile(item: dict[str, Any]) -> str:

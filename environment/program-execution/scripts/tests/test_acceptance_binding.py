@@ -227,6 +227,34 @@ def test_an_unknown_schema_version_is_refused_by_the_schema() -> None:
         _preflight(src)
 
 
+def test_an_unbound_legacy_source_emits_no_acceptance_ids(tmp_path: Path) -> None:
+    """No binding, no key: the verify half's gate stays dormant for a legacy lock."""
+    src = _template()
+    src["schema_version"] = "2.0.0"
+    for row in src["tasks"][0]["acceptance"]:
+        row.pop("validation_ids", None)
+    source = tmp_path / "CAMPAIGN_SOURCE.yaml"
+    source.write_text(yaml.safe_dump(src, sort_keys=False), encoding="utf-8")
+    proof = tmp_path / "stack-proof.json"
+    proof.write_text(
+        json.dumps(
+            {
+                "schema": "l9.program-execution.stack-proof.v1",
+                "campaign_id": src["metadata"]["campaign_id"],
+                "status": "pass",
+                "tools": [],
+                "fetched_at": "2026-12-09T00:00:00Z",
+                "validator": {"ok": True, "errors": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    CCS.compile_source(source, tmp_path / "blueprint", stack_proof=proof)
+    cards = yaml.safe_load((tmp_path / "blueprint/TASK_CARDS.yaml").read_text(encoding="utf-8"))
+    for card in cards["tasks"]:
+        assert all("acceptance_ids" not in entry for entry in card["validation"]), card["id"]
+
+
 # AUDITOR-SECTION-BEGIN (audit of #1803 @3ddbd7b3444cb6a5435fb83ed6f0e6db0ded4ba5, auditor
 # session_0144YsS4PAADzHenhW2ybtKn). W1-3 has two halves. The verify half (PE-HARDEN, #1782
 # @282af030, `pec/controller.py` `_acceptance_gate`) reads, on each task validation entry,

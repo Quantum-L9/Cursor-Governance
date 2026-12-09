@@ -2191,7 +2191,7 @@
     },
     {
       "path": "scripts/compile_campaign_source.py",
-      "sha256": "01bb73c05d3b8e405d80f6286ed9865197b81d417cf80f3c96b33a925d1c1d91"
+      "sha256": "0296cc7c76b40796a99b009af259843efce848dde1e05bdef8971035435a0858"
     },
     {
       "path": "scripts/context7_stack_proof.py",
@@ -2295,7 +2295,7 @@
     },
     {
       "path": "scripts/tests/test_acceptance_binding.py",
-      "sha256": "a346a58d9aae579e925bc3ae8f1e0507964804b5259c89c066025b605e7cc178"
+      "sha256": "23d0570f90bc1c12b8fcdac0f4ac5f74f9e01261304830e3e68b90448d2feaf1"
     },
     {
       "path": "scripts/tests/test_activation_receipt.py",
