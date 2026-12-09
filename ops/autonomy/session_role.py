@@ -477,6 +477,8 @@ LAUNCH_RECORD_PREFIX = "L9-Launch-Record:"
 COMMISSION_COMMAND = "/lcto"
 #: inbound origins of events a session or tool produced, never an operator typing.
 _MACHINE_ORIGINS = frozenset({SEED_ORIGIN, "send_message", "mcp_send_message", "trigger"})
+#: Keys the server records on a user event the session itself produced (a tool result).
+_TOOL_RESULT_KEYS = ("tool_use_result", "tool_result_meta", "parent_tool_use_id")
 _COMMISSION = re.compile(
     r"(?:^|<command-name>)" + re.escape(COMMISSION_COMMAND) + r"(?:\s|</command-name>|$)"
 )
@@ -581,6 +583,16 @@ def commission_event_reason(response: Any, event_uuid: str) -> str | None:
     if catchall.get("inbound_origin"):
         return f"commission event origin {catchall['inbound_origin']!r} is not an operator's"
     message = catchall.get("message")
+    blocks = message.get("content") if isinstance(message, dict) else None
+    tool_made = any(catchall.get(key) for key in _TOOL_RESULT_KEYS) or (
+        isinstance(blocks, list)
+        and any(not isinstance(b, dict) or b.get("type") != "text" for b in blocks)
+    )
+    if tool_made:
+        return "commission event is a tool result, not an operator's message"
+    platform = catchall.get("client_platform")
+    if not isinstance(platform, str) or not platform.strip():
+        return "commission event carries no operator client evidence"
     text = _event_text(message.get("content")) if isinstance(message, dict) else None
     if not text or not _COMMISSION.search(text.strip()):
         return f"commission event does not invoke {COMMISSION_COMMAND}"

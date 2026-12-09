@@ -39,10 +39,18 @@ def commission_input(parent: str, uuid: str = COMMISSION_UUID) -> dict[str, str]
     return {"session_id": parent, "event_uuid": uuid}
 
 
+#: What the server records on an operator-typed prompt (observed 2026-12-09 with get_event on
+#: a master CTO session's own typed prompt): the client it was typed in, and when it arrived.
+OPERATOR_CLIENT = {"client_platform": "web", "server_received_wall_ms": 1796777930110}
+
+
 def commission_response(uuid: str = COMMISSION_UUID, text: Any = "/lcto", **catchall: Any) -> str:
-    """A get_event result: by default an operator-typed ``/lcto`` (no inbound origin)."""
+    """A get_event result: by default an operator-typed ``/lcto`` (no inbound origin, the
+    client evidence the server records). A keyword set to None drops that key."""
+    fields = {**OPERATOR_CLIENT, **catchall}
+    fields = {key: value for key, value in fields.items() if value is not None}
     user = {
         "uuid": uuid,
-        "internal_anthropic_catchall": {"message": {"content": text, "role": "user"}, **catchall},
+        "internal_anthropic_catchall": {"message": {"content": text, "role": "user"}, **fields},
     }
     return json.dumps({"ccr": {"data": [{"user": user}]}})

@@ -439,3 +439,65 @@ def test_launch_record_command_refuses_a_line_it_cannot_decode(line: str) -> Non
     )
     assert done.returncode == 2, (done.stdout, done.stderr)
     assert "error" in json.loads(done.stdout)
+
+
+# --- M-FR01-017: an authentic operator-typed commission only ------------------------------
+# Server evidence (2026-12-09, a master CTO session's operator-typed prompt read with
+# get_event): the event's catchall carries ``client_platform`` and ``server_received_wall_ms``
+# and no ``inbound_origin``; its content is the typed string. A user event the session itself
+# produced (a tool result) carries ``tool_use_result``/``tool_result_meta`` and ``tool_result``
+# content blocks. Only the first is a commission.
+
+
+def test_an_operator_typed_commission_carries_its_client_platform(home: Path) -> None:  # control
+    _launched(home, commission=(commission_input(CTO), commission_response()))
+    assert _decision() == []
+
+
+def test_a_commission_without_client_evidence_is_refused(home: Path) -> None:
+    response = commission_response(client_platform=None)
+    _launched(home, commission=(commission_input(CTO), response))
+    assert _decision() == ["commission event carries no operator client evidence"]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"tool_use_result": {"text": "/lcto"}},
+        {"tool_result_meta": [{"id": "toolu_x"}]},
+        {"parent_tool_use_id": "toolu_x"},
+    ],
+    ids=["tool-use-result", "tool-result-meta", "parent-tool-use"],
+)
+def test_a_self_produced_tool_result_event_does_not_commission(home: Path, extra: dict) -> None:
+    response = commission_response(**extra)
+    _launched(home, commission=(commission_input(CTO), response))
+    assert _decision() == ["commission event is a tool result, not an operator's message"]
+
+
+def test_lcto_text_beside_a_tool_result_block_does_not_commission(home: Path) -> None:
+    """A user event that mixes a tool_result block with text is the session's own output."""
+    blocks = [
+        {"type": "tool_result", "tool_use_id": "toolu_x", "content": "ok"},
+        {"type": "text", "text": "/lcto"},
+    ]
+    response = commission_response(text=blocks)
+    _launched(home, commission=(commission_input(CTO), response))
+    assert _decision() == ["commission event is a tool result, not an operator's message"]
+
+
+def test_a_commission_typed_into_another_parent_is_refused(home: Path) -> None:
+    """The record names the server parent's own event; the rogue's /lcto commissions nothing."""
+    seed = launched_seed(BODY, ROGUE)
+    _launched(home, seed=seed, commission=(commission_input(ROGUE), commission_response()))
+    assert _decision() == [
+        "launch record names another parent than the server's",
+        "launch record commission does not name the parent's own event",
+    ]
+
+
+def test_a_seeded_ctos_own_lcto_does_not_self_commission(home: Path) -> None:
+    """A CTO that a session launched carries /lcto in its seed: that is no operator's act."""
+    response = commission_response(inbound_origin=session_role.SEED_ORIGIN, client_platform=None)
+    _launched(home, commission=(commission_input(CTO), response))
+    assert _decision() == ["commission event was not typed by the operator"]
