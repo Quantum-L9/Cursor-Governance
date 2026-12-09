@@ -339,7 +339,8 @@ def compute(
                 clash = f"serial: path overlap with lane {other_id} ({hit[0]} ~ {hit[1]})"
                 break
         if clash is None and open_pr_paths is None:
-            clash = "not ready: open pull request paths unknown; disjointness not proven"
+            why = "queue names no repo" if not queue.get("repo") else "unreadable"
+            clash = f"not ready: open pull request paths unknown ({why}); disjointness not proven"
         if clash is None:
             own = lane.get("own_pr")
             for pr, files in sorted((open_pr_paths or {}).items()):
@@ -401,7 +402,8 @@ def observe(
     cap = container_cap() if cap is None else cap
     counter = counter or docker_running_count
     repo = queue.get("repo")
-    pr_paths = (open_prs or gh_open_pr_paths)(repo) if repo else {}
+    # No repo is not "no open PRs": it proves nothing (pe-pec-fill-overlap-open-pr).
+    pr_paths = (open_prs or gh_open_pr_paths)(repo) if repo else None
     halted = halt_reason(queue, queue_path.expanduser().absolute())
     result = compute(queue, running=counter(), cap=cap, open_pr_paths=pr_paths, halted=halted)
     result["idle_lines"] = idle_capacity_lines(result, queue_path)
@@ -441,7 +443,11 @@ def gh_open_pr_paths(repo: str) -> dict[str, list[str]] | None:
                 fpage = 1
                 while True:
                     batch = get(f"repos/{repo}/pulls/{number}/files?per_page=100&page={fpage}")
-                    files.extend(str(item["filename"]) for item in batch or [])
+                    for item in batch or []:
+                        files.append(str(item["filename"]))
+                        # A rename's old path is in the PR's footprint too.
+                        if item.get("previous_filename"):
+                            files.append(str(item["previous_filename"]))
                     if not batch or len(batch) < 100:
                         break
                     fpage += 1
@@ -589,7 +595,7 @@ def fill(
                 {"state": "failed", "exit_status": LOST_STATUS, "exited_at": now_iso()}
             )
         repo = queue.get("repo")
-        pr_paths = open_prs(repo) if repo else {}
+        pr_paths = open_prs(repo) if repo else None
         # Read the halt on every path, the exit refill included (finding (f)).
         halted = halt_reason(queue, queue_path)
         if halted is not None:
