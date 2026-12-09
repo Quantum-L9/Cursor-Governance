@@ -1327,7 +1327,8 @@ _HEADER_WITHHELD = re.compile(
     r"\b(?:not|no|never|ineligible|blocked|block|hold|held|on\s+hold|skip(?:ped)?|"
     r"exclude[sd]?|excluding|defer(?:red)?|wait(?:ing)?|don'?t|do\s+not|draft|red|"
     r"failing|pending|needs?|requires?|await(?:s|ing)?|review(?:s|ed|ing)?|"
-    r"approv\w*|unapproved|todo|tbd|later|maybe|candidates?)\b",
+    r"approv\w*|unapproved|todo|tbd|later|maybe|candidates?|stale|rebase\w*|"
+    r"conflict\w*|broken|dirty|behind)\b",
     re.I,
 )
 #: A prompt that limits its merge direction ("Merge #1 only", "do not merge anything
@@ -1337,7 +1338,21 @@ _MERGE_RESTRICTED = re.compile(
     r"\b(?:only|solely|exclusively|just\s+(?:#|pr|pull)|nothing\s+else|"
     r"(?:anything|everything|any\s+other|all\s+other|the\s+rest)\s+(?:else\s+)?"
     r"(?:else|stays?|waits?|remains?|is\s+on\s+hold|on\s+hold)|no\s+other|"
-    r"(?:anything|everything)\s+else)\b",
+    r"(?:anything|everything)\s+else|"
+    # F2a (auditor, #1690@8fbabf7c): "then hold", "and stop", "leave the rest".
+    r"hold|stop|pause|halt|leave\s+(?:the\s+)?(?:rest|others|remaining)|"
+    r"no\s+more|that'?s\s+(?:it|all))\b",
+    re.I,
+)
+#: F2 (auditor, #1690@8fbabf7c): a batch line is authorized only by a merge directive that
+#: itself reaches past the PR it names: "Merge #335 first", "then the batches", "merge the
+#: batches below", "and the rest". A merge of one named PR alone directs no batch.
+_BATCH_DIRECTED = re.compile(
+    r"\b(?:first|to\s+start|start(?:ing)?\s+with|begin(?:ning)?\s+with|"
+    r"(?:then|and|plus)\s+(?:the\s+)?(?:batch(?:es)?|rest|others|remaining|eligible|following|"
+    r"next\s+batch(?:es)?)|"
+    r"(?:the|these|those|all)\s+(?:eligible\s+)?batch(?:es)?|batch(?:es)?\s+(?:below|above)|"
+    r"the\s+following|(?:in|by)\s+batch(?:es)?|batch\s+by\s+batch)\b",
     re.I,
 )
 
@@ -1624,9 +1639,28 @@ def parse_prompt(
             )
     # M-111: a batch line authorizes its list only when this prompt itself directs a
     # merge and cancels nothing; a withheld header ("Blocked:", "not eligible") never does.
-    directed = list_headed or any(item["kind"] == KIND_AUTHORIZE for item in found)
-    cancelled = any(item["kind"] == KIND_REVOKE for item in found)
+    # F2 (auditor, #1690@8fbabf7c): a batch is directed only by an unconditional merge
+    # directive that reaches past the PR it names; a conditional directive directs none
+    # (a batch may never be less conditioned than the merge it is read from).
     batch_lines = {line for line, _refs_unused, _withheld in batches}
+    directives = [
+        item
+        for item in found
+        if item["kind"] == KIND_AUTHORIZE and _BATCH_DIRECTED.search(str(item.get("excerpt") or ""))
+    ]
+    directing_sentences = [
+        sentence
+        for sentence in sentences
+        if sentence not in batch_lines
+        and _MERGE_VERB.search(sentence)
+        and _BATCH_DIRECTED.search(sentence)
+        and not _is_question(sentence)
+        and not _is_negative(sentence)
+        and not _refs_in_run(sentence, known)
+    ]
+    conditional = any(item.get("condition") for item in directives)
+    directed = (list_headed or bool(directives) or bool(directing_sentences)) and not conditional
+    cancelled = any(item["kind"] == KIND_REVOKE for item in found)
     restricted = any(
         _MERGE_RESTRICTED.search(sentence) for sentence in sentences if sentence not in batch_lines
     )
