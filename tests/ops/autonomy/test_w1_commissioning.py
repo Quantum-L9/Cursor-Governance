@@ -40,6 +40,11 @@ import audit_verdict as av  # noqa: E402
 import first_publication_gate as fpg  # noqa: E402
 import github_merge_authorization as gma  # noqa: E402
 import session_role  # noqa: E402
+from launch_record_fixture import (  # noqa: E402
+    commission_input,
+    commission_response,
+    launched_seed,
+)
 
 
 def _swarm_module() -> Any:
@@ -144,13 +149,18 @@ def _assign(home: Path) -> None:
     session_role.register_auditor(CTO)
     transcript = home / ".claude" / "projects" / "-work" / f"{HOST}.jsonl"
     transcript.parent.mkdir(parents=True, exist_ok=True)
-    seed = f"CTO ASSIGN W1 [M-W1].\n\nBrief-Kind: auditor\nLane-PR: {LANE_PR}\n# Lane W1 audit\n"
+    seed = launched_seed(  # CG#1623: the commissioned CTO's launch record
+        f"CTO ASSIGN W1 [M-W1].\n\nBrief-Kind: auditor\nLane-PR: {LANE_PR}\n# Lane W1 audit\n",
+        CTO,
+    )
     calls = [
         (
             session_role.SESSION_TOOL,
             {},
             json.dumps({"ccr": {"id": REMOTE, "parent_session_id": CTO}}),
         ),
+        # CG#1623: the parent's commissioning event, read from the server.
+        (session_role.ASSIGNMENT_TOOL, commission_input(CTO), commission_response()),
         (
             session_role.ASSIGNMENT_TOOL,
             {"session_id": REMOTE, "event_uuid": SEED_UUID},
