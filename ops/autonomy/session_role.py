@@ -1286,6 +1286,48 @@ def recorded_instruction(
     return None if revoked else dict(match)
 
 
+def recorded_reparent(
+    instruction_id: str,
+    reports_to: str,
+    *,
+    store: Path | None = None,
+    now: float | None = None,
+) -> dict[str, Any] | None:
+    """The live operator reparent receipt ``instruction_id`` for master ``reports_to``, or None.
+
+    FR-NEW-REPARENT: only a ``reparent`` receipt the host prompt hook wrote, with valid
+    provenance, still in force, naming exactly ``reports_to``, and carried by a human turn of
+    its session in the host transcript (a relayed turn is refused). A merge or decision
+    receipt is never a reparent. Anything else, an unreadable store included, is None.
+    """
+    wanted = (instruction_id or "").strip()
+    master = (reports_to or "").strip()
+    if not wanted or not master:
+        return None
+    try:
+        import operator_merge_instruction as omi  # noqa: PLC0415 - sibling, loaded when used
+
+        entries = omi.load_instructions(store or omi.account_store_path())
+        stamp = time.time() if now is None else now
+        match = next(
+            (
+                e
+                for e in entries
+                if e.get("id") == wanted
+                and e.get("kind") == omi.KIND_REPARENT
+                and e.get("reports_to") == master
+                and omi.is_live(e, stamp)
+            ),
+            None,
+        )
+        if match is None:
+            return None
+        corroborated, _why = omi.transcript_corroborates(match)
+    except Exception:  # noqa: BLE001 - an unreadable store is no instruction, never a pass
+        return None
+    return dict(match) if corroborated else None
+
+
 def register_cto(
     reports_to: str,
     session_id: str | None = None,
@@ -1301,9 +1343,10 @@ def register_cto(
     ``directive_digest`` is the sha256 of the master directive that set the reporting line
     (B4): a later reader checks the line against that directive, not against memory.
     Changing an existing reporting line to another master is ``CTO REPARENT`` (item 4). It
-    needs ``instruction_id``, an instruction the host prompt hook recorded and that is still in
-    force (:func:`recorded_instruction`, the CANONICAL_LAW §6.2.13 store), on the CLI and in
-    the library alike. A relayed request or a made-up id never moves a sub-CTO. A first
+    needs ``instruction_id``, a reparent receipt for that master the host prompt hook recorded
+    from the operator's typed turn and that is still in force (:func:`recorded_reparent`, the
+    CANONICAL_LAW §6.2.13 store), on the CLI and in the library alike. A merge instruction
+    never moves a sub-CTO. A relayed request or a made-up id never moves a sub-CTO. A first
     registration, or re-registering under the same master, needs none. ``require_instruction``
     is kept for callers that name it; passing False does not lift the check.
     """
@@ -1323,10 +1366,14 @@ def register_cto(
             "REPARENT_NEEDS_OPERATOR_INSTRUCTION: this CTO already reports to "
             f"{prior['cto_session'] if prior else ''}; CTO REPARENT needs --instruction-id"
         )
-    if reparent and recorded_instruction(str(instruction_id), store=instruction_store) is None:
+    if (
+        reparent
+        and recorded_reparent(str(instruction_id), reports_to, store=instruction_store) is None
+    ):
         raise ValueError(
-            f"REPARENT_INSTRUCTION_NOT_RECORDED: no live operator instruction {instruction_id!r} "
-            "recorded by the host prompt hook; CTO REPARENT needs the operator's own record"
+            f"REPARENT_INSTRUCTION_NOT_RECORDED: no live operator reparent {instruction_id!r} "
+            f"to {reports_to.strip()!r} recorded by the host prompt hook from a typed turn; "
+            "CTO REPARENT needs the operator's own 'report to <master session>' record"
         )
     extra: dict[str, Any] = {}
     if directive_digest:
