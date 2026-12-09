@@ -1,0 +1,132 @@
+From d1f58b42c5b891b7286a1011e34897d59304667e Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Tue, 8 Dec 2026 23:38:41 +0000
+Subject: [PATCH 1/2] pec: governance output
+
+---
+ .github/workflows/governance.yml | 20 ++++++++++++++------
+ 1 file changed, 14 insertions(+), 6 deletions(-)
+
+diff --git a/.github/workflows/governance.yml b/.github/workflows/governance.yml
+index 921131d..73d6ece 100644
+--- a/.github/workflows/governance.yml
++++ b/.github/workflows/governance.yml
+@@ -9,12 +9,14 @@
+ # already carry a caller are re-pinned by a manual continuous-sync dispatch
+ # (docs/DISTRIBUTION.md). No tag is involved: moving one retargets nothing.
+ #
+-# Current pin: 02ea092a, the merge of #176 (PR-body refresh `body` job and the
+-# `gates` input in governance-pr.yml).
++# Current pin: d632486. That commit checks Cursor-Governance's
++# compose_pr_body.py out with the org secret L9_GITHUB_READ_TOKEN. The pr job
++# passes that secret by name. governance-issue.yml at the same commit is unchanged.
+ #
+ # SECRETS: a called workflow does NOT inherit caller secrets automatically.
+-# Both callees use only GITHUB_TOKEN. Do not add blank `secrets: inherit`.
+-# If a callee later needs a real secret, add a named `secrets:` entry.
++# Do not add blank `secrets: inherit`. The pr job passes L9_GITHUB_READ_TOKEN
++# by name so the composer checkout can read the private renderer. The issue
++# job uses only GITHUB_TOKEN.
+ #
+ # Permission validation runs BEFORE `if:` skip. Both jobs must declare
+ # job-level permissions or a partial grant startup_fails on the unused job.
+@@ -30,17 +32,23 @@ on:
+   issues:
+     types: [opened, edited, reopened]
+ 
++# No token permission by default (OpenSSF Scorecard Token-Permissions); each job
++# below grants exactly what its callee needs, which overrides this for that job.
++permissions: {}
++
+ jobs:
+   pr:
+     if: github.event_name == 'pull_request'
+     permissions:
+       contents: read
+       pull-requests: write
+-    uses: Quantum-L9/.github/.github/workflows/governance-pr.yml@dd780b957b301acf5443013708105b7a76e3aa7b  # merge of #176
++    uses: Quantum-L9/.github/.github/workflows/governance-pr.yml@d632486ed5f2d4f7515eb89242b3a7a9123a41cb  # composer read token
++    secrets:
++      L9_GITHUB_READ_TOKEN: ${{ secrets.L9_GITHUB_READ_TOKEN }}
+ 
+   issue:
+     if: github.event_name == 'issues'
+     permissions:
+       contents: read
+       issues: write
+-    uses: Quantum-L9/.github/.github/workflows/governance-issue.yml@dd780b957b301acf5443013708105b7a76e3aa7b  # merge of #176
++    uses: Quantum-L9/.github/.github/workflows/governance-issue.yml@d632486ed5f2d4f7515eb89242b3a7a9123a41cb  # composer read token
+-- 
+2.43.0
+
+
+From a195a16127fdfdd2d05c8595f038cf736edd3147 Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Tue, 8 Dec 2026 23:41:58 +0000
+Subject: [PATCH 2/2] pec: REPORT output
+
+---
+ .../campaigns/sce-rel/SCE-GOVCALLER/REPORT.md | 51 +++++++++++++++++++
+ 1 file changed, 51 insertions(+)
+ create mode 100644 docs/campaigns/sce-rel/SCE-GOVCALLER/REPORT.md
+
+diff --git a/docs/campaigns/sce-rel/SCE-GOVCALLER/REPORT.md b/docs/campaigns/sce-rel/SCE-GOVCALLER/REPORT.md
+new file mode 100644
+index 0000000..03fad60
+--- /dev/null
++++ b/docs/campaigns/sce-rel/SCE-GOVCALLER/REPORT.md
+@@ -0,0 +1,51 @@
++# SCE-GOVCALLER — lane report (campaign SCE-REL, CTO-COMPILER)
++
++## Lane spec
++
++Lane: SCE-GOVCALLER
++Campaign: SCE-REL
++Operator: CTO-COMPILER
++
++### Program objective
++
++Make .github/workflows/governance.yml identical to the org canonical caller policies/governance-caller.yml in the provisioned Quantum-L9/.github authority checkout at main 575ed15 (both jobs pinned to d632486ed5f2d4f7515eb89242b3a7a9123a41cb, the pr job passing L9_GITHUB_READ_TOKEN by name), and record the lane in a report.
++
++### Problem statement
++
++The compiler caller pins governance-pr.yml and governance-issue.yml at dd780b95 and passes no secrets. Dependabot #63 moves the pr pin to d0d29272, whose callee checks out the private Cursor-Governance composer with secrets.L9_GITHUB_READ_TOKEN; a called workflow does not inherit caller secrets, so the pr / body job would fail on every non-Dependabot PR (AUD-MASTER audit FAIL on #63 at e45dbd41). The org canonical caller (.github policies/governance-caller.yml, commit e188c4d "pass the org read token into every governance caller") already pins both jobs to d632486 and passes the secret by name.
++
++### TASK-001 objective
++
++Replace the contents of .github/workflows/governance.yml with the exact bytes of policies/governance-caller.yml from the authority checkout named by the L9_AUTHORITY_ROOT environment variable (Quantum-L9/.github at main 575ed15). Read both files first; change no other file. If that canonical file is not present or its pr job does not pin d632486 with the L9_GITHUB_READ_TOKEN secret passed by name, stop and report rather than editing by hand.
++
++### TASK-001 acceptance
++
++The caller equals the canonical caller, both jobs pin d632486ed5f2d4f7515eb89242b3a7a9123a41cb, and the pr job passes L9_GITHUB_READ_TOKEN by name, never secrets inherit.
++
++## Result
++
++The caller is `.github/workflows/governance.yml`.
++
++Git diff summary (`git diff --stat 9294e4e d1f58b4 -- .github/workflows/governance.yml`):
++
++```
++ .github/workflows/governance.yml | 20 ++++++++++++++------
++ 1 file changed, 14 insertions(+), 6 deletions(-)
++```
++
++Validation commands (TASK-001 caller validation) with exit status, each run against `.github/workflows/governance.yml`:
++
++- `grep -q 'governance-pr.yml@d632486ed5f2d4f7515eb89242b3a7a9123a41cb' .github/workflows/governance.yml` — exit 0
++- `grep -q 'governance-issue.yml@d632486ed5f2d4f7515eb89242b3a7a9123a41cb' .github/workflows/governance.yml` — exit 0
++- `grep -qE '^ +L9_GITHUB_READ_TOKEN: .+secrets[.]L9_GITHUB_READ_TOKEN' .github/workflows/governance.yml` — exit 0
++- `awk '/^ +secrets: *inherit/{exit 1}' .github/workflows/governance.yml` — exit 0
++
++## Supersedes
++
++This lane supersedes Dependabot #63 and Dependabot #64. #63 moves the governance-pr.yml pin to d0d29272, whose callee checks out the private Cursor-Governance composer with `secrets.L9_GITHUB_READ_TOKEN`; because a called workflow does not inherit caller secrets, that PR would fail the `pr` / `body` job on every non-Dependabot PR. #64 is the paired governance-issue.yml pin bump. The canonical caller pins both jobs to d632486ed5f2d4f7515eb89242b3a7a9123a41cb and passes L9_GITHUB_READ_TOKEN by name on the `pr` job. The AUD-MASTER audit test is applied by the publisher as the auditor's own commit.
++
++## Non-goals
++
++- `.github/workflows/org-ci.yml` — core-owned CI, out of scope.
++- Any other workflow — only `.github/workflows/governance.yml` is in scope.
++- Merge — no remote mutation, push, pull request, merge, tag, release, or deploy.
+-- 
+2.43.0
+

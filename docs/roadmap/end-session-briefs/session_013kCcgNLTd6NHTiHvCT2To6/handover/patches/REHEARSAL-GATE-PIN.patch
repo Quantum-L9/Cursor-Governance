@@ -1,0 +1,160 @@
+From 7dbad729fad523e9397b0e01f9e44731c8595bd1 Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Tue, 8 Dec 2026 22:25:21 +0000
+Subject: [PATCH 1/2] pec: test_rehearsal_product_gate output
+
+---
+ tests/test_rehearsal_product_gate.py | 67 ++++++++++++++++++++++++++++
+ 1 file changed, 67 insertions(+)
+ create mode 100644 tests/test_rehearsal_product_gate.py
+
+diff --git a/tests/test_rehearsal_product_gate.py b/tests/test_rehearsal_product_gate.py
+new file mode 100644
+index 0000000..ab17a78
+--- /dev/null
++++ b/tests/test_rehearsal_product_gate.py
+@@ -0,0 +1,67 @@
++"""Product-gate refusal evidence from the rehearsal's resolved manifest gate.
++
++Reuses the l9-state specimen and the rehearse setup from ``test_rehearsal_state``. The
++``compile_product`` name inside ``l9_semantic_compiler.product.rehearsal`` is monkeypatched to
++wrap the real result and replace only ``product_manifest["resolved_manifest_gate"]`` on a copy,
++never on the real result.
++"""
++
++from __future__ import annotations
++
++import copy
++
++from test_rehearsal_state import SPECIMEN, _rehearse
++
++from l9_semantic_compiler.passes.conformance import REPOSITORY_STRUCTURE_REALIZED
++from l9_semantic_compiler.product import rehearsal
++
++
++def test_one_pre_build_check_false_refuses(tmp_path_factory, monkeypatch):
++    real_compile_product = rehearsal.compile_product
++    chosen: list[str] = []
++
++    def wrapped(**kwargs):
++        result = real_compile_product(**kwargs)
++        copied = copy.deepcopy(result)
++        gate = copied.product_manifest["resolved_manifest_gate"]
++        name = next(
++            n for n in sorted(gate) if n != REPOSITORY_STRUCTURE_REALIZED and gate[n]
++        )
++        gate[name] = False
++        chosen.append(name)
++        return copied
++
++    monkeypatch.setattr(rehearsal, "compile_product", wrapped)
++    record = _rehearse(tmp_path_factory, SPECIMEN)
++    name = chosen[0]
++    assert record["stages"]["product_gate"]["resolved"] is False
++    assert (
++        rehearsal._refusal(
++            "product_gate",
++            "resolved_manifest_gate_failed",
++            name,
++            "gate check is false",
++        )
++        in record["refusals"]
++    )
++
++
++def test_only_repository_structure_realized_false_resolves(
++    tmp_path_factory, monkeypatch
++):
++    real_compile_product = rehearsal.compile_product
++
++    def wrapped(**kwargs):
++        result = real_compile_product(**kwargs)
++        copied = copy.deepcopy(result)
++        copied.product_manifest["resolved_manifest_gate"][
++            REPOSITORY_STRUCTURE_REALIZED
++        ] = False
++        return copied
++
++    monkeypatch.setattr(rehearsal, "compile_product", wrapped)
++    record = _rehearse(tmp_path_factory, SPECIMEN)
++    assert record["stages"]["product_gate"]["resolved"] is True
++    assert not [
++        r for r in record["refusals"] if r["code"] == "resolved_manifest_gate_failed"
++    ]
+-- 
+2.43.0
+
+
+From 1b642f55246945ef5a2c55dc892a5bfed8a5431b Mon Sep 17 00:00:00 2001
+From: L9 Program Execution <pec@quantum-l9.invalid>
+Date: Tue, 8 Dec 2026 22:32:51 +0000
+Subject: [PATCH 2/2] pec: REPORT output
+
+---
+ .../sce-rel/REHEARSAL-GATE-PIN/REPORT.md      | 54 +++++++++++++++++++
+ 1 file changed, 54 insertions(+)
+ create mode 100644 docs/campaigns/sce-rel/REHEARSAL-GATE-PIN/REPORT.md
+
+diff --git a/docs/campaigns/sce-rel/REHEARSAL-GATE-PIN/REPORT.md b/docs/campaigns/sce-rel/REHEARSAL-GATE-PIN/REPORT.md
+new file mode 100644
+index 0000000..0dcb671
+--- /dev/null
++++ b/docs/campaigns/sce-rel/REHEARSAL-GATE-PIN/REPORT.md
+@@ -0,0 +1,54 @@
++# Lane REHEARSAL-GATE-PIN report
++
++Campaign SCE-REL. Lane owner CTO-COMPILER. The lane spec below is reproduced
++verbatim from the program lock; the auditor audits the code against it.
++
++## Lane spec
++
++### Program objective
++
++Add a test module proving that the rehearsal reports stages.product_gate.resolved False, with a resolved_manifest_gate_failed refusal naming the check, when any pre-build gate check other than repository_structure_realized is false; and resolved True with no such refusal when only repository_structure_realized is false.
++
++### Problem statement
++
++Commit 9294e4e changed src/l9_semantic_compiler/product/rehearsal.py so the product_gate stage reports only the pre-build gate. Its audit found the change correct but recorded a coverage gap: no rehearsal test pins that a failing non-realization gate reports product_gate.resolved False. Today only the passing direction is tested (tests/test_rehearsal_state.py::test_product_gate_resolves_the_coordinate_declared_operation_semantics).
++
++### TASK-001 objective
++
++Create tests/test_rehearsal_product_gate.py. Reuse the specimen and rehearse setup that tests/test_rehearsal_state.py uses (import what it imports; do not edit that file). Use pytest monkeypatch on the compile_product name inside l9_semantic_compiler.product.rehearsal to wrap the real result and replace only product_manifest["resolved_manifest_gate"] on a copy. Test 1: one pre-build check set false (take a real check name from the unmodified gate) gives record["stages"]["product_gate"]["resolved"] is False and a product_gate refusal with reason resolved_manifest_gate_failed naming that check. Test 2: only repository_structure_realized set false (import REPOSITORY_STRUCTURE_REALIZED from l9_semantic_compiler.passes.conformance) gives resolved True and no resolved_manifest_gate_failed refusal. Read the refusal structure from rehearsal.py _refusal rather than guessing field names. No source change; no skip or xfail.
++
++### TASK-001 acceptance
++
++AC-TASK-001: The new module passes at 9294e4e, contains both directions as separate tests, edits no other file, and each test would fail if rehearsal.py reverted to resolved = product.resolved or stopped excluding repository_structure_realized.
++
++## Result
++
++### Tests
++
++- `test_one_pre_build_check_false_refuses` — sets one real pre-build gate check (a name taken from the unmodified gate) to false on a copy of the compiled product's `resolved_manifest_gate`, then asserts `record["stages"]["product_gate"]["resolved"] is False` and that a `product_gate` refusal with reason `resolved_manifest_gate_failed` names that check.
++- `test_only_repository_structure_realized_false_resolves` — sets only `repository_structure_realized` to false on the copy, then asserts `resolved` is `True` and there is no `resolved_manifest_gate_failed` refusal.
++
++### Validation commands
++
++Recorded in the TASK-001 attempt receipt (`attempts/TASK-001/attempt-001/attempt-receipt.json`), each with exit status:
++
++| Command | Exit status | Evidence |
++|---|---|---|
++| `python -m pytest -q -p no:cacheprovider tests/test_rehearsal_product_gate.py` | 0 | 2 passed in 3.81s |
++| `ruff check --no-cache tests/test_rehearsal_product_gate.py` | 0 | All checks passed! |
++| `ruff format --check --no-cache tests/test_rehearsal_product_gate.py` | 0 | 1 file already formatted |
++
++### Mutation check
++
++Temporarily reverting the product_gate stage summary in `src/l9_semantic_compiler/product/rehearsal.py` to the pre-9294e4e assignment `record["stages"]["product_gate"] = {"resolved": product.resolved}` (then restored, never committed) makes the new module fail in one direction and pass in the other:
++
++- `test_one_pre_build_check_false_refuses` fails: `product.resolved` is the build's static flag (`resolved = not failed_checks` in `product/compiler.py`), computed before the test mutates its `resolved_manifest_gate` copy, so it stays `True` and the assertion `record["stages"]["product_gate"]["resolved"] is False` fails.
++- `test_only_repository_structure_realized_false_resolves` still passes: `product.resolved` stays `True` and the refusal loop continues to exclude `repository_structure_realized`.
++
++`src/**` is outside this test-only lane's writable scope (program lock DNB-001), so the revert is evaluated against the recorded pre-fix bytes at `9294e4e^` and the worktree source is never edited.
++
++## Non-goals
++
++- Source changes (`src/**`): none. The mutation check above is a temporary, restored, never-committed revert, not a source change.
++- test-fast admission (`Repo.mk`): none. `Repo.mk` is not edited.
++- Merge: none. No merge is performed.
+-- 
+2.43.0
+

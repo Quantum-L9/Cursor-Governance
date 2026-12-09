@@ -23,6 +23,11 @@ sys.path.insert(0, str(ROOT / "ops" / "autonomy"))
 import coding_agent_binding_gate as binding  # noqa: E402
 import first_publication_gate as fpg  # noqa: E402
 import session_role  # noqa: E402
+from launch_record_fixture import (  # noqa: E402
+    commission_input,
+    commission_response,
+    launched_seed,
+)
 
 REAL_HOST_ATTESTATION = session_role.host_attestation
 
@@ -45,7 +50,8 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def _seed(pr: str = PR) -> str:
-    return f"CTO ASSIGN X [M-X].\n\nBrief-Kind: auditor\nLane-PR: {pr}\n# Lane X audit\n"
+    body = f"CTO ASSIGN X [M-X].\n\nBrief-Kind: auditor\nLane-PR: {pr}\n# Lane X audit\n"
+    return launched_seed(body, CTO)  # CG#1623: the commissioned CTO's launch record
 
 
 @pytest.fixture
@@ -116,6 +122,8 @@ def _assign(tmp: Path, *, pr: str = PR, parent: str = CTO) -> None:
             {},
             json.dumps({"ccr": {"id": REMOTE, "parent_session_id": parent}}),
         ),
+        # CG#1623: the parent's commissioning event, read from the server.
+        (session_role.ASSIGNMENT_TOOL, commission_input(parent), commission_response()),
         (
             session_role.ASSIGNMENT_TOOL,
             {"session_id": REMOTE, "event_uuid": SEED_UUID},
