@@ -2609,8 +2609,10 @@ findings:
 - id: FR-182
   title: 'make pr with PR_STACK=auto honours an explicit PR_BASE at preflight (''left explicit PR_BASE=origin/agent/claude-code/FINDINGS-STATE'')
     but re-resolves the base at open time to another overlapping open PR (''stacked base re-resolved to
-    open PR head (PR_STACK=auto): origin/agent/claude-code/GATE-EFFECT-2'', #1740), so a stacked child
-    would open on the wrong parent; it failed only on an unfetched ref (''bad revision origin/agent/claude-code/GATE-EFFECT-2..HEAD'').'
+    open PR head (PR_STACK=auto): origin/agent/claude-code/GATE-EFFECT-2'', #1740), after printing that
+    it kept it; the re-resolution followed a real overlap (#1740 adds a different lanes/GATE-EFFECT.md),
+    but the override is silent and contradicts the preflight note, and the open then failed on an unfetched
+    ref (''bad revision origin/agent/claude-code/GATE-EFFECT-2..HEAD'').'
   sources:
   - FINDINGS-STATE observation 2026-12-09 (make pr on branch agent/claude-code/FR-LANE-SPECS @0475c4b4)
   - FINDINGS-STATE observation 2026-12-09 (make pr on branch agent/claude-code/FR-LANE-SPECS @0475c4b4)
