@@ -1454,11 +1454,14 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1710
   workstream: W6
   lane: FINDINGS-STATE
-  disposition: blocked
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1710
-  - Quantum-L9/Cursor-Governance@7f221ffd (origin/main merged, base=main)
-  unblocker: 'CI-MAIN #1727 (P0, binary-lock fix) merges to main; then merge main into #1710'
+  - Quantum-L9/Cursor-Governance@7742cc04 (merged 2026-12-09T01:03:41Z, head c1832e68)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1710#issuecomment-7536788461 (AUDIT PASS at c1832e68)
+  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
+  wave: merged
+  notes: 'merged while main was still red on the binary-lock fixture (FR-008, #1727 open)'
 - id: FR-107
   title: 'pe-pins-vs-generators: PE pins_resolvable flags generator outputs as hand-added pins.'
   sources:
@@ -1833,14 +1836,14 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W6
   lane: FINDINGS-STATE
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1710
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  owner: pool AUDITOR session_0144YsS4PAADzHenhW2ybtKn
-  tracking: CG#1710 @c1832e68
+  - Quantum-L9/Cursor-Governance@7742cc04 (merged 2026-12-09T01:03:41Z, head c1832e68)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1710#issuecomment-7536788461 (AUDIT PASS at c1832e68)
+  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
   notes: 'binary-lock red until #1727 lands (FR-008)'
-  wave: re-audit
+  wave: merged
 - id: FR-134
   title: 'CG #1727: binary-lock fix: the diff is only the lane spec; restore auditor commit 717e4e94 by
     the auditor route, symlink-aware check at test_core_binary_lock.py:226, validate with and without
@@ -2063,10 +2066,12 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1691
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
   owner: pool AUDITOR session_0144YsS4PAADzHenhW2ybtKn
-  tracking: CG#1691
+  tracking: 'CG#1691: enqueued 2026-12-09T01:14Z (position 5 of 1730, 1739, 1737, 1726, 1691) with our
+    AUDIT PASS at fdd59778; fixed-verified once its merge sha exists'
   notes: live head was fdd59778 at 2026-12-09T01:00Z, not the directive's b7100bc6
-  wave: re-audit
+  wave: merge-queue
 - id: FR-148
   title: 'CG #1696: child of #1685: ready-check refuses a non-default base. Never squash the parent so
     the child is lost or duplicated.'
@@ -2232,9 +2237,11 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1726
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
   owner: SWARM-LAUNCH
-  tracking: CG#1726
-  wave: qualification
+  tracking: 'CG#1726: enqueued 2026-12-09T01:14Z (position 4 of 1730, 1739, 1737, 1726, 1691) with our
+    AUDIT PASS at b9303d8f; fixed-verified once its merge sha exists'
+  wave: merge-queue
 - id: FR-160
   title: 'CG #1730: base-ref grammar, HALT, and continuation limited to its own PR.'
   sources:
@@ -2245,9 +2252,11 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1730
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
   owner: PE-COMPILER
-  tracking: CG#1730
-  wave: qualification
+  tracking: 'CG#1730: enqueued 2026-12-09T01:14Z (position 1 of 1730, 1739, 1737, 1726, 1691) with our
+    AUDIT PASS at 4f1ebefc; fixed-verified once its merge sha exists'
+  wave: merge-queue
 - id: FR-161
   title: 'CG #1737: reparent bound to the instruction, identity and destination; reject replay (FR-NEW-REPARENT,
     FR-104).'
@@ -2259,9 +2268,11 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1737
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
   owner: SWARM-LAUNCH
-  tracking: CG#1737
-  wave: qualification
+  tracking: 'CG#1737: enqueued 2026-12-09T01:14Z (position 3 of 1730, 1739, 1737, 1726, 1691) with our
+    AUDIT PASS at 47816d0f; fixed-verified once its merge sha exists'
+  wave: merge-queue
 - id: FR-162
   title: 'CG #1739: host-side stack resolution; refuse substituted or stale records.'
   sources:
@@ -2272,9 +2283,11 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1739
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
   owner: PE-HARDEN
-  tracking: CG#1739
-  wave: qualification
+  tracking: 'CG#1739: enqueued 2026-12-09T01:14Z (position 2 of 1730, 1739, 1737, 1726, 1691) with our
+    AUDIT PASS at 7058ce83; fixed-verified once its merge sha exists'
+  wave: merge-queue
 - id: FR-163
   title: 'CG #1741: titled stacked on #1730 but targets main and carries #1730''s changes; isolate its
     delta and prove the archived markdown compiler path is consumed.'
@@ -2286,8 +2299,9 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1741
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
   owner: PE-COMPILER
-  tracking: CG#1741
+  tracking: 'CG#1741: held until #1730 merges; then isolate its delta and re-audit'
   wave: qualification
 - id: FR-164
   title: 'CG #1744: CORE-FEEDBACK-TRIGGER: adopt as a design receipt only.'
@@ -2430,3 +2444,19 @@ findings:
   tracking: FACTORY-RELIABILITY-01/PROTO-SWARM lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
     2026-12-08T23:53Z))
   notes: W4 hold enforcement
+- id: FR-173
+  title: 'A private-origin git ls-remote without a credential fails closed as UNVERIFIED in #1739''s host-side
+    stack resolution; qualify it on the first real stacked PEC run, after W1 is qualified.'
+  sources:
+  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1739
+  workstream: W1
+  lane: PE-HARDEN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1739
+  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
+  owner: PE-HARDEN
+  tracking: 'first real stacked PEC run after W1 qualification (operator rule: no PEC runs until W1 is
+    qualified)'
+  wave: qualification
