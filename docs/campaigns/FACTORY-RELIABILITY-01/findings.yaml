@@ -193,11 +193,12 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1692
   workstream: W4
   lane: SWARM-LAUNCH
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1692
-  owner: SWARM-LAUNCH
-  tracking: CG#1692
+  - Quantum-L9/Cursor-Governance@83649329 (merged 2026-12-09T00:53:26Z, head e6c0ac22)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1692#issuecomment-7535797986 (AUDIT PASS at e6c0ac22)
+  - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
 - id: FR-014
   title: '#1695 needs auditor patch aud-1695-r2 b3f01b17 applied, then #1714 lands on it.'
   sources:
@@ -230,12 +231,12 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1697
   workstream: W7
   lane: CI-MAIN
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1697
-  - Quantum-L9/Cursor-Governance@57ddc309:Repo.mk
-  owner: CI-MAIN
-  tracking: CG#1697
+  - Quantum-L9/Cursor-Governance@df2451b2 (merged 2026-12-09T00:53:09Z, head 77634ae1)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1697#issuecomment-7535797393 (AUDIT PASS at 77634ae1)
+  - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
 - id: FR-017
   title: '#1712 (PEC-GENERATORS-3) needs an audit, then #1691.'
   sources:
@@ -585,11 +586,12 @@ findings:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   workstream: W1
   lane: PEC-CONVERGE
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1717
-  owner: PEC-CONVERGE
-  tracking: CG#1717
+  - Quantum-L9/Cursor-Governance@703a991a (merged 2026-12-09T00:53:26Z, head 03b01ce9)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1717#issuecomment-7535815780 (AUDIT PASS at 03b01ce9)
+  - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
 - id: FR-043
   title: '#1716 FAIL: a negated ''without'' in stack-proof prohibitions fails open.'
   sources:
@@ -683,11 +685,13 @@ findings:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   workstream: W7
   lane: CI-MAIN
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1697
-  owner: CI-MAIN
-  tracking: CG#1697
+  - Quantum-L9/Cursor-Governance@df2451b2 (merged 2026-12-09T00:53:09Z, head 77634ae1)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1697#issuecomment-7535797393 (AUDIT PASS at 77634ae1)
+  - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
+  notes: the CG half; the EIE stale-lists half is FR-065 (out of scope)
 - id: FR-051
   title: ops/autonomy/session_role.py has mypy union-attr errors at :425 and :445 on main (ccr.get on
     Optional).
@@ -696,12 +700,12 @@ findings:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   workstream: W7
   lane: CI-MAIN
-  disposition: routed
+  disposition: fixed-verified
   evidence:
-  - https://github.com/Quantum-L9/Cursor-Governance/issues/1680
-  - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/session_role.py#L425
-  owner: CI-MAIN
-  tracking: CG#1680
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1722
+  - Quantum-L9/Cursor-Governance@88d69d06 (merged 2026-12-09T00:51:22Z, head 441aaf94)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1722#issuecomment-7535719747 (AUDIT PASS at 441aaf94)
+  - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
 - id: FR-052
   title: The l9-ci-core promotion canary gets HTTP 403 resolving l9-ci-sdk@main with L9_GITHUB_READ_TOKEN
     and discards the response body.
@@ -724,13 +728,13 @@ findings:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   workstream: W7
   lane: CI-MAIN
-  disposition: routed
+  disposition: fixed-verified
   evidence:
-  - Quantum-L9/l9-ci-core:.github/workflows/l9-canonical-identity-projection.yml#L178-L206
-  - Quantum-L9/Cursor-Governance@57ddc309:.github/workflows/l9-canonical-identity-projection.yml#L178-L206
-    (same byte-diff pattern)
-  owner: l9-ci-core owners (CORE-IDENTITY-CHECK)
-  tracking: CORE-IDENTITY-CHECK lane; FACTORY-RELIABILITY-01/CI-MAIN for the CG copy
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1723
+  - Quantum-L9/Cursor-Governance@377bada8 (merged 2026-12-09T00:47:50Z, head 3e0d8603)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1723#issuecomment-7535719189 (AUDIT PASS at 3e0d8603)
+  - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
+  notes: the Cursor-Governance workflow; the l9-ci-core copy is FR-127
 - id: FR-054
   title: Replay is blocked on F-M161 (gate-sdk duplicate entry).
   sources:
@@ -1014,10 +1018,14 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/foundation-aud-322w-audit-handoff.md
   workstream: W3
   lane: AUDITOR-CONVERGE
-  disposition: already-satisfied
+  disposition: fixed-verified
   evidence:
-  - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/stack_safe_merge.py#L20
-  - Quantum-L9/Cursor-Governance@57ddc309:rules/48-make-pr-remediation.mdc
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1731
+  - Quantum-L9/Cursor-Governance@a35a2b6c (merged 2026-12-09T00:47:27Z, head b761658e)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1731#issuecomment-7535718585 (AUDIT PASS at b761658e)
+  - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
+  notes: 'previously already-satisfied by stack_safe_merge --head-sha; #1731 makes ready-check void a
+    PASS at any head but the live one'
 - id: FR-075
   title: gh api .../jobs/<id>/logs needs --allow-escape-sequences or the CLI refuses the job log.
   sources:
@@ -1568,11 +1576,12 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1719
   workstream: W1
   lane: PE-COMPILER
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1719
-  owner: PE-COMPILER
-  tracking: CG#1719
+  - Quantum-L9/Cursor-Governance@5004edd4 (merged 2026-12-09T00:53:09Z, head fcd913bf)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1719#issuecomment-7535703999 (AUDIT PASS at fcd913bf)
+  - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
 - id: FR-118
   title: 'pe-stackproof-generic-install: stack-proof refuses a generic install it cannot ground in docs
     (partly fixed in #1716, open).'
@@ -1695,3 +1704,18 @@ findings:
   - Quantum-L9/Cursor-Governance@3c7229c3 (merged 2026-12-09T00:42:22Z, head f3067390)
   owner: PEC-CONVERGE
   tracking: STACKPROOF-FIX lane
+- id: FR-127
+  title: 'l9-ci-core''s l9-canonical-identity-projection.yml:178-206 still judges staleness by byte diff;
+    it should call project_canonical_identity.py --check like CG #1723.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/claude-code/CTO-HANDOFF-ci-core-analyze-01/docs/roadmap/end-session-briefs/session_01X2K62HQm161oxvQHXctmSb/01-repository-handoff.md
+  - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - Quantum-L9/l9-ci-core:.github/workflows/l9-canonical-identity-projection.yml#L178-L206
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1723
+  owner: l9-ci-core owners
+  tracking: CORE-IDENTITY-CHECK lane
