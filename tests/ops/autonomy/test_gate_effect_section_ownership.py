@@ -187,3 +187,29 @@ def test_auditor_sections_reads_fences_in_order() -> None:
 )
 def test_malformed_fences_parse_as_none(text: str) -> None:
     assert session_role.auditor_sections(text) is None
+
+
+# AUDITOR-SECTION-3-BEGIN (audit of #1740 @f2d6449741b720da15c1b7a924da6848fc2cde59, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). Byte-identical sections are not enough: a builder line
+# outside them can still stop an auditor test from running. A later `def` of the same name
+# replaces the auditor's function (pytest collects only the last binding), and a module-level
+# `pytestmark` skip disables every test in the file. Both leave every section byte-identical.
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\ndef test_auditor_contract() -> None:\n    pass\n",
+        "\n\ntest_auditor_contract = None\n",
+        "\n\npytestmark = pytest.mark.skip(reason='later')\n",
+        "\n\ndel test_two\n",
+    ],
+    ids=["shadow-def", "rebind-none", "module-skip", "del-name"],
+)
+def test_audit_a_builder_line_that_disables_an_auditor_test_is_refused(
+    repo: Path, tail: str
+) -> None:
+    assert not _write(repo, MIXED, _current(repo) + tail).allow
+
+
+# AUDITOR-SECTION-3-END
