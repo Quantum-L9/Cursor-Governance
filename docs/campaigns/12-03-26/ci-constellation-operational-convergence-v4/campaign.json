@@ -1951,6 +1951,21 @@
       ],
       "evidence": "evidence/RECONCILE-2026-12-08.md",
       "reconciliation": "Main heads, merged SHAs and open PR heads re-read on 2026-12-08 over REST; see evidence/RECONCILE-2026-12-08.md."
+    },
+    {
+      "id": "A4",
+      "date": "2026-12-09",
+      "authority": "Master CTO under operator decisions FW-D11..FW-D17. Continues revision 4; replaces nothing. Preserves D18, D19, D23, D24, every acceptance id and all evidence. Grants no merge, release, deploy, settings, production or Core authority.",
+      "changes": [
+        "merged since A3: l9-ci-debt-resolver #90-#97 (resolver main 989def38), Cursor-Governance #1668 (A3) and #1684 (swarm-gate fix); no acceptance status changes (D23)",
+        "operator decisions FW-D11..FW-D17 and master rulings FW-M2 (amended), FW-M3 recorded; FW-D17 supersedes FW-D13",
+        "swarm-gate canary after #1684: live timeout 15 s, canary 1660 ms exit 0; four CTO launches decided in 1529-1935 ms",
+        "repository CTOs launched under FW-D17: CTO-SDK, CTO-CORE, CTO-LSP, CTO-INTELLIGENCE, with CTO-RESOLVER",
+        "I-READBACK attempt from the operator host 2026-12-08T21:44Z: C1 unreachable (ssh port 22 timeout, ICMP 0); deferred to the operator",
+        "SDK-REL-2 blocker made exact: only v1.0.0 and v0.1.0 tagged; Assurance trusts >=2.0.0 <3.0.0"
+      ],
+      "evidence": "evidence/RECONCILE-2026-12-09.md",
+      "reconciliation": "Main heads and merged SHAs re-read on 2026-12-09T00:32Z over REST; see evidence/RECONCILE-2026-12-09.md."
     }
   ],
   "authority": "Operator request 2026-12-03 (verbatim in DECISIONS.md). Planner projections ADMITTED_AND_CURRENT at .github acbd296b (main 95015fcb). Grants no execution, merge, release, deploy or settings authority.",
