@@ -90,3 +90,47 @@ def test_a_name_that_only_shares_a_prefix_is_not_a_reference() -> None:
         b'\nconst offset = 3;\nvoid test("AUDIT-1", () => {\n  assert.equal(offset, 3);\n});\n'
     )
     assert _disabled(head, base) is None
+
+
+# --- auditor finding F2 on #1732: a binding the chunk splitter or the first-name read missed ---
+
+
+@pytest.mark.parametrize(
+    ("declaration", "name"),
+    [
+        (b'\nconst off = () =>\n  ({ skip: "NOT_RUN" });\n', "off"),
+        (
+            b"\nconst needsPresentationSchema = (): { skip?: string } =>\n"
+            b"  presentationPresent()\n    ? {}\n"
+            b'    : { skip: "NOT_RUN: presentation schema absent" };\n',
+            "needsPresentationSchema",
+        ),
+        (b'\nconst ready = true, off = { skip: "NOT_RUN" };\n', "off"),
+        (b'\nconst { off } = { off: { skip: "NOT_RUN" } };\n', "off"),
+    ],
+)
+def test_f2_a_disabling_binding_in_any_declaration_form_is_refused(
+    declaration: bytes, name: str
+) -> None:
+    base = HEADER + declaration + WITNESS
+    call = f"{name}()" if b"=>" in declaration else name
+    head = base + f'\nvoid test("AUDIT-1", {call}, () => {{}});\n'.encode()
+    assert _disabled(head, base) is not None
+
+
+def test_f2_an_unreadable_base_disabling_statement_falls_back_to_the_whole_file() -> None:
+    base = HEADER + b'\nObject.assign(globalThis.opts, { skip: "NOT_RUN" });\n'
+    head = base + b'\nvoid test("AUDIT-1", globalThis.opts, () => {});\n'
+    reason = _disabled(head, base)
+    assert reason is not None and "whole file" in reason, reason
+
+
+def test_f2_a_witness_loop_or_test_call_on_the_base_still_holds() -> None:
+    base = (
+        HEADER
+        + WITNESS
+        + b'\nfor (const id of ["F06", "F07"]) {\n  test(id, { todo: id }, () => {});\n}\n'
+        + b'\ndescribe("open findings", () => {\n  it("F08", { todo: "F08" }, () => {});\n});\n'
+    )
+    head = base + b'\nvoid test("AUDIT-1", () => {\n  assert.equal(1, 1);\n});\n'
+    assert _disabled(head, base) is None
