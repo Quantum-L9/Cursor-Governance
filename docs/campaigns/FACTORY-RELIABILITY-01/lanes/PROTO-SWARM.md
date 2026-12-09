@@ -38,3 +38,19 @@ Use existing mechanisms; build no new orchestration framework. Do not touch
 - An entry counts as a pull request the operator meant when it follows a comma,
   "and", "&" or "plus" and carries a digit or "#", or follows whitespace and opens
   with "#". Words after a run ("in 5 minutes", "and then close #20") are not entries.
+
+## Added by CTO ANSWER M-FR01-003: hold enforcement and the campaign auditor
+
+- `cto_campaign.py ready-check` refuses a ready line while the campaign's registry
+  record is HELD (`CAMPAIGN_HOLD`), or when that hold cannot be read
+  (`CAMPAIGN_HOLD_UNKNOWN`). Witness: #1654 merged at 21:41Z under HOLD [M-160].
+- With `--auditor <session>` (repeatable), the AUDIT PASS at the live head must be
+  declared by a campaign auditor (`CAMPAIGN_AUDITOR_PASS_MISSING`), and a campaign
+  auditor's FAIL there refuses (`CAMPAIGN_AUDITOR_FAIL`). Witness: #1718 was queued
+  with a PASS from another session and no verdict from the campaign auditor.
+- Decision: the gate sits in `campaign_ready_gate`, applied by the CLI beside the
+  lane findings, because `test_cto_fix_first.py` pins `ready_check`'s exact signature.
+  The campaign record names no auditor, so the CLI takes it as `--auditor`.
+- Not done here: the merge-queue enqueue path (`stack_safe_merge.py --queue`) reads
+  no campaign. Gating it on HOLD and the campaign auditor is a merge-tool change and
+  is raised to the CTO.

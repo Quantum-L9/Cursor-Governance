@@ -144,7 +144,7 @@ class _Comments:
 
 def _ready(monkeypatch: Any, client: Any, **kwargs: Any) -> dict[str, Any]:
     monkeypatch.setattr(merge_policy, "evaluate", lambda *a, **k: _Met())
-    return cto_campaign.ready_check(
+    verdict = cto_campaign.ready_check(
         GH,
         7,
         fetch=lambda repo, pr: {"state": "open", "head": FULL},
@@ -152,8 +152,8 @@ def _ready(monkeypatch: Any, client: Any, **kwargs: Any) -> dict[str, Any]:
         checks_client=object(),
         merge_facts=object(),
         all_checks=lambda repo, head: [],
-        **kwargs,
     )
+    return cto_campaign.campaign_ready_gate(verdict, client=client, **kwargs)
 
 
 def _codes(verdict: dict[str, Any]) -> list[str]:
@@ -200,3 +200,24 @@ def test_the_campaign_auditors_pass_at_the_head_stands(monkeypatch: Any) -> None
         monkeypatch, _Comments(("PASS", CAMPAIGN_AUDITOR)), auditors=[CAMPAIGN_AUDITOR]
     )
     assert verdict["ready"] is True, verdict
+
+
+def test_the_cli_passes_the_campaign_auditor_and_hold(
+    ws: Path, gh: Any, monkeypatch: Any, capsys: Any
+) -> None:
+    _open_campaign(ws, gh, 7, FULL)
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(
+        cto_campaign,
+        "ready_check",
+        lambda repo, pr: {"repo": repo, "pr": pr, "head": FULL, "ready": True, "findings": []},
+    )
+
+    def gate(verdict: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        seen.update(kwargs)
+        return verdict
+
+    monkeypatch.setattr(cto_campaign, "campaign_ready_gate", gate)
+    argv = ["ready-check", "--repo", GH, "--pr", "7", "--auditor", CAMPAIGN_AUDITOR, "--json"]
+    _fx._cli(ws, *argv)
+    assert seen["auditors"] == [CAMPAIGN_AUDITOR] and callable(seen["hold"])

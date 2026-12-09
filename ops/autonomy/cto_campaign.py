@@ -1552,6 +1552,98 @@ def fix_first_findings(checks: Sequence[dict[str, str]]) -> list[str]:
     return findings
 
 
+def hold_findings(read: Callable[[], dict[str, Any]]) -> list[str]:
+    """CAMPAIGN_HOLD while the campaign's registry record is HELD; unreadable is never released."""
+    try:
+        record = read()
+    except Exception as exc:  # noqa: BLE001 - an unread hold is never a release
+        return [f"CAMPAIGN_HOLD_UNKNOWN: the campaign hold could not be read ({exc})"]
+    status = record.get("status")
+    if status == "absent":
+        return []
+    hold = record.get("hold")
+    if status != "ok" or not isinstance(hold, dict):
+        why = record.get("reason") or f"registry status {status}"
+        return [f"CAMPAIGN_HOLD_UNKNOWN: the campaign hold could not be read ({why})"]
+    if hold.get("held"):
+        return [f"CAMPAIGN_HOLD: the campaign is HELD since {hold.get('since') or 'unknown'}"]
+    return []
+
+
+def campaign_auditor_findings(
+    repo: str, pr: int, head: str, auditors: Sequence[str], client: Any
+) -> list[str]:
+    """Why the campaign auditor's verdict does not carry ``repo#pr`` at ``head`` (empty if it does).
+
+    Any well-formed ``AUDIT PASS|FAIL`` line at the head counts by its declared ``Auditor:``.
+    A FAIL by a campaign auditor refuses; so does the absence of a PASS by one of them.
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling module
+
+    try:
+        comments = list(client.issue_comments(repo, pr))
+    except Exception as exc:  # noqa: BLE001 - unreadable verdicts are never a PASS
+        return [f"CAMPAIGN_AUDITOR_UNREADABLE: {repo}#{pr} comments could not be read ({exc})"]
+    named = set(auditors)
+    passed = False
+    failed: list[str] = []
+    for comment in comments:
+        body = str(comment.get("body") or "")
+        line = audit_verdict._VERDICT_LINE.match(audit_verdict._first_line(body))
+        if line is None or line.group("sha") != head:
+            continue
+        if line.group("repo").lower() != repo.lower() or int(line.group("pr")) != pr:
+            continue
+        who = audit_verdict._AUDITOR_LINE.search(body)
+        auditor = who.group("value") if who else ""
+        if auditor not in named:
+            continue
+        if line.group("verdict") == "PASS":
+            passed = True
+        else:
+            failed.append(f"comment {comment.get('id')}")
+    out: list[str] = []
+    if failed:
+        out.append(
+            f"CAMPAIGN_AUDITOR_FAIL: a campaign auditor's AUDIT FAIL is at {head[:12]} "
+            f"({', '.join(failed)})"
+        )
+    if not passed:
+        out.append(
+            f"CAMPAIGN_AUDITOR_PASS_MISSING: no AUDIT PASS by {', '.join(sorted(named))} at "
+            f"{head[:12]}"
+        )
+    return out
+
+
+def campaign_ready_gate(
+    verdict: dict[str, Any],
+    *,
+    auditors: Sequence[str] = (),
+    hold: Callable[[], dict[str, Any]] | None = None,
+    client: Any = None,
+) -> dict[str, Any]:
+    """``verdict`` refused under the campaign's own gates (CTO ANSWER M-FR01-003).
+
+    With ``hold`` (the campaign's registry record reader) a HELD campaign refuses the ready
+    line (CAMPAIGN_HOLD), and so does a hold that cannot be read (CAMPAIGN_HOLD_UNKNOWN).
+    With ``auditors`` (the campaign's auditor sessions) the AUDIT PASS at the live head must
+    be one of theirs, and a FAIL by one of them there refuses. A verdict with no live head
+    is left as it is (it is already refused).
+    """
+    import audit_verdict  # noqa: PLC0415 - sibling module
+
+    head = verdict.get("head")
+    found = hold_findings(hold) if hold is not None else []
+    if auditors and isinstance(head, str) and head:
+        found += campaign_auditor_findings(
+            verdict["repo"], verdict["pr"], head, auditors, client or audit_verdict.GhRestClient()
+        )
+    if not found:
+        return verdict
+    return {**verdict, "ready": False, "findings": [*verdict["findings"], *found]}
+
+
 def ready_check(
     repo: str,
     pr: int,
@@ -2848,6 +2940,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_ready.add_argument("--repo", required=True)
     p_ready.add_argument("--pr", required=True, type=int)
+    p_ready.add_argument(
+        "--auditor",
+        action="append",
+        default=[],
+        dest="auditors",
+        help="the campaign auditor session; its AUDIT PASS must be at the live head (repeatable)",
+    )
     p_ready.add_argument("--json", action="store_true")
 
     p_send = sub.add_parser("send", help="ledger of ids carried by ANSWER/DIRECTIVE sends (B1)")
@@ -3095,7 +3194,21 @@ def run(args: argparse.Namespace) -> int:
             print(line)
         return 0
     if args.command == "ready-check":
+        hold_reader = None
+        if campaign_path(workspace).exists():
+            # M-FR01-003: a CTO HOLD in the registry refuses every ready line of the campaign.
+            held_campaign = load_campaign(workspace)
+            hold_repo = (
+                args.repo if args.repo in held_campaign["repos"] else held_campaign["repos"][0]
+            )
+
+            def hold_reader() -> dict[str, Any]:
+                return _claims().read_records(
+                    registry_rest(), repo=hold_repo, campaign=held_campaign["campaign"]
+                )
+
         verdict = ready_check(args.repo, args.pr)
+        verdict = campaign_ready_gate(verdict, auditors=args.auditors, hold=hold_reader)
         if campaign_path(workspace).exists():
             # #1446, CL8: a lane assigned on a brief is ready only with its published spec
             # bound and agreeing with that brief (or the divergence reconciled).
