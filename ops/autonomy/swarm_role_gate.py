@@ -349,12 +349,14 @@ def _unarchive_reason(
 HoldReader = Any
 
 
-#: read_hold's whole wall-clock budget (#1667). The hook's registered timeout (15 s) is larger
-#: than this plus interpreter start-up, so the gate always decides before the host can kill it;
-#: a killed hook is a non-blocking error to the host, which runs the tool (fail open). Measured
-#: 2026-12-08: nine registry reads in parallel took 1.5-5.6 s live, so 8 s leaves headroom; a
-#: read past it is a deny, and the hook's cache makes a repeat call within the TTL local.
-HOLD_DEADLINE_S = 8.0
+#: read_hold's whole wall-clock budget (#1667). The gate decides inside the 5 s launch budget
+#: (FACTORY-RELIABILITY-01 SWARM-LAUNCH): this deadline plus interpreter start-up and the
+#: launcher stays under 5 s. The hook's registered timeout (15 s) stays larger, so the host
+#: never kills the hook first; a killed hook is a non-blocking error to the host, which runs the
+#: tool (fail open), so main()'s watchdog (WATCHDOG_S) answers deny for any stall. A read
+#: past the deadline is a deny, never an allow: a slow registry (live reads measured
+#: 1.5-5.6 s on 2026-12-08) costs a retried launch, not an unjudged one.
+HOLD_DEADLINE_S = 3.5
 #: How long one repository's read hold state is reused (#1667). Only a read that succeeded is
 #: kept; an unreadable state is never cached, so it is read again on the next call.
 HOLD_CACHE_TTL_S = 30.0
@@ -665,7 +667,52 @@ def _event_tool_name(event: dict[str, Any]) -> str | None:
     return name
 
 
+#: #1667's killed-hook gap: the host treats a killed hook as a non-blocking error and runs the
+#: tool. Whatever stalls the decision, main() answers deny once this many seconds have passed
+#: since it started, so the gate always answers inside the 5 s launch budget (SWARM-LAUNCH) and
+#: long before the registered 15 s timeout. It exceeds HOLD_DEADLINE_S, so a hold read that
+#: ends at its own deadline still answers with its own reason.
+WATCHDOG_S = 4.5
+WATCHDOG_REASON = (
+    "denied: the swarm role gate did not decide within {seconds:g}s; it answers deny rather "
+    "than let the host kill it and run the tool unjudged (#1667, fail closed)."
+)
+_ANSWER_LOCK = threading.Lock()
+_answered = False
+
+
+def _answer(reason: str | None) -> bool:
+    """Print the hook's one answer; False when another answer was already printed."""
+    global _answered  # noqa: PLW0603 - one answer per process, shared with the watchdog
+    with _ANSWER_LOCK:
+        if _answered:
+            return False
+        _answered = True
+        if reason:
+            payload = {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": reason,
+                }
+            }
+            sys.stdout.write(json.dumps(payload) + "\n")
+        sys.stdout.flush()
+        return True
+
+
+def _watchdog() -> None:
+    if _answer(WATCHDOG_REASON.format(seconds=WATCHDOG_S)):
+        os._exit(0)  # the decision is printed; nothing still running may change it
+
+
 def main() -> int:
+    global _answered  # noqa: PLW0603 - each call to main() owes exactly one answer
+    with _ANSWER_LOCK:
+        _answered = False
+    timer = threading.Timer(WATCHDOG_S, _watchdog)
+    timer.daemon = True
+    timer.start()
     raw = sys.stdin.read()
     reason: str | None
     try:
@@ -687,18 +734,8 @@ def main() -> int:
                 )
             else:
                 reason = evaluate(tool_name, event)
-    if reason:
-        print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PreToolUse",
-                        "permissionDecision": "deny",
-                        "permissionDecisionReason": reason,
-                    }
-                }
-            )
-        )
+    timer.cancel()
+    _answer(reason)
     return 0
 
 
