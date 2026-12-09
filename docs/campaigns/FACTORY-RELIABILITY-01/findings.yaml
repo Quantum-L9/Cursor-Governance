@@ -191,6 +191,7 @@ findings:
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1692
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W4
   lane: SWARM-LAUNCH
   disposition: fixed-verified
@@ -199,6 +200,7 @@ findings:
   - Quantum-L9/Cursor-Governance@83649329 (merged 2026-12-09T00:53:26Z, head e6c0ac22)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1692#issuecomment-7535797986 (AUDIT PASS at e6c0ac22)
   - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
+  wave: merged
 - id: FR-014
   title: '#1695 needs auditor patch aud-1695-r2 b3f01b17 applied, then #1714 lands on it.'
   sources:
@@ -229,6 +231,7 @@ findings:
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1697
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W7
   lane: CI-MAIN
   disposition: fixed-verified
@@ -237,6 +240,7 @@ findings:
   - Quantum-L9/Cursor-Governance@df2451b2 (merged 2026-12-09T00:53:09Z, head 77634ae1)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1697#issuecomment-7535797393 (AUDIT PASS at 77634ae1)
   - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
+  wave: merged
 - id: FR-017
   title: '#1712 (PEC-GENERATORS-3) needs an audit, then #1691.'
   sources:
@@ -584,6 +588,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1717
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W1
   lane: PEC-CONVERGE
   disposition: fixed-verified
@@ -592,6 +597,7 @@ findings:
   - Quantum-L9/Cursor-Governance@703a991a (merged 2026-12-09T00:53:26Z, head 03b01ce9)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1717#issuecomment-7535815780 (AUDIT PASS at 03b01ce9)
   - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
+  wave: merged
 - id: FR-043
   title: '#1716 FAIL: a negated ''without'' in stack-proof prohibitions fails open.'
   sources:
@@ -683,6 +689,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1697
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W7
   lane: CI-MAIN
   disposition: fixed-verified
@@ -692,12 +699,14 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1697#issuecomment-7535797393 (AUDIT PASS at 77634ae1)
   - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
   notes: the CG half; the EIE stale-lists half is FR-065 (out of scope)
+  wave: merged
 - id: FR-051
   title: ops/autonomy/session_role.py has mypy union-attr errors at :425 and :445 on main (ccr.get on
     Optional).
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/issues/1680
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W7
   lane: CI-MAIN
   disposition: fixed-verified
@@ -706,6 +715,7 @@ findings:
   - Quantum-L9/Cursor-Governance@88d69d06 (merged 2026-12-09T00:51:22Z, head 441aaf94)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1722#issuecomment-7535719747 (AUDIT PASS at 441aaf94)
   - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
+  wave: merged
 - id: FR-052
   title: The l9-ci-core promotion canary gets HTTP 403 resolving l9-ci-sdk@main with L9_GITHUB_READ_TOKEN
     and discards the response body.
@@ -726,6 +736,7 @@ findings:
     --check.
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W7
   lane: CI-MAIN
   disposition: fixed-verified
@@ -735,6 +746,7 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1723#issuecomment-7535719189 (AUDIT PASS at 3e0d8603)
   - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
   notes: the Cursor-Governance workflow; the l9-ci-core copy is FR-127
+  wave: merged
 - id: FR-054
   title: Replay is blocked on F-M161 (gate-sdk duplicate entry).
   sources:
@@ -1016,6 +1028,7 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/claude-code/CTO-HANDOFF-ci-core-analyze-01/docs/roadmap/end-session-briefs/session_01X2K62HQm161oxvQHXctmSb/02-governance-friction-handoff.md
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/foundation-aud-322w-audit-handoff.md
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W3
   lane: AUDITOR-CONVERGE
   disposition: fixed-verified
@@ -1026,6 +1039,7 @@ findings:
   - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
   notes: 'previously already-satisfied by stack_safe_merge --head-sha; #1731 makes ready-check void a
     PASS at any head but the live one'
+  wave: merged
 - id: FR-075
   title: gh api .../jobs/<id>/logs needs --allow-escape-sequences or the CLI refuses the job log.
   sources:
@@ -1231,17 +1245,18 @@ findings:
   title: 'CG #1704 is superseded by #1709 and should be closed.'
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W6
   lane: FINDINGS-STATE
   disposition: invalid-superseded
   evidence:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1704
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1709
-  - Quantum-L9/Cursor-Governance@d999f5b5 (#1709 merged 2026-12-09T00:02:00Z)
-  - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  - CTO DIRECTIVE M-FR01-016 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:56Z)
-  notes: '#1704''s items are carried by #1709''s briefs and this inventory: binary-lock FR-008, test collection
-    FR-062, GATE-FX-2 provenance FR-100. Close recommended to the CTO; not closed by this lane.'
+  notes: 'The claim that #1704 should be closed is superseded: M-FR01-017 places #1704 in the CTO merge
+    queue. This lane''s close recommendation (M-FR01-016) is withdrawn. Its items remain FR-008, FR-062
+    and FR-100.'
+  wave: merge-queue
 - id: FR-092
   title: Children not archived at the halt (AUDITOR-ATTEST, PE-B, Memory P3/P4/P5/MEM-AUDIT) hold open
     work.
@@ -1576,6 +1591,7 @@ findings:
   sources:
   - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1719
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W1
   lane: PE-COMPILER
   disposition: fixed-verified
@@ -1584,6 +1600,7 @@ findings:
   - Quantum-L9/Cursor-Governance@5004edd4 (merged 2026-12-09T00:53:09Z, head fcd913bf)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1719#issuecomment-7535703999 (AUDIT PASS at fcd913bf)
   - CTO ANSWER M-FR01-015 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:54Z)
+  wave: merged
 - id: FR-118
   title: 'pe-stackproof-generic-install: stack-proof refuses a generic install it cannot ground in docs
     (partly fixed in #1716, open).'
@@ -1729,6 +1746,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1608
   - CTO DIRECTIVE M-FR01-016 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:56Z)
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W6
   lane: FINDINGS-STATE
   disposition: routed
@@ -1742,7 +1760,9 @@ findings:
   tracking: 'FINDINGS-STATE (W6): salvage the 78 additive docs (cog-rebirth roadmap, end-session-12-05-26
     briefs, 12-07-26 campaign docs, plans/archive) once the audit queue is under ~10; drop the renames
     and deletions; then close #1608'
-  notes: not closed by this lane; no new PR opened while the audit queue exceeds ~10 (M-FR01-016)
+  notes: 'Quarantine (M-FR01-017): review its 328 files for duplicates, superseded authority and secrets
+    before any salvage; not closed by this lane; no new PR while the audit queue exceeds ~10.'
+  wave: wave-5
 - id: FR-129
   title: 'CG #1676 (feat/l9-feedback-gateway, author cryptoxdog) adds a fail-closed n8n L9 Feedback gateway
     (ops/feedback_gateway/gate.py, 892 lines, with tests): not superseded (no feedback gateway on main),
@@ -1751,6 +1771,7 @@ findings:
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1676
   - CTO DIRECTIVE M-FR01-016 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:56Z)
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W5
   lane: VAULT-ACCESS
   disposition: routed
@@ -1761,3 +1782,560 @@ findings:
     tests/ops/memory/test_hosted_hook_carrier.py
   owner: VAULT-ACCESS (secrets-mirror and capability-bind review); feature owner cryptoxdog
   tracking: 'CG#1676: merge main in, re-run pr/body, audit'
+  wave: wave-5
+  notes: Preserve the fail-closed n8n draft; merging it is not rollout authorization (M-FR01-017).
+- id: FR-130
+  title: 'CG #1738: M5 sub-CTO end-session briefs (wb-c11-sce-gdr-02) landed.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: fixed-verified
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1738
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - Quantum-L9/Cursor-Governance@ea56d4a3 (merged)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1738#issuecomment-7536305545 (AUDIT PASS)
+  wave: merged
+- id: FR-131
+  title: 'CG #1711: SCE-REL CTO-COMPILER handoff (docs only) is in the CTO merge queue.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1711
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: CTO merge queue
+  tracking: CG#1711
+  wave: merge-queue
+- id: FR-132
+  title: 'CG #1715: PEC-TARGETS-R lane spec is in the CTO merge queue.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1715
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: CTO merge queue
+  tracking: CG#1715
+  wave: merge-queue
+- id: FR-133
+  title: 'CG #1710: master CTO + Foundation handoffs left the merge queue at head c1832e68; re-audit at
+    that head.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1710
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: pool AUDITOR session_0144YsS4PAADzHenhW2ybtKn
+  tracking: CG#1710 @c1832e68
+  notes: 'binary-lock red until #1727 lands (FR-008)'
+  wave: re-audit
+- id: FR-134
+  title: 'CG #1727: binary-lock fix: the diff is only the lane spec; restore auditor commit 717e4e94 by
+    the auditor route, symlink-aware check at test_core_binary_lock.py:226, validate with and without
+    dangling links incl. /bin -> /usr/bin; one fix, then refresh affected branches.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1727
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: CI-MAIN
+  tracking: CG#1727
+  notes: 'critical path; unblocks #1725, #1710 and main (FR-008)'
+  wave: wave-2
+- id: FR-135
+  title: 'CG #1743: potential AUTHORIZATION DEFECT: _lane_remediation() trusts acceptance paths read from
+    the remote branch, a two-publication scope expansion; bind to the CTO assignment or commissioned brief
+    sha, reproduce the bypass first, negative controls for modified spec, forged trailer, self-issued
+    assignment, wrong auditor, unrelated files.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W2
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1743
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: GATE-EFFECT
+  tracking: CG#1743
+  wave: wave-2
+- id: FR-136
+  title: 'CG #1733: qualify the cross-repo grants flow in a consumer repo (generation, validation, auditor
+    contribution); brief digests match the commissioned brief; malformed or unauthorized grants refused.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1733
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: AUDITOR-CONVERGE
+  tracking: CG#1733
+  wave: wave-2
+- id: FR-137
+  title: 'CG #1736: effect-based gates: resolve first, then audit #1740 against it; combined cto_integrate
+    proof with #1685, #1692, #1743 (auditor sections byte-identical, clones cannot redirect destructive
+    ops, read-only patch inspection not mutation, branch deletion protects unmerged work, variables cannot
+    disguise protected writes).'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W2
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1736
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: GATE-EFFECT
+  tracking: CG#1736
+  wave: wave-2
+- id: FR-138
+  title: 'CG #1681: MODE.yaml says 7 minutes but the test pins 60; fix only the builder-owned pin; Core
+    is red.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W4
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1681
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: PROTO-SWARM
+  tracking: CG#1681
+  wave: wave-3
+- id: FR-139
+  title: 'CG #1695: apply auditor commit b3f01b17 unchanged and get a new PASS.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W4
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1695
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: SWARM-LAUNCH
+  tracking: CG#1695
+  wave: wave-3
+- id: FR-140
+  title: 'CG #1732: MP2-FIX: deliver the two auditor contributions unchanged and verify the full merge-policy
+    path.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W4
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1732
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: PROTO-SWARM
+  tracking: CG#1732
+  wave: wave-3
+- id: FR-141
+  title: 'CG #1725: state/campaign.json absent and snapshot_sha256 null.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: invalid-superseded
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1725
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - Quantum-L9/Cursor-Governance@86f4c4b0 (state/campaign.json added; lanes.yaml snapshot_sha256 a1c9cf7c9a53...)
+  - tests/governance/test_factory_reliability_findings.py::test_campaign_snapshot_is_bound_by_digest
+  notes: 'stale at the time of the directive: the snapshot, digest verification and W1-W7 mapping landed
+    on #1725 at 86f4c4b0'
+  wave: wave-3
+- id: FR-142
+  title: 'CG #1742: v4 amendment A4 added without regenerating 33 dependent documents; fix the Foundation
+    SHA and regenerate through the owning renderer.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1742
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - CTO ANSWER FR-M10 (master M-FR01-018, 2026-12-09T00:58Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1746
+  owner: FINDINGS-STATE
+  tracking: CG#1742
+  notes: '#1746 (stacked on #1742) regenerates the 33 v4 lane renders: fold candidate, never lose the
+    child (FR-M10)'
+  wave: wave-3
+- id: FR-143
+  title: 'CG #1746: regenerate v4 lane renders for amendment A4 (33 files, stacked on #1742): triage against
+    #1742.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1746
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - CTO ANSWER FR-M10 (master M-FR01-018, 2026-12-09T00:58Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1742
+  owner: FINDINGS-STATE
+  tracking: CG#1746 (stack 1742->1746)
+  wave: wave-3
+- id: FR-144
+  title: 'CG #1729: credential-shaped fixtures trip the scanners: prove they are synthetic and disposition
+    them through the security process; never disable a scanner or rewrite history.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W5
+  lane: VAULT-ACCESS
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1729
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1749
+  - 'https://github.com/Quantum-L9/Cursor-Governance/pull/1729 closed 2026-12-09T00:56Z by its author,
+    replaced by #1749 cut fresh from main'
+  owner: VAULT-ACCESS
+  tracking: 'CG#1749 (replaces #1729 and #1735)'
+  wave: wave-3
+- id: FR-145
+  title: 'CG #1685: re-audit at d6ccd647 (escape tests; reconcile the git-guardrail overlap); do not send
+    the builder back.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1685
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: pool AUDITOR session_0144YsS4PAADzHenhW2ybtKn
+  tracking: CG#1685
+  wave: re-audit
+- id: FR-146
+  title: 'CG #1690: re-audit at 8fdf9781 combined with #1728; do not send the builder back.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W4
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1690
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: pool AUDITOR session_0144YsS4PAADzHenhW2ybtKn
+  tracking: CG#1690
+  notes: live head was 8fbabf7c at 2026-12-09T01:00Z, not the directive's 8fdf9781
+  wave: re-audit
+- id: FR-147
+  title: 'CG #1691: re-audit at b7100bc6 (exact index restoration of clean, staged, dirty and new paths);
+    do not send the builder back.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1691
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: pool AUDITOR session_0144YsS4PAADzHenhW2ybtKn
+  tracking: CG#1691
+  notes: live head was fdd59778 at 2026-12-09T01:00Z, not the directive's b7100bc6
+  wave: re-audit
+- id: FR-148
+  title: 'CG #1696: child of #1685: ready-check refuses a non-default base. Never squash the parent so
+    the child is lost or duplicated.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1696
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: AUDITOR-CONVERGE
+  tracking: CG#1696 (stack 1685->1696)
+  wave: stack-child
+- id: FR-149
+  title: 'CG #1728: child of #1690: all-or-nothing merge-list parsing. Never squash the parent so the
+    child is lost or duplicated.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W4
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1728
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: PROTO-SWARM
+  tracking: CG#1728 (stack 1690->1728)
+  wave: stack-child
+- id: FR-150
+  title: 'CG #1712: child of #1691: byte-identical generated outputs. Never squash the parent so the child
+    is lost or duplicated.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1712
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: PEC-CONVERGE
+  tracking: CG#1712 (stack 1691->1712)
+  wave: stack-child
+- id: FR-151
+  title: 'CG #1714: child of #1695: LCTO-PEC-AUDITOR-LAUNCH-R lane spec. Never squash the parent so the
+    child is lost or duplicated.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W4
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1714
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: SWARM-LAUNCH
+  tracking: CG#1714 (stack 1695->1714)
+  wave: stack-child
+- id: FR-152
+  title: 'CG #1724: child of #1708: the real commissioned-auditor launch path. Never squash the parent
+    so the child is lost or duplicated.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1724
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: AUDITOR-CONVERGE
+  tracking: CG#1724 (stack 1708->1724)
+  wave: stack-child
+- id: FR-153
+  title: 'CG #1720: child of #1717: PEC-CONVERGE lane spec (parent #1717 merged). Never squash the parent
+    so the child is lost or duplicated.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1720
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: PEC-CONVERGE
+  tracking: CG#1720 (stack 1717->1720)
+  wave: stack-child
+- id: FR-154
+  title: 'CG #1734: child of #1726: test against real host session records. Never squash the parent so
+    the child is lost or duplicated.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W4
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1734
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: SWARM-LAUNCH
+  tracking: CG#1734 (stack 1726->1734)
+  wave: stack-child
+- id: FR-155
+  title: 'CG #1740: child of #1736: audit against #1736 once it resolves. Never squash the parent so the
+    child is lost or duplicated.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W2
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1740
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: GATE-EFFECT
+  tracking: CG#1740 (stack 1736->1740)
+  wave: stack-child
+- id: FR-156
+  title: 'CG #1735: child of #1729: an authorized dispatch plus a refusal (code-scanning read).'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W5
+  lane: VAULT-ACCESS
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1735
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1749
+  - 'https://github.com/Quantum-L9/Cursor-Governance/pull/1735 closed 2026-12-09T00:56Z by its author,
+    replaced by #1749'
+  owner: VAULT-ACCESS
+  tracking: 'CG#1749 (replaces #1729 and #1735)'
+  wave: stack-child
+- id: FR-157
+  title: 'CG #1708: an authentic operator-typed commissioning event; reject self-commissioning, forged
+    events and wrong parents.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1708
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: AUDITOR-CONVERGE
+  tracking: CG#1708
+  wave: qualification
+- id: FR-158
+  title: 'CG #1721: no duplicate execution, no new exclusions.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1721
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: CI-MAIN
+  tracking: CG#1721
+  wave: qualification
+- id: FR-159
+  title: 'CG #1726: prompt digest fidelity and a 5 s response with the registry unavailable.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W4
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1726
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: SWARM-LAUNCH
+  tracking: CG#1726
+  wave: qualification
+- id: FR-160
+  title: 'CG #1730: base-ref grammar, HALT, and continuation limited to its own PR.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1730
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: PE-COMPILER
+  tracking: CG#1730
+  wave: qualification
+- id: FR-161
+  title: 'CG #1737: reparent bound to the instruction, identity and destination; reject replay (FR-NEW-REPARENT,
+    FR-104).'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W4
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1737
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: SWARM-LAUNCH
+  tracking: CG#1737
+  wave: qualification
+- id: FR-162
+  title: 'CG #1739: host-side stack resolution; refuse substituted or stale records.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W1
+  lane: PE-HARDEN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1739
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: PE-HARDEN
+  tracking: CG#1739
+  wave: qualification
+- id: FR-163
+  title: 'CG #1741: titled stacked on #1730 but targets main and carries #1730''s changes; isolate its
+    delta and prove the archived markdown compiler path is consumed.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W1
+  lane: PE-COMPILER
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1741
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: PE-COMPILER
+  tracking: CG#1741
+  wave: qualification
+- id: FR-164
+  title: 'CG #1744: CORE-FEEDBACK-TRIGGER: adopt as a design receipt only.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1744
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - CTO ANSWER FR-M10 (master M-FR01-018, 2026-12-09T00:58Z)
+  owner: FINDINGS-STATE
+  tracking: CG#1744
+  wave: wave-5
+- id: FR-165
+  title: 'CG #1614: 12-09-26 campaign packs: reconcile with active assignments; no duplicate ownership.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1614
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  - CTO ANSWER FR-M10 (master M-FR01-018, 2026-12-09T00:58Z)
+  owner: FINDINGS-STATE
+  tracking: CG#1614
+  wave: wave-5
+- id: FR-166
+  title: 'CG #1601: actions minor/patch bumps: reconcile the CodeQL pins together with #1602.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1601
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: CI-MAIN
+  tracking: CG#1601
+  wave: wave-5
+- id: FR-167
+  title: 'CG #1602: codeql-reusable.yml pin bump: reconcile together with #1601.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1602
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: CI-MAIN
+  tracking: CG#1602
+  wave: wave-5
+- id: FR-168
+  title: 'CG #1603: python minor/patch bumps: manifest and lock alignment.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1603
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  owner: CI-MAIN
+  tracking: CG#1603
+  wave: wave-5

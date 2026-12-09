@@ -57,6 +57,8 @@ Each finding:
 | `evidence` | non-empty list of non-empty links or `repo@sha:path` refs |
 | `owner`, `tracking` | required for `routed`, forbidden otherwise |
 | `unblocker` | required for `blocked`, forbidden otherwise |
+| `wave` | optional operator-audit queue slot (`merged`, `merge-queue`, `wave-2`, `wave-3`, `re-audit`, `stack-child`, `qualification`, `wave-5`); every PR named in `operator-audit-2026-12-09.md` has a finding carrying one |
+| `notes` | optional free text |
 
 A disposition is a claim about current state (L9-ASSURANCE-001): `fixed-verified` cites
 the merged change and the check that proves it; `already-satisfied` cites the existing

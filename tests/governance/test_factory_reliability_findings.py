@@ -46,8 +46,19 @@ REQUIRED = {"id", "title", "sources", "workstream", "lane", "disposition", "evid
 # Fields a disposition requires; every other disposition must not carry them.
 DISPOSITION_FIELDS = {"routed": {"owner", "tracking"}, "blocked": {"unblocker"}}
 CONDITIONAL = set().union(*DISPOSITION_FIELDS.values())
-ALLOWED = REQUIRED | CONDITIONAL | {"notes"}
+ALLOWED = REQUIRED | CONDITIONAL | {"notes", "wave"}
 ID_RE = re.compile(r"^FR-\d{3}$")
+# Optional: the operator-audit queue slot (operator-audit-2026-12-09.md, M-FR01-017).
+WAVES = {
+    "merged",
+    "merge-queue",
+    "wave-2",
+    "wave-3",
+    "re-audit",
+    "stack-child",
+    "qualification",
+    "wave-5",
+}
 
 
 def _load_findings() -> list[dict]:
@@ -95,6 +106,8 @@ def finding_errors(entry: object) -> list[str]:
         errors.append(f"disposition {disposition!r} is not exactly one allowed value")
     if not _nonempty_str_list(entry.get("evidence")):
         errors.append("evidence must be a non-empty list of non-empty strings")
+    if "wave" in entry and entry["wave"] not in WAVES:
+        errors.append(f"wave {entry['wave']!r} is not an operator-audit queue slot")
     required_extra = (
         DISPOSITION_FIELDS.get(disposition, set()) if isinstance(disposition, str) else set()
     )
@@ -133,6 +146,7 @@ def test_finding_ids_are_unique() -> None:
         ({"unblocker": "x"}, "unblocker is only allowed"),
         ({"workstream": "W8"}, "not in W1-W7"),
         ({"lane": "NOBODY"}, "not a campaign lane"),
+        ({"wave": "wave-9"}, "not an operator-audit queue slot"),
     ],
 )
 def test_validator_refuses_a_nonconforming_entry(entry: dict, fragment: str) -> None:
@@ -199,3 +213,19 @@ def test_findings_use_the_campaign_workstreams() -> None:
     snapshot = json.loads(SNAPSHOT.read_bytes())
     assert set(doc["workstreams"]) == WORKSTREAMS == set(snapshot["workstreams"])
     assert doc["workstreams"] == snapshot["workstreams"]
+
+
+def test_every_pr_in_the_operator_audit_is_mapped_with_a_wave() -> None:
+    """Each PR the operator audit queue names (M-FR01-017) has a finding with its wave."""
+    text = (ROOT / "operator-audit-2026-12-09.md").read_text(encoding="utf-8")
+    named = {int(n) for n in re.findall(r"#(\d{4})\b", text)}
+    named |= {int(n) for pair in re.findall(r"\b(\d{4})→(\d{4})\b", text) for n in pair}
+    pr_ref = re.compile(r"(?:CG #|/pull/)(\d{4})\b")
+    mapped = {
+        int(n)
+        for entry in _load_findings()
+        if "wave" in entry
+        for n in pr_ref.findall(entry["title"] + " " + entry["evidence"][0])
+    }
+    assert named, "the operator audit names no PR"
+    assert not sorted(named - mapped), sorted(named - mapped)
