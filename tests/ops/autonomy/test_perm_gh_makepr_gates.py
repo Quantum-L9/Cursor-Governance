@@ -1,19 +1,19 @@
-"""PERM-GH-MAKEPR: allowing gh api and make pr leaves every PreToolUse gate in force.
+"""PERM-GH-MAKEPR: allowing make pr leaves every PreToolUse gate in force.
 
 Operator authorization (2026-12-09), verbatim: "Also authorized: add the
 PERM-GH-MAKEPR permission rule allowing gh api and make pr for all sessions."
 
-gh api is allowed with an explicit POST method only (GET was already allowed).
-The 2026-12-08 MERGE-PERM directive (tests/ops/autonomy/test_merge_perm.py)
-forbids any permission rule that pre-approves a merge transport other than
-stack_safe_merge.py; the merge and auto-merge endpoints take PUT/DELETE, so
-they keep prompting. PATCH is not pre-approved: it can retarget a PR's base.
+This change adds the make pr forms only. gh api writes stay unapproved: two
+pinned contracts forbid them as standing approvals. test_merge_perm.py (MERGE-PERM,
+2026-12-08) forbids any rule that pre-approves a REST merge, and
+test_capability_friction_contract.py forbids gh api POST. gh api GET was
+already allowed. Changing either contract is an operator decision, held open.
 
 A permission allow rule only removes the vendor's approval prompt. It never
 skips a PreToolUse hook, so merge_gate, the local execution gate (git
 guardrails, L4 release check) and the first-publication plane keep judging
 every one of these commands. This module pins:
-1. the template gains exactly the five allow entries and nothing else changes:
+1. the template gains exactly the three allow entries and nothing else changes:
    deny is identical and the hooks block is identical to the merge-base with
    origin/main;
 2. a gh api merge is still a merge attempt that merge_gate denies, for a swarm
@@ -38,8 +38,6 @@ ADDED = (
     "Bash(PR_REMEDIATE=0 make pr:*)",
     "Bash(OPEN_PR=0 make pr:*)",
     'Bash(make -C "$GOV" pr:*)',
-    "Bash(gh api -X POST:*)",
-    "Bash(gh api --method POST:*)",
 )
 GH_API_MERGE = {"command": "gh api -X PUT repos/Quantum-L9/Cursor-Governance/pulls/12/merge"}
 
