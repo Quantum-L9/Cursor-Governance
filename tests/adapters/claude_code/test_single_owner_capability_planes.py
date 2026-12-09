@@ -36,9 +36,12 @@ FORBIDDEN_MEMORY_TOOLS = {
     "memory_bootstrap",
     "memory_distill",
     "memory_synthesize_procedures",
-    "memory_record_reuse",
     "memory_invalidate_source",
 }
+# memory_record_reuse left this set on 2026-12-09 (operator disposition 3,
+# REUSE-ALLOW): it is permitted through the authenticated agent-lane MCP
+# interfaces. test_memory_record_reuse_lanes.py pins that, and that the
+# hook-principal prohibition on record_reuse is unchanged.
 
 LEGACY_ALIASES = {
     "write",
