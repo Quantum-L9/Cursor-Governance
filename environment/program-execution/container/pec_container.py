@@ -215,6 +215,10 @@ RUN_AUTHORITY = ".l9/authority/.github"
 #: read-only governance clone.
 RUN_UV_STATE = ".pec-uv-state"
 UV_STATE_ENV = "L9_UV_ENV_STATE_DIR"
+ARCHITECTURE_EXTRACTOR_ENV = "L9_ARCHITECTURE_EXTRACTOR"
+TARGET_ENV = "TARGET"
+#: The open pull request a campaign stacks on (run_campaign.STACK_ON_ENV).
+STACK_ON_ENV = "STACK_ON"
 _VERSION = re.compile(r"\b(\d+(?:\.\d+)+)\b")
 
 
@@ -990,6 +994,37 @@ def build_plan(
         UV_STATE_ENV: f"{runtime['home']}/{RUN_UV_STATE}",
         CONTAINER_SESSION_ENV: plan.session_id,
     }
+    # The architecture extractor the in-container compile uses
+    # (compiler/architecture_extractor.py resolve_extractor). Declared per target,
+    # never inherited: unset leaves the extractor's own auto-selection.
+    if target.get("architecture_extractor"):
+        env[ARCHITECTURE_EXTRACTOR_ENV] = target["architecture_extractor"]
+    # The repository the campaign targets, derived from WS's origin (the same
+    # read select_target uses). `make campaign` reads it as a make variable
+    # (run_campaign --target). Without it the in-container compile binds tasks to
+    # the host repository (run_campaign.HOST_REPO_DEFAULT, Cursor-Governance) and
+    # a consumer campaign fails ("task does not use a repository Source Contract",
+    # verification_deadlock). A configured target is named by its config key, so
+    # the casing of WS's remote URL never reaches the campaign; an origin with no
+    # configured target passes through as read. An unresolvable origin sets none.
+    #
+    # TARGET_CHECKOUT is deliberately never set. /workspace is WS, mounted
+    # writable, and a rendered-plan campaign treats its --target-checkout as its
+    # exclusive clone (run_campaign default_ensure_target_checkout quarantines a
+    # dirty tree, resets a clean one). The campaign keeps its own program
+    # worktree; the operator's WS is never its target.
+    repository = origin_repository(workspace)
+    if repository:
+        env[TARGET_ENV] = plan.target if plan.target != "default" else repository
+    # STACK_ON: the open pull request the campaign stacks on. run_campaign reads
+    # it from the environment (campaign_stack_base) so isolation starts at that
+    # PR's head, not origin/main; without it a lane whose WS is on an open PR's
+    # branch commits a tree that reverts the parent PR's files. Passed by value
+    # (non-secret, recorded in the plan); campaign_stack.parse_stack_on inside the
+    # container stays its one validator. Unset or blank on the host sets nothing.
+    stack_on = (environ.get(STACK_ON_ENV) or "").strip()
+    if stack_on:
+        env[STACK_ON_ENV] = stack_on
     for name in config["ca_bundle"]["native_tls_env_names"]:
         env[name] = "1"
     if ca_path is not None:
