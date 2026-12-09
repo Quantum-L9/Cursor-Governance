@@ -173,3 +173,83 @@ def test_a_cto_variable_command_that_writes_code_is_still_refused(lane: Path, co
 )
 def test_a_variable_the_command_may_not_have_set_is_not_spliced(lane: Path, command: str) -> None:
     assert not _cto(command, lane).allow, command
+
+
+# --- #1740 audit F13 (section ownership): what a builder line may and may not do -----------
+# These pair with the auditor's AUDITOR-SECTION-3 in test_gate_effect_section_ownership.py,
+# whose fixtures they reuse; they live here because that file's latest commit is the
+# auditor's, and a builder does not append to it.
+
+sys.path.insert(0, str(REPO_ROOT / "tests" / "ops" / "autonomy"))
+
+from test_gate_effect_section_ownership import (  # noqa: E402
+    AUDITOR_MESSAGE,
+    BUILDER_PART,
+    MIXED,
+    SECTION,
+    SECTION_2,
+    _commit,
+    _current,
+    _write,
+)
+from test_gate_effect_section_ownership import _git as _section_git  # noqa: E402
+
+
+@pytest.fixture
+def section_repo(tmp_path: Path) -> Path:
+    """The section-ownership fixture: a builder file an auditor commit gave two sections."""
+    root = tmp_path / "lane"
+    root.mkdir()
+    _section_git(root, "init", "-q", "-b", "main")
+    _section_git(root, "config", "user.email", "agent@example.invalid")
+    _section_git(root, "config", "user.name", "agent")
+    _commit(root, MIXED, BUILDER_PART, "test: builder pin")
+    _commit(root, MIXED, BUILDER_PART + "\n\n" + SECTION + "\n\n" + SECTION_2, AUDITOR_MESSAGE)
+    return root
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\n@pytest.fixture(autouse=True)\ndef _quiet() -> None:\n    pytest.skip('x')\n",
+        "\n\npytest.skip('later', allow_module_level=True)\n",
+        "\n\n_ = pytest.skip('later', allow_module_level=True)\n",
+        "\n\nglobals()['test_auditor_contract'] = None\n",
+        "\n\nif True:\n    test_auditor_contract = None\n",
+        "\n\ndef pytest_generate_tests(metafunc) -> None:\n    pass\n",
+        "\n\nfrom os import path as test_two\n",
+    ],
+    ids=["autouse", "module-skip-call", "skip-in-assign", "globals", "if-block", "hook", "import"],
+)
+def test_f13_a_builder_line_that_can_silence_auditor_tests_is_refused(
+    section_repo: Path, tail: str
+) -> None:
+    assert not _write(section_repo, MIXED, _current(section_repo) + tail).allow
+
+
+def test_f13_wrapping_a_section_in_a_string_is_refused(section_repo: Path) -> None:
+    text = (
+        _current(section_repo)
+        .replace("# AUDITOR-SECTION-BEGIN", 'HIDDEN = """\n# AUDITOR-SECTION-BEGIN', 1)
+        .replace("# AUDITOR-SECTION-END\n", '# AUDITOR-SECTION-END\n"""\n', 1)
+    )
+    assert not _write(section_repo, MIXED, text).allow
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\ndef test_builder_more() -> None:\n    assert VALUE\n",
+        "\n\n@pytest.mark.skip(reason='builder test only')\ndef test_builder_later() -> None:\n"
+        "    pass\n",
+        "\n\n@pytest.mark.parametrize('n', [1, 2])\ndef test_builder_n(n: int) -> None:\n"
+        "    assert n\n",
+        "\n\nLIMIT = int('60')\n",
+        '\n\n"""A builder docstring-style note."""\n',
+    ],
+    ids=["new-test", "own-skip-marker", "parametrize", "assign-call", "string"],
+)
+def test_f13_a_builder_line_that_leaves_auditor_tests_live_is_allowed(
+    section_repo: Path, tail: str
+) -> None:
+    assert _write(section_repo, MIXED, _current(section_repo) + tail).allow

@@ -47,6 +47,7 @@ session that is not a registered auditor.
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime as _dt
 import json
 import os
@@ -1218,7 +1219,167 @@ def preserves_auditor_tests(path: Path, result: bytes | None) -> bool:
     owned = auditor_sections(before)
     if not owned:
         return False
-    return auditor_sections(after) == owned
+    if auditor_sections(after) != owned:
+        return False
+    if path.suffix == ".py":
+        return _auditor_tests_stay_live(before, after)
+    return True
+
+
+def _section_spans(text: str) -> list[tuple[int, int]]:
+    """1-based (first, last) line numbers of every auditor section, fences included."""
+    spans: list[tuple[int, int]] = []
+    start: int | None = None
+    for number, line in enumerate(text.splitlines(), start=1):
+        match = _SECTION_EDGE.match(line)
+        if match is None:
+            continue
+        if match.group("edge") == "BEGIN":
+            start = number
+        elif start is not None:
+            spans.append((start, number))
+            start = None
+    return spans
+
+
+def _within(node: ast.stmt, spans: list[tuple[int, int]]) -> bool:
+    end = getattr(node, "end_lineno", None) or node.lineno
+    return any(first <= node.lineno and end <= last for first, last in spans)
+
+
+#: Module names pytest reads from a test module to skip, mark or reparametrize every test in
+#: it: binding one outside the auditor's sections can disable the auditor's tests.
+_MODULE_HOOK = re.compile(
+    r"^(?:pytestmark|pytest_\w+|setup_module|teardown_module|setup_function|"
+    r"teardown_function|setUpModule|tearDownModule)$"
+)
+#: Calls that, run when the module is imported, can skip or end the whole module or rebind
+#: names the parser cannot see.
+_DISABLING_CALLS = frozenset(
+    {
+        "skip",
+        "exit",
+        "fail",
+        "xfail",
+        "importorskip",
+        "setattr",
+        "delattr",
+        "globals",
+        "vars",
+        "exec",
+        "eval",
+        "compile",
+        "__import__",
+    }
+)
+#: Module-level statements that bind or run code the binding walk below does not follow.
+_OPAQUE_STATEMENTS = (
+    ast.If,
+    ast.Try,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.With,
+    ast.AsyncWith,
+    ast.Global,
+    ast.Nonlocal,
+)
+
+
+def _bound_names(node: ast.stmt) -> set[str]:
+    """Module names ``node`` binds or deletes (a deletion is a binding to nothing)."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return {node.name}
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return {(alias.asname or alias.name).split(".")[0] for alias in node.names}
+    names: set[str] = set()
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Name) and isinstance(inner.ctx, (ast.Store, ast.Del)):
+            names.add(inner.id)
+    return names
+
+
+def _import_time_parts(node: ast.stmt) -> list[ast.AST]:
+    """The parts of ``node`` Python evaluates when the module is imported."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        args = node.args
+        return [*node.decorator_list, *args.defaults, *[d for d in args.kw_defaults if d]]
+    if isinstance(node, ast.ClassDef):
+        return [*node.decorator_list, *node.bases, *node.keywords, *node.body]
+    return [node]
+
+
+def _disables_at_import(node: ast.stmt) -> bool:
+    for part in _import_time_parts(node):
+        for inner in ast.walk(part):
+            if isinstance(inner, ast.keyword) and inner.arg == "autouse":
+                return True
+            if isinstance(inner, ast.Call):
+                func = inner.func
+                if (
+                    isinstance(func, ast.Attribute)
+                    and isinstance(func.value, ast.Attribute)
+                    and func.value.attr == "mark"
+                ):
+                    continue  # a marker (pytest.mark.skip(...)) marks only what it decorates
+                name = (
+                    func.attr
+                    if isinstance(func, ast.Attribute)
+                    else func.id
+                    if isinstance(func, ast.Name)
+                    else None
+                )
+                if name is None or name in _DISABLING_CALLS:
+                    return True
+    return False
+
+
+def _auditor_tests_stay_live(before: str, after: str) -> bool:
+    """True when every function and class the auditor's sections define is still what the
+    module binds to that name, and no new builder statement outside the sections can disable
+    the auditor's tests when the module is imported (#1740 audit F13).
+
+    Byte-identical sections are not enough. pytest collects a module's final binding of a
+    name, so a later same-name ``def``, a rebind (``= None``) or a ``del`` silences an
+    auditor test. A module-level ``pytestmark``, a ``pytest_*`` hook, an autouse fixture
+    or an import-time ``pytest.skip(..., allow_module_level=True)`` silences all of them.
+    Statements the auditor's baseline already held outside the sections were there when
+    the auditor wrote its tests and are not judged again. A new opaque module-level
+    statement (a conditional, loop, ``with``, ``try`` or bare expression other than a
+    string) is refused, and so is a file that does not parse (fail closed)."""
+    try:
+        old = ast.parse(before)
+        new = ast.parse(after)
+    except (SyntaxError, ValueError):
+        return False
+    old_spans, new_spans = _section_spans(before), _section_spans(after)
+    owned = {
+        node.name
+        for node in old.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and _within(node, old_spans)
+    }
+    accepted = {ast.dump(node) for node in old.body if not _within(node, old_spans)}
+    final: dict[str, bool] = {}
+    for node in new.body:
+        inside = _within(node, new_spans)
+        for name in _bound_names(node):
+            final[name] = inside and isinstance(
+                node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            )
+        if inside or ast.dump(node) in accepted:
+            continue
+        if isinstance(node, _OPAQUE_STATEMENTS):
+            return False
+        if isinstance(node, ast.Expr) and not (
+            isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+        ):
+            return False
+        if any(_MODULE_HOOK.match(name) for name in _bound_names(node)):
+            return False
+        if _disables_at_import(node):
+            return False
+    return all(final.get(name) is True for name in owned)
 
 
 # --------------------------------------------------------------------------
