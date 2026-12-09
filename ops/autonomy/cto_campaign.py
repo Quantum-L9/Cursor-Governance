@@ -48,6 +48,7 @@ Exit codes: 0 success, 1 state or telemetry error, 2 usage.
 from __future__ import annotations
 
 import argparse
+import contextvars
 import hashlib
 import json
 import os
@@ -1666,6 +1667,14 @@ def set_auditors(workspace: Path, sessions: Sequence[str]) -> list[str]:
     return unique
 
 
+#: The campaign's ready gate for the ``ready_check`` in progress (M-FR01-003/011): the CLI sets
+#: it for one call, so ``ready_check``'s own parameters (pinned by test_cto_fix_first: no
+#: bypass parameter) stay unchanged. None outside a campaign CLI call: no campaign gate.
+READY_GATE: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "READY_GATE", default=None
+)
+
+
 def campaign_ready_gate(
     verdict: dict[str, Any],
     *,
@@ -1754,7 +1763,7 @@ def ready_check(
             f"MERGEABLE_STATE_{str(mergeable).upper()}: GitHub reports mergeable_state "
             f"{mergeable!r} at {pull['head'][:12]}; merge the base or repair it first"
         )
-    return {
+    verdict = {
         "repo": repo,
         "pr": pr,
         "head": pull["head"],
@@ -1763,6 +1772,12 @@ def ready_check(
         "verdict_comment": result.verdict_comment,
         "grants_permission": False,
     }
+    gate = READY_GATE.get()
+    if gate is None:
+        return verdict
+    return campaign_ready_gate(
+        verdict, auditors=gate["auditors"], hold=gate["hold"], client=verdict_client
+    )
 
 
 # --------------------------------------------------------------------------
@@ -3286,11 +3301,14 @@ def run(args: argparse.Namespace) -> int:
                     registry_rest(), repo=hold_repo, campaign=held_campaign["campaign"]
                 )
 
-        verdict = ready_check(args.repo, args.pr)
         auditors = args.auditors or (
             registered_auditors(workspace) if campaign_path(workspace).exists() else []
         )
-        verdict = campaign_ready_gate(verdict, auditors=auditors, hold=hold_reader)
+        token = READY_GATE.set({"auditors": list(auditors), "hold": hold_reader})
+        try:
+            verdict = ready_check(args.repo, args.pr)
+        finally:
+            READY_GATE.reset(token)
         if campaign_path(workspace).exists():
             # #1446, CL8: a lane assigned on a brief is ready only with its published spec
             # bound and agreeing with that brief (or the divergence reconciled).

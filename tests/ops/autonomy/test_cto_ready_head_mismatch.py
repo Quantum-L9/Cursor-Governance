@@ -204,25 +204,25 @@ def test_the_campaign_auditors_pass_at_the_head_stands(monkeypatch: Any) -> None
     assert verdict["ready"] is True, verdict
 
 
-def test_the_cli_passes_the_campaign_auditor_and_hold(
-    ws: Path, gh: Any, monkeypatch: Any, capsys: Any
-) -> None:
-    _open_campaign(ws, gh, 7, FULL)
+def _capture_gate(monkeypatch: Any) -> dict[str, Any]:
+    """Replace ready_check with one that records the campaign gate the CLI set for it."""
     seen: dict[str, Any] = {}
-    monkeypatch.setattr(
-        cto_campaign,
-        "ready_check",
-        lambda repo, pr: {"repo": repo, "pr": pr, "head": FULL, "ready": True, "findings": []},
-    )
 
-    def gate(verdict: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
-        seen.update(kwargs)
-        return verdict
+    def fake(repo: str, pr: int) -> dict[str, Any]:
+        seen.update(cto_campaign.READY_GATE.get() or {})
+        return {"repo": repo, "pr": pr, "head": FULL, "ready": True, "findings": []}
 
-    monkeypatch.setattr(cto_campaign, "campaign_ready_gate", gate)
+    monkeypatch.setattr(cto_campaign, "ready_check", fake)
+    return seen
+
+
+def test_the_cli_passes_the_campaign_auditor_and_hold(ws: Path, gh: Any, monkeypatch: Any) -> None:
+    _open_campaign(ws, gh, 7, FULL)
+    seen = _capture_gate(monkeypatch)
     argv = ["ready-check", "--repo", GH, "--pr", "7", "--auditor", CAMPAIGN_AUDITOR, "--json"]
     _fx._cli(ws, *argv)
     assert seen["auditors"] == [CAMPAIGN_AUDITOR] and callable(seen["hold"])
+    assert cto_campaign.READY_GATE.get() is None  # set for that one call only
 
 
 # --- master M-FR01-011: mergeable state, and the campaign's registered auditor ----------------
@@ -270,18 +270,7 @@ def test_the_registered_campaign_auditor_applies_without_a_flag(
     _open_campaign(ws, gh, 7, FULL)
     assert _fx._cli(ws, "auditor", "set", "--session", CAMPAIGN_AUDITOR) == 0
     assert cto_campaign.registered_auditors(ws) == [CAMPAIGN_AUDITOR]
-    seen: dict[str, Any] = {}
-    monkeypatch.setattr(
-        cto_campaign,
-        "ready_check",
-        lambda repo, pr: {"repo": repo, "pr": pr, "head": FULL, "ready": True, "findings": []},
-    )
-
-    def gate(verdict: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
-        seen.update(kwargs)
-        return verdict
-
-    monkeypatch.setattr(cto_campaign, "campaign_ready_gate", gate)
+    seen = _capture_gate(monkeypatch)
     _fx._cli(ws, "ready-check", "--repo", GH, "--pr", "7", "--json")
     assert seen["auditors"] == [CAMPAIGN_AUDITOR]
 
@@ -291,18 +280,29 @@ def test_an_unregistered_auditor_pass_is_refused_through_the_cli(
 ) -> None:
     _open_campaign(ws, gh, 7, FULL)
     assert _fx._cli(ws, "auditor", "set", "--session", CAMPAIGN_AUDITOR) == 0
+    client = _Comments(("PASS", "session_another_account"))
+    monkeypatch.setattr(merge_policy, "evaluate", lambda *a, **k: _Met())
+    real = cto_campaign.ready_check
     monkeypatch.setattr(
         cto_campaign,
         "ready_check",
-        lambda repo, pr: {"repo": repo, "pr": pr, "head": FULL, "ready": True, "findings": []},
-    )
-    real_gate = cto_campaign.campaign_ready_gate
-    client = _Comments(("PASS", "session_another_account"))
-    monkeypatch.setattr(
-        cto_campaign,
-        "campaign_ready_gate",
-        lambda verdict, **kwargs: real_gate(
-            verdict, auditors=kwargs["auditors"], hold=None, client=client
+        lambda repo, pr: real(
+            repo,
+            pr,
+            fetch=lambda r, n: {"state": "open", "head": FULL, "mergeable_state": "clean"},
+            verdict_client=client,
+            checks_client=object(),
+            merge_facts=object(),
+            all_checks=lambda r, h: [],
         ),
     )
     assert _fx._cli(ws, "ready-check", "--repo", GH, "--pr", "7") != 0
+
+
+def test_the_registry_hold_is_read_through_the_cli(ws: Path, gh: Any, monkeypatch: Any) -> None:
+    _open_campaign(ws, gh, 7, FULL)
+    seen = _capture_gate(monkeypatch)
+    _fx._cli(ws, "ready-check", "--repo", GH, "--pr", "7", "--json")
+    # The fixture's in-memory registry holds no record for the campaign: absent, not held.
+    assert seen["hold"]()["status"] == "absent"
+    assert cto_campaign.hold_findings(seen["hold"]) == []
