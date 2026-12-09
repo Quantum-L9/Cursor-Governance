@@ -207,3 +207,36 @@ def test_audit_a_fresh_clone_segment_naming_another_worktree_stays_guarded(
 
 
 # AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (audit of #1685 @d6ccd64763180962315614816d951e2cb42fca3f, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). A fresh clone only proves its target disposable while the
+# segments after it run inside that target. Joined by `;` (or after `|| :` / `|| true`), a failed
+# clone leaves no target, the `cd` fails, and the destructive segment runs in the session's own
+# worktree. main refuses these chains for a dirty session; they must stay refused.
+
+_CLEAN = "clean -fdx"
+
+
+@pytest.mark.parametrize(
+    "joiner",
+    [
+        "{clone} ; cd {t} ; {git} {clean}",
+        "{clone} || : ; cd {t} && {git} {clean}",
+        "{clone} || true; cd {t} && {git} {clean}",
+    ],
+    ids=["semicolons", "or-colon", "or-true"],
+)
+def test_audit_a_clone_whose_failure_falls_through_to_the_session_stays_guarded(
+    tmp_path: Path, joiner: str
+) -> None:
+    session = _repo(tmp_path / "session", dirty=True)
+    target = tmp_path / "fresh"
+    clone = f"{GIT} clone {URL} {target}"
+    command = joiner.format(clone=clone, t=target, git=GIT, clean=_CLEAN)
+    # Control: the clean alone in the dirty session is refused.
+    assert command_requires_human(f"{GIT} {_CLEAN}", root=session) is not None
+    assert command_requires_human(command, root=session) is not None
+
+
+# AUDITOR-SECTION-2-END
