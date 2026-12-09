@@ -135,8 +135,6 @@
     "tests/contracts/test_rules_contract_compiler.py",
     "tests/github_workflows/test_branch_hygiene_squash_merged.py",
     "tests/github_workflows/test_codeql_reusable_detect.py",
-    "tests/governance/policy/test_compile_governance_policy.py",
-    "tests/governance/policy/test_resolve_governance_model.py",
     "tests/ops/ci_parity/test_findings.py",
     "tests/ops/ci_parity/test_fixtures.py",
     "tests/ops/ci_parity/test_manifest_install.py",
