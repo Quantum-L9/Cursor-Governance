@@ -453,3 +453,66 @@ def test_a_builder_edit_after_the_auditor_commit_is_refused(audited: Path) -> No
     _commit_as(audited, AUD_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 1\n", SIGNED)
     _commit_as(audited, BUILDER_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 0\n", "test: edit")
     assert _decision(audited)["expanded"] == [AUDIT_TEST]
+
+
+# --- M-FR01-027: every grant and registry read binds to the remote's own main --------------
+# The auditor's forged-ref test covers the path grant. These cover the same forgery on the
+# registered-auditor entry point (the binding gate's registry read at origin/main), and the
+# GitHub cross-check both entry points share: the remote tip must equal REST commits/main.
+
+import open_pr_probe  # noqa: E402
+
+
+def _github(monkeypatch: pytest.MonkeyPatch, published: object) -> None:
+    """Make the clone's remote a GitHub repository whose REST commits/main is ``published``."""
+    monkeypatch.setattr(open_pr_probe, "repo_slug", lambda root, remote="origin": "o/r")
+
+    def rest(args: list[str], cwd: Path) -> object:
+        return published if args == ["repos/o/r/commits/main"] else None
+
+    monkeypatch.setattr(fpg, "_rest_json", rest)
+
+
+def test_a_registry_on_a_locally_forged_main_ref_admits_no_auditor_commit(
+    tmp_path: Path, stubbed: None
+) -> None:
+    work = _clone(tmp_path, None)
+    _git(work, "checkout", "-q", "-b", "forged", "origin/main")
+    _commit(work, GRANTS, _registry(), "docs: CTO grants")
+    forged = _git(work, "rev-parse", "HEAD")
+    _git(work, "checkout", "-q", BRANCH)
+    _git(work, "update-ref", "refs/remotes/origin/main", forged)
+    _commit_as(work, AUD_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 1\n", SIGNED)
+    assert _decision(work)["expanded"] == [AUDIT_TEST]
+
+
+@pytest.mark.parametrize("entry", ["grant", "registry"])
+def test_both_entry_points_admit_when_rest_confirms_the_remote_main(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch, entry: str
+) -> None:
+    work = _clone(tmp_path, _grants(_grant()) if entry == "grant" else _registry())
+    _github(monkeypatch, {"sha": _git(work, "rev-parse", "refs/remotes/origin/main")})
+    if entry == "grant":
+        _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    else:
+        _commit_as(work, AUD_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 1\n", SIGNED)
+    assert _decision(work)["allowed"] is True
+
+
+@pytest.mark.parametrize("entry", ["grant", "registry"])
+@pytest.mark.parametrize(
+    "published",
+    [{"sha": "0" * 40}, None, {"message": "Not Found"}],
+    ids=["mismatch", "down", "bad"],
+)
+def test_both_entry_points_fail_closed_when_rest_does_not_confirm_the_remote_main(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch, entry: str, published: object
+) -> None:
+    work = _clone(tmp_path, _grants(_grant()) if entry == "grant" else _registry())
+    _github(monkeypatch, published)
+    if entry == "grant":
+        _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    else:
+        _commit_as(work, AUD_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 1\n", SIGNED)
+    decision = _decision(work)
+    assert decision["allowed"] is False and AUDIT_TEST in decision["expanded"], decision

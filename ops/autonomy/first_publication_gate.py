@@ -977,6 +977,31 @@ def _issued_by(root: Path, ref: str, rel: str, grantee: str) -> bool:
     return False
 
 
+def verified_remote_main(root: Path, remote: str = "origin") -> str | None:
+    """The tip of ``remote``'s main as the remote itself publishes it, or None (fail closed).
+
+    ``refs/remotes/<remote>/main`` is a local ref the gated session can move
+    (``git update-ref``), so a grant or registry read there binds to whatever the session
+    put there (auditor finding F1 on #1743). The tip is asked of the remote (``ls-remote``;
+    its objects fetched without writing any ref, ``_remote_branch_rev``) and, when the remote
+    is a GitHub repository, must equal REST ``commits/main``. Anything unreadable or
+    disagreeing is None. Every reader of CTO grants and registries in this gate reads at this
+    sha, never at the local ref (CTO DIRECTIVE M-FR01-027)."""
+    sha = _remote_branch_rev(root, remote, "main")
+    if not sha:
+        return None
+    try:
+        from open_pr_probe import repo_slug
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.open_pr_probe import repo_slug
+    slug = repo_slug(root, remote)
+    if slug is not None:
+        published = _rest_json([f"repos/{slug}/commits/main"], cwd=root)
+        if not isinstance(published, dict) or published.get("sha") != sha:
+            return None
+    return sha
+
+
 def _registered_session() -> tuple[str, set[str]] | None:
     """(the CTO this session registered under, this session's own ids) for a swarm child or
     an auditor, or None when the role is absent, another role, or unreadable."""
@@ -1015,6 +1040,12 @@ def _verified_auditor_tests(root: Path, rev: str, expanded: list[str]) -> list[s
     except ImportError:  # pragma: no cover - package import
         from ops.autonomy import coding_agent_binding_gate as binding
     roles = _session_role()
+    # registered_auditors reads origin/main locally; that read is the published main only
+    # when the local ref is exactly the verified remote tip (auditor finding F1).
+    verified = verified_remote_main(root)
+    local = _git_out(root, "rev-parse", "--verify", "-q", "refs/remotes/origin/main")
+    if verified is None or local != verified:
+        return []
     auditors = binding.registered_auditors(root, cto, roles)
     if not auditors:
         return []
@@ -1037,8 +1068,9 @@ def _verified_auditor_tests(root: Path, rev: str, expanded: list[str]) -> list[s
 def _granted_remediation(root: Path, remote: str) -> list[str]:
     """Path patterns this session's CTO granted it in a committed ``cto-grants.json``.
 
-    Only a grant read at ``refs/remotes/<remote>/main`` counts (never the lane branch, the
-    working tree or a document the session itself published), only when its grantee is this
+    Only a grant read at the remote's own main (``verified_remote_main``; never the local
+    ``refs/remotes/<remote>/main``, the lane branch, the working tree or a document the
+    session itself published) counts, only when its grantee is this
     session, its grantor is the CTO this session registered under (swarm child or auditor),
     it is not a self-grant, and no commit of the grantee's own added it. Any read that fails
     grants nothing."""
@@ -1046,7 +1078,9 @@ def _granted_remediation(root: Path, remote: str) -> list[str]:
     if registered is None:
         return []
     cto, own = registered
-    ref = f"refs/remotes/{remote}/main"
+    ref = verified_remote_main(root, remote)
+    if ref is None:
+        return []
     listing = _git_out(root, "ls-tree", "-r", "--name-only", ref, "--", "docs/campaigns")
     patterns: list[str] = []
     for rel in (listing or "").splitlines():
