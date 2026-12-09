@@ -28,6 +28,18 @@ A test path is also admitted when every outgoing commit that touches it is verif
 
 SPEC-IN-PR/CL8 requires the lane spec inside the lane's PR, and the footprint check refused it as scope expansion (l9-ci-core#467 `docs/campaigns/ci-fr01/COST-JUDGE-467.md`, core#462). `_lane_spec_admission` admits exactly one lane-spec path, `docs/campaigns/<campaign>/<LANE>.md` or `docs/campaigns/<campaign>/lanes/<LANE>.md` (not `README.md`). It applies when the push adds exactly one such path and the PR carries no lane spec yet. Only the path is judged, never the content, so the spec's presence authorises no other file. Other files are authorised only by the CTO grant above.
 
+## Where the grant is read (auditor findings F1, F3, F4)
+
+Grants and the auditor registry are read at `verified_remote_main`, never at the local
+`refs/remotes/<remote>/main`. That sha is the remote's own main tip (`ls-remote`), REST
+`commits/main` on GitHub must confirm it, and anything unreadable fails closed (F1).
+The repository read is the one the push writes to. The fetch URL and every push URL,
+after `insteadOf` and `pushInsteadOf` rewrites, must name the same repository (F3).
+Configuration the push command sets for its own run can also move it. That covers `-c`,
+`--config-env`, and the `GIT_CONFIG_*` and `GIT_CONFIG_PARAMETERS` environment forms, on
+the remote's URLs, URL rewrites or includes. With any such override, nothing is admitted
+beyond the PR's own footprint (F4, `_destination_overrides`).
+
 ## Acceptance
 
 - Allow: `tests/ops/autonomy/test_fr_m2_lane_remediation.py::test_a_granted_auditor_test_file_is_admitted_on_the_lane_pr`, `test_a_file_under_a_granted_directory_is_admitted`, `test_an_auditor_session_is_admitted_by_its_own_grant`.
