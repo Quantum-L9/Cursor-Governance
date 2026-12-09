@@ -5306,20 +5306,28 @@ def stop_main(stdin: Any = None) -> int:
 # The conformance campaign's A3 lane owns the store's observer and reader.
 
 ASSIGNMENT_STORE_ENV = "L9_SESSION_ASSIGNMENT_DIR"
+#: The swarm role gate's hold cache (swarm_role_gate.hold_cache_dir, #1667). The gate answers a
+#: campaign repository's HOLD state from it, so a session that could write it could forge a
+#: `clear` and launch past a HOLD ([M-80] auditor finding at a2ee1c8e). Only the gate's own hook
+#: process writes it, and a hook is not a tool call, so no tool ruling here touches that write.
+HOLD_CACHE_ENV = "L9_HOLD_CACHE_DIR"
 _STORE_LAW = (
-    "the CTO assignment store is written only by the CTO tooling's own process; no session "
-    "writes, moves, deletes or links into it through a tool (GATE-FX, conformance-auditor "
-    "CA-Q3). Reads are allowed."
+    "the CTO assignment store and the swarm gate's hold cache are written only by their own "
+    "tooling's process; no session writes, moves, deletes or links into them through a tool "
+    "(GATE-FX, conformance-auditor CA-Q3; #1667). Reads are allowed."
 )
 
 
 def assignment_store_roots(env: dict[str, str] | None = None) -> list[Path]:
-    """The assignment store directories, as written and as resolved."""
+    """The protected store directories (the CTO assignment store and the swarm gate's hold
+    cache), as written and as resolved."""
     env = os.environ if env is None else env
-    raw = [Path.home() / ".l9" / "cto" / "assignments"]
-    configured = (env.get(ASSIGNMENT_STORE_ENV) or "").strip()
-    if configured:
-        raw.append(Path(os.path.expanduser(configured)))
+    cto = Path.home() / ".l9" / "cto"
+    raw = [cto / "assignments", cto / "hold-cache"]
+    for name in (ASSIGNMENT_STORE_ENV, HOLD_CACHE_ENV):
+        configured = (env.get(name) or "").strip()
+        if configured:
+            raw.append(Path(os.path.expanduser(configured)))
     roots: list[Path] = []
     for root in raw:
         normal = Path(os.path.normpath(os.path.abspath(root)))
@@ -5347,14 +5355,14 @@ def assignment_store_decision(
     roots = assignment_store_roots(env)
     normal = Path(os.path.normpath(os.path.abspath(path)))
     denial = Decision(
-        False, f"{tool_name} would change {normal}, inside the CTO assignment store; {_STORE_LAW}"
+        False, f"{tool_name} would change {normal}, inside a protected CTO store; {_STORE_LAW}"
     )
     if _within(normal, roots):
         return denial
     try:
         resolved = normal.resolve()
     except (OSError, RuntimeError):
-        if "assignments" in normal.as_posix() or any(
+        if any(part in normal.as_posix() for part in ("assignments", "hold-cache")) or any(
             str(root) in normal.as_posix() for root in roots
         ):
             return denial
@@ -5364,11 +5372,18 @@ def assignment_store_decision(
 
 def _names_store(command: str, env: dict[str, str] | None = None) -> bool:
     env = os.environ if env is None else env
-    configured = (env.get(ASSIGNMENT_STORE_ENV) or "").strip()
+    configured = [
+        value
+        for value in (
+            (env.get(name) or "").strip() for name in (ASSIGNMENT_STORE_ENV, HOLD_CACHE_ENV)
+        )
+        if value
+    ]
     return (
         "assignments" in command
+        or "hold-cache" in command
         or ".l9/cto" in command
-        or bool(configured and configured in command)
+        or any(value in command for value in configured)
     )
 
 
@@ -5423,7 +5438,7 @@ def assignment_store_bash_decision(
                     return Decision(
                         False,
                         f"cannot determine what {segment.strip()[:120]!r} writes ({exc}) and it "
-                        f"names the assignment store (fail closed); {_STORE_LAW}",
+                        f"names a protected CTO store (fail closed); {_STORE_LAW}",
                     )
                 continue
             if command_words and Path(command_words[0]).name == "ln":
