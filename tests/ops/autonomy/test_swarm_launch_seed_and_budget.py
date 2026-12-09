@@ -219,3 +219,51 @@ def test_the_registered_hook_denies_a_hanging_registry_inside_5s(tmp_path: Path)
     assert decision["permissionDecision"] == "deny", done.stdout
     assert "cannot be read" in decision["permissionDecisionReason"]
     assert elapsed < BUDGET_S, f"decided in {elapsed:.2f}s, budget {BUDGET_S}s"
+
+
+# --- (3) #1667's killed-hook gap: the gate always answers before the host can kill it ---------
+
+
+def test_a_gate_that_cannot_decide_denies_inside_the_budget(tmp_path: Path) -> None:
+    """Whatever stalls evaluate(), main() answers deny inside 5 s, so the host never kills a
+    hook that has not decided (a killed hook is non-blocking to the host: it runs the tool)."""
+    script = tmp_path / "stall.py"
+    gate = str(ROOT / "ops" / "autonomy" / "swarm_role_gate.py")
+    script.write_text(
+        "import importlib.util, sys, time\n"
+        f"spec = importlib.util.spec_from_file_location('g', {gate!r})\n"
+        "g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)\n"
+        "g.evaluate = lambda *a, **k: time.sleep(60)\n"
+        "raise SystemExit(g.main())\n",
+        encoding="utf-8",
+    )
+    event = {"tool_name": PREFIX + "create_session", "session_id": "s", "tool_input": {}}
+    started = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, str(script)],
+        input=json.dumps(event),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "ops" / "autonomy")},
+    )
+    elapsed = time.monotonic() - started
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    decision = json.loads(done.stdout)["hookSpecificOutput"]
+    assert decision["permissionDecision"] == "deny", done.stdout
+    assert "did not decide" in decision["permissionDecisionReason"]
+    assert elapsed < BUDGET_S, f"answered in {elapsed:.2f}s, budget {BUDGET_S}s"
+
+
+def test_a_decided_gate_prints_exactly_one_answer(tmp_path: Path) -> None:
+    """The watchdog never adds a second answer to a gate that decided in time."""
+    event = {"tool_name": "Read", "session_id": "s", "tool_input": {}}
+    done = subprocess.run(
+        [sys.executable, str(ROOT / "ops" / "autonomy" / "swarm_role_gate.py")],
+        input=json.dumps(event),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "", done.stdout
