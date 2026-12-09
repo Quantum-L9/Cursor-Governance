@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-PE_ROOT = Path(__file__).resolve().parents[3] / "environment/program-execution"
+PE_ROOT = Path(__file__).resolve().parents[4] / "environment/program-execution"
 if str(PE_ROOT) not in sys.path:
     sys.path.append(str(PE_ROOT))
 
@@ -146,7 +146,15 @@ FILE_PATH_RE = re.compile(
     r"|[A-Za-z0-9_.-]+\.(?:py|ini|ya?ml|md|sh|toml|json))`"
 )
 FILES_HEADING_RE = re.compile(r"^Files:\s*$", re.M)
-RELEASE_BODY_STOP_RE = re.compile(r"^##\s+(Validation|Execute|Do not build)\b", re.M | re.I)
+RELEASE_BODY_STOP_RE = re.compile(
+    r"^##\s+(Validation|Verification|Execute|Do not build)\b", re.M | re.I
+)
+#: A `## Verification` section (any heading level): its commands are the tasks'
+#: validation, never tasks (pe-brief-verification-dropped, FR-M7).
+VERIFICATION_HEADING_RE = re.compile(r"^(#{1,6})\s+Verification\b[^\n]*$", re.M | re.I)
+_ANY_HEADING_RE = re.compile(r"^(#{1,6})\s+\S", re.M)
+_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_BULLET_COMMAND_RE = re.compile(r"^\s*[-*]\s+`([^`]+)`\s*$")
 SKIP_PATH_LINE_RE = re.compile(r"read-only|\borphan\b|do not import", re.I)
 
 
@@ -179,6 +187,82 @@ def extract_release_paths(body: str) -> list[str]:
         if path not in found:
             found.append(path)
     return found
+
+
+def split_verification(text: str) -> tuple[str, list[str]]:
+    """The text without its `## Verification` section, and that section's commands.
+
+    A command is a non-blank, non-comment line inside a fenced block, or a bullet
+    that is exactly one backticked command. The section ends at the next heading
+    of the same or a higher level.
+    """
+    match = VERIFICATION_HEADING_RE.search(text)
+    if match is None:
+        return text, []
+    level = len(match.group(1))
+    end = len(text)
+    for heading in _ANY_HEADING_RE.finditer(text, match.end()):
+        if len(heading.group(1)) <= level:
+            end = heading.start()
+            break
+    section = text[match.end() : end]
+    commands: list[str] = []
+    fenced = False
+    for line in section.splitlines():
+        if _FENCE_RE.match(line):
+            fenced = not fenced
+            continue
+        stripped = line.strip()
+        if fenced:
+            command = stripped.removeprefix("$ ").strip()
+            if command and not command.startswith("#") and command not in commands:
+                commands.append(command)
+            continue
+        bullet = _BULLET_COMMAND_RE.match(line)
+        if bullet and bullet.group(1).strip() not in commands:
+            commands.append(bullet.group(1).strip())
+    return text[: match.start()] + text[end:], commands
+
+
+def validation_entries(commands: list[str], index: int) -> list[dict[str, Any]]:
+    """Command validation entries for task `index`, in the brief's order."""
+    return [
+        {
+            "id": f"VAL-{index:03d}-{number:02d}",
+            "method": "command",
+            "command_or_inspection": command,
+            "expected_result": "PASS",
+        }
+        for number, command in enumerate(commands, start=1)
+    ]
+
+
+def _declared_generators(raw: Any) -> list[dict[str, Any]]:
+    return [dict(item) for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
+
+
+def apply_declarations(
+    seed: dict[str, Any], frontmatter: dict[str, Any] | None, verification: list[str]
+) -> dict[str, Any]:
+    """Carry what the markdown declares into the seed (FR-M7).
+
+    Frontmatter `budgets` are the program's; frontmatter `generators` attach to
+    every task that writes paths; `## Verification` commands become the
+    validation of every task that declares none of its own. A task's own
+    `generators` / `budgets` / `validation` (plan todos) win.
+    """
+    front = frontmatter or {}
+    if isinstance(front.get("budgets"), dict) and front["budgets"]:
+        seed["budgets"] = dict(front["budgets"])
+    generators = _declared_generators(front.get("generators"))
+    for index, task in enumerate(seed.get("tasks") or [], start=1):
+        if not isinstance(task, dict):
+            continue
+        if generators and task.get("paths") and not task.get("generators"):
+            task["generators"] = [dict(item) for item in generators]
+        if verification and not task.get("validation"):
+            task["validation"] = validation_entries(verification, index)
+    return seed
 
 
 def extract_release_tasks(text: str) -> list[dict[str, Any]]:
@@ -324,10 +408,23 @@ def extract_plan_todos(raw: dict[str, Any]) -> list[dict[str, Any]]:
         deps = item.get("depends_on") or item.get("dependencies")
         if isinstance(deps, list) and deps:
             task["depends_on"] = [str(dep) for dep in deps if dep]
+        _copy_todo_declarations(task, item, len(tasks) + 1)
         tasks.append(task)
     if not tasks:
         raise BriefError("plan has no extractable todos; will not invent tasks")
     return tasks
+
+
+def _copy_todo_declarations(task: dict[str, Any], item: dict[str, Any], index: int) -> None:
+    """A todo's own generators, budgets and validation commands survive (FR-M7)."""
+    generators = _declared_generators(item.get("generators"))
+    if generators and not task.get("generators"):
+        task["generators"] = generators
+    if isinstance(item.get("budgets"), dict) and item["budgets"] and not task.get("budgets"):
+        task["budgets"] = dict(item["budgets"])
+    commands = [str(cmd).strip() for cmd in item.get("validation") or [] if str(cmd).strip()]
+    if commands and not task.get("validation"):
+        task["validation"] = validation_entries(commands, index)
 
 
 def load_companion_plan_document(plan_path: Path, text: str) -> dict[str, Any] | None:
@@ -383,6 +480,8 @@ def merge_companion_todo_files(
             files = extra.get("files") or extra.get("paths")
             if isinstance(files, list) and files:
                 updated["paths"] = [str(path) for path in files if path]
+        if extra is not None:
+            _copy_todo_declarations(updated, extra, len(merged) + 1)
         merged.append(updated)
     return merged
 
@@ -492,6 +591,7 @@ def plan_to_seed(
     target_override: str | None = None,
 ) -> dict[str, Any]:
     ids = existing_ids or set()
+    text, verification = split_verification(text)
     seed = {
         "campaign_id": extract_plan_campaign_id(raw, text, filename, ids),
         "title": extract_plan_title(raw, filename, text),
@@ -508,7 +608,7 @@ def plan_to_seed(
     companion = load_companion_plan_document(source_path or Path(filename), text)
     if companion is not None:
         seed["tasks"] = merge_companion_todo_files(seed["tasks"], companion)
-    return seed
+    return apply_declarations(seed, raw, verification)
 
 
 def load_mapping(path: Path) -> Any:
@@ -526,15 +626,18 @@ def brief_to_seed(
     filename: str,
     existing_ids: set[str] | None = None,
     target_override: str | None = None,
+    frontmatter: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     campaign_id = assign_campaign_id(slugify_filename(filename), existing_ids or set())
+    full_text = text
+    text, verification = split_verification(text)
     tasks = extract_tasks(text)
     seed = {
         "campaign_id": campaign_id,
         "title": title_from_filename(filename),
         "owner": extract_owner(text),
         "objective": extract_objective(text),
-        "problem_statement": text,
+        "problem_statement": full_text,
         "target": {
             "repository_id": extract_target(text, target_override),
             "source_of_truth": "repository_origin_main",
@@ -542,7 +645,7 @@ def brief_to_seed(
         },
         "tasks": tasks,
     }
-    return seed
+    return apply_declarations(seed, frontmatter, verification)
 
 
 def dump_seed(path: Path, seed: dict[str, Any]) -> None:
@@ -589,6 +692,7 @@ def compile_brief(
             filename=brief_path.name,
             existing_ids=existing_ids,
             target_override=target_override,
+            frontmatter=raw if isinstance(raw, dict) else parse_frontmatter(text),
         )
     target = output or (
         (primed_dir or (Path.home() / ".l9/primed")) / f"{seed['campaign_id']}.activate.yaml"
