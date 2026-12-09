@@ -76,7 +76,7 @@ re-run here).
 - **Precedent for a cross-repository call:** Intelligence already calls this workflow from another repository
   (`l9-ci-debt-intelligence` `.github/workflows/resolver-feedback-listener.yml:35`, `@a0c000ca`), and its runs
   reached the ingress with HTTP 201 (Intelligence run 47451744017;
-  [`RECONCILE-2026-12-08.md:88-89`](RECONCILE-2026-12-08.md)). The organization therefore admits at least one
+  [`RECONCILE-2026-12-08.md:89-90`](RECONCILE-2026-12-08.md)). The organization therefore admits at least one
   cross-repository call to this resolver workflow. The organization policy and Core's own Actions policy are
   UNKNOWN as API facts.
 - **Conclusion:** Core can call it, by observation and inference: the repository is public and an equivalent
@@ -127,6 +127,10 @@ plus one added entry in `tests/workflows/test_phase_scope.py` `EXPECTED_WORKFLOW
   - `:35-46` refuses any `write` outside three listed workflows; option A has none.
   - `tests/architecture/test_external_action_pins.py:14-36` needs a full 40-hex SHA on every external `uses:`;
     `@989def385b1a49e450163bec87627a2c962ea705` satisfies it, but `@989def38` (short) would **fail** it.
+  - `tests/workflows/test_workflow_integrity_clean.py:35-47`
+    (`test_all_core_workflows_and_actions_are_fail_closed`, through `tools/check_workflow_integrity.py:31,81-84`,
+    which requires a full lowercase 40-character SHA on every remote `uses:`) also fails on a short pin. This is
+    the auditor's verified observation, and the rule lines were re-read here.
   - `tests/workflows/test_phase_scope.py:130-131` is the exact inventory (F1).
 - **Production effect:** a Core merge is fleet production (D19 note, org ruleset 21895545). The new workflow
   adds a Core-only job after a failed sink run. It reads Core logs and artifacts and posts one event per bundle to
@@ -150,7 +154,8 @@ Whoever writes option A needs that claim released or delegated.
   failed sink run is about those subjects, and the resolver binds each bundle to its own subject.
 - No Core file contains `workflow_run` as a trigger, `resolver-feedback`, `RESOLVER_REF` or the ingress host,
   which agrees with Command 13 of [`RES-ACQ-WITNESS-BRIEFS-2026-12-08.md`](RES-ACQ-WITNESS-BRIEFS-2026-12-08.md).
-- Intelligence consumer side: `ingestion/resolver_feedback.py:34-109` and
+- Intelligence consumer side: [`src/l9_debt_intelligence/ingestion/resolver_feedback.py:34-109`](https://github.com/Quantum-L9/l9-ci-debt-intelligence/blob/31a8da77e98926837f8e96258891038b92110779/src/l9_debt_intelligence/ingestion/resolver_feedback.py#L34-L109)
+  (`PRODUCER_ID` at L34; the file is 109 lines) and
   `schemas/intelligence/consumers/resolver-feedback.schema.json:41-43` identify the repository only by
   `repository_pseudonym` and keep no producing-repository allowlist, so a Core-originated event is admissible
   unchanged.
