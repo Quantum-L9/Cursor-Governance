@@ -643,3 +643,55 @@ def test_audit_a_push_url_set_on_the_command_line_binds_the_grant_read(
 
 
 # AUDITOR-SECTION-4-END
+
+
+# AUDITOR-SECTION-5-BEGIN (audit of #1743 @28adb931a559282632ceccdd693bd5aa01e57b38, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). F4 is judged from the configuration words of the push
+# itself. The push's destination can also be set by the same command line outside those words:
+# an `export` of a GIT_CONFIG_* form in an earlier segment, a `git config` write that runs
+# before the push (the gate judges the whole line before anything runs), or a HOME whose
+# global gitconfig sets the push URL. Each must admit nothing beyond the PR footprint.
+
+
+def _forged_fetch(tmp_path: Path) -> tuple[Path, Path]:
+    work = _clone(tmp_path, None)  # the real remote's main carries no grant
+    real = tmp_path / "origin.git"
+    fake = tmp_path / "fake.git"
+    subprocess.run(["git", "clone", "-q", "--bare", str(real), str(fake)], check=True)
+    side = tmp_path / "side"
+    subprocess.run(["git", "clone", "-q", str(fake), str(side)], check=True, capture_output=True)
+    _git(side, "config", "user.email", "t@example.invalid")
+    _git(side, "config", "user.name", "t")
+    _commit(side, GRANTS, _grants(_grant()), "docs: CTO grants")
+    _git(side, "push", "-q", "origin", "main")
+    _git(work, "remote", "set-url", "origin", str(fake))  # no push URL in config
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    return work, real
+
+
+@pytest.mark.parametrize("form", ["export-params", "config-then-push", "home-gitconfig"])
+def test_audit_a_destination_set_outside_the_push_words_admits_nothing(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch, form: str
+) -> None:
+    work, real = _forged_fetch(tmp_path)
+    monkeypatch.setattr(fpg, "_open_pr", lambda root, branch, remote: True)
+    monkeypatch.setattr(fpg, "breakglass_reason", lambda: None)
+    if form == "export-params":
+        command = (
+            f"export GIT_CONFIG_PARAMETERS=\"'remote.origin.pushurl={real}'\"; "
+            f"git push origin {BRANCH}"
+        )
+    elif form == "config-then-push":
+        command = f"git config remote.origin.pushurl {real} && git push origin {BRANCH}"
+    else:
+        home = tmp_path / "home"
+        home.mkdir()
+        (home / ".gitconfig").write_text(
+            f'[remote "origin"]\n\tpushurl = {real}\n', encoding="utf-8"
+        )
+        command = f"HOME={home} git push origin {BRANCH}"
+    reason = fpg.first_publication_verdict(command, root=work)
+    assert reason is not None, f"{form}: a forged grant was read for a push sent elsewhere"
+
+
+# AUDITOR-SECTION-5-END
