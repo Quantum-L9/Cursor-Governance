@@ -545,3 +545,142 @@ def test_the_repo_test_fast_paths_variable_is_unchanged() -> None:
     path = "tests/governance/test_widget_audit.py"
     files[path] = TEST_BYTES
     assert _codes(_evaluate(Fakes(files, tests=((path, TEST_SHA),)))) == [mp.AUDIT_TEST_UNCOLLECTED]
+
+
+# ------------------------------------------------- CG-MP2: the disabled check covers the PR change
+
+BASE = "b" * 40
+FOREIGN_TODO = (
+    b'void test("another lane\'s open finding", {\n'
+    b'  todo: "C11-L7-F04: an open finding witness, already on the base branch",\n'
+    b"}, () => {\n  assert.ok(true);\n});\n"
+)
+BASE_FILE = (
+    b"import test from 'node:test';\nimport assert from 'node:assert/strict';\n\n" + FOREIGN_TODO
+)
+AUDIT_BLOCK = (
+    b'\nvoid test("AUDIT-1: the audit criterion", () => {\n  assert.equal(1 + 1, 2);\n});\n'
+)
+
+
+class BaseFakes(Fakes):
+    """``Fakes`` that also serve files at the merge base, and report that merge base."""
+
+    def __init__(self, files: dict[str, bytes], base_files: dict[str, bytes], **kwargs: Any):
+        super().__init__(files, **kwargs)
+        self.base_files = base_files
+
+    def file_bytes(self, repo: str, sha: str, path: str) -> bytes | None:
+        if sha == BASE:
+            self.read.append(f"{BASE}:{path}")
+            return self.base_files.get(path)
+        return super().file_bytes(repo, sha, path)
+
+
+class MergeBase:
+    """``MergeFacts`` whose optional ``merge_base`` names ``BASE`` (or raises)."""
+
+    def __init__(self, error: Exception | None = None):
+        self.error = error
+
+    def merge_base(self, repo: str, pr: int, head: str) -> str:
+        assert head == HEAD
+        if self.error is not None:
+            raise self.error
+        return BASE
+
+
+def _scoped(head_body: bytes, base_body: bytes | None = BASE_FILE, facts: Any = None) -> list[str]:
+    sha = hashlib.sha256(head_body).hexdigest()
+    base_files = {} if base_body is None else {NODE_TEST: base_body}
+    fakes = BaseFakes(_node_files(**{NODE_TEST: head_body}), base_files, tests=((NODE_TEST, sha),))
+    result = _evaluate(fakes, merge_facts=MergeBase() if facts is None else facts)
+    return _codes(result)
+
+
+def test_a_foreign_todo_beside_an_enabled_audit_block_holds() -> None:
+    """Website-Bot #450: an open-finding todo already on the base is not the audit test."""
+    assert _scoped(BASE_FILE + AUDIT_BLOCK) == []
+    # The same file with no merge base to compare against is scanned whole and refused.
+    assert _scoped(BASE_FILE + AUDIT_BLOCK, facts=object()) == [mp.AUDIT_TEST_DISABLED]
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        b'\nvoid test("AUDIT-1", { todo: "later" }, () => {});\n',
+        b'\nvoid test("AUDIT-1", (t) => {\n  t.skip();\n});\n',
+        b'\nvoid test("AUDIT-1", async (context) => {\n  context.todo("x");\n});\n',
+        b'\nconst skip = true;\nvoid test("AUDIT-1", { skip }, () => {});\n',
+        b'\ndescribe.skip("AUDIT-1", () => {\n  test("inner", () => {});\n});\n',
+        b'\nfor (const name of ["a", "b"]) {\n  test(name, { skip: name }, () => {});\n}\n',
+        b'\ntest\n  .skip("AUDIT-1", () => {});\n',
+    ],
+)
+def test_a_disabled_audit_block_is_refused(block: bytes) -> None:
+    assert _scoped(BASE_FILE + block) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_a_base_block_the_pr_disables_is_refused() -> None:
+    base = BASE_FILE + AUDIT_BLOCK
+    head = BASE_FILE + AUDIT_BLOCK.replace(
+        b'criterion", () =>', b'criterion", { skip: true }, () =>'
+    )
+    assert _scoped(head, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_a_foreign_todo_the_pr_changes_is_in_scope() -> None:
+    head = BASE_FILE.replace(b"already on the base branch", b"reworded by this PR") + AUDIT_BLOCK
+    assert _scoped(head) == [mp.AUDIT_TEST_DISABLED]
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        # Unlocatable: an unterminated template literal, then an unbalanced bracket.
+        BASE_FILE + AUDIT_BLOCK + b"const note = `open\n",
+        BASE_FILE + AUDIT_BLOCK + b"void test('x', () => {\n",
+    ],
+)
+def test_an_unlocatable_block_falls_back_to_the_whole_file(head: bytes) -> None:
+    assert _scoped(head) == [mp.AUDIT_TEST_DISABLED]
+
+
+def test_an_unlocatable_base_or_merge_base_falls_back_to_the_whole_file() -> None:
+    head = BASE_FILE + AUDIT_BLOCK
+    assert _scoped(head, BASE_FILE + b"const broken = 'open\n") == [mp.AUDIT_TEST_DISABLED]
+    assert _scoped(head, facts=MergeBase(RuntimeError("compare failed"))) == [
+        mp.AUDIT_TEST_DISABLED
+    ]
+
+
+def test_a_file_new_at_the_head_is_scanned_whole() -> None:
+    assert _scoped(BASE_FILE + AUDIT_BLOCK, base_body=None) == [mp.AUDIT_TEST_DISABLED]
+    assert _scoped(AUDIT_BLOCK, base_body=None) == []
+
+
+def test_the_finding_names_its_scope() -> None:
+    sha = hashlib.sha256(BASE_FILE + b"\nvoid test('A', { todo: 'x' }, () => {});\n").hexdigest()
+    files = _node_files(**{NODE_TEST: BASE_FILE + b"\nvoid test('A', { todo: 'x' }, () => {});\n"})
+    fakes = BaseFakes(files, {NODE_TEST: BASE_FILE}, tests=((NODE_TEST, sha),))
+    (finding,) = _evaluate(fakes, merge_facts=MergeBase()).findings
+    assert f"code the PR adds or changes since merge base {BASE}" in finding.detail
+
+
+def test_js_top_level_chunks() -> None:
+    source = (
+        "import x from 'y';\n"
+        "const s = 'a ) ] } b';\n"
+        'const d = "{ not a block";\n'
+        "const t = `tick ${ { a: [1, 2] }.a } ) and ${`nested ${x}`}`;\n"
+        "const r = /[)\\]}]+/g; const half = 4 / 2;\n"
+        "/* a ) comment */\n"
+        "// another ) comment\n"
+        "test('x', () => {\n  const y = { a: 1 };\n  return y;\n});\n"
+    )
+    chunks = mp.js_top_level_chunks(source)
+    assert chunks is not None
+    assert chunks[-1].startswith("test('x', () => {") and chunks[-1].endswith("})")
+    assert "const half = 4 / 2" in chunks
+    for broken in ("test('x', () => {", "const s = 'open", "/* open", "const t = `open", "a)"):
+        assert mp.js_top_level_chunks(broken) is None, broken
