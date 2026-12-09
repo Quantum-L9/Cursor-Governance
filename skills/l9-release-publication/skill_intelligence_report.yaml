@@ -3,130 +3,125 @@
 #   parent: l9-release-publication
 #   layer: skill
 #   role: skill_intelligence_report
-#   version: 1.0.0
+#   version: 2.0.0
 #   status: active
 
 skill_intelligence_report:
   activation_model:
     strong_signals:
-      - operator asks to cut, publish or ship a release tag for a named repository
-      - a release is partly done (tag pushed, job green or waiting, Release missing)
-      - the maintained major tag must advance to a new release
+      - operator asks to cut, publish or ship a release of a named repository
+      - operator asks to dispatch the release runner for a repository
+      - a release run waits on an environment approval or finished and needs verifying
     weak_signals:
-      - a release job waits on an environment reviewer
       - a changelog has an Unreleased section the operator wants shipped
+      - a repository was just added to the registry or gained .l9/release.json
     reject_signals:
       - release notes or changelog drafting with no publication
-      - environment deployment, consumer rebind, or registry publication without owner approval
-      - moving or recreating a tag that already names another commit
+      - environment deployment, consumer rebind, or registry publication
+      - pushing, moving or recreating a tag by hand
     specificity_score: 5
     false_positive_risk_score: 1
   authority_model:
     order:
-      - operator instruction naming the repository, version and admitted identities
-      - repository release job definitions and release decision documents
-      - repository version authority and preparation script
+      - operator instruction naming the repository
+      - Core's release engine and runner at the pinned revision
+      - the canonical repository registry and the repository's .l9/release.json
+      - make release output and the runner run
       - verifier JSON against the host
-      - release job run log
       - model inference
-    conflict_rule: higher authority wins; a repository job outranks any habit from another repository
-    unknown_rule: Unknown outranks an inferred model, version, SHA, digest or publication claim
+    conflict_rule: higher authority wins; Core's runner outranks any habit of tagging by hand
+    unknown_rule: Unknown outranks an inferred version, tag, SHA or publication claim
   expert_heuristics:
-    - condition: detect_release_model.py reports MAIN_TAGGER
-      judgment: the repository's job owns the tag; creating it yourself races that job at the same commit
-      action: ship the version change through a pull request, then drive the job with complete_release.py until it exits 0
-    - condition: detect_release_model.py reports TAG_TRIGGERED
-      judgment: the admitted annotated tag object is the release identity
-      action: verify local and remote identity, push that one ref, then drive the run it started with complete_release.py
-    - condition: detect_release_model.py reports NO_AUTOMATION
-      judgment: nothing else will create the tag or the Release
-      action: create an annotated tag at the operator's commit, push it, and gh release create --verify-tag
-    - condition: the requested tag already exists at a different commit than the current default-branch tip
-      judgment: that tag names an older release
-      action: stop and offer the next version; never re-point the tag
-    - condition: the changelog's unreleased section lists breaking changes
-      judgment: the release line is the operator's decision
-      action: present the major and the minor option with their effect on the major tag and ask once
-    - condition: the full gate fails after the version bump while it passed before
-      judgment: derived evidence embeds the producer version
-      action: refresh exactly the named records, rerun the gate, and record the step in the release checklist
-    - condition: the release job waits on an environment, or finished with the exact tag, the Release or the major tag not at the release commit
-      judgment: neither is a publication, whatever the job's conclusion says
-      action: stop for an approval with the run URL and reviewer; otherwise follow complete_release.py's plan (job route once, agent route, then the operator's lease push)
+    - condition: Core's runner members command refuses the repository as not a current member
+      judgment: the runner will refuse the dispatch for the same reason
+      action: stop and report precondition (a); never edit the registry
+    - condition: main carries no .l9/release.json
+      judgment: the repository does not release through the runner
+      action: stop and report precondition (b); never write the declaration
+    - condition: the change to release is on a branch or an open pull request
+      judgment: the runner releases only main's tip
+      action: stop and report precondition (c); release after the merge
+    - condition: the DRY_RUN=1 trial exits non-zero or ran at another commit
+      judgment: a dispatch would publish an unproven build
+      action: report the trial output and do not dispatch
+    - condition: Docker or the sandbox image is unavailable
+      judgment: the host interpreter is not the runner's Python 3.12
+      action: report BLOCKED; never fall back to the host Python
+    - condition: the runner job waits on an environment
+      judgment: approval is the operator's
+      action: report the run URL, job, environment and reviewer as a human step and wait
   doctrine:
-    - the repository's own release job decides tag and Release ownership
-    - an existing tag is never re-pointed
-    - a green job is not a published Release
-    - the receipt exists only for the release refs the completion plan names
-    - inference never supplies a version, SHA or digest
+    - Core's release runner publishes; the agent never tags
+    - the runner releases main's tip
+    - a passing containerized trial precedes every dispatch
+    - a dispatched or green run is not a published Release
+    - inference never supplies a version, tag or SHA
   invariants:
-    - no tag created, moved, recreated or force-pushed against the repository's job
-    - no receipt written inside the push command, and none left behind
-    - at most one dispatch or one rerun of the release job per release commit
-    - no major-tag lease push by the agent; that is the operator's
-    - no merge or environment approval without the operator's order
-    - no RELEASE_VERIFIED while complete_release.py exits non-zero
+    - no tag pushed, moved or recreated and no Release created by the agent
+    - no dispatch without a passing DRY_RUN=1 trial at the same main tip
+    - no trial on the host interpreter
+    - no environment approval or re-dispatch without the operator's order
+    - no RELEASE_VERIFIED unless both verifiers exit 0
   adapter_map:
-    core_default: the governance publication plane evaluates any tag push
-    adapters:
-      - ungoverned-git
+    core_default: make release, the front door to Core's release engine and runner
+    adapters: []
   failure_modes:
-    - raced the repository tagger
-    - released a stale commit or re-pointed a tag
-    - version bump broke derived evidence after merge
-    - publish-path receipt outlived the push
-    - release job reported as a published Release, or left incomplete
-    - release judged from a stale local clone
+    - repository not a current registry member
+    - repository without .l9/release.json on main
+    - change not yet merged to main
+    - dispatch without a passing trial run
+    - trial run on the wrong interpreter
+    - release reported before the host shows the tag and Release
   leverage_points:
-    - deterministic release-model detection
-    - completion loop that drives the release job to the tag, Release and major tag
-    - host-side tag identity and RELEASE_VERIFIED gate including the major tag
-    - operator-owned version line, merge and approval
-    - derived-evidence refresh after the bump
+    - runner preconditions checked by the runner's own members command
+    - mandatory containerized Python 3.12 trial run
+    - host-side tag identity and RELEASE_VERIFIED gate
+    - one make release entry point for plan, trial and dispatch
+    - environment approval as a human step
   evidence_hierarchy:
-    - operator-named repository, version and admitted identities
-    - detect_release_model.py JSON
-    - verify_release_tag.py JSON
-    - release job run conclusion and decision log
-    - verify_github_release.py JSON
+    - operator-named repository
+    - Core runner members output
+    - make release DRY_RUN=1 output from the container
+    - runner run conclusion
+    - verify_release_tag.py and verify_github_release.py JSON
   self_improvement_hook:
     capture_only_when_observed:
-      - a repository the detector classified wrongly
+      - a precondition the runner enforced that the skill did not check
+      - a trial run that passed but the runner failed
       - a release step the operator had to correct
-      - a derived record that broke after a version bump
       - a missed or false trigger
     action: >-
-      change the smallest pattern in detect_release_model.py or the smallest heuristic,
-      add a regression test under tests/skills/l9_release_publication, and rerun
-      validate_skill_pack.py and validate_exemplary_skill.py
+      change the smallest step in SKILL.md, add a regression test under
+      tests/skills/l9_release_publication, and rerun validate_skill_pack.py and
+      validate_exemplary_skill.py
   exemplary_gate_results:
     activation_precision:
       status: pass
-      evidence: explicit-only tier; five strong and five reject signals; registry route requires a release phrase
+      evidence: explicit-only tier; strong and reject signals; registry route requires a release phrase
     adapter_architecture:
       status: pass
-      evidence: one adapter (ungoverned-git) that changes the push transport and PR route only
+      evidence: no adapters; make release is the one transport on every surface
     evidence_hierarchy:
       status: pass
-      evidence: four scripts emit JSON with fixed exit codes; RELEASE_COMPLETE from complete_release.py and RELEASE_VERIFIED from verify_github_release.py
+      evidence: runner members output, the containerized trial output, and two verifier scripts with fixed exit codes
     doctrine_extraction:
       status: pass
-      evidence: doctrine drawn from the graphiti-memory pack and the observed meta-injector v4.3.0 release
+      evidence: doctrine drawn from docs/L9_RELEASE.md and Core's runner (tools/l9_release/runner.py, release-runner.yml)
     expert_heuristics:
       status: pass
-      evidence: seven condition-judgment-action rules, each tied to a model or an observed failure
+      evidence: six condition-judgment-action rules, one per precondition, trial, container and approval
     failure_modes:
       status: pass
-      evidence: six named failures with a prevention that a script or step enforces
+      evidence: six named failures, each prevented by a precondition, the trial or a verifier
     leverage_model:
       status: pass
       evidence: five scored leverage points
     self_improvement_hook:
       status: pass
-      evidence: capture limited to observed misclassification, correction, broken evidence or trigger error
+      evidence: capture limited to observed runner disagreement, correction or trigger error
     compiler_enforcement_gates:
       status: pass
-      evidence: Gate A-F evidence recorded in the build; validate_skill_pack.py and validate_exemplary_skill.py run
+      evidence: validate_skill_pack.py and validate_exemplary_skill.py run
     skill_intelligence_report:
       status: pass
       evidence: this report and expertise_model.yaml satisfy validate_exemplary_skill.py field limits

@@ -102,7 +102,7 @@ tiers:
   - skill: l9-bounded-autonomy
     reason: parallel Tasks and background PR-poll under an explicit authorization packet — high blast radius, explicit only
   - skill: l9-release-publication
-    reason: cuts and publishes immutable release tags and GitHub Releases for any L9 repository — pushes a tag ref through the publication-plane receipt, ships version bumps through make pr, and merges only on operator order; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation
+    reason: releases an L9 repository through Core's release runner via make release — checks the runner preconditions (current registry member, .l9/release.json, merged to main), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1 and verifies the tag and Release; never tags or creates a Release itself; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation
   - skill: l9-memory-consumer-rebind
     reason: pins a consumer onto one published memory release and publishes that pin through make pr — high blast radius, explicit only, hint_allowed so a matching rebind prompt surfaces Read/attach; hydrate, host deploy, retag, and live MCP cutover stay out
   - skill: l9-e2e-blocker-resolution
