@@ -203,12 +203,17 @@ def _git_invocation(words: list[str]) -> tuple[list[str], dict[str, Any]]:
       repository, not the ambient one.
     * ``aliases``: ``-c alias.NAME=VALUE`` definitions on the command line,
       which make ``git p …`` a push.
+    * ``config_overrides``: configuration the command sets for this one run
+      (``-c KEY=…``, ``--config-env=KEY=ENV``, and the ``GIT_CONFIG_*`` /
+      ``GIT_CONFIG_PARAMETERS`` environment forms), by key; an environment form
+      whose keys cannot be read is recorded by its variable name.
     """
     context: dict[str, Any] = {
         "named_root": None,
         "git_dir": None,
         "work_tree": None,
         "aliases": {},
+        "config_overrides": [],
     }
     index = 0
     # Leading environment assignments (`GIT_DIR=… git push`) select a
@@ -219,6 +224,10 @@ def _git_invocation(words: list[str]) -> tuple[list[str], dict[str, Any]]:
             context["git_dir"] = value
         elif key == "GIT_WORK_TREE":
             context["work_tree"] = value
+        elif key.startswith("GIT_CONFIG_KEY_"):
+            context["config_overrides"].append(value.lower())
+        elif key.startswith("GIT_CONFIG"):
+            context["config_overrides"].append(key)
         index += 1
     index += 1  # the `git` executable itself
     while index < len(words):
@@ -242,8 +251,17 @@ def _git_invocation(words: list[str]) -> tuple[list[str], dict[str, Any]]:
                 context["work_tree"] = value
             elif base == "-c":
                 key, _, setting = value.partition("=")
+                context["config_overrides"].append(key.lower())
                 if key.lower().startswith("alias."):
                     context["aliases"][key[len("alias.") :]] = setting
+            continue
+        if base == "--config-env":
+            key = value.partition("=")[0] if has_value else ""
+            if not has_value:
+                key = words[index + 1].partition("=")[0] if index + 1 < len(words) else ""
+                index += 1
+            context["config_overrides"].append(key.lower() or "--config-env")
+            index += 1
             continue
         if word.startswith("-"):
             index += 1
@@ -536,6 +554,21 @@ def _with_cd(selectors: dict[str, Any], cwd: str | None) -> dict[str, Any]:
     return {**selectors, "named_root": joined}
 
 
+#: Configuration a push can set for its own run that changes WHERE it writes: the remote's
+#: URLs, URL rewrites, and includes (which can carry either). An environment form
+#: (``GIT_CONFIG*``) is recorded by variable name and always counts.
+_DESTINATION_KEY = re.compile(
+    r"^(?:remote\.[^=]*\.(?:url|pushurl)|url\..*|include\..*|includeif\..*|GIT_CONFIG.*"
+    r"|--config-env)$",
+    re.I,
+)
+
+
+def _destination_overrides(keys: list[str]) -> list[str]:
+    """The overrides among ``keys`` that can change where a push writes."""
+    return [key for key in keys if _DESTINATION_KEY.match(key)]
+
+
 def publication_forms(command: str, root: Path | None = None) -> list[dict[str, Any]]:
     """Every publication a command would perform, in order.
 
@@ -655,9 +688,12 @@ def _segment_publications(
         return
     if subcommand != "push":
         return
+    overrides = _destination_overrides(context["config_overrides"])
     for push in _classify_push(args):
         push["form"] = "git push"
         push.update(selectors)
+        if overrides:
+            push["destination_overrides"] = overrides
         found.append(push)
 
 
@@ -1243,6 +1279,7 @@ def open_pr_update_decision(
     remote: str = "origin",
     *,
     label: str | None = None,
+    destination_overrides: list[str] | None = None,
 ) -> dict[str, Any]:
     """CANONICAL_LAW §6.2.10 item 2 / ADR-0052 for one update to an open PR's branch.
 
@@ -1253,6 +1290,12 @@ def open_pr_update_decision(
     a session holding an auditor assignment receipt is judged by the A3b contribution
     decision instead (CA-Q3). An undeterminable footprint refuses (E6). It never decides
     a first publication: callers reach it only for a branch whose PR is open.
+
+    ``destination_overrides`` names configuration the push command sets for its own run
+    that can change where it writes (``git -c remote.origin.pushurl=…``, a URL rewrite, an
+    include, a ``GIT_CONFIG_*`` environment form). Grants and the auditor registry are
+    read from the repository the configured remote names, so with any such override
+    nothing is admitted beyond the PR's own footprint (auditor finding F4 on #1743).
 
     Returns ``{"allowed": bool, "kind": str, ...}`` with a ``reason`` when refused.
     """
@@ -1268,7 +1311,11 @@ def open_pr_update_decision(
                 "cannot run; an unknown scope is not an in-scope push (E6)"
             ),
         }
-    admitted = _lane_remediation(root, branch, remote, expanded) if expanded else []
+    admitted = (
+        _lane_remediation(root, branch, remote, expanded)
+        if expanded and not destination_overrides
+        else []
+    )
     expanded = [path for path in expanded if path not in admitted]
     if expanded and holds_assignment_receipt():
         # A3b: a session holding an auditor assignment receipt is judged by the
@@ -1353,7 +1400,11 @@ def first_publication_verdict(command: str, *, root: Path | None) -> str | None:
             branch = "the current branch"
         if answer is True:
             update = open_pr_update_decision(
-                push_root, form.get("branch"), str(form.get("remote") or "origin"), label=branch
+                push_root,
+                form.get("branch"),
+                str(form.get("remote") or "origin"),
+                label=branch,
+                destination_overrides=form.get("destination_overrides"),
             )
             if not update["allowed"]:
                 return _deny("git push", update["reason"], is_first=False)
