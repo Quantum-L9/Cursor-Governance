@@ -228,8 +228,12 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1695
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1714
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1695
+  - Quantum-L9/Cursor-Governance@1d3ebfca (merged 2026-12-09T02:23:56Z, head c4da9105)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1695#issuecomment-7537900134 (AUDIT PASS at c4da9105)
+  - CTO message (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:31Z)
   owner: SWARM-LAUNCH
-  tracking: CG#1695, CG#1714
+  tracking: 'CG#1714 (the #1695 half merged as 1d3ebfca with our PASS; #1714 remains)'
 - id: FR-015
   title: '#1694 needed our audit at head 316e4278, then #1715 lands on it.'
   sources:
@@ -1949,13 +1953,13 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W4
   lane: SWARM-LAUNCH
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1695
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  owner: SWARM-LAUNCH
-  tracking: CG#1695
-  wave: wave-3
+  - Quantum-L9/Cursor-Governance@1d3ebfca (merged 2026-12-09T02:23:56Z, head c4da9105)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1695#issuecomment-7537900134 (AUDIT PASS at c4da9105)
+  - CTO message (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:31Z)
+  wave: merged
 - id: FR-140
   title: 'CG #1732: MP2-FIX: deliver the two auditor contributions unchanged and verify the full merge-policy
     path.'
