@@ -60,16 +60,18 @@ findings:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   unblocker: operator completes vault E; agents never re-raise it
 - id: FR-005
-  title: Infisical machine identity is unbound on environment 12-01-26, so BIRTH_SOURCE_APP_* and other
-    vault binds fail (ruling FR-M4; recorded once, never re-reported).
+  title: Claim that the Infisical machine identity is unbound on environment 12-01-26 (ruling FR-M4).
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - 'CTO ANSWER FR-M6 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:03Z): SONAR_TOKEN, SEMGREP_APP_TOKEN,
+    CONTEXT7_API_KEY bound source=infisical on env 12-01-26'
   workstream: W5
   lane: VAULT-ACCESS
-  disposition: blocked
+  disposition: invalid-superseded
   evidence:
-  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  unblocker: Infisical machine identity unbound (operator sets L9_INFISICAL_CLIENT_ID/SECRET on 12-01-26)
+  - 'CTO ANSWER FR-M6 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:03Z): SONAR_TOKEN, SEMGREP_APP_TOKEN,
+    CONTEXT7_API_KEY bound source=infisical on env 12-01-26'
+  notes: 'superseded by FR-M6: the identity is bound'
 - id: FR-006
   title: '#1684 SWARM-GATE-TIMEOUT: the swarm role gate decides inside the hook budget and fails closed
     on a slow hold read (#1667 fail-open fix).'
@@ -197,19 +199,16 @@ findings:
   owner: SWARM-LAUNCH
   tracking: CG#1695, CG#1714
 - id: FR-015
-  title: '#1694 needs our audit at head 316e4278, then #1715 lands on it.'
+  title: '#1694 needed our audit at head 316e4278, then #1715 lands on it.'
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  - https://github.com/Quantum-L9/Cursor-Governance/pull/1694
-  - https://github.com/Quantum-L9/Cursor-Governance/pull/1715
   workstream: W3
   lane: AUDITOR-CONVERGE
-  disposition: routed
+  disposition: invalid-superseded
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1694
-  - https://github.com/Quantum-L9/Cursor-Governance/pull/1715
-  owner: AUDITOR-CONVERGE
-  tracking: CG#1694, CG#1715
+  - Quantum-L9/Cursor-Governance@63c3efa6 (merged 2026-12-09T00:00:07Z at head 316e4278)
+  notes: 'superseded by FR-M6 findings: #1694 merged before the PASS; #1715 tracked separately'
 - id: FR-016
   title: '#1697 (pycache residue) must drop its Repo.mk line, which is already on main.'
   sources:
@@ -877,11 +876,14 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
   workstream: W5
   lane: VAULT-ACCESS
-  disposition: blocked
+  disposition: routed
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/claude-code/CTO-HANDOFF-ci-core-analyze-01/docs/roadmap/end-session-briefs/session_01X2K62HQm161oxvQHXctmSb/01-repository-handoff.md
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  unblocker: Infisical machine identity unbound (operator sets L9_INFISICAL_CLIENT_ID/SECRET on 12-01-26)
+  - 'CTO ANSWER FR-M6 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:03Z): SONAR_TOKEN, SEMGREP_APP_TOKEN,
+    CONTEXT7_API_KEY bound source=infisical on env 12-01-26'
+  owner: VAULT-ACCESS
+  tracking: CORE-RELEASE-BIRTH lane (sync via ops/secrets/sync_actions_secrets.py)
 - id: FR-067
   title: Append-only l9-ci-core AGENTS.md UV row (Claude builder; HX3 forbids PEC writing AGENTS.md) waits
     on UV-PIN-RANGE, which waits on the PE verify fail-open fix.
@@ -1324,3 +1326,58 @@ findings:
   owner: GATE-EFFECT
   tracking: FACTORY-RELIABILITY-01/GATE-EFFECT lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
     2026-12-08T23:53Z))
+- id: FR-101
+  title: '#1694 merged at 00:00:07Z, before our auditor''s PASS at 00:01:50Z on the same head 316e4278:
+    the merge did not wait for the verdict.'
+  sources:
+  - 'CTO ANSWER FR-M6 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:03Z): SONAR_TOKEN, SEMGREP_APP_TOKEN,
+    CONTEXT7_API_KEY bound source=infisical on env 12-01-26'
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1694
+  workstream: W3
+  lane: AUDITOR-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1694
+  - Quantum-L9/Cursor-Governance@63c3efa6
+  owner: AUDITOR-CONVERGE
+  tracking: FACTORY-RELIABILITY-01/AUDITOR-CONVERGE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-102
+  title: '#1715 (PEC-TARGETS-R spec) lands on merged #1694.'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1715
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1694
+  owner: PEC-CONVERGE
+  tracking: CG#1715
+- id: FR-103
+  title: '#1718 (CG-MP2) merged at 00:01:43Z over our auditor''s FAIL at 23:57:06Z; repair lane MP2-FIX.'
+  sources:
+  - 'CTO ANSWER FR-M6 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:03Z): SONAR_TOKEN, SEMGREP_APP_TOKEN,
+    CONTEXT7_API_KEY bound source=infisical on env 12-01-26'
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1718
+  workstream: W2
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1718
+  - Quantum-L9/Cursor-Governance@96bfccbc (merged 2026-12-09T00:01:43Z, head 196e1554)
+  owner: PROTO-SWARM
+  tracking: MP2-FIX lane
+- id: FR-104
+  title: FR-NEW-REPARENT (named in CTO ANSWER FR-M6; statement to be supplied by the CTO).
+  sources:
+  - 'CTO ANSWER FR-M6 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:03Z): SONAR_TOKEN, SEMGREP_APP_TOKEN,
+    CONTEXT7_API_KEY bound source=infisical on env 12-01-26'
+  workstream: W2
+  lane: SWARM-LAUNCH
+  disposition: routed
+  evidence:
+  - 'CTO ANSWER FR-M6 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:03Z): SONAR_TOKEN, SEMGREP_APP_TOKEN,
+    CONTEXT7_API_KEY bound source=infisical on env 12-01-26'
+  owner: SWARM-LAUNCH
+  tracking: FR-NEW-REPARENT
