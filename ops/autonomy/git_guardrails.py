@@ -2595,6 +2595,23 @@ def _fresh_target_of(segment: str, directory: Path | None, fresh: frozenset[Path
     return None
 
 
+def _joined_by_and(command: str, segments: list[str]) -> list[bool] | None:
+    """For each top-level segment, whether ``&&`` joins it to the next one; None if unknown.
+
+    Unknown (the bash-faithful scanner fails, finds an empty segment, or disagrees with the
+    segments the directories were computed for) means no segment joins a fresh clone:
+    every segment is judged by its own directory, exactly as without F1 (fail closed).
+    """
+    import command_parse  # noqa: PLC0415 - the same scanner split_segments uses
+
+    scanned = command_parse._scan_records(strip_heredoc_bodies(command))
+    if scanned is None or scanned.anomalous:
+        return None
+    if [record.text for record in scanned.records] != segments:
+        return None
+    return [record.op == "&&" for record in scanned.records]
+
+
 def _repository_groups(command: str, root: Path | None) -> list[tuple[Path | None, str]]:
     """The command split by the repository each segment actually runs in (#971).
 
@@ -2609,11 +2626,23 @@ def _repository_groups(command: str, root: Path | None) -> list[tuple[Path | Non
     order: list[Path | None] = []
     segments: dict[Path | None, list[str]] = {}
     fresh = fresh_clone_targets(command, root)
-    for segment, directory in segments_with_directories(command, root, nested=False):
+    placed = segments_with_directories(command, root, nested=False)
+    joined = _joined_by_and(command, [segment for segment, _ in placed])
+    chained: set[Path] = set()  # fresh targets cloned earlier in the current `&&` chain
+    for index, (segment, directory) in enumerate(placed):
+        if joined is None or (index > 0 and not joined[index - 1]):
+            chained = set()
         key: Path | None = root
         clone = _fresh_target_of(segment, directory, fresh)
-        if clone is not None:
-            key = clone
+        if clone is not None and joined is not None:
+            created = _clone_target(segment, directory) == clone
+            if created or clone in chained:
+                # F1b (auditor, #1685): only a segment that cannot run unless the clone
+                # succeeded runs inside it; anything after `;`, `||` or `|` may run in the
+                # session when the clone failed, and is judged there as before.
+                key = clone
+            if created:
+                chained.add(clone)
         elif directory is not None and directory != root:
             key = git_toplevel(directory) or root
         if key not in segments:
