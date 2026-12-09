@@ -1256,7 +1256,6 @@ findings:
   notes: 'The claim that #1704 should be closed is superseded: M-FR01-017 places #1704 in the CTO merge
     queue. This lane''s close recommendation (M-FR01-016) is withdrawn. Its items remain FR-008, FR-062
     and FR-100.'
-  wave: merge-queue
 - id: FR-092
   title: Children not archived at the halt (AUDITOR-ATTEST, PE-B, Memory P3/P4/P5/MEM-AUDIT) hold open
     work.
@@ -1807,26 +1806,26 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W6
   lane: FINDINGS-STATE
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1711
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  owner: CTO merge queue
-  tracking: CG#1711
-  wave: merge-queue
+  - Quantum-L9/Cursor-Governance@463d7896 (merged 2026-12-09T00:59:27Z, head 1c9af2b7)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1711#issuecomment-7535358303 (AUDIT PASS at 1c9af2b7)
+  - CTO ANSWER M-FR01-019 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:00Z)
+  wave: merged
 - id: FR-132
   title: 'CG #1715: PEC-TARGETS-R lane spec is in the CTO merge queue.'
   sources:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W1
   lane: PEC-CONVERGE
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1715
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  owner: CTO merge queue
-  tracking: CG#1715
-  wave: merge-queue
+  - Quantum-L9/Cursor-Governance@6feda55c (merged 2026-12-09T00:59:27Z, head 262ba9e6)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1715#issuecomment-7536305987 (AUDIT PASS at 262ba9e6)
+  - CTO ANSWER M-FR01-019 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:00Z)
+  wave: merged
 - id: FR-133
   title: 'CG #1710: master CTO + Foundation handoffs left the merge queue at head c1832e68; re-audit at
     that head.'
@@ -2383,3 +2382,51 @@ findings:
   owner: CI-MAIN
   tracking: FACTORY-RELIABILITY-01/CI-MAIN lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
     2026-12-08T23:53Z))
+- id: FR-170
+  title: 'CG #1704: swarm coding agent end-session briefs (session_01X2K62JfrP4k9HwjLjw1EBH) landed.'
+  sources:
+  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: fixed-verified
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1704
+  - Quantum-L9/Cursor-Governance@360fa15e (merged 2026-12-09T00:59:27Z, head e169ee85)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1704#issuecomment-7535358636 (AUDIT PASS at e169ee85)
+  - CTO ANSWER M-FR01-019 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:00Z)
+  wave: merged
+- id: FR-171
+  title: 'PEC-TARGETS-R lane spec (#1715, merged) may be redundant with #1694 (merged); PEC-CONVERGE verifies
+    it, and a redundancy is remedied by a docs-only follow-up, never a revert.'
+  sources:
+  - CTO ANSWER M-FR01-019 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:00Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1715
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1694
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1715
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1694
+  - CTO ANSWER M-FR01-019 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:00Z)
+  owner: PEC-CONVERGE
+  tracking: FACTORY-RELIABILITY-01/PEC-CONVERGE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+- id: FR-172
+  title: 'QUEUE-WITHDRAW-UNPROVEN (P1): on this REST gateway DELETE pulls/<n>/ccr/auto_merge returns enabled:false
+    but does not remove the PR from the merge queue, so a queue entry is effectively irrevocable; this
+    settles stack_safe_merge''s documented UNKNOWN (ii).'
+  sources:
+  - CTO ANSWER M-FR01-019 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:00Z)
+  workstream: W4
+  lane: PROTO-SWARM
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-019 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:00Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1715 (withdrawn by the master, merged anyway
+    at 2026-12-09T00:59:27Z as 6feda55c)
+  - Quantum-L9/Cursor-Governance@57ddc309:ops/autonomy/stack_safe_merge.py (documented UNKNOWN (ii))
+  owner: PROTO-SWARM
+  tracking: FACTORY-RELIABILITY-01/PROTO-SWARM lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
+  notes: W4 hold enforcement
