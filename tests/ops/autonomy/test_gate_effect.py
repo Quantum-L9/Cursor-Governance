@@ -467,6 +467,35 @@ def test_a_checkout_in_the_dirty_checkout_is_still_refused(
     assert wig.command_violates_worktree_isolation(reinit, root=dirty_root)
 
 
+@pytest.mark.parametrize(
+    "template",
+    [
+        # core.worktree points the fresh repository's checkout at the protected tree
+        "git init -q {f} && cd {f} && git -c core.worktree={d} checkout -q side",
+        # a symlink made first: git init re-initialises the protected repository through it
+        "ln -s {d} {f} && git init -q {f} && cd {f} && git checkout -q side",
+        "ln -sfn {d} {f}; git init -q {f} && cd {f} && git checkout -q side",
+        # any other command that puts something at the path before git init
+        "mv {d} {f} && git init -q {f} && cd {f} && git checkout -q side",
+        "cp -r {d} {f} && git init -q {f} && cd {f} && git checkout -q side",
+    ],
+    ids=["core-worktree", "symlink", "symlink-semicolon", "mv", "cp"],
+)
+def test_a_disposable_clone_cannot_redirect_into_the_protected_tree(
+    dirty_root: Path, tmp_path: Path, template: str
+) -> None:
+    command = template.format(f=tmp_path / "fresh", d=dirty_root)
+    assert wig.command_violates_worktree_isolation(command, root=dirty_root), command
+
+
+def test_mkdir_before_git_init_keeps_the_fresh_repository_exempt(
+    dirty_root: Path, tmp_path: Path
+) -> None:
+    fresh = tmp_path / "fresh"
+    command = f"mkdir -p {fresh} && git init -q {fresh} && cd {fresh} && git checkout -q side"
+    assert wig.command_violates_worktree_isolation(command, root=dirty_root) is None
+
+
 # --- worktree isolation: a scoop loop is a name-only diff piped into `git add` -------------
 
 
