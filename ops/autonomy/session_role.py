@@ -1556,7 +1556,9 @@ def _dependencies_unchanged(
 
     A helper or fixture an auditor test calls is part of what the test checks: rewritten to
     ``pytest.skip()`` when it runs, or to return a constant, it silences the test while
-    every section stays byte-identical."""
+    every section stays byte-identical. A new statement that replaces one in place
+    (``_refused.__code__ = …``, ``sys.modules[__name__]._refused = …``) is refused too
+    (#1740 audit F3)."""
     inside = [node for node in new.body if _within(node, spans)]
     outside = [node for node in new.body if not _within(node, spans)]
     wanted = _used_names(inside)
@@ -1570,7 +1572,59 @@ def _dependencies_unchanged(
             if ast.dump(node) not in accepted:
                 return False
             wanted |= _used_names([node])
+    for node in outside:
+        if ast.dump(node) not in accepted and _mutates_in_place(node, wanted):
+            return False
     return True
+
+
+def _target_root(target: ast.AST) -> ast.AST:
+    """The innermost value of an attribute or subscript chain (``a.b[c].d`` -> ``a``)."""
+    while isinstance(target, (ast.Attribute, ast.Subscript, ast.Starred)):
+        target = target.value
+    return target
+
+
+def _names_module_object(target: ast.AST) -> bool:
+    """True when the chain reaches the module object itself (``sys.modules[…]``)."""
+    node = target
+    while isinstance(node, (ast.Attribute, ast.Subscript, ast.Starred)):
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr == "modules"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "sys"
+        ):
+            return True
+        node = node.value
+    return False
+
+
+def _mutates_in_place(node: ast.stmt, wanted: set[str]) -> bool:
+    """True when ``node``, anywhere in it (a test body runs before the auditor's too), assigns
+    or deletes through an attribute or subscript rooted in a name the auditor's sections
+    depend on, or in the module object: ``_refused.__code__ = …``,
+    ``sys.modules[__name__]._refused = …`` (#1740 audit F3). Such a statement replaces a
+    dependency without a statement that binds its name."""
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Assign):
+            targets = list(inner.targets)
+        elif isinstance(inner, (ast.AugAssign, ast.AnnAssign)):
+            targets = [inner.target]
+        elif isinstance(inner, ast.Delete):
+            targets = list(inner.targets)
+        else:
+            continue
+        for target in targets:
+            for part in ast.walk(target):
+                if not isinstance(part, (ast.Attribute, ast.Subscript)):
+                    continue
+                root = _target_root(part)
+                if isinstance(root, ast.Name) and root.id in wanted:
+                    return True
+                if _names_module_object(part):
+                    return True
+    return False
 
 
 def _auditor_tests_stay_live(before: str, after: str) -> bool:

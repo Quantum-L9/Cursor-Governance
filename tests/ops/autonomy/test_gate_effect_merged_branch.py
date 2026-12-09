@@ -318,3 +318,33 @@ def test_f2_editing_what_no_auditor_section_uses_is_allowed(
     text = _current(deps_repo, _DEPS).replace(old, new, 1)
     assert text != _current(deps_repo, _DEPS)
     assert _write(deps_repo, _DEPS, text).allow
+
+
+# --- #1740 audit F3: a dependency replaced in place, not rebound ----------------------------
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\n_refused.__code__ = (lambda command: True).__code__\n",
+        "\n\nimport sys\nsys.modules[__name__]._refused = lambda command: True\n",
+        "\n\n_inner.__defaults__ = ()\n",
+        "\n\ndef test_builder_first() -> None:\n"
+        "    _refused.__code__ = (lambda command: True).__code__\n",
+    ],
+    ids=["code-object", "module-object", "transitive-helper-attr", "inside-a-builder-test"],
+)
+def test_f3_replacing_a_dependency_in_place_is_refused(deps_repo: Path, tail: str) -> None:
+    assert not _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\nCONFIG = {}\nCONFIG['level'] = 2\n",
+        "\n\n_unrelated.__doc__ = 'builder note'\n",
+    ],
+    ids=["own-dict", "unrelated-helper-attr"],
+)
+def test_f3_mutating_what_no_auditor_section_uses_is_allowed(deps_repo: Path, tail: str) -> None:
+    assert _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
