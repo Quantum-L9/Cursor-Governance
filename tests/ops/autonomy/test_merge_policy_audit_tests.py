@@ -770,3 +770,21 @@ def test_aud_1732_a_base_disabling_binding_in_any_declaration_form_is_refused(
 
 
 # AUDITOR-SECTION-2-END
+
+
+# AUDITOR-SECTION-3-BEGIN (audit of #1732 @3cb8a8b123c1ad75c713351e286648d0c6c25243)
+# A base binding built by spreading a tainted base object (`const off = { ...base }`) carries the
+# disabling option, but `_refers_to` excludes a name preceded by `.`, so `...base` is not read as a
+# reference and `off` is never tainted. The whole-file scan before CG-MP2 refused this file.
+
+
+def test_aud_1732_a_spread_of_a_base_disabling_object_is_refused() -> None:
+    base = BASE_FILE + (
+        b'const pending = { skip: "NOT_RUN: awaiting an input" };\n'
+        b"const offWhenMissing = { ...pending, timeout: 5000 };\n"
+    )
+    block = b'\nvoid test("AUDIT-1: the audit criterion", offWhenMissing, () => {});\n'
+    assert _scoped(base + block, base) == [mp.AUDIT_TEST_DISABLED]
+
+
+# AUDITOR-SECTION-3-END
