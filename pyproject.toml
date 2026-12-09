@@ -103,6 +103,7 @@ exclude = [
     # read it (operator P0 MAIN-RED directive). Machine-consumed artifacts that
     # live there are checked by their own validators.
     "docs",
+    "docs/**",
     "**/.cursor-commands",
     "**/.cursor",
     "environment/generated/llm-rules",
