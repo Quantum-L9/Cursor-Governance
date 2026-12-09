@@ -179,3 +179,31 @@ the interpreter.
   degradation).
 - `docs/MEMORY_PIPELINE_MAP.md` "Lanes".
 - Plan: `docs/plans/upstream_memory_realignment_8b0f30f5.plan.md`.
+
+## Amendment (2026-12-09) — hook-lane principals do not distill or phase_lock (MEM-G6 / MEM23)
+
+This amendment supersedes every statement above that a hook-lane caller runs
+`distill`: the INV-03b quotation ("purpose-bounded write / distill / close"),
+the lane diagram (`automatic hook ───► bounded distill`), the "Automatic hook"
+producer row, "bounded `distill` on the redacted excerpt" under *What
+Cursor-Governance may still do*, the `close_session.py` caller row
+("capsule ingest, `close`, `distill`"), the "bounded distill" close-time
+operation under *Consequences*, and the "cross-repo proof of the bounded
+distill" under *Enforcement*. Those paragraphs stay as the 2026-09-15 record.
+
+- **Hook-lane principals cannot distill or `phase_lock`.** The memory server
+  forbids both for every hook principal (`HOOK_FORBIDDEN_OPERATIONS`,
+  l9-graphiti-memory `src/l9_graphite_memory/authz/hook_principal.py`). Since
+  MEM-G6 (Cursor-Governance#1791) `ops/config/memory-hook-envelopes.json`
+  admits neither on any surface, so `MemoryControlPlaneClient(surface=…)`
+  refuses them client-side (`REJECTED`, envelope) before any process is spawned.
+- **Session-end close writes the close record and reports distill as
+  skipped.** `close_session.py` admits the capsule and calls `memory.close`; on
+  a hook surface it does not attempt distill and records
+  `report["distill"]["status"] == "SKIPPED"` with the reason in `warnings`.
+  That skip is by design, not a fault, and does not change the close verdict.
+- **Distillation of a session is not a hook-lane operation.** The hook lane's
+  write operations are exactly the envelope file's `write_operations`
+  (`write`, `ingest_candidate`, `close`, `write_probe` after MEM-G6), plus the
+  read-only operations each surface lists. Lane classification of every other
+  caller is unchanged.
