@@ -5,7 +5,7 @@
 
 ## 1. What the corrected pair changed (same frozen revisions as First Light)
 
-The 61 repository revisions frozen for First Light were reprocessed unchanged. Validation and determinism passed on all four partitions. Artifact counts are identical, so every difference comes from the corrected pair.
+The 61 repository revisions frozen for First Light were reprocessed unchanged. This section compares like with like and is therefore kept at the original org-enumerated scope; section 2 gives the corrected active scope. Validation and determinism passed on all four partitions. Artifact counts are identical, so every difference comes from the corrected pair.
 
 | Measure | First Light | First Light II | Cause |
 |---|---|---|---|
@@ -19,13 +19,38 @@ The 61 repository revisions frozen for First Light were reprocessed unchanged. V
 
 **Defect still open:** `missing-ci` is still reported for IdeaOS, Mack-5.0 and l9-state, even though they declare org CI in `.l9/ci.json`. ADR-0051 handles this only in Topology's legacy scanner. Meta does not observe that file. Fixing it requires a new Meta observation, which is a feature and outside this sprint.
 
-## 2. Current organization (snapshot frozen 2026-12-09T21:45:22Z)
+## 2. Current active ecosystem (snapshot frozen 2026-12-09T21:45:22Z, registry-scoped)
 
-- **Repositories:** 61 enumerated. 12 changed since First Light, 47 unchanged, and 2 empty or unreadable. All four partitions passed validation and determinism.
-- **Totals vs First Light II:** capability, dependency, risk and uncertainty totals are unchanged. Three dependency relations changed, all pin moves.
-- **Capabilities:** 376. Only 2 have observed production implementations. 139 are suspected overlaps (not proven equivalent). 346 are exposed but have no observed consumer. 2 are built but unreachable.
-- **Risks:** 19 ci_gap/high, 58 ownership_gap/medium, 16 governance_gap/medium, 37 adr_gap/low.
-- **Decision-blocking uncertainty:** CAPABILITY_REUSE, CHANGE_IMPACT, INTEGRATION_ACTIVATION and OWNERSHIP (4 each).
+**Scope rule (corrected 2026-12-09):** the observed set is derived from the admitted canonical repository registry, not from GitHub organization enumeration. It is the admitted registry (v3.48.0, commit `a545115`, sha256 `ee2d03e6…`) with lifecycle `current`, minus explicit operator decisions. Receipt: [`observation-scope.json`](first-light-ii/artifacts/snapshot-registry-scoped/observation-scope.json).
+
+| | Repositories |
+|---|---|
+| Hosted in the organization | 61 |
+| Out of scope: admitted lifecycle `retired` | golden-repo |
+| Out of scope: operator decision 2026-12-09 | L9_Original_Repo (registry retirement is candidate .github #348, **not admitted**) |
+| **In scope** | **59**: 56 observed; Deckhouse and IB-Founderos-Runtime empty; odoo-enterprise a coverage gap (343 MB, over the 256 MiB packet bound) |
+| Hosted but unregistered / registered but not hosted | 0 / 0 |
+
+The affected partitions were recompiled: P1-platform (35 repositories, previously 36) and P3-applications-a (15, previously 16). P2 and P4 are byte-identical to the org-enumerated run. All four partitions passed validation; determinism is recorded per partition in the receipts.
+
+| Measure | Org-enumerated (historical) | Registry-scoped (active) |
+|---|---|---|
+| Capabilities | 376 | **137** (66 http-route, 38 command, 31 library-export, 2 service-action) |
+| With an observed production implementation | 2 | **0** |
+| Suspected overlaps (not proven equivalent) | 139 | **49** |
+| Exposed with no observed consumer | 346 | **122** |
+| Built but unreachable | 2 | 0 |
+| Risks | 19 ci_gap/high, 58 ownership, 16 governance, 37 adr | 19 ci_gap/high, **56** ownership, 16 governance, **35** adr |
+| Dependency relations | — | unchanged (0 new, 0 gone, 0 changed) |
+| Maturity (observed repositories) | — | 16 mature, 24 emerging, 16 nascent |
+
+The two retired repositories carried 239 of the 376 capabilities and both observed production implementations. **The active ecosystem has no capability with observed production evidence.** That is a statement about observation, not proof that nothing runs in production.
+
+The org-enumerated snapshot remains unchanged under [`artifacts/snapshot/`](first-light-ii/artifacts/snapshot/) as historical evidence. The registry-scoped set, comparisons and receipts are in [`artifacts/snapshot-registry-scoped/`](first-light-ii/artifacts/snapshot-registry-scoped/).
+
+**Decision-blocking uncertainty:** CAPABILITY_REUSE, CHANGE_IMPACT, INTEGRATION_ACTIVATION and OWNERSHIP, in every partition. Ownership is blocked because no observed repository declares a product owner (CODEOWNERS counts only as review responsibility).
+
+Actionable recommendations for the active ecosystem are in [`03-practical-utilization-recommendations.md`](03-practical-utilization-recommendations.md).
 
 ### Outdated dependency pins (verified against producer history)
 
@@ -94,15 +119,17 @@ No replacement interface was built.
 
 There is no existing Topology schedule, and the T-3 specification forbids adding one in Topology. The repeatable process is a runbook over existing CLIs (see [`02-daily-observation-runbook.md`](02-daily-observation-runbook.md); machine artifacts in [`first-light-ii/`](first-light-ii/MANIFEST.json)):
 
-1. `ls-remote` inventory, diffed against the last delivered inventory.
-2. Re-emit only the changed repositories.
-3. Run `compile-packet`, `validate-packet` and `verify-determinism`.
-4. Run `query-claims --compare-bundle` and `impact --resolution-aware`.
-5. Publish the delta through the same progress-reports PR path.
+1. Derive scope from the **admitted** repository registry (`process/scope.py`); a candidate registry change is never read as authority.
+2. `ls-remote` inventory of the in-scope repositories, diffed against the last delivered inventory.
+3. Re-emit only the changed repositories.
+4. Run `compile-packet`, `validate-packet` and `verify-determinism`.
+5. Run `query-claims --compare-bundle` and `impact --resolution-aware`.
+6. Publish the delta through the same progress-reports PR path.
 
 ## Coverage gaps (explicit)
 
-- Two repositories were empty or unreadable at the freeze.
+- Two in-scope repositories were empty at the freeze (Deckhouse, IB-Founderos-Runtime).
+- odoo-enterprise is in scope but unobserved: its input exceeds the 256 MiB packet bound, which was not raised. This gap applied to the org-enumerated run as well.
 - Gate_SDK, l9-ci-sdk and LLM-Router were outside REST scope. Their history was read from public clones.
 - `.l9/meta-authority.yaml` writer pins and vendored `SOURCE.txt` lineage are not observed by Topology.
 - Change impact was computed on the governance partition only.

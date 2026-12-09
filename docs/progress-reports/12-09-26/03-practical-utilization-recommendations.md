@@ -13,17 +13,18 @@ the evidence it rests on and what it cannot claim.
 
 | Fact | Value |
 |---|---|
-| Repositories in scope | 59 (54 with packets; Deckhouse and IB-Founderos-Runtime are empty) |
-| Capabilities observed | {{CAPS}} ({{CAP_MIX}}) |
-| Capabilities with an observed production implementation | {{PROD}} |
-| Capabilities exposed but with no observed consumer | {{UNCONSUMED}} |
-| Suspected overlaps (name or shape, not proven equivalence) | {{OVERLAPS}} |
-| Maturity bands | {{BANDS}} |
-| Repositories with a declared owner (CODEOWNERS) | 0 |
+| Repositories in scope | 59 (56 observed; Deckhouse and IB-Founderos-Runtime empty; odoo-enterprise over the packet bound) |
+| Capabilities observed | 137 (66 http-route, 38 command, 31 library-export, 2 service-action) |
+| Capabilities with an observed production implementation | 0 |
+| Capabilities exposed but with no observed consumer | 122 |
+| Suspected overlaps (name or shape, not proven equivalence) | 49 |
+| Maturity bands | 16 mature, 24 emerging, 16 nascent (56 observed) |
+| Observed repositories with a declared owner | 0 (56 of 56 carry an ownership gap) |
 
-Retiring L9_Original_Repo removed 225 of the 376 capabilities the
-org-enumerated run reported. Every one of them was single-repository and none
-had a production implementation. The capability picture below is therefore
+The two repositories outside scope (L9_Original_Repo by operator decision,
+golden-repo by admitted lifecycle) carried 239 of the 376 capabilities the
+org-enumerated run reported, including both observed production
+implementations. The capability picture below is therefore
 smaller and more honest than First Light II's headline.
 
 Capability is concentrated: Enrichment.Inference.Engine carries 28; Constellation.Gate,
@@ -62,7 +63,7 @@ vendoring, not independent implementations.
 
 Action: land #128/#129 in LLM-Router, tag v1.3.1, and make SEO-Bot and
 Website-Bot depend on the tag instead of a vendored tree. Owner LLM-Router.
-This removes 8 suspected-overlap capabilities and two drifting forks.
+This removes the largest suspected-overlap cluster and two drifting forks.
 
 ### R3 — Move L9-Ops-MCP and l9-state onto Meta v4.6.0
 
@@ -104,11 +105,14 @@ in live nodes when they are next touched. No migration campaign.
 
 ### R6 — Declare owners
 
-0 of 59 repositories has a CODEOWNERS file, so every capability is
+No observed repository declares a product owner, so every capability is
 `OWNER_NOT_DECLARED` and the `OWNERSHIP` decision is blocked in every partition.
-Action: one CODEOWNERS line per repository, starting with the seven Gate_SDK
-consumers and the five `/v1/execute` implementers (R1, R4), because those are
-where ownership questions will arise first.
+A CODEOWNERS file does not close this: Meta records it as review
+responsibility, not ownership (Meta #206).
+Action: set the product owner in each repository's existing L9 identity
+metadata (the `product.owner` field Meta already reads), starting with
+Gate_SDK, its seven consumers and the five `/v1/execute` implementers (R1, R4),
+because those are where ownership questions will arise first.
 
 ### R7 — Decide the fate of the empty and nascent tail
 
@@ -132,7 +136,7 @@ active shrinks every analysis and its noise; it is not a reason to add CI.
   and l9-ci-sdk, and l9-assurance and l9-ci-sdk, but nothing declares which
   consumes which. Change impact across CI is therefore unresolved; a declared
   dependency in either repository fixes it.
-- **No production evidence anywhere.** {{PROD}} capabilities have an observed
+- **No production evidence anywhere.** No active capability has an observed
   production implementation. "Unconsumed" means no consumer was *observed*,
   not that none exists.
 

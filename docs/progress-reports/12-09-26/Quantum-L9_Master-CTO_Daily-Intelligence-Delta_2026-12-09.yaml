@@ -16,6 +16,18 @@ assurance: Self-verified by the producing agent. Not independent assurance.
 reporting:
   snapshot_frozen_at_utc: '2026-12-09T21:45:22Z'
   baseline: First Light (2026-12-09, same day; frozen revisions reprocessed unchanged)
+observation_scope:
+  rule: admitted repository_registry lifecycle == current, minus explicit operator decisions
+  registry: {artifact_id: l9.repository-registry/global@1, admitted_release: v3.48.0, commit: a54511517fcccf91cdd08f3ab8ab9cd33cd035a8, sha256: ee2d03e6d4fc80184e5d428888db026fc4b12a013c44950e8752a129cf595afd}
+  in_scope: 59
+  observed: 56
+  excluded_by_admitted_lifecycle: [golden-repo]
+  excluded_by_operator_decision:
+  - repository: L9_Original_Repo
+    decision: retired, not part of the active constellation (operator, 2026-12-09)
+    registry_change: Quantum-L9/.github#348 (v3.57.0 candidate, not admitted)
+  receipt: first-light-ii/artifacts/snapshot-registry-scoped/observation-scope.json
+  superseded_scope: GitHub organization enumeration (61 repositories); kept as historical evidence under first-light-ii/artifacts/snapshot/
 producer_pair:
   meta_injector: {version: 4.6.0, commit: d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf, release: https://github.com/Quantum-L9/l9-meta-injector/releases/tag/v4.6.0}
   constellation_topology: {version: 4.1.0, commit: ec92dc81cbbf38dfebbbb06b71940b080126d35c, release: https://github.com/Quantum-L9/l9-constellation-topology/releases/tag/v4.1.0, meta_pin: d2aa9e6db97c27a63b0884ebb3a9633c803e3dbf}
@@ -23,6 +35,7 @@ producer_pair:
 artifacts:
   executive_report: 01-first-light-ii-executive-report.md
   runbook: 02-daily-observation-runbook.md
+  utilization_recommendations: 03-practical-utilization-recommendations.md
   manifest: first-light-ii/MANIFEST.json
   omitted_from_repository: per-partition uncertainty-json (about 9 MB); hashes are listed in MANIFEST.json
 signals:
@@ -36,6 +49,16 @@ signals:
   - Fixture-only dependency compiler-engine <- Gate_SDK removed.
   - 47 of 76 missing-owner findings now state declared review responsibility.
   open_defect: missing-ci still reported for IdeaOS, Mack-5.0 and l9-state despite .l9/ci.json; Meta does not observe that file (new Meta observation required; out of sprint scope).
+- id: constellation:active-ecosystem-capabilities
+  classification: intelligence_quality_change
+  observed_facts:
+  - Registry-scoped recompilation of P1 (36 -> 35 repositories) and P3 (16 -> 15); P2 and P4 unchanged; validation passed on 4/4 partitions.
+  - Capabilities 376 -> 137 (66 http-route, 38 command, 31 library-export, 2 service-action).
+  - Observed production implementations 2 -> 0; both were in the retired repositories.
+  - Suspected overlaps 139 -> 49; exposed with no observed consumer 346 -> 122.
+  - Dependency relations unchanged; ownership_gap 58 -> 56, adr_gap 37 -> 35.
+  - No observed repository declares a product owner; OWNERSHIP is decision-blocking in every partition.
+  coverage_note: '"No observed production implementation" and "no observed consumer" are observation statements, not evidence of absence.'
 - id: constellation:stale-meta-writer-pins
   classification: actionable_dependency_drift
   observed_facts:
@@ -78,7 +101,8 @@ decision_demonstrated:
   evidence: Resolution-aware impact from Meta resolves only Topology; Topology pin MATCHES_OBSERVED. Manual verification found the two writer-pinned consumers that the projection does not observe.
   recommended_campaign: Meta v4.6.0 adoption (L9-Ops-MCP, l9-state writer refs) plus Gate_SDK re-pins (IdeaOS, Mack-5.0).
 coverage_and_unknowns:
-- Two repositories empty or unreadable at the freeze.
+- Two in-scope repositories empty at the freeze (Deckhouse, IB-Founderos-Runtime).
+- odoo-enterprise in scope but unobserved: input exceeds the 256 MiB packet bound (not raised).
 - Gate_SDK, l9-ci-sdk and LLM-Router history read from public clones (outside session REST scope).
 - Not observed by Topology: meta-authority writer pins, vendored SOURCE.txt lineage, .l9/ci.json org CI.
 - Change impact computed on the governance partition only.
