@@ -18,6 +18,16 @@
         "tests/ops/memory/test_hook_relay.py",
         "tests/ops/memory/test_cross_repo_lifecycle.py"
       ]
+    },
+    {
+      "grantor": "session_0144YsS2S1kQ668c57hE8RJQ",
+      "grantee": "session_0144YsS1PeqpLHhHQpgMJLRH",
+      "granted_at": "2026-12-09T19:10:40Z",
+      "paths": [
+        "CANONICAL_LAW.md",
+        "AGENTS.md",
+        "docs/campaigns/memory-12-07-26/lanes/MEM23-ROOT.md"
+      ]
     }
   ],
   "auditors": [
