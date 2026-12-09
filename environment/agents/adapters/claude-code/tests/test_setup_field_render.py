@@ -3,8 +3,7 @@
 The field on claude.ai/code takes at most 100 lines of at most 200 bytes. A
 hand-condensed paste drifted from the stub (2026-11-20: the stored field was a
 condensed 2026-11-20.2 while the repository stub was 2026-11-20.3), so the field
-text is rendered from the stub, checked in beside SETUP_SCRIPT.md, and is the only
-thing a human pastes.
+text is rendered from the stub and is the only thing a human pastes.
 """
 
 from __future__ import annotations
@@ -18,12 +17,9 @@ from pathlib import Path
 import pytest
 
 ADAPTER = Path(__file__).resolve().parents[1]
-REPO = ADAPTER.parents[3]
 sys.path.insert(0, str(ADAPTER))
 
 import verify_account_env as vae  # noqa: E402
-
-FIELD = REPO / vae.SETUP_FIELD_REL
 
 
 def _commands(text: str) -> list[str]:
@@ -66,14 +62,8 @@ def test_render_fails_closed(stub: str, problem: str) -> None:
         vae.render_setup_field(stub)
 
 
-def test_checked_in_field_equals_a_fresh_render() -> None:
-    assert FIELD.read_text(encoding="utf-8") == vae.render_setup_field(), (
-        f"{vae.SETUP_FIELD_REL} is stale: run verify_account_env.py --emit-fields"
-    )
-
-
-def test_checked_in_field_fits_the_account_field() -> None:
-    text = FIELD.read_text(encoding="utf-8")
+def test_rendered_field_fits_the_account_field() -> None:
+    text = vae.render_setup_field()
     lines = text.splitlines()
     assert len(lines) <= vae.SETUP_FIELD_MAX_LINES
     assert all(len(line.encode("utf-8")) <= vae.SETUP_FIELD_MAX_LINE_BYTES for line in lines)
@@ -81,26 +71,16 @@ def test_checked_in_field_fits_the_account_field() -> None:
     assert lines[0] == "#!/usr/bin/env bash"
 
 
-def test_checked_in_field_carries_no_second_bootstrap_path() -> None:
-    text = FIELD.read_text(encoding="utf-8")
+def test_rendered_field_carries_no_second_bootstrap_path() -> None:
+    text = vae.render_setup_field()
     for word in ("DEGRADED", "materialize", "child-only", "l9_install_child_bootstrap"):
         assert word.lower() not in text.lower(), word
 
 
-def test_checked_in_field_keeps_every_stub_command() -> None:
-    text = FIELD.read_text(encoding="utf-8")
+def test_rendered_field_keeps_every_stub_command() -> None:
+    text = vae.render_setup_field()
     assert _commands(text) == _commands(vae.STUB.read_text(encoding="utf-8"))
     assert f'L9_STUB_REVISION="{vae.stub_revision_expected()}"' in text
-
-
-def test_paste_docs_name_the_rendered_file_as_the_only_paste() -> None:
-    index = (REPO / "docs" / "ACCOUNT_FIELDS.md").read_text(encoding="utf-8")
-    assert "docs/account-fields/SETUP_FIELD.txt` — the only thing to paste" in index
-    # SETUP_SCRIPT.md is optional (#1608 removed it); present, it must agree.
-    setup_doc = REPO / "docs" / "account-fields" / "SETUP_SCRIPT.md"
-    if setup_doc.is_file():
-        setup = setup_doc.read_text(encoding="utf-8")
-        assert "Paste exactly one thing: [`SETUP_FIELD.txt`](SETUP_FIELD.txt)" in setup
 
 
 # --- The 2026-11-20.4 move: every stub step now runs from web/setup.sh ---------
