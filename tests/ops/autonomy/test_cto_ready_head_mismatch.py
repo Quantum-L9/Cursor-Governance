@@ -102,3 +102,101 @@ def test_an_unreadable_live_head_is_named_not_matched(ws: Path, gh: Any) -> None
     )
     lines = _mismatch(result)
     assert len(lines) == 1 and lines[0].startswith(f"READY_HEAD_UNKNOWN {GH}#7"), lines
+
+
+# --- ready-check: a CTO HOLD and the campaign auditor's verdict (CTO ANSWER M-FR01-003) -------
+#
+# #1654 merged at 21:41Z while HOLD [M-160] was active, and #1718 was queued with an AUDIT PASS
+# from a session that was not the campaign's auditor. ready-check now refuses the ready line
+# while the campaign's registry record is HELD (or its hold cannot be read), and, when the
+# campaign auditor is named, unless that auditor's AUDIT PASS is at the live head and none of
+# its verdicts there is a FAIL.
+
+import merge_policy  # noqa: E402
+
+FULL = "c" * 40
+CAMPAIGN_AUDITOR = "session_campaign_auditor"
+
+
+class _Met:
+    findings: list[Any] = []
+    met = True
+    verdict_comment = 1
+
+
+class _Comments:
+    def __init__(self, *verdicts: tuple[str, str]):
+        self.rows = [
+            {
+                "id": index + 1,
+                "created_at": f"2026-12-08T23:5{index}:00Z",
+                "body": f"AUDIT {verdict} {GH}#7@{FULL}\n\nAuditor: {auditor}\n",
+            }
+            for index, (verdict, auditor) in enumerate(verdicts)
+        ]
+
+    def pull_head(self, repo: str, pr: int) -> str:
+        return FULL
+
+    def issue_comments(self, repo: str, pr: int) -> list[dict[str, Any]]:
+        return self.rows
+
+
+def _ready(monkeypatch: Any, client: Any, **kwargs: Any) -> dict[str, Any]:
+    monkeypatch.setattr(merge_policy, "evaluate", lambda *a, **k: _Met())
+    return cto_campaign.ready_check(
+        GH,
+        7,
+        fetch=lambda repo, pr: {"state": "open", "head": FULL},
+        verdict_client=client,
+        checks_client=object(),
+        merge_facts=object(),
+        all_checks=lambda repo, head: [],
+        **kwargs,
+    )
+
+
+def _codes(verdict: dict[str, Any]) -> list[str]:
+    return [finding.split(":")[0] for finding in verdict["findings"]]
+
+
+def test_a_held_campaign_refuses_the_ready_line(monkeypatch: Any) -> None:
+    held = {"status": "ok", "hold": {"held": True, "since": "2026-12-08T21:00:00Z"}}
+    verdict = _ready(monkeypatch, _Comments(("PASS", CAMPAIGN_AUDITOR)), hold=lambda: held)
+    assert verdict["ready"] is False and "CAMPAIGN_HOLD" in _codes(verdict)
+
+
+def test_an_unreadable_hold_refuses_the_ready_line(monkeypatch: Any) -> None:
+    unknown = {"status": "unknown", "reason": "registry unreadable", "hold": None}
+    verdict = _ready(monkeypatch, _Comments(("PASS", CAMPAIGN_AUDITOR)), hold=lambda: unknown)
+    assert verdict["ready"] is False and "CAMPAIGN_HOLD_UNKNOWN" in _codes(verdict)
+
+
+def test_a_released_or_absent_hold_leaves_the_ready_line(monkeypatch: Any) -> None:
+    for record in (
+        {"status": "ok", "hold": {"held": False, "since": None, "released_by": "D1"}},
+        {"status": "absent", "hold": None},
+    ):
+        verdict = _ready(
+            monkeypatch, _Comments(("PASS", CAMPAIGN_AUDITOR)), hold=lambda r=record: r
+        )
+        assert verdict["ready"] is True, verdict
+
+
+def test_a_pass_from_another_auditor_is_not_the_campaign_auditors(monkeypatch: Any) -> None:
+    client = _Comments(("PASS", "session_someone_else"))
+    verdict = _ready(monkeypatch, client, auditors=[CAMPAIGN_AUDITOR])
+    assert verdict["ready"] is False and "CAMPAIGN_AUDITOR_PASS_MISSING" in _codes(verdict)
+
+
+def test_a_campaign_auditor_fail_at_the_head_refuses(monkeypatch: Any) -> None:
+    client = _Comments(("PASS", "session_someone_else"), ("FAIL", CAMPAIGN_AUDITOR))
+    verdict = _ready(monkeypatch, client, auditors=[CAMPAIGN_AUDITOR])
+    assert verdict["ready"] is False and "CAMPAIGN_AUDITOR_FAIL" in _codes(verdict)
+
+
+def test_the_campaign_auditors_pass_at_the_head_stands(monkeypatch: Any) -> None:
+    verdict = _ready(
+        monkeypatch, _Comments(("PASS", CAMPAIGN_AUDITOR)), auditors=[CAMPAIGN_AUDITOR]
+    )
+    assert verdict["ready"] is True, verdict
