@@ -430,3 +430,27 @@ class PecStepEightShapes(_Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# AUDITOR-SECTION-BEGIN (FAIL 7534659677 on #1716 @ce9af273, criterion reproduced by
+# session_0144YsS4PAADzHenhW2ybtKn: the earlier auditor's commit d2832f09 is on no reachable ref)
+class AuditNegatedWithoutIsUse(_Base):
+    """A negation before `without`/`nor` is a double negative: the clause requires the stack."""
+
+    def test_audit_a_negated_without_still_requires_the_stack(self) -> None:
+        for text in (
+            "Never deploy without Docker.",
+            "No merge without a docker build.",
+            "Do not release without a Docker image.",
+        ):
+            for field in ("objective", "tasks"):
+                with self.subTest(text=text, field=field):
+                    self.assertIn("docker", self.names(text, field))
+
+    def test_audit_a_plain_without_stays_a_prohibition(self) -> None:
+        for field in ("objective", "tasks"):
+            with self.subTest(field=field):
+                self.assertNotIn("docker", self.names("Run the suite without Docker.", field))
+
+
+# AUDITOR-SECTION-END
