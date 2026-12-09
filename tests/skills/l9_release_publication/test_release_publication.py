@@ -457,7 +457,6 @@ def test_legacy_workflow_only_where_applicable_and_says_why():
 # ---- routing: a normal release request and a CTO-delegated release find this skill --
 
 
-
 def _route(prompt: str):
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
