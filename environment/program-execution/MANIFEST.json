@@ -2422,6 +2422,10 @@
       "sha256": "58876b5ce81f852038a44169a2c40f19e127500d32cce728aa026200d31dd87c"
     },
     {
+      "path": "scripts/tests/test_markdown_route_fidelity.py",
+      "sha256": "2ac64d2961407d1fe473523bf0d97efd826d9ec307a964feed2f48ad5b0609f9"
+    },
+    {
       "path": "scripts/tests/test_pe_local_commit_only.py",
       "sha256": "b4535bdcd7431cc4137a4a95a7521da586ae5e374371eca9805ecea3bd410494"
     },
