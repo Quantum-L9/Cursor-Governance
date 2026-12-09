@@ -245,9 +245,33 @@ def _is_prohibited(text: str, start: int, end: int) -> bool:
     Fails closed: any mention this cannot positively read as forbidden is use.
     """
     left, right = _clause_bounds(text, start, end)
-    if _prefix_prohibits(text[left:start]):
+    prefix, suffix = text[left:start], text[end:right]
+    if _double_negation(prefix, suffix):
+        return False
+    if _prefix_prohibits(prefix):
         return True
-    return _suffix_prohibits(text[end:right])
+    return _suffix_prohibits(suffix)
+
+
+#: Leads that negate only when nothing else in the clause does: "deploy without
+#: Docker" forbids Docker, "never deploy without Docker" requires it.
+_DEPENDENT_LEAD_RE = re.compile(r"(?:without|nor)\b", re.I)
+
+
+def _double_negation(prefix: str, suffix: str) -> bool:
+    """True when a ``without``/``nor`` lead shares its clause with another negation.
+
+    Audit of #1716 @ ce9af273: judging only the last lead read "Never deploy
+    without Docker", "No merge without a docker build" and "Do not release without a
+    Docker image" as forbidding Docker. Each requires it. Every lead in the clause,
+    on either side of the mention, is judged; two negations of which one is
+    ``without``/``nor`` are read as use (fail closed), whatever their order
+    ("Without Docker, never deploy").
+    """
+    leads = [*_PROHIBITION_LEAD_RE.finditer(prefix), *_PROHIBITION_LEAD_RE.finditer(suffix)]
+    if len(leads) < 2:
+        return False
+    return any(_DEPENDENT_LEAD_RE.fullmatch(lead.group(0)) for lead in leads)
 
 
 def _used(pattern: re.Pattern[str], text: str) -> bool:
