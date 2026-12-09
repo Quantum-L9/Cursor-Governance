@@ -25,10 +25,7 @@
       "exited_at": "2026-12-08T23:48:37.400049+00:00",
       "lane": "DEPLOCK",
       "launched_at": "2026-12-08T23:33:45.842177+00:00",
-      "paths": [
-        "requirements/runtime.lock",
-        "docs/campaigns/sce-rel/DEPLOCK/REPORT.md"
-      ],
+      "paths": ["requirements/runtime.lock", "docs/campaigns/sce-rel/DEPLOCK/REPORT.md"],
       "runner_pid": 5247,
       "spec": "specs/DEPLOCK/CAMPAIGN_SOURCE.yaml",
       "state": "failed",
@@ -57,9 +54,7 @@
       "exited_at": "2026-12-08T22:33:08.144546+00:00",
       "lane": "AUTH-RECON",
       "launched_at": "2026-12-08T22:20:05.874789+00:00",
-      "paths": [
-        "docs/campaigns/sce-rel/AUTH-RECON/REPORT.md"
-      ],
+      "paths": ["docs/campaigns/sce-rel/AUTH-RECON/REPORT.md"],
       "runner_pid": 5861,
       "spec": "specs/AUTH-RECON/CAMPAIGN_SOURCE.yaml",
       "state": "done",
