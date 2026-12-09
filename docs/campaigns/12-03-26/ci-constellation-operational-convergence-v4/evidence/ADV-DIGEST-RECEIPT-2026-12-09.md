@@ -1,10 +1,7 @@
 # ADV-DIGEST receipt — 2026-12-09
 
-Status: **live digest produced on run `48023458856`. Run admissibility is PENDING a CTO decision.**
-The lane says to use the "latest successful" nightly-sink run within its 14-day retention. No such run
-exists (see Run selection), which is the lane's first stop condition. The digest below is evidence prepared
-on the newest in-retention run. It counts as the lane's digest only if the CTO admits that run.
-T04: **NOT_RUN** (D23) until a different agent regenerates the same digest hash.
+Status: **live digest produced on nightly-sink run `48023458856`, admitted by CTO ruling.** T04: **NOT_RUN**
+(D23) until a different agent regenerates the same digest hash.
 
 Advisory only (D06/D26): this receipt gates nothing, opens nothing in any consumer repository, claims no
 prevention effectiveness or corpus support, and adds no rule ids. A `candidate shared upstream cause` stays a
@@ -48,8 +45,7 @@ candidate until Meta/TOP read-only intelligence (NF22) or Intelligence evidence 
 
 Every failing step runs after the bundle and `validate-bundle` steps. All 20 artifacts are `expired: false`.
 The lane spec cites failed run `47301120016` as the first consumer signal. Whether a run with a `failure`
-conclusion and successful bundle steps satisfies "latest successful" is the CTO's decision (CTO-QUESTION,
-2026-12-09). This receipt does not decide it.
+conclusion and successful bundle steps satisfies "latest successful" was decided by the CTO (see Run admission).
 
 Main heads at run time come from the plan job log
 (`gh api --allow-escape-sequences repos/Quantum-L9/l9-ci-core/actions/jobs/147330079783/logs`, exit 0, lines 124–128):
@@ -61,6 +57,35 @@ Main heads at run time come from the plan job log
 | Enrichment.Inference.Engine | `d7f7b810c35a3fd0fce73b0464a428d6960fca6b` |
 | l9-ci-sdk | `342f80b547eb228b394cb70464d34ac0897ec2bc` |
 | l9-ci-core | `a4f5df5e8864beecd6df55b23c6a9164a643a757` |
+
+## Run admission (CTO master ruling, 2026-12-09)
+
+The lane's "latest successful" criterion is **waived for this run only**, by CTO answer from session
+`session_013kCcgKNmScTeBK6B9T9fpE`:
+
+- Run id: `48023458856`.
+- Run attempt: `1`.
+- Head SHA: `a4f5df5e8864beecd6df55b23c6a9164a643a757`, from `gh api repos/Quantum-L9/l9-ci-core/actions/runs/48023458856`, exit 0.
+- Event: `schedule`, 2026-12-08.
+- Conclusion: **`failure`**.
+
+Per-repository bundle artifacts in this run. `finding-bundle.raw*.json` files are excluded.
+
+| Repository | Artifact (id) | `finding-bundle.json` present | `schema == l9.finding-bundle/v1` | revision == main head at run |
+|---|---|---|---|---|
+| Cursor-Governance | `l9-semgrep-nightly-quantum-l9-cursor-governance-48023458856-1` (16151295888) | yes | pass | yes |
+| Cursor-Governance | `l9-instance-bundles-nightly-quantum-l9-cursor-governance-1` (16149733766) | yes: `consumer-…`, `typescript/` | pass, pass | yes, yes |
+| Cognitive.Engine.Graphs | `l9-semgrep-nightly-quantum-l9-cognitive-engine-graphs-48023458856-1` (16151056204) | yes | pass | yes |
+| Cognitive.Engine.Graphs | `l9-instance-bundles-nightly-quantum-l9-cognitive-engine-graphs-1` (16150038003) | yes: `consumer-…` | pass | yes |
+| Enrichment.Inference.Engine | `l9-semgrep-nightly-quantum-l9-enrichment-inference-engine-48023458856-1` (16151501743) | yes | pass | yes |
+| Enrichment.Inference.Engine | `l9-instance-bundles-nightly-quantum-l9-enrichment-inference-engine-1` (16151455974) | yes: `consumer-…` | pass | yes |
+| l9-ci-sdk | `l9-semgrep-nightly-quantum-l9-l9-ci-sdk-48023458856-1` (16151606516) | yes | pass | yes |
+| l9-ci-sdk | `l9-instance-bundles-nightly-quantum-l9-l9-ci-sdk-1` (16150283127) | **no**: `aggregate.json`, `inventory.json`, `plan.json`, `results/semgrep-python.json` only | UNKNOWN (no bundle) | UNKNOWN |
+| l9-ci-core | `l9-semgrep-nightly-quantum-l9-l9-ci-core-48023458856-1` (16151216216) | yes | pass | yes |
+| l9-ci-core | `l9-instance-bundles-nightly-quantum-l9-l9-ci-core-1` (16150158536) | **no**: same four files | UNKNOWN (no bundle) | UNKNOWN |
+
+Result: 9 bundles present, 9 pass, 0 refused. The two instance-bundle artifacts without a bundle are UNKNOWN;
+they are named here, not omitted.
 
 ## Regeneration (T04), exact commands, all run 2026-12-09 with exit 0
 
@@ -265,12 +290,9 @@ Cross-repository candidates (same canonical id in two or more repositories):
 
 ## Residual
 
-- **Run admissibility:** CTO-QUESTION. Is `48023458856` (conclusion `failure`, bundle steps successful) the
-  lane's run? If not, the lane stops: there has been no successful nightly-sink run within retention since
-  2026-11-21.
+- **Run admissibility:** decided by the CTO master ruling above; the waiver covers this run only.
 - **Nightly-sink failures:** `failure` on every scheduled run since 2026-11-22 (ratchet and SARIF-upload
   steps). This is a Core observation, outside this lane's write scope; the owner is the CTO.
 - **Prior signal:** the lane brief records 38 `L9-PYTHON-BROAD-EXCEPT` in CEG at run `47301120016`; this run
   shows 25. The count is reported as observed. No cause or effectiveness is claimed.
-- **Open items:** Meta/TOP attribution UNKNOWN (NF22). T04 NOT_RUN. CI run ids: none yet. PR: not published
-  pending the run decision.
+- **Open items:** Meta/TOP attribution UNKNOWN (NF22). T04 NOT_RUN. CI run ids: none yet. PR: through `make pr`.
