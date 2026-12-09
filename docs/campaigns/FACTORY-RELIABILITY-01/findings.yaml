@@ -547,8 +547,7 @@ findings:
   tracking: FACTORY-RELIABILITY-01/PE-HARDEN lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
     2026-12-08T23:53Z))
 - id: FR-040
-  title: 'PEC diagnostics: the canary drops the 403 body; T-4A verification_deadlock is unexplained; PROJ-IDENTITY-REGEN
-    needs a re-spec.'
+  title: 'PEC diagnostics: the canary drops the 403 body; PROJ-IDENTITY-REGEN needs a re-spec.'
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   workstream: W1
@@ -556,9 +555,11 @@ findings:
   disposition: routed
   evidence:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
   owner: PEC-CONVERGE
   tracking: FACTORY-RELIABILITY-01/PEC-CONVERGE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
     2026-12-08T23:53Z))
+  notes: Topology T-4A split out (FR-M8, out of scope)
 - id: FR-041
   title: '#1691 FAIL: a refused generator run does not restore the worktree.'
   sources:
@@ -793,8 +794,9 @@ findings:
   disposition: routed
   evidence:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  owner: Memory owners
-  tracking: l9-graphite-memory#306
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: Memory CTO session_0144YsS1PeqpLHhHQpgMJLRH
+  tracking: Memory CTO lane (MEM-G6, MEM-I9b, memory#306 carrier lines, GRAPH-ON, MEM23)
   notes: 'cross-repo: tracked here only'
 - id: FR-060
   title: 'Compiler: NOTES (a)/(b), DEPLOCK not converged, #149, 9294e4e post-hoc audit, D-STATE-FIRST
@@ -803,15 +805,14 @@ findings:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   workstream: W6
   lane: FINDINGS-STATE
-  disposition: routed
+  disposition: blocked
   evidence:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  owner: Compiler owners
-  tracking: compiler#149
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
   notes: 'cross-repo: tracked here only'
+  unblocker: waiting on queued Quantum-L9/.github PRs to merge (FR-M8)
 - id: FR-061
-  title: 'sdk#165/#166 wait on #1691 and core#463; engine#148 needs a verdict; re-run Topology #92/#91
-    and Meta #172/#173.'
+  title: 'sdk#165/#166 wait on #1691 and core#463.'
   sources:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   workstream: W6
@@ -819,9 +820,10 @@ findings:
   disposition: routed
   evidence:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  owner: core/sdk/engine/topology/meta owners
-  tracking: 'Quantum-L9/l9-ci-sdk#165, #166; engine#148'
-  notes: 'cross-repo: tracked here only'
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: l9-ci-sdk owners
+  tracking: 'Quantum-L9/l9-ci-sdk#165, #166'
+  notes: 'cross-repo: tracked here only; engine#148 and Topology/Meta re-runs split out (FR-M8)'
 - id: FR-062
   title: tests/governance/test_ci_core_pec_campaign_sources.py had no REPO_TEST_FAST_PATHS line, so the
     two CI-coverage tests failed on every PR merge ref.
@@ -873,8 +875,10 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/claude-code/CTO-HANDOFF-ci-core-analyze-01/docs/roadmap/end-session-briefs/session_01X2K62HQm161oxvQHXctmSb/01-repository-handoff.md
   - Quantum-L9/l9-eie#569 (partial)
-  owner: EIE owners
-  tracking: EIE#569
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: out of scope (owner session unreachable)
+  tracking: 'none: Meta/Topology/EIE/CEG belong to another, unreachable session; not a campaign dependency
+    (FR-M8)'
 - id: FR-066
   title: l9-ci-core Release run 43715824178 fails on missing vars.BIRTH_APP_ID; the established names
     are BIRTH_SOURCE_APP_ID/BIRTH_SOURCE_APP_PRIVATE_KEY (CORE-RELEASE-BIRTH not started).
@@ -932,8 +936,10 @@ findings:
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1694
-  owner: PEC-CONVERGE
-  tracking: CG#1694 follow-up
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: out of scope (owner session unreachable)
+  tracking: 'none: Meta/Topology/EIE/CEG belong to another, unreachable session; not a campaign dependency
+    (FR-M8)'
 - id: FR-070
   title: PE-B's sdk/engine grant PRs are blocked on the auditor brief digest; the recovery route (CTO-PEC,
     option b) halted and must be re-routed.
@@ -1138,14 +1144,15 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
   workstream: W5
   lane: VAULT-ACCESS
-  disposition: blocked
+  disposition: routed
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  unblocker: operator creates the l9_graph_reader Neo4j user on C1 and stores its credential
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: Memory CTO session_0144YsS1PeqpLHhHQpgMJLRH
+  tracking: Memory CTO lane (MEM-G6, MEM-I9b, memory#306 carrier lines, GRAPH-ON, MEM23)
 - id: FR-086
   title: 'Pending operator decisions: close core#442, the expired mcp Semgrep exceptions, memory 3.4.6
-    deploy approval (run 48080230260), and EIE×CEG D19/Q-R1VOCAB/Q-CRITERIA/Q-SECTRIAGE/OD-9/OD-10/#400
-    D-4/#440.'
+    deploy approval (run 48080230260).'
   sources:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
   workstream: W6
@@ -1153,8 +1160,9 @@ findings:
   disposition: blocked
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  unblocker: 'operator decisions listed in the master handoff (Operator-only #4, Memory 3.4.6, Open decisions
-    EIE×CEG)'
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  unblocker: 'operator decisions listed in the master handoff (Operator-only #4, Memory 3.4.6)'
+  notes: EIE×CEG decisions split out (FR-M8, out of scope)
 - id: FR-087
   title: 'Optional housekeeping: re-run GitGuardian on memory#302, delete memory claude/mem-gq1-graph-on-qualification-v1..v4
     and audit/MEM-GQ1(c) branches.'
@@ -1174,10 +1182,12 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
   workstream: W1
   lane: PEC-CONVERGE
-  disposition: blocked
+  disposition: routed
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  unblocker: PE-HARDEN verify fail-open fix, then MEM-I9b-R-S (spec 060040da) re-runs
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: Memory CTO session_0144YsS1PeqpLHhHQpgMJLRH
+  tracking: Memory CTO lane (MEM-G6, MEM-I9b, memory#306 carrier lines, GRAPH-ON, MEM23)
 - id: FR-089
   title: 'Memory follow-ups: P3 session 3821493d CLOSE_GAP repair; memory #269/#146 re-probe against live
     3.4.6.'
@@ -1188,8 +1198,9 @@ findings:
   disposition: routed
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  owner: Memory CTO
-  tracking: memory#269, memory#146
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: Memory CTO session_0144YsS1PeqpLHhHQpgMJLRH
+  tracking: Memory CTO lane (MEM-G6, MEM-I9b, memory#306 carrier lines, GRAPH-ON, MEM23)
   notes: 'cross-repo: tracked here only'
 - id: FR-090
   title: Lane CORE-354 (workflow_sha) is ordered but not landed.
@@ -1262,12 +1273,12 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/cto-compiler/sce-rel-handoff/docs/roadmap/end-session-briefs/session_01X2K62JU8Bapu1CMGNejt4w/01-repository-handoff.md
   workstream: W6
   lane: FINDINGS-STATE
-  disposition: routed
+  disposition: blocked
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/cto-compiler/sce-rel-handoff/docs/roadmap/end-session-briefs/session_01X2K62JU8Bapu1CMGNejt4w/01-repository-handoff.md
-  owner: CTO-COMPILER
-  tracking: REL20-NOTES / compiler#149
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
   notes: 'cross-repo: tracked here only'
+  unblocker: waiting on queued Quantum-L9/.github PRs to merge (FR-M8)
 - id: FR-096
   title: The first REL20-NOTES run f7179e was rejected for a spec YAML defect and missing PyYAML.
   sources:
@@ -1287,12 +1298,12 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/cto-compiler/sce-rel-handoff/docs/roadmap/end-session-briefs/session_01X2K62JU8Bapu1CMGNejt4w/01-repository-handoff.md
   workstream: W6
   lane: FINDINGS-STATE
-  disposition: routed
+  disposition: blocked
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/cto-compiler/sce-rel-handoff/docs/roadmap/end-session-briefs/session_01X2K62JU8Bapu1CMGNejt4w/01-repository-handoff.md
-  owner: CTO-COMPILER
-  tracking: 'compiler#110, #111, #63, #64, #143'
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
   notes: 'cross-repo: tracked here only'
+  unblocker: waiting on queued Quantum-L9/.github PRs to merge (FR-M8)
 - id: FR-098
   title: Compiler gates stay closed until .github v3.49.0 is admitted (pattern_port_obligations.py:56,
     projection.py:389, implementation.py:56, distribution_plan.py:78, repository_projection.py:33, binding_selection.py:30);
@@ -1304,8 +1315,8 @@ findings:
   disposition: blocked
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/agent/cto-compiler/sce-rel-handoff/docs/roadmap/end-session-briefs/session_01X2K62JU8Bapu1CMGNejt4w/01-repository-handoff.md
-  unblocker: operator admits .github v3.49.0 (D65 rehearsal); F04 owners in .github, l9-state, l9-conformance
-    resolve Q1-Q10
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  unblocker: waiting on queued Quantum-L9/.github PRs to merge (FR-M8)
 - id: FR-099
   title: pec-container.yaml has no l9-semantic-compiler-engine target; under the default target the venv
     lacks PyYAML and 88 test modules fail to collect.
@@ -1508,9 +1519,10 @@ findings:
   disposition: routed
   evidence:
   - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
-  owner: PEC-CONVERGE
-  tracking: FACTORY-RELIABILITY-01/PEC-CONVERGE lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
-    2026-12-08T23:53Z))
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: out of scope (owner session unreachable)
+  tracking: 'none: Meta/Topology/EIE/CEG belong to another, unreachable session; not a campaign dependency
+    (FR-M8)'
 - id: FR-115
   title: 'pe-arch-intent-consumer: The architecture intent has no consumer in the compiler.'
   sources:
@@ -1564,8 +1576,8 @@ findings:
   owner: PEC-CONVERGE
   tracking: CG#1716
 - id: FR-119
-  title: 'core-verify-system-pyopenssl: l9-ci-core org-ci.yml:3071 uses the system python3, which breaks
-    l9-state#9.'
+  title: 'core-verify-system-pyopenssl: l9-ci-core org-ci.yml:3071 uses the system python3 instead of
+    the pinned interpreter.'
   sources:
   - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
   workstream: W7
@@ -1573,9 +1585,10 @@ findings:
   disposition: blocked
   evidence:
   - Quantum-L9/l9-ci-core:.github/workflows/org-ci.yml#L3071
-  - Quantum-L9/l9-state#9
   - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
   unblocker: operator decision on the l9-ci-core verify interpreter (routed to l9-ci-core owners)
+  notes: 'l9-state is out of scope (FR-M8): Quantum-L9/l9-state#9 is context only'
 - id: FR-120
   title: 'CONSTELLATION-CONT PRs adopted into this campaign: #1716, #1695/#1714, #1717/#1720, #1719.'
   sources:
@@ -1602,3 +1615,72 @@ findings:
   evidence:
   - CTO ANSWER FR-M7 (master M-FR01-010, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:21Z)
   unblocker: W1 qualified (PE-HARDEN verify fail-open, empty-diff guard, base_ref; FR-011)
+- id: FR-122
+  title: Topology T-4A verification_deadlock is unexplained.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: out of scope (owner session unreachable)
+  tracking: 'none: Meta/Topology/EIE/CEG belong to another, unreachable session; not a campaign dependency
+    (FR-M8)'
+- id: FR-123
+  title: engine#148 (ENGINE-F04-1R, compiler repo) needs an audit verdict.
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: blocked
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  unblocker: waiting on queued Quantum-L9/.github PRs to merge (FR-M8)
+- id: FR-124
+  title: 'Re-run Topology #92/#91 and Meta #172/#173 (Organization CI, stale OOM runs).'
+  sources:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  workstream: W7
+  lane: CI-MAIN
+  disposition: routed
+  evidence:
+  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: out of scope (owner session unreachable)
+  tracking: 'none: Meta/Topology/EIE/CEG belong to another, unreachable session; not a campaign dependency
+    (FR-M8)'
+- id: FR-125
+  title: 'EIE×CEG open operator decisions: D19, Q-R1VOCAB, Q-CRITERIA, Q-SECTRIAGE, OD-9 (#535), OD-10,
+    #400 D-4, breaker semantics, #440 thresholds.'
+  sources:
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  workstream: W6
+  lane: FINDINGS-STATE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  owner: out of scope (owner session unreachable)
+  tracking: 'none: Meta/Topology/EIE/CEG belong to another, unreachable session; not a campaign dependency
+    (FR-M8)'
+- id: FR-126
+  title: '#1716 (PEC-STACK-PROOF) merged at 00:42Z with no verdict from our auditor; fix-forward lane
+    STACKPROOF-FIX.'
+  sources:
+  - CTO ANSWER FR-M8 (master M-FR01-012, session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T00:48Z)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1716
+  workstream: W1
+  lane: PEC-CONVERGE
+  disposition: routed
+  evidence:
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1716
+  - Quantum-L9/Cursor-Governance@3c7229c3 (merged 2026-12-09T00:42:22Z, head f3067390)
+  owner: PEC-CONVERGE
+  tracking: STACKPROOF-FIX lane
