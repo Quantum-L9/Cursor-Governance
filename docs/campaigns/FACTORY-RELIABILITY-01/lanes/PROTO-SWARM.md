@@ -54,3 +54,20 @@ Use existing mechanisms; build no new orchestration framework. Do not touch
 - Not done here: the merge-queue enqueue path (`stack_safe_merge.py --queue`) reads
   no campaign. Gating it on HOLD and the campaign auditor is a merge-tool change and
   is raised to the CTO.
+
+## Added by master M-FR01-011 (P0): ready-check refuses an unmergeable or wrongly audited PR
+
+Witnesses: #1709 merged at 00:02Z while held; #1718 was queued at 23:56Z with no
+campaign-auditor verdict; ready-check reported #1717 READY on another account's PASS at
+an older head (carried as a pure base merge) while GitHub showed `mergeable_state`
+"dirty".
+
+- `ready_check` refuses `mergeable_state` dirty, behind, blocked or unknown
+  (`MERGEABLE_STATE_<STATE>`). "unknown" is GitHub still computing it: not proven.
+- `cto_campaign.py auditor set --session <id>` registers the campaign's auditor(s)
+  beside campaign.json (`.l9/cto-mode/auditors.json`, `l9.cto-auditors/v1`).
+  `ready-check` applies the registered auditor by default (`--auditor` overrides), so a
+  PASS from any other session is `CAMPAIGN_AUDITOR_PASS_MISSING`. An unreadable or
+  malformed registration is an error, never "no auditor".
+- Decision: the registration is a sidecar file, not a campaign.json field, so the
+  campaign schema (outside this PR's footprint) is unchanged.

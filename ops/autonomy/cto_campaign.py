@@ -1616,6 +1616,56 @@ def campaign_auditor_findings(
     return out
 
 
+#: M-FR01-011: GitHub mergeable states under which a ready line never stands. "unknown" is
+#: GitHub still computing it: not proven mergeable, so not ready (L9-UNKNOWN-001).
+NOT_MERGEABLE_STATES = frozenset({"dirty", "behind", "blocked", "unknown"})
+#: The campaign's registered auditor sessions (M-FR01-011), beside campaign.json.
+AUDITORS_FILE = "auditors.json"
+AUDITORS_SCHEMA = "l9.cto-auditors/v1"
+
+
+def auditors_path(workspace: Path) -> Path:
+    return campaign_path(workspace).parent / AUDITORS_FILE
+
+
+def registered_auditors(workspace: Path) -> list[str]:
+    """The campaign's registered auditor sessions; empty when none is registered.
+
+    An unreadable or malformed file is an error, never "no auditor" (L9-UNKNOWN-001).
+    """
+    path = auditors_path(workspace)
+    if not path.exists():
+        return []
+    document = _read_json(path)
+    sessions = document.get("auditors") if isinstance(document, dict) else None
+    if (
+        not isinstance(document, dict)
+        or document.get("schema") != AUDITORS_SCHEMA
+        or not isinstance(sessions, list)
+        or not all(isinstance(item, str) and item for item in sessions)
+    ):
+        raise CampaignError(f"{path} is not a {AUDITORS_SCHEMA} document")
+    return list(sessions)
+
+
+def set_auditors(workspace: Path, sessions: Sequence[str]) -> list[str]:
+    """Register the campaign's auditor sessions (replacing any earlier registration)."""
+    load_campaign(workspace)  # only a campaign has auditors
+    unique = list(dict.fromkeys(s for s in sessions if s))
+    if not unique:
+        raise CampaignError("auditor set needs at least one --session")
+    _write_json(
+        auditors_path(workspace),
+        {
+            "schema": AUDITORS_SCHEMA,
+            "grants_permission": False,
+            "auditors": unique,
+            "updated_at": now_iso(),
+        },
+    )
+    return unique
+
+
 def campaign_ready_gate(
     verdict: dict[str, Any],
     *,
@@ -1697,6 +1747,13 @@ def ready_check(
         fix_first = [f"FIX_FIRST_CHECKS_UNREADABLE: {exc}"]
     else:
         fix_first = fix_first_findings(head_checks)
+    # M-FR01-011: #1717 was reported READY while GitHub showed mergeable_state "dirty".
+    mergeable = pull.get("mergeable_state")
+    if mergeable in NOT_MERGEABLE_STATES:
+        fix_first.append(
+            f"MERGEABLE_STATE_{str(mergeable).upper()}: GitHub reports mergeable_state "
+            f"{mergeable!r} at {pull['head'][:12]}; merge the base or repair it first"
+        )
     return {
         "repo": repo,
         "pr": pr,
@@ -2933,6 +2990,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_fill.add_argument("--dry-run", action="store_true", help="compute READY; launch nothing")
     p_fill.add_argument("--json", action="store_true")
 
+    p_auditor = sub.add_parser("auditor", help="the campaign's registered auditor sessions")
+    auditor_sub = p_auditor.add_subparsers(dest="auditor_command", required=True)
+    p_auditor_set = auditor_sub.add_parser("set", help="register the campaign's auditor(s)")
+    p_auditor_set.add_argument(
+        "--session", action="append", required=True, dest="sessions", help="repeatable"
+    )
+    p_auditor_set.add_argument("--json", action="store_true")
+    auditor_sub.add_parser("show", help="print the registered auditors").add_argument(
+        "--json", action="store_true"
+    )
+
     p_ready = sub.add_parser(
         "ready-check",
         help="refuse a ready-to-merge line unless AUDIT PASS is at the live head and every "
@@ -3193,6 +3261,17 @@ def run(args: argparse.Namespace) -> int:
         for line in result["idle_lines"] + pec_fill.wait_lines(result):
             print(line)
         return 0
+    if args.command == "auditor":
+        sessions = (
+            set_auditors(workspace, args.sessions)
+            if args.auditor_command == "set"
+            else registered_auditors(workspace)
+        )
+        if json_out:
+            _emit({"auditors": sessions})
+        else:
+            print("AUDITORS " + (", ".join(sessions) or "none registered"))
+        return 0
     if args.command == "ready-check":
         hold_reader = None
         if campaign_path(workspace).exists():
@@ -3208,7 +3287,10 @@ def run(args: argparse.Namespace) -> int:
                 )
 
         verdict = ready_check(args.repo, args.pr)
-        verdict = campaign_ready_gate(verdict, auditors=args.auditors, hold=hold_reader)
+        auditors = args.auditors or (
+            registered_auditors(workspace) if campaign_path(workspace).exists() else []
+        )
+        verdict = campaign_ready_gate(verdict, auditors=auditors, hold=hold_reader)
         if campaign_path(workspace).exists():
             # #1446, CL8: a lane assigned on a brief is ready only with its published spec
             # bound and agreeing with that brief (or the divergence reconciled).
