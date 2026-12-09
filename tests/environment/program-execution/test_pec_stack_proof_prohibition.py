@@ -454,3 +454,34 @@ class AuditNegatedWithoutIsUse(_Base):
 
 
 # AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (audit of #1764 @5ddf5f4acebdf2ecfe917bab8f4c272033654ab4, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). `nor` continues a prohibition; it does not negate it. At
+# 16230e4b (#1716's prohibition commit) each clause below was a prohibition; the double-negative
+# fix b3825af9 (now on main) reads every one as use, so a campaign that forbids the stack is
+# made to prove it.
+class AuditNorContinuesAProhibition(_Base):
+    """A prohibition followed by `nor <other>` still prohibits the first stack."""
+
+    def test_audit_a_prohibition_continued_by_nor_is_not_use(self) -> None:
+        for text in (
+            "No Docker, nor Kubernetes.",
+            "No Docker nor Kubernetes.",
+            "Do not use Docker, nor Helm.",
+            "Do not touch the Dockerfile nor the compose file.",
+            "Never build a Docker image, nor push one.",
+        ):
+            for field in ("objective", "tasks"):
+                with self.subTest(text=text, field=field):
+                    self.assertNotIn("docker", self.names(text, field))
+
+    def test_audit_a_negated_without_after_nor_is_still_use(self) -> None:
+        for field in ("objective", "tasks"):
+            with self.subTest(field=field):
+                self.assertIn(
+                    "docker", self.names("Neither deploy nor release without Docker.", field)
+                )
+
+
+# AUDITOR-SECTION-2-END
