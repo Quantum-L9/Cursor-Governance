@@ -25,7 +25,12 @@ import capability_bind as cb  # noqa: E402
 import provider_error  # noqa: E402
 import vault_http  # noqa: E402
 
-CANARY = "ghp_CANARYVALUEMUSTNEVERAPPEAR0123456789"
+#: Not shaped like any real provider token, so secret scanners stay quiet; long
+#: enough that the opaque-run redaction would also catch it.
+CANARY = "CANARY-VALUE-MUST-NEVER-APPEAR-0123456789"
+
+#: Assembled at run time so the literal is not a scanner hit.
+JWT_SHAPED = ".".join(["eyJ" + "hdHlwIjoiZXhhbXBsZSJ9", "eyJ" + "zdWIiOiJ0ZXN0In0", "c2ln"])
 
 IDENTITY_ENV = {
     "L9_INFISICAL_CLIENT_ID": "client-id-not-secret",
@@ -113,14 +118,14 @@ def test_redaction_keeps_the_message_and_drops_secret_material() -> None:
     body = (
         '{"message":"Token expired","reqId":"r-1",'
         f'"echo":"{CANARY}","auth":"Bearer abc.def.ghi",'
-        '"jwt":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig_part_here"}'
+        f'"jwt":"{JWT_SHAPED}"}}'
     )
     shown = provider_error.redact(body, secrets=(CANARY,))
     assert "Token expired" in shown
     assert "reqId" in shown
     assert CANARY not in shown
     assert "abc.def.ghi" not in shown
-    assert "eyJhbGciOiJIUzI1NiJ9" not in shown
+    assert JWT_SHAPED.split(".")[0] not in shown
     assert len(provider_error.redact("x" * 5000)) <= provider_error.MAX_CHARS
     assert provider_error.redact("") == ""
     assert "\x1b" not in provider_error.redact("a\x1b[31mb\nc")
