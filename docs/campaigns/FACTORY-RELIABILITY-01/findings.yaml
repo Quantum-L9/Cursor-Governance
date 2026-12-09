@@ -54,12 +54,13 @@ findings:
   - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
   workstream: W5
   lane: VAULT-ACCESS
-  disposition: routed
+  disposition: fixed-verified
   evidence:
-  - CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-08T23:53Z)
-  owner: VAULT-ACCESS
-  tracking: FACTORY-RELIABILITY-01/VAULT-ACCESS lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
-    2026-12-08T23:53Z))
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1749
+  - Quantum-L9/Cursor-Governance@a08b2118 (merged 2026-12-09T02:13:16Z, head 36f830bb)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1749#issuecomment-7537690174 (AUDIT PASS at 36f830bb)
+  - CTO ANSWER M-FR01-033 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:14Z)
+  notes: 'vault F landed in #1749; vault E stays blocked on the operator (FR-004)'
 - id: FR-004
   title: Vault E (operator-side vault access) is blocked on the operator and is never re-raised (ruling
     FR-M3 vault E).
@@ -1173,12 +1174,13 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
   workstream: W5
   lane: VAULT-ACCESS
-  disposition: routed
+  disposition: fixed-verified
   evidence:
-  - https://github.com/Quantum-L9/Cursor-Governance/blob/master-cto/handoffs-1709/docs/campaigns/handoffs/2026-12-08/master-cto-handoff.md
-  owner: VAULT-ACCESS
-  tracking: FACTORY-RELIABILITY-01/VAULT-ACCESS lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
-    2026-12-08T23:53Z))
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1749
+  - Quantum-L9/Cursor-Governance@a08b2118 (merged 2026-12-09T02:13:16Z, head 36f830bb)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1749#issuecomment-7537690174 (AUDIT PASS at 36f830bb)
+  - CTO ANSWER M-FR01-033 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:14Z)
+  notes: 'vault A-D landed in #1749 (VAULT-ACCESS, replaces #1729 and #1735)'
 - id: FR-085
   title: A read-only Neo4j l9_graph_reader must be created and stored as L9_MEMORY_GRAPH_NEO4J_USER/_PASSWORD;
     it blocks GRAPH-ON / MEM-GQ1 phase 2.
@@ -2045,9 +2047,12 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1749
   - 'https://github.com/Quantum-L9/Cursor-Governance/pull/1729 closed 2026-12-09T00:56Z by its author,
     replaced by #1749 cut fresh from main'
+  - CTO ANSWER M-FR01-033 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:14Z)
   owner: VAULT-ACCESS
   tracking: 'CG#1749 (replaces #1729 and #1735)'
   wave: wave-3
+  notes: '#1749 merged a08b2118 with our PASS (vault A-D and F); this item''s own resolution is not separately
+    evidenced'
 - id: FR-145
   title: 'CG #1685: re-audit at d6ccd647 (escape tests; reconcile the git-guardrail overlap); do not send
     the builder back.'
@@ -2216,9 +2221,12 @@ findings:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1749
   - 'https://github.com/Quantum-L9/Cursor-Governance/pull/1735 closed 2026-12-09T00:56Z by its author,
     replaced by #1749'
+  - CTO ANSWER M-FR01-033 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:14Z)
   owner: VAULT-ACCESS
   tracking: 'CG#1749 (replaces #1729 and #1735)'
   wave: stack-child
+  notes: '#1749 merged a08b2118 with our PASS (vault A-D and F); this item''s own resolution is not separately
+    evidenced'
 - id: FR-157
   title: 'CG #1708: an authentic operator-typed commissioning event; reject self-commissioning, forged
     events and wrong parents.'
@@ -2314,14 +2322,13 @@ findings:
   - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
   workstream: W1
   lane: PE-COMPILER
-  disposition: routed
+  disposition: fixed-verified
   evidence:
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1741
-  - CTO DIRECTIVE M-FR01-017 (operator 'Fix first don't rush'; docs/campaigns/FACTORY-RELIABILITY-01/operator-audit-2026-12-09.md)
-  - CTO ANSWER M-FR01-020 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T01:13Z)
-  owner: PE-COMPILER
-  tracking: 'CG#1741: held until #1730 merges; then isolate its delta and re-audit'
-  wave: qualification
+  - Quantum-L9/Cursor-Governance@0e53acd3 (merged 2026-12-09T02:13:16Z, head b96ed45e)
+  - https://github.com/Quantum-L9/Cursor-Governance/pull/1741#issuecomment-7537617295 (AUDIT PASS at b96ed45e)
+  - CTO ANSWER M-FR01-033 (session_0144YsRzwidan5yND3hXgRHp, 2026-12-09T02:14Z)
+  wave: merged
 - id: FR-164
   title: 'CG #1744: CORE-FEEDBACK-TRIGGER: adopt as a design receipt only.'
   sources:
