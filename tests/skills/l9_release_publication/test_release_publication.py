@@ -71,7 +71,6 @@ def _run_main(module: ModuleType, argv: list[str], capsys) -> tuple[int, dict]:
     return code, json.loads(capsys.readouterr().out)
 
 
-
 # ---- verify_release_tag: local --------------------------------------------------
 
 
@@ -343,7 +342,7 @@ FENCES = "\n".join(re.findall(r"```bash\n(.*?)```", SKILL, re.S))
 def test_skill_drives_the_runner_through_make_release():
     assert 'make -C "$GOV" release WS="$WS"' in FENCES
     assert 'make -C "$GOV" release WS="$WS" DISPATCH=1' in FENCES
-    assert "make release PYTHON=python3 WS=\"$0\" DRY_RUN=1" in FENCES
+    assert 'make release PYTHON=python3 WS="$0" DRY_RUN=1' in FENCES
     for step in ("l9 release`", "l9 release DRY_RUN=1", "l9 release DISPATCH=1"):
         assert step in SKILL
 
@@ -381,7 +380,9 @@ def test_skill_keeps_the_post_runner_verifiers():
 def test_trial_run_is_mandatory_before_dispatch_and_quoted():
     """Addendum (a): no DISPATCH=1 or tag without a passing DRY_RUN=1 at the same main tip."""
     assert "**Trial run (mandatory).**" in SKILL
-    assert "No `DISPATCH=1`, and no tag, without a passing trial run at the same `main` tip" in SKILL
+    assert (
+        "No `DISPATCH=1`, and no tag, without a passing trial run at the same `main` tip" in SKILL
+    )
     assert "its output is quoted in the report" in SKILL
     assert FENCES.index("DRY_RUN=1") < FENCES.index("DISPATCH=1")
 
@@ -399,7 +400,7 @@ def test_python_312_requirement_is_cited_to_core():
 
 def test_dry_run_executes_in_a_python_312_container_never_on_the_host():
     """Addendum (c): exact docker command, digest-pinned image, BLOCKED without Docker."""
-    assert "docker_sandbox.py\" ensure --core-ref \"$CORE_REV\"" in FENCES
+    assert 'docker_sandbox.py" ensure --core-ref "$CORE_REV"' in FENCES
     trial = FENCES.split("# Trial run", 1)[1].split("\n\n", 1)[0]
     assert trial.lstrip().splitlines()[1].startswith("docker run --rm")
     assert '-v "$WS:$WS"' in trial and '-v "$GOV:$GOV:ro"' in trial
