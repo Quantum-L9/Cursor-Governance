@@ -115,3 +115,77 @@ def test_host_spelled_failed_and_idle_states_are_stalled() -> None:
     assert "STALLED session_fail failed (lane L-F); wake it" in lines, lines
     assert any(line.startswith("STALLED session_idle idle with open work") for line in lines)
     assert not any("session_live" in line for line in lines)
+
+
+# --- real host records (CTO DIRECTIVE M-FR01-017) -------------------------------------------------
+# Four rows copied unedited from the list_sessions response this lane's session received on
+# 2026-12-09 (account sessions, page 1), in the host's own "ccr" wrapper. Nothing is
+# re-spelled: the classifier must read them as the host sends them.
+REAL_HOST_PAGE = "".join(
+    (
+        '\n{"ccr":{"data":[\n{"id":"session_0144YsS1fgjvynCncDeGZmR4","title":"auditor ',
+        '— waiting for heads","session_status":"SESSION_STATUS_ARCHIVED","created_at"',
+        ':"2026-12-02T22:19:00.910816Z","updated_at":"2026-12-02T22:19:00.930811Z","o',
+        'rigin":"claude_code_mcp_seed","tags":["campaign:gov-swarm-friction-2026-12-0',
+        '2","cto:session_0144YsS5RDi2yzQyLCEq5msc","lane:auditor"],"unread":true,"env',
+        'ironment_kind":"anthropic_cloud","parent_session_id":"session_0144YsS5RDi2yz',
+        'QyLCEq5msc","status_bucket":"SESSION_STATUS_BUCKET_COMPLETED"},\n{"id":"sessi',
+        'on_0144YsS2abgvy16gKBQHuGFw","title":"command-centers-tighten — launching","',
+        'session_status":"SESSION_STATUS_IDLE","created_at":"2026-12-02T22:08:02.5275',
+        '68Z","updated_at":"2026-12-03T03:52:29.535268Z","origin":"claude_code_mcp_se',
+        'ed","tags":["campaign:ib-odoo-nightly-runtime-fix-2026-12-02","cto:session_0',
+        '144YsS1MS9XSVdPjSi11pAS","lane:command-centers-tighten"],"unread":true,"envi',
+        'ronment_kind":"anthropic_cloud","parent_session_id":"session_0144YsS1MS9XSVd',
+        'PjSi11pAS","status_bucket":"SESSION_STATUS_BUCKET_FAILED"},\n{"id":"session_0',
+        '144YsS46vrUWiC4pvyampAd","title":"builder FINDINGS-STATE","session_status":"',
+        'SESSION_STATUS_IDLE","created_at":"2026-12-08T23:50:46.423133Z","updated_at"',
+        ':"2026-12-09T00:06:46.836085Z","origin":"claude_code_mcp_seed","tags":["cto:',
+        'session_0144YsRzwidan5yND3hXgRHp"],"unread":true,"environment_kind":"anthrop',
+        'ic_cloud","parent_session_id":"session_0144YsRzwidan5yND3hXgRHp","status_buc',
+        'ket":"SESSION_STATUS_BUCKET_REVIEW_READY"},\n{"id":"session_0144YsS5SY5cZHThM',
+        '6f6RoD2","title":"builder SWARM-LAUNCH","session_status":"SESSION_STATUS_RUN',
+        'NING","created_at":"2026-12-08T23:50:30.473433Z","updated_at":"2026-12-09T00',
+        ':04:10.436252Z","origin":"claude_code_mcp_seed","tags":["cto:session_0144YsR',
+        'zwidan5yND3hXgRHp"],"task_summary":"writing killed-hook watchdog in main() f',
+        'or #1726","unread":true,"environment_kind":"anthropic_cloud","parent_session',
+        '_id":"session_0144YsRzwidan5yND3hXgRHp","status_bucket":"SESSION_STATUS_BUCK',
+        'ET_WORKING"}\n],"has_more":true,"first_id":"session_0144YsS1KKQCQtD866FhZBFk"',
+        ',"last_id":"session_0144YsS2cQapFg83QPXFgVKa"}}\n',
+    )
+)
+REAL_POOL = [
+    {"session": "session_0144YsS1fgjvynCncDeGZmR4", "lane": "auditor", "state": "assigned"},
+    {"session": "session_0144YsS2abgvy16gKBQHuGFw", "lane": "cct", "state": "working"},
+    {"session": "session_0144YsS46vrUWiC4pvyampAd", "lane": "FINDINGS-STATE", "state": "working"},
+    {"session": "session_0144YsS5SY5cZHThM6f6RoD2", "lane": "SWARM-LAUNCH", "state": "working"},
+]
+
+
+def test_real_host_records_are_classified_as_the_host_sends_them() -> None:
+    import importlib.util as util
+    import json
+    from datetime import datetime
+
+    spec = util.spec_from_file_location(
+        "_never_started_real_cto_campaign", ROOT / "ops" / "autonomy" / "cto_campaign.py"
+    )
+    assert spec and spec.loader
+    module = util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    now = datetime.fromisoformat("2026-12-09T00:30:00+00:00")
+    lines = module.stalled_children(json.loads(REAL_HOST_PAGE), REAL_POOL, now=now)
+    # Created at 22:19:00.910816, last moved 20 ms later, no summary: never started.
+    assert any(
+        line.startswith("NEVER-STARTED session_0144YsS1fgjvynCncDeGZmR4 (lane auditor)")
+        for line in lines
+    ), lines
+    # SESSION_STATUS_BUCKET_FAILED is a failed child.
+    assert "STALLED session_0144YsS2abgvy16gKBQHuGFw failed (lane cct); wake it" in lines
+    # SESSION_STATUS_IDLE with open pool work is stalled; it did start (16 min of activity).
+    assert any(
+        line.startswith("STALLED session_0144YsS46vrUWiC4pvyampAd idle with open work")
+        for line in lines
+    ), lines
+    # A running child with a task summary is neither.
+    assert not any("session_0144YsS5SY5cZHThM6f6RoD2" in line for line in lines), lines
+    assert len(lines) == 3, lines
