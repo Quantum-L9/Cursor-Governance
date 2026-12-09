@@ -185,11 +185,19 @@ def queue_findings(queue: Any) -> list[str]:
             out.append(f"{where}.paths must be a non-empty list of write paths")
         if not isinstance(lane.get("depends_on", []), list):
             out.append(f"{where}.depends_on must be a list")
+        if "config" in lane and not _is_text(lane["config"]):
+            out.append(f"{where}.config, when present, must be a non-empty path")
         if "own_pr" in lane:
             out.extend(_own_pr_findings(where, lane.get("own_pr"), queue.get("repo")))
+    if "config" in queue and not _is_text(queue["config"]):
+        out.append("config, when present, must be a non-empty path")
     if "halt" in queue and (not isinstance(queue["halt"], str) or not queue["halt"].strip()):
         out.append("halt, when present, must be a non-empty reason string")
     return out
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 def _own_pr_findings(where: str, own_pr: Any, repo: Any) -> list[str]:
@@ -450,7 +458,22 @@ def gh_open_pr_paths(repo: str) -> dict[str, list[str]] | None:
 Launcher = Callable[[Mapping[str, Any], Path], Mapping[str, Any]]
 
 
-def make_launcher(lane: Mapping[str, Any], queue_path: Path) -> dict[str, Any]:
+def lane_config(lane: Mapping[str, Any], queue: Mapping[str, Any] | None = None) -> str | None:
+    """The pec-container config a lane runs under: its own, else the queue's, else none.
+
+    SCE-REL friction #2 (#1711): the launcher passed no ``CONFIG=``, so a lane whose
+    target needs a non-default ``pec-container.yaml`` ran under the default one.
+    """
+    for source in (lane, queue or {}):
+        value = source.get("config")
+        if _is_text(value):
+            return str(value).strip()
+    return None
+
+
+def make_launcher(
+    lane: Mapping[str, Any], queue_path: Path, queue: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
     """Start the governed runner for one lane, detached; its exit refills the queue."""
     logs = queue_path.parent / "pec-fill-logs"
     logs.mkdir(parents=True, exist_ok=True)
@@ -467,6 +490,9 @@ def make_launcher(lane: Mapping[str, Any], queue_path: Path) -> dict[str, Any]:
     ]
     if lane.get("workers"):
         argv.append(f"WORKERS={lane['workers']}")
+    config = lane_config(lane, queue)
+    if config:
+        argv.append(f"CONFIG={config}")
     env = {**os.environ, QUEUE_ENV: str(queue_path), LANE_ENV: str(lane["lane"])}
     with log.open("ab") as handle:
         proc = subprocess.Popen(
@@ -579,7 +605,10 @@ def fill(
             by_id = {lane["lane"]: lane for lane in queue["lanes"]}
             for lane_id in result["launch"]:
                 lane = by_id[lane_id]
-                handle = dict(launcher(lane, queue_path))
+                # The queue's config reaches the launcher on the lane it launches.
+                config = lane_config(lane, queue)
+                launch = {**lane, "config": config} if config else lane
+                handle = dict(launcher(launch, queue_path))
                 lane["state"] = "running"
                 lane["launched_at"] = now_iso()
                 if isinstance(handle.get("pid"), int):

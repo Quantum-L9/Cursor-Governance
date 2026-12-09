@@ -538,3 +538,73 @@ def test_a_halt_is_named_in_the_check_in_lines(root: Path) -> None:
     path = _write(root, _queue(root, [_lane("A")], halt="operator HALT [M-163]"))
     result = pec_fill.observe(path, counter=lambda: 0, cap=8, open_prs=lambda _r: {})
     assert pec_fill.wait_lines(result)[0] == "PEC-HALTED: no lane launches (operator HALT [M-163])"
+
+
+# --- PE-COMPILER (CTO ANSWER M-FR01-003): the launcher forwards CONFIG= ------------
+#
+# SCE-REL friction #2 (#1711): make_launcher built the runner argv without CONFIG=, so
+# a lane needing a non-default pec-container config ran under the default one.
+
+
+class _Proc:
+    pid = 4242
+
+
+def _launch_argv(
+    root: Path, monkeypatch: pytest.MonkeyPatch, lane: dict[str, Any], **queue_extra: Any
+) -> list[str]:
+    seen: dict[str, Any] = {}
+
+    def popen(argv: list[str], **_kw: Any) -> _Proc:
+        seen["argv"] = argv
+        return _Proc()
+
+    monkeypatch.setattr(pec_fill.subprocess, "Popen", popen)
+    path = _write(root, _queue(root, [lane], **queue_extra))
+    queue = pec_fill.load_queue(path)
+    pec_fill.make_launcher(queue["lanes"][0], path, queue)
+    return seen["argv"]
+
+
+def test_the_launcher_forwards_a_lanes_config(root: Path, monkeypatch) -> None:
+    argv = _launch_argv(root, monkeypatch, _lane("A", config="/cfg/lane.yaml"))
+    assert "CONFIG=/cfg/lane.yaml" in argv
+
+
+def test_the_launcher_falls_back_to_the_queues_config(root: Path, monkeypatch) -> None:
+    argv = _launch_argv(root, monkeypatch, _lane("A"), config="/cfg/queue.yaml")
+    assert "CONFIG=/cfg/queue.yaml" in argv
+
+
+def test_a_lanes_config_wins_over_the_queues(root: Path, monkeypatch) -> None:
+    argv = _launch_argv(
+        root, monkeypatch, _lane("A", config="/cfg/lane.yaml"), config="/cfg/queue.yaml"
+    )
+    assert [a for a in argv if a.startswith("CONFIG=")] == ["CONFIG=/cfg/lane.yaml"]
+
+
+def test_no_config_passes_no_config(root: Path, monkeypatch) -> None:
+    argv = _launch_argv(root, monkeypatch, _lane("A"))
+    assert not any(a.startswith("CONFIG=") for a in argv)
+
+
+@pytest.mark.parametrize("where", ["lane", "queue"])
+def test_a_malformed_config_is_refused_by_name(root: Path, where: str) -> None:
+    lane = _lane("A", config="") if where == "lane" else _lane("A")
+    extra = {"config": 7} if where == "queue" else {}
+    path = _write(root, _queue(root, [lane], **extra))
+    with pytest.raises(pec_fill.PecFillError, match="config"):
+        pec_fill.load_queue(path)
+
+
+def test_fill_hands_the_queues_config_to_the_launcher(root: Path) -> None:
+    path = _write(root, _queue(root, [_lane("A")], config="/cfg/queue.yaml"))
+    seen: list[Any] = []
+
+    def launcher(lane: dict[str, Any], _queue_path: Path) -> dict[str, Any]:
+        seen.append(lane.get("config"))
+        return {"pid": 1}
+
+    pec_fill.fill(path, launcher=launcher, counter=lambda: 0, cap=8, open_prs=lambda _r: {})
+    assert seen == ["/cfg/queue.yaml"]
+    assert "config" not in json.loads(path.read_text())["lanes"][0]  # the queue is not rewritten
