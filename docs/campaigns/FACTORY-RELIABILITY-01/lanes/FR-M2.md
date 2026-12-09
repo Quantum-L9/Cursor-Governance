@@ -1,6 +1,6 @@
 # FR-M2 — a lane's CTO-authorised remediation stays in its PR
 
-Campaign FACTORY-RELIABILITY-01 · CTO DIRECTIVE FR-M2 (P0) and M-FR01-017 (authorization binding) to lane GATE-EFFECT, CTO session `session_0144YsRzwidan5yND3hXgRHp` · Brief-SHA256: 17026f54c7a7 (GATE-EFFECT brief prefix)
+Campaign FACTORY-RELIABILITY-01 · CTO DIRECTIVE FR-M2 (P0), M-FR01-017 (authorization binding) and M-FR01-021 (the lane spec inside the PR) to lane GATE-EFFECT, CTO session `session_0144YsRzwidan5yND3hXgRHp` · Brief-SHA256: 17026f54c7a7 (GATE-EFFECT brief prefix)
 
 ## Defect
 
@@ -20,6 +20,10 @@ The first fix (head `3f8f23b1`) admitted any path a lane spec's Acceptance secti
 
 Paths match as CTO-PATHS-GRANT does: `fnmatch`, or a granted directory prefix. A lane spec, any document on the lane branch, the working tree, and the auditor trailer authorise nothing. A read that fails admits nothing.
 
+## The lane's own spec (M-FR01-021)
+
+SPEC-IN-PR/CL8 requires the lane spec inside the lane's PR, and the footprint check refused it as scope expansion (l9-ci-core#467 `docs/campaigns/ci-fr01/COST-JUDGE-467.md`, core#462). `_lane_spec_admission` admits exactly one lane-spec path, `docs/campaigns/<campaign>/<LANE>.md` or `docs/campaigns/<campaign>/lanes/<LANE>.md` (not `README.md`). It applies when the push adds exactly one such path and the PR carries no lane spec yet. Only the path is judged, never the content, so the spec's presence authorises no other file. Other files are authorised only by the CTO grant above.
+
 ## Acceptance
 
 - Allow: `tests/ops/autonomy/test_fr_m2_lane_remediation.py::test_a_granted_auditor_test_file_is_admitted_on_the_lane_pr`, `test_a_file_under_a_granted_directory_is_admitted`, `test_an_auditor_session_is_admitted_by_its_own_grant`.
@@ -29,6 +33,9 @@ Paths match as CTO-PATHS-GRANT does: `fnmatch`, or a granted directory prefix. A
   - a self-issued assignment: `test_a_self_issued_or_foreign_grant_authorises_nothing` (self-grant, foreign grantor), `test_a_grant_added_by_the_grantees_own_commit_authorises_nothing`, `test_a_grant_only_on_the_lane_branch_authorises_nothing`;
   - the wrong auditor identity: `test_the_wrong_auditor_identity_is_not_admitted`, `test_a_session_registered_under_another_cto_is_not_admitted`, `test_an_unregistered_session_is_not_admitted`;
   - unrelated implementation files: `test_unrelated_implementation_files_are_still_scope_expansion`, `test_an_unrelated_file_beside_an_admitted_one_is_still_refused`.
+  - a spec-named implementation file: `test_an_implementation_file_the_spec_names_is_still_refused`;
+  - a second spec path in the same lane: `test_a_second_spec_path_in_the_same_lane_is_refused`, `test_two_spec_paths_in_one_push_are_both_refused`, `test_a_path_outside_the_spec_layouts_is_not_a_spec`.
+- Allow (M-FR01-021): `test_the_lane_spec_is_admitted_into_an_existing_pr` (both layouts).
 - The A3b / CA-Q3 controls (`tests/ops/autonomy/test_auditor_contribution_publication.py`, `test_auditor_contribution_publication_audit.py`, `test_w1_commissioning.py`) and CTO-PATHS-GRANT (`test_cto_paths_grant.py`, `test_cto_paths_grant_audit.py`) stay green unchanged.
 
 ## Operating consequence

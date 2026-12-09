@@ -1026,6 +1026,42 @@ def _granted_remediation(root: Path, remote: str) -> list[str]:
     return patterns
 
 
+#: A lane spec document: docs/campaigns/<campaign>/<LANE>.md or .../lanes/<LANE>.md.
+_LANE_SPEC = re.compile(
+    r"^docs/campaigns/[A-Za-z0-9][A-Za-z0-9._-]*/(?:lanes/)?[A-Za-z0-9][A-Za-z0-9._-]*\.md$"
+)
+
+
+def _is_lane_spec(path: str) -> bool:
+    return bool(_LANE_SPEC.match(path)) and PurePosixPath(path).name.lower() != "readme.md"
+
+
+def _lane_spec_admission(
+    root: Path, branch: str | None, remote: str, expanded: list[str]
+) -> list[str]:
+    """The lane's one spec document, when this push adds it to a PR that carries none yet.
+
+    SPEC-IN-PR/CL8 requires the lane spec inside the lane's PR, and the footprint check
+    refused it as scope expansion (witnesses: l9-ci-core#467
+    ``docs/campaigns/ci-fr01/COST-JUDGE-467.md``, core#462). Exactly one path is admitted:
+    none when the PR already carries a lane spec, none when the push adds two. Only the path
+    is judged, never the content, so a spec authorises no other file (M-FR01-017)."""
+    try:
+        from l4_local import current_branch
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy.l4_local import current_branch
+    specs = [path for path in expanded if _is_lane_spec(path)]
+    if len(specs) != 1:
+        return []
+    target = branch if branch and branch != "HEAD" else current_branch(root)
+    if not target or target == "HEAD":
+        return []
+    pr_files = _open_pr_files(root, target, remote)
+    if pr_files is None or any(_is_lane_spec(path) for path in pr_files):
+        return []
+    return specs
+
+
 def _lane_remediation(
     root: Path | None, branch: str | None, remote: str | None, expanded: list[str]
 ) -> list[str]:
@@ -1038,14 +1074,20 @@ def _lane_remediation(
     on the remote branch is a document the builder publishes itself, so it authorises
     nothing (the two-publication bypass: publish a spec naming a file, then push the file).
     Neither does the auditor trailer, which is text any commit can carry (A3b, CA-Q3).
-    Witnesses: #1732, #1727, #1716, #1695."""
+    Witnesses: #1732, #1727, #1716, #1695.
+
+    One more path is admitted with no grant: the lane's own spec document
+    (``_lane_spec_admission``, CTO DIRECTIVE M-FR01-021, SPEC-IN-PR/CL8). Its presence
+    authorises nothing else; its content is never read."""
     if root is None or not expanded:
         return []
+    admitted = _lane_spec_admission(root, branch, remote or "origin", expanded)
     patterns = _granted_remediation(root, remote or "origin")
     if not patterns:
-        return []
-    admitted: list[str] = []
+        return admitted
     for path in expanded:
+        if path in admitted:
+            continue
         for pattern in patterns:
             if fnmatch.fnmatch(path, pattern) or path.startswith(pattern.rstrip("/") + "/"):
                 admitted.append(path)

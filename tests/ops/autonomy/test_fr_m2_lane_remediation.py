@@ -71,7 +71,12 @@ def _role(monkeypatch: pytest.MonkeyPatch, role: str = session_role.ROLE_CHILD, 
     monkeypatch.setattr(session_role, "read_role", lambda sid, home=None: dict(record))
 
 
-def _clone(tmp_path: Path, grants_on_main: str | None, message: str = "docs: CTO grants") -> Path:
+def _clone(
+    tmp_path: Path,
+    grants_on_main: str | None,
+    message: str = "docs: CTO grants",
+    with_spec: bool = True,
+) -> Path:
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     work = tmp_path / "ws"
@@ -84,7 +89,8 @@ def _clone(tmp_path: Path, grants_on_main: str | None, message: str = "docs: CTO
     _git(work, "push", "-q", "origin", "main")
     _git(work, "checkout", "-q", "-b", BRANCH)
     _commit(work, "src/pr_file.py", "X = 1\n", "the PR")
-    _commit(work, SPEC, "# LANE\n\n## Acceptance\n\n- `src/pr_file.py`\n", "docs: lane spec")
+    if with_spec:
+        _commit(work, SPEC, "# LANE\n\n## Acceptance\n\n- `src/pr_file.py`\n", "docs: lane spec")
     _git(work, "push", "-q", "origin", BRANCH)
     _git(work, "fetch", "-q", "origin")
     return work
@@ -214,3 +220,61 @@ def test_an_unrelated_file_beside_an_admitted_one_is_still_refused(clone: Path) 
     _commit(clone, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
     _commit(clone, "src/unrelated.py", "Y = 1\n", "feat: unrelated")
     assert _decision(clone)["expanded"] == ["src/unrelated.py"]
+
+
+# --- M-FR01-021: the lane's one spec document is admitted; it authorises nothing else ------
+
+NO_SPEC_FILES = {"src/pr_file.py"}
+NAMING_SPEC = "# LANE\n\n## Acceptance\n\n- `src/pr_file.py`\n- `src/named_by_spec.py`\n"
+
+
+@pytest.fixture
+def no_spec(tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A lane PR that does not carry its lane spec yet (witness: l9-ci-core#467, core#462)."""
+    monkeypatch.setattr(fpg, "_open_pr_files", lambda root, branch, remote="origin": NO_SPEC_FILES)
+    return _clone(tmp_path, _grants(_grant()), with_spec=False)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    ["docs/campaigns/c1/lanes/LANE.md", "docs/campaigns/ci-fr01/COST-JUDGE-467.md"],
+    ids=["lanes-layout", "flat-layout"],
+)
+def test_the_lane_spec_is_admitted_into_an_existing_pr(no_spec: Path, spec: str) -> None:
+    _commit(no_spec, spec, "# LANE\n\n## Acceptance\n\n- done\n", "docs: lane spec")
+    decision = _decision(no_spec)
+    assert decision["allowed"] is True and decision["kind"] == "in_footprint", decision
+
+
+def test_an_implementation_file_the_spec_names_is_still_refused(no_spec: Path) -> None:
+    _commit(no_spec, SPEC, NAMING_SPEC, "docs: lane spec")
+    _commit(no_spec, "src/named_by_spec.py", "N = 1\n", "feat: named by the spec")
+    assert _decision(no_spec)["expanded"] == ["src/named_by_spec.py"]
+
+
+def test_a_second_spec_path_in_the_same_lane_is_refused(clone: Path) -> None:
+    # The PR already carries its spec (PR_FILES): another spec document is not admitted.
+    other = "docs/campaigns/c1/lanes/OTHER.md"
+    _commit(clone, other, "# OTHER\n", "docs: a second spec")
+    assert _decision(clone)["expanded"] == [other]
+
+
+def test_two_spec_paths_in_one_push_are_both_refused(no_spec: Path) -> None:
+    first, second = "docs/campaigns/c1/lanes/LANE.md", "docs/campaigns/c1/lanes/LANE2.md"
+    _commit(no_spec, first, "# LANE\n", "docs: spec")
+    _commit(no_spec, second, "# LANE2\n", "docs: another spec")
+    assert _decision(no_spec)["expanded"] == [first, second]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/campaigns/c1/lanes/sub/DEEP.md",  # not a lane spec layout
+        "docs/campaigns/c1/lanes/LANE.py",  # not a document
+        "docs/campaigns/c1/cto-grants.json",  # the grant file is never a spec
+        "docs/roadmap/LANE.md",
+    ],
+)
+def test_a_path_outside_the_spec_layouts_is_not_a_spec(no_spec: Path, path: str) -> None:
+    _commit(no_spec, path, "x\n", "docs: not a spec")
+    assert _decision(no_spec)["expanded"] == [path]
