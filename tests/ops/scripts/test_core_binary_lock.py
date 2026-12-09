@@ -223,7 +223,10 @@ def test_security_gate_survives_an_unreadable_gitleaks_pin(tmp_path: Path) -> No
     # Everything a bare /usr/bin:/bin offers, except python3: the PEC image's layout.
     for directory in (Path("/usr/bin"), Path("/bin")):
         for entry in directory.iterdir():
-            if entry.name.startswith("python") or (bare / entry.name).exists():
+            # /bin is /usr/bin on merged-usr images, so each name arrives twice. is_symlink(), not
+            # exists(): exists() follows the link and is False for a dangling one, so the second
+            # symlink_to() would raise FileExistsError (FACTORY-RELIABILITY-01 CI-MAIN item 1).
+            if entry.name.startswith("python") or (bare / entry.name).is_symlink():
                 continue
             (bare / entry.name).symlink_to(entry)
     ws = tmp_path / "ws"
