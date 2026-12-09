@@ -391,6 +391,10 @@ def close_idempotency_key(namespace: str, session_id: str, head_hash: str) -> st
     return f"cursor-close:{namespace}:{session_id}:{head_hash}"
 
 
+#: ``report["distill"]["status"]`` when distill was not run by design (MEM-G6).
+DISTILL_SKIPPED = "SKIPPED"
+
+
 def _distill_enabled() -> bool:
     return os.environ.get("L9_MEMORY_DISTILL", "1").strip() not in ("0", "false", "False")
 
@@ -416,7 +420,21 @@ def _canonical_distill(
     through its own ``MemoryService.write``. Nothing here reads a provider,
     scores a candidate or promotes a class, and no outcome here can turn a
     canonical close into a non-close.
+
+    On a hook surface distill is not run at all: the memory server forbids it
+    for every hook principal (MEM-G6). The skip is named in ``warnings`` and
+    ``report["distill"]["status"] == "SKIPPED"`` — not a fault, not ``OK``,
+    and no write entry — so the close verdict is exactly what the close made it.
     """
+    envelope = getattr(client, "envelope", None)
+    if envelope is not None and not envelope.permits("distill"):
+        reason = (
+            f"hook surface {envelope.surface} may not distill "
+            "(the memory server forbids distill for hook principals)"
+        )
+        report["warnings"].append(f"distill skipped: {reason}")
+        report["distill"] = {"status": DISTILL_SKIPPED, "reason": reason}
+        return
     if not _distill_enabled():
         report["warnings"].append("distill skipped: L9_MEMORY_DISTILL=0")
         return

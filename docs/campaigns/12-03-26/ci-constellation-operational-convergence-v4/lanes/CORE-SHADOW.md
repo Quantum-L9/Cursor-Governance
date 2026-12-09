@@ -16,7 +16,7 @@
 - l9-ci-core#420: merged as `092b5dc3edbec6952400a68f7b669175ece81c67` into main; PR head `67c075829035020f51a95445c420759c09f011b2`
 - Note: post-merge witness for S02/S09 NOT_RUN
 
-## Frontier (amendment A3)
+## Frontier (amendment A4)
 
 - Rank: 4 (with CORE-419, CORE-SHADOW, SDK-154, S-MYPY)
 - Objective: Core/SDK stabilization, no consumer ripple (D19)

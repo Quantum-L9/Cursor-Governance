@@ -1,7 +1,7 @@
 <!-- rendered from campaign.json by tools/render_lanes.py; edit campaign.json -->
-# Execution frontier — revision 4, amendment A3
+# Execution frontier — revision 4, amendment A4
 
-Ordered by the operator's 2026-12-04 priorities (D25). Equal ranks run in parallel; an order's own dependencies still bind. Evidence: [`evidence/RECONCILE-2026-12-08.md`](evidence/RECONCILE-2026-12-08.md).
+Ordered by the operator's 2026-12-04 priorities (D25). Equal ranks run in parallel; an order's own dependencies still bind. Evidence: [`evidence/RECONCILE-2026-12-09.md`](evidence/RECONCILE-2026-12-09.md).
 
 | Rank | Orders | Lane state | Objective | Unlocks | First real consumer | Remaining blocker | Blocker owner |
 |---|---|---|---|---|---|---|---|
