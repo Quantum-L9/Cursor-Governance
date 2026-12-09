@@ -213,3 +213,52 @@ def test_audit_a_builder_line_that_disables_an_auditor_test_is_refused(
 
 
 # AUDITOR-SECTION-3-END
+
+
+# AUDITOR-SECTION-4-BEGIN (audit of #1740 @daef2b1bf961864ec7e9eed39b5a0c5075b6df0f, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). An auditor section calls builder helpers defined outside
+# it. Rewriting such a helper leaves every section byte-identical and every section name the
+# final binding, yet the auditor's test no longer checks anything: a helper body that calls
+# pytest.skip() skips it when it runs (not at import), and a helper that returns a constant
+# makes its assertion vacuous. Before F13 the file was owned whole and both were refused.
+
+HELPED = "tests/ops/test_helped.py"
+HELPER = "import pytest\n\n\ndef _refused(command: str) -> bool:\n    return 'rm' in command\n"
+HELPED_SECTION = (
+    "# AUDITOR-SECTION-BEGIN\n"
+    "def test_auditor_rm_is_refused() -> None:\n"
+    "    assert _refused('rm -r x')\n"
+    "    assert not _refused('ls')\n"
+    "# AUDITOR-SECTION-END\n"
+)
+
+
+@pytest.fixture
+def helped(tmp_path: Path) -> Path:
+    root = tmp_path / "helped"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "agent@example.invalid")
+    _git(root, "config", "user.name", "agent")
+    _commit(root, HELPED, HELPER, "test: builder helper")
+    _commit(root, HELPED, HELPER + "\n\n" + HELPED_SECTION, AUDITOR_MESSAGE)
+    return root
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "    pytest.skip('later')\n",
+        "    return command != 'ls'\n",
+    ],
+    ids=["helper-skips", "helper-vacuous"],
+)
+def test_audit_rewriting_a_helper_an_auditor_section_calls_is_refused(
+    helped: Path, body: str
+) -> None:
+    text = _current(helped, HELPED).replace("    return 'rm' in command\n", body)
+    assert text != _current(helped, HELPED)
+    assert not _write(helped, HELPED, text).allow
+
+
+# AUDITOR-SECTION-4-END
