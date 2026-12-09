@@ -14,7 +14,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-sdk#159: merged as `6faf06a0da43cd4aab0de36cc7495ed1a7c6eb90` into main; PR head `f4f4b700f8a69c0cac1d4af394db71e472686c65`, audited head `f4f4b700f8a69c0cac1d4af394db71e472686c65`
 
-## Frontier (amendment A4)
+## Frontier (amendment A3)
 
 - Rank: 3 (with SDK-EVAL-API)
 - Objective: Proposed ADR for the public evaluator API; acceptance at the owner boundary

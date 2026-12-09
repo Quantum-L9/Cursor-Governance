@@ -14,7 +14,7 @@
 - State: NOT_STARTED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - Note: No receipt on 2026-12-05.
 
-## Frontier (amendment A4)
+## Frontier (amendment A3)
 
 - Rank: 4 (with CORE-419, CORE-SHADOW, SDK-154, S-MYPY)
 - Objective: Core/SDK stabilization, no consumer ripple (D19)

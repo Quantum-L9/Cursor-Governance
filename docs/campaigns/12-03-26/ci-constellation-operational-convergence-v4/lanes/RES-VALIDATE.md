@@ -14,7 +14,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-debt-resolver#87: merged as `75f656c0db3a601b8eb2313fac455c44820e5276` into main; PR head `6e3029779e579d9c851cb40d8869705343dc9a0b`, audited head `0db46ac4b43bd9d711242e1c547cb42dabfae6b4` (the PR head is a merge of main onto the audited commit; nothing else)
 
-## Frontier (amendment A4)
+## Frontier (amendment A3)
 
 - Rank: 3 (with RES-VALIDATE)
 - Objective: Independent, non-self-confirming repair validation (fail-before/pass-after)

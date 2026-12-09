@@ -14,7 +14,7 @@
 - State: BLOCKED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - Blocker: no SDK release since v1.0.0 (2026-07-31, commit f546f122d33601ea5a4b2592e3482c5c39eddd82) (owner: SDK + Assurance owners)
 
-## Frontier (amendment A4)
+## Frontier (amendment A3)
 
 - Rank: 6 (with CORE-ATTEST, SDK-REL-2)
 - Objective: Owner decisions on control-plane attestation and SDK 2.0.0 release
