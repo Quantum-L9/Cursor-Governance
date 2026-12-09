@@ -5101,6 +5101,8 @@ def claim_store_bash_decision(command: str) -> Decision | None:
             "(audit #1828 F1).",
         )
     return None
+
+
 #: Claude Code sets it in the hook process to the session id its hook payload carries.
 SESSION_ID_ENV = "CLAUDE_CODE_SESSION_ID"
 _CLAIM_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
