@@ -22,11 +22,19 @@
     {
       "grantor": "session_0144YsS2S1kQ668c57hE8RJQ",
       "grantee": "session_0144YsS1PeqpLHhHQpgMJLRH",
-      "granted_at": "2026-12-09T19:10:40Z",
+      "granted_at": "2026-12-09T17:29:29Z",
       "paths": [
-        "CANONICAL_LAW.md",
-        "AGENTS.md",
-        "docs/campaigns/memory-12-07-26/lanes/MEM23-ROOT.md"
+        "docs/campaigns/memory-12-07-26/lanes/MEM23.md",
+        "rules/03-graphiti-memory.mdc",
+        "rules/87-cursor-memory-kernel.mdc",
+        "rules/98-graphiti-memory-gate.mdc",
+        "docs/decisions/ADR-0033-two-lanes-one-memoryservice.md",
+        "agents/cursor/cursor_memory_kernel.yaml",
+        "environment/generated/llm-rules/03-graphiti-memory.md",
+        "environment/generated/llm-rules/87-cursor-memory-kernel.md",
+        "environment/generated/llm-rules/98-graphiti-memory-gate.md",
+        "docs/campaigns/memory-12-07-26/lanes/MEM-FR01-GRANTS2.md",
+        "docs/campaigns/memory-12-07-26/MEM-G6-UNRECOVERABLE.md"
       ]
     }
   ],
