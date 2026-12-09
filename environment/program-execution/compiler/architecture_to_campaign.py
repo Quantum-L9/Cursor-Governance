@@ -410,6 +410,20 @@ def lower(
         unknown_sections.setdefault(_section_of(item, by_unit), []).append(item)
 
     # ---- tasks ---------------------------------------------------------
+    # A bullet that is only a path carries no normative signal, so its seam is
+    # informational; it is still the write path of its section's work. Without
+    # this the section's task had no paths and compiled read_only (PE-COMPILER
+    # finding (a)). Only sections that already have work take these seams.
+    unit_kinds = {unit.id: unit.kind for unit in intent.units}
+    bullet_seams: dict[int, list[SemanticItem]] = {}
+    for item in items:
+        if (
+            item.kind == "file_seam"
+            and not item.material
+            and item.source_refs
+            and all(unit_kinds.get(ref) == "list_item" for ref in item.source_refs)
+        ):
+            bullet_seams.setdefault(_section_of(item, by_unit), []).append(item)
     task_items: dict[int, list[SemanticItem]] = {}
     for item in material:
         if item.kind in TASK_KINDS or item.kind in {"file_seam", "dependency", "ordering"}:
@@ -509,6 +523,7 @@ def lower(
             continue
         task_id = next_task_id()
         seams = [item for item in group if item.kind == "file_seam"]
+        seams += bullet_seams.get(section_index, [])
         section_units = set(section.unit_ids)
         acceptance_items = [
             item
@@ -929,6 +944,19 @@ def build_provenance(
 # --------------------------------------------------------------------------
 
 
+def clean_path(candidate: str) -> str:
+    """`candidate` without surrounding space or leading `./` segments.
+
+    A prefix is removed, never a character set: `lstrip("./")` turned
+    `.github/x.yml` into `github/x.yml` and `.gitignore` into `gitignore`
+    (PE-COMPILER finding (c), FACTORY-RELIABILITY-01).
+    """
+    text = candidate.strip()
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
 def _clip(text: str, limit: int = _STATEMENT_LIMIT) -> str:
     flat = re.sub(r"\s+", " ", (text or "").strip())
     flat = _PLACEHOLDER_RE.sub("", flat).strip()
@@ -1099,7 +1127,7 @@ def _resolve_paths(items: Sequence[SemanticItem], facts: RepositoryFacts) -> lis
     proposed: list[str] = []
     for item in items:
         for candidate in item.suggested_paths:
-            cleaned = candidate.strip().lstrip("./")
+            cleaned = clean_path(candidate)
             if not cleaned or cleaned in existing or cleaned in proposed:
                 continue
             (existing if facts.path_exists(cleaned) else proposed).append(cleaned)
@@ -1138,8 +1166,11 @@ def _resolve_validation(
     for item in validation_items:
         for command in item.suggested_tests:
             add(command, f"architecture source {', '.join(item.source_refs)}")
-    for command in facts.validation_commands:
-        add(command, "repository-native validation command")
+    # A fallback, not padding: repository-native commands stand in only when the
+    # source states none, and nothing is truncated (PE-COMPILER finding (b)).
+    if not resolved:
+        for command in facts.validation_commands:
+            add(command, "repository-native validation command")
     if not resolved:
         subject = ", ".join(paths[:4]) or "the declared task paths"
         statement = (
@@ -1155,7 +1186,7 @@ def _resolve_validation(
                 "evidence": "inspection of the finished tree",
             }
         )
-    return resolved[:6]
+    return resolved
 
 
 def _task(
@@ -1232,7 +1263,7 @@ def _task(
 
 
 def _normalized_paths(candidates: Sequence[str]) -> set[str]:
-    return {path.strip().lstrip("./") for path in candidates if path.strip().lstrip("./")}
+    return {clean_path(path) for path in candidates if clean_path(path)}
 
 
 def _owner_by_evidence(
@@ -1339,7 +1370,7 @@ def _adopt_orphans(
             map_item(item.id, "task_acceptance", task_id=task["id"])
         elif item.kind == "file_seam":
             for candidate in item.suggested_paths:
-                cleaned = candidate.strip().lstrip("./")
+                cleaned = clean_path(candidate)
                 if cleaned and cleaned not in task["paths"]:
                     task["paths"].append(cleaned)
             map_item(item.id, "task_path", task_id=task["id"])

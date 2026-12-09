@@ -184,6 +184,17 @@ def chunk_units(
 # --------------------------------------------------------------------------
 
 _PATH_RE = re.compile(r"(?<![\w/])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,6})")
+#: A root dotfile has no directory, so `_PATH_RE` cannot see it (PE-COMPILER finding
+#: (c)). Only a code-quoted one counts: bare prose (`e.g.`, `.NET`) is not a path.
+_ROOT_DOTFILE_RE = re.compile(r"`(\.[A-Za-z0-9_][\w.-]*)`")
+
+
+def extract_paths(text: str) -> list[str]:
+    """Repository paths named in `text`: nested paths plus code-quoted root dotfiles."""
+    found = [*_PATH_RE.findall(text), *_ROOT_DOTFILE_RE.findall(text)]
+    return sorted({path.rstrip(".") for path in found if path.rstrip(".")})
+
+
 _COMMAND_RE = re.compile(
     r"^\s*(?:\$\s*)?((?:npm|npx|make|pytest|python3?|node|uv|ruff|mypy"
     r"|yarn|pnpm|go|cargo|bash)\b[^\n]*)"
@@ -292,7 +303,7 @@ class DeterministicExtractor:
             ]
         text = unit.text
         commands = self._commands(text)
-        paths = sorted(set(_PATH_RE.findall(text)))
+        paths = extract_paths(text)
         if unit.kind == "code_fence" and commands:
             # The statement is the command verbatim. A framing sentence would add
             # vocabulary the cited unit does not contain, and the item would be
@@ -321,7 +332,7 @@ class DeterministicExtractor:
                     kind,
                     sentence[: self.max_statement_chars].strip(),
                     confidence="high",
-                    suggested_paths=sorted(set(_PATH_RE.findall(sentence))),
+                    suggested_paths=extract_paths(sentence),
                     suggested_tests=self._commands(sentence),
                     rationale=context,
                 )
