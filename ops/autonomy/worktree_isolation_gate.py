@@ -392,17 +392,36 @@ def _fresh_repository_segments(
     before; `git init` re-initialises an existing repository without emptying it."""
     created: set[Path] = set()
     fresh: set[tuple[str, Path]] = set()
+    #: Paths an earlier command names (``ln -s <protected> <path>``, ``mv``, ``cp``): what
+    #: ``git init`` later finds there was not made by it, so it is not a fresh repository.
+    named: set[Path] = set()
     for segment, directory in pairs:
         if directory is None:
             continue
         here = Path(os.path.normpath(directory))
         parsed = _git_words(segment)
         if parsed is None:
+            words = segment_words(segment)
+            if words and PurePosixPath(words[0]).name != "mkdir":
+                for word in words[1:]:
+                    if word.startswith("-") or not _STATIC_DIR.match(word):
+                        continue
+                    written = Path(word)
+                    named.add(
+                        Path(os.path.normpath(written if written.is_absolute() else here / written))
+                    )
             continue
         words, index = parsed
-        # --git-dir / --work-tree / a GIT_* assignment point the segment elsewhere.
-        redirected = bool(_repo_option_paths(words, index, here)) or bool(
-            _GIT_ENV_ASSIGNMENT.search(segment)
+        # --git-dir / --work-tree / -c core.worktree / a GIT_* assignment point the segment
+        # at another work tree.
+        redirected = (
+            bool(_repo_option_paths(words, index, here))
+            or bool(_GIT_ENV_ASSIGNMENT.search(segment))
+            or any(
+                (word == "-c" and i + 1 < index and _GIT_REPO_CONFIG.match(words[i + 1]))
+                or (word.startswith("-c") and _GIT_REPO_CONFIG.match(word[2:]))
+                for i, word in enumerate(words[:index])
+            )
         )
         if here in created and not redirected:
             fresh.add((segment, directory))
@@ -426,7 +445,7 @@ def _fresh_repository_segments(
             if not _STATIC_DIR.match(operands[0]):
                 continue
             target = Path(os.path.normpath(written if written.is_absolute() else here / written))
-        if not target.exists():
+        if not target.exists() and not target.is_symlink() and target not in named:
             created.add(target)
     return fresh
 
