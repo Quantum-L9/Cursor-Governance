@@ -13,7 +13,11 @@ lanes:
   - {id: PEC-CONVERGE, workstream: null, spec: null, pr: null, branch: null}
   - {id: SWARM-LAUNCH, workstream: null, spec: null, pr: null, branch: null}
   - {id: AUDITOR-CONVERGE, workstream: null, spec: null, pr: null, branch: null}
-  - {id: CI-MAIN, workstream: null, spec: null, pr: null, branch: null}
+  - id: CI-MAIN
+    workstream: W7
+    spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/CI-MAIN.md
+    pr: 1721
+    branch: agent/ci-main/ci-main-govtests
   - {id: GATE-EFFECT, workstream: null, spec: null, pr: null, branch: null}
   - {id: VAULT-ACCESS, workstream: null, spec: null, pr: null, branch: null}
   - id: FINDINGS-STATE
