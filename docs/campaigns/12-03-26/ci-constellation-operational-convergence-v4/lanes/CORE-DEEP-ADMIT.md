@@ -14,7 +14,7 @@
 - State: BLOCKED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - Blocker: not started: D21 sibling reservation of the Core admission files (owner: PR Repair owner / sibling campaign)
 
-## Frontier (amendment A3)
+## Frontier (amendment A4)
 
 - Rank: 4 (with PR-ACTIVATE, CORE-DEEP-ADMIT)
 - Objective: Standalone PR Repair CI (bounded proof)

@@ -1,0 +1,34 @@
+# FACTORY-RELIABILITY-01 lane specs index. Durable copy of the CTO's lane roster so a lost
+# container does not lose the campaign. Refresh procedure:
+# docs/campaigns/FACTORY-RELIABILITY-01/lanes/FINDINGS-STATE.md#refresh-procedure
+# spec/pr/branch are null until that lane publishes; the CTO session owns the roster.
+# Brief texts: each builder commits its own brief beside its spec (index: state/briefs.md).
+schema: l9.campaign-lanes.v1
+campaign: FACTORY-RELIABILITY-01
+coordinator: session_0144YsRzwidan5yND3hXgRHp
+snapshot: docs/campaigns/FACTORY-RELIABILITY-01/state/campaign.json
+snapshot_sha256: a1c9cf7c9a535b0de9fd8ca8a380bf052622099f230ef34a41b4add8a46deb5e
+auditor: {session: session_0144YsS4PAADzHenhW2ybtKn, brief_sha256_prefix: a70703887de0}
+lanes:
+  - {id: PE-HARDEN, workstream: W1, session: session_0144YsS5GX5ZMcW7maT8zvn3, brief_sha256_prefix: 38350ffeab62, spec: null, pr: null, branch: null}
+  - {id: PE-COMPILER, workstream: W1, session: session_0144YsS4yWtAckPGqcHQEDna, brief_sha256_prefix: 8846f6e527a8, spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/PE-COMPILER.md, pr: null, branch: null}
+  - {id: PEC-CONVERGE, workstream: W1, session: session_0144YsS3b3zawRJfUPiahToE, brief_sha256_prefix: 6ec99d343475, spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/PEC-CONVERGE.md, pr: null, branch: null}
+  - {id: SWARM-LAUNCH, workstream: W4, session: session_0144YsS5SY5cZHThM6f6RoD2, brief_sha256_prefix: ca06137942b4, spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/SWARM-LAUNCH.md, pr: null, branch: null}
+  - {id: AUDITOR-CONVERGE, workstream: W3, session: session_0144YsS2SXWHSkH6Yq6kGW8y, brief_sha256_prefix: 3402121f3981, spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/AUDITOR-CONVERGE.md, pr: null, branch: null}
+  - id: CI-MAIN
+    workstream: W7
+    session: session_0144YsS2YujEATX363TrvXF5
+    brief_sha256_prefix: 104c2e71486b
+    spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/CI-MAIN.md
+    pr: 1721
+    branch: agent/ci-main/ci-main-govtests
+  - {id: GATE-EFFECT, workstream: W2, session: session_0144YsS1rSezHBXvhJRKD1Lf, brief_sha256_prefix: 17026f54c7a7, spec: null, pr: null, branch: null}
+  - {id: VAULT-ACCESS, workstream: W5, session: session_0144YsS4JUdTQKEgtZWBaScA, brief_sha256_prefix: 10797a7e430f, spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/VAULT-ACCESS.md, pr: null, branch: null}
+  - id: FINDINGS-STATE
+    workstream: W6
+    session: session_0144YsS46vrUWiC4pvyampAd
+    brief_sha256_prefix: 2bd79d5e0cb4
+    spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/FINDINGS-STATE.md
+    pr: 1725
+    branch: agent/claude-code/FINDINGS-STATE
+  - {id: PROTO-SWARM, workstream: W4, session: session_0144YsS3ZzVgmfWWsb51Hvn5, brief_sha256_prefix: 9093562850e8, spec: docs/campaigns/FACTORY-RELIABILITY-01/lanes/PROTO-SWARM.md, pr: null, branch: null}

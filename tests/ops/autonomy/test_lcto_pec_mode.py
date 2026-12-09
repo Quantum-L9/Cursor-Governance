@@ -512,6 +512,14 @@ CREATE = "mcp__claude-code-remote__create_session"
 
 @pytest.fixture
 def gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # The gate under test is this checkout's. Another module in the same run can load the
+    # installed copy (the PreToolUse wrapper runs ~/.cursor-governance's and puts its
+    # directory first on sys.path), so a cached module from elsewhere is dropped here.
+    for name in ("swarm_role_gate", "session_role"):
+        loaded = sys.modules.get(name)
+        if loaded is not None and Path(loaded.__file__ or "").resolve().parent != AUTONOMY:
+            monkeypatch.delitem(sys.modules, name)
+    monkeypatch.syspath_prepend(str(AUTONOMY))
     import session_role  # noqa: PLC0415
     import swarm_role_gate  # noqa: PLC0415
 
@@ -608,3 +616,356 @@ def test_gate_restriction_is_launch_only(gate, tmp_path: Path) -> None:
     tool = "mcp__claude-code-remote__send_message"
     event = _gate_event(workspace, "sub-cto-1", "CTO-STATUS: ready-to-merge 1 abc", tool)
     assert _evaluate(swarm_role_gate, *event) is None
+
+
+# --- ONE AUDITOR PER CTO: the sub-CTO's one auditor launch is admitted ----------------------
+# governance/lcto-pec-mode/MODE.yaml sub_cto_system_prompt "ONE AUDITOR PER CTO" (operator
+# 2026-12-08: "each cto should have 1 auditor agent"). Operator approval of this change, in
+# chat: "approved: let /lcto-pec sub-CTOs launch their one auditor".
+
+SUB_CTO = "sub-cto-1"
+AUDITOR_BRIEF = "# Audit lane P1\nBrief-Kind: auditor\n\n## SCOPE\nAudit PR #1 at its head.\n"
+
+
+def _sub_cto_launch(
+    tmp_path: Path, *extra: str, cto_session: str = SUB_CTO, session: str = SUB_CTO
+) -> subprocess.CompletedProcess[str]:
+    return _run(
+        "launch-spec",
+        "--cto-session",
+        cto_session,
+        "--lane-repo",
+        "acme/lane",
+        "--model",
+        MODEL,
+        "--workspace",
+        str(_workspace(tmp_path)),
+        *extra,
+        env=_env(CLAUDE_CODE_SESSION_ID=session),
+    )
+
+
+def _auditor_args(tmp_path: Path, text: str = AUDITOR_BRIEF) -> list[str]:
+    return ["--role", "auditor", "--brief", str(_brief(tmp_path, text))]
+
+
+def test_receipt_holder_launches_its_one_auditor(tmp_path: Path) -> None:
+    _on(tmp_path, SUB_CTO)
+    result = _sub_cto_launch(tmp_path, *_auditor_args(tmp_path))
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    spec = json.loads(result.stdout)
+    assert spec["role"] == "auditor"
+    assert spec["brief"]["kind"] == "auditor"
+    prompt = spec["create_session"]["append_system_prompt"]
+    assert prompt == cto_mode.auditor_launch_prompt(cto_mode.load_contract(), SUB_CTO)
+    assert f"register-auditor --cto-session {SUB_CTO}" in prompt
+
+
+def test_receipt_holder_auditor_still_needs_an_auditor_brief(tmp_path: Path) -> None:
+    _on(tmp_path, SUB_CTO)
+    _refused(
+        _sub_cto_launch(tmp_path, *_auditor_args(tmp_path, BUILDER)),
+        "AUDITOR_ROLE_BRIEF_KIND_MISMATCH",
+    )
+    _refused(_sub_cto_launch(tmp_path, "--role", "auditor"), "BRIEF_REQUIRED")
+
+
+def test_receipt_holder_auditor_is_its_own_child_only(tmp_path: Path) -> None:
+    _on(tmp_path, SUB_CTO)
+    _refused(
+        _sub_cto_launch(tmp_path, *_auditor_args(tmp_path), cto_session=MASTER),
+        "LCTO_PEC_AUDITOR_NOT_OWN_CHILD",
+    )
+
+
+def test_receipt_holder_still_launches_no_coding_agent_and_no_cto(tmp_path: Path) -> None:
+    _on(tmp_path, SUB_CTO)
+    _refused(
+        _sub_cto_launch(
+            tmp_path, "--role", "coding-agent", "--brief", str(_brief(tmp_path, BUILDER))
+        ),
+        "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION",
+    )
+    _refused(_sub_cto_launch(tmp_path, "--role", "cto"), "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION")
+    _refused(
+        _sub_cto_launch(tmp_path, "--role", "cto", "--mode", "lcto-pec"),
+        "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION",
+    )
+
+
+def test_unreadable_receipt_refuses_the_auditor_too(tmp_path: Path) -> None:
+    receipt = _workspace(tmp_path) / ".l9" / "lcto-pec-mode" / "session.json"
+    receipt.parent.mkdir(parents=True)
+    receipt.write_text("{not json", encoding="utf-8")
+    _refused(
+        _sub_cto_launch(tmp_path, *_auditor_args(tmp_path)),
+        "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION",
+    )
+
+
+@pytest.mark.parametrize("reporting", [False, True])
+def test_gate_admits_the_sub_cto_auditor_and_g13_refuses_a_second(
+    gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reporting: bool
+) -> None:
+    swarm_role_gate, session_role = gate
+    monkeypatch.setenv("L9_CTO_POOL_DIR", str(tmp_path / "pools"))
+    workspace = _workspace(tmp_path)
+    if reporting:
+        session_role.register_cto(MASTER, session_id=SUB_CTO)
+    _receipt(workspace, SUB_CTO)
+    auditor = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), SUB_CTO)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor)) is None
+    # G13 unchanged: once the pool records an auditor, a second one is refused.
+    session_role.add_pool_member(SUB_CTO, "session_aud1", session_role.ROLE_AUDITOR)
+    assert (
+        _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor))
+        == swarm_role_gate.SECOND_AUDITOR_REASON
+    )
+
+
+def test_gate_still_refuses_the_sub_cto_coding_agent_and_cto(gate, tmp_path: Path) -> None:
+    swarm_role_gate, session_role = gate
+    workspace = _workspace(tmp_path)
+    _receipt(workspace, SUB_CTO)
+    contract = cto_mode.load_contract()
+    child = projection_mode.render_child_prompt(contract, SUB_CTO)
+    cto = projection_mode.render_reporting_cto_prompt(contract, SUB_CTO)
+    for prompt in (child, cto):
+        denied = _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, prompt))
+        assert denied and denied.startswith("denied: this session is a /lcto-pec sub-CTO")
+    auditor = cto_mode.auditor_launch_prompt(contract, SUB_CTO)
+    # An edited auditor prompt, another CTO's auditor, or a role:cto tag is not admitted.
+    tool, event = _gate_event(workspace, SUB_CTO, auditor + "\nalso build things")
+    assert _evaluate(swarm_role_gate, tool, event)
+    other = cto_mode.auditor_launch_prompt(contract, MASTER)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, other))
+    tool, event = _gate_event(workspace, SUB_CTO, auditor)
+    event["tool_input"]["tags"] = ["role:cto"]
+    assert _evaluate(swarm_role_gate, tool, event)
+
+
+def test_gate_refuses_the_auditor_on_an_unreadable_receipt(gate, tmp_path: Path) -> None:
+    swarm_role_gate, _ = gate
+    workspace = _workspace(tmp_path)
+    _receipt(workspace, None, body="{not json")
+    auditor = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), SUB_CTO)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, SUB_CTO, auditor))
+
+
+# --- LCTO-PEC-AUDITOR-LAUNCH-R: a cloud sub-CTO has two ids ---------------------------------
+# Spec: docs/campaigns/CONSTELLATION-CONT/lanes/LCTO-PEC-AUDITOR-LAUNCH-R.md. On Claude Code
+# cloud the receipt is keyed by the host id (CLAUDE_CODE_SESSION_ID, the PreToolUse
+# session_id) while children address the cross-session id session_<x> derived from
+# CLAUDE_CODE_REMOTE_SESSION_ID=cse_<x> (PROTO-NEST LAUNCH_PARENT_NOT_CALLER). The two ids
+# are distinct strings in every test below.
+
+CLOUD_HOST = "9b7e4c1d-2f3a-4e5b-8c6d-0a1b2c3d4e5f"
+CLOUD_REMOTE = "session_01CloudSubCtoBuilderTest"
+CLOUD_ENV = {
+    "CLAUDE_CODE_SESSION_ID": CLOUD_HOST,
+    "CLAUDE_CODE_REMOTE_SESSION_ID": "cse_" + CLOUD_REMOTE.removeprefix("session_"),
+}
+
+
+def _cloud_on(tmp_path: Path) -> dict:
+    workspace = _workspace(tmp_path)
+    subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
+    # Like _on: the receipt is recorded whether or not the projection binds in this sandbox.
+    result = _run("on", "--mode", "lcto-pec", "--workspace", str(workspace), env=_env(**CLOUD_ENV))
+    receipt = workspace / ".l9" / "lcto-pec-mode" / "session.json"
+    assert receipt.is_file(), (result.returncode, result.stdout, result.stderr)
+    return json.loads(receipt.read_text(encoding="utf-8"))
+
+
+def _cloud_launch(tmp_path: Path, cto_session: str, *extra: str):
+    return _run(
+        "launch-spec",
+        "--cto-session",
+        cto_session,
+        "--lane-repo",
+        "acme/lane",
+        "--model",
+        MODEL,
+        "--workspace",
+        str(_workspace(tmp_path)),
+        *extra,
+        env=_env(**CLOUD_ENV),
+    )
+
+
+def test_cloud_receipt_binds_both_identities(tmp_path: Path) -> None:
+    state = _cloud_on(tmp_path)
+    assert state["session_id"] == CLOUD_HOST
+    assert state["remote_session_id"] == CLOUD_REMOTE
+    record = cto_mode.lcto_pec_session_path(CLOUD_HOST)
+    assert json.loads(record.read_text(encoding="utf-8"))["remote_session_id"] == CLOUD_REMOTE
+
+
+def test_cloud_sub_cto_launches_its_auditor_addressed_to_its_cross_session_id(
+    tmp_path: Path,
+) -> None:
+    _cloud_on(tmp_path)
+    result = _cloud_launch(tmp_path, CLOUD_REMOTE, *_auditor_args(tmp_path))
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    prompt = json.loads(result.stdout)["create_session"]["append_system_prompt"]
+    assert prompt == cto_mode.auditor_launch_prompt(cto_mode.load_contract(), CLOUD_REMOTE)
+    assert f"register-auditor --cto-session {CLOUD_REMOTE}" in prompt
+    assert CLOUD_HOST not in prompt
+
+
+def test_cloud_sub_cto_still_launches_no_coding_agent_and_no_cto(tmp_path: Path) -> None:
+    _cloud_on(tmp_path)
+    builder = ["--role", "coding-agent", "--brief", str(_brief(tmp_path, BUILDER))]
+    for extra in (builder, ["--role", "cto"], ["--role", "cto", "--mode", "lcto-pec"]):
+        _refused(
+            _cloud_launch(tmp_path, CLOUD_REMOTE, *extra), "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION"
+        )
+
+
+@pytest.mark.parametrize("cto_session", [CLOUD_HOST, "session_someoneElse", MASTER])
+def test_cloud_refusal_names_neither_id_but_its_address(cto_session: str) -> None:
+    held = {"session_id": CLOUD_HOST, "remote_session_id": CLOUD_REMOTE}
+    assert cto_mode.lcto_pec_launch_refusal(held, "auditor", cto_session, CLOUD_HOST) == (
+        "LCTO_PEC_AUDITOR_NOT_OWN_CHILD"
+    )
+    assert cto_mode.lcto_pec_launch_refusal(held, "auditor", CLOUD_REMOTE, CLOUD_HOST) is None
+    for role in ("coding-agent", "cto"):
+        assert cto_mode.lcto_pec_launch_refusal(held, role, CLOUD_REMOTE, CLOUD_HOST) == (
+            "LCTO_PEC_SUB_CTO_LAUNCHES_NO_SESSION"
+        )
+
+
+def test_cloud_address_fails_closed() -> None:
+    assert cto_mode.lcto_pec_cto_address({"state": "UNREADABLE"}, CLOUD_HOST) is None
+    assert cto_mode.lcto_pec_cto_address({"session_id": ""}, CLOUD_HOST) is None
+    assert cto_mode.lcto_pec_cto_address({"remote_session_id": CLOUD_REMOTE}, CLOUD_HOST) is None
+
+
+def test_legacy_receipt_resolves_the_live_cross_session_id_for_its_own_session_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE_SESSION_ID", CLOUD_ENV["CLAUDE_CODE_REMOTE_SESSION_ID"])
+    legacy = {"session_id": CLOUD_HOST}
+    assert cto_mode.lcto_pec_cto_address(legacy, CLOUD_HOST) == CLOUD_REMOTE
+    # Another session's host id never borrows this host's cross-session id.
+    assert cto_mode.lcto_pec_cto_address(legacy, "another-host") == CLOUD_HOST
+    assert cto_mode.lcto_pec_cto_address(legacy, None) == CLOUD_HOST
+
+
+def _cloud_receipt(workspace: Path, remote: str | None = CLOUD_REMOTE) -> None:
+    path = workspace / ".l9" / "lcto-pec-mode" / "session.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    state = {"schema": cto_mode.LCTO_PEC_STATE_SCHEMA, "mode": "lcto-pec", "session_id": CLOUD_HOST}
+    if remote:
+        state["remote_session_id"] = remote
+    path.write_text(json.dumps(state), encoding="utf-8")
+
+
+@pytest.mark.parametrize("bound", [True, False])
+def test_cloud_gate_admits_the_auditor_addressed_to_the_cross_session_id(
+    gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bound: bool
+) -> None:
+    swarm_role_gate, session_role = gate
+    monkeypatch.setenv("L9_CTO_POOL_DIR", str(tmp_path / "pools"))
+    if not bound:
+        # A receipt written before it bound the cross-session id: the live host names it.
+        monkeypatch.setenv(
+            "CLAUDE_CODE_REMOTE_SESSION_ID", CLOUD_ENV["CLAUDE_CODE_REMOTE_SESSION_ID"]
+        )
+    workspace = _workspace(tmp_path)
+    _cloud_receipt(workspace, CLOUD_REMOTE if bound else None)
+    contract = cto_mode.load_contract()
+    auditor = cto_mode.auditor_launch_prompt(contract, CLOUD_REMOTE)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, auditor)) is None
+    # Addressed to the host id, another CTO, or edited: denied.
+    for prompt in (
+        cto_mode.auditor_launch_prompt(contract, CLOUD_HOST),
+        cto_mode.auditor_launch_prompt(contract, MASTER),
+        auditor + "\nalso build things",
+    ):
+        assert _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, prompt))
+    # Coding agents and CTOs stay denied, addressed either way.
+    for cto_id in (CLOUD_REMOTE, CLOUD_HOST):
+        for prompt in (
+            projection_mode.render_child_prompt(contract, cto_id),
+            projection_mode.render_reporting_cto_prompt(contract, cto_id),
+        ):
+            denied = _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, prompt))
+            assert denied and denied.startswith("denied: this session is a /lcto-pec sub-CTO")
+    # G13: a second auditor is refused once the pool records one.
+    session_role.add_pool_member(CLOUD_HOST, "session_aud1", session_role.ROLE_AUDITOR)
+    assert (
+        _evaluate(swarm_role_gate, *_gate_event(workspace, CLOUD_HOST, auditor))
+        == swarm_role_gate.SECOND_AUDITOR_REASON
+    )
+
+
+# AUDITOR-SECTION-BEGIN (FAIL 7534738871 on #1695 @712d4aaa, criterion 4; reproduced by
+# session_0144YsS4PAADzHenhW2ybtKn because aud-1695-r2 / b3f01b17 is on no reachable ref)
+AUD_HOST = "4d1c2b3a-aaaa-4bbb-8ccc-ddddeeeeffff"
+AUD_REMOTE = "session_01AuditCloudSubCtoProbe"
+AUD_ENV = {
+    "CLAUDE_CODE_SESSION_ID": AUD_HOST,
+    "CLAUDE_CODE_REMOTE_SESSION_ID": "cse_" + AUD_REMOTE.removeprefix("session_"),
+}
+
+
+def _aud_on(tmp_path: Path) -> None:
+    workspace = _workspace(tmp_path)
+    subprocess.run(["git", "-C", str(workspace), "init", "-q"], check=True)
+    _run("on", "--mode", "lcto-pec", "--workspace", str(workspace), env=_env(**AUD_ENV))
+    assert (workspace / ".l9" / "lcto-pec-mode" / "session.json").is_file()
+
+
+def test_audit_cloud_sub_cto_launch_spec_admits_its_own_auditor(tmp_path: Path) -> None:
+    _aud_on(tmp_path)
+    result = _run(
+        "launch-spec",
+        "--cto-session",
+        AUD_REMOTE,
+        "--lane-repo",
+        "acme/lane",
+        "--model",
+        MODEL,
+        "--workspace",
+        str(_workspace(tmp_path)),
+        *_auditor_args(tmp_path),
+        env=_env(**AUD_ENV),
+    )
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    prompt = json.loads(result.stdout)["create_session"]["append_system_prompt"]
+    assert f"register-auditor --cto-session {AUD_REMOTE}" in prompt
+    assert AUD_HOST not in prompt
+
+
+def test_audit_cloud_sub_cto_has_some_admitted_auditor_launch() -> None:
+    held = {"session_id": AUD_HOST, "remote_session_id": AUD_REMOTE}
+    address = cto_mode.lcto_pec_cto_address(held, AUD_HOST)
+    assert address == AUD_REMOTE
+    assert cto_mode.lcto_pec_launch_refusal(held, "auditor", address, AUD_HOST) is None
+
+
+def test_audit_cloud_gate_admits_the_correctly_addressed_auditor(
+    gate, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    swarm_role_gate, _ = gate
+    monkeypatch.setenv("L9_CTO_POOL_DIR", str(tmp_path / "pools"))
+    workspace = _workspace(tmp_path)
+    path = workspace / ".l9" / "lcto-pec-mode" / "session.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "schema": cto_mode.LCTO_PEC_STATE_SCHEMA,
+                "mode": "lcto-pec",
+                "session_id": AUD_HOST,
+                "remote_session_id": AUD_REMOTE,
+            }
+        ),
+        encoding="utf-8",
+    )
+    auditor = cto_mode.auditor_launch_prompt(cto_mode.load_contract(), AUD_REMOTE)
+    assert _evaluate(swarm_role_gate, *_gate_event(workspace, AUD_HOST, auditor)) is None
+
+
+# AUDITOR-SECTION-END

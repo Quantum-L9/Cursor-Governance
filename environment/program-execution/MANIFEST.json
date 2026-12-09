@@ -1539,7 +1539,7 @@
     },
     {
       "path": "container/pec_container.py",
-      "sha256": "d2fd0602ec8294d07b23db98718dbdaaa95119bdd6adcc3c00a2e7e7168be4ba"
+      "sha256": "3c386c0192ce8c90934cc0a0cb1ea1e68b667d86eb35c3c55c9b772a922f459d"
     },
     {
       "path": "container/prove_make_pr.sh",
@@ -2179,7 +2179,7 @@
     },
     {
       "path": "scripts/campaign_stack.py",
-      "sha256": "3d1e56b3f2dfc0e1525bad6342ddb94d6aa15b3479606845f728077aab30c62f"
+      "sha256": "68998eda895965bcacbb067fec9ac4c6e90582f750890a0e93027812e8c2ba49"
     },
     {
       "path": "scripts/collect_evidence.py",
@@ -2195,7 +2195,7 @@
     },
     {
       "path": "scripts/context7_stack_proof.py",
-      "sha256": "87fbb189c9bbbdfadca2cbe84910753b15b4b2b8fddcba88d36ad3ca481acada"
+      "sha256": "7fd5fa735b6791a6ae4faa40e14114474de02729114284f9183ff5f1bf86c524"
     },
     {
       "path": "scripts/evidence_causality.py",
@@ -2263,7 +2263,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "e2c1bc95beabddaa6adc4efb03d810b2a95ca688aa251af284549c984abc1b62"
+      "sha256": "46bb9f12886b2847234b902d3b6bbc9857686e55defad5d09ec20c5796ecf97f"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2442,6 +2442,10 @@
       "sha256": "58876b5ce81f852038a44169a2c40f19e127500d32cce728aa026200d31dd87c"
     },
     {
+      "path": "scripts/tests/test_markdown_route_fidelity.py",
+      "sha256": "9bea374be8a6cec313a38b660edfef2e55913c469b6712f1add1ddd80bb8e5bf"
+    },
+    {
       "path": "scripts/tests/test_pe_local_commit_only.py",
       "sha256": "b4535bdcd7431cc4137a4a95a7521da586ae5e374371eca9805ecea3bd410494"
     },
@@ -2515,7 +2519,7 @@
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes.py",
-      "sha256": "3b465580890d65526db7cad677ff6a6df1669af2a85b9b404c7d03eca335b3a3"
+      "sha256": "6515df36d21d9c13fdf275b1df70287330e4184f5917e46ac3d93cc706515533"
     },
     {
       "path": "scripts/tests/test_pec_mediated_writes_audit.py",

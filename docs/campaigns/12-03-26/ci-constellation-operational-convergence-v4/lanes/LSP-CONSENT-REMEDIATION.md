@@ -15,7 +15,7 @@
 - State: MERGED (as of 2026-12-05; evidence `evidence/RECONCILE-2026-12-05.md`)
 - l9-ci-debt-lsp#95: merged as `7bac1ac516f3211b56a7d84fc43c8781a82483ac` into main; PR head `7a9ceea14077c3a64937e5d9f294a0374b661ebe`, audited head `7a9ceea14077c3a64937e5d9f294a0374b661ebe`
 
-## Frontier (amendment A3)
+## Frontier (amendment A4)
 
 - Rank: 4 (with SDK-R1-COVERAGE, CORE-CODEQL-OOM, LSP-CONSENT-REMEDIATION)
 - Objective: Mid-campaign corrections ruled by the CTO or operator (coverage truth, CodeQL memory, consent)
