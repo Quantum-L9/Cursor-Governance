@@ -94,10 +94,13 @@ def test_checked_in_field_keeps_every_stub_command() -> None:
 
 
 def test_paste_docs_name_the_rendered_file_as_the_only_paste() -> None:
-    setup = (REPO / "docs" / "account-fields" / "SETUP_SCRIPT.md").read_text(encoding="utf-8")
     index = (REPO / "docs" / "ACCOUNT_FIELDS.md").read_text(encoding="utf-8")
-    assert "Paste exactly one thing: [`SETUP_FIELD.txt`](SETUP_FIELD.txt)" in setup
     assert "docs/account-fields/SETUP_FIELD.txt` — the only thing to paste" in index
+    # SETUP_SCRIPT.md is optional (#1608 removed it); present, it must agree.
+    setup_doc = REPO / "docs" / "account-fields" / "SETUP_SCRIPT.md"
+    if setup_doc.is_file():
+        setup = setup_doc.read_text(encoding="utf-8")
+        assert "Paste exactly one thing: [`SETUP_FIELD.txt`](SETUP_FIELD.txt)" in setup
 
 
 # --- The 2026-11-20.4 move: every stub step now runs from web/setup.sh ---------

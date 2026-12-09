@@ -20,8 +20,10 @@ import verify_account_env as vae  # noqa: E402
 
 def test_committed_stub_bytes_are_the_ones_recorded_for_its_revision() -> None:
     assert vae.stub_body_drift() == ""
-    published = (REPO / "docs" / "account-fields" / "SETUP_SCRIPT.md").read_text(encoding="utf-8")
-    assert f"**Checksum:** `{vae.stub_checksum()}`" in published
+    # SETUP_SCRIPT.md is optional (#1608 removed it); present, it must carry the checksum.
+    doc = REPO / "docs" / "account-fields" / "SETUP_SCRIPT.md"
+    if doc.is_file():
+        assert f"**Checksum:** `{vae.stub_checksum()}`" in doc.read_text(encoding="utf-8")
 
 
 def test_stub_edit_without_a_revision_bump_is_drift(tmp_path: Path) -> None:

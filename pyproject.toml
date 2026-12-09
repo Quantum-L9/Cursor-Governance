@@ -98,7 +98,10 @@ exclude = [
     "**/archived",
     "current_work/harvested",
     "C_GOV_FILES",
-    "docs/plans",
+    # docs/** is documentation, not code: generic code-quality scans never
+    # read it (operator P0 MAIN-RED directive). Machine-consumed artifacts that
+    # live there are checked by their own validators.
+    "docs",
     "**/.cursor-commands",
     "**/.cursor",
     "environment/generated/llm-rules",
@@ -165,6 +168,7 @@ exclude = [
     "C_GOV_FILES",
     "\\.cursor-commands",
     "\\.cursor",
+    "^docs/",
 ]
 
 # No `tests/` convention: pytest discovers from root. The repository has several
@@ -187,6 +191,7 @@ norecursedirs = [
     ".cursor",
     ".claude",
     ".git",
+    "docs",
 ]
 # addopts carries ONLY genuine non-test false positives — test-shaped files that
 # are not tests at all. Active-suite separation (Claude Code autonomy,

@@ -225,6 +225,10 @@ class AccountFieldsDocumentTests(unittest.TestCase):
                 setup_script_markdown(revision),
             ),
         ):
+            # The per-field docs are optional (#1608 removed them; operator P0
+            # MAIN-RED directive 2026-12-09). Present, they must still match.
+            if path.parent.name == "account-fields" and not path.is_file():
+                continue
             self.assertEqual(
                 text, path.read_text(encoding="utf-8"), f"{path.name} is stale: run --emit-fields"
             )
