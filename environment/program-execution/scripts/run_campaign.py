@@ -8411,9 +8411,17 @@ def _stage_admit(run: _CampaignRun) -> CampaignReport | None:
         # campaign/<id> at its declared base, never at the remote default
         # (ledger H3, #1485). Outside the provisioning cache: it is re-bound
         # every time, because the checkout above returns to the remote default.
+        recorded_before = (
+            Path(report.pec_workspace) / campaign_stack_module().STACK_RECORD
+        ).exists()
         stack = campaign_stack_base(Path(report.pec_workspace), run.campaign_source_doc)
         if stack is not None:
             try:
+                if not recorded_before and stack.get("resolved_via") == "host":
+                    # A record the host passed in is proven against origin
+                    # once, before the campaign binds to it (M-FR01-017). A
+                    # resume reuses the base it was already isolated at.
+                    campaign_stack_module().verify_host_record(target_path, stack)
                 bound = campaign_stack_module().bind_checkout(target_path, stack)
             except campaign_stack_module().StackError as exc:
                 raise CampaignError(str(exc), error_code=exc.code) from exc

@@ -183,3 +183,88 @@ def test_the_container_refuses_a_host_record_for_a_different_base(
     with pytest.raises(runner.CampaignError) as caught:
         runner.campaign_stack_base(tmp_path / "pec", _source(base_ref="pull/13/head"))
     assert caught.value.error_code == "STACK_BASE_HOST_MISMATCH"
+
+
+# -- a substituted or stale record never binds (M-FR01-017) ----------------------------
+
+
+def _git(repo: Path, *args: str) -> str:
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True, timeout=60
+    )
+    return done.stdout.strip()
+
+
+def _origin_with_pull(tmp_path: Path) -> tuple[Path, Path, str]:
+    """A bare origin whose PR #12 head is branch feat/base, plus a clone of it."""
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    seed = tmp_path / "seed"
+    _git(tmp_path, "clone", "-q", str(origin), str(seed))
+    _git(seed, "config", "user.email", "t@example.invalid")
+    _git(seed, "config", "user.name", "t")
+    (seed / "README.md").write_text("base\n", encoding="utf-8")
+    _git(seed, "add", "README.md")
+    _git(seed, "commit", "-q", "-m", "base")
+    _git(seed, "push", "-q", "origin", "HEAD:main")
+    (seed / "feature.txt").write_text("pr 12\n", encoding="utf-8")
+    _git(seed, "add", "feature.txt")
+    _git(seed, "commit", "-q", "-m", "pr 12")
+    head = _git(seed, "rev-parse", "HEAD")
+    _git(seed, "push", "-q", "origin", "HEAD:refs/heads/feat/base", "HEAD:refs/pull/12/head")
+    target = tmp_path / "target"
+    _git(tmp_path, "clone", "-q", str(origin), str(target))
+    return seed, target, head
+
+
+def _record_at(sha: str) -> dict[str, Any]:
+    record = stack.resolve_stack(
+        stack.declared_stack(_source(), "12"),
+        read_pull_request=lambda repo, n: _pull(n, sha=sha),
+    )
+    return {**record, "resolved_via": "host"}
+
+
+def test_a_host_record_that_is_the_pr_head_verifies(tmp_path: Path) -> None:
+    _seed, target, head = _origin_with_pull(tmp_path)
+    stack.verify_host_record(target, _record_at(head))
+
+
+def test_a_substituted_base_sha_is_refused(tmp_path: Path) -> None:
+    _seed, target, head = _origin_with_pull(tmp_path)
+    other = _git(target, "rev-parse", "origin/main")
+    assert other != head
+    with pytest.raises(stack.StackError) as caught:
+        stack.verify_host_record(target, _record_at(other))
+    assert caught.value.code == "STACK_BASE_HOST_STALE"
+
+
+def test_a_record_the_pr_has_moved_past_is_refused(tmp_path: Path) -> None:
+    seed, target, head = _origin_with_pull(tmp_path)
+    (seed / "feature.txt").write_text("pr 12, moved\n", encoding="utf-8")
+    _git(seed, "commit", "-q", "-am", "pr 12 moves")
+    _git(seed, "push", "-q", "origin", "HEAD:refs/heads/feat/base", "+HEAD:refs/pull/12/head")
+    with pytest.raises(stack.StackError) as caught:
+        stack.verify_host_record(target, _record_at(head))
+    assert caught.value.code == "STACK_BASE_HOST_STALE"
+
+
+def test_an_unreachable_origin_leaves_the_record_unverified(tmp_path: Path) -> None:
+    _seed, target, head = _origin_with_pull(tmp_path)
+    _git(target, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+    with pytest.raises(stack.StackError) as caught:
+        stack.verify_host_record(target, _record_at(head))
+    assert caught.value.code == "STACK_BASE_HOST_UNVERIFIED"
+
+
+def test_the_container_marks_a_fresh_host_record_for_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = runner.campaign_stack_module()
+    monkeypatch.setattr(module, "read_pull", _no_github)
+    monkeypatch.delenv("STACK_ON", raising=False)
+    monkeypatch.setenv(stack.HOST_RECORD_ENV, json.dumps(_host_record()))
+    resolved = runner.campaign_stack_base(tmp_path / "pec", _source())
+    assert resolved["resolved_via"] == "host"

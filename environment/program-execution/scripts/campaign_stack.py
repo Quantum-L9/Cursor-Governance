@@ -295,9 +295,50 @@ def host_resolver(raw: str) -> Callable[[Mapping[str, Any]], dict[str, Any]]:
                 f"the host resolved {record['repository']} {record['declared']}, but the "
                 f"campaign declares {repository or '<no repository>'} {declared or '<nothing>'}",
             )
-        return dict(record)
+        return {**dict(record), "resolved_via": "host"}
 
     return resolve
+
+
+def verify_host_record(target: Path, record: Mapping[str, Any]) -> None:
+    """Prove, without GitHub's API, that a host record is still the PR's head.
+
+    The container cannot re-read the pull request, but git serves it: the
+    pull request's head ref (``refs/pull/<N>/head``) and its head branch must
+    both name the record's ``base_sha``. A record whose commit was swapped,
+    or that the pull request has since moved past, is STALE; an origin that
+    cannot be read leaves the record UNVERIFIED. Both refuse the bind.
+    """
+    sha = str(record.get("base_sha") or "").lower()
+    number = int(record.get("pull_request") or 0)
+    branch = str(record.get("head_ref") or "")
+    refs = [f"refs/pull/{number}/head", f"refs/heads/{branch}"]
+    listed = subprocess.run(  # noqa: S603 - fixed argv, read-only
+        ["git", "-C", str(target), "ls-remote", "origin", *refs],
+        capture_output=True,
+        text=True,
+        timeout=GIT_TIMEOUT_S,
+        check=False,
+    )
+    if listed.returncode != 0:
+        raise StackError(
+            "STACK_BASE_HOST_UNVERIFIED",
+            f"cannot read {', '.join(refs)} from origin of {target}: "
+            f"{(listed.stderr or listed.stdout).strip()[:300]}",
+        )
+    seen: dict[str, str] = {}
+    for line in listed.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            seen[parts[1]] = parts[0].lower()
+    for ref in refs:
+        if seen.get(ref) != sha:
+            raise StackError(
+                "STACK_BASE_HOST_STALE",
+                f"the host resolved #{number} ({branch}) to {sha}, but origin's {ref} is "
+                f"{seen.get(ref) or 'absent'}; the record is substituted or the pull request "
+                "has moved since it was resolved",
+            )
 
 
 def host_stack_on(raw: str) -> str | None:
