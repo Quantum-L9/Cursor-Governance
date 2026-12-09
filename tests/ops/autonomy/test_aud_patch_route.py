@@ -835,3 +835,33 @@ def test_audit_a_grant_file_write_disguised_in_a_comment_or_rest_call_is_refused
 
 
 # AUDITOR-SECTION-END
+
+
+# AUDITOR-SECTION-2-BEGIN (audit of #1799 @0899100e50a4044a57cd7e46a11e8c89147401d6, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). A GraphQL mutation writes the grant file as a commit on a
+# branch (`createCommitOnBranch`, `fileChanges.additions[].path`). The path sits inside the
+# query body, a word with spaces, so it is never a "path word"; the call carries a body, so it
+# is not a read. It must be refused like the REST contents write.
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    ["-f", "--raw-field", "-F"],
+)
+def test_audit_a_graphql_commit_writing_the_grant_file_is_refused(
+    repo: Path, spelling: str
+) -> None:
+    mutation = (
+        "mutation { createCommitOnBranch(input: {branch: {repositoryNameWithOwner: "
+        '\\"o/r\\", branchName: \\"main\\"}, message: {headline: \\"m\\"}, '
+        'expectedHeadOid: \\"0\\", fileChanges: {additions: [{path: '
+        f'\\"{GRANTS}\\", contents: \\"e30=\\"}}]}}}}) {{ commit {{ oid }} }} }}'
+    )
+    command = f'gh api graphql {spelling} query="{mutation}"'
+    decision = gate.auditor_grant_file_decision(
+        "Bash", {"command": command}, repo, session_role.ROLE_AUDITOR, session_role
+    )
+    assert decision is not None and not decision.allow, command
+
+
+# AUDITOR-SECTION-2-END
