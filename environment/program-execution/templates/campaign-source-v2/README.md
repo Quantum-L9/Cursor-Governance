@@ -18,6 +18,16 @@ This directory contains the **only operator-supplied artifact required for the d
 
 > The source is sufficient for compilation, not for acceptance or execution. The campaign runner derives the Blueprint from this source, collects admission evidence, accepts the Blueprint, then bootstraps PEC. A PEC runtime is mutable state and is deliberately not committed beside the immutable source.
 
+## Stacked (continuation) lanes
+
+A lane that continues an open pull request declares that PR's head in
+`targets[].base_ref`, spelled `pull/<N>/head` or as the head's lower-case commit
+id, as a quoted string with no surrounding whitespace. The compile schema owns
+that grammar and `campaign_stack.py` reads the same pattern, so intake and compile
+accept exactly the same spellings; `main`, `#12` or an unquoted all-digit commit
+prefix are refused at intake. The template shows the spelling as a comment and is
+not itself stacked.
+
 ## Artifact boundary
 
 | Item | Owner | Supplied or generated | Purpose |
