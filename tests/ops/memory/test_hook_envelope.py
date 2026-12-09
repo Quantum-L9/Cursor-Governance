@@ -277,6 +277,12 @@ def test_a_refused_write_does_not_consume_the_tally(bound, fake_cli) -> None:
 
 
 def test_session_end_envelope_admits_the_close_path_end_to_end(bound, fake_cli, tmp_path) -> None:
+    """MEM-G6: the session-end close path is ingest + close; distill is not part of it.
+
+    memory's hook principal never performs distill (l9-graphiti-memory
+    authz/hook_principal.py HOOK_FORBIDDEN_OPERATIONS), so the envelope
+    refuses it as REJECTED:envelope before any spawn and charges nothing.
+    """
     fake_cli.reply(
         "ingest-governed-candidate",
         0,
@@ -302,10 +308,12 @@ def test_session_end_envelope_admits_the_close_path_end_to_end(bound, fake_cli, 
     )
     assert closed.status is OutcomeStatus.OK
     distilled = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
-    assert distilled.status is OutcomeStatus.OK
-    assert client._records_committed == 1 + 1 + 2
+    assert distilled.status is OutcomeStatus.REJECTED
+    assert (distilled.error or "").startswith(REJECTED_PREFIX)
+    assert "'distill'" in (distilled.error or "")
+    assert client._records_committed == 1 + 1
     for argv, _cwd, _stdin in fake_cli.calls:
-        assert argv[1] in {"ingest-governed-candidate", "close", "distill"}
+        assert argv[1] in {"ingest-governed-candidate", "close"}
 
 
 # ---------------------------------------------------------------------------
@@ -343,6 +351,8 @@ def _distill_argvs(fake_cli: FakeMemoryCli) -> list[list[str]]:
 def test_hook_distill_emits_only_options_the_bound_release_parses(
     bound, fake_cli, tmp_path
 ) -> None:
+    """MEM-G6: a hook surface emits no distill argv at all; the one form that
+    still spawns distill (the operator form) emits only parsed options."""
     from ops.memory.control_plane_client import DISTILL_CLI_OPTIONS
 
     _scripted_distill(fake_cli, candidates=2)
@@ -352,15 +362,22 @@ def test_hook_distill_emits_only_options_the_bound_release_parses(
     outcome = client.distill(
         workspace=WS, namespace="cursor-governance", source_path=excerpt, repository="o/r"
     )
-    assert outcome.status is OutcomeStatus.OK
-    preflight, commit = _distill_argvs(fake_cli)
-    for argv in (preflight, commit):
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert _distill_argvs(fake_cli) == [], "a hook surface never reaches memory's distill"
+    assert client._records_committed == 0
+    operator = _client(bound, fake_cli, None)
+    assert (
+        operator.distill(
+            workspace=WS, namespace="cursor-governance", source_path=excerpt, repository="o/r"
+        ).status
+        is OutcomeStatus.OK
+    )
+    for argv in _distill_argvs(fake_cli):
         options = {a for a in argv[2:] if a.startswith("--")}
         assert options <= DISTILL_CLI_OPTIONS, options
         assert "--max-records" not in argv
         assert argv[2] == str(excerpt) and argv[argv.index("--group-id") + 1] == "cursor-governance"
-    assert "--dry-run" in preflight and "--dry-run" not in commit
-    assert client._records_committed == 2
     # The declared contract and the client's mirror of it agree.
     binding = json.loads((ROOT / "ops/config/memory-binding.json").read_text(encoding="utf-8"))
     declared = binding["bounded_hook_cli_commands"]["distill"]
@@ -371,6 +388,8 @@ def test_hook_distill_emits_only_options_the_bound_release_parses(
 def test_hook_distill_refuses_before_write_when_candidates_exceed_remaining(
     bound, fake_cli, tmp_path
 ) -> None:
+    """MEM-G6: distill is refused before any write — and before even the
+    counting pass — whatever the candidate count."""
     fake_cli.reply("close", 0, close_payload())
     _scripted_distill(fake_cli, candidates=8)
     excerpt = tmp_path / "excerpt.md"
@@ -384,17 +403,17 @@ def test_hook_distill_refuses_before_write_when_candidates_exceed_remaining(
     assert outcome.status is OutcomeStatus.REJECTED
     assert outcome.fault_class == FAULT_CANONICAL
     assert (outcome.error or "").startswith(REJECTED_PREFIX)
-    assert "max_records=8" in outcome.error and "requested 8" in outcome.error
-    assert "refused before write" in outcome.error
-    # Only the counting pass crossed the boundary; nothing was asked to commit.
-    (only,) = _distill_argvs(fake_cli)
-    assert "--dry-run" in only
+    assert "'distill'" in (outcome.error or "")
+    # Nothing crossed the boundary: no counting pass, no commit.
+    assert _distill_argvs(fake_cli) == []
     assert client._records_committed == 1
 
 
 def test_hook_distill_commits_when_the_count_fits_the_remaining_allowance(
     bound, fake_cli, tmp_path
 ) -> None:
+    """MEM-G6: remaining allowance never admits a hook-lane distill; only the
+    operator form commits a distill whose count would have fit."""
     fake_cli.reply("close", 0, close_payload())
     _scripted_distill(fake_cli, candidates=7)
     excerpt = tmp_path / "excerpt.md"
@@ -402,41 +421,49 @@ def test_hook_distill_commits_when_the_count_fits_the_remaining_allowance(
     client = _client(bound, fake_cli, "claude-session-end")  # max_records=8, 1 used by close
     client.close(workspace=WS, namespace="cursor-governance", summary="done", session_id="s-1")
     outcome = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
-    assert outcome.status is OutcomeStatus.OK
-    assert client._records_committed == 8
-    # The surface is now full: the next distill is refused before spawn.
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert client._records_committed == 1
+    # A repeat is refused the same way, before spawn.
     fake_cli.calls.clear()
     again = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
     assert again.status is OutcomeStatus.REJECTED and fake_cli.calls == []
+    operator = _client(bound, fake_cli, None)
+    assert (
+        operator.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt).status
+        is OutcomeStatus.OK
+    )
 
 
 def test_hook_distill_preflight_verdict_stands_when_there_is_nothing_to_commit(
     bound, fake_cli, tmp_path
 ) -> None:
+    """MEM-G6: the envelope verdict stands before any preflight; whatever memory
+    would have answered (nothing to distill, or a rejection), no pass is spawned."""
     excerpt = tmp_path / "excerpt.md"
     excerpt.write_text("redacted\n", encoding="utf-8")
     client = _client(bound, fake_cli, "cursor-session-end")
     _scripted_distill(fake_cli, candidates=0)
-    assert (
-        client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt).status
-        is OutcomeStatus.NO_HITS
-    )
-    assert len(_distill_argvs(fake_cli)) == 1, "no candidates: the commit pass is not spawned"
+    first = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
+    assert first.status is OutcomeStatus.REJECTED
+    assert (first.error or "").startswith(REJECTED_PREFIX)
+    assert _distill_argvs(fake_cli) == [], "no preflight pass is spawned"
     fake_cli.calls.clear()
     fake_cli.reply(
         "distill", 2, distill_payload(status="failed", record_ids=(), rejected_items=("x",))
     )
-    assert (
-        client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt).status
-        is OutcomeStatus.REJECTED
-    )
-    assert len(_distill_argvs(fake_cli)) == 1
+    second = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
+    assert second.status is OutcomeStatus.REJECTED
+    assert (second.error or "").startswith(REJECTED_PREFIX)
+    assert _distill_argvs(fake_cli) == []
     assert client._records_committed == 0
 
 
 def test_hook_distill_reports_a_source_that_moved_between_count_and_commit(
     bound, fake_cli, tmp_path
 ) -> None:
+    """MEM-G6: a hook surface never reaches a counting pass, so a source that
+    would have moved between count and commit is never read nor charged."""
     excerpt = tmp_path / "excerpt.md"
     excerpt.write_text("redacted\n", encoding="utf-8")
 
@@ -450,9 +477,10 @@ def test_hook_distill_reports_a_source_that_moved_between_count_and_commit(
     fake_cli.on("distill", handler)
     client = _client(bound, fake_cli, "cursor-session-end")
     outcome = client.distill(workspace=WS, namespace="cursor-governance", source_path=excerpt)
-    assert outcome.status is OutcomeStatus.INVALID_RECEIPT
-    assert "changed between the counting pass and the commit" in (outcome.error or "")
-    assert client._records_committed == 1, "what memory wrote is still charged to the surface"
+    assert outcome.status is OutcomeStatus.REJECTED
+    assert (outcome.error or "").startswith(REJECTED_PREFIX)
+    assert _distill_argvs(fake_cli) == []
+    assert client._records_committed == 0, "nothing memory wrote is charged to the surface"
 
 
 def test_operator_distill_has_no_preflight(bound, fake_cli, tmp_path) -> None:
