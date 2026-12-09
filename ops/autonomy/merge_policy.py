@@ -34,7 +34,10 @@ the live head and refuses unless it is present, byte-identical, collected by a r
 ``governance-self-check`` names, outside ``norecursedirs``; or a file a literal ``node --test``
 line of the ``repo-test-fast`` recipe names, CG-MP1), and neither skip/xfail-marked nor
 dropped from collection by ``pytest`` options or an ancestor ``conftest.py``. That covers a builder
-who keeps the bytes but disables collection, and a merged tree that lost the test.
+who keeps the bytes but disables collection, and a merged tree that lost the test. For a node test
+file, the skip/todo scan covers the top-level code the PR adds or changes since its merge base
+(``MergeFacts.merge_base``), so another lane's open-finding ``todo`` already on the base branch is
+not the audit test; an unproven merge base or an uncertain split scans the whole file (CG-MP2).
 
 Reads go through injectable clients so callers and tests need no network. Unknown is never a pass:
 an unreadable read is a finding. An unreadable policy file evaluates in ``report`` mode, so it can
@@ -239,6 +242,15 @@ class GhMergeFacts:
         if len(files) >= COMPARE_FILE_LIMIT:
             raise RuntimeError(f"{base}...{head} lists {len(files)} files; the list may be cut")
         return {str(f["filename"]) for f in files}
+
+    def merge_base(self, repo: str, pr: int, head: str) -> str:
+        """The merge base of ``head`` and the PR's base branch (optional ``MergeFacts`` fact)."""
+        base = str(self._get(f"repos/{repo}/pulls/{pr}")["base"]["ref"])
+        compare = self._get(f"repos/{repo}/compare/{base}...{head}")
+        sha = (compare.get("merge_base_commit") or {}).get("sha")
+        if not isinstance(sha, str) or not sha:
+            raise RuntimeError(f"{base}...{head} names no merge base")
+        return sha
 
 
 @dataclass(frozen=True)
@@ -611,13 +623,191 @@ def _addopts_disables(path: str, source: str | None, options: Mapping[str, Any])
     return None
 
 
+#: A disabling call whose receiver sits on an earlier top-level line (``test\n  .skip(``): in code
+#: the PR adds or changes, the receiver may be in an unchanged chunk, so any ``.skip(`` counts.
+_NODE_DISABLING_SCOPED = re.compile(rf"{_NODE_DISABLING.pattern}|\.\s*(?:skip|todo)\s*\(")
+#: Tokens after which ``/`` opens a regular expression literal rather than dividing.
+_REGEX_AFTER_WORDS = frozenset(
+    {"return", "typeof", "case", "do", "else", "in", "of", "void", "yield", "await", "delete",
+     "instanceof", "new", "throw"}
+)  # fmt: skip
+_CLOSERS = {")": "(", "]": "[", "}": "{"}
+
+
+def js_top_level_chunks(source: str) -> list[str] | None:
+    """A JS/TS source split at its top-level statement boundaries, or None when not certain.
+
+    A boundary is a newline or ``;`` with no bracket, string, template, comment or regular
+    expression open. Each chunk is stripped; empty chunks are dropped. An unterminated string,
+    comment, template or regular expression, or an unbalanced bracket, returns None: the caller
+    then cannot locate the code a change touched and must scan the whole file.
+    """
+    stack: list[str] = []
+    chunks: list[str] = []
+    start = 0
+    index = 0
+    last = ""  # the last significant code character, for the regex-or-divide decision
+    word = ""  # the last identifier, for the same decision
+    size = len(source)
+
+    def boundary(at: int) -> None:
+        nonlocal start
+        text = source[start:at].strip()
+        if text:
+            chunks.append(text)
+        start = at + 1
+
+    while index < size:
+        char = source[index]
+        if stack and stack[-1] == "`":
+            if char == "\\":
+                index += 2
+                continue
+            if char == "`":
+                stack.pop()
+                last, word = "`", ""
+            elif source.startswith("${", index):
+                stack.append("${")
+                last, word = "{", ""
+                index += 2
+                continue
+            index += 1
+            continue
+        if source.startswith("//", index):
+            end = source.find("\n", index)
+            index = size if end < 0 else end
+            continue
+        if source.startswith("/*", index):
+            end = source.find("*/", index + 2)
+            if end < 0:
+                return None
+            index = end + 2
+            continue
+        if char in "'\"":
+            index += 1
+            while index < size and source[index] != char:
+                if source[index] == "\n":
+                    return None
+                index += 2 if source[index] == "\\" else 1
+            if index >= size:
+                return None
+            last, word = char, ""
+            index += 1
+            continue
+        opens_regex = not last or last in "(,=:[!&|?{};+-*%<>~^" or word in _REGEX_AFTER_WORDS
+        if char == "/" and opens_regex:
+            index += 1
+            in_class = False
+            while index < size and (in_class or source[index] != "/"):
+                if source[index] == "\n":
+                    return None
+                if source[index] == "\\":
+                    index += 1
+                elif source[index] == "[":
+                    in_class = True
+                elif source[index] == "]":
+                    in_class = False
+                index += 1
+            if index >= size:
+                return None
+            last, word = "/", ""
+            index += 1
+            continue
+        if char == "`":
+            stack.append("`")
+        elif char in "([{":
+            stack.append(char)
+        elif char in ")]}":
+            if stack and stack[-1] == "${" and char == "}":
+                stack.pop()
+            elif not stack or stack.pop() != _CLOSERS[char]:
+                return None
+        elif not stack and char in "\n;":
+            boundary(index)
+        if char.isalnum() or char in "_$":
+            word = word + char if last and (last.isalnum() or last in "_$") else char
+            last = char
+        elif not char.isspace():
+            last, word = char, ""
+        index += 1
+    if stack:
+        return None
+    boundary(size)
+    return chunks
+
+
+def _merge_base(repo: str, pr: int, head_sha: str, merge_facts: Any) -> str | None:
+    """The merge base from ``merge_facts.merge_base`` when it offers one; None if unproven."""
+    reader = getattr(merge_facts, "merge_base", None)
+    if not callable(reader):
+        return None
+    try:
+        sha = reader(repo, pr, head_sha)
+    except Exception:  # noqa: BLE001 - unproven: the caller scans the whole file
+        return None
+    return sha if isinstance(sha, str) and sha else None
+
+
+def _node_disabled(
+    repo: str, path: str, data: bytes, tree: TreeClient, base_sha: str | None
+) -> str | None:
+    """Why a node-collected audit test is disabled, or None (CG-MP1 NM1/NM2, CG-MP2).
+
+    The verdict binds the whole file but names no test, so the audit tests are located by the
+    PR's own change: the top-level chunks of the file at the head that are not in the file at the
+    merge base. A disabling form there (an added or changed test, describe, loop or option) is
+    refused. A chunk byte-identical to one at the merge base is code already on the base branch,
+    such as another lane's open-finding ``todo`` witness, and is not the audit test. When the merge
+    base, its copy of the file, or either file's top-level split is not certain, the whole file is
+    scanned (fail closed). A file new at the head is scanned whole by the same rule.
+    """
+    text = data.decode("utf-8", "replace")
+    scope = "the whole file"
+    scanned = text
+    pattern = _NODE_DISABLING
+    if base_sha is not None:
+        try:
+            before = tree.file_bytes(repo, base_sha, path)
+        except Exception:  # noqa: BLE001 - unreadable base: scan the whole file
+            before = None
+            scope = f"the whole file (unreadable at merge base {base_sha})"
+        else:
+            head_chunks = js_top_level_chunks(text)
+            base_text = before.decode("utf-8", "replace") if before is not None else ""
+            base_chunks = js_top_level_chunks(base_text)
+            if head_chunks is None or base_chunks is None:
+                scope = "the whole file (its top-level code could not be split with certainty)"
+            else:
+                unchanged: dict[str, int] = {}
+                for chunk in base_chunks:
+                    unchanged[chunk] = unchanged.get(chunk, 0) + 1
+                changed: list[str] = []
+                for chunk in head_chunks:
+                    if unchanged.get(chunk, 0):
+                        unchanged[chunk] -= 1
+                    else:
+                        changed.append(chunk)
+                scope = f"code the PR adds or changes since merge base {base_sha}"
+                scanned = "\n".join(changed)
+                pattern = _NODE_DISABLING_SCOPED
+    marker = pattern.search(scanned)
+    if marker is None:
+        return None
+    return f"{path} carries {marker.group(0).strip()!r} in {scope}"
+
+
 def audit_test_findings(
     repo: str,
     head_sha: str,
     tests: Sequence[audit_verdict.AuditTest],
     tree: TreeClient,
+    base_sha: str | None = None,
 ) -> list[Finding]:
-    """Why the named audit tests do not hold at ``head_sha`` (empty when every one holds)."""
+    """Why the named audit tests do not hold at ``head_sha`` (empty when every one holds).
+
+    ``base_sha`` is the PR's merge base. With it, a node test file's disabled check covers only the
+    code the PR adds or changes (``_node_disabled``); without it, the whole file (fail closed).
+    """
     try:
         repo_mk = tree.file_bytes(repo, head_sha, REPO_MK)
         workflow = tree.file_bytes(repo, head_sha, GOVERNANCE_SELF_CHECK)
@@ -654,14 +844,9 @@ def audit_test_findings(
             )
             continue
         if path in node_collected:
-            marker = _NODE_DISABLING.search(data.decode("utf-8", "replace"))
-            if marker:
-                findings.append(
-                    Finding(
-                        AUDIT_TEST_DISABLED,
-                        f"{path} at {head_sha}: {path} carries {marker.group(0).strip()!r}",
-                    )
-                )
+            why = _node_disabled(repo, path, data, tree, base_sha)
+            if why is not None:
+                findings.append(Finding(AUDIT_TEST_DISABLED, f"{path} at {head_sha}: {why}"))
             continue
         try:
             options = _addopts_disables(path, source, config)
@@ -883,7 +1068,11 @@ def evaluate(
             findings.insert(0, superseded)
         if result.audit_tests:
             findings[:0] = audit_test_findings(
-                repo, head_sha, result.audit_tests, _tree_for(verdict_client, tree_client)
+                repo,
+                head_sha,
+                result.audit_tests,
+                _tree_for(verdict_client, tree_client),
+                base_sha=_merge_base(repo, pr, head_sha, merge_facts),
             )
         stated = result.required_ci
         if stated is not None and live is not None and (stated.passed, stated.total) != live:
