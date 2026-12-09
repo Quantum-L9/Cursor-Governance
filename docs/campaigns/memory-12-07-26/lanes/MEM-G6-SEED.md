@@ -18,6 +18,7 @@ Edit only `docs/campaigns/memory-12-07-26/cto-grants.json` (schema `governance/c
 ## WRITE PATHS
 - `docs/campaigns/memory-12-07-26/cto-grants.json`
 - `docs/campaigns/memory-12-07-26/lanes/MEM-G6-SEED.md` (lane spec, added under MEM-FR01-D3)
+- `docs/campaigns/memory-12-07-26/lanes/AUDITOR.brief.md` (auditor launch brief, M-MEM-005)
 
 ## SPEC
 - `docs/campaigns/memory-12-07-26/cto-grants.json`
