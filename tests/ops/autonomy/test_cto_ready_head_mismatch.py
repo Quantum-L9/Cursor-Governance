@@ -77,9 +77,7 @@ def test_a_ready_line_at_the_live_head_stands(ws: Path, gh: Any) -> None:
 def test_a_bare_pr_number_resolves_to_the_campaign_pr(ws: Path, gh: Any) -> None:
     _open_campaign(ws, gh, 7, SHA_B)
     result = _tick(ws, _events(f"CTO-STATUS: ready-to-merge #7 {SHA_A[:7]}"))
-    assert [line.split()[0:2] for line in _mismatch(result)] == [
-        ["READY_HEAD_MISMATCH", f"{GH}#7"]
-    ]
+    assert [line.split()[0:2] for line in _mismatch(result)] == [["READY_HEAD_MISMATCH", f"{GH}#7"]]
 
 
 def test_only_the_latest_ready_line_for_a_pr_is_judged(ws: Path, gh: Any) -> None:
