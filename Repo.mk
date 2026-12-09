@@ -245,9 +245,7 @@ REPO_TEST_FAST_PATHS += \
 	environment/program-execution/conformance \
 	autonomy/tests \
 	tests/environment
-# scu-2026-12 (#1563): the campaign handoff audit runs on its own pull request.
 # Literal file only; tests/governance/policy stays on the pinned baseline.
-REPO_TEST_FAST_PATHS += tests/governance/test_scu_2026_12_handoff_audit.py
 REPO_TEST_FAST_PATHS += tests/governance/test_authorized_independent_verification_contributions_audit.py
 # CG-ARC-01 ARC-G (2026-12-07): tests/org_policy (the org-policy validator,
 # the D5 grammar-identity witnesses and the auditor's digest-binding tests) ran
@@ -264,10 +262,6 @@ REPO_TEST_FAST_PATHS += ops/scripts/tests/test_compose_pr_problem_intent_audit.p
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_cited_commits.py
 REPO_TEST_FAST_PATHS += ops/scripts/tests/test_pr_threads_cited_commits.py
 REPO_TEST_FAST_PATHS += tests/skills/l9_pr_remediation/test_reply_threads_live_origin.py
-# MAIN-RED (2026-12-08): the PEC-HOST-PUBLISH campaign-source tests (#1669) ran
-# in no required pull-request check. Literal file only; tests/governance/policy
-# stays on the pinned baseline.
-REPO_TEST_FAST_PATHS += tests/governance/test_ci_core_pec_campaign_sources.py
 # CI-MAIN (FACTORY-RELIABILITY-01, 2026-12-08): tests/governance runs whole, so
 # tests/governance/policy leaves the shrink-only baseline: it ran in no required
 # pull-request check. The literal tests/governance files above stay; pytest
