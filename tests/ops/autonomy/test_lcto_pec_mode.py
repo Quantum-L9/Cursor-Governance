@@ -104,7 +104,11 @@ def _brief(tmp_path: Path, text: str) -> Path:
 def _refused(result: subprocess.CompletedProcess[str], reason: str) -> None:
     assert result.returncode == REFUSED_EXIT, (result.returncode, result.stdout, result.stderr)
     verdict = json.loads(result.stdout)
-    assert verdict == {"mode": "REFUSED", "reason": reason}, verdict
+    expected = {"mode": "REFUSED", "reason": reason}
+    if reason in cto_mode.REFUSAL_EXPECTED:
+        # SWARM-LAUNCH: a brief refusal also names the form that clears it.
+        expected["expected"] = cto_mode.REFUSAL_EXPECTED[reason]
+    assert verdict == expected, verdict
     assert "create_session" not in result.stdout
 
 

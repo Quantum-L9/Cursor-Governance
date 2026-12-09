@@ -267,3 +267,45 @@ def test_a_decided_gate_prints_exactly_one_answer(tmp_path: Path) -> None:
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "", done.stdout
+
+
+# --- (4) launch-spec's spec refusal names the form it expects ------------------------------------
+
+
+def test_the_spec_refusal_names_the_expected_spec_file_form(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    brief = tmp_path / "BRIEF.md"
+    brief.write_text(BUILDER.replace("docs/campaigns/x/lanes/X_EXAMPLE.md\n", ""), "utf-8")
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(CTO_MODE),
+            "launch-spec",
+            "--cto-session",
+            "session_cto_seed",
+            "--lane-repo",
+            "acme/lane",
+            "--model",
+            "m",
+            "--workspace",
+            str(workspace),
+            "--brief",
+            str(brief),
+        ],
+        capture_output=True,
+        text=True,
+        env=_stub_env(),
+        timeout=120,
+    )
+    assert done.returncode == 4, (done.stdout, done.stderr)
+    verdict = json.loads(done.stdout)
+    assert verdict["reason"] == "BRIEF_SPEC_ACCEPTANCE_MISSING"
+    assert "## SPEC" in verdict["expected"]
+    assert "Spec file: docs/campaigns/<campaign>/lanes/<LANE>.md" in verdict["expected"]
+    # The named form is itself admitted: following the hint clears the refusal.
+    fixed = BUILDER.replace(
+        "docs/campaigns/x/lanes/X_EXAMPLE.md\n", "Spec file: docs/campaigns/c/lanes/L.md\n"
+    )
+    (tmp_path / "ok").mkdir()
+    assert _launch_spec(tmp_path / "ok", fixed)["brief"]["kind"] == "builder"

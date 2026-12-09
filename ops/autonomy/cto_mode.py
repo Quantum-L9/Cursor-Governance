@@ -406,8 +406,25 @@ def launch_caller_session() -> str:
     return remote_session_id()
 
 
+#: SWARM-LAUNCH (FACTORY-RELIABILITY-01): a brief refusal names the form that clears it, so a
+#: CTO fixes the brief in one pass instead of reading judge_brief.
+REFUSAL_EXPECTED = {
+    "BRIEF_SPEC_ACCEPTANCE_MISSING": (
+        "a '## SPEC' section naming the lane spec as a .md path, e.g. 'Spec file: "
+        "docs/campaigns/<campaign>/lanes/<LANE>.md', and at least one '- ' list item that "
+        "is a concrete acceptance criterion (no TODO/TBD/n/a/deferral)"
+    ),
+    "BRIEF_PUBLISH_STEP_MISSING": (
+        "a '## PUBLISH' section naming 'PR_REMEDIATE=0 make pr' (or 'PR_REMEDIATE=0 l9 pr')"
+    ),
+}
+
+
 def _refuse(reason: str) -> int:
-    print(json.dumps({"mode": "REFUSED", "reason": reason}, sort_keys=True))
+    verdict = {"mode": "REFUSED", "reason": reason}
+    if reason in REFUSAL_EXPECTED:
+        verdict["expected"] = REFUSAL_EXPECTED[reason]
+    print(json.dumps(verdict, sort_keys=True))
     return BRIEF_REFUSED_EXIT
 
 
