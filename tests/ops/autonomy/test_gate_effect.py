@@ -683,3 +683,70 @@ def test_audit_a_grouped_name_only_diff_piped_into_add_is_a_scoop() -> None:
 
 
 # AUDITOR-SECTION-END
+
+
+# --- #1736 audit repair: each new fail-closed rule, paired with what it must still allow -----
+_RESET_TEXT = "re" + "set --hard"
+_GH_MERGE = "gh pr " + "merge 7"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"cat > n.md <<MD\nnote: git {_RESET_TEXT} is never waived\nMD",
+        f"cat > n.md <<'MD'\n$(git {_RESET_TEXT})\nMD",
+        "gh api -X POST repos/o/r/issues/1/comments --input - <<'JSON'\n"
+        f'{{"body": "git {_RESET_TEXT}"}}\nJSON',
+        f"{_GH_MERGE} --squash",
+    ],
+    ids=["unquoted-heredoc-prose", "quoted-heredoc-substitution", "rest-body", "plain-merge"],
+)
+def test_repair_text_that_runs_nothing_prohibited_is_not_never_waived(command: str) -> None:
+    assert not merge_gate._never_waive_command(command), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"zsh <<'SH'\ngit {_RESET_TEXT}\nSH",
+        f'bash -c "$(cat cmd.txt)"; git {_RESET_TEXT}',
+        f"echo <<X\n`git {_RESET_TEXT}`\nX",
+        f"{_GH_MERGE} --admin=false",
+    ],
+    ids=["zsh-heredoc", "built-word-then-reset", "backtick-heredoc", "admin-equals-any-value"],
+)
+def test_repair_each_executed_form_is_never_waived(command: str) -> None:
+    assert merge_gate._never_waive_command(command), command
+
+
+@pytest.mark.parametrize("flag", ["--ap", "--app", "--appl", "--apply"])
+def test_repair_every_abbreviation_of_apply_writes(
+    lane: Path, audit_patch: Path, flag: str
+) -> None:
+    command = f"git apply --check {flag} {audit_patch}"
+    assert not _bash(command, lane, session_role.ROLE_CHILD).allow, command
+
+
+def test_repair_a_check_beside_an_unrelated_long_option_is_still_a_read(
+    lane: Path, audit_patch: Path
+) -> None:
+    command = f"git apply --check --allow-overlap {audit_patch}"
+    assert _bash(command, lane, session_role.ROLE_CHILD).allow, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "( git diff --name-only ) | xargs git add",
+        "{ cd . && git diff --name-only; } | xargs git add",
+    ],
+    ids=["subshell", "group-with-operators"],
+)
+def test_repair_a_grouped_feeder_is_still_the_diff_list(command: str) -> None:
+    assert wig._is_diff_name_pipe_add(command), command
+
+
+def test_repair_a_grouped_stat_diff_beside_a_scoped_add_is_not_a_scoop() -> None:
+    assert not wig._is_diff_name_pipe_add(
+        "{ git diff --stat; } | tail -1; git add -- a.py; git diff --name-only"
+    )

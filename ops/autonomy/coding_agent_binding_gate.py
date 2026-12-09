@@ -1251,7 +1251,9 @@ def _patch_writes_auditor_files(
     command = _command_words(list(words))
     program = Path(command[0]).name if command else ""
     if program == "git" and _git_verb(command) == "apply":
-        if _GIT_APPLY_READS.intersection(command) and "--apply" not in command:
+        if _GIT_APPLY_READS.intersection(command) and not any(
+            _spells_apply(word) for word in command
+        ):
             return []
     if program == "patch" and "--dry-run" in command:
         return []
@@ -3930,6 +3932,15 @@ _GIT_COMMIT_VALUED = frozenset(
     }
 )
 _GIT_APPLY_READS = frozenset({"--check", "--stat", "--numstat", "--summary"})
+
+
+def _spells_apply(word: str) -> bool:
+    """True for ``--apply`` and every abbreviation of it: git's option parser accepts a
+    unique prefix of a long option, so ``--appl`` applies the patch (#1736 audit). ``--a``
+    and ``--ap`` are counted too (fail closed)."""
+    return len(word) > 2 and word.startswith("--a") and "--apply".startswith(word)
+
+
 _PATCH_PATHS = re.compile(r"(?m)^(?:\+\+\+ b/|--- a/|rename (?:from|to) |copy to )(.+?)\s*$")
 
 
