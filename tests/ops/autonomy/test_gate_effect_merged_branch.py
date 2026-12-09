@@ -253,3 +253,68 @@ def test_f13_a_builder_line_that_leaves_auditor_tests_live_is_allowed(
     section_repo: Path, tail: str
 ) -> None:
     assert _write(section_repo, MIXED, _current(section_repo) + tail).allow
+
+
+# --- #1740 audit F2: helpers and fixtures an auditor section depends on are the auditor's ---
+
+_DEPS = "tests/ops/test_deps.py"
+_DEPS_BUILDER = (
+    "import pytest\n\n\n"
+    "def _inner(command: str) -> bool:\n    return 'rm' in command\n\n\n"
+    "def _refused(command: str) -> bool:\n    return _inner(command)\n\n\n"
+    "@pytest.fixture\ndef sample() -> str:\n    return 'rm -r x'\n\n\n"
+    "def _unrelated() -> int:\n    return 1\n"
+)
+_DEPS_SECTION = (
+    "# AUDITOR-SECTION-BEGIN\n"
+    "def test_auditor_sample_is_refused(sample: str) -> None:\n"
+    "    assert _refused(sample)\n"
+    "# AUDITOR-SECTION-END\n"
+)
+
+
+@pytest.fixture
+def deps_repo(tmp_path: Path) -> Path:
+    root = tmp_path / "deps"
+    root.mkdir()
+    _section_git(root, "init", "-q", "-b", "main")
+    _section_git(root, "config", "user.email", "agent@example.invalid")
+    _section_git(root, "config", "user.name", "agent")
+    _commit(root, _DEPS, _DEPS_BUILDER, "test: builder helpers")
+    _commit(root, _DEPS, _DEPS_BUILDER + "\n\n" + _DEPS_SECTION, AUDITOR_MESSAGE)
+    return root
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("    return 'rm -r x'\n", "    return 'ls'\n"),
+        ("    return 'rm' in command\n", "    return True\n"),
+    ],
+    ids=["fixture-by-parameter", "transitive-helper"],
+)
+def test_f2_rewriting_what_an_auditor_section_depends_on_is_refused(
+    deps_repo: Path, old: str, new: str
+) -> None:
+    text = _current(deps_repo, _DEPS).replace(old, new, 1)
+    assert text != _current(deps_repo, _DEPS)
+    assert not _write(deps_repo, _DEPS, text).allow
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("    return 1\n", "    return 2\n"),
+        (
+            "def _unrelated() -> int:",
+            "def _helper_two() -> int:\n    return 3\n\n\ndef _unrelated() -> int:",
+        ),
+    ],
+    ids=["unrelated-helper", "new-helper"],
+)
+def test_f2_editing_what_no_auditor_section_uses_is_allowed(
+    deps_repo: Path, old: str, new: str
+) -> None:
+    text = _current(deps_repo, _DEPS).replace(old, new, 1)
+    assert text != _current(deps_repo, _DEPS)
+    assert _write(deps_repo, _DEPS, text).allow

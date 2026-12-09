@@ -1334,6 +1334,47 @@ def _disables_at_import(node: ast.stmt) -> bool:
     return False
 
 
+def _used_names(nodes: list[ast.stmt]) -> set[str]:
+    """Names ``nodes`` read, plus the parameter names of their functions (pytest injects a
+    fixture by parameter name, so a parameter is a use of the fixture it names)."""
+    names: set[str] = set()
+    for node in nodes:
+        for inner in ast.walk(node):
+            if isinstance(inner, ast.Name) and isinstance(inner.ctx, ast.Load):
+                names.add(inner.id)
+            elif isinstance(inner, ast.Attribute):
+                continue
+            elif isinstance(inner, ast.arg):
+                names.add(inner.arg)
+    return names
+
+
+def _dependencies_unchanged(
+    new: ast.Module, spans: list[tuple[int, int]], accepted: set[str]
+) -> bool:
+    """True when every module-level statement outside the auditor's sections that binds a
+    name the sections use (directly, or through another such statement) is one the
+    auditor's baseline already held, byte for byte as an AST (#1740 audit F2).
+
+    A helper or fixture an auditor test calls is part of what the test checks: rewritten to
+    ``pytest.skip()`` when it runs, or to return a constant, it silences the test while
+    every section stays byte-identical."""
+    inside = [node for node in new.body if _within(node, spans)]
+    outside = [node for node in new.body if not _within(node, spans)]
+    wanted = _used_names(inside)
+    seen: set[str] = set()
+    while wanted - seen:
+        name = next(iter(wanted - seen))
+        seen.add(name)
+        for node in outside:
+            if name not in _bound_names(node):
+                continue
+            if ast.dump(node) not in accepted:
+                return False
+            wanted |= _used_names([node])
+    return True
+
+
 def _auditor_tests_stay_live(before: str, after: str) -> bool:
     """True when every function and class the auditor's sections define is still what the
     module binds to that name, and no new builder statement outside the sections can disable
@@ -1379,7 +1420,9 @@ def _auditor_tests_stay_live(before: str, after: str) -> bool:
             return False
         if _disables_at_import(node):
             return False
-    return all(final.get(name) is True for name in owned)
+    if not all(final.get(name) is True for name in owned):
+        return False
+    return _dependencies_unchanged(new, new_spans, accepted)
 
 
 # --------------------------------------------------------------------------
