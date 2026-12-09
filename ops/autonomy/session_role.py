@@ -1628,8 +1628,17 @@ def _tainted_names(tree: ast.Module, wanted: set[str]) -> set[str]:
     every route to the module object (``sys`` and its aliases, ``from sys import modules``,
     ``importlib``, ``globals()``/``vars()``/``__import__``), and, to a fixed point, every
     name any binding (assignment, ``for``/``with``/comprehension target, walrus) gives a
-    value that mentions a tainted name."""
+    value that mentions a tainted name.
+
+    Closed (#1740 audit F3, section 7): a value the parser cannot trace is unproven. Every
+    function or lambda parameter (a fixture or a default can be the module object) and every
+    name a ``def`` or ``class`` binds (a helper can return it) starts tainted."""
     tainted = set(wanted) | set(_MODULE_REACH)
+    for inner in ast.walk(tree):
+        if isinstance(inner, ast.arg):
+            tainted.add(inner.arg)
+        elif isinstance(inner, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            tainted.add(inner.name)
     for inner in ast.walk(tree):
         if isinstance(inner, ast.Import):
             for alias in inner.names:
@@ -1694,7 +1703,12 @@ def _mutates_in_place(node: ast.stmt, tainted: set[str]) -> bool:
       annotated assignment, ``del``, a ``for``/``with``/comprehension target) whose chain is
       not rooted in a plain name proven untainted (``_tainted_names``);
     - a builtin ``setattr``/``delattr`` whose object is not such a name;
-    - ``exec``/``eval``/``compile`` of anything (the text is unreadable here).
+    - ``exec``/``eval``/``compile`` of anything (the text is unreadable here);
+    - any call through an attribute whose chain is not rooted in a plain untainted name
+      (``_refused.__setattr__(…)``, ``builtins.setattr(…)``, ``globals().update(…)``, a
+      method of a fixture parameter): the gate cannot prove such a call mutates nothing it
+      depends on (#1740 audit F3, section 7; closed rule);
+    - any call to ``globals``/``vars``/``locals``/``__import__``.
 
     A mutation the gate cannot prove lands outside the sections' dependencies is refused."""
     for target in _mutation_targets(node):
@@ -1702,9 +1716,17 @@ def _mutates_in_place(node: ast.stmt, tainted: set[str]) -> bool:
             if isinstance(part, (ast.Attribute, ast.Subscript)) and _unsafe_root(part, tainted):
                 return True
     for inner in ast.walk(node):
-        if not (isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name)):
+        if not isinstance(inner, ast.Call):
             continue
+        if isinstance(inner.func, ast.Attribute):
+            if _unsafe_root(inner.func, tainted):
+                return True
+            continue
+        if not isinstance(inner.func, ast.Name):
+            return True  # a call of a call or subscript: its callee cannot be proven
         name = inner.func.id
+        if name in _MODULE_REACH_CALLS:
+            return True
         if name not in _MUTATING_CALLS:
             continue
         if name in {"exec", "eval", "compile"}:

@@ -342,9 +342,8 @@ def test_f3_replacing_a_dependency_in_place_is_refused(deps_repo: Path, tail: st
     "tail",
     [
         "\n\nCONFIG = {}\nCONFIG['level'] = 2\n",
-        "\n\n_unrelated.__doc__ = 'builder note'\n",
     ],
-    ids=["own-dict", "unrelated-helper-attr"],
+    ids=["own-dict"],
 )
 def test_f3_mutating_what_no_auditor_section_uses_is_allowed(deps_repo: Path, tail: str) -> None:
     assert _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
@@ -372,13 +371,29 @@ def test_f3_a_mutation_that_may_reach_a_dependency_is_refused(deps_repo: Path, t
 @pytest.mark.parametrize(
     "tail",
     [
-        "\n\ndef test_builder_patch(monkeypatch: pytest.MonkeyPatch) -> None:\n"
-        "    monkeypatch.setattr('os.sep', '/')\n",
         "\n\ndef test_builder_dict() -> None:\n    data = {}\n    data['k'] = 1\n    assert data\n",
         "\n\nimport types\n\n\ndef test_builder_obj() -> None:\n"
         "    obj = types.SimpleNamespace()\n    setattr(obj, 'x', 1)\n    assert obj.x == 1\n",
     ],
-    ids=["monkeypatch", "own-dict-in-test", "setattr-own-object"],
+    ids=["own-dict-in-test", "setattr-own-object"],
 )
 def test_f3_a_mutation_of_the_builders_own_values_is_allowed(deps_repo: Path, tail: str) -> None:
     assert _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
+
+
+# Closed rule (#1740 audit F3, section 7): a root whose provenance the parser cannot prove is
+# refused even when it happens to be harmless. A def-bound name and a fixture parameter are
+# such roots; a builder wanting them writes its test in a file of its own.
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "\n\n_unrelated.__doc__ = 'builder note'\n",
+        "\n\ndef test_builder_patch(monkeypatch: pytest.MonkeyPatch) -> None:\n"
+        "    monkeypatch.setattr('os.sep', '/')\n",
+    ],
+    ids=["def-bound-root", "fixture-parameter-call"],
+)
+def test_f3_closed_an_unproven_root_is_refused_even_when_harmless(
+    deps_repo: Path, tail: str
+) -> None:
+    assert not _write(deps_repo, _DEPS, _current(deps_repo, _DEPS) + tail).allow
