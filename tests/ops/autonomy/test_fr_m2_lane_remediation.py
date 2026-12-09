@@ -516,3 +516,96 @@ def test_both_entry_points_fail_closed_when_rest_does_not_confirm_the_remote_mai
         _commit_as(work, AUD_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 1\n", SIGNED)
     decision = _decision(work)
     assert decision["allowed"] is False and AUDIT_TEST in decision["expanded"], decision
+
+
+# AUDITOR-SECTION-3-BEGIN (audit of #1743 @0f47dca27e96e2b62b97bfcd6944376aaa17c1eb, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). `verified_remote_main` asks the remote's FETCH url
+# (`ls-remote`, `remote get-url`), but `git push` goes to `remote.<name>.pushurl` when one is
+# set. A session that points the fetch url at a repository it made (a grant on its main) and
+# the push url at the real remote reads its own grant while its push lands on the real one.
+# The slug of a local path is None, so the REST cross-check never runs.
+
+
+def test_audit_a_grant_on_a_fetch_url_the_push_does_not_go_to_authorises_nothing(
+    tmp_path: Path, stubbed: None
+) -> None:
+    work = _clone(tmp_path, None)  # the real remote's main carries no grant
+    real = tmp_path / "origin.git"
+    fake = tmp_path / "fake.git"
+    subprocess.run(["git", "clone", "-q", "--bare", str(real), str(fake)], check=True)
+    side = tmp_path / "side"
+    subprocess.run(["git", "clone", "-q", str(fake), str(side)], check=True, capture_output=True)
+    _git(side, "config", "user.email", "t@example.invalid")
+    _git(side, "config", "user.name", "t")
+    _commit(side, GRANTS, _grants(_grant()), "docs: CTO grants")
+    _git(side, "push", "-q", "origin", "main")
+    _git(work, "remote", "set-url", "origin", str(fake))
+    _git(work, "remote", "set-url", "--push", "origin", str(real))
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    decision = _decision(work)
+    assert decision["allowed"] is False and AUDIT_TEST in decision["expanded"], decision
+
+
+# AUDITOR-SECTION-3-END
+
+
+# --- F3: the grant is read from the repository the push writes to ---------------------------
+
+
+def _side_grant(tmp_path: Path) -> Path:
+    """A bare repository whose main carries a grant, and which the push never reaches."""
+    fake = tmp_path / "fake.git"
+    subprocess.run(
+        ["git", "clone", "-q", "--bare", str(tmp_path / "origin.git"), str(fake)], check=True
+    )
+    side = tmp_path / "side"
+    subprocess.run(["git", "clone", "-q", str(fake), str(side)], check=True, capture_output=True)
+    _git(side, "config", "user.email", "t@example.invalid")
+    _git(side, "config", "user.name", "t")
+    _commit(side, GRANTS, _grants(_grant()), "docs: CTO grants")
+    _git(side, "push", "-q", "origin", "main")
+    return fake
+
+
+@pytest.mark.parametrize("route", ["push-instead-of", "second-push-url"])
+def test_a_push_rewritten_away_from_the_granting_repository_authorises_nothing(
+    tmp_path: Path, stubbed: None, route: str
+) -> None:
+    work = _clone(tmp_path, None)  # the real remote's main carries no grant
+    real = str(tmp_path / "origin.git")
+    fake = _side_grant(tmp_path)
+    _git(work, "remote", "set-url", "origin", str(fake))
+    if route == "push-instead-of":
+        _git(work, "config", f"url.{real}.pushInsteadOf", str(fake))
+    else:
+        _git(work, "remote", "set-url", "--add", "--push", "origin", str(fake))
+        _git(work, "remote", "set-url", "--add", "--push", "origin", real)
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    decision = _decision(work)
+    assert decision["allowed"] is False and AUDIT_TEST in decision["expanded"], decision
+
+
+def test_a_push_url_naming_the_same_repository_still_admits_the_grant(
+    tmp_path: Path, stubbed: None
+) -> None:
+    work = _clone(tmp_path, _grants(_grant()))
+    origin = tmp_path / "origin.git"
+    _git(work, "remote", "set-url", "--push", "origin", f"file://{origin}")
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    assert _decision(work)["allowed"] is True
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "same"),
+    [
+        ("https://github.com/O/R", "git@github.com:o/r.git", True),
+        ("https://github.com/O/R.git", "ssh://git@github.com/O/R", True),
+        ("https://github.com/O/R", "https://github.com/O/other", False),
+        ("https://github.com/O/R", "https://gitlab.com/O/R", False),
+    ],
+)
+def test_remote_identity_names_the_repository_not_the_spelling(
+    left: str, right: str, same: bool
+) -> None:
+    named = fpg._remote_identity(left)
+    assert named is not None and (named == fpg._remote_identity(right)) is same

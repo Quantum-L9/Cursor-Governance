@@ -977,6 +977,50 @@ def _issued_by(root: Path, ref: str, rel: str, grantee: str) -> bool:
     return False
 
 
+_REMOTE_IDENTITY = re.compile(
+    r"^(?:(?:ssh|git\+ssh)://)?(?:[^@/]+@)?(?P<host>[^:/]+)[:/](?P<slug>[^/]+/[^/]+?)(?:\.git)?/?$"
+)
+_HTTP_IDENTITY = re.compile(
+    r"^(?:https?|git)://(?:[^@/]+@)?(?P<host>[^/:]+)(?::\d+)?/(?P<slug>[^/]+/[^/]+?)(?:\.git)?/?$"
+)
+
+
+def _remote_identity(url: str) -> str | None:
+    """The repository a remote URL names: ``host/owner/name`` (lowercased) for a hosted URL,
+    the resolved directory for a local path or ``file://`` URL, else None (unknown)."""
+    url = url.strip()
+    if not url:
+        return None
+    for pattern in (_HTTP_IDENTITY, _REMOTE_IDENTITY):
+        match = pattern.match(url)
+        if match and "://" not in match.group("slug"):
+            return f"{match.group('host')}/{match.group('slug')}".lower()
+    if url.startswith("file://"):
+        url = url[len("file://") :]
+    if url.startswith("/") or url.startswith("."):
+        try:
+            return str(Path(url).resolve())
+        except OSError:
+            return None
+    return None
+
+
+def _push_bound_to_fetch(root: Path, remote: str) -> bool:
+    """True when every URL ``git push <remote>`` writes to names the repository its fetch
+    URL names, both read after ``insteadOf`` / ``pushInsteadOf`` rewrites (``git remote
+    get-url`` applies them). A grant read from the fetch URL authorises only a push that
+    lands in that same repository (auditor finding F3 on #1743); anything unreadable or
+    different is False (fail closed)."""
+    fetch = _git_out(root, "remote", "get-url", remote)
+    pushes = _git_out(root, "remote", "get-url", "--push", "--all", remote)
+    if not fetch or not pushes:
+        return False
+    named = _remote_identity(fetch)
+    if named is None:
+        return False
+    return all(_remote_identity(url) == named for url in pushes.splitlines() if url.strip())
+
+
 def verified_remote_main(root: Path, remote: str = "origin") -> str | None:
     """The tip of ``remote``'s main as the remote itself publishes it, or None (fail closed).
 
@@ -986,7 +1030,13 @@ def verified_remote_main(root: Path, remote: str = "origin") -> str | None:
     its objects fetched without writing any ref, ``_remote_branch_rev``) and, when the remote
     is a GitHub repository, must equal REST ``commits/main``. Anything unreadable or
     disagreeing is None. Every reader of CTO grants and registries in this gate reads at this
-    sha, never at the local ref (CTO DIRECTIVE M-FR01-027)."""
+    sha, never at the local ref (CTO DIRECTIVE M-FR01-027).
+
+    The remote asked is the one the push writes to: when the push URL (after rewrites)
+    names a different repository from the fetch URL, there is no verified main (auditor
+    finding F3 on #1743)."""
+    if not _push_bound_to_fetch(root, remote):
+        return None
     sha = _remote_branch_rev(root, remote, "main")
     if not sha:
         return None
