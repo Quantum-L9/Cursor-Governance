@@ -3,7 +3,7 @@
 #   parent: l9-release-publication
 #   layer: skill
 #   role: skill_intelligence_report
-#   version: 2.0.0
+#   version: 2.1.0
 #   status: active
 
 skill_intelligence_report:
@@ -11,6 +11,7 @@ skill_intelligence_report:
     strong_signals:
       - operator asks to cut, publish or ship a release of a named repository
       - operator asks to dispatch the release runner for a repository
+      - a CTO ASSIGN delegates a release of a named repository
       - a release run waits on an environment approval or finished and needs verifying
     weak_signals:
       - a changelog has an Unreleased section the operator wants shipped
@@ -32,12 +33,9 @@ skill_intelligence_report:
     conflict_rule: higher authority wins; Core's runner outranks any habit of tagging by hand
     unknown_rule: Unknown outranks an inferred version, tag, SHA or publication claim
   expert_heuristics:
-    - condition: Core's runner members command refuses the repository as not a current member
-      judgment: the runner will refuse the dispatch for the same reason
-      action: stop and report precondition (a); never edit the registry
-    - condition: main carries no .l9/release.json
-      judgment: the repository does not release through the runner
-      action: stop and report precondition (b); never write the declaration
+    - condition: Core's runner members command refuses the repository, or main carries no valid .l9/release.json
+      judgment: the repository is not enrolled, so the runner will refuse the dispatch
+      action: report precondition (a) or (b), or take the legacy route where it applies; never edit the registry or write the declaration
     - condition: the change to release is on a branch or an open pull request
       judgment: the runner releases only main's tip
       action: stop and report precondition (c); release after the merge
@@ -47,6 +45,12 @@ skill_intelligence_report:
     - condition: Docker or the sandbox image is unavailable
       judgment: the host interpreter is not the runner's Python 3.12
       action: report BLOCKED; never fall back to the host Python
+    - condition: the plan refuses the version as not ahead of an existing tag, or finds no dated changelog section
+      judgment: the version and changelog are the repository's to fix on main
+      action: report the refusal; never pick a version or add a changelog section at release time
+    - condition: the repository is not enrolled or its release is held on a receipt gate
+      judgment: the preferred path does not apply
+      action: route to that repository's own release workflow and say why; tags stay the workflow's
     - condition: the runner job waits on an environment
       judgment: approval is the operator's
       action: report the run URL, job, environment and reviewer as a human step and wait
@@ -64,7 +68,8 @@ skill_intelligence_report:
     - no RELEASE_VERIFIED unless both verifiers exit 0
   adapter_map:
     core_default: make release, the front door to Core's release engine and runner
-    adapters: []
+    adapters:
+      - legacy-repository-workflow
   failure_modes:
     - repository not a current registry member
     - repository without .l9/release.json on main
@@ -100,7 +105,7 @@ skill_intelligence_report:
       evidence: explicit-only tier; strong and reject signals; registry route requires a release phrase
     adapter_architecture:
       status: pass
-      evidence: no adapters; make release is the one transport on every surface
+      evidence: one adapter (legacy-repository-workflow) used only for a non-enrolled or receipt-gated repository
     evidence_hierarchy:
       status: pass
       evidence: runner members output, the containerized trial output, and two verifier scripts with fixed exit codes
@@ -109,7 +114,7 @@ skill_intelligence_report:
       evidence: doctrine drawn from docs/L9_RELEASE.md and Core's runner (tools/l9_release/runner.py, release-runner.yml)
     expert_heuristics:
       status: pass
-      evidence: six condition-judgment-action rules, one per precondition, trial, container and approval
+      evidence: seven condition-judgment-action rules covering enrollment, version, changelog, trial, container, legacy route and approval
     failure_modes:
       status: pass
       evidence: six named failures, each prevented by a precondition, the trial or a verifier

@@ -1,5 +1,5 @@
 {
-  "generation_id": "3bedae53e23b0a6996f91d49530c9002aa50a712f3327e419519ba575096d122",
+  "generation_id": "17991503fa711303af52cb65a89b2c9dd8c06f707dade424ad54c040377fc6d4",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -352,6 +352,8 @@
       {
         "id": "graphiti_memory",
         "negative_signals": [
+          "release l9-graphiti-memory",
+          "release of l9-graphiti-memory",
           "memory consumer rebind",
           "published memory wheel",
           "pin l9-graphite-memory release"
@@ -378,21 +380,42 @@
           "changelog draft",
           "deploy the release",
           "rebind memory release",
-          "npm publish"
+          "npm publish",
+          "release the lock",
+          "release the phase lock",
+          "phase lock",
+          "l4 release"
         ],
         "positive_signals": [
           "/l9-release-publication",
+          "release",
+          "releasing",
+          "make release",
+          "l9 release",
+          "release runner",
+          "cut a release",
+          "cut a new release",
+          "ship a release",
+          "publish a release",
+          "publish the release",
+          "dispatch the release",
           "cut a release tag",
           "cut the release tag",
           "publish a release tag",
-          "publish the release",
-          "cut a new release",
           "advance the major tag",
-          "github release"
+          "major tag",
+          "github release",
+          "release.json",
+          "cto assign"
         ],
         "primary": "l9-release-publication",
         "required_any": [
           "/l9-release-publication",
+          "release",
+          "releasing",
+          "make release",
+          "l9 release",
+          "release runner",
           "cut a release tag",
           "cut the release tag",
           "publish a release tag",
@@ -1388,14 +1411,14 @@
     },
     {
       "composition_role": "general",
-      "description": "Release an L9 repository through Core's release runner via `make release` \u2014 check the preconditions (current registry member, `.l9/release.json`, merged to main), pass the mandatory `DRY_RUN=1` trial in a Python 3.12 Docker container, then `DISPATCH=1` and verify the tag and GitHub Release. Use when the operator asks to cut, ship or publish a release. Do not use for release notes, deployment, consumer rebinds, or pushing or moving a tag by hand.",
+      "description": "Release an L9 repository. Preferred path for enrolled repositories is Core's release engine through the `make release` front door - check enrollment, version and dated changelog, pass the mandatory `DRY_RUN=1` trial in a Python 3.12 container, then `DISPATCH=1` and verify the exact remote release. Legacy repository workflows only where applicable. Use for a release request or a CTO-delegated release. Not for release notes, deployment, consumer rebinds, or tagging by hand.",
       "disable_model_invocation": true,
       "invocation": "explicit_only",
       "name": "l9-release-publication",
       "path": "skills/l9-release-publication",
-      "reason": "releases an L9 repository through Core's release runner via make release \u2014 checks the runner preconditions (current registry member, .l9/release.json, merged to main), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1 and verifies the tag and Release; never tags or creates a Release itself; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation",
+      "reason": "releases an L9 repository through Core's release runner via make release \u2014 checks the runner preconditions (current registry member, .l9/release.json, merged to main), passes a mandatory DRY_RUN=1 trial in a Python 3.12 container, then DISPATCH=1 and verifies the tag and Release, routing a non-enrolled or receipt-gated repository to its own workflow; never tags or creates a Release itself; irreversible, so explicit only, hint_allowed so a release prompt surfaces Read/attach; disable-model-invocation",
       "skill_md": "skills/l9-release-publication/SKILL.md",
-      "skill_sha256": "c72a0d7f56cc2de54b8cb0610495e2b6c23b443010521505d2ef434172da0f52",
+      "skill_sha256": "cc1b6885c4c30f89e3fd53b4eeb83837d780a8ef676b7dff625a556f562e8dae",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1583,6 +1606,6 @@
     }
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
-  "source_manifest_sha256": "4e7401946c55183a0a0af01b00a4c9acd2beeb76df22d5a33e84b32ca4d0a3c5",
-  "source_skill_corpus_sha256": "daae816856a45143e9fc85c1b5377623edc30efb8ecd7243eaf40dd80ff17678"
+  "source_manifest_sha256": "a33cfb85fff8b100cd95e171864680427cc9a4fd4252998ea7eef7c935727c71",
+  "source_skill_corpus_sha256": "8c4767169b144d7991aea62d0a4d1a4c272dbaf85f7b9d3a333a54cc53ad0833"
 }

@@ -408,3 +408,92 @@ def test_dry_run_executes_in_a_python_312_container_never_on_the_host():
     assert "pinned by registry digest" in SKILL
     assert "**BLOCKED**" in SKILL
     assert "Never fall back to the host Python" in SKILL
+
+
+def _section(title: str) -> str:
+    """One SKILL.md section as prose: line wrapping is collapsed so phrases match."""
+    return " ".join(SKILL.split(f"## {title}", 1)[1].split("\n## ", 1)[0].split())
+
+
+def test_enrollment_discovery_and_validation():
+    section = _section("Preconditions")
+    assert "Enrollment" in section and "closed" in section
+    for field in ("`adapter`", "`version_authority`", "`changelog`", "`major_tag`"):
+        assert field in section
+
+
+def test_version_authority_and_dated_changelog():
+    section = _section("Version authority and changelog")
+    assert "`pyproject.toml` `[project].version`" in section
+    assert "`package.json` `version`" in section
+    assert "strictly greater" in section
+    assert "## X.Y.Z - YYYY-MM-DD" in section
+
+
+def test_existing_release_and_major_tag_policy_keep_tags_immutable():
+    section = _section("Existing release and major-tag policy")
+    assert "at another commit" in section and "not a reason to move the tag" in section
+    assert "create-only" in section
+    assert "The agent never moves a major tag" in section
+    assert "is never moved, deleted or recreated" in " ".join(SKILL.split())
+
+
+def test_dispatch_is_authorized_and_approvals_are_human_steps():
+    sequence = _section("Sequence (enrolled repository)")
+    assert "Dispatch only on the operator's order" in sequence
+    assert "**human step**" in sequence and "Never approve" in sequence
+    assert "`release-runner` environment" in sequence
+
+
+def test_legacy_workflow_only_where_applicable_and_says_why():
+    section = _section("Legacy repository workflows")
+    assert "only where the preferred path does not apply" in section
+    assert "receipt gate" in section and "docs/receipts/l9-memory-release-<version>.md" in section
+    assert "why the legacy route applies" in section
+    assert "actions/workflows/<file>/dispatches" in section
+    assert "never pushes, moves or recreates a tag" in section
+
+
+# ---- routing: a normal release request and a CTO-delegated release find this skill --
+
+
+
+def _route(prompt: str):
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    module = importlib.import_module("ops.skill_routing.route_prompt")
+    return module.route_prompt(prompt, module.load_registry(ROOT))
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "release l9-graphiti-memory 3.4.7",
+        "cut a release of l9-constellation-topology",
+        "ship a release of l9-meta-injector",
+        "CTO ASSIGN RELEASE-L9-META-INJECTOR: release Quantum-L9/l9-meta-injector 4.5.0 "
+        "through the release runner",
+        "/l9-release-publication",
+    ],
+)
+def test_release_requests_route_to_this_skill(prompt):
+    decision = _route(prompt)
+    assert decision is not None and decision["primary"] == "l9-release-publication"
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "write the release notes for 3.4.7",
+        "release the phase lock on memory",
+        "python3 ops/autonomy/l4_local.py authorize-release",
+    ],
+)
+def test_non_release_prompts_do_not_route_here(prompt):
+    decision = _route(prompt)
+    assert decision is None or decision["primary"] != "l9-release-publication"
+
+
+def test_memory_prompts_still_route_to_the_memory_skill():
+    decision = _route("hydrate l9-graphiti-memory decisions")
+    assert decision is not None and decision["primary"] == "l9-graphiti-memory"

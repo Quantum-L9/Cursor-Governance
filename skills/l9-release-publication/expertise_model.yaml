@@ -3,7 +3,7 @@
 #   parent: l9-release-publication
 #   layer: skill
 #   role: expertise_model
-#   version: 2.0.0
+#   version: 2.1.0
 #   status: active
 # Compiled with l9-skill-compiler. Version 2.0.0 (2026-12-09) retires the agent-driven
 # tag-push and Release-creation procedure: publication is Core's release runner
@@ -21,6 +21,9 @@ expertise_model:
     - the runner accepts only a current registry member that carries .l9/release.json
     - a dispatch is preceded by a passing DRY_RUN trial at the same main tip
     - the trial runs on Python 3.12 inside a container, never on the host interpreter
+    - the version comes from the declared version authority, is strict SemVer, and is strictly greater than every existing tag
+    - a release needs a dated `## X.Y.Z - YYYY-MM-DD` changelog section at the released commit
+    - a repository that is not enrolled, or is held on a receipt gate, keeps its own release workflow
     - a dispatched run, a green job or a pending approval is not a published Release
   invariants:
     - never push, move, delete or recreate a tag, and never create a GitHub Release by hand
@@ -39,6 +42,7 @@ expertise_model:
     - model inference
   activation_signals:
     - cut, publish or ship a release of a named repository
+    - a CTO ASSIGN that delegates a release with the operator's order
     - dispatch the release runner for a repository
     - verify that a published tag and Release match main's tip
     - a release run is waiting on an environment approval
@@ -48,7 +52,10 @@ expertise_model:
     - rebinding a consumer onto a published release
     - pushing, moving or recreating a tag by hand
     - npm or other registry publication
-  adapters: []
+  adapters:
+    - name: legacy-repository-workflow
+      load_when: the repository is not enrolled or its release is held on a receipt gate
+      changes: dispatch the repository's own release workflow over REST on the operator's order, with inputs from its admitting record; tags stay the workflow's
   failure_modes:
     - name: repository_not_releasable
       prevention: preconditions (a) registry member, (b) .l9/release.json and (c) merged to main are checked before l9 release
