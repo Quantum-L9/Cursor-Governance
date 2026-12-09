@@ -983,7 +983,7 @@
     },
     {
       "path": "compiler/architecture_extractor.py",
-      "sha256": "a88a46e4e1b4dbb8879bb4a212815a0a9a68acfa53c45a549251a7b1b19f06e1"
+      "sha256": "317b5b510aaa112a1fe53a0c48673913dfddea34346fc86db20eff607a0d39b6"
     },
     {
       "path": "compiler/architecture_intent.py",
@@ -2330,6 +2330,10 @@
       "sha256": "5f027805938860fa0a835bea3a2d41da4d5ab437f43a40f5844e7ab14fbb06cf"
     },
     {
+      "path": "scripts/tests/test_campaign_source_template_currency.py",
+      "sha256": "269fcd44bda073e608cb24c735465cb5e5ca547b86deda1d7e5c5ad7b5b16d35"
+    },
+    {
       "path": "scripts/tests/test_campaign_tunnel_airtight.py",
       "sha256": "59fdff64d01605e7c39797983a062362812272129eee5fc75f10f9cb28aadad2"
     },
@@ -2647,11 +2651,11 @@
     },
     {
       "path": "templates/campaign-source-v2/CAMPAIGN_SOURCE.yaml",
-      "sha256": "15d2e4039d52ad5d80d6acffde91561cedba8439b37a67a9df31fd4e878a545b"
+      "sha256": "b91551c8fe6ff10369687adb84e7f9e048074c172d9e431977079d129e5def63"
     },
     {
       "path": "templates/campaign-source-v2/README.md",
-      "sha256": "5acab2a4584520934296ecba5d9774e2b2575f140701ec1e2f87e3627ba9048d"
+      "sha256": "04350a2607bbe7fefc17dbd4742734e23af878f4127b682c5e4dc9457cc2fe26"
     },
     {
       "path": "tests/__init__.py",
