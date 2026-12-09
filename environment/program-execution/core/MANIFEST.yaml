@@ -192,8 +192,8 @@ files:
   sha256: 49713e146de1991478f9f30e5f443c79d41d0fe75a13038fa59395199d6485b7
   bytes: 374
 - path: program-execution-blueprint-template/schemas/task-cards.schema.json
-  sha256: bc5f373da3830152b17e940e9cc458ddf3d9654293b641bd3246f0667551bc44
-  bytes: 13633
+  sha256: ecfd645df806cc0a8b4281d114fdc51ee48b1c45cfbea65fce05a72f5d3ddf2f
+  bytes: 14843
 - path: program-execution-blueprint-template/schemas/unknown-register.schema.json
   sha256: 6e84ce48972fb1f8bb951990c8b54873fd96a86c1c3c468679458c73d5c60239
   bytes: 2140
@@ -630,8 +630,8 @@ files:
   sha256: f6d7dce38cac015d0549f1c4d499d840c99d9a9b7e350fd81f171a1f9956b31b
   bytes: 981
 - path: shared/schemas/campaign-source.schema.json
-  sha256: da1a03725ecd2d0d86018b95dfdfa81a4ebf14eb843b4dc395a30fa0db00f7fd
-  bytes: 21212
+  sha256: b5ab16fada66b6d5379deaa9120be221a22e0b98d024d811424de45b8a732f28
+  bytes: 22351
 - path: shared/schemas/evidence-reference.schema.json
   sha256: a40c5ddc764d4c99bfe0c501def26ac26ad025d5cc799e9aa0bf412cdf125ba8
   bytes: 2076
@@ -688,4 +688,4 @@ integrity:
   self_excluded: true
 summary:
   file_count: 227
-  total_bytes: 1401068
+  total_bytes: 1403417
