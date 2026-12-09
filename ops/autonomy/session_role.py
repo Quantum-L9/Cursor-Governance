@@ -1292,42 +1292,31 @@ def recorded_reparent(
     instruction_id: str,
     reports_to: str,
     *,
+    session_id: str,
     store: Path | None = None,
     now: float | None = None,
-) -> dict[str, Any] | None:
-    """The live operator reparent receipt ``instruction_id`` for master ``reports_to``, or None.
+    consume: bool = False,
+) -> dict[str, Any]:
+    """The verdict on reparenting ``session_id``'s CTO to ``reports_to`` on ``instruction_id``.
 
-    FR-NEW-REPARENT: only a ``reparent`` receipt the host prompt hook wrote, with valid
-    provenance, still in force, naming exactly ``reports_to``, and carried by a human turn of
-    its session in the host transcript (a relayed turn is refused). A merge or decision
-    receipt is never a reparent. Anything else, an unreadable store included, is None.
+    FR-NEW-REPARENT: ``operator_merge_instruction.reparent_verdict`` over the §6.2.13 store,
+    bound to the instruction, the identity (the receipt was typed in ``session_id``) and the
+    destination, used once. A merge or decision receipt is never a reparent. An unreadable
+    store is a refusal, never a pass.
     """
-    wanted = (instruction_id or "").strip()
-    master = (reports_to or "").strip()
-    if not wanted or not master:
-        return None
     try:
         import operator_merge_instruction as omi  # noqa: PLC0415 - sibling, loaded when used
 
-        entries = omi.load_instructions(store or omi.account_store_path())
-        stamp = time.time() if now is None else now
-        match = next(
-            (
-                e
-                for e in entries
-                if e.get("id") == wanted
-                and e.get("kind") == omi.KIND_REPARENT
-                and e.get("reports_to") == master
-                and omi.is_live(e, stamp)
-            ),
-            None,
+        return omi.reparent_verdict(
+            instruction_id,
+            reports_to,
+            session_id=session_id,
+            store=store or omi.account_store_path(),
+            now=now,
+            consume=consume,
         )
-        if match is None:
-            return None
-        corroborated, _why = omi.transcript_corroborates(match)
-    except Exception:  # noqa: BLE001 - an unreadable store is no instruction, never a pass
-        return None
-    return dict(match) if corroborated else None
+    except Exception as exc:  # noqa: BLE001 - an unreadable store is no instruction
+        return {"ok": False, "code": "UNREADABLE", "reason": f"{type(exc).__name__}: {exc}"}
 
 
 def register_cto(
@@ -1368,15 +1357,20 @@ def register_cto(
             "REPARENT_NEEDS_OPERATOR_INSTRUCTION: this CTO already reports to "
             f"{prior['cto_session'] if prior else ''}; CTO REPARENT needs --instruction-id"
         )
-    if (
-        reparent
-        and recorded_reparent(str(instruction_id), reports_to, store=instruction_store) is None
-    ):
-        raise ValueError(
-            f"REPARENT_INSTRUCTION_NOT_RECORDED: no live operator reparent {instruction_id!r} "
-            f"to {reports_to.strip()!r} recorded by the host prompt hook from a typed turn; "
-            "CTO REPARENT needs the operator's own 'report to <master session>' record"
+    if reparent:
+        verdict = recorded_reparent(
+            str(instruction_id),
+            reports_to,
+            session_id=sid,
+            store=instruction_store,
+            consume=True,
         )
+        if not verdict.get("ok"):
+            raise ValueError(
+                f"REPARENT_INSTRUCTION_NOT_RECORDED: {verdict.get('code')}: "
+                f"{verdict.get('reason')}; CTO REPARENT needs the operator's own "
+                "'report to <master session>' typed in this session, used once"
+            )
     extra: dict[str, Any] = {}
     if directive_digest:
         extra["directive_digest"] = directive_digest

@@ -38,7 +38,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     monkeypatch.setenv("L9_SESSION_ROLE_DIR", str(tmp_path / "roles"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.delenv("CURSOR_SESSION_ID", raising=False)
-    session_role.register_cto("session_old_master_0000", session_id="s_sub")
+    session_role.register_cto("session_old_master_0000", session_id=SESSION)
     return {"store": store, "tmp": tmp_path}
 
 
@@ -67,9 +67,9 @@ def _capture(env: dict, prompt: str, *, origin: str = "human") -> dict:
     return omi.capture_from_payload(payload, "claude-code")
 
 
-def _reparent(env: dict, master: str, instruction_id: str) -> Path:
+def _reparent(env: dict, master: str, instruction_id: str, session: str = SESSION) -> Path:
     return session_role.register_cto(
-        master, session_id="s_sub", instruction_id=instruction_id, instruction_store=env["store"]
+        master, session_id=session, instruction_id=instruction_id, instruction_store=env["store"]
     )
 
 
@@ -101,7 +101,7 @@ def test_a_reparent_receipt_moves_only_to_the_master_it_names(env: dict) -> None
     (entry,) = _reparents(_capture(env, f"report to {NEW_MASTER}"))
     with pytest.raises(ValueError, match="REPARENT_INSTRUCTION_NOT_RECORDED"):
         _reparent(env, OTHER_MASTER, entry["id"])
-    assert session_role.read_role("s_sub")["cto_session"] == "session_old_master_0000"
+    assert session_role.read_role(SESSION)["cto_session"] == "session_old_master_0000"
 
 
 def test_a_relayed_reparent_turn_is_refused(env: dict) -> None:
@@ -110,7 +110,7 @@ def test_a_relayed_reparent_turn_is_refused(env: dict) -> None:
     for entry in _reparents(captured):
         with pytest.raises(ValueError, match="REPARENT_INSTRUCTION_NOT_RECORDED"):
             _reparent(env, NEW_MASTER, entry["id"])
-    assert session_role.read_role("s_sub")["cto_session"] == "session_old_master_0000"
+    assert session_role.read_role(SESSION)["cto_session"] == "session_old_master_0000"
 
 
 def test_a_pasted_cross_session_reparent_is_not_recorded(env: dict) -> None:
@@ -155,7 +155,7 @@ def test_a_merge_only_instruction_never_authorizes_a_reparent(env: dict) -> None
     assert merge["kind"] == omi.KIND_AUTHORIZE
     with pytest.raises(ValueError, match="REPARENT_INSTRUCTION_NOT_RECORDED"):
         _reparent(env, NEW_MASTER, merge["id"])
-    assert session_role.read_role("s_sub")["cto_session"] == "session_old_master_0000"
+    assert session_role.read_role(SESSION)["cto_session"] == "session_old_master_0000"
 
 
 def test_a_reparent_receipt_is_not_merge_authority(env: dict) -> None:
@@ -177,3 +177,59 @@ def test_a_reparent_receipt_is_not_merge_authority(env: dict) -> None:
 def test_an_unbound_or_unclear_reparent_is_not_recorded(env: dict, prompt: str) -> None:
     captured = _capture(env, prompt)
     assert _reparents(captured) == []
+
+
+# --- bound to the instruction, the identity and the destination; used once (M-FR01-017) ------
+
+
+def test_a_receipt_typed_in_another_session_never_moves_this_cto(env: dict) -> None:
+    """Identity: the operator's prompt in session A does not reparent the CTO of session B."""
+    other = "22222222-3333-4444-5555-666666666666"
+    session_role.register_cto("session_old_master_0000", session_id=other)
+    (entry,) = _reparents(_capture(env, f"report to {NEW_MASTER}"))
+    with pytest.raises(ValueError, match="UNBOUND"):
+        _reparent(env, NEW_MASTER, entry["id"], session=other)
+    assert session_role.read_role(other)["cto_session"] == "session_old_master_0000"
+
+
+def test_a_used_receipt_is_refused_as_a_replay(env: dict) -> None:
+    (entry,) = _reparents(_capture(env, f"report to {NEW_MASTER}"))
+    _reparent(env, NEW_MASTER, entry["id"])
+    stored = [e for e in omi.load_instructions(env["store"]) if e["id"] == entry["id"]]
+    assert stored and stored[0]["consumed_at"] is not None
+    # The line is moved back by other means; the spent receipt cannot move it again.
+    session_role._register(session_role.ROLE_CTO, "session_old_master_0000", SESSION)
+    with pytest.raises(ValueError, match="REPLAY"):
+        _reparent(env, NEW_MASTER, entry["id"])
+    assert session_role.read_role(SESSION)["cto_session"] == "session_old_master_0000"
+
+
+def test_repeating_the_prompt_does_not_launder_a_used_receipt(env: dict) -> None:
+    prompt = f"report to {NEW_MASTER}"
+    (entry,) = _reparents(_capture(env, prompt))
+    _reparent(env, NEW_MASTER, entry["id"])
+    again = _capture(env, prompt)
+    assert _reparents(again) == []
+    assert any("already used" in note for note in again.get("reparent_notes", []))
+    verdict = omi.reparent_verdict(entry["id"], NEW_MASTER, session_id=SESSION, store=env["store"])
+    assert verdict["code"] == "REPLAY"
+
+
+def test_the_verdict_names_each_binding_it_checks(env: dict) -> None:
+    (entry,) = _reparents(_capture(env, f"report to {NEW_MASTER}"))
+    store = env["store"]
+    assert (
+        omi.reparent_verdict("nope", NEW_MASTER, session_id=SESSION, store=store)["code"]
+        == "NO_RECEIPT"
+    )
+    assert (
+        omi.reparent_verdict(entry["id"], OTHER_MASTER, session_id=SESSION, store=store)["code"]
+        == "DESTINATION_MISMATCH"
+    )
+    assert (
+        omi.reparent_verdict(entry["id"], NEW_MASTER, session_id="someone-else", store=store)[
+            "code"
+        ]
+        == "UNBOUND"
+    )
+    assert omi.reparent_verdict(entry["id"], NEW_MASTER, session_id=SESSION, store=store)["ok"]

@@ -2895,8 +2895,16 @@ def capture_reparent_instructions(
     kept = _retained(load_instructions(target), stamp)
     written: list[dict[str, Any]] = []
     for item in items:
+        entry_id = _instruction_id(host, session_id, digest, item)
+        prior = next((k for k in kept if k.get("id") == entry_id), None)
+        if prior is not None and prior.get("consumed_at") is not None:
+            notes.append(
+                f"reparent to {item['reports_to']} NOT re-recorded: receipt {entry_id} was "
+                "already used (replay)"
+            )
+            continue
         entry: dict[str, Any] = {
-            "id": _instruction_id(host, session_id, digest, item),
+            "id": entry_id,
             "schema": SCHEMA,
             "recorder": RECORDER,
             "kind": KIND_REPARENT,
@@ -2910,6 +2918,7 @@ def capture_reparent_instructions(
             "pr": None,
             "source": SOURCE_REPARENT,
             "reports_to": item["reports_to"],
+            "consumed_at": None,
             "excerpt": item["excerpt"],
             "prompt_sha256": digest,
             "provenance": dict(provenance),
@@ -2917,8 +2926,74 @@ def capture_reparent_instructions(
         kept = [k for k in kept if k.get("id") != entry["id"]]
         kept.append(entry)
         written.append(entry)
-    _write_store(target, _retained(kept, stamp))
+    if written:
+        _write_store(target, _retained(kept, stamp))
     return {"recorded": written, "notes": notes}
+
+
+def reparent_verdict(
+    instruction_id: str,
+    reports_to: str,
+    *,
+    session_id: str,
+    store: Path | None = None,
+    now: float | None = None,
+    consume: bool = False,
+) -> dict[str, Any]:
+    """``{"ok", "code", "reason"[, "receipt"]}`` for moving ``session_id``'s CTO to
+    ``reports_to`` on receipt ``instruction_id`` (FR-NEW-REPARENT).
+
+    Bound three ways: the instruction (that exact receipt id, kind ``reparent``, live),
+    the identity (recorded in ``session_id``'s own prompt, corroborated as a human turn of
+    the host transcript) and the destination (``reports_to`` is the master it names). A
+    receipt is used once: ``consume`` marks it, and a used receipt is ``REPLAY``.
+    """
+    stamp = float(now) if now is not None else time.time()
+    target = store or account_store_path()
+    wanted = (instruction_id or "").strip()
+    master = (reports_to or "").strip()
+
+    def refuse(code: str, reason: str) -> dict[str, Any]:
+        return {"ok": False, "code": code, "reason": reason}
+
+    if not wanted or not master or not (session_id or "").strip():
+        return refuse("NO_RECEIPT", "instruction id, destination and session are all required")
+    entry = next(
+        (
+            e
+            for e in load_instructions(target)
+            if e.get("id") == wanted and e.get("kind") == KIND_REPARENT
+        ),
+        None,
+    )
+    if entry is None:
+        return refuse("NO_RECEIPT", f"no host-recorded reparent receipt {wanted!r}")
+    if entry.get("reports_to") != master:
+        return refuse(
+            "DESTINATION_MISMATCH",
+            f"receipt {wanted} reparents to {entry.get('reports_to')}, not {master}",
+        )
+    if entry.get("consumed_at") is not None:
+        return refuse("REPLAY", f"receipt {wanted} was already used")
+    bound = _bound_and_corroborated(
+        entry, now=stamp, session_id=session_id.strip(), transcript_path=None
+    )
+    if not bound.get("ok"):
+        return refuse("UNBOUND", str(bound.get("reason")))
+    if consume:
+        entries = load_instructions(target)
+        for item in entries:
+            if item.get("id") == wanted and item.get("kind") == KIND_REPARENT:
+                if item.get("consumed_at") is not None:
+                    return refuse("REPLAY", f"receipt {wanted} was already used")
+                item["consumed_at"] = stamp
+        _write_store(target, entries)
+    return {
+        "ok": True,
+        "code": "REPARENT",
+        "reason": f"operator reparent to {master}: {bound.get('reason')}",
+        "receipt": dict(entry),
+    }
 
 
 def decision_acceptance_verdict(

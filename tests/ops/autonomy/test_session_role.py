@@ -202,7 +202,7 @@ def _recorded_instruction(tmp: Path, master: str = "s_new_master") -> tuple[Path
         json.dumps(
             {
                 "type": "user",
-                "sessionId": "sess-operator",
+                "sessionId": "s_sub",
                 "turnOrigin": "human",
                 "origin": {"kind": "human"},
                 "message": {"role": "user", "content": prompt},
@@ -214,11 +214,11 @@ def _recorded_instruction(tmp: Path, master: str = "s_new_master") -> tuple[Path
     recorded = omi.capture_reparent_instructions(
         prompt,
         host="claude-code",
-        session_id="sess-operator",
+        session_id="s_sub",
         path=store,
         provenance={
             "hook_event_name": "UserPromptSubmit",
-            "session_id": "sess-operator",
+            "session_id": "s_sub",
             "transcript_path": str(transcript),
             "cwd": None,
         },

@@ -24,6 +24,18 @@ prompt such as "you report to the new master cto now" was never recorded, so
   turn of its session in the host transcript. A merge or decision receipt never reparents,
   and a reparent receipt is never merge authority.
 
+## Bindings (CTO DIRECTIVE M-FR01-017)
+
+`operator_merge_instruction.reparent_verdict`, used by `register_cto` through
+`session_role.recorded_reparent`, binds a reparent three ways and spends it once:
+
+| Binding | Refusal |
+|---|---|
+| Instruction: that exact receipt id, kind `reparent`, live, host-recorded | `NO_RECEIPT` |
+| Destination: `reports_to` is the master the receipt names | `DESTINATION_MISMATCH` |
+| Identity: typed in the reparenting session itself, as a human turn of its host transcript | `UNBOUND` |
+| Once: `register_cto` consumes the receipt; a used one is refused, and repeating the prompt does not re-record it | `REPLAY` |
+
 ## Acceptance criteria
 
 - An operator reparent prompt is recorded and clears the gate
@@ -33,6 +45,8 @@ prompt such as "you report to the new master cto now" was never recorded, so
 - A merge-only instruction never authorizes a reparent
   (`test_a_merge_only_instruction_never_authorizes_a_reparent`).
 - A receipt moves only to the master it names (`test_a_reparent_receipt_moves_only_to_the_master_it_names`).
+- A receipt typed in another session never moves this CTO (`test_a_receipt_typed_in_another_session_never_moves_this_cto`).
+- A used receipt is a replay, and repeating the prompt does not launder it (`test_a_used_receipt_is_refused_as_a_replay`, `test_repeating_the_prompt_does_not_launder_a_used_receipt`).
 
 ## Decisions (lane-local)
 
