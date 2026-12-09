@@ -1070,15 +1070,23 @@ def campaign_stack_base(
         recorded = module.read_record(pec_workspace)
         if recorded is not None:
             return recorded
+        # Inside the PEC container there is no GitHub credential: the host
+        # resolved the base and passed it in (PE-STACK-BASE-HOST). That record
+        # is the resolver; it answers only for the base it was resolved for.
+        stack_on = os.environ.get(STACK_ON_ENV)
+        host_record = os.environ.get(module.HOST_RECORD_ENV, "")
+        if host_record and resolver is None:
+            resolver = module.host_resolver(host_record)
+            stack_on = stack_on or module.host_stack_on(host_record)
         if not isinstance(campaign_source, dict):
-            if os.environ.get(STACK_ON_ENV, "").strip():
+            if (stack_on or "").strip():
                 raise module.StackError(
                     "STACK_BASE_UNDECLARABLE",
                     f"{STACK_ON_ENV} is set but this campaign input has no campaign source",
                 )
             return None
         resolved = campaign_input_module().stack_base(
-            campaign_source, stack_on=os.environ.get(STACK_ON_ENV), resolver=resolver
+            campaign_source, stack_on=stack_on, resolver=resolver
         )
     except module.StackError as exc:
         raise CampaignError(str(exc), error_code=exc.code) from exc
@@ -8403,9 +8411,17 @@ def _stage_admit(run: _CampaignRun) -> CampaignReport | None:
         # campaign/<id> at its declared base, never at the remote default
         # (ledger H3, #1485). Outside the provisioning cache: it is re-bound
         # every time, because the checkout above returns to the remote default.
+        recorded_before = (
+            Path(report.pec_workspace) / campaign_stack_module().STACK_RECORD
+        ).exists()
         stack = campaign_stack_base(Path(report.pec_workspace), run.campaign_source_doc)
         if stack is not None:
             try:
+                if not recorded_before and stack.get("resolved_via") == "host":
+                    # A record the host passed in is proven against origin
+                    # once, before the campaign binds to it (M-FR01-017). A
+                    # resume reuses the base it was already isolated at.
+                    campaign_stack_module().verify_host_record(target_path, stack)
                 bound = campaign_stack_module().bind_checkout(target_path, stack)
             except campaign_stack_module().StackError as exc:
                 raise CampaignError(str(exc), error_code=exc.code) from exc
