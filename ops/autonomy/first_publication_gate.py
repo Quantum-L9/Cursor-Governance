@@ -977,6 +977,63 @@ def _issued_by(root: Path, ref: str, rel: str, grantee: str) -> bool:
     return False
 
 
+def _registered_session() -> tuple[str, set[str]] | None:
+    """(the CTO this session registered under, this session's own ids) for a swarm child or
+    an auditor, or None when the role is absent, another role, or unreadable."""
+    roles = _session_role()
+    try:
+        record = roles.read_role(roles.current_session_id()) or {}
+    except Exception:  # noqa: BLE001 - an unreadable role is no registration
+        return None
+    if record.get("role") not in {roles.ROLE_CHILD, roles.ROLE_AUDITOR}:
+        return None
+    cto = str(record.get("cto_session") or "").strip()
+    own = {
+        value.strip()
+        for value in (record.get("remote_session_id"), record.get("session_id"))
+        if isinstance(value, str) and value.strip()
+    }
+    return (cto, own) if cto and own else None
+
+
+def _verified_auditor_tests(root: Path, rev: str, expanded: list[str]) -> list[str]:
+    """Test paths whose every outgoing commit is a verified registered-auditor commit.
+
+    Verified as the binding gate verifies an auditor commit a builder applies with
+    ``git am`` (CTO ANSWER Q1): ``coding_agent_binding_gate.registered_auditors`` reads the
+    ``auditors`` field of the committed ``cto-grants.json`` at origin/main for this session's
+    CTO (an entry the auditor added itself counts for nothing), and
+    ``verify_auditor_commit`` requires the auditor trailer, exactly one ``Claude-Session``
+    naming a registered auditor, the registered author, and test paths only. The trailer
+    alone is forgeable text and admits nothing."""
+    registered = _registered_session()
+    if registered is None:
+        return []
+    cto = registered[0]
+    try:
+        import coding_agent_binding_gate as binding  # noqa: PLC0415 - the one auditor reader
+    except ImportError:  # pragma: no cover - package import
+        from ops.autonomy import coding_agent_binding_gate as binding
+    roles = _session_role()
+    auditors = binding.registered_auditors(root, cto, roles)
+    if not auditors:
+        return []
+    admitted: list[str] = []
+    for path in expanded:
+        if not roles.is_test_path(path):
+            continue
+        listed = _git_out(root, "rev-list", f"{rev}..HEAD", "--", path)
+        shas = [sha for sha in (listed or "").split() if sha]
+        commits = binding._picked_commits(root, shas) if shas else None
+        if not commits:
+            continue
+        if all(
+            binding.verify_auditor_commit(commit, auditors, roles) is None for commit in commits
+        ):
+            admitted.append(path)
+    return admitted
+
+
 def _granted_remediation(root: Path, remote: str) -> list[str]:
     """Path patterns this session's CTO granted it in a committed ``cto-grants.json``.
 
@@ -985,21 +1042,10 @@ def _granted_remediation(root: Path, remote: str) -> list[str]:
     session, its grantor is the CTO this session registered under (swarm child or auditor),
     it is not a self-grant, and no commit of the grantee's own added it. Any read that fails
     grants nothing."""
-    roles = _session_role()
-    try:
-        record = roles.read_role(roles.current_session_id()) or {}
-    except Exception:  # noqa: BLE001 - an unreadable role grants nothing
+    registered = _registered_session()
+    if registered is None:
         return []
-    if record.get("role") not in {roles.ROLE_CHILD, roles.ROLE_AUDITOR}:
-        return []
-    cto = str(record.get("cto_session") or "").strip()
-    own = {
-        value.strip()
-        for value in (record.get("remote_session_id"), record.get("session_id"))
-        if isinstance(value, str) and value.strip()
-    }
-    if not cto or not own:
-        return []
+    cto, own = registered
     ref = f"refs/remotes/{remote}/main"
     listing = _git_out(root, "ls-tree", "-r", "--name-only", ref, "--", "docs/campaigns")
     patterns: list[str] = []
@@ -1082,6 +1128,18 @@ def _lane_remediation(
     if root is None or not expanded:
         return []
     admitted = _lane_spec_admission(root, branch, remote or "origin", expanded)
+    target = branch if branch and branch != "HEAD" else None
+    if target is None:
+        try:
+            from l4_local import current_branch
+        except ImportError:  # pragma: no cover - package import
+            from ops.autonomy.l4_local import current_branch
+        target = current_branch(root)
+    rev = _remote_branch_rev(root, remote or "origin", target) if target else None
+    if rev:
+        admitted.extend(
+            path for path in _verified_auditor_tests(root, rev, expanded) if path not in admitted
+        )
     patterns = _granted_remediation(root, remote or "origin")
     if not patterns:
         return admitted

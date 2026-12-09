@@ -278,3 +278,107 @@ def test_two_spec_paths_in_one_push_are_both_refused(no_spec: Path) -> None:
 def test_a_path_outside_the_spec_layouts_is_not_a_spec(no_spec: Path, path: str) -> None:
     _commit(no_spec, path, "x\n", "docs: not a spec")
     assert _decision(no_spec)["expanded"] == [path]
+
+
+# --- CTO ANSWER Q1: a verified registered-auditor commit admits its test file -------------
+
+AUD = "session_aud"
+AUD_AUTHOR = "Auditor <auditor@example.invalid>"
+BUILDER_AUTHOR = "Builder <builder@example.invalid>"
+SIGNED = (
+    f"test: audit\n\n{session_role.AUDITOR_TRAILER}\nClaude-Session: https://claude.ai/code/{AUD}"
+)
+
+
+def _registry(auditor_cto: str = CTO, session: str = AUD, author: str = AUD_AUTHOR) -> str:
+    entry = {"session": session, "cto_session": auditor_cto, "author": author}
+    entry["brief_sha256"] = "a" * 64
+    document = {"schema": "l9.cto-grants/v1", "campaign": "c1", "grants": [], "auditors": [entry]}
+    return json.dumps(document)
+
+
+def _commit_as(work: Path, author: str, rel: str, text: str, message: str) -> None:
+    name, _, mail = author.partition(" <")
+    path = work / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    _git(work, "add", rel)
+    _git(
+        work,
+        "-c",
+        f"user.name={name}",
+        "-c",
+        f"user.email={mail.rstrip('>')}",
+        "commit",
+        "-q",
+        "-m",
+        message,
+    )
+
+
+@pytest.fixture
+def audited(tmp_path: Path, stubbed: None) -> Path:
+    """origin/main registers auditor session_aud for this session's CTO (no path grant)."""
+    return _clone(tmp_path, _registry())
+
+
+def test_a_verified_registered_auditor_test_commit_is_admitted(audited: Path) -> None:
+    _commit_as(audited, AUD_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 1\n", SIGNED)
+    decision = _decision(audited)
+    assert decision["allowed"] is True and decision["kind"] == "in_footprint", decision
+
+
+@pytest.mark.parametrize(
+    ("author", "message"),
+    [
+        (BUILDER_AUTHOR, SIGNED),  # forged: author is not the registered identity
+        (AUD_AUTHOR, f"test: x\n\n{session_role.AUDITOR_TRAILER}\nClaude-Session: session_x"),
+        (AUD_AUTHOR, f"test: x\n\n{session_role.AUDITOR_TRAILER}"),  # no session at all
+        (AUD_AUTHOR, f"test: x\n\nClaude-Session: https://claude.ai/code/{AUD}"),  # no trailer
+    ],
+    ids=["wrong-author", "unregistered-session", "no-session", "no-trailer"],
+)
+def test_a_forged_or_unverified_auditor_commit_is_refused(
+    audited: Path, author: str, message: str
+) -> None:
+    _commit_as(audited, author, AUDIT_TEST, "def test_x():\n    assert 1\n", message)
+    assert _decision(audited)["expanded"] == [AUDIT_TEST]
+
+
+def test_an_auditor_registered_for_another_cto_is_refused(tmp_path: Path, stubbed: None) -> None:
+    work = _clone(tmp_path, _registry(auditor_cto="session_other_cto"))
+    _commit_as(work, AUD_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 1\n", SIGNED)
+    assert _decision(work)["expanded"] == [AUDIT_TEST]
+
+
+def test_a_self_registered_auditor_is_refused(tmp_path: Path, stubbed: None) -> None:
+    message = f"docs: register\n\nClaude-Session: https://claude.ai/code/{AUD}"
+    work = _clone(tmp_path, _registry(), message=message)
+    _commit_as(work, AUD_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 1\n", SIGNED)
+    assert _decision(work)["expanded"] == [AUDIT_TEST]
+
+
+def test_an_auditor_commit_that_also_changes_code_is_refused(audited: Path) -> None:
+    (audited / "src").mkdir(exist_ok=True)
+    (audited / "src" / "sneak.py").write_text("S = 1\n", encoding="utf-8")
+    (audited / "tests" / "ops").mkdir(parents=True, exist_ok=True)
+    (audited / AUDIT_TEST).write_text("def test_x():\n    assert 1\n", encoding="utf-8")
+    _git(audited, "add", "src/sneak.py", AUDIT_TEST)
+    _git(
+        audited,
+        "-c",
+        "user.name=Auditor",
+        "-c",
+        "user.email=auditor@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        SIGNED,
+    )
+    assert _decision(audited)["expanded"] == ["src/sneak.py", AUDIT_TEST]
+
+
+def test_a_builder_edit_after_the_auditor_commit_is_refused(audited: Path) -> None:
+    _commit_as(audited, AUD_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 1\n", SIGNED)
+    _commit_as(audited, BUILDER_AUTHOR, AUDIT_TEST, "def test_x():\n    assert 0\n", "test: edit")
+    assert _decision(audited)["expanded"] == [AUDIT_TEST]
