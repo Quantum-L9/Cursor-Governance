@@ -7,20 +7,25 @@ This runbook produces the Topology delta that feeds the Executive Intelligence B
   - Meta-Injector v4.6.0 (`d2aa9e6`)
   - Topology v4.1.0 (`ec92dc8`): `l9-topology` from the v4.1.0 wheel, with `SHA256SUMS` verified
 - The previous inventory: the last delivered `revision-inventory.json` under `Cursor-Governance/docs/progress-reports/<date>/first-light-ii/`.
+- The canonical repository registry: `Quantum-L9/.github` `semantics/repository_registry.yaml` (`l9.repository-registry/global@1`) at `origin/main`. Record its commit and sha256 in the scope receipt.
 
 **Steps** (the scripts in `process/` are the reference invocations; adjust the scratch root)
 
-1. **Inventory.** Run `process/snapshot.py`. It records `git ls-remote HEAD` for every organization repository and fetches only heads that changed. A repository that is unreadable is recorded as `EMPTY_OR_UNREADABLE`. It is never treated as unchanged.
-2. **Emit.** Run `process/emit_rmps.py` to produce Meta repository-model packets for changed repositories. Unchanged repositories reuse the previous packets, keyed by revision.
-3. **Compile.**
+1. **Scope.** The operational scope is the set of registry entries with `lifecycle: current`, and nothing else. Organization hosting is not scope: the registry says membership is conferred by its entry, never by hosting. `superseded` and `retired` entries stay registered for historical resolution but are excluded from capability, dependency, maturity, risk, reuse and integration analysis.
+   - Run `process/scope.py <registry.yaml> <registry source> <inventory.json> <out/observation-scope.json>`. It writes the in-scope repositories, the ones excluded by lifecycle, and any repository that is hosted but unregistered.
+   - A hosted but unregistered repository is a registry-completeness gap (ADR-040). Report it; do not add it to scope.
+   - Filter `process/partitions.json` to the in-scope repositories before compiling.
+2. **Inventory.** Run `process/snapshot.py`. It records `git ls-remote HEAD` for every organization repository, which is needed for the completeness check, and fetches only in-scope heads that changed. A repository that is unreadable is recorded as `EMPTY_OR_UNREADABLE`. It is never treated as unchanged.
+3. **Emit.** Run `process/emit_rmps.py` to produce Meta repository-model packets for changed repositories. Unchanged repositories reuse the previous packets, keyed by revision.
+4. **Compile.**
    - `process/compile_parts.sh` runs `l9-topology compile-packet` per partition, using `process/partitions.json`.
    - `process/post_parts.sh` runs `validate-packet`, `render-report` (16 formats) and `verify-determinism`.
    - Stop and report if validation or determinism does not pass.
-4. **Compare.**
+5. **Compare.**
    - Run `l9-topology query-claims --compare-bundle <previous packet>` per partition, then `process/summarize_diff.py`.
    - For each changed producer, run `l9-topology impact --direction downstream --resolution-aware`.
    - Run `process/analyze.py`, then `process/compare.py <previous analysis> <current analysis> <out>`.
-5. **Deliver.** Add the delta YAML, comparison, inventory and receipts under `docs/progress-reports/<date>/` in Cursor-Governance, using `PR_REMEDIATE=0 make pr`.
+6. **Deliver.** Add the delta YAML, comparison, inventory and receipts under `docs/progress-reports/<date>/` in Cursor-Governance, using `PR_REMEDIATE=0 make pr`.
 
 **Truthfulness rules**
 - A missing observation is reported as a gap and never as absence.
