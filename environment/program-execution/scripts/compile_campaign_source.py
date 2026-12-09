@@ -631,6 +631,7 @@ def _semantic_precheck(src: dict[str, Any]) -> list[str]:
             )
         _decision_authority(decision, src)
     _require_unknown_compile_shape(src)
+    _require_acceptance_bound(src)
     _require_register_keys(src, "risk", "risks", RISK_REQUIRED)
     _require_register_keys(src, "prohibited path", "prohibited_paths", PROHIBITED_PATH_REQUIRED)
     _require_unique_task_ids(src)
@@ -789,18 +790,79 @@ def normalize_task_validation(item: dict[str, Any], suffix: str) -> list[dict[st
                 "expected_result": "PASS",
             }
         )
-    acceptance = item.get("acceptance") or []
+    acceptance = [row for row in item.get("acceptance") or [] if isinstance(row, dict)]
     if not entries and acceptance:
-        entries.append(
-            {
-                "id": f"VAL-{suffix}",
-                "method": "inspection",
-                "command_or_inspection": str(acceptance[0]["statement"]).strip(),
-                "environment": ("planning" if item.get("id") == "TASK-001" else "local"),
-                "expected_result": "PASS",
-            }
-        )
+        # Every criterion, not only the first (W1-3): the rest used to vanish here.
+        for number, row in enumerate(acceptance, start=1):
+            entries.append(
+                {
+                    "id": f"VAL-{suffix}" if number == 1 else f"VAL-{suffix}-{number:02d}",
+                    "method": "inspection",
+                    "command_or_inspection": str(row.get("statement") or "").strip(),
+                    "environment": ("planning" if item.get("id") == "TASK-001" else "local"),
+                    "expected_result": "PASS",
+                }
+            )
     return entries
+
+
+def acceptance_binding_errors(item: dict[str, Any]) -> list[str]:
+    """Criteria of a writing task that no command validation proves (W1-3).
+
+    Witness REL20-NOTES: verify decides CONVERGED from command validations only,
+    so a criterion bound to none is prose nothing checks, and a run can converge
+    while failing it. Each criterion of a task that permits local_write must name,
+    in ``validation_ids``, at least one terminal (command, command_and_inspection
+    or external_adapter) validation of the same task. A read-only task is exempt.
+    """
+    if not _is_mutating_task(item):
+        return []
+    task_id = str(item.get("id") or "")
+    terminal = {
+        str(raw.get("id") or "").strip()
+        for raw in item.get("validation") or []
+        if isinstance(raw, dict)
+        and str(raw.get("id") or "").strip()
+        and _normalized_validation_method(raw, task_id) in _EXECUTABLE_VALIDATION_METHODS
+        and str(raw.get("command_or_inspection") or raw.get("command") or "").strip()
+    }
+    errors: list[str] = []
+    for row in item.get("acceptance") or []:
+        if not isinstance(row, dict):
+            continue
+        criterion = str(row.get("id") or "?")
+        statement = str(row.get("statement") or "").strip()
+        bound = [str(ref) for ref in row.get("validation_ids") or []]
+        if not bound:
+            errors.append(
+                f"task {task_id!r} acceptance {criterion!r} ({statement!r}) names no "
+                "validation_ids; bind it to the command validation(s) of this task that "
+                "prove it"
+            )
+            continue
+        unproven = [ref for ref in bound if ref not in terminal]
+        if unproven:
+            errors.append(
+                f"task {task_id!r} acceptance {criterion!r} names validation_ids {unproven} "
+                "that are not command validations of this task (an inspection yields no "
+                f"verdict); terminal validations: {sorted(terminal) or 'none'}"
+            )
+    return errors
+
+
+def _require_acceptance_bound(src: dict[str, Any]) -> None:
+    """Refuse, closed, every acceptance criterion no command validation proves."""
+    errors = [
+        error
+        for task in src.get("tasks") or []
+        if isinstance(task, dict)
+        for error in acceptance_binding_errors(task)
+    ]
+    if errors:
+        raise CompileError(
+            "acceptance not bound to verification (a run could converge without it):\n  - "
+            + "\n  - ".join(errors)
+        )
 
 
 def _task_validations(item: dict[str, Any], suffix: str) -> list[dict[str, Any]]:

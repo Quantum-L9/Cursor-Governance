@@ -251,6 +251,16 @@
                     "type": "string",
                     "minLength": 1
                   }
+                },
+                "validation_ids": {
+                  "description": "The ids of this task's command validations that prove this criterion (W1-3, FACTORY-RELIABILITY-01). Required for every criterion of a writing task: compile refuses a criterion of a task that permits local_write unless it names at least one command, command_and_inspection or external_adapter validation of the same task.",
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
                 }
               },
               "additionalProperties": false
