@@ -1,5 +1,5 @@
 {
-  "generation_id": "703d83ae4057d9f5bdd9d28c59ec3a16c9094e5b08ebecb2be875a94216e1d52",
+  "generation_id": "80c25327e8fd695e61d64331e64f34ddfb92e0a830e1caf82ab1173917fbbc90",
   "generator": "ops/scripts/build_claude_skill_registry.py",
   "regenerate": "make claude-skill-registry",
   "routing": {
@@ -1265,7 +1265,7 @@
       "path": "skills/l9-pipeline-orchestrator",
       "reason": "drives fresh sessions per contract, applies GitHub branch protection, and gates auto-merge with no human tap \u2014 high blast radius; merge authority is a human authorization bound to PR and head (\u00a76.2.12\u2013\u00a76.2.15), never this pack; disable-model-invocation",
       "skill_md": "skills/l9-pipeline-orchestrator/SKILL.md",
-      "skill_sha256": "2010a0c49c3a49a4aa1091cc86017c9655b936d1d7861a04e8b6880b44f59fad",
+      "skill_sha256": "d5815ace89572a9e71c1800a6af8a9b8d641b157ec1ab909bf469adf9003119e",
       "user_invocable": true,
       "when_to_use": ""
     },
@@ -1460,7 +1460,7 @@
       "path": "skills/l9-secrets",
       "reason": "",
       "skill_md": "skills/l9-secrets/SKILL.md",
-      "skill_sha256": "fcfe32c41c235fcf6e4bea1eaab419a8ac9e7feaeafca9a24277ddf28a4a208d",
+      "skill_sha256": "64c9c177b935b8b9bd98e8a6227d58a55142e04a8a58938856c4324f239ba5ad",
       "user_invocable": true,
       "when_to_use": "a command must bind or check a named credential (api key, token, password) from Infisical, a new secret must be added, or a legacy openclaw-igorbot ref must be translated \u2014 never printing values"
     },
@@ -1584,5 +1584,5 @@
   ],
   "source": "skills/AUTONOMY_MANIFEST.yaml",
   "source_manifest_sha256": "e7ae181aef1e3f854747c18f1f373b6a209eaad5ce99db3e9c2a21467d67eba0",
-  "source_skill_corpus_sha256": "66f3dea4765ebd417f2e69c88e56873834321a9e6d52b7237b49cdd8801e41ec"
+  "source_skill_corpus_sha256": "f57c117cefcc5eb2c86e4281f0539d45e23313b8bc341d7dd99bc11e6f7c0173"
 }

@@ -444,6 +444,8 @@ def _queue(tmp_path: Path) -> Path:
                 "schema": pec_fill.QUEUE_SCHEMA,
                 "grants_permission": False,
                 "root": str(tmp_path),
+                # Without a repo, open-PR disjointness is unproven and nothing launches.
+                "repo": "o/r",
                 "lanes": lanes,
             }
         ),
@@ -460,6 +462,7 @@ def test_a_container_exit_triggers_the_refill_computation(tmp_path, monkeypatch)
     )
     monkeypatch.setattr(pec_fill, "docker_running_count", lambda: 0)
     monkeypatch.setattr(pec_fill, "container_cap", lambda: 8)
+    monkeypatch.setattr(pec_fill, "gh_open_pr_paths", lambda _repo: {})
     monkeypatch.setattr(pec, "_pec_fill_module", lambda: pec_fill)
     monkeypatch.setenv("L9_PEC_QUEUE", str(queue))
     monkeypatch.setenv("L9_PEC_LANE", "A")
@@ -482,6 +485,7 @@ def test_a_cap_refusal_requeues_and_does_not_refill(tmp_path, monkeypatch) -> No
     )
     monkeypatch.setattr(pec_fill, "docker_running_count", lambda: 8)
     monkeypatch.setattr(pec_fill, "container_cap", lambda: 8)
+    monkeypatch.setattr(pec_fill, "gh_open_pr_paths", lambda _repo: {})
     monkeypatch.setattr(pec, "_pec_fill_module", lambda: pec_fill)
     monkeypatch.setenv("L9_PEC_QUEUE", str(queue))
     monkeypatch.setenv("L9_PEC_LANE", "A")

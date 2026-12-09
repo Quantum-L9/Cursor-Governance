@@ -1984,19 +1984,56 @@ def unacked_lines(
 
 
 def _rows_of(dump: Any) -> list[dict[str, Any]]:
+    if isinstance(dump, dict) and "data" not in dump and isinstance(dump.get("ccr"), dict):
+        dump = dump["ccr"]  # the host's list_sessions page, as the MCP tool returns it
     rows = dump.get("data") if isinstance(dump, dict) else dump
     if not isinstance(rows, list):
         raise CampaignError("children dump is neither a list_sessions response nor a list")
     return [row for row in rows if isinstance(row, dict)]
 
 
-def stalled_children(dump: Any, pool: Sequence[dict[str, Any]]) -> list[str]:
+#: A child whose host record has not moved this long after creation, and that carries no task
+#: or post-turn summary, was created but never started its first turn (SWARM-LAUNCH).
+NEVER_STARTED_ACTIVITY_S = 60
+#: How old such a record must be before it is reported: a just-created child gets this long to
+#: start.
+NEVER_STARTED_GRACE_S = 300
+
+
+def _host_state(value: Any, prefix: str) -> str:
+    """A host state as the bare lower-case word: ``SESSION_STATUS_BUCKET_FAILED`` -> ``failed``."""
+    text = str(value or "").strip().lower()
+    return text[len(prefix) :] if text.startswith(prefix) else text
+
+
+def _never_started(row: dict[str, Any], now: datetime) -> datetime | None:
+    """The creation time of a child that was created and never started, else None."""
+    if row.get("task_summary") or row.get("post_turn_summary"):
+        return None
+    created = _parse_time(str(row.get("created_at") or ""))
+    updated = _parse_time(str(row.get("updated_at") or ""))
+    if created is None or updated is None:
+        return None
+    if (updated - created).total_seconds() > NEVER_STARTED_ACTIVITY_S:
+        return None
+    if (now - created).total_seconds() < NEVER_STARTED_GRACE_S:
+        return None
+    return created
+
+
+def stalled_children(
+    dump: Any, pool: Sequence[dict[str, Any]], *, now: datetime | None = None
+) -> list[str]:
     """``STALLED`` lines from a saved ``list_sessions(children: true)`` response.
 
     A child is stalled when its last turn failed, when its worker disconnected, or when it
-    is idle while its pool lane still has open work. Every tick wakes each one (MODE.yaml
-    check_in). A child absent from the pool is reported as such, never ignored.
+    is idle while its pool lane still has open work. A child that was created and never
+    started its first turn is ``NEVER-STARTED``: relaunch it (SWARM-LAUNCH). Every tick wakes
+    each one (MODE.yaml check_in). A child absent from the pool is reported as such, never
+    ignored. Host spellings (``SESSION_STATUS_BUCKET_FAILED``, ``session_status``) and the
+    bare words are read alike.
     """
+    moment = now or datetime.now(UTC)
     by_session = {str(entry.get("session")): entry for entry in pool if entry.get("session")}
     lines: list[str] = []
     for row in _rows_of(dump):
@@ -2006,9 +2043,15 @@ def stalled_children(dump: Any, pool: Sequence[dict[str, Any]]) -> list[str]:
         entry = by_session.get(session)
         lane = (entry or {}).get("lane") or "-"
         state = (entry or {}).get("state") or "-"
-        bucket = str(row.get("status_bucket") or "")
-        status = str(row.get("status") or "")
-        if bucket == "failed":
+        bucket = _host_state(row.get("status_bucket"), "session_status_bucket_")
+        status = _host_state(row.get("status") or row.get("session_status"), "session_status_")
+        created = _never_started(row, moment)
+        if created is not None and entry is not None:
+            lines.append(
+                f"NEVER-STARTED {session} (lane {lane}): created "
+                f"{operator_time.format_operator_time(created)}, no turn since; relaunch it"
+            )
+        elif bucket == "failed":
             lines.append(f"STALLED {session} failed (lane {lane}); wake it")
         elif row.get("connection_status") == "disconnected":
             lines.append(f"STALLED {session} disconnected (lane {lane}); wake it")

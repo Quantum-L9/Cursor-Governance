@@ -157,6 +157,32 @@ GENERATOR_LOUD = (
     "Path('gen/loud.txt').write_text('loud\\n')\n"
     f"print({STDOUT_MARKER!r})\n"
 )
+# PEC-GENERATORS-2 [M-118]: a pip/uv-backed generator leaves cache residue in its
+# private HOME (pip's http-v2 cache, uv's cache, other XDG caches) beside its output.
+GENERATOR_PIP_CACHE = (
+    "import os\nfrom pathlib import Path\n"
+    "Path('gen').mkdir(exist_ok=True)\n"
+    "Path('gen/pip.txt').write_text('built with pip\\n')\n"
+    "home = os.environ['HOME']\n"
+    "for root in (\n"
+    "    os.environ.get('PIP_CACHE_DIR') or os.path.join(home, '.cache', 'pip'),\n"
+    "    os.environ.get('UV_CACHE_DIR') or os.path.join(home, '.cache', 'uv'),\n"
+    "    os.path.join(os.environ.get('XDG_CACHE_HOME') or os.path.join(home, '.cache'), 'tool'),\n"
+    "):\n"
+    "    leaf = Path(root, 'http-v2', 'a', 'b', 'c')\n"
+    "    leaf.mkdir(parents=True, exist_ok=True)\n"
+    "    (leaf / 'entry.body').write_bytes(b'cached response')\n"
+)
+# A refused run that touched every kind of worktree path before it was refused.
+GENERATOR_MESSY = (
+    "from pathlib import Path\n"
+    "Path('gen/deep/x').mkdir(parents=True, exist_ok=True)\n"
+    "Path('gen/deep/x/new.txt').write_text('new\\n')\n"
+    "Path('gen/pre.txt').write_text('rewritten\\n')\n"
+    "Path('gen/keep.txt').unlink()\n"
+    "Path('authority/spec.md').write_text('clobbered\\n')\n"
+    "Path('stray.txt').write_text('outside\\n')\n"
+)
 
 
 @pytest.fixture
@@ -185,6 +211,8 @@ def started(tmp_path: Path) -> dict[str, Any]:
             "tools/gen_ignored_out.py": GENERATOR_IGNORED_OUT_OF_SCOPE,
             "tools/gen_home.py": GENERATOR_WRITES_HOME,
             "tools/gen_tmp.py": GENERATOR_LEAVES_TMP,
+            "tools/gen_pip_cache.py": GENERATOR_PIP_CACHE,
+            "tools/gen_messy.py": GENERATOR_MESSY,
         },
     )
     workspace = tmp_path / "runtime"
@@ -216,6 +244,8 @@ def started(tmp_path: Path) -> dict[str, Any]:
         {"command": "python3 tools/gen_ignored_out.py", "outputs": ["gen/**"]},  # 11
         {"command": "python3 tools/gen_home.py", "outputs": ["gen/**"]},  # 12
         {"command": "python3 tools/gen_tmp.py", "outputs": ["gen/**"]},  # 13
+        {"command": "python3 tools/gen_pip_cache.py", "outputs": ["gen/**"]},  # 14
+        {"command": "python3 tools/gen_messy.py", "outputs": ["gen/**"]},  # 15
     ]
     source = helpers.write_json(tmp_path / "source.json", contract)
     helpers.run_cli(
@@ -505,8 +535,16 @@ def test_gate_counts_attributed_writes_and_still_refuses_a_plain_copy(
 def test_gate_names_the_generator_that_wrote_a_refused_path(
     started: dict[str, Any], campaign: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    baseline = campaign.worktree_effect_baseline(started["worktree"])
-    pec("run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "1")
+    """PEC-GENERATORS-2 [M-118]: a refused run is restored, so its output reaches the
+    gate only when it appears again unmediated. The gate still names the generator its
+    ledger refusal recorded for that path."""
+    worktree = started["worktree"]
+    baseline = campaign.worktree_effect_baseline(worktree)
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "1"
+    )
+    assert code != 0 and not (worktree / "stray.txt").exists(), payload
+    (worktree / "stray.txt").write_text("outside\n")  # a plain, unmediated re-write
     stub = _StubGrants(hook_paths=set())
     monkeypatch.setattr(campaign, "_grant_module", lambda: stub.module)
     with pytest.raises(campaign.CampaignError) as refused:
@@ -514,6 +552,37 @@ def test_gate_names_the_generator_that_wrote_a_refused_path(
             _unit(campaign, started, baseline), trace=None, workspace=started["workspace"]
         )
     assert "python3 tools/gen_stray.py" in str(refused.value)
+
+
+def test_an_ignored_file_a_refused_run_rewrote_is_named_not_restored(
+    started: dict[str, Any],
+) -> None:
+    """Ignored files are stat-fingerprinted, never snapshotted: one a refused run
+    rewrote cannot be restored, and the refusal says so by name."""
+    worktree = started["worktree"]
+    (worktree / "build").mkdir(exist_ok=True)
+    (worktree / "build/out.o").write_text("the worker's ignored build output\n")
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "11"
+    )
+    assert code != 0 and "NOT restored: ['build/out.o']" in payload["error"], payload
+
+
+def test_gate_passes_once_a_refused_run_is_restored(
+    started: dict[str, Any], campaign: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PEC-GENERATORS-2 [M-118]: the refused outputs are gone, so nothing is left for
+    the gate to count as an unmediated write."""
+    baseline = campaign.worktree_effect_baseline(started["worktree"])
+    code, _payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "1"
+    )
+    assert code != 0
+    stub = _StubGrants(hook_paths=set())
+    monkeypatch.setattr(campaign, "_grant_module", lambda: stub.module)
+    campaign._require_mediated_effects(
+        _unit(campaign, started, baseline), trace=None, workspace=started["workspace"]
+    )
 
 
 def test_gate_refuses_generator_outputs_whose_script_was_not_mediated(
@@ -1193,3 +1262,204 @@ def test_outside_a_pec_context_the_worker_environment_is_untouched(tmp_path: Pat
     with patch.dict(os.environ, {"PYTHONPATH": "/inherited/site"}):
         os.environ.pop("L9_PE_PYTHON", None)
         assert provider.worker_exec_environment(tmp_path) == {}
+
+
+# ------------------------------------------- PEC-GENERATORS-2 [M-118] (fix-first)
+# Evidence: run pec-campaign_source-20261208T201059Z-c4ee65, ledger
+# MEDIATED_WRITE_REFUSED. (a) pip's HOME cache residue refused every pip-backed
+# generator; (b) a refused run left its worktree outputs behind, which then failed
+# the task as unmediated writes.
+
+
+def _tree(root: Path) -> tuple[dict[str, bytes], set[str]]:
+    """Every file's bytes and every directory under the worktree, .git excluded."""
+    files: dict[str, bytes] = {}
+    dirs: set[str] = set()
+    for path in root.rglob("*"):
+        rel = path.relative_to(root).as_posix()
+        if rel == ".git" or rel.startswith(".git/"):
+            continue
+        if path.is_dir() and not path.is_symlink():
+            dirs.add(rel)
+        else:
+            files[rel] = path.read_bytes()
+    return files, dirs
+
+
+def test_a_pip_backed_generator_leaving_cache_residue_is_admitted(
+    started: dict[str, Any],
+) -> None:
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "14"
+    )
+    assert code == 0, record
+    assert [item["path"] for item in record["outputs"]] == ["gen/pip.txt"]
+    # The residue is discarded with the sandbox and counted, never silently.
+    assert record["cache_residue_discarded"] == 3
+
+
+def test_the_sandbox_points_pip_and_uv_caches_into_the_discarded_cache_root(
+    tmp_path: Path,
+) -> None:
+    """pip and uv honour their own cache variables before XDG on every OS (macOS pip
+    uses ~/Library/Caches otherwise), so the sandbox points both into the cache root
+    it discards."""
+    scripts = str(CONTROLLER / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from pec import controller  # noqa: PLC0415
+
+    probe = (
+        "import os, json; json.dump({k: os.environ.get(k) for k in "
+        "('HOME', 'XDG_CACHE_HOME', 'PIP_CACHE_DIR', 'UV_CACHE_DIR')}, open('env.json', 'w'))"
+    )
+    run = controller._run_declared_generator([sys.executable, "-c", probe], tmp_path, [])
+    assert run["exit_code"] == 0 and run["outside"] == []
+    seen = json.loads((tmp_path / "env.json").read_text())
+    cache = seen["XDG_CACHE_HOME"]
+    assert cache == f"{seen['HOME']}/.cache"
+    assert seen["PIP_CACHE_DIR"] == f"{cache}/pip"
+    assert seen["UV_CACHE_DIR"] == f"{cache}/uv"
+
+
+def test_a_write_elsewhere_in_home_is_still_refused_beside_cache_residue(
+    started: dict[str, Any],
+) -> None:
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "12"
+    )
+    assert code != 0 and payload["error"].startswith("GENERATOR_REFUSED"), payload
+    assert "$HOME/leaked.txt" in payload["error"]
+
+
+def test_a_generator_writing_an_undeclared_worktree_path_is_still_refused(
+    started: dict[str, Any],
+) -> None:
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "15"
+    )
+    assert code != 0 and payload["error"].startswith("GENERATOR_REFUSED"), payload
+    assert "stray.txt" in payload["error"] and "authority/spec.md" in payload["error"]
+
+
+def test_a_refused_run_leaves_the_worktree_byte_identical(started: dict[str, Any]) -> None:
+    worktree = started["worktree"]
+    # A task edit that exists before the generator runs: dirty, untracked, in scope.
+    (worktree / "gen").mkdir(exist_ok=True)
+    (worktree / "gen/pre.txt").write_text("the worker's own edit\n", encoding="utf-8")
+    before = _tree(worktree)
+    status_before = _git(worktree, "status", "--porcelain=v1", "--untracked-files=all")
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "15"
+    )
+    assert code != 0 and payload["error"].startswith("GENERATOR_REFUSED"), payload
+    assert _tree(worktree) == before
+    assert _git(worktree, "status", "--porcelain=v1", "--untracked-files=all") == status_before
+    # Nothing the refused run wrote is left for the gate to count as unmediated.
+    _code, attributions = pec("attributions", TASK, "--workspace", str(started["workspace"]))
+    assert attributions["attributed"] == []
+
+
+def test_a_refused_run_that_exits_non_zero_also_restores(started: dict[str, Any]) -> None:
+    worktree = started["worktree"]
+    script = worktree / "tools/gen_ok.py"
+    original = script.read_bytes()
+    script.write_text(GENERATOR_OK + "raise SystemExit(3)\n", encoding="utf-8")
+    before = _tree(worktree)
+    code, payload = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "0"
+    )
+    assert code != 0 and "exited 3" in payload["error"], payload
+    assert _tree(worktree) == before  # gen/out.txt it wrote before exiting is gone
+    script.write_bytes(original)
+
+
+def test_the_reproducibility_rerun_stays_intact_for_a_pip_backed_generator(
+    started: dict[str, Any],
+) -> None:
+    """The verify-time re-run in a clean checkout still proves the result: the pip
+    generator's cache residue does not make it fail, and a hand edit is still caught."""
+    scripts = str(CONTROLLER / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from pec import controller  # noqa: PLC0415
+
+    worktree = started["worktree"]
+    code, record = pec(
+        "run-generator", TASK, "--workspace", str(started["workspace"]), "--generator", "14"
+    )
+    assert code == 0, record
+    contract = {
+        "generators": [{"command": "python3 tools/gen_pip_cache.py", "outputs": ["gen/**"]}]
+    }
+    assert controller._generator_findings(worktree, contract, ["gen/pip.txt"]) == []
+    (worktree / "gen/pip.txt").write_text("hand edited\n", encoding="utf-8")
+    findings = controller._generator_findings(worktree, contract, ["gen/pip.txt"])
+    assert [(f["gate"], f["path"]) for f in findings] == [
+        ("generators_reproducible", "gen/pip.txt")
+    ]
+
+
+def test_a_refused_run_that_staged_a_new_file_is_restored(tmp_path: Path) -> None:
+    """Audit #1691 companion: the pre-run index comes back first, so a new file the
+    refused run `git add`ed is untracked again and removed, and the index is as before."""
+    scripts = str(CONTROLLER / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from pec import controller  # noqa: PLC0415
+
+    worktree = tmp_path / "wt"
+    worktree.mkdir()
+    _git(worktree, "init", "-q", "-b", "main")
+    _git(worktree, "config", "user.email", "t@example.invalid")
+    _git(worktree, "config", "user.name", "t")
+    (worktree / "kept.txt").write_text("base\n")
+    _git(worktree, "add", "kept.txt")
+    _git(worktree, "commit", "-qm", "base")
+    status_before = _git(worktree, "status", "--porcelain=v1", "--untracked-files=all")
+    before = controller._worktree_fingerprint(worktree)
+    saved = controller._snapshot_dirty(worktree, before)
+    dirs_before = controller._worktree_directories(worktree)
+    (worktree / "new").mkdir()
+    (worktree / "new/staged.txt").write_text("staged by a refused generator\n")
+    _git(worktree, "add", "new/staged.txt")
+    after = controller._worktree_fingerprint(worktree)
+    outputs = sorted(rel for rel in after if after.get(rel) != before.get(rel))
+    assert controller._restore_refused_run(worktree, before, saved, dirs_before, outputs) == []
+    assert not (worktree / "new").exists()
+    assert _git(worktree, "status", "--porcelain=v1", "--untracked-files=all") == status_before
+    assert _git(worktree, "diff", "--cached", "--name-only") == ""
+
+
+def test_a_refused_run_that_staged_a_pre_run_dirty_path_restores_its_index(
+    tmp_path: Path,
+) -> None:
+    """Audit #1691 (b), second case: a path already dirty before the run comes back
+    with its pre-run bytes AND its pre-run index entry, so the refused run's staging
+    of it is undone too."""
+    scripts = str(CONTROLLER / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from pec import controller  # noqa: PLC0415
+
+    worktree = tmp_path / "wt"
+    worktree.mkdir()
+    _git(worktree, "init", "-q", "-b", "main")
+    _git(worktree, "config", "user.email", "t@example.invalid")
+    _git(worktree, "config", "user.name", "t")
+    (worktree / "dirty.txt").write_text("base\n")
+    _git(worktree, "add", "dirty.txt")
+    _git(worktree, "commit", "-qm", "base")
+    (worktree / "dirty.txt").write_text("edited before the run, unstaged\n")
+    status_before = _git(worktree, "status", "--porcelain=v1", "--untracked-files=all")
+    before = controller._worktree_fingerprint(worktree)
+    saved = controller._snapshot_dirty(worktree, before)
+    dirs_before = controller._worktree_directories(worktree)
+    (worktree / "dirty.txt").write_text("rewritten and staged by a refused generator\n")
+    _git(worktree, "add", "dirty.txt")
+    after = controller._worktree_fingerprint(worktree)
+    outputs = sorted(rel for rel in after if after.get(rel) != before.get(rel))
+    assert controller._restore_refused_run(worktree, before, saved, dirs_before, outputs) == []
+    assert (worktree / "dirty.txt").read_text() == "edited before the run, unstaged\n"
+    assert _git(worktree, "status", "--porcelain=v1", "--untracked-files=all") == status_before
+    assert _git(worktree, "diff", "--cached", "--name-only") == ""
