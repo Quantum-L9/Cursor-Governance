@@ -337,15 +337,16 @@ def test_a_digest_of_any_other_brief_is_refused(consumer: Path, tmp_path: Path) 
     _publish_grants(consumer, _grants(_cf_entry(other)))
     checked = _validator("--root", str(consumer), "--verify-briefs", cwd=tmp_path)
     assert checked.returncode == 1
-    assert "matches no brief committed under" in checked.stdout
+    assert "matches no Brief-Kind: auditor brief committed at HEAD" in checked.stdout
 
 
 def test_a_brief_edited_after_registration_is_refused(consumer: Path, tmp_path: Path) -> None:
     _publish_grants(consumer, _grants(_cf_entry(consumer / BRIEF_REL)))
     (consumer / BRIEF_REL).write_text(BRIEF_TEXT + "\nWiden the scope.\n", encoding="utf-8")
+    _git(consumer, "commit", "-q", "-am", "docs: widen the brief after registration")
     checked = _validator("--root", str(consumer), "--verify-briefs", cwd=tmp_path)
     assert checked.returncode == 1
-    assert "matches no brief committed under" in checked.stdout
+    assert "matches no Brief-Kind: auditor brief committed at HEAD" in checked.stdout
 
 
 def test_a_brief_of_another_campaign_does_not_count(consumer: Path, tmp_path: Path) -> None:
@@ -374,6 +375,45 @@ def test_a_brief_that_is_not_an_auditor_brief_gets_no_entry(tmp_path: Path) -> N
     )
     assert done.returncode == 2
     assert "Brief-Kind: auditor" in json.loads(done.stdout)["error"]
+
+
+# M-FR01-035 (3): only a committed Brief-Kind: auditor blob counts.
+
+
+def test_a_digest_matching_a_non_auditor_file_in_the_campaign_is_refused(
+    consumer: Path, tmp_path: Path
+) -> None:
+    """A lane spec committed in the campaign is not a commissioned auditor brief."""
+    spec = consumer / f"docs/campaigns/{CAMPAIGN}/lanes/LANE-X.md"
+    spec.write_text("# Lane LANE-X spec\n\n## SPEC\n- the lane does X\n", encoding="utf-8")
+    _git(consumer, "add", str(spec.relative_to(consumer)))
+    _git(consumer, "commit", "-q", "-m", "docs: lane spec")
+    entry = dict(_cf_entry(consumer / BRIEF_REL))
+    entry["brief_sha256"] = hashlib.sha256(spec.read_bytes()).hexdigest()
+    _publish_grants(consumer, _grants(entry))
+    checked = _validator("--root", str(consumer), "--verify-briefs", cwd=tmp_path)
+    assert checked.returncode == 1
+    assert "matches no Brief-Kind: auditor brief committed at HEAD" in checked.stdout
+
+
+def test_a_brief_only_in_the_working_tree_is_refused(consumer: Path, tmp_path: Path) -> None:
+    """The working tree is not evidence: the brief must be the committed blob."""
+    loose = consumer / f"docs/campaigns/{CAMPAIGN}/lanes/LANE-W.brief.md"
+    loose.write_text(BRIEF_TEXT.replace("LANE-X", "LANE-W"), encoding="utf-8")
+    _publish_grants(consumer, _grants(_cf_entry(loose)))
+    checked = _validator("--root", str(consumer), "--verify-briefs", cwd=tmp_path)
+    assert checked.returncode == 1
+    assert "matches no Brief-Kind: auditor brief committed at HEAD" in checked.stdout
+
+
+def test_a_root_that_is_not_a_git_checkout_cannot_verify_briefs(tmp_path: Path) -> None:
+    root = tmp_path / "not-a-repo"
+    (root / BRIEF_REL).parent.mkdir(parents=True)
+    (root / BRIEF_REL).write_text(BRIEF_TEXT, encoding="utf-8")
+    (root / GRANTS_REL).write_text(_grants(_cf_entry(root / BRIEF_REL)), encoding="utf-8")
+    checked = _validator("--root", str(root), "--verify-briefs", cwd=tmp_path)
+    assert checked.returncode == 1
+    assert "cannot read the auditor briefs committed at HEAD" in checked.stdout
 
 
 # --- unauthorized or malformed grants stay refused --------------------------------------------
@@ -418,8 +458,38 @@ def test_another_ctos_registry_grants_this_builder_nothing(consumer: Path, build
                 ],
             }
         ),
+        json.dumps(
+            {
+                "schema": "l9.cto-grants/v1",
+                "campaign": CAMPAIGN,
+                "grants": [],
+                "auditors": [
+                    {
+                        "session": CF_AUDITOR,
+                        "cto_session": CF_CTO,
+                        "author": AUDITOR_AUTHOR,
+                        "brief_sha256": "Z" * 64,
+                    }
+                ],
+            }
+        ),
+        json.dumps(
+            {
+                "schema": "l9.cto-grants/v1",
+                "campaign": CAMPAIGN,
+                "grants": [],
+                "auditors": [
+                    {
+                        "session": CF_CTO,
+                        "cto_session": CF_CTO,
+                        "author": AUDITOR_AUTHOR,
+                        "brief_sha256": "a" * 64,
+                    }
+                ],
+            }
+        ),
     ],
-    ids=["not-json", "campaign-mismatch", "entry-without-digest"],
+    ids=["not-json", "campaign-mismatch", "entry-without-digest", "bad-hex", "self-grant"],
 )
 def test_a_malformed_grant_file_fails_validation_and_grants_nothing(
     consumer: Path, builder_of, tmp_path: Path, text: str
@@ -440,6 +510,48 @@ def test_a_grant_only_on_the_lane_branch_grants_nothing(consumer: Path, builder_
     (consumer / GRANTS_REL).write_text(_grants(_cf_entry(consumer / BRIEF_REL)), encoding="utf-8")
     _git(consumer, "add", GRANTS_REL)
     _git(consumer, "commit", "-q", "-m", "docs: register on the lane")
+    builder_of(CF_CTO)
+    patch = _auditor_patch(consumer)
+    assert not _git_am(consumer, patch).allow
+
+
+def test_a_grant_naming_another_cto_is_refused(consumer: Path, builder_of, tmp_path: Path) -> None:
+    """Unauthorized: the entry registers the auditor under a CTO that is not this builder's."""
+    entry = _cf_entry(consumer / BRIEF_REL, cto="session_01NotThisBuildersCto")
+    _publish_grants(consumer, _grants(entry))
+    checked = _validator("--root", str(consumer), "--verify-briefs", cwd=tmp_path)
+    assert checked.returncode == 0, checked.stdout  # well-formed, so validation alone passes
+    _lane(consumer)
+    builder_of(CF_CTO)
+    patch = _auditor_patch(consumer)
+    assert not _git_am(consumer, patch).allow
+
+
+def test_an_auditor_that_is_not_the_ctos_child_is_refused(consumer: Path, builder_of) -> None:
+    """Unauthorized: a session the CTO never registered (not its auditor child) contributes."""
+    _publish_grants(consumer, _grants(_cf_entry(consumer / BRIEF_REL)))
+    _lane(consumer)
+    builder_of(CF_CTO)
+    patch = _auditor_patch(consumer, session="session_01NotTheCtosChild")
+    decision = _git_am(consumer, patch)
+    assert not decision.allow
+    assert "session_01NotTheCtosChild" in decision.reason
+
+
+def test_an_auditor_that_registers_itself_counts_for_nothing(consumer: Path, builder_of) -> None:
+    """Self-grant: the entry is added by the auditor's own commit, so it grants nothing."""
+    (consumer / GRANTS_REL).write_text(_grants(_cf_entry(consumer / BRIEF_REL)), encoding="utf-8")
+    _git(consumer, "add", GRANTS_REL)
+    _git(
+        consumer,
+        "commit",
+        "-q",
+        "-m",
+        f"docs: register myself\n\n{session_role.AUDITOR_TRAILER}\n"
+        f"Claude-Session: https://claude.ai/code/{CF_AUDITOR}",
+    )
+    _git(consumer, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _lane(consumer)
     builder_of(CF_CTO)
     patch = _auditor_patch(consumer)
     assert not _git_am(consumer, patch).allow

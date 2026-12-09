@@ -23,10 +23,12 @@ prints for that brief. The entry is checked against the schema and the gate befo
 printed; a refusal exits 2 with the reason. The brief must be one ``launch-spec --role auditor``
 accepts (``Brief-Kind: auditor``, ``cto_mode.judge_brief``).
 
-``--verify-briefs`` (CG#1699 wave 2) also binds each auditor entry to its commissioned brief:
-its ``brief_sha256`` must equal the sha256 of a file committed under that campaign's own
-``docs/campaigns/<campaign>/`` (W6 commits each launch brief there), so a digest of any other
-text, a brief edited after registration, or another campaign's brief is a failure.
+``--verify-briefs`` (CG#1699 wave 2, tightened by CTO REMEDIATE M-FR01-035) also binds each
+auditor entry to its commissioned brief: its ``brief_sha256`` must equal the sha256 of a
+``Brief-Kind: auditor`` brief committed (the git blob at HEAD, never the working tree) under
+that campaign's own ``docs/campaigns/<campaign>/`` (W6 commits each launch brief there). A
+digest of any other file there (a lane spec, a report), of an uncommitted or later-edited
+brief, or of another campaign's brief is a failure.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -67,24 +70,61 @@ def _schema() -> dict[str, Any]:
     return json.loads((GOVERNANCE / SCHEMA_REL).read_text(encoding="utf-8"))
 
 
-def _campaign_digests(campaign_dir: Path) -> set[str]:
-    """sha256 of every file under one campaign directory (its committed briefs among them)."""
-    return {
-        hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in campaign_dir.rglob("*")
-        if path.is_file() and path.name != "cto-grants.json"
-    }
+def _git(root: Path, *args: str) -> bytes:
+    done = subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, check=False, timeout=60
+    )
+    if done.returncode != 0:
+        raise OSError(done.stderr.decode("utf-8", "replace").strip() or f"git {args[0]} failed")
+    return done.stdout
 
 
-def _brief_problems(rel: Path, campaign_dir: Path, document: dict[str, Any]) -> list[str]:
-    digests = _campaign_digests(campaign_dir)
+def committed_auditor_brief_digests(root: Path, campaign_dir: Path) -> set[str]:
+    """sha256 of every auditor brief committed at ``root``'s HEAD under ``campaign_dir``.
+
+    Only a committed git blob counts, never the working tree, and only a blob that
+    ``cto_mode.judge_brief`` reads as a ``Brief-Kind: auditor`` brief (the brief
+    ``launch-spec --role auditor`` hashes). A lane spec, a report or any other file in the
+    campaign directory names no auditor. OSError when the committed tree cannot be read.
+    """
+    judge = _cto_mode().judge_brief
+    rel = campaign_dir.resolve().relative_to(root.resolve()).as_posix()
+    listing = _git(root, "ls-tree", "-r", "-z", "HEAD", "--", f"{rel}/")
+    digests: set[str] = set()
+    for item in listing.split(b"\0"):
+        if not item:
+            continue
+        meta, _, path = item.partition(b"\t")
+        mode, kind, sha = meta.split(b" ")
+        if kind != b"blob" or mode not in (b"100644", b"100755"):
+            continue
+        if path.decode("utf-8", "replace").endswith("/cto-grants.json"):
+            continue
+        raw = _git(root, "cat-file", "blob", sha.decode("ascii"))
+        try:
+            reason, brief_kind = judge(raw.decode("utf-8"))
+        except UnicodeDecodeError:
+            continue
+        if reason is None and brief_kind == "auditor":
+            digests.add(hashlib.sha256(raw).hexdigest())
+    return digests
+
+
+def _brief_problems(
+    root: Path, rel: Path, campaign_dir: Path, document: dict[str, Any]
+) -> list[str]:
+    try:
+        digests = committed_auditor_brief_digests(root, campaign_dir)
+    except (OSError, ValueError) as exc:
+        return [f"{rel}: cannot read the auditor briefs committed at HEAD ({exc})"]
     problems = []
     for entry in document.get("auditors", []):
         digest = entry["brief_sha256"]
         if digest not in digests:
             problems.append(
-                f"{rel}: auditor {entry['session']} brief_sha256 {digest[:12]} matches no brief "
-                f"committed under {campaign_dir.name}/ (commit the launch brief verbatim, W6)"
+                f"{rel}: auditor {entry['session']} brief_sha256 {digest[:12]} matches no "
+                f"Brief-Kind: auditor brief committed at HEAD under {campaign_dir.name}/ "
+                "(commit the launch brief verbatim, W6)"
             )
     return problems
 
@@ -124,7 +164,7 @@ def validate(root: Path, *, verify_briefs: bool = False) -> list[str]:
             )
             continue
         if verify_briefs:
-            problems.extend(_brief_problems(rel, path.parent, document))
+            problems.extend(_brief_problems(root, rel, path.parent, document))
     return problems
 
 
