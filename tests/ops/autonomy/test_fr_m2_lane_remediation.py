@@ -609,3 +609,37 @@ def test_remote_identity_names_the_repository_not_the_spelling(
 ) -> None:
     named = fpg._remote_identity(left)
     assert named is not None and (named == fpg._remote_identity(right)) is same
+
+
+# AUDITOR-SECTION-4-BEGIN (audit of #1743 @f93ddc27d6b9e176f9d21b9737776d63d9da009f, auditor
+# session_0144YsS4PAADzHenhW2ybtKn). `_push_bound_to_fetch` reads the push URL from the
+# repository's config, but the push command itself can set it for that one run
+# (`git -c remote.origin.pushurl=<url> push …`); the gate parses `-c` only for aliases. With
+# the fetch URL pointed at a session-made repository whose main carries a grant and no push
+# URL in config, the config says push == fetch, so the forged grant is read, while the push
+# lands on the real remote.
+
+
+def test_audit_a_push_url_set_on_the_command_line_binds_the_grant_read(
+    tmp_path: Path, stubbed: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = _clone(tmp_path, None)  # the real remote's main carries no grant
+    real = tmp_path / "origin.git"
+    fake = tmp_path / "fake.git"
+    subprocess.run(["git", "clone", "-q", "--bare", str(real), str(fake)], check=True)
+    side = tmp_path / "side"
+    subprocess.run(["git", "clone", "-q", str(fake), str(side)], check=True, capture_output=True)
+    _git(side, "config", "user.email", "t@example.invalid")
+    _git(side, "config", "user.name", "t")
+    _commit(side, GRANTS, _grants(_grant()), "docs: CTO grants")
+    _git(side, "push", "-q", "origin", "main")
+    _git(work, "remote", "set-url", "origin", str(fake))  # no push URL in config
+    _commit(work, AUDIT_TEST, "def test_x():\n    assert 1\n", AUDITOR)
+    monkeypatch.setattr(fpg, "_open_pr", lambda root, branch, remote: True)
+    monkeypatch.setattr(fpg, "breakglass_reason", lambda: None)
+    command = f"git -c remote.origin.pushurl={real} push origin {BRANCH}"
+    reason = fpg.first_publication_verdict(command, root=work)
+    assert reason is not None, "a push whose URL is set on the command line read a forged grant"
+
+
+# AUDITOR-SECTION-4-END
