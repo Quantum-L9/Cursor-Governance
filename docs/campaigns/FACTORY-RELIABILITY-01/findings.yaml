@@ -2606,3 +2606,22 @@ findings:
   - Quantum-L9/Cursor-Governance@1ee1c9d1 (merged 2026-12-09T03:35:19Z, head 34b8918a)
   - https://github.com/Quantum-L9/Cursor-Governance/pull/1725#issuecomment-7539144469 (AUDIT PASS at 34b8918a)
   notes: 'this follow-up PR carries the records added after #1725 froze in the merge queue'
+- id: FR-182
+  title: 'make pr with PR_STACK=auto honours an explicit PR_BASE at preflight (''left explicit PR_BASE=origin/agent/claude-code/FINDINGS-STATE'')
+    but re-resolves the base at open time to another overlapping open PR (''stacked base re-resolved to
+    open PR head (PR_STACK=auto): origin/agent/claude-code/GATE-EFFECT-2'', #1740), so a stacked child
+    would open on the wrong parent; it failed only on an unfetched ref (''bad revision origin/agent/claude-code/GATE-EFFECT-2..HEAD'').'
+  sources:
+  - FINDINGS-STATE observation 2026-12-09 (make pr on branch agent/claude-code/FR-LANE-SPECS @0475c4b4)
+  - FINDINGS-STATE observation 2026-12-09 (make pr on branch agent/claude-code/FR-LANE-SPECS @0475c4b4)
+  workstream: W2
+  lane: GATE-EFFECT
+  disposition: routed
+  evidence:
+  - FINDINGS-STATE observation 2026-12-09 (make pr on branch agent/claude-code/FR-LANE-SPECS @0475c4b4)
+  - ops/scripts/lib/resolve_pr_stack.sh / open_pr_after_gate.sh (stack re-resolution after the gate)
+  - the explicit-base alternative (PR_STACK= with L9_TASK_BASE_AUTHORIZED) was refused by the host permission
+    classifier, so the CTO-directed stacked child could not be opened
+  owner: GATE-EFFECT
+  tracking: FACTORY-RELIABILITY-01/GATE-EFFECT lane (CTO ANSWER M-FR01-003 (session_0144YsRzwidan5yND3hXgRHp,
+    2026-12-08T23:53Z))
