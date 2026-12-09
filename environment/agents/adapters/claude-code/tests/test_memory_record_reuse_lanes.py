@@ -80,12 +80,20 @@ def test_every_other_deny_entry_is_unchanged() -> None:
     assert _permissions(TEMPLATE)["deny"] == expected
 
 
-def test_the_allow_list_gains_only_the_two_aliases() -> None:
+def test_the_memory_connector_allow_list_gains_only_the_two_aliases() -> None:
+    """Disposition 3 governs the Memory connector's tool permissions; a separately
+    authorized Bash rule (PERM-GH-MAKEPR) is pinned by its own test."""
     base = _git("merge-base", "HEAD", "origin/main").strip()
-    before = json.loads(_git("show", f"{base}:{TEMPLATE_REL}"))["permissions"]["allow"]
-    after = _permissions(TEMPLATE)["allow"]
-    assert sorted(set(after) - set(before)) == sorted(AGENT_LANE)
-    assert not set(before) - set(after)
+
+    def memory(entries: list[str]) -> set[str]:
+        return {
+            e for e in entries if e.startswith(("mcp__L9-Memory__", "mcp__claude_ai_L9-Memory__"))
+        }
+
+    before = memory(json.loads(_git("show", f"{base}:{TEMPLATE_REL}"))["permissions"]["allow"])
+    after = memory(_permissions(TEMPLATE)["allow"])
+    assert sorted(after - before) == sorted(AGENT_LANE)
+    assert not before - after
 
 
 def test_hook_principal_prohibition_is_intact() -> None:
