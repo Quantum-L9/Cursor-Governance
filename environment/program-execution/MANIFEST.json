@@ -2155,7 +2155,7 @@
     },
     {
       "path": "scripts/campaign_publish.py",
-      "sha256": "ef1c390923599e44db2e9fe74407fbe2e2abbf9b7f8f640ee70fbb8cf6a18214"
+      "sha256": "4ce6bf2491e5d2494326ac94ac3c68edefbc0cf20285d863fe80a5660a42c838"
     },
     {
       "path": "scripts/campaign_stack.py",
@@ -2243,7 +2243,7 @@
     },
     {
       "path": "scripts/run_campaign.py",
-      "sha256": "e2c1bc95beabddaa6adc4efb03d810b2a95ca688aa251af284549c984abc1b62"
+      "sha256": "d963c994df7be08a4c141d23da11d7eb85c6417fe54c88e1f812afc755bc58b5"
     },
     {
       "path": "scripts/run_conformance.py",
@@ -2319,7 +2319,7 @@
     },
     {
       "path": "scripts/tests/test_campaign_publish.py",
-      "sha256": "5f027805938860fa0a835bea3a2d41da4d5ab437f43a40f5844e7ab14fbb06cf"
+      "sha256": "2d7410e79c173a3fc81226e0355acef2a625755494d329bdbd0b9b5f6cb6a4f1"
     },
     {
       "path": "scripts/tests/test_campaign_tunnel_airtight.py",
@@ -2540,6 +2540,10 @@
     {
       "path": "scripts/tests/test_pec_specimen_currency.py",
       "sha256": "2525f5e0c9cd405a8cb8877b2a4bbf59224031d06c05cb1156fea2c6c8b58445"
+    },
+    {
+      "path": "scripts/tests/test_peer_commit_before_verify.py",
+      "sha256": "8d158138c281aff5e356990e8e3492eab0ccd14388ac74ab80f15e4060046598"
     },
     {
       "path": "scripts/tests/test_pre_birth_workspace.py",
