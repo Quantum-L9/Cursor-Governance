@@ -579,6 +579,19 @@ LCTO_PEC_PROMPT_REQUIRED = (
     "the memory lane",
     "only on a CTO DIRECTIVE from the master",
     "PR_REMEDIATE=0 make pr",
+    # PROTO-PERSIST (operator directive 2026-12-08): the persisted protocol rules a to k.
+    "READ-ONLY REPOSITORY ACCESS (operator decision 2026-12-08)",
+    "ONE AUDITOR PER CTO",
+    "IDLE STAND-DOWN, THEN FRESH RELAUNCH",
+    "CL16 (operator decision 2026-12-08)",
+    "QUANTUM-L9/.GITHUB MERGES",
+    "Continue all independent lanes. Escalate only genuinely material decisions.",
+    "REUSE BEFORE LAUNCH",
+    "BOUNDED OPERATOR DELEGATION",
+    "ACT ON EVERY AUDIT VERDICT",
+    "AUDIT HELPERS (operator decision 2026-12-08",
+    "FIX-FIRST (operator directive 2026-12-08)",
+    "NESTING (PROTO-NEST",
 )
 #: PEC-VELOCITY: the contract's work_conserving block names the cap's one owner and the
 #: check-in finding, so the rule cannot be dropped while the prompt still cites it.
